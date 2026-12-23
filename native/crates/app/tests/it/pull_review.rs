@@ -275,8 +275,14 @@ fn a_thread_is_answered_and_resolved() {
     reach(&mut runtime, "pull-resolve:t1");
     let sent = asked(&runtime, "pullRequests.setThreadResolution");
     assert_eq!(sent[0]["resolved"], true);
-    // The resolved one is folded, and can be opened and unresolved.
+    // The resolved one is left out until asked for, then in the folded end, where it can be
+    // opened and unresolved.
     assert!(runtime.find("pull-resolve:t2").is_none());
+    reach(&mut runtime, "pull-talk-filter");
+    press(&mut runtime, "pull-talk-resolved");
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    reach(&mut runtime, "pull-talk-fold");
     reach(&mut runtime, "pull-unfold:t2");
     reach(&mut runtime, "pull-resolve:t2");
     let sent = asked(&runtime, "pullRequests.setThreadResolution");
