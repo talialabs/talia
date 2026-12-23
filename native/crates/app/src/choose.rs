@@ -26,11 +26,11 @@ pub(crate) fn access_sign(mode: &str) -> &'static Icon {
     }
 }
 
-fn part(look: &Look, sign: Option<&'static Icon>, words: &str) -> El {
-    let tint = if sign.is_some_and(|sign| std::ptr::eq(sign, &icons::CLAUDE)) {
-        look.claude
-    } else {
-        look.muted
+fn part(look: &Look, signs: &[&'static Icon], words: &str) -> El {
+    let drawn = |sign: &&'static Icon| {
+        let claude = std::ptr::eq(*sign, &icons::CLAUDE);
+        let tint = if claude { look.claude } else { look.muted };
+        icon(sign, 13.0).color(tint)
     };
     row()
         .h(22.0)
@@ -38,7 +38,7 @@ fn part(look: &Look, sign: Option<&'static Icon>, words: &str) -> El {
         .gap(5.0)
         .radius(6.0)
         .items_center()
-        .children(sign.map(|sign| icon(sign, 13.0).color(tint)))
+        .children(signs.iter().map(drawn))
         .child(text(words).font(TINY_MEDIUM).color(look.muted))
 }
 
@@ -48,10 +48,10 @@ fn opens(
     main: &Main,
     menu: Menu,
     name: &str,
-    sign: Option<&'static Icon>,
+    signs: &[&'static Icon],
     words: &str,
 ) -> El {
-    part(look, sign, words)
+    part(look, signs, words)
         .key(name.to_lowercase())
         .role("button")
         .focusable(true)
@@ -75,11 +75,11 @@ pub fn line(look: &Look, main: &Main, details: bool) -> El {
     };
     let access = main.access().unwrap_or("approval-required");
     let model = main.catalog().model(selection);
-    let model_words = match main.several_models() {
-        Some(several) => {
-            let names: Vec<&str> = several.iter().map(|one| main.model_name(one)).collect();
-            many::label(&names)
-        }
+    let several = main.several_models();
+    let names: Option<Vec<&str>> =
+        several.map(|several| several.iter().map(|one| main.model_name(one)).collect());
+    let model_words = match &names {
+        Some(names) => many::label(names),
         None => model.map_or_else(|| thread.model.clone(), |model| model.short.clone()),
     };
     // The effort, or what comes first.
@@ -91,48 +91,45 @@ pub fn line(look: &Look, main: &Main, details: bool) -> El {
         let one = effort.or(model.traits.first())?;
         Some(chosen(selection, one)?.label.as_str())
     });
-    let agent = if selection.instance_id == "claudeAgent" {
-        &icons::CLAUDE
-    } else {
-        &icons::AGENT
+    let agent = |instance: &str| {
+        if instance == "claudeAgent" {
+            &icons::CLAUDE
+        } else {
+            &icons::AGENT
+        }
+    };
+    // Several models: the signs of the first three, as the web app's.
+    let agents: Vec<&'static Icon> = match several {
+        Some(several) => several
+            .iter()
+            .take(3)
+            .map(|one| agent(&one.instance_id))
+            .collect(),
+        None => vec![agent(&selection.instance_id)],
     };
     let here = !details && !thread.cwd.is_empty();
-    let branch = main.branch().filter(|_| here).map(|words| {
-        opens(
-            look,
-            main,
-            Menu::Branch,
-            "Branch",
-            Some(&icons::BRANCH),
-            words,
-        )
-        .shrink()
-    });
+    let branch = main
+        .branch()
+        .filter(|_| here)
+        .map(|words| opens(look, main, Menu::Branch, "Branch", &[&icons::BRANCH], words).shrink());
     line.children(branch)
-        .child(opens(
-            look,
-            main,
-            Menu::Model,
-            "Model",
-            Some(agent),
-            &model_words,
-        ))
-        .children(option.map(|words| {
-            opens(
-                look,
-                main,
-                Menu::Options,
-                "Effort",
-                Some(&icons::GAUGE),
-                words,
-            )
-        }))
+        .child({
+            let part = opens(look, main, Menu::Model, "Model", &agents, &model_words);
+            match &names {
+                // All of them, where the words say "2 more".
+                Some(names) => part.label(format!("Model: {}", names.join(", "))),
+                None => part,
+            }
+        })
+        .children(
+            option.map(|words| opens(look, main, Menu::Options, "Effort", &[&icons::GAUGE], words)),
+        )
         .child(opens(
             look,
             main,
             Menu::Access,
             "Access",
-            Some(access_sign(access)),
+            &[access_sign(access)],
             access_words(access),
         ))
 }

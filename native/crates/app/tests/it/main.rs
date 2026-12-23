@@ -39,6 +39,7 @@ mod keyboard;
 mod keychain;
 mod keys;
 mod machines;
+mod many;
 mod models;
 mod notices;
 mod offline;
