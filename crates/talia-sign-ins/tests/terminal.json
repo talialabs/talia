@@ -18,6 +18,12 @@
     "name": "Wait",
     "description": null,
     "type": "terminal"
+   },
+   {
+    "id": "deaf",
+    "name": "Never read",
+    "description": null,
+    "type": "terminal"
    }
   ],
   "asked": {

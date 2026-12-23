@@ -23,6 +23,7 @@ const authMethods = [
   ["word", "Log in"],
   ["bytes", "Press keys"],
   ["wait", "Wait"],
+  ["deaf", "Never read"],
 ].map(([id, name]) => ({ id, name, type: "terminal", args: ["login"], env: { ASK: id } }));
 
 const settled = Effect.promise(async () => {

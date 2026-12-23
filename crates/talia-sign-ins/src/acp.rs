@@ -350,7 +350,11 @@ impl AcpSignIn {
         way: &Value,
         attempt: &Attempt,
     ) -> Result<(), Refused> {
-        let command = self.accounts.command(instance).await;
+        // A registry agent may have to be fetched first.
+        let command = tokio::select! {
+            command = self.accounts.command(instance) => command,
+            () = attempt.stopped() => return Err(given_up()),
+        };
         let mut command = command.ok_or_else(|| refused("start", NO_AGENT))?;
         let more = way["args"].as_array().into_iter().flatten();
         command

@@ -31,6 +31,15 @@ if [ "$2" = login ]; then
       : >"$HOME/word"
       exit 0
       ;;
+    deaf)
+      # Goes on printing and never reads what is typed.
+      stty raw -echo
+      echo "$$" >"$HOME/pids"
+      while :; do
+        echo 'tick'
+        sleep 0.01
+      done
+      ;;
     wait)
       # Neither it nor what it starts goes when asked to, and one of those
       # leaves the session.
@@ -60,7 +69,7 @@ while IFS= read -r line; do
   id=$(printf '%s\n' "$line" | sed -n 's/.*"id":\("[^"]*"\|[0-9]*\).*/\1/p')
   case "$line" in
     *'"method":"initialize"'*)
-      ways="$(way word 'Log in'),$(way bytes 'Press keys'),$(way wait 'Wait')"
+      ways="$(way word 'Log in'),$(way bytes 'Press keys'),$(way wait 'Wait'),$(way deaf 'Never read')"
       reply "\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{},\"authMethods\":[$ways]}"
       ;;
     *'"method":"session/new"'*)

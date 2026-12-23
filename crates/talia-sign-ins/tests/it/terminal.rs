@@ -303,6 +303,32 @@ mod ends {
         within.expect("a process of the sign-in still runs");
     }
 
+    /// Far more is pasted than a terminal holds, into a command that goes on
+    /// printing and never reads: no paste waits for it, and it still ends. The
+    /// test has one thread, so a write that waited would stop it.
+    #[tokio::test]
+    async fn pasting_at_a_command_that_does_not_read_blocks_nothing() {
+        let mut world = World::new(real()).await;
+        let flow = world.start("deaf").await;
+        until(&mut world.own, shows("tick\n")).await;
+        let pids = [world.file("pids").trim().to_owned()];
+        let paste = "a".repeat(4096);
+        let pasted = async {
+            for _ in 0..256 {
+                let typed = world.respond("own", &flow, &paste, false, None).await;
+                typed.unwrap();
+            }
+        };
+        let pasted = tokio::time::timeout(Duration::from_secs(30), pasted).await;
+        pasted.expect("a paste waited for the command");
+        while world.own.try_recv().is_ok() {}
+        until(&mut world.own, shows("tick\n")).await;
+        let cancelled = world.flow.cancel("own", &flow);
+        let cancelled = tokio::time::timeout(Duration::from_secs(30), cancelled).await;
+        cancelled.expect("cancelling waited for the command").unwrap();
+        gone(&pids).await;
+    }
+
     #[tokio::test]
     async fn a_cancelled_attempt_leaves_no_process() {
         let mut world = World::new(real()).await;
