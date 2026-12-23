@@ -504,6 +504,8 @@ impl Main {
             self.report_browser_settings();
             self.sync_browser();
             self.sync_updates();
+            // It says whether the list leaves threads out, and may come after the list.
+            self.read_families();
             self.fill_upkeep();
             self.reseed_forge_source();
             self.usage_settings_arrived();

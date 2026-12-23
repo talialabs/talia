@@ -25,11 +25,12 @@ async function prompt(sessionId, content) {
   const text = content.map((block) => block.text ?? "").join("\n");
   // Each on its own, a little apart: what a server makes of updates that come
   // together depends on how they arrive.
+  let apart = 120;
   let written = Promise.resolve();
   const write = (session, value) => {
     written = written.then(async () => {
       send({ method: "session/update", params: { sessionId: session, update: value } });
-      await later(120);
+      await later(apart);
     });
   };
   const update = (value) => write(sessionId, value);
@@ -152,6 +153,11 @@ async function prompt(sessionId, content) {
     childUpdate({ sessionUpdate: "state_update", state: "idle", stopReason: "end_turn" });
     state({ state: "idle", stopReason: "end_turn" });
   } else if (text.includes("PARITY TERMINAL")) {
+    // A running command is told again with every piece of its output, and a
+    // client that is behind gets only the newest of one thing. Both servers
+    // drop a running snapshot from the live stream so (within 50 ms; talia also
+    // while the last chunk is on its way), and on a loaded machine either did.
+    apart = 400;
     update({
       sessionUpdate: "tool_call_update",
       toolCallId: "build",
@@ -207,8 +213,11 @@ async function prompt(sessionId, content) {
     idle();
     await later(3000);
     update({ sessionUpdate: "state_update", state: "running" });
-    say("Looked: ", `w${turn}`);
-    await later(1500);
+    // A paragraph of its own, which upstream writes at once: a half line is
+    // written only if nothing follows for 800 ms, which a loaded server makes
+    // chance. The pause keeps both halves from reaching it together.
+    say("I looked.\n\n", `w${turn}`);
+    await later(6000);
     say("all is well.", `w${turn}`);
     idle();
   } else {
