@@ -1,6 +1,6 @@
 //! What this crate adds to the server.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, OnceLock};
@@ -33,9 +33,12 @@ use talia_contracts_rpc::{
     SourceControlPublishRepositoryInput, SourceControlSignInInput, SourceControlStarredInput,
 };
 use talia_git::{GitDriver, GitSettings};
+use talia_prims::feature_flags;
+use talia_provider::Secret;
 use talia_shell::ProjectShells;
 use talia_store::Store;
 use talia_vcs::GitActionHost;
+use tokio::sync::mpsc;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
@@ -46,21 +49,22 @@ use crate::list::Listing;
 use talia_kernel::{
     BranchHead, BranchLookup as Lookup, BranchPullRequest, BranchPullRequests, Cause,
     CheckoutPullRequest, CloneProgress, CloneSource, CloneUrls, Dispatcher, Env, EventFilter,
-    EventSink, ForgeFailure, ForgeLogins, HostMedia, HostMediaAnswer, HostMediaRequest,
-    HostMediaUrl, NamedPullRequest, OpenPullRequest, OrchestrationRegistry, ProjectFolders,
-    PublishedHead, PullRequestActions, PullRequestCheckout, PullRequestCreation, PullRequestMerge,
-    PullRequestReference, PullRequestSummary, Reactor, Reads, RepositoryCloner, ReviewGuideModel,
-    SettingsReader, SettlementPullRequests, SignInStore, cause,
+    EventSink, ForgeEnvironment, ForgeFailure, ForgeLogins, HostMedia, HostMediaAnswer,
+    HostMediaRequest, HostMediaUrl, NamedPullRequest, OpenPullRequest, OrchestrationRegistry,
+    ProjectFolders, PublishedHead, PullRequestActions, PullRequestCheckout, PullRequestCreation,
+    PullRequestMerge, PullRequestReference, PullRequestSummary, Reactor, Reads, RepositoryCloner,
+    ReviewGuideModel, SettingsReader, SettlementPullRequests, SignInStore, cause,
 };
 use talia_model::{EventBody, Run, RunStatus, StoredEvent};
 
+use crate::agent_env::AgentLogins;
 use crate::branch::BranchLookup;
 use crate::clone::Repositories;
 use crate::detail::ref_key;
 use crate::discovery::{Claims, Discovery};
 use crate::github::{
     AppConfig, EndpointsFor, GhProcess, GitHub, GitHubConfig, HostSettings, Web, api_endpoints,
-    detached, web_address,
+    decoded_settings, detached, web_address,
 };
 use crate::links::{self, PullRequestCommands};
 use crate::live::Live;
@@ -88,8 +92,12 @@ impl WatchHost for Shared {
         self.0.listing.fresh_detail(reference).await
     }
 
-    async fn activity(&self, reference: &Value) -> Result<Value, ReadFailure> {
-        self.0.listing.fresh_activity(reference).await
+    async fn activity(
+        &self,
+        reference: &Value,
+        after: Option<&Value>,
+    ) -> Result<Value, ReadFailure> {
+        self.0.listing.watch_conversation(reference, after).await
     }
 
     async fn thread_comments(&self, input: &Value) -> Result<Value, ReadFailure> {
@@ -99,6 +107,34 @@ impl WatchHost for Shared {
 
     async fn fingerprint(&self, reference: &Value) -> Result<Option<Fingerprint>, ReadFailure> {
         self.0.listing.watch_fingerprint(reference).await
+    }
+
+    async fn checks(&self, reference: &Value) -> Result<Value, ReadFailure> {
+        self.0.listing.watch_checks(reference).await
+    }
+
+    async fn moved(&self, reference: &Value) {
+        self.0.listing.invalidate();
+        let scope = self.0.listing.scope_of_reference(reference).await;
+        self.refresh(Some(scope), "invalidate");
+    }
+
+    async fn changes(&self, reference: &Value, changed: mpsc::Sender<()>, stop: CancellationToken) {
+        let listing = &self.0.listing;
+        // Only GitHub tells of changes.
+        if listing.on_gitlab(reference).await.is_some()
+            || listing.on_forgejo(reference).await.is_some()
+        {
+            return;
+        }
+        let Ok(repository) = listing.addressed(reference).await else {
+            return;
+        };
+        let number = reference["number"].as_u64().unwrap_or_default();
+        self.0
+            .github
+            .follow_pull_request(&repository.host, &repository.name, number, changed, stop)
+            .await;
     }
 
     async fn invalidate(&self, reference: &Value) {
@@ -191,14 +227,24 @@ fn watch_pull_requests(app: &mut Registry, services: &Shared) {
                 ))
             });
             let watcher = Arc::clone(watcher);
+            tokio::spawn(check_watched(
+                Arc::clone(&watcher),
+                env.clone(),
+                stopping.clone(),
+            ));
             tokio::spawn(async move {
+                let mut feeds = watch::Feeds::default();
                 loop {
                     let pause = env
                         .clock
                         .sleep(Duration::from_millis(watch::watcher::SWEEP_MS));
+                    let sweep = async {
+                        watcher.sweep().await;
+                        watcher.follow(&mut feeds, &stopping).await;
+                    };
                     tokio::select! {
                         () = stopping.cancelled() => break,
-                        () = watcher.sweep() => {}
+                        () = sweep => {}
                     }
                     tokio::select! {
                         () = stopping.cancelled() => break,
@@ -211,8 +257,26 @@ fn watch_pull_requests(app: &mut Registry, services: &Shared) {
     });
 }
 
+/// Reads the checks last seen running, between the sweeps.
+async fn check_watched(watcher: Arc<Watcher>, env: Env, stopping: CancellationToken) {
+    loop {
+        let pause = env
+            .clock
+            .sleep(Duration::from_millis(watch::watcher::CHECKS_MS));
+        tokio::select! {
+            () = stopping.cancelled() => break,
+            () = pause => {}
+        }
+        tokio::select! {
+            () = stopping.cancelled() => break,
+            () = watcher.checks() => {}
+        }
+    }
+}
+
 /// What the parts work with, once per server.
 struct Services {
+    agent: AgentLogins,
     github: GitHub,
     branches: Arc<BranchLookup>,
     summaries: Arc<Summaries>,
@@ -438,7 +502,7 @@ impl HostSettings for Hosts {
         let settings = self.0.current();
         let github = settings.source_control_hosts.get("github");
         (
-            serde_json::to_value(github).unwrap_or_default(),
+            decoded_settings(&serde_json::to_value(github).unwrap_or_default()),
             serde_json::to_value(&settings.secret_providers).unwrap_or_default(),
         )
     }
@@ -551,6 +615,7 @@ impl Needs {
         .with_sign_in(Arc::clone(&sign_in));
         let live = Arc::new(Live::new(Arc::clone(&env.clock), env.uuids.v4()));
         let media = Arc::new(media::of(github.clone(), Arc::clone(&env.clock)));
+        let agent = AgentLogins::new(git.clone(), github.clone());
         let settlement = Settlement::new(
             Arc::clone(&summaries),
             Arc::clone(&branches),
@@ -558,6 +623,7 @@ impl Needs {
             Arc::clone(&env.clock),
         );
         Services {
+            agent,
             github,
             branches,
             claims,
@@ -592,6 +658,25 @@ impl HostMedia for Shared {
             request.repository = ours.map(str::to_owned);
         }
         self.0.media.fetch(&request).await
+    }
+}
+
+/// A checkout whose forge is not GitHub, or cannot be told, adds nothing
+/// (`AgentSourceControlEnvironment.forCheckout`).
+#[async_trait]
+impl ForgeEnvironment for Shared {
+    async fn for_checkout(&self, cwd: &str) -> BTreeMap<String, Secret> {
+        let Some(shells) = self.0.shells.get() else {
+            return BTreeMap::new();
+        };
+        let identity = shells.identity(cwd).await;
+        let provider = identity.and_then(|identity| identity.provider);
+        if provider.is_none_or(|provider| provider.as_str() != "github") {
+            return BTreeMap::new();
+        }
+        let token = self.0.agent.token_for(Path::new(cwd)).await;
+        let variable = token.map(|token| ("GH_TOKEN".to_owned(), token));
+        variable.into_iter().collect()
     }
 }
 
@@ -861,13 +946,9 @@ fn operation_failed(operation: &str, detail: &str) -> Value {
     json!({ "_tag": "PullRequestOperationError", "operation": operation, "detail": detail })
 }
 
-/// `github_app_client_id` of the `T3CODE_FEATURE_FLAGS` list.
+/// `github_app_client_id` of the `T3CODE_FEATURE_FLAGS` list; none when the list is invalid.
 fn app_client_id(flags: Option<&str>) -> Option<String> {
-    let entry = flags?.split(',').rev().find_map(|entry| {
-        let (name, value) = entry.split_once('=').unwrap_or((entry, "true"));
-        (name.trim() == "github_app_client_id").then(|| value.trim().to_owned())
-    })?;
-    (!entry.is_empty()).then_some(entry)
+    feature_flags::parse(flags).ok()?.github_app_client_id
 }
 
 /// The pull request of each branch a status is shown for.
@@ -1446,6 +1527,7 @@ impl Feature for PullRequestsFeature {
         app.provides::<dyn RepositoryCloner>(Arc::new(services.clone()));
         app.provides::<dyn HostMedia>(Arc::new(services.clone()));
         app.provides::<dyn ForgeLogins>(Arc::new(services.clone()));
+        app.provides::<dyn ForgeEnvironment>(Arc::new(services.clone()));
         register_methods(app, &services);
         // The list, a pull request, its conversation and diff, and acting on
         // it are built; what the other names stand for is not.

@@ -23,7 +23,7 @@ use crate::rows::copy_button;
 use crate::{file_icons, icons};
 
 /// Wakes the window when a "Copied" is over.
-const COPIED: WakeKey = WakeKey::new(32);
+const COPIED: WakeKey = WakeKey::new(34);
 
 /// The forms a table is copied in as words, in the web app's order.
 const FORMS: [(&str, Format); 4] = [

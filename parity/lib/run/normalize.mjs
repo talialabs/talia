@@ -42,13 +42,16 @@ export function createNormalizer({ dir, port, startMs, endMs, literals = new Set
       `(?<httptime>${HTTP_DATE})`,
       // Upstream names the session cookie after the port and a hash of the state directory.
       `(?<cookie>t3_session_${port}_[0-9a-f]{12})`,
-      // An id that ends in the time it was made (`server:force-stop:<run>:<ms>`).
-      `(?<=server:force-stop:\\S{1,300}:)(?<ms>\\d{13})(?!\\d)`,
+      // An id that ends in the time it was made (`server:force-stop:<run>:<ms>`,
+      // `workflow:interrupt:<thread>:<turn>:<ms>`).
+      `(?<=(?:server:force-stop|workflow:interrupt):\\S{1,300}:)(?<ms>\\d{13})(?!\\d)`,
       `(?<uuid>${UUID})`,
       // The chance part of a worktree's folder, after the name of its branch.
       `(?<folder>(?<=/worktrees/[^/\\s"]{1,100}/[^/\\s"]{1,200}-)[0-9a-f]{16}(?![0-9a-zA-Z]))`,
       // The id a server gives a prompt for OpenCode: the time, then chance.
       "(?<opencode>msg_[0-9a-f]{12}[0-9A-Za-z]{14,})",
+      // The random end of the folder a short text is asked in.
+      "(?<temp>(?<=/t3-[a-z]{1,20}-text-)[A-Za-z0-9]{6}(?![A-Za-z0-9]))",
       `(?<hex>${HEX})`,
     ];
     return (pattern = new RegExp(parts.join("|"), "g"));
@@ -80,6 +83,7 @@ export function createNormalizer({ dir, port, startMs, endMs, literals = new Set
       if (groups.origin !== undefined) return match.slice(0, -String(port).length) + "<port>";
       if (groups.signed !== undefined) return hole("signed", match);
       if (groups.ms !== undefined) return "<epoch-ms>";
+      if (groups.temp !== undefined) return "<temp>";
       if (groups.uuid !== undefined) return hole("uuid", match.toLowerCase());
       if (groups.folder !== undefined) return hole("folder", match);
       if (groups.opencode !== undefined) return hole("opencode", match);

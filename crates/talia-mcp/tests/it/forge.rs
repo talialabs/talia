@@ -21,7 +21,8 @@ use talia_app::{Feature, Need, Registry};
 use talia_auth::SessionCheck;
 use talia_fold::Fold;
 use talia_kernel::{
-    AgentPullRequest, AgentPullRequests, Cause, EventSink, OpenedForAgent, ProjectFolders, Write,
+    AgentPullRequest, AgentPullRequestError, AgentPullRequests, Cause, EventSink, OpenedForAgent,
+    ProjectFolders, PushHooks, UnapprovedPushHooks, Write,
 };
 use talia_log::LogFeature;
 use talia_model::{Event, ProjectId};
@@ -30,11 +31,15 @@ use talia_pull_requests::github::Endpoints;
 use talia_reads::ReadsFeature;
 use talia_shell::ProjectShells;
 use talia_store::{Options, StateDir, Store};
+use tempfile::TempDir;
 use tokio::sync::Notify;
 
 use crate::links::{Projects, said};
 use crate::support::{World, fixture};
 use crate::threads::NoClients;
+
+/// What the fake opener's push hook is approved by.
+pub(crate) const HOOKS_DIGEST: &str = "state";
 
 /// GitHub as it was recorded: a request is answered with the reply upstream
 /// got for it, and noted.
@@ -60,11 +65,10 @@ fn key(method: &str, path: &str, body: &Value, accept: &str) -> String {
                 .nth(1)
                 .unwrap_or_default();
             // talia asks the redesign's question for the conversation, which
-            // names two more variables than the pin's.
+            // names one more variable than the pin's.
             let mut variables = body["variables"].clone();
             if let Some(variables) = variables.as_object_mut() {
                 variables.remove("requestEvents");
-                variables.remove("requestedReviewers");
             }
             json!({ "name": named, "variables": variables })
         }
@@ -198,11 +202,14 @@ impl ProjectFolders for Folders {
 /// `createPullRequest` as the recorder's stand-in scripts it, by the title;
 /// what it is asked is noted.
 #[derive(Default)]
-struct Opener(Mutex<Vec<Value>>);
+pub(crate) struct Opener(pub(crate) Mutex<Vec<Value>>);
 
 #[async_trait]
 impl AgentPullRequests for Opener {
-    async fn open_for_agent(&self, input: AgentPullRequest) -> Result<OpenedForAgent, String> {
+    async fn open_for_agent(
+        &self,
+        input: AgentPullRequest,
+    ) -> Result<OpenedForAgent, AgentPullRequestError> {
         let mut asked = json!({
             "cwd": input.cwd,
             "title": input.title,
@@ -218,7 +225,44 @@ impl AgentPullRequests for Opener {
             .unwrap_or_else(PoisonError::into_inner)
             .push(asked);
         if input.title == "refused" {
-            return Err("Git manager failed in createPullRequest: This repository has no local branch x. Nothing was pushed.".to_owned());
+            return Err(AgentPullRequestError::Failed("Git manager failed in createPullRequest: This repository has no local branch x. Nothing was pushed.".to_owned()));
+        }
+        // Hooks that are edited before the push that was approved: `edited`
+        // once, `restless` every time.
+        let reported = match (input.title.as_str(), &input.hooks) {
+            ("edited", PushHooks::Approved(None)) => Some("first".to_owned()),
+            ("edited", PushHooks::Approved(Some(digest))) if digest != "edited" => {
+                Some("edited".to_owned())
+            }
+            ("restless", PushHooks::Approved(digest)) => {
+                let last = digest.as_deref().and_then(|it| it.strip_prefix("edit-"));
+                let next = last.and_then(|it| it.parse::<u32>().ok()).unwrap_or(0) + 1;
+                Some(format!("edit-{next}"))
+            }
+            _ => None,
+        };
+        if let Some(digest) = reported {
+            return Err(AgentPullRequestError::Unapproved(Box::new(
+                UnapprovedPushHooks {
+                    branch: "main".to_owned(),
+                    files: vec![format!("{}/.git/hooks/pre-push", input.cwd)],
+                    commands: Vec::new(),
+                    digest,
+                },
+            )));
+        }
+        // A repository with a push hook, which runs only once approved.
+        let approved = PushHooks::Approved(Some(HOOKS_DIGEST.to_owned()));
+        if input.title == "hooked" && input.hooks != approved && input.hooks != PushHooks::Off {
+            let file = format!("{}/.git/hooks/pre-push", input.cwd);
+            return Err(AgentPullRequestError::Unapproved(Box::new(
+                UnapprovedPushHooks {
+                    branch: "main".to_owned(),
+                    files: vec![file],
+                    commands: Vec::new(),
+                    digest: HOOKS_DIGEST.to_owned(),
+                },
+            )));
         }
         let existing = input.title == "existing";
         let number = match input.title.as_str() {
@@ -234,7 +278,7 @@ impl AgentPullRequests for Opener {
             head: input.head.unwrap_or_else(|| "feature/one".to_owned()),
             draft: (input.title != "unlisted" && !existing)
                 .then_some(input.draft && input.title != "ready"),
-            hooks_skipped: false,
+            hooks_skipped: input.title == "hooked" && input.hooks == PushHooks::Off,
             stacked_on: None,
         })
     }
@@ -249,7 +293,7 @@ fn opening(recorded: &Value) -> Value {
         "body": recorded["body"],
         "draft": flag("draft"),
         "private": flag("private"),
-        "hooks": if recorded.get("pushHooks").is_none() { "Run" } else { "Off" },
+        "hooks": if recorded.get("pushHooks").is_none() { "Run" } else { "Approved(None)" },
         "head": recorded["headBranch"],
         "base": recorded["baseBranch"],
     })
@@ -290,8 +334,19 @@ impl Feature for Stack {
     }
 }
 
-/// The calls of a recording, and what is wrong of them.
-async fn replay(name: &str, skipped: &[&str]) {
+/// A server with a recording's threads, over a fake host and opener.
+pub(crate) struct Staged {
+    pub(crate) world: World,
+    pub(crate) opener: Arc<Opener>,
+    github: GitHub,
+    keys: Vec<String>,
+    pub(crate) recorded: Value,
+    _directory: TempDir,
+}
+
+pub(crate) const CLAUDE_LIMITED: &str = "t-claude-limited";
+
+pub(crate) async fn stage(name: &str) -> Staged {
     let recorded = fixture(name);
     let mut replies = HashMap::new();
     let exchanges = recorded["exchanges"].as_array().unwrap();
@@ -349,7 +404,8 @@ async fn replay(name: &str, skipped: &[&str]) {
         base,
         sink: Mutex::default(),
     };
-    let world = World::stored(directory.path(), &stack);
+    // Its requests for approval are found again by their ids.
+    let world = World::stored_with_real_ids(directory.path(), &stack);
     let sink = stack.sink.lock().unwrap().take().unwrap();
     for event in recorded["seed"].as_array().unwrap() {
         let event: Event = serde_json::from_value(event.clone()).unwrap();
@@ -359,7 +415,44 @@ async fn replay(name: &str, skipped: &[&str]) {
         };
         sink.get().write(write).await.unwrap();
     }
+    // The limited caller again as `CLAUDE_LIMITED`, whose run is Claude's.
+    for event in recorded["seed"].as_array().unwrap() {
+        let limited = event.to_string();
+        if !limited.contains("t-limited") {
+            continue;
+        }
+        let twin = limited
+            .replace("t-limited", CLAUDE_LIMITED)
+            .replace("\"codex\"", "\"claudeAgent\"")
+            .replace("\"seed:", "\"twin:");
+        let write = Write {
+            events: vec![serde_json::from_str(&twin).unwrap()],
+            ..Write::default()
+        };
+        sink.get().write(write).await.unwrap();
+    }
 
+    Staged {
+        world,
+        opener,
+        github,
+        keys,
+        recorded,
+        _directory: directory,
+    }
+}
+
+/// The calls of a recording, and what is wrong of them.
+async fn replay(name: &str, skipped: &[&str]) {
+    let Staged {
+        world,
+        opener,
+        github,
+        keys,
+        recorded,
+        _directory,
+    } = stage(name).await;
+    let exchanges = recorded["exchanges"].as_array().unwrap();
     // As the recorder's settings.
     world.set(json!({ "removeAgentCreditsOnMerge": true }));
     let mut signed_in = HashMap::new();
@@ -450,45 +543,6 @@ async fn replay(name: &str, skipped: &[&str]) {
             ));
         }
     }
-    // A client that can put the question to a person is not pushed past the
-    // hooks: the opening is told to ask.
-    let thread = recorded["callers"]["limited"]["thread"].as_str().unwrap();
-    let authorization = signed_in[thread].0.authorization.reveal();
-    let create = json!({
-        "name": "pull_request_create",
-        "arguments": { "title": "new", "body": "", "stack": false },
-    });
-    let asked_with = || std::mem::take(&mut *opener.0.lock().unwrap());
-    for (capabilities, hooks) in [
-        (json!({ "elicitation": {} }), "NeedApproval"),
-        (json!({ "elicitation": { "form": {} } }), "NeedApproval"),
-        (json!({ "elicitation": { "url": {} } }), "Off"),
-    ] {
-        let params = create.clone();
-        world
-            .ask_with(authorization, capabilities.clone(), "tools/call", params)
-            .await;
-        assert_eq!(asked_with()[0]["hooks"], hooks, "{capabilities}");
-    }
-    // A request of the newer protocol says for itself what its client can.
-    let mut params = create.clone();
-    params["_meta"] = json!({
-        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-        "io.modelcontextprotocol/clientCapabilities": { "elicitation": {} },
-    });
-    let body = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params });
-    let request = axum::http::Request::post("/mcp")
-        .header("authorization", authorization)
-        .header("content-type", "application/json")
-        .header("accept", "application/json, text/event-stream")
-        .header("mcp-protocol-version", "2026-07-28")
-        .header("mcp-method", "tools/call")
-        .header("mcp-name", "pull_request_create")
-        .body(Body::from(body.to_string()))
-        .unwrap();
-    let answered = world.send(request).await.text().await;
-    assert_eq!(asked_with()[0]["hooks"], "NeedApproval", "{answered}");
-
     let unknown = github.unknown.lock().unwrap().clone();
     assert!(
         wrong.is_empty(),

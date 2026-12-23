@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::Markdown;
 use talia_native_client::attached::{self, Attached};
+use talia_native_client::background::Wake;
 use talia_native_client::thread::{Item, Kind, Older, Status, Tool};
 use talia_native_client::time::{Millis, clock, duration};
 use talia_native_client::timeline::Row;
@@ -18,7 +19,10 @@ use crate::app::conversation::Loaded;
 use crate::app::{App, Aside};
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::media;
-use crate::{approval, ask, code_blocks_view, diff_stat, forks_view, icons, plan, printed, tables};
+use crate::{
+    approval, ask, code_blocks_view, compaction, diff_stat, forks_view, icons, plan, printed,
+    quotes_view, subagent, tables,
+};
 
 /// What a row needs besides itself.
 pub struct Shown<'a> {
@@ -81,7 +85,12 @@ pub fn view(row: &Row, shown: &Shown) -> El {
             open,
             diff,
         } => fold(look, key, label, *open, *diff),
-        Row::Working { since, paused } => {
+        Row::More { key, count, open } => subagent::more(look, key, *count, *open),
+        Row::Working {
+            since,
+            paused,
+            compacting,
+        } => {
             // Whole seconds: a tenth would ask for ten frames a second.
             let took = |from: Millis, to: Millis| {
                 let seconds = (to - from).max(0) / 1_000;
@@ -90,7 +99,11 @@ pub fn view(row: &Row, shown: &Shown) -> El {
             let words = match (since, paused) {
                 (Some(since), Some(paused)) => format!("Paused at {}", took(*since, *paused)),
                 (None, Some(_)) => "Paused".to_owned(),
+                (Some(since), None) if *compacting => {
+                    format!("Compacting for {}", took(*since, shown.now))
+                }
                 (Some(since), None) => format!("Working for {}", took(*since, shown.now)),
+                (None, None) if *compacting => "Compacting\u{2026}".to_owned(),
                 (None, None) => "Working".to_owned(),
             };
             working(look, words)
@@ -196,6 +209,7 @@ fn item_row(item: &Item, shown: &Shown) -> El {
             worked(item, shown, &line, detail)
         }
         Kind::Tool(tool) => tool_row(item, tool, shown),
+        Kind::Agent(agent) => subagent::line(item, agent, shown),
         Kind::Approval(approval) if approval.waiting.pending => approval::card(approval, shown),
         Kind::Approval(approval) => approval::answered(approval, item.status == Status::Done, look),
         Kind::Question(asked) => {
@@ -219,6 +233,18 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         Kind::Stopped(text) => notice(look, &icons::STOPPED, "Run interrupted", text, look.muted),
         Kind::Error(text) => failure(look, text),
         Kind::Notice(text) => notice(look, &icons::NOTICE, "", text, look.muted),
+        Kind::Wake(wake) => {
+            let line = Line {
+                icon: wake_icon(wake),
+                words: &wake.words,
+                failed: wake.failed,
+            };
+            let detail = shown.open.then(|| prose(look, &wake.body));
+            worked(item, shown, &line, Some(detail.unwrap_or_else(el)))
+        }
+        Kind::Compaction { words, failure, .. } => {
+            compaction::line(look, words, failure.as_deref())
+        }
         Kind::Fork { thread, from } => forks_view::marker(look, thread, *from),
     }
 }
@@ -234,13 +260,13 @@ fn user(look: &Look, words: &str, attached: &[Attached], pictures: &HashMap<Stri
             .py(10.0)
             .radius(14.0)
             .fill(look.bubble)
-            .child(
+            .child(quotes_view::sent(look, words).unwrap_or_else(|| {
                 text(words)
                     .font(BODY.lh(22.0))
                     .color(look.text)
                     .wrap_anywhere()
-                    .selectable(true),
-            )
+                    .selectable(true)
+            }))
     });
     col()
         .pt(24.0)
@@ -363,9 +389,25 @@ fn markdown(
 /// Whether the row is one step among the agent's work.
 pub fn is_step(item: &Item) -> bool {
     match &item.kind {
-        Kind::Tool(_) | Kind::Reasoning { .. } | Kind::Todo(_) | Kind::Question(_) => true,
+        Kind::Tool(_)
+        | Kind::Agent(_)
+        | Kind::Reasoning { .. }
+        | Kind::Todo(_)
+        | Kind::Question(_) => true,
         Kind::Approval(approval) => !approval.waiting.pending,
         _ => false,
+    }
+}
+
+/// What a finished piece of work was (`workEntryIconName`).
+fn wake_icon(wake: &Wake) -> &'static Icon {
+    match wake.source.as_str() {
+        _ if wake.failed => &icons::ERROR,
+        "subagent" | "delegated_task" => &icons::AGENT,
+        "command" => &icons::TERMINAL,
+        "monitor" => &icons::EYE,
+        "system" => &icons::NOTICE,
+        _ => &icons::TOOL,
     }
 }
 
@@ -377,7 +419,6 @@ fn sign_icon(sign: Sign) -> &'static Icon {
         Sign::One(Did::Read) => &icons::EYE,
         Sign::One(Did::Search) => &icons::SEARCH,
         Sign::One(Did::Web) => &icons::GLOBE,
-        Sign::One(Did::Agent) => &icons::AGENT,
         Sign::One(Did::Other) => &icons::TOOL,
         Sign::Mixed => &icons::HAMMER,
     }

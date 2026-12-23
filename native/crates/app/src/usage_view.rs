@@ -10,6 +10,7 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::usage_chart::{chart, color, written};
+use crate::usage_limits_view;
 
 const FIGURE: TextStyle = TextStyle::new(36.0, 600.0);
 const BIG: TextStyle = TextStyle::new(16.0, 500.0);
@@ -67,6 +68,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> El {
                 ),
         );
     col()
+        .key("usage-layer")
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
@@ -124,6 +126,7 @@ fn tool(look: &Look, key: &str, sign: &'static Icon, name: &str) -> El {
 /// A choice of a few, side by side.
 fn segments(look: &Look, name: &str, choices: Vec<El>) -> El {
     row()
+        .key(name)
         .role("group")
         .label(name)
         .padding(2.0)
@@ -174,30 +177,45 @@ fn header(look: &Look, main: &Main) -> El {
             })
         })
         .collect();
-    let metrics = [(Metric::Cost, "Cost"), (Metric::Tokens, "Tokens")]
-        .into_iter()
-        .map(|(metric, words)| {
-            segment(
-                look,
-                format!("usage-{}", words.to_lowercase()),
-                words,
-                main.usage.metric == metric,
-            )
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.usage.metric = metric;
-                }
-            })
-        })
-        .collect();
-    let refresh = tool(look, "usage-refresh", &icons::RESET, "Refresh usage");
-    let refresh = if main.usage.loading() {
-        refresh.aria_disabled(true).opacity(0.4)
-    } else {
-        refresh.on_press(|app: &mut App| {
+    let limits = main.usage.metric == Metric::Limits;
+    let metrics = [
+        (Metric::Cost, "Cost"),
+        (Metric::Tokens, "Tokens"),
+        (Metric::Limits, "Limits"),
+    ]
+    .into_iter()
+    .map(|(metric, words)| {
+        segment(
+            look,
+            format!("usage-{}", words.to_lowercase()),
+            words,
+            main.usage.metric == metric,
+        )
+        .on_press(move |app: &mut App| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
-                main.refresh_usage(now);
+                main.show_usage_metric(metric, now);
+            }
+        })
+    })
+    .collect();
+    let (again, busy) = if limits {
+        ("Refresh limits", main.usage.limits_refreshing())
+    } else {
+        ("Refresh usage", main.usage.loading())
+    };
+    let refresh = tool(look, "usage-refresh", &icons::RESET, again);
+    let refresh = if busy {
+        refresh.aria_disabled(true).opacity(0.4)
+    } else {
+        refresh.on_press(move |app: &mut App| {
+            let now = app.time();
+            if let Some(main) = app.main_mut() {
+                if limits {
+                    main.refresh_limits(now, false);
+                } else {
+                    main.refresh_usage(now);
+                }
             }
         })
     };
@@ -230,7 +248,8 @@ fn header(look: &Look, main: &Main) -> El {
                 .justify_end()
                 .items_center()
                 .gap(8.0)
-                .child(segments(look, "Usage period", periods))
+                // Limits are those of now: they have no period.
+                .children((!limits).then(|| segments(look, "Usage period", periods)))
                 .child(segments(look, "Usage metric", metrics))
                 .child(refresh)
                 .child(close),
@@ -286,6 +305,12 @@ fn body(look: &Look, main: &Main, wide: bool) -> Vec<El> {
     if !asks.is_empty() {
         return vec![access(look, main, &asks)];
     }
+    if main.usage.metric == Metric::Limits {
+        if !main.server_config().loaded() {
+            return vec![skeleton(look)];
+        }
+        return usage_limits_view::body(look, main, wide);
+    }
     let Some(shown) = main.usage.shown() else {
         if main.usage.problem().is_none() {
             return vec![skeleton(look)];
@@ -337,13 +362,36 @@ fn body(look: &Look, main: &Main, wide: bool) -> Vec<El> {
 
 /// The question whether the agents' files may be read (`UsageAccessQuestion`).
 fn access(look: &Look, main: &Main, asks: &[usage::Ask]) -> El {
-    let rows = asks.iter().map(|ask| {
+    let saving = main.usage.saving();
+    let rows = asks.iter().map(move |ask| {
         let on = !main.usage.declined(&ask.instance);
         let instance = ask.instance.clone();
         let sign = if ask.driver == "claudeAgent" {
             mark(look, Provider::Claude, 18.0)
         } else {
             icon(&icons::AGENT, 18.0).color(look.muted)
+        };
+        let switch = row()
+            .key(format!("usage-allow-{}", ask.instance))
+            .role("switch")
+            .focusable(true)
+            .label(ask.name.as_str())
+            .checked(on)
+            .w(34.0)
+            .h(20.0)
+            .padding(2.0)
+            .radius(10.0)
+            .fill(if on { look.title } else { look.line })
+            .children(on.then(|| el().grow(1.0)))
+            .child(el().size(16.0, 16.0).radius(8.0).fill(look.raised));
+        let switch = if saving {
+            switch.aria_disabled(true).opacity(0.5)
+        } else {
+            switch.on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.toggle_usage_ask(&instance);
+                }
+            })
         };
         row()
             .px(16.0)
@@ -366,42 +414,33 @@ fn access(look: &Look, main: &Main, asks: &[usage::Ask]) -> El {
                     .child(text(ask.name.as_str()).font(SMALL_MEDIUM).color(look.text))
                     .child(text(ask.reads()).font(TINY).color(look.muted)),
             )
-            .child(
-                row()
-                    .key(format!("usage-allow-{}", ask.instance))
-                    .role("switch")
-                    .focusable(true)
-                    .label(ask.name.as_str())
-                    .checked(on)
-                    .w(34.0)
-                    .h(20.0)
-                    .padding(2.0)
-                    .radius(10.0)
-                    .fill(if on { look.title } else { look.line })
-                    .children(on.then(|| el().grow(1.0)))
-                    .child(el().size(16.0, 16.0).radius(8.0).fill(look.raised))
-                    .on_press(move |app: &mut App| {
-                        if let Some(main) = app.main_mut() {
-                            main.toggle_usage_ask(&instance);
-                        }
-                    }),
-            )
+            .child(switch)
     });
-    let saving = main.usage.saving();
     let none = asks.iter().all(|ask| main.usage.declined(&ask.instance));
+    // A press answers for what stands on the screen, not for what has come since.
+    let drawn: Vec<String> = asks.iter().map(|ask| ask.instance.clone()).collect();
     let answer = |one: El, allow: bool, off: bool| {
         if off {
             one.aria_disabled(true).opacity(0.5)
         } else {
+            let drawn = drawn.clone();
             one.on_press(move |app: &mut App| {
                 let now = app.time();
                 if let Some(main) = app.main_mut() {
-                    main.answer_usage_asks(allow, now);
+                    main.answer_usage_asks(allow, &drawn, now);
                 }
             })
         }
     };
+    let problem = main.usage.save_problem().map(|words| {
+        row()
+            .key("usage-access-problem")
+            .role("alert")
+            .label(words)
+            .child(text(words).font(SMALL).color(look.failed).wrap())
+    });
     col()
+        .key("usage-question")
         .w_full()
         .py(48.0)
         .items_center()
@@ -434,6 +473,7 @@ fn access(look: &Look, main: &Main, asks: &[usage::Ask]) -> El {
                         .fill(look.raised)
                         .children(rows),
                 )
+                .children(problem)
                 .child(
                     row()
                         .gap(8.0)
@@ -491,7 +531,7 @@ fn overview(look: &Look, main: &Main, shown: &Shown, wide: bool) -> Vec<El> {
     let figure = written(
         metric,
         match metric {
-            Metric::Cost => data.cost,
+            Metric::Cost | Metric::Limits => data.cost,
             Metric::Tokens => data.tokens.total(),
         },
     );
@@ -527,14 +567,14 @@ fn overview(look: &Look, main: &Main, shown: &Shown, wide: bool) -> Vec<El> {
     let value = |provider: Provider| {
         let one = data.providers.iter().find(|one| one.provider == provider);
         one.map_or((0.0, 0.0, 0.0), |one| match metric {
-            Metric::Cost => (one.cost, one.cost_share, one.sessions),
+            Metric::Cost | Metric::Limits => (one.cost, one.cost_share, one.sessions),
             Metric::Tokens => (one.tokens, one.token_share, one.sessions),
         })
     };
     let mut ranked = providers.clone();
     ranked.sort_by(|&a, &b| value(b).0.total_cmp(&value(a).0));
     let of = match metric {
-        Metric::Cost => "of cost",
+        Metric::Cost | Metric::Limits => "of cost",
         Metric::Tokens => "of tokens",
     };
     let by_provider = ranked.iter().map(|&provider| {
@@ -570,9 +610,9 @@ fn overview(look: &Look, main: &Main, shown: &Shown, wide: bool) -> Vec<El> {
     let left = col().gap(20.0).child(head).children(by_provider);
     let heading = match (hourly, metric) {
         (true, Metric::Tokens) => "Hourly processed tokens",
-        (true, Metric::Cost) => "Hourly cost",
+        (true, Metric::Cost | Metric::Limits) => "Hourly cost",
         (false, Metric::Tokens) => "Daily processed tokens",
-        (false, Metric::Cost) => "Daily cost",
+        (false, Metric::Cost | Metric::Limits) => "Daily cost",
     };
     let right = col()
         .gap(12.0)
@@ -593,17 +633,21 @@ fn overview(look: &Look, main: &Main, shown: &Shown, wide: bool) -> Vec<El> {
         col().gap(24.0).child(left).child(right)
     };
 
-    let messages = data
-        .messages
-        .iter()
-        .map(|words| text(words.as_str()).font(SMALL).color(look.muted).wrap());
+    let messages = data.messages.iter().enumerate().map(|(at, words)| {
+        text(words.as_str())
+            .key(format!("usage-message-{at}"))
+            .font(SMALL)
+            .color(look.muted)
+            .wrap()
+    });
     let mut parts: Vec<El> = messages.collect();
-    parts.push(top);
-    parts.push(totals(look, data, wide));
+    // Each is named: what comes after a part that is only sometimes there would else be made anew.
+    parts.push(top.key("usage-top"));
+    parts.push(totals(look, data, wide).key("usage-totals"));
     if data.tokens.total() > 0.0 {
-        parts.push(shares(look, data, metric, wide));
+        parts.push(shares(look, data, metric, wide).key("usage-shares"));
     }
-    parts.push(breakdown(look, main, shown, &providers));
+    parts.push(breakdown(look, main, shown, &providers).key("usage-breakdown"));
     parts
 }
 
@@ -716,7 +760,7 @@ fn shares(look: &Look, data: &Usage, metric: Metric, wide: bool) -> El {
         Metric::Tokens => share_bar(look, "Tokens by type", &data.token_types(), metric, None)
             .into_iter()
             .collect(),
-        Metric::Cost => {
+        Metric::Cost | Metric::Limits => {
             let premium = (data.speed_premium >= 0.005).then(|| {
                 text(format!("+{} for speed", usage::usd(data.speed_premium)))
                     .font(TINY)
@@ -747,13 +791,13 @@ fn end(width: f32, cell: El) -> El {
 
 fn model_row(look: &Look, model: &Model, metric: Metric, peak: f64) -> El {
     let value = match metric {
-        Metric::Cost => model.cost,
+        Metric::Cost | Metric::Limits => model.cost,
         Metric::Tokens => model.tokens.total(),
     };
     let share = match metric {
         Metric::Tokens => usage::percent(model.token_share),
-        Metric::Cost if model.cost_unknown() => "-".to_owned(),
-        Metric::Cost => usage::percent(model.cost_share),
+        Metric::Cost | Metric::Limits if model.cost_unknown() => "-".to_owned(),
+        Metric::Cost | Metric::Limits => usage::percent(model.cost_share),
     };
     let cost = if model.cost_unknown() {
         "Unpriced".to_owned()
@@ -829,7 +873,7 @@ fn empty(look: &Look) -> El {
 fn by_model(look: &Look, data: &Usage, metric: Metric) -> El {
     let mut models: Vec<&Model> = data.models.iter().collect();
     let value = |model: &Model| match metric {
-        Metric::Cost => model.cost,
+        Metric::Cost | Metric::Limits => model.cost,
         Metric::Tokens => model.tokens.total(),
     };
     if metric == Metric::Tokens {

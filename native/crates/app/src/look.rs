@@ -44,6 +44,8 @@ pub struct Look {
     pub done: Color,
     pub failed: Color,
     pub markdown: MarkdownStyle,
+    /// Links, and the chips of quotes in the message field.
+    pub link: Color,
 }
 
 pub const BODY: TextStyle = TextStyle::new(14.0, 400.0);
@@ -183,6 +185,7 @@ impl Look {
             done: c("#006a0f", "#5ed56b"),
             failed: c("#ab0000", "#ff786c"),
             markdown,
+            link,
         }
     }
 
