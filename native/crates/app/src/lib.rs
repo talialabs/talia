@@ -290,6 +290,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     row_menu::view(app, main, dark, &mut menus);
     thread_pulls_view::menus(app, main, dark, &mut menus);
     code_blocks_view::layers(app, main, dark, cx.window_size(), &mut menus);
+    browse_view::menu(app, main, dark, &mut menus);
     if details {
         issue_links_view::hover_card(app, main, dark, &mut menus);
     }
@@ -341,6 +342,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(thread_pulls_view::dialog(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
         .children(pages_view::overlay(app, main, dark, cx.window_size()))
+        .children(browse_view::overlay(app, main, dark))
         .children(palette_view::overlay(app, main, dark))
         .children(menus)
         .children(terminal_view::layers(app, main, dark))
