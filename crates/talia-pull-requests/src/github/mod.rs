@@ -460,7 +460,7 @@ impl GitHub {
         }
         let credentials = &self.0.credentials;
         if self.app_for(host).is_some()
-            && credentials.saved(host)?.is_none()
+            && credentials.saved(host).await?.is_none()
             && !credentials.ruled(host, repository).await
         {
             match self.app_token(host).await {

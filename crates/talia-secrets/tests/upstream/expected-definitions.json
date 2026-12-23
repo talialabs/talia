@@ -1,0 +1,275 @@
+{
+ "references": [
+  [
+   "op://vault/item/field",
+   true
+  ],
+  [
+   "op://vault/item/section/field",
+   true
+  ],
+  [
+   "op://v/i/f",
+   true
+  ],
+  [
+   "op://Private/Two Words/a.b_c-d",
+   true
+  ],
+  [
+   "op://v/i/f?attribute=otp",
+   true
+  ],
+  [
+   "op://v/i/f?ssh-format=openssh",
+   true
+  ],
+  [
+   "op://v/i/f?attribute=",
+   false
+  ],
+  [
+   "op://v/i/f?Attribute=otp",
+   false
+  ],
+  [
+   "op://v/i/f?a=b&c=d",
+   false
+  ],
+  [
+   "op://v/i",
+   false
+  ],
+  [
+   "op://v/i/s/f/g",
+   false
+  ],
+  [
+   "op://v//f",
+   false
+  ],
+  [
+   "op://v/ i/f",
+   false
+  ],
+  [
+   "op://v/i /f",
+   false
+  ],
+  [
+   "op://v/i/f ",
+   false
+  ],
+  [
+   "op://v/i/f\n",
+   false
+  ],
+  [
+   "op://v/i/{{ f }}",
+   false
+  ],
+  [
+   "op://v/i/f\tg",
+   false
+  ],
+  [
+   "op://v/i/é",
+   false
+  ],
+  [
+   "OP://v/i/f",
+   false
+  ],
+  [
+   "op:/v/i/f",
+   false
+  ],
+  [
+   " op://v/i/f",
+   false
+  ],
+  [
+   "openai",
+   false
+  ],
+  [
+   "",
+   false
+  ],
+  [
+   "op://v/i/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   true
+  ],
+  [
+   "op://v/i/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   false
+  ]
+ ],
+ "configs": [
+  [
+   {
+    "account": "my.1password.com"
+   },
+   true
+  ],
+  [
+   {
+    "account": "A1_b-c.d",
+    "more": true
+   },
+   true
+  ],
+  [
+   {
+    "account": "a"
+   },
+   true
+  ],
+  [
+   {
+    "account": ""
+   },
+   false
+  ],
+  [
+   {
+    "account": "-a"
+   },
+   false
+  ],
+  [
+   {
+    "account": ".a"
+   },
+   false
+  ],
+  [
+   {
+    "account": "a b"
+   },
+   false
+  ],
+  [
+   {
+    "account": "a@b.com"
+   },
+   false
+  ],
+  [
+   {
+    "account": "é"
+   },
+   false
+  ],
+  [
+   {
+    "account": "a\n"
+   },
+   false
+  ],
+  [
+   {
+    "account": 1
+   },
+   false
+  ],
+  [
+   {},
+   false
+  ],
+  [
+   {
+    "account": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   true
+  ],
+  [
+   {
+    "account": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   false
+  ]
+ ],
+ "flags": [
+  [
+   null,
+   false
+  ],
+  [
+   "",
+   false
+  ],
+  [
+   "secret_providers",
+   true
+  ],
+  [
+   " secret_providers , typo_flag ",
+   true
+  ],
+  [
+   "secret_providers=1",
+   true
+  ],
+  [
+   "secret_providers=yes",
+   true
+  ],
+  [
+   "secret_providers=on",
+   true
+  ],
+  [
+   "secret_providers=y",
+   true
+  ],
+  [
+   "secret_providers=TRUE",
+   false
+  ],
+  [
+   "secret_providers=",
+   false
+  ],
+  [
+   "secret_providers=0",
+   false
+  ],
+  [
+   "secret_providers=0,github_app_client_id=Iv23=x",
+   false
+  ],
+  [
+   "secret_providers,secret_providers=false",
+   false
+  ],
+  [
+   "github_app_client_id=Iv23,secret_providers=maybe",
+   false
+  ],
+  [
+   "secret_providers,home_widgets=maybe",
+   false
+  ],
+  [
+   "secret_providers,home_widgets=",
+   true
+  ],
+  [
+   "secret_providers,other=maybe",
+   true
+  ],
+  [
+   "Secret_Providers",
+   false
+  ],
+  [
+   "=true,secret_providers",
+   true
+  ],
+  [
+   "secret_providers = true ",
+   true
+  ]
+ ]
+}
