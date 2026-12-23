@@ -262,7 +262,9 @@ impl State {
                 model_cooldown: None,
                 retry: turn.retry.as_ref().map(|it| it.retry.clone()),
                 retry_started_at: turn.retry.as_ref().map(|it| it.started),
-                child_turns_continue: false,
+                child_turns_continue: self.work.follows
+                    && (self.active.as_deref())
+                        .is_some_and(|root| self.work.children.work_below(root)),
             })),
         };
         out.push(AdapterEvent::TurnTerminal {
@@ -283,8 +285,8 @@ impl State {
         self.turn_over.cancel();
         if shared.adapter.flavor.works_after_prompt() {
             self.release(turn);
-        } else if ending == Ending::Completed {
-            self.keep_for_children(turn);
+        } else {
+            self.keep_for_children(turn, ending == Ending::Completed);
         }
     }
 

@@ -884,3 +884,185 @@ git switch -q t3code/pr-8/feature/8 && echo more >> b",
     ensure!(private.contains("t3code/pr-8/feature/8"), "{private}");
     Ok(())
 }
+
+/// A checkout of `forgejo.example.test:acme/app` with a new branch, and a `gt`
+/// which lists a pull request once one was posted. It notes what it is asked.
+const ON_FORGEJO: &str = r#"git init -q --bare app.git
+printf '#!/bin/sh\nfor last; do :; done\nexec ${last%%%% *} "%s"\n' "$PWD/app.git" > app.ssh
+cat > "$PATH/gt" <<'END'
+#!/bin/sh
+here=${0%/*}
+if [ "$1" = auth ]; then
+  echo '[{"host":"https://forgejo.example.test","user":"octo","active":true}]'
+  exit 0
+fi
+echo "$*" >> "$here/gt-log"
+echo "HTTP/1.1 200" >&2
+pull='{"number":3,"title":"More","html_url":"https://forgejo.example.test/acme/app/pulls/3","state":"open","merged":false,"head":{"ref":"topic","label":"topic","sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","repo":{"full_name":"acme/app"}},"base":{"ref":"main","label":"main","sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","repo":{"full_name":"acme/app"}}}'
+case "$*" in
+  *POST*) touch "$here/opened"; echo "$pull" ;;
+  *pulls*) if [ -f "$here/opened" ]; then echo "[$pull]"; else echo '[]'; fi ;;
+  *) echo '{"default_branch":"main","full_name":"acme/app"}' ;;
+esac
+END
+chmod +x app.ssh "$PATH/gt"
+git init -q app && cd app
+git config core.sshCommand "$PWD/../app.ssh"
+git config ssh.variant simple
+echo a > a && git add -A && git commit -qm Start
+git remote add origin git@forgejo.example.test:acme/app.git
+git push -qu origin main
+git remote set-head origin main
+git switch -qc topic && echo b >> a && git commit -qam More"#;
+
+/// Found by T161: `ChangeRequests::pull_requests` names neither Forgejo nor
+/// TanStack Source, though `BranchLookup` opens pull requests on both. The
+/// branch is pushed and then no pull request is opened.
+#[tokio::test]
+async fn a_pull_request_is_opened_on_forgejo() -> Result<()> {
+    let server = Server::with_github(&[]).await?;
+    server.sh(ON_FORGEJO)?;
+    server.project("app", "app", &json!([])).await?;
+    let done = server
+        .run(json!({
+            "actionId": "a",
+            "cwd": format!("{}/app", server.root),
+            "action": "commit_push_pr",
+        }))
+        .await;
+    let pushed = server.sh("git -C app.git branch --list topic")?;
+    ensure!(
+        done["exit"]["_tag"] == "Success",
+        "pushed: {pushed:?}, then {}",
+        done["exit"]
+    );
+    server.sh("grep -q POST \"$PATH/gt-log\"")?;
+    Ok(())
+}
+
+/// The same on TanStack Source. Its host is turned off here, so that nothing
+/// is asked of it: upstream says that, once it has pushed.
+#[tokio::test]
+async fn opening_a_pull_request_on_tanstack_source_gets_as_far_as_its_login() -> Result<()> {
+    let server = Server::with_github(&[]).await?;
+    server.set(&json!({ "sourceControlHosts": { "tanstack-source": {
+        "hosts": { "source.tanstack.com": { "enabled": false } }
+    } } }))?;
+    let on = ON_FORGEJO.replace(
+        "git@forgejo.example.test:acme/app.git",
+        "https://source.tanstack.com/@acme/app.git",
+    );
+    // Pushed before the remote is TanStack Source's by name.
+    let on = on.replace(
+        "git push -qu origin main",
+        "git remote set-url origin ../app.git && git push -qu origin main",
+    );
+    let on = format!(
+        "{on}\ngit push -qu origin topic\ngit remote set-url origin https://source.tanstack.com/@acme/app.git"
+    );
+    server.sh(&on)?;
+    server.project("app", "app", &json!([])).await?;
+    let done = server
+        .run(json!({
+            "actionId": "a",
+            "cwd": format!("{}/app", server.root),
+            "action": "create_pr",
+        }))
+        .await;
+    let said = done["exit"].to_string();
+    ensure!(said.contains("is turned off in Settings"), "{said}");
+    Ok(())
+}
+
+/// A request to open that was answered by nothing is not sent again, and the
+/// next action finds what the first one opened.
+#[tokio::test]
+async fn a_forgejo_pull_request_whose_answer_was_lost_is_not_asked_for_twice() -> Result<()> {
+    let server = Server::with_github(&[]).await?;
+    // It opens the request and then fails.
+    let posted = r#"*POST*) touch "$here/opened"; echo "$pull" ;;"#;
+    let on = ON_FORGEJO.replace(posted, r#"*POST*) touch "$here/opened"; exit 1 ;;"#);
+    ensure!(on != ON_FORGEJO, "the stand-in was not changed");
+    server.sh(&on)?;
+    server.project("app", "app", &json!([])).await?;
+    let run = |action: &str| json!({"actionId": action, "cwd": format!("{}/app", server.root), "action": action});
+    let lost = server.run(run("commit_push_pr")).await;
+    ensure!(lost["exit"]["_tag"] == "Failure", "{}", lost["exit"]);
+    server.sh("[ $(grep -c POST \"$PATH/gt-log\") = 1 ]")?;
+    let again = server.run(run("create_pr")).await;
+    ensure!(again["exit"]["_tag"] == "Success", "{}", again["exit"]);
+    ensure!(
+        again.to_string().contains("opened_existing"),
+        "{}",
+        again["exit"]
+    );
+    server.sh("[ $(grep -c POST \"$PATH/gt-log\") = 1 ]")?;
+    Ok(())
+}
+
+/// The same repository; a new branch from the private one is pushed. git
+/// is told to reach the host elsewhere, and `git remote -v` then no longer shows
+/// that the remote is private.
+#[tokio::test]
+async fn a_branch_of_a_private_one_whose_address_git_rewrites() -> Result<()> {
+    let server = Server::with_github(&[]).await?;
+    server.sh(
+        r"git init -q --bare public.git && git init -q --bare private.git
+git init -q app && cd app
+echo a > a && git add -A && git commit -qm Start
+git config url.../public.git.insteadOf https://source.tanstack.com/@acme/app.git
+git config url.../private.git.insteadOf https://source.tanstack.com/@acme/app.private.git
+git remote add origin https://source.tanstack.com/@acme/app.git
+git remote add acme https://source.tanstack.com/@acme/app.private.git
+git push -qu origin main && git remote set-head origin main
+git switch -qc feature/8 && echo secret > b && git add -A && git commit -qm Private
+git push -q acme feature/8 && git fetch -q acme
+git switch -q --no-track -c mine acme/feature/8 && git branch -qD feature/8",
+    )?;
+    server.project("app", "app", &json!([])).await?;
+    let cwd = format!("{}/app", server.root);
+    let run = json!({ "actionId": "a", "cwd": cwd, "action": "push" });
+    let done = server.run(run).await;
+    let public = server.sh("git -C public.git branch --list")?;
+    ensure!(
+        !public.contains("mine"),
+        "public: {public:?}, {}",
+        done["exit"]
+    );
+    Ok(())
+}
+
+/// The git menu's "commit to a new branch and push" from a private
+/// branch is refused, says why, and keeps the commit.
+#[tokio::test]
+async fn a_feature_branch_from_a_private_one_is_refused() -> Result<()> {
+    let server = Server::with_github(&[]).await?;
+    server.sh(r"git init -q --bare public.git
+git init -q app && cd app
+git config http.proxy http://127.0.0.1:1
+echo a > a && git add -A && git commit -qm Start
+git remote add origin ../public.git
+git remote add acme https://source.tanstack.com/@acme/app.private.git
+git push -qu origin main && git remote set-head origin main
+git switch -qc theirs && echo secret > b && git add -A && git commit -qm Private
+git update-ref refs/remotes/acme/feature/8 theirs && echo more >> b")?;
+    server.project("app", "app", &json!([])).await?;
+    let done = server
+        .run(json!({
+            "actionId": "a",
+            "cwd": format!("{}/app", server.root),
+            "action": "commit_push",
+            "featureBranch": true,
+            "commitMessage": "More",
+        }))
+        .await;
+    let public = server.sh("git -C public.git branch --list")?;
+    let here = server.sh("cd app && git branch --show-current && git status --short")?;
+    ensure!(public == "* main\n", "{public:?}, {done}");
+    let said = done.to_string();
+    ensure!(
+        said.contains("work of the private repository acme/app.private"),
+        "{here:?}: {said}"
+    );
+    Ok(())
+}

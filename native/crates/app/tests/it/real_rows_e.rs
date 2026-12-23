@@ -318,8 +318,7 @@ fn an_answer_is_read_aloud_by_the_servers_speech() {
     typed(&mut runtime, "voice-key-field", KEY);
     press(&mut runtime, "voice-key-save");
     until(&mut runtime, "the saved key", |runtime| {
-        runtime.find("key-change-elevenlabs").is_some()
-            && runtime.find("voice-key-field").is_none()
+        runtime.find("key-change-elevenlabs").is_some() && runtime.find("voice-key-field").is_none()
     });
 
     // The provider, after its consent; its models and voices come from the service.
