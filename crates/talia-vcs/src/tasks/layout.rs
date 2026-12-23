@@ -84,6 +84,16 @@ pub(crate) enum Asker {
     },
 }
 
+impl Asker {
+    /// The thread the request is for, none for a client's.
+    pub(crate) fn thread(&self) -> Option<&str> {
+        match self {
+            Self::Thread { thread, .. } => Some(thread.as_str()),
+            Self::Request(_) => None,
+        }
+    }
+}
+
 /// The project's command: cleared to run, or why it stays unrun, worded to
 /// end a sentence about the command.
 pub(crate) enum Cleared {

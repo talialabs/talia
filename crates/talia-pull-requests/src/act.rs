@@ -216,11 +216,13 @@ impl Listing {
             waited_for(self.bitbucket_act(method, api, &repository, input)).await?;
             return Ok(root);
         }
-        if method == "setLabels"
-            && let Some((gt, repository)) = self.on_forgejo(input).await
-        {
+        if let Some((gt, repository)) = self.on_forgejo(input).await {
             let root = repository.root.clone();
-            self.forgejo_set_labels(gt, &repository, input).await?;
+            if method == "setLabels" {
+                self.forgejo_set_labels(gt, &repository, input).await?;
+            } else {
+                self.forgejo_act(gt, &repository, method, input).await?;
+            }
             return Ok(root);
         }
         if let Some((pages, repository)) = self.on_azure(input).await {
@@ -262,10 +264,12 @@ impl Listing {
 
     /// `labelCandidates` or `reviewerCandidates`, which only read.
     pub async fn choices(&self, method: &str, input: &Value) -> Result<Value, Value> {
-        if method == "labelCandidates"
-            && let Some((gt, repository)) = self.on_forgejo(input).await
-        {
-            return self.forgejo_label_choices(gt, &repository, input).await;
+        if let Some((gt, repository)) = self.on_forgejo(input).await {
+            return if method == "labelCandidates" {
+                self.forgejo_label_choices(gt, &repository, input).await
+            } else {
+                self.forgejo_reviewer_choices(gt, &repository, input).await
+            };
         }
         if let Some((glab, repository)) = self.on_gitlab(input).await {
             return self.gitlab_choices(glab, &repository, method, input).await;

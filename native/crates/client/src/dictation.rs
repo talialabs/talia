@@ -7,6 +7,7 @@
 //! the key the server keeps. Dropping a recording ([`Ask::Cancel`]) ends what is under way.
 
 mod desk;
+mod device;
 mod insert;
 mod models;
 mod pcm;
@@ -16,6 +17,9 @@ use std::io;
 use std::sync::Arc;
 
 pub(crate) use desk::{Desk, Wires};
+pub use device::{
+    AUTO, CLOUD_LANGUAGES, ChosenMicrophone, VoiceDevice, effective_language, language_name,
+};
 pub use insert::{Change, Draft, change, commit};
 pub use models::{Change as ModelChange, Model, Models, NO_ANSWER};
 pub use pcm::{Capture, Heard as Captured, RATE, Resampler};
@@ -100,6 +104,16 @@ pub struct Offer {
     pub keys: Vec<Provider>,
     /// The server could write speech down, and has no model for it yet.
     pub no_model: bool,
+    /// What the engine's model speaks.
+    pub spoken: Option<Spoken>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Spoken {
+    pub model: String,
+    pub languages: Vec<String>,
+    /// It finds by itself which of them it hears.
+    pub detects: bool,
 }
 
 impl Offer {
@@ -254,7 +268,7 @@ impl Store {
     /// # Errors
     /// When the file cannot be written.
     pub fn keep_voice_choice(&self, environment: &str, chosen: Chosen) -> io::Result<()> {
-        std::fs::create_dir_all(self.folder())?;
+        let _lock = self.hold_choices()?;
         let file = self.folder().join(FILE);
         let mut all: serde_json::Map<String, Value> = std::fs::read_to_string(&file)
             .ok()
@@ -265,6 +279,6 @@ impl Store {
             Chosen::Off => all.insert(environment.to_owned(), Value::Null),
             Chosen::Nothing => all.remove(environment),
         };
-        std::fs::write(file, serde_json::to_string(&all)?)
+        self.put_file(FILE, serde_json::to_string(&all)?.as_bytes())
     }
 }

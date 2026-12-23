@@ -12,7 +12,7 @@ use axum::http::request::Parts;
 use axum::response::{IntoResponse as _, Response};
 use futures_util::stream::BoxStream;
 use regex::Regex;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
 use talia_app::{ClientSession, Feature, Need, Registry, RpcError};
 use talia_auth::{Connection, LinkSessions, SessionCheck, TicketUse};
@@ -24,7 +24,8 @@ use talia_kernel::{
     AgentCaller, AgentLaunch, AgentLaunchError, AgentToolFailure, AttachmentTexts, Cause,
     Dispatcher, Env, EventSink, LinkedCall, LinkedEnvironment, LinkedEnvironments, PolicyResolver,
     ProviderSnapshot, ProviderSnapshots, ScratchFolders, ServerLaunch, ServerLaunches,
-    SignalDelivery, WorkflowFilter, WorkflowRefusal, WorkflowRuns, WorktreeRestore, Write, cause,
+    SignalDelivery, ThreadImport, ThreadMoves, WorkflowFilter, WorkflowRefusal, WorkflowRuns,
+    WorktreeRestore, Write, cause,
 };
 use talia_log::LogFeature;
 use talia_model::{
@@ -393,6 +394,8 @@ struct Stack {
     project_root: String,
     /// A linked environment, when the test has one.
     there: Option<Arc<There>>,
+    /// Threads can be moved here.
+    imports: bool,
 }
 
 impl Feature for Stack {
@@ -407,6 +410,9 @@ impl Feature for Stack {
         }
         app.provides::<dyn PolicyResolver>(Arc::new(Folders));
         app.provides::<dyn LinkSessions>(self.links.clone());
+        if self.imports {
+            app.provides::<dyn ThreadMoves>(Arc::new(Moves));
+        }
         app.provides::<dyn ScratchFolders>(Arc::new(Scratch(Arc::clone(&self.launches))));
         app.provides::<dyn WorktreeRestore>(self.workspaces.clone());
         app.provides::<dyn AttachmentTexts>(self.texts.clone());
@@ -467,6 +473,37 @@ pub struct Stage {
 
 pub async fn stage(name: &str, settings: Value) -> Stage {
     staged(name, settings, false).await
+}
+
+/// [`stage`] on a server that takes the threads another one moves here.
+pub async fn importing_stage(name: &str, settings: Value) -> Stage {
+    let mut recorded = fixture(name);
+    recorded["imports"] = json!(true);
+    staged_from(recorded, settings, false, None).await
+}
+
+/// Takes every import; nothing else is asked of it.
+struct Moves;
+
+#[async_trait]
+impl ThreadMoves for Moves {
+    async fn propose(
+        &self,
+        _: &ThreadId,
+        _: &ProviderInstanceId,
+        _: &Map<String, Value>,
+    ) -> Result<Value, AgentToolFailure> {
+        unreachable!("nobody proposes a move here")
+    }
+    async fn import(&self, _: ThreadImport) -> Result<Value, AgentToolFailure> {
+        Ok(json!({}))
+    }
+    async fn prepare_upload(&self, _: &str, _: &Value) -> Result<Value, AgentToolFailure> {
+        unreachable!("nothing is uploaded here")
+    }
+    async fn discard_upload(&self, _: &str, _: &str) -> Result<(), AgentToolFailure> {
+        unreachable!("nothing is uploaded here")
+    }
 }
 
 /// [`stage`] on a server that signs MCP servers in too.
@@ -572,6 +609,7 @@ async fn staged_from(
             .unwrap_or("/work")
             .to_owned(),
         there,
+        imports: recorded["imports"] == true,
     };
     let world = World::stored(directory.path(), &stack);
     world.set(settings);
@@ -1050,6 +1088,22 @@ fn said(answer: &Value) -> Value {
         *sequence = json!("a sequence");
     }
     json!({ "isError": answer["result"]["isError"], "text": text })
+}
+
+/// An agent's Stop goes no further than its own modes: a helper its user raised
+/// above them, and what that one delegated, goes on, and the caller is told.
+#[tokio::test]
+async fn a_stop_leaves_helpers_above_the_caller_and_names_them() {
+    let replayed = replay("wire/stop-rights.json", json!({})).await;
+    let written = replayed.stack.store.read(|conn| {
+        let sql = "SELECT DISTINCT stream_id FROM orchestration_events \
+             WHERE command_id LIKE 'command:mcp:%' ORDER BY 1";
+        let mut statement = conn.prepare(sql)?;
+        let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
+        Ok::<_, talia_store::Error>(rows.collect::<Result<Vec<_>, _>>()?)
+    });
+    // Nothing was written to a thread above the caller's modes, nor below one.
+    assert_eq!(written.await.unwrap(), ["t-crew", "t-crew-fine"]);
 }
 
 #[tokio::test]

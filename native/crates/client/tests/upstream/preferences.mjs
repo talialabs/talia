@@ -145,7 +145,8 @@ const web = await import(bundle);
 const items = web.SETTINGS_SEARCH_ITEMS.map((item) => {
   const out = {
     id: item.id,
-    title: item.title,
+    // Another name stands here; in the two "T3 Connect" rows, which are not built, it is a service's.
+    title: item.title.replace("in T3 Code", "in talia"),
     page: item.to.replace("/settings/", ""),
     terms: item.searchTerms ?? [],
   };

@@ -51,13 +51,15 @@ impl Main {
     }
 
     fn keep_for(&mut self, project: &str, field: &str, value: Value) {
-        let mut all = match self.device().value(KEPT) {
-            Value::Object(all) => all,
-            _ => Map::new(),
-        };
-        let one = all.entry(project).or_insert_with(|| json!({}));
-        one[field] = value;
-        self.keep_preference(KEPT, Value::Object(all));
+        self.change_preference(KEPT, |kept| {
+            let mut all = match kept {
+                Value::Object(all) => all,
+                _ => Map::new(),
+            };
+            let one = all.entry(project).or_insert_with(|| json!({}));
+            one[field] = value;
+            Value::Object(all)
+        });
     }
 
     fn chosen_repositories(&self, project: &str) -> Option<Vec<String>> {

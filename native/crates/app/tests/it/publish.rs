@@ -5,7 +5,8 @@ use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::settings::Page;
 use talia_native::app::{App, Main};
-use talia_native_client::attached::{File, Source};
+use talia_native::usage_scenes::sessions_asked;
+use talia_native_client::attached::File;
 use talia_native_client::client::{Event, NOT_CONNECTED};
 use talia_native_client::{Action, NOT_REACHED, Refusal};
 
@@ -308,22 +309,15 @@ fn a_session_that_may_not_publish_is_not_offered_it() {
         config["newProjectsRoot"] = "/work".into();
         main.set_config(&config);
     });
-    let asked = actions(&runtime).iter().rev().find_map(|one| match one {
-        Action::Fetch {
-            number,
-            source: Source::Own(_),
-            ..
-        } => Some(*number),
-        _ => None,
-    });
-    let number = asked.expect("the session was asked for");
     let session = json!({"authenticated": true, "scopes": ["orchestration:operate"]});
     change(&mut runtime, move |main| {
-        let file = Ok(File {
-            bytes: session.to_string().into_bytes().into(),
-            decoded: None,
-        });
-        main.heard(Event::Fetched { number, file });
+        for number in sessions_asked(main) {
+            let file = Ok(File {
+                bytes: session.to_string().into_bytes().into(),
+                decoded: None,
+            });
+            main.heard(Event::Fetched { number, file });
+        }
     });
     assert!(!main_of(&runtime).can_publish());
     assert!(runtime.find("git-publish").is_none());

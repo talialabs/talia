@@ -1,1 +1,312 @@
-//! Fonts, sizes, themes, contrast, the width of the conversation: the requests, and what their answers mean.
+//! Fonts, sizes, contrast and the width of the conversation: what this device chose and what that
+//! comes to (the web app's `appearanceFonts.ts` and the client settings it keeps on the device).
+//! Nothing of it is the server's: the web app keeps it in the browser.
+
+use serde_json::Value;
+
+use crate::preferences::Device;
+
+/// Whether the message field, code and the terminal each have a font of their own. The web app
+/// keeps it beside its settings (`t3code:typography-advanced`).
+pub const SEPARATE: &str = "typographyAdvanced";
+pub const CONTRAST: &str = "appearanceContrast";
+pub const CHAT_WIDTH: &str = "chatWidth";
+
+pub const CONTRAST_RANGE: (u16, u16, u16) = (50, 200, 100);
+pub const CONTRAST_STEP: u16 = 5;
+
+/// Text with a font and a size of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Face {
+    /// Everything outside code and the terminal.
+    Interface,
+    /// The message field.
+    Prompt,
+    Code,
+    Terminal,
+}
+
+impl Face {
+    pub const ALL: [Self; 4] = [Self::Interface, Self::Prompt, Self::Code, Self::Terminal];
+
+    #[must_use]
+    pub const fn size_key(self) -> &'static str {
+        match self {
+            Self::Interface => "fontSizeInterface",
+            Self::Prompt => "fontSizePrompt",
+            Self::Code => "fontSizeCode",
+            Self::Terminal => "fontSizeTerminal",
+        }
+    }
+
+    #[must_use]
+    pub const fn family_key(self) -> &'static str {
+        match self {
+            Self::Interface => "fontFamilySans",
+            Self::Prompt => "fontFamilyComposer",
+            Self::Code => "fontFamilyCode",
+            Self::Terminal => "fontFamilyTerminal",
+        }
+    }
+
+    /// The smallest and largest size, and the one of a device that chose none.
+    #[must_use]
+    pub const fn sizes(self) -> (u8, u8, u8) {
+        match self {
+            Self::Interface => (12, 20, 16),
+            Self::Prompt => (12, 20, 14),
+            Self::Code => (10, 18, 13),
+            Self::Terminal => (8, 20, 12),
+        }
+    }
+}
+
+/// How wide the conversation and the message field grow.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Width {
+    #[default]
+    Comfortable,
+    Wide,
+    Full,
+}
+
+impl Width {
+    pub const ALL: [Self; 3] = [Self::Comfortable, Self::Wide, Self::Full];
+
+    #[must_use]
+    pub const fn value(self) -> &'static str {
+        match self {
+            Self::Comfortable => "comfortable",
+            Self::Wide => "wide",
+            Self::Full => "full",
+        }
+    }
+
+    /// The web app's `--chat-content-max-width` in points at the interface's own size; `None` is
+    /// all there is.
+    #[must_use]
+    pub const fn points(self) -> Option<f32> {
+        match self {
+            Self::Comfortable => Some(720.0),
+            Self::Wide => Some(1152.0),
+            Self::Full => None,
+        }
+    }
+}
+
+/// The size in force: what was chosen, rounded and held to its range.
+#[must_use]
+pub fn size(device: &Device, face: Face) -> u8 {
+    let (min, max, default) = face.sizes();
+    device.value(face.size_key()).as_f64().map_or(default, |n| {
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "held to the range, which is small"
+        )]
+        let n = n.round().clamp(f64::from(min), f64::from(max)) as u8;
+        n
+    })
+}
+
+/// The family as it was written, a comma between two.
+#[must_use]
+pub fn family(device: &Device, face: Face) -> String {
+    device
+        .value(face.family_key())
+        .as_str()
+        .map_or_else(String::new, |name| name.trim().to_owned())
+}
+
+#[must_use]
+pub fn separate(device: &Device) -> bool {
+    device.on(SEPARATE)
+}
+
+#[must_use]
+pub fn contrast(device: &Device) -> u16 {
+    let (min, max, default) = CONTRAST_RANGE;
+    device
+        .value(CONTRAST)
+        .as_u64()
+        .and_then(|n| u16::try_from(n).ok())
+        .filter(|n| (min..=max).contains(n))
+        .unwrap_or(default)
+}
+
+#[must_use]
+pub fn chat_width(device: &Device) -> Width {
+    let value = device.value(CHAT_WIDTH);
+    Width::ALL
+        .into_iter()
+        .find(|width| value == width.value())
+        .unwrap_or_default()
+}
+
+/// The names of a family list, without the quotes some have.
+#[must_use]
+pub fn names(list: &str) -> Vec<String> {
+    list.split(',')
+        .map(|name| name.trim().trim_matches(['"', '\'']).trim())
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// What to keep for `value` of `key`: nothing when it is what it would be anyway.
+#[must_use]
+pub fn kept(key: &str, value: Value) -> Value {
+    let face = Face::ALL.into_iter().find(|face| face.size_key() == key);
+    let default = match (face, key) {
+        (Some(face), _) => Value::from(face.sizes().2),
+        (None, CONTRAST) => Value::from(CONTRAST_RANGE.2),
+        (None, CHAT_WIDTH) => Value::from(Width::Comfortable.value()),
+        (None, SEPARATE) => Value::from(false),
+        _ => Value::from(""),
+    };
+    if value == default { Value::Null } else { value }
+}
+
+/// What the choices come to. Sizes are in the points of a window drawn `scale` times as large,
+/// which is what the interface's font size does: the web app's root font size carries everything
+/// measured in `rem` with it, while code and the terminal are in pixels.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Typography {
+    /// What one point of the app is drawn as: the interface's size over 16.
+    pub scale: f32,
+    pub sans: Vec<String>,
+    pub mono: Vec<String>,
+    /// Of the message field; empty is the interface's.
+    pub prompt_family: Vec<String>,
+    pub prompt: f32,
+    pub code: f32,
+    /// Of the terminal; `None` is that of code.
+    pub terminal_family: Option<Vec<String>>,
+    pub terminal: f32,
+    pub contrast: u16,
+    pub width: Width,
+}
+
+impl Default for Typography {
+    fn default() -> Self {
+        Self::of(&Device::default())
+    }
+}
+
+impl Typography {
+    #[must_use]
+    pub fn of(device: &Device) -> Self {
+        let separate = separate(device);
+        let scale = f32::from(size(device, Face::Interface)) / f32::from(Face::Interface.sizes().2);
+        let points = |face| f32::from(size(device, face)) / scale;
+        let list = |face| names(&family(device, face));
+        Self {
+            scale,
+            sans: list(Face::Interface),
+            mono: list(Face::Code),
+            prompt_family: if separate {
+                list(Face::Prompt)
+            } else {
+                Vec::new()
+            },
+            // Not of its own: the web app's `text-sm`, which grows with the interface.
+            prompt: if separate {
+                points(Face::Prompt)
+            } else {
+                f32::from(Face::Prompt.sizes().2)
+            },
+            code: points(Face::Code),
+            terminal_family: separate.then(|| list(Face::Terminal)),
+            terminal: points(if separate { Face::Terminal } else { Face::Code }),
+            contrast: contrast(device),
+            width: chat_width(device),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn device(set: &[(&str, Value)]) -> Device {
+        let mut device = Device::default();
+        for (key, value) in set {
+            device.set(key, value.clone());
+        }
+        device
+    }
+
+    #[test]
+    fn nothing_chosen_is_the_web_apps_sizes() {
+        let t = Typography::default();
+        assert_eq!(
+            (t.scale, t.prompt, t.code, t.terminal),
+            (1.0, 14.0, 13.0, 13.0)
+        );
+        assert_eq!((t.contrast, t.width), (100, Width::Comfortable));
+        assert!(t.sans.is_empty() && t.terminal_family.is_none());
+    }
+
+    #[test]
+    fn the_interface_size_scales_everything_but_pixels_stay_pixels() {
+        let t = Typography::of(&device(&[
+            ("fontSizeInterface", json!(20)),
+            ("fontSizeCode", json!(15)),
+        ]));
+        assert_eq!(t.scale, 1.25);
+        // 15 pixels on the screen, so fewer points of a window that is drawn larger.
+        assert_eq!(t.code * t.scale, 15.0);
+        assert_eq!(t.terminal, t.code);
+        // Not of its own, the message field grows with the rest.
+        assert_eq!(t.prompt, 14.0);
+    }
+
+    #[test]
+    fn separate_fonts_are_used_only_when_asked_for() {
+        let chosen = [
+            ("fontSizePrompt", json!(18)),
+            ("fontSizeTerminal", json!(9)),
+            ("fontFamilyComposer", json!("Courier New")),
+            ("fontFamilyTerminal", json!(" 'Fira Code' , monospace")),
+        ];
+        let joined = Typography::of(&device(&chosen));
+        assert_eq!((joined.prompt, joined.terminal), (14.0, 13.0));
+        assert!(joined.prompt_family.is_empty() && joined.terminal_family.is_none());
+        let mut chosen = chosen.to_vec();
+        chosen.push((SEPARATE, json!(true)));
+        let apart = Typography::of(&device(&chosen));
+        assert_eq!((apart.prompt, apart.terminal), (18.0, 9.0));
+        assert_eq!(apart.prompt_family, ["Courier New"]);
+        assert_eq!(
+            apart.terminal_family,
+            Some(vec!["Fira Code".to_owned(), "monospace".to_owned()])
+        );
+    }
+
+    #[test]
+    fn a_size_out_of_range_is_held_to_it() {
+        let d = device(&[
+            ("fontSizeInterface", json!(40)),
+            ("fontSizeCode", json!(2)),
+            ("fontSizePrompt", json!(15.6)),
+            ("appearanceContrast", json!(500)),
+            ("chatWidth", json!("huge")),
+        ]);
+        assert_eq!(size(&d, Face::Interface), 20);
+        assert_eq!(size(&d, Face::Code), 10);
+        assert_eq!(size(&d, Face::Prompt), 16);
+        assert_eq!(contrast(&d), 100);
+        assert_eq!(chat_width(&d), Width::Comfortable);
+    }
+
+    #[test]
+    fn the_value_a_device_would_have_anyway_is_not_kept() {
+        assert_eq!(kept("fontSizeInterface", json!(16)), Value::Null);
+        assert_eq!(kept("fontSizeInterface", json!(18)), json!(18));
+        assert_eq!(kept("chatWidth", json!("comfortable")), Value::Null);
+        assert_eq!(kept(SEPARATE, json!(false)), Value::Null);
+        assert_eq!(kept("fontFamilySans", json!("")), Value::Null);
+    }
+}

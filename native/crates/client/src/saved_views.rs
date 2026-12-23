@@ -52,19 +52,25 @@ impl Store {
         read.unwrap_or_default()
     }
 
+    /// Changes the views as the file has them now, and gives back all of them.
+    ///
     /// # Errors
     /// When the file cannot be written.
-    pub fn keep_saved_views<F: ViewFilter>(
+    pub fn change_saved_views<F: ViewFilter>(
         &self,
         file: &str,
-        views: &[SavedView<F>],
-    ) -> std::io::Result<()> {
-        self.keep_json(file, &views)
+        change: impl FnOnce(&mut Vec<SavedView<F>>),
+    ) -> std::io::Result<Vec<SavedView<F>>> {
+        let _lock = self.hold_choices()?;
+        let mut views = self.saved_views(file);
+        change(&mut views);
+        self.put_choice(file, &serde_json::to_vec(&views)?)?;
+        Ok(views)
     }
 
     pub(crate) fn keep_json(&self, file: &str, value: &impl Serialize) -> std::io::Result<()> {
-        std::fs::create_dir_all(self.folder())?;
-        std::fs::write(self.folder().join(file), serde_json::to_vec(value)?)
+        let _lock = self.hold_choices()?;
+        self.put_choice(file, &serde_json::to_vec(value)?)
     }
 }
 

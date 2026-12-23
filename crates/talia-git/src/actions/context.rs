@@ -40,7 +40,7 @@ fn files_failed(cwd: &Path, error: &std::io::Error) -> GitCommandError {
 
 /// An entry of the list of object folders, quoted as git quotes one that needs
 /// it, so that a path holding the separator stays one entry.
-fn quoted(entry: &str) -> String {
+pub(crate) fn quoted(entry: &str) -> String {
     if entry.starts_with('"') {
         return entry.to_owned();
     }

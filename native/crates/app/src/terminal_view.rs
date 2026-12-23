@@ -4,26 +4,19 @@
 use std::rc::Rc;
 
 use rune::{
-    Color, Cursor, Drag, El, Key, KeyEvent, Phase, PointerEvent, PointerPress, TextEdit, TextStyle,
-    Tx, WheelEvent, col, el, icon, row, text,
+    Color, Cursor, Drag, El, Key, KeyEvent, Phase, PointerEvent, PointerPress, TextEdit, Tx,
+    WheelEvent, col, el, icon, row, text,
 };
 use rune_kit::{Button, ButtonVariant, Dialog, Menu, MenuItem, TextInput};
 use talia_native_client::terminal::{Color as Ink, Row, Screen, Shape};
 
-use crate::app::notices::Notice;
 use crate::app::terminal::Pressed;
 use crate::app::terminal::select::Find;
 use crate::app::{App, Main, Screen as Page};
 use crate::look::{Look, SMALL};
-use crate::{composer, icons};
+use crate::{composer, icons, links_view};
 
-/// The web app's code font, without the joining of letters.
-const FONT: TextStyle = TextStyle::new(13.0, 400.0)
-    .mono()
-    .lh(LINE)
-    .features("'liga' 0, 'calt' 0");
-const LINE: f32 = 17.0;
-/// Between the pane's edge and the letters.
+/// Between the panel's edge and the letters.
 const PAD_X: f32 = 12.0;
 const PAD_Y: f32 = 8.0;
 /// Letters of the line that is measured to know how wide one is.
@@ -41,10 +34,13 @@ const PALETTE: [[u32; 16]; 2] = [
     ],
 ];
 
+/// What the keys of the grids begin with.
+pub(crate) const KEYS: &str = "screen:";
+
 /// The key of the grid of a terminal, which takes the keyboard.
 #[must_use]
 pub fn key(terminal: &str) -> String {
-    format!("screen:{terminal}")
+    format!("{KEYS}{terminal}")
 }
 
 fn ink(look: &Look, color: Ink) -> Color {
@@ -212,14 +208,15 @@ fn menu(look: &Look, main: &Main, layers: &mut Vec<El>) {
         return;
     };
     let terminal = offers.terminal.clone();
+    let grid = key(&terminal);
     let item = |words: &'static str, on: bool, run: fn(&mut Main, &mut Tx, &str)| {
-        let of = terminal.clone();
+        let (of, grid) = (terminal.clone(), grid.clone());
         MenuItem::new(words)
             .key(format!("terminal-menu-{words}"))
             .aria_disabled(!on)
             .on_select_tx(move |app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
-                    tx.focus(key(&of), false);
+                    tx.focus(grid.clone(), false);
                     run(main, tx, &of);
                     // Only after: "Add to chat" asks the menu what was selected.
                     main.close_terminal_menu();
@@ -230,36 +227,34 @@ fn menu(look: &Look, main: &Main, layers: &mut Vec<El>) {
         .label("Terminal")
         .at(offers.at.x, offers.at.y)
         .open(true)
-        .focus_return(key(&terminal))
+        .focus_return(grid.clone())
         .on_close(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.close_terminal_menu();
             }
         });
-    if offers.chat {
-        menu = menu.item(item(
-            "Add to chat",
-            offers.selected,
-            |main, tx, terminal| {
-                if main.terminal_add_to_chat(terminal) {
-                    // Of the thread's conversation, not of the pane with the terminal.
-                    main.focus_pane(main.panel_pane());
-                    composer::focus(main, tx);
-                }
-            },
-        ));
-    }
+    menu = menu.item(item(
+        "Add to chat",
+        offers.selected,
+        |main, tx, terminal| {
+            if main.terminal_add_to_chat(terminal) {
+                // Of the thread's conversation, not of the pane with the terminal.
+                main.focus_pane(main.talk_pane());
+                composer::focus(main, tx);
+            }
+        },
+    ));
     let copy = item("Copy", offers.selected, |main, tx, terminal| {
         if let Some(words) = main.terminal_selected(terminal) {
             tx.copy(words);
         }
     });
-    let of = terminal.clone();
+    let (of, back) = (terminal.clone(), grid.clone());
     let paste = MenuItem::new("Paste")
         .key("terminal-menu-Paste")
         .aria_disabled(!offers.paste)
         .on_select_tx(move |app: &mut App, tx: &mut Tx| {
-            tx.focus(key(&of), false);
+            tx.focus(back.clone(), false);
             paste_from_clipboard(app, tx, of.clone());
             if let Some(main) = app.main_mut() {
                 main.close_terminal_menu();
@@ -290,9 +285,9 @@ fn paste_from_clipboard(app: &App, tx: &mut Tx, terminal: String) {
 }
 
 /// The cell under a point of the grid, and whether it is its right half.
-fn cell(screen: &Screen, wide: f32, x: f32, y: f32) -> (u16, u16, bool) {
+fn cell(screen: &Screen, (wide, high): (f32, f32), x: f32, y: f32) -> (u16, u16, bool) {
     let across = ((x - PAD_X) / wide).max(0.0);
-    let down = ((y - PAD_Y) / LINE).max(0.0);
+    let down = ((y - PAD_Y) / high).max(0.0);
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
@@ -308,14 +303,15 @@ fn cell(screen: &Screen, wide: f32, x: f32, y: f32) -> (u16, u16, bool) {
 
 /// The letters of one row and what is behind them.
 fn line(look: &Look, row: &Row, at: u16, wide: f32) -> Vec<El> {
-    let top = PAD_Y + f32::from(at) * LINE;
+    let high = look.terminal_font.line_height;
+    let top = PAD_Y + f32::from(at) * high;
     let left = |col: u16| PAD_X + f32::from(col) * wide;
     let mut parts = Vec::with_capacity(row.runs.len() + 1);
     for run in &row.runs {
         if run.bg != Ink::Bg {
             parts.push(
                 el().absolute(left(run.col), top)
-                    .size(f32::from(run.width) * wide, LINE)
+                    .size(f32::from(run.width) * wide, high)
                     .fill(ink(look, run.bg)),
             );
         }
@@ -329,7 +325,7 @@ fn line(look: &Look, row: &Row, at: u16, wide: f32) -> Vec<El> {
         parts.push(
             el().key(format!("selected:{at}"))
                 .absolute(left(from), top)
-                .size(f32::from(to - from) * wide, LINE)
+                .size(f32::from(to - from) * wide, high)
                 .fill(over),
         );
     }
@@ -338,7 +334,7 @@ fn line(look: &Look, row: &Row, at: u16, wide: f32) -> Vec<El> {
         if run.style.dim {
             color = color.alpha(0.6);
         }
-        let mut font = FONT;
+        let mut font = look.terminal_font;
         if run.style.bold {
             font.weight = 700.0;
         }
@@ -352,8 +348,8 @@ fn line(look: &Look, row: &Row, at: u16, wide: f32) -> Vec<El> {
                 .color(color),
         );
         for (on, down) in [
-            (run.style.underline, LINE - 2.0),
-            (run.style.strikeout, LINE / 2.0),
+            (run.style.underline, high - 2.0),
+            (run.style.strikeout, high / 2.0),
         ] {
             if on {
                 parts.push(
@@ -375,26 +371,74 @@ fn cursor(look: &Look, screen: &Screen, wide: f32) -> Option<El> {
         Color::srgb(0x37_3737)
     };
     let left = PAD_X + f32::from(cursor.col) * wide;
-    let top = PAD_Y + f32::from(cursor.row) * LINE;
+    let high = look.terminal_font.line_height;
+    let top = PAD_Y + f32::from(cursor.row) * high;
     let shape = match cursor.shape {
         Shape::Block => el()
             .absolute(left, top)
-            .size(wide, LINE)
+            .size(wide, high)
             .fill(color.alpha(0.5)),
         Shape::Underline => el()
-            .absolute(left, top + LINE - 2.0)
+            .absolute(left, top + high - 2.0)
             .size(wide, 2.0)
             .fill(color),
-        Shape::Beam => el().absolute(left, top).size(2.0, LINE).fill(color),
+        Shape::Beam => el().absolute(left, top).size(2.0, high).fill(color),
     };
     Some(shape.key("cursor"))
 }
 
-/// What the tab of a terminal holds.
-pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
+/// What the tab of a terminal holds: its terminal, or the parts it was split into, each as large
+/// as the others.
+pub fn body(app: &App, main: &Main, dark: bool, tab: &str) -> El {
+    // One part is drawn as several are, so that a split moves nothing of what was there.
+    let parts = main.terminal_parts(tab);
+    let look = app.look(dark);
+    let stacked = main.terminal_stacked(tab);
+    let active = main.terminal_active(tab);
+    let drawn = parts.iter().enumerate().map(|(at, terminal)| {
+        let line = if *terminal == active {
+            look.muted
+        } else {
+            look.edge
+        };
+        let whole = if stacked { col() } else { row() };
+        let rule = (at > 0).then(|| {
+            let line = el().key("rule").fill(line);
+            if stacked {
+                line.h(1.0).w_full()
+            } else {
+                line.w(1.0).h_full()
+            }
+        });
+        whole
+            .key(format!("part:{terminal}"))
+            .grow(1.0)
+            .flex_basis(0.0)
+            .min_w(0.0)
+            .min_h(0.0)
+            .children(rule)
+            .child(
+                part(app, main, dark, terminal)
+                    .key("shell")
+                    .min_w(0.0)
+                    .h_full(),
+            )
+    });
+    let all = if stacked { col() } else { row() };
+    all.key("split")
+        .grow(1.0)
+        .min_w(0.0)
+        .min_h(0.0)
+        .children(drawn.collect::<Vec<_>>())
+}
+
+/// One terminal: its letters, what is said of it and its search.
+fn part(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
     let look = app.look(dark);
     let term = main.terminal(terminal);
-    let wide = main.terminal.cell_width().unwrap_or(7.8);
+    let font = look.terminal_font;
+    let high = font.line_height;
+    let wide = main.terminal.cell_width().unwrap_or(font.size * 0.6);
     let screen = term.map(|term| Rc::clone(&term.screen));
     let problem = term.and_then(|term| term.problem.clone()).or_else(|| {
         (term.is_none() && main.terminal_place().is_none())
@@ -412,12 +456,12 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
             .key(format!("probe:{terminal}"))
             .absolute(0.0, 0.0)
             .opacity(0.0)
-            .child(text("M".repeat(PROBE)).font(FONT).on_layout(
+            .child(text("M".repeat(PROBE)).font(font).on_layout(
                 move |app: &mut App, rect: [f32; 4]| {
                     if let Some(main) = app.main_mut() {
                         #[expect(clippy::cast_precision_loss, reason = "forty")]
                         let one = rect[2] / PROBE as f32;
-                        main.terminal_cell(&of, one);
+                        main.terminal_cell(&of, one, high);
                     }
                 },
             ))
@@ -428,8 +472,9 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
         terminal.to_owned(),
         terminal.to_owned(),
     );
+    let own = key(terminal);
     let mut grid = el()
-        .key(key(terminal))
+        .key(own.clone())
         .role("textbox")
         .label("Terminal")
         .w_full()
@@ -445,7 +490,7 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
             let (screen, of) = (screen.clone(), terminal.to_owned());
             move |app: &mut App, event: PointerEvent, _: &mut Tx| {
                 if let (Some(main), Some(screen)) = (app.main_mut(), &screen) {
-                    let (col, row, _) = cell(screen, wide, event.x, event.y);
+                    let (col, row, _) = cell(screen, (wide, high), event.x, event.y);
                     main.terminal_point(&of, col, row);
                 }
             }
@@ -464,7 +509,17 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
             if let Some(main) = app.main_mut() {
                 main.terminal_dark(&laid, dark);
                 let columns = (rect[2] - 2.0 * PAD_X, rect[3] - 2.0 * PAD_Y);
-                main.terminal_area(&laid, columns.0, columns.1, LINE);
+                main.terminal_area(&laid, columns.0, columns.1, high);
+            }
+        })
+        .on_focus_change({
+            let of = terminal.to_owned();
+            move |app: &mut App, focused: bool, _: &mut Tx| {
+                if let Some(main) = app.main_mut()
+                    && focused
+                {
+                    main.activate_terminal(&of);
+                }
             }
         })
         .on_drag({
@@ -473,11 +528,11 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
                 let (Some(main), Some(screen)) = (app.main_mut(), &screen) else {
                     return;
                 };
-                let at = cell(screen, wide, drag.x, drag.y);
+                let at = cell(screen, (wide, high), drag.x, drag.y);
                 match drag.phase {
                     Phase::Down => {
                         // Another thread's can have the same id.
-                        tx.focus_in(main.pane_key(), key(&pointer), false);
+                        tx.focus_in(main.pane_key(), own.clone(), false);
                         main.terminal_press(&pointer, at, drag.clicks, drag.press_mods.shift);
                     }
                     Phase::Move => {
@@ -489,10 +544,8 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
                         main.terminal_drag(&pointer, at, past);
                     }
                     Phase::Up => {
-                        if let Some(url) = main.terminal_release(&pointer, at)
-                            && tx.open_url(&url).is_err()
-                        {
-                            main.notify(Notice::error("Unable to open link").text(url));
+                        if let Some(url) = main.terminal_release(&pointer, at) {
+                            links_view::press(app, &url, tx);
                         }
                     }
                 }
@@ -513,8 +566,8 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
                 let (Some(main), Some(screen)) = (app.main_mut(), &screen) else {
                     return false;
                 };
-                let (col, row, _) = cell(screen, wide, event.x, event.y);
-                main.terminal_wheel(&wheel, event.dy / LINE, col, row);
+                let (col, row, _) = cell(screen, (wide, high), event.x, event.y);
+                main.terminal_wheel(&wheel, event.dy / high, col, row);
                 true
             }
         })
@@ -546,7 +599,7 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
         grid = grid.children(rows).children(cursor(look, screen, wide));
         for &(row, from, to) in link.iter().flat_map(|spans| spans.iter()) {
             let left = PAD_X + f32::from(from) * wide;
-            let top = PAD_Y + f32::from(row) * LINE + LINE - 2.0;
+            let top = PAD_Y + f32::from(row) * high + high - 2.0;
             grid = grid.child(
                 el().key(format!("link:{row}"))
                     .absolute(left, top)
@@ -567,6 +620,16 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
     col()
         .grow(1.0)
         .min_h(0.0)
+        .on_focus_within_change({
+            let of = terminal.to_owned();
+            move |app: &mut App, within: bool, _: &mut Tx| {
+                if let Some(main) = app.main_mut()
+                    && within
+                {
+                    main.activate_terminal(&of);
+                }
+            }
+        })
         .child(probe)
         .child(grid)
         .children(problem)
@@ -608,11 +671,10 @@ fn button(
 pub fn layers(app: &App, main: &Main, dark: bool) -> Vec<El> {
     let mut layers = Vec::new();
     menu(app.look(dark), main, &mut layers);
-    let Some(name) = main.closing_title() else {
+    let Some((title, description)) = main.closing_question() else {
         return layers;
     };
     let look = app.look(dark);
-    let title = format!("Close \"{name}\"?");
     let footer = row()
         .w_full()
         .gap(8.0)
@@ -624,15 +686,20 @@ pub fn layers(app: &App, main: &Main, dark: bool) -> Vec<El> {
             ButtonVariant::Ghost,
             |main| main.terminal.closing = None,
         ))
-        .child(button(
-            look,
-            "close-confirm",
-            "Confirm",
-            ButtonVariant::Danger,
-            Main::confirm_close_terminal,
-        ));
+        .child(
+            Button::new("Confirm")
+                .variant(ButtonVariant::Danger)
+                .on_press(|app: &mut App, tx: &mut Tx| {
+                    if let Some(main) = app.main_mut() {
+                        main.confirm_close_terminal();
+                        composer::focus(main, tx);
+                    }
+                })
+                .build(&look.kit)
+                .key("close-confirm"),
+        );
     Dialog::new("terminal-close", title)
-        .description("This ends its shell and anything running in it, and clears its history.")
+        .description(description)
         .open(true)
         .fit()
         .on_close(|app: &mut App| {

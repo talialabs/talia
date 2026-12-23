@@ -30,14 +30,15 @@ use crate::app::browser::{ADDRESS, PAGE};
 use crate::app::notices::Notice;
 use crate::app::one_list::Go;
 use crate::app::pages::Page;
+use crate::app::right::Surface;
 use crate::app::settings::Page as SettingsPage;
 use crate::app::usage::Metric;
 use crate::app::ways::Then;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::{
-    browse_view, composer, model_picker_view, navigate_view, palette_view, quotes_view,
-    right_panel, tabs_view, terminal_view,
+    browse_view, composer, model_picker_view, navigate_view, palette_view, pane_view, quotes_view,
+    surfaces, tabs_view, terminal_view,
 };
 
 #[derive(Default)]
@@ -260,8 +261,8 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("composer.workspace", Reach::Thread, |main, _| {
         commands::workspace_menu(main)
     }),
-    ("diff.toggle", Reach::Thread, |main, _| {
-        right_panel::toggle_diff(main);
+    ("diff.toggle", Reach::Thread, |main, tx| {
+        surfaces::toggle_diff(main, tx);
         true
     }),
     ("git.commitPush", Reach::Thread, |main, _| {
@@ -315,9 +316,7 @@ const DONE: &[(&str, Reach, Run)] = &[
         browse_view::toggle_picker(main, tx);
         true
     }),
-    ("preview.toggle", Reach::Thread, |main, _| {
-        commands::toggle_preview(main)
-    }),
+    ("preview.toggle", Reach::Thread, surfaces::toggle_preview),
     // The preview's, while the page or its address has the keyboard. The web app has no find bar
     // for a page the server draws.
     ("preview.find", Reach::Thread, |main, _| {
@@ -328,15 +327,18 @@ const DONE: &[(&str, Reach, Run)] = &[
         there
     }),
     ("preview.focusUrl", Reach::Thread, |main, tx| {
-        let there = main.shown_browser_tab().is_some();
+        let there = matches!(main.surface(), Some(Surface::Browser(_)));
         if there {
-            tx.focus(ADDRESS, true);
+            pane_view::focus(main, tx, ADDRESS);
         }
         there
     }),
     ("preview.refresh", Reach::Thread, |main, _| {
         let there = main.shown_browser_tab().is_some();
-        if there {
+        if there && matches!(main.surface(), Some(Surface::File(_))) {
+            // Its address may be at its end: a new one, not the old one again.
+            main.draw_file_page_again();
+        } else if there {
             main.tell_browser(&Input::Reload);
         }
         there
@@ -360,11 +362,13 @@ const DONE: &[(&str, Reach, Run)] = &[
         Reach::List,
         commands::copy_pull_number,
     ),
-    ("pullRequests.toggle", Reach::Thread, |main, _| {
-        commands::toggle_linked_pulls(main)
-    }),
+    (
+        "pullRequests.toggle",
+        Reach::Thread,
+        surfaces::toggle_linked,
+    ),
     ("rightPanel.toggle", Reach::Thread, |main, tx| {
-        right_panel::toggle(main, tx);
+        surfaces::toggle(main, tx);
         true
     }),
     ("sidebar.toggle", Reach::Everywhere, |main, _| {
@@ -399,12 +403,13 @@ const DONE: &[(&str, Reach, Run)] = &[
         tabs_view::step(main, tx, true)
     }),
     // Closing asks first: it ends the shell.
-    ("terminal.close", Reach::Thread, |main, _| {
-        let open = main.held().map(|held| held.surface.id());
-        if let Some(id) = &open {
-            main.close_surface(id);
+    ("terminal.close", Reach::Thread, |main, tx| {
+        let terminal = main.shown_terminal();
+        if let Some(terminal) = &terminal {
+            main.close_terminal(terminal);
+            composer::focus(main, tx);
         }
-        open.is_some()
+        terminal.is_some()
     }),
     ("terminal.new", Reach::Thread, |main, tx| {
         main.new_terminal();
@@ -416,6 +421,12 @@ const DONE: &[(&str, Reach, Run)] = &[
     }),
     ("terminal.previous", Reach::Thread, |main, tx| {
         commands::step_terminal(main, tx, true)
+    }),
+    ("terminal.split", Reach::Thread, |main, tx| {
+        split(main, tx, false)
+    }),
+    ("terminal.splitVertical", Reach::Thread, |main, tx| {
+        split(main, tx, true)
     }),
     ("terminal.toggle", Reach::Thread, |main, tx| {
         if main.toggle_terminal() {
@@ -467,6 +478,18 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("usage.period.quarter", Reach::List, |main, _| {
         commands::usage_days(main, 90)
     }),
+    ("rightPanel.close", Reach::Thread, |main, _| {
+        commands::close_panel_tab(main)
+    }),
+    ("thread.regenerateTitle", Reach::Thread, |main, _| {
+        commands::regenerate_title(main)
+    }),
+    ("thread.toggleRead", Reach::Thread, |main, _| {
+        commands::toggle_read(main)
+    }),
+    // Done in [`press`]: the list is of every server's threads.
+    ("thread.recent.next", Reach::Everywhere, |_, _| false),
+    ("thread.recent.previous", Reach::Everywhere, |_, _| false),
     ("thread.undo", Reach::List, |main, _| {
         main.undo_last_thread_action()
     }),
@@ -482,7 +505,10 @@ const DONE: &[(&str, Reach, Run)] = &[
 /// The default commands whose function the app does not have. Their keys do nothing here.
 pub const WAITING: &[&str] = &[
     // No composer for another machine.
+    "composer.cycleHost",
     "composer.host",
+    // A thread's own window is a Labs feature of the web app, off unless asked for.
+    "thread.popout",
     // Its key can also be held while one talks (`useDictationShortcut.ts`); only the button is built.
     "composer.dictation",
     // Centring a column, the other workspaces and the list of the keys are not built.
@@ -495,14 +521,28 @@ pub const WAITING: &[&str] = &[
     "layout.moveWorkspaceUp",
     "layout.overview",
     "layout.shortcutSheet",
-    // The right panel cannot be maximized, and a terminal cannot be split.
+    // A pane beside the thread cannot be maximized.
     "rightPanel.toggleMaximized",
-    "terminal.split",
-    "terminal.splitVertical",
     // No themes beyond light and dark.
     "theme.select",
     "themeEditor.toggle",
 ];
+
+/// The commands of what a pane shows instead of a conversation.
+fn of_surface(name: &str) -> bool {
+    name.starts_with("terminal.")
+        || name == "chat.find"
+        || name == "rightPanel.close"
+        || name.starts_with("preview.") && name != "preview.toggle"
+}
+
+fn split(main: &mut Main, tx: &mut Tx, vertical: bool) -> bool {
+    if main.split_terminal(vertical).is_some() {
+        composer::focus(main, tx);
+    }
+    // Also at the limit the keys are the app's, as in the web app.
+    main.held_terminal().is_some()
+}
 
 fn new_thread(main: &mut Main, tx: &mut Tx) -> bool {
     main.new_thread();
@@ -582,9 +622,36 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     {
         return false;
     }
+    // While the list of recent threads is open, every key is its own.
+    if app.switcher_open() {
+        app.recent_key(event, tx);
+        return true;
+    }
     let several = app.several_servers();
+    // A new "Undo" has `mod+z` also in a text field. A hidden list does not show it.
+    let claimed = app.main().is_some_and(|main| !main.welcome_shown())
+        && (app
+            .main()
+            .is_some_and(|main| !main.sidebar_hidden && main.undo_claims_key())
+            || app.machines.parked_screens().any(Main::undo_claims_key));
+    if first && claimed && !matches!(event.key, Key::Modifier { .. }) {
+        let Some(main) = app.main_mut() else {
+            return false;
+        };
+        if main.records(tx) {
+        } else if main.shortcut_of(event, tx, true).as_deref() == Some("thread.undo") {
+            let free = main.reaches("thread.undo", Reach::List) && main.menu() != Some(Menu::Model);
+            if free && (tx.key_repeat() || app.undo_newest()) {
+                return true;
+            }
+        } else {
+            main.release_undo_key();
+            app.machines.every_parked().for_each(Main::release_undo_key);
+        }
+    }
     let by_list = several || app.lists_groups();
-    let Some(main) = app.main_mut() else {
+    // Behind the welcome no command runs: nothing of what it would change is seen.
+    let Some(main) = app.main_mut().filter(|main| !main.welcome_shown()) else {
         return false;
     };
     // A key that is being recorded is nothing else.
@@ -615,6 +682,17 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
         return tx.key_repeat() || cycle_appearance(app);
     }
     let (name, number) = numbered(&command);
+    if matches!(name, "thread.recent.next" | "thread.recent.previous") {
+        // Not over the palette or a dialog.
+        let asked = main.palette().is_some()
+            || main.places.adding.is_some()
+            || main.asking_delete().is_some()
+            || main.snooze_form().is_some();
+        if !asked && !tx.key_repeat() {
+            app.recent_threads(name == "thread.recent.previous", event, tx);
+        }
+        return !asked;
+    }
     if name == "thread.undo" && several {
         return main.reaches(name, Reach::List) && (tx.key_repeat() || app.undo_newest());
     }
@@ -657,11 +735,22 @@ impl Main {
 
     /// The command of a key press.
     pub(crate) fn shortcut(&mut self, event: &KeyEvent, tx: &Tx) -> Option<String> {
+        self.shortcut_of(event, tx, false)
+    }
+
+    /// `as_outside_fields`: the command the keys would be where no text field has the keyboard.
+    fn shortcut_of(
+        &mut self,
+        event: &KeyEvent,
+        tx: &Tx,
+        as_outside_fields: bool,
+    ) -> Option<String> {
         let name = name(&event.key)?;
         let code = tx.physical_key().map(|code| format!("{code:?}"));
         let stroke = stroke(&name, code.as_deref(), event, tx);
         let mac = cfg!(target_os = "macos");
-        let context = self.key_context(tx, mac);
+        let mut context = self.key_context(tx, mac);
+        context.editable_focus &= !as_outside_fields;
         let rules = self.rules();
         shortcuts::command(&rules, stroke, context).map(str::to_owned)
     }
@@ -682,10 +771,9 @@ impl Main {
 
     fn key_context(&self, tx: &Tx, mac: bool) -> Context {
         let focused = tx.focused();
-        let terminal = terminal_view::key("");
         Context {
             mac,
-            terminal_focus: focused.is_some_and(|key| key.starts_with(&terminal)),
+            terminal_focus: focused.is_some_and(|key| key.starts_with(terminal_view::KEYS)),
             editable_focus: tx.text_focused(),
             // The key of the element with the focus is the one inside the field.
             composer_focus: tx.focus_within(composer::FIELD),
@@ -763,9 +851,9 @@ impl Main {
                 }
                 open
             }
-            // In a terminal's pane they are for its thread's conversation, but for its own.
-            _ if matches!(reach, Reach::Thread) && !name.starts_with("terminal.") => {
-                let pane = self.panel_pane();
+            // In the pane of a surface they are for its thread's conversation, but for its own.
+            _ if matches!(reach, Reach::Thread) && !of_surface(name) => {
+                let pane = self.talk_pane();
                 self.in_pane(pane, |main| run(main, tx)) == Some(true)
             }
             _ => run(self, tx),
@@ -786,9 +874,13 @@ impl App {
             main.shortcuts.in_menu = Some(rules.clone());
             rules
         });
+        // The welcome is in front of what the entries are for.
+        let welcome = self
+            .main()
+            .is_some_and(|main| main.first_run.welcome.is_some());
         if let Some(menu_bar) = &self.menu_bar {
             match rules {
-                Some(rules) => menu_bar(true, &rules),
+                Some(rules) => menu_bar(!welcome, &rules),
                 None => menu_bar(false, shortcuts::defaults()),
             }
         }
@@ -858,12 +950,13 @@ mod tests {
 
     #[test]
     fn every_default_command_is_done_or_waits_and_none_both() {
-        let mut commands: BTreeSet<&str> = shortcuts::defaults()
+        // The whole table of the web app, also what has no key until one is given to it.
+        let commands: BTreeSet<&str> = shortcuts::defaults()
             .iter()
-            .map(|rule| numbered(&rule.command).0)
+            .map(|rule| rule.command.as_str())
+            .chain(shortcuts::page::all_commands())
+            .map(|command| numbered(command).0)
             .collect();
-        // These have no key until one is given to them.
-        commands.extend(["git.commitPush", "thread.nextTurn", "thread.previousTurn"]);
         let done: BTreeSet<&str> = DONE.iter().map(|(name, ..)| *name).collect();
         let waiting: BTreeSet<&str> = WAITING.iter().copied().collect();
         assert_eq!(

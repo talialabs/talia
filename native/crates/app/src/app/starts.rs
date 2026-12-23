@@ -1,6 +1,7 @@
 //! Other ways to start a thread: without a project, from a pull request, in an earlier worktree:
 //! the state, and what changes it.
 
+pub(crate) mod approval;
 pub(crate) mod create;
 pub(crate) mod pull;
 mod repositories;
@@ -37,6 +38,7 @@ pub struct State {
     pub pulls: pull::Pulls,
     /// A new project, or a repository looked up to clone it.
     pub making: create::Making,
+    pub approval: approval::State,
     /// The repositories of the projects of several, by the project's id.
     pub repositories: HashMap<String, talia_native_client::starts::repositories::Folders>,
     /// The base branch typed for those of a folder that is none itself.
@@ -228,7 +230,7 @@ impl Main {
                     self.ask_folder(previous.path);
                 }
             }
-            None => {}
+            Some(Menu::Machine) | None => {}
         }
     }
 

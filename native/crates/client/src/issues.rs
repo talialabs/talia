@@ -1155,7 +1155,8 @@ const FILTER_FILE: &str = "issue-filter.json";
 
 impl Filter {
     /// Within the web app's bounds on what is remembered.
-    fn bounded(mut self) -> Self {
+    #[must_use]
+    pub fn bounded(mut self) -> Self {
         let cut = |text: &mut String| {
             if let Some((end, _)) = text.char_indices().nth(KEPT_TEXT) {
                 text.truncate(end);
