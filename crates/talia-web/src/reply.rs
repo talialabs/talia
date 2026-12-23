@@ -1,9 +1,7 @@
 //! An answer before the two layers upstream puts around every route: CORS
 //! (`http.ts:600-640`, `httpCors.ts`) and compression.
 
-use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, PoisonError};
 
 use axum::body::{Body as AxumBody, Bytes, HttpBody as _};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header};
@@ -12,6 +10,7 @@ use futures_util::stream::BoxStream;
 use tokio::io::{AsyncReadExt as _, AsyncSeekExt as _};
 
 use crate::compress::{self, Algorithm};
+use crate::packed::{Packer, Version};
 
 /// Files above this go out uncompressed, so no download is held in memory.
 const MAX_COMPRESSED_FILE: u64 = 16 * 1024 * 1024;
@@ -43,11 +42,9 @@ pub(crate) struct Reply {
     pub status: StatusCode,
     pub headers: HeaderMap,
     pub body: Body,
-    /// Set for files whose compressed bytes are worth keeping.
-    pub keep_compressed: Option<(PathBuf, String)>,
+    /// Set for the web app's own files, whose compressed bytes are kept.
+    pub version: Option<Version>,
 }
-
-pub(crate) type Kept = Arc<Mutex<HashMap<(PathBuf, String, Algorithm), Bytes>>>;
 
 impl Reply {
     pub(crate) fn empty(status: StatusCode) -> Self {
@@ -55,7 +52,7 @@ impl Reply {
             status,
             headers: HeaderMap::new(),
             body: Body::Empty,
-            keep_compressed: None,
+            version: None,
         }
     }
 
@@ -112,7 +109,7 @@ impl Reply {
         mut self,
         method: &Method,
         request: &HeaderMap,
-        kept: &Kept,
+        packer: &Packer,
     ) -> Response {
         add_cors(&mut self.headers);
         let accept = request
@@ -120,19 +117,15 @@ impl Reply {
             .and_then(|value| value.to_str().ok());
         let head = method == Method::HEAD;
         if let Some(algorithm) = self.negotiate(accept) {
-            if let Some(etag) = self.headers.get(header::ETAG).and_then(|v| v.to_str().ok())
-                && !etag.starts_with("W/")
-            {
-                let weak = format!("W/{etag}");
-                self.set(header::ETAG, &weak);
-            }
-            self.set(header::CONTENT_ENCODING, algorithm.name());
-            self.headers.remove(header::CONTENT_LENGTH);
-            if head {
-                return self.finish(AxumBody::empty(), None);
-            }
-            match self.compressed(algorithm, kept).await {
-                Ok(bytes) => return self.finish(AxumBody::from(bytes), None),
+            let packed = if head {
+                Ok(Some(Bytes::new()))
+            } else {
+                let version = self.version.as_ref();
+                packer.pack(&mut self.body, version, algorithm).await
+            };
+            match packed {
+                Ok(Some(bytes)) => return self.finish_packed(algorithm, bytes),
+                Ok(None) => {}
                 Err(error) => return read_failed(&error),
             }
         }
@@ -164,37 +157,16 @@ impl Reply {
         self.finish(body, length)
     }
 
-    async fn compressed(&mut self, algorithm: Algorithm, kept: &Kept) -> std::io::Result<Bytes> {
-        let key = self
-            .keep_compressed
-            .take()
-            .map(|(path, etag)| (path, etag, algorithm));
-        if let Some(key) = &key
-            && let Some(bytes) = kept.lock().unwrap_or_else(PoisonError::into_inner).get(key)
+    fn finish_packed(mut self, algorithm: Algorithm, bytes: Bytes) -> Response {
+        if let Some(etag) = self.headers.get(header::ETAG).and_then(|v| v.to_str().ok())
+            && !etag.starts_with("W/")
         {
-            return Ok(bytes.clone());
+            let weak = format!("W/{etag}");
+            self.set(header::ETAG, &weak);
         }
-        let plain = match std::mem::replace(&mut self.body, Body::Empty) {
-            // A stream is never negotiated for compression.
-            Body::Empty | Body::Stream(_) => Bytes::new(),
-            Body::Bytes(bytes) => bytes,
-            Body::File { path, offset, len } => {
-                read_part(tokio::fs::File::open(path).await?, offset, len).await?
-            }
-            Body::Open { file, offset, len } => {
-                read_part(tokio::fs::File::from_std(file), offset, len).await?
-            }
-        };
-        let bytes = tokio::task::spawn_blocking(move || algorithm.compress(&plain))
-            .await
-            .map_err(std::io::Error::other)??;
-        let bytes = Bytes::from(bytes);
-        if let Some(key) = key {
-            kept.lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .insert(key, bytes.clone());
-        }
-        Ok(bytes)
+        self.set(header::CONTENT_ENCODING, algorithm.name());
+        self.headers.remove(header::CONTENT_LENGTH);
+        self.finish(AxumBody::from(bytes), None)
     }
 
     fn finish(mut self, body: AxumBody, length: Option<u64>) -> Response {
@@ -230,7 +202,7 @@ pub(crate) async fn around(response: Response, method: &Method, request: &Header
             reply = Reply::empty(StatusCode::INTERNAL_SERVER_ERROR);
         }
     }
-    let mut response = reply.send(method, request, &Kept::default()).await;
+    let mut response = reply.send(method, request, &Packer::default()).await;
     // A new response: what the route said beside the wire stays with it.
     response.extensions_mut().extend(parts.extensions);
     if !streamed {
@@ -247,13 +219,6 @@ fn read_failed(error: &std::io::Error) -> Response {
     *response.status_mut() = StatusCode::INTERNAL_SERVER_ERROR;
     add_cors(response.headers_mut());
     response
-}
-
-async fn read_part(mut file: tokio::fs::File, offset: u64, len: u64) -> std::io::Result<Bytes> {
-    file.seek(std::io::SeekFrom::Start(offset)).await?;
-    let mut data = Vec::new();
-    file.take(len).read_to_end(&mut data).await?;
-    Ok(Bytes::from(data))
 }
 
 async fn file_stream(

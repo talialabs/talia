@@ -9,17 +9,19 @@ use crate::app::App;
 use crate::app::settings::Page;
 use crate::{keys, right_panel, terminal_view};
 
-/// The entries, for [`rune::App::menu_item`].
+/// The entries, for [`rune::App::menu_item`]. Without a server there is nothing for them to do,
+/// and they are off.
 #[must_use]
-pub fn items() -> Vec<MenuItem<App>> {
-    vec![
+pub fn items(paired: bool) -> Vec<MenuItem<App>> {
+    let items = [
         item("Settings…", "mod+,", settings),
         item("New Thread", "mod+n", keys::new_thread).menu("File"),
         item("Toggle Sidebar", "mod+b", sidebar).menu("View"),
         item("Toggle Right Panel", "mod+alt+b", panel).menu("View"),
         item("Toggle Diff", "mod+d", diff).menu("View"),
         item("Toggle Terminal", "mod+j", terminal).menu("View"),
-    ]
+    ];
+    items.map(|item| item.enabled(paired)).into()
 }
 
 fn item(title: &str, key: &str, run: fn(&mut App, &mut Tx)) -> MenuItem<App> {

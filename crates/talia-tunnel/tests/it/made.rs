@@ -3,6 +3,7 @@
 //! and writes down every call.
 
 use std::collections::BTreeMap;
+use std::fs::Permissions;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -140,7 +141,9 @@ struct Bench {
 impl Bench {
     async fn new() -> Self {
         let folder = tempfile::tempdir().unwrap();
-        std::fs::write(folder.path().join("key"), format!("{API_TOKEN}\n")).unwrap();
+        let key = folder.path().join("key");
+        std::fs::write(&key, format!("{API_TOKEN}\n")).unwrap();
+        std::fs::set_permissions(&key, Permissions::from_mode(0o600)).unwrap();
         let socket = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = socket.local_addr().unwrap();
         let account: Arc<Mutex<Account>> = Arc::default();
@@ -233,6 +236,7 @@ async fn a_tunnel_is_made_with_its_name_and_taken_away_again() {
         "{said}"
     );
     assert!(said.contains(TUNNEL), "{said}");
+    assert!(!said.contains("Others on this machine"), "{said}");
     let record = bench.account.lock().unwrap().records["record-new"].clone();
     assert_eq!(record["type"], "CNAME");
     assert_eq!(record["name"], "talia.example.org");
@@ -252,9 +256,13 @@ async fn a_tunnel_is_made_with_its_name_and_taken_away_again() {
         .unwrap();
     assert_eq!(setting.host.as_str(), "talia.example.org");
 
+    // Who else could use the API token's file is told, and only then.
+    let key = bench.folder.path().join("key");
+    std::fs::set_permissions(&key, Permissions::from_mode(0o640)).unwrap();
     let again = bench.make().await.unwrap_err();
     assert!(again.contains("set up already"), "{again}");
     let said = bench.remove(true).await.unwrap();
+    assert!(said.contains("key (mode 640)"), "{said}");
     assert!(said.contains("The tunnel is deleted."), "{said}");
     assert_eq!(bench.files(), Vec::<PathBuf>::new());
     let account = bench.account.lock().unwrap();
@@ -311,6 +319,24 @@ async fn a_setup_that_breaks_off_leaves_nothing() {
         assert_eq!(bench.there(), (0, 0));
         assert_eq!(bench.files(), Vec::<PathBuf>::new());
     }
+}
+
+#[tokio::test]
+async fn a_tunnel_that_may_be_there_is_named() {
+    let create = "POST /accounts/account/cfd_tunnel".to_owned();
+    let bench = Bench::new().await;
+    bench.with(|account| account.loses = Some(create.clone()));
+    let lost = bench.make().await.unwrap_err();
+    assert_eq!(bench.there(), (1, 0));
+    assert!(
+        lost.contains("may have made the tunnel talia.example.org"),
+        "{lost}"
+    );
+    // What was refused is not there.
+    let bench = Bench::new().await;
+    bench.with(|account| account.refuses = Some(create));
+    let refused = bench.make().await.unwrap_err();
+    assert!(!refused.contains("may have made"), "{refused}");
 }
 
 #[tokio::test]

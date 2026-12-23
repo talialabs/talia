@@ -42,17 +42,20 @@
      {
       "path": "a.txt",
       "insertions": 2,
-      "deletions": 0
+      "deletions": 0,
+      "status": "modified"
      },
      {
       "path": "new file.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "u/",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      }
     ],
     "insertions": 2,
@@ -85,22 +88,26 @@
      {
       "path": "a.txt",
       "insertions": 0,
-      "deletions": 3
+      "deletions": 3,
+      "status": "untracked"
      },
      {
       "path": "new file.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "staged.txt",
       "insertions": 1,
-      "deletions": 0
+      "deletions": 0,
+      "status": "added"
      },
      {
       "path": "u/",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      }
     ],
     "insertions": 1,
@@ -241,7 +248,8 @@
      {
       "path": "a.txt",
       "insertions": 1,
-      "deletions": 0
+      "deletions": 0,
+      "status": "modified"
      }
     ],
     "insertions": 1,

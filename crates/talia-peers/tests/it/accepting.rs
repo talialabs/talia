@@ -102,6 +102,18 @@ async fn answers_as_upstream_does() {
     assert!(expected.left().is_empty(), "{:?}", expected.left());
 }
 
+/// Upstream reads 1 MiB from anybody. Nothing a linking server sends comes near
+/// this.
+#[tokio::test]
+async fn a_strangers_body_is_short() {
+    let side = Side::start("right").await;
+    let body = json!({ "client_name": "x".repeat(16 * 1024) });
+    for path in ["/oauth/mcp/register", "/oauth/mcp/decision"] {
+        let answer = side.post(path, &body, false).await;
+        assert_eq!(answer.status, 413, "{path}");
+    }
+}
+
 fn name_of(name: &str) -> &'static str {
     Box::leak(format!("<{name}>").into_boxed_str())
 }

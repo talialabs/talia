@@ -44,6 +44,13 @@ command goes through (`ThreadMessageIntake.dispatchCommand`). It needs
 - The intake: uploads on messages, queued edits and question answers (with the
   paths written into answers), `/logout` edits without
   `providers:manage`, and the refusal of a turned-off provider.
+- `prepared-run.retry` starts the preparation again (`RunPreparations`), after
+  the folder of a stopped run is free. A Stop calls off a retry that still
+  waits, whoever sends it (a client, an agent's tool, a delegation's cancel):
+  the intake is the engine's `StopListener`, and the retry looks under the
+  thread's lock. The engine refuses it then (`DispatchOptions::called_off`), so
+  it is recorded as refused. A stop that is a `run.interrupt` (a workflow's cancel) does not,
+  as upstream's does not.
 - The effect `attachment.cleanup` (`cleanup.rs`): removes the named files and
   the extracted text beside them, only directly inside the attachments folder (a
   link goes, not its target). What a deleted thread names is decided when it is
@@ -53,6 +60,14 @@ command goes through (`ThreadMessageIntake.dispatchCommand`). It needs
 - `talia_web::around_routes`, a middleware with CORS and compression for the routes of other features. `talia-server`
   has to apply it, or their `OPTIONS` requests are refused. Of the bodies without a length it compresses only
   JSON; anything else, an event stream say, passes as it is.
+- Compression (`packed.rs`). Upstream compresses each answer as it is sent. talia reads the whole body first, so it
+  limits what that costs: two bodies at a time, 16 MiB each at most. Each file of the web app is compressed once per
+  algorithm, on the first request; whoever asks meanwhile waits for the same bytes, which are kept (another inode or
+  entity tag is another file). At most 64 of them wait for their turn. Beyond that, and for any other
+  file when both turns are taken, the answer goes out uncompressed, which a client that offered compression has to
+  accept anyway. What the routes of other features answer is not limited: it is in memory already, and a stranger gets
+  only small answers from them. The files are not compressed at the start: that would cost every start several seconds of processor
+  and the memory for all of them, and most are never asked for.
 
 ## Pictures of private pull requests
 
@@ -70,10 +85,7 @@ client. An address the host does not claim is refused as before.
 - Text extraction from documents.
   An answer therefore names no extracted text.
 - In the intake: the import of legacy transcripts before a command
-  (`ensureCommandTranscripts`). `prepared-run.retry` is dispatched and starts
-  the preparation (`RunPreparations`), after waiting for the folder of a stopped
-  run to be free. A client's Stop calls off a retry that still waits; a Stop
-  that another part of the server sends does not.
+  (`ensureCommandTranscripts`).
 - Compression of files over 16 MiB.
 - The advertised capabilities are `attachmentUploads`, `fileAttachments` and
   `wsAckWindow`; each feature adds its own through `EnvironmentCapabilities`.

@@ -159,6 +159,36 @@ async fn a_message_waits_behind_a_rewind() {
     );
 }
 
+/// Resume of the stopped run before it waits there too, shown as a notice.
+#[tokio::test]
+async fn a_resume_waits_behind_a_rewind() {
+    let answer = with(
+        "queue-held-idle",
+        json!({
+            "text": "Continue",
+            "manualContinuationOfRunId": "run:thread:thread%3Amessage:ordinal:1",
+            "dispatchMode": { "type": "start_immediately" },
+        }),
+    );
+    let waiting = id("run:thread:thread%3Amessage:ordinal:2");
+    let rewinding = Services {
+        queue: Want::ready(Arc::new(Rewinding(waiting))),
+        ..services(&answer)
+    };
+    let plan = decide(&answer, rewinding).await.outcome.unwrap();
+    assert!(plan.effects.is_empty(), "{:?}", plan.effects);
+    let payload = |kind: &str| {
+        let event = { plan.events.iter() }.find(|event| event.body.kind() == kind);
+        event.unwrap().body.payload_json().unwrap()
+    };
+    assert_eq!(payload("run.created")["status"], "queued");
+    let message = payload("message.updated");
+    assert_eq!(
+        (&message["text"], &message["notification"]["summary"]),
+        (&json!(""), &json!("Resumed thread"))
+    );
+}
+
 #[test]
 fn the_command_is_registered() {
     let mut app = Registry::new();

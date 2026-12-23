@@ -15,7 +15,6 @@ pub enum Action {
     Read,
     Search,
     Web,
-    Agent,
     Other,
 }
 
@@ -35,7 +34,6 @@ pub fn action(tool: &Tool) -> Action {
         ToolKind::Edit => Action::Edit,
         ToolKind::Search => Action::Search,
         ToolKind::Web => Action::Web,
-        ToolKind::Agent => Action::Agent,
         ToolKind::Other => {
             // A tool of a server of its own is never taken for one of the agent's.
             if tool.title.contains("__") || tool.title.contains(['.', '/']) {
@@ -126,6 +124,7 @@ pub fn line(item: &Item, root: Option<&str>) -> String {
             }
         }
         Kind::Tool(tool) => tool_line(tool, item.status, root),
+        Kind::Wake(wake) => wake.words.clone(),
         _ => String::new(),
     }
 }
@@ -193,7 +192,7 @@ fn counted(action: Action, count: usize) -> String {
         Action::Read => format!("Read {count} file{s}"),
         Action::Search => format!("Searched code {count} {times}"),
         Action::Web => format!("Searched the web {count} {times}"),
-        Action::Agent | Action::Other => format!("Used {count} tool{s}"),
+        Action::Other => format!("Used {count} tool{s}"),
     }
 }
 
@@ -202,7 +201,7 @@ fn rank(action: Action) -> u8 {
     match action {
         Action::Command | Action::Edit => 0,
         Action::Read | Action::Search | Action::Web => 1,
-        Action::Agent | Action::Other => 2,
+        Action::Other => 2,
     }
 }
 
@@ -307,6 +306,7 @@ mod tests {
             started: None,
             completed: None,
             kind: Kind::Tool(tool),
+            message: None,
         })
     }
 

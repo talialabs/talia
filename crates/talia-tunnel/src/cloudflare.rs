@@ -51,6 +51,15 @@ impl ApiError {
     pub fn is_missing(&self) -> bool {
         matches!(self, Self::Refused { status: 404, .. })
     }
+
+    /// What was asked for may have been done.
+    pub(crate) fn leaves_open(&self) -> bool {
+        match self {
+            Self::Unreachable { .. } | Self::Unreadable { .. } => true,
+            Self::Refused { status, .. } => *status >= 500,
+            Self::NoCertificates | Self::TokenShape => false,
+        }
+    }
 }
 
 #[derive(Deserialize)]

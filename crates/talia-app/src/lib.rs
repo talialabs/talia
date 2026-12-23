@@ -50,6 +50,7 @@
 
 mod body_deadline;
 mod lifecycle;
+mod refusals;
 mod registry;
 mod route;
 mod rpc;
@@ -57,6 +58,7 @@ mod server;
 
 pub use body_deadline::BodyDeadline;
 pub use lifecycle::{HookError, HookFuture, Phase, StartHook, StopHook};
+pub use refusals::{Refusals, Sender};
 pub use registry::{
     App, Feature, HttpRoute, Need, Problem, Problems, Registry, SocketClosedHook, Want, assemble,
 };
@@ -67,5 +69,5 @@ pub use rpc::{
 };
 pub use server::{
     ConfigCompactor, ConfigPart, ConfigParts, Environment, EnvironmentCapabilities, FixedConfig,
-    PublicHost, Reason, ServedAddress, ServerOptions, ViaTunnel, WelcomeTargets,
+    LimitSources, PublicHost, Reason, ServedAddress, ServerOptions, ViaTunnel, WelcomeTargets,
 };

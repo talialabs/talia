@@ -5,11 +5,12 @@
 //!
 //! What a guest may see and do is decided in [`service`]; what a share may
 //! become in `talia_rules`' guest rules; which bytes a guest may send in
-//! [`uploads`]; which pictures of this machine they may load in [`images`].
+//! [`uploads`] and how much at once in [`limits`]; which pictures of this machine they may load in [`images`].
 
 mod credentials;
 mod http;
 mod images;
+mod limits;
 mod refusal;
 mod service;
 mod uploads;
@@ -27,6 +28,7 @@ use talia_thread_stream::shared::SharedThreads;
 
 use crate::credentials::Credentials;
 use crate::images::SentReplies;
+use crate::limits::Limits;
 use crate::service::Shares;
 
 pub struct GuestFeature {
@@ -70,6 +72,7 @@ impl Feature for GuestFeature {
             providers: app.wants::<dyn ProviderSnapshots>(),
             random: self.random.clone(),
             sent: SentReplies::default(),
+            limits: Limits::default(),
         });
         http::register(app, &shares);
         app.unary("guestShare.create", move |request: RpcRequest| {

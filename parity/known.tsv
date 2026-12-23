@@ -12,3 +12,4 @@
 54-agent-server	db orchestration_v2_projection_metadata	upstream prunes its event log when it has run for a while, which talia does not do yet
 29-workflow-times	db orchestration_v2_projection_metadata	upstream prunes its event log when it has run for a while (the tick takes a minute), which talia does not do yet
 61-guest-link	db auth_pairing_links	talia prints a second pairing link, for its public name, when a tunnel is set up
+61-guest-link	db orchestration_command_receipts	a guest is told "used" and "busy" before a command is made, so that refusals do not fill the database

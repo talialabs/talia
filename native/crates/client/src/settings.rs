@@ -57,7 +57,7 @@ impl Store {
     /// # Errors
     /// When the file cannot be written.
     pub fn keep_appearance(&self, appearance: Appearance) -> io::Result<()> {
-        std::fs::create_dir_all(self.folder())?;
+        self.make_folder()?;
         let word = match appearance {
             Appearance::System => "system",
             Appearance::Light => "light",
@@ -94,6 +94,7 @@ impl Config {
                 return changed;
             }
             Some("providerStatuses") => ("providers", &event["payload"]["providers"]),
+            Some("keybindingsUpdated") => ("keybindings", &event["payload"]["keybindings"]),
             Some("settingsUpdated") => ("settings", &event["payload"]["settings"]),
             Some("usageLimitSourcesUpdated") => ("usageLimitSources", &event["payload"]["sources"]),
             _ => return false,
@@ -346,10 +347,7 @@ fn provider(value: &Value) -> Provider {
         detail
     };
     let instance = text(value, "instanceId");
-    let name = match text(value, "displayName").trim() {
-        "" => crate::limits::driver_name(&driver).to_owned(),
-        name => name.to_owned(),
-    };
+    let name = crate::usage::login_name(&instance, &driver, &text(value, "displayName"));
     Provider {
         instance,
         name,

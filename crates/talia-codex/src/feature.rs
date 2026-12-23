@@ -5,7 +5,9 @@
 use std::sync::{Arc, OnceLock};
 
 use serde_json::Value;
+use talia_agent_scope::AgentScopes;
 use talia_app::{Feature, Need, Registry, ServerOptions, Want};
+use talia_claude::ClaudeModels;
 use talia_kernel::{
     Cause, CommandStops, DriverFactory, DriverList, Env, ImportedWork, ProviderStatus,
     RateLimitReports, Reads, SettingsReader, SettingsWriter, TextGenerator,
@@ -40,6 +42,8 @@ impl Feature for CodexFeature {
             settings: app.wants::<dyn SettingsReader>(),
             reads: app.wants::<dyn Reads>(),
             settings_writer: app.wants::<dyn SettingsWriter>(),
+            scopes: app.wants::<AgentScopes>(),
+            manifest: app.wants::<ClaudeModels>(),
             stopped_commands: stopped,
             factory: OnceLock::new(),
         };
@@ -59,6 +63,8 @@ struct Driver {
     settings: Want<dyn SettingsReader>,
     reads: Want<dyn Reads>,
     settings_writer: Want<dyn SettingsWriter>,
+    scopes: Want<AgentScopes>,
+    manifest: Want<ClaudeModels>,
     stopped_commands: Arc<StoppedCommands>,
     factory: OnceLock<Arc<CodexFactory>>,
 }
@@ -87,6 +93,15 @@ impl Driver {
                     reads: self.reads.get().cloned(),
                     settings_writer: self.settings_writer.get().cloned(),
                     spawn: Arc::new(talia_codex_client::spawn),
+                    scopes: self
+                        .scopes
+                        .get()
+                        .map(|it| (**it).clone())
+                        .unwrap_or_default(),
+                    manifest: self
+                        .manifest
+                        .get()
+                        .map_or_else(|| Arc::new(ClaudeModels::bundled()), Arc::clone),
                 })
                 .with_stopped_commands(Arc::clone(&self.stopped_commands)),
             )

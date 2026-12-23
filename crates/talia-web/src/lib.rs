@@ -19,6 +19,7 @@ mod input;
 mod intake;
 mod mcp_app;
 mod mime;
+mod packed;
 mod pending;
 mod persist;
 mod reply;
@@ -58,13 +59,14 @@ use talia_prims::{Random, SystemRandom};
 use tokio::sync::OnceCell;
 
 pub use assets::content_disposition;
-pub use environment::{HostFacts, SERVER_VERSION};
+pub use environment::{HostFacts, SERVER_VERSION, environment_beside};
 pub use intake::IntakeFeature;
 pub use room::FreeDisk;
 pub use signer::Signer;
 
 use crate::environment::Descriptor;
-use crate::reply::{Kept, Reply};
+use crate::packed::Packer;
+use crate::reply::Reply;
 
 /// The largest window of unacknowledged stream chunks the socket honours.
 const MAX_SOCKET_ACK_WINDOW: u32 = 4;
@@ -138,7 +140,7 @@ struct Web {
     signer: Signer,
     descriptor: Arc<Descriptor>,
     immutable: OnceCell<HashSet<String>>,
-    kept: Kept,
+    packer: Packer,
     last_sweep: Mutex<Option<i64>>,
     favicons: Want<dyn ProjectFavicons>,
     files: Want<dyn FileAssets>,
@@ -219,7 +221,9 @@ impl Web {
             return traces::receive(self.auth.get(), &parts, body).await;
         }
         let reply = self.route(&parts, body).await;
-        reply.send(&parts.method, &parts.headers, &self.kept).await
+        reply
+            .send(&parts.method, &parts.headers, &self.packer)
+            .await
     }
 
     async fn route(&self, parts: &axum::http::request::Parts, body: Body) -> Reply {
@@ -234,20 +238,31 @@ impl Web {
         let pathname = url.path();
         let raw = parts.uri.path();
         let read = parts.method == Method::GET || parts.method == Method::HEAD;
+        // Before any file is read: the server would only throw the answer away.
+        let asked = parts.extensions.get::<BodyDeadline>();
+        if read && asked.is_some_and(|asked| asked.crowded() && !asked.vouched()) {
+            return Reply::empty(StatusCode::SERVICE_UNAVAILABLE);
+        }
         if read && raw == "/.well-known/t3/environment" {
             return self.describe().await;
         }
         if read && raw.starts_with(assets::ROUTE) {
             let suffix = pathname.get(assets::ROUTE.len()..).unwrap_or_default();
             let escape = url.query_pairs().any(|(name, _)| name == "t3-fullscreen");
-            return serve::serve(self, suffix, escape, &parts.method, &parts.headers).await;
+            let reply = serve::serve(self, suffix, escape, &parts.method, &parts.headers).await;
+            // A video that is paused is not read on. The address says nothing
+            // about who has it.
+            if reply.status.is_success() {
+                BodyDeadline::allow_pauses_for(&parts.extensions);
+            }
+            return reply;
         }
         if parts.method == Method::POST && raw.starts_with(upload::ROUTE) {
             let token = pathname.get(upload::ROUTE.len()..).unwrap_or_default();
             let peer = parts.extensions.get::<ConnectInfo<SocketAddr>>();
             let incoming = upload::Incoming {
                 route: route_of(&parts.headers, peer.map(|connected| connected.0.ip())),
-                deadline: parts.extensions.get::<BodyDeadline>(),
+                deadline: asked,
             };
             return upload::receive(self, token, &parts.headers, incoming, body).await;
         }
@@ -342,7 +357,7 @@ impl Feature for WebFeature {
             env,
             descriptor,
             immutable: OnceCell::new(),
-            kept: Kept::default(),
+            packer: Packer::default(),
             last_sweep: Mutex::new(None),
             favicons: app.wants::<dyn ProjectFavicons>(),
             files: app.wants::<dyn FileAssets>(),

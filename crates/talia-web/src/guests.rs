@@ -7,7 +7,7 @@ use axum::http::{HeaderMap, HeaderName, Method, header};
 use axum::response::Response;
 use talia_prims::UuidSource;
 
-use crate::reply::Kept;
+use crate::packed::Packer;
 use crate::{serve, store};
 
 /// The id of a new attachment of a thread (`createAttachmentId`). `file_name`
@@ -50,7 +50,7 @@ pub async fn html_page(
     let reply = serve::html_page(path, name, method, request).await;
     // Compression is the business of the layer around every route.
     reply
-        .send(method, &HeaderMap::new(), &Kept::default())
+        .send(method, &HeaderMap::new(), &Packer::default())
         .await
 }
 
@@ -70,6 +70,6 @@ pub async fn file(
         reply.set(name.clone(), value);
     }
     Ok(reply
-        .send(method, &HeaderMap::new(), &Kept::default())
+        .send(method, &HeaderMap::new(), &Packer::default())
         .await)
 }

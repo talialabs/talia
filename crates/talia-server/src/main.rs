@@ -4,6 +4,8 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use talia_prims::descriptors;
+use talia_server::DESCRIPTORS;
 use talia_server::TraceLines;
 use talia_server::logfile::LogFile;
 use talia_server::login_path;
@@ -93,6 +95,13 @@ fn main() -> ExitCode {
         }
         _ => {}
     }
+    if std::env::args_os()
+        .skip(1)
+        .eq(talia_service::LAST_MIGRATION)
+    {
+        println!("{}", talia_store::HEAD);
+        return ExitCode::SUCCESS;
+    }
     // `talia thread …` and the like talk to a running server and are over.
     if let Some(words) = std::env::args_os()
         .skip(1)
@@ -159,18 +168,26 @@ fn main() -> ExitCode {
     };
     // Before the first thread starts.
     talia_memory::give_back_freed();
+    if options.service
+        && let Err(error) = talia_server::service_env::take_up(&options.server.base_dir)
+    {
+        eprintln!("The variables in service.env are not set: {error}");
+    }
     // Before anything looks for a program: the program runs again with what the
     // login shell adds to `PATH`.
     let read = tracing::subscriber::with_default(
         log(options.log_level, None, None, false),
         login_path::take_up,
     );
+    // After the last time the program runs again, which would inherit it as if
+    // it had been started with it, and before it starts any other.
+    let open_files = descriptors::raise(DESCRIPTORS);
     start_log(&options, &version);
+    if let Some(open_files) = open_files {
+        tracing::info!("up to {open_files} files and connections may be open");
+    }
     if let Err(error) = read {
         tracing::warn!(%error, "the login shell's PATH was not taken up");
-    }
-    if let Err(error) = talia_server::open_files::raise() {
-        tracing::warn!(%error, "the limit on open files stays as it was");
     }
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()

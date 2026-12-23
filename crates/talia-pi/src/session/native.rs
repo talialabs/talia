@@ -43,15 +43,12 @@ struct Start<'a> {
     environment: &'a Env,
     cwd: &'a str,
     runtime_mode: &'a str,
-    uuids: &'a dyn talia_prims::UuidSource,
+    host: &'a crate::host::Host,
+    thread: &'a ThreadId,
 }
 
 impl Start<'_> {
-    fn spawn(
-        &self,
-        session_path: Option<&str>,
-        clock: Arc<dyn talia_prims::Clock>,
-    ) -> Result<(Connection, Events), RpcError> {
+    async fn spawn(&self, session_path: Option<&str>) -> Result<(Connection, Events), RpcError> {
         let launch = Launch {
             launch_args: self.launch_args,
             extension: Some(self.extension),
@@ -61,14 +58,29 @@ impl Start<'_> {
             ..Launch::default()
         };
         let (args, env) = launch::build(&launch, self.environment);
-        let command = Command {
-            program: self.program,
+        let scopes = &self.host.scopes;
+        let launched = scopes.wrap(talia_agent_scope::Launch {
+            command: self.program,
             args: &args,
+            name: "pi",
+            thread: Some(self.thread.as_str()),
+            env: &env,
+            survives_restart: false,
+            shared: false,
+        });
+        let launched = launched.await;
+        let command = Command {
+            program: &launched.command,
+            args: &launched.args,
             env: &env,
             cwd: Some(Path::new(self.cwd)),
-            marker: self.uuids.v4(),
+            marker: self.host.env.uuids.v4(),
         };
-        Connection::spawn(&command, clock)
+        let started = Connection::spawn(&command, Arc::clone(&self.host.env.clock))?;
+        if let Some(unit) = launched.unit {
+            scopes.stop_after(unit, started.0.gone());
+        }
+        Ok(started)
     }
 }
 
@@ -143,13 +155,12 @@ pub(crate) async fn open(
         environment: &environment,
         cwd: &cwd,
         runtime_mode: &runtime_mode,
-        uuids: &*instance.host.env.uuids,
+        host: &instance.host,
+        thread: &input.thread_id,
     };
     let (connection, events) = start
-        .spawn(
-            session_path.as_deref(),
-            Arc::clone(&instance.host.env.clock),
-        )
+        .spawn(session_path.as_deref())
+        .await
         .map_err(|error| AdapterError::OpenSession {
             driver: instance.driver.clone(),
             session: input.provider_session_id.clone(),
@@ -333,9 +344,10 @@ impl Shared {
             environment: &self.environment,
             cwd: &self.cwd,
             runtime_mode: &self.runtime_mode,
-            uuids: &*self.instance.host.env.uuids,
+            host: &self.instance.host,
+            thread: &self.thread_id,
         };
-        let (connection, events) = start.spawn(None, Arc::clone(&self.instance.host.env.clock))?;
+        let (connection, events) = start.spawn(None).await?;
         {
             let mut state = self.state.lock().await;
             *self

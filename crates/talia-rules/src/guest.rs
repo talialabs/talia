@@ -90,6 +90,29 @@ fn pending_files(share: Option<&ThreadGuestShare>) -> impl Iterator<Item = &Chat
         .flat_map(guest_message_files)
 }
 
+/// Whether the share takes one more message, with so many bytes of files if it
+/// has any. The decision asks it, and who takes an upload does so before that.
+///
+/// # Errors
+///
+/// What the guest is told instead ([`guest_failure`]).
+pub fn guest_message_fits(
+    share: &ThreadGuestShare,
+    files: Option<u64>,
+) -> Result<(), &'static str> {
+    let waiting = share.messages.iter();
+    let waiting = waiting.filter(|message| message.status == Status::Pending);
+    if waiting.count() >= GUEST_PENDING_MESSAGE_LIMIT {
+        return Err(guest_failure::BUSY);
+    }
+    let kept = pending_files(Some(share)).map(size_of);
+    let all = files.map(|bytes| kept.fold(bytes, u64::saturating_add));
+    if all.is_some_and(|all| all > GUEST_PENDING_ATTACHMENT_BYTES_LIMIT) {
+        return Err(guest_failure::FILES_BUSY);
+    }
+    Ok(())
+}
+
 /// Stored files a change of the share leaves behind: those of waiting messages
 /// that were dismissed or dropped with the share. A sent message keeps its
 /// files, which its thread message now holds.
@@ -214,18 +237,10 @@ pub fn decide_guest_share(
             if share.guest_name.is_none() {
                 return Err(guest_failure::INACTIVE.to_owned());
             }
-            let waiting = share.messages.iter();
-            let waiting = waiting.filter(|message| message.status == Status::Pending);
-            if waiting.count() >= GUEST_PENDING_MESSAGE_LIMIT {
-                return Err(guest_failure::BUSY.to_owned());
-            }
-            let bytes: u64 = pending_files(Some(share))
-                .chain(*attachments)
+            let bytes = { attachments.iter() }
                 .map(size_of)
                 .fold(0, u64::saturating_add);
-            if !attachments.is_empty() && bytes > GUEST_PENDING_ATTACHMENT_BYTES_LIMIT {
-                return Err(guest_failure::FILES_BUSY.to_owned());
-            }
+            guest_message_fits(share, (!attachments.is_empty()).then_some(bytes))?;
             let mut share = share.clone();
             share.messages.push(ThreadGuestMessage {
                 id: (*guest_message_id).clone(),

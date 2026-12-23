@@ -1,0 +1,3 @@
+[
+  {"args": ["feedback", "--kind", "bug", "--subject", "general", "--expected", "a", "--actual", "b"]}
+]

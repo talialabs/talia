@@ -18,6 +18,22 @@ pub(crate) struct CallError {
     pub rpc: Option<(i64, String)>,
 }
 
+impl CallError {
+    /// The server words an unknown or hidden tool exactly this way.
+    pub(crate) fn unknown_words(tool: &str) -> String {
+        format!("Tool '{tool}' not found")
+    }
+
+    pub(crate) fn unknown(tool: &str) -> Self {
+        let message = Self::unknown_words(tool);
+        Self {
+            // JSON-RPC's invalid params.
+            rpc: Some((-32602, message.clone())),
+            message,
+        }
+    }
+}
+
 impl From<HttpError> for CallError {
     fn from(error: HttpError) -> Self {
         Self {
