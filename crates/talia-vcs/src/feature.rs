@@ -177,7 +177,7 @@ impl Needs {
             dispatcher: self.dispatcher,
             providers: self.providers,
             worktrees: base.join("worktrees"),
-            checkout_cache: checkout_cache::of(&self.environment, &base, &home, &env),
+            checkout_cache: checkout_cache::of(&self.environment, &base, &home, env),
             home,
             imported: self.imported.get().cloned(),
             neighbours,
