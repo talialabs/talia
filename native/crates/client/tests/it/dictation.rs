@@ -232,6 +232,9 @@ async fn post(session: &Session, path: &str, body: &[u8]) -> (u16, Vec<u8>) {
 async fn the_real_server_is_asked_what_it_offers_and_takes_the_recording() {
     let _turn = ONE_AT_A_TIME.lock().await;
     let home = Home::new();
+    // The server runs a model with Node.js alone: without it there is none to miss.
+    let path = talia_native_testing::server_path(&home);
+    let node = std::env::split_paths(&path).any(|folder| folder.join("node").is_file());
     let server = Server::start(&home, 0).await;
     let session = server.pair().await;
     // Saving a key asks nobody.
@@ -264,7 +267,7 @@ async fn the_real_server_is_asked_what_it_offers_and_takes_the_recording() {
     let offer = Offer {
         engine: None,
         keys: vec![Provider::Openai],
-        no_model: true,
+        no_model: node,
         spoken: None,
     };
     assert_eq!(heard(&mut client).await, (1, Heard::Offer(Ok(offer))));
@@ -299,23 +302,24 @@ async fn the_real_server_is_asked_what_it_offers_and_takes_the_recording() {
     let missing = failed("Add your xAI API key in Settings → Voice.", false);
     assert_eq!(heard(&mut client).await, (2, missing));
     start(&client, 3, Way::Server);
-    // A server with no model: the engine is there to be downloaded with one.
-    let none = failed(
-        "Could not start voice input. The server has no speech model yet: download one in \
-         Settings → Voice.",
-        false,
-    );
-    assert_eq!(heard(&mut client).await, (3, none));
+    // A server with no model: the engine is there to be downloaded with one. Without Node.js the
+    // server says that it needs it, here and to the upload.
+    let (why, reason) = if node {
+        let why = "Could not start voice input. The server has no speech model yet: download one \
+                   in Settings → Voice.";
+        (why, "invalid_command")
+    } else {
+        let why = "it needs Node.js 22 or newer: install it, or set TALIA_NODE to the program";
+        (why, "speech_unavailable")
+    };
+    assert_eq!(heard(&mut client).await, (3, failed(why, false)));
 
     // The server reads the recording as this app writes it, and then has no model for it, which
     // upstream answers as a command that cannot be done.
     let body = request_body(&[0.5; 3_200], &Options::default(), true);
     let (status, answer) = post(&session, "/api/voice/transcribe", &body).await;
     let answer: Value = serde_json::from_slice(&answer).expect("JSON");
-    assert_eq!(
-        (status, &answer["reason"]),
-        (400, &json!("invalid_command"))
-    );
+    assert_eq!((status, &answer["reason"]), (400, &json!(reason)));
 
     // The ticket opens the live socket.
     let (status, ticket) = post(&session, "/api/auth/websocket-ticket/media", b"").await;
