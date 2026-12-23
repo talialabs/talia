@@ -294,6 +294,7 @@ mod threads_page;
 mod threads_scenes;
 mod tidy_scenes;
 mod tidy_view;
+mod tool_call_scenes;
 mod tools_scenes;
 mod tools_view;
 pub mod trackers_scenes;
@@ -666,6 +667,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         }
         Screen::Main(main) => main,
     };
+    if pane_view::loses_focus(app) {
+        cx.no_focus_rescue();
+    }
     // The settings, when the welcome sent the user there, lie over the app as ever.
     if let Some(welcome) = &main.first_run.welcome
         && main.settings_page().is_none()
