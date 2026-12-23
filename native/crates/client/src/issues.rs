@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::Call;
+use crate::reactions::Reaction;
 use crate::rpc::Refusal;
 use crate::saved_views::ViewFilter;
 use crate::store::Store;
@@ -314,6 +315,8 @@ pub struct Capabilities {
     pub search: bool,
     pub labels: bool,
     pub assignees: bool,
+    pub reactions: bool,
+    pub edit: bool,
 }
 
 /// One tracker account that projects are on, and whether it can be read now.
@@ -499,6 +502,7 @@ pub struct Permissions {
     pub comment: bool,
     pub labels: bool,
     pub assignees: bool,
+    pub edit: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -509,6 +513,8 @@ pub struct Comment {
     pub body: String,
     pub created_at: String,
     pub internal: bool,
+    /// Absent from a tracker with no reactions.
+    pub reactions: Option<Vec<Reaction>>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -593,6 +599,8 @@ pub struct Detail {
     /// Every state it can be in, the current one included.
     pub states: Vec<IssueState>,
     pub body: String,
+    /// Those on the text itself.
+    pub reactions: Option<Vec<Reaction>>,
     pub comments: Vec<Comment>,
     /// A new comment is an internal note unless its audience is public.
     pub comment_audiences: bool,
@@ -626,6 +634,12 @@ impl Detail {
             Some(reason) => Some(reason),
             None => (!self.viewer_permissions.comment).then_some("You cannot comment here."),
         }
+    }
+
+    /// Whether its title and text can be rewritten here.
+    #[must_use]
+    pub fn may_edit(&self) -> bool {
+        self.blocked().is_none() && self.capabilities.edit && self.viewer_permissions.edit
     }
 
     /// The states it can be moved to.
@@ -674,6 +688,31 @@ pub fn comment(issue: &Reference, body: &str, audience: Option<bool>) -> Call {
         payload["audience"] = json!(if public { "public" } else { "internal" });
     }
     Call::change("issues.comment", payload)
+}
+
+/// Writes a new title or text; what is not given stays.
+#[must_use]
+pub fn rewrite(issue: &Reference, title: Option<&str>, body: Option<&str>) -> Call {
+    let mut payload = issue.payload();
+    if let Some(title) = title {
+        payload["title"] = json!(title);
+    }
+    if let Some(body) = body {
+        payload["body"] = json!(body);
+    }
+    Call::change("issues.update", payload)
+}
+
+/// Puts the viewer's reaction on the issue's text, or on the comment `subject`; or takes it off.
+#[must_use]
+pub fn react(issue: &Reference, subject: Option<&str>, content: &str, reacted: bool) -> Call {
+    let mut payload = issue.payload();
+    if let Some(subject) = subject {
+        payload["subjectId"] = json!(subject);
+    }
+    payload["content"] = json!(content);
+    payload["reacted"] = json!(reacted);
+    Call::change("issues.react", payload)
 }
 
 /// Moves it to the state of this name.

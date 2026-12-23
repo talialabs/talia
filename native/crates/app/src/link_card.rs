@@ -105,7 +105,7 @@ fn pending(item: &str, asked: &Asked, card: &Card, allowed: bool, look: &Look) -
                 review,
                 ButtonVariant::Contrast,
                 card.busy,
-                move |main| main.open_link_dialog(&opening),
+                move |main| main.open_peer_link(&opening),
             ))
     } else {
         row().key("not-allowed").child(words(
@@ -163,7 +163,7 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                 "Cancel",
                 ButtonVariant::Ghost,
                 open.busy,
-                Main::close_link_dialog,
+                Main::close_peer_link,
             ))
             .child(button(
                 look,
@@ -182,13 +182,7 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .gap(12.0)
         .child(strong(look, name.clone()))
         .children(content);
-    layer.push(over_window(
-        look,
-        &name,
-        440.0,
-        Main::close_link_dialog,
-        body,
-    ));
+    layer.push(over_window(look, &name, 440.0, Main::close_peer_link, body));
     layer.append(&mut over);
 }
 

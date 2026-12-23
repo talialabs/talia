@@ -1,31 +1,10 @@
 //! What the app asks and talia cannot tell or do: upstream's answers for a
-//! server that has no T3 Connect, that was started by hand and reads no
-//! password manager, with the reason in upstream's own error fields.
+//! server that was started by hand and reads no password manager, with the reason
+//! in upstream's own error fields.
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_app::{Answer, Placeholder, Registry, RpcError, RpcRequest, RpcSink, Streaming};
-use talia_kernel::SettingsReader;
-
-/// `guestShare.create` of a server without T3 Connect. A guest link lives on
-/// the host Connect serves, so talia has none and nothing of
-/// `apps/server/src/guest` is here.
-fn guest_links(app: &mut Registry) {
-    let settings = app.needs::<dyn SettingsReader>();
-    let refused = Answer::new(move |_| {
-        let reason = match settings.get().current().guest_sharing_enabled {
-            true => "connect_unavailable",
-            false => "disabled",
-        };
-        Err(RpcError::Fail(
-            json!({"_tag": "GuestShareCreateError", "reason": reason}),
-        ))
-    });
-    app.placeholder("guestShare.create", Placeholder::AnswerWith(refused));
-}
-
-/// The release upstream installs (`CLOUDFLARED_VERSION`).
-const RELAY_CLIENT_VERSION: &str = "2026.12.2";
 
 /// The reason upstream's error carries when this server may not update itself.
 const CANNOT_UPDATE: &str = "talia cannot update itself. Update it on the server machine.";
@@ -62,29 +41,6 @@ fn updates(app: &mut Registry) {
     );
 }
 
-/// What a machine without the relay client answers (`RelayClient.resolve`).
-/// Only T3 Connect would run it, so talia neither looks for one nor installs it.
-fn relay_client(app: &mut Registry) {
-    let status = match (std::env::consts::OS, std::env::consts::ARCH) {
-        ("linux" | "macos", "x86_64" | "aarch64") => {
-            json!({"status": "missing", "version": RELAY_CLIENT_VERSION})
-        }
-        (platform, arch) => json!({
-            "status": "unsupported", "platform": platform, "arch": arch,
-            "version": RELAY_CLIENT_VERSION,
-        }),
-    };
-    app.placeholder("cloud.getRelayClientStatus", Placeholder::Value(status));
-    let refused = json!({
-        "_tag": "RelayClientInstallFailedError",
-        "reason": "unsupported_platform",
-        "message": "talia has no T3 Connect, so it installs no relay client.",
-    });
-    app.stream("cloud.installRelayClient", Refused(refused));
-}
-
 pub(crate) fn register(app: &mut Registry) {
-    guest_links(app);
     updates(app);
-    relay_client(app);
 }

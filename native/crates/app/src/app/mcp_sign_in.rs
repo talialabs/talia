@@ -12,7 +12,7 @@ use talia_native_client::attached::Source;
 use talia_native_client::mcp_sign_in::{self, Asked, Gateway};
 use talia_native_client::thread::{Item, Kind};
 use talia_native_client::time::Millis;
-use talia_native_client::{Refusal, usage};
+use talia_native_client::{Refusal, commits, usage};
 
 use crate::app::Main;
 
@@ -93,7 +93,7 @@ fn told(refusal: Refusal) -> String {
         "ProviderMcpSignInError" | "EnvironmentAuthorizationError"
     );
     match own && !refusal.text.trim().is_empty() {
-        true => refusal.text,
+        true => commits::refusal_words(&refusal),
         false => UNANSWERED.to_owned(),
     }
 }
@@ -173,6 +173,8 @@ impl Main {
             asked(item).cloned()
         });
         let Some(asked) = found else { return };
+        // The dialog is drawn for the pane with the keyboard only.
+        self.focus_pane(self.pane());
         self.start_mcp_sign_in(item.to_owned(), asked);
     }
 
@@ -275,7 +277,7 @@ impl Main {
     }
 
     /// The system did not open the page.
-    pub fn mcp_page_not_opened(&mut self) {
+    pub fn agent_sign_in_not_opened(&mut self) {
         if let Some(open) = self.mcp.dialog.as_mut() {
             open.error = Some(
                 "Could not open the sign-in page. Copy the link and open it in your browser."
@@ -290,12 +292,12 @@ impl Main {
         }
     }
 
-    pub fn close_mcp_sign_in(&mut self) {
+    pub fn close_agent_sign_in(&mut self) {
         self.mcp.close();
     }
 
     /// The field of the dialog that is open.
-    pub fn mcp_callback_mut(&mut self) -> Option<&mut TextEdit> {
+    pub fn agent_callback_mut(&mut self) -> Option<&mut TextEdit> {
         self.mcp.dialog.as_mut().map(|open| &mut open.callback)
     }
 }

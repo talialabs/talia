@@ -27,6 +27,8 @@ pub fn features(private_network_only: bool) -> Vec<Box<dyn Feature>> {
         Box::new(talia_acp_registry::AcpRegistryFeature),
         Box::new(talia_kiro::KiroFeature),
         Box::new(talia_fx::FxFeature),
+        // `PATH` read again for the two methods that rescan.
+        Box::new(crate::path_reread::LoginPathFeature),
         Box::new(talia_providers::ProvidersFeature),
         // Its credentials end after the sessions that hold them.
         Box::new(talia_mcp::McpFeature::default()),
@@ -72,7 +74,7 @@ pub fn features(private_network_only: bool) -> Vec<Box<dyn Feature>> {
         Box::new(talia_settlement::SettlementFeature),
         Box::new(talia_peers::PeersFeature::default()),
         Box::new(talia_handoff::HandoffFeature),
-        Box::new(talia_feedback::FeedbackFeature),
+        Box::new(talia_feedback::FeedbackFeature::default()),
         Box::new(talia_storage::StorageFeature::from_environment()),
         Box::new(talia_usage::UsageFeature::default()),
         Box::new(talia_limit_sources::LimitSourcesFeature),
@@ -86,6 +88,7 @@ pub fn features(private_network_only: bool) -> Vec<Box<dyn Feature>> {
         Box::new(talia_widgets::WidgetsFeature),
         Box::new(talia_triage::TriageFeature::default()),
         Box::new(talia_tunnel::TunnelFeature::default()),
+        Box::new(talia_guest::GuestFeature::default()),
         // Only for methods none of the others has; the log names each one used.
         Box::new(talia_placeholders::PlaceholdersFeature),
     ]

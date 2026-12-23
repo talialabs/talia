@@ -33,23 +33,25 @@ impl Refusal {
 pub struct Call {
     pub method: &'static str,
     pub payload: Value,
-    /// Sent again when the connection broke before the answer.
+    /// Sent again when the connection broke before the answer: [`Call::repeatable`], and a read.
     pub(super) again: bool,
+    /// It changes something.
+    pub(super) changes: bool,
     pub(super) timeout: Duration,
-    /// Its payload holds a secret and is not written out.
-    secret: bool,
+    /// The payload carries a secret somebody typed, and `Debug` does not say it.
+    private: bool,
 }
 
 impl fmt::Debug for Call {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let mut shown = f.debug_struct("Call");
+    fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut shown = to.debug_struct("Call");
         shown.field("method", &self.method);
-        if self.secret {
-            shown.field("payload", &"[redacted]");
+        if self.private {
+            shown.field("payload", &"[private]");
         } else {
             shown.field("payload", &self.payload);
         }
-        shown.finish_non_exhaustive()
+        shown.field("again", &self.again).finish_non_exhaustive()
     }
 }
 
@@ -61,35 +63,48 @@ impl Call {
             method,
             payload,
             again: true,
+            changes: false,
             timeout: COMMAND_TIMEOUT,
-            secret: false,
+            private: false,
         }
     }
 
-    /// Something that changes something: never done twice. If the connection breaks before the
-    /// answer, the answer is a refusal with [`NOT_REACHED`], and it may have been done.
+    /// Keeps the payload out of `Debug`: it has a secret in it.
+    #[must_use]
+    pub fn private(mut self) -> Self {
+        self.private = true;
+        self
+    }
+
+    /// Something that changes something: sent once, and never later by itself. If the connection
+    /// breaks before the answer, the answer is a refusal with [`NOT_REACHED`], and it may have been
+    /// done.
     #[must_use]
     pub fn change(method: &'static str, payload: Value) -> Self {
         Self {
             again: false,
+            changes: true,
             ..Self::read(method, payload)
         }
     }
 
-    /// A command of `orchestration.dispatchCommand`. It gets a `commandId` if it has none; the server
-    /// does it once however often it arrives, so it is sent again after a broken connection.
+    /// A command of `orchestration.dispatchCommand`: a [`Call::change`]. It gets a `commandId` if it
+    /// has none.
     #[must_use]
     pub fn command(mut payload: Value) -> Self {
         if payload.get("commandId").is_none() {
             payload["commandId"] = json!(null);
         }
-        Self::read(DISPATCH, payload)
+        Self::change(DISPATCH, payload)
     }
 
-    /// Keeps the payload out of `Debug`.
+    /// May be sent again after a broken connection, within the time it waits for its answer. Only
+    /// for a message of a person, which the server knows by its id and takes once, and for what is
+    /// no press of a person at all. Everything else a person does is sent once: sent later, it could
+    /// act on what has changed in between.
     #[must_use]
-    pub fn secret(mut self) -> Self {
-        self.secret = true;
+    pub fn repeatable(mut self) -> Self {
+        self.again = true;
         self
     }
 
@@ -293,82 +308,4 @@ impl Worker {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::sync::Arc;
-
-    use tokio::sync::{mpsc, watch};
-    use tokio::time::Instant;
-
-    use super::*;
-    use crate::client::{Command, Origin, View};
-    use crate::connection::State;
-    use crate::store::Session;
-
-    #[test]
-    fn a_change_is_not_kept_for_the_next_connection_even_if_it_was_never_written() {
-        let (_actions, inbox) = mpsc::unbounded_channel();
-        let (publisher, _view) = watch::channel(View {
-            connection: State::START,
-            shell: Arc::default(),
-            thread: None,
-            changes: None,
-            run: None,
-            details: Arc::default(),
-            catalog: Arc::default(),
-            branches: Arc::default(),
-        });
-        let (events, mut said) = mpsc::unbounded_channel();
-        let mut worker = Worker {
-            session: Session {
-                origin: "http://127.0.0.1:1".to_owned(),
-                environment_id: String::new(),
-                label: String::new(),
-                token: String::new(),
-            },
-            trust: crate::transport::Trust::default(),
-            wake: Arc::new(|| {}),
-            inbox,
-            publisher,
-            events,
-            state: State::START,
-            shell: Default::default(),
-            thread: None,
-            details: Default::default(),
-            run: None,
-            commands: Vec::new(),
-            followed: Vec::new(),
-            watches: Default::default(),
-        };
-        // What a write that failed leaves behind: no request.
-        for (number, call) in [
-            Call::change("server.updateSettings", json!({})),
-            Call::read("server.getConfig", json!({})),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            worker.commands.push(Command {
-                method: call.method,
-                payload: call.payload,
-                request: None,
-                deadline: Instant::now(),
-                origin: Origin::Called {
-                    number: number as u64,
-                },
-                again: call.again,
-            });
-        }
-        worker.lose_calls();
-        let refused = not_reached("The connection broke before the server answered.");
-        assert_eq!(
-            said.try_recv().ok(),
-            Some(Event::Answered {
-                number: 0,
-                answer: Err(refused)
-            })
-        );
-        assert_eq!(said.try_recv().ok(), None);
-        let kept: Vec<_> = worker.commands.iter().map(|one| one.method).collect();
-        assert_eq!(kept, ["server.getConfig"]);
-    }
-}
+mod tests;

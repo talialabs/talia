@@ -3,10 +3,13 @@
 
 use serde_json::{Map, Value, json};
 
+use crate::answers::About;
+use crate::detail::ref_key;
 use crate::detail::trimmed;
-use crate::github::{Context, GitHubError, RestRequest, RestResponse};
+use crate::github::{Context, GitHub, GitHubError, RestRequest, RestResponse};
 use crate::list::{Listing, Repository};
-use crate::summary::ReadFailure;
+use crate::repository::Locator;
+use crate::summary::{ReadFailure, Reason};
 
 const HELD_MS: i64 = 60_000;
 const MARKDOWN_CHARS: usize = 65_536;
@@ -48,13 +51,33 @@ impl Listing {
     /// The pull request's native stack, or nothing: it is in none, or the
     /// repository has no stacks.
     pub async fn stack(&self, input: &Value) -> Result<Value, Value> {
-        let key = format!("stack {input}");
+        let repository = self.addressed(input).await?;
+        let number = input["number"].as_u64().unwrap_or_default();
+        let key = ref_key("stack", &repository, number);
         if let Some(held) = self.held(&key, HELD_MS, HELD_MS) {
             return Ok(held);
         }
-        let repository = self.addressed(input).await?;
+        // One kept by an earlier run of the server is good for as long as it
+        // would have been in that run.
+        let stored = format!("{key} {}", repository.root);
+        if let Some(kept) = &self.kept
+            && let Some((stack, _)) = kept.get(&stored)
+        {
+            return Ok(stack);
+        }
+        let about = About::of(&repository, number);
+        let started = self.clock.now_millis();
+        let marks = (
+            self.mark(&about),
+            self.kept.as_ref().map(|kept| kept.mark()),
+        );
         let stack = self.read_stack(&repository, &input["number"]).await?;
-        self.hold(key, stack.clone());
+        if self.mark(&about) == marks.0 {
+            self.hold_about(key, about.clone(), stack.clone());
+        }
+        if let (Some(kept), Some(mark)) = (&self.kept, marks.1) {
+            kept.put(&stored, about, &stack, started, mark);
+        }
         Ok(stack)
     }
 
@@ -99,15 +122,17 @@ impl Listing {
     pub async fn artifacts(&self, input: &Value) -> Result<Value, Value> {
         let page = input["page"].as_u64().unwrap_or(1);
         let head = input["headSha"].as_str().unwrap_or_default();
+        let repository = self.addressed(input).await?;
+        let number = input["number"].as_u64().unwrap_or_default();
         let key = format!(
-            "artifacts {} {} {} {} {page} {head}",
-            input["projectId"], input["host"], input["repository"], input["number"]
+            "{} {page} {head}",
+            ref_key("artifacts", &repository, number)
         );
         let held = match self.held(&key, HELD_MS, HELD_MS) {
             Some(held) => held,
             None => {
                 let read = self.read_artifacts(input, page, head).await?;
-                self.hold(key, read.clone());
+                self.hold_about(key, About::of(&repository, number), read.clone());
                 read
             }
         };
@@ -142,6 +167,38 @@ impl Listing {
             .ok_or_else(|| unreadable("artifacts", READ))?;
         Ok(json!({ "items": rows, "hasNextPage": next }))
     }
+}
+
+/// The stack for the sync of linked pull requests, from one conditional
+/// request of the background's share: without the titles of its layers.
+pub(crate) async fn linked_stack(
+    github: &GitHub,
+    repository: &Locator,
+    number: u64,
+) -> Result<Value, ReadFailure> {
+    const READ: &str = "getPullRequestStack";
+    let name = repository.name_with_owner();
+    let path = format!("repos/{name}/stacks?pull_request={number}");
+    let context = Context::new(&repository.host, READ).repository(&name);
+    let listed = match github.revalidated(&context, &path).await {
+        Ok(body) => body,
+        Err(GitHubError::NotFound { .. }) => return Ok(Value::Null),
+        Err(error) => return Err(error.into()),
+    };
+    let found = listed
+        .as_ref()
+        .and_then(Value::as_array)
+        .map(|list| list.first());
+    let stack = match found {
+        Some(None) => Some(Value::Null),
+        Some(Some(raw)) => stack_of(raw),
+        None => None,
+    };
+    stack.ok_or_else(|| ReadFailure {
+        reason: Reason::Failed,
+        detail: "GitHub returned an unreadable getPullRequestStack response.".to_owned(),
+        operation: "stack",
+    })
 }
 
 /// `decodePullRequestStacksJson` of one stack, as `toStack` has it.

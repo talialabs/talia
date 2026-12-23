@@ -1,0 +1,80 @@
+//! A card in the pane without the keyboard: it answers for the thread of its own pane, and what is
+//! typed into it goes nowhere else.
+
+use rune::{Key, Runtime};
+use serde_json::{Value, json};
+use talia_native::app::{App, PaneId, Server};
+use talia_native_client::Action;
+
+use crate::window::main_of;
+use crate::{scene, settle};
+
+/// The path of what ends like this in a pane. Parts without a name are left out of the ending.
+fn path_in(runtime: &Runtime<App>, pane: PaneId, holds: &str, end: &str) -> String {
+    let place = main_of(runtime).pane_ref(pane).expect("a pane").place();
+    let inside = format!("pane:{place}/");
+    let found = runtime.elements().into_iter().find(|element| {
+        let path = &element.path;
+        path.contains(&inside) && path.contains(holds) && path.ends_with(end)
+    });
+    found
+        .unwrap_or_else(|| panic!("nothing {holds} {end} in the pane"))
+        .path
+}
+
+fn sent(runtime: &Runtime<App>, method: &str) -> Vec<Value> {
+    let Server::Scripted(actions) = &main_of(runtime).server else {
+        panic!("a scripted server");
+    };
+    let calls = actions.iter().filter_map(|action| match action {
+        Action::Call { call, .. } if call.method == method => Some(call.payload.clone()),
+        _ => None,
+    });
+    calls.collect()
+}
+
+#[test]
+fn a_card_beside_answers_for_its_own_thread() {
+    let mut runtime = scene("beside-cards");
+    let left = main_of(&runtime).pane();
+    let right = main_of(&runtime).pane_of("t3").expect("the right pane");
+    assert_ne!(left, right);
+
+    // Typed where the keyboard is not.
+    let field = path_in(&runtime, right, "/secret/fields/field-0/", "/input");
+    runtime.click(&field);
+    settle(&mut runtime);
+    for letter in "hush-9".chars() {
+        runtime.key(Key::Text(letter.to_string()).into());
+    }
+    settle(&mut runtime);
+    let save = path_in(&runtime, right, "/secret/", "save");
+    runtime.click(&save);
+    settle(&mut runtime);
+    assert_eq!(
+        sent(&runtime, "secrets.answerRequest"),
+        [json!({"threadId": "t3", "turnItemId": "secret-beside",
+            "answer": {"type": "save", "secret": "hush-9"}})]
+    );
+    let main = main_of(&runtime);
+    assert!(main.secrets.form("secret-beside").is_none(), "left pane");
+    assert_eq!(&*main.draft.text, "");
+
+    // Its dialog is drawn for the pane with the keyboard, so opening it takes that.
+    let review = path_in(&runtime, right, "/link", "review");
+    runtime.click(&review);
+    settle(&mut runtime);
+    let main = main_of(&runtime);
+    assert_eq!((main.pane(), main.thread_id()), (right, Some("t3")));
+    assert!(main.links.dialog().is_some());
+    // And it goes when the keyboard does.
+    runtime
+        .state
+        .main_mut()
+        .expect("the main screen")
+        .focus_pane(left);
+    settle(&mut runtime);
+    let main = main_of(&runtime);
+    let right = main.pane_ref(right).expect("the right pane");
+    assert!(right.links.dialog().is_none());
+}

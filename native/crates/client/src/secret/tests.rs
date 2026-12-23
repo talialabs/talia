@@ -63,7 +63,7 @@ fn what_is_typed_is_not_in_the_debug_of_the_request() {
     let payload = asked
         .save("item-1", ["hunter2"].into_iter())
         .expect("complete");
-    let printed = format!("{:?}", crate::Call::change(METHOD, payload).secret());
+    let printed = format!("{:?}", crate::Call::change(METHOD, payload).private());
     assert!(!printed.contains("hunter2"), "{printed}");
 }
 

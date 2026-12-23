@@ -370,6 +370,62 @@ fn an_open_row_asks_for_what_the_server_left_out() {
 }
 
 #[test]
+fn a_turn_that_a_notification_woke_counts_for_going_back() {
+    let said = |id: &str, run: &str, ordinal: i64| {
+        let more = json!({"runId": run, "text": "Do it", "inputIntent": "turn_start"});
+        turn_item(id, ordinal, "user_message", more)
+    };
+    let woke = turn_item(
+        "woke",
+        2,
+        "notification",
+        json!({"runId": "r2", "summary": "Done"}),
+    );
+    // A reply that was taken back counts for nothing.
+    let gone = json!({"runId": "r2", "text": "", "status": "cancelled"});
+    let gone = turn_item("gone", 2, "assistant_message", gone);
+    for (between, target) in [(woke, 2), (gone, 1)] {
+        let items = [said("ask", "r1", 1), between, said("again", "r3", 3)];
+        let run = |n: u32| {
+            json!({"id": format!("r{n}"), "status": "completed", "ordinal": n,
+                "activeAttemptId": format!("a{n}")})
+        };
+        let turn = |n: u32| {
+            json!({"id": format!("p{n}"), "providerThreadId": "agent",
+                "runAttemptId": format!("a{n}"), "ordinal": n})
+        };
+        let mark = |n: u32| {
+            json!({"id": format!("c{n}"), "scopeId": "scope", "runId": format!("r{n}"),
+                "appRunOrdinal": n, "ordinalWithinScope": n, "status": "ready"})
+        };
+        let start =
+            json!({"id": "c0", "scopeId": "scope", "ordinalWithinScope": 0, "status": "ready"});
+        let projection = json!({
+            "thread": {"id": "t", "activeProviderThreadId": "agent",
+                "modelSelection": {"instanceId": "claudeAgent"}},
+            "runs": [run(1), run(2), run(3)],
+            "turnItems": items,
+            "visibleTurnItems": items.iter().map(row).collect::<Vec<_>>(),
+            "providerThreads": [{"id": "agent", "providerSessionId": "s",
+                "providerInstanceId": "claudeAgent", "updatedAt": "x"}],
+            "providerTurns": [turn(1), turn(2), turn(3)],
+            "checkpoints": [start, mark(1), mark(2), mark(3)],
+        });
+        let mut fold = ThreadFold::new("t");
+        fold.apply(snapshot(
+            &[],
+            "completed",
+            json!({"projection": projection}),
+        ))
+        .unwrap();
+        let facts = fold.view().rewind;
+        assert_eq!(facts.targets.get("again"), Some(&target));
+        assert_eq!(facts.targets.get("ask"), Some(&0));
+        assert_eq!(facts.sequence, 10);
+    }
+}
+
+#[test]
 fn a_card_and_a_kind_of_tomorrow_have_a_row_and_a_failed_card_keeps_the_thread_readable() {
     let kinds = [
         (

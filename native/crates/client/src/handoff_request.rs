@@ -1,17 +1,14 @@
 //! A thread the agent asks to move to another machine (`HandoffRequestCard.tsx`,
 //! `handoffRequest.ts`): what the card reads, the machines it offers and what answers it.
 
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::client::Call;
+use crate::handoff::{self, Target};
+pub use crate::handoff::{may_move, options, targets};
 use crate::wire::TurnItem;
 
-pub const OPTIONS: &str = "threadHandoff.options";
-pub const START: &str = "threadHandoff.start";
 pub const CANCEL: &str = "threadHandoff.cancel";
-
-/// Each linked machine is asked while the server answers.
-const SLOW: std::time::Duration = std::time::Duration::from_secs(120);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum State {
@@ -65,114 +62,37 @@ pub(crate) fn read(item: &TurnItem, local: bool) -> Option<Asked> {
     })
 }
 
-/// A linked machine, as `threadHandoff.options` tells it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Target {
-    pub id: String,
-    pub label: String,
-    /// Why it cannot take the thread as it is.
-    pub reason: Option<String>,
-    /// It can once a project is chosen.
-    pub needs_project: bool,
-    pub projects: Vec<Project>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Project {
-    pub id: String,
-    pub title: String,
-    pub root: String,
-}
-
-impl Target {
-    #[must_use]
-    pub fn can_take(&self) -> bool {
-        self.reason.is_none() || self.needs_project
-    }
-
-    /// Its line in the list.
-    #[must_use]
-    pub fn line(&self) -> String {
-        match &self.reason {
-            Some(reason) if !self.can_take() => format!("{}: {reason}", self.label),
-            _ => self.label.clone(),
-        }
-    }
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Options {
-    pub targets: Vec<Target>,
-}
-
-impl Options {
-    #[must_use]
-    pub fn read(answer: &Value) -> Self {
-        let text = |value: &Value| value.as_str().map(str::to_owned);
-        let list = |value: &Value| value.as_array().cloned().unwrap_or_default();
-        let targets = list(&answer["options"]).into_iter().filter_map(|option| {
-            let projects = list(&option["projectChoices"]).into_iter();
-            Some(Target {
-                id: text(&option["environmentId"])?,
-                label: text(&option["label"]).unwrap_or_default(),
-                reason: text(&option["reason"]),
-                needs_project: option["projectSelectionRequired"] == true,
-                projects: projects
-                    .filter_map(|project| {
-                        Some(Project {
-                            id: text(&project["id"])?,
-                            title: text(&project["title"]).unwrap_or_default(),
-                            root: text(&project["workspaceRoot"]).unwrap_or_default(),
-                        })
-                    })
-                    .collect(),
-            })
-        });
-        Self {
-            targets: targets.collect(),
-        }
-    }
-
-    /// `handoffRequestTarget`: the machine the card is on, the user's pick or else the agent's
-    /// suggestion, while it can take the thread.
-    #[must_use]
-    pub fn target(&self, wanted: Option<&str>) -> Option<&Target> {
-        let wanted = wanted?;
-        self.targets
-            .iter()
-            .find(|target| target.id == wanted && target.can_take())
-    }
-}
-
-/// Whether the session, as `/api/auth/session` tells it, may move a thread or decline to.
+/// `handoffRequestTarget` and the list's lines: a machine the card can be on. Unlike the move from
+/// the thread's menu ([`Target::open`]), one that needs a project is offered without one there.
 #[must_use]
-pub fn may_move(session: &Value) -> bool {
-    const SCOPE: &str = "orchestration:operate";
-    let key = match session["permissions"].is_array() {
-        true => "permissions",
-        false => "scopes",
-    };
-    let held = session[key].as_array();
-    session["authenticated"] == true && held.is_some_and(|all| all.iter().any(|one| one == SCOPE))
+pub fn can_take(target: &Target) -> bool {
+    target.reason.is_none() || target.project_selection_required
 }
 
+/// Its line in the list.
 #[must_use]
-pub fn options(thread: &str) -> Call {
-    Call::read(OPTIONS, json!({ "threadId": thread })).within(SLOW)
+pub fn line(target: &Target) -> String {
+    match &target.reason {
+        Some(reason) if !can_take(target) => format!("{}: {reason}", target.label),
+        _ => target.label.clone(),
+    }
 }
 
-/// "Move". The thread's work is sent over before the answer comes.
+/// The machine the card is on, the user's pick or else the agent's suggestion, while it can take
+/// the thread.
+#[must_use]
+pub fn target<'a>(targets: &'a [Target], wanted: Option<&str>) -> Option<&'a Target> {
+    let wanted = wanted?;
+    let mut all = targets.iter();
+    all.find(|target| target.environment_id == wanted && can_take(target))
+}
+
+/// "Move": [`handoff::start`], which also says which card it answers.
 #[must_use]
 pub fn start(thread: &str, item: &str, machine: &str, project: Option<&str>) -> Call {
-    let mut payload = json!({
-        "threadId": thread,
-        "environmentId": machine,
-        "turnItemId": item,
-    });
-    if let Some(project) = project {
-        payload["projectId"] = project.into();
-    }
-    Call::change(START, payload).within(SLOW)
+    let mut call = handoff::start(thread, machine, project);
+    call.payload["turnItemId"] = item.into();
+    call
 }
 
 /// "Not now".

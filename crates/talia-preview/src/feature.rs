@@ -238,7 +238,9 @@ impl Feature for PreviewFeature {
         app.on_start(Phase::Configure, move |_| {
             let services = started.clone();
             async move {
-                services.get().browser.start();
+                let browser = &services.get().browser;
+                browser.warn_of_a_blocked_sandbox();
+                browser.start();
                 Ok(())
             }
         });

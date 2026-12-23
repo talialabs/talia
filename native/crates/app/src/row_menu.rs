@@ -8,7 +8,7 @@ use talia_native_client::threads::snooze::Preset;
 
 use crate::app::threads::menu::{Copied, Submenu};
 use crate::app::{App, Main};
-use crate::{composer, sidebar};
+use crate::{composer, sidebar, tabs_view};
 
 pub const KEY: &str = "thread-menu";
 
@@ -31,6 +31,11 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                 main.close_row_menu();
             }
         });
+    // A tab's menu begins with what is done to the tab.
+    let of_tab = !open.only_times && main.tab_menu().is_some();
+    if of_tab {
+        menu = tabs_view::entries(main, menu).separator();
+    }
     let entries = if open.only_times {
         for preset in &open.presets {
             menu = menu.item(time_item(&row.id, preset));
@@ -41,6 +46,12 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         actions::entries(row, app.now, main.offers())
     };
     for entry in entries {
+        // It stands before "Delete", with what hands the thread on.
+        if entry.action == RowAction::Delete
+            && let Some(item) = crate::handoff_view::menu_item(main, row)
+        {
+            menu = menu.separator().item(item);
+        }
         if entry.separated {
             menu = menu.separator();
         }
@@ -50,6 +61,9 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             action => action.words(),
         };
         let item = MenuItem::new(words)
+            // By its place, a press on "Delete…" would be one on the entry above it once the turn
+            // ends and "Mark unread" comes in.
+            .key(format!("{KEY}-{action:?}"))
             // Once is enough.
             .aria_disabled(
                 !entry.enabled || action == RowAction::Delete && main.is_deleting(&row.id),

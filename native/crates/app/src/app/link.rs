@@ -11,9 +11,9 @@ use serde_json::Value;
 use talia_native_client::attached::Source;
 use talia_native_client::link_request::{self as link, Asked};
 use talia_native_client::thread::Kind;
-use talia_native_client::{Call, Refusal, usage};
+use talia_native_client::{Call, Refusal, commits, usage};
 
-use crate::app::Main;
+use crate::app::{Main, Pane};
 
 const UNANSWERED: &str = "Could not answer the request. Try again.";
 
@@ -114,7 +114,7 @@ fn told(refusal: Refusal) -> String {
         "PeerLinkRequestError" | "EnvironmentAuthorizationError" | "PeerPairingCodeError"
     );
     match own && !refusal.text.trim().is_empty() {
-        true => refusal.text,
+        true => commits::refusal_words(&refusal),
         false => UNANSWERED.to_owned(),
     }
 }
@@ -177,28 +177,32 @@ impl Main {
 
     /// Changes a card and has its row drawn again.
     fn change_link(&mut self, item: &str, change: impl FnOnce(&mut Card)) {
-        let Some(card) = self.links.cards.get_mut(item) else {
+        // Borrowed field by field, which through [`Main`] cannot be done.
+        let pane: &mut Pane = self;
+        let Some(card) = pane.links.cards.get_mut(item) else {
             return;
         };
         change(card);
-        self.links.changes += 1;
-        card.revision = self.links.changes;
-        self.revision += 1;
-        let drawn = { self.rows.iter_mut() }.find(|entry| entry.row.key() == item);
+        pane.links.changes += 1;
+        card.revision = pane.links.changes;
+        pane.revision += 1;
+        let drawn = { pane.rows.iter_mut() }.find(|entry| entry.row.key() == item);
         if let Some(entry) = drawn {
-            entry.aside.link = Some(self.links.changes);
-            entry.version = self.revision;
+            entry.aside.link = Some(pane.links.changes);
+            entry.version = pane.revision;
         }
     }
 
     /// "Review link…" of a card.
-    pub fn open_link_dialog(&mut self, item: &str) {
+    pub fn open_peer_link(&mut self, item: &str) {
         let Some(card) = self.links.cards.get(item) else {
             return;
         };
         let (false, Some(asked)) = (card.busy, card.asked.clone()) else {
             return;
         };
+        // The dialog is drawn for the pane with the keyboard only.
+        self.focus_pane(self.pane());
         self.links.close();
         self.links.dialog = Some(Dialog {
             item: item.to_owned(),
@@ -213,7 +217,7 @@ impl Main {
     }
 
     /// Not while the link is being made: it would be made all the same.
-    pub fn close_link_dialog(&mut self) {
+    pub fn close_peer_link(&mut self) {
         if !self.links.dialog.as_ref().is_some_and(|open| open.busy) {
             self.links.close();
         }

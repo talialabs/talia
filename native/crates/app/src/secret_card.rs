@@ -7,7 +7,7 @@ use talia_native_client::secret::{Input, Request, State};
 use talia_native_client::thread::Item;
 
 use crate::app::secrets::Form;
-use crate::app::{App, Screen};
+use crate::app::{App, PaneId};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::rows::Shown;
@@ -15,7 +15,7 @@ use crate::rows::Shown;
 pub fn view(item: &Item, asked: &Request, shown: &Shown) -> El {
     let form = shown.secrets.form(&item.id);
     match form {
-        Some(form) if asked.open() => card(&item.id, asked, form, shown.look),
+        Some(form) if asked.open() => card(shown.pane, &item.id, asked, form, shown.look),
         _ => line(asked, shown.look),
     }
 }
@@ -42,7 +42,7 @@ fn line(asked: &Request, look: &Look) -> El {
         )
 }
 
-fn card(item: &str, asked: &Request, form: &Form, look: &Look) -> El {
+fn card(pane: PaneId, item: &str, asked: &Request, form: &Form, look: &Look) -> El {
     let title = row()
         .gap(8.0)
         .items_center()
@@ -63,7 +63,7 @@ fn card(item: &str, asked: &Request, form: &Form, look: &Look) -> El {
                 .child(text(asked.privacy_label()).font(TINY).color(look.muted)),
         );
     let fields = (asked.inputs.iter().enumerate())
-        .map(|(index, input)| field(item, asked, form, index, input, look));
+        .map(|(index, input)| field(pane, item, asked, form, index, input, look));
     let error = form.error.as_ref().map(|error| {
         row()
             .key("error")
@@ -123,7 +123,15 @@ fn reason(asked: &Request, look: &Look) -> Option<El> {
     Some(words)
 }
 
-fn field(item: &str, asked: &Request, form: &Form, index: usize, input: &Input, look: &Look) -> El {
+fn field(
+    pane: PaneId,
+    item: &str,
+    asked: &Request,
+    form: &Form,
+    index: usize,
+    input: &Input,
+    look: &Look,
+) -> El {
     let Some(edit) = form.fields.get(index) else {
         return el();
     };
@@ -144,9 +152,8 @@ fn field(item: &str, asked: &Request, form: &Form, index: usize, input: &Input, 
         .secure()
         .width(None)
         .disabled(form.busy)
-        .on_edit(move |app: &mut App| match &mut app.screen {
-            Screen::Main(main) => main.secret_field(&typing, index),
-            Screen::Pairing(_) => &mut app.nowhere,
+        .on_edit(move |app: &mut App| {
+            app.text_in(pane, |pane| Some(pane.secret_field(&typing, index)))
         })
         .on_submit(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {

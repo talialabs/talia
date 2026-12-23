@@ -116,11 +116,11 @@ fn open(app: &mut App, tx: &mut Tx, link: &str) {
         if result.is_err()
             && let Some(main) = app.main_mut()
         {
-            main.mcp_page_not_opened();
+            main.agent_sign_in_not_opened();
         }
     });
     if let (Err(_), Some(main)) = (asked, app.main_mut()) {
-        main.mcp_page_not_opened();
+        main.agent_sign_in_not_opened();
     }
 }
 
@@ -172,7 +172,7 @@ fn page(look: &Look, open_dialog: &Dialog, link: &str) -> El {
                 .width(None)
                 .disabled(open_dialog.busy)
                 .on_edit(|app: &mut App| match &mut app.screen {
-                    Screen::Main(main) => match main.mcp_callback_mut() {
+                    Screen::Main(main) => match main.agent_callback_mut() {
                         Some(edit) => edit,
                         None => &mut app.nowhere,
                     },
@@ -248,7 +248,7 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                     "Cancel",
                     ButtonVariant::Neutral,
                     false,
-                    Main::close_mcp_sign_in,
+                    Main::close_agent_sign_in,
                 ))
                 .child(last),
         );
@@ -256,7 +256,7 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         look,
         &title,
         480.0,
-        Main::close_mcp_sign_in,
+        Main::close_agent_sign_in,
         content,
     ));
 }

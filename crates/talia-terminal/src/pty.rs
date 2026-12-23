@@ -127,6 +127,7 @@ pub fn spawn(command: Command<'_>) -> io::Result<(PtyProcess, Events)> {
     let child = child
         .downcast::<std::process::Child>()
         .map_err(|_| other("the terminal's child is not a process"))?;
+    talia_prims::descriptors::give_back(Some(child.id()));
     let pid = i32::try_from(child.id()).map_err(other)?;
 
     let (input, typed) = mpsc::channel::<Vec<u8>>();

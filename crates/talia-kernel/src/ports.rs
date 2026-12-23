@@ -481,6 +481,9 @@ pub trait ProviderSnapshots: Send + Sync {
     /// Reads `cwd` again for every instance that has read it or is reading it,
     /// after something wrote into it (`rescanWorkspace`). Does not wait.
     fn rescan_workspace(&self, _cwd: &str) {}
+    /// [`ProviderSnapshots::rescan_workspace`] for the one instance that says
+    /// its folder changed (`workspaceRescans`). Does not wait.
+    fn rescan_instance_workspace(&self, _instance: &ProviderInstanceId, _cwd: &str) {}
     /// [`ProviderSnapshots::refresh_folder`] that asks again, after dropping
     /// what the other instances know of the folder (`fresh`).
     async fn rescan_folder(
@@ -1368,6 +1371,9 @@ pub trait CheckpointScopes: Send + Sync {
     /// is typing into it (`prepareProjectCheckpoint`). Nothing to wait for:
     /// a snapshot never waits for this, and it fails quietly.
     async fn prepare_project_checkpoint(&self, _cwd: &str) {}
+    /// Ends what git still does for later snapshots in the folder and below it,
+    /// which would stand in the way of its removal. Returns when it has ended.
+    async fn leave_folder(&self, _folder: &std::path::Path) {}
 }
 
 #[derive(Clone, Debug)]
@@ -2846,7 +2852,8 @@ pub enum SignalDelivery {
     Delivered,
     /// Nothing waits for it yet; it is kept.
     Buffered,
-    /// A retry of one that already ended its wait, or an answer to a question that has closed.
+    /// A retry of one that already ended its wait. (A new signal to a question that has closed
+    /// is kept: only a person's answer is bound to one asking.)
     AlreadyDelivered,
 }
 
@@ -3026,6 +3033,11 @@ pub struct HookAnswer {
 #[async_trait]
 pub trait TaskHooks: Send + Sync {
     async fn deliver(&self, request: HookRequest) -> HookAnswer;
+
+    /// The answer to a request whose token does not open this hook, before its
+    /// body is read. `None` lets it go on to [`deliver`](Self::deliver), which
+    /// checks the token again.
+    async fn refused(&self, hook_id: &str, token: &str) -> Option<HookAnswer>;
 }
 
 /// A value the user entered for an agent, handed over once
@@ -3264,6 +3276,25 @@ pub struct CloneUrls {
     pub ssh: String,
 }
 
+/// What a linked pull request or issue says (`SourceControlLinkSubject`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LinkSubject {
+    pub title: String,
+    pub body: Option<String>,
+}
+
+/// Reads the pull request or issue a link in a message names (`resolveLink`).
+/// Implemented by `talia-pull-requests`.
+#[async_trait]
+pub trait LinkSubjects: Send + Sync {
+    /// Whether `url`, an `https:` address without query and fragment, is one
+    /// that [`subject`](Self::subject) reads.
+    fn reads(&self, url: &str) -> bool;
+
+    /// Read with the checkout `cwd`'s tools. `None` when it could not be.
+    async fn subject(&self, cwd: &str, url: &str) -> Option<LinkSubject>;
+}
+
 /// What opening an existing pull request as a thread needs of GitHub.
 /// Implemented by `talia-pull-requests`.
 #[async_trait]
@@ -3466,10 +3497,20 @@ pub enum ForceStopRefusal {
     Failed(String),
 }
 
+/// Whether agents are offered `t3_feedback`, and clients the capability
+/// `agentFeedback`. Off, because the web app's card asks whether to send the
+/// report to the T3 team and says it was sent, in words talia cannot change,
+/// and talia sends nothing to anybody. Switch it on once there is a place to
+/// send to.
+pub const AGENT_FEEDBACK_OFFERED: bool = false;
+
 /// Reports about the app that an agent writes (`FeedbackService.submit`), for
 /// `t3_feedback`. Implemented by `talia-feedback`.
 #[async_trait]
 pub trait AgentFeedback: Send + Sync {
+    /// [`AGENT_FEEDBACK_OFFERED`], unless a test switched it on.
+    fn offered(&self) -> bool;
+
     /// Upstream's answer: a stored report, or that a card waits for the user.
     async fn submit(&self, draft: FeedbackDraft) -> Result<serde_json::Value, FeedbackRefusal>;
 }

@@ -1,4 +1,4 @@
-//! What is typed into the secret cards of the open thread.
+//! What is typed into the secret cards of a pane's thread.
 //!
 //! It stands in these fields and goes from them into one request, `secrets.answerRequest`, and
 //! nowhere else. The fields keep no history, nothing can be copied out of them, and dropping one
@@ -10,9 +10,9 @@ use std::collections::HashMap;
 use rune::TextEdit;
 use talia_native_client::secret::{self, Request};
 use talia_native_client::thread::Kind;
-use talia_native_client::{Call, Refusal};
+use talia_native_client::{Call, Refusal, commits};
 
-use super::*;
+use crate::app::{Main, Pane};
 
 const UNANSWERED: &str = "Could not answer the request. Try again.";
 
@@ -88,6 +88,35 @@ impl Secrets {
     }
 }
 
+impl Pane {
+    /// Changes a form and has its row drawn again.
+    fn change_secret(&mut self, item: &str, change: impl FnOnce(&mut Form)) {
+        let Some(form) = self.secrets.forms.get_mut(item) else {
+            return;
+        };
+        change(form);
+        self.secrets.changes += 1;
+        form.revision = self.secrets.changes;
+        self.revision += 1;
+        let drawn = { self.rows.iter_mut() }.find(|entry| entry.row.key() == item);
+        if let Some(entry) = drawn {
+            entry.aside.secret = Some(self.secrets.changes);
+            entry.version = self.revision;
+        }
+    }
+
+    /// The field that is typed into.
+    pub(crate) fn secret_field(&mut self, item: &str, index: usize) -> &mut TextEdit {
+        // What the server said stays: this is also asked for when nothing was typed.
+        self.change_secret(item, |_| {});
+        let form = self.secrets.forms.get_mut(item);
+        match form.and_then(|form| form.fields.get_mut(index)) {
+            Some(field) => field,
+            None => self.secrets.gone.insert(field(false)),
+        }
+    }
+}
+
 impl Main {
     /// Another server is shown: what was typed here goes.
     pub(super) fn wipe_secrets(&mut self) {
@@ -123,33 +152,6 @@ impl Main {
             if let Some(form) = form {
                 self.secrets.forms.insert(item, form);
             }
-        }
-    }
-
-    /// Changes a form and has its row drawn again.
-    fn change_secret(&mut self, item: &str, change: impl FnOnce(&mut Form)) {
-        let Some(form) = self.secrets.forms.get_mut(item) else {
-            return;
-        };
-        change(form);
-        self.secrets.changes += 1;
-        form.revision = self.secrets.changes;
-        self.revision += 1;
-        let drawn = { self.rows.iter_mut() }.find(|entry| entry.row.key() == item);
-        if let Some(entry) = drawn {
-            entry.aside.secret = Some(self.secrets.changes);
-            entry.version = self.revision;
-        }
-    }
-
-    /// The field that is typed into.
-    pub(crate) fn secret_field(&mut self, item: &str, index: usize) -> &mut TextEdit {
-        // What the server said stays: this is also asked for when nothing was typed.
-        self.change_secret(item, |_| {});
-        let form = self.secrets.forms.get_mut(item);
-        match form.and_then(|form| form.fields.get_mut(index)) {
-            Some(field) => field,
-            None => self.secrets.gone.insert(field(false)),
         }
     }
 
@@ -196,7 +198,7 @@ impl Main {
         let item = item.to_owned();
         // Never sent twice: a lost answer is told as such, not as a refusal.
         self.call(
-            Call::change(secret::METHOD, payload).secret(),
+            Call::change(secret::METHOD, payload).private(),
             move |main, answer| {
                 main.secret_answered(&item, answer);
             },
@@ -217,7 +219,7 @@ impl Main {
                         "SecretRequestError" | "EnvironmentAuthorizationError"
                     ) && !refusal.text.trim().is_empty();
                     form.error = Some(match told {
-                        true => refusal.text,
+                        true => commits::refusal_words(&refusal),
                         false => UNANSWERED.to_owned(),
                     });
                 }

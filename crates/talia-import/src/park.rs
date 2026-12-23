@@ -29,9 +29,14 @@ use talia_rules as rules;
 use talia_store::rusqlite::{Connection, OptionalExtension as _, params};
 use talia_store::{Store, WriteTx};
 
-use crate::error::{Error, Result, in_full, park};
+use crate::error::{Error, Result, park};
+use crate::unreadable::{self, Aside, Unreadable};
 
-const STOPPED: &str = "Stopped by the import: the server it was imported from goes on with it.";
+pub(crate) const STOPPED: &str =
+    "Stopped by the import: the server it was imported from goes on with it.";
+
+pub(crate) const ROLLBACK_STOPPED: &str =
+    "Stopped by the import. Go back again if you still want to.";
 
 /// What was ended, for the report.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -47,14 +52,56 @@ pub struct Stopped {
     pub effects: usize,
 }
 
-/// Rows that let a client or another machine in, or name an account whose
-/// token is not copied.
+/// What was switched off, by name, and what of it a person has to know to switch
+/// it on again.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SwitchedOff {
+    /// Projects with "Automatically pull".
+    pub pulling: Vec<String>,
+    /// That switch, for every project.
+    pub pulls_by_default: bool,
+    /// Scheduled tasks that were on.
+    pub tasks: Vec<String>,
+    /// Scheduled tasks that others start by an address.
+    pub webhooks: Vec<String>,
+}
+
+/// A project as its row has it.
+pub(crate) struct Project {
+    pub id: String,
+    pub title: String,
+    pub pulls: bool,
+}
+
+/// The titles of some scheduled tasks.
+fn tasks(conn: &Connection, which: &str) -> Result<Vec<String>, talia_store::Error> {
+    let sql = format!("SELECT title FROM scheduled_tasks WHERE {which} ORDER BY title, task_id");
+    let mut statement = conn.prepare(&sql)?;
+    let titles = statement.query_map([], |row| row.get(0))?;
+    Ok(titles.collect::<Result<_, _>>()?)
+}
+
+fn projects(conn: &Connection) -> Result<Vec<Project>, talia_store::Error> {
+    let mut statement = conn.prepare(
+        "SELECT project_id, title, auto_pull != 0 FROM projection_projects
+         WHERE deleted_at IS NULL ORDER BY title, project_id",
+    )?;
+    let rows = statement.query_map([], |row| {
+        Ok(Project {
+            id: row.get(0)?,
+            title: row.get(1)?,
+            pulls: row.get(2)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// Rows that let a client or another machine in.
 const DROPPED: &[&str] = &[
     "auth_sessions",
     "auth_pairing_links",
     "auth_connect_devices",
     "peer_environment_links",
-    "issue_tracker_accounts",
     // What waits for a server to act on it.
     "pending_settle_scripts",
     "scheduled_task_webhook_pending",
@@ -83,11 +130,25 @@ fn has_table(conn: &Connection, table: &str) -> Result<bool, talia_store::Error>
     Ok(found.is_some())
 }
 
-/// Threads whose rollback was asked for and not done yet.
+/// Threads, but for deleted ones, whose rollback was asked for and not done yet.
 type Rollbacks = BTreeSet<ThreadId>;
 
-fn stop_rows(tx: &mut WriteTx<'_>, now: &str) -> Result<(Stopped, Rollbacks), talia_store::Error> {
+/// What [`stop_rows`] did.
+struct Rows {
+    stopped: Stopped,
+    off: SwitchedOff,
+    projects: Vec<Project>,
+    rollbacks: Rollbacks,
+}
+
+fn stop_rows(tx: &mut WriteTx<'_>, now: &str) -> Result<Rows, talia_store::Error> {
     let mut stopped = Stopped::default();
+    let off = SwitchedOff {
+        tasks: tasks(tx, "enabled != 0")?,
+        webhooks: tasks(tx, "webhook_token IS NOT NULL")?,
+        ..SwitchedOff::default()
+    };
+    let projects = projects(tx)?;
     for table in DROPPED {
         if has_table(tx, table)? {
             tx.execute(&format!("DELETE FROM {table}"), [])?;
@@ -96,7 +157,10 @@ fn stop_rows(tx: &mut WriteTx<'_>, now: &str) -> Result<(Stopped, Rollbacks), ta
     let rollbacks = {
         let mut open = tx.prepare(
             "SELECT DISTINCT thread_id FROM orchestration_v2_effect_outbox
-             WHERE status IN ('pending', 'running') AND effect_type = 'provider-thread.rollback'",
+             WHERE status IN ('pending', 'running') AND effect_type = 'provider-thread.rollback'
+               AND thread_id IN (
+                 SELECT thread_id FROM orchestration_v2_projection_threads
+                 WHERE deleted_at IS NULL)",
         )?;
         let ids = open.query_map([], |row| row.get::<_, String>(0))?;
         let ids = ids.collect::<Result<Vec<_>, _>>()?;
@@ -150,12 +214,17 @@ fn stop_rows(tx: &mut WriteTx<'_>, now: &str) -> Result<(Stopped, Rollbacks), ta
         "UPDATE projection_projects SET auto_pull = 0 WHERE auto_pull != 0",
         [],
     )?;
-    Ok((stopped, rollbacks))
+    Ok(Rows {
+        stopped,
+        off,
+        projects,
+        rollbacks,
+    })
 }
 
 /// Threads that still hold work after recovery. A deleted thread is started by
 /// nothing.
-const HOLDING_WORK: &str = "
+pub(crate) const HOLDING_WORK: &str = "
     SELECT thread_id FROM (
       SELECT thread_id FROM orchestration_v2_projection_threads
       WHERE json_valid(payload_json) AND (
@@ -205,9 +274,18 @@ fn nothing_continues() -> Result<NothingContinues> {
 #[error("talia-schema has no schema named {0}")]
 struct Missing(&'static str);
 
+/// What the import found and ended.
+pub(crate) struct Parked {
+    pub stopped: Stopped,
+    pub switched_off: SwitchedOff,
+    pub projects: Vec<Project>,
+    /// Threads that could not be ended like the others.
+    pub unreadable: Vec<Unreadable>,
+}
+
 /// Ends everything. Afterwards a server that starts on the database has nothing
 /// to do until somebody asks it to.
-pub(crate) async fn stop_all(store: &Store, env: &Env) -> Result<Stopped> {
+pub(crate) async fn stop_all(store: &Store, env: &Env) -> Result<Parked> {
     // What is deleted here must not stay readable in the file.
     store
         .exclusive(|conn| -> Result<(), talia_store::Error> {
@@ -216,7 +294,8 @@ pub(crate) async fn stop_all(store: &Store, env: &Env) -> Result<Stopped> {
         })
         .await?;
     let now = env.now().to_string();
-    let (mut stopped, rollbacks) = store.write(move |tx| stop_rows(tx, &now)).await?;
+    let rows = store.write(move |tx| stop_rows(tx, &now)).await?;
+    let (mut stopped, rollbacks) = (rows.stopped, rows.rollbacks);
 
     let log = Arc::new(Log::new(store.clone(), env.clone()));
     let reads = Arc::new(SqlReads::new(store.clone()));
@@ -227,24 +306,44 @@ pub(crate) async fn stop_all(store: &Store, env: &Env) -> Result<Stopped> {
         log.clone(),
         Arc::new(nothing_continues()?),
     );
-    stopped.runs = match recovery.recover().await {
-        Ok(summary) => summary.terminalized_runs,
-        Err(error) => return Err(unreadable(store, &*reads, park(error)).await),
-    };
+    let mut aside = Aside::new(store, reads.clone(), env, rollbacks.clone());
+    loop {
+        let before = store.read(unreadable::running).await?;
+        let error = match recovery.recover().await {
+            Ok(summary) => {
+                stopped.runs += summary.terminalized_runs;
+                break;
+            }
+            Err(error) => error,
+        };
+        // It stops at the first thread it cannot read. What it ended until then
+        // it does not say, and does not find again.
+        let after = store.read(unreadable::running).await?;
+        stopped.runs += before.saturating_sub(after);
+        let Some(id) = error.thread_id.clone() else {
+            return Err(park(error));
+        };
+        aside.put(&id, park(error), &mut stopped).await?;
+    }
 
     let mut threads: BTreeSet<ThreadId> = rollbacks.clone();
-    let holding = store.read(|conn| -> Result<Vec<String>, talia_store::Error> {
-        let mut statement = conn.prepare(HOLDING_WORK)?;
-        let ids = statement.query_map([], |row| row.get(0))?;
-        Ok(ids.collect::<Result<_, _>>()?)
-    });
+    let holding = store.read(|conn| unreadable::ids(conn, HOLDING_WORK));
     for id in holding.await? {
         threads.insert(ThreadId::new(id).map_err(park)?);
     }
     threads.extend(reads.threads_with_unread_steers().await.map_err(park)?);
     for id in threads {
+        if aside.has(&id) {
+            continue;
+        }
         let was_rolling_back = rollbacks.contains(&id);
-        let events = stop_thread(&*reads, env, &id, was_rolling_back, &mut stopped).await?;
+        let events = match stop_thread(&*reads, env, &id, was_rolling_back, &mut stopped).await {
+            Ok(events) => events,
+            Err(error) => {
+                aside.put(&id, error, &mut stopped).await?;
+                continue;
+            }
+        };
         if events.is_empty() {
             continue;
         }
@@ -254,56 +353,13 @@ pub(crate) async fn stop_all(store: &Store, env: &Env) -> Result<Stopped> {
         };
         log.write(write).await.map_err(park)?;
     }
-    Ok(stopped)
+    Ok(Parked {
+        stopped,
+        switched_off: rows.off,
+        projects: rows.projects,
+        unreadable: aside.finish().await?,
+    })
 }
-
-/// Some threads cannot be read, by a server neither.
-#[derive(Debug, thiserror::Error)]
-#[error("these threads have records that cannot be read: {0}")]
-struct Unreadable(String);
-
-/// Says which threads `error` is about, if it is about threads.
-async fn unreadable(store: &Store, reads: &dyn Reads, error: Error) -> Error {
-    let ids = store.read(|conn| -> Result<Vec<String>, talia_store::Error> {
-        let sql = "SELECT thread_id FROM orchestration_v2_projection_threads ORDER BY thread_id";
-        let mut statement = conn.prepare(sql)?;
-        let ids = statement.query_map([], |row| row.get(0))?;
-        Ok(ids.collect::<Result<_, _>>()?)
-    });
-    let mut found = Vec::new();
-    for id in ids.await.unwrap_or_default() {
-        let Ok(thread_id) = ThreadId::new(id.as_str()) else {
-            found.push(id);
-            continue;
-        };
-        let read = reads.thread_records(&thread_id, EVERYTHING, RecordFilter::default());
-        if let Err(error) = read.await {
-            found.push(format!("{id} ({})", in_full(&error)));
-        }
-    }
-    if found.is_empty() {
-        return error;
-    }
-    park(Unreadable(found.join(", ")))
-}
-
-const EVERYTHING: &[RecordField] = &[
-    RecordField::Runs,
-    RecordField::Attempts,
-    RecordField::Nodes,
-    RecordField::Subagents,
-    RecordField::ProviderSessions,
-    RecordField::ProviderThreads,
-    RecordField::ProviderTurns,
-    RecordField::RuntimeRequests,
-    RecordField::Messages,
-    RecordField::Plans,
-    RecordField::TurnItems,
-    RecordField::CheckpointScopes,
-    RecordField::Checkpoints,
-    RecordField::ContextHandoffs,
-    RecordField::ContextTransfers,
-];
 
 struct Events<'a> {
     env: &'a Env,
@@ -530,7 +586,7 @@ fn stop_offers(
     }
     if was_rolling_back
         && let Some(Some(request_id)) = &updated.rollback_request_id
-        && let Ok(message) = "Stopped by the import. Go back again if you still want to.".parse()
+        && let Ok(message) = ROLLBACK_STOPPED.parse()
     {
         updated.rollback_failure = Some(Some(RollbackFailure {
             request_id: request_id.clone(),

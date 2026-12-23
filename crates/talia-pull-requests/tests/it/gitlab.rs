@@ -377,6 +377,7 @@ async fn a_merge_request_of_a_repository_without_a_checkout() -> anyhow::Result<
             Arc::new(SystemClock::new()),
         )
         .with_gitlab(env);
+        let listing = Arc::new(listing);
         input["projectId"] = json!("app");
         let said = listing.detail(&input).await;
         let asked = std::fs::read_to_string(home.join("glab-calls")).unwrap_or_default();
@@ -443,6 +444,7 @@ async fn the_pages_of_a_gitlab_project_answer_as_upstream_does() -> anyhow::Resu
         Arc::new(SystemClock::new()),
     )
     .with_gitlab(env);
+    let listing = Arc::new(listing);
 
     for case in &cases {
         let method = case["method"].as_str().unwrap();
@@ -451,12 +453,21 @@ async fn the_pages_of_a_gitlab_project_answer_as_upstream_does() -> anyhow::Resu
             "list" => listing.list(input).await,
             "detail" => listing.detail(input).await,
             "activity" => listing.activity(input).await,
+            "summary" => {
+                let read = listing.linked_summary(input).await.unwrap();
+                read.map_err(|error| error.wire())
+            }
             _ => listing.diff(input).await,
         };
         let said = match said {
             Ok(found) => json!({ "ok": found }),
             Err(error) => json!({ "error": error }),
         };
+        if method == "summary" {
+            // What a link keeps of it, which is all that is read.
+            crate::sync::same_summary(&said, &case["answer"]);
+            continue;
+        }
         if method == "detail" {
             assert_eq!(said["ok"]["capabilities"]["actions"], json!([]));
         }

@@ -195,7 +195,7 @@ pub fn link(thread: &str, item: &str, address: &str, access: &str, code: &str) -
         "pairingCode": code,
     });
     let payload = json!({ "threadId": thread, "turnItemId": item, "answer": answer });
-    Some(Call::change(METHOD, payload).secret().within(SLOW))
+    Some(Call::change(METHOD, payload).private().within(SLOW))
 }
 
 #[cfg(test)]

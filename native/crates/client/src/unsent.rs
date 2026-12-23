@@ -1,0 +1,729 @@
+//! What a person has written and not sent, on disk, so that a quit, a crash or an update loses
+//! none of it: `composerDraftStore.ts` of the web app.
+//!
+//! All of the app's reading, writing and deleting of it is here. In the app's folder,
+//! `servers/<server>/drafts/` holds one JSON file for each thread, and the bytes of the attached pictures
+//! and files in files of their own, so that typing rewrites only the words. Every file is its
+//! owner's alone and is written whole and then renamed. A file that cannot be read loses only
+//! itself. Nothing grows old: it goes when it is sent or thrown away, with its thread, or with its
+//! server ([`Store::forget_unsent`]).
+
+use std::collections::{HashMap, HashSet};
+use std::io::{self, Write as _};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use serde::Deserialize as _;
+use serde_json::{Map, Value, json};
+
+use crate::places::files::{File, Upload};
+use crate::review::Record;
+use crate::send::Picture;
+use crate::store::Store;
+use crate::threads::Ref;
+use crate::time::Millis;
+
+/// The most the pictures and files of one server's drafts take on disk. What is past it stays in
+/// the app and is not written.
+pub const MOST_BYTES: usize = 100 * 1024 * 1024;
+
+/// What one thread has that the server has not.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Unsent {
+    pub thread: String,
+    /// What stands in the message field.
+    pub written: Message,
+    /// The model and the access mode chosen for the next message.
+    pub model: Option<Value>,
+    pub access: Option<String>,
+    /// The thread is a new one, which the server may not have.
+    pub new: Option<New>,
+    /// The new thread was asked for with this and the server has not answered.
+    pub asked: Option<Message>,
+    /// Messages on their way, which the server has not taken yet.
+    pub sending: Vec<Message>,
+    /// The comments on a diff that the words of these messages link to.
+    pub comments: Vec<Record>,
+    /// Put aside at this time, to be taken up in any thread: then `thread` is only its name.
+    pub stashed: Option<Millis>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Message {
+    pub text: String,
+    pub pictures: Vec<Picture>,
+    pub files: Vec<File>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct New {
+    pub project: String,
+    /// A new worktree, or the folder itself; unsaid, the settings say.
+    pub worktree: Option<bool>,
+    /// What a new worktree starts from, where the user said.
+    pub base: Option<Ref>,
+    /// The worktree of an earlier thread that it takes.
+    pub held: Option<String>,
+    pub from_origin: Option<bool>,
+    /// The address and the branch of the pull request that was checked out for it.
+    pub checkout: Option<(String, String)>,
+    /// The model of the thread that was open when it was begun.
+    pub carried: Option<Value>,
+}
+
+impl Message {
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.text.is_empty() && self.pictures.is_empty() && self.files.is_empty()
+    }
+
+    fn bytes(&self) -> impl Iterator<Item = &Arc<[u8]>> {
+        let pictures = self.pictures.iter().map(|picture| &picture.bytes);
+        pictures.chain(self.files.iter().map(|file| &file.bytes))
+    }
+}
+
+impl Unsent {
+    /// Nothing that is worth a file. A new thread nobody has written in is as good as none.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.written.is_empty()
+            && self.model.is_none()
+            && self.access.is_none()
+            && self.asked.is_none()
+            && self.sending.is_empty()
+    }
+
+    fn messages(&self) -> impl Iterator<Item = &Message> {
+        std::iter::once(&self.written)
+            .chain(&self.asked)
+            .chain(&self.sending)
+    }
+}
+
+/// Whether some of the pictures and files are too much to be written.
+#[must_use]
+pub fn over_limit(all: &[Unsent]) -> bool {
+    let mut seen = HashSet::new();
+    let each = all.iter().flat_map(Unsent::messages);
+    let bytes: usize = each
+        .flat_map(Message::bytes)
+        .filter(|bytes| seen.insert(bytes.as_ptr()))
+        .map(|bytes| bytes.len())
+        .sum();
+    bytes > MOST_BYTES
+}
+
+/// FNV-1a: a name for a file, from what is in it.
+fn hash(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+        (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+fn file_name(thread: &str) -> String {
+    format!("{:016x}.json", hash(thread.as_bytes()))
+}
+
+/// The folder of one server's drafts. What else is kept for the server is beside it.
+fn server_folder(store: &Store, server: &str) -> PathBuf {
+    // The id comes from the server: only a plain one is a folder's name as it is.
+    let plain = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-';
+    let name = if (1..=64).contains(&server.len()) && server.bytes().all(plain) {
+        server.to_owned()
+    } else {
+        format!("{:016x}", hash(server.as_bytes()))
+    };
+    store.folder().join("servers").join(name).join("drafts")
+}
+
+impl Store {
+    /// Throws away what was written for a server that is removed.
+    ///
+    /// # Errors
+    /// When it is there and cannot be removed.
+    pub fn forget_unsent(&self, server: &str) -> io::Result<()> {
+        let folder = server_folder(self, server);
+        match std::fs::remove_dir_all(&folder) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
+        // The server's own folder goes too, unless something else is in it.
+        if let Some(server) = folder.parent() {
+            let _ = std::fs::remove_dir(server);
+        }
+        Ok(())
+    }
+}
+
+/// The files of one server's drafts.
+pub struct Shelf {
+    folder: PathBuf,
+    /// The drafts' files this app has read or written, with what is in them. Only these are
+    /// removed.
+    written: HashMap<String, String>,
+    /// The files of bytes this app has read or written.
+    stored: HashSet<String>,
+    /// Their names, so that bytes are hashed once.
+    named: Vec<(Arc<[u8]>, String)>,
+}
+
+impl Shelf {
+    /// Opens the drafts of a server, by the id the server gives itself, and reads them.
+    #[must_use]
+    pub fn open(store: &Store, server: &str) -> (Self, Vec<Unsent>) {
+        let mut shelf = Self {
+            folder: server_folder(store, server),
+            written: HashMap::new(),
+            stored: HashSet::new(),
+            named: Vec::new(),
+        };
+        let mut all = Vec::new();
+        let mut blobs = Vec::new();
+        let mut broken = false;
+        let entries = std::fs::read_dir(&shelf.folder).into_iter().flatten();
+        for name in entries.filter_map(|entry| entry.ok()?.file_name().into_string().ok()) {
+            if name.ends_with(".new") {
+                // A write that was cut off, by a crash or a full disk.
+                let _ = std::fs::remove_file(shelf.folder.join(&name));
+            } else if name.ends_with(".blob") {
+                blobs.push(name);
+            } else if name.ends_with(".json") {
+                let text = std::fs::read_to_string(shelf.folder.join(&name)).unwrap_or_default();
+                match shelf.read(&text) {
+                    Some(draft) => {
+                        shelf.written.insert(name, text);
+                        all.push(draft);
+                    }
+                    None => broken = true,
+                }
+            }
+        }
+        // Left by a write that was cut off. A broken file may still name some, so then they stay.
+        if !broken {
+            for name in blobs.iter().filter(|name| !shelf.stored.contains(*name)) {
+                let _ = std::fs::remove_file(shelf.folder.join(name));
+            }
+        }
+        all.sort_by(|one, other| one.thread.cmp(&other.thread));
+        (shelf, all)
+    }
+
+    /// Makes the files say what `all` says: removes what is gone and writes what changed. A full
+    /// disk does not keep what was sent: removing comes first, and each thread is written by
+    /// itself.
+    ///
+    /// # Errors
+    /// The first file that could not be written or removed. What was there before of a thread that
+    /// could not be written is still there.
+    pub fn keep(&mut self, all: &[Unsent]) -> io::Result<()> {
+        let all: Vec<(String, &Unsent)> = { all.iter() }
+            .filter(|draft| !draft.is_empty())
+            .map(|draft| (file_name(&draft.thread), draft))
+            .collect();
+        let mut failed = None;
+        let wanted: HashSet<&str> = all.iter().map(|(name, _)| name.as_str()).collect();
+        let folder = &self.folder;
+        self.written.retain(|name, _| {
+            if wanted.contains(name.as_str()) {
+                return true;
+            }
+            let removed = remove(&folder.join(name));
+            let stays = removed.is_err();
+            failed = failed.take().or(removed.err());
+            stays
+        });
+        let mut referred = HashSet::new();
+        let mut taken = 0;
+        for (name, draft) in all {
+            if let Err(error) = self.keep_one(name, draft, &mut referred, &mut taken) {
+                failed.get_or_insert(error);
+            }
+        }
+        if let Some(error) = failed {
+            // A file that stayed as it was may name bytes, so none goes now.
+            self.stored.extend(referred);
+            return Err(error);
+        }
+        // Only now, when no file names them any more.
+        for name in self.stored.difference(&referred) {
+            remove(&self.folder.join(name))?;
+        }
+        self.stored = referred;
+        self.named.retain(|(_, name)| self.stored.contains(name));
+        Ok(())
+    }
+
+    fn keep_one(
+        &mut self,
+        name: String,
+        draft: &Unsent,
+        referred: &mut HashSet<String>,
+        taken: &mut usize,
+    ) -> io::Result<()> {
+        let value = self.write(draft, referred, taken)?;
+        let text = talia_json::stringify(&value);
+        if self.written.get(&name) != Some(&text) {
+            write_private(&self.folder, &name, text.as_bytes())?;
+            self.written.insert(name, text);
+        }
+        Ok(())
+    }
+
+    /// Writes the bytes of a picture or a file unless they are there, and gives their name. None
+    /// when there is no room.
+    fn blob(
+        &mut self,
+        bytes: &Arc<[u8]>,
+        referred: &mut HashSet<String>,
+        taken: &mut usize,
+    ) -> io::Result<Option<String>> {
+        let known = self.named.iter().find(|(of, _)| Arc::ptr_eq(of, bytes));
+        let name = match known {
+            Some((_, name)) => name.clone(),
+            None => format!("{:016x}-{}.blob", hash(bytes), bytes.len()),
+        };
+        if !referred.contains(&name) {
+            if *taken + bytes.len() > MOST_BYTES {
+                return Ok(None);
+            }
+            *taken += bytes.len();
+        }
+        if !self.stored.contains(&name) && !referred.contains(&name) {
+            write_private(&self.folder, &name, bytes)?;
+        }
+        if known.is_none() {
+            self.named.push((Arc::clone(bytes), name.clone()));
+        }
+        referred.insert(name.clone());
+        Ok(Some(name))
+    }
+
+    fn write(
+        &mut self,
+        draft: &Unsent,
+        referred: &mut HashSet<String>,
+        taken: &mut usize,
+    ) -> io::Result<Value> {
+        let mut value = self.message(&draft.written, referred, taken)?;
+        value.insert("version".into(), 1.into());
+        value.insert("thread".into(), draft.thread.clone().into());
+        if let Some(model) = &draft.model {
+            value.insert("model".into(), model.clone());
+        }
+        if let Some(access) = &draft.access {
+            value.insert("access".into(), access.clone().into());
+        }
+        if let Some(new) = &draft.new {
+            let new = json!({
+                "project": new.project,
+                "worktree": new.worktree,
+                "base": new.base.as_ref().map(ref_value),
+                "held": new.held,
+                "fromOrigin": new.from_origin,
+                "checkout": new.checkout,
+                "carried": new.carried,
+            });
+            value.insert("new".into(), new);
+        }
+        if let Some(asked) = &draft.asked {
+            let asked = self.message(asked, referred, taken)?;
+            value.insert("asked".into(), asked.into());
+        }
+        if !draft.sending.is_empty() {
+            let mut sending = Vec::new();
+            for message in &draft.sending {
+                sending.push(Value::from(self.message(message, referred, taken)?));
+            }
+            value.insert("sending".into(), sending.into());
+        }
+        if !draft.comments.is_empty() {
+            let comments = serde_json::to_value(&draft.comments)?;
+            value.insert("comments".into(), comments);
+        }
+        if let Some(at) = draft.stashed {
+            value.insert("stashed".into(), at.into());
+        }
+        Ok(value.into())
+    }
+
+    fn message(
+        &mut self,
+        message: &Message,
+        referred: &mut HashSet<String>,
+        taken: &mut usize,
+    ) -> io::Result<Map<String, Value>> {
+        let mut value = Map::new();
+        value.insert("text".into(), message.text.clone().into());
+        let mut pictures = Vec::new();
+        for picture in &message.pictures {
+            if let Some(blob) = self.blob(&picture.bytes, referred, taken)? {
+                pictures.push(json!({"name": picture.name, "blob": blob}));
+            }
+        }
+        if !pictures.is_empty() {
+            value.insert("pictures".into(), pictures.into());
+        }
+        let mut files = Vec::new();
+        for file in &message.files {
+            let blob = self.blob(&file.bytes, referred, taken)?;
+            // What the server has goes by its id; the rest is nothing without its bytes.
+            let id = match &file.upload {
+                Upload::Done(id) => Some(id),
+                Upload::UnderWay | Upload::Failed(_) => None,
+            };
+            if blob.is_some() || id.is_some() {
+                files.push(json!({"name": file.name, "blob": blob, "id": id}));
+            }
+        }
+        if !files.is_empty() {
+            value.insert("files".into(), files.into());
+        }
+        Ok(value)
+    }
+
+    fn read(&mut self, text: &str) -> Option<Unsent> {
+        let value: Value = serde_json::from_str(text).ok()?;
+        if value["version"] != 1 {
+            return None;
+        }
+        let text_of = |value: &Value| value.as_str().map(str::to_owned);
+        let some = |value: &Value| (!value.is_null()).then(|| value.clone());
+        let new = value.get("new").map(|new| {
+            Some(New {
+                project: text_of(&new["project"])?,
+                worktree: new["worktree"].as_bool(),
+                base: read_ref(&new["base"]),
+                held: text_of(&new["held"]),
+                from_origin: new["fromOrigin"].as_bool(),
+                checkout: serde_json::from_value(new["checkout"].clone()).unwrap_or_default(),
+                carried: some(&new["carried"]),
+            })
+        });
+        let asked = value.get("asked").map(|asked| self.read_message(asked));
+        let sending = value["sending"].as_array().into_iter().flatten();
+        Some(Unsent {
+            thread: text_of(&value["thread"])?,
+            written: self.read_message(&value),
+            model: some(&value["model"]),
+            access: text_of(&value["access"]),
+            new: match new {
+                Some(new) => Some(new?),
+                None => None,
+            },
+            asked,
+            sending: sending.map(|one| self.read_message(one)).collect(),
+            comments: { value["comments"].as_array().into_iter().flatten() }
+                .filter_map(|one| Record::deserialize(one).ok())
+                .collect(),
+            stashed: value["stashed"].as_i64(),
+        })
+    }
+
+    fn read_blob(&mut self, name: &Value) -> Option<Arc<[u8]>> {
+        // Only a name this module makes is opened.
+        let name = name.as_str().filter(|name| {
+            let stem = name.strip_suffix(".blob");
+            stem.is_some_and(|stem| stem.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'))
+        })?;
+        if let Some((bytes, _)) = self.named.iter().find(|(_, of)| of == name) {
+            return Some(Arc::clone(bytes));
+        }
+        let bytes: Arc<[u8]> = std::fs::read(self.folder.join(name)).ok()?.into();
+        self.stored.insert(name.to_owned());
+        self.named.push((Arc::clone(&bytes), name.to_owned()));
+        Some(bytes)
+    }
+
+    fn read_message(&mut self, value: &Value) -> Message {
+        let mut pictures = Vec::new();
+        for picture in value["pictures"].as_array().into_iter().flatten() {
+            let name = picture["name"].as_str().unwrap_or_default();
+            let Some(bytes) = self.read_blob(&picture["blob"]) else {
+                continue;
+            };
+            if let Some(read) = Picture::new(name, bytes.to_vec()) {
+                // The same bytes under the name they have on disk.
+                if let Some(slot) = self
+                    .named
+                    .iter_mut()
+                    .find(|(of, _)| Arc::ptr_eq(of, &bytes))
+                {
+                    slot.0 = Arc::clone(&read.bytes);
+                }
+                pictures.push(read);
+            }
+        }
+        let mut files = Vec::new();
+        for file in value["files"].as_array().into_iter().flatten() {
+            let name = file["name"].as_str().unwrap_or_default();
+            let bytes = self.read_blob(&file["blob"]);
+            let id = file["id"].as_str();
+            if bytes.is_none() && id.is_none() {
+                continue;
+            }
+            let mut read = File::new(0, name, Vec::new());
+            read.bytes = bytes.unwrap_or_default();
+            read.upload = match id {
+                Some(id) => Upload::Done(id.to_owned()),
+                None => Upload::UnderWay,
+            };
+            files.push(read);
+        }
+        Message {
+            text: value["text"].as_str().unwrap_or_default().to_owned(),
+            pictures,
+            files,
+        }
+    }
+}
+
+fn remove(file: &Path) -> io::Result<()> {
+    match std::fs::remove_file(file) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
+/// Written whole beside the file, then renamed over it; its owner alone can read it.
+fn write_private(folder: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(folder)?;
+    let new = folder.join(format!("{name}.new"));
+    // Left by a write that was cut off; its mode would stay as it is.
+    remove(&new)?;
+    let mut options = std::fs::File::options();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(&new)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    std::fs::rename(new, folder.join(name))
+}
+
+/// Of a chosen ref what choosing it said; the rest of it is git's to say anew.
+fn ref_value(one: &Ref) -> Value {
+    json!({
+        "name": one.name,
+        "remote": one.remote,
+        "remoteName": one.remote_name,
+        "worktree": one.worktree,
+    })
+}
+
+fn read_ref(value: &Value) -> Option<Ref> {
+    let text = |value: &Value| value.as_str().map(str::to_owned);
+    Some(Ref {
+        name: text(&value["name"])?,
+        remote: value["remote"] == true,
+        remote_name: text(&value["remoteName"]),
+        worktree: text(&value["worktree"]),
+        ..Ref::default()
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn picture(name: &str, last: u8) -> Picture {
+        Picture::new(name, vec![0x89, b'P', b'N', b'G', last]).unwrap()
+    }
+
+    fn draft(thread: &str, text: &str, pictures: Vec<Picture>) -> Unsent {
+        Unsent {
+            thread: thread.into(),
+            written: Message {
+                text: text.into(),
+                pictures,
+                files: Vec::new(),
+            },
+            ..Unsent::default()
+        }
+    }
+
+    fn files(folder: &Path, ending: &str) -> Vec<PathBuf> {
+        let entries = std::fs::read_dir(folder).into_iter().flatten();
+        let paths = entries.map(|entry| entry.unwrap().path());
+        paths
+            .filter(|path| path.to_string_lossy().ends_with(ending))
+            .collect()
+    }
+
+    fn folder_of(store: &Store) -> PathBuf {
+        server_folder(store, "a server")
+    }
+
+    #[test]
+    fn everything_comes_back_and_what_goes_is_removed() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::in_home(home.path());
+        let (mut shelf, found) = Shelf::open(&store, "a server");
+        assert_eq!(found, []);
+
+        let mut file = File::new(0, "tides.txt", b"high at seven".to_vec());
+        file.upload = Upload::Done("file-1".into());
+        let mut one = draft("one", "about the lamp", vec![picture("a.png", 1)]);
+        one.written.files.push(file);
+        one.model = Some(json!({"instanceId": "claude", "model": "opus"}));
+        one.access = Some("full-access".into());
+        one.comments.push(Record {
+            context_id: "review-comment_c1".into(),
+            text: "Why here?".into(),
+            start_index: 3,
+            ..Record::default()
+        });
+        let two = Unsent {
+            thread: "two".into(),
+            new: Some(New {
+                project: "talia".into(),
+                worktree: Some(true),
+                base: Some(Ref {
+                    name: "origin/main".into(),
+                    remote: true,
+                    remote_name: Some("origin".into()),
+                    ..Ref::default()
+                }),
+                held: Some("/work/lamp".into()),
+                from_origin: Some(false),
+                checkout: Some(("https://github.com/a/b/pull/7".into(), "lamp".into())),
+                carried: None,
+            }),
+            asked: Some(one.written.clone()),
+            sending: vec![draft("", "on its way", Vec::new()).written],
+            ..Unsent::default()
+        };
+        // Put aside, in no thread.
+        let aside = Unsent {
+            stashed: Some(1_000),
+            ..draft("stash-1", "later", vec![picture("b.png", 2)])
+        };
+        let empty = draft("three", "", Vec::new());
+        let all = vec![one.clone(), two.clone(), aside.clone(), empty];
+        shelf.keep(&all).unwrap();
+        shelf.keep(&all).unwrap();
+
+        let (mut again, found) = Shelf::open(&store, "a server");
+        assert_eq!(found, [one.clone(), aside, two.clone()]);
+        // Another server sees none of it, and no id leads out of the folder.
+        assert_eq!(Shelf::open(&store, "another").1, []);
+        let odd = server_folder(&store, "../..");
+        assert!(odd.starts_with(store.folder().join("servers")), "{odd:?}");
+        assert_eq!(
+            odd.components().count(),
+            folder_of(&store).components().count()
+        );
+
+        let folder = server_folder(&store, "a server");
+        assert_eq!(files(&folder, ".json").len(), 3);
+        assert_eq!(files(&folder, ".blob").len(), 3);
+        #[cfg(unix)]
+        for path in files(&folder, "") {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = std::fs::metadata(path).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+
+        // Sent: its file goes, and the bytes no draft names.
+        again.keep(&[draft("two", "next", Vec::new())]).unwrap();
+        assert_eq!(files(&folder, ".json").len(), 1);
+        assert_eq!(files(&folder, ".blob").len(), 0);
+
+        store.forget_unsent("a server").unwrap();
+        store.forget_unsent("a server").unwrap();
+        assert_eq!(Shelf::open(&store, "a server").1, []);
+    }
+
+    #[test]
+    fn a_draft_kept_before_the_checkout_is_still_read() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::in_home(home.path());
+        let folder = server_folder(&store, "a server");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(
+            folder.join(file_name("old")),
+            r#"{"version":1,"thread":"old","text":"about the lamp","new":{"project":"talia","worktree":true,"held":"/work/lamp"}}"#,
+        )
+        .unwrap();
+
+        let found = Shelf::open(&store, "a server").1;
+        let new = found[0].new.as_ref().unwrap();
+        assert_eq!(found[0].written.text, "about the lamp");
+        assert_eq!(new.held.as_deref(), Some("/work/lamp"));
+        assert_eq!(new.checkout, None);
+    }
+
+    #[test]
+    fn a_write_that_fails_holds_up_no_other() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::in_home(home.path());
+        let (mut shelf, _) = Shelf::open(&store, "a server");
+        let sent = draft("sent", "gone by now", Vec::new());
+        shelf.keep(std::slice::from_ref(&sent)).unwrap();
+
+        // Nothing can be renamed over a folder, as nothing is written to a full disk.
+        let folder = server_folder(&store, "a server");
+        std::fs::create_dir(folder.join(file_name("one"))).unwrap();
+        let all = [
+            draft("one", "refused", vec![picture("a.png", 1)]),
+            draft("two", "written", Vec::new()),
+        ];
+        shelf.keep(&all).unwrap_err();
+        std::fs::write(folder.join("half.json.new"), "{").unwrap();
+
+        let found = Shelf::open(&store, "a server").1;
+        assert_eq!(found, [draft("two", "written", Vec::new())]);
+        assert!(!folder.join("half.json.new").exists());
+    }
+
+    #[test]
+    fn a_broken_file_loses_only_itself() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::in_home(home.path());
+        let (mut shelf, _) = Shelf::open(&store, "a server");
+        let one = draft("one", "kept", vec![picture("a.png", 1)]);
+        let two = draft("two", "cut off", Vec::new());
+        shelf.keep(&[one.clone(), two]).unwrap();
+
+        let folder = server_folder(&store, "a server");
+        let broken = folder.join(format!("{:016x}.json", hash(b"two")));
+        std::fs::write(&broken, "{\"version\":1,\"thr").unwrap();
+        let (mut again, found) = Shelf::open(&store, "a server");
+        assert_eq!(found, std::slice::from_ref(&one));
+        // It is left as it is: this app did not read it, so it does not remove it.
+        again.keep(&[]).unwrap();
+        assert!(broken.exists());
+
+        // A picture that is gone takes only itself.
+        again.keep(&[one]).unwrap();
+        for blob in files(&folder, ".blob") {
+            std::fs::remove_file(blob).unwrap();
+        }
+        let found = Shelf::open(&store, "a server").1;
+        assert_eq!(found, [draft("one", "kept", Vec::new())]);
+    }
+
+    #[test]
+    fn what_is_too_much_stays_out_of_the_files() {
+        let mut bytes = vec![0x89, b'P', b'N', b'G'];
+        bytes.resize(crate::send::LARGEST_PICTURE, 0);
+        let pictures: Vec<Picture> = (0..11u8)
+            .map(|number| {
+                bytes[4] = number;
+                Picture::new("large.png", bytes.clone()).unwrap()
+            })
+            .collect();
+        let all = [draft("one", "large", pictures)];
+        assert!(over_limit(&all));
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::in_home(home.path());
+        Shelf::open(&store, "a server").0.keep(&all).unwrap();
+        let found = Shelf::open(&store, "a server").1;
+        assert_eq!(found[0].written.pictures.len(), 10);
+        assert_eq!(found[0].written.text, "large");
+    }
+}

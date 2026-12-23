@@ -12,7 +12,7 @@ use talia_native_client::thread::Kind;
 use talia_native_client::{Action, Event, NOT_CONNECTED, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, PATIENCE, Server};
 
-use crate::window::{actions, main_of};
+use crate::window::{actions, main_of, toast, toasted};
 use crate::{scene, settle};
 
 thread_local! {
@@ -218,8 +218,11 @@ fn a_real_server_finds_the_file_that_is_named() {
         main.is_some_and(|main| main.thread().is_some())
     });
     writing(&mut runtime, "@lamp");
-    until(&mut runtime, "a found file", |runtime| {
-        runtime.find("suggestion:path:src/lamp.rs").is_some()
+    // The row an older search found stands while the newer one is under way, and Return leaves it.
+    until(&mut runtime, "the found file", |runtime| {
+        let list = runtime.state.main().and_then(|main| main.suggestions());
+        list.is_some_and(|list| !list.loading)
+            && runtime.find("suggestion:path:src/lamp.rs").is_some()
     });
     press(&mut runtime, Key::Enter);
     assert_eq!(draft(&runtime), "[lamp.rs](src/lamp.rs) ");
@@ -269,7 +272,7 @@ fn a_file_is_sent_to_the_server_first_and_the_message_names_it() {
     let (_, ask) = asked(&runtime, "attachments.createUploadUrl")[0].clone();
     assert_eq!(ask["name"], "notes.txt");
     assert_eq!(ask["sizeBytes"], 8);
-    // Nothing goes while the file is under way.
+    // Nothing goes while the file is under way; it goes by itself once it is up.
     runtime.click("message");
     press(&mut runtime, Key::Enter);
     assert!(
@@ -282,7 +285,6 @@ fn a_file_is_sent_to_the_server_first_and_the_message_names_it() {
     let (number, path) = upload(&runtime);
     assert_eq!(path, "/api/attachments/upload/t.s");
     reply(&mut runtime, number, Ok(Value::Null));
-    press(&mut runtime, Key::Enter);
     let sent = actions(&runtime)
         .iter()
         .rev()
@@ -825,6 +827,9 @@ fn a_real_server_hands_a_thread_over_to_another_providers_model() {
         if let Some(notice) = main.and_then(|main| main.notice.as_ref()) {
             panic!("{notice}");
         }
+        if let Some(said) = main.and_then(|main| main.notices_said().into_iter().next()) {
+            panic!("{said:?}");
+        }
         let handed = main.and_then(|main| main.thread_row());
         answers(runtime) == 2
             && handed.is_some_and(|row| row.selection.instance_id == "claude_work")
@@ -918,8 +923,8 @@ fn a_removal_that_is_not_answered_can_be_put_out_of_the_way() {
         text: "There are new threads.".to_owned(),
     };
     reply(&mut runtime, number, Err(refused));
-    let notice = main_of(&runtime).notice.as_deref();
-    assert!(notice.is_some_and(|notice| notice.ends_with("There are new threads.")));
+    let said = toasted(&runtime);
+    assert!(said.is_some_and(|(title, _)| title.ends_with("There are new threads.")));
 }
 
 #[test]
@@ -973,11 +978,8 @@ fn a_project_that_is_being_cloned_says_so_and_takes_no_message() {
         text: "No clone runs.".to_owned(),
     };
     reply(&mut runtime, number, Err(refused));
-    let notice = main_of(&runtime).notice.clone();
-    assert_eq!(
-        notice.as_deref(),
-        Some("Failed to cancel clone: No clone runs.")
-    );
+    let said = toasted(&runtime);
+    assert_eq!(said, toast("Failed to cancel clone", "No clone runs."));
 
     // Done: the banner goes and the message can be sent.
     runtime.update(|app, _| {

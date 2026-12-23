@@ -82,7 +82,7 @@ impl Asked {
         }
         let mut payload = self.payload();
         payload["callbackUrl"] = callback.into();
-        Some(Call::change(COMPLETE, payload).within(SLOW).secret())
+        Some(Call::change(COMPLETE, payload).within(SLOW).private())
     }
 }
 

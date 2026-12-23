@@ -44,6 +44,15 @@ pub(crate) async fn threads_in(store: &Store, path: &str) -> talia_store::Result
 }
 
 impl Services {
+    /// Why a folder that is to go must stay: a program works in it. What git does
+    /// there for the server's next checkpoint is ended.
+    pub(crate) async fn program_to_wait_for(&self, folder: &Path) -> Option<String> {
+        if let Some(checkpoints) = self.checkpoints.get() {
+            checkpoints.leave_folder(folder).await;
+        }
+        program_to_wait_for(self.env.clock.as_ref(), folder).await
+    }
+
     /// Refuses to remove a worktree that a project, a thread, a program or
     /// another server still uses, or that has work which is nowhere else.
     pub(crate) async fn refuse_used_worktree(
@@ -59,7 +68,7 @@ impl Services {
         self.refuse_bound_worktree(cwd, &target, &real).await?;
         let git = &self.workflow.git;
         let folder = Path::new(&real);
-        let kept = program_to_wait_for(self.env.clock.as_ref(), folder).await;
+        let kept = self.program_to_wait_for(folder).await;
         let kept = match kept {
             Some(reason) => Some(reason),
             None => reason_to_keep(git, folder, force).await,

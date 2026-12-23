@@ -3,10 +3,10 @@
 
 use rune::{El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::{ButtonVariant, Select, SelectOption};
-use talia_native_client::handoff_request::{Asked, State};
+use talia_native_client::handoff_request::{Asked, State, can_take, line as line_of};
 use talia_native_client::thread::Item;
 
-use crate::app::handoff::{Form, List};
+use crate::app::handoff_request::{Form, List};
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TITLE};
@@ -121,7 +121,7 @@ fn card(item: &str, form: &Form, allowed: bool, look: &Look) -> El {
             off,
             move |main| main.decline_handoff(&declining),
         ));
-    let none = !matches!(&form.offered, Some(Ok(options)) if !options.targets.is_empty());
+    let none = !matches!(&form.offered, Some(Ok(machines)) if !machines.is_empty());
     col().py(6.0).child(
         col()
             .key("handoff")
@@ -182,16 +182,18 @@ fn list(
 
 fn machine_list(item: &str, form: &Form) -> Select {
     let targets = match &form.offered {
-        Some(Ok(options)) => options.targets.as_slice(),
+        Some(Ok(machines)) => machines.as_slice(),
         _ => &[],
     };
     let options = (targets.iter())
-        .map(|one| SelectOption::new(one.id.clone(), one.line()).disabled(!one.can_take()))
+        .map(|one| {
+            SelectOption::new(one.environment_id.clone(), line_of(one)).disabled(!can_take(one))
+        })
         .collect();
     let target = form.target();
     let asking = form.offered.is_none();
     list(item, form, List::Machine, "Machine to continue on", options)
-        .current(target.map(|one| one.id.as_str()))
+        .current(target.map(|one| one.environment_id.as_str()))
         .placeholder(if asking {
             "Asking linked machines…"
         } else {
@@ -201,9 +203,11 @@ fn machine_list(item: &str, form: &Form) -> Select {
 
 /// Nothing when the machine offers no project.
 fn project_list(item: &str, form: &Form) -> Option<Select> {
-    let target = form.target().filter(|one| !one.projects.is_empty())?;
-    let options = (target.projects.iter())
-        .map(|one| SelectOption::new(one.id.clone(), one.title.clone()).detail(one.root.clone()))
+    let target = form.target().filter(|one| !one.choices().is_empty())?;
+    let options = (target.choices().iter())
+        .map(|one| {
+            SelectOption::new(one.id.clone(), one.title.clone()).detail(one.workspace_root.clone())
+        })
         .collect();
     let list = list(item, form, List::Project, "Choose a project", options)
         .current(form.project().map(|one| one.id.as_str()))
@@ -213,7 +217,7 @@ fn project_list(item: &str, form: &Form) -> Option<Select> {
 
 /// The open menu of a card, over everything else.
 pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
-    let Some((item, form)) = main.handoffs.opened() else {
+    let Some((item, form)) = main.handoff_cards.opened() else {
         return;
     };
     let open = match form.open {

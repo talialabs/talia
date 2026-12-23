@@ -20,7 +20,35 @@ pub enum Page {
     Providers,
     Threads,
     Scheduled,
+    Chat,
+    Diffs,
+    Keybindings,
+    Tools,
+    Projects,
+    SourceControl,
+    Worktrees,
+    Access,
+    Secrets,
+    Maintenance,
+    Diagnostics,
+    About,
+    Archived,
+    /// The machines the server is linked with.
+    Links,
 }
+
+/// Pages the web app has and this app does not show yet: whoever builds one takes its line away.
+const NOT_BUILT: &[Page] = &[
+    Page::Keybindings,
+    Page::Projects,
+    Page::SourceControl,
+    Page::Worktrees,
+    Page::Access,
+    Page::Secrets,
+    Page::Maintenance,
+    Page::Diagnostics,
+    Page::About,
+];
 
 impl Page {
     /// The page's name in an element's key.
@@ -32,6 +60,20 @@ impl Page {
             Self::Providers => "providers",
             Self::Threads => "threads",
             Self::Scheduled => "scheduled",
+            Self::Chat => "chat",
+            Self::Diffs => "diffs",
+            Self::Keybindings => "keybindings",
+            Self::Tools => "tools",
+            Self::Projects => "projects",
+            Self::SourceControl => "source-control",
+            Self::Worktrees => "worktrees",
+            Self::Access => "access",
+            Self::Secrets => "secrets",
+            Self::Maintenance => "maintenance",
+            Self::Diagnostics => "diagnostics",
+            Self::About => "about",
+            Self::Archived => "archived",
+            Self::Links => "links",
         }
     }
 
@@ -43,7 +85,27 @@ impl Page {
             Self::Providers => "Providers",
             Self::Threads => "Threads",
             Self::Scheduled => "Scheduled tasks",
+            Self::Chat => "Chat",
+            Self::Diffs => "Diffs & pull requests",
+            Self::Keybindings => "Keybindings",
+            Self::Tools => "Tools",
+            Self::Projects => "Projects",
+            Self::SourceControl => "Source control & issues",
+            Self::Worktrees => "Worktrees",
+            Self::Access => "Sharing & access",
+            Self::Secrets => "Secrets",
+            Self::Maintenance => "Maintenance",
+            Self::Diagnostics => "Diagnostics",
+            Self::About => "About",
+            Self::Archived => "Archive",
+            Self::Links => "Linked machines",
         }
+    }
+
+    /// Whether the page is in the list.
+    #[must_use]
+    pub fn built(self) -> bool {
+        !NOT_BUILT.contains(&self)
     }
 }
 
@@ -57,6 +119,8 @@ pub enum Choice {
     FallbackEffort,
     Access,
     Workspace,
+    /// A select of the settings' table, by the setting's id.
+    Setting(&'static str),
 }
 
 /// A thread counts as recent for this long, when a provider to switch to is chosen.
@@ -104,6 +168,22 @@ impl App {
         Appearance::of(self.dark)
     }
 
+    #[must_use]
+    pub fn word_wrap(&self) -> bool {
+        self.store.word_wrap()
+    }
+
+    /// Long lines of code wrap or run on, from now on and at the next start.
+    pub fn set_word_wrap(&mut self, on: bool) {
+        let saved = self.store.keep_word_wrap(on);
+        if let Some(main) = self.main_mut() {
+            main.apply_word_wrap(on);
+            if let Err(error) = saved {
+                main.settings.problem = Some(format!("Word wrap not saved: {error}"));
+            }
+        }
+    }
+
     /// Light, dark or as the system is, from now on and at the next start.
     pub fn set_appearance(&mut self, appearance: Appearance) {
         self.dark = appearance.dark();
@@ -122,19 +202,30 @@ impl Main {
     }
 
     pub fn open_settings(&mut self, page: Page) {
+        self.unmark_setting();
         self.settings.page = Some(page);
         self.settings.choosing = None;
         self.settings.problem = None;
+        self.usage_settings_opened();
+        self.links_opened();
         self.close_menu();
         self.sync_sign_in();
         self.sync_scheduled();
+        self.sync_providers();
+        self.sync_tools();
+        self.sync_archive();
     }
 
     pub fn close_settings(&mut self) {
+        self.clear_search();
+        self.unmark_setting();
         self.settings.page = None;
         self.settings.choosing = None;
         self.close_sign_in();
         self.sync_scheduled();
+        self.sync_providers();
+        self.sync_tools();
+        self.sync_archive();
     }
 
     #[must_use]
@@ -155,6 +246,21 @@ impl Main {
         self.settings.problem.as_deref()
     }
 
+    /// Why a change of the settings page was not made.
+    pub(super) fn settings_failed(&mut self, why: String) {
+        self.settings.problem = Some(why);
+    }
+
+    /// Before a change is sent: what the last one could not do is no longer said.
+    pub(super) fn settings_trying(&mut self) {
+        self.settings.problem = None;
+    }
+
+    /// The shown provider is gone.
+    pub(super) fn forget_provider(&mut self) {
+        self.settings.provider = None;
+    }
+
     #[must_use]
     pub fn server_config(&self) -> &Config {
         &self.settings.config
@@ -168,6 +274,7 @@ impl Main {
     pub fn show_provider(&mut self, instance: &str) {
         self.settings.provider = Some(instance.to_owned());
         self.sync_sign_in();
+        self.sync_providers();
     }
 
     /// The provider whose state the page shows: the chosen one, else the first.
@@ -180,24 +287,28 @@ impl Main {
             .map(|one| one.instance.clone())
     }
 
+    /// Takes the settings a change answered with.
+    pub(crate) fn settings_saved(&mut self, settings: Value) {
+        if self.settings.config.saved(settings) {
+            self.settings.reread();
+            self.aim_drafts();
+            self.sync_tools();
+            self.follow_action_form();
+        }
+    }
+
     /// Changes settings of the server; the web app hears of it from the server.
     pub fn change_settings(&mut self, payload: Value) {
         self.settings.problem = None;
         let call = Call::change(settings::UPDATE, payload);
         self.call(call, |main, answer| match answer {
-            Ok(settings) => {
-                if main.settings.config.saved(settings) {
-                    main.settings.reread();
-                    main.aim_drafts();
-                }
-            }
+            Ok(settings) => main.settings_saved(settings),
             Err(refusal) => main.settings.problem = Some(refusal.text),
         });
     }
 
-    pub fn enable_provider(&mut self, instance: &str, driver: &str, on: bool) {
-        let payload = settings::enable(&self.settings.config, instance, driver, on);
-        self.change_settings(payload);
+    pub(super) fn clear_settings_problem(&mut self) {
+        self.settings.problem = None;
     }
 
     /// Follows the server's configuration from now on: every new connection asks again.
@@ -224,7 +335,16 @@ impl Main {
             // looked at them has no model until then.
             self.aim_drafts();
             self.sync_sign_in();
+            // What a provider can do decides which messages have the button to edit them.
+            self.refold();
+            self.sync_providers();
             self.sync_browser();
+            self.usage_settings_arrived();
+            self.sync_tools();
+            if event["type"] == "snapshot" {
+                self.check_move_session();
+            }
+            self.follow_action_form();
         }
     }
 

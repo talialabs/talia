@@ -32,18 +32,18 @@ fn a_card_reads_as_the_web_apps() {
 #[test]
 fn the_card_starts_on_the_same_machine() {
     let expected = expected();
-    let options = Options::read(&json!({"options": expected["options"]}));
-    assert_eq!(options.targets.len(), 3);
+    let all = targets(&json!({"options": expected["options"]})).expect("machines");
+    assert_eq!(all.len(), 3);
     for wanted in expected["targets"].as_array().expect("targets") {
-        let target = options.target(wanted[0].as_str());
+        let found = target(&all, wanted[0].as_str());
         assert_eq!(
-            target.map(|target| target.id.as_str()),
+            found.map(|target| target.environment_id.as_str()),
             wanted[1].as_str(),
             "{wanted}"
         );
     }
-    assert_eq!(options.targets[1].line(), ": It is offline.");
-    assert_eq!(options.targets[2].line(), "");
+    assert_eq!(line(&all[1]), ": It is offline.");
+    assert_eq!(line(&all[2]), "");
 }
 
 #[test]
@@ -61,15 +61,4 @@ fn a_move_names_the_request_and_the_project_only_when_one_is_chosen() {
         cancel("thread-1", "item-1").payload,
         json!({"threadId": "thread-1", "turnItemId": "item-1"})
     );
-}
-
-#[test]
-fn only_a_session_that_runs_agents_may_move() {
-    let session = |key: &str, held: &str| json!({ "authenticated": true, key: [held] });
-    assert!(may_move(&session("scopes", "orchestration:operate")));
-    assert!(!may_move(&session("scopes", "orchestration:read")));
-    let mut both = session("scopes", "orchestration:operate");
-    both["permissions"] = json!([]);
-    assert!(!may_move(&both));
-    assert!(!may_move(&json!({ "authenticated": false })));
 }

@@ -141,3 +141,16 @@ async fn a_held_delivery_is_sent_after_a_restart_once() {
     assert_eq!(*bench.stage.launched.borrow(), 1);
     assert_eq!(count(&bench, "scheduled_task_webhook_pending").await, 0);
 }
+
+#[tokio::test]
+async fn a_token_is_refused_without_the_request() {
+    let (bench, token) = hooked(json!({ "type": "webhook" })).await;
+    assert_eq!(bench.schedules.refused(TASK, &token).await, None);
+    for (hook, token) in [(TASK, "wrong"), ("scheduled-task:none", token.as_str())] {
+        let refused = bench.schedules.refused(hook, token).await;
+        let refused = refused.expect("a refusal");
+        assert_eq!((refused.status, refused.outcome), (404, "not_found"));
+    }
+    // Asking is no delivery.
+    assert_eq!(count(&bench, "scheduled_task_webhook_deliveries").await, 0);
+}

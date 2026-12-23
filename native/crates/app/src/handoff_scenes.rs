@@ -1,72 +1,104 @@
-//! An agent that asks to move its thread to another machine (`scenes.rs`).
+//! Made-up linked machines and moves, for pictures and tests.
 
-use serde_json::json;
-use talia_native_client::handoff_request::{Asked, OPTIONS, State};
-use talia_native_client::thread::{Kind, RunStatus, Status};
-use talia_native_client::{Action, Event};
+use std::sync::Arc;
 
-use crate::app::{App, Server};
-use crate::scenes::{item, show, thread_of, user};
+use serde_json::{Value, json};
+use talia_native_client::client::Event;
+use talia_native_client::handoff::Handoff;
 
-fn card(state: State) -> Kind {
-    Kind::Handoff(Box::new(Asked {
-        thread: "t1".into(),
-        state,
-        machine: Some("studio".into()),
-        project: None,
-    }))
-}
+use crate::app::settings::Page;
+use crate::app::{App, Main, Server};
+use crate::{scenes, settings_scenes};
 
-fn scene(app: &mut App, dark: bool) {
-    let line = |id: &str, state| item(id, "r0", Status::Done, card(state));
-    let items = vec![
-        user(
-            "ask",
-            "r0",
-            "Carry on with the tide tables on the studio machine.",
-        ),
-        line("moved", State::Accepted(Some("Studio".into()))),
-        line("declined", State::Declined),
-        line("closed", State::Closed),
-        line("there", State::Elsewhere),
-        item("waits", "r0", Status::Running, card(State::Pending)),
-    ];
-    let runs = [("r0", RunStatus::Running)];
-    show(app, dark, thread_of(items, &runs));
-}
-
-/// The server says which machines can take the thread.
-fn offer(app: &mut App) {
-    let Some(main) = app.main_mut() else { return };
+/// Answers the newest request of this name.
+fn answer(main: &mut Main, method: &str, value: Value) {
     let Server::Scripted(actions) = &main.server else {
         return;
     };
     let number = actions.iter().rev().find_map(|action| match action {
-        Action::Call { number, call } if call.method == OPTIONS => Some(*number),
+        talia_native_client::Action::Call { number, call } if call.method == method => {
+            Some(*number)
+        }
         _ => None,
     });
     if let Some(number) = number {
-        let answer = Ok(json!({ "options": [
-            {"environmentId": "studio", "label": "Studio", "reason": null,
-             "projectSelectionRequired": true,
-             "projectChoices": [
-                {"id": "tides", "title": "tides", "workspaceRoot": "/work/tides"},
-             ]},
-            {"environmentId": "laptop", "label": "Laptop", "reason": "It is offline."},
-        ] }));
-        main.heard(Event::Answered { number, answer });
+        main.heard(Event::Answered {
+            number,
+            answer: Ok(value),
+        });
     }
 }
 
-pub(crate) fn asked(app: &mut App, dark: bool) {
-    scene(app, dark);
-    offer(app);
+/// An open thread on a server that links to other machines.
+pub(crate) fn offered(app: &mut App, dark: bool) {
+    scenes::tools(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let mut config = settings_scenes::config(20);
+    config["environment"] = json!({"capabilities": {"peerLinks": true}});
+    main.set_config(&config);
 }
 
-/// With the project list of the suggested machine open.
-pub(crate) fn projects(app: &mut App, dark: bool) {
-    asked(app, dark);
-    if let Some(main) = app.main_mut() {
-        main.toggle_handoff_list("waits", crate::app::handoff::List::Project);
+/// The question of where the thread goes on, with its answers.
+pub(crate) fn question(app: &mut App, dark: bool) {
+    offered(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let Some(thread) = main.thread_id().map(str::to_owned) else {
+        return;
+    };
+    main.ask_move(&thread);
+    answer(
+        main,
+        "threadHandoff.options",
+        json!({"scratch": false, "options": [
+            {"environmentId": "env-tower", "label": "Tower", "projectId": "p", "reason": null},
+            {"environmentId": "env-buoy", "label": "Buoy", "projectId": null,
+             "reason": "Not answering right now."},
+        ]}),
+    );
+    answer(
+        main,
+        "vcs.refreshStatus",
+        json!({"isRepo": true, "refName": "horn/clock", "hasWorkingTreeChanges": true,
+            "workingTree": {"files": [{"path": "a"}, {"path": "b"}]}}),
+    );
+}
+
+/// The open thread with its move at this state.
+pub(crate) fn moved(app: &mut App, dark: bool, state: &str) {
+    offered(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let open = main.thread_id().map(str::to_owned);
+    let handoff = Handoff {
+        state: state.to_owned(),
+        handoff_id: "h1".into(),
+        environment_id: "env-tower".into(),
+        label: "Tower".into(),
+        thread_id: (state == "departed").then(|| "moved".to_owned()),
+        last_error: (state == "failed").then(|| "Tower stopped answering.".to_owned()),
+    };
+    let shell = Arc::make_mut(&mut main.view.shell);
+    for row in &mut shell.threads {
+        if Some(&row.id) == open.as_ref() {
+            Arc::make_mut(row).handoff = Some(Arc::new(handoff.clone()));
+        }
     }
+}
+
+/// The settings page with two linked machines.
+pub(crate) fn linked(app: &mut App, dark: bool) {
+    offered(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.open_settings(Page::Links);
+    answer(
+        main,
+        "peerLinks.list",
+        json!({"links": [
+            {"environmentId": "env-tower", "label": "Tower", "status": "reachable",
+             "access": "full-access", "urls": ["https://tower.example.test"],
+             "expiresAt": "2027-03-01T00:00:00.000Z", "lastError": null},
+            {"environmentId": "env-buoy", "label": "Buoy", "status": "unreachable",
+             "access": "read-only", "urls": ["http://192.0.2.7:3773"],
+             "expiresAt": "2027-03-01T00:00:00.000Z", "lastError": null},
+        ]}),
+    );
 }
