@@ -436,3 +436,18 @@ async fn lines_of_the_user_that_go_are_named() {
     let told = told();
     assert!(told.contains("go with the unit file: Nice=5"), "{told}");
 }
+
+/// `scripts/install` goes through a link for the folder of the versions.
+#[tokio::test]
+async fn versions_behind_a_link_go_too() {
+    let machine = machine();
+    let share = machine.home().join(".local/share");
+    let big = machine.home().join("big");
+    std::fs::rename(share.join("talia-apps"), &big).unwrap();
+    symlink(&big, share.join("talia-apps")).unwrap();
+    std::fs::remove_file(share.join("talia-app")).unwrap();
+    symlink("../../big/2222222", share.join("talia-app")).unwrap();
+    machine.run(REMOVE).await.unwrap();
+    assert!(std::fs::symlink_metadata(share.join("talia-app")).is_err());
+    assert_eq!(std::fs::read_dir(big).unwrap().count(), 0);
+}

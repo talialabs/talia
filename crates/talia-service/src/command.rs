@@ -364,6 +364,14 @@ fn remove(around: &Around, found: &Found) -> Result<(), Refused> {
             path.display()
         ))
     };
+    // Without the versions it leads nowhere, and cannot be told any more.
+    let leads = |app: &PathBuf| std::fs::read_link(app).ok();
+    let led = found.app.as_ref().and_then(leads);
+    if let Some(app) = &found.app
+        && !is_app(around, app)
+    {
+        return Err(changed(app));
+    }
     for folder in &found.versions {
         if !is_version(folder) {
             return Err(changed(folder));
@@ -372,7 +380,7 @@ fn remove(around: &Around, found: &Found) -> Result<(), Refused> {
     }
     // Last, so that all of it is found again when something above fails.
     if let Some(app) = &found.app {
-        if !is_app(around, app) {
+        if leads(app) != led || (led.is_none() && !is_version(app)) {
             return Err(changed(app));
         }
         match is_link(app) {

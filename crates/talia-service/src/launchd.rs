@@ -36,14 +36,18 @@ const RESTART: &str = r#"(
   looks=0
   if there; then
     launchctl bootout "$job"
-    while there && [ $looks -lt 600 ]; do
+    while wanted && there && [ $looks -lt 600 ]; do
       sleep 0.2
       looks=$((looks + 1))
     done
   fi
   tries=0
   while wanted; do
-    if said=$(launchctl bootstrap "$domain" "$plist" 2>&1); then echo started; exit; fi
+    if said=$(launchctl bootstrap "$domain" "$plist" 2>&1); then
+      if wanted; then echo started; exit; fi
+      launchctl bootout "$job"
+      break
+    fi
     tries=$((tries + 1))
     if [ $tries -ge 50 ]; then echo "$said"; exit; fi
     sleep 0.2

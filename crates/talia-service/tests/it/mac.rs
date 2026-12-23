@@ -235,6 +235,14 @@ async fn a_restart_starts_what_it_stopped() {
         machine.run(machine.install()).await.unwrap();
     }
 
+    // Or while launchd takes the job in.
+    machine.set("at-bootstrap", &format!("rm '{note}'"));
+    let refused = machine.run(Command::Restart).await.unwrap_err().to_string();
+    assert!(refused.contains("came in between"), "{refused}");
+    assert!(!is_there());
+    std::fs::remove_file(machine.bin().join("at-bootstrap")).unwrap();
+    machine.run(machine.install()).await.unwrap();
+
     // A server that takes its time to end.
     machine.set("slow-stop", "....");
     machine.run(Command::Stop).await.unwrap();

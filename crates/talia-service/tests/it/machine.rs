@@ -92,6 +92,7 @@ case "$1" in
   bootstrap)
     if [ -r /proc/$$/stat ]; then sed 's/.*) //' /proc/$$/stat > "$here/bootstrapper"; fi
     if [ -e "$here/job" ] || [ -e "$here/disabled" ]; then echo "Bootstrap failed: 5: Input/output error" >&2; exit 5; fi
+    if [ -e "$here/at-bootstrap" ]; then . "$here/at-bootstrap"; fi
     if [ -s "$here/not-yet" ]; then
       left=$(sed 's/.//' "$here/not-yet"); printf %s "$left" > "$here/not-yet"
       echo "Bootstrap failed: 5: Input/output error" >&2; exit 5
