@@ -3,12 +3,13 @@ import { join } from "node:path";
 // What the code of a step may do: signals sent before and after a wait opens,
 // the store and its transactions, and other runs started, invoked, listed,
 // withdrawn from and cancelled. `log` is a file of the sandbox: each step that
-// runs writes to it, so a second run of one shows.
+// runs writes to it, so a second run of one shows. A child writes to a file of
+// its own: two that are started together run in whichever order.
 const parts = (log) => `import { appendFileSync } from "node:fs";
 
 const { workflow, step, ask, wait, invoke, start, signal, signalAll, store, runs, withdraw, cancel, stop, title, webhook } = T3;
 
-const note = (text) => Effect.sync(() => appendFileSync(${JSON.stringify(log)}, text + "\\n"));
+const note = (text, of = "") => Effect.sync(() => appendFileSync(${JSON.stringify(log)} + of, text + "\\n"));
 const counter = store.entry("t/count", Schema.Number);
 const Sent = Schema.Struct({ n: Schema.Number });
 
@@ -17,7 +18,7 @@ const child = workflow(
   { version: 1, payload: Schema.Struct({ what: Schema.String }), returns: Schema.String },
   Effect.fn(function* ({ what }) {
     yield* title(\`Child \${what}\`);
-    yield* step("begun", { returns: Schema.Void }, note("child " + what));
+    yield* step("begun", { returns: Schema.Void }, note("child " + what, "." + what));
     if (what === "quick") return "done";
     const answer = yield* ask("ok", { title: "Go on?", choices: ["yes", "no"] });
     if (Option.isNone(answer)) return yield* stop("withdrawn");

@@ -58,7 +58,10 @@ export async function runSide({ scenario, sandbox, command, upstream }) {
       },
       ...(body === undefined ? {} : { body: typeof body === "string" ? body : JSON.stringify(body) }),
     });
-    const text = await response.text();
+    const raw = await response.text();
+    // Whether the first heartbeat of a stream goes out before a short one ends is chance.
+    const isStream = response.headers.get("content-type")?.startsWith("text/event-stream");
+    const text = isStream ? raw.replaceAll(": ping\n\n", "") : raw;
     let parsed = text;
     try {
       parsed = JSON.parse(text);

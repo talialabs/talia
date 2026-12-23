@@ -717,3 +717,54 @@ fn a_model_that_the_other_machine_does_not_have_is_named() {
         assert!(said.iter().any(named), "of several {of_several}: {said:?}");
     }
 }
+
+/// As in the web app, where the draft keeps what its words link to.
+#[test]
+fn comments_and_linked_things_go_along_to_the_other_machine() {
+    let mut runtime = scene("spread");
+    refs(&mut runtime, "env-desk");
+    let thread = runtime.state.main().expect("main").view.shell.threads[0].clone();
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("main");
+        talia_native::diff_scenes::kept_comment(main, "Why 900 metres?");
+        let link = talia_native_client::forks::aside::link(&thread.title, &thread.id);
+        main.draft.insert(&format!(" and {link}"));
+    });
+    settle(&mut runtime);
+    run_on_tower(&mut runtime);
+    refs(&mut runtime, "env-tower");
+    send(&mut runtime);
+    no_commands(&mut runtime, "env-tower");
+    let started = asked(&mut runtime, "env-tower", "orchestration.launchThread");
+    let (_, payload) = started
+        .first()
+        .unwrap_or_else(|| panic!("{:?}", said(&runtime)));
+    let payload = payload.to_string();
+    assert!(payload.contains("Why 900 metres?"), "{payload}");
+    assert!(payload.contains(r#""kind":"thread""#), "{payload}");
+    assert!(
+        payload.contains(r#""environmentId":"env-desk""#),
+        "{payload}"
+    );
+}
+
+/// A comment that is not added yet has no way to the other machine: the thread stays.
+#[test]
+fn a_comment_being_written_keeps_the_new_thread_where_it_is() {
+    let mut runtime = scene("spread");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        talia_native::diff_scenes::writing_comment(main, "half a thought");
+    });
+    settle(&mut runtime);
+    runtime.update(|app, tx| app.choose_machine("env-tower", tx));
+    settle(&mut runtime);
+    poll(&mut runtime);
+    assert_eq!(shown(&runtime), "Desk");
+    let said = said(&runtime);
+    assert!(
+        said.iter()
+            .any(|one| one.starts_with("Finish or cancel your comment")),
+        "{said:?}"
+    );
+}
