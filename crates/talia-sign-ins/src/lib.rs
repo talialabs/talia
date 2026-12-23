@@ -31,7 +31,7 @@ use serde_json::Value;
 use talia_acp_registry::accounts::Accounts;
 use talia_antigravity::catalog::Catalogs;
 use talia_antigravity::managed::Runtimes;
-use talia_app::{Feature, LimitSources, Phase, Registry, RpcRequest, ServerOptions};
+use talia_app::{DevWeb, Feature, LimitSources, Phase, Registry, RpcRequest, ServerOptions};
 use talia_codex::managed::{Account, Login, Logins, Programs};
 use talia_kernel::{
     Cause, Credentials, Env, ProviderSnapshots, Reads, SecretReader, Sessions, SettingsReader,
@@ -117,6 +117,7 @@ impl Feature for SignInsFeature {
             secrets: app.wants::<dyn SecretReader>(),
             runtimes: app.wants::<Runtimes>(),
             programs: app.wants::<dyn Programs>(),
+            dev: app.wants::<DevWeb>(),
             // Now: an update can put another file in its place.
             program: std::env::current_exe().unwrap_or_default(),
         };

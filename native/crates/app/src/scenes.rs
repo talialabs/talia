@@ -22,6 +22,7 @@ use talia_native_client::vcs::Changes;
 use talia_native_client::wire::ContextUsage;
 use talia_native_client::{Action, Event, RunView, View, wire};
 
+use crate::actions_scenes;
 use crate::alerts_scenes;
 use crate::app::places::Step;
 use crate::app::right::Surface;
@@ -273,6 +274,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("queue", |app| turns_scenes::queue(app, false)),
     ("queue-dark", |app| turns_scenes::queue(app, true)),
     ("queue-edit", turns_scenes::queue_edit),
+    ("banners", |app| turns_scenes::banners(app, false)),
+    ("banners-dark", |app| turns_scenes::banners(app, true)),
+    ("limited", |app| turns_scenes::limited(app, false)),
+    ("limited-dark", |app| turns_scenes::limited(app, true)),
     ("compact", |app| turns_scenes::compact(app, false)),
     ("compact-dark", |app| turns_scenes::compact(app, true)),
     ("forked", |app| forks_scenes::forked(app, false)),
@@ -306,6 +311,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("diff", |app| diff(app, false, diff_scenes::opened)),
     ("diff-dark", |app| diff(app, true, diff_scenes::opened)),
     ("diff-split", |app| diff(app, false, diff_scenes::split)),
+    ("diff-comment", |app| {
+        diff(app, false, diff_scenes::commented)
+    }),
+    ("diff-comment-dark", |app| {
+        diff(app, true, diff_scenes::commented)
+    }),
     ("diff-tree", |app| diff(app, false, diff_scenes::tree)),
     ("diff-base", |app| diff(app, false, diff_scenes::base)),
     ("diff-base-dark", |app| diff(app, true, diff_scenes::base)),
@@ -397,6 +408,14 @@ const FIRST: &[(&str, Scene)] = &[
     ("remove-project-dark", |app| a_project(app, true, true)),
     ("models", two_accounts),
     ("actions", |app| actions(app, false)),
+    ("actions-menu", |app| actions_scenes::menu(app, false)),
+    ("actions-menu-dark", |app| actions_scenes::menu(app, true)),
+    ("actions-edit", |app| actions_scenes::edit(app, false)),
+    ("actions-edit-dark", |app| actions_scenes::edit(app, true)),
+    ("actions-delete", |app| actions_scenes::delete(app, false)),
+    ("actions-delete-dark", |app| {
+        actions_scenes::delete(app, true)
+    }),
     ("streaming", |app| streaming(app, false)),
     ("streaming-dark", |app| streaming(app, true)),
     ("stopped", stopped),
@@ -491,6 +510,7 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
             base: Some("main".into()),
             insertions: 42,
             deletions: 7,
+            dirty: true,
             revision: String::new(),
         }),
         details: Arc::default(),
@@ -690,6 +710,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         turns: Arc::default(),
         work: Arc::default(),
         origins: Arc::default(),
+        stop: None,
     }
 }
 
@@ -1043,16 +1064,16 @@ fn gradient(hue: u8) -> Vec<u8> {
 }
 
 /// The card with the project's actions, one of them run.
-fn actions(app: &mut App, dark: bool) {
+pub(crate) fn actions(app: &mut App, dark: bool) {
     tools(app, dark);
     let Some(main) = app.main_mut() else {
         return;
     };
     let test = ProjectAction::new("Test", "cargo test", &[]);
-    let lint = ProjectAction::new("Lint", "cargo clippy", std::slice::from_ref(&test));
+    let lint = ProjectAction::new("Lint", "cargo clippy", std::slice::from_ref(&test.raw));
     let shell = Arc::make_mut(&mut main.view.shell);
     if let Some(row) = shell.threads.first_mut() {
-        Arc::make_mut(row).actions = Arc::new(vec![test, lint]);
+        Arc::make_mut(row).actions = Arc::new(vec![test.raw, lint.raw]);
     }
     main.view.run = Some(Arc::new(RunView {
         thread: "t1".into(),

@@ -1,0 +1,290 @@
+//! Comments on lines of the diff, from "+" beside a line to the message that takes them.
+
+use rune::{Key, KeyEvent, Mods, Runtime};
+use serde_json::{Value, json};
+use talia_native::app::App;
+use talia_native::diff_scenes;
+use talia_native_client::Action;
+use talia_native_client::send::Outgoing;
+use talia_native_client::thread::Kind;
+
+use crate::window::{actions, main_of};
+use crate::{enter, scene, settle};
+
+const LINE: &str = "const LIMIT: u32 = 900;";
+
+fn says(runtime: &Runtime<App>, words: &str) -> bool {
+    let elements = runtime.elements();
+    let found = |one: &&rune::ElementInfo| {
+        one.label.as_deref() == Some(words) || one.text.as_deref() == Some(words)
+    };
+    elements
+        .iter()
+        .filter(|one| !one.exiting)
+        .any(|one| found(&one))
+}
+
+fn click(runtime: &mut Runtime<App>, key: &str) {
+    assert!(runtime.find(key).is_some(), "no {key}");
+    runtime.click(key);
+    settle(runtime);
+}
+
+fn command_enter() -> KeyEvent {
+    let mac = cfg!(target_os = "macos");
+    let mut event = KeyEvent::from(Key::Enter);
+    event.mods = Mods {
+        cmd: true,
+        ctrl: !mac,
+        logo: mac,
+        ..Mods::default()
+    };
+    event
+}
+
+/// "+" beside the line that ends with `words`.
+fn plus(runtime: &mut Runtime<App>, words: &str) {
+    let row = { runtime.elements().into_iter() }
+        .find(|one| one.label.as_deref().is_some_and(|l| l.ends_with(words)))
+        .unwrap_or_else(|| panic!("{words}"))
+        .path;
+    let (x, y) = runtime.find(&format!("{row}/gutter/nn")).expect("a number");
+    runtime.pointer_move(x, y);
+    settle(runtime);
+    let button = { runtime.elements().into_iter() }
+        .find(|one| {
+            one.label.as_deref() == Some("Comment on this line") && one.path.starts_with(&row)
+        })
+        .expect("the button")
+        .path;
+    click(runtime, &button);
+}
+
+/// A comment on [`LINE`] that says `words`.
+fn comment(runtime: &mut Runtime<App>, words: &str) {
+    plus(runtime, LINE);
+    enter_field(runtime, words);
+    runtime.key(command_enter());
+    settle(runtime);
+}
+
+fn enter_field(runtime: &mut Runtime<App>, words: &str) {
+    for letter in words.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(runtime);
+}
+
+fn draft(runtime: &Runtime<App>) -> String {
+    main_of(runtime).draft_words()
+}
+
+fn sent(runtime: &Runtime<App>) -> &Outgoing {
+    let found = actions(runtime).iter().rev().find_map(|one| match one {
+        Action::Send { message, .. } => Some(message),
+        _ => None,
+    });
+    found.expect("a message")
+}
+
+const LINK: &str = "[signal.rs L2](t3-context://v1/review-comment/review-comment_comment-1)";
+
+#[test]
+fn a_comment_on_a_line_is_shown_under_it_and_goes_with_the_message() {
+    let mut runtime = scene("diff");
+    plus(&mut runtime, LINE);
+    assert!(says(&runtime, "Comment on lines +2"));
+    // Nothing to say yet.
+    runtime.key(command_enter());
+    settle(&mut runtime);
+    assert_eq!(draft(&runtime), "");
+
+    enter_field(&mut runtime, "Why 900?");
+    runtime.key(command_enter());
+    settle(&mut runtime);
+    assert_eq!(draft(&runtime), format!("{LINK} "));
+    assert!(!says(&runtime, "Comment on lines +2"));
+    assert!(says(&runtime, "Why 900?"));
+    assert!(says(&runtime, "1 comment added to the composer"));
+    // The field shows the chip, not the link.
+    assert_eq!(main_of(&runtime).draft.text, "signal.rs L2 ");
+
+    click(&mut runtime, "message");
+    enter(&mut runtime, "please");
+    settle(&mut runtime);
+    let message = sent(&runtime);
+    assert_eq!(message.text, format!("{LINK} please"));
+    let records = &message.context.as_ref().expect("context")["records"];
+    assert_eq!(records.as_array().map(Vec::len), Some(1));
+    let record = &records[0];
+    for (field, value) in [
+        ("contextId", json!("review-comment_comment-1")),
+        ("kind", json!("review-comment")),
+        ("filePath", json!("src/signal.rs")),
+        ("sectionId", json!("branch")),
+        ("sectionTitle", json!("Branch changes")),
+        ("rangeLabel", json!("+2")),
+        ("diff", json!(format!("@@ -0,0 +2,1 @@\n+{LINE}"))),
+        ("text", json!("Why 900?")),
+    ] {
+        assert_eq!(record[field], value, "{field}");
+    }
+    // The chip has gone with the words, and the card with it.
+    assert!(!says(&runtime, "Why 900?"));
+    assert!(!says(&runtime, "1 comment added to the composer"));
+}
+
+#[test]
+fn the_bin_and_undo_take_a_comment_out_and_keep_reviewing_does_not() {
+    let mut runtime = scene("diff");
+    comment(&mut runtime, "one");
+    click(&mut runtime, "comment-delete:review-comment_comment-1");
+    assert_eq!(draft(&runtime), "");
+    assert!(!says(&runtime, "one"));
+    assert!(!says(&runtime, "1 comment added to the composer"));
+
+    comment(&mut runtime, "two");
+    comment(&mut runtime, "three");
+    assert!(says(&runtime, "2 comments added to the composer"));
+    click(&mut runtime, "comment-undo");
+    assert_eq!(draft(&runtime), "");
+    assert!(!says(&runtime, "two"));
+
+    comment(&mut runtime, "four");
+    click(&mut runtime, "comment-keep");
+    assert!(!says(&runtime, "1 comment added to the composer"));
+    assert!(says(&runtime, "four"));
+    assert!(draft(&runtime).contains("](t3-context://v1/review-comment/"));
+}
+
+#[test]
+fn cancel_and_escape_leave_nothing_and_a_quote_needs_no_words() {
+    let mut runtime = scene("diff");
+    plus(&mut runtime, LINE);
+    click(&mut runtime, "comment-cancel");
+    assert!(!says(&runtime, "Comment on lines +2"));
+    plus(&mut runtime, LINE);
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(!says(&runtime, "Comment on lines +2"));
+    assert_eq!(draft(&runtime), "");
+
+    plus(&mut runtime, LINE);
+    click(&mut runtime, "comment-quote");
+    assert_eq!(draft(&runtime), format!("{LINK} "));
+    // The lines are only quoted: nothing is shown under them.
+    let card = "diff-comment:review-comment_comment-1";
+    assert!(runtime.find(card).is_none());
+}
+
+#[test]
+fn comments_stay_with_their_thread_and_follow_their_lines() {
+    let mut runtime = scene("diff");
+    comment(&mut runtime, "Why 900?");
+    let draft_before = draft(&runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_thread("t2");
+    });
+    settle(&mut runtime);
+    assert_eq!(draft(&runtime), "");
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").open_thread("t1");
+    });
+    settle(&mut runtime);
+    assert_eq!(draft(&runtime), draft_before);
+    assert_eq!(main_of(&runtime).draft.text, "signal.rs L2 ");
+}
+
+#[test]
+fn a_chip_that_is_typed_away_takes_its_card() {
+    let mut runtime = scene("diff");
+    comment(&mut runtime, "Why 900?");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.draft.replace_text("");
+    });
+    settle(&mut runtime);
+    assert!(!says(&runtime, "Why 900?"));
+    assert!(!says(&runtime, "1 comment added to the composer"));
+}
+
+#[test]
+fn a_sent_message_names_its_comments_and_shows_them() {
+    let mut runtime = scene("long");
+    let context = json!({"version": 1, "records": [{
+        "version": 1, "contextId": "review-comment_c1", "kind": "review-comment",
+        "label": "signal.rs L2", "filePath": "src/signal.rs", "text": "Why 900?",
+    }, {"kind": "terminal", "contextId": "t_1", "label": "Terminal"}]});
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let thread = view.thread.as_mut().expect("a thread");
+        let thread = std::sync::Arc::make_mut(thread);
+        let mut items = thread.items.to_vec();
+        let last = { items.iter_mut() }
+            .rev()
+            .find(|item| matches!(item.kind, Kind::User { .. }))
+            .expect("a message");
+        if let Kind::User {
+            text,
+            context: stored,
+            ..
+        } = &mut std::sync::Arc::make_mut(last).kind
+        {
+            *text = "See [signal.rs L2](t3-context://v1/review-comment/review-comment_c1) and \
+                     [Terminal](t3-context://v1/terminal/t_1)."
+                .to_owned();
+            *stored = context.clone();
+        }
+        thread.items = items.into();
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    assert!(says(&runtime, "See signal.rs L2 and Terminal."));
+    assert!(says(&runtime, "Comment on signal.rs L2"));
+    assert!(says(&runtime, "Why 900?"));
+}
+
+#[test]
+fn a_patch_that_is_read_again_moves_the_card_with_its_lines() {
+    let mut runtime = scene("diff");
+    comment(&mut runtime, "Why 900?");
+    let moved = format!(
+        "diff --git a/src/signal.rs b/src/signal.rs\nnew file mode 100644\n--- /dev/null\n\
+         +++ b/src/signal.rs\n@@ -0,0 +1,3 @@\n+// one\n+// two\n+{LINE}\n"
+    );
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.toggle_file(2);
+        main.toggle_file(2);
+        main.refresh_diff();
+        diff_scenes::answer(main, "review.getDiffPreview", diff_scenes::listed());
+    });
+    settle(&mut runtime);
+    for _ in 0..2 {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let asked = diff_scenes::asked(main, "review.getDiffPreview").expect("a patch");
+            if asked.1["file"]["path"] == "src/signal.rs" {
+                let answer = json!({"sources": [{"kind": "branch-range", "diff": moved}]});
+                diff_scenes::answer(main, "review.getDiffPreview", answer);
+            } else {
+                diff_scenes::answer(
+                    main,
+                    "review.getDiffPreview",
+                    json!({"sources": [{"kind": "branch-range", "diff": ""}]}),
+                );
+            }
+        });
+        settle(&mut runtime);
+    }
+    assert!(says(&runtime, "Why 900?"));
+    let context = |runtime: &Runtime<App>| -> Value {
+        sent(runtime).context.clone().expect("context")["records"][0].clone()
+    };
+    click(&mut runtime, "message");
+    enter(&mut runtime, "Look");
+    settle(&mut runtime);
+    assert_eq!(context(&runtime)["rangeLabel"], "+3");
+}
