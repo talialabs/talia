@@ -119,3 +119,6 @@ impl Feature for HandoffFeature {
             .announce(&["threadImport", "threadHandoffBlocked"]);
     }
 }
+
+#[cfg(test)]
+mod depart_tests;
