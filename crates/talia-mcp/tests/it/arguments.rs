@@ -22,7 +22,7 @@ const KNOWN: [(&str, usize); 26] = [
     ("preview_snapshot", 3),
     ("preview_wait_for", 8),
     ("schedule_task", 119),
-    ("t3_attachment_prepare_upload", 18),
+    ("t3_attachment_prepare_upload", 5),
     ("t3_environment_preferences_update", 6),
     ("t3_feedback", 3),
     ("t3_mcp_server_update", 20),
@@ -162,4 +162,29 @@ fn an_attachment_keeps_to_the_limits_of_its_kind() {
     assert!(check("file", "x", &"m".repeat(101), 1).is_err());
     assert!(check("file", "x", "text/plain", 0).is_err());
     assert!(check("file", "x", "text/plain", (50 << 20) + 1).is_err());
+}
+
+/// Without `type` an upload is an image, and refused as one
+/// (`assets.ts:114-122`; the words are upstream's decoder's).
+#[test]
+fn an_image_upload_may_leave_out_its_type() {
+    let prepare = DEFINITIONS
+        .iter()
+        .find(|it| it.name == "t3_attachment_prepare_upload")
+        .unwrap();
+    let check = |mime: &str, size: u64| {
+        let upload = serde_json::json!({ "name": "a.png", "mimeType": mime, "sizeBytes": size });
+        let arguments = serde_json::json!({ "upload": upload });
+        let kept = prepare.check(arguments.as_object().cloned().unwrap());
+        kept.map(|kept| {
+            assert_eq!(Value::Object(kept), arguments);
+        })
+    };
+    assert_eq!(check("image/png", 10 << 20), Ok(()));
+    let images = r#"Expected "image/gif" | "image/jpeg" | "image/png" | "image/webp"
+  at ["upload"]["mimeType"]"#;
+    assert_eq!(check("text/plain", 4), Err(images.to_owned()));
+    let large = r#"Expected a value less than or equal to 10485760
+  at ["upload"]["sizeBytes"]"#;
+    assert_eq!(check("image/png", (10 << 20) + 1), Err(large.to_owned()));
 }

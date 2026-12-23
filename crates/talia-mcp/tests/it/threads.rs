@@ -22,10 +22,10 @@ use talia_fold::Fold;
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::{
     AgentCaller, AgentLaunch, AgentLaunchError, AgentToolFailure, AttachmentTexts, Cause,
-    Dispatcher, Env, EventSink, LinkedCall, LinkedEnvironment, LinkedEnvironments, PolicyResolver,
-    ProviderSnapshot, ProviderSnapshots, ScratchFolders, ServerLaunch, ServerLaunches,
-    SignalDelivery, ThreadImport, ThreadMoves, WorkflowFilter, WorkflowRefusal, WorkflowRuns,
-    WorktreeRestore, Write, cause,
+    Dispatcher, Env, EventSink, IssueActions, LinkedCall, LinkedEnvironment, LinkedEnvironments,
+    PolicyResolver, ProviderSnapshot, ProviderSnapshots, ScheduledTaskRan, ScheduledTaskTools,
+    ScratchFolders, ServerLaunch, ServerLaunches, SignalDelivery, ThreadImport, ThreadMoves,
+    WorkflowFilter, WorkflowRefusal, WorkflowRuns, WorktreeRestore, Write, cause,
 };
 use talia_log::LogFeature;
 use talia_model::{
@@ -396,6 +396,8 @@ struct Stack {
     there: Option<Arc<There>>,
     /// Threads can be moved here.
     imports: bool,
+    /// The tools of issues and schedules are there too.
+    offers: bool,
 }
 
 impl Feature for Stack {
@@ -412,6 +414,10 @@ impl Feature for Stack {
         app.provides::<dyn LinkSessions>(self.links.clone());
         if self.imports {
             app.provides::<dyn ThreadMoves>(Arc::new(Moves));
+        }
+        if self.offers {
+            app.provides::<dyn IssueActions>(Arc::new(Unreached));
+            app.provides::<dyn ScheduledTaskTools>(Arc::new(Unreached));
         }
         app.provides::<dyn ScratchFolders>(Arc::new(Scratch(Arc::clone(&self.launches))));
         app.provides::<dyn WorktreeRestore>(self.workspaces.clone());
@@ -480,6 +486,40 @@ pub async fn importing_stage(name: &str, settings: Value) -> Stage {
     let mut recorded = fixture(name);
     recorded["imports"] = json!(true);
     staged_from(recorded, settings, false, None).await
+}
+
+/// [`importing_stage`] on a server that has the issue and schedule tools too.
+pub async fn offering_stage(name: &str, settings: Value) -> Stage {
+    let mut recorded = fixture(name);
+    recorded["imports"] = json!(true);
+    recorded["offers"] = json!(true);
+    staged_from(recorded, settings, false, None).await
+}
+
+/// Services behind tools that are only refused here.
+struct Unreached;
+
+#[async_trait]
+impl IssueActions for Unreached {
+    async fn issues(&self, method: &str, _: Value) -> Result<Value, Value> {
+        unreachable!("{method} of a caller who may not")
+    }
+}
+
+#[async_trait]
+impl ScheduledTaskTools for Unreached {
+    async fn list_tasks(&self) -> Result<Vec<Value>, String> {
+        unreachable!("no task is asked about")
+    }
+    async fn save_task(&self, _: Value) -> Result<Value, String> {
+        unreachable!("no task is saved")
+    }
+    async fn delete_task(&self, _: &str) -> Result<(), String> {
+        unreachable!("no task is deleted")
+    }
+    async fn run_task_now(&self, _: &str) -> Result<ScheduledTaskRan, String> {
+        unreachable!("no task is run")
+    }
 }
 
 /// Takes every import; nothing else is asked of it.
@@ -610,6 +650,7 @@ async fn staged_from(
             .to_owned(),
         there,
         imports: recorded["imports"] == true,
+        offers: recorded["offers"] == true,
     };
     let world = World::stored(directory.path(), &stack);
     world.set(settings);

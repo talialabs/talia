@@ -51,7 +51,7 @@ fn tab(app: &mut App, dark: bool, status: Value) {
 }
 
 /// What the tab's socket says.
-fn seen(main: &mut Main, seen: Seen) {
+pub(crate) fn seen(main: &mut Main, seen: Seen) {
     let watched = |action: &Action| match action {
         Action::Watch { number, .. } => Some(*number),
         _ => None,
