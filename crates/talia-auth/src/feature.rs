@@ -2,7 +2,8 @@ use std::sync::{Arc, OnceLock};
 
 use serde_json::{Map, Value};
 use talia_app::{
-    ClientSession, ConfigPart, ConfigParts, Feature, HookError, Phase, Registry, ServerOptions,
+    ClientSession, ConfigPart, ConfigParts, EnvironmentCapabilities, Feature, HookError, Phase,
+    Registry, ServerOptions,
 };
 use talia_kernel::Env;
 use talia_prims::{Random, SystemRandom};
@@ -58,6 +59,9 @@ impl Feature for AuthFeature {
         access::register(app, &service);
         let part = Arc::clone(&service) as Arc<dyn ConfigPart>;
         app.slot::<ConfigParts>().0.push(part);
+        // A client pairs with a key of its own, and renews, only when told it can.
+        app.slot::<EnvironmentCapabilities>()
+            .announce(&["accessTokenRenewal", "sessionKeyPairing"]);
 
         let store = app.needs::<Store>();
         let env = app.needs::<Env>();

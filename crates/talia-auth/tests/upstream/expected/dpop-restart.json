@@ -136,7 +136,9 @@
     },
     "body": "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange&subject_token=eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6ImE5MzJhZDc0LWFlZTUtNDA0Zi1iNmYzLWExYjUwNjAwMzQyOCIsInN1YiI6Im9uZS10aW1lLXRva2VuIiwic2NvcGVzIjpbIm9yY2hlc3RyYXRpb246cmVhZCIsIm9yY2hlc3RyYXRpb246b3BlcmF0ZSIsInNldHRpbmdzOndyaXRlIiwicHJvdmlkZXJzOm1hbmFnZSIsImVudmlyb25tZW50Om1haW50YWluIiwicHJldmlldzpvcGVyYXRlIiwiZGlhZ25vc3RpY3M6cmVhZCIsInRlcm1pbmFsOnJlYWQiLCJ0ZXJtaW5hbDpvcGVyYXRlIiwic291cmNlLWNvbnRyb2w6d3JpdGUiLCJmaWxlc3lzdGVtOnJlYWQiLCJmaWxlc3lzdGVtOndyaXRlIiwicmVsYXk6cmVhZCIsImFjY2VzczpyZWFkIiwiYWNjZXNzOndyaXRlIiwicmVsYXk6d3JpdGUiXSwibWV0aG9kIjoiZHBvcC1hY2Nlc3MtdG9rZW4iLCJqa3QiOiJGbUt2U3BwT2VyWDBpTjhuazJtN0tUZ0xOZk05YTlMeUlDYnRuQWJrRHZzIiwicm53IjoxLCJpYXQiOjE3NjczMjMwNDU2NzgsImV4cCI6MTc2NzMyNjY0NTY3OH0.Bnqgke9XwyOuOTKgsyWLbwaC5Xi9JCaawxrwmE8Ta8g&subject_token_type=urn%3Aietf%3Aparams%3Aoauth%3Atoken-type%3Aaccess_token&requested_token_type=urn%3Aietf%3Aparams%3Aoauth%3Atoken-type%3Aaccess_token"
    },
-   "uuids": [],
+   "uuids": [
+    "04647385-5618-4aaa-81c2-578d7d007487"
+   ],
    "bytes": [],
    "response": {
     "status": 200,

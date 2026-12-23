@@ -330,11 +330,7 @@ pub(crate) fn insert_link(conn: &Connection, link: &Link, credential: &str) -> R
 }
 
 /// Moves the end of a session that was not revoked; false for one that was.
-pub(crate) fn extend_session(
-    conn: &Connection,
-    id: &str,
-    expires_at: DateTimeUtc,
-) -> Result<bool> {
+pub(crate) fn extend_session(conn: &Connection, id: &str, expires_at: DateTimeUtc) -> Result<bool> {
     let changed = conn.run(
         "UPDATE auth_sessions SET expires_at = ?1 WHERE session_id = ?2 AND revoked_at IS NULL",
         params![Time(expires_at), id],

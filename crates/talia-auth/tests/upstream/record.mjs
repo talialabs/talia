@@ -247,8 +247,9 @@ const start = async (config, previous = prepare()) => {
   const cookieName = await runtime.runPromise(
     Effect.map(SessionStore.SessionStore, (sessions) => sessions.cookieName),
   );
-  state.uuids.length = 0;
-  state.bytes.length = 0;
+  // New arrays: after a restart the last step still holds the old ones.
+  state.uuids = [];
+  state.bytes = [];
   return { state, clock, random, runtime, nodeServer, cookieName, base };
 };
 

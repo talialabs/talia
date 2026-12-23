@@ -117,7 +117,10 @@ struct Claims {
 
 /// Effect's `Base64Url.decodeString`: line breaks and right padding are let be.
 fn decode_text(value: &str) -> Option<String> {
-    let value: String = value.chars().filter(|c| !matches!(c, '\r' | '\n')).collect();
+    let value: String = value
+        .chars()
+        .filter(|c| !matches!(c, '\r' | '\n'))
+        .collect();
     let bare = value.trim_end_matches('=');
     let padding = value.len() - bare.len();
     if padding > 2 || (padding > 0 && value.len() % 4 != 0) {
@@ -239,7 +242,10 @@ pub(crate) fn verify(proof: &str, expected: &Expected<'_>) -> Result<Proof, Refu
     if claims.htu != expected.url {
         return Err((Failure::RequestMismatch, "DPoP URL mismatch"));
     }
-    if expected.token.is_some_and(|token| claims.ath != Some(hash(token))) {
+    if expected
+        .token
+        .is_some_and(|token| claims.ath != Some(hash(token)))
+    {
         return Err((Failure::TokenMismatch, "DPoP access token hash mismatch"));
     }
     let signed = &proof[..header.len() + 1 + payload.len()];
