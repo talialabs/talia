@@ -84,11 +84,14 @@ pub(crate) async fn run(line: &Line, around: &Around) -> Result<(), Failure> {
         )));
     }
 
-    let address = (around.address)(
-        running.host.as_deref(),
-        running.port,
-        running.private_network_only,
-    );
+    // With a development server the app, and so the pairing page, is there.
+    let address = running.dev_url.clone().unwrap_or_else(|| {
+        (around.address)(
+            running.host.as_deref(),
+            running.port,
+            running.private_network_only,
+        )
+    });
     let note = if loopback(&address) {
         // A server that listens everywhere found no address; one with a `--host`
         // of its own has that instead of `--lan`.

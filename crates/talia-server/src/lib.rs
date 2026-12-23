@@ -3,11 +3,13 @@
 //! what they do; a feature reaches a client by being in that list.
 
 mod access;
+mod bootstrap;
 pub mod commands;
 mod core;
 mod deadline;
 mod features;
 mod front;
+pub mod launcher;
 pub mod listing;
 pub mod logfile;
 pub mod login_path;

@@ -25,6 +25,44 @@ pub struct ServerOptions {
     pub auto_bootstrap_project_from_cwd: bool,
 }
 
+/// A web app on a development server of its own (`--dev-url`, upstream's
+/// `devUrl`), and the pages besides this server's that may send it their
+/// cookie (`T3CODE_DEV_ALLOWED_ORIGINS`). `talia-server` provides it when
+/// either is set.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DevWeb {
+    /// The development server's address, as a URL writes itself.
+    pub url: Option<String>,
+    /// The origin of [`Self::url`].
+    pub origin: Option<String>,
+    pub allowed_origins: Vec<String>,
+}
+
+/// `--mode desktop`: a desktop app started this server, and its window gets in
+/// with what the app sent along (`--bootstrap-fd`). `talia-server` provides it
+/// in that mode.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct Desktop {
+    /// A credential the app made up. Unused when `secret` is there.
+    pub token: Option<String>,
+    /// The app derives a new credential from it every half day.
+    pub secret: Option<String>,
+    /// What the server proves to hold, so the app knows it from another
+    /// listener at the same address.
+    pub readiness_secret: Option<String>,
+}
+
+impl std::fmt::Debug for Desktop {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let held = |secret: &Option<String>| secret.as_ref().map(|_| "[redacted]");
+        f.debug_struct("Desktop")
+            .field("token", &held(&self.token))
+            .field("secret", &held(&self.secret))
+            .field("readiness_secret", &held(&self.readiness_secret))
+            .finish()
+    }
+}
+
 /// The https address under which another part publishes this server
 /// (`--tailscale-serve`): one more of the config's `directEndpoints`. Provided
 /// by `talia-tailscale`.

@@ -2,7 +2,8 @@ use std::sync::{Arc, OnceLock};
 
 use serde_json::{Map, Value};
 use talia_app::{
-    ClientSession, ConfigPart, ConfigParts, Feature, HookError, Phase, Registry, ServerOptions,
+    ClientSession, ConfigPart, ConfigParts, Desktop, DevWeb, Feature, HookError, Phase, Registry,
+    ServerOptions,
 };
 use talia_kernel::Env;
 use talia_prims::{Random, SystemRandom};
@@ -17,9 +18,26 @@ use crate::service::{Auth, Service, StartupPairing};
 use crate::token::Signer;
 use crate::{access, files, http};
 
+/// What only some servers have.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Setup {
+    /// `--dev-url` and `T3CODE_DEV_ALLOWED_ORIGINS`.
+    pub dev: Option<Arc<DevWeb>>,
+    /// `--mode desktop`.
+    pub desktop: Option<Arc<Desktop>>,
+}
+
+impl Setup {
+    /// Whether the web app is served by a development server.
+    pub(crate) fn development(&self) -> bool {
+        self.dev.as_ref().is_some_and(|dev| dev.url.is_some())
+    }
+}
+
 /// Provides [`SessionCheck`] and [`StartupPairing`], the routes under
 /// `/api/auth/` and `/oauth/token`, and `subscribeAuthAccess`. Needs a
-/// [`Store`], an [`Env`] and the [`ServerOptions`].
+/// [`Store`], an [`Env`] and the [`ServerOptions`]; takes a [`DevWeb`] and a
+/// [`Desktop`] if there are.
 ///
 /// It reads the signing key in the first phase of the start; until then every
 /// request is refused.
@@ -62,15 +80,21 @@ impl Feature for AuthFeature {
         let store = app.needs::<Store>();
         let env = app.needs::<Env>();
         let options = app.needs::<ServerOptions>();
+        let dev = app.wants::<DevWeb>();
+        let desktop = app.wants::<Desktop>();
         app.on_start(Phase::Configure, move |_| {
             let service = Arc::clone(&service);
             let store = Store::clone(store.get());
             let env = Env::clone(env.get());
             let options = Arc::clone(options.get());
+            let setup = Setup {
+                dev: dev.get().cloned(),
+                desktop: desktop.get().cloned(),
+            };
             async move {
                 let random = Arc::clone(&service.random);
-                let core =
-                    tokio::task::spawn_blocking(move || open(env, random, &options)).await??;
+                let core = tokio::task::spawn_blocking(move || open(env, random, &options, setup))
+                    .await??;
                 let core = Arc::new(core);
                 let _ = service.auth.set(Auth { store, core });
                 Ok(())
@@ -99,11 +123,12 @@ pub(crate) fn open(
     env: Env,
     random: Arc<dyn Random>,
     options: &ServerOptions,
+    setup: Setup,
 ) -> Result<Core, HookError> {
     let uuids = env.uuids.as_ref();
     let environment_id = files::environment_id(&options.state_dir, uuids)?;
     let key = files::signing_key(&options.state_dir, random.as_ref(), uuids)?;
-    core(env, random, options, &environment_id, &key)
+    core(env, random, options, setup, &environment_id, &key)
 }
 
 /// From what the two files hold; nothing is read or written. The environment's
@@ -112,18 +137,22 @@ pub(crate) fn core(
     env: Env,
     random: Arc<dyn Random>,
     options: &ServerOptions,
+    setup: Setup,
     environment_id: &str,
     key: &[u8],
 ) -> Result<Core, HookError> {
-    let cookies = CookieNames::new(options, environment_id);
+    let cookies = CookieNames::new(options, environment_id, &setup);
     let remote = is_remote_reachable(options.host.as_deref());
+    // `EnvironmentAuthPolicy.ts`.
+    let (policy, bootstrap_methods): (_, &[_]) = match (remote, setup.desktop.is_some()) {
+        (false, false) => ("loopback-browser", &["one-time-token"]),
+        (false, true) => ("desktop-managed-local", &["desktop-bootstrap"]),
+        (true, false) => ("remote-reachable", &["one-time-token"]),
+        (true, true) => ("remote-reachable", &["desktop-bootstrap", "one-time-token"]),
+    };
     let descriptor = Descriptor {
-        policy: if remote {
-            "remote-reachable"
-        } else {
-            "loopback-browser"
-        },
-        bootstrap_methods: ["one-time-token"],
+        policy,
+        bootstrap_methods,
         session_methods: [
             "browser-session-cookie",
             "bearer-access-token",
@@ -132,7 +161,10 @@ pub(crate) fn core(
         session_cookie_name: cookies.name.clone(),
         server_update_scope: "environment:maintain",
     };
+    let started = env.clock.now_millis();
     Ok(Core {
+        setup,
+        started,
         env,
         random,
         signer: Signer::new(key)?,

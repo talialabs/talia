@@ -165,11 +165,39 @@ beside it.
   request, by method, path and status). A part of a path over 48 characters is a signed
   address and is left out.
 
+- **`--dev-url`** (`VITE_DEV_SERVER_URL`): browsers that ask under a loopback name
+  are sent to the development server, others get the files (503 with a page that
+  reloads until there are any); its pages and `T3CODE_DEV_ALLOWED_ORIGINS` may
+  send their cookie (CORS with credentials, `talia-web/src/dev.rs`); data goes to
+  `<base>/dev` unless `--base-dir` is named; the cookie, the 24 h pairing code,
+  `server-runtime.json`, the ChatGPT return address and the logger follow
+  upstream. Upstream's config has no `devUrl` field that the app reads.
+  Only `http` and `https` are taken: the origin of anything else is `null`, which
+  any sandboxed page can claim.
+  Not built: with the data in `<base>/dev`, `talia pair`, `talia browser` and the
+  other commands do not find the server (they look in `userdata`), so its
+  terminals get no `BROWSER` of talia's; upstream's replay agent for UI checks.
+- **`--mode desktop` and `--bootstrap-fd`**: for a desktop app that starts the
+  server. talia ships no such app and upstream's desktop app starts its own
+  bundled server, so this is for a wrapper of talia that does the same.
+  `bootstrap.rs` reads one line (1 s), `talia-auth/src/desktop.rs` checks the
+  credential (a derived one in three windows of 12 h, or the one handed over for
+  24 h) and answers `/.well-known/t3/desktop-readiness`; a token exchange ends the
+  app's earlier bearer sessions; the server stops when its parent is gone.
+  Differences: an empty secret lets nobody in; in `--mode web` the line's secrets
+  are ignored; the descriptor's channels for telemetry, the preview browser, app
+  updates, the resource monitor and OTLP are not read; the config does not say
+  `serverSelfUpdate: desktop-managed` (talia has no self-update). The descriptor
+  stays open and agents inherit it: closing it takes `unsafe`. Its writer has
+  closed it by then, or what it writes later would be theirs to read. When the
+  flag is there, the login shell's `PATH` is taken up before the line is read,
+  even if the line says it is prepared.
+- `T3CODE_DEV_AUTH_TOKEN` is refused: a fixed credential for anyone who knows it.
+
 ## Missing
 
-- `--mode desktop`, `--dev-url`, `--bootstrap-fd`: refused by name, and so are their
-  variables. Of upstream's other subcommands, `thread`, `project` and
-  `browser open` are `talia-cli`'s (`talia-cli.md`).
+- Of upstream's other subcommands, `thread`, `project` and `browser open` are
+  `talia-cli`'s (`talia-cli.md`).
 - Capabilities stay unannounced until they work in the app. Announced: threadStop,
   threadSettlement, threadSnooze, threadPinning, threadPinReorder,
   threadActiveReorder, threadAutoSettleOptOut, threadVisitedTracking,

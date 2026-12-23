@@ -19,9 +19,9 @@ pub(crate) const SHELLS: &[(&str, Shell)] = &[
     ("bash", Shell::Bash),
     ("zsh", Shell::Zsh),
     ("fish", Shell::Fish),
-    ("powershell", Shell::PowerShell),
+    ("powershell", Shell::Powershell),
     ("sh", Shell::Bash),
-    ("pwsh", Shell::PowerShell),
+    ("pwsh", Shell::Powershell),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,7 +29,7 @@ pub(crate) enum Shell {
     Bash,
     Zsh,
     Fish,
-    PowerShell,
+    Powershell,
 }
 
 /// What a completion script needs of a command.
@@ -140,7 +140,7 @@ pub(crate) fn script(shell: Shell, root: &Command) -> String {
         Shell::Bash => bash::script(NAME, root),
         Shell::Zsh => zsh::script(NAME, root),
         Shell::Fish => fish::script(NAME, root),
-        Shell::PowerShell => powershell::script(NAME, root),
+        Shell::Powershell => powershell::script(NAME, root),
     }
 }
 
@@ -171,7 +171,7 @@ mod tests {
                 include_str!("../../tests/fixtures/completions/fish.txt"),
             ),
             (
-                Shell::PowerShell,
+                Shell::Powershell,
                 include_str!("../../tests/fixtures/completions/powershell.txt"),
             ),
         ];

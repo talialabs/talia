@@ -783,6 +783,11 @@ pub(crate) static ROOT: Spec = group(
 /// reads them itself (`talia-server/src/options.rs`).
 const SERVER_FLAGS: &[Flag] = &[
     Flag {
+        name: "mode",
+        kind: Kind::Choice(&["web", "desktop"]),
+        description: "Runtime mode. `desktop` keeps loopback defaults unless overridden.",
+    },
+    Flag {
         name: "port",
         kind: Kind::Count,
         description: "Port for the HTTP/WebSocket server.",
@@ -794,6 +799,11 @@ const SERVER_FLAGS: &[Flag] = &[
     },
     BASE_DIR,
     Flag {
+        name: "dev-url",
+        kind: Kind::Text,
+        description: "Dev web URL to proxy/redirect to (equivalent to VITE_DEV_SERVER_URL).",
+    },
+    Flag {
         name: "static-dir",
         kind: Kind::Text,
         description: "The built web app. Default: the folder web beside the program.",
@@ -802,6 +812,11 @@ const SERVER_FLAGS: &[Flag] = &[
         name: "no-browser",
         kind: Kind::Switch,
         description: "Disable automatic browser opening.",
+    },
+    Flag {
+        name: "bootstrap-fd",
+        kind: Kind::Count,
+        description: "Read one-time bootstrap secrets from the given file descriptor.",
     },
     Flag {
         name: "auto-bootstrap-project-from-cwd",

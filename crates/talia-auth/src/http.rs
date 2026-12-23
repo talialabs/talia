@@ -8,8 +8,9 @@ use std::sync::Arc;
 
 use axum::body::{Bytes, to_bytes};
 use axum::extract::Request;
+use axum::http::StatusCode;
 use axum::http::request::Parts;
-use axum::response::Response;
+use axum::response::{IntoResponse as _, Response};
 use axum::routing::{MethodRouter, get, post};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -23,6 +24,7 @@ use talia_prims::DateTimeUtc;
 use crate::answer;
 use crate::check::TicketUse;
 use crate::core::{Descriptor, Issued, Verified};
+use crate::desktop;
 use crate::error::AuthError;
 use crate::links;
 use crate::request::{self, Source};
@@ -63,6 +65,11 @@ pub(crate) fn register(app: &mut Registry, service: &Arc<Service>) {
     let mut add = |path: &str, handler: MethodRouter, method| app.http(method, path, handler);
     use axum::http::Method as Verb;
     add("/api/auth/session", get(route(service, session)), Verb::GET);
+    add(
+        "/.well-known/t3/desktop-readiness",
+        get(route(service, readiness)),
+        Verb::GET,
+    );
     let mut posts = |path: &str, handler: MethodRouter| add(path, handler, Verb::POST);
     posts(
         "/api/auth/browser-session",
@@ -191,6 +198,20 @@ struct SessionDetails {
     session_method: Method,
     session_id: String,
     expires_at: DateTimeUtc,
+}
+
+/// Proves to a desktop app that this is the server it started. Only one that
+/// was handed a secret for it answers.
+async fn readiness(service: Arc<Service>, parts: Parts, _: axum::body::Body) -> Answer {
+    let auth = service.opened("internal_error")?;
+    let challenge = url::form_urlencoded::parse(parts.uri.query().unwrap_or_default().as_bytes())
+        .find(|(name, _)| name == "challenge");
+    let proof = auth.core.setup.desktop.as_deref().zip(challenge);
+    let proof = proof.and_then(|(app, (_, challenge))| desktop::readiness_proof(app, &challenge));
+    Ok(match proof {
+        Some(proof) => proof.into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    })
 }
 
 /// Who am I? A credential that is not good is no error here.

@@ -400,8 +400,9 @@ mod tests {
     #[test]
     fn subcommands_are_chosen_and_the_servers_own_are_among_them() {
         let flags = commands::SERVER_ROOT.flags.len();
-        let mut answers = vec!["serve", "y", "seven", "4000"];
-        answers.extend(std::iter::repeat_n("", flags - 1));
+        // The mode is left out; the port, the next one, is asked until it reads.
+        let mut answers = vec!["serve", "y", "", "seven", "4000"];
+        answers.extend(std::iter::repeat_n("", flags - 2));
         // No cwd, and not run.
         answers.extend(["", "n"]);
         let (built, said) = answered("--wizard", &answers);

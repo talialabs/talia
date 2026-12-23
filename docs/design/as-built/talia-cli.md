@@ -63,7 +63,10 @@ process lives. It then writes itself a session into that database with the serve
 ## Missing
 
 - `project`'s other subcommands, `browser setup`, and the other
-  command groups. `--completions` and `--wizard`. WSL's browser.
+  command groups. WSL's browser.
+- Every command looks for a server in `<base>/userdata`, so one run with `--dev-url` and no
+  `--base-dir` (data in `<base>/dev`) is not found. `pair` gives a found one's development
+  address.
 - `pair --tailscale` is refused; `auth connect-device` needs T3 Connect, which talia has not.
 - Where upstream prints a thrown error with its stack, talia prints the message.
 - A server that stops between the check and the request: talia says it refused the connection

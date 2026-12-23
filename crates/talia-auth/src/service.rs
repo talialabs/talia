@@ -66,7 +66,8 @@ impl Auth {
         let credential = request::credential(parts, &self.core.cookies)
             .filter(|credential| !credential.token.is_empty())
             .ok_or(AuthError::Missing)?;
-        if credential.source.is_cookie() && !request::is_own_origin(parts) {
+        let pages = self.core.setup.dev.as_deref();
+        if credential.source.is_cookie() && !request::is_own_origin(parts, pages) {
             return Err(rejected(AuthError::Invalid("a page of another origin")));
         }
         let session = self

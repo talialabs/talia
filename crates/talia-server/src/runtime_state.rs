@@ -20,6 +20,8 @@ struct RuntimeState<'a> {
     private_network_only: bool,
     port: u16,
     origin: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    dev_url: Option<&'a str>,
     started_at: String,
     /// The version the app is told (`server.getConfig` says the same).
     server_version: &'a str,
@@ -37,6 +39,7 @@ impl Published {
     pub fn write(
         options: &ServerOptions,
         private_network_only: bool,
+        dev_url: Option<&str>,
         started_at: String,
         owner_id: String,
     ) -> std::io::Result<Self> {
@@ -49,6 +52,7 @@ impl Published {
             private_network_only,
             port: options.port,
             origin: front::origin(host, options.port),
+            dev_url,
             started_at,
             server_version: talia_web::SERVER_VERSION,
             owner_id: &owner_id,
