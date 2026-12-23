@@ -1,5 +1,5 @@
-//! The key that signs upload and asset URLs (`assets/AssetSigner.ts`,
-//! `auth/PayloadSigner.ts`).
+//! Signatures with a key of this server (`auth/PayloadSigner.ts`): those of
+//! upload and asset URLs (`assets/AssetSigner.ts`), and of guest links.
 
 use std::io;
 use std::path::Path;
@@ -14,9 +14,12 @@ use talia_app::{Need, ServerOptions};
 use talia_prims::Random;
 use tokio::sync::OnceCell;
 
-const KEY_FILE: &str = "asset-access-signing-key.bin";
+pub(crate) const ASSET_KEY: &str = "asset-access-signing-key";
 
-pub(crate) struct Signer {
+/// HMAC-SHA256 with a key of its own, made at the first use and kept in
+/// `<state>/secrets/<name>.bin`.
+pub struct Signer {
+    name: &'static str,
     options: Need<ServerOptions>,
     random: Arc<dyn Random>,
     key: OnceCell<Vec<u8>>,
@@ -68,8 +71,10 @@ pub(crate) async fn read_or_create(
 }
 
 impl Signer {
-    pub(crate) fn new(options: Need<ServerOptions>, random: Arc<dyn Random>) -> Self {
+    #[must_use]
+    pub fn new(name: &'static str, options: Need<ServerOptions>, random: Arc<dyn Random>) -> Self {
         Self {
+            name,
             options,
             random,
             key: OnceCell::new(),
@@ -82,7 +87,8 @@ impl Signer {
             .get_or_try_init(|| async {
                 let mut drawn = vec![0; 32];
                 self.random.fill(&mut drawn);
-                let path = self.options.get().state_dir.join("secrets").join(KEY_FILE);
+                let secrets = self.options.get().state_dir.join("secrets");
+                let path = secrets.join(format!("{}.bin", self.name));
                 let key = read_or_create(&path, drawn, true).await?;
                 if key.is_empty() {
                     return Err(io::Error::other("the signing key file is empty"));
@@ -96,7 +102,11 @@ impl Signer {
     }
 
     /// `payload.signature`, the payload being `claims` in base64url.
-    pub(crate) async fn token(&self, claims: &[u8]) -> io::Result<String> {
+    ///
+    /// # Errors
+    ///
+    /// The key cannot be read or made.
+    pub async fn token(&self, claims: &[u8]) -> io::Result<String> {
         let payload = URL_SAFE_NO_PAD.encode(claims);
         let signature = self.sign(&payload).await?;
         Ok(format!("{payload}.{signature}"))
@@ -107,14 +117,40 @@ impl Signer {
         Ok(URL_SAFE_NO_PAD.encode(self.mac(text).await?.finalize().into_bytes()))
     }
 
+    /// The first `length` bytes of the signature of `text`, in base64url.
+    ///
+    /// # Errors
+    ///
+    /// The key cannot be read or made.
+    pub async fn sign_short(&self, text: &str, length: usize) -> io::Result<String> {
+        let whole = self.mac(text).await?.finalize().into_bytes();
+        Ok(URL_SAFE_NO_PAD.encode(&whole[..length.min(whole.len())]))
+    }
+
+    /// Whether [`Signer::sign_short`] made `signature`.
+    pub async fn verify_short(&self, text: &str, length: usize, signature: &str) -> bool {
+        let Ok(signature) = URL_SAFE_NO_PAD.decode(signature) else {
+            return false;
+        };
+        let mac = match self.mac(text).await {
+            Ok(mac) => mac,
+            Err(error) => {
+                tracing::error!(%error, key = self.name, "could not load a signing key");
+                return false;
+            }
+        };
+        // Compared in constant time.
+        signature.len() == length && mac.verify_truncated_left(&signature).is_ok()
+    }
+
     /// The claims of a payload with a good signature.
-    pub(crate) async fn open(&self, payload: &str, signature: &str) -> Option<Vec<u8>> {
+    pub async fn open(&self, payload: &str, signature: &str) -> Option<Vec<u8>> {
         // Decoding rejects a signature that is not in canonical base64url.
         let signature = URL_SAFE_NO_PAD.decode(signature).ok()?;
         let mac = match self.mac(payload).await {
             Ok(mac) => mac,
             Err(error) => {
-                tracing::error!(%error, "could not load the asset signing key");
+                tracing::error!(%error, key = self.name, "could not load a signing key");
                 return None;
             }
         };

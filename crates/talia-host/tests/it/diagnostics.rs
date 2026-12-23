@@ -131,11 +131,6 @@ async fn what_this_server_cannot_do_is_refused_in_upstreams_form() {
     assert_eq!(streamed, update);
     let commit = refused(&app, "server.commitDesktopUpdate").await;
     fits::<contract::ServerSelfUpdateError>(&commit);
-
-    let status = answer(&app, "cloud.getRelayClientStatus", json!({})).await;
-    assert_eq!(status, json!({"status": "missing", "version": "2026.12.2"}));
-    let install = refused_stream(&app, "cloud.installRelayClient").await;
-    fits::<contract::RelayClientInstallFailedError>(&install);
 }
 
 #[tokio::test]

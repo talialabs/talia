@@ -5,7 +5,6 @@
 use std::collections::HashMap;
 
 use rune::{Pixels, TextEdit, Tx};
-use serde_json::Value;
 use talia_native_client::browser_draw::{self, Annotation, Mark};
 use talia_native_client::send::{LARGEST_PICTURE, Picture};
 
@@ -71,8 +70,6 @@ impl Sheet {
 pub struct State {
     /// The drawings being made, by thread and tab.
     sheets: HashMap<(String, String), Sheet>,
-    /// The records of the drawings that were added, by thread.
-    records: HashMap<String, Vec<Value>>,
 }
 
 impl Main {
@@ -195,9 +192,6 @@ impl Main {
         if !self.room_for_one() {
             return false;
         }
-        let Some(thread) = self.thread_id().map(str::to_owned) else {
-            return false;
-        };
         let id = self.new_id("annotation").replace(':', "-");
         let Some(sheet) = self.drawing(tab) else {
             return false;
@@ -235,11 +229,8 @@ impl Main {
             format!("{words} {link} ")
         };
         self.set_draft_words(&words);
-        self.browser_draw
-            .records
-            .entry(thread)
-            .or_default()
-            .push(record);
+        // Kept with the other records of what words link to: it goes with them and with the draft.
+        self.keep_records(vec![record]);
         self.attach(picture);
         self.discard_drawing(tab);
         true
@@ -249,38 +240,6 @@ impl Main {
     pub fn send_drawing(&mut self, tab: &str, tx: &mut Tx) {
         if self.add_drawing(tab) {
             self.send(tx);
-        }
-    }
-
-    /// The `context` of a message with these words: what `already` holds, and its drawings.
-    pub(crate) fn drawing_context(
-        &self,
-        thread: &str,
-        words: &str,
-        already: Option<Value>,
-    ) -> Option<Value> {
-        let records = self.browser_draw.records.get(thread).into_iter().flatten();
-        browser_draw::context(already, words, records)
-    }
-
-    /// The records of a thread that one of these texts links to: what its draft keeps.
-    pub(super) fn linked_drawings(&self, thread: &str, texts: &[&str]) -> Vec<Value> {
-        let records = self.browser_draw.records.get(thread).into_iter().flatten();
-        records
-            .filter(|record| {
-                texts
-                    .iter()
-                    .any(|words| browser_draw::linked(words, record))
-            })
-            .cloned()
-            .collect()
-    }
-
-    /// What was kept on disk for a thread's words.
-    pub(super) fn restore_drawings(&mut self, thread: &str, records: Vec<Value>) {
-        if !records.is_empty() {
-            let kept = self.browser_draw.records.entry(thread.to_owned());
-            kept.or_default().extend(records);
         }
     }
 }

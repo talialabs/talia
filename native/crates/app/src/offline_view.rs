@@ -2,7 +2,6 @@
 //! The banner is the web app's, over the message field (`useSystemComposerBanners`).
 
 use rune::{El, col, el, icon, row, text};
-use talia_native_client::Action;
 
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL_MEDIUM, TINY};
@@ -31,15 +30,13 @@ pub(crate) fn banner(look: &Look, main: &Main) -> Option<El> {
             .center()
             .child(text(retry).font(SMALL_MEDIUM).color(look.muted))
     } else {
-        sidebar::button(look, "retry", retry, |app, _| {
-            if let Some(main) = app.main_mut() {
-                main.act(Action::RetryNow);
-            }
+        sidebar::button(look, "retry", retry, |app: &mut App, _| {
+            app.retry_connection();
         })
     };
     let pair = said.pair.then(|| {
         sidebar::button(look, "pair-again", "Pair again", |app: &mut App, _| {
-            app.add_machine();
+            app.pair_again();
         })
     });
     Some(
@@ -66,6 +63,13 @@ pub(crate) fn banner(look: &Look, main: &Main) -> Option<El> {
             )
             .children(said.countdown.map(line))
             .children(said.headline.map(line))
-            .children(said.reason.map(line)),
+            .children(said.reason.map(line))
+            .children(said.trouble.map(|trouble| {
+                col()
+                    .key("trouble")
+                    .gap(2.0)
+                    .child(line(trouble.reason))
+                    .children((!trouble.lines.is_empty()).then(|| line(trouble.lines.join("\n"))))
+            })),
     )
 }

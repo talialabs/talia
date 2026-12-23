@@ -30,7 +30,7 @@ fn a_drawing_is_said_as_the_web_app_says_an_annotation() {
 }
 
 #[test]
-fn a_message_takes_the_drawings_its_words_link_to() {
+fn the_pictures_record_is_named_once_the_server_has_it() {
     let drawing = record(&Annotation {
         id: "a1".into(),
         page_url: "http://localhost/".into(),
@@ -39,14 +39,7 @@ fn a_message_takes_the_drawings_its_words_link_to() {
         regions: 1,
         strokes: 0,
     });
-    assert_eq!(context(None, "Higher", [&drawing]), None);
-    let words = format!("See {}", link(&drawing));
-    let review = json!({"version": 1, "records": [{"contextId": "review-comment_1"}]});
-    let taken = context(Some(review), &words, [&drawing]).expect("a context");
-    assert_eq!(taken["records"].as_array().map(Vec::len), Some(2));
-
-    // Once the server has the picture, both records name it.
-    let mut taken = context(None, &words, [&drawing]).expect("a context");
+    let mut taken = json!({"version": 1, "records": [drawing]});
     let picture = Picture::new(&picture_name("a1"), vec![0x89, b'P', b'N', b'G']).expect("a png");
     let other = Picture::new("other.png", vec![0x89, b'P', b'N', b'G']).expect("a png");
     let stored = json!([{"id": "stored-other"}, {"id": "stored-a1"}]);

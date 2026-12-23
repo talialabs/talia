@@ -125,6 +125,28 @@ fn with_command_held_a_link_goes_to_the_browser() {
     assert_eq!(main_of(&runtime).surface().cloned(), before);
 }
 
+/// A chip says a title where the answer was written with other words: a quote over it must be
+/// found, and quotes what was written.
+#[test]
+fn a_quote_over_a_thread_chip_quotes_what_was_written() {
+    let mut runtime = scene("links");
+    runtime.update(|_, tx| tx.select_all_text("text:said"));
+    for _ in 0..3 {
+        runtime.frame(FRAME);
+    }
+    settle(&mut runtime);
+    let quote = main_of(&runtime).citable().expect("nothing to cite");
+    let text = &quote.selector.text;
+    assert!(
+        text.contains("The way there is in old name, the tables"),
+        "{text}"
+    );
+    assert!(
+        text.contains("and t3-thread://v1/nowhere is what"),
+        "{text}"
+    );
+}
+
 thread_local! {
     static CLOCK: Cell<i64> = const { Cell::new(talia_native::scenes::NOW) };
 }
@@ -183,7 +205,7 @@ fn a_card_asks_the_server_once_and_only_for_the_link_under_the_pointer() {
 fn an_archived_threads_title_is_asked_of_the_server() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
     let home = Home::new();
-    let (server, link) = tokio.block_on(async {
+    let (server, link, session) = tokio.block_on(async {
         let server = Server::start(&home, 0).await;
         let session = server.pair().await;
         server.create_project(&home, &session).await;
@@ -194,9 +216,10 @@ fn an_archived_threads_title_is_asked_of_the_server() {
             "type": "thread.archive", "commandId": "archive-two", "threadId": "two",
         });
         call(&session, "orchestration.dispatchCommand", &archive).await;
+        server.create_thread(&session, "three", "Tide tables").await;
         server.create_thread(&session, "one", "First thread").await;
         let link = server.new_pairing_url(&session).await;
-        (server, link)
+        (server, link, session)
     });
     let store = Store::in_home(&home.path().join("home"));
     let host = host_with(store, now);
@@ -208,15 +231,26 @@ fn an_archived_threads_title_is_asked_of_the_server() {
         let main = runtime.state.main();
         main.is_some_and(|main| main.thread().is_some())
     });
+    // The list opens the newest thread first: "one".
     runtime.click("message");
     enter(
         &mut runtime,
-        "see <t3-thread://v1/two> and <t3-thread://v1/nowhere>",
+        "see <t3-thread://v1/two>, <t3-thread://v1/three> and <t3-thread://v1/nowhere>",
     );
     until(&mut runtime, "the titles", |runtime| {
+        let chips = "see Old lamp notes, Tide tables and Thread no longer available";
+        says(runtime, &format!("You said: {chips}"))
+    });
+    // A thread of the list gets another title: its chip follows.
+    let rename = json!({
+        "type": "thread.metadata.update", "commandId": "rename-three", "threadId": "three",
+        "title": "Tides of the year",
+    });
+    tokio.block_on(call(&session, "orchestration.dispatchCommand", &rename));
+    until(&mut runtime, "the new title", |runtime| {
         says(
             runtime,
-            "You said: see Old lamp notes and Thread no longer available",
+            "You said: see Old lamp notes, Tides of the year and",
         )
     });
     drop(runtime);

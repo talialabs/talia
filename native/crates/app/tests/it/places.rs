@@ -272,7 +272,7 @@ fn a_file_is_sent_to_the_server_first_and_the_message_names_it() {
     let (_, ask) = asked(&runtime, "attachments.createUploadUrl")[0].clone();
     assert_eq!(ask["name"], "notes.txt");
     assert_eq!(ask["sizeBytes"], 8);
-    // Nothing goes while the file is under way.
+    // Nothing goes while the file is under way; it goes by itself once it is up.
     runtime.click("message");
     press(&mut runtime, Key::Enter);
     assert!(
@@ -285,7 +285,6 @@ fn a_file_is_sent_to_the_server_first_and_the_message_names_it() {
     let (number, path) = upload(&runtime);
     assert_eq!(path, "/api/attachments/upload/t.s");
     reply(&mut runtime, number, Ok(Value::Null));
-    press(&mut runtime, Key::Enter);
     let sent = actions(&runtime)
         .iter()
         .rev()

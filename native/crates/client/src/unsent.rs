@@ -21,6 +21,7 @@ use crate::review::Record;
 use crate::send::Picture;
 use crate::store::Store;
 use crate::threads::Ref;
+use crate::time::Millis;
 
 /// The most the pictures and files of one server's drafts take on disk. What is past it stays in
 /// the app and is not written.
@@ -41,10 +42,12 @@ pub struct Unsent {
     pub asked: Option<Message>,
     /// Messages on their way, which the server has not taken yet.
     pub sending: Vec<Message>,
+    /// The records of what any of these words have a link to.
+    pub records: Vec<Value>,
     /// The comments on a diff that the words of these messages link to.
     pub comments: Vec<Record>,
-    /// The records of the drawings on pages that the words link to.
-    pub drawings: Vec<Value>,
+    /// Put aside at this time, to be taken up in any thread: then `thread` is only its name.
+    pub stashed: Option<Millis>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -336,12 +339,15 @@ impl Shelf {
             }
             value.insert("sending".into(), sending.into());
         }
+        if !draft.records.is_empty() {
+            value.insert("records".into(), draft.records.clone().into());
+        }
         if !draft.comments.is_empty() {
             let comments = serde_json::to_value(&draft.comments)?;
             value.insert("comments".into(), comments);
         }
-        if !draft.drawings.is_empty() {
-            value.insert("drawings".into(), draft.drawings.clone().into());
+        if let Some(at) = draft.stashed {
+            value.insert("stashed".into(), at.into());
         }
         Ok(value.into())
     }
@@ -412,10 +418,11 @@ impl Shelf {
             },
             asked,
             sending: sending.map(|one| self.read_message(one)).collect(),
+            records: value["records"].as_array().cloned().unwrap_or_default(),
             comments: { value["comments"].as_array().into_iter().flatten() }
                 .filter_map(|one| Record::deserialize(one).ok())
                 .collect(),
-            drawings: value["drawings"].as_array().cloned().unwrap_or_default(),
+            stashed: value["stashed"].as_i64(),
         })
     }
 
@@ -570,8 +577,6 @@ mod tests {
         one.written.files.push(file);
         one.model = Some(json!({"instanceId": "claude", "model": "opus"}));
         one.access = Some("full-access".into());
-        one.drawings
-            .push(json!({"contextId": "preview-annotation_a1", "comment": "Higher"}));
         one.comments.push(Record {
             context_id: "review-comment_c1".into(),
             text: "Why here?".into(),
@@ -596,14 +601,21 @@ mod tests {
             }),
             asked: Some(one.written.clone()),
             sending: vec![draft("", "on its way", Vec::new()).written],
+            records: vec![serde_json::json!({"contextId": "terminal_a", "text": "seen"})],
             ..Unsent::default()
         };
-        let all = vec![one.clone(), two.clone(), draft("three", "", Vec::new())];
+        // Put aside, in no thread.
+        let aside = Unsent {
+            stashed: Some(1_000),
+            ..draft("stash-1", "later", vec![picture("b.png", 2)])
+        };
+        let empty = draft("three", "", Vec::new());
+        let all = vec![one.clone(), two.clone(), aside.clone(), empty];
         shelf.keep(&all).unwrap();
         shelf.keep(&all).unwrap();
 
         let (mut again, found) = Shelf::open(&store, "a server");
-        assert_eq!(found, [one.clone(), two.clone()]);
+        assert_eq!(found, [one.clone(), aside, two.clone()]);
         // Another server sees none of it, and no id leads out of the folder.
         assert_eq!(Shelf::open(&store, "another").1, []);
         let odd = server_folder(&store, "../..");
@@ -614,8 +626,8 @@ mod tests {
         );
 
         let folder = server_folder(&store, "a server");
-        assert_eq!(files(&folder, ".json").len(), 2);
-        assert_eq!(files(&folder, ".blob").len(), 2);
+        assert_eq!(files(&folder, ".json").len(), 3);
+        assert_eq!(files(&folder, ".blob").len(), 3);
         #[cfg(unix)]
         for path in files(&folder, "") {
             use std::os::unix::fs::PermissionsExt as _;

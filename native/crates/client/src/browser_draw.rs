@@ -163,34 +163,6 @@ pub fn link(record: &Value) -> String {
     format!("[{label}]({})", href(record).unwrap_or_default())
 }
 
-/// Whether these words point at the record.
-#[must_use]
-pub fn linked(words: &str, record: &Value) -> bool {
-    href(record).is_some_and(|href| words.contains(&format!("]({href})")))
-}
-
-/// The `context` of a message with these words: what it already takes along, and the drawings
-/// whose chips stand in it.
-#[must_use]
-pub fn context<'a>(
-    already: Option<Value>,
-    words: &str,
-    drawings: impl IntoIterator<Item = &'a Value>,
-) -> Option<Value> {
-    let named: Vec<&Value> = (drawings.into_iter())
-        .filter(|record| linked(words, record))
-        .collect();
-    if named.is_empty() {
-        return already;
-    }
-    let mut context = already.unwrap_or_else(|| json!({"version": 1, "records": []}));
-    if let Some(records) = context["records"].as_array_mut() {
-        let room = RECORDS_MAX.saturating_sub(records.len());
-        records.extend(named.into_iter().take(room).cloned());
-    }
-    Some(context)
-}
-
 /// Once the server has the pictures: each drawing's record names its own, and a record of the
 /// picture goes with it (`buildMessageContext`, `attachmentContextRecord`).
 pub fn bind_pictures(context: &mut Value, pictures: &[Picture], stored: &Value) {
