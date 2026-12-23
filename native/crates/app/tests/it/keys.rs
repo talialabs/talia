@@ -1,13 +1,17 @@
 //! The shortcuts, each with the event a real keyboard sends: with ⌘ or Ctrl a letter comes as a
 //! command, not as text.
 
-use rune::{Key, KeyEvent, Mods, Runtime};
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::Value;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main, Server};
 use talia_native::menu;
-use talia_native_client::Action;
+use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::send::Picture;
+use talia_native_client::{Action, Session, Store};
 
 use crate::{scene, settle};
 
@@ -190,7 +194,7 @@ fn escape_puts_the_launcher_away() {
 }
 
 fn pick(runtime: &mut Runtime<App>, title: &str) {
-    let items = menu::items();
+    let items = menu::items(true);
     let item = items.iter().find(|item| item.title() == title);
     let item = item.unwrap_or_else(|| panic!("no entry {title}"));
     runtime.update(|app, tx| assert!(item.invoke(app, tx), "{title} is off"));
@@ -199,7 +203,7 @@ fn pick(runtime: &mut Runtime<App>, title: &str) {
 
 #[test]
 fn every_entry_of_the_menu_bar_does_something() {
-    for item in menu::items() {
+    for item in menu::items(true) {
         assert!(item.key_equivalent_shortcut().is_some(), "{}", item.title());
     }
     let mut runtime = scene("tools");
@@ -231,4 +235,30 @@ fn every_entry_of_the_menu_bar_does_something() {
     pick(&mut runtime, "New Thread");
     assert!(main_of(&runtime).new_draft().is_some());
     assert_ne!(main_of(&runtime).thread_id().map(str::to_owned), open);
+}
+
+#[test]
+fn without_a_server_the_entries_of_the_menu_bar_are_off() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let store = Store::new(folder.path().to_owned());
+    let host = host_with(store.clone(), || scenes::NOW);
+    let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
+    let told = Rc::new(RefCell::new(Vec::new()));
+    let hears = told.clone();
+    runtime.state.menu_bar = Some(Box::new(move |paired| hears.borrow_mut().push(paired)));
+    for item in menu::items(false) {
+        assert!(!item.is_enabled(), "{}", item.title());
+    }
+    // A session that was kept: the app begins with its server, though it does not answer.
+    store
+        .save(&Session {
+            origin: "http://127.0.0.1:1".to_owned(),
+            environment_id: "env".to_owned(),
+            label: "beacon".to_owned(),
+            token: "none".to_owned(),
+        })
+        .expect("kept");
+    runtime.update(|app, _| app.resume());
+    runtime.update(|app, _| app.add_machine());
+    assert_eq!(*told.borrow(), [true, false]);
 }

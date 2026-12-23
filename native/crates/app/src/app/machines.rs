@@ -93,6 +93,7 @@ impl App {
             main.open_thread(&first);
         }
         self.screen = Screen::Main(main);
+        self.tell_menu_bar();
         self.machines.current = Some(id);
         // What came in meanwhile is at the end.
         tx.settle();
@@ -125,6 +126,7 @@ impl App {
         self.read_machines();
         self.park();
         self.screen = Screen::Pairing(Box::default());
+        self.tell_menu_bar();
     }
 
     /// From the pairing screen to the server that was shown before it.
@@ -197,6 +199,7 @@ impl App {
         if self.machines.current.as_deref() == Some(environment_id) {
             self.machines.current = None;
             self.screen = Screen::Pairing(Box::default());
+            self.tell_menu_bar();
             self.leave_pairing(tx);
         }
         self.read_machines();
