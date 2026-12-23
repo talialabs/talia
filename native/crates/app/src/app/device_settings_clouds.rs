@@ -134,6 +134,16 @@ fn words_of(refusal: &Refusal, secrets: &[String]) -> String {
     providers::refusal_words(&words, secrets)
 }
 
+/// The words of a refused check. Words that repeat the key are not shown.
+fn check_words(refusal: &Refusal, secrets: &[String]) -> String {
+    let words = talia_native_client::commits::refusal_words(refusal);
+    if secrets.iter().any(|one| words.contains(one.as_str())) {
+        "The key was refused.".to_owned()
+    } else {
+        words
+    }
+}
+
 impl Main {
     #[must_use]
     pub fn cloud_hosts(&self, kind: Kind) -> Vec<Value> {
@@ -312,7 +322,7 @@ impl Main {
                 Ok(answer) if kind == Kind::Eas => KeyCheck::SignedIn(clouds::signed_in(&answer)),
                 Ok(answer) => KeyCheck::Accepted(clouds::accepted(&answer)),
                 Err(refusal) if unknown(&refusal) => KeyCheck::Failed("No answer came.".to_owned()),
-                Err(refusal) => KeyCheck::Failed(words_of(&refusal, &secrets)),
+                Err(refusal) => KeyCheck::Failed(check_words(&refusal, &secrets)),
             };
             // A later check, of what was typed since, is not overwritten.
             if editor.check.as_ref().is_some_and(|(of, _)| *of == asked) {

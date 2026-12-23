@@ -294,3 +294,66 @@ pub fn limits_words(kind: Kind, host: &Value) -> String {
         _ => String::new(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn web(key: &str) -> Vec<Value> {
+        let recorded: Value = serde_json::from_str(include_str!(
+            "../tests/upstream/expected/device-settings.json"
+        ))
+        .expect("the recorded answers");
+        recorded[key].as_array().expect(key).clone()
+    }
+
+    #[test]
+    fn the_lists_change_as_the_web_app_changes_them() {
+        for one in web("cloud") {
+            let list = one["list"].as_array().expect("a list");
+            let found = if one["remove"] == true {
+                removed(list, one["host"]["id"].as_str().expect("an id"))
+            } else {
+                changed(list, Kind::Eas, &one["host"], one["keep"] == true)
+            };
+            assert_eq!(Value::from(found), one["result"], "{one}");
+        }
+    }
+
+    #[test]
+    fn the_limits_and_the_origins_are_the_web_apps() {
+        for one in web("limits") {
+            let kind = if one["kind"] == "eas" {
+                Kind::Eas
+            } else {
+                Kind::Simlock
+            };
+            assert_eq!(one["words"], limits_words(kind, &one["host"]));
+        }
+        for one in web("origins") {
+            let url = one["url"].as_str().expect("a url");
+            assert_eq!(one["taken"], is_origin(url), "{url}");
+        }
+    }
+
+    #[test]
+    fn a_host_is_refused_for_what_the_server_would_refuse() {
+        let draft = |url, numbers: &[&'static str]| Draft {
+            id: "one",
+            label: " Pool ",
+            app: Some(" "),
+            url,
+            key: "".into(),
+            numbers: numbers.to_vec(),
+        };
+        let pool = draft("https://gateway.test", &["2", "60"]);
+        let host = written(Kind::Simlock, &pool).expect("a pool");
+        assert_eq!(host["label"], "Pool");
+        for numbers in [["0", "60"], ["21", "60"], ["2", "4"], ["2", "x"]] {
+            assert!(written(Kind::Simlock, &draft("https://g.test", &numbers)).is_err());
+        }
+        let expo = written(Kind::Eas, &draft("", &["2", "30", "10"])).expect("a host");
+        assert!(expo.get("appId").is_none() && expo.get("gatewayUrl").is_none());
+        assert!(written(Kind::Eas, &draft("", &["2", "30", "30"])).is_err());
+    }
+}

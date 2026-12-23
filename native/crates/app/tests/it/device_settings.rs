@@ -399,3 +399,189 @@ fn a_question_about_rights_without_an_answer_is_asked_again_after_a_moment() {
     settle(&mut runtime);
     assert_eq!(asked(&runtime).len(), before + 1);
 }
+
+const KEY: &str = "made-up-key-7301";
+/// What the server sends for a saved key.
+const SAVED: &str = "\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}";
+
+/// Neither what the window says nor its messages have the typed key.
+fn unshown(runtime: &Runtime<App>) {
+    assert!(!said(runtime).contains(KEY), "{}", said(runtime));
+    let messages = format!("{:?}", main_of(runtime).notices_said());
+    assert!(!messages.contains(KEY), "{messages}");
+}
+
+/// The settings as they are, with `patch` saved.
+fn with(runtime: &Runtime<App>, patch: &Value) -> Value {
+    let mut saved = settings(runtime);
+    for (key, value) in patch["patch"].as_object().expect("a patch") {
+        saved[key] = value.clone();
+    }
+    saved
+}
+
+#[test]
+fn an_expo_key_is_checked_saved_once_and_never_shown() {
+    let mut runtime = scene("settings-devices");
+    click(&mut runtime, "device-add-eas");
+    write(&mut runtime, "device-key", KEY);
+    unshown(&runtime);
+    click(&mut runtime, "device-key-check");
+    let (_, payload) = sent(&runtime, "device.easAccount").pop().expect("a check");
+    assert_eq!(payload, json!({"accessToken": KEY}));
+    let echo = format!("Expo does not know {KEY}.");
+    answer(&mut runtime, "device.easAccount", refused(&echo));
+    assert!(said(&runtime).contains("The key was refused."));
+    unshown(&runtime);
+    click(&mut runtime, "device-key-check");
+    let account = json!({"signedInAs": "harbour", "credentialSource": "stored",
+                         "apps": [{"id": "app-1", "fullName": "@harbour/tide"}]});
+    answer(&mut runtime, "device.easAccount", Ok(account));
+    assert!(said(&runtime).contains("Signed in as harbour with the access token saved here."));
+
+    click(&mut runtime, "device-cloud-save");
+    let (_, payload) = sent(&runtime, "server.updateSettings")
+        .pop()
+        .expect("saved");
+    let list = &payload["patch"]["easDeviceHosts"];
+    assert_eq!(list.as_array().map(Vec::len), Some(2));
+    // The saved key of the other host goes back as it came.
+    assert_eq!(list[0]["accessToken"], SAVED);
+    assert_eq!(list[1]["accessToken"], KEY);
+    let echo = format!("No room for {KEY}.");
+    answer(&mut runtime, "server.updateSettings", refused(&echo));
+    assert_eq!(newest(&runtime).0, "Expo Simulators was not saved");
+    unshown(&runtime);
+    // The dialog stays with what was typed, so that it can be tried again.
+    let editor = main_of(&runtime).cloud_editor().expect("the dialog");
+    assert_eq!(editor.key.text, KEY);
+    click(&mut runtime, "device-cloud-save");
+    let mut saved = with(&runtime, &payload);
+    saved["easDeviceHosts"][1]["accessToken"] = SAVED.into();
+    answer(&mut runtime, "server.updateSettings", Ok(saved));
+    assert!(main_of(&runtime).cloud_editor().is_none());
+    unshown(&runtime);
+}
+
+#[test]
+fn a_saved_key_stays_on_the_server_until_it_is_cleared() {
+    let mut runtime = scene("settings-devices");
+    click(&mut runtime, "device-edit-pool");
+    click(&mut runtime, "device-key-check");
+    let (_, payload) = sent(&runtime, "device.simlockIdentity")
+        .pop()
+        .expect("a check");
+    assert_eq!(
+        payload,
+        json!({"gatewayUrl": "https://gateway.example.test:4700", "hostId": "pool"})
+    );
+    answer(&mut runtime, "device.simlockIdentity", lost());
+    assert!(said(&runtime).contains("No answer came."));
+    click(&mut runtime, "device-cloud-save");
+    let (_, payload) = sent(&runtime, "server.updateSettings")
+        .pop()
+        .expect("saved");
+    assert_eq!(
+        payload["patch"]["simlockDeviceHosts"][0]["agentToken"],
+        SAVED
+    );
+    answer(&mut runtime, "server.updateSettings", lost());
+    assert_eq!(newest(&runtime).0, "Shared pool: no answer");
+
+    click(&mut runtime, "device-key-clear");
+    click(&mut runtime, "device-cloud-save");
+    let (_, payload) = sent(&runtime, "server.updateSettings")
+        .pop()
+        .expect("saved");
+    assert_eq!(payload["patch"]["simlockDeviceHosts"][0]["agentToken"], "");
+    let saved = with(&runtime, &payload);
+    answer(&mut runtime, "server.updateSettings", Ok(saved));
+
+    // Removing asks first.
+    let writes = sent(&runtime, "server.updateSettings").len();
+    click(&mut runtime, "device-remove-cloud");
+    assert!(said(&runtime).contains("Remove Cloud phones?"));
+    click(&mut runtime, "device-remove-no");
+    assert_eq!(sent(&runtime, "server.updateSettings").len(), writes);
+    click(&mut runtime, "device-remove-cloud");
+    click(&mut runtime, "device-remove-yes");
+    let (_, payload) = sent(&runtime, "server.updateSettings")
+        .pop()
+        .expect("removed");
+    assert_eq!(payload["patch"], json!({"easDeviceHosts": []}));
+}
+
+#[test]
+fn without_the_right_or_against_the_policy_no_key_goes_out() {
+    let keys = [
+        "device-add-eas",
+        "device-add-simlock",
+        "device-edit-cloud",
+        "device-edit-pool",
+        "device-remove-cloud",
+        "device-remove-pool",
+    ];
+    for locked in [false, true] {
+        let mut runtime = scene("settings-devices");
+        let main = runtime.state.main_mut().expect("the main screen");
+        if locked {
+            let mut config = main.server_config().value().clone();
+            config["managedPolicy"] = json!({
+                "organization": "Harbour Works",
+                "lockedSettings": ["easDeviceHosts", "simlockDeviceHosts"],
+            });
+            main.set_config(&config);
+        } else {
+            main.may_change_devices(Some(false));
+        }
+        settle(&mut runtime);
+        for key in keys {
+            click(&mut runtime, key);
+            assert!(main_of(&runtime).cloud_editor().is_none(), "{key}");
+            assert!(runtime.find("device-remove-yes").is_none(), "{key}");
+        }
+    }
+    // The right is taken away while the dialog is open.
+    let mut runtime = scene("settings-devices");
+    click(&mut runtime, "device-add-eas");
+    write(&mut runtime, "device-key", KEY);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.may_change_devices(Some(false));
+    settle(&mut runtime);
+    click(&mut runtime, "device-key-check");
+    click(&mut runtime, "device-cloud-save");
+    assert!(sent(&runtime, "device.easAccount").is_empty());
+    assert!(sent(&runtime, "server.updateSettings").is_empty());
+}
+
+#[test]
+fn a_typed_key_goes_with_the_page_and_with_the_server() {
+    let mut runtime = scene("settings-devices");
+    click(&mut runtime, "device-add-eas");
+    write(&mut runtime, "device-key", KEY);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::About);
+    settle(&mut runtime);
+    assert!(main_of(&runtime).cloud_editor().is_none());
+
+    let mut runtime = scene("settings-devices");
+    click(&mut runtime, "device-add-eas");
+    write(&mut runtime, "device-key", KEY);
+    click(&mut runtime, "device-cloud-save");
+    let number = sent(&runtime, "server.updateSettings")
+        .pop()
+        .expect("sent")
+        .0;
+    runtime.state.put_aside_scripted("env");
+    settle(&mut runtime);
+    let aside = runtime.state.scripted_aside("env").expect("put aside");
+    assert!(aside.cloud_editor().is_none());
+    let text = format!("Not with {KEY}.");
+    aside.heard(Event::Answered {
+        number,
+        answer: refused(&text),
+    });
+    let said = format!("{:?}", aside.notices_said());
+    assert!(said.contains("Expo Simulators was not saved"), "{said}");
+    assert!(!said.contains(KEY), "{said}");
+}
