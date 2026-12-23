@@ -785,6 +785,12 @@ impl App {
     }
 
     #[must_use]
+    /// A switch of this device, also while no server is connected.
+    pub(crate) fn device_on(&self, key: &str) -> bool {
+        self.main()
+            .map_or_else(|| self.store.device().on(key), |main| main.device().on(key))
+    }
+
     pub fn main(&self) -> Option<&Main> {
         let drawn = { self.window.drawing() }.and_then(|at| self.machines.at(at));
         drawn.map_or_else(|| self.front_main(), |(_, main)| Some(main))

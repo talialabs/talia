@@ -119,6 +119,8 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         })
         .on_submit(|app: &mut App, tx: &mut Tx| sends(app, tx, Main::send))
         .build(&look.field)
+        // A page's own writing in the web app, not a form field.
+        .data(crate::broadcast_view::Mask::Written)
         .key(FIELD);
     // A column, here and in every line over the field: in a row, words keep their one line and
     // run out of a narrow pane.

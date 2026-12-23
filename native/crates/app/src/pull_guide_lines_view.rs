@@ -13,7 +13,7 @@ use crate::app::pull_guide_lines::{At, DRAFT, Draft, Drawn, file_name, name};
 use crate::app::{App, Main, PaneId};
 use crate::diff_stat::grouped;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
-use crate::{icons, pane_view};
+use crate::{broadcast_view, icons, pane_view};
 
 /// Room for the bar, both line numbers and the space beside the code.
 const GUTTER: f32 = 140.0;
@@ -177,12 +177,16 @@ fn diffs(
             });
         });
     };
+    let hidden = of.clone();
     let view = DiffView::new(
         move |app: &App| state(app, pane, &get),
         move |app: &mut App| state_mut(app, pane, &get_mut),
     )
     .key(key.clone())
     .whole(true)
+    .text_highlights(move |app: &App, file, at| {
+        broadcast_view::line(app, state(app, pane, &hidden).line_text(file, at))
+    })
     .comment_filter(move |_, _| free)
     .on_comment(move |app: &mut App, lines, tx: &mut Tx| begin(app, &plus, lines, tx))
     .on_select_event(move |app: &mut App, event, tx: &mut Tx| {
@@ -191,13 +195,17 @@ fn diffs(
         }
     })
     .annotation(move |app: &App, mark| {
-        pane_view::later(app, pane, |main| {
+        let card = pane_view::later(app, pane, |main| {
             annotation(app, main, dark, &marks, &notes, mark)
-        })
+        });
+        broadcast_view::shown(app, card)
     })
     // The head stands above, so that it stays while a long line is scrolled to.
     .header_height(0.0);
-    let list = apart(key, || view.build(app, &look.kit));
+    // What `apart` builds is a memo, which the walk over the frame does not look into.
+    let list = apart(key, || {
+        broadcast_view::shown(app, view.build(app, &look.kit))
+    });
     let columns = f32::from(u16::try_from(drawn.columns).unwrap_or(u16::MAX));
     let wide = GUTTER + columns * ADVANCE * look.code_font.size;
     col()
