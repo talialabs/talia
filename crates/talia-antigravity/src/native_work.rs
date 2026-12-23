@@ -9,6 +9,10 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use talia_acp::flavor::{SiblingLaunch, TranscriptQuery};
 use talia_app::{RpcError, RpcRequest};
+use talia_contracts::OrchestrationV2AppThreadForkedFrom as ForkedFrom;
+use talia_contracts::OrchestrationV2AppThreadLineageRelationshipToParent as Relationship;
+use talia_contracts::OrchestrationV2CreationSource as Source;
+use talia_contracts::OrchestrationV2SubagentOrigin as Origin;
 use talia_kernel::{ReadError, Reads, RecordFilter};
 use talia_model::*;
 
@@ -81,24 +85,23 @@ async fn children(
     let thread = thread.ok_or_else(|| ReadError::NotFound(thread_id.clone()))?;
     let lineage = &thread.lineage;
     // `isProviderNativeSubagentThread`
-    if lineage.relationship_to_parent != Some(RelationshipToParent::Subagent)
-        || thread.creation_source != CreationSource::Provider
+    if lineage.relationship_to_parent != Some(Relationship::Subagent)
+        || thread.creation_source != Source::Provider
     {
         return none;
     }
-    let (Some(parent), Some(ForkedFrom::Node { node_id, .. })) =
+    let (Some(parent), Some(ForkedFrom::Node(node))) =
         (&lineage.parent_thread_id, &thread.forked_from)
     else {
         return none;
     };
     let records = reads.thread_records(parent, &[RecordField::Subagents], RecordFilter::default());
     let subagents = records.await?.subagents;
-    let antigravity = |it: &&Subagent| {
-        *it.driver == *DRIVER && it.origin == SubagentOrigin::ProviderNative
-    };
+    let antigravity =
+        |it: &&Subagent| it.driver.as_str() == DRIVER && it.origin == Origin::ProviderNative;
     let subagent = subagents
         .iter()
-        .find(|it| &it.id == node_id && it.child_thread_id.as_ref() == Some(thread_id));
+        .find(|it| &it.id == node.node_id && it.child_thread_id.as_ref() == Some(thread_id));
     let Some(subagent) = subagent.filter(antigravity) else {
         return none;
     };
@@ -122,7 +125,11 @@ async fn children(
     let mut records = reads.thread_records(parent, &fields, filter).await?;
     let attempts = records.runs.iter();
     let filter = RecordFilter {
-        attempt_ids: Some(attempts.filter_map(|it| it.active_attempt_id.clone()).collect()),
+        attempt_ids: Some(
+            attempts
+                .filter_map(|it| it.active_attempt_id.clone())
+                .collect(),
+        ),
         ..RecordFilter::default()
     };
     let attempts = reads.thread_records(parent, &[RecordField::Attempts], filter);
@@ -159,8 +166,7 @@ async fn children(
     };
     let profile = profile_of(state_dir, subagent.provider_instance_id.as_str());
     let read = tokio::task::spawn_blocking(move || child_work(&profile, &query));
-    read.await
-        .map_err(|error| ReadError::Failed {
-            cause: talia_kernel::cause(error),
-        })
+    read.await.map_err(|error| ReadError::Failed {
+        cause: talia_kernel::cause(error),
+    })
 }

@@ -59,7 +59,10 @@ fn steps(contents: &str, prompt: &str) -> Vec<Value> {
         step.index == 0.0
             && step.kind == "SYSTEM_MESSAGE"
             && !prompt.is_empty()
-            && (step.content.as_deref().is_some_and(|it| it.contains(prompt))
+            && (step
+                .content
+                .as_deref()
+                .is_some_and(|it| it.contains(prompt))
                 || is_cut_envelope(step, prompt))
     };
     contents
