@@ -557,7 +557,7 @@ fn sublist(look: &Look, main: &Main, sub: Sub) -> Vec<El> {
                 )
                 .on_press(|app: &mut App| act(app, |main| main.set_pull_project(None))),
             ];
-            for project in &main.view.shell.projects {
+            for project in main.projects_in_order(&main.view.shell.projects) {
                 let on = filter.project_id.as_ref() == Some(&project.id);
                 let id = project.id.clone();
                 rows.push(

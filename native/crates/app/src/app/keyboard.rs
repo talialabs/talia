@@ -3,8 +3,8 @@
 use talia_native_client::keyboard;
 use talia_native_client::shell::{self, Section};
 
-use super::Main;
 use super::tidy::working_shelf;
+use super::{Main, folders};
 
 #[derive(Default)]
 pub struct State {
@@ -38,13 +38,21 @@ impl Main {
         let (mixed, rest): (Vec<_>, Vec<_>) = listed
             .cloned()
             .partition(|row| !shelved && matches!(row.section, Section::Active | Section::Working));
+        // With folders the pinned and running threads are in the folders' order.
+        let folded = folders::on(self);
+        let top = if folded {
+            self.folder_order()
+        } else {
+            let mixed = shell::without_shelf(mixed);
+            mixed.iter().map(|row| row.id.clone()).collect()
+        };
         // The view lists the sections one after the other.
         drafts
-            .chain(shell::without_shelf(mixed).iter().map(|row| row.id.clone()))
+            .chain(top)
             .chain(
                 rest.iter()
                     .filter(|row| match row.section {
-                        Section::Active => true,
+                        Section::Active => !folded,
                         Section::Working => working,
                         Section::Snoozed => snoozed,
                         Section::Settled => settled,

@@ -52,6 +52,8 @@ What `native/` does with a thread. The layout of the workspace is in
 - A file header of one's own gets no background from rune-kit's `DiffView`,
   so the lines show through the one that stays at the top. The diff panel and
   the Code tab put theirs on `diff_panel::on_ground`.
+- In a scroll area a child that only grows is as tall as its content: to put
+  something in the middle of one, give the child `h_full` too.
 - A queued message is not a turn item: the list comes from the runs that wait
   and their messages.
 - Rune reads only text from the clipboard, so a pasted picture is read with
@@ -147,6 +149,17 @@ not search the folder for a bare name that is not there; a folder stays plain co
 pane opens none. Rune keeps no parsed document for words with such a link, so it is only asked for
 where there is one. What surprised: a bare `notes.md` is no link in the web app either, only
 `notes.md:12` or a name with its folder.
+
+## A sent message's words
+
+Drawn as Markdown, by the web app's rules for a user (`USER_MESSAGE_MARKDOWN`).
+Rune has a switch for a new line that stays and for tags that stay letters; the
+rest `client/src/sent.rs` writes into the Markdown: a single `~` stays, spaces
+before a line stay, a chip that takes a press is a `t3-context://` link drawn as
+a pill and one that takes none is code. Copy, edit and going back take the words
+as sent. Unlike the web app: a list whose numbers do not go up by one shows as
+typed lines (Rune cannot set an item's number); spaces before a line inside a
+list or a quote are dropped; the chip of a pasted key takes no press.
 
 ## The terminal
 
@@ -537,7 +550,10 @@ task).
   upstream, with talia's own name in them; `row_samples_view.rs`), with
   "Multiple environments" and "Randomize". A draft's card is the same card with
   what a draft has (project, server, title), its Draft mark where the time would
-  be (`draftCardLines`). Missing: the samples' width cannot be dragged.
+  be (`draftCardLines`). The samples' right edge is dragged (208 to 352 points,
+  from the list's width; arrow keys step 16, pressed twice it goes back; not
+  kept), and the card being arranged follows. Unlike the web app, Escape during
+  the drag gives the earlier width back, as with the app's other edges.
 - Drafts (`app/src/app/threads/drafts.rs`, `drafts_view.rs`; the upstream file is
   `sidebar/SidebarDraftBlock.tsx`): a row for each new thread that something is
   written in, above the threads and not while searching; the latest begun first,
@@ -678,8 +694,9 @@ The rest of the details card (audit row 65; `app/details_card.rs`, `details_card
   ones first, then what it changed inside the folder; never a pin or a repository outside it. "Other
   repositories..." asks `workspace.addTaskFolderRepository` once, with no question first, as the web app; the row says
   "Adding a worktree of ..." and a refusal is shown in the server's words. It needs `source-control:write`. The app
-  removes no worktree. The branch row still shows where the task folder's project folder is no repository (the web
-  app hides it).
+  removes no worktree. Where the task folder's project folder is no repository the card has no branch row, and it
+  never offers "Initialize Git" there, on a project of several repositories or on a thread without a project
+  (`Main::offers_git_init`, which the action asks too).
 - The settings page has
   no row for the card's parts, the web app's has one. In the palette, a typed port is offered for the shown server only.
 
@@ -860,6 +877,16 @@ checked against upstream's answers from `tests/upstream/review.mjs`),
   on a comment's chip in the field opens the same card. As the web app, it does
   not go to the line in the diff.
 
+### How their answers are read
+
+- `client/src/lenient.rs`: the server may write `null` for a member it may also leave out, and a later server may add a
+  row this app cannot read. `null` reads as left out, and such a row is left out alone. Strict on purpose: a pull
+  request's `checks` and changed files, where a silent gap would mislead.
+- `client/src/contract_tests.rs` makes each answer from the contract's schema: everything, the least, and at each place
+  that allows it a `null` or an unknown word. A new answer of git, pull requests or issues gets one line there.
+- `Refusal::text` is JSON for an error without a `message` (all of git's). `commits::refusal_words` says it in words;
+  never show `text` itself for a call of this area.
+
 ## The pull requests page and its page of one (rows 62, 63)
 
 What was there before this area (`pull-review`): the list with search, filters and
@@ -943,8 +970,11 @@ From a pull request into a thread (`pull-ask`): `client/src/pull_ask.rs`,
 - "Add to chat" under a remark of the conversation, a review of the Timeline and
   a conversation of the Code tab, while a thread is beside: the pull request's
   chip once, then the remark's. A forge's words are used ("MR").
-- Not built: the web's "Add to agent" of lines chosen in the diff; in a GitHub
-  review's chip, its link and the line comments it posted.
+- A GitHub review's chip takes its link and the line comments it posted, and
+  says when more may exist. A remark goes without its HTML comments; those in
+  indented code blocks are taken for comments too, and a long review is cut
+  between letters, not graphemes.
+- Not built: the web's "Add to agent" of lines chosen in the diff.
 
 The Code and Timeline tabs (`pull-code`): `client/src/pull_code*`,
 `client/src/pull_timeline.rs` (order of files, test files, folds, rows of the
@@ -1258,6 +1288,17 @@ A session without `access:write` gets a line.
 Not built: picking a machine that is already known, a code minted on a connected machine, and "use
 the existing link". The address and the code are typed by hand.
 
+## The row of tabs
+
+`app/src/strip_view.rs` and `app/strip.rs`, as the web app's `PaneTabs.tsx`. The row of each pane
+scrolls with the wheel and the trackpad; the "+" stands after it, always in sight.
+
+- The shown tab comes into sight when it changes, and when it or the row gets another width.
+  A row that was scrolled away by hand stays there until then.
+- A button lies over an end that hides something. It hands wheel and drag on to the row
+  (`wheel_scrolls`): without that, a tab held over it did not move the row.
+- Scroll requests name a tab, not the row: `tabs` is a key that every pane has.
+
 ## Pages, and usage
 
 `app/src/app/pages.rs` and `pages_view.rs`. Usage and the settings lie over the window.
@@ -1308,9 +1349,14 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   never counted as zero; while a newly chosen period is read, the old sums stay,
   marked stale. A machine
   is pinned from its row (kept among this computer's preferences as
-  `pinnedEnvironmentIds`; removing the machine drops it). Pinned ones come first
-  once the list is opened again. Missing: the web app's pin shortcut on the
-  highlighted row, and its pins' effect on its other pickers of machines.
+  `pinnedEnvironmentIds`; removing the machine drops it). One pin counts in
+  every list of machines (`app/pins.rs`, `pin_view.rs`): here, "Run on" of a new
+  thread, the list at the foot of the sidebar (under "Pinned" and "Other
+  environments", as the web's Settings lists saved machines) and load balancing.
+  An open list keeps its order until it is opened again. The pin shortcut
+  (`thread.pin`) pins the row that has the keyboard, here and in "Run on".
+  The sidebar's filter by machine lists them first too. The web's settings scope
+  picker has no counterpart here.
 - "Apply to" of the price dialog chooses the machines written to, starting from
   the page's choice. Each is written over its own connection, answers for itself
   and only a failed one is written again ("Retry failed saves"); after a lost
@@ -1535,8 +1581,9 @@ web app does. The dictation shortcut's mode (Auto, Hold, Toggle) is chosen there
 characters of the draft around the cursor, the dictionaries, the instructions (built in, or one's
 own) and the correction cue to the server's `post-process` route; "Skip cleanup" adds the words as
 heard. The draft is the one of when the recording began, as are the consent, instructions and
-cue. A dictated comment on a quote is cleaned the same way. No control for the cleanup model (a server
-setting).
+cue. A dictated comment on a quote is cleaned the same way. "Use a separate cleanup model" and
+its model and effort are a setting of the server, shown locked to a connection that may not change
+settings.
 Missing: raw audio, the model test and the engine rows.
 
 Under it stands the "Shared dictionary" (the server's `speechProjectCustomWords`), and with a
@@ -2698,7 +2745,7 @@ Each is dimmed until the server has said the session may change it (`providers:m
 
 A setting is offered only when what it sets exists here. Missing, with whose row it is:
 
-- General: project order, navigation entries (52). Join requests (T3 Connect).
+- General: navigation entries (52). Join requests (T3 Connect).
   The language (the app is English). Time format, "show usage consumed", confirmations of
   archiving and unpinning: no row, not built.
 - Chat: rich text (51), image resizing, side chats' place (64), opening at your last message,
@@ -3040,7 +3087,7 @@ Absent, each a row of its own (files under `apps/web/src`):
 - New project (`hooks/useNewProject.ts`), new thread on the branch, move to project, turn into
   project, thread groups, auto-settle per thread, pop out (`threadActionMenu.logic.ts`) as palette entries.
 - Share with a guest, use in another app (`components/mcp`), port forward
-  (`CommandPalettePortForwardItems.tsx`), triage, custom frontend, boring sidebar, design system.
+  (`CommandPalettePortForwardItems.tsx`), triage, custom frontend, design system.
 - Change theme, app icon, theme editor (`CommandPaletteThemeItems.tsx`).
 - Fill the window, the sheet of shortcuts, rows of workspaces (`layout/`; the last behind Labs).
 
@@ -3218,6 +3265,37 @@ is not drawn over the blurred rows, and a group keeps its old place until the
 server answers. Against a real server, a test covers a group's icon and one drag to
 pin; no other group command has been tried there.
 
+## The list by project folders
+
+`client/src/folders.rs`, `app/src/app/folders.rs`, `folders_view.rs`,
+`folders_scenes.rs`; tests `tests/it/folders.rs`. What is listed, in which order
+and what a folder says are recorded from the web app's own code
+(`client/tests/upstream/folders.mjs`).
+
+- Settings, Labs: "Boring sidebar (group by project)" and two-line rows, and the
+  palette's "Turn on/off boring sidebar". Kept on the device.
+- Pinned threads stand above the folders, pinned projects first and archived
+  ones last; snoozed and settled stay on their shelves below. There is no
+  Working shelf. A folder shows six and "Show more"; the open thread stays
+  listed in a closed one, and a closed one has a dot for what waits in it.
+- A folder folds by a press, or by Right and Left, and has a menu (New thread,
+  Copy path, Pin, Project settings) and a button for a new thread. A thread let
+  go on another folder is asked to be moved there. In this list nothing else is
+  moved by hand: a row goes to a message field or onto a folder.
+- A folder's row shows what the row layout does not hide; with two lines, the
+  card's other lines stand under the title as one.
+- "Project order" (General): last message, created, or manual. It orders the
+  folders, the palette's and the pickers' projects, and the project filters.
+  With manual, a folder is dragged within the pinned, the other or the archived
+  ones; a save that fails puts it back. As upstream, there is no way to do this
+  by keyboard.
+- Kept in `project-folders.json`: what is folded, and the order made by hand.
+- Checkouts join into one folder by the device's grouping rule
+  (`sidebarProjectGroupingMode` and a checkout's own).
+- A long list: one tree of 1500 threads takes 8 ms in a debug build, and it is
+  made for each picture.
+- Not built: the web app's drag animation.
+
 ## Where the session's token goes
 
 - `client/src/store/keys.rs` opens a connection, asks on it who the server is and
@@ -3336,3 +3414,13 @@ Missing, against the web:
 - Commenting on an excerpt's lines and asking about them.
 - "Also in this stop" opens a file on the Code tab; the web app folds it out in place.
 - At most 200 lines of one excerpt are drawn.
+
+## What is asked before the server is reached
+
+After a start the list and the opened threads come from the copy on this computer, and every request
+made then fails at once. So a new thread's folder (its branches, and the folders of a project of
+several) is asked only while connected, and again when the connection is a new one or the project has
+changed (`Main::follow_drafts`). The Diff tab, linked issues and relatives' titles that failed are
+read again on the next connection. Sent before the folder of a project of several was read, the new
+worktrees name no base and the server decides, as in the web app (`planComposerTurn`,
+`worktreeLaunchWithoutBaseRef`).

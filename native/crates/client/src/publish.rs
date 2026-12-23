@@ -5,6 +5,8 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::lenient;
+
 pub const DISCOVER: &str = "server.discoverSourceControl";
 pub const PUBLISH_HOST: &str = "sourceControl.publishHost";
 pub const PUBLISH: &str = "sourceControl.publishRepository";
@@ -118,7 +120,7 @@ struct Item {
 ///
 /// What is wrong, for an answer without a list of them.
 pub fn discovered(answer: &Value) -> Result<Vec<Found>, String> {
-    let list = Vec::<Item>::deserialize(&answer["sourceControlProviders"])
+    let list = lenient::rows::<_, Item>(&answer["sourceControlProviders"])
         .map_err(|error| format!("The list of hosts was not understood: {error}"))?;
     Ok(list
         .into_iter()

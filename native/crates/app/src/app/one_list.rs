@@ -13,6 +13,7 @@ use talia_native_client::shell::groups::{Group, groups};
 use talia_native_client::shell::{self, Section, ThreadRow};
 use talia_native_client::time::Millis;
 
+use super::folders;
 use super::settings::Page;
 use super::thread_groups::Entry;
 use super::tidy::working_shelf;
@@ -24,6 +25,19 @@ use crate::composer;
 pub(crate) enum Go {
     Next { back: bool },
     Number(usize),
+}
+
+/// The rows that show the keys opening them, each by its server and thread: one for each key at
+/// most.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct RowHints(Arc<[(Arc<str>, String, String)]>);
+
+impl RowHints {
+    pub(crate) fn of(&self, server: &str, thread: &str) -> Option<String> {
+        let mut rows = self.0.iter();
+        let found = rows.find(|(on, id, _)| **on == *server && id == thread);
+        found.map(|(.., key)| key.clone())
+    }
 }
 
 /// A row of the sidebar's list.
@@ -232,10 +246,13 @@ impl App {
 
     /// The projects of every server, the copies of one repository as one.
     pub(crate) fn project_groups<'a>(&'a self, main: &'a Main) -> Vec<Group<'a>> {
-        let lists = self
-            .every_screen(main)
-            .map(|(server, screen)| (server, &screen.view.shell.projects[..]));
-        groups(lists, self.shown_server(), &main.grouping_rules())
+        let screens: Vec<(&str, &Main)> = self.every_screen(main).collect();
+        let lists = screens
+            .iter()
+            .map(|&(server, screen)| (server, &screen.view.shell.projects[..]));
+        let mut found = groups(lists, self.shown_server(), &main.grouping_rules());
+        folders::sort_groups(&screens, main, &mut found);
+        found
     }
 
     /// With one server each project keeps its own title.
@@ -340,7 +357,7 @@ impl App {
             let drawn: HashSet<usize> = { lines.iter() }
                 .filter_map(|line| match line {
                     Entry::Row(at) => Some(*at),
-                    Entry::Head(_) => None,
+                    _ => None,
                 })
                 .collect();
             let folded = of.into_iter().enumerate();
@@ -350,10 +367,13 @@ impl App {
         // Without its Working section the list holds what runs, in an order of its own.
         let shelved = working_shelf(main);
         let drawn = all.iter().filter(|it| !hidden.contains(&it.key)).cloned();
-        let (mixed, rest): (Vec<Listed>, Vec<Listed>) = drawn.partition(|it| {
+        let (mixed, mut rest): (Vec<Listed>, Vec<Listed>) = drawn.partition(|it| {
             !shelved && matches!(it.row.section, Section::Active | Section::Working)
         });
-        let mixed = if mixed.iter().any(|it| it.group.is_some()) {
+        let mixed = if folders::on(main) {
+            rest.retain(|it| it.row.section != Section::Active);
+            self.folder_rows(main, all, |key| hidden.contains(key))
+        } else if mixed.iter().any(|it| it.group.is_some()) {
             mixed
         } else {
             shell::without_shelf(mixed)
@@ -379,18 +399,30 @@ impl App {
     /// counts.
     #[must_use]
     pub fn row_hint(&self, server: &str, thread: &str) -> Option<String> {
-        let keys = self.shown_jump_keys()?;
-        let main = self.main()?;
-        // With several servers or with groups the jump goes by the list as it is drawn.
-        let at = if self.several_servers() || self.lists_groups() {
-            (self.stops(main, &self.one_list(main)).iter())
-                .position(|(_, on, id)| **on == *server && id == thread)?
-        } else if server == self.shown_server() {
-            main.listed_order().iter().position(|id| id == thread)?
-        } else {
-            return None;
+        self.row_hints().of(server, thread)
+    }
+
+    /// The keys of all rows that have them. It counts the whole list, so a picture makes it once.
+    pub(crate) fn row_hints(&self) -> RowHints {
+        let (Some(keys), Some(main)) = (self.shown_jump_keys(), self.main()) else {
+            return RowHints::default();
         };
-        keys.get(at)?.clone()
+        // With several servers, groups or folders the jump goes by the list as it is drawn.
+        let by_list = self.several_servers() || self.lists_groups() || self.lists_folders();
+        let stops: Vec<(Arc<str>, String)> = if by_list {
+            let stops = self.stops(main, &self.one_list(main)).into_iter();
+            stops.map(|(_, server, id)| (server, id)).collect()
+        } else {
+            let server: Arc<str> = Arc::from(self.shown_server());
+            let order = main.listed_order().into_iter();
+            order.map(|id| (Arc::clone(&server), id)).collect()
+        };
+        let hinted = stops.into_iter().zip(keys);
+        RowHints(
+            hinted
+                .filter_map(|((server, id), key)| Some((server, id, key.clone()?)))
+                .collect(),
+        )
     }
 
     pub(super) fn go_in_list(&mut self, to: Go, tx: &mut Tx) -> bool {

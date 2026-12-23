@@ -5,7 +5,7 @@
 //! server's screen holds the same one. What is done to several is done on each row's own screen,
 //! and what failed is told together. The list is the one of every server (`one_list.rs`).
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use rune::Mods;
@@ -19,6 +19,7 @@ use talia_native_client::time::Millis;
 
 use talia_native_client::thread_menu::Title;
 
+use crate::app::folders;
 use crate::app::notices::Notice;
 use crate::app::one_list::Listed;
 use crate::app::thread_groups::Entry as Line;
@@ -36,6 +37,8 @@ pub struct Window {
     snoozed: Option<Preset>,
     /// The servers whose threads the list leaves out, by environment.
     hidden: Vec<String>,
+    /// The list by project folders.
+    folders: folders::Window,
 }
 
 /// One [`Window`] for the screens of every server.
@@ -126,9 +129,10 @@ struct Deletion {
     narrowed: bool,
 }
 
-/// Whether the working threads have a shelf of their own.
+/// Whether the working threads have a shelf of their own. Folders separate the work already, so
+/// with them there is none.
 pub(crate) fn working_shelf(main: &Main) -> bool {
-    main.device().on("sidebarWorkingShelfEnabled")
+    main.device().on("sidebarWorkingShelfEnabled") && !folders::on(main)
 }
 
 /// The pinned and active rows of the one list, which stand above its shelves.
@@ -225,12 +229,24 @@ pub fn drawn(app: &App) -> Vec<Pick> {
         Some(lines) => { lines.iter() }
             .filter_map(|line| match line {
                 Line::Row(at) => rows.get(*at).cloned(),
-                Line::Head(_) => None,
+                _ => None,
             })
             .collect(),
         None => rows,
     };
-    let mut rows = of(top_rows(&all, working_shelf(main)), Section::Active);
+    let mut rows = if folders::on(main) {
+        // What a closed group hides of the pinned ones is not drawn.
+        let top = top_rows(&all, false);
+        let pinned: Vec<Listed> = top.iter().filter(|it| it.pinned).cloned().collect();
+        let drawn: HashSet<String> = of(pinned.clone(), Section::Active)
+            .into_iter()
+            .map(|it| it.key)
+            .collect();
+        let hidden = |key: &str| !drawn.contains(key) && pinned.iter().any(|it| it.key == key);
+        app.folder_rows(main, &all, hidden)
+    } else {
+        of(top_rows(&all, working_shelf(main)), Section::Active)
+    };
     for (section, open, shelf) in shelves(main, &all) {
         if open {
             rows.extend(of(shelf, section));
@@ -551,8 +567,19 @@ impl Main {
     pub fn load_tidy(&mut self, store: Store, window: Shared) {
         self.tidy.width = store.list_width();
         locked(&window).hidden = store.hidden_servers();
+        locked(&window).folders.load(&store);
         self.tidy.store = Some(store);
         self.tidy.window = window;
+    }
+
+    /// What the window knows of the folders.
+    pub(crate) fn folder_window<T>(&self, with: impl FnOnce(&mut folders::Window) -> T) -> T {
+        with(&mut locked(&self.tidy.window).folders)
+    }
+
+    /// Where what the list was like is kept; none in scenes.
+    pub(crate) fn list_store(&self) -> Option<Store> {
+        self.tidy.store.clone()
     }
 
     /// Whether the list leaves out the threads of this server.

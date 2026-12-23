@@ -34,7 +34,8 @@ const inner = await new Promise((resolve) => {
 const child = spawn(
   process.execPath,
   [`${upstream}/apps/server/src/bin.ts`, "serve", "--port", String(inner), "--host", "127.0.0.1", "--base-dir", baseDir, project],
-  { stdio: ["ignore", "pipe", "inherit"] },
+  // Upstream's server: without the runtime directory it makes no units in the machine's systemd.
+  { stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, XDG_RUNTIME_DIR: undefined } },
 );
 child.on("exit", (code) => process.exit(code ?? 0));
 

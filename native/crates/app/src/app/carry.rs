@@ -14,6 +14,7 @@ use talia_native_client::tabs::{
 };
 
 use super::pages::Page;
+use super::strip::Strip;
 use super::*;
 use crate::sidebar::ThreadDrag;
 
@@ -37,6 +38,8 @@ pub struct State {
     strips: Places,
     tabs: Places,
     fields: Places,
+    /// How far the row of tabs of each pane is scrolled, by its id.
+    pub(super) scrolled: HashMap<String, Strip>,
 }
 
 /// Rune writes each frame into these where the elements are. A handler that is told of it
@@ -405,6 +408,13 @@ impl Main {
         }
     }
 
+    /// Where a tab is held, or a new one. A row of the list hears of the pointer itself.
+    pub(super) fn held_at(&self) -> Option<[f32; 2]> {
+        let carried = self.carried()?;
+        let row = matches!(carried.load, Load::Thread(_));
+        (!row).then(|| carried.at.map(|side| side as f32))
+    }
+
     /// For a picture: held there, whatever is under it.
     pub(crate) fn hold_over(&mut self, at: [f64; 2], over: Drop) {
         if let Some(carried) = &mut self.drag.carried {
@@ -463,6 +473,8 @@ impl Main {
         drag.panes.retain(|pane| now.find_pane(pane).is_some());
         drag.strips.retain(|pane| now.find_pane(pane).is_some());
         drag.fields.retain(|pane| now.find_pane(pane).is_some());
+        drag.scrolled
+            .retain(|pane, _| now.find_pane(pane).is_some());
         drag.tabs.retain(|tab| now.find_tab(tab).is_some());
     }
 

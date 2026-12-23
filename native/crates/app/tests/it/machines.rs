@@ -850,3 +850,19 @@ fn the_rail_says_which_server_is_shown_and_that_it_is_not_reached() {
     settle(&mut runtime);
     assert!(runtime.find("environment-list").is_some());
 }
+
+#[test]
+fn a_pinned_server_is_listed_first_under_its_heading() {
+    let mut runtime = scene("environments");
+    let top = |runtime: &Runtime<App>, key: &str| runtime.find(key).expect("the row").1;
+    assert!(top(&runtime, "environment:workshop") < top(&runtime, "environment:laptop"));
+    assert!(runtime.find("environments-pinned").is_none());
+    runtime.click("environment-pin:laptop");
+    settle(&mut runtime);
+    assert!(top(&runtime, "environment:laptop") < top(&runtime, "environment:workshop"));
+    assert!(top(&runtime, "environments-pinned") < top(&runtime, "environment:laptop"));
+    assert!(top(&runtime, "environments-other") < top(&runtime, "environment:workshop"));
+    runtime.click("environment-pin:laptop");
+    settle(&mut runtime);
+    assert!(runtime.find("environments-other").is_none());
+}
