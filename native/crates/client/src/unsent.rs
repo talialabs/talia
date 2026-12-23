@@ -492,7 +492,7 @@ fn remove(file: &Path) -> io::Result<()> {
 }
 
 /// Written whole beside the file, then renamed over it; its owner alone can read it.
-fn write_private(folder: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn write_private(folder: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
     let mut builder = std::fs::DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]

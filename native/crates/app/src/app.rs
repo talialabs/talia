@@ -853,6 +853,7 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
     app.outside.leaving();
     if let Some(main) = app.main_mut() {
         main.flush_unsent();
+        main.keep_pull_talk();
     }
     app.flush_parked();
     app.keep_before_quit();
