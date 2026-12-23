@@ -11,6 +11,7 @@ use talia_native_client::browser_settings::profiles;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
+use crate::pane_view;
 
 /// The web app's height of the device toolbar.
 pub const TOOLBAR: f32 = 38.0;
@@ -116,7 +117,7 @@ fn menu(look: &Look, main: &Main, tab: &Tab) -> Menu {
                 })),
         )
     });
-    let mut menu = Menu::new(MENU)
+    let mut menu = Menu::new(pane_view::way_back(main, MENU))
         .label("Preview menu")
         .open(main.browser_menu_open(&tab.id))
         .on_close(does(|main| main.show_browser_menu(None)))
@@ -172,7 +173,7 @@ fn presets(main: &Main, tab: &Tab) -> Menu {
                 main.browser_pick_preset(&tab, preset);
             }))
     };
-    let mut menu = Menu::new(DEVICES)
+    let mut menu = Menu::new(pane_view::way_back(main, DEVICES))
         .label("Browser device preset")
         .open(main.browser_presets_open(&tab.id))
         .on_close(does(|main| main.show_browser_presets(None)))

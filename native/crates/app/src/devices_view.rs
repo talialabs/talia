@@ -796,10 +796,10 @@ fn hosts(look: &Look, main: &Main, service: &Service, shown: &Host, layer: &mut 
         .label("Device host")
         .hover_fill(look.hover)
         .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted));
-    let mut menu = Menu::new("device-host-menu")
+    let mut menu = Menu::new(pane_view::way_back(main, "device-host-menu"))
         .label("Device host")
         .trigger(trigger)
-        .open(main.devices.menu == Some(MenuOf::Host))
+        .open(main.is_front() && main.devices.menu == Some(MenuOf::Host))
         .on_toggle(|app: &mut App| toggle(app, MenuOf::Host))
         .on_close(close_menu);
     for host in &service.hosts {
@@ -1402,7 +1402,7 @@ fn more(look: &Look, main: &Main, kind: HostKind, layer: &mut Vec<El>) -> El {
     } else {
         "Power off device"
     };
-    Menu::new("device-more-menu")
+    Menu::new(pane_view::way_back(main, "device-more-menu"))
         .label("More device actions")
         .trigger(trigger(
             look,
@@ -1410,7 +1410,7 @@ fn more(look: &Look, main: &Main, kind: HostKind, layer: &mut Vec<El>) -> El {
             "More device actions",
             &icons::DOTS,
         ))
-        .open(main.devices.menu == Some(MenuOf::More))
+        .open(main.is_front() && main.devices.menu == Some(MenuOf::More))
         .on_toggle(|app: &mut App| toggle(app, MenuOf::More))
         .on_close(close_menu)
         .item(

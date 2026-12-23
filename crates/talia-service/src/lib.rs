@@ -232,6 +232,45 @@ impl Around {
         format!("{} {words}", shown(&self.home, &self.program()))
     }
 
+    /// The options as somebody would type them, for `serve` or for `service
+    /// install`.
+    pub(crate) fn words(&self, options: &Install) -> String {
+        let mut words = format!(" --port {}", options.port);
+        if options.lan {
+            words.push_str(" --lan");
+        } else if options.host != "127.0.0.1" {
+            words.push_str(&format!(" --host {}", options.host));
+        }
+        words.push_str(&self.folder_words(options));
+        if let Some(folder) = &options.static_dir {
+            words.push_str(&format!(" --static-dir {}", shown(&self.home, folder)));
+        }
+        if let Some(level) = &options.log_level {
+            words.push_str(&format!(" --log-level {level}"));
+        }
+        words
+    }
+
+    /// What to add when the service serves a web app from beside the versions
+    /// that was built for another upstream than the version in `version`.
+    pub(crate) fn web_app_note(&self, options: &Install, version: &Path) -> String {
+        let pin = |folder: &Path| {
+            let text = std::fs::read_to_string(folder.join(".talia-upstream-commit")).ok()?;
+            Some(text.trim().to_owned()).filter(|pin| !pin.is_empty())
+        };
+        let app = self.home.join(APP);
+        let outside = options.static_dir.as_deref();
+        let outside = outside.filter(|folder| !folder.starts_with(&app));
+        match outside.and_then(|web| Some((web, pin(web)?, pin(&version.join("web"))?))) {
+            Some((web, theirs, ours)) if theirs != ours => format!(
+                "Note: the web app in {} was built for another version of upstream than this \
+                 talia, and an update does not renew it.\n",
+                shown(&self.home, web)
+            ),
+            _ => String::new(),
+        }
+    }
+
     /// The option that names the data folder, unless it is the usual one.
     fn folder_words(&self, options: &Install) -> String {
         if options.base_dir == self.home.join(".talia") {
@@ -773,6 +812,9 @@ impl Service<'_> {
             said.push('\n');
             said.push_str(&note);
         }
+        if let Some(version) = self.around.installed_folder() {
+            said.push_str(&self.around.web_app_note(options, &version));
+        }
         Ok(said)
     }
 
@@ -1110,26 +1152,9 @@ impl Service<'_> {
         ))
     }
 
-    /// The options as somebody would type them, for `serve` or for `service
-    /// install`.
+    /// [`Around::words`].
     fn words(&self, options: &Install) -> String {
-        let mut words = format!(" --port {}", options.port);
-        if options.lan {
-            words.push_str(" --lan");
-        } else if options.host != "127.0.0.1" {
-            words.push_str(&format!(" --host {}", options.host));
-        }
-        words.push_str(&self.around.folder_words(options));
-        if let Some(folder) = &options.static_dir {
-            words.push_str(&format!(
-                " --static-dir {}",
-                shown(&self.around.home, folder)
-            ));
-        }
-        if let Some(level) = &options.log_level {
-            words.push_str(&format!(" --log-level {level}"));
-        }
-        words
+        self.around.words(options)
     }
 
     async fn status(&self) -> Result<String, Refused> {

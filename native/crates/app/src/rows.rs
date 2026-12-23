@@ -145,21 +145,16 @@ pub fn view(row: &Row, shown: &Shown) -> El {
                 (None, None) if *compacting => "Compacting\u{2026}".to_owned(),
                 (None, None) => "Working".to_owned(),
             };
-            working(look, words, preview.as_deref(), warnings, shown.open)
+            working(shown, words, preview.as_deref(), warnings)
         }
     }
 }
 
 /// The line at the head of a running turn, with what the turn warns of at its end.
-fn working(
-    look: &Look,
-    words: String,
-    preview: Option<&str>,
-    warnings: &[Warning],
-    open: bool,
-) -> El {
+fn working(shown: &Shown, words: String, preview: Option<&str>, warnings: &[Warning]) -> El {
+    let (look, open) = (shown.look, shown.open);
     let list = match open {
-        true => warnings_view::list(look, warnings),
+        true => warnings_view::list(look, shown.links, shown.beside, warnings),
         false => Vec::new(),
     };
     let line = col().pt(13.0).pb(6.0).role("status").child(
@@ -183,7 +178,13 @@ fn working(
                     .min_w(0.0)
             }))
             .child(el().grow(1.0))
-            .children(warnings_view::chip(look, warnings, open)),
+            .children(warnings_view::chip(
+                look,
+                shown.links,
+                shown.beside,
+                warnings,
+                open,
+            )),
     );
     line.children(list)
 }

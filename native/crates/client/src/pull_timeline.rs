@@ -437,6 +437,7 @@ impl Store {
     /// # Errors
     /// When the file cannot be written.
     pub fn keep_timeline_seen(&self, url: &str, now: Millis) -> io::Result<()> {
+        let _held = self.hold_choices()?;
         let mut seen = self.timelines_seen();
         seen.insert(url.to_owned(), now);
         while seen.len() > KEPT {
@@ -446,8 +447,7 @@ impl Store {
             };
             seen.remove(&oldest);
         }
-        self.make_folder()?;
-        std::fs::write(self.folder().join(SEEN), serde_json::to_string(&seen)?)
+        self.put_file(SEEN, serde_json::to_string(&seen)?.as_bytes())
     }
 }
 
