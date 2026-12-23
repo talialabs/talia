@@ -397,15 +397,31 @@ impl Main {
     }
 
     /// Forgets the pages of these pull requests but `keep`, so that each is read afresh where it
-    /// is opened next. One that is being merged stays.
+    /// is opened next. One in sight is not emptied: it stays, as stale, and is read again. One
+    /// that is being merged stays.
     pub(crate) fn forget_pull_pages_of(&mut self, repository: &str, numbers: &[u64], keep: &str) {
         let ends: Vec<String> = { numbers.iter() }
             .map(|number| format!("/{repository}#{number}").to_lowercase())
             .collect();
-        self.commits.pulls.pages.retain(|key, page| {
+        let touched = |key: &str| {
             let key_lower = key.to_lowercase();
-            key == keep || page.merging || !ends.iter().any(|end| key_lower.ends_with(end))
+            key != keep && ends.iter().any(|end| key_lower.ends_with(end))
+        };
+        let mut in_sight: Vec<Shown> = Vec::new();
+        self.each_pane(|main| {
+            in_sight.extend(main.shown_pull());
+            in_sight.extend(main.card_shown());
         });
+        in_sight.retain(|shown| touched(&shown.key));
+        in_sight.sort_by(|one, other| one.key.cmp(&other.key));
+        in_sight.dedup_by(|one, other| one.key == other.key);
+        self.commits.pulls.pages.retain(|key, page| {
+            !touched(key) || page.merging || in_sight.iter().any(|shown| shown.key == *key)
+        });
+        for shown in in_sight {
+            self.doubt_pull_page(&shown.key);
+            self.reread_pull(shown);
+        }
     }
 
     /// The page of the tab that is shown.
@@ -844,6 +860,9 @@ impl Main {
     /// A merge or auto-merge was confirmed: the pull request is read again, and it is sent if
     /// what is read still is what was on the screen.
     pub(crate) fn confirm_merge(&mut self, shown: Shown, method: String, auto: bool, now: Millis) {
+        if self.pull_stack_holds(&shown) {
+            return;
+        }
         let Some(page) = self.commits.pulls.pages.get_mut(&shown.key) else {
             return;
         };

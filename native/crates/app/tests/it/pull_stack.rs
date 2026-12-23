@@ -1,6 +1,6 @@
 //! Merging, arming and rebasing a whole stack from the page of one of its pull requests.
 
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
 
 use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
@@ -11,10 +11,12 @@ use talia_native::pull_review_scenes::talk_activity;
 use talia_native::pull_stack_scenes::{detail, stack};
 use talia_native::scenes::NOW;
 use talia_native::{SIZE, host_with};
+use talia_native_client::connection::State;
 use talia_native_client::{NOT_CONNECTED, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, Server};
 
 use crate::issues::{GitHub, Says, scripted_gh};
+use crate::pull_review::typed;
 use crate::pulls::{asked, press, says};
 use crate::server::{now, until};
 use crate::threads::wait_out_a_double_click;
@@ -305,11 +307,8 @@ fn while_it_is_not_known_how_a_merge_ended_no_page_of_the_stack_offers_another()
     let lost = refusal(NOT_REACHED, "The connection was lost.");
     answered(&mut runtime, "pullRequests.runAction", Err(lost));
     read(&mut runtime, detail(), stack());
-    let mut above = detail();
-    above["number"] = 45.into();
-    above["headSha"] = "9d8e7f6".into();
     // The layer above, opened in the same card, and then the same one through another project.
-    for (other, page) in [(None, above), (Some("p2"), detail())] {
+    for (other, page) in [(None, above()), (Some("p2"), detail())] {
         match other {
             None => reach(&mut runtime, "pull-stack-layer:45"),
             Some(project) => {
@@ -372,6 +371,57 @@ fn a_refused_merge_whose_stack_is_not_read_again_is_not_said_to_be_left_alone() 
             &format!("{line} (the stack could not be read again)")
         ));
     }
+}
+
+/// The page of the layer above, as the host answers for it.
+fn above() -> Value {
+    let mut above = detail();
+    above["number"] = 45.into();
+    above["headSha"] = "9d8e7f6".into();
+    above
+}
+
+#[test]
+fn close_with_comment_does_not_get_past_a_stack_merge() {
+    static CLOCK: AtomicI64 = AtomicI64::new(0);
+    let mut runtime = scene_timed("pull-stack", || NOW + CLOCK.load(Ordering::SeqCst));
+    let twice = |runtime: &mut Runtime<App>| {
+        reach(runtime, "pull-comment-close");
+        CLOCK.fetch_add(500, Ordering::SeqCst);
+        reach(runtime, "pull-comment-close");
+    };
+    // The comment is on its way when the merge begins: the close after it is not sent.
+    typed(&mut runtime, "pull-draft", "Superseded");
+    twice(&mut runtime);
+    assert_eq!(asked(&runtime, "pullRequests.comment").len(), 1);
+    confirm(&mut runtime, "pull-stack-merge");
+    read(&mut runtime, detail(), stack());
+    answered(&mut runtime, "pullRequests.comment", Ok(Value::Null));
+    assert_eq!(sent(&runtime), [wanted("merge", 44, &[BELOW, HERE])]);
+    assert!(newest(&runtime).1.contains("The comment was posted."));
+    // Nor is another layer closed with one meanwhile.
+    reach(&mut runtime, "pull-stack-layer:45");
+    read(&mut runtime, above(), stack());
+    typed(&mut runtime, "pull-draft", "Superseded");
+    assert!(dimmed(&runtime, "pull-comment-close"));
+    twice(&mut runtime);
+    assert_eq!(asked(&runtime, "pullRequests.comment").len(), 1);
+    assert_eq!(sent(&runtime).len(), 1);
+}
+
+#[test]
+fn a_layer_on_screen_while_the_stack_s_merge_ends_is_read_again_and_stays() {
+    let mut runtime = scene();
+    confirm(&mut runtime, "pull-stack-merge");
+    read(&mut runtime, detail(), stack());
+    reach(&mut runtime, "pull-stack-layer:45");
+    read(&mut runtime, above(), stack());
+    let reads = asked(&runtime, "pullRequests.invalidate").len();
+    answered(&mut runtime, "pullRequests.runAction", Ok(Value::Null));
+    assert!(!says(&runtime, "Loading pull request"));
+    assert!(says(&runtime, "Last stack merge"));
+    // Both the page it was sent from and the one on screen are read from the host.
+    assert_eq!(asked(&runtime, "pullRequests.invalidate").len(), reads + 2);
 }
 
 #[test]
@@ -735,6 +785,13 @@ fn a_merge_on_its_way_through_a_new_pairing_is_unknown_and_stays_so_after_a_quit
         *runtime = start();
         runtime.frame(FRAME);
         open_seven(runtime);
+        // A tab brought back may have been read before the server was reached.
+        until(runtime, "the connection", |runtime| {
+            let view = &main_of(runtime).view;
+            matches!(view.connection, State::Connected { .. })
+        });
+        settle(runtime);
+        runtime.state.main_mut().expect("main").refresh_pull();
         until(runtime, "what was kept", |runtime| says(runtime, line));
         until(runtime, "the stack", |runtime| {
             says(runtime, "#5 Dig, Open")

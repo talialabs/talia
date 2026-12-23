@@ -63,8 +63,10 @@ pub struct Question {
     head: Option<String>,
     /// The checks of the page's pull request that had not passed, by name and status.
     troubled: Vec<(String, String)>,
-    /// How often the stack changed after it was asked.
+    /// How often what was asked about changed after it was asked.
     pub changed: u32,
+    /// The last such change was in the checks alone.
+    pub checks_changed: bool,
     /// The clock when it came up.
     shown: Option<f64>,
 }
@@ -146,6 +148,13 @@ impl State {
 fn place(shown: &Shown) -> (Option<&str>, &str) {
     let text = |key: &str| shown.payload[key].as_str();
     (text("host"), text("repository").unwrap_or_default())
+}
+
+/// Whether the page kept under this key is of a pull request of that stack.
+fn is_of(page: &str, sent: &Sent) -> bool {
+    let page = page.to_lowercase();
+    { sent.members.iter() }
+        .any(|number| page.ends_with(&format!("/{}#{number}", sent.repository).to_lowercase()))
 }
 
 /// The checks that had not passed (`merge_question`), by name and status.
@@ -426,6 +435,7 @@ impl Main {
             head: head.map(str::to_owned),
             page: shown.key,
             changed: 0,
+            checks_changed: false,
             shown: None,
         });
     }
@@ -471,13 +481,13 @@ impl Main {
             return;
         };
         let detail = self.pull_page().and_then(|page| page.detail.as_ref());
-        if current.stack != asked.stack
+        let other = current.stack != asked.stack
             || current.method != asked.method
-            || current.head != asked.head
-            || !detail.is_some_and(|detail| no_new_trouble(&asked.troubled, detail))
-        {
+            || current.head != asked.head;
+        if other || !detail.is_some_and(|detail| no_new_trouble(&asked.troubled, detail)) {
             self.pull_stack.question = Some(Question {
                 changed: asked.changed + 1,
+                checks_changed: !other,
                 shown: None,
                 ..current
             });
@@ -609,6 +619,7 @@ impl Main {
                 self.pull_stack.question = Some(Question {
                     stack,
                     changed: asked.changed + 1,
+                    checks_changed: false,
                     shown: None,
                     ..asked
                 });
@@ -661,6 +672,10 @@ impl Main {
                     let (title, words) = pull_stack::done_words(act, shown.number, host);
                     let notice = Notice::success(title);
                     main.notify(notice.text(words.unwrap_or(which)));
+                    if act == Act::Rebase {
+                        // The new heads are the person's own doing.
+                        main.pull_stack.heads.remove(&url);
+                    }
                     Some(Outcome::Taken)
                 }
                 Err(refusal) => {
@@ -716,7 +731,9 @@ impl Main {
                 self.pull_stack.seen.remove(page);
             }
             for report in self.pull_stack.reports.values_mut() {
-                report.failed |= report.page == page && report.after < read;
+                let its =
+                    report.page == page || report.page.is_empty() && is_of(page, &report.sent);
+                report.failed |= its && report.after < read;
             }
             return;
         };
@@ -741,7 +758,12 @@ impl Main {
                 self.pull_stack.reports.remove(&stack.url);
             }
         }
+        let shown = self.shown_pull().filter(|shown| shown.key == page);
+        let here = shown.map(|shown| shown.number);
         let heads = self.pull_stack.heads.entry(stack.url.clone()).or_default();
+        if let Some(number) = here {
+            heads.remove(&number);
+        }
         for layer in &stack.layers {
             if let Some(head) = &layer.head_sha {
                 heads.entry(layer.number).or_insert_with(|| head.clone());

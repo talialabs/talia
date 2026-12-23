@@ -33,7 +33,7 @@ fn warning(look: &Look, words: &str) -> El {
 pub(crate) fn held(look: &Look, main: &Main) -> Option<El> {
     main.pull_stack_held().then(|| {
         let words = "A stack action that covers this pull request is under way, or it is not \
-                     known how it ended. Nothing else is written to it until then.";
+                     known how it ended. It is not merged, closed or moved from here until then.";
         warning(look, words).key("pull-stack-held")
     })
 }
@@ -427,8 +427,12 @@ pub(crate) fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .press_on_return()
         // It has the keyboard when the question opens, so that Return says no.
         .autofocus();
-    let changed = (question.changed > 0)
-        .then(|| warning(look, "The stack changed while you were asked. Look again."));
+    let what = if question.checks_changed {
+        "A check of this pull request changed while you were asked. Look again."
+    } else {
+        "The stack changed while you were asked. Look again."
+    };
+    let changed = (question.changed > 0).then(|| warning(look, what));
     let card = col()
         .key(name)
         .role("alertdialog")
