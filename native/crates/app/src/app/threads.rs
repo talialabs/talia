@@ -189,7 +189,9 @@ impl Main {
     /// Tells the server that the open thread has been seen. Returns when to be asked again.
     pub fn visit(&mut self, now: Millis) -> Option<Millis> {
         let connected = matches!(self.view.connection, Connection::Connected { .. });
-        if self.threads.away || !connected || self.page().is_some() {
+        // A thread chosen from the kept list may give way to another: it has not been looked at.
+        let kept = self.view.shell.copied;
+        if self.threads.away || !connected || kept || self.page().is_some() {
             return None;
         }
         let row = self.thread_id().and_then(|id| self.view.shell.thread(id));
