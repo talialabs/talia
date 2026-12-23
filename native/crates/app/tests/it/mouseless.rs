@@ -18,6 +18,18 @@ fn focused(runtime: &Runtime<App>) -> (String, f32, Option<bool>) {
     (one.path.clone(), one.rect[1], one.expanded)
 }
 
+/// How high the control at `path` is once the mouse has pressed it. A head at the bottom of the
+/// sidebar goes up as its shelf opens, and a command's sign goes down as the command grows.
+fn after_a_mouse_press(name: &str, key: &str, path: &str) -> f32 {
+    let mut runtime = scene(name);
+    tab_to(&mut runtime, key);
+    runtime.click(key);
+    settle(&mut runtime);
+    let elements = runtime.elements();
+    let one = elements.iter().find(|element| element.path == path);
+    one.expect("the pressed control").rect[1]
+}
+
 fn hold(runtime: &mut Runtime<App>, code: PhysicalKeyCode) {
     for _ in 0..5 {
         stroke(runtime, code, true);
@@ -36,17 +48,15 @@ fn a_fold_is_opened_by_return_and_space_once_and_keeps_the_keyboard_where_it_is(
         for code in PRESSES {
             let mut runtime = scene(name);
             tab_to(&mut runtime, key);
-            let (path, top, open) = focused(&runtime);
+            let (path, _, open) = focused(&runtime);
             let was = open.unwrap_or_else(|| panic!("{name} {key} does not say if it is open"));
             stroke(&mut runtime, code, false);
             hold(&mut runtime, code);
             let now = focused(&runtime);
             assert_eq!(now.0, path, "{name} {key} {code:?}");
             assert_eq!(now.2, Some(!was), "{name} {key} {code:?}");
-            // The command's sign stands under the command, which grows.
-            if key != "more-command" {
-                assert!((now.1 - top).abs() < 0.5, "{name} {key}: {top} {}", now.1);
-            }
+            let top = after_a_mouse_press(name, key, &path);
+            assert!((now.1 - top).abs() < 0.5, "{name} {key}: {top} {}", now.1);
             stroke(&mut runtime, code, false);
             assert_eq!(focused(&runtime).2, Some(was), "{name} {key} {code:?}");
         }
@@ -78,6 +88,8 @@ fn a_mouse_press_on_them_leaves_the_caret_in_the_message() {
         ("offline-banner", "retry"),
     ] {
         let mut runtime = scene(name);
+        // Tab brings the control into sight: a mouse reaches it there.
+        tab_to(&mut runtime, key);
         runtime.click("message");
         enter_text(&mut runtime, "half");
         runtime.click(key);
