@@ -148,7 +148,7 @@ fn listing(fake: &Fake, env: HashMap<String, String>) -> anyhow::Result<Arc<List
     Ok(Arc::new(listing))
 }
 
-/// What differs from one run to the next, or because these pages only read.
+/// What differs from one run to the next, or is not built.
 fn comparable(method: &str, mut answer: Value) -> Value {
     let listed = match method {
         "list" if answer["ok"].is_object() => Some(&mut answer["ok"]),
@@ -156,7 +156,6 @@ fn comparable(method: &str, mut answer: Value) -> Value {
         _ => None,
     };
     if let Some(listed) = listed {
-        listed["providers"][0]["actions"] = json!([]);
         for entry in listed["entries"].as_array_mut().into_iter().flatten() {
             entry["observedAt"] = json!(0);
         }
@@ -167,20 +166,24 @@ fn comparable(method: &str, mut answer: Value) -> Value {
     }
     if method == "detail" && answer["ok"].is_object() {
         let ok = &mut answer["ok"];
-        for key in ["capabilities", "mergeCapabilities", "viewerPermissions"] {
-            ok[key] = Value::Null;
-        }
         ok["observedAt"] = json!(0);
+        // Built: what is commented, decided and done.
+        let capabilities = ok["capabilities"].take();
+        ok["capabilities"] = json!({
+            "comment": capabilities["comment"],
+            "actions": capabilities["actions"],
+            "mergeMethods": capabilities["mergeMethods"],
+            "verdicts": capabilities["review"]["verdicts"],
+        });
     }
     answer
 }
 
-/// What was asked. The pages only read, so nobody's permissions are asked
-/// for, nor who the viewer is where only those need it.
+/// What was asked, but for who the viewer is, which upstream asks elsewhere.
 fn asked_of<'a>(paths: impl IntoIterator<Item = &'a str>) -> BTreeSet<String> {
     paths
         .into_iter()
-        .filter(|path| !path.contains("/permissions/repositories") && *path != "/2.0/user")
+        .filter(|path| *path != "/2.0/user")
         .map(str::to_owned)
         .collect()
 }
@@ -242,9 +245,6 @@ async fn the_pages_of_a_bitbucket_project_answer_as_upstream_does() -> anyhow::R
             if method == "summary" {
                 crate::sync::same_summary(&said, &case["answer"]);
                 continue;
-            }
-            if method == "detail" && said["ok"].is_object() {
-                assert_eq!(said["ok"]["capabilities"]["actions"], json!([]), "{name}");
             }
             assert_eq!(
                 comparable(method, said),
@@ -617,5 +617,46 @@ async fn a_change_is_sent_once() -> anyhow::Result<()> {
         assert_eq!(seen[0].method, "POST");
     }
     assert!(elsewhere.server.seen().is_empty());
+    Ok(())
+}
+
+/// What the client is told of a failed write, without why, which stays in the
+/// log.
+fn told(mut error: Value) -> Value {
+    if let Some(error) = error.as_object_mut() {
+        error.shift_remove("cause");
+    }
+    error
+}
+
+#[tokio::test]
+async fn the_pages_write_to_bitbucket_what_upstream_writes() -> anyhow::Result<()> {
+    let recorded = recorded()?;
+    let api = recorded["api"].as_str().unwrap();
+    for case in recorded["writes"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        let fake = Fake::start().await?;
+        replay(&fake, api, std::slice::from_ref(case));
+        let credentialed = case["credentialed"] != false;
+        let listing = listing(&fake, environment(&fake, credentialed))?;
+        let method = case["method"].as_str().unwrap();
+        let done = listing.act(method, &case["input"]).await;
+        match done {
+            Ok(root) => {
+                assert_eq!(root, "/work/app", "{name}");
+                assert!(case["answer"].get("error").is_none(), "{name}");
+            }
+            Err(error) => {
+                assert!(!error.to_string().contains(TOKEN), "{name}");
+                assert_eq!(told(error), case["answer"]["error"], "{name}");
+            }
+        }
+        let seen = fake.server.seen();
+        same_writes(api, &seen, &case["asked"], name);
+        let ours = asked_of(seen.iter().map(|one| one.path.as_str()));
+        let theirs = case["asked"].as_array().unwrap();
+        let theirs = asked_of(theirs.iter().map(|one| path_of(api, one)));
+        assert!(ours.is_subset(&theirs), "{name}: {ours:#?}");
+    }
     Ok(())
 }

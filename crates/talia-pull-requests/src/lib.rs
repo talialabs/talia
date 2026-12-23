@@ -9,6 +9,7 @@ mod answers;
 mod around;
 mod bitbucket;
 mod bitbucket_page;
+mod bitbucket_write;
 mod branch;
 mod breakdown;
 mod check_logs;
