@@ -9,6 +9,8 @@ requests and pages that read and write; on Azure DevOps the reads, opening one a
 
 - All `pullRequests.*` methods of the web app. `POST /api/pull-requests/diff` is the diff.
 - Review guides (`guides/`), below.
+- Over `gh`'s `http_unix_socket` a request with a body is not sent on to another origin: the
+  redirect is the answer, as upstream. Without the socket it follows, as `fetch` does.
 - The page's parts: list, filter and mention names, detail, conversation and the rest of a
   thread, diff and the lines around a hunk, checks, hover preview, line counts by kind of file,
   files ticked as viewed, stacks, artifacts, merging and the other actions, comments, reviews,
