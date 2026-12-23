@@ -35,8 +35,8 @@ use axum::http::Method;
 use futures_util::StreamExt as _;
 use futures_util::stream::BoxStream;
 use talia_app::{
-    ConfigParts, EnvironmentCapabilities, Feature, HookError, Phase, Registry, ServerOptions,
-    WelcomeTargets,
+    ConfigParts, EnvironmentCapabilities, Feature, HookError, Phase, Registry, RpcError,
+    RpcRequest, RpcSink, ServerOptions, Streaming, WelcomeTargets,
 };
 use talia_auth::SessionCheck;
 use talia_contracts::{OrchestrationProjectShell, Project, RepositoryIdentity};
@@ -266,6 +266,20 @@ fn register_clones(app: &mut Registry, projects: &Arc<Projects>) -> Arc<Clones> 
     clones
 }
 
+/// Closing the stream stops the import.
+struct ImportWithProgress(history::import::Ports);
+
+#[async_trait]
+impl Streaming for ImportWithProgress {
+    async fn run(&self, request: RpcRequest, sink: &mut dyn RpcSink) -> Result<(), RpcError> {
+        let import = history::import::stream(self.0.clone(), request.payload, sink);
+        tokio::select! {
+            done = import => done,
+            () = request.cancelled.cancelled() => Err(RpcError::Interrupted),
+        }
+    }
+}
+
 impl Feature for ProjectsFeature {
     fn name(&self) -> &'static str {
         "projects"
@@ -294,6 +308,7 @@ impl Feature for ProjectsFeature {
             managed,
         }));
         app.slot::<EnvironmentCapabilities>().announce(&[
+            "agentSessionImportProgress",
             "projectCloneTracking",
             "projectOrganization",
             "threadProjectFromScratch",
@@ -340,6 +355,10 @@ impl Feature for ProjectsFeature {
             sign_ins: app.wants::<dyn SignInGate>(),
         };
         app.provides::<dyn NativeHistory>(Arc::new(native));
+        app.stream(
+            "agentSessions.importWithProgress",
+            ImportWithProgress(import.clone()),
+        );
         app.unary(
             "agentSessions.import",
             move |request: talia_app::RpcRequest| {

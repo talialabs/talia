@@ -28,7 +28,6 @@ pub use legacy::{Converted, Error as LegacyError, LegacyImporter};
 pub use park::Stopped;
 pub use report::Report;
 pub use shared::ImportFeature;
-pub use source::OLDEST;
 
 use error::file;
 use shared::Shared;
@@ -257,7 +256,16 @@ impl Plan {
             };
             Ok((
                 count("projection_projects")?,
-                count("orchestration_v2_projection_threads")?,
+                // Threads of the first generation are converted when the
+                // server first starts on the copy.
+                count("orchestration_v2_projection_threads")?
+                    + conn.query_row(
+                        "SELECT COUNT(*) FROM projection_threads
+                         WHERE deleted_at IS NULL AND thread_id NOT IN
+                           (SELECT thread_id FROM orchestration_v2_projection_threads)",
+                        [],
+                        |row| row.get::<_, i64>(0),
+                    )?,
             ))
         });
         let (projects, threads) = counts.await?;

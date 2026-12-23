@@ -44,7 +44,7 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 ## Linked environments
 
 - **They call us.** `/mcp` takes a link's token (`LinkSessions` of `talia-auth`) and refuses a request with an `Origin`. A link sees the tools as a caller with its access; the header for the mode limit lowers it further, and a thread it did not start is out of its reach for writing. `add_tool` refuses links: a tool that lets them in says so with `add_open_tool` and names its check. `it::linked` compares every tool for the five accesses, on a thread of the link and on one of the user's, with upstream's answers (`wire/linked-callers.json`); tools that are not built are skipped there.
-- **A client that is no link** (`t3 thread`, or one an upstream home signed in) comes in by its bearer token too (`LinkSessions::authenticate_mcp`, `OutsideClient { linked: false }`). It has its access and the mode limit, and none of what holds for a link alone: no fence around threads it did not start, no link origin on what it starts, the headers about a sender, a label and questions unread, the usual bound on a wait, no new end told. Its open streams end with its session. `it::linked` compares three accesses of such a client with upstream. Unlike upstream, links to threads it is told are `t3-thread://` ones, not hosted web links.
+- **A client that is no link** (`t3 thread`, or one an upstream home signed in) comes in by its bearer token too (`LinkSessions::authenticate_mcp`, `OutsideClient { linked: false }`). It has its access and the mode limit, and none of what holds for a link alone: no fence around threads it did not start, no link origin on what it starts, the headers about a sender, a label and questions unread, the usual bound on a wait, no new end told. Its open streams end with its session. `it::linked` compares three accesses of such a client with upstream. The links to threads it is told are web addresses at the origin it reached this server at (`links::thread_link_for`), as upstream gives where its hosted app may not connect; an agent and a linked environment get `t3-thread://` ones. A web link given back as a thread id is not read, as upstream reads only those of its hosted app.
 - A stream open to a link ends at once when the link is revoked or expires (`LinkSessions::ended`).
 - A request to `/mcp` may have 64 MiB and is answered 413 beyond; upstream reads one of any size.
 - `DELETE /mcp` ends the session it names, whoever's it is: upstream asks only for the id too, which is random and told only to who began the session.
@@ -55,6 +55,14 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 
 The text agents get about these tools is upstream's (`talia-claude`'s `data/mcp-instructions.json`). While tools are missing, `McpSession::missing_tools` names them and `talia-claude` leaves out every line that names one of them, and a heading with nothing left under it. A line that names a built and a missing tool goes too. With every tool offered the text is untouched.
 
+## What an answer is kept for
+
+An agent that reports only a summary of an MCP result (`agy`) would lose what the
+client shows of these tools: a page of `html_render`, an image, an id. `kept.rs` keeps
+every answer to a thread's agent, at the one place where a tool's answer leaves, and
+`talia-acp` takes it back for the call it shows (`McpSessions`, `talia-provider`
+`tool_results.rs`, upstream's `McpProviderSessions`). A new tool needs nothing for it.
+
 ## Home Screen widgets
 
 `t3_widget_set`, `t3_widget_list` and `t3_widget_delete` (`tools/widgets.rs`) over `talia-widgets`, registered by `WidgetToolsFeature` only when `T3CODE_FEATURE_FLAGS` turns `home_widgets` on, as upstream's server does. Their definitions are a file of their own (`data/widget-tools.json`) and their arguments are decoded by upstream's schema (`talia-schema`), because the advertised one merges the elements' union. `tests/upstream/TaliaMcpWidgets.test.ts` records upstream's answers with the flag on; `tests/it/widgets.rs` makes the same calls. `talia-prims::feature_flags` reads the list as upstream does, one bad switch turning every flag off (also the GitHub App's client id in `talia-pull-requests`); the warning is logged once, by `WidgetToolsFeature`. Claude's and Codex's orchestration texts carry upstream's line on `t3_widget_set`, which `offered` leaves out while the tool is missing.
@@ -63,7 +71,7 @@ The text agents get about these tools is upstream's (`talia-claude`'s `data/mcp-
 
 `page/` is upstream's `HtmlRender.ts` and `htmlRender.ts`: the refusal of viewport height units, the script and `<meta>` tags put into the page, local images made into `data:` URIs, and which files may be read (`path` only for a full-access thread; never the server's `secrets/` or database). The page is stored as `attachments/<thread>-<uuid>-html.html`; `talia-web` already serves such ids sandboxed, and `talia-timeline` and `talia-shell` already read the `htmlRender` reference in the result. `data/html_bootstrap.html` and `data/entities.json` are upstream's (`data/LICENSE.upstream`).
 
-The browser is a port, `talia_kernel::PageRenderer`, which talia-preview brings (its notes, "Drawing an agent's page"). `html_render` also keeps what it was given (`McpSessions::record_page`), for an adapter whose agent leaves the result out of what it reports. `page/theme.rs` makes the theme that goes behind the page's address: upstream's T3 colours with the measuring fonts (`data/render_themes.json`), with the colours of whoever looks at the thread (`subscribeHtmlPreviewTheme`) over them when their mode is the one drawn (`tests/upstream/themes.record.mjs`, compared by `page::theme::tests`).
+The browser is a port, `talia_kernel::PageRenderer`, which talia-preview brings (its notes, "Drawing an agent's page"). `page/theme.rs` makes the theme that goes behind the page's address: upstream's T3 colours with the measuring fonts (`data/render_themes.json`), with the colours of whoever looks at the thread (`subscribeHtmlPreviewTheme`) over them when their mode is the one drawn (`tests/upstream/themes.record.mjs`, compared by `page::theme::tests`).
 
 ## Secrets
 
@@ -174,7 +182,7 @@ What the machine's and the project's settings name goes to every session when it
 - Values of headers and variables are in the settings' secret store, in what the agent is handed (on its standard input or in a file of its own, never a command line) and nowhere else.
 - `mcpGateway.servers` (`gateway_list.rs`) is what Settings → Tools lists. A server that is reached over HTTP is asked for its headers only (`outbound.rs`), to tell `unreachable` apart.
 - `tools.list` (`tool_list.rs`) is what a thread's sessions get, or what a new thread of a project would: the servers with their switches and the skills of every agent, those of the thread's folder first asked for. The web app of the pinned commit calls neither it nor `thread.tool-overrides.set`; other clients do. A thread whose worktree is gone is not scanned from the project's folder instead, as upstream does (`workspaceScanDirectory`).
-- `mcpGateway.serverIcons`, and `icon` in the list, are the favicon of a server's site (`icons.rs`): 24 KiB at most, redirects within the origin, kept 6 h (10 min when there is none). Upstream first asks a signed-in server for the icon it advertises in `initialize`; that belongs with signing in and is not built. Compared with upstream by scenario 26.
+- `mcpGateway.serverIcons`, and `icon` in the list, come from `icons.rs`: what a server talia holds a grant for advertises first in `initialize` (inline, or at its own origin), else the favicon of its site. 24 KiB at most, redirects within the origin, kept 6 h (10 min when there is none), signed in and not apart. Compared with upstream by the two scenarios `26-mcp-server-*`. A request the server makes of the client during `initialize` is not answered.
 - **The seam for signing in** is `McpSignIns` (`sign_ins.rs`), which `McpSignInFeature` provides; without it no sign-in is held and a server that wants one says `no-sign-in`.
 
 ## The gateway for the user's servers
@@ -197,7 +205,6 @@ Compared with upstream: `tests/upstream/TaliaMcpOAuth.test.ts` runs upstream's `
 
 Not as upstream:
 
-- The icon a signed-in server advertises in `initialize` is not asked for.
 
 ## Sign-ins the agent runs
 
@@ -239,7 +246,7 @@ talia-server's `first_turn/agent_tools.rs`.
 
 ## Missing
 
-- The OpenCode adapter does not ask for a page its agent left out of a result (`take_page`); the ACP adapters do.
+- The OpenCode adapter does not ask for a page its agent left out of a result (`take_html_render`); the ACP adapters do.
 - A local image of a page is checked and then opened by name (`page/files.rs`), much as upstream does: one swapped for a pipe in between holds a thread for good. It takes a full-access thread.
 - The rest of preview; the rest of devices (interaction, recording).
 - The methods for events and skills.

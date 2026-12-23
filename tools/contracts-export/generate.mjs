@@ -24,6 +24,7 @@ const readJson = (file) => JSON.parse(fs.readFileSync(path.join(schemaDir, file)
 const defs = readJson("contracts.schema.json").$defs;
 // Keys a newer upstream writes that the pinned one does not have. A decoder of
 // the pin drops them; talia writes one only when a client sent it.
+Object.assign(defs, roots.addedDefs);
 for (const { key, schema, after } of roots.additions) {
   for (const [name, previous] of Object.entries(after)) {
     const entries = Object.entries(defs[name]?.properties ?? {});

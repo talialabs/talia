@@ -10,6 +10,8 @@ use talia_prims::DateTimeUtc;
 use talia_store::rusqlite::{Row, params};
 use talia_store::{FromRow, Query as _, Result, WriteTx};
 
+use crate::runs::{News, milestone};
+
 /// How long the id of a delivered signal is remembered.
 const SIGNAL_IDS_KEPT_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 /// How long a signal that found no wait is kept, unless it says.
@@ -96,8 +98,8 @@ pub(crate) struct Signal {
 pub(crate) enum Delivery {
     Delivered,
     Buffered,
-    /// A retry, or an answer to a question that has closed. A body is told
-    /// `delivered`.
+    /// A retry, or a person's `workflows.answer` to a question that has closed.
+    /// A body is told `delivered`.
     AlreadyDelivered,
 }
 
@@ -130,6 +132,7 @@ impl FromRow for Wait {
 }
 
 struct Mail {
+    row_id: i64,
     signal_id: String,
     address: String,
     value_json: String,
@@ -140,9 +143,24 @@ struct Mail {
 impl FromRow for Mail {
     fn from_row(row: &Row<'_>) -> talia_store::rusqlite::Result<Self> {
         Ok(Self {
+            row_id: row.get("row_id")?,
             signal_id: row.get("signal_id")?,
             address: row.get("address")?,
             value_json: row.get("value_json")?,
+            sender_json: row.get("sender_json")?,
+            expires_at: row.get("expires_at")?,
+        })
+    }
+}
+
+struct Kept {
+    sender_json: Option<String>,
+    expires_at: String,
+}
+
+impl FromRow for Kept {
+    fn from_row(row: &Row<'_>) -> talia_store::rusqlite::Result<Self> {
+        Ok(Self {
             sender_json: row.get("sender_json")?,
             expires_at: row.get("expires_at")?,
         })
@@ -156,6 +174,9 @@ impl FromRow for Text {
         Ok(Self(row.get(0)?))
     }
 }
+
+/// The field of a wake's value that says which kept signal it took.
+pub(crate) const TAKEN: &str = "taken";
 
 const WAIT: &str =
     "SELECT run_id, name, token, key, workflow, schema_json, request_json FROM workflow_waits";
@@ -194,11 +215,15 @@ fn seen(tx: &WriteTx<'_>, id: &str) -> Result<bool> {
 }
 
 fn claim(tx: &WriteTx<'_>, wait: &Wait, woke: &Value, at: &str) -> Result<bool> {
-    Ok(tx.run(
+    let claimed = tx.run(
         "UPDATE workflow_waits SET signalled_at = ?1, woke_json = ?2 \
          WHERE run_id = ?3 AND name = ?4 AND signalled_at IS NULL",
         params![at, talia_json::stringify(woke), wait.run_id, wait.name],
-    )? > 0)
+    )? > 0;
+    if claimed && wait.request_json.is_some() {
+        milestone(tx, &wait.run_id, News::InputResolved);
+    }
+    Ok(claimed)
 }
 
 fn receipt(tx: &WriteTx<'_>, id: &str, kept_until: &str) -> Result<()> {
@@ -294,14 +319,15 @@ pub(crate) fn send(
         return Ok(Ok(Delivery::AlreadyDelivered));
     }
     let at = now.format_iso();
-    let kept: Option<Text> = tx.first(
-        "SELECT sender_json FROM workflow_mail WHERE signal_id = ?1",
+    let kept: Option<Kept> = tx.first(
+        "SELECT sender_json, expires_at FROM workflow_mail WHERE signal_id = ?1",
         [&signal.id],
     )?;
     // A retry of a signal still kept is that signal: its first arrival says who.
     let sender = kept
-        .and_then(|held| held.0)
-        .map_or_else(|| signal.sender.value(&at), |json| parsed(&json));
+        .as_ref()
+        .and_then(|held| held.sender_json.as_deref())
+        .map_or_else(|| signal.sender.value(&at), parsed);
     let wait = open_wait(tx, &signal.address)?;
     // An answer belongs to one asking. If it closed, it is never kept.
     if let Some(token) = &signal.question
@@ -320,7 +346,11 @@ pub(crate) fn send(
             return Ok(Err(problem));
         }
         claim(tx, &wait, &woke(value), &at)?;
-        receipt(tx, &signal.id, &later(now, SIGNAL_IDS_KEPT_MS))?;
+        // A copy still kept under this id must not outlive the receipt: it
+        // would wake a second wait.
+        let least = later(now, SIGNAL_IDS_KEPT_MS);
+        let until = kept.map_or_else(|| least.clone(), |held| least.clone().max(held.expires_at));
+        receipt(tx, &signal.id, &until)?;
         touched.0.push(wait.run_id);
         return Ok(Ok(Delivery::Delivered));
     }
@@ -352,12 +382,14 @@ fn queues(tx: &WriteTx<'_>, run_id: &str, name: &str) -> Result<bool> {
     Ok(found.is_some())
 }
 
-/// Delivers to the wait that just opened what arrived before it did.
+/// Delivers to the wait that just opened what arrived before it did, but for
+/// the signals `passed`: those the body could not read.
 pub(crate) fn deliver_early(
     tx: &WriteTx<'_>,
     now: DateTimeUtc,
     run_id: &str,
     name: &str,
+    passed: &[String],
 ) -> Result<()> {
     let here = Address::Run {
         run_id: run_id.to_owned(),
@@ -381,11 +413,15 @@ pub(crate) fn deliver_early(
     // One query, so a newer signal to one address does not go before an older
     // one to the other.
     let held: Vec<Mail> = tx.all(
-        "SELECT signal_id, address, value_json, sender_json, expires_at FROM workflow_mail \
+        "SELECT rowid AS row_id, signal_id, address, value_json, sender_json, expires_at \
+         FROM workflow_mail \
          WHERE address IN (?1, ?2) AND expires_at > ?3 ORDER BY rowid",
         params![here, channel, at],
     )?;
-    for mail in held {
+    for mail in held
+        .into_iter()
+        .filter(|mail| !passed.contains(&mail.signal_id))
+    {
         let drop = || {
             tx.run(
                 "DELETE FROM workflow_mail WHERE signal_id = ?1",
@@ -409,13 +445,65 @@ pub(crate) fn deliver_early(
             }
             continue;
         }
-        claim(tx, &wait, &woke(value), &at)?;
+        // The body reads it with more than the schema, so what was taken is
+        // noted until it has: see `put_back`.
+        let mut woke = woke(value);
+        woke[TAKEN] = json!({
+            "signalId": mail.signal_id,
+            "address": mail.address,
+            "channel": mail.address != here,
+            "rowId": mail.row_id,
+            "valueJson": mail.value_json,
+            "senderJson": mail.sender_json,
+            "expiresAt": mail.expires_at,
+        });
+        claim(tx, &wait, &woke, &at)?;
         drop()?;
         let least = later(now, SIGNAL_IDS_KEPT_MS);
         receipt(tx, &mail.signal_id, &least.max(mail.expires_at))?;
         break;
     }
     Ok(())
+}
+
+/// Undoes the taking of the kept signal that woke a wait whose body could not
+/// read it. Upstream reads it first; here the body reads it only once it has
+/// woken. The signal is not spent: one for a channel is kept again, in its place,
+/// for another run. `None` when no kept signal woke the wait.
+pub(crate) fn put_back(tx: &WriteTx<'_>, run_id: &str, name: &str) -> Result<Option<String>> {
+    let found: Option<Text> = tx.first(
+        "SELECT woke_json FROM workflow_waits WHERE run_id = ?1 AND name = ?2",
+        params![run_id, name],
+    )?;
+    let taken = found
+        .and_then(|text| text.0)
+        .map_or(Value::Null, |json| parsed(&json)[TAKEN].take());
+    let Some(id) = taken["signalId"].as_str() else {
+        return Ok(None);
+    };
+    tx.run("DELETE FROM workflow_signals WHERE signal_id = ?1", [id])?;
+    if taken["channel"] == true {
+        let insert = |row_id: Option<i64>| {
+            tx.run(
+                "INSERT OR IGNORE INTO workflow_mail \
+                 (rowid, signal_id, address, value_json, expires_at, sender_json) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    row_id,
+                    id,
+                    taken["address"].as_str(),
+                    taken["valueJson"].as_str(),
+                    taken["expiresAt"].as_str(),
+                    taken["senderJson"].as_str()
+                ],
+            )
+        };
+        // Its place may have been given to a newer one: then it goes last.
+        if insert(taken["rowId"].as_i64())? == 0 {
+            insert(None)?;
+        }
+    }
+    Ok(Some(id.to_owned()))
 }
 
 /// Wakes every run that waits on `channel`; how many it woke. Nothing is kept
