@@ -24,7 +24,7 @@ pub(crate) fn started(store: &Store) -> Runtime<App> {
 }
 
 /// A real server with one project and one thread in it, and a link that pairs with it.
-fn serve(
+pub(crate) fn serve(
     tokio: &tokio::runtime::Runtime,
     home: &Home,
     thread: &str,

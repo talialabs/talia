@@ -1,5 +1,291 @@
 //! The parts of the details card: dev servers, automations, tasks, repositories, load, context: made-up data for its pictures.
 
-use crate::scenes::Scene;
+use std::sync::Arc;
 
-pub(crate) const ALL: &[(&str, Scene)] = &[];
+use serde_json::{Value, json};
+use talia_native_client::attached::{File, Source};
+use talia_native_client::browser::stream::Seen;
+use talia_native_client::details_card::load;
+use talia_native_client::details_card::tasks::{Progress, Step};
+use talia_native_client::rewind::Scope;
+use talia_native_client::thread::RunStatus;
+use talia_native_client::wire::ContextUsage;
+use talia_native_client::{Action, Event, News};
+
+use crate::app::{App, Main, Server};
+use crate::scenes::{self, Scene};
+
+pub(crate) const ALL: &[(&str, Scene)] = &[
+    ("details-servers", |app| servers(app, false)),
+    ("details-servers-dark", |app| servers(app, true)),
+    ("details-servers-forwarded", |app| forwarded(app, false)),
+    ("details-context", |app| context(app, false)),
+    ("details-context-dark", |app| context(app, true)),
+    ("details-automations", |app| automations(app, false)),
+    ("details-automations-dark", |app| automations(app, true)),
+    ("details-load", |app| load(app, false)),
+    ("details-load-dark", |app| load(app, true)),
+    ("details-repositories", |app| repositories(app, false)),
+    ("details-repositories-dark", |app| repositories(app, true)),
+    ("details-tasks", |app| tasks(app, false)),
+    ("details-tasks-dark", |app| tasks(app, true)),
+    ("details-menu", |app| menu(app, false)),
+    ("details-menu-dark", |app| menu(app, true)),
+];
+
+/// The number of the newest action that `wanted` knows.
+fn last(main: &Main, wanted: impl Fn(&Action) -> Option<u64>) -> Option<u64> {
+    let Server::Scripted(actions) = &main.server else {
+        return None;
+    };
+    actions.iter().rev().find_map(wanted)
+}
+
+fn follow(main: &Main, method: &str) -> Option<u64> {
+    last(main, |action| match action {
+        Action::Follow { number, follow } if follow.method == method => Some(*number),
+        _ => None,
+    })
+}
+
+fn told(main: &mut Main, number: u64, value: Value) {
+    let seen = Seen::Said(value);
+    main.heard(Event::Seen { number, seen });
+}
+
+/// Five servers of the open thread, of which the card lists four, on a server that runs on another
+/// machine and lets this session stop them and reach their ports.
+pub fn servers(app: &mut App, dark: bool) {
+    scenes::actions(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.set_config(&json!({
+        "environment": {"capabilities": {"localServerStop": true, "serverBrowser": true}},
+        "settings": {"enablePreviewTunnel": true},
+    }));
+    let terminal = json!({"threadId": "t1", "terminalId": "default"});
+    let agent = json!({"threadId": "t1"});
+    let server = |port: u16, pid: u32, process: Value, terminal: &Value, agent: &Value| {
+        json!({"host": "localhost", "port": port, "url": format!("http://localhost:{port}/"),
+            "processName": process, "pid": pid, "terminal": terminal, "agent": agent})
+    };
+    let none = Value::Null;
+    let listed = [
+        server(3000, 4101, json!("node"), &none, &agent),
+        server(5173, 4102, json!("vite"), &terminal, &none),
+        server(8000, 4103, none.clone(), &none, &agent),
+        server(8080, 4104, none.clone(), &terminal, &none),
+        server(9000, 4105, json!("caddy"), &none, &agent),
+        // Somebody else's.
+        server(9100, 4106, json!("node"), &none, &json!({"threadId": "t2"})),
+    ];
+    if let Some(number) = follow(main, "subscribeDiscoveredLocalServers") {
+        let news = News::Values(vec![json!({ "servers": listed })]);
+        main.heard(Event::Streamed { number, news });
+    }
+    allow(main, &["preview:operate", "terminal:operate"]);
+    let probed = last(main, |action| match action {
+        Action::Forward { number, .. } => Some(*number),
+        _ => None,
+    });
+    if let Some(number) = probed {
+        told(main, number, json!({"shares": false}));
+    }
+}
+
+/// The first of them forwarded to another port of this machine.
+pub fn forwarded(app: &mut App, dark: bool) {
+    servers(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.forward_port(3000, None);
+    let asked = last(main, |action| match action {
+        Action::Forward { number, .. } => Some(*number),
+        _ => None,
+    });
+    if let Some(number) = asked {
+        told(main, number, json!({"listening": 3001}));
+    }
+}
+
+/// A context whose parts the provider says, listed.
+pub fn context(app: &mut App, dark: bool) {
+    scenes::actions(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let kind = |kind: &str, tokens: u64| json!({"kind": kind, "tokens": tokens});
+    let usage = json!({"usedTokens": 61_400, "maxTokens": 200_000, "breakdown": [
+        kind("system_prompt", 3_200), kind("system_tools", 11_900), kind("t3_tools", 2_100),
+        kind("memory_files", 1_700), kind("messages", 42_500)]});
+    if let (Some(thread), Ok(usage)) = (
+        main.view.thread.as_mut(),
+        serde_json::from_value::<ContextUsage>(usage),
+    ) {
+        Arc::make_mut(thread).context = Some(usage);
+    }
+    if !main.breakdown_shown() {
+        main.toggle_breakdown();
+    }
+}
+
+/// Five repositories that the open thread changed, of which the card lists four: one on a branch
+/// with a change request, one on the default branch, one detached, one that is none.
+pub fn repositories(app: &mut App, dark: bool) {
+    scenes::actions(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let names = ["api", "docs", "tools", "web", "zebra"];
+    if let Some(thread) = main.view.thread.as_mut() {
+        let facts = Arc::make_mut(&mut Arc::make_mut(thread).rewind);
+        facts.scopes = { names.iter() }
+            .map(|name| Scope {
+                id: (*name).to_owned(),
+                repository_path: Some(format!("/work/{name}")),
+                cwd: format!("/work/{name}"),
+                label: None,
+            })
+            .collect();
+    }
+    main.show_on_card("repositories", true);
+    let status = |branch: Value, default: bool, lines: (u64, u64, u64), pr: Value| {
+        json!({"_tag": "snapshot",
+            "local": {"isRepo": true, "refName": branch, "isDefaultRef": default,
+                "hasPrimaryRemote": true, "hasWorkingTreeChanges": lines.0 > 0,
+                "sourceControlProvider": {"kind": "github"},
+                "workingTree": {"files": [], "fileCount": lines.0, "insertions": lines.1,
+                    "deletions": lines.2}},
+            "remote": {"hasUpstream": true, "aheadCount": 1, "behindCount": 0, "pr": pr}})
+    };
+    let request = json!({"state": "open", "number": 41, "title": "Fog",
+        "url": "https://github.com/keeper/api/pull/41"});
+    let mut none = status(Value::Null, false, (0, 0, 0), Value::Null);
+    none["local"]["isRepo"] = false.into();
+    let heard = [
+        ("api", status("feat/fog".into(), false, (2, 12, 3), request)),
+        ("docs", status(Value::Null, false, (0, 0, 0), Value::Null)),
+        ("tools", none),
+        ("web", status("main".into(), true, (1, 4, 0), Value::Null)),
+    ];
+    for (name, status) in heard {
+        let cwd = format!("/work/{name}");
+        let followed = last(main, |action| match action {
+            Action::Follow { number, follow }
+                if follow.method == "subscribeVcsStatus" && follow.payload["cwd"] == cwd =>
+            {
+                Some(*number)
+            }
+            _ => None,
+        });
+        if let Some(number) = followed {
+            let news = News::Values(vec![status]);
+            main.heard(Event::Streamed { number, news });
+        }
+    }
+}
+
+/// Five scheduled tasks that run in the open thread, of which the card lists four.
+pub fn automations(app: &mut App, dark: bool) {
+    scenes::actions(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let task = |id: &str, title: &str, schedule: Value, next: Option<&str>| {
+        json!({"id": id, "title": title, "prompt": "p", "enabled": true, "schedule": schedule,
+            "projectId": "p1", "threadId": "t1", "nextRunAt": next, "lastRunStatus": "never"})
+    };
+    let every = |hours: i64| json!({"type": "interval", "everyMs": hours * 3_600_000});
+    let mut review = task(
+        "review",
+        "Review the open changes",
+        every(1),
+        Some("2026-12-21T12:20:00Z"),
+    );
+    review["lastRunStatus"] = "succeeded".into();
+    let mut triage = task(
+        "triage",
+        "Triage new issues",
+        every(4),
+        Some("2026-12-21T15:00:00Z"),
+    );
+    triage["lastRunStatus"] = "failed".into();
+    let mut nightly = task("nightly", "Nightly test run", every(24), None);
+    nightly["enabled"] = false.into();
+    let deploy = task("deploy", "After a deploy", json!({"type": "webhook"}), None);
+    let digest = task(
+        "digest",
+        "Weekly digest",
+        every(168),
+        Some("2026-12-25T16:00:00Z"),
+    );
+    main.set_scheduled(&json!({"timeZone": "Europe/Madrid",
+        "tasks": [nightly, digest, deploy, triage, review]}));
+    allow(main, &["orchestration:operate"]);
+}
+
+/// Answers what the session may do, if that was asked.
+fn allow(main: &mut Main, permissions: &[&str]) {
+    let asked = last(main, |action| match action {
+        Action::Fetch {
+            number,
+            source: Source::Own(path),
+            ..
+        } if path == talia_native_client::usage::SESSION => Some(*number),
+        _ => None,
+    });
+    if let Some(number) = asked {
+        let session = json!({"authenticated": true, "permissions": permissions});
+        let file = Ok(File {
+            bytes: session.to_string().into_bytes().into(),
+            decoded: None,
+        });
+        main.heard(Event::Fetched { number, file });
+    }
+}
+
+/// The load of the server's machine, turned on, where memory runs short and the disk is full.
+pub fn load(app: &mut App, dark: bool) {
+    scenes::actions(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.set_config(&json!({
+        "hostPressure": {"memory": "elevated", "cpu": "none", "io": "none", "disk": "severe",
+            "diskFreeBytes": 2_147_483_648_u64},
+    }));
+    main.show_on_card("machineLoad", true);
+    let asked = last(main, |action| match action {
+        Action::Call { number, call } if call.method == load::RESOURCES => Some(*number),
+        _ => None,
+    });
+    let gib = |count: u64| count << 30;
+    if let Some(number) = asked {
+        let answer = Ok(json!({
+            "cpuUtilization": 0.421, "cpuCount": 8,
+            "availableMemoryBytes": gib(46), "totalMemoryBytes": gib(64),
+            "diskFreeBytes": gib(100), "diskTotalBytes": gib(400),
+            "disks": [{"mount": "/", "label": null, "freeBytes": gib(100),
+                "totalBytes": gib(400), "isT3Storage": true, "isWslDrive": false}],
+        }));
+        main.heard(Event::Answered { number, answer });
+    }
+}
+
+/// The agent's task list, turned on: one step done, one under way, one to come.
+pub fn tasks(app: &mut App, dark: bool) {
+    let mut thread = scenes::thread_of(Vec::new(), &[("r1", RunStatus::Running)]);
+    let step = |id: &str, text: &str, status, duration_ms| Step {
+        id: id.into(),
+        text: text.into(),
+        status,
+        duration_ms,
+    };
+    thread.tasks = Some(Arc::from([
+        step("s1", "Read the logbook", Progress::Completed, Some(42_000)),
+        step("s2", "Paint the door", Progress::Running, None),
+        step("s3", "Trim the wick", Progress::Pending, None),
+    ]));
+    scenes::show(app, dark, thread);
+    if let Some(main) = app.main_mut() {
+        main.show_on_card("tasks", true);
+    }
+}
+
+/// The menu that chooses what the card shows.
+pub fn menu(app: &mut App, dark: bool) {
+    servers(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.open_card_menu(None);
+    }
+}

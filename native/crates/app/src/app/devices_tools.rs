@@ -343,7 +343,7 @@ impl Main {
         let Some(detail) = Detail::read(value) else {
             return;
         };
-        self.each_pane(|main| {
+        self.every_pane(|main| {
             if main.device.tools.target.as_ref() == Some(target) {
                 // What a read still on its way says is older than this.
                 main.devices_tools.reads += 1;
