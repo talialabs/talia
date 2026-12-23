@@ -28,6 +28,7 @@ use crate::store::Store;
 pub const BUILT: &[&str] = &[
     // Appearance
     "color-scheme",
+    "math-rendering",
     // Threads
     "default-model",
     "fallback-model",
@@ -248,6 +249,18 @@ macro_rules! choices {
 
 /// The settings that draw themselves, in the order of their pages.
 pub const TABLE: &[Setting] = &[
+    Setting {
+        id: "math-rendering",
+        page: "appearance",
+        section: "Interface",
+        key: "mathRenderingEnabled",
+        held: Held::Device,
+        about: "Typeset LaTeX math, such as $x^2$ or \\[x^2\\], in messages and Markdown previews.",
+        label: "Render math",
+        reset: "Reset math rendering to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+    },
     Setting {
         id: "send-shortcut",
         page: "chat",

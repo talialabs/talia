@@ -68,7 +68,7 @@ fn button(look: &Look, key: &str, words: &str, variant: ButtonVariant, run: fn(&
 }
 
 fn markdown(look: &Look, key: String, words: &str) -> El {
-    Markdown::new(words)
+    look.typeset(Markdown::new(words), words)
         .key(key)
         .style(look.markdown.clone())
         .selectable(true)

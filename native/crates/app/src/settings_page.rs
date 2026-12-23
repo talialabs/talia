@@ -132,7 +132,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
     let mut layer = Vec::new();
     let body = match page {
         Page::General => alerts_view::settings(look, app, main, &mut layer),
-        Page::Appearance => appearance(look, app, main),
+        Page::Appearance => appearance(look, app, main, &mut layer),
         Page::Voice => dictation_view::page(look, main, &mut layer),
         Page::Providers => providers(look, main, &mut layer),
         Page::Threads => threads(look, main, &mut layer),
@@ -501,7 +501,7 @@ fn sketch(dark: bool, width: f32) -> El {
         )
 }
 
-fn appearance(look: &Look, app: &App, main: &Main) -> El {
+fn appearance(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     let current = app.appearance();
     let width = (CONTENT - 2.0 * 16.0) / 3.0;
     let choice = |one: Appearance, name: &'static str| {
@@ -569,6 +569,7 @@ fn appearance(look: &Look, app: &App, main: &Main) -> El {
         .gap(10.0)
         .child(modes)
         .child(word_wrap(look, app.word_wrap()))
+        .child(preferences_view::appearance(look, main, layer))
 }
 
 fn word_wrap(look: &Look, on: bool) -> El {

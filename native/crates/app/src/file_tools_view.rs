@@ -457,7 +457,7 @@ fn rendered(look: &Look, main: &Main, path: &str, words: &str, truncated: bool) 
     let words = markdown::masked(words);
     let from = path.to_owned();
     let pictures = main.page_pictures(path, &words);
-    let page = Markdown::new(&*words)
+    let page = look.typeset(Markdown::new(&*words), &words)
         .key(key.clone())
         .style(look.markdown.clone())
         .selectable(true)

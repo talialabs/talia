@@ -997,7 +997,7 @@ fn linked(
 
 /// Markdown of a question or of an agent's reply.
 pub(crate) fn prose(look: &Look, key: String, words: &str) -> El {
-    Markdown::new(words)
+    look.typeset(Markdown::new(words), words)
         .key(key)
         .style(look.markdown.clone())
         .selectable(true)

@@ -5,7 +5,7 @@
 use rune::tok::TextStyle;
 use rune::{Color, Shadow, hex};
 use rune_kit::syntax::{Syntax, SyntaxTheme};
-use rune_kit::{Kit, MarkdownStyle, PaletteSeed};
+use rune_kit::{Kit, Markdown, MarkdownStyle, PaletteSeed};
 use talia_native_client::preferences::Device;
 
 pub struct Look {
@@ -48,6 +48,8 @@ pub struct Look {
     pub added: Color,
     pub removed: Color,
     pub markdown: MarkdownStyle,
+    /// The setting "Render math".
+    pub math: bool,
     /// Links, and the chips of quotes in the message field.
     pub link: Color,
 }
@@ -136,8 +138,32 @@ impl Look {
                 look.kit.roles.added = Some(look.added);
                 look.kit.roles.removed = Some(look.removed);
             }
+            look.math = device.value("mathRenderingEnabled") == true;
             look
         })
+    }
+
+    /// `markdown` of `words`, with math typeset or left as words, as the setting "Render math" says.
+    /// Every Markdown of the app goes through this: Rune typesets on its own otherwise.
+    #[must_use]
+    pub fn typeset(&self, markdown: Markdown, words: &str) -> Markdown {
+        // A renderer of its own keeps Rune from remembering a document, so only where it matters.
+        if !["$", "\\(", "\\[", "latex", "math"]
+            .iter()
+            .any(|sign| words.contains(sign))
+        {
+            return markdown;
+        }
+        if self.math {
+            // The web app shows a ```latex block as its source.
+            markdown
+                .math_allow_suffix(true)
+                .fence_renderer("latex", |_, _| None)
+        } else {
+            markdown
+                .math_renderer(|_, _| None)
+                .inline_math_renderer(|_, _| None)
+        }
     }
 
     #[must_use]
@@ -219,6 +245,7 @@ impl Look {
             failed: c("#ab0000", "#ff786c"),
             added: c("#006a0f", "#5ed56b"),
             removed: c("#ab0000", "#ff786c"),
+            math: false,
             markdown,
             link,
         }

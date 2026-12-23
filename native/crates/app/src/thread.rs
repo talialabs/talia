@@ -171,7 +171,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         // What a row asks for is named by its pane.
         main.pane(),
     );
-    let deps = (entry.version, dark, now, tight, drawn);
+    let deps = (entry.version, (dark, shown.look.math), now, tight, drawn);
     let card = (first_sent == Some(index))
         .then(|| main.setup_card())
         .flatten();
@@ -190,8 +190,11 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         found,
         words.map(str::to_owned),
         at,
+        // Moves when an equation the row drew as words has been typeset.
+        rune_kit::math::version(entry.row.key()),
     );
     memo(entry.row.key(), deps, || {
+        rune_kit::math::collect(entry.row.key(), || {
         let row = rows::view(&entry.row, &shown);
         let row = if found {
             find_view::mark(shown.look, row)
@@ -208,6 +211,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         let row = col().child(row).children(card);
         // It is built when it is scrolled to, so the walk over the pane misses it.
         pane_view::own(main.pane(), row)
+        })
     })
 }
 

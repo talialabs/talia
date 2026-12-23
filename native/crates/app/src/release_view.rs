@@ -62,7 +62,7 @@ fn open_page(app: &mut App, page: &str, tx: &mut Tx) {
 
 /// What the release's authors say of it. No picture is fetched and raw HTML is not drawn.
 fn notes(look: &Look, words: &str) -> El {
-    let markdown = Markdown::new(words)
+    let markdown = look.typeset(Markdown::new(words), words)
         .key("release-notes-text")
         .style(look.markdown.clone())
         .missing_image(MissingImage::AltText)
