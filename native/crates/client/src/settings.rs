@@ -155,7 +155,12 @@ impl Config {
                 return changed;
             }
             Some("providerStatuses") => ("providers", &event["payload"]["providers"]),
-            Some("keybindingsUpdated") => ("keybindings", &event["payload"]["keybindings"]),
+            // Its problems with the file come along.
+            Some("keybindingsUpdated") => {
+                let payload = &event["payload"];
+                let keys = self.set("keybindings", payload["keybindings"].clone());
+                return self.set("issues", payload["issues"].clone()) || keys;
+            }
             Some("settingsUpdated") => ("settings", &event["payload"]["settings"]),
             Some("usageLimitSourcesUpdated") => ("usageLimitSources", &event["payload"]["sources"]),
             Some("hostPressureUpdated") => ("hostPressure", &event["payload"]),
@@ -193,6 +198,18 @@ impl Config {
     #[must_use]
     pub fn settings(&self) -> &Value {
         &self.value["settings"]
+    }
+
+    /// What the server cannot read of its keybindings file, when it cannot
+    /// (`createKeybindingsUpdateToastController`).
+    #[must_use]
+    pub fn keybindings_problem(&self) -> Option<&str> {
+        let issues = self.value["issues"].as_array()?;
+        let of_keys = |issue: &&Value| {
+            let kind = issue["kind"].as_str();
+            kind.is_some_and(|kind| kind.starts_with("keybindings."))
+        };
+        issues.iter().find(of_keys)?["message"].as_str()
     }
 
     /// What the user chose for this machine, else what the server found, else a server

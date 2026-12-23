@@ -23,7 +23,7 @@ fn a_setting_is_found_and_its_row_marked() {
     let mut runtime = scene("settings-search");
     assert!(runtime.find("found-diff-layout").is_some());
     // What this app does not have is not found.
-    assert!(runtime.find("found-proactive-panels").is_none());
+    assert!(runtime.find("found-shared-panel-width").is_none());
     runtime.click("found-diff-layout");
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).settings_page(), Some(Page::Diffs));

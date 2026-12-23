@@ -27,6 +27,7 @@ use crate::secret;
 use crate::time::{Millis, optional};
 use crate::turns::banners::{self, Interrupt, RunStop};
 use crate::turns::compact;
+use crate::turns::resume;
 use crate::wire::{
     Attempt, ContextUsage, DeltaTarget, FileOperation, HistoryPage, ProviderThread, ProviderTurn,
     Run, RuntimeRequest, Sent, TextDelta, ThreadItem, ThreadSnapshot, TurnItem, VisibleItem,
@@ -66,6 +67,8 @@ pub struct ThreadView {
     pub stop: Option<RunStop>,
     /// The steps of the agent's latest task list, where it wrote one.
     pub tasks: Option<Arc<[tasks::Step]>>,
+    /// What deciding whether to offer a compaction looks at.
+    pub resume: resume::Facts,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -207,6 +210,8 @@ pub enum Kind {
         failure: Option<String>,
         /// It is under way: the working line says so, and no line of its own shows yet.
         running: bool,
+        /// Under way, and nobody's message waits for it: its line shows, and no working line.
+        ahead: bool,
     },
     /// Where a fork was made: the other thread, and whether this one comes from it.
     Fork {
@@ -534,6 +539,7 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
                 ),
                 failure: summary.filter(|words| failed && !words.is_empty()),
                 running: compact::is_active(&item.status),
+                ahead: false,
             })
         }
         "notification" => {
@@ -643,6 +649,10 @@ struct Wire {
     /// Of a request to stop: when it was asked, and whether it went unanswered.
     asked: Option<Millis>,
     unresponsive: bool,
+    /// Of a `/compact` that was sent by itself.
+    idle: Option<resume::Reason>,
+    /// Of a compaction that finished.
+    compacted: Option<resume::Compacted>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -710,6 +720,7 @@ impl Entry {
     fn new(mut item: TurnItem, local: bool) -> Self {
         let (native, files) = (Native::of(&item), files(&item));
         let preparation = Preparation::of(&item);
+        let (idle, compacted) = (resume::reason(&item), compacted(&item));
         let piece = Piece::of(&item).map(Arc::new);
         let app = shown_app(&item);
         let kind = kind(&mut item, local);
@@ -735,6 +746,8 @@ impl Entry {
             agent: item.provider_thread_id,
             native,
             files,
+            idle,
+            compacted,
         };
         let app = app.map(|app| {
             Arc::new(Item {
@@ -1238,7 +1251,7 @@ impl ThreadFold {
             "provider-turn.updated" => {
                 let turn = read::<ProviderTurn>(payload)?;
                 match self.turns.iter().rposition(|old| old.id == turn.id) {
-                    Some(index) => self.turns[index] = turn,
+                    Some(index) => self.turns[index] = turn.after(&self.turns[index]),
                     None => self.turns.push(turn),
                 }
                 Ok(true)
@@ -1520,10 +1533,15 @@ impl ThreadFold {
     #[must_use]
     pub fn view(&self) -> ThreadView {
         let starting = self.starting();
+        let idle = self.idle_runs();
+        let shown = |item: &Arc<Item>| match item.run.as_deref().and_then(|run| idle.get(run)) {
+            Some(of) => named(item, of),
+            None => Some(self.with_tail(item)),
+        };
         let items = (self.entries.iter())
             .filter(|entry| self.is_visible(entry, starting))
             .flat_map(|entry| {
-                let item = entry.item.as_ref().map(|item| self.with_tail(item));
+                let item = entry.item.as_ref().and_then(shown);
                 item.into_iter().chain(entry.app.clone())
             });
         ThreadView {
@@ -1552,7 +1570,57 @@ impl ThreadFold {
             origins: Arc::new(self.origins()),
             stop: self.run_stop(),
             tasks: self.tasks(),
+            resume: self.resume(),
         }
+    }
+
+    /// The turns that are a compaction nobody typed.
+    fn idle_runs(&self) -> HashMap<&str, IdleRun> {
+        let mut idle: HashMap<&str, IdleRun> = { self.entries.iter() }
+            .filter_map(|entry| {
+                let reason = entry.wire.idle?;
+                let id = entry.wire.run.as_deref()?;
+                let run = self.runs.iter().rfind(|run| run.id == id);
+                let status = run.map_or(RunStatus::Completed, |run| run_times(run).status);
+                Some((
+                    id,
+                    IdleRun {
+                        reason,
+                        status,
+                        said: false,
+                    },
+                ))
+            })
+            .collect();
+        if !idle.is_empty() {
+            for entry in &self.entries {
+                let run = entry.wire.run.as_deref();
+                let run = run.and_then(|run| idle.get_mut(run));
+                if let Some(run) = run {
+                    run.said |= entry.wire.kind == "compaction";
+                }
+            }
+        }
+        idle
+    }
+
+    fn resume(&self) -> resume::Facts {
+        // The rows of a fork's source count too, as they are all in the conversation.
+        let compaction = { self.entries.iter() }
+            .filter(|entry| self.is_visible(entry, None))
+            .filter_map(|entry| entry.wire.compacted.clone())
+            .collect();
+        let source = resume::Source {
+            record: &self.record,
+            runs: &self.runs,
+            attempts: &self.attempts,
+            turns: &self.turns,
+            agents: &self.agents,
+            active_agent: self.active_agent.as_deref(),
+            transfers: &self.transfers,
+            compaction,
+        };
+        resume::facts(&source, &self.requests)
     }
 
     fn tasks(&self) -> Option<Arc<[tasks::Step]>> {
@@ -1693,6 +1761,78 @@ impl ThreadFold {
                     .and_then(|agent| agent.context_usage)
             })
     }
+}
+
+fn compacted(item: &TurnItem) -> Option<resume::Compacted> {
+    if item.kind != "compaction" || item.status != "completed" {
+        return None;
+    }
+    let at = item.completed_at.as_ref().or(item.updated_at.as_ref())?;
+    Some(resume::Compacted {
+        after: item.after_token_count,
+        at: crate::time::millis(at)?,
+        agent: item.provider_thread_id.clone(),
+    })
+}
+
+struct IdleRun {
+    reason: resume::Reason,
+    status: RunStatus,
+    /// The server has its own row for the compaction.
+    said: bool,
+}
+
+/// A row of such a turn: the `/compact` itself is not shown, and the line of the compaction says
+/// why it was made (`deriveMessagesTimelineRows`).
+fn named(item: &Arc<Item>, run: &IdleRun) -> Option<Arc<Item>> {
+    let under_way = matches!(run.status, RunStatus::Running | RunStatus::Held);
+    let ahead = under_way && run.reason == resume::Reason::BeforeExpiry;
+    let kind = match &item.kind {
+        Kind::User { .. } => {
+            if run.said {
+                return None;
+            }
+            let words = match run.status {
+                RunStatus::Running | RunStatus::Held => run.reason.compacting(),
+                RunStatus::Interrupted => "Context compaction stopped",
+                RunStatus::Failed => "Context compaction failed",
+                RunStatus::Completed | RunStatus::RolledBack => "Context compaction",
+            };
+            Kind::Compaction {
+                words: words.to_owned(),
+                failure: None,
+                running: under_way,
+                ahead,
+            }
+        }
+        Kind::Compaction {
+            words,
+            failure,
+            running,
+            ..
+        } => Kind::Compaction {
+            words: match words.strip_prefix("Context compacted") {
+                Some(counts) => format!("{}{counts}", run.reason.title()),
+                None if *running && ahead => run.reason.compacting().to_owned(),
+                None => words.clone(),
+            },
+            failure: failure.clone(),
+            running: *running,
+            ahead: *running && ahead,
+        },
+        _ => return Some(Arc::clone(item)),
+    };
+    let mut item = Item::clone(item);
+    if matches!(item.kind, Kind::User { .. }) {
+        item.status = match run.status {
+            RunStatus::Running | RunStatus::Held => Status::Running,
+            RunStatus::Interrupted => Status::Cancelled,
+            RunStatus::Failed => Status::Failed,
+            RunStatus::Completed | RunStatus::RolledBack => Status::Done,
+        };
+    }
+    item.kind = kind;
+    Some(Arc::new(item))
 }
 
 /// A notice that a turn repeats is one row that counts (`deduplicateSystemNotices`).

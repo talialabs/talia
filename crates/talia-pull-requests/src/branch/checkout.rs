@@ -457,6 +457,9 @@ impl PullRequestCheckout for BranchLookup {
             operation: "getChangeRequest",
             reference,
         };
+        if self.of_a_tanstack(cwd, &repo, reference).await {
+            return self.tanstack_pull_request(cwd, &repo, reference).await;
+        }
         if self.of_an_origin(cwd, &repo, reference).await {
             return self.origin_pull_request(cwd, &repo, reference).await;
         }
@@ -495,6 +498,9 @@ impl PullRequestCheckout for BranchLookup {
             operation: "checkoutChangeRequest",
             reference,
         };
+        if self.of_a_tanstack(cwd, &repo, reference).await {
+            return self.tanstack_check_out(cwd, &repo, reference).await;
+        }
         if self.of_an_origin(cwd, &repo, reference).await {
             return self.origin_check_out(cwd, &repo, reference).await;
         }
@@ -585,6 +591,9 @@ impl PullRequestCheckout for BranchLookup {
         let repo = Repo::new(&self.git, cwd, &self.environment, &self.ids);
         // A URL of another forge's public host names that forge's repository,
         // whatever the checkout is on.
+        if host.eq_ignore_ascii_case(crate::tanstack::HOST) && self.hosted.is_some() {
+            return self.tanstack_clone_urls(repository).await;
+        }
         if host.eq_ignore_ascii_case("gitlab.com")
             || (!remote::is_github_name(host) && self.of_a_gitlab(cwd, &repo, "").await)
         {
