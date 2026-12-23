@@ -2,7 +2,8 @@
 //! in the client's `rewind`; here it is asked, carried out, and the message put back.
 //!
 //! The order matters: the message's text and attachments are in hand before the server is asked to
-//! throw it away, and they go into the field only when the thread shows that it did.
+//! throw it away, and they go into the field only when the thread shows that it did. A try that the
+//! app has given up on may still succeed, so it is kept until it fails or another does its work.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -43,9 +44,13 @@ struct Sent {
     /// The app has said that it took too long, or that the server did not answer. If the thread
     /// still turns out to have gone back, the message comes back all the same.
     given_up: bool,
+    /// What the app said then, which is taken back if it was wrong.
+    told: Option<String>,
 }
 
 struct Pending {
+    /// Which try of the app this is: what arrives for another is not for this one.
+    attempt: u64,
     turn: u32,
     restore_files: bool,
     message: Message,
@@ -53,10 +58,22 @@ struct Pending {
     sent: Option<Sent>,
 }
 
+/// The messages of this app that are going into a thread.
+#[derive(Default)]
+struct OnWay {
+    /// Sends that the server has not answered.
+    unanswered: u32,
+    /// Where the answered ones are in the server's log: the thread shows them from there on.
+    sequence: i64,
+}
+
 #[derive(Default)]
 pub struct State {
     pub confirm: Option<Confirm>,
-    pending: HashMap<String, Pending>,
+    /// By thread, the oldest first. All but the last have been given up.
+    pending: HashMap<String, Vec<Pending>>,
+    attempts: u64,
+    on_way: HashMap<String, OnWay>,
     /// Failures of threads that were not open.
     errors: HashMap<String, String>,
     /// The field is to have the keys.
@@ -67,17 +84,52 @@ impl Main {
     /// Whether the open thread is being rewound: nothing is sent into it meanwhile.
     #[must_use]
     pub fn rewinding(&self) -> bool {
-        let pending = self.thread_id().and_then(|id| self.rewind.pending.get(id));
-        pending.is_some_and(|pending| !pending.sent.as_ref().is_some_and(|sent| sent.given_up))
+        let tries = self.thread_id().and_then(|id| self.rewind.pending.get(id));
+        tries.is_some_and(|tries| {
+            let given_up = |one: &Pending| one.sent.as_ref().is_some_and(|sent| sent.given_up);
+            !tries.iter().all(given_up)
+        })
+    }
+
+    pub(super) fn message_sent_off(&mut self, thread: &str) {
+        let way = self.rewind.on_way.entry(thread.to_owned()).or_default();
+        way.unanswered += 1;
+        self.refold();
+    }
+
+    /// The server has answered: with its place in the log, or with none when it did not take it.
+    pub(super) fn message_answered(&mut self, thread: &str, sequence: Option<i64>) {
+        if let Some(way) = self.rewind.on_way.get_mut(thread) {
+            way.unanswered = way.unanswered.saturating_sub(1);
+            way.sequence = way.sequence.max(sequence.unwrap_or_default());
+            self.refold();
+        }
+    }
+
+    /// Whether a message is going into the open thread that it does not show yet. The server takes a
+    /// rewind all the same, and the message would land in what is left.
+    fn message_on_its_way(&self) -> bool {
+        let Some(id) = self.thread_id() else {
+            return false;
+        };
+        self.rewind.on_way.get(id).is_some_and(|way| {
+            let shown = self.thread().map(|thread| thread.rewind.sequence);
+            way.unanswered > 0 || shown.is_none_or(|shown| shown < way.sequence)
+        })
     }
 
     fn turn_runs(&self) -> bool {
         let listed = self.thread_row().is_some_and(|row| row.state.is_running());
         let running = self.thread().is_some_and(|thread| {
             let mut runs = thread.runs.iter();
-            runs.any(|run| run.status == RunStatus::Running)
+            thread.rewind.starting || runs.any(|run| run.status == RunStatus::Running)
         });
         listed || running
+    }
+
+    /// Whether something is under way that no rewind may be begun beside.
+    fn rewind_busy(&self) -> bool {
+        self.turn_runs() || self.message_on_its_way() || self.rewinding()
     }
 
     fn rewind_supported(&self) -> bool {
@@ -93,8 +145,7 @@ impl Main {
     pub fn rewind_button(&self, item: &str) -> Option<bool> {
         let thread = self.thread()?;
         thread.rewind.targets.get(item)?;
-        self.rewind_supported()
-            .then(|| self.turn_runs() || self.rewinding())
+        self.rewind_supported().then(|| self.rewind_busy())
     }
 
     fn rewind_refusal(&self, busy: bool) -> Option<String> {
@@ -123,7 +174,7 @@ impl Main {
         let Some(&turn) = self.thread().and_then(|open| open.rewind.targets.get(item)) else {
             return;
         };
-        if let Some(why) = self.rewind_refusal(self.turn_runs() || self.rewinding()) {
+        if let Some(why) = self.rewind_refusal(self.rewind_busy()) {
             self.notice = Some(why);
             return;
         }
@@ -163,15 +214,19 @@ impl Main {
         };
         let thread = confirm.thread.clone();
         match self.rewind_of(&confirm, restore_files) {
-            Ok(pending) => {
+            Ok(mut pending) => {
                 self.notice = None;
+                self.rewind.attempts += 1;
+                let attempt = self.rewind.attempts;
+                pending.attempt = attempt;
                 let attachments = pending.message.attachments.clone();
-                self.rewind.pending.insert(thread.clone(), pending);
+                let tries = self.rewind.pending.entry(thread.clone()).or_default();
+                tries.push(pending);
                 if attachments.is_empty() {
-                    self.dispatch_rewind(&thread);
+                    self.dispatch_rewind(&thread, attempt);
                 }
                 for (index, attachment) in attachments.into_iter().enumerate() {
-                    self.get_carried(thread.clone(), index, attachment);
+                    self.get_carried(thread.clone(), attempt, index, attachment);
                 }
             }
             Err(why) => self.notice = Some(why),
@@ -181,7 +236,7 @@ impl Main {
 
     /// What a confirmed rewind starts with, or why it does not.
     fn rewind_of(&self, confirm: &Confirm, restore_files: bool) -> Result<Pending, String> {
-        if let Some(why) = self.rewind_refusal(self.turn_runs() || self.rewinding()) {
+        if let Some(why) = self.rewind_refusal(self.rewind_busy()) {
             return Err(why);
         }
         let changed = || rewind::CHANGED.to_owned();
@@ -214,6 +269,7 @@ impl Main {
             return Err(rewind::NO_ROOM.to_owned());
         }
         Ok(Pending {
+            attempt: 0,
             turn: confirm.turn,
             restore_files,
             message: Message {
@@ -225,13 +281,27 @@ impl Main {
         })
     }
 
-    fn get_carried(&mut self, thread: String, index: usize, carried: Carried) {
+    fn attempt_mut(&mut self, thread: &str, attempt: u64) -> Option<&mut Pending> {
+        let tries = self.rewind.pending.get_mut(thread)?;
+        tries.iter_mut().find(|one| one.attempt == attempt)
+    }
+
+    fn drop_attempt(&mut self, thread: &str, attempt: u64) {
+        if let Some(tries) = self.rewind.pending.get_mut(thread) {
+            tries.retain(|one| one.attempt != attempt);
+            if tries.is_empty() {
+                self.rewind.pending.remove(thread);
+            }
+        }
+    }
+
+    fn get_carried(&mut self, thread: String, attempt: u64, index: usize, carried: Carried) {
         let ask = Call::read("assets.createUrl", rewind::resource(&carried));
         self.call(ask, move |main, answer| {
             let address = answer.ok();
             let address = address.as_ref().and_then(attached::address);
             let Some(path) = address.map(str::to_owned) else {
-                main.without_carried(&thread, &carried);
+                main.without_carried(&thread, attempt, &carried);
                 return;
             };
             main.get_file(
@@ -239,29 +309,40 @@ impl Main {
                 |_| None,
                 move |main, file| {
                     match file {
-                        Ok(file) => main.got_carried(&thread, index, &carried, file.bytes),
-                        Err(_) => main.without_carried(&thread, &carried),
+                        Ok(file) => {
+                            main.got_carried(&thread, attempt, index, &carried, file.bytes);
+                        }
+                        Err(_) => main.without_carried(&thread, attempt, &carried),
                     };
                 },
             );
         });
     }
 
-    /// Nothing has been thrown away yet, and nothing will be.
-    fn without_carried(&mut self, thread: &str, carried: &Carried) {
-        if self.rewind.pending.remove(thread).is_some() {
+    /// Nothing has been thrown away yet for this try, and nothing will be.
+    fn without_carried(&mut self, thread: &str, attempt: u64, carried: &Carried) {
+        let unsent = self.attempt_mut(thread, attempt);
+        if unsent.is_some_and(|pending| pending.sent.is_none()) {
+            self.drop_attempt(thread, attempt);
             let why = format!("Could not restore attachment: {}", carried.name);
             self.rewind_failed(thread, why);
             self.refold();
         }
     }
 
-    fn got_carried(&mut self, thread: &str, index: usize, carried: &Carried, bytes: Arc<[u8]>) {
+    fn got_carried(
+        &mut self,
+        thread: &str,
+        attempt: u64,
+        index: usize,
+        carried: &Carried,
+        bytes: Arc<[u8]>,
+    ) {
         if carried.picture && Picture::new(&carried.name, bytes.to_vec()).is_none() {
-            self.without_carried(thread, carried);
+            self.without_carried(thread, attempt, carried);
             return;
         }
-        let Some(pending) = self.rewind.pending.get_mut(thread) else {
+        let Some(pending) = self.attempt_mut(thread, attempt) else {
             return;
         };
         if pending.sent.is_some() {
@@ -271,13 +352,13 @@ impl Main {
             *got = Some(bytes);
         }
         if pending.message.got.iter().all(Option::is_some) {
-            self.dispatch_rewind(thread);
+            self.dispatch_rewind(thread, attempt);
         }
     }
 
     /// Asks the server to throw the turns away.
-    fn dispatch_rewind(&mut self, thread: &str) {
-        let Some(pending) = self.rewind.pending.get(thread) else {
+    fn dispatch_rewind(&mut self, thread: &str, attempt: u64) {
+        let Some(pending) = self.attempt_mut(thread, attempt) else {
             return;
         };
         let (turn, restore_files) = (pending.turn, pending.restore_files);
@@ -291,11 +372,11 @@ impl Main {
             Some((watch, command))
         });
         let refusal = match ready {
-            Some(_) => self.rewind_refusal(self.turn_runs()),
+            Some(_) => self.rewind_refusal(self.turn_runs() || self.message_on_its_way()),
             None => Some(rewind::CHANGED.to_owned()),
         };
         if let Some(why) = refusal {
-            self.rewind.pending.remove(thread);
+            self.drop_attempt(thread, attempt);
             self.rewind_failed(thread, why);
             self.refold();
             return;
@@ -303,40 +384,37 @@ impl Main {
         let Some((watch, command)) = ready else {
             return;
         };
-        if let Some(pending) = self.rewind.pending.get_mut(thread) {
+        if let Some(pending) = self.attempt_mut(thread, attempt) {
             pending.sent = Some(Sent {
                 watch,
                 accepted: false,
                 deadline: None,
                 given_up: false,
+                told: None,
             });
         }
         let thread = thread.to_owned();
         self.call(Call::command(command), move |main, answer| {
-            main.rewind_answered(&thread, &request, answer);
+            main.rewind_answered(&thread, attempt, answer);
         });
     }
 
-    fn rewind_answered(&mut self, thread: &str, request: &str, answer: Result<Value, Refusal>) {
-        let Some(pending) = self.rewind.pending.get_mut(thread) else {
+    fn rewind_answered(&mut self, thread: &str, attempt: u64, answer: Result<Value, Refusal>) {
+        let pending = self.attempt_mut(thread, attempt);
+        let Some(sent) = pending.and_then(|pending| pending.sent.as_mut()) else {
             return;
         };
-        let Some(sent) = &mut pending.sent else {
-            return;
-        };
-        if sent.watch.request != request {
-            return;
-        }
         match answer {
             Ok(_) => sent.accepted = true,
             // It may have been done: the message is kept for that.
             Err(refusal) if refusal.tag == NOT_REACHED => {
                 sent.accepted = true;
                 sent.given_up = true;
+                sent.told = Some(refusal.text.clone());
                 self.rewind_failed(thread, refusal.text);
             }
             Err(refusal) => {
-                self.rewind.pending.remove(thread);
+                self.drop_attempt(thread, attempt);
                 self.rewind_failed(thread, refusal.text);
             }
         }
@@ -352,25 +430,62 @@ impl Main {
         if let Some(why) = self.rewind.errors.remove(&id) {
             self.notice = Some(why);
         }
-        let outcome = self.thread().and_then(|thread| {
-            let sent = self.rewind.pending.get(&id)?.sent.as_ref()?;
-            Some(rewind::outcome(&thread.rewind, &sent.watch, sent.accepted))
-        });
-        match outcome {
-            None | Some(Outcome::Waiting) => {}
-            Some(Outcome::Failed(why)) => {
-                self.rewind.pending.remove(&id);
-                self.notice = Some(why);
-            }
-            Some(Outcome::Done(unrestored)) => {
-                if let Some(pending) = self.rewind.pending.remove(&id) {
-                    self.give_message_back(&id, pending.message);
+        let Some((open, tries)) = self.thread().zip(self.rewind.pending.get(&id)) else {
+            return;
+        };
+        let outcomes: Vec<(u64, u32, Outcome)> = { tries.iter() }
+            .filter_map(|one| {
+                let sent = one.sent.as_ref()?;
+                let outcome = rewind::outcome(&open.rewind, &sent.watch, sent.accepted);
+                Some((one.attempt, one.turn, outcome))
+            })
+            .collect();
+        let mut done: Option<(u32, Vec<String>)> = None;
+        for (attempt, turn, outcome) in outcomes {
+            match outcome {
+                Outcome::Waiting => {}
+                Outcome::Failed(why) => {
+                    self.drop_attempt(&id, attempt);
+                    self.notice = Some(why);
                 }
-                if let Some(warning) = rewind::unrestored_warning(&unrestored) {
-                    self.notice = Some(warning);
+                // The one that went back furthest; of two that went as far, the later.
+                Outcome::Done(unrestored) => {
+                    if done.as_ref().is_none_or(|(furthest, _)| turn <= *furthest) {
+                        done = Some((turn, unrestored));
+                    }
                 }
-                self.rewind.focus = true;
             }
+        }
+        if let Some((turn, unrestored)) = done {
+            self.gone_back(&id, turn);
+            if let Some(warning) = rewind::unrestored_warning(&unrestored) {
+                self.notice = Some(warning);
+            }
+            self.rewind.focus = true;
+        }
+    }
+
+    /// The thread has gone back to `turn`: every message that a try wanted from after it is gone,
+    /// and comes back, once each.
+    fn gone_back(&mut self, thread: &str, turn: u32) {
+        let tries = self.rewind.pending.remove(thread).unwrap_or_default();
+        let (mut gone, kept): (Vec<_>, Vec<_>) =
+            tries.into_iter().partition(|one| one.turn >= turn);
+        if !kept.is_empty() {
+            self.rewind.pending.insert(thread.to_owned(), kept);
+        }
+        let told = |one: &Pending| one.sent.as_ref().and_then(|sent| sent.told.clone());
+        if gone.iter().any(|one| {
+            let told = told(one);
+            told.is_some() && told == self.notice
+        }) {
+            self.notice = None;
+        }
+        // Of several tries for a message, the last one that was sent has all of it.
+        gone.sort_by_key(|one| (one.turn, one.sent.is_none(), u64::MAX - one.attempt));
+        gone.dedup_by_key(|one| one.turn);
+        for one in gone {
+            self.give_message_back(thread, one.message);
         }
     }
 
@@ -413,7 +528,10 @@ impl Main {
     pub fn rewind_clock(&mut self, now: Millis) -> Option<Millis> {
         let mut late = Vec::new();
         let mut next: Option<Millis> = None;
-        for (thread, pending) in &mut self.rewind.pending {
+        let tries = self.rewind.pending.iter_mut();
+        for (thread, pending) in
+            tries.flat_map(|(id, tries)| tries.iter_mut().map(move |it| (id, it)))
+        {
             let Some(sent) = &mut pending.sent else {
                 continue;
             };
@@ -423,6 +541,7 @@ impl Main {
             let deadline = *sent.deadline.get_or_insert(now + rewind::PATIENCE_MS);
             if now >= deadline {
                 sent.given_up = true;
+                sent.told = Some(rewind::TIMED_OUT.to_owned());
                 late.push(thread.clone());
             } else {
                 next = Some(next.map_or(deadline, |next| next.min(deadline)));

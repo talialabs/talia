@@ -75,6 +75,7 @@ impl Main {
             model,
             access,
         };
+        self.message_sent_off(&thread);
         self.act(Action::Send { thread, message });
     }
 

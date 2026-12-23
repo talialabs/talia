@@ -323,12 +323,28 @@ fn stored(kind: &str, id: &str, name: &str, mime: &str) -> Value {
     json!({"type": kind, "id": id, "name": name, "mimeType": mime, "sizeBytes": 33})
 }
 
+/// The addresses that a rewind asked for. The row asks for its own pictures, without a name.
+fn urls(runtime: &Runtime<App>) -> Vec<(u64, Value)> {
+    let mut calls = calls(runtime, "assets.createUrl");
+    calls.retain(|(_, payload)| payload["resource"].get("fileName").is_some());
+    calls
+}
+
+fn fetches(runtime: &Runtime<App>) -> Vec<u64> {
+    { actions(runtime).iter() }
+        .filter_map(|action| match action {
+            Action::Fetch { number, .. } => Some(*number),
+            _ => None,
+        })
+        .collect()
+}
+
 fn arrives(runtime: &mut Runtime<App>, bytes: Result<&'static [u8], ()>) {
-    let fetch = { actions(runtime).iter().rev() }.find_map(|action| match action {
-        Action::Fetch { number, .. } => Some(*number),
-        _ => None,
-    });
-    let number = fetch.expect("a fetch");
+    let number = fetches(runtime).pop().expect("a fetch");
+    arrives_at(runtime, number, bytes);
+}
+
+fn arrives_at(runtime: &mut Runtime<App>, number: u64, bytes: Result<&'static [u8], ()>) {
     runtime.update(move |app, _| {
         let file = bytes
             .map(|bytes| File {
@@ -354,12 +370,6 @@ fn attachments_are_in_hand_before_anything_is_thrown_away() {
         settle(runtime);
         runtime.click("rewind-keep");
         settle(runtime);
-    };
-    let urls = |runtime: &Runtime<App>| {
-        let mut calls = calls(runtime, "assets.createUrl");
-        // The row asks for its own picture too.
-        calls.retain(|(_, payload)| payload["resource"].get("fileName").is_some());
-        calls
     };
 
     // The picture cannot be got: the thread stays.
@@ -433,6 +443,199 @@ fn a_thread_left_meanwhile_has_its_message_on_the_way_back() {
     assert_eq!(draft(&runtime), AGAIN);
 }
 
+/// Lets so much time pass that the app gives up on what was asked.
+fn too_long(runtime: &mut Runtime<App>) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        let due = main.rewind_clock(scenes::NOW).expect("a deadline");
+        main.rewind_clock(due);
+    });
+    settle(runtime);
+}
+
+fn open(runtime: &mut Runtime<App>, thread: &'static str) {
+    runtime.update(move |app, _| app.main_mut().expect("main").open_thread(thread));
+    settle(runtime);
+}
+
+fn press(runtime: &mut Runtime<App>, key: &str) {
+    runtime.click(key);
+    settle(runtime);
+}
+
+#[test]
+fn a_try_that_was_given_up_still_gives_its_message_back() {
+    // The second try is refused, and the first succeeds after all.
+    let mut runtime = scene("rewind");
+    let (number, _) = rewind_second(&mut runtime);
+    answer(&mut runtime, number, Ok(json!({"sequence": 1})));
+    too_long(&mut runtime);
+    let (number, _) = rewind_second(&mut runtime);
+    assert_eq!(rollbacks(&runtime).len(), 2);
+    let busy = Refusal {
+        tag: "OrchestrationV2DispatchError".into(),
+        text: "A rollback is under way.".into(),
+    };
+    answer(&mut runtime, number, Err(busy));
+    assert_eq!(draft(&runtime), "");
+    show(&mut runtime, rewound);
+    assert_eq!(draft(&runtime), AGAIN);
+
+    // The first succeeds while the second still gets the picture.
+    let mut runtime = scene("rewind");
+    let picture = vec![stored("image", "a1", "shot.png", "image/png")];
+    carrying(&mut runtime, picture, Value::Null);
+    let ask = |runtime: &mut Runtime<App>| {
+        press(runtime, "again/sent/edit-from-here");
+        press(runtime, "rewind-keep");
+    };
+    ask(&mut runtime);
+    let (number, _) = urls(&runtime).pop().expect("asked");
+    answer(&mut runtime, number, Ok(json!({"relativeUrl": "/a/1"})));
+    arrives(&mut runtime, Ok(PNG));
+    let (number, _) = rollbacks(&runtime).pop().expect("a command");
+    answer(&mut runtime, number, Ok(json!({"sequence": 1})));
+    too_long(&mut runtime);
+    assert_eq!(notice(&runtime), Some(rewind::TIMED_OUT));
+    ask(&mut runtime);
+    show(&mut runtime, rewound);
+    let main = runtime.state.main().expect("main");
+    assert_eq!(main.draft.text, AGAIN);
+    assert_eq!(main.pictures().len(), 1, "once");
+    assert_eq!(notice(&runtime), None, "it did not take too long after all");
+    assert_eq!(rollbacks(&runtime).len(), 1);
+}
+
+#[test]
+fn a_second_try_for_an_earlier_message_brings_each_back_once() {
+    let mut runtime = scene("rewind");
+    let (number, _) = rewind_second(&mut runtime);
+    answer(&mut runtime, number, Ok(json!({"sequence": 1})));
+    too_long(&mut runtime);
+    press(&mut runtime, "ask/sent/edit-from-here");
+    press(&mut runtime, "rewind-keep");
+    let (number, _) = rollbacks(&runtime).pop().expect("a command");
+    answer(&mut runtime, number, Ok(json!({"sequence": 2})));
+    show(&mut runtime, |thread| {
+        let mut facts = (*thread.rewind).clone();
+        for run in &mut facts.runs {
+            "rolled_back".clone_into(&mut run.status);
+        }
+        facts.agents[0].last_run_ordinal = None;
+        thread.rewind = Arc::new(facts);
+        thread.items = Vec::new().into();
+    });
+    let first = "Why does the fog signal start a minute late?";
+    assert_eq!(draft(&runtime), format!("{first}\n\n{AGAIN}"));
+}
+
+#[test]
+fn what_arrives_for_a_try_that_failed_is_not_the_next_ones() {
+    let mut runtime = scene("rewind");
+    let pictures = vec![
+        stored("image", "a1", "one.png", "image/png"),
+        stored("image", "a2", "two.png", "image/png"),
+    ];
+    carrying(&mut runtime, pictures, Value::Null);
+    // Asks, gives both addresses, and tells which fetch is for which.
+    let ask = |runtime: &mut Runtime<App>| {
+        let before = fetches(runtime).len();
+        press(runtime, "again/sent/edit-from-here");
+        press(runtime, "rewind-keep");
+        let asked = urls(runtime);
+        for (at, (number, _)) in asked[asked.len() - 2..].iter().enumerate() {
+            let address = json!({"relativeUrl": format!("/a/{at}")});
+            answer(runtime, *number, Ok(address));
+        }
+        fetches(runtime).split_off(before)
+    };
+    let first = ask(&mut runtime);
+    arrives_at(&mut runtime, first[0], Err(()));
+    assert!(!runtime.state.main().expect("main").rewinding());
+
+    let second = ask(&mut runtime);
+    arrives_at(&mut runtime, first[1], Ok(PNG));
+    arrives_at(&mut runtime, second[0], Ok(PNG));
+    assert_eq!(rollbacks(&runtime), [], "its second picture is not here");
+    arrives_at(&mut runtime, second[1], Ok(PNG));
+    assert_eq!(rollbacks(&runtime).len(), 1);
+}
+
+#[test]
+fn a_message_on_its_way_holds_a_rewind_back() {
+    let mut runtime = scene("rewind");
+    // The question is open when the message goes.
+    press(&mut runtime, "again/sent/edit-from-here");
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("main");
+        main.draft.replace_text("And the lamp?");
+        main.send(tx);
+    });
+    settle(&mut runtime);
+    press(&mut runtime, "rewind-keep");
+    assert_eq!(rollbacks(&runtime), []);
+    assert!(off(&runtime, "again/sent/edit-from-here"));
+
+    // Taken by the server, and not yet in the thread.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.heard(Event::Sent {
+            thread: "t1".into(),
+            sequence: 50,
+        });
+    });
+    settle(&mut runtime);
+    assert!(off(&runtime, "again/sent/edit-from-here"));
+    show(&mut runtime, |thread| {
+        let mut facts = (*thread.rewind).clone();
+        facts.sequence = 50;
+        thread.rewind = Arc::new(facts);
+    });
+    assert!(!off(&runtime, "again/sent/edit-from-here"));
+
+    // One that did not arrive holds nothing back.
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("main");
+        main.draft.replace_text("And the horn?");
+        main.send(tx);
+    });
+    settle(&mut runtime);
+    assert!(off(&runtime, "again/sent/edit-from-here"));
+    let message = { actions(&runtime).iter().rev() }.find_map(|action| match action {
+        Action::Send { message, .. } => Some(message.clone()),
+        _ => None,
+    });
+    let message = message.expect("sent");
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("main");
+        main.heard(Event::NotSent {
+            thread: "t1".into(),
+            message,
+            reason: "Not connected.".into(),
+        });
+    });
+    settle(&mut runtime);
+    assert!(!off(&runtime, "again/sent/edit-from-here"));
+}
+
+#[test]
+fn leaving_a_thread_drops_the_question_and_a_late_success_takes_back_the_complaint() {
+    let mut runtime = scene("rewind");
+    press(&mut runtime, "again/sent/edit-from-here");
+    open(&mut runtime, "t2");
+    open(&mut runtime, "t1");
+    assert!(runtime.find("rewind-confirm").is_none());
+
+    let (number, _) = rewind_second(&mut runtime);
+    answer(&mut runtime, number, Ok(json!({"sequence": 1})));
+    open(&mut runtime, "t2");
+    too_long(&mut runtime);
+    open(&mut runtime, "t1");
+    show(&mut runtime, rewound);
+    assert_eq!(draft(&runtime), AGAIN);
+    assert_eq!(notice(&runtime), None);
+}
+
 fn git(folder: &Path, home: &Path, arguments: &[&str]) {
     let done = Command::new("git")
         .env_clear()
@@ -472,10 +675,11 @@ fn turn(runtime: &mut Runtime<App>, line: &str) {
     let line = line.to_owned();
     until(runtime, "the turn", |runtime| {
         let over = !runtime.state.main().is_some_and(|main| main.is_running());
-        over && said(runtime).contains(&line)
-            && runtime
-                .find(&format!("{}/sent/edit-from-here", message(runtime, &line)))
-                .is_some()
+        // The button takes a press again once the thread shows what the server took.
+        over && said(runtime).contains(&line) && {
+            let key = format!("{}/sent/edit-from-here", message(runtime, &line));
+            runtime.find(&key).is_some() && !off(runtime, &key)
+        }
     });
 }
 

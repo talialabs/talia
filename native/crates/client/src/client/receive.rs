@@ -200,7 +200,15 @@ impl Worker {
         };
         match command.origin {
             Origin::Message(mut sending) => {
-                sending.goes_on(value).then_some(Followup::Message(sending))
+                let sequence = value.as_ref().and_then(|value| value["sequence"].as_i64());
+                if sending.goes_on(value) {
+                    return Some(Followup::Message(sending));
+                }
+                self.tell(Event::Sent {
+                    thread: sending.thread,
+                    sequence: sequence.unwrap_or_default(),
+                });
+                None
             }
             Origin::Switch { thread, branch } => Some(Followup::Branch(thread, branch)),
             Origin::Terminal { terminal } => Some(Followup::Opened { terminal }),

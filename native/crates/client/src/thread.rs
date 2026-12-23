@@ -1125,20 +1125,28 @@ impl ThreadFold {
             turns: self.turns.clone(),
             attempts: self.attempts.clone(),
             runs: self.runs.clone(),
-            targets: HashMap::new(),
+            ..Facts::default()
         };
         let starting = self.starting();
+        facts.starting = starting.is_some();
+        facts.sequence = self.sequence.unwrap_or_default();
         let said = { self.entries.iter() }
             .filter(|entry| entry.local && self.is_visible(entry, starting))
             .filter_map(|entry| {
-                let item = entry.item.as_ref()?;
-                let by_user = match item.kind {
-                    Kind::User { .. } => true,
-                    Kind::Assistant { .. } => false,
+                // A turn that a notification woke has no message of the user, and counts as one
+                // all the same. A reply that was taken back does not.
+                let by_user = match entry.item.as_ref().map(|item| &item.kind) {
+                    Some(Kind::User { .. }) => true,
+                    Some(Kind::Assistant { text, .. })
+                        if !(text.is_empty() && entry.wire.status == "cancelled") =>
+                    {
+                        false
+                    }
+                    None if entry.wire.kind == "notification" => false,
                     _ => return None,
                 };
                 Some(Said {
-                    item: &item.id,
+                    item: &entry.wire.id,
                     run: entry.wire.run.as_deref()?,
                     by_user,
                     starts: entry.wire.starts,

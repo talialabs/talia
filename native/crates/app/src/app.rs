@@ -644,11 +644,13 @@ impl Main {
                 message,
                 reason,
             } => {
+                self.message_answered(&thread, None);
                 self.notice = Some(format!("Not sent. {reason}"));
                 self.field.give_back(&thread, message.pictures);
                 self.give_files_back(&thread, message.files);
                 self.put_back(&thread, message.text);
             }
+            Event::Sent { thread, sequence } => self.message_answered(&thread, Some(sequence)),
             Event::Failed { reason } => self.notice = Some(reason),
             Event::Answered { number, answer } => self.answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),

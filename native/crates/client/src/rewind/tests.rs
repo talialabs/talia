@@ -61,6 +61,7 @@ fn facts() -> Facts {
         attempts: Vec::new(),
         runs: (1..=3).map(|n| run(n, "completed")).collect(),
         targets: HashMap::new(),
+        ..Facts::default()
     }
 }
 

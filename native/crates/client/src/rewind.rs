@@ -114,6 +114,11 @@ pub struct Facts {
     pub turns: Vec<ProviderTurn>,
     pub attempts: Vec<Attempt>,
     pub runs: Vec<Run>,
+    /// A queued run is about to start.
+    pub starting: bool,
+    /// Where the thread stands in the server's log: what a command there did is shown from its
+    /// sequence on.
+    pub sequence: i64,
     /// The messages that can be edited, by item: the turn that each goes back to. 0 is the start.
     pub targets: HashMap<String, u32>,
 }

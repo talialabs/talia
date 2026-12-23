@@ -72,6 +72,7 @@ impl Main {
         self.notice = None;
         self.open.clear();
         self.cards.clear();
+        self.rewind.confirm = None;
         self.advance_at = None;
         self.selected = Some(id.to_owned());
         self.settle_requests();
