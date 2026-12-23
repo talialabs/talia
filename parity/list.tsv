@@ -46,10 +46,10 @@ rpc	issues.setState	3	untested	packages/contracts/src/rpc.ts:1681	apps/server/sr
 rpc	issues.summaries	3	untested	packages/contracts/src/rpc.ts:1625	apps/server/src/ws.ts:3634	components/RightPanelTabs.tsx, components/issue/IssueCommentComposer.tsx, components/issue/IssueDetailPanel.tsx, components/issue/IssueLinkPreview.tsx, components/issue/IssueThreadLinks.tsx, components/issue/IssuesPage.tsx, components/issue/useIssueIntentPrefetch.ts, hooks/useActiveCopyReferenceTarget.ts
 rpc	issues.templates	3	untested	packages/contracts/src/rpc.ts:1650	apps/server/src/ws.ts:3637	client:state/issues.ts
 rpc	issues.update	3	untested	packages/contracts/src/rpc.ts:1675	apps/server/src/ws.ts:3642	components/issue/IssueDetailPanel.tsx
-rpc	mcpApps.callTool	3	untested	packages/contracts/src/rpc.ts:1989	apps/server/src/ws.ts:4159	components/chat/McpAppFrame.tsx
-rpc	mcpApps.readResource	3	untested	packages/contracts/src/rpc.ts:2006	apps/server/src/ws.ts:4163	components/chat/McpAppFrame.tsx
-rpc	mcpApps.toolInfo	3	untested	packages/contracts/src/rpc.ts:1995	apps/server/src/ws.ts:4160	components/chat/McpAppFrame.tsx
-rpc	mcpApps.updateModelContext	3	untested	packages/contracts/src/rpc.ts:2001	apps/server/src/ws.ts:4161	components/chat/McpAppFrame.tsx
+rpc	mcpApps.callTool	3	pass	packages/contracts/src/rpc.ts:1989	apps/server/src/ws.ts:4159	components/chat/McpAppFrame.tsx
+rpc	mcpApps.readResource	3	pass	packages/contracts/src/rpc.ts:2006	apps/server/src/ws.ts:4163	components/chat/McpAppFrame.tsx
+rpc	mcpApps.toolInfo	3	pass	packages/contracts/src/rpc.ts:1995	apps/server/src/ws.ts:4160	components/chat/McpAppFrame.tsx
+rpc	mcpApps.updateModelContext	3	pass	packages/contracts/src/rpc.ts:2001	apps/server/src/ws.ts:4161	components/chat/McpAppFrame.tsx
 rpc	mcpGateway.serverIcons	3	untested	packages/contracts/src/rpc.ts:2036	apps/server/src/ws.ts:4167	components/chat/McpServerIconsContext.tsx
 rpc	mcpGateway.servers	3	untested	packages/contracts/src/rpc.ts:2030	apps/server/src/ws.ts:4166	components/chat/McpSignInCard.tsx, components/settings/ToolsSettingsPanel.tsx
 rpc	mcpGateway.signIn.complete	3	untested	packages/contracts/src/rpc.ts:2048	apps/server/src/ws.ts:4169	components/settings/ToolsSettingsPanel.tsx

@@ -49,15 +49,19 @@ fn program(home: &Path, step: &Value) -> Result<()> {
         )?;
     }
     // A request upstream did not get to, one of those side by side with a
-    // failing one, is refused as the failing ones are.
+    // failing one, is refused as the failing ones are. Where the step fails
+    // over what a reply says instead, it is answered with nothing: a refusal
+    // could arrive first and be the error.
     let mut failures = step["asked"].as_array().into_iter().flatten();
     let failure = failures.find(|one| one["reply"]["fail"].is_string());
-    let (status, body) = match failure {
+    let (status, body, exit) = match failure {
         Some(one) => (
             one["reply"]["status"].as_u64().unwrap_or(500),
             one["reply"]["body"].to_string(),
+            1,
         ),
-        None => (404, String::new()),
+        None if step["answer"]["error"].is_object() => (200, "[]".to_owned(), 0),
+        None => (404, String::new(), 1),
     };
     std::fs::write(home.join("refused"), body)?;
     let script = format!(
@@ -79,7 +83,7 @@ done
 path=${{url#https://{HOST}/api/v1/}}
 printf '%s %s %s\n' "$method" "$path" "$body" >> "$here/asked"
 case "$method $path" in
-{replies}  *) echo "HTTP/1.1 {status}" >&2; cat "$here/refused"; exit 1 ;;
+{replies}  *) echo "HTTP/1.1 {status}" >&2; cat "$here/refused"; exit {exit} ;;
 esac
 "#
     );

@@ -9,10 +9,9 @@ use serde_json::{Value, json};
 use talia_app::{App, RpcError, RpcRequest, RpcSink, SinkClosed};
 use talia_contracts::OrchestrationProjectShell;
 use talia_kernel::testing::FakeSink;
-use talia_kernel::{Cause, EventSink as _, Write, cause};
+use talia_kernel::{Cause, EventSink as _, Write};
 use talia_model::Event;
 use talia_shell::{ProjectChange, ProjectShells};
-use talia_store::Store;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
@@ -22,29 +21,15 @@ const METHOD: &str = "orchestration.subscribeShell";
 
 /// Projects whose changes the test makes.
 struct Changing {
-    listed: Vec<OrchestrationProjectShell>,
+    listed: Arc<Mutex<Vec<OrchestrationProjectShell>>>,
     changes: Mutex<Option<mpsc::UnboundedReceiver<ProjectChange>>>,
-    /// Events up to here are deleted while the projects are read.
-    meanwhile: Option<(Store, i64)>,
 }
 
 #[async_trait]
 impl ProjectShells for Changing {
     async fn list(&self) -> Result<Vec<OrchestrationProjectShell>, Cause> {
-        if let Some((store, through)) = &self.meanwhile {
-            let through = *through;
-            let write = store.write(move |tx| {
-                tx.execute(
-                    "INSERT OR REPLACE INTO orchestration_v2_projection_metadata
-                      (projection_name, schema_version, last_sequence, updated_at)
-                    VALUES ('event-log-pruned-through', 2, ?1, '')",
-                    [through],
-                )?;
-                Ok::<_, talia_store::Error>(())
-            });
-            write.await.map_err(cause)?;
-        }
-        Ok(self.listed.clone())
+        let listed = self.listed.lock().unwrap_or_else(PoisonError::into_inner);
+        Ok(listed.clone())
     }
 
     fn changes(&self, _: i64) -> BoxStream<'static, Result<ProjectChange, Cause>> {
@@ -75,6 +60,8 @@ struct Client {
     filled: Filled,
     sink: FakeSink,
     projects: mpsc::UnboundedSender<ProjectChange>,
+    /// What the database holds of the projects.
+    listed: Arc<Mutex<Vec<OrchestrationProjectShell>>>,
     items: mpsc::UnboundedReceiver<Value>,
     task: JoinHandle<Result<(), RpcError>>,
 }
@@ -87,18 +74,23 @@ impl Client {
         log_length: usize,
         any: &Value,
     ) -> Result<Self> {
-        Self::subscribe_while(shell, payload, log_length, any, None).await
+        Self::subscribe_after(shell, payload, log_length, any, "").await
     }
 
-    /// The log deletes events up to `pruned` while the stream begins.
-    async fn subscribe_while(
+    /// `sql` changes the database before.
+    async fn subscribe_after(
         shell: &Value,
         payload: Value,
         log_length: usize,
         any: &Value,
-        pruned: Option<i64>,
+        sql: &str,
     ) -> Result<Self> {
         let filled = Filled::new(&shell["tables"]).await?;
+        let sql = sql.to_owned();
+        let change = filled
+            .store
+            .write(move |tx| tx.execute_batch(&sql).map_err(talia_store::Error::from));
+        change.await?;
         let sink = FakeSink::default();
         let any: Event = serde_json::from_value(any.clone())?;
         sink.write(Write {
@@ -107,10 +99,10 @@ impl Client {
         })
         .await?;
         let (projects_send, projects_receive) = mpsc::unbounded_channel();
+        let listed = Arc::new(Mutex::new(projects(&shell["projects"])?));
         let changing = Changing {
-            listed: projects(&shell["projects"])?,
+            listed: Arc::clone(&listed),
             changes: Mutex::new(Some(projects_receive)),
-            meanwhile: pruned.map(|through| (filled.store.clone(), through)),
         };
         let app: App = filled.app(&sink, Arc::new(changing))?;
         let (send, items) = mpsc::unbounded_channel();
@@ -122,6 +114,7 @@ impl Client {
             filled,
             sink,
             projects: projects_send,
+            listed,
             items,
             task,
         })
@@ -140,8 +133,11 @@ impl Client {
                 ..Write::default()
             })
             .await?;
+        // Just after the last of them, where the next one written here will be: it
+        // sorts behind all of them and leaves none older than the client.
+        let last = self.sink.events().last().map_or(0, |event| event.sequence);
         self.projects.send(ProjectChange {
-            sequence: i64::MAX,
+            sequence: last + 1,
             project_id: "marker".to_owned(),
             project: None,
         })?;
@@ -221,44 +217,15 @@ async fn resuming_from_a_cursor() -> Result<()> {
         json!({ "kind": "synchronized", "throughSequence": head })
     );
 
-    // Two events back: the rows of their threads, then the marker.
+    // Two events back: the rows of their two threads, then the marker.
     let payload = json!({ "afterSequence": head - 2, "requestCompletionMarker": true });
     let mut client = Client::subscribe(&shell, payload, length, any).await?;
-    let first = client.next().await?;
-    assert_eq!(first["kind"], "thread.updated", "{first}");
-    assert_eq!(first["sequence"], head, "{first}");
+    for sequence in [head - 1, head] {
+        let row = client.next().await?;
+        assert_eq!(row["kind"], "thread.updated", "{row}");
+        assert_eq!(row["sequence"], sequence, "{row}");
+    }
     assert_eq!(client.next().await?["kind"], "synchronized");
-
-    // Events after the cursor may be deleted: no part of what it missed.
-    let mut pruned = shell.clone();
-    let tables = pruned["tables"].as_array_mut().context("tables")?;
-    tables.push(json!({
-        "table": "orchestration_v2_projection_metadata",
-        "columns": ["projection_name", "schema_version", "last_sequence", "updated_at"],
-        "rows": [["event-log-pruned-through", 2, head - 1, "2026-12-01T00:00:00.000Z"]],
-    }));
-    for (after, fallback, kind) in [
-        (head - 2, false, "snapshot"),
-        (head - 2, true, "snapshot-required"),
-        (head - 1, false, "thread.updated"),
-        (head, false, "synchronized"),
-    ] {
-        let mut payload = json!({ "afterSequence": after, "requestCompletionMarker": true });
-        if fallback {
-            payload["httpSnapshotFallback"] = json!(true);
-        }
-        let mut client = Client::subscribe(&pruned, payload, length, any).await?;
-        assert_eq!(client.next().await?["kind"], kind, "after {after}");
-    }
-
-    // The same when they are deleted while it is being answered.
-    for (through, kind) in [(head - 1, "snapshot"), (head - 2, "thread.updated")] {
-        let payload = json!({ "afterSequence": head - 2, "requestCompletionMarker": true });
-        let through = Some(i64::try_from(through)?);
-        let client = Client::subscribe_while(&shell, payload, length, any, through);
-        let first = client.await?.next().await?;
-        assert_eq!(first["kind"], kind, "{through:?}: {first}");
-    }
 
     // A cursor this log never had.
     let payload = json!({ "afterSequence": head + 1, "httpSnapshotFallback": true });
@@ -270,5 +237,223 @@ async fn resuming_from_a_cursor() -> Result<()> {
     let payload = json!({ "afterSequence": head + 1 });
     let mut client = Client::subscribe(&shell, payload, length, any).await?;
     assert_eq!(client.next().await?["kind"], "snapshot");
+    Ok(())
+}
+
+/// Stores one event of each, as `(aggregate kind, stream, type, payload)`.
+fn stored(events: &[(&str, &str, &str, &str)]) -> String {
+    let rows = events.iter().map(|(aggregate, stream, kind, payload)| {
+        format!(
+            "INSERT INTO orchestration_events (event_id, aggregate_kind, stream_id, stream_version,
+               event_type, occurred_at, actor_kind, payload_json, metadata_json,
+               application_event_version)
+             SELECT 'made:' || (SELECT MAX(sequence) FROM orchestration_events), '{aggregate}',
+               '{stream}', (SELECT COUNT(*) + 100 FROM orchestration_events), '{kind}',
+               '2026-01-03T00:00:00.000Z', 'server', '{payload}', '{{}}', 2;"
+        )
+    });
+    rows.collect()
+}
+
+/// What the log deletes of what is older than a day: all but the newest event of
+/// each thread and project.
+const PRUNED: &str = "DELETE FROM orchestration_events AS event WHERE sequence < (
+    SELECT MAX(sequence) FROM orchestration_events AS newer
+    WHERE newer.aggregate_kind = event.aggregate_kind AND newer.stream_id = event.stream_id);
+  INSERT INTO orchestration_v2_projection_metadata
+    (projection_name, schema_version, last_sequence, updated_at)
+  SELECT 'event-log-pruned-through', 2, MAX(sequence), '' FROM orchestration_events;";
+
+/// The ids of the rows that a client gets which comes back with `after`, or the
+/// first other kind of item.
+async fn missed(after: u64, sql: &str) -> Result<Vec<String>> {
+    let shell = shell_fixture()?;
+    let fixture: Value = serde_json::from_str(include_str!("../fixtures/stream.json"))?;
+    let any = &fixture["batches"][0]["events"][0];
+    let payload = json!({
+        "afterSequence": after, "requestCompletionMarker": true, "httpSnapshotFallback": true,
+    });
+    let mut client = Client::subscribe_after(&shell, payload, 1, any, sql).await?;
+    let (mut ids, mut last) = (Vec::new(), after);
+    loop {
+        let item = client.next().await?;
+        let id = match item["kind"].as_str() {
+            Some("thread.updated") => &item["thread"]["id"],
+            Some("project.updated") => &item["project"]["id"],
+            Some("synchronized") => {
+                assert!(item["throughSequence"].as_u64() >= Some(last));
+                return Ok(ids);
+            }
+            _ => &item["kind"],
+        };
+        ids.push(id.as_str().context("an id")?.to_owned());
+        if let Some(sequence) = item["sequence"].as_u64() {
+            assert!(sequence > last, "{item} after {last}");
+            last = sequence;
+        }
+        if item["kind"] == "snapshot-required" {
+            return Ok(ids);
+        }
+    }
+}
+
+/// The end of the fixture's log.
+const HEAD: u64 = 108;
+
+#[tokio::test(start_paused = true)]
+async fn a_client_that_comes_back_gets_each_row_that_changed_once() -> Result<()> {
+    let changed = stored(&[
+        ("thread", "t-new", "thread.pinned", "{}"),
+        ("project", "project:one", "project.updated", "{}"),
+        ("thread", "t-parent", "thread.metadata-updated", "{}"),
+        ("thread", "t-new", "thread.unpinned", "{}"),
+    ]);
+    let expected = ["project:one", "t-parent", "t-new"];
+    assert_eq!(missed(HEAD, &changed).await?, expected);
+    // Whatever the log deleted meanwhile.
+    assert_eq!(missed(HEAD, &format!("{changed}{PRUNED}")).await?, expected);
+
+    // Far more than are ever read again, of few threads.
+    let many = vec![("thread", "t-new", "message.updated", "{}"); 1_200];
+    let many = changed + &stored(&many);
+    assert_eq!(missed(HEAD, &many).await?, expected);
+    assert_eq!(missed(HEAD, &format!("{many}{PRUNED}")).await?, expected);
+    // Of more threads than are worth it: the fixture has over fifty.
+    assert_eq!(missed(1, &many).await?, ["snapshot-required"]);
+    // Near, all of them.
+    assert!(missed(1, "").await?.len() > 50);
+    Ok(())
+}
+
+/// As upstream drops them from the live events (`isSubagentTranscriptEvent`).
+#[tokio::test(start_paused = true)]
+async fn what_a_subagents_row_does_not_show_is_not_sent() -> Result<()> {
+    for (kind, payload, is_shown) in [
+        ("message.updated", "{}", false),
+        ("provider-turn.updated", "{}", false),
+        (
+            "turn-item.updated",
+            r#"{"type":"assistant_message"}"#,
+            false,
+        ),
+        ("turn-item.updated", r#"{"type":"user_message"}"#, true),
+        ("turn-item.updated", r#"{"type":"secret_request"}"#, true),
+        ("turn-item.updated", r#"{"type":"link_request"}"#, true),
+        (
+            "node.updated",
+            r#"{"kind":"tool_call","runId":null}"#,
+            false,
+        ),
+        (
+            "node.updated",
+            r#"{"kind":"root_turn","runId":"run:1"}"#,
+            false,
+        ),
+        ("node.updated", r#"{"kind":"root_turn","runId":null}"#, true),
+        ("run.updated", "{}", true),
+    ] {
+        let event = stored(&[("thread", "t-child", kind, payload)]);
+        let expected: &[&str] = if is_shown { &["t-child"] } else { &[] };
+        assert_eq!(missed(HEAD, &event).await?, expected, "{kind} {payload}");
+        // Of any other thread all of them count.
+        let event = stored(&[("thread", "t-new", kind, payload)]);
+        assert_eq!(missed(HEAD, &event).await?, ["t-new"], "{kind} {payload}");
+    }
+    // One that is shown can be gone when a later one is not.
+    let events = stored(&[
+        ("thread", "t-child", "run.updated", "{}"),
+        ("thread", "t-child", "message.updated", "{}"),
+    ]);
+    assert_eq!(
+        missed(HEAD, &format!("{events}{PRUNED}")).await?,
+        ["t-child"]
+    );
+    Ok(())
+}
+
+/// The project feed reads the log after a commit, while the threads' events are
+/// handed over as they commit: either can be behind the other. The client
+/// ignores what is not newer than what it has (`shellReducer.ts`:
+/// `event.sequence <= snapshot.snapshotSequence`).
+#[tokio::test(start_paused = true)]
+async fn what_one_feed_reads_late_still_reaches_the_client() -> Result<()> {
+    let shell = shell_fixture()?;
+    let fixture: Value = serde_json::from_str(include_str!("../fixtures/stream.json"))?;
+    let any = &fixture["batches"][0]["events"][0];
+    let thread = any["threadId"].as_str().context("a thread")?;
+    for projects_late in [true, false] {
+        let payload = json!({ "requestCompletionMarker": true });
+        let head = usize::try_from(HEAD)?;
+        let mut client = Client::subscribe(&shell, payload, head, any).await?;
+        let mut cursor = 0;
+        let mut apply = |item: &Value| {
+            let identities = item.get("resolvedRepositoryIdentityRoots").is_some();
+            match item["kind"].as_str() {
+                Some("snapshot") if !identities => {
+                    cursor = item["snapshot"]["snapshotSequence"].as_u64().unwrap_or(0);
+                }
+                Some("snapshot" | "synchronized") => {}
+                _ => {
+                    let sequence = item["sequence"].as_u64().unwrap_or(0);
+                    assert!(sequence > cursor, "the client at {cursor} ignores {item}");
+                    cursor = sequence;
+                }
+            }
+        };
+        loop {
+            let item = client.next().await?;
+            apply(&item);
+            if item["kind"] == "synchronized" {
+                break;
+            }
+        }
+
+        // Two commits, the older one in the feed that is behind.
+        let of_thread = ("thread", thread, "thread.metadata-updated", "{}");
+        let of_project = ("project", "project:one", "project.updated", "{}");
+        let commits = match projects_late {
+            true => [of_project, of_thread],
+            false => [of_thread, of_project],
+        };
+        let sql = stored(&commits);
+        let write = client
+            .filled
+            .store
+            .write(move |tx| tx.execute_batch(&sql).map_err(talia_store::Error::from));
+        write.await?;
+        let renamed = {
+            let mut listed = client.listed.lock().unwrap_or_else(PoisonError::into_inner);
+            listed[0].title = "Renamed".to_owned().try_into()?;
+            listed[0].clone()
+        };
+        // Both events of a pair are of one thread: it is told of the later.
+        let thread_event: Event = serde_json::from_value(any.clone())?;
+        let thread_events = vec![thread_event; if projects_late { 2 } else { 1 }];
+        let thread_write = Write {
+            events: thread_events,
+            ..Write::default()
+        };
+        let change = ProjectChange {
+            sequence: i64::try_from(HEAD)? + if projects_late { 1 } else { 2 },
+            project_id: renamed.id.as_str().to_owned(),
+            project: Some(renamed),
+        };
+        if projects_late {
+            client.sink.write(thread_write).await?;
+            apply(&client.next().await?);
+            client.projects.send(change)?;
+        } else {
+            client.projects.send(change)?;
+            apply(&client.next().await?);
+            client.sink.write(thread_write).await?;
+        }
+        let then = client.next().await?;
+        apply(&then);
+        assert_eq!(then["kind"], "snapshot", "{then}");
+        let snapshot = &then["snapshot"];
+        assert_eq!(snapshot["snapshotSequence"], HEAD + 2, "{then}");
+        assert_eq!(snapshot["projects"][0]["title"], "Renamed", "{then}");
+        client.task.abort();
+    }
     Ok(())
 }

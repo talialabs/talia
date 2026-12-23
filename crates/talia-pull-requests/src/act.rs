@@ -136,7 +136,7 @@ fn blank(method: &str, input: &Value) -> Result<(), Refused> {
     Ok(())
 }
 
-fn access_refusal(action: &str) -> &'static str {
+pub(crate) fn access_refusal(action: &str) -> &'static str {
     match action {
         "merge" => "You need write access on this repository to merge.",
         "ready" => {
@@ -194,6 +194,14 @@ impl<'a> Target<'a> {
             operation: method,
             repository,
         })
+    }
+
+    /// How GitHub is asked: under the login that Settings choose for the
+    /// repository, reads and writes alike (`withRepositoryAccount`).
+    pub(crate) fn context<'c>(&'c self, operation: &'c str) -> Context<'c> {
+        Context::new(&self.repository.host, operation)
+            .repository(&self.repository.name)
+            .interactive(true)
     }
 }
 
@@ -278,7 +286,7 @@ impl Listing {
             max_bytes: None,
             timeout: None,
         };
-        let context = Context::new(&target.repository.host, target.operation).interactive(true);
+        let context = target.context(target.operation);
         let answer = self.github.graphql(&context, request).await;
         answer
             .and_then(|answer| answer.strict())
@@ -347,14 +355,18 @@ impl Listing {
     ) -> Result<(), Refused> {
         let mut request = RestRequest::new(method, path);
         request.body = body;
-        let context = Context::new(&target.repository.host, target.operation).interactive(true);
+        let context = target.context(target.operation);
         let sent = self.github.rest(&context, request).await;
         sent.map(drop).map_err(refused(target.operation))
     }
 
     /// Refuses when the head is no longer the one the person read
     /// (`pinnedHead`).
-    async fn pinned(&self, target: &Target<'_>, input: &Value) -> Result<Option<String>, Refused> {
+    pub(crate) async fn pinned(
+        &self,
+        target: &Target<'_>,
+        input: &Value,
+    ) -> Result<Option<String>, Refused> {
         let Some(expected) = input["expectedHeadSha"].as_str() else {
             return Ok(None);
         };
@@ -459,14 +471,15 @@ impl Listing {
             let detail = match action {
                 "merge" | "enable-auto-merge" if pins => None,
                 "disable-auto-merge" => None,
-                "update-branch" if pins && input["updateMethod"] == "rebase" => {
-                    Some("Rebasing a stack is not built on this server yet. Nothing was changed.")
-                }
+                "update-branch" if pins && input["updateMethod"] == "rebase" => None,
                 _ => Some("This stack action is not supported or has no expected head revision."),
             };
             if let Some(detail) = detail {
                 return Err(Refused::say("runAction", detail));
             }
+        }
+        if stack && action == "update-branch" {
+            return self.rebase_stack(target, input).await;
         }
         let update = input["updateMethod"].as_str();
         let may = if action == "update-branch" {
