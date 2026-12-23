@@ -2,7 +2,7 @@
 //! more peek under it, and all of them are spread out while the pointer is over them. The state is
 //! in `app/notices.rs`.
 
-use rune::{Edge, El, Icon, LoopSpec, ScrollSpec, Transition, Tx, col, el, icon, row, text};
+use rune::{Edge, El, Icon, Key, KeyEvent, ScrollSpec, Transition, Tx, col, el, icon, row, text};
 use talia_native_client::notices::{Hold, VISIBLE, is_long};
 
 use crate::app::notices::{Kind, Notice};
@@ -10,6 +10,8 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY_MEDIUM};
 
+/// The key of the element the messages stand in.
+pub(crate) const NOTICES: &str = "notices";
 /// Below the title bar.
 const TOP: f32 = 52.0;
 const INSET: f32 = 16.0;
@@ -30,7 +32,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> Option<El> {
         return None;
     }
     let look = app.look(dark);
-    let spread = main.notices.stack.is_under_pointer();
+    let spread = main.notices.stack.is_spread();
     let cards = shown.into_iter().enumerate().map(|(place, (id, notice))| {
         let card = card(
             look,
@@ -50,7 +52,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> Option<El> {
     });
     Some(
         col()
-            .key("notices")
+            .key(NOTICES)
             .role("region")
             .label("Notifications")
             .pin(None, Some(TOP), Some(INSET), None)
@@ -63,6 +65,14 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> Option<El> {
                 let now = app.time();
                 if let Some(main) = app.main_mut() {
                     main.hold_notices(Hold::Pointer, over, now);
+                }
+            })
+            .on_focus_within_change(|app: &mut App, within: bool, tx: &mut Tx| {
+                let now = app.time();
+                // A press focuses a button too; only the keyboard holds the messages.
+                let on = within && tx.focus_visible();
+                if let Some(main) = app.main_mut() {
+                    main.hold_notices(Hold::Keyboard, on, now);
                 }
             })
             .children(cards),
@@ -90,30 +100,34 @@ fn sign(look: &Look, kind: Kind) -> (&'static Icon, rune::Color) {
 fn card(look: &Look, id: u64, notice: &Notice, copied: bool, whole: bool) -> El {
     let card = col()
         .key(format!("notice-{id}"))
-        .w_full()
         .radius(12.0)
         .fill(look.raised)
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
         .hit()
         .transition(Transition::move_edge(Edge::Trailing));
+    // One that peeks has no width of its own: the pins that hold it make it narrower.
     if !whole {
         return card.a11y_hidden();
     }
+    let card = card.w_full();
     let role = if notice.kind == Kind::Error {
         "alert"
     } else {
         "status"
     };
     let (mark, ink) = sign(look, notice.kind);
+    // The spinner stands still, as the list's does: a turning one draws the window without end.
     let mark = icon(mark, 15.0).color(ink);
-    let mark = if notice.kind == Kind::Loading {
-        mark.looping(LoopSpec::rotation(1.0))
-    } else {
-        mark
-    };
     card.role(role)
         .label(notice.title.clone())
+        .on_key(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
+            let closes = event.key == Key::Escape;
+            if let Some(main) = app.main_mut().filter(|_| closes) {
+                main.dismiss_notice(id);
+            }
+            closes
+        })
         .child(
             row()
                 .key("content")

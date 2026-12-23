@@ -4,7 +4,7 @@
 //! ```ignore
 //! main.call(Call::command(commands::settle(&thread)), move |main, answer| {
 //!     if let Err(refusal) = answer {
-//!         main.notice = Some(refusal.text);
+//!         main.notify(Notice::error("Failed to do it").text(refusal.text));
 //!     }
 //! });
 //! ```

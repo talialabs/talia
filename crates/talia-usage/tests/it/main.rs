@@ -18,6 +18,8 @@ use talia_prims::ManualClock;
 use talia_store::{Options, StateDir, Store};
 use talia_usage::{Machine, PriceSource, UsageFeature};
 
+mod first_look;
+
 /// 2026-12-22T00:00:00.000Z
 const NOW: i64 = 1_797_897_600_000;
 const NOW_TEXT: &str = "2026-12-22T00:00:00.000Z";
@@ -599,6 +601,56 @@ async fn what_upstream_saved_is_read() -> Result<()> {
         )?;
     }
     step(&server, "after deleting").await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_files_of_older_versions_are_read() -> Result<()> {
+    let cases = Server::new()?.recorded["older"]["answers"].clone();
+    for name in cases.as_object().context("no cases")?.keys() {
+        let mut server = Server::new()?;
+        let case = server.recorded["older"]["answers"][name].clone();
+        server.save_prices()?;
+        plant_old(&server)?;
+        delete(&server)?;
+        let mtimes = server.recorded["older"]["mtimes"].as_object();
+        for (file, at) in mtimes.context("no times")? {
+            let at = Duration::from_millis(at.as_u64().context("no time")?);
+            std::fs::File::options()
+                .write(true)
+                .open(server.root.join(file))?
+                .set_modified(SystemTime::UNIX_EPOCH + at)?;
+        }
+        // The recorded documents name the folder of this server.
+        let documents = &case["documents"];
+        let userdata = server.root.join("base/userdata");
+        for (file, document) in documents.as_object().context("no documents")? {
+            write(&userdata.join(file), document.to_string())?;
+        }
+        server.set(kept_settings(&server, &case["days"]))?;
+        let mut answer = server
+            .call("server.getUsageSummary", case["input"].clone())
+            .await
+            .map_err(|error| anyhow!("{name}: {error:?}"))?;
+        settle(&mut answer)?;
+        same(&answer, &case["exit"]["value"], name)?;
+
+        // What was taken is saved as this version's, and the older files go.
+        server.restart().await?;
+        let left: Vec<String> = std::fs::read_dir(&userdata)?
+            .flatten()
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .filter(|file| file.starts_with("usage-scan-cache"))
+            .collect();
+        assert_eq!(left, ["usage-scan-cache-v21.json"], "{name}");
+        server.set(kept_settings(&server, &case["days"]))?;
+        let mut again = server
+            .call("server.getUsageSummary", case["input"].clone())
+            .await
+            .map_err(|error| anyhow!("{name}: {error:?}"))?;
+        settle(&mut again)?;
+        same(&again, &case["exit"]["value"], name)?;
+    }
     Ok(())
 }
 

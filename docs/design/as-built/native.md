@@ -21,6 +21,8 @@ What `native/` does with a thread. The layout of the workspace is in
 | A Mermaid block | the diagram, a button for its code, copy; its source while it arrives or if it cannot be drawn | `app/src/code_blocks_view.rs` (Rune draws it, no browser) |
 | A link to a page | no underline, a globe or the GitHub mark after it | `app/src/look.rs` |
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
+| `https` servers | the system's certificates, hosted pairing links | `client/src/transport.rs`, `pairing.rs` |
+| Several servers | a list at the foot of the sidebar: switch, "Add environment", remove | `client/src/store.rs` (all that keeps a token), `app/src/environments.rs`, `app/machines.rs` |
 
 ## What surprised
 
@@ -33,6 +35,9 @@ What `native/` does with a thread. The layout of the workspace is in
   terminal screen, `crates/talia-thread-stream/src/command_output`, compiled
   into the client by path. A change there is a change of the app.
 
+- The web app connects to every saved environment at once and lists their
+  threads together. This app shows one server at a time; one that was opened
+  stays connected, with what was written there, until the app is closed.
 - Rune's own drawing of a diagram it cannot draw is the bare source, with no
   head, so the app gives it a renderer of its own. A renderer keeps Rune from
   caching a text, so only a text with a diagram has one.
@@ -41,6 +46,12 @@ What `native/` does with a thread. The layout of the workspace is in
 - Rune reads only text from the clipboard, so a pasted picture is read with
   `arboard`. On a Mac, Command-V may go to the Edit menu before the field sees
   it: nobody has tried.
+- A covered window of Rune's burns a core once a late fallback font (emoji,
+  CJK) has arrived: it keeps asking for a redraw that a covered window never
+  makes. `native/vendor/rune-host` is Rune's crate with that one condition
+  repaired, put in its place by `[patch]`; its README says when to delete it.
+  That a covered window rests was seen on the Mac and on X. That an uncovered
+  one draws at once, in the new fonts, was seen on X only: the Mac half is open.
 
 ## Keys and the menu bar
 
@@ -50,6 +61,30 @@ What `native/` does with a thread. The layout of the workspace is in
 - On a Mac, Rune and winit give the app menu, Edit and Window. `app/src/menu.rs`
   adds Settings, New Thread and View. Its entries let the window take their key
   first, so a key is handled once. Nobody has seen the menu bar on a Mac.
+- A key press goes through the server's bindings (`config.keybindings`, so a key changed in the web app works at once) to a command
+  (`client/src/shortcuts.rs`, the web app's matching, recorded from its code by `client/tests/upstream/keys.mjs`) and the command to
+  its function (`DONE` in `app/src/app/shortcuts.rs`; the head of that file says how to add one). `WAITING` there names the commands
+  without a function; a unit test holds the two lists against the defaults. While a terminal or the browser's page has the keyboard,
+  only `thread.previous`/`next` come first; the rest is the app's only if that leaves the key.
+
+Row 57 (every default key) is not finished. Its first slice is the table above. What is left, for whoever goes on:
+
+- Commands in `WAITING` whose function the app already has, each one line in `DONE`: `thread.stop` (`Main::stop`; its `when` keeps
+  it off a terminal and a typed-in field), `modelPicker.toggle`, `composer.effort`, `composer.mode`, `composer.branch`
+  (`Main::open_menu`, `field::Menu`; check in the web app which menu each one opens), `usage.*` (`Main::open_usage`),
+  `preview.toggle`/`refresh`/`focusUrl` (`app/browser.rs`, whose `browser_key` still reads ⌘R and ⌘L itself),
+  `appearance.cycle`. Not looked at: the other `composer.*`, `thread.copyReference` (`lib/copyThreadReference.ts`),
+  `thread.editQueuedMessage`, `thread.steerQueuedMessage`, `terminal.split*`/`next`/`previous`, `tab.new`/`next`/`previous`,
+  `modelPicker.jump`/`nextProvider`/`previousProvider`.
+- `workspace.focusNext`/`Previous` (F6): the areas, and as the last stop the messages over the window while one is shown
+  (`main.focus_notices(tx)`, promised by the builder of the messages; not in the code yet).
+- `filePicker.toggle` and `projectSearch.toggle`: their builder adds them in `keyboard_view.rs`; move them into `DONE`.
+- Switching between recent threads (hold, list, release), as `components/recentThreads/RecentThreadSwitcher.tsx`.
+- The settings page "Keybindings" (take it out of `NOT_BUILT`): list, search, record, conflicts, remove, reset
+  (`server.upsertKeybinding`, `server.removeKeybinding`; `components/settings/KeybindingsSettings.tsx` and `.logic.ts`).
+  It is this row's alone.
+- The menu bar's entries (`app/src/menu.rs`) still show and take the default keys, not the user's.
+- Then every one of the default commands gets its line here: works, or waits for which row of the audit.
 
 ## Quoting an answer
 
@@ -65,8 +100,14 @@ draft is kept as the words (`Main::draft_words`).
 - Which of two equal texts is selected comes from Rune's keys on its path
   (`b<n>`, `i<n>`, `r<n>`, `c<n>`). A Rune that keys Markdown otherwise makes
   the first of them win again.
-- Missing: the chip's pencil (a press on the chip opens the comment), a press on
-  the card of another thread only opens that thread, and dictating a comment.
+- A press on a sent message's card goes to the quoted message, in this thread or
+  another.
+- A `t3-context://` link in the words is a chip too, whatever its kind.
+  `quotes::context_links` reads them; what a kind's record is belongs to whoever
+  writes it.
+- Missing: the pencil on a quote's chip (a press on the chip opens the comment;
+  "✎" is not in the font, and a pill has no second icon), and dictating a
+  comment.
 
 ## The terminal
 
@@ -102,7 +143,7 @@ with a real page in `app/tests/it/browser.rs`.
   control comes to you.
 - Missing: choosing files for the page, sound, input methods, the web app's
   floating small player, its zoom and device sizes, screenshots and picking an
-  element for the agent.
+  element for the agent, and the empty tab's list of pages used before.
 
 ## Devices
 
@@ -140,6 +181,22 @@ on the right (where the thread runs, its changed lines, the filled context).
 - The comparison reads no fill from the web for some elements (the approval
   card, for one): sample the picture there.
 
+## What runs beside a thread
+
+`client/src/background.rs` has what the web app derives from the thread and
+says of it; `app/src/background_view.rs` draws the lines over the message field
+with their details and the one Stop (`thread.stop`; there is no stop for one
+task).
+
+- The sidebar's row names the tasks only when no run is live; while one is, they
+  are derived from the thread's turn items, as the web app does it.
+- A backgrounded Claude command's item is "completed", so it prints nothing
+  here. Live output was tried with a stand-in scene only.
+- Several ending at once reach the web app's pattern as one, and read
+  `Background task finished: X" and monitor "Y`. Upstream does the same.
+- Missing: "Force stop" for an agent that does not answer Stop, opening a
+  subagent from the details, and the fetched output of an ended one.
+
 ## Threads in the list
 
 `app/src/app/threads.rs` and `threads/`, `client/src/threads/`,
@@ -148,10 +205,22 @@ on the right (where the thread runs, its changed lines, the filled context).
 - A new thread is launched with its first message
   (`orchestration.launchThread`), in the project's folder or a new worktree,
   whose setup is shown above the answer.
-- Right-click on a row: pin, settle, mark unread, rename, archive, delete.
+- Right-click on a row, or the Menu key on one: pin, snooze or wake, settle,
+  mark unread, rename, regenerate title, copy link, copy other (thread id,
+  branch, path), archive, delete. On the pointer's arrival a row has buttons:
+  "Snooze thread" and "Settle" on a card, "Un-settle thread" and "Wake thread
+  now" on a shelf.
+- Snoozed threads have a shelf; the window wakes them when their time comes,
+  which the server does not tell. "Custom…" takes a length, or a day and a time
+  typed as `YYYY-MM-DD` and `HH:MM` (the web app has a calendar).
+- "Copy link" copies `{server}/threads/{environment}/{thread}`, the form the web
+  app takes back as a link to the thread; the web app copies the same path under
+  its hosted address.
+- A thread whose subagent or side chat asks is not held by its snooze and
+  cannot be snoozed, for as long as it asks (`threadRaisedHandWhileSnoozed`).
 - Side chats, subagents and workflow steps are in no list
-  (`Section::Unlisted`), except while one waits for an approval or an answer:
-  the parent's row does not say it yet, as it does in the web app. A deletion
+  (`Section::Unlisted`), except a workflow's step while it waits for an approval
+  or an answer: for the others the parent's row says it. A deletion
   takes side chats and subagents along (`orchestration.getThreadFamily`, which
   does not name archived ones), and the question says so.
 - A worktree is removed only after its own question, and only if
@@ -160,8 +229,44 @@ on the right (where the thread runs, its changed lines, the filled context).
   until a double click would be over.
 - On the desktop, Return on a focused button does not press it unless it has
   `press_on_return`; the dialog's buttons do.
-- Not built: snooze, the hover button to settle, "Copy link" and the other
-  entries, the menu key.
+- Not built: the toast for a new title that fails later (only a refused command
+  is said), dismissing "Woke" from the clock button, the link to the settings of
+  the listed times, the menu's entries for groups, moving a thread and guests.
+
+## Starting a thread in other ways
+
+Row 60 of the audit, begun. `client/src/starts.rs` (rules, checked against the web
+app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
+`app/src/app/starts.rs`, `starts_view.rs`, `starts_scenes.rs`, `new_thread.rs`,
+`tests/it/starts.rs` (one walk through all of it on the real server).
+
+- Without a project ("No project" in the list of projects):
+  `projects.ensureScratch`; the draft moves once the list has that project, and
+  not if another thread or project was chosen since. The row is not there when the
+  server has no `scratchWorkspaceRoot`.
+- "Previous worktree" under "Work in"; the branch list with search, pages, switch
+  and create; the base branch of a new worktree with "Start from remote".
+- Not built, each with its web file under `apps/web/src/`: a new project
+  (`hooks/useNewProject.ts`, `projects.createNew`); a GitHub or GitLab repository
+  found by search and cloned (`CommandPalette.tsx`, `sourceControl.lookupRepository`,
+  `sourceControl.cloneRepository`; the clone's banner exists); from a pull request
+  (`PullRequestThreadDialog.tsx`, `git.resolvePullRequest`,
+  `git.preparePullRequestThread`; the thread from an issue has the picker); the
+  repositories of a project of several (`hooks/useWorktreeRepositoryChoices.ts`,
+  `workspace.listFolders`); the keyboard command `chat.newWithoutProject`.
+- Not built and needing a reviewer of its own, because it decides which commands
+  run on the machine: approving a project's worktree commands
+  (`WorktreeLayoutApprovalDialogHost.tsx`, `worktreeLayoutApproval.ts`,
+  `workspace.layoutCommands`, `workspace.approveLayoutCommands`). What a launch
+  from this app does meanwhile in a project with unapproved commands has not been
+  tried.
+- The settings page "Projects" (row 73, area `project_setup`) is not begun: its
+  files are empty and `NOT_BUILT` hides it.
+- For tests: the folder of `Home::new()` is not a git repository until the test
+  runs `git init`. A draft that holds an earlier worktree writes it into its row
+  (`Draft::hold`), where the message field's lists read the folder.
+- What surprised: Rune's `El::autofocus` moves the focus only in a modal, so a
+  list that opens from a button has to ask with `tx.focus`.
 
 ## Git, editors and pull requests
 
@@ -170,13 +275,14 @@ progress, recorded from the web's own code by `tests/upstream/commits.mjs`),
 `app/src/app/commits.rs` and `app/src/git_actions.rs` (the card's buttons, menu,
 commit dialog, default-branch question, list of editors), `…/pulls.rs` and
 `git_actions/pull.rs` (the card's pull request row and its page in the panel:
-reading only).
+reading and merging). The method that was chosen last is kept only while the
+app runs.
 
 - The web hides the card's git actions until they are switched on; the native
   app has no such switch and shows them.
 - Not built: publishing a repository, cancelling a push, keeping the preferred
-  editor across starts; merging, commenting and reviewing on a pull request,
-  its diff.
+  editor across starts, commenting and reviewing on a pull request, its diff,
+  auto-merge and stack merges.
 - Of several open links the web names the top of a stack; here the newest wins.
 
 ## Places: the message field's menus, attachments and projects
@@ -200,6 +306,15 @@ reading only).
   (a clone is only shown while its project is open), filtering the list by
   project.
 
+## An agent that waits for something else
+
+An item with no screen here (a card for a secret, a link, a hand-off or feedback, or a kind that is
+newer than the app) is a line that says so (`Kind::Unshown`), and one that waits is never folded. The
+rowless kinds are named in `thread.rs`; none of them asks the user anything. The list says "Input"
+for a waiting secret or link because the server lists those as questions; it lists a hand-off no
+more than the web app does. A card's `failure` is words where an error's is an object: reading it as
+an object made the whole thread unreadable.
+
 ## Pages, and usage
 
 `app/src/app/pages.rs` and `pages_view.rs`: a page is opened from the foot of
@@ -213,10 +328,15 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   `client/src/usage/pools.rs`, recorded from the web's code by
   `tests/upstream/pools.mjs`; drawn by `app/src/usage_limits_view.rs`.
 - The access question needs the session's scopes,
-  which only `GET /api/auth/session` says (`Source::Own`).
-- Not built: redeeming a reset credit (they are only counted), the filter of
-  providers, a model's dialog, model prices, several environments, keeping the
-  chosen period and metric across starts.
+  which only `GET /api/auth/session` says (`Source::Own`). A login's card in the
+  settings has the switch that changes the answer. Both give access, so: the
+  login is in the key of what is pressed, each entry is made when it is sent,
+  one write at a time, and no write is repeated after a broken connection.
+- A model's row opens its details (`app/src/usage_model_view.rs`); the list
+  "All providers" leaves providers out of every figure.
+- Not built: redeeming a reset credit (they are only counted; it spends a credit,
+  so ask first and send once), own model prices, several environments, keeping
+  the chosen period, metric and left-out providers across starts.
 
 ## Keys, notifications, "looked at"
 

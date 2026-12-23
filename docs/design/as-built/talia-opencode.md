@@ -1,8 +1,8 @@
 # talia-opencode
 
-OpenCode 1.x as a provider: `provider-opencode/src` (`driver.ts`, `adapter.ts`,
-`OpenCodeServerOwner.ts`, `OpenCodeServerLedger.ts`, `status.ts`) on top of
-`opencode serve`, over HTTP and server-sent events. `OpenCodeFeature` registers
+OpenCode as a provider, 1.x and the start of 2.x: `provider-opencode/src`
+(`driver.ts`, `adapter.ts`, `OpenCodeServerOwner.ts`,
+`OpenCodeServerLedger.ts`, `status.ts`) on top of `opencode serve`, over HTTP and server-sent events. `OpenCodeFeature` registers
 it. The scripted agent is `parity/fake-opencode`; scenarios 50 to 58.
 
 ## What exists
@@ -51,9 +51,36 @@ it. The scripted agent is `parity/fake-opencode`; scenarios 50 to 58.
 
 ## Missing
 
-- OpenCode 2 (another protocol): refused with a sentence that says so.
+- OpenCode 2 beyond the list above: threads, titles and short texts, and the
+  usage of a Console workspace are refused or absent.
 - Go usage limits were never tried against opencode.ai itself. A redirect is
-  not followed. The usage of a Console workspace is OpenCode 2's.
+  not followed.
+
+## OpenCode 2 (`v2/`)
+
+Another protocol (`/api/...`, Basic `opencode:<password>`), chosen by the
+version: 2.x goes here, 1.x as before (`versionProbe.ts`).
+
+- The provider list: installed, version, signed in (it lists models), the models
+  with their variants, OpenCode's own pick, legacy releases, the runtime modes
+  (all four) and plan mode, and each folder's models, skills and commands.
+- `v2/server.rs`: the server of an instance, started once or the configured one.
+  A configured server is only spoken to; it is never stopped or restarted.
+- `v2/catalog.rs`: the loader waits out a location that activates its plugins
+  (503) and reads until two answers agree, as upstream's.
+
+Missing: threads and texts (refused with a sentence); Console usage; the
+watch on `model.updated` and `skill.updated` that republishes a list by itself;
+after an update, upstream stops and restarts the user's registered background
+service (`OpenCode2Service.ts`), which talia does not do.
+
+Proof: `tests/fixtures/catalog2.json` (`tests/oracle/catalog2.mjs`) and
+`parity/scenarios/63-opencode2-providers.mjs` against the scripted server
+`parity/fake-opencode2`. Never run against a real OpenCode.
+
+Found by scenario 63, in `talia-providers` and not in this crate: an instance
+whose settings changed starts with no models, where upstream keeps those listed
+before until the next check, so a server that cannot be reached shows none.
 
 ## Background compaction
 

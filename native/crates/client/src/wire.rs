@@ -111,6 +111,7 @@ pub struct Thread {
     pub blocked_on_thread_wait: bool,
     pub last_error_class: Option<String>,
     pub pending_guest_message_count: u64,
+    /// What still runs after its runs; left out while a run is live.
     pub pending_background_tasks: Vec<BackgroundTask>,
     pub snoozed_until: Option<String>,
     pub snoozed_at: Option<String>,
@@ -134,6 +135,8 @@ pub struct Thread {
     pub archived_at: Option<String>,
     pub deleted_at: Option<String>,
     pub pinned_at: Option<String>,
+    /// Set while the server is writing a new title.
+    pub title_regeneration: Option<serde_json::Value>,
     pub pull_requests: Vec<crate::commits::pulls::Link>,
     pub linked_pull_request: Option<crate::commits::pulls::Linked>,
     pub branch_pull_request: Option<crate::commits::pulls::Linked>,
@@ -190,7 +193,7 @@ fn said<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<Option<Strin
     Option::deserialize(from).map(Some)
 }
 
-/// One entry of `pendingBackgroundTasks`, what alerts read of it.
+/// One entry of `pendingBackgroundTasks`, of a thread's row or of an agent's session.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct BackgroundTask {
@@ -199,6 +202,12 @@ pub struct BackgroundTask {
     pub awaited: bool,
     pub needs_user_action: bool,
     pub needs_user_action_at: Option<String>,
+    // What the lines over the message field say of it (`background.rs`).
+    pub description: Option<String>,
+    pub command: Option<String>,
+    pub item_id: Option<String>,
+    pub native_item_id: Option<String>,
+    pub child_thread_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -267,6 +276,8 @@ pub struct Lines {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Projection {
+    #[serde(default)]
+    pub thread: AppThread,
     pub runs: Vec<Run>,
     #[serde(default)]
     pub messages: Vec<Sent>,
@@ -290,6 +301,13 @@ pub struct Projection {
     pub subagents: Vec<crate::thread::agent::Record>,
 }
 
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AppThread {
+    /// The agent whose background work is the thread's.
+    pub active_provider_thread_id: Option<String>,
+}
+
 /// A message of the conversation, as far as the queue needs it.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
@@ -298,6 +316,11 @@ pub struct Sent {
     pub role: String,
     pub text: String,
     pub attachments: Vec<serde::de::IgnoredAny>,
+    /// Quoted text, comments and the like, and who of a guest wrote it.
+    pub context: Value,
+    /// Set for what a finished task or a watch sends by itself.
+    pub delegated_completion: Value,
+    pub notification: Value,
 }
 
 /// One turn of that agent, of which only what it says about the context is read.
@@ -331,6 +354,8 @@ pub struct ProviderThread {
     pub updated_at: String,
     #[serde(default)]
     pub context_usage: Option<ContextUsage>,
+    #[serde(default)]
+    pub pending_background_tasks: Vec<BackgroundTask>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -431,6 +456,8 @@ pub struct Run {
     pub completed_at: Option<String>,
     /// Whether the run waits for a word from the user, as after Stop.
     pub queue_held: Option<bool>,
+    /// Its place among the runs that wait, once one was moved.
+    pub queue_position: Option<i64>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -509,6 +536,15 @@ pub struct TurnItem {
     pub prompt: Option<String>,
     pub result: Option<String>,
 
+    // Work that can go on after its turn.
+    pub monitor: Option<bool>,
+    pub origin: Option<String>,
+
+    // What finished work tells (`notification`), with `summary` below. Values, since other kinds
+    // use the names too.
+    pub outcome: Value,
+    pub detail: Value,
+
     // A compaction of the context.
     pub before_token_count: Option<u64>,
     pub after_token_count: Option<u64>,
@@ -525,7 +561,8 @@ pub struct TurnItem {
 
     // Notices.
     pub message: Option<String>,
-    pub failure: Option<Failure>,
+    /// An object on an `error` item, words on a card that failed.
+    pub failure: Value,
     pub steps: Option<Vec<Step>>,
 }
 
@@ -536,6 +573,9 @@ pub struct ForkSource {
     #[serde(rename = "type")]
     pub kind: String,
     pub thread_id: String,
+    /// What a `notification` tells of, which its `source` names: a command, a monitor and so on.
+    #[serde(rename = "kind")]
+    pub work: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

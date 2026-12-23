@@ -351,6 +351,11 @@ async fn a_server_that_was_down_when_saved_is_asked_about_its_sign_in_again() {
         cards[0]["mcpSignIn"],
         json!({ "server": "logs", "requested": true })
     );
+    // As upstream writes it, past the commands: told once more in the same run,
+    // the one card is written again.
+    save().await;
+    assert_eq!(stage.sign_in_cards(THREAD).await.len(), 1);
+    assert_eq!(stage.sign_in_writes(THREAD).await, (2, 0, 0));
     stage.world.stop().await;
 }
 

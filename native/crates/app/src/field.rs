@@ -22,7 +22,7 @@ pub enum Menu {
 }
 
 /// Goes with the next message; the thread then has it.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Chosen {
     model: Option<ModelSelection>,
     access: Option<&'static str>,
@@ -51,6 +51,13 @@ impl Field {
         let chosen = self.chosen.remove(&row.id).unwrap_or_default();
         let model = chosen.model.filter(|model| *model != row.selection);
         model.as_ref().map(catalog::selection)
+    }
+
+    /// What is chosen for `from`'s next message goes for `to`'s too, a side chat of it.
+    pub(crate) fn carry_choice(&mut self, from: &str, to: &str) {
+        if let Some(chosen) = self.chosen.get(from).cloned() {
+            self.chosen.insert(to.to_owned(), chosen);
+        }
     }
 
     /// Drops what was chosen for a thread that has it by now.

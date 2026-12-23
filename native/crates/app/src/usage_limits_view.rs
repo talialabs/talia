@@ -1,6 +1,7 @@
 //! The Limits tab of the usage page (`UsageLimitsPooled`): for each provider a card per window,
 //! with what is left of it over all logins and a bar per login.
 
+use crate::app::notices::Notice;
 use rune::tok::TextStyle;
 use rune::{Color, El, Icon, Tx, col, el, hex, icon, row, text};
 use talia_native_client::limits::{self, Pace};
@@ -200,9 +201,8 @@ fn segment(look: &Look, bar: &Bar, one: &pools::Segment) -> El {
         .role("img")
         .label(one.spoken())
         .help(detail(one, bar.now))
-        .child(fill)
-        .children(tick)
-        .child(words)
+        .child(layer().child(fill).children(tick))
+        .child(layer().child(words))
 }
 
 fn window_card(
@@ -316,7 +316,7 @@ fn manage(look: &Look, key: String, url: &str) -> El {
             if !(page && tx.open_url(&url).is_ok())
                 && let Some(main) = app.main_mut()
             {
-                main.notice = Some(format!("This link cannot be opened here: {url}"));
+                main.notify(Notice::error("Unable to open link").text(url.to_string()));
             }
         })
 }
@@ -457,7 +457,13 @@ fn empty(look: &Look, noticed: bool) -> El {
 /// The tab's parts, from the top.
 pub fn body(look: &Look, main: &Main, wide: bool) -> Vec<El> {
     let now = main.usage.limits_now();
-    let view = pools::read(main.server_config().value(), &main.environment, &[], now);
+    let hidden: Vec<&str> = main.usage.hidden().iter().map(|one| one.driver()).collect();
+    let view = pools::read(
+        main.server_config().value(),
+        &main.environment,
+        &hidden,
+        now,
+    );
     let noticed = notices(look, &view.notices);
     if !view.has_limits() {
         let none = view.notices.is_empty();

@@ -1,10 +1,11 @@
-//! The commands against a scripted `systemctl` and `loginctl`, in a temporary
-//! home. The real systemd is tried by hand (`docs/design/as-built/talia-service.md`).
+//! The commands against a scripted `systemctl`, `loginctl` and `launchctl`, in a
+//! temporary home. The real systemd is tried by hand (`docs/design/as-built/talia-service.md`).
 
 // Helpers are not `#[test]` functions, where clippy allows `unwrap`.
 #![allow(clippy::unwrap_used)]
 #![cfg(target_os = "linux")]
 
+mod mac;
 mod machine;
 mod up;
 mod update;
@@ -49,6 +50,29 @@ async fn install_writes_enables_and_starts() {
     assert!(!said.contains("Note:"), "{said}");
     assert!(!said.contains("Warning"), "{said}");
     assert!(!said.contains("Here:"), "{said}");
+}
+
+#[tokio::test]
+async fn install_lets_the_services_run_without_the_user() {
+    let machine = Machine::new();
+    machine.set("linger", "no");
+    let refused = machine.run(machine.install()).await.unwrap_err();
+    assert!(
+        refused
+            .to_string()
+            .contains("(Could not enable linger: Access denied)"),
+        "{refused}"
+    );
+    assert_eq!(machine.unit(), None);
+    machine.set("may-linger", "");
+    machine.run(machine.install()).await.unwrap();
+    assert!(told().contains("Turned lingering on"));
+    // Somebody who is not signed in: no manager runs before that.
+    let machine = Machine::new();
+    for (name, text) in [("linger", "no"), ("may-linger", ""), ("no-bus", "")] {
+        machine.set(name, text);
+    }
+    machine.run(machine.install()).await.unwrap();
 }
 
 pub fn options(machine: &Machine) -> Install {

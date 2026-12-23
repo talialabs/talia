@@ -10,8 +10,8 @@ use talia_native_client::commits::{Item, Stacked, Status, elapsed};
 use talia_native_client::time::Millis;
 
 use crate::app::{App, Main, Screen};
+use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::{icons, keys};
 
 /// The key of the commit's message.
 pub const MESSAGE: &str = "commit-message";
@@ -112,21 +112,9 @@ pub fn editors(look: &Look, main: &Main) -> Option<El> {
     )
 }
 
-/// The web app's `editor.openFavorite`, `mod+o`.
+/// Escape ends the question of a merge.
 pub fn key(app: &mut App, event: &KeyEvent) -> bool {
-    let mods = event.mods;
-    let typed = keys::letter(event) == Some('o');
-    if !typed || !(mods.cmd || mods.ctrl) || mods.alt || mods.shift {
-        return false;
-    }
-    let Some(main) = app.main_mut() else {
-        return false;
-    };
-    if main.preferred_editor().is_none() {
-        return false;
-    }
-    main.open_folder(None);
-    true
+    event.key == Key::Escape && app.main_mut().is_some_and(Main::disarm_pulls)
 }
 
 /// The repository of the open thread's folder, once the server has said that it is one.

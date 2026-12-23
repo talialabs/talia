@@ -1226,10 +1226,10 @@ pub fn overlay(app: &App, main: &Main, dark: bool) -> Option<El> {
 }
 
 /// `filePicker.toggle`: opens "Go to file", and closes it.
-pub fn toggle_picker(app: &mut App, tx: &mut Tx) {
-    let Some(main) = app.main_mut() else { return };
+pub fn toggle_picker(main: &mut Main, tx: &mut Tx) {
     if main.picker().is_some() {
-        close_picker(app, tx);
+        main.close_picker();
+        composer::focus(tx);
     } else {
         main.open_picker();
         tx.focus_when_shown(PICKER_FIELD, false);
@@ -1237,10 +1237,10 @@ pub fn toggle_picker(app: &mut App, tx: &mut Tx) {
 }
 
 /// `projectSearch.toggle`.
-pub fn toggle_search(app: &mut App, tx: &mut Tx) {
-    let Some(main) = app.main_mut() else { return };
+pub fn toggle_search(main: &mut Main, tx: &mut Tx) {
     if main.content_search().is_some() {
-        close_search(app, tx);
+        main.close_content_search();
+        composer::focus(tx);
     } else {
         main.open_content_search();
         tx.focus_when_shown(SEARCH_FIELD, false);
@@ -1249,10 +1249,16 @@ pub fn toggle_search(app: &mut App, tx: &mut Tx) {
 
 /// The two shortcuts, also while a dialog's field has the keyboard.
 fn toggles(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
-    match crate::keyboard_view::resolve(app, event, tx).as_deref() {
-        Some("filePicker.toggle") => toggle_picker(app, tx),
-        Some("projectSearch.toggle") => toggle_search(app, tx),
+    let Some(main) = app.main_mut() else {
+        return false;
+    };
+    let toggle = match main.shortcut(event, tx).as_deref() {
+        Some("filePicker.toggle") => toggle_picker,
+        Some("projectSearch.toggle") => toggle_search,
         _ => return false,
+    };
+    if !tx.key_repeat() {
+        toggle(main, tx);
     }
     true
 }
