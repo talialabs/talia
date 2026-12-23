@@ -162,8 +162,9 @@ beside it.
   loopback family.
 - `server-runtime.json` has no `serverVersion` and no `managedPolicy`.
 - `--log-websocket-events` logs what upstream's logger does (despite the name: each HTTP
-  request, by method, path and status). A part of a path over 48 characters is a signed
-  address and is left out.
+  request, by method, path and status). Left out, by route as upstream does: a
+  webhook's token and all of a signed address (assets, uploads); besides those,
+  any part of a path over 48 characters.
 
 - **`--dev-url`** (`VITE_DEV_SERVER_URL`): browsers that ask under a loopback name
   are sent to the development server, others get the files (503 with a page that
@@ -187,11 +188,15 @@ beside it.
   Differences: an empty secret lets nobody in; in `--mode web` the line's secrets
   are ignored; the descriptor's channels for telemetry, the preview browser, app
   updates, the resource monitor and OTLP are not read; the config does not say
-  `serverSelfUpdate: desktop-managed` (talia has no self-update). The descriptor
-  stays open and agents inherit it: closing it takes `unsafe`. Its writer has
-  closed it by then, or what it writes later would be theirs to read. When the
-  flag is there, the login shell's `PATH` is taken up before the line is read,
-  even if the line says it is prepared.
+  `serverSelfUpdate: desktop-managed` (talia has no self-update). Descriptors 1
+  and 2 are refused.
+  The descriptor is closed once taken (0 becomes `/dev/null`), so no program the
+  server starts has it. A socket, which Node and Electron make for a `stdio`
+  pipe, is taken with `pidfd_getfd` (Linux; some container filters refuse that
+  call). The line is read before the login shell runs; when the program then
+  runs again for its `PATH`, the line goes with it on standard input, and so
+  does the first parent's id. The login shell's `PATH` is taken up even if the
+  line says it is prepared. macOS: not tried.
 - `T3CODE_DEV_AUTH_TOKEN` is refused: a fixed credential for anyone who knows it.
 
 ## Missing
