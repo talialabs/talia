@@ -110,7 +110,7 @@ const LATE: [(&[&str], &[&str], &str); 3] = [
     ),
     (
         &["Markdown::new("],
-        &["typeset("],
+        &["typeset(", "broadcast_view::written("],
         "pass the Markdown through `Look::typeset`, which keeps its blocks out of memos while the \
          switch is on",
     ),
