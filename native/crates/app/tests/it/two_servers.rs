@@ -6,8 +6,8 @@ use std::path::Path;
 use rune::{ClipboardContent, Key, KeyEvent, Mods, Runtime};
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main};
-use talia_native_client::{Session, Store};
 use talia_native_client::thread::Kind;
+use talia_native_client::{Session, Store};
 use talia_native_testing::{Home, Server};
 
 use crate::one_list::{pair_both, started};
@@ -637,15 +637,23 @@ fn a_row_goes_among_the_panes_of_its_own_server_and_an_edge_is_of_one_server() {
     assert_eq!(two.of(B).and_then(Main::thread_id), Some("two-more"));
     assert_eq!(two.of(A).and_then(Main::thread_id), Some("one"));
 
-    // Over a message field it is added there only by its own server.
+    // Over a message field it is added there, of whichever server the field is: to one that is not
+    // linked with the thread's server as a file.
     two.click(A, "message");
     let from = middle(&two, "one-more/card", 0.5);
-    for (at, added) in [(B, false), (A, true)] {
-        let field = two.find(at, "composer").expect("a field");
-        let to = middle(&two, &field, 0.5);
-        drag(&mut two, from, to);
-        assert_eq!(!two.draft(at).is_empty(), added);
-    }
+    let field = two.find(B, "composer").expect("a field");
+    let to = middle(&two, &field, 0.5);
+    drag(&mut two, from, to);
+    two.until("the thread's file", |two| {
+        two.of(B).is_some_and(|main| !main.files().is_empty())
+    });
+    assert!(two.draft(A).is_empty());
+    assert!(two.of(A).is_some_and(|main| main.files().is_empty()));
+    let field = two.find(A, "composer").expect("a field");
+    let to = middle(&two, &field, 0.5);
+    drag(&mut two, from, to);
+    assert!(!two.draft(A).is_empty());
+    assert!(two.draft(B).is_empty());
     assert_eq!(columns(&two), [1, 2]);
 
     // The edge between the two columns of the second is moved while the first has the keyboard.
@@ -683,4 +691,142 @@ fn the_name_of_a_server_covers_no_tab() {
     for (add, name) in adds.iter().zip(&names) {
         assert!(add[0] + add[2] <= name[0] + 0.5, "{add:?} under {name:?}");
     }
+}
+
+/// Presses the secondary button on what stands in this server's pane.
+fn secondary(two: &mut Two, at: usize, path: &str) {
+    let path = two.find(at, path).unwrap_or_else(|| panic!("no {path}"));
+    let (x, y) = two.runtime.find(&path).expect("its place");
+    two.runtime.secondary_down(x, y);
+    two.runtime.secondary_up(x, y);
+    two.runtime.frame(FRAME);
+}
+
+fn key(two: &mut Two, key: Key) {
+    two.runtime.key(KeyEvent::from(key));
+    two.runtime.frame(FRAME);
+}
+
+/// The one on the right is worked in, then the one on the left: whichever a mistake would take,
+/// one of the two shows it.
+#[test]
+fn what_is_typed_next_goes_to_the_server_where_the_list_or_the_menu_was() {
+    let mut two = Two::side_by_side();
+    for at in [B, A] {
+        let other = [B, A][at];
+        // A choice of the `@` list.
+        two.click(at, "message");
+        two.types("@note");
+        two.until("the file in the list", |two| {
+            two.find(at, "suggestion:path:notes.txt").is_some()
+        });
+        key(&mut two, Key::Enter);
+        two.types("too");
+        let own = two.draft(at);
+        assert!(own.contains("notes.txt") && own.ends_with("too"), "{own}");
+        // Escape from the menu of a tab.
+        secondary(&mut two, at, "tab");
+        assert!(two.of(at).is_some_and(|main| main.title_menu().is_some()));
+        key(&mut two, Key::Down);
+        key(&mut two, Key::Escape);
+        assert!(two.of(at).is_some_and(|main| main.title_menu().is_none()));
+        two.types("on");
+        assert_eq!(two.draft(at), format!("{own}on"));
+        // The next one begins with an empty message.
+        for one in [at, other] {
+            two.change(one, |main| main.draft = rune::TextEdit::new(""));
+        }
+        two.runtime.frame(FRAME);
+    }
+
+    // "Let me write an answer", while the same question is asked beside it.
+    for at in [A, B] {
+        two.click(at, "message");
+        enter(&mut two.runtime, "wonder Which colour?");
+    }
+    two.until("both questions", |two| {
+        two.find(A, "own").is_some() && two.find(B, "own").is_some()
+    });
+    for (at, words) in [(A, "Neither"), (B, "Both")] {
+        two.click(at, "own");
+        two.types(words);
+    }
+    assert_eq!([two.draft(A), two.draft(B)], ["Neither", "Both"]);
+    two.end();
+}
+
+#[test]
+fn a_shell_gets_the_keyboard_back_from_its_search_and_its_menu_and_a_late_paste() {
+    let mut two = Two::side_by_side();
+    // The web app's name for the first terminal of a thread, so that both have the same.
+    for at in [A, B] {
+        two.change(at, |main| {
+            main.open_surface(Surface::Terminal("term-1".to_owned()));
+        });
+        two.until("the terminal", |two| {
+            let main = two.of(at).expect("a server");
+            { main.terminal("term-1") }.is_some_and(|term| term.screen.text().contains('$'))
+        });
+    }
+    let grid = "screen:term-1";
+    let does = |two: &mut Two, at: usize, words: &str| {
+        enter(&mut two.runtime, &format!("echo {words} >> shell.txt"));
+        two.until("the shell has done it", |two| {
+            two.disk(at, "shell.txt").contains(words)
+        });
+        assert!(!two.disk([B, A][at], "shell.txt").contains(words));
+    };
+    let mac = cfg!(target_os = "macos");
+    for at in [B, A] {
+        two.click(at, grid);
+        two.runtime.key(KeyEvent {
+            key: Key::Command('f'),
+            mods: Mods {
+                cmd: true,
+                logo: mac,
+                ctrl: !mac,
+                shift: !mac,
+                ..Mods::default()
+            },
+        });
+        two.runtime.frame(FRAME);
+        assert!(two.find(at, "terminal-find:term-1").is_some());
+        two.types("sig");
+        key(&mut two, Key::Escape);
+        assert!(two.find(at, "terminal-find:term-1").is_none());
+        does(&mut two, at, &format!("searched{at}"));
+
+        secondary(&mut two, at, grid);
+        key(&mut two, Key::Escape);
+        does(&mut two, at, &format!("escaped{at}"));
+
+        // What the clipboard answers after the other server's shell was gone to.
+        secondary(&mut two, at, grid);
+        two.runtime.click("terminal-menu-Paste");
+        two.runtime.frame(FRAME);
+        let reads = two.runtime.take_clipboard_read_requests();
+        let id = reads.last().expect("the clipboard is read").id;
+        two.click([B, A][at], grid);
+        let late = ClipboardContent::new(format!("echo late{at} >> shell.txt"));
+        two.runtime.complete_clipboard_read(id, late);
+        two.runtime.frame(FRAME);
+        two.click(at, grid);
+        key(&mut two, Key::Enter);
+        let words = format!("late{at}");
+        two.until("the paste", |two| {
+            two.disk(at, "shell.txt").contains(&words)
+        });
+        assert!(!two.disk([B, A][at], "shell.txt").contains(&words));
+    }
+    two.end();
+}
+
+/// A page that runs has its number in the key that takes the keyboard.
+#[test]
+fn no_page_of_one_server_has_the_number_of_one_of_another() {
+    let mut two = Two::side_by_side();
+    let numbers = [A, B, A, B].map(|at| two.change(at, Main::watch_number));
+    let all: std::collections::HashSet<u64> = numbers.into_iter().collect();
+    assert_eq!(all.len(), 4, "{numbers:?}");
+    two.end();
 }

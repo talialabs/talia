@@ -167,6 +167,7 @@ impl App {
     /// The question of a quit is answered: not now.
     pub fn stay(&mut self, tx: &mut Tx) {
         if self.leaving() == Some(Parting::Quit) {
+            self.updater.stays();
             tx.cancel_quit();
         }
         self.quitting = None;

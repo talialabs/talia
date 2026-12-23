@@ -6,15 +6,17 @@ use std::net::TcpListener;
 
 use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
-use talia_native::app::browser::address_for;
 use talia_native::app::{App, Server};
 use talia_native::{SIZE, host_with};
 use talia_native_client::browser::stream::Seen;
+use talia_native_client::browser_settings::address_for;
 use talia_native_client::{Action, Event, Store};
 use talia_native_testing::{Home, Server as Talia};
 
 use crate::server::{now, until};
 use crate::{FRAME, beside, enter, scene, settle};
+
+const DUCK: &str = "https://duckduckgo.com/?q=%s";
 
 fn actions(runtime: &Runtime<App>) -> &[Action] {
     let main = runtime.state.main().expect("the main screen");
@@ -69,10 +71,14 @@ fn what_is_typed_becomes_an_address_or_a_search() {
         ("lamp oil", "https://duckduckgo.com/?q=lamp%20oil"),
         ("lighthouse", "https://duckduckgo.com/?q=lighthouse"),
     ] {
-        assert_eq!(address_for(typed).as_deref(), Some(address), "{typed}");
+        assert_eq!(
+            address_for(typed, DUCK).as_deref(),
+            Some(address),
+            "{typed}"
+        );
     }
-    assert_eq!(address_for("file:///etc/hosts"), None);
-    assert_eq!(address_for("javascript:alert(1)"), None);
+    assert_eq!(address_for("file:///etc/hosts", DUCK), None);
+    assert_eq!(address_for("javascript:alert(1)", DUCK), None);
 }
 
 #[test]

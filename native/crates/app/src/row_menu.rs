@@ -11,7 +11,7 @@ use talia_native_client::threads::snooze::Preset;
 
 use crate::app::threads::menu::{Copied, Submenu};
 use crate::app::{App, Main};
-use crate::{composer, sidebar, tidy_view};
+use crate::{composer, pane_view, sidebar, tidy_view};
 
 pub const KEY: &str = "thread-menu";
 
@@ -40,7 +40,7 @@ pub fn view(app: &App, shown: &Main, dark: bool, layer: &mut Vec<El>) {
         .label(label)
         .at(at.x, at.y)
         .open(true)
-        .focus_return(composer::FIELD)
+        .focus_return(pane_view::way_back(shown, composer::FIELD))
         .on_close(move |app: &mut App| {
             if let Some(main) = app.server_mut(&of) {
                 main.close_row_menu();

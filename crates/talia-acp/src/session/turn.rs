@@ -21,7 +21,10 @@ use crate::flavor::CancelCheck;
 use crate::flavor::{SteerBoundary, SubagentReport};
 use crate::item;
 use crate::js::{Object, object};
-use crate::model::{CallStatus, ToolCall, mcp_identity, merge_tool_call, visible_output_changed};
+use crate::model::{
+    CallStatus, McpIdentity, ToolCall, command_identity, mcp_identity, merge_tool_call,
+    visible_output_changed,
+};
 use crate::update::Plan;
 
 /// How a turn ended.
@@ -82,12 +85,17 @@ pub(crate) struct Turn {
     pub subagents: IndexMap<String, Subagent>,
     /// Its subagents work on after it (`Flavor::subagents_outlive_turns`).
     pub subagents_outlive: bool,
+    /// The turn before it left a subagent at work.
+    pub inherited_subagents: bool,
     /// The calls that are shown as the subagent they are about.
     subagent_calls: HashSet<String>,
     /// How the agent says that a call was cancelled.
     pub cancel_check: Option<CancelCheck>,
     /// The calls it said so of while the turn was being stopped.
     stopped_calls: HashSet<String>,
+    /// The command lines of the terminals a call showed last
+    /// (`embeddedTerminalCommands`).
+    pub terminal_commands: HashMap<String, Vec<String>>,
     tool_started: HashMap<String, Timestamp>,
     skipped: HashMap<String, usize>,
     pub interrupted: bool,
@@ -210,6 +218,7 @@ impl Turn {
             tools: IndexMap::new(),
             subagents: IndexMap::new(),
             subagents_outlive: false,
+            inherited_subagents: false,
             subagent_calls: HashSet::new(),
             cancel_check: None,
             running: false,
@@ -217,6 +226,7 @@ impl Turn {
             offered: HashMap::new(),
             native_prompt: None,
             stopped_calls: HashSet::new(),
+            terminal_commands: HashMap::new(),
             tool_started: HashMap::new(),
             skipped: HashMap::new(),
             interrupted: false,
@@ -255,6 +265,12 @@ impl Turn {
         if self.interrupted && incoming.status == Some(CallStatus::Failed) && !over {
             self.stopped_calls.insert(incoming.id.clone());
         }
+    }
+
+    /// What the commands in the terminals of a call say it is.
+    fn embedded(&self, call: &str) -> Option<McpIdentity> {
+        let lines = self.terminal_commands.get(call)?;
+        lines.iter().find_map(|line| command_identity(line))
     }
 
     /// Takes in an update of a tool call (`emitTool`). `forced` is the state it
@@ -336,7 +352,7 @@ impl Turn {
         });
         let fields = if call.id.starts_with("acp-compaction:") {
             self.compaction_fields(emit, &call, status, usage)
-        } else if let Some(identity) = mcp_identity(&call) {
+        } else if let Some(identity) = mcp_identity(&call).or_else(|| self.embedded(&call.id)) {
             let replaced = self.recovery.output(
                 &identity,
                 &Shown {
@@ -680,7 +696,7 @@ impl Turn {
         });
         if let Some((ending, _)) = ending {
             let partial = ending != Ending::Completed || self.counted_prompts < self.prompts;
-            let subagents = !self.subagents.is_empty();
+            let subagents = !self.subagents.is_empty() || self.inherited_subagents;
             turn["turnTokenUsage"] = token_usage(self.usage.as_ref(), subagents, partial, gemini);
             if let Some(model) = &self.executed_model {
                 turn["model"] = json!(model);

@@ -15,9 +15,10 @@ Wayland desktop, Vulkan and fontconfig. On Debian and Ubuntu, what a desktop may
   then `update-desktop-database ~/.local/share/applications`, for `talia://` links and `.html` files.
 - **Data:** the app keeps its sign-in in `~/.local/share/talia-desktop`. Threads and projects are
   the server's.
-- **Update:** the app does not update itself. Quit it, unpack the newer download with
-  `tar -xzf talia-desktop-linux-x64.tar.gz`, and put it in this folder's place.
-- **Remove:** delete this folder, that data folder and the four files above.
+- **Update:** the app fetches a newer version and restarts into it when you press. Where it cannot, it
+  tells you: quit it, unpack the newer download with `tar -xzf`, and put it in this folder's place.
+- **Remove:** delete this folder, that data folder, the four files above and `.talia-desktop.update`
+  beside the app (hidden; it holds the version before).
 
 Licences: LICENSE (talia), LICENSE-upstream (T3 Code), THIRD-PARTY.txt, and Rune's in the other
 licence and notice files here.

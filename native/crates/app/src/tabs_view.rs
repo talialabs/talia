@@ -13,7 +13,7 @@ use crate::app::right::Surface;
 use crate::app::tabs::Name;
 use crate::app::{App, Main};
 use crate::look::{COLUMN_PAD, Look, SMALL_MEDIUM, TINY};
-use crate::{composer, drag_view, file_tools_view, icons, project_setup_view, surfaces};
+use crate::{composer, drag_view, file_tools_view, icons, pane_view, project_setup_view, surfaces};
 
 /// The list of a new tab, which has the keyboard when it opens.
 pub const NEW_TAB: &str = "new-tab-list";
@@ -325,7 +325,7 @@ pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .label(format!("Actions for {}", main.tab_name(tab).title))
         .at(at.x, at.y)
         .open(true)
-        .focus_return(composer::FIELD)
+        .focus_return(pane_view::way_back(main, composer::FIELD))
         .on_close(|app: &mut App| act(app, Main::close_tab_menu));
     entries(main, menu).build_overlay(&app.look(dark).kit, layer);
 }

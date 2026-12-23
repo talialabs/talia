@@ -320,8 +320,13 @@ impl Main {
         }
         let payload = start::persist(&launch.thread, &launch.message, &shared.pictures);
         let call = Call::change("assets.persistChatAttachments", payload);
+        let pictures = shared.pictures.clone();
         self.call(call, move |main, answer| match answer {
-            Ok(answer) => main.send_one(round, launch, &title, answer["attachments"].clone()),
+            Ok(answer) => {
+                let stored = answer["attachments"].clone();
+                let stored = talia_native_client::send::with_sources(stored, &pictures);
+                main.send_one(round, launch, &title, stored);
+            }
             // The launch never went, so nothing can have been started.
             Err(refusal) => {
                 main.one_failed(round, &launch.thread, &refusal_words(&refusal), false);

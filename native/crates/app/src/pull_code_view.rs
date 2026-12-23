@@ -775,6 +775,11 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32, marks: bool) -> El {
     .key("pull-diff")
     .focusable(true)
     .header_height(ROW)
+    .on_fetch_text(move |app: &mut App, file, _| {
+        pane_view::act_in(app, pane, |app| {
+            act(app, |main| main.read_pull_context(file));
+        });
+    })
     .comment_filter(move |_, _| free)
     .on_comment(move |app: &mut App, lines, tx: &mut Tx| {
         pane_view::act_in(app, pane, |app| {
@@ -788,7 +793,7 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32, marks: bool) -> El {
         let card = pane_view::later(app, pane, |main| {
             crate::pull_lines_view::card(app, main, mark, dark)
         });
-        DiffView::<App>::sticky_annotation(state(app, &under), card)
+        DiffView::<App>::sticky_annotation(state(app, pane, &under), card)
     })
     .file_header(move |app: &App, index, _| {
         pane_view::later(app, pane, |main| {

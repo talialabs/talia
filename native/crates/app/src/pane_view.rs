@@ -55,15 +55,49 @@ pub fn act_in<T: Default>(app: &mut App, pane: PaneId, act: impl FnOnce(&mut App
     result
 }
 
+/// Where something was asked for whose answer comes later: the pane and what it showed.
+pub struct Asked(Option<(PaneId, Option<String>)>);
+
+impl Asked {
+    #[must_use]
+    pub fn from(main: Option<&Main>) -> Self {
+        Self(main.map(|main| (main.pane(), main.thread_id().map(str::to_owned))))
+    }
+
+    /// Does something there, whichever pane or server has the keyboard by now. Nothing when the
+    /// pane is gone or shows another thread.
+    pub fn there(&self, app: &mut App, act: impl FnOnce(&mut Main)) {
+        let Some((pane, thread)) = &self.0 else {
+            return;
+        };
+        act_in(app, *pane, |app| {
+            if let Some(main) = app.main_mut()
+                && main.thread_id() == thread.as_deref()
+            {
+                act(main);
+            }
+        });
+    }
+}
+
 /// What a pane draws later: a row, by what is there then.
 pub fn later(app: &App, pane: PaneId, draw: impl FnOnce(&Main) -> El) -> El {
     own(pane, app.drawn_pane(pane, draw).unwrap_or_else(rune::el))
 }
 
 /// Gives something in the pane that is worked for the keyboard, once it is there.
+///
+/// Every pane has the same keys for the same things: a key without its pane is the leftmost
+/// pane's, and what is typed next goes to that one's agent or shell. `tests/it/focus.rs` refuses
+/// such a key.
 pub fn focus(main: &Main, tx: &mut Tx, key: &str) {
     // Another server on the window has it, and keeps it until a person goes here.
-    if !main.beside.behind {
+    if main.beside.behind {
+        return;
+    }
+    if alone(main) {
+        tx.focus_when_shown(key, false);
+    } else {
         tx.focus_when_shown_in(main.pane_key(), key, false);
     }
 }
@@ -88,6 +122,32 @@ fn edited_in(pane: PaneId, access: EditFn) -> EditFn {
         (here || ROUTED.get()).then_some(text)
     });
     edited.0
+}
+
+/// The same for what is there already, or comes with this change, and otherwise not at all.
+/// `ring` is whether the keyboard asked.
+pub fn focus_now(main: &Main, tx: &mut Tx, key: &str, ring: bool) {
+    if main.beside.behind {
+        return;
+    }
+    if alone(main) {
+        tx.focus(key, ring);
+    } else {
+        tx.focus_in(main.pane_key(), key, ring);
+    }
+}
+
+/// Whether nothing else in the window has the same keys: beside the only pane is its card, which
+/// is not in it, and a page is drawn instead of the panes.
+fn alone(main: &Main) -> bool {
+    main.is_alone() || main.page().is_some()
+}
+
+/// The key of the box round something of the pane that is worked for. The pane is in it, because a
+/// menu that gives the keyboard back (`focus_return`) can name nothing but a key.
+#[must_use]
+pub fn way_back(main: &Main, key: &str) -> String {
+    format!("{key}:{}", main.pane_key())
 }
 
 /// A handler that runs in a pane.

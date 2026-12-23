@@ -596,6 +596,8 @@ impl Main {
         self.stop_reading();
         // A setting that was typed is for this server, not for the next one.
         self.commit_typed();
+        // A question about a profile's data is of this server: not asked over the next one.
+        self.leave_profile_question();
         self.keep_unsent();
         self.keep_pull_talk();
         self.drop_link_forms();

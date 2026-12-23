@@ -164,6 +164,9 @@ pub struct Thread {
     pub pending_runtime_request: Option<PendingRequest>,
     /// How many items its timeline has.
     pub item_count: u64,
+    /// The account its latest work ran on, and the ones it has run on.
+    pub provider_instance_id: Option<String>,
+    pub provider_instance_history: Vec<String>,
     pub latest_user_message_at: Option<String>,
     /// Who handed this work to the thread, for one that another delegated.
     pub delegated_from: Value,
@@ -406,12 +409,45 @@ pub struct ProviderTurn {
     pub ordinal: i64,
     #[serde(default)]
     pub token_usage: Option<TokenUsage>,
+    /// Only for [`ProviderTurn::after`]: what tells a finished turn of OpenCode's.
+    #[serde(default)]
+    pub native_turn_ref: Option<NativeTurnRef>,
+    #[serde(default)]
+    pub completed_at: Option<String>,
+    #[serde(default)]
+    pub turn_token_usage: Option<serde::de::IgnoredAny>,
 }
 
-#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct NativeTurnRef {
+    #[serde(default)]
+    pub driver: String,
+}
+
+impl ProviderTurn {
+    /// The web app's `withPreviousProviderTurnUsage`: an update that says nothing
+    /// about the context keeps what the turn said before. OpenCode's last report of
+    /// a finished turn says nothing because the session compacted after that step.
+    pub(crate) fn after(mut self, previous: &Self) -> Self {
+        let compacted = self
+            .native_turn_ref
+            .as_ref()
+            .is_some_and(|r| r.driver == "opencode")
+            && self.completed_at.is_some()
+            && self.turn_token_usage.is_some();
+        if self.token_usage.is_none() && !compacted {
+            self.token_usage = previous.token_usage.clone();
+        }
+        self
+    }
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct TokenUsage {
     pub updated_at: String,
+    #[serde(default)]
+    pub prompt_cache_ttl_ms: Option<u64>,
     #[serde(flatten)]
     pub context: ContextUsage,
 }
@@ -477,6 +513,8 @@ pub struct RuntimeRequest {
     pub response_capability: ResponseCapability,
     pub created_at: Option<String>,
     pub decision: Option<String>,
+    /// Of an answered question: its words, and what was answered.
+    pub answers: serde_json::Value,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -560,6 +598,8 @@ pub struct Run {
     pub queue_position: Option<i64>,
     /// How its worktree or branch is made before the agent starts, of a run that needs that.
     pub workspace_preparation: serde_json::Value,
+    pub model_selection: Option<ModelSelection>,
+    pub context_handoff_id: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -711,6 +751,8 @@ pub struct TurnItem {
     pub linked_sender: Value,
     /// The message started the agent anew.
     pub fresh_context: Option<bool>,
+    /// Why a `/compact` was sent by itself: `onReturn` or `beforeCacheExpires`.
+    pub idle_compaction: Option<String>,
     /// The message is the script of a workflow, or is said not to be.
     pub workflow_script: Option<bool>,
     /// An object on an `error` item, words on a card that failed.
@@ -725,6 +767,8 @@ pub struct ForkSource {
     #[serde(rename = "type")]
     pub kind: String,
     pub thread_id: String,
+    /// The turn a fork was made at.
+    pub run_id: Option<String>,
     /// What a `notification` tells of, which its `source` names: a command, a monitor and so on.
     #[serde(rename = "kind")]
     pub work: String,

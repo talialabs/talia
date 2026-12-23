@@ -112,9 +112,10 @@ fn card(item: &str, name: &str, told: Option<&Card>, look: &Look) -> El {
 /// Hands the page to the system. The link holds what belongs to this try, so Rune keeps it out of
 /// its logs.
 fn open(app: &mut App, tx: &mut Tx, link: &str) {
-    let asked = tx.open_url_redacted_then(link, |app: &mut App, result, _| {
+    let server = app.shown_server().to_owned();
+    let asked = tx.open_url_redacted_then(link, move |app: &mut App, result, _| {
         if result.is_err()
-            && let Some(main) = app.main_mut()
+            && let Some(main) = app.server_mut(&server)
         {
             main.agent_sign_in_not_opened();
         }

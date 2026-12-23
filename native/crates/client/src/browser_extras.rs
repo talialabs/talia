@@ -307,7 +307,7 @@ impl Viewport {
         Some(Self::Preset((*id).to_owned(), *width, *height))
     }
 
-    fn value(&self) -> Value {
+    pub(crate) fn value(&self) -> Value {
         match self {
             Self::Fill => json!({"_tag": "fill"}),
             Self::Freeform(width, height) => {
@@ -336,6 +336,8 @@ pub struct Shown {
     /// The tab's profile, of the two that are built in: the others are named in settings
     /// that the desktop app keeps.
     pub profile: Option<&'static str>,
+    /// The id of a tab's profile that is not built in.
+    pub made_profile: Option<String>,
     /// The address was a file, which was downloaded instead: its id and name.
     pub download: Option<(String, String)>,
 }
@@ -361,6 +363,10 @@ impl Shown {
                 Some("incognito") => Some("Incognito"),
                 Some(_) => None,
             },
+            made_profile: snapshot["profileId"]
+                .as_str()
+                .filter(|id| !matches!(*id, "default" | "incognito"))
+                .map(str::to_owned),
             download: file(&snapshot["navStatus"]["download"]),
         }
     }
