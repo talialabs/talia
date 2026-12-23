@@ -1,0 +1,42 @@
+[package]
+name = "talia-limit-sources"
+version = "0.0.0"
+description = "The usage limit sources of the settings: a hub that shares accounts, or an address that answers with its own quota"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+futures-util.workspace = true
+http-body-util.workspace = true
+hyper = { workspace = true }
+hyper-rustls.workspace = true
+hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
+regex.workspace = true
+ring.workspace = true
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+talia-app = { path = "../talia-app" }
+talia-codex = { path = "../talia-codex" }
+talia-contracts = { path = "../talia-contracts" }
+talia-json = { path = "../talia-json" }
+talia-kernel = { path = "../talia-kernel" }
+talia-prims = { path = "../talia-prims" }
+talia-providers = { path = "../talia-providers" }
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+anyhow.workspace = true
+axum.workspace = true
+talia-kernel = { path = "../talia-kernel", features = ["testing"] }
+tempfile.workspace = true
+tokio-rustls.workspace = true
+
+[lints]
+workspace = true
