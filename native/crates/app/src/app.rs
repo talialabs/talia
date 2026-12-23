@@ -37,6 +37,7 @@ pub mod keyboard;
 pub mod linking;
 pub mod links;
 pub mod machines;
+pub mod many;
 mod message;
 pub mod model_picker;
 pub mod notices;
@@ -289,6 +290,7 @@ pub struct Main {
     sign_in: sign_in::State,
     pub terminal: terminal::State,
     pub threads: threads::State,
+    pub many: many::State,
     pub unsent: unsent::State,
     pub ways: ways::State,
     pub glance: glance::State,
@@ -1024,6 +1026,7 @@ impl Main {
             sign_in: sign_in::State::default(),
             terminal: terminal::State::default(),
             threads: threads::State::default(),
+            many: many::State::default(),
             unsent: unsent::State::default(),
             ways: ways::State::default(),
             glance: glance::State::default(),

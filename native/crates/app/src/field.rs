@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use talia_native_client::catalog::{self, Catalog};
 use talia_native_client::client::Action;
+use talia_native_client::many;
 use talia_native_client::send::Picture;
 use talia_native_client::shell::{Access, ShellView, ThreadRow};
 use talia_native_client::wire::ModelSelection;
@@ -238,6 +239,10 @@ impl Main {
         let chosen = self.field.chosen.get(&row.id);
         let wanted = chosen.and_then(|one| one.access);
         let wanted = wanted.unwrap_or(mode(row.access));
+        // Several models take what any of their providers takes; each thread narrows it.
+        if let Some(several) = self.several_of(&row.id) {
+            return many::access(self.server_config().value(), several, wanted).1;
+        }
         let model = chosen.and_then(|one| one.model.as_ref());
         let instance = &model.unwrap_or(&row.selection).instance_id;
         match self.catalog().provider(instance) {
@@ -274,6 +279,7 @@ impl Main {
     /// Takes a model, of this thread's provider or of another: the server then hands the thread
     /// over with the next message.
     pub fn choose_model(&mut self, instance: &str, slug: &str) {
+        self.leave_several();
         self.change_model(|model| {
             if model.instance_id != instance || model.model != slug {
                 // Another model has other options.
