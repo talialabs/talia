@@ -19,9 +19,7 @@ pub fn opens(tool: &Tool) -> bool {
     match tool.kind {
         ToolKind::Command => !tool.subject.is_empty(),
         ToolKind::Edit => true,
-        ToolKind::Agent | ToolKind::Other => {
-            tool.omitted || !tool.output.is_empty() || !tool.args.is_empty()
-        }
+        ToolKind::Other => tool.omitted || !tool.output.is_empty() || !tool.args.is_empty(),
         ToolKind::Search | ToolKind::Web => tool.subject.contains('\n'),
     }
 }
@@ -31,13 +29,13 @@ pub fn body(look: &Look, id: &str, tool: &Tool, aside: &Aside) -> El {
     match tool.kind {
         ToolKind::Command => command(look, id, tool, aside.whole, detail),
         ToolKind::Edit => changes(look, tool, detail),
-        ToolKind::Agent | ToolKind::Other => call(look, tool, detail),
+        ToolKind::Other => call(look, tool, detail),
         ToolKind::Search | ToolKind::Web => boxed(look).child(mono(look, &tool.subject)),
     }
 }
 
 /// Commands and what they print, at the web's 12.5 points.
-const CODE: TextStyle = TextStyle::new(12.5, 400.0).mono().lh(17.5);
+pub(crate) const CODE: TextStyle = TextStyle::new(12.5, 400.0).mono().lh(17.5);
 
 fn boxed(look: &Look) -> El {
     col().radius(8.0).fill(look.code)

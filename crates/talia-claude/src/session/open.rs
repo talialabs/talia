@@ -1,15 +1,19 @@
 //! Starting a turn, and the CLI it runs on (`startTurn` and `openQuery`).
 
+use std::collections::HashSet;
 use std::convert::Infallible;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Map, Value};
+use talia_agent_scope::{AgentScopes, Launch};
+use talia_claude_cli::command::is_script;
 use talia_claude_cli::{Env, Error, HookMatcher, Messages, Options, PermissionMode, Query};
 use talia_claude_events::{OpenedProcess, ProcessId, Turn, TurnError, can_suggest_prompt};
 use talia_contracts::OrchestrationV2AppThreadLineageRelationshipToParent as Relation;
 use talia_kernel::{Cause, cause};
+use talia_model::ThreadId;
 use talia_prims::js;
 use talia_provider::failure::UserFacing;
 use talia_provider::{AdapterError, RuntimePolicy, StartTurn, find_cause};
@@ -252,6 +256,10 @@ impl Shared {
             live.thread = input.thread_id.clone();
             let step = state.events.start_turn(turn, now).map_err(turn_error)?;
             Self::copy_turn(state, &input.attempt_id, may_copy);
+            state.turn_models = state
+                .events
+                .active_turn()
+                .map(|(turn, _)| (turn.clone(), Arc::clone(&catalog)));
             if let (Some(skills), Some((turn, _))) = (skills, state.events.active_turn()) {
                 let thread = input.provider_thread.id.clone();
                 self.adapter.turn_has_skills(thread, turn.clone(), skills);
@@ -487,6 +495,7 @@ impl Shared {
         };
         if reusable
             && !updated
+            && !self.replaces_for_unseen(native, input).await
             && let Some(ready) = self.reuse(native, &policy, &selection).await?
         {
             return Ok(ready);
@@ -517,13 +526,22 @@ impl Shared {
             _ => false,
         };
         let reads = Reads { chrome, ..reads };
+        let resumes = || {
+            head.is_some()
+                || self.lock().opened.contains(native)
+                || input
+                    .native_thread_has_turns
+                    .unwrap_or(input.provider_turn_ordinal > 1)
+        };
+        if input.resume && resumes() {
+            // Upstream does not wait for the old CLI of a resumed turn, so its
+            // end does not show as a launch.
+            self.update(|state, now| state.events.startup_phase(Some("resume"), now));
+        }
         let replaced = self.replace_old(native).await;
+        // Asked again: what the old CLI still said can have named the session.
+        let resume = resumes();
 
-        let resume = head.is_some()
-            || self.lock().opened.contains(native)
-            || input
-                .native_thread_has_turns
-                .unwrap_or(input.provider_turn_ordinal > 1);
         let title = input.app_thread.title.as_str().to_owned();
         let mut options = self.options(
             input,
@@ -562,7 +580,10 @@ impl Shared {
 
         let program = self.program().await;
         let servers = mcp.as_ref().map_or(&[][..], |mcp| &mcp.servers);
-        let launched = self.launch(options, servers, Some(phase), &mut None).await;
+        let thread = Some(&input.thread_id);
+        let launched = self
+            .launch(thread, options, servers, Some(phase), &mut None)
+            .await;
         if launched.is_err() && replaced {
             self.update(|state, now| state.events.abandon_background(native, now));
         }
@@ -608,6 +629,7 @@ impl Shared {
                 opened_mode: mode.as_str().to_owned(),
                 initialized: false,
                 stopping: false,
+                emitted: HashSet::new(),
                 results: watch::Sender::new(0),
                 closed: closed.clone(),
                 copies: compaction::Source::new(copied, servers.to_vec()),
@@ -718,6 +740,37 @@ impl Shared {
             .map(Live::ready))
     }
 
+    /// Whether the live process of this native thread missed what a terminal
+    /// appended to its session, and can be replaced to read it: one that still
+    /// works is kept (`liveProcessMissedTranscriptMessages`).
+    async fn replaces_for_unseen(&self, native: &str, input: &StartTurn) -> bool {
+        let (emitted, keeps_work) = {
+            let state = self.lock();
+            let Some(live) = state.live.as_ref().filter(|live| live.native == native) else {
+                return false;
+            };
+            // Decided before the transcript is read: with no wakeup pending
+            // then, none can fire meanwhile.
+            let events = &state.events;
+            let keeps = events.live_process_keeps_work()
+                || events.thread_has_background_work(native, false);
+            (live.emitted.clone(), keeps)
+        };
+        if emitted.is_empty() {
+            return false;
+        }
+        let cwd = input.runtime_policy.cwd.clone().unwrap_or_default();
+        let Some(file) = self.transcripts.locate(native, Path::new(&cwd)).await else {
+            return false;
+        };
+        let missed = blocking(move || history::missed_messages(&file, &emitted)).await;
+        let missed = missed.unwrap_or(false);
+        if missed && keeps_work {
+            tracing::warn!(thread = %input.thread_id, "Claude's process has missed messages of its session; it is kept for its background work");
+        }
+        missed && !keeps_work
+    }
+
     /// Closes the CLI that is there. One of the same native thread still writes
     /// the transcript that the next one reads, so it is waited for. Whether it was
     /// one.
@@ -746,9 +799,12 @@ impl Shared {
     /// what took too long (`ClaudeAgentSdkQueryRunner.open`). `phase` is what
     /// the thread shows again once they are registered, `None` for a CLI nobody
     /// looks at. `started` is the CLI under way, for a caller that may be
-    /// dropped meanwhile.
+    /// dropped meanwhile. `thread` is the thread whose agent this CLI is, `None`
+    /// for one beside it: a thread has one scope, and a second CLI under its
+    /// name would take the agent's place there.
     pub(super) async fn launch(
         self: &Arc<Self>,
+        thread: Option<&ThreadId>,
         options: Options,
         mut servers: &[(String, Value)],
         phase: Option<&str>,
@@ -759,10 +815,14 @@ impl Shared {
         let mut tries = 0;
         let mut left_out = Vec::new();
         loop {
+            let unit = scoped(&host.scopes, thread, &mut attempt).await;
             let spawner = (host.spawners)(host.env.uuids.v4());
             let (query, messages) =
                 Query::start(attempt, &*spawner, Arc::clone(&host.ids)).map_err(cause)?;
             *started = Some(query.clone());
+            if let Some(unit) = unit {
+                host.scopes.stop_after(unit, query.gone());
+            }
             let launched = |query, ended, left_out| Launched {
                 query,
                 messages,
@@ -959,6 +1019,40 @@ fn read(instance: &Instance, cwd: Option<&str>, subagent: bool) -> Result<Reads,
         subagent_cache_ttl: subagent.then(|| instance.subagent_cache_ttl(cwd)).flatten(),
         launch_settings,
     })
+}
+
+/// Has the CLI start in a scope of its own, if there are scopes. A script goes
+/// through `node`, which has no place for it (`ClaudeAgentSdkQueryRunner.open`).
+async fn scoped(
+    scopes: &AgentScopes,
+    thread: Option<&ThreadId>,
+    options: &mut Options,
+) -> Option<String> {
+    if is_script(&options.executable) {
+        return None;
+    }
+    let everything;
+    let env = match &options.env {
+        Some(env) => env,
+        None => {
+            everything = talia_claude_cli::process_env();
+            &everything
+        }
+    };
+    let launched = scopes.wrap(Launch {
+        command: &options.executable,
+        args: &[],
+        name: "claude",
+        thread: thread.map(ThreadId::as_str),
+        env,
+        survives_restart: false,
+        shared: false,
+    });
+    let launched = launched.await;
+    let unit = launched.unit?;
+    options.executable = launched.command;
+    options.executable_args.splice(0..0, launched.args);
+    Some(unit)
 }
 
 fn set_default(env: &mut Env, name: &str, value: &str) {

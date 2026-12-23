@@ -10,6 +10,10 @@
 #
 # The prompt `workflow of your own` runs a workflow in the background with two agents, one at work
 # and one waiting, until the server stops it. The frames are those of `parity/fake-claude`.
+#
+# The prompt `keep running` starts a command and a monitor that go on after its turn. They end when
+# there is a file `1` in GATE, which the agent tells in a turn of its own. A Stop ends them: the
+# process exits, as the real one does.
 import json
 import os
 import subprocess
@@ -36,10 +40,16 @@ def given(name):
 
 
 SESSION = given("--session-id") or given("--resume") or str(uuid.uuid4())
-child = subprocess.Popen([FAKE, *args], stdin=subprocess.PIPE, text=True)
+# With a file `compacts` in GATE it says that it has a `/compact` command, and runs it: it says
+# that it compacts, and finishes when there is a file `1`.
+COMPACTS = os.path.exists(os.path.join(GATE, "compacts"))
+child = subprocess.Popen(
+    [FAKE, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE if COMPACTS else None, text=True
+)
 lock = threading.Lock()
 stop = threading.Event()
 writing = None
+kept = False
 USAGE = {"input_tokens": 10, "output_tokens": 5}
 
 
@@ -52,11 +62,25 @@ def say(frame):
         sys.stdout.flush()
 
 
+def relay():
+    for line in child.stdout:
+        command = '{"name":"compact","description":"Compact the conversation","argumentHint":""}'
+        line = line.replace('"commands":[]', '"commands":[' + command + "]")
+        with lock:
+            sys.stdout.write(line)
+            sys.stdout.flush()
+
+
+if COMPACTS:
+    relaying = threading.Thread(target=relay, daemon=True)
+    relaying.start()
+
+
 def event(body):
     say({"type": "stream_event", "event": body})
 
 
-def result(text, error):
+def result(text, error, more=None):
     say(
         {
             "type": "result",
@@ -71,6 +95,7 @@ def result(text, error):
             "modelUsage": {},
             "permission_denials": [],
             **({"errors": [], "terminal_reason": "aborted_streaming"} if error else {"result": text}),
+            **(more or {}),
         }
     )
 
@@ -136,7 +161,7 @@ def system(subtype, **fields):
     say({"type": "system", "subtype": subtype, **fields})
 
 
-def answer(block, delta):
+def turn_block(block, delta):
     """One message of the answer, a text or a call of a tool."""
     message = {"id": "msg_" + uuid.uuid4().hex, "type": "message", "role": "assistant", "model": "claude-sonnet-4-6"}
     empty = {**block, "input": {}} if block["type"] == "tool_use" else {**block, "text": ""}
@@ -169,7 +194,7 @@ def run_workflow():
            permissionMode="bypassPermissions", slash_commands=[], claude_code_version="2.1.353")
     script = "export const meta = { name: 'own-review' };\n"
     given_input = {"script": script}
-    answer({"type": "tool_use", "id": CALL, "name": "Workflow", "input": given_input},
+    turn_block({"type": "tool_use", "id": CALL, "name": "Workflow", "input": given_input},
            {"type": "input_json_delta", "partial_json": json.dumps(given_input)})
     system("task_started", task_id=TASK, tool_use_id=CALL, description="Review the project",
            task_type="local_workflow", workflow_name="own-review", prompt=script)
@@ -181,7 +206,7 @@ def run_workflow():
     system("background_tasks_changed", tasks=tasks)
     progress(["start", "queued"])
     reply = "The review runs in the background."
-    answer({"type": "text", "text": reply}, {"type": "text_delta", "text": reply})
+    turn_block({"type": "text", "text": reply}, {"type": "text_delta", "text": reply})
     result(reply, False)
 
 
@@ -198,6 +223,103 @@ def stop_workflow(request):
            summary="Review the project", usage={"total_tokens": 500, "tool_uses": 1, "duration_ms": 20})
 
 
+def init():
+    say(
+        {
+            "type": "system",
+            "subtype": "init",
+            "cwd": os.getcwd(),
+            "model": "claude-sonnet-4-6",
+            "tools": ["Bash", "Monitor"],
+            "mcp_servers": [],
+            "permissionMode": "bypassPermissions",
+            "slash_commands": [],
+            "claude_code_version": "2.1.353",
+        }
+    )
+
+
+def block(content):
+    message = {"id": "msg_" + uuid.uuid4().hex, "type": "message", "role": "assistant", "model": "claude-sonnet-4-6"}
+    say({"type": "assistant", "message": {**message, "content": [content], "stop_reason": None, "usage": USAGE}})
+
+
+KEPT = [
+    ("bk1", "Bash", "Serve the logbook", "pnpm dev --port 4000", "Command running in background with ID: bk1"),
+    ("mo1", "Monitor", "Watch the signal log", "tail -F signal.log", "Monitor started (task mo1)"),
+]
+
+
+def keep():
+    init()
+    for task, tool, description, command, started in KEPT:
+        call = "toolu_" + task
+        given = {"command": command, "description": description}
+        if tool == "Bash":
+            given["run_in_background"] = True
+        block({"type": "tool_use", "id": call, "name": tool, "input": given})
+        say(
+            {
+                "type": "system",
+                "subtype": "task_started",
+                "task_id": task,
+                "tool_use_id": call,
+                "description": description,
+                "task_type": "local_bash",
+            }
+        )
+        content = [{"type": "tool_result", "tool_use_id": call, "is_error": False, "content": started}]
+        ran = {"stdout": "", "stderr": "", "interrupted": False, "backgroundTaskId": task}
+        if tool == "Monitor":
+            ran = {"taskId": task, "timeoutMs": 300000, "persistent": False}
+        say({"type": "user", "message": {"role": "user", "content": content}, "tool_use_result": ran})
+    listed = [{"task_id": task, "task_type": "local_bash", "description": said} for task, _, said, _, _ in KEPT]
+    say({"type": "system", "subtype": "background_tasks_changed", "tasks": listed})
+    block({"type": "text", "text": "Both run now."})
+    result("Both run now.", False)
+
+
+def ended():
+    """What the agent says once what it kept has ended by itself."""
+    while not opened(1):
+        return
+    say({"type": "system", "subtype": "background_tasks_changed", "tasks": []})
+    for task, tool, description, _, _ in KEPT:
+        summary = 'Background command "%s" completed (exit code 0)' % description
+        if tool == "Monitor":
+            summary = 'Monitor "%s" stream ended' % description
+        say(
+            {
+                "type": "system",
+                "subtype": "task_notification",
+                "task_id": task,
+                "tool_use_id": "toolu_" + task,
+                "status": "completed",
+                "output_file": "",
+                "summary": summary,
+            }
+        )
+    init()
+    block({"type": "text", "text": "Both have ended."})
+    result("Both have ended.", False, {"origin": {"kind": "task-notification"}})
+
+
+def compact():
+    """The lines of a compaction, as Claude Code writes them."""
+    say({"type": "system", "subtype": "status", "status": "compacting"})
+    if not opened(1):
+        return
+    say({"type": "system", "subtype": "status", "status": None, "compact_result": "success"})
+    counts = {"trigger": "manual", "pre_tokens": 37296, "post_tokens": 4835, "duration_ms": 4005}
+    say({"type": "system", "subtype": "compact_boundary", "compact_metadata": counts})
+    summary = "This session is being continued from a previous conversation."
+    message = {"role": "user", "content": summary}
+    say({"type": "user", "message": message, "isReplay": False, "isSynthetic": True})
+    message = {"role": "user", "content": "<local-command-stdout>Compacted </local-command-stdout>"}
+    say({"type": "user", "message": message, "isReplay": True})
+    result("", False, {"local_command": "compact", "num_turns": 0, "stop_reason": None})
+
+
 def prompt_of(frame):
     content = frame.get("message", {}).get("content")
     if isinstance(content, list):
@@ -211,6 +333,11 @@ for line in sys.stdin:
     except ValueError:
         continue
     kind = frame.get("type")
+    if COMPACTS and kind == "user" and prompt_of(frame).strip() == "/compact":
+        stop.clear()
+        writing = threading.Thread(target=compact, daemon=True)
+        writing.start()
+        continue
     if kind == "user" and prompt_of(frame).startswith("stream "):
         pieces = prompt_of(frame)[len("stream ") :].split("|")
         stop.clear()
@@ -223,6 +350,12 @@ for line in sys.stdin:
     request = frame.get("request", {}) if kind == "control_request" else {}
     if workflow and request.get("subtype") == "stop_task" and request.get("task_id") == TASK:
         stop_workflow(frame["request_id"])
+        continue
+    if kind == "user" and prompt_of(frame) == "keep running":
+        keep()
+        kept = True
+        stop.clear()
+        threading.Thread(target=ended, daemon=True).start()
         continue
     if kind == "user" and prompt_of(frame).startswith("fail once ") and fails_now(prompt_of(frame)):
         frame["message"]["content"] = "break down"
@@ -239,6 +372,14 @@ for line in sys.stdin:
         # As the real one does after an interrupt.
         child.kill()
         os._exit(1)
+    if interrupted and kept:
+        stop.set()
+        answer = {"subtype": "success", "request_id": frame["request_id"], "response": {"still_queued": []}}
+        with lock:
+            sys.stdout.write(json.dumps({"type": "control_response", "response": answer}) + "\n")
+            sys.stdout.flush()
+        child.kill()
+        os._exit(0)
     try:
         child.stdin.write(line)
         child.stdin.flush()
@@ -250,4 +391,7 @@ try:
     child.stdin.close()
 except BrokenPipeError:
     pass
-sys.exit(child.wait())
+code = child.wait()
+if COMPACTS:
+    relaying.join()
+sys.exit(code)

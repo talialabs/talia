@@ -534,6 +534,10 @@ fn a_real_servers_run_is_followed_to_where_it_pauses() {
         said(runtime).contains("Saved and running")
     });
     assert!(home.path().join("base/workflows/tides.ts").exists());
+    // Once the list has the new file, it can be deleted.
+    until(&mut runtime, "the delete button", |runtime| {
+        runtime.find("definition-delete").is_some()
+    });
     runtime.click("definition-delete");
     until(&mut runtime, "the question", |runtime| {
         runtime.find("definition-delete-yes").is_some()

@@ -139,14 +139,44 @@ of a shared lookup whose first reader gave up.
 - A read that reuses an `etag` under the app's sign-in is not asked again with the user's own
   credential when refused.
 
+## The agent's GitHub login (`agent_env.rs`)
+
+`AgentLogins` is the `ForgeEnvironment` of the kernel
+(`gitHubAgentEnvironment.ts`): a session in a GitHub checkout gets `GH_TOKEN`
+for the login that Settings choose for its repository or owner. Which
+repository that is follows `GH_REPO`, else the remotes and `gh-resolved`, as
+`gh` ranks them. Nothing is handed unless the credential comes from `gh` and is
+the chosen login: not a saved token, not one of the environment, not the app's
+sign-in, and only on github.com and GHE.com, because `gh` reads `GH_TOKEN`
+nowhere else. `tests/upstream/agent_env.mjs` records upstream's answers.
+
+The GitHub entry of the settings is read as upstream's decoder reads it
+(`decoded_settings`): hosts, owners and repositories are trimmed and without
+regard to case, the last of two that collide counts, and an empty login or name
+drops everything saved for GitHub. When a login is chosen and not handed out,
+the server's log says for which host and repository, and why.
+
+Known limits, all of them as upstream has them:
+
+- An agent other than Claude that is already loaded keeps the account it was
+  started with. A new choice in Settings, or a new remote of the folder, counts
+  for it only once its process has been let go. Claude starts a new process for
+  its next turn.
+- A Codex thread that was let go and is loaded again by going back to an
+  earlier message, or by a sign-in to a tool server, has no `GH_TOKEN`: its
+  commands then act as the login `gh` itself uses.
+- GitHub Copilot takes `GH_TOKEN` as its own sign-in too. In a checkout with a
+  chosen login, Copilot itself runs as that account, with that account's
+  subscription.
+
 ## Watching (`watch/`)
 
-`watch/rules.rs` and `message.rs` are upstream's `pullRequestWatch.ts`: what is news and what the woken thread reads. `commands.rs` decides `thread.pull-request.watch`, `.watch.sync` and `.watch.checks-reopen`; `watcher.rs` is `PullRequestWatchReactor.ts`: every two minutes, at once for a new watch, and when a merge or close command of the thread's own ends. Watches are stored on the thread's links, so they survive a restart. `tests/upstream/watch_rules.mjs` records upstream's answers to its own rule tests and `watch::tests` compares them; `it::watch` runs the watcher with the real decisions.
+`watch/rules.rs` and `message.rs` are upstream's `pullRequestWatch.ts`: what is news and what the woken thread reads. `commands.rs` decides `thread.pull-request.watch`, `.watch.sync` and `.watch.checks-reopen`; `watcher.rs` is `PullRequestWatchReactor.ts`: every two minutes, at once for a new watch, and when a merge or close command of the thread's own ends. Between sweeps, running checks are read every 30 s on Forgejo, and under the app's sign-in on github.com each watched pull request's change stream is followed (`github/events.rs`, upstream's `gitHubPullRequestEvents.ts`). A conversation longer than ten pages is read on by cursor, pass after pass. Watches are stored on the thread's links, so they survive a restart. `tests/upstream/watch_rules.mjs` records upstream's answers to its own rule tests and `watch::tests` compares them; `it::watch` runs the watcher with the real decisions.
 
 Not as upstream:
 
-- News is at most two minutes late: upstream also follows GitHub's change feed where the account has one.
-- Review remarks are read up to the ten pages the conversation read takes; upstream goes on by cursor.
+- GitLab merge requests carry no checks here, so a watch tells of none and reads none between sweeps; upstream reads their pipelines, with a cheap fingerprint of them.
+- With a `gh` or saved token GitHub's news is up to two minutes late, as upstream's is: only the app's sign-in has the change stream. No real stream was followed; the tests play GitHub's part.
 - A read that is in flight when the watch is stopped is refused when it is recorded, not ordered against the stop.
 - The life of a watch is not logged.
 

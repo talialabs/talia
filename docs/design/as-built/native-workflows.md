@@ -33,10 +33,15 @@ Where it lives: `client/src/workflows.rs` and `workflows/` (requests and pure ru
 
 `app/tests/it/workflows.rs`. Two of them use a real server. The one of a run needs `node` 22.18 or
 newer on `PATH`, as the server does to run definitions: a machine without it says so in the failure.
+Saving the template needs a newer Node still (see below); `. scripts/upstream-env.sh` gives one.
 The one of a thread's own workflow uses the scripted agent of `testing/src/claude.py`, which was
 given such a workflow for it (the server's `fake-claude` has none).
 
 ## What surprised
+
+- A definition with no `import` or `export`, which the new-file template is, is refused by Node
+  22.21 ("The default export is not a workflow…") and taken by Node 26: the server tells CommonJS by
+  a name only newer Node gives. Upstream's code is the same.
 
 - Steps do not move a run's `updatedAt`, so a run under way is read again on any change of the list.
 - The stream sends the whole list again on every reload of the definitions; its `revision` is the

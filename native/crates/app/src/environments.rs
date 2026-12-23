@@ -1,0 +1,249 @@
+//! The paired servers, at the foot of the sidebar: which one is shown, the list to switch with,
+//! "Add environment" and removing one.
+
+use rune::{El, Tx, col, el, icon, row, text};
+use talia_native_client::Machine;
+use talia_native_client::connection::State as Connection;
+
+use crate::app::{App, Main};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::{icons, sidebar};
+
+/// On the rail: which server this is, and whether it is reached. A press shows the list.
+pub fn sign(main: &Main, look: &Look) -> El {
+    let lost = matches!(
+        main.view.connection,
+        Connection::Waiting { .. } | Connection::Blocked { .. }
+    );
+    let words = if lost {
+        format!("{} · Not connected", main.environment)
+    } else {
+        main.environment.clone()
+    };
+    el().key("rail-environment")
+        .size(28.0, 28.0)
+        .radius(7.0)
+        .center()
+        .role("button")
+        .focusable(true)
+        .label(words.as_str())
+        .help(words.as_str())
+        .hover_fill(look.hover)
+        .child(icon(&icons::SERVER, 16.0).color(if lost { look.failed } else { look.muted }))
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.sidebar_hidden = false;
+            }
+            if !app.machines.open {
+                app.toggle_machines();
+            }
+        })
+}
+
+pub fn switcher(app: &App, main: &Main, dark: bool) -> El {
+    let look = app.look(dark);
+    let open = app.machines.open;
+    let head = row()
+        .key("environments")
+        .role("button")
+        .label("Environments")
+        .focusable(true)
+        .h(32.0)
+        .px(8.0)
+        .gap(8.0)
+        .radius(8.0)
+        .items_center()
+        .hover_fill(look.hover)
+        .on_press(|app: &mut App| app.toggle_machines())
+        .child(icon(&icons::SERVER, 16.0).color(look.muted))
+        .child(
+            text(main.environment.as_str())
+                .font(SMALL)
+                .color(look.text)
+                .grow(1.0)
+                .truncate(),
+        )
+        .child(
+            icon(
+                if open {
+                    &icons::CHEVRON_DOWN
+                } else {
+                    &icons::CHEVRON_UP
+                },
+                14.0,
+            )
+            .color(look.muted),
+        );
+    let list = open.then(|| {
+        col()
+            .key("environment-list")
+            .role("list")
+            .gap(2.0)
+            .children({ app.machines.known.iter() }.map(|machine| entry(app, main, look, machine)))
+            .child(sidebar::button(
+                look,
+                "add-environment",
+                "Add environment",
+                |app, _: &mut Tx| app.add_machine(),
+            ))
+    });
+    col()
+        .px(8.0)
+        .pt(4.0)
+        .gap(4.0)
+        .child(el().h(1.0).fill(look.line))
+        .child(head)
+        .children(list)
+}
+
+/// What the list says under a server's name: its address, and that it is not reached when that is
+/// known.
+fn said(app: &App, main: &Main, machine: &Machine) -> String {
+    let shown = app.machines.current.as_deref() == Some(machine.environment_id.as_str());
+    let kept = app.machines.parked(&machine.environment_id);
+    let state = match (shown, kept) {
+        (true, _) => Some(&main.view.connection),
+        (false, Some(kept)) => Some(&kept.view.connection),
+        (false, None) => None,
+    };
+    match state {
+        Some(Connection::Waiting { .. } | Connection::Blocked { .. }) => {
+            format!("Not connected · {}", machine.origin)
+        }
+        _ => machine.origin.clone(),
+    }
+}
+
+fn entry(app: &App, main: &Main, look: &Look, machine: &Machine) -> El {
+    let id = machine.environment_id.as_str();
+    let shown = app.machines.current.as_deref() == Some(id);
+    let (switch, ask) = (id.to_owned(), id.to_owned());
+    let choice = row()
+        .key(format!("environment:{id}"))
+        .role("button")
+        .label(machine.label.as_str())
+        .focusable(true)
+        .grow(1.0)
+        .min_w(0.0)
+        .px(8.0)
+        .py(4.0)
+        .gap(8.0)
+        .radius(8.0)
+        .items_center()
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App, tx: &mut Tx| app.switch_machine(&switch, tx))
+        .child(
+            el().size(14.0, 14.0)
+                .children(shown.then(|| icon(&icons::CHECK, 14.0).color(look.text))),
+        )
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .child(
+                    text(machine.label.as_str())
+                        .font(SMALL_MEDIUM)
+                        .color(look.text)
+                        .truncate(),
+                )
+                .child(
+                    text(said(app, main, machine))
+                        .font(TINY)
+                        .color(look.muted)
+                        .truncate(),
+                ),
+        );
+    let remove = el()
+        .key(format!("remove-environment:{id}"))
+        .role("button")
+        .label(format!("Remove {}", machine.label))
+        .help("Remove")
+        .focusable(true)
+        .size(28.0, 28.0)
+        .radius(8.0)
+        .center()
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App| app.ask_to_remove(Some(&ask)))
+        .child(icon(&icons::CLOSE, 14.0).color(look.muted));
+    let asked = (app.machines.removing.as_deref() == Some(id)).then(|| confirm(look, machine));
+    col()
+        .role("listitem")
+        .child(row().items_center().gap(2.0).child(choice).child(remove))
+        .children(asked)
+}
+
+/// Asked before a server and its token are forgotten, in the web app's words.
+fn confirm(look: &Look, machine: &Machine) -> El {
+    let id = machine.environment_id.clone();
+    col()
+        .key("remove-question")
+        .role("alertdialog")
+        .label("Remove environment")
+        .mt(2.0)
+        .padding(10.0)
+        .gap(6.0)
+        .radius(8.0)
+        .fill(look.raised)
+        .child(
+            text(format!("Remove {} from this device?", machine.label))
+                .font(SMALL_MEDIUM)
+                .color(look.text)
+                .wrap(),
+        )
+        .child(
+            text("This forgets its pairing and credentials here.")
+                .font(TINY)
+                .color(look.muted)
+                .wrap(),
+        )
+        .child(
+            row()
+                .gap(6.0)
+                .child(sidebar::button(
+                    look,
+                    "remove-cancel",
+                    "Cancel",
+                    |app, _| {
+                        app.ask_to_remove(None);
+                    },
+                ))
+                .child(
+                    el().key("remove-confirm")
+                        .role("button")
+                        .label("Remove")
+                        .focusable(true)
+                        .h(28.0)
+                        .px(10.0)
+                        .center()
+                        .radius(7.0)
+                        .border(1.0, look.failed)
+                        .hover_fill(look.hover)
+                        .on_press(move |app: &mut App, tx: &mut Tx| app.remove_machine(&id, tx))
+                        .child(text("Remove").font(SMALL_MEDIUM).color(look.failed)),
+                ),
+        )
+}
+
+/// The list open over a thread, with invented servers.
+pub(crate) fn scene(app: &mut App, dark: bool) {
+    crate::scenes::tools(app, dark);
+    let known = |id: &str, label: &str, origin: &str| Machine {
+        environment_id: id.to_owned(),
+        label: label.to_owned(),
+        origin: origin.to_owned(),
+        current: id == "workshop",
+    };
+    app.machines.known = vec![
+        known(
+            "workshop",
+            "Workshop",
+            "https://workshop.example.ts.net:8443",
+        ),
+        known("laptop", "Laptop", "http://127.0.0.1:4773"),
+    ];
+    app.machines.current = Some("workshop".to_owned());
+    app.machines.open = true;
+    if let Some(main) = app.main_mut() {
+        main.environment = "Workshop".to_owned();
+    }
+}
