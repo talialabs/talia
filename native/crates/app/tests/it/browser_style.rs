@@ -149,12 +149,7 @@ fn the_panels_controls_set_looks_on_the_page() {
 
     // A colour's name shows on the swatch once the page has said what it comes to; a border that
     // takes the text's colour follows, in its field too.
-    press(&mut runtime, "browser-style-Text color");
-    for _ in 0..30 {
-        runtime.key(KeyEvent::from(Key::Backspace));
-    }
-    enter(&mut runtime, "green");
-    settle(&mut runtime);
+    write_over(&mut runtime, "browser-style-Text color", "green");
     assert_eq!(sets(&runtime)[5..], pairs(&[("color", "green")]));
     page_says(&mut runtime, "rgb(0, 128, 0)", "rgb(0, 128, 0)", 1);
     assert_eq!(swatch(&runtime, Field::TextColor), "#008000");
