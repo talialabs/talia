@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
+use crate::notices::spoken;
 use crate::shell::ThreadRow;
 use crate::store::Store;
 use crate::time::{Millis, millis, optional};
@@ -25,6 +26,8 @@ pub const GRACE: Millis = 5_000;
 pub struct Facts {
     status: String,
     latest_run: Option<String>,
+    /// The run at work, which can be older than a queued run that was cancelled.
+    active_run: Option<String>,
     activity_status: Option<Option<String>>,
     blocked_on_wait: bool,
     error_class: Option<String>,
@@ -91,6 +94,7 @@ impl Facts {
         Self {
             status: thread.status.clone(),
             latest_run: thread.latest_run_id.clone(),
+            active_run: thread.active_run_id.clone(),
             activity_status: thread.activity_run_status.clone(),
             blocked_on_wait: thread.blocked_on_thread_wait,
             error_class: thread.last_error_class.clone(),
@@ -122,11 +126,57 @@ impl Facts {
         }
     }
 
+    /// When the latest run ended, or a thread that says nothing of it was last written.
+    pub(crate) fn completed_at(&self) -> Option<Millis> {
+        self.completed_at
+    }
+
+    /// Work in the background that holds the run's end.
+    pub(crate) fn held(&self) -> bool {
+        self.held
+    }
+
+    /// The newest run and how it stands, as the server writes it.
+    #[must_use]
+    pub fn run(&self) -> (Option<&str>, Option<&str>) {
+        (self.latest_run.as_deref(), self.run_status())
+    }
+
+    fn run_status(&self) -> Option<&str> {
+        self.latest_run
+            .as_ref()
+            .map(|_| match self.status.as_str() {
+                "idle" => "completed",
+                status => status,
+            })
+    }
+
     /// Whether the thread itself has asked for the user, or failed, since it was snoozed: what
     /// ends a snooze early, whatever its time says. A subagent or a side chat that asks ends it
     /// too, which the lists see to.
     pub(crate) fn raised_hand(&self) -> bool {
         raised_hand(self, None)
+    }
+
+    /// Since when a thread that was snoozed counts as back, where it raised its hand
+    /// (`threadWokeAt`): at a new failure or question, else when it was last written.
+    pub(crate) fn raised_at(&self) -> Option<Millis> {
+        let failed = (self.runtime() == Some("failed")).then(|| {
+            if self.latest_run.is_some() && self.status == "failed" {
+                self.completed_at
+            } else {
+                self.updated_at
+            }
+        });
+        let failed =
+            (failed.flatten()).filter(|at| self.snoozed_at.is_none_or(|snoozed| *at > snoozed));
+        let asked = self
+            .asked_at
+            .filter(|at| self.snoozed_at.is_some_and(|snoozed| *at > snoozed));
+        failed.max(asked).or_else(|| match self.runtime() {
+            Some(_) => self.updated_at,
+            None => self.snoozed_at,
+        })
     }
 
     /// Shown in thread lists, not inside a parent's view (`isListedThreadLineage`).
@@ -154,7 +204,7 @@ impl Facts {
     }
 
     /// `shellRuntime`'s status: work in the background parks the run at idle.
-    fn runtime(&self) -> Option<&str> {
+    pub(crate) fn runtime(&self) -> Option<&str> {
         let parked = self.held && self.status != "failed";
         let activity = self.activity_status.as_ref().and_then(Option::as_deref);
         if parked {
@@ -168,7 +218,7 @@ impl Facts {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Asks {
+pub(crate) enum Asks {
     Input,
     /// A question only the user may answer.
     UserOnly,
@@ -178,6 +228,46 @@ enum Asks {
 fn raise<'a>(flags: &mut HashMap<&'a str, Asks>, id: &'a str, asks: Asks) {
     let flag = flags.entry(id).or_insert(asks);
     *flag = (*flag).max(asks);
+}
+
+/// The listed threads as a screen reader is told of them (`startBackgroundThreadAnnouncements`,
+/// `resolveBackgroundThreadRequest`, `resolveBackgroundThreadRunStatus`).
+#[must_use]
+pub fn spoken(rows: &[Arc<ThreadRow>], now: Millis) -> Vec<spoken::Thread> {
+    let below = rolled_up(rows);
+    let listed = rows.iter().filter(|row| row.facts.listed());
+    listed
+        .map(|row| {
+            let facts = &row.facts;
+            let below = below.get(row.id.as_str()).copied();
+            let own = facts.asks();
+            let own_id = || facts.request.as_ref().map(|one| one.id.clone());
+            let (request, request_id) = match (own, below) {
+                (Some(Asks::Approval), _) => (Some(spoken::Asked::Approval), own_id()),
+                (_, Some(Asks::Approval)) => (Some(spoken::Asked::Approval), None),
+                (Some(_), _) => (Some(spoken::Asked::Input), own_id()),
+                (None, Some(_)) => (Some(spoken::Asked::Input), None),
+                (None, None) => (None, None),
+            };
+            let quiet = facts.stop_requested
+                || facts.quiet
+                || facts.held
+                || facts.background_wake && facts.monitor;
+            spoken::Thread {
+                id: row.id.clone(),
+                title: row.title.clone(),
+                request,
+                request_id,
+                run: facts.latest_run.clone(),
+                run_status: facts
+                    .run_status()
+                    .filter(|status| !(quiet && *status == "completed"))
+                    .map(str::to_owned),
+                active_run: facts.active_run.clone(),
+                snoozed: snoozed(facts, below, facts.completed_at, now),
+            }
+        })
+        .collect()
 }
 
 /// What subagents and side chats ask, by the thread that shows it.
@@ -298,7 +388,9 @@ struct Observation {
     background_wake: bool,
 }
 
-fn observe(facts: &Facts, below: Option<Asks>) -> Observation {
+/// The web app's `resolveThreadListStatus`, apart from how the connection is (`glance.rs` adds
+/// that).
+pub(crate) fn list_status(facts: &Facts, below: Option<Asks>) -> Status {
     let own = facts.asks();
     let approval = own == Some(Asks::Approval);
     let question = own == Some(Asks::Input) || facts.user_action;
@@ -306,7 +398,7 @@ fn observe(facts: &Facts, below: Option<Asks>) -> Observation {
         Some("usage_limit") => Status::Limited,
         _ => Status::Failed,
     };
-    let status = if approval || below == Some(Asks::Approval) {
+    if approval || below == Some(Asks::Approval) {
         Status::Approval
     } else if question || below.is_some() {
         let card = own == Some(Asks::Input) || below == Some(Asks::Input);
@@ -326,14 +418,15 @@ fn observe(facts: &Facts, below: Option<Asks>) -> Observation {
             Some("failed") => failure(),
             _ => Status::Ready,
         }
-    };
-    let run_status = facts
-        .latest_run
-        .as_ref()
-        .map(|_| match facts.status.as_str() {
-            "idle" => "completed",
-            status => status,
-        });
+    }
+}
+
+fn observe(facts: &Facts, below: Option<Asks>) -> Observation {
+    let own = facts.asks();
+    let approval = own == Some(Asks::Approval);
+    let question = own == Some(Asks::Input) || facts.user_action;
+    let status = list_status(facts, below);
+    let run_status = facts.run_status();
     let status = if status == Status::Ready && run_status == Some("failed") {
         Status::Failed
     } else {

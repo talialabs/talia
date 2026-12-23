@@ -162,6 +162,14 @@ const activity = (run, action, execute) =>
   );
 
 /**
+ * `work` to its end, which no interrupt of the pass reaches: a step that may be writing is not cut
+ * off and done a second time (upstream runs it as an uninterruptible activity). On a fiber of its
+ * own, so what `work` interrupts itself, as a `timeout` in it does, still works.
+ */
+const toItsEnd = (work) =>
+  Effect.uninterruptible(Effect.flatMap(Effect.forkChild(Effect.interruptible(work)), Fiber.join));
+
+/**
  * The journaled action of the step `name`. A failure marks the step failed and
  * pauses the run there; resuming the run executes it again.
  */
@@ -188,6 +196,7 @@ const journaled = (run, name, action, codec, execute) => {
       Effect.tapError((error) => ask(run, "step.failed", { name, reason: error.reason })),
       Effect.tap((json) => ask(run, "step.completed", { name, action, value: json })),
       Effect.map((json) => JSON.parse(JSON.stringify(json ?? null))),
+      toItsEnd,
     ),
   ).pipe(
     Effect.ensuring(Effect.sync(() => endIfCancelled(run))),
@@ -283,18 +292,23 @@ const waitClaimed = (run, kind, name, options) => {
       request: options.request,
       channel: options.channel,
       pool: options.pool,
+      watch: options.watch,
       timeoutMs:
         timeout === undefined || !Duration.isFinite(timeout)
           ? undefined
           : Duration.toMillis(timeout),
     };
     let woke = yield* ask(run, "wait", request);
+    // The kept signals this wait could not read, so none is given to it twice.
+    const passed = [];
     for (let again = 1; !woke.expired; again++) {
       const read = yield* Effect.exit(decode(woke.value));
       if (read._tag === "Success") break;
+      if (woke.taken !== undefined) passed.push(woke.taken.signalId);
       yield* ask(run, "wait.reopen", {
         name,
         again,
+        passed,
         problem: `It was signalled with a value it cannot read, and waits again: ${text(Cause.squash(read.cause))}`,
       });
       woke = yield* ask(run, "wait", request);
@@ -541,7 +555,7 @@ const startRun = (run, workflow, payload, key, parent, subject) =>
 const start = (workflow, payload, options) =>
   inStep((at) => {
     V.checkOptions("start", options, ["key", "subject"]);
-    if (options.subject !== undefined) checkWebSubject("start's subject", options.subject);
+    if (options.subject !== undefined) checkSubject("start's subject", options.subject);
     return startRun(at.run, workflow, payload, options.key, undefined, options.subject);
   });
 
@@ -583,7 +597,7 @@ const runs = (filter) =>
     if (limit !== undefined && !(Number.isInteger(limit) && limit >= 1 && limit <= 500)) {
       throw new Error(`runs' \`limit\` is a whole number from 1 to 500, not ${String(limit)}.`);
     }
-    if (filter?.subject !== undefined) checkWebSubject("runs' subject", filter.subject);
+    if (filter?.subject !== undefined) checkSubject("runs' subject", filter.subject);
     return ask(at.run, "runs", {
       filter: {
         ...filter,
@@ -591,6 +605,97 @@ const runs = (filter) =>
       },
     });
   });
+
+// ---- the project's tracker and git host (`forgeApi.ts`); the server does each
+
+class WorkflowForgeError extends Error {
+  _tag = "WorkflowForgeError";
+  constructor(reason, cause) {
+    super(reason);
+    this.reason = reason;
+    // What the tracker or the host said, which the step's text ends with.
+    if (cause !== undefined) this.cause = cause;
+  }
+}
+
+const forge = (name, args) =>
+  inStep((at) =>
+    ask(at.run, "forge", { step: at.name, name, args }).pipe(
+      Effect.flatMap((reply) =>
+        reply.problem === undefined
+          ? Effect.succeed(reply.value ?? undefined)
+          : Effect.fail(new WorkflowForgeError(reply.problem, reply.cause)),
+      ),
+    ),
+  );
+
+const issues = {
+  opened: V.issuesOpened,
+  list: (query) => {
+    V.checkOptions("issues.list", query, [
+      "project",
+      "state",
+      "labels",
+      "query",
+      "assignee",
+      "sort",
+      "limit",
+    ]);
+    return forge("issues.list", { query });
+  },
+  read: (address) => forge("issues.read", { address }),
+  comment: (address, body) => forge("issues.comment", { address, body }),
+  setState: (address, state) => forge("issues.setState", { address, state }),
+  create: (input) => {
+    V.checkOptions("issues.create", input, ["project", "title", "body", "labels", "assignees"]);
+    return forge("issues.create", { input });
+  },
+};
+
+const PullRequestStanding = Schema.Struct({
+  state: Schema.Literals(["open", "closed", "merged"]),
+  checks: Schema.Literals(["passing", "failing", "pending", "none"]),
+  mergeability: Schema.Literals(["mergeable", "conflicting", "unknown"]),
+  url: Schema.String,
+});
+
+const pullRequests = {
+  opened: V.pullRequestsOpened,
+  list: (query) => {
+    V.checkOptions("pullRequests.list", query, ["project", "state", "query", "limit"]);
+    return forge("pullRequests.list", { query });
+  },
+  read: (address) => forge("pullRequests.read", { address }),
+  comment: (address, body) => forge("pullRequests.comment", { address, body }),
+  act: (address, action, options) => {
+    V.checkOptions("pullRequests.act", options, ["mergeMethod"]);
+    return forge("pullRequests.act", { address, action, mergeMethod: options?.mergeMethod });
+  },
+  /** In the body: until the pull request gets there, or nothing after `timeout`. */
+  wait: (name, pullRequest, options) => {
+    V.checkOptions(`pullRequests.wait("${name}")`, options, ["until", "timeout"]);
+    return Effect.orDie(
+      waitAs("wait", name, {
+        returns: PullRequestStanding,
+        timeout: options.timeout,
+        watch: {
+          kind: "pullRequest",
+          until: options.until,
+          // Only the address: a listing's row carries far more than a wait needs to keep.
+          pullRequest:
+            "url" in pullRequest && "project" in pullRequest
+              ? { project: pullRequest.project, url: pullRequest.url }
+              : {
+                  projectId: pullRequest.projectId,
+                  host: pullRequest.host,
+                  repository: pullRequest.repository,
+                  number: pullRequest.number,
+                },
+        },
+      }),
+    );
+  },
+};
 
 /** State that outlives a run and is shared by every workflow on this server. */
 let storeLock = Promise.resolve();
@@ -833,13 +938,13 @@ const tags = (values, ...rest) => {
 const SUBJECT_EXAMPLE =
   "an issue or pull request a trigger or listing gave, { threadId }, or a web address";
 
-/** Refuses what is not a web address, the one subject built here. */
-const checkWebSubject = (what, value) => {
+/** Refuses what cannot be a subject; the server reads the fields of an object. */
+const checkSubject = (what, value) => {
   if (typeof value !== "string") {
     if (typeof value !== "object" || value === null || Array.isArray(value)) {
       throw new Error(`${what} takes ${SUBJECT_EXAMPLE}.`);
     }
-    throw new Error(`${what} takes only a web address on this server yet.`);
+    return;
   }
   if (!URL.canParse(value) || !/^https?:$/.test(new URL(value).protocol)) {
     throw new Error(`${what} takes ${SUBJECT_EXAMPLE}; "${value}" is not a web address.`);
@@ -850,8 +955,8 @@ const subject = (value, ...rest) => {
   if (rest.length > 0) {
     throw new Error("subject takes only what the run is about, and no step name.");
   }
-  checkWebSubject("subject", value);
-  return numbered("subject", "subject", { url: value });
+  checkSubject("subject", value);
+  return numbered("subject", "subject", { subject: value });
 };
 
 const stop = (reason) => Effect.fail(new WorkflowStop(reason));
@@ -1091,6 +1196,7 @@ const agentAttempt = (name, options, onFailure) => {
         outputSchema,
         model: options.model,
         project: options.project,
+        issue: options.issue,
         environment: thread === undefined ? options.environment : thread.environment,
         thread: thread?.threadId,
         // Only the step's own `thread` is refused these; a correction on the thread it made is not.
@@ -1222,6 +1328,7 @@ const agentAttempt = (name, options, onFailure) => {
             onFailure,
             threadId: turn.threadId,
             turnId: turn.turnId,
+            environment: turn.environment,
           }).pipe(
             Effect.flatMap((reply) =>
               reply.failed === undefined
@@ -1276,12 +1383,12 @@ const t3 = {
   webhook: V.webhook,
   Tick: V.Tick,
   WebhookRequest: V.WebhookRequest,
-  issues: { opened: V.issuesOpened },
-  pullRequests: { opened: V.pullRequestsOpened },
+  issues,
+  pullRequests,
   Issue: Schema.Json,
   IssueDetail: Schema.Json,
   PullRequest: Schema.Json,
-  PullRequestStanding: Schema.Json,
+  PullRequestStanding,
   step,
   sleep,
   wait,
@@ -1643,10 +1750,13 @@ const runOperations = {
     }
     return null;
   },
-  /** Ends the pass of a run and waits until it has unwound. */
+  /**
+   * Has the pass of a run end. A step under way ends first, so this does not wait: the pass
+   * answers when it has unwound.
+   */
   interrupt: async ({ run }) => {
     const held = running.get(run);
-    if (held !== undefined) await Effect.runPromise(Fiber.interrupt(held.fiber));
+    if (held !== undefined) Effect.runFork(Fiber.interrupt(held.fiber));
     return null;
   },
   /** The payload of a new run as it is kept, or why it does not fit. */
