@@ -3,7 +3,10 @@ use talia_app::Feature;
 /// Every feature crate, one line each: `Box::new(talia_x::X)`. The order is the
 /// order of the start hooks within a phase; stop hooks run in reverse, so
 /// whoever runs turns comes after the sessions they run in.
-pub fn features() -> Vec<Box<dyn Feature>> {
+///
+/// `private_network_only` is `--lan`: the config then offers no address of a
+/// cloud machine's private network.
+pub fn features(private_network_only: bool) -> Vec<Box<dyn Feature>> {
     vec![
         // The first to start and the last to stop: it holds the agents of all others.
         Box::new(talia_agent_scope::AgentScopeFeature),
@@ -28,6 +31,7 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_mcp::McpFeature::default()),
         Box::new(talia_mcp::McpSignInFeature::default()),
         Box::new(talia_mcp::AgentToolsFeature),
+        Box::new(talia_mcp::WidgetToolsFeature::default()),
         Box::new(talia_sessions::SessionsFeature),
         Box::new(talia_sign_ins::SignInsFeature),
         Box::new(talia_install::InstallFeature),
@@ -56,7 +60,7 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_search::SearchFeature),
         Box::new(talia_thread_stream::ThreadStreamFeature),
         Box::new(talia_web::WebFeature::new()),
-        Box::new(talia_config::ConfigFeature::new()),
+        Box::new(talia_config::ConfigFeature::new().private_network_only(private_network_only)),
         Box::new(talia_files::FilesFeature),
         Box::new(talia_editors::EditorsFeature::default()),
         Box::new(talia_vcs::VcsFeature::default()),
@@ -79,6 +83,7 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_speech::SpeechFeature::default()),
         Box::new(talia_widgets::WidgetsFeature),
         Box::new(talia_triage::TriageFeature::default()),
+        Box::new(talia_tunnel::TunnelFeature::default()),
         // Only for methods none of the others has; the log names each one used.
         Box::new(talia_placeholders::PlaceholdersFeature),
     ]
