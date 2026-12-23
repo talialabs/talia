@@ -13,6 +13,7 @@
 
 use std::collections::HashSet;
 
+use talia_kernel::Env;
 use talia_model::Timestamp;
 use talia_store::WriteTx;
 use talia_store::rusqlite::{Connection, OptionalExtension, params};
@@ -137,13 +138,6 @@ const STREAM_HEADS: &str = "WITH RECURSIVE heads(aggregate_kind, stream_id, sequ
     WHERE heads.n < ?3
   )";
 
-/// How many rows a walk up to `?1` looks at.
-const EVENTS_UP_TO: &str = "SELECT COUNT(*) FROM orchestration_events WHERE sequence <= ?1";
-const OLD_EVENTS_UP_TO: &str = "SELECT COUNT(*) FROM orchestration_events
-    WHERE application_event_version = 1 AND sequence <= ?1";
-const OLD_RECEIPTS_UP_TO: &str = "SELECT COUNT(*) FROM orchestration_command_receipts
-    WHERE command_type = 'legacy' AND aggregate_kind = 'thread' AND rowid <= ?1";
-
 /// What a pass deleted, or would.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct Pruned {
@@ -166,6 +160,10 @@ struct Bounds {
     receipts_through: Option<i64>,
     head: i64,
     last_receipt: i64,
+    /// The first event, and the last one from before version 2: how far a walk
+    /// is, is told by them.
+    first: i64,
+    last_old: i64,
 }
 
 impl Bounds {
@@ -190,6 +188,17 @@ impl Bounds {
             receipts_through: row(RECEIPTS_THROUGH)?.map(|(rowid, _)| rowid),
             head: last("sequence", "orchestration_events")?,
             last_receipt: last("rowid", "orchestration_command_receipts")?,
+            first: conn.query_row(
+                "SELECT COALESCE(MIN(sequence), 0) FROM orchestration_events",
+                [],
+                |row| row.get(0),
+            )?,
+            last_old: conn.query_row(
+                "SELECT COALESCE(MAX(sequence), 0) FROM orchestration_events
+                WHERE application_event_version = 1",
+                [],
+                |row| row.get(0),
+            )?,
         })
     }
 
@@ -264,12 +273,12 @@ impl Borrowed {
 }
 
 /// Which prompts the rows after `after` borrow, and the last of these rows.
-fn borrowed_since(tx: &WriteTx<'_>, borrowed: &mut Borrowed, after: i64) -> Result<i64, Failure> {
+fn borrowed_since(conn: &Connection, borrowed: &mut Borrowed, after: i64) -> Result<i64, Failure> {
     let sql = format!(
         "SELECT {BORROWED}, {UNCLEAR}, event.sequence FROM orchestration_events AS event
         WHERE event.sequence > ?1"
     );
-    let mut statement = tx.prepare_cached(&sql)?;
+    let mut statement = conn.prepare_cached(&sql)?;
     let mut rows = statement.query([after])?;
     let mut last = after;
     while let Some(row) = rows.next()? {
@@ -322,20 +331,17 @@ impl Log {
     }
 
     async fn count(&self) -> Result<Pruned, Failure> {
-        let pace = &mut Pace::none();
+        let (pace, report) = (&mut Pace::none(), &mut Report::none());
         let bounds = self.store().read(Bounds::read).await?;
         let mut pruned = Pruned::default();
         if let Some(through) = bounds.through(self.0.now()) {
-            let borrowed = self.borrowed(through, bounds.head, pace).await?;
-            let report = &mut self.report("old events");
-            let walk = self.prune_events(Act::Count, through, bounds.head, borrowed, pace, report);
+            let borrowed = self.borrowed(through, bounds.head, pace, report).await?;
+            let walk = self.prune_events(Act::Count, &bounds, through, borrowed, pace, report);
             pruned.events = walk.await?;
         }
-        let report = &mut self.report("events of imported threads");
-        let imported = self.prune_imported_events(Act::Count, bounds.head, pace, report);
+        let imported = self.prune_imported_events(Act::Count, &bounds, pace, report);
         pruned.events += imported.await?;
-        let report = &mut self.report("receipts of imported threads");
-        let receipts = self.prune_imported_receipts(Act::Count, bounds.receipts(), pace, report);
+        let receipts = self.prune_imported_receipts(Act::Count, &bounds, pace, report);
         (pruned.receipts, _) = receipts.await?;
         Ok(pruned)
     }
@@ -344,6 +350,7 @@ impl Log {
         let now = self.0.now();
         let bounds = self.store().read(Bounds::read).await?;
         let mut pruned = Pruned::default();
+        let report = &mut Report::new(Env::clone(self.0.env.get()));
         let due = bounds.through(now);
         if let Some(through) = due {
             if through > bounds.pruned_through {
@@ -351,10 +358,9 @@ impl Log {
                 // and never a part of what it missed.
                 self.keep_number(PRUNED_THROUGH, through, now).await?;
             }
-            let borrowed = self.borrowed(through, bounds.head, pace).await?;
-            let report = &mut self.report("old events");
-            let walk =
-                self.prune_events(Act::Delete, through, bounds.head, borrowed, pace, report);
+            report.walk("old events");
+            let borrowed = self.borrowed(through, bounds.head, pace, report).await?;
+            let walk = self.prune_events(Act::Delete, &bounds, through, borrowed, pace, report);
             pruned.events = walk.await?;
             report.end(pruned.events);
         }
@@ -362,16 +368,16 @@ impl Log {
             self.keep_number(MARK, bounds.head, now).await?;
         }
         // Before the old threads, since it marks deleted ones as imported.
-        pruned.purged = self.purge(None, pace).await?;
+        pruned.purged = self.purge(None, pace, report).await?;
 
-        let report = &mut self.report("events of imported threads");
-        let walk = self.prune_imported_events(Act::Delete, bounds.head, pace, report);
+        report.walk("events of imported threads");
+        let walk = self.prune_imported_events(Act::Delete, &bounds, pace, report);
         let deleted = walk.await?;
         report.end(deleted);
         pruned.events += deleted;
 
-        let report = &mut self.report("receipts of imported threads");
-        let walk = self.prune_imported_receipts(Act::Delete, bounds.receipts(), pace, report);
+        report.walk("receipts of imported threads");
+        let walk = self.prune_imported_receipts(Act::Delete, &bounds, pace, report);
         let left;
         (pruned.receipts, left) = walk.await?;
         report.end(pruned.receipts);
@@ -379,26 +385,6 @@ impl Log {
             self.keep_number(RECEIPTS_THROUGH, left, now).await?;
         }
         Ok(pruned)
-    }
-
-    fn report(&self, what: &'static str) -> Report {
-        Report::new(self.0.env.get(), what)
-    }
-
-    /// Says that a walk up to `up_to` begins to delete, once.
-    async fn begin(
-        &self,
-        report: &mut Report,
-        count: &'static str,
-        up_to: i64,
-    ) -> Result<(), Failure> {
-        if !report.begun() {
-            let read = self.store().read(move |conn| -> Result<i64, Failure> {
-                Ok(conn.query_row(count, [up_to], |row| row.get(0))?)
-            });
-            report.begin(u64::try_from(read.await?).unwrap_or(0));
-        }
-        Ok(())
     }
 
     async fn keep_number(
@@ -426,14 +412,23 @@ impl Log {
     async fn prune_events(
         &self,
         act: Act,
+        bounds: &Bounds,
         through: i64,
-        head: i64,
         mut borrowed: Borrowed,
         pace: &mut Pace,
         report: &mut Report,
     ) -> Result<u64, Failure> {
-        let mut seen = head;
-        let (mut found, mut looked_at) = (0, 0);
+        let mut seen = bounds.head;
+        // What was written while that was read, so that the first write does
+        // not have all of it to read.
+        if act == Act::Delete {
+            let read = self.store().read(move |conn| -> Result<_, Failure> {
+                let last = borrowed_since(conn, &mut borrowed, seen)?;
+                Ok((borrowed, last))
+            });
+            (borrowed, seen) = read.await?;
+        }
+        let mut found = 0;
         // Newest first: a row that borrows its prompt goes before the one that
         // has it.
         let mut cursor = through + 1;
@@ -455,7 +450,6 @@ impl Log {
             let page: Vec<((i64, String), bool, Option<String>)> = page.await?;
             let next = page.last().map(|((sequence, _), ..)| *sequence);
             let full = page.len() == PAGE;
-            looked_at += page.len() as u64;
             // It stays, and what it borrows is older.
             borrowed
                 .unclear
@@ -467,7 +461,7 @@ impl Log {
             if act == Act::Count {
                 found += old.len() as u64;
             } else if !old.is_empty() {
-                self.begin(report, EVENTS_UP_TO, through).await?;
+                report.deletes();
                 let delete = pace.write(|| {
                     self.store().write(move |tx| -> Result<_, Failure> {
                         // What was written since may borrow a prompt from these.
@@ -481,7 +475,10 @@ impl Log {
                 (gone, borrowed, seen) = delete.await?;
                 found += gone as u64;
             }
-            report.so_far(looked_at, found);
+            if let Some(sequence) = next {
+                let of = through + 1 - bounds.first;
+                report.so_far(through + 1 - sequence, of, found);
+            }
             pace.rest().await;
             match next {
                 Some(sequence) if full => cursor = sequence,
@@ -499,6 +496,7 @@ impl Log {
         after: i64,
         through: i64,
         pace: &mut Pace,
+        report: &mut Report,
     ) -> Result<Borrowed, Failure> {
         let mut borrowed = Borrowed::default();
         let mut cursor = 0;
@@ -516,6 +514,7 @@ impl Log {
             });
             borrowed.unclear.extend(page.await?);
             cursor = end;
+            report.looked("rows that cannot be read", cursor, Some(after));
         }
         let mut cursor = after;
         while cursor < through {
@@ -532,6 +531,7 @@ impl Log {
             });
             page.await?.into_iter().for_each(|row| borrowed.add(row));
             cursor = end;
+            report.looked("newer rows", cursor - after, Some(through - after));
             pace.rest().await;
         }
         type Head = (String, String, Option<i64>, Option<String>);
@@ -562,6 +562,7 @@ impl Log {
                 borrowed.add((prompt, unclear));
                 below = Some((kind, stream));
             }
+            report.looked("the last row of each thread", 0, None);
             pace.rest().await;
             if !full {
                 return Ok(borrowed);
@@ -572,11 +573,12 @@ impl Log {
     async fn prune_imported_events(
         &self,
         act: Act,
-        through: i64,
+        bounds: &Bounds,
         pace: &mut Pace,
         report: &mut Report,
     ) -> Result<u64, Failure> {
-        let (mut found, mut looked_at) = (0, 0);
+        let through = bounds.head;
+        let mut found = 0;
         let mut cursor = 0;
         loop {
             let page = self.store().read(move |conn| -> Result<_, Failure> {
@@ -600,15 +602,16 @@ impl Log {
             if act == Act::Count {
                 found += old.len() as u64;
             } else if !old.is_empty() {
-                self.begin(report, OLD_EVENTS_UP_TO, through).await?;
+                report.deletes();
                 let delete = pace.write(|| {
                     self.store()
                         .write(move |tx| delete_imported_events(tx, &old))
                 });
                 found += delete.await? as u64;
             }
-            looked_at += page.len() as u64;
-            report.so_far(looked_at, found);
+            if let Some(&(sequence, _)) = page.last() {
+                report.so_far(sequence, bounds.last_old, found);
+            }
             pace.rest().await;
             match page.last() {
                 Some(&(sequence, _)) if page.len() == PAGE => cursor = sequence,
@@ -622,12 +625,12 @@ impl Log {
     async fn prune_imported_receipts(
         &self,
         act: Act,
-        through: i64,
+        bounds: &Bounds,
         pace: &mut Pace,
         report: &mut Report,
     ) -> Result<(u64, i64), Failure> {
+        let through = bounds.receipts();
         let (mut found, mut left) = (0, 0);
-        let mut looked_at = 0;
         let mut cursor = 0;
         loop {
             let page = self.store().read(move |conn| -> Result<_, Failure> {
@@ -655,15 +658,16 @@ impl Log {
             if act == Act::Count {
                 found += old.len() as u64;
             } else if !old.is_empty() {
-                self.begin(report, OLD_RECEIPTS_UP_TO, through).await?;
+                report.deletes();
                 let delete = pace.write(|| {
                     self.store()
                         .write(move |tx| delete_imported_receipts(tx, &old))
                 });
                 found += delete.await? as u64;
             }
-            looked_at += page.len() as u64;
-            report.so_far(looked_at, found);
+            if let Some(&(rowid, _)) = page.last() {
+                report.so_far(rowid, through, found);
+            }
             pace.rest().await;
             match page.last() {
                 Some(&(rowid, _)) if page.len() == PAGE => cursor = rowid,

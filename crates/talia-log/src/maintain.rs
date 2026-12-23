@@ -73,67 +73,112 @@ impl Pace {
     }
 }
 
-/// What a long job says at info level: that it begins, every few minutes how
-/// far it is, and what it did. Nothing while it has nothing to do.
+/// What a pass says at info level: that it begins to delete, how far it is
+/// when nothing was said for a few minutes, whatever it was doing, and what a
+/// walk that said something did. A short walk with nothing to delete is silent.
 pub(crate) struct Report {
-    env: Env,
+    /// Without one it says nothing.
+    env: Option<Env>,
     what: &'static str,
-    /// When it began, and when it last said something.
-    began: Option<(Duration, Duration)>,
-    /// How many there are to look at.
-    of: u64,
+    /// When the walk began, and when anything was last said.
+    began: Duration,
+    said: Duration,
+    /// Whether anything was said of this walk, and that it deletes.
+    spoke: bool,
+    deleting: bool,
 }
 
 impl Report {
-    pub fn new(env: &Env, what: &'static str) -> Self {
+    pub fn new(env: Env) -> Self {
+        let now = env.clock.monotonic();
         Self {
-            env: env.clone(),
-            what,
-            began: None,
-            of: 0,
+            env: Some(env),
+            what: "",
+            began: now,
+            said: now,
+            spoke: false,
+            deleting: false,
         }
     }
 
-    pub fn begun(&self) -> bool {
-        self.began.is_some()
+    pub fn none() -> Self {
+        Self {
+            env: None,
+            what: "",
+            began: Duration::ZERO,
+            said: Duration::ZERO,
+            spoke: false,
+            deleting: false,
+        }
     }
 
-    /// Before the first row goes.
-    pub fn begin(&mut self, of: u64) {
-        let now = self.env.clock.monotonic();
-        self.began = Some((now, now));
-        self.of = of;
-        tracing::info!(
-            what = self.what,
-            to_look_at = of,
-            "deleting what the log no longer needs"
-        );
+    fn now(&self) -> Duration {
+        match &self.env {
+            Some(env) => env.clock.monotonic(),
+            None => Duration::ZERO,
+        }
     }
 
-    /// After a step.
-    pub fn so_far(&mut self, looked_at: u64, deleted: u64) {
-        let Some((_, said)) = &mut self.began else {
-            return;
-        };
-        let now = self.env.clock.monotonic();
-        if now.saturating_sub(*said) < SAYS {
+    /// The next walk of the pass. The time since something was said goes on.
+    pub fn walk(&mut self, what: &'static str) {
+        self.what = what;
+        self.began = self.now();
+        (self.spoke, self.deleting) = (false, false);
+    }
+
+    /// Before a row goes, once a walk.
+    pub fn deletes(&mut self) {
+        if self.env.is_none() || self.deleting {
             return;
         }
-        *said = now;
-        tracing::info!(
-            what = self.what,
-            looked_at,
-            to_look_at = self.of,
-            deleted,
-            "still deleting what the log no longer needs"
-        );
+        (self.spoke, self.deleting) = (true, true);
+        self.said = self.now();
+        tracing::info!(what = self.what, "deleting what the log no longer needs");
     }
 
-    pub fn end(&self, deleted: u64) {
-        let Some((began, _)) = self.began else {
+    /// Whether it is time to say how far the walk is.
+    fn due(&mut self) -> bool {
+        let now = self.now();
+        let due = self.env.is_some() && now.saturating_sub(self.said) >= SAYS;
+        if due {
+            (self.said, self.spoke) = (now, true);
+        }
+        due
+    }
+
+    /// After a step that only reads what must stay: `at` of `of`.
+    /// Without `of` nobody knows how much there is.
+    pub fn looked(&mut self, step: &'static str, at: i64, of: Option<i64>) {
+        if self.due() {
+            let percent = of.map(|of| percent(at, of));
+            tracing::info!(
+                what = self.what,
+                step,
+                percent,
+                "still finding what must stay"
+            );
+        }
+    }
+
+    /// After a step of the walk that deletes.
+    pub fn so_far(&mut self, at: i64, of: i64, deleted: u64) {
+        if self.due() {
+            let percent = percent(at, of);
+            tracing::info!(
+                what = self.what,
+                percent,
+                deleted,
+                "still going through the log"
+            );
+        }
+    }
+
+    pub fn end(&mut self, deleted: u64) {
+        if !self.spoke {
             return;
-        };
-        let seconds = self.env.clock.monotonic().saturating_sub(began).as_secs();
+        }
+        let seconds = self.now().saturating_sub(self.began).as_secs();
+        self.said = self.now();
         tracing::info!(
             what = self.what,
             rows = deleted,
@@ -141,6 +186,10 @@ impl Report {
             "deleted what the log no longer needs"
         );
     }
+}
+
+fn percent(at: i64, of: i64) -> i64 {
+    at.clamp(0, of.max(0)).saturating_mul(100) / of.max(1)
 }
 
 impl Log {

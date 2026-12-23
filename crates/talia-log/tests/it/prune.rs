@@ -742,14 +742,15 @@ async fn a_long_pass_says_that_it_begins_how_far_it_is_and_what_it_did() {
     let (first, rest) = lines.split_first().unwrap();
     let (last, between) = rest.split_last().unwrap();
     assert!(
-        first.contains("deleting what the log no longer needs what=\"old events\" to_look_at=1000"),
+        first.contains("deleting what the log no longer needs what=\"old events\""),
         "{first}"
     );
     // Every few minutes, which is not every one of the twenty pages.
     assert!(!between.is_empty() && between.len() < 12, "{lines:#?}");
     for line in between {
-        assert!(line.contains("still deleting"), "{line}");
-        assert!(line.contains("to_look_at=1000 deleted="), "{line}");
+        assert!(line.contains("still going through the log"), "{line}");
+        assert!(line.contains(" percent="), "{line}");
+        assert!(line.contains(" deleted="), "{line}");
     }
     assert!(
         last.contains("deleted what the log no longer needs what=\"old events\" rows=999 seconds="),
@@ -759,14 +760,35 @@ async fn a_long_pass_says_that_it_begins_how_far_it_is_and_what_it_did() {
 
 #[tokio::test]
 async fn a_pass_with_nothing_to_do_says_nothing() {
-    let events = (0..120)
+    // One page: a few looks at the clock, which is under five minutes of it.
+    let events = (0..20)
         .map(|n| row(&format!("thread:{n}"), "thread", 2, "message.updated", "{}"))
         .collect();
     let old = Old::new(events, vec![], None).await;
     listen();
     old.serve_a_pass().await;
     assert_eq!(said(), Vec::<String>::new());
-    assert_eq!(old.left().await.len(), 120);
+    assert_eq!(old.left().await.len(), 20);
+}
+
+/// A pass that takes minutes to find nothing is not silent about it.
+#[tokio::test]
+async fn a_long_pass_says_how_far_it_is_before_any_row_goes() {
+    let events = (0..1000)
+        .map(|n| row(&format!("thread:{n}"), "thread", 2, "message.updated", "{}"))
+        .collect();
+    let old = Old::new(events, vec![], None).await;
+    listen();
+    old.serve_a_pass().await;
+    let lines = said();
+    assert_eq!(old.left().await.len(), 1000);
+    let (last, between) = lines.split_last().unwrap();
+    assert!(!between.is_empty(), "{lines:#?}");
+    for line in between {
+        assert!(line.contains("what=\"old events\""), "{line}");
+        assert!(line.contains("still "), "{line}");
+    }
+    assert!(last.contains("what=\"old events\" rows=0 seconds="), "{last}");
 }
 
 /// Old events of every kind, old receipts and old events of an imported

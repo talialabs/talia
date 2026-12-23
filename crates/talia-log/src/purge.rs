@@ -9,7 +9,9 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use talia_kernel::{Cause, DeletedContent, EffectError, EffectHandler, PendingEffect, cause};
+use talia_kernel::{
+    Cause, DeletedContent, EffectError, EffectHandler, Env, PendingEffect, cause,
+};
 use talia_model::ThreadId;
 use talia_store::rusqlite::{Connection, params};
 use tokio_util::sync::CancellationToken;
@@ -168,7 +170,8 @@ impl Log {
     /// released, or of every deleted thread. Returns the rows removed.
     pub async fn purge_deleted(&self, thread: Option<&ThreadId>) -> Result<u64, PurgeError> {
         let only = thread.map(ThreadId::as_str).map(str::to_owned);
-        self.purge(only, &mut Pace::none())
+        let report = &mut Report::new(Env::clone(self.0.env.get()));
+        self.purge(only, &mut Pace::none(), report)
             .await
             .map_err(PurgeError)
     }
@@ -179,6 +182,7 @@ impl Log {
         &self,
         only: Option<String>,
         pace: &mut Pace,
+        report: &mut Report,
     ) -> Result<u64, Failure> {
         let store = self.store();
         let sweep = only.is_none();
@@ -188,11 +192,12 @@ impl Log {
         let now = self.0.now().to_string();
         let mut purged = 0;
         // A thread that was just deleted is not news; what a sweep finds is.
-        let mut report = Report::new(self.0.env.get(), "deleted threads");
+        report.walk("deleted threads");
         if sweep && !threads.is_empty() {
-            report.begin(threads.len() as u64);
+            report.deletes();
         }
-        for (done, thread) in threads.into_iter().enumerate() {
+        let of = i64::try_from(threads.len()).unwrap_or(i64::MAX);
+        for (done, thread) in (0..).zip(threads) {
             let thread: Arc<str> = thread.into();
             let run = |sql: String| {
                 let thread = Arc::clone(&thread);
@@ -233,7 +238,7 @@ impl Log {
                 loop {
                     let removed = pace.write(|| run(batch.clone())).await?;
                     purged += removed as u64;
-                    report.so_far(done as u64, purged);
+                    report.so_far(done, of, purged);
                     pace.rest().await;
                     if removed < BATCH {
                         break;
@@ -260,7 +265,7 @@ impl Log {
             loop {
                 let removed = pace.write(|| run(events.clone())).await?;
                 purged += removed as u64;
-                report.so_far(done as u64, purged);
+                report.so_far(done, of, purged);
                 pace.rest().await;
                 if removed < BATCH {
                     break;
