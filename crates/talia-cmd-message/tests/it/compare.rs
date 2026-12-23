@@ -238,6 +238,7 @@ cases! {
     defer_start: "defer-start",
     resume_interrupted: "resume-interrupted",
     resume_completed: "resume-completed",
+    resume_after_stopped_setup: "resume-after-stopped-setup",
     scheduled: "scheduled",
     from_agent: "from-agent",
     goal: "goal",

@@ -32,7 +32,7 @@ pub const TEST_SESSION: &str = "TALIA_TEST_SESSION";
 
 pub const USAGE: &str = "\
 Usage: talia [start|serve] [options] [cwd]
-       talia pair [--ttl <time>] [--label <name>] [--base-dir <dir>]
+       talia pair [--tailscale] [--ttl <time>] [--label <name>] [--base-dir <dir>]
        talia auth pairing create|list|revoke
        talia auth session issue|list|revoke
        talia <command> --help   for project, thread, browser, trace, mcp, theme,

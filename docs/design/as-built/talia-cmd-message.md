@@ -68,7 +68,6 @@ the thread's model.
 
 - Plans.
 - A message to a delegated thread that already gave its result (upstream makes it a new task).
-- Resuming a run while the thread waits for a rewind or a worktree.
 
 Different from upstream without a refusal:
 

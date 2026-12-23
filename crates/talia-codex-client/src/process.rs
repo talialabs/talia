@@ -6,9 +6,11 @@
 
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
+use std::future::Future;
 use std::io;
 use std::os::unix::process::ExitStatusExt;
 use std::path::PathBuf;
+use std::pin::Pin;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -62,6 +64,11 @@ pub trait Control: Send + Sync {
     fn pid(&self) -> Option<u32>;
     /// Waits for the exit. Callable any number of times.
     async fn wait(&self) -> ExitStatus;
+    /// Completes when nothing is left of what the marker finds. Holds nothing,
+    /// so that an app-server nobody has any more still ends.
+    fn gone(&self) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+        Box::pin(std::future::ready(()))
+    }
     /// Its last words. Waits a moment for them once the process has exited.
     async fn stderr_tail(&self) -> String;
     /// Ends the process and all it started, and waits until they are gone.
@@ -329,6 +336,13 @@ impl Control for Running {
                 code: None,
                 signal: None,
             })
+    }
+
+    fn gone(&self) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+        let mut swept = self.swept.clone();
+        Box::pin(async move {
+            let _ = swept.wait_for(|swept| *swept).await;
+        })
     }
 
     async fn stderr_tail(&self) -> String {

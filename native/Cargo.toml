@@ -3,6 +3,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+# Rune's crate with one repair; see its README.md.
+exclude = ["vendor"]
 
 [workspace.package]
 edition = "2024"
@@ -23,6 +25,7 @@ rcgen = { version = "0.14", default-features = false, features = ["crypto", "rin
 # compiler that links, on macOS and on Linux.
 rustls = { version = "0.23.48", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-platform-verifier = "0.7"
+rune-markdown = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c" }
 base64 = "0.22.1"
 futures-util = { version = "0.3.34", default-features = false, features = ["std", "sink"] }
 getrandom = "0.4.4"
@@ -59,7 +62,8 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea772
     "webp",
     "x11",
 ] }
-rune-kit = { package = "rune-kit-core", git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", features = ["markdown", "menu", "syntax"] }
+rune-notify = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c" }
+rune-kit = { package = "rune-kit-core", git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", features = ["markdown", "menu", "mermaid", "syntax"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order", "float_roundtrip", "raw_value"] }
 talia-contracts-rpc = { path = "../crates/talia-contracts-rpc" }
@@ -84,8 +88,11 @@ unwrap_used = "warn"
 [profile.dev]
 debug = false
 
+# Rune draws and lays out every frame of a test: optimised it needs a seventh of the time (keys, settings and
+# conversation tests: 11 s of processor time instead of 60).
 [profile.dev.package."*"]
 debug = false
+opt-level = 1
 
 # Only the two crates here are compiled again and again.
 [profile.dev.package.talia-native-client]
@@ -97,3 +104,7 @@ incremental = true
 [profile.release]
 debug = false
 strip = "symbols"
+
+# A covered window burns a core without it. Delete when Rune has the repair.
+[patch."https://github.com/anomalyco/rune"]
+rune-host = { path = "vendor/rune-host" }
