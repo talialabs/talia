@@ -48,7 +48,7 @@ fn named(runtime: &Runtime<App>, name: &str) -> bool {
 }
 
 #[test]
-fn a_page_that_asks_for_files_gets_the_chosen_ones() {
+fn a_real_page_that_asks_for_files_gets_the_chosen_ones() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
     let home = Home::new();
     // Without a browser here the server would download one.
