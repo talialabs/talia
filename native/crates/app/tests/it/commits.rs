@@ -251,6 +251,31 @@ fn a_commit_takes_the_message_and_the_chosen_files() {
     assert!(says(&runtime, "Committed abc1234. Start the horn"));
 }
 
+/// Return is a new line of the message, and the key the button names commits from the field.
+#[test]
+fn the_message_of_a_commit_has_lines_and_is_sent_with_the_key_of_the_button() {
+    let mut runtime = scene("commit");
+    click(&mut runtime, "commit-message");
+    let mut press = |key: rune::Key, command: bool| {
+        let mac = cfg!(target_os = "macos");
+        let mods = rune::Mods {
+            cmd: command,
+            ctrl: command && !mac,
+            logo: command && mac,
+            ..rune::Mods::default()
+        };
+        runtime.key(rune::KeyEvent { key, mods });
+        settle(&mut runtime);
+        runtime.find("commit-submit").is_some()
+    };
+    assert!(press(rune::Key::Text("Horn".to_owned()), false));
+    assert!(press(rune::Key::Enter, false));
+    assert!(press(rune::Key::Text("Louder".to_owned()), false));
+    assert!(!press(rune::Key::Enter, true));
+    let (_, payload) = started(&runtime);
+    assert_eq!(payload["commitMessage"], "Horn\nLouder");
+}
+
 #[test]
 fn a_failed_commit_says_why_and_keeps_its_message() {
     let mut runtime = scene("commit");
