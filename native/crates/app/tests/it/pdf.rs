@@ -6,13 +6,14 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use rune::{Env, Key, KeyEvent, Mods, Runtime, clipboard};
-use talia_native::app::App;
 use talia_native::app::pdf::{Open, Status};
+use talia_native::app::{App, PaneId};
 use talia_native::pdf::host::{Heard, Lost, Patience, Worker};
 use talia_native::pdf::wire::{Ask, Said};
 use talia_native::pdf_scenes::{MANUAL, made, made_sized};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::Store;
+use talia_native_client::tabs::Direction;
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
@@ -372,6 +373,9 @@ fn pages_are_stepped_through_zoomed_and_searched_and_marked_words_copied() {
     );
 }
 
+/// The second document, whose word stands on its last page.
+const TIDES: &[&[&str]] = &[&["Tides"], &["High at noon."], &["The harbour bell."]];
+
 /// The app paired with a real server, in a thread of a project that holds `manual` as
 /// `docs/manual.pdf`, with the worker it is to start.
 struct Served {
@@ -387,6 +391,7 @@ fn served(manual: &[u8]) -> Served {
     let folder = home.path().join("project");
     std::fs::create_dir_all(folder.join("docs")).expect("folders");
     std::fs::write(folder.join("docs/manual.pdf"), manual).expect("a file");
+    std::fs::write(folder.join("docs/tides.pdf"), made(TIDES)).expect("a file");
     std::fs::write(folder.join("README.md"), "A lighthouse.\n").expect("a file");
     let (server, link) = tokio.block_on(async {
         let server = Server::start(&home, 0).await;
@@ -527,5 +532,194 @@ fn a_lost_worker_costs_a_page_at_most_and_a_failed_document_can_be_tried_again()
     });
     assert!(shows(runtime, "This PDF page could not render."));
     assert!(shows(runtime, "1 / 3 pages"), "{:?}", texts(runtime));
+    served.end();
+}
+
+/// Puts the tab of the pane with the keyboard into a pane of its own, to the right.
+fn split_off(runtime: &mut Runtime<App>) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let tab = main.tab_pane().and_then(|pane| pane.shown());
+        let tab = tab.expect("a tab").id.clone();
+        main.split_tab(&tab, Direction::Right);
+    });
+    settle(runtime);
+}
+
+/// The panes that have a worker, with it.
+fn readers(runtime: &Runtime<App>) -> Vec<(PaneId, u32)> {
+    let main = main_of(runtime);
+    (main.panes().into_iter())
+        .filter_map(|pane| Some((pane, main.with_pane(pane, |main| main.pdf_worker())??)))
+        .collect()
+}
+
+/// The pane that shows this document.
+fn pane_with(runtime: &Runtime<App>, path: &str) -> PaneId {
+    let main = main_of(runtime);
+    let shows = |pane: &PaneId| {
+        let open = main.with_pane(*pane, |main| main.pdf_open(path).is_some());
+        open == Some(true)
+    };
+    main.panes().into_iter().find(shows).expect("a pane")
+}
+
+/// Every document on the screen is drawn and read, and nothing more is asked.
+fn all_drawn(runtime: &Runtime<App>, paths: &[&str]) -> bool {
+    let Some(main) = runtime.state.main() else {
+        return false;
+    };
+    paths.iter().all(|path| {
+        main.panes().into_iter().any(|pane| {
+            main.with_pane(pane, |main| {
+                !main.pdf_busy()
+                    && main.pdf_open(path).is_some_and(|open| {
+                        open.pages.contains_key(&0) && open.texts.contains_key(&0)
+                    })
+            }) == Some(true)
+        })
+    })
+}
+
+/// The full path of what has this key in a pane.
+fn within(runtime: &Runtime<App>, pane: PaneId, key: &str) -> Option<String> {
+    let place = main_of(runtime).pane_ref(pane)?.place();
+    let inside = format!("pane:{place}/");
+    let elements = runtime.elements();
+    let found = elements
+        .iter()
+        .find(|one| one.path.contains(&inside) && one.key.as_deref() == Some(key));
+    found.map(|one| one.path.to_string())
+}
+
+fn press_in(runtime: &mut Runtime<App>, pane: PaneId, key: &str) {
+    let path = within(runtime, pane, key).unwrap_or_else(|| panic!("no {key}"));
+    click(runtime, &path);
+}
+
+fn says_in(runtime: &Runtime<App>, pane: PaneId, words: &str) -> bool {
+    let place = main_of(runtime).pane_ref(pane).expect("a pane").place();
+    let inside = format!("pane:{place}/");
+    let elements = runtime.elements();
+    elements
+        .iter()
+        .any(|one| one.path.contains(&inside) && one.text.as_deref() == Some(words))
+}
+
+fn rect_in(runtime: &Runtime<App>, pane: PaneId, key: &str) -> [f32; 4] {
+    let path = within(runtime, pane, key).unwrap_or_else(|| panic!("no {key}"));
+    let elements = runtime.elements();
+    let found = elements.iter().find(|one| *one.path == *path);
+    found.expect("it was found").rect
+}
+
+fn type_in(runtime: &mut Runtime<App>, words: &str) {
+    for letter in words.chars() {
+        press(runtime, Key::Text(letter.to_string()));
+    }
+}
+
+#[test]
+fn a_pdf_beside_its_conversation_stays_open_with_one_worker() {
+    let mut served = served(&made(MANUAL));
+    let runtime = &mut served.runtime;
+    // A file opens in a pane beside its conversation.
+    show(runtime, PROGRAM, patient(), "docs/manual.pdf");
+    assert_eq!(main_of(runtime).panes().len(), 2);
+    until(runtime, "the pages", |runtime| {
+        all_drawn(runtime, &["docs/manual.pdf"])
+    });
+    let first = readers(runtime);
+    assert_eq!(first.len(), 1, "{first:?}");
+    for _ in 0..40 {
+        settle(runtime);
+        assert_eq!(readers(runtime), first);
+    }
+    let pdf = first[0].0;
+    assert!(says_in(runtime, pdf, "1 / 3 pages"), "{:?}", texts(runtime));
+    served.end();
+}
+
+#[test]
+fn two_pdfs_beside_each_other_are_searched_scrolled_and_closed_alone() {
+    let mut served = served(&made(MANUAL));
+    let runtime = &mut served.runtime;
+    show(runtime, PROGRAM, patient(), "docs/manual.pdf");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_project_file("docs/tides.pdf", None, false);
+    });
+    settle(runtime);
+    split_off(runtime);
+    let both = ["docs/manual.pdf", "docs/tides.pdf"];
+    until(runtime, "both documents", |runtime| {
+        all_drawn(runtime, &both)
+    });
+    let manual = pane_with(runtime, "docs/manual.pdf");
+    let tides = pane_with(runtime, "docs/tides.pdf");
+    let workers = readers(runtime);
+    assert_eq!(workers.len(), 2, "{workers:?}");
+
+    // One is stepped through; the other stays where it was.
+    let still = rect_in(runtime, tides, "pdf-page:1");
+    press_in(runtime, manual, "pdf-next");
+    assert!(
+        says_in(runtime, manual, "2 / 3 pages"),
+        "{:?}",
+        texts(runtime)
+    );
+    assert!(
+        says_in(runtime, tides, "1 / 3 pages"),
+        "{:?}",
+        texts(runtime)
+    );
+    assert_eq!(rect_in(runtime, tides, "pdf-page:1"), still);
+
+    // ⌘F is for the pane with the keyboard. The other gets it before the search has run, which
+    // goes to its page all the same, in its own pane.
+    let left = rect_in(runtime, manual, "pdf-page:2");
+    press_in(runtime, tides, "pdf-count");
+    command(runtime, 'f');
+    assert!(within(runtime, tides, "pdf-find").is_some());
+    assert!(within(runtime, manual, "pdf-find").is_none());
+    type_in(runtime, "harbour");
+    press_in(runtime, manual, "pdf-count");
+    until(runtime, "the hit", |runtime| {
+        says_in(runtime, tides, "3 / 3 pages") && says_in(runtime, tides, "1/1")
+    });
+    settle(runtime);
+    // The last page comes up as far as the document's end lets it: into the first page's place.
+    assert!(rect_in(runtime, tides, "pdf-page:3")[1] < still[1] + still[3]);
+    assert_eq!(rect_in(runtime, manual, "pdf-page:2"), left);
+
+    command(runtime, 'f');
+    type_in(runtime, "lamp");
+    until(runtime, "the other search", |runtime| {
+        says_in(runtime, manual, "1/2")
+    });
+    assert!(says_in(runtime, tides, "1/1"), "{:?}", texts(runtime));
+    press(runtime, Key::Escape);
+    assert!(within(runtime, manual, "pdf-find").is_none());
+    assert!(within(runtime, tides, "pdf-find").is_some());
+
+    // Closing one ends its worker and leaves the other.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.in_pane(tides, |main| main.close_shown_tab());
+    });
+    settle(runtime);
+    let left: Vec<_> = workers
+        .iter()
+        .filter(|one| one.0 == manual)
+        .copied()
+        .collect();
+    assert_eq!(readers(runtime), left);
+    if cfg!(target_os = "linux") {
+        let gone = workers
+            .iter()
+            .find(|one| one.0 == tides)
+            .expect("its worker");
+        assert!(!Path::new(&format!("/proc/{}", gone.1)).exists());
+    }
     served.end();
 }

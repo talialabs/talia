@@ -14,7 +14,7 @@ use talia_native_client::file_tools;
 use talia_native_client::pdf;
 use talia_native_client::time::Millis;
 
-use crate::app::Main;
+use crate::app::{Main, Pane};
 use crate::pdf::host::{self, Heard, Lost, Patience, Stamp, Worker};
 use crate::pdf::wire::{Ask, Run, Said};
 
@@ -36,7 +36,6 @@ pub struct State {
     /// The program that is the worker; None: this one.
     pub program: Option<PathBuf>,
     pub patience: Patience,
-    doc: Option<Doc>,
     /// Zoom and place of the documents left behind.
     places: HashMap<Key, (Option<f64>, f32)>,
     heard: (mpsc::Sender<Heard>, mpsc::Receiver<Heard>),
@@ -52,7 +51,6 @@ impl Default for State {
         Self {
             program: None,
             patience: Patience::default(),
-            doc: None,
             places: HashMap::new(),
             heard: mpsc::channel(),
             number: 0,
@@ -62,7 +60,8 @@ impl Default for State {
     }
 }
 
-struct Doc {
+/// The document a pane shows, with the worker that reads it.
+pub(super) struct Doc {
     key: Key,
     number: u64,
     /// The file and its password, for a worker started in a lost one's place.
@@ -357,10 +356,31 @@ impl Open {
     }
 }
 
+/// What is read and pressed in the pane's own document.
+impl Pane {
+    fn pdf_open_mut(&mut self) -> Option<&mut Open> {
+        match &mut self.doc.as_mut()?.status {
+            Status::Open(open) => Some(open),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn pdf_find_input(&mut self) -> Option<&mut TextEdit> {
+        Some(&mut self.pdf_open_mut()?.find.as_mut()?.input)
+    }
+
+    pub(crate) fn pdf_password_input(&mut self) -> Option<&mut TextEdit> {
+        match &mut self.doc.as_mut()?.status {
+            Status::Locked { input, .. } => Some(input),
+            _ => None,
+        }
+    }
+}
+
 impl Main {
     #[must_use]
     pub fn pdf(&self, path: &str) -> Option<&Status> {
-        let doc = self.pdf.doc.as_ref().filter(|doc| doc.key.1 == path)?;
+        let doc = self.doc.as_ref().filter(|doc| doc.key.1 == path)?;
         Some(&doc.status)
     }
 
@@ -374,15 +394,8 @@ impl Main {
 
     /// The words marked in the shown document.
     pub(crate) fn pdf_marked_words(&self) -> Option<String> {
-        match &self.pdf.doc.as_ref()?.status {
+        match &self.doc.as_ref()?.status {
             Status::Open(open) => open.marked_words(),
-            _ => None,
-        }
-    }
-
-    fn pdf_open_mut(&mut self) -> Option<&mut Open> {
-        match &mut self.pdf.doc.as_mut()?.status {
-            Status::Open(open) => Some(open),
             _ => None,
         }
     }
@@ -394,14 +407,14 @@ impl Main {
     /// Whether the worker was asked something it has not answered, for a test.
     #[must_use]
     pub fn pdf_busy(&self) -> bool {
-        let doc = self.pdf.doc.as_ref();
+        let doc = self.doc.as_ref();
         doc.is_some_and(|doc| doc.waiting.is_some())
     }
 
     /// The process that reads the shown document, for a test.
     #[must_use]
     pub fn pdf_worker(&self) -> Option<u32> {
-        let doc = self.pdf.doc.as_ref()?;
+        let doc = self.doc.as_ref()?;
         Some(doc.worker.as_ref()?.id())
     }
 
@@ -414,7 +427,7 @@ impl Main {
     /// Keeps up with what the file view shows: None when it shows no PDF. The one left is closed,
     /// and its worker ends.
     pub(super) fn follow_pdf(&mut self, key: Option<&Key>) {
-        if self.pdf.doc.as_ref().map(|doc| &doc.key) == key {
+        if self.doc.as_ref().map(|doc| &doc.key) == key {
             return;
         }
         self.close_pdf();
@@ -426,55 +439,72 @@ impl Main {
         };
         self.pdf.number += 1;
         let number = self.pdf.number;
-        self.pdf.doc = Some(Doc::new(key.clone(), number));
+        self.doc = Some(Doc::new(key.clone(), number));
         let call = pdf::address(&thread, &file_tools::absolute(&key.0, &key.1));
         self.call(call, move |main, answer| {
             let address = answer
                 .as_ref()
                 .ok()
                 .and_then(|value| attached::address(value).map(str::to_owned));
-            let Some(address) = address else {
-                main.pdf_failed(number, "Unable to open PDF.");
-                return;
-            };
-            main.get_file(
-                Source::Path(address),
-                |_| None,
-                move |main, file| match file {
-                    Ok(file) => main.pdf_bytes(number, &file.bytes),
-                    Err(refusal) => main.pdf_unreached(number, &refusal),
-                },
-            );
+            main.in_pdf(number, |main| {
+                let Some(address) = address else {
+                    main.pdf_failed(number, "Unable to open PDF.");
+                    return;
+                };
+                main.get_file(
+                    Source::Path(address),
+                    |_| None,
+                    move |main, file| {
+                        main.in_pdf(number, |main| match file {
+                            Ok(file) => main.pdf_bytes(number, &file.bytes),
+                            Err(refusal) => main.pdf_unreached(number, &refusal),
+                        });
+                    },
+                );
+            });
         });
+    }
+
+    /// Runs something in the pane that holds the document of this number, whichever pane is
+    /// worked for. Nothing runs when the document was left.
+    fn in_pdf(&mut self, number: u64, run: impl FnOnce(&mut Self)) {
+        let holds = |main: &Self| {
+            let held = main.doc.as_ref().is_some_and(|doc| doc.number == number);
+            held.then(|| main.pane())
+        };
+        if let Some(pane) = self.of_all_panes(holds).into_iter().flatten().next() {
+            self.in_pane(pane, run);
+        }
     }
 
     fn close_pdf(&mut self) {
         self.keep_pdf_place();
-        self.pdf.doc = None;
+        self.doc = None;
     }
 
     fn keep_pdf_place(&mut self) {
-        let Some(doc) = &self.pdf.doc else {
+        let Some(doc) = &self.doc else {
             return;
         };
-        if let Status::Open(open) = &doc.status {
-            let place = (open.zoom, open.top);
-            if self.pdf.places.len() >= KEPT {
-                self.pdf.places.clear();
-            }
-            self.pdf.places.insert(doc.key.clone(), place);
+        let Status::Open(open) = &doc.status else {
+            return;
+        };
+        let (key, place) = (doc.key.clone(), (open.zoom, open.top));
+        if self.pdf.places.len() >= KEPT {
+            self.pdf.places.clear();
         }
+        self.pdf.places.insert(key, place);
     }
 
     /// Loads the shown document from the start, after it failed.
     pub(crate) fn pdf_retry(&mut self) {
-        if let Some(doc) = self.pdf.doc.take() {
+        if let Some(doc) = self.doc.take() {
             self.follow_pdf(Some(&doc.key));
         }
     }
 
     fn doc_of(&mut self, number: u64) -> Option<&mut Doc> {
-        self.pdf.doc.as_mut().filter(|doc| doc.number == number)
+        self.doc.as_mut().filter(|doc| doc.number == number)
     }
 
     fn pdf_failed(&mut self, number: u64, why: &'static str) {
@@ -553,13 +583,13 @@ impl Main {
         let heard: Vec<Heard> = self.pdf.heard.1.try_iter().collect();
         let changed = !heard.is_empty();
         for (number, said) in heard {
-            match said {
-                Ok(said) => self.pdf_said(number, said),
-                Err(lost) => self.pdf_lost(number, lost),
-            }
-        }
-        if changed {
-            self.pdf_next();
+            self.in_pdf(number, |main| {
+                match said {
+                    Ok(said) => main.pdf_said(number, said),
+                    Err(lost) => main.pdf_lost(number, lost),
+                }
+                main.pdf_next();
+            });
         }
         changed
     }
@@ -600,7 +630,7 @@ impl Main {
     }
 
     fn pdf_said(&mut self, number: u64, said: Said) {
-        let place = (self.pdf.doc.as_ref()).and_then(|doc| self.pdf.places.get(&doc.key).copied());
+        let place = (self.doc.as_ref()).and_then(|doc| self.pdf.places.get(&doc.key).copied());
         let Some(doc) = self.doc_of(number) else {
             return;
         };
@@ -686,7 +716,7 @@ impl Main {
 
     /// Asks the worker for the next thing, when nothing is out.
     pub(crate) fn pdf_next(&mut self) {
-        let Some(doc) = self.pdf.doc.as_mut() else {
+        let Some(doc) = self.doc.as_mut() else {
             return;
         };
         let Status::Open(open) = &mut doc.status else {
@@ -785,10 +815,6 @@ impl Main {
             .is_some_and(|open| open.find.take().is_some())
     }
 
-    pub(crate) fn pdf_find_input(&mut self) -> Option<&mut TextEdit> {
-        Some(&mut self.pdf_open_mut()?.find.as_mut()?.input)
-    }
-
     /// The field of the search changed: it is searched for once the typing rests, and when this
     /// gives a time, then.
     pub(crate) fn pdf_find_changed(&mut self, now: Millis) -> Option<Millis> {
@@ -872,16 +898,9 @@ impl Main {
         }
     }
 
-    pub(crate) fn pdf_password_input(&mut self) -> Option<&mut TextEdit> {
-        match &mut self.pdf.doc.as_mut()?.status {
-            Status::Locked { input, .. } => Some(input),
-            _ => None,
-        }
-    }
-
     /// Tries the password that is typed.
     pub(crate) fn pdf_unlock(&mut self) {
-        let Some(doc) = self.pdf.doc.as_mut() else {
+        let Some(doc) = self.doc.as_mut() else {
             return;
         };
         let (Status::Locked { input, sent, .. }, Some(worker)) = (&mut doc.status, &doc.worker)
@@ -908,7 +927,7 @@ impl Main {
         };
         self.pdf.number += 1;
         let number = self.pdf.number;
-        self.pdf.doc = Some(Doc::new((cwd, path.to_owned()), number));
+        self.doc = Some(Doc::new((cwd, path.to_owned()), number));
         let pdf = match worker::open(Arc::new(bytes), "") {
             Ok(pdf) => pdf,
             Err(said) => {

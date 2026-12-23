@@ -9,12 +9,13 @@ use rune_kit::{Button, ButtonVariant, TextInput};
 use talia_native_client::pdf;
 
 use crate::app::pdf::{Find, Open, Spot, Status, WAKE};
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main, PaneId};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY};
+use crate::pane_view;
 
 /// The room the pages scroll in.
-pub const PAGES: &str = "pdf-pages";
+const PAGES: &str = "pdf-pages";
 /// The key of the find field.
 pub const FIND: &str = "pdf-find";
 const PASSWORD: &str = "pdf-password";
@@ -24,6 +25,11 @@ const PASSWORD: &str = "pdf-password";
 const FOUND: &str = "#facc15";
 const MARKED: &str = "#2563eb";
 const INK: &str = "#6b6b6b";
+
+/// The key of the pages of the pane that is worked for: another pane has its own.
+pub(crate) fn pages_key(main: &Main) -> String {
+    format!("{PAGES}:{}", main.place())
+}
 
 fn colour(of: &str) -> Color {
     // Only the literals above come here.
@@ -41,11 +47,13 @@ pub(crate) fn view(app: &App, main: &Main, path: &str, dark: bool) -> El {
             // Also when the keyboard is on a button or a page, as in the web app.
             .on_key(escape)
             .child(bar(look, open))
-            .children(open.find.as_ref().map(|find| find_bar(look, open, find)))
+            .children((open.find.as_ref()).map(|find| find_bar(look, main.pane(), open, find)))
             .children(notes(look, open))
-            .child(pages(open, path)),
+            .child(pages(main, open, path)),
         Some(Status::Failed { why, again }) => failed(look, why, *again),
-        Some(Status::Locked { wrong, input, sent }) => locked(look, *wrong, input, *sent),
+        Some(Status::Locked { wrong, input, sent }) => {
+            locked(look, main.pane(), *wrong, input, *sent)
+        }
         _ => said(look, "Loading PDF\u{2026}"),
     }
 }
@@ -81,23 +89,13 @@ fn failed(look: &Look, why: &str, again: bool) -> El {
     said(look, why).gap(10.0).items_center().children(button)
 }
 
-fn password(app: &mut App) -> &mut TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => match main.pdf_password_input() {
-            Some(edit) => edit,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
-}
-
 fn unlock(app: &mut App) {
     if let Some(main) = app.main_mut() {
         main.pdf_unlock();
     }
 }
 
-fn locked(look: &Look, wrong: bool, input: &TextEdit, sent: bool) -> El {
+fn locked(look: &Look, pane: PaneId, wrong: bool, input: &TextEdit, sent: bool) -> El {
     let words = if wrong {
         "Incorrect password. Try again."
     } else {
@@ -107,7 +105,7 @@ fn locked(look: &Look, wrong: bool, input: &TextEdit, sent: bool) -> El {
         .label("File password")
         .width(None)
         .disabled(sent)
-        .on_edit(password)
+        .on_edit(move |app: &mut App| app.text_in(pane, |pane| pane.pdf_password_input()))
         .on_submit(|app: &mut App, _: &mut Tx| unlock(app))
         .build(&look.kit)
         .key(PASSWORD);
@@ -141,16 +139,13 @@ fn locked(look: &Look, wrong: bool, input: &TextEdit, sent: bool) -> El {
         )
 }
 
-/// Scrolls the pages to where the state says.
-fn go(tx: &mut Tx, top: Option<f32>) {
-    if let Some(top) = top {
-        tx.scroll_to_y(PAGES, top);
-    }
-}
-
+/// Does something with the document of the pane that is worked for, and scrolls its pages to
+/// where that says.
 fn act(app: &mut App, tx: &mut Tx, what: impl FnOnce(&mut Main) -> Option<f32>) {
-    let top = app.main_mut().and_then(what);
-    go(tx, top);
+    let Some(main) = app.main_mut() else { return };
+    if let Some(top) = what(main) {
+        tx.scroll_to_y(pages_key(main), top);
+    }
 }
 
 fn button(look: &Look, key: &'static str, label: &'static str, sign: El, on: bool) -> El {
@@ -253,16 +248,6 @@ fn bar(look: &Look, open: &Open) -> El {
         .children([previous, next, out, fit, larger])
 }
 
-fn finding(app: &mut App) -> &mut TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => match main.pdf_find_input() {
-            Some(edit) => edit,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
-}
-
 fn step(app: &mut App, back: bool, tx: &mut Tx) {
     act(app, tx, |main| main.pdf_step(back));
 }
@@ -294,11 +279,11 @@ pub(crate) fn open_find(main: &mut Main, tx: &mut Tx) -> bool {
     if let Some(edit) = main.pdf_find_input() {
         edit.set_selection(0, edit.text.len());
     }
-    tx.focus_when_shown(FIND, false);
+    pane_view::focus(main, tx, FIND);
     true
 }
 
-fn find_bar(look: &Look, open: &Open, find: &Find) -> El {
+fn find_bar(look: &Look, pane: PaneId, open: &Open, find: &Find) -> El {
     let field = TextInput::new(&find.input)
         .label("Find in PDF")
         .placeholder("Find in PDF")
@@ -312,7 +297,7 @@ fn find_bar(look: &Look, open: &Open, find: &Find) -> El {
                 tx.wake_at_unix_key(WAKE, due);
             }
         })
-        .on_edit(finding)
+        .on_edit(move |app: &mut App| app.text_in(pane, |pane| pane.pdf_find_input()))
         .build(&look.kit)
         .key(FIND)
         .radius(7.0)
@@ -472,7 +457,8 @@ fn copy(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
 
 /// Every page at its height, so that the scroll bar is true; only those around the view have
 /// pixels.
-fn pages(open: &Open, path: &str) -> El {
+fn pages(main: &Main, open: &Open, path: &str) -> El {
+    let pane = main.pane();
     let (_, width) = open.width();
     #[expect(clippy::cast_possible_truncation, reason = "sizes of pages")]
     let width = width as f32;
@@ -522,16 +508,19 @@ fn pages(open: &Open, path: &str) -> El {
     #[expect(clippy::cast_possible_truncation, reason = "sizes of pages")]
     let gap = pdf::PAGE_GAP as f32;
     col()
-        .key(PAGES)
+        .key(pages_key(main))
         .label(path)
         .focusable(true)
         .grow(1.0)
         .min_h(0.0)
         .scroll_xy()
         .on_key(copy)
-        .on_scroll_offset_state(|app: &mut App, at: ScrollPos, tx: &mut Tx| {
-            act(app, tx, |main| {
-                main.pdf_viewed(at.viewport[0], at.viewport[1], at.offset[1])
+        // The walk that gives handlers their pane does not reach this one.
+        .on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
+            pane_view::act_in(app, pane, |app| {
+                act(app, tx, |main| {
+                    main.pdf_viewed(at.viewport[0], at.viewport[1], at.offset[1])
+                });
             });
         })
         .child(

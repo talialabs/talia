@@ -1110,15 +1110,19 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= main.browse.file.expire(now);
         changed |= main.file_pictures_arrived();
         changed |= main.hear_pdf();
-        let (searched, due) = main.pdf_tick(now);
-        changed |= searched;
-        if let Some(due) = due {
+        let mut search_due = None;
+        main.every_pane(|main| {
+            let (searched, due) = main.pdf_tick(now);
+            changed |= searched;
+            search_due = search_due.into_iter().chain(due).min();
+            // A search that found its first page goes there, whenever the page's text came.
+            if let Some(top) = main.pdf_jump() {
+                tx.scroll_to_y(crate::pdf_view::pages_key(main), top);
+                changed = true;
+            }
+        });
+        if let Some(due) = search_due {
             tx.wake_at_unix_key(pdf::WAKE, due);
-        }
-        // A search that found its first page goes there, whenever the page's text came.
-        if let Some(top) = main.pdf_jump() {
-            tx.scroll_to_y(crate::pdf_view::PAGES, top);
-            changed = true;
         }
         main.each_pane(|main| changed |= main.answer_pictures_arrived());
         changed |= main.issues_tick(now);

@@ -1706,6 +1706,10 @@ runs its code), `app/src/pdf/` (the process that reads it), `app/src/app/pdf.rs`
 
 - Drawn by `hayro` 0.10 (MIT or Apache-2.0, pure Rust, no system library; about 7 MB of a
   stripped binary, the standard fonts and CMaps in it).
+- A document is its pane's, as the file and the table are: its own worker, search, zoom and
+  place, so PDFs stand beside each other and beside their conversation. Places kept for later are
+  common to all panes. What comes back (the worker's words, the address, the bytes) goes to the
+  pane whose document has that number, not to the one with the keyboard.
 - A PDF is a file anyone may have made: the app runs itself as `--pdf-worker`, one for the open
   document, and gives it the bytes and the password through its standard input. The worker gets
   none of the app's environment and starts in `/` (Unix). It is killed when the view closes and
