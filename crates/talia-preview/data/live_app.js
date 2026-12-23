@@ -42,7 +42,8 @@
       if (!copies || !active() || !fits(text)) return reject(denied());
       asked += 1;
       waiting.set(asked, (ok) => (ok ? resolve() : reject(denied())));
-      host.postMessage({ "talia/clipboard": text, "talia/id": asked });
+      // Half a character would be refused on the way, and nobody would answer.
+      host.postMessage({ "talia/clipboard": text.toWellFormed(), "talia/id": asked });
     });
   const fixed = (value) => ({ value, writable: false, configurable: false });
   if (window.Clipboard) {
@@ -71,21 +72,38 @@
     configurable: false,
     writable: false,
     value: function (command, ...rest) {
-      if (String(command).toLowerCase() !== "copy") return run.call(this, command, ...rest);
+      const name = String(command).toLowerCase();
+      if (name !== "copy" && name !== "cut") return run.call(this, command, ...rest);
       if (!active()) return false;
-      // Heard after the app's own listeners, which may put other words there.
-      let text = "";
+      // Read before it runs: a cut takes the words away.
+      const before = selected();
+      // A cut that could not be taken must not take them.
+      if (name === "cut" && !fits(before)) return false;
+      // Heard after the app's own listeners, which may put other words there. One of them may
+      // keep the event from getting that far, so it is also noted on its way down.
+      let seen;
+      let text;
+      const note = (event) => {
+        seen = event;
+      };
       const hear = (event) => {
         text = event.defaultPrevented
           ? (event.clipboardData?.getData("text/plain") ?? "")
           : selected();
       };
-      window.addEventListener("copy", hear);
+      window.addEventListener(name, note, true);
+      window.addEventListener(name, hear);
       const ran = run.call(this, command, ...rest);
-      window.removeEventListener("copy", hear);
+      window.removeEventListener(name, note, true);
+      window.removeEventListener(name, hear);
+      if (text === undefined) {
+        // What the app put there instead cannot be read any more.
+        if (seen?.defaultPrevented) return false;
+        text = before;
+      }
       if (!ran || !text) return ran;
       if (!fits(text)) return false;
-      host.postMessage({ "talia/clipboard": text, "talia/command": true });
+      host.postMessage({ "talia/clipboard": text.toWellFormed(), "talia/command": true });
       return true;
     },
   });
