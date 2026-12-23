@@ -9,6 +9,15 @@ fn main() -> std::process::ExitCode {
     if args.next().is_some_and(|first| first == "--pdf-worker") && args.next().is_none() {
         return talia_native::pdf::worker::run();
     }
+    // The copy of the app that takes a picture for the running one on KDE.
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        use talia_native_client::snapshot::linux::kde;
+        let mut args = std::env::args_os().skip(1);
+        if args.next().is_some_and(|first| first == kde::ARG) {
+            return kde::helper(args);
+        }
+    }
     let installed = updater::installed();
     if let Some(code) = updater::no_app(installed.as_ref()) {
         return code;

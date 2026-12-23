@@ -15,6 +15,10 @@ mod picture;
 pub mod setup;
 
 #[cfg(all(unix, not(target_os = "macos")))]
+mod act;
+#[cfg(all(unix, not(target_os = "macos")))]
+pub use act::{Action, perform};
+#[cfg(all(unix, not(target_os = "macos")))]
 pub mod gnome;
 #[cfg(all(unix, not(target_os = "macos")))]
 pub mod hyprland;
@@ -78,7 +82,9 @@ impl Env {
         let runtime_dir = path("XDG_RUNTIME_DIR");
         let bus = text("DBUS_SESSION_BUS_ADDRESS").or_else(|| {
             let socket = runtime_dir.as_ref()?.join("bus");
-            socket.exists().then(|| format!("unix:path={}", socket.display()))
+            socket
+                .exists()
+                .then(|| format!("unix:path={}", socket.display()))
         });
         Self {
             current_desktop: text("XDG_CURRENT_DESKTOP").unwrap_or_default(),
@@ -145,7 +151,7 @@ impl Env {
     #[must_use]
     pub fn niri(&self) -> Option<&PathBuf> {
         (!self.sandboxed && self.names("niri"))
-            .then(|| self.niri_socket.as_ref())
+            .then_some(self.niri_socket.as_ref())
             .flatten()
     }
 
