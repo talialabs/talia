@@ -12,6 +12,7 @@
 - When a launch without a message cannot make its worktree, `WorkspaceHolds::failure` keeps the reason and `talia-cmd-message` refuses the thread's next message.
 - The handlers of `prepared-run.release`, `prepared-run.fail`, `prepared-run.progress` and `prepared-run.retry`. `CheckpointScopes` and `PolicyResolver` are used when provided. After a retry the intake (`talia-web`) starts the preparation again through `RunPreparations`.
 - The handler of `thread-title.generate` (`src/title/`), upstream's `ThreadTitleRegenerationService` with `TextGeneration` for Claude: the first title of a new thread and a regeneration, the prompt, the title-writing model (with project overrides, else `claude-haiku-5-5`), images, two retries and the 45 s limit. The model's id is the one the server's models (`talia_claude::ClaudeModels`) give it, also on Bedrock or Vertex. A title that cannot be written leaves the seed title; only a regeneration records the failure.
+- A title is told what the message links (`title/links.rs`, `ThreadTitleLinks.ts`): the first two links that can be read, each with its title (300) and body (1200), or "unavailable" after 3 s. Who reads them is the kernel's `LinkSubjects` (`talia-pull-requests`: pull requests and issues of github.com and gitlab.com). `tests/title-links.json` holds upstream's answers.
 - `SourceControlModel` (`src/texts.rs`): one question to the writer's model for the git menu, with the same CLI call. The prompts are `talia-git-actions`'s.
 
 ## Proof
@@ -26,7 +27,7 @@ The claims of uploads are `talia_web::claims`, shared with the intake of later c
 - `launch.json` has no worktree in it. Worktrees are proven through the whole server, against recordings of upstream's (`talia-server/tests/it/launches.rs`): new and existing worktrees, failures, cancels, setup scripts, branch names. A cancel while the model still looks for a name is not tested.
 - Scratch and managed folders; refusing a launch into a project that is still cloning.
 - Text extraction from uploaded documents.
-- An instance that is off, not installed, signed out, used up or whose model writes no texts is replaced by another instance or model (`Situation::stand_in`, as `TextGeneration.ts`); for a review guide by one that can read a checkout (`guide_writer`). A selection that names a generator of `textGenerators` goes to its model API (`talia-telemetry`), with no stand-in for one that is off. No looking up of linked pull requests and issues for a title.
+- An instance that is off, not installed, signed out, used up or whose model writes no texts is replaced by another instance or model (`Situation::stand_in`, as `TextGeneration.ts`); for a review guide by one that can read a checkout (`guide_writer`). A selection that names a generator of `textGenerators` goes to its model API (`talia-telemetry`), with no stand-in for one that is off.
 - The answer's projection is built here from `Reads` (no port offers the client's form). Only command output is left out of it; upstream also shortens agent items, which shows only on a retry after the agent has worked.
 
 ## Surprises
