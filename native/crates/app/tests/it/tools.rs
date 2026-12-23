@@ -487,7 +487,7 @@ fn a_confirmed_removal_is_finished_after_the_page_is_left() {
     let main = runtime.state.main_mut().expect("the main screen");
     main.open_settings(Page::General);
     settle(&mut runtime);
-    answer(&mut runtime, Ok(json!({})));
+    answer(&mut runtime, Ok(Value::Null));
     let calls = sent(&runtime);
     let (_, call) = calls.last().expect("the removal");
     assert_eq!(

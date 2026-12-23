@@ -186,6 +186,7 @@ fn the_repositories_of_a_task_folder_go_back_where_its_own_snapshot_is_missing()
         facts.scopes.push(rewind::Scope {
             id: "lib".to_owned(),
             repository_path: Some("lib".to_owned()),
+            cwd: "/tasks/t1/lib".to_owned(),
             ..rewind::Scope::default()
         });
         facts.marks.push(lib);

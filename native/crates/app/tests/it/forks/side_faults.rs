@@ -99,7 +99,8 @@ fn request(id: &str, kind: &str, status: &str) -> Value {
 pub(crate) fn asked(parts: &[(&str, [&str; 2])]) -> Value {
     let questions: Vec<Value> = (parts.iter())
         .map(|(id, choices)| {
-            let options = choices.map(|label| json!({"label": label, "description": ""}));
+            let options =
+                choices.map(|label| json!({"label": label, "description": "As it says."}));
             json!({"id": id, "header": "H", "question": format!("Which {id}?"),
                 "multiSelect": false, "options": options})
         })

@@ -160,7 +160,7 @@ fn a_comment_made_while_a_queued_message_is_edited_stays_when_the_edit_is_saved(
     main_do(&mut runtime, |main| {
         main.heard(talia_native_client::Event::Answered {
             number: id,
-            answer: Ok(serde_json::Value::Null),
+            answer: Ok(serde_json::json!({})),
         });
     });
     assert!(draft(&runtime).contains(CHIP), "{}", draft(&runtime));

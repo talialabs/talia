@@ -63,7 +63,22 @@ fn entries() -> Vec<Value> {
 
 /// The list as the server answers it.
 #[must_use]
-pub fn listing(entries: Vec<Value>) -> Value {
+pub fn listing(mut entries: Vec<Value>) -> Value {
+    // An issue that was read is a row without what only reading it tells.
+    let read_only = [
+        "writable",
+        "capabilities",
+        "viewerPermissions",
+        "states",
+        "body",
+        "reactions",
+        "comments",
+        "events",
+        "linkedPullRequests",
+    ];
+    for entry in entries.iter_mut().filter_map(Value::as_object_mut) {
+        entry.retain(|name, _| !read_only.contains(&name.as_str()));
+    }
     json!({
         "trackers": [{"tracker": "github", "host": "github.com", "projectCount": 1,
             "capabilities": {"comment": true, "search": true, "labels": true, "assignees": true},

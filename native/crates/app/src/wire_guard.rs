@@ -47,9 +47,7 @@ fn has(name: &str) -> bool {
         methods
     });
     // A path is a route over HTTP and no method of the RPC.
-    name.starts_with('/')
-        || KNOWN_WRONG.contains(&name)
-        || methods.iter().any(|one| one == name)
+    name.starts_with('/') || KNOWN_WRONG.contains(&name) || methods.iter().any(|one| one == name)
 }
 
 /// What one screen's scripted server was asked, so that an answer is known by its request.

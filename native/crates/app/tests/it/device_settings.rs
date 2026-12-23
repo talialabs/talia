@@ -57,7 +57,8 @@ fn answer(runtime: &mut Runtime<App>, method: &str, answer: Result<Value, Refusa
 
 fn refused(text: &str) -> Result<Value, Refusal> {
     Err(Refusal {
-        tag: "DeviceOperationError".to_owned(),
+        // The one that every one of these methods has.
+        tag: "EnvironmentAuthorizationError".to_owned(),
         text: text.to_owned(),
     })
 }

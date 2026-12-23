@@ -66,7 +66,7 @@ pub(crate) fn answer(runtime: &mut Runtime<App>) {
 }
 
 /// An answer that says nothing: an empty object where the method answers with an object.
-fn nothing(method: &str) -> Value {
+pub(crate) fn nothing(method: &str) -> Value {
     match method {
         "terminal.open" | "assets.createUrl" | "orchestration.dispatchCommand" => json!({}),
         _ => Value::Null,

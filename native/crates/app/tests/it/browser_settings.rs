@@ -535,7 +535,8 @@ fn a_report_the_server_does_not_take_is_said() {
     let mut runtime = scene("settings-browser");
     press(&mut runtime, "browser-profile-new");
     let refused = Refusal {
-        tag: "EnvironmentAuthorizationError".to_owned(),
+        // No error of its own: the server died on it.
+        tag: String::new(),
         text: "A name is too long.".to_owned(),
     };
     answer(&mut runtime, "preview.reportProfiles", Err(refused));
