@@ -507,6 +507,12 @@ fn a_new_project_is_made_once_and_published() {
         Err(refused("The name is taken.")),
     );
     assert_eq!(said(&runtime, "Could not create the GitHub repository"), 1);
+    // The notice is the one place to publish it again.
+    let before = sent(&runtime, "sourceControl.publishRepository").len();
+    press(&mut runtime, "action");
+    let again = sent(&runtime, "sourceControl.publishRepository");
+    assert_eq!(again.len(), before + 1);
+    assert_eq!(again[before].1, again[before - 1].1);
 }
 
 #[test]

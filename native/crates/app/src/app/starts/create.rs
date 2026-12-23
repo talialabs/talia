@@ -247,6 +247,7 @@ impl Main {
         let host = target.host;
         let repository = projects::repository_name(target.owner.as_deref(), root);
         let call = projects::publish(root, host, &repository);
+        let (root, target) = (root.to_owned(), target.clone());
         self.call(call, move |main, answer| match answer {
             Ok(answer) => {
                 let name = answer["repository"]["nameWithOwner"].as_str();
@@ -255,11 +256,11 @@ impl Main {
             }
             Err(refusal) => {
                 let title = format!("Could not create the {} repository", host.label);
-                let words = format!(
-                    "{} Use Publish Repository in the Git menu to try again.",
-                    refusal.text
-                );
-                main.notify(Notice::error(title).text(words));
+                // Nothing else here publishes a repository, so the notice offers it again.
+                let notice = Notice::error(title).text(refusal.text);
+                main.notify(notice.action("Try again", move |main| {
+                    main.publish_new(&root, &target);
+                }));
             }
         });
     }

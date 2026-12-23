@@ -141,7 +141,7 @@ pub fn sources(discovery: &Value, settings: &Value) -> Vec<(&'static Host, Optio
 }
 
 /// Where a new project's repository can be published.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Target {
     pub host: &'static Host,
     pub owner: Option<String>,
