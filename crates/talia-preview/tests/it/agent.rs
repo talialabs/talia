@@ -142,6 +142,74 @@ async fn an_agent_has_a_limit_of_tabs_and_names_the_one_it_means() -> anyhow::Re
     Ok(())
 }
 
+/// Says in its title that the windows it opened while it loaded were closed.
+async fn opening() -> anyhow::Result<String> {
+    const PAGE: &str = "<!doctype html><title>waiting</title><script>\
+        const opened = window.open('/other');\
+        window.open('/other', '_blank', 'noopener');\
+        setInterval(() => { if (opened.closed) document.title = 'refused' }, 20)\
+        </script>";
+    let router = Router::new()
+        .route("/", get(|| async { Html(PAGE) }))
+        .route("/other", get(|| async { Html("<title>other</title>") }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, router).await;
+    });
+    Ok(format!("http://{address}/"))
+}
+
+/// The native app opens the page of a file so: a person's tab, not shown.
+#[tokio::test]
+async fn a_page_held_out_of_sight_is_no_agents_opens_no_tab_and_ends_unwatched()
+-> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("no headless shell of Playwright's: skipped");
+        return Ok(());
+    };
+    let world = World::start(&browser).await?;
+    let agents = &world.agents;
+    let held = agents.sessions.open(Open {
+        thread_id: "thread".to_owned(),
+        url: Some(opening().await?),
+        viewport: None,
+        profile_id: None,
+        runtime: Some(Runtime::Server),
+        color_scheme: None,
+        zoom_factor: None,
+        reveal: Some(false),
+        automation_owner: None,
+        opener_tab_id: None,
+    })?;
+    let listed = || agents.sessions.list("thread").sessions;
+    tokio::time::timeout(PATIENCE, async {
+        while !format!("{:?}", listed()).contains("refused") {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .map_err(|_| anyhow::anyhow!("its windows were not closed: {:?}", listed()))?;
+    assert_eq!(listed().len(), 1, "{:?}", listed());
+
+    let status = agents.status().await;
+    let status = status.map_err(|failure| anyhow::anyhow!(failure.message))?;
+    assert_eq!(status["tabId"], Value::Null, "{status}");
+    let named = agents
+        .call("one", Operation::Snapshot, json!({}), Some(&held.tab_id))
+        .await;
+    assert!(named.is_err(), "{named:?}");
+
+    // Nobody watches it: not long enough, then too long.
+    let now = world.clock.now_millis();
+    world.server.close_idle(now + 4 * 60_000).await;
+    assert_eq!(listed().len(), 1);
+    world.server.close_idle(now + 6 * 60_000).await;
+    assert_eq!(listed().len(), 0);
+    world.server.shutdown().await;
+    Ok(())
+}
+
 #[tokio::test]
 async fn tabs_opened_together_get_their_pages_in_turn_and_miss_nothing() -> anyhow::Result<()> {
     let Some(browser) = installed_browser() else {
