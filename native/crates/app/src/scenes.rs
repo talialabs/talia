@@ -33,6 +33,7 @@ use crate::background_scenes;
 use crate::browser_scenes;
 use crate::code_blocks_scenes;
 use crate::devices_scenes;
+use crate::dictation_scenes;
 use crate::diff_scenes;
 use crate::environments;
 use crate::field::Menu;
@@ -92,6 +93,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::access_scenes::ALL,
     crate::tools_scenes::ALL,
     crate::upkeep_scenes::ALL,
+    crate::pull_review_scenes::ALL,
 ];
 
 pub const ALL: &[(&str, Scene)] = &joined::<{ count() }>();
@@ -211,6 +213,20 @@ const FIRST: &[(&str, Scene)] = &[
     ("settings-general", |app| {
         alerts_scenes::settings(app, false)
     }),
+    ("dictation", |app| dictation_scenes::recording(app, false)),
+    ("dictation-dark", |app| {
+        dictation_scenes::recording(app, true)
+    }),
+    ("dictation-failed", |app| {
+        dictation_scenes::failed(app, false)
+    }),
+    ("voice-settings", |app| {
+        dictation_scenes::settings(app, false)
+    }),
+    ("voice-settings-dark", |app| {
+        dictation_scenes::settings(app, true)
+    }),
+    ("voice-consent", |app| dictation_scenes::consent(app, false)),
     ("settings", |app| {
         settings_scenes::page(app, false, Page::Appearance)
     }),
@@ -305,6 +321,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("pull-ready", |app| pullwork_scenes::ready(app, false)),
     ("pull-resolve", |app| pullwork_scenes::resolve(app, false)),
     ("pull-watch", |app| pullwork_scenes::watch(app, false)),
+    ("pull-preview", |app| pullwork_scenes::preview(app, false)),
+    ("pull-issues", |app| pullwork_scenes::issues(app, false)),
     ("link-pull", |app| thread_pulls_scenes::dialog(app, false)),
     ("link-pull-dark", |app| {
         thread_pulls_scenes::dialog(app, true)
@@ -441,6 +459,9 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("palette", |app| palette_scenes::open(app, false, "")),
     ("palette-dark", |app| palette_scenes::open(app, true, "")),
+    ("palette-actions", |app| {
+        palette_scenes::open(app, false, ">")
+    }),
     ("palette-search", |app| {
         palette_scenes::open(app, false, "lamp")
     }),
@@ -613,6 +634,7 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
         connection: Connection::Connected { failures: 0 },
         shell: Arc::new(shell(first)),
         thread: Some(Arc::new(thread)),
+        beside: Arc::default(),
         catalog: Arc::new(catalog()),
         branches: Arc::new(("/work/lighthouse".into(), branches())),
         run: None,
@@ -1205,7 +1227,7 @@ pub(crate) fn actions(app: &mut App, dark: bool) {
     }));
 }
 
-fn streaming(app: &mut App, dark: bool) {
+pub(crate) fn streaming(app: &mut App, dark: bool) {
     let mut items = work("r1");
     items.truncate(9);
     let half = FIXED.find("        _ => Signal").unwrap_or(FIXED.len());
@@ -1473,7 +1495,7 @@ fn asks_to(request: &str, what: &str, prompt: &str, waiting: Waiting) -> Kind {
 }
 
 /// A command that waits to be let through, after two that were answered.
-fn approval(app: &mut App, dark: bool) {
+pub(crate) fn approval(app: &mut App, dark: bool) {
     let answered = |request: &str, prompt: &str, decision| {
         let waiting = Waiting {
             decision: Some(decision),
@@ -1554,7 +1576,7 @@ fn approval_of_a_change(app: &mut App) {
     }
 }
 
-fn question(app: &mut App, dark: bool) {
+pub(crate) fn question(app: &mut App, dark: bool) {
     let choice = |label: &str, description: &str| wire::Choice {
         label: label.into(),
         description: description.into(),

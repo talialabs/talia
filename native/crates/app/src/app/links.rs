@@ -320,7 +320,8 @@ impl Main {
     pub(super) fn follow_links(&mut self) {
         let mut wanted = Vec::new();
         let mut named = std::mem::take(&mut self.links.named);
-        for entry in &self.rows {
+        let rows = std::mem::take(&mut self.rows);
+        for entry in &rows {
             let (Row::Item(item) | Row::Answer(item)) = &entry.row else {
                 continue;
             };
@@ -354,6 +355,7 @@ impl Main {
             self.links.stamps.insert(key.to_owned(), stamp.finish());
         }
         self.links.named = named;
+        self.rows = rows;
         if wanted.is_empty() {
             return;
         }
@@ -385,7 +387,7 @@ impl Main {
             }
             // Not after a call that never left: that would only call again.
             if !matches!(&answer, Err(refusal) if refusal.tag == NOT_REACHED) {
-                main.follow_links();
+                main.each_pane(Self::follow_links);
             }
         });
     }

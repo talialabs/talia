@@ -8,6 +8,8 @@ use serde_json::{Value, json};
 use crate::commits::pulls::{Check, Detail, RUN_ACTION};
 use crate::quotes;
 use crate::review::Record;
+use crate::thread_pulls::Snapshot;
+use crate::time::millis;
 
 /// How many findings are named.
 const FINDING_LIMIT: usize = 20;
@@ -343,6 +345,48 @@ pub fn handed(words: &str, prompt: &str, record: Option<&Record>) -> String {
     next
 }
 
+/// `pullRequestChecksState`.
+fn checks_state(checks: &[Check]) -> Option<&'static str> {
+    let any = |statuses: &[&str]| {
+        checks
+            .iter()
+            .any(|check| statuses.contains(&check.status.as_str()))
+    };
+    if any(&["failure", "cancelled"]) {
+        Some("failing")
+    } else if any(&["pending", "action-required"]) {
+        Some("pending")
+    } else {
+        any(&["success"]).then_some("passing")
+    }
+}
+
+/// What is said of a linked pull request once it has been read as well: the read one where it is
+/// not older than what the thread's row says (`newestPullRequestSummary`).
+#[must_use]
+pub fn live(said: Option<&Snapshot>, read: &Detail) -> Option<Snapshot> {
+    let time = |at: Option<&str>| at.and_then(millis);
+    let fresh = time(read.updated_at.as_deref())?;
+    if said.is_some_and(|said| time(said.updated_at.as_deref()).is_some_and(|at| at > fresh)) {
+        return None;
+    }
+    let mut live = said.cloned().unwrap_or_default();
+    live.title.clone_from(&read.title);
+    live.state.clone_from(&read.state);
+    live.is_draft = read.is_draft;
+    live.head_branch.clone_from(&read.head_branch);
+    live.base_branch.clone_from(&read.base_branch);
+    live.updated_at.clone_from(&read.updated_at);
+    live.additions = Some(read.additions);
+    live.deletions = Some(read.deletions);
+    live.mergeability = Some(read.mergeability.clone());
+    live.checks_state = checks_state(&read.checks).map(str::to_owned);
+    if live.author.is_none() {
+        live.author.clone_from(&read.author);
+    }
+    Some(live)
+}
+
 /// Whether the server takes a new watch from this thread (`canStartThreadPullRequestWatch`).
 #[must_use]
 pub fn may_watch(archived: bool, settled: bool, subagent: bool) -> bool {
@@ -443,6 +487,34 @@ mod tests {
                 "from {before:?}"
             );
         }
+    }
+
+    #[test]
+    fn what_was_read_later_is_said_over_what_the_row_says() {
+        let said = Snapshot {
+            title: "Old".into(),
+            state: "open".into(),
+            updated_at: Some("2026-12-21T10:00:00Z".into()),
+            ..Snapshot::default()
+        };
+        let read = Detail {
+            title: "New".into(),
+            state: "merged".into(),
+            updated_at: Some("2026-12-21T11:00:00Z".into()),
+            checks: vec![Check {
+                status: "failure".into(),
+                ..Check::default()
+            }],
+            ..Detail::default()
+        };
+        let now = live(Some(&said), &read).expect("newer");
+        assert_eq!((now.title.as_str(), now.state.as_str()), ("New", "merged"));
+        assert_eq!(now.checks_state.as_deref(), Some("failing"));
+        let older = Detail {
+            updated_at: Some("2026-12-21T09:00:00Z".into()),
+            ..read
+        };
+        assert_eq!(live(Some(&said), &older), None);
     }
 
     #[test]
