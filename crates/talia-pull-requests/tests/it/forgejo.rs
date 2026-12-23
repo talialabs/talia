@@ -138,16 +138,13 @@ fn listing(fake: &Fake) -> anyhow::Result<Arc<Listing>> {
 
 /// The listing of one project, whose remote is `remote_url`.
 fn listing_of(fake: &Fake, remote_url: &str) -> anyhow::Result<Arc<Listing>> {
-    let home = fake.dir.path();
     let name = match remote_url.contains("/site") {
         true => "site",
         false => "app",
     };
-    let project = serde_json::from_value(json!({
-        "id": "app",
-        "title": "app",
-        "workspaceRoot": home,
-        "repositoryIdentity": {
+    listing_over(
+        fake,
+        json!({
             "canonicalKey": format!("{HOST}/acme/{name}"),
             "locator": {
                 "source": "git-remote",
@@ -158,7 +155,18 @@ fn listing_of(fake: &Fake, remote_url: &str) -> anyhow::Result<Arc<Listing>> {
             "owner": "acme",
             "name": name,
             "displayName": format!("acme/{name}"),
-        },
+        }),
+    )
+}
+
+/// The listing of one project of the repository `identity` names.
+fn listing_over(fake: &Fake, identity: Value) -> anyhow::Result<Arc<Listing>> {
+    let home = fake.dir.path();
+    let project = serde_json::from_value(json!({
+        "id": "app",
+        "title": "app",
+        "workspaceRoot": home,
+        "repositoryIdentity": identity,
         "defaultModelSelection": null,
         "scripts": [],
         "createdAt": "2026-01-01T00:00:00.000Z",
@@ -301,6 +309,63 @@ async fn a_pull_request_of_another_forgejo_repository_is_read() -> anyhow::Resul
         let said = said.map_err(|error| anyhow::anyhow!("{name}: {error}"))?;
         assert_eq!(
             comparable(method, json!({ "ok": said })),
+            comparable(method, case["answer"].clone()),
+            "{name}"
+        );
+    }
+    Ok(())
+}
+
+/// With no checkout of anything on codeberg.org, its pull requests are read
+/// and answered through the selected project, as upstream does.
+#[tokio::test]
+async fn codeberg_is_read_without_a_checkout_of_it() -> anyhow::Result<()> {
+    let text = include_str!("../upstream/expected/forgejo_public.json");
+    let cases: Vec<Value> = serde_json::from_str(text)?;
+    for case in &cases {
+        let name = &case["name"];
+        let method = case["method"].as_str().unwrap();
+        let input = &case["input"];
+        let fake = Fake::start().await?;
+        replay(fake.dir.path(), case)?;
+        // The account and the server are codeberg.org's, but in the case of
+        // a person who is signed in elsewhere only.
+        if case["answer"]["error"].is_null() {
+            let gt = fake.dir.path().join("gt");
+            let script = std::fs::read_to_string(&gt)?.replace(HOST, "codeberg.org");
+            std::fs::write(&gt, script)?;
+        }
+        let listing = listing_over(
+            &fake,
+            json!({
+                "canonicalKey": "github.com/acme/tool",
+                "locator": {
+                    "source": "git-remote",
+                    "remoteName": "origin",
+                    "remoteUrl": "https://github.com/acme/tool.git",
+                },
+                "provider": "github",
+                "owner": "acme",
+                "name": "tool",
+                "displayName": "acme/tool",
+            }),
+        )?;
+        let said = match method {
+            "detail" => listing.detail(input).await,
+            "activity" => listing.activity(input).await,
+            "diff" => listing.diff(input).await,
+            "summary" => {
+                assert!(listing.linked_summary(input).await.is_some(), "{name}");
+                continue;
+            }
+            _ => listing.act(method, input).await.map(|_| Value::Null),
+        };
+        let said = match said {
+            Ok(said) => json!({ "ok": said }),
+            Err(error) => json!({ "error": error }),
+        };
+        assert_eq!(
+            comparable(method, said),
             comparable(method, case["answer"].clone()),
             "{name}"
         );
