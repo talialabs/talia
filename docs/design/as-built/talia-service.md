@@ -144,9 +144,13 @@ What launchd answers was measured on GitHub's Mac (macOS 15, Intel), because its
   when the server that runs is an older one whose terminals and preview browser are still in its group.
   `talia-agent-scope` says all that in `agent-scopes/on`. When scopes stop working after `protect`, the next server
   gives itself the usual score, so that its agents are not spared.
-- What still has the server's score when it is protected: `git`, also when it repacks what a fetch brought, for
-  which alone upstream raises the score; and the short starts of an agent's program that ask for its version, its
-  models and commands, or write a title or the text of a commit (upstream's too).
+- Only agents, terminals and the preview's browser have scopes. What else the server starts is in its group: `git`
+  with the hooks of a repository, the steps of a workflow and the check of a schedule, the browser that draws one
+  picture, the device hub with its emulators, dictation, editors, updates of agents, and the short starts of an
+  agent's program that ask for its models or write a title. All of it would have the server's -900, and upstream's
+  does. talia's protected server looks every two seconds and gives everything beside it in the group of
+  `talia.service` the agents' 300 (`give_others_their_score`). **It still shares the memory that is kept for the
+  server** (`MemoryLow`, 1.5 GB), so a build in a hook of `git` can use that up.
 - `service protect` gives ssh memory but no score. sshd sets -1000 for itself and starts every session with the
   score that it was given: upstream's -900 would spare whatever somebody builds over SSH. The root script has a
   `umask`, because files that only root can read could not be shown or undone. `--undo` gives the usual score

@@ -80,6 +80,9 @@ for path in [f"{real_home}/.t3/userdata", f"{real_home}/.local/share/talia-app",
 for name in ["t3code.service", UNIT]:
     if show("LoadState", name) != "not-found":
         sys.exit(f"This machine is somebody's: it has {name}.")
+# A talia that somebody started by hand has agents and terminals there, and this stops its slice.
+if units := systemctl("list-units", "--type=service,scope", "--plain", "--no-legend", "talia*"):
+    sys.exit(f"A talia with agents runs here: {units}")
 if run(["sudo", "-n", "true"]).returncode:
     sys.exit("This needs sudo without a question.")
 
@@ -173,6 +176,10 @@ def logged(what):
     return text(f"{data}/userdata/logs/talia.log").count(what)
 
 
+ENDS = [signal.SIGHUP, signal.SIGTERM, signal.SIGINT]
+for each in ENDS:
+    # Python would end without `finally` at the first two.
+    signal.signal(each, lambda number, _: sys.exit(f"ended by signal {number}"))
 try:
     for folder in [home, f"{top}/tools", f"{top}/project", f"{top}/eat", f"{data}/userdata"]:
         os.makedirs(folder)
@@ -383,6 +390,8 @@ exec {top}/tools/fake-claude "$@"
         check(f"{when}: agents, terminals and the browser are not", agent_scope and scores and all(value is None or value >= 300 for value in scores.values()), scores)
         own = {what[:80]: score(pid) for pid, what in beside().items()}
         print("in the server's group:", own, flush=True)
+        until(f"{when}: nothing beside the server is spared", lambda: not [
+            what for pid, what in beside().items() if str(pid) != show("MainPID") and (score(pid) or 0) < 0], 5)
         other = run(["systemd-run", "--user", "--quiet", "--wait", "--pipe", "--collect", "cat", "/proc/self/oom_score_adj"]).stdout.strip()
         check(f"{when}: another service of the user has the usual score", other == "200", other)
 
@@ -421,7 +430,9 @@ exec {top}/tools/fake-claude "$@"
     check("/etc/systemd/system is as before", sorted(os.listdir("/etc/systemd/system")) == etc_before, sorted(os.listdir("/etc/systemd/system")))
     print("PASS")
 finally:
-    # Nobody may be reading any more.
+    # Nothing may cut this off, and nobody may be reading any more.
+    for each in ENDS:
+        signal.signal(each, signal.SIG_IGN)
     try:
         print("cleaning up", flush=True)
     except OSError:
@@ -430,6 +441,11 @@ finally:
         site.kill()
     if ours() and os.path.exists(app):
         talia("service", "protect", "--undo", "--yes")
+    if ours():
+        # Only the program can take them away again.
+        print(f"NOT CLEAN: {ours()}\nLeft for it: HOME={home} {app} service protect --undo --yes\n"
+              f"Then HOME={home} {app} service uninstall, and {top} can go.", flush=True)
+        raise SystemExit(1)
     systemctl("disable", "--now", UNIT)
     if os.path.lexists(f"{real_home}/.config/systemd/user/{UNIT}"):
         os.remove(f"{real_home}/.config/systemd/user/{UNIT}")

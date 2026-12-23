@@ -138,7 +138,9 @@ kernel takes memory from the agents first and ends them before it. It needs `TAL
 `~/.talia/service.env` and a `service restart` first, and refuses without, because what agents, terminals and the
 preview's browser start would be protected with the server. It shows every file it writes, asks, and uses `sudo`
 for those of the machine. After one more `service restart` it is complete: `service status` then says
-"Memory protection: on" and "OOM score: -900". `service protect --undo` removes the files. Tried on a rented
+"Memory protection: on" and "OOM score: -900". What runs beside the server and is no agent, terminal or preview, such
+as the hooks of a repository when you commit from the app or a workflow's steps, is ended before the server too, but
+uses up the memory that is kept for it (1.5 GB). `service protect --undo` removes the files. Tried on a rented
 machine with Ubuntu 24.04 (systemd 255), also over a new start of the user's systemd, not over a reboot.
 
 **To remove talia:** `~/.local/share/talia-app/talia uninstall` stops and removes the service, the command and

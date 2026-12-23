@@ -60,7 +60,8 @@ Steps 1 to 10 went as described, 10 after a repair. In numbers, and where there 
   `app.slice`, with no limit. talia now starts it without the D-Bus address with which it asks systemd for that, and
   it stays. A Chrome that was started in a *terminal* still leaves, and one of an agent will too.
 - Without a scope, in the server's group: `claude --version` and the short start of `claude` that asks which models
-  and commands there are, as upstream's, and one small shell for each agent that ends it with the server.
+  and commands there are, as upstream's, and one small shell for each agent that ends it with the server. While the
+  server is protected they get the score 300 from it.
 - `service protect` and `--undo`: `docs/design/as-built/talia-service.md`.
 
 Not tried: step 11, another agent than Claude, a real Claude, a machine whose own memory runs out (only a scope's

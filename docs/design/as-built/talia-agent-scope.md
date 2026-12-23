@@ -92,9 +92,9 @@ arguments, and the scripts not called; `talia-host` then reads the agents from t
 - Without systemd a program starts exactly as before; upstream still raises its OOM score through a shell. A
   server with a negative score (`talia service protect`) takes 100 instead when scopes are off, because agents
   would have the same. An agent that systemd makes no scope for gives itself 300 when the server's is negative.
-- When scopes are on, `agent-scopes/on` holds the server's process id and start, for `talia service protect`. A
-  word behind them says that something starts without a scope and would have the server's score: `protect` refuses
-  then. An earlier version wrote `part` for its terminals and the preview's browser; this one writes nothing.
+- When scopes are on, `agent-scopes/on` holds the server's process id and start, for `talia service protect`. An
+  earlier version wrote `part` behind them, because its terminals and the preview's browser had no scopes: `protect`
+  refuses then.
 - The preview's browser gets `DBUS_SESSION_BUS_ADDRESS=disabled:` in its scope. Chrome asks the user's systemd for
   `app-org.chromium.Chromium-<pid>.scope` a second after its start and moves itself there, out of its scope and the
   limit. Seen in the trial; upstream does not prevent it. A Chrome that somebody starts in
@@ -111,8 +111,9 @@ arguments, and the scripts not called; `talia-host` then reads the agents from t
 - `$` in arguments: systemd 255 does not expand it for scopes, a later release will. `--expand-environment=no` keeps
   it as it is, but older ones do not know the option, so it has to be probed first.
 - While some agents have scopes and others got none, the disk's pressure is the slice's only.
-- The raised OOM score of `git`. Cursor and the service of OpenCode 2, which upstream wraps too, talia does not have.
-- A `claude` that is a script of JavaScript, which `node` or `bun` runs, is not wrapped.
+- A scope or a score of its own for `git`: only beside a protected server it gets 300, within two seconds, as
+  everything there (`docs/design/as-built/talia-service.md`). Cursor and the service of OpenCode 2, which upstream wraps too, talia does not have.
+- A `claude` that is a script of JavaScript, which `node` or `bun` runs, is not wrapped, as upstream's.
 - Keeping a session while a server that its agent started still listens.
 
 ## To try on a real systemd

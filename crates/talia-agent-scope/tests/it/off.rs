@@ -2,6 +2,7 @@
 
 use std::ffi::OsString;
 use std::sync::Arc;
+use std::time::Duration;
 
 use talia_agent_scope::{AgentScopes, Launched};
 use talia_prims::{SystemClock, SystemRandom, Uuids};
@@ -105,6 +106,36 @@ async fn an_agent_starts_also_when_systemd_has_gone_meanwhile() {
     world.systemd.works("run").unwrap();
     let again = world.agent("a").await.unit.unwrap();
     assert_ne!(first, again);
+}
+
+/// A server that `service protect` spares hands its score to `git` and to
+/// everything else that gets no scope.
+#[tokio::test]
+async fn what_runs_beside_a_protected_server_is_not_spared() {
+    for (group, raised) in [("talia.service", "300"), ("other.service", "-900\n")] {
+        let world = World::new();
+        let score = |pid: u32| world.systemd.proc().join(format!("{pid}/oom_score_adj"));
+        let folder = world.systemd.cgroups().join("user.slice").join(group);
+        std::fs::create_dir_all(&folder).unwrap();
+        let own = format!("0::/user.slice/{group}\n");
+        std::fs::write(world.systemd.proc().join("self/cgroup"), own).unwrap();
+        for (pid, value) in [(4242, "-900\n"), (77, "-900\n"), (78, "200\n")] {
+            world.systemd.process(pid, "S", 100).unwrap();
+            std::fs::write(score(pid), value).unwrap();
+        }
+        // 79 has ended.
+        std::fs::write(folder.join("cgroup.procs"), "77\n4242\n79\n78\n").unwrap();
+        world.scopes.start().await;
+        let read = |pid| std::fs::read_to_string(score(pid)).unwrap();
+        // One more each time.
+        for _ in 0..2 {
+            std::fs::write(score(77), "-900\n").unwrap();
+            world.clock.manual.advance(Duration::from_secs(2)).await;
+            assert_eq!(read(77), raised);
+        }
+        assert_eq!([read(4242), read(78)], ["-900\n", "200\n"]);
+        world.scopes.close().await;
+    }
 }
 
 /// The whole chain with real processes: the agent has the id of the process that

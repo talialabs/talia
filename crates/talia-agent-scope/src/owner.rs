@@ -9,8 +9,12 @@
 
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+
+use crate::command;
+use crate::systemd::ControlGroups;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -26,9 +30,9 @@ struct Record {
 
 /// In the folder of the records: the process id and the start of the last server
 /// with scopes for its agents, its terminals and the browser of the preview.
-/// `talia service protect` wants it: what starts without a scope has the score of
-/// the server. Something that has none is to be named behind them, as an earlier
-/// version did with `part`, and `protect` refuses.
+/// `talia service protect` wants it: an agent without a scope would be protected
+/// with the server. An earlier version whose terminals had none wrote `part`
+/// behind them, and `protect` refuses then.
 const ON: &str = "on";
 /// What upstream's server has without `service protect`.
 const USUAL_SCORE: i32 = 100;
@@ -46,6 +50,36 @@ pub(crate) fn take_usual_score(proc: &Path, pid: u32) {
         let file = proc.join(pid.to_string()).join("oom_score_adj");
         if let Err(error) = std::fs::write(file, USUAL_SCORE.to_string()) {
             tracing::warn!(%error, "could not change the server's OOM score");
+        }
+    }
+}
+
+/// The name of the service that `talia service` makes. Only its group is the
+/// server's alone: any other may have somebody else's server in it.
+const SERVICE: &str = "talia.service";
+/// How often [`give_others_their_score`] is wanted.
+pub(crate) const OTHERS_INTERVAL: Duration = Duration::from_secs(2);
+
+/// What a protected server starts without a scope has its score: `git` and its
+/// hooks, a workflow, an emulator. All that is in the group of the service, but
+/// for the server, gets the score of an agent, and so has what it starts then.
+pub(crate) fn give_others_their_score(proc: &Path, groups: &ControlGroups, pid: u32) {
+    let own = std::fs::read_to_string(proc.join("self/cgroup")).unwrap_or_default();
+    let own = own.lines().find_map(|line| line.strip_prefix("0::"));
+    let Some(folder) = own.and_then(|group| groups.folder(group)) else {
+        return;
+    };
+    if !folder.ends_with(SERVICE) {
+        return;
+    }
+    let all = std::fs::read_to_string(folder.join("cgroup.procs")).unwrap_or_default();
+    for other in all.lines().filter_map(|line| line.parse().ok()) {
+        if other != pid && score(proc, other).is_some_and(|score| score < 0) {
+            let file = proc.join(other.to_string()).join("oom_score_adj");
+            // Most likely it has ended.
+            if let Err(error) = std::fs::write(file, command::OOM_SCORE.to_string()) {
+                tracing::debug!(%error, pid = other, "could not raise an OOM score");
+            }
         }
     }
 }
