@@ -294,12 +294,13 @@ impl Stream {
                 }
             }
         }
-        Ok(recognizer::tidy(
-            corrected,
-            &self.options,
-            &self.language,
-            self.translate,
-        ))
+        let spoken = recognizer::Spoken {
+            options: &self.options,
+            language: &self.language,
+            translate: self.translate,
+            terms: &self.terms,
+        };
+        Ok(recognizer::finish(&self.held, &self.setup, &spoken, corrected).await)
     }
 
     /// Ends a stream that will not be finished, keeping the model if it lets go

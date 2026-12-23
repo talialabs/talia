@@ -245,6 +245,7 @@ async fn the_real_server_is_asked_what_it_offers_and_takes_the_recording() {
     let offer = Offer {
         engine: None,
         keys: vec![Provider::Openai],
+        no_model: true,
     };
     assert_eq!(heard(&mut client).await, (1, Heard::Offer(Ok(offer))));
 
@@ -255,7 +256,7 @@ async fn the_real_server_is_asked_what_it_offers_and_takes_the_recording() {
     // A server with no model: the engine is there to be downloaded with one.
     let none = failed(
         "Could not start voice input. The server has no speech model yet: download one in \
-         Settings → Voice of the web app.",
+         Settings → Voice.",
         false,
     );
     assert_eq!(heard(&mut client).await, (3, none));
@@ -480,6 +481,7 @@ async fn a_server_with_an_engine_writes_while_the_recording_runs() {
     let offer = Offer {
         engine: Some(engine),
         keys: Vec::new(),
+        no_model: false,
     };
     assert_eq!(heard(&mut client).await, (1, Heard::Offer(Ok(offer))));
 

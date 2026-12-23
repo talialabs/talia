@@ -1,0 +1,43 @@
+// What the scripted OpenCode 2 was asked. A request that only reads is counted
+// once; of what carries the token or the address of a run, or names tools a
+// server does not have yet, the kind of value counts. Only the reads of what is
+// not built yet are left out.
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+
+/** Reads talia does not make yet; take each out as it is built. */
+const UNBUILT = {
+  "/api/experimental/job": "what runs in the background",
+  "/api/shell": "what runs in the background",
+};
+
+/** The keys whose values differ between servers. */
+const OWN = new Set(["url", "Authorization", "value", "config"]);
+
+/** `value` with what is a server's own replaced by its type. */
+function redacted(value, key) {
+  if (typeof value === "object" && value !== null) {
+    if (Array.isArray(value)) return value.map((inner) => redacted(inner));
+    return Object.fromEntries(Object.entries(value).map(([name, inner]) => [name, redacted(inner, name)]));
+  }
+  // `config` as an object is walked into; as the server's own text it is not.
+  return OWN.has(key) ? typeof value : value;
+}
+
+export function recordOpencode2(t) {
+  const path = join(dirname(t.project), "opencode2.log");
+  const entries = existsSync(path)
+    ? readFileSync(path, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line))
+    : [];
+  const reads = new Set();
+  const asked = [];
+  for (const { pid: _pid, ...entry } of entries) {
+    if (entry.method === "GET" && entry.path in UNBUILT) continue;
+    // How often a server is started or read depends on when a probe runs.
+    if (entry.start || entry.method === "GET") reads.add(JSON.stringify(redacted(entry)));
+    // The instructions and T3's own server carry what is one server's own.
+    else asked.push(/\/(mcp|instructions)\//.test(entry.path ?? "") ? redacted(entry) : entry);
+  }
+  t.record("what opencode was asked", asked);
+  t.record("what opencode was read", [...reads].sort().map((line) => JSON.parse(line)));
+}

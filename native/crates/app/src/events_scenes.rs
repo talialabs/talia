@@ -4,12 +4,14 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
+use talia_native_client::attached;
 use talia_native_client::background::Wake;
 use talia_native_client::events::{Author, Failure, Sender};
 use talia_native_client::thread::{Item, Kind, RunStatus, Status};
+use talia_native_client::{Action, Event};
 
-use crate::app::App;
-use crate::scenes::{NOW, answer, item, show, thread_of};
+use crate::app::{App, Server};
+use crate::scenes::{NOW, answer, answer_call, item, show, thread_of};
 
 fn sent(id: &str, run: &str, words: &str, author: Author, context: Value) -> Arc<Item> {
     let kind = Kind::User {
@@ -228,5 +230,62 @@ pub(crate) fn senders(app: &mut App, dark: bool) {
     show(app, dark, thread_of(items, &runs));
     if let Some(main) = app.main_mut() {
         main.toggle("agent");
+    }
+}
+
+/// A message with more files than are shown at once, and one that only names one in its words.
+pub(crate) fn files(app: &mut App, dark: bool) {
+    let file = |id: &str, name: &str, size: u64| json!({"type": "file", "id": id, "name": name, "sizeBytes": size});
+    let mut pasted = file("f2", "pasted-text.txt", 6_100);
+    pasted["source"] = json!({"_tag": "pasted-text"});
+    let many = vec![
+        file("f1", "tide-notes.md", 2_400),
+        pasted,
+        file("f3", "soundings.csv", 48_000),
+        file("f4", "chart.pdf", 910_000),
+        file("f5", "log", 120),
+    ];
+    let context = json!({"records": [
+        {"kind": "file", "contextId": "a", "attachmentId": "f1", "name": "tide-notes.md"},
+        {"kind": "file", "contextId": "b", "attachmentId": "gone", "name": "old-chart.pdf"},
+    ]});
+    let ask = "Check [tide-notes.md](t3-context://v1/file/a) against \
+               [old-chart.pdf](t3-context://v1/file/b).";
+    let mut items = vec![
+        sent("files", "r1", ask, Author::You, context),
+        answer("answer", "r1", "The notes and the soundings agree."),
+    ];
+    if let Kind::User { attachments, .. } = &mut Arc::make_mut(&mut items[0]).kind {
+        *attachments = many;
+    }
+    show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
+}
+
+/// One of those files in the panel.
+pub(crate) fn file_open(app: &mut App, dark: bool) {
+    files(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    main.open_attachment("f1", "tide-notes.md");
+    answer_call(
+        main,
+        "assets.createUrl",
+        json!({"relativeUrl": "/api/assets/notes"}),
+    );
+    let number = match &main.server {
+        Server::Scripted(actions) => actions.iter().rev().find_map(|action| match action {
+            Action::Fetch { number, .. } => Some(*number),
+            _ => None,
+        }),
+        Server::Live(_) => None,
+    };
+    if let Some(number) = number {
+        let notes = b"# Tides\n\n- High water **04:12**\n- Low water 10:31\n";
+        let file = Ok(attached::File {
+            bytes: Arc::from(&notes[..]),
+            decoded: None,
+        });
+        main.heard(Event::Fetched { number, file });
     }
 }

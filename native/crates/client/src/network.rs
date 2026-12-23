@@ -1,0 +1,236 @@
+//! Where the server can be reached, as far as it says: its sign-in policy and the addresses it lists
+//! (`directEndpoints`). This app does not start the server, so it changes none of it: the words are
+//! those the web app says in a browser (`ConnectionsSettings.tsx`, `ConnectionsSettings.logic.ts`).
+
+use std::net::IpAddr;
+
+use serde_json::Value;
+use url::{Host, Url};
+
+use crate::access::loopback;
+
+/// The scope under which the web app shows where the server listens.
+pub const MAINTAIN: &str = "environment:maintain";
+
+/// Whether others can reach the server.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Exposure {
+    Open,
+    ThisMachine,
+    Unknown,
+}
+
+impl Exposure {
+    /// `isServerNetworkAccessible`: a server on loopback that lists an address is reached through
+    /// Tailscale Serve.
+    #[must_use]
+    pub fn of(policy: Option<&str>, config: &Value) -> Self {
+        match policy {
+            Some("remote-reachable") => Self::Open,
+            Some("loopback-browser") if !endpoints(config).is_empty() => Self::Open,
+            Some("loopback-browser") => Self::ThisMachine,
+            _ => Self::Unknown,
+        }
+    }
+
+    #[must_use]
+    pub fn said(self) -> &'static str {
+        match self {
+            Self::Open => {
+                "Remote access is already configured. Change network exposure where the server \
+                 starts."
+            }
+            Self::ThisMachine => {
+                "Only this machine can connect. Restart with a non-loopback host for remote pairing."
+            }
+            Self::Unknown => "Network exposure information is unavailable.",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EndpointKind {
+    Lan,
+    Tailnet,
+    /// Published by `tailscale serve`.
+    TailscaleHttps,
+}
+
+/// One address the server lists.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Endpoint {
+    /// Without a slash at its end, as [`crate::access::addresses`] has it.
+    pub url: String,
+    pub kind: EndpointKind,
+}
+
+impl Endpoint {
+    /// The name the web app's desktop gives it.
+    #[must_use]
+    pub fn label(&self) -> &'static str {
+        match self.kind {
+            EndpointKind::Lan => "Local network",
+            EndpointKind::Tailnet => "Tailscale IP",
+            EndpointKind::TailscaleHttps => "Tailscale HTTPS",
+        }
+    }
+
+    /// `endpointShareHint`.
+    #[must_use]
+    pub fn audience(&self) -> &'static str {
+        match self.kind {
+            EndpointKind::Lan => "Devices on the same network",
+            EndpointKind::Tailnet | EndpointKind::TailscaleHttps => {
+                "Devices on your private network"
+            }
+        }
+    }
+}
+
+/// The addresses the server lists, in its order.
+#[must_use]
+pub fn endpoints(config: &Value) -> Vec<Endpoint> {
+    let listed = config["directEndpoints"].as_array().into_iter().flatten();
+    let mut all: Vec<Endpoint> = Vec::new();
+    for one in listed {
+        let Some(url) = one["httpBaseUrl"].as_str() else {
+            continue;
+        };
+        let url = url.trim_end_matches('/').to_owned();
+        let kind = match one["kind"].as_str() {
+            Some("lan") => EndpointKind::Lan,
+            Some("tailnet") if url.starts_with("https://") => EndpointKind::TailscaleHttps,
+            Some("tailnet") => EndpointKind::Tailnet,
+            _ => continue,
+        };
+        if !all.iter().any(|one| one.url == url) {
+            all.push(Endpoint { url, kind });
+        }
+    }
+    all
+}
+
+/// `localEnvironmentMcpUrl`: agents sign in over https or loopback only.
+#[must_use]
+pub fn mcp_url(origin: &str) -> Option<String> {
+    let mut url = Url::parse(origin).ok()?;
+    if url.scheme() != "https" && !(url.scheme() == "http" && loopback(origin)) {
+        return None;
+    }
+    url.set_path("/mcp");
+    url.set_query(None);
+    url.set_fragment(None);
+    Some(url.to_string())
+}
+
+/// What the row "MCP URL" says.
+#[must_use]
+pub fn mcp_said(url: &str) -> String {
+    if loopback(url) {
+        format!("Give this URL to an agent running on this machine: {url}")
+    } else {
+        format!("Give this URL to an agent that can reach this environment: {url}")
+    }
+}
+
+/// Whether an app that runs in somebody's cloud can reach it, as far as the address tells: https,
+/// and not a name or number of this machine, a local network or a tailnet.
+#[must_use]
+pub fn public(address: &str) -> bool {
+    let Ok(url) = Url::parse(address) else {
+        return false;
+    };
+    if url.scheme() != "https" || loopback(address) {
+        return false;
+    }
+    let inner = |ip: IpAddr| match ip {
+        // 100.64.0.0/10 is where Tailscale numbers machines.
+        IpAddr::V4(v4) => {
+            v4.is_private()
+                || v4.is_link_local()
+                || (v4.octets()[0] == 100 && (v4.octets()[1] & 0xc0) == 64)
+        }
+        IpAddr::V6(v6) => v6.is_unique_local() || v6.is_unicast_link_local(),
+    };
+    match url.host() {
+        Some(Host::Domain(name)) => {
+            let name = name.trim_end_matches('.');
+            name.contains('.') && !name.ends_with(".ts.net") && !name.ends_with(".local")
+        }
+        Some(Host::Ipv4(ip)) => !inner(IpAddr::V4(ip)),
+        Some(Host::Ipv6(ip)) => !inner(IpAddr::V6(ip)),
+        None => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn the_exposure_is_the_policy_and_the_list() {
+        let none = json!({});
+        let listed = json!({"directEndpoints": [
+            {"kind": "tailnet", "httpBaseUrl": "https://box.tail1.ts.net/"}]});
+        let of = Exposure::of;
+        assert_eq!(of(Some("remote-reachable"), &none), Exposure::Open);
+        assert_eq!(of(Some("loopback-browser"), &none), Exposure::ThisMachine);
+        assert_eq!(of(Some("loopback-browser"), &listed), Exposure::Open);
+        assert_eq!(
+            of(Some("desktop-managed-local"), &listed),
+            Exposure::Unknown
+        );
+        assert_eq!(of(None, &listed), Exposure::Unknown);
+    }
+
+    #[test]
+    fn the_listed_addresses_are_told_apart() {
+        let config = json!({"directEndpoints": [
+            {"kind": "lan", "httpBaseUrl": "http://192.168.1.20:4773/"},
+            {"kind": "tailnet", "httpBaseUrl": "http://100.101.1.2:4773/"},
+            {"kind": "tailnet", "httpBaseUrl": "https://box.tail1.ts.net/"},
+            {"kind": "carrier-pigeon", "httpBaseUrl": "https://elsewhere.example/"},
+            {"kind": "lan", "httpBaseUrl": "http://192.168.1.20:4773"},
+        ]});
+        let said: Vec<_> = { endpoints(&config).into_iter() }
+            .map(|one| (one.label(), one.url))
+            .collect();
+        assert_eq!(
+            said,
+            [
+                ("Local network", "http://192.168.1.20:4773".to_owned()),
+                ("Tailscale IP", "http://100.101.1.2:4773".to_owned()),
+                ("Tailscale HTTPS", "https://box.tail1.ts.net".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_agent_is_given_https_or_loopback() {
+        assert_eq!(
+            mcp_url("http://127.0.0.1:4773").as_deref(),
+            Some("http://127.0.0.1:4773/mcp")
+        );
+        assert_eq!(
+            mcp_url("https://box.example/x?y=1#z").as_deref(),
+            Some("https://box.example/mcp")
+        );
+        assert_eq!(mcp_url("http://192.168.1.20:4773"), None);
+        assert!(mcp_said("http://127.0.0.1:4773/mcp").contains("on this machine"));
+        assert!(public("https://box.example/mcp"));
+        for near in [
+            "http://box.example",
+            "https://box.tail1.ts.net",
+            "https://box.local",
+            "https://box",
+            "https://10.0.0.2",
+            "https://100.101.1.2",
+            "https://[fd00::1]",
+            "https://localhost",
+        ] {
+            assert!(!public(near), "{near}");
+        }
+    }
+}

@@ -116,6 +116,7 @@ impl ThreadFolders for Case {
                 .iter()
                 .map(text)
                 .collect(),
+            nested_roots: Vec::new(),
         })
     }
 }

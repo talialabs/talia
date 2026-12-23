@@ -37,6 +37,8 @@ pub struct Pane {
     pub revision: u64,
     /// Folds and tool calls the user has opened, by the key of the row.
     pub open: HashSet<String>,
+    /// The collapsible parts of an answer that were pressed, a bit each, by item.
+    pub details: HashMap<String, u64>,
     pub draft: TextEdit,
     pub notice: Option<String>,
     /// The list that is open under the message field, and where the list of models is.
@@ -105,6 +107,7 @@ impl Pane {
             // Rows are keyed by this count: two panes, or two servers, must not share one.
             revision: id << 32,
             open: HashSet::new(),
+            details: HashMap::new(),
             draft: TextEdit::new(""),
             notice: None,
             menu: None,
@@ -499,7 +502,7 @@ impl Main {
     /// window with its name.
     pub(super) fn say_in(&mut self, thread: Option<&str>, words: String) {
         if let Some(pane) = thread.and_then(|thread| self.pane_of(thread)) {
-            self.in_pane(pane, |main| main.notice = Some(words));
+            self.in_pane(pane, |main| main.say_here(words));
             return;
         }
         let title = thread.and_then(|id| {

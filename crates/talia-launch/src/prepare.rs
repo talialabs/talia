@@ -295,7 +295,10 @@ impl Launcher {
                 branch = self.current_branch(worktree.unwrap_or(&folder)) => branch,
             },
         };
-        let temporary = { branch.as_deref() }.filter(|name| is_temporary_worktree_branch(name));
+        // Only a temporary name that the launch gives is replaced. One it finds
+        // checked out stays: others may be at work on it.
+        let given = strategy::branch(&preparation.strategy);
+        let temporary = given.filter(|name| is_temporary_worktree_branch(name));
         let renaming = worktree.zip(temporary);
         let name = match renaming {
             Some((worktree, _)) => self.name_branch(preparation, Some(worktree)).await,

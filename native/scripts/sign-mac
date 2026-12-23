@@ -13,25 +13,35 @@
 #   keychain profile  for notarytool, default `talia`. Made once with
 #                     `xcrun notarytool store-credentials talia --apple-id <id> --team-id <team>`
 #
-# The hardened runtime without any entitlement: the app is one program of compiled Rust that draws
-# with Metal and talks over the network. It loads no library of its own, compiles no code while it
-# runs, and asks for no camera, microphone or other program.
+# The hardened runtime with one entitlement for the app, the microphone (mac-app.entitlements): without
+# it macOS refuses dictation and does not even ask. Nothing else is needed: the app is one program of
+# compiled Rust that draws with Metal and talks over the network. It loads no library of its own,
+# compiles no code while it runs, and asks for no camera or other program. The server in it has none.
 set -euo pipefail
 repository=talialabs/talia
 fail() { echo "sign-mac: $*" >&2; exit 1; }
-[ $# = 2 ] || [ $# = 3 ] || { sed -n 2,18p "$0" >&2; exit 2; }
+[ $# = 2 ] || [ $# = 3 ] || { sed -n 2,19p "$0" >&2; exit 2; }
 [ "$(uname)" = Darwin ] || fail "this needs a Mac"
 run=$1
 identity=$2
 profile=${3:-talia}
+entitlements=$(cd "$(dirname "$0")" && pwd)/mac-app.entitlements
+[ -f "$entitlements" ] || fail "$entitlements is missing"
 [[ $run =~ ^[0-9]+$ ]] || fail "$run is not a run id"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-# Only what main's workflow built is signed with this key.
-about=$(gh run view "$run" -R "$repository" --json workflowName,headBranch,conclusion \
-  -q '.workflowName+" "+.headBranch+" "+.conclusion')
-[ "$about" = "Release main success" ] || fail "run $run is not a Release run on main that passed, but: $about"
+# Only what main's workflow built is signed with this key. A run of a pull request is a run of this
+# repository too: one from a fork's own `main` has that branch's name, and the workflow's file and
+# name are the fork's. So it has to be started by hand, here, and from a commit that is in main.
+about=$(gh api "repos/$repository/actions/runs/$run" \
+  -q '[.path, .event, .head_repository.full_name, .head_branch, .conclusion] | join(" ")')
+[ "$about" = ".github/workflows/release.yml workflow_dispatch $repository main success" ] ||
+  fail "run $run is not a Release run on main, started by hand, that passed, but: $about"
+sha=$(gh api "repos/$repository/actions/runs/$run" -q .head_sha)
+where=$(gh api "repos/$repository/compare/main...$sha" -q .status)
+[ "$where" = identical ] || [ "$where" = behind ] ||
+  fail "run $run is of $sha, which is not a commit of main ($where)"
 gh run download "$run" -R "$repository" -n talia-mac-app-arm64 -D "$work/app"
 gh run download "$run" -R "$repository" -n SHA256SUMS -D "$work/sums"
 # Found, not named: versions of `gh` differ in whether they add a folder of the artifact's name.
@@ -52,7 +62,7 @@ commit=$(sed -n 's/^talia //p' "$folder/VERSION")
 if [ -f "$app/Contents/MacOS/talia" ]; then
   codesign --force --options runtime --timestamp --sign "$identity" "$app/Contents/MacOS/talia"
 fi
-codesign --force --options runtime --timestamp --sign "$identity" "$app"
+codesign --force --options runtime --timestamp --entitlements "$entitlements" --sign "$identity" "$app"
 codesign --verify --strict --verbose=2 "$app"
 codesign --display --verbose=2 "$app" 2>&1 | grep -E '^(Authority|Identifier|TeamIdentifier|Timestamp|CodeDirectory)'
 

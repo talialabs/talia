@@ -42,6 +42,12 @@ impl Listing {
     /// Upstream's `pullRequests.diffFileContents`, or its error.
     pub async fn diff_file_contents(&self, input: &Value) -> Result<Value, Value> {
         let mut input = input.clone();
+        // Azure DevOps lists no commits and reads the whole change.
+        if self.on_azure(&input).await.is_some()
+            && let Some(input) = input.as_object_mut()
+        {
+            input.remove("commit");
+        }
         if let Some(wanted) = input["commit"].as_str() {
             let wanted = wanted.to_lowercase();
             let found = self.listed_commit(&input, "diffFileContents", &wanted);
@@ -54,6 +60,9 @@ impl Listing {
                 "detail": "This file is not part of the change request.",
                 "reason": "not-found",
             }));
+        }
+        if let Some((pages, repository)) = self.on_azure(&input).await {
+            return self.azure_file_contents(pages, &repository, &input).await;
         }
         let repository = self.addressed(&input).await?;
         let read = self.both_sides(&repository, &input).await;

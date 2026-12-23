@@ -29,6 +29,7 @@ use crate::exit::Exit;
 use crate::launch::{self, LaunchError};
 use crate::lookup::{adopt_task_list, task_list_id};
 use crate::mcp::Mcp;
+use crate::native::Recorded;
 use crate::policy::{PolicyKey, QueryPolicy, permission_mode, query_policy};
 use crate::prompt::{Budget, Draft, PromptError, compose, resume_message, with_effort};
 use crate::query_options;
@@ -846,8 +847,12 @@ impl Shared {
         loop {
             let unit = scoped(&host.scopes, thread, &mut attempt).await;
             let spawner = (host.spawners)(host.env.uuids.v4());
+            let recorded = Recorded {
+                spawner: &*spawner,
+                log: &self.native,
+            };
             let (query, messages) =
-                Query::start(attempt, &*spawner, Arc::clone(&host.ids)).map_err(cause)?;
+                Query::start(attempt, &recorded, Arc::clone(&host.ids)).map_err(cause)?;
             *started = Some(query.clone());
             if let Some(unit) = unit {
                 host.scopes.stop_after(unit, query.gone());

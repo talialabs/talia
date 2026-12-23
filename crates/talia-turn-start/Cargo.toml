@@ -27,8 +27,6 @@ thiserror.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
 tracing.workspace = true
-unicode-segmentation.workspace = true
-url.workspace = true
 
 [dev-dependencies]
 serde.workspace = true
