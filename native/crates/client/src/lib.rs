@@ -151,6 +151,7 @@ pub mod updates;
 pub mod upkeep;
 pub mod usage;
 pub mod vcs;
+pub mod video_writer;
 pub mod ways;
 pub mod window_frame;
 pub mod wire;

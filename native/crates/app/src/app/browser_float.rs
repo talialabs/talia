@@ -146,7 +146,7 @@ impl Main {
         let Some(tab) = surface.and_then(|one| one.strip_prefix("browser:")) else {
             return;
         };
-        if !self.browser_url(thread, tab).is_empty() {
+        if self.floats_by_itself() && !self.browser_url(thread, tab).is_empty() {
             self.float_in(thread.to_owned(), tab.to_owned());
             self.hand_socket_to_chat(thread, tab);
         }
@@ -181,6 +181,11 @@ impl Main {
         });
     }
 
+    /// The setting "Auto-show floating preview" of this device, on unless somebody turned it off.
+    fn floats_by_itself(&self) -> bool {
+        self.device().value("browserAutoShowFloatingPreview") != false
+    }
+
     /// Somebody else, such as the agent, asks for a tab to be seen (`revealServerTabs`). `had`:
     /// the thread had its tab before.
     pub(super) fn reveal_browser(&mut self, thread: &str, tab: String, forced: bool, had: bool) {
@@ -197,7 +202,7 @@ impl Main {
                 held.thread == thread && !matches!(held.surface, Surface::Terminal(_))
             })
         };
-        if !had || !self.of_all_panes(shown).contains(&true) {
+        if self.floats_by_itself() && (!had || !self.of_all_panes(shown).contains(&true)) {
             self.float_in(thread.to_owned(), tab);
         }
     }
