@@ -10,6 +10,7 @@ use super::*;
 
 mod lineage;
 mod side;
+mod subagents;
 
 pub use lineage::{Line, Merge, Section};
 pub use side::{Chat, SideLine};

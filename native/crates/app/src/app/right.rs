@@ -41,6 +41,8 @@ pub enum Surface {
     Device(Option<DeviceTab>),
     /// The pull requests the thread is linked to.
     PullRequests,
+    /// Every subagent the thread has started.
+    Subagents,
 }
 
 impl Surface {
@@ -70,6 +72,7 @@ impl Surface {
             }
             Self::Issue { id, .. } => format!("issue:{id}"),
             Self::PullRequests => "pull-requests".to_owned(),
+            Self::Subagents => "subagents".to_owned(),
         }
     }
 
@@ -88,6 +91,7 @@ impl Surface {
             Self::Device(Some(tab)) => tab.name.clone(),
             Self::Issue { key, .. } => key.clone(),
             Self::PullRequests => "Linked items".to_owned(),
+            Self::Subagents => "Subagents".to_owned(),
         }
     }
 }

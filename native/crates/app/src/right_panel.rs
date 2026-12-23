@@ -173,6 +173,7 @@ fn sign(surface: &Surface) -> &'static Icon {
         Surface::Browser(_) => &icons::GLOBE,
         Surface::Device(_) => &icons::PHONE,
         Surface::PullRequests => &icons::LINK,
+        Surface::Subagents => &icons::AGENT,
     }
 }
 
@@ -270,6 +271,7 @@ fn body(app: &App, main: &Main, dark: bool, surface: &Surface, wide: f32) -> El 
         Surface::Issue { id, .. } => crate::issues_view::issue(app, main, dark, id, true),
         Surface::PullRequest { .. } => crate::git_actions::pull::view(look, main),
         Surface::PullRequests => crate::thread_pulls_view::panel(app, main, dark),
+        Surface::Subagents => crate::forks_view::subagents(app, main, dark),
     }
 }
 
@@ -354,6 +356,7 @@ pub(crate) fn open_beside(main: &mut Main, letter: char, tx: &mut Tx) -> bool {
             Surface::Side(String::new())
         }
         Some('l') if main.links_pulls() => Surface::PullRequests,
+        Some('a') if main.has_subagents() => Surface::Subagents,
         Some('p') if main.thread_pull().is_some() => {
             main.open_pull();
             return true;
@@ -375,6 +378,7 @@ pub(crate) fn beside(main: &Main) -> Vec<(char, &'static str)> {
         (main.thread_pull().is_some(), 'p', "Pull request"),
         (main.links_pulls(), 'l', "Linked items"),
         (side, 's', "Side chat"),
+        (main.has_subagents(), 'a', "Subagents"),
         (true, 'm', "Device"),
     ];
     let there = all.into_iter().filter(|one| one.0);
@@ -425,6 +429,11 @@ fn launcher(look: &Look, main: &Main) -> El {
         letter: "L",
         unavailable: None,
     });
+    let subagents = main.thread_id().map(|_| Opens {
+        surface: Surface::Subagents,
+        letter: "A",
+        unavailable: (!main.has_subagents()).then_some("No subagents in this thread yet."),
+    });
     let side = main.side_chats_offered().then(|| Opens {
         surface: Surface::Side(String::new()),
         letter: "S",
@@ -437,7 +446,8 @@ fn launcher(look: &Look, main: &Main) -> El {
         .chain(pull)
         .chain(linked)
         .chain([devices])
-        .chain(side);
+        .chain(side)
+        .chain(subagents);
     let rows = offered.map(|one| {
         let title = match &one.surface {
             Surface::PullRequest { number, .. } => format!("Pull request #{number}"),
