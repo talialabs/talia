@@ -8,7 +8,7 @@ use talia_contracts::{
     OrchestrationV2ThreadLaunchWorkspaceStrategyExistingWorktree as ExistingWorktree,
     TrimmedNonEmptyString, lit,
 };
-use talia_kernel::RunPreparations;
+use talia_kernel::{MadeWorktree, RunPreparations, WantedWorktree};
 use talia_model::*;
 
 use crate::launch::Launcher;
@@ -37,6 +37,7 @@ impl RunPreparations for Launcher {
             return;
         }
         let thread = &records.thread;
+        let in_folder = in_worktree_of(thread, strategy.clone());
         let preparation = || Preparation {
             scheduled: false,
             command_id: command_id.clone(),
@@ -44,16 +45,10 @@ impl RunPreparations for Launcher {
             project_id: thread.project_id.clone(),
             thread_id: thread_id.clone(),
             run_id: Some(run_id.clone()),
-            strategy: in_worktree_of(thread, strategy.clone()),
+            strategy: in_folder.clone(),
             asked_by: None,
             message: None,
-            is_reused: matches!(
-                (&strategy, in_worktree_of(thread, strategy.clone())),
-                (
-                    WorkspaceStrategy::Worktree(_),
-                    WorkspaceStrategy::ExistingWorktree(_)
-                )
-            ),
+            again: again(&strategy, &in_folder),
             project_check_started_at: None,
         };
         if let Err(error) = self.resume(preparation(), false, false).await {
@@ -85,4 +80,23 @@ fn in_worktree_of(thread: &Thread, strategy: WorkspaceStrategy) -> WorkspaceStra
         }
         (strategy, _) => strategy,
     }
+}
+
+/// What is set up again when the worktree that `asked` for is there already.
+fn again(asked: &WorkspaceStrategy, in_folder: &WorkspaceStrategy) -> Option<WantedWorktree> {
+    let (WorkspaceStrategy::Worktree(asked), WorkspaceStrategy::ExistingWorktree(there)) =
+        (asked, in_folder)
+    else {
+        return None;
+    };
+    let branch = there.branch.as_ref()?.as_ref()?.to_string();
+    Some(WantedWorktree {
+        base_ref: asked.base_ref.to_string(),
+        branch: Some(branch.clone()),
+        reused: Some(MadeWorktree {
+            path: there.worktree_path.to_string(),
+            branch,
+        }),
+        ..WantedWorktree::default()
+    })
 }

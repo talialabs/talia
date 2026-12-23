@@ -5,12 +5,16 @@ The server writes `<state>/triage/<time>/context.md` and `triage-playbook.md`,
 starts a clone of talia's source into `<base>/source/<commit>`, and answers the
 text the new thread opens with. It announces the capability `triage`.
 
+`talia triage` (`talia-cli`) writes the same files with `write_terminal_session`: no clone, no
+"runs inside talia", and `launch_prompt` is the agent's one argument.
+
 ## Differences from upstream
 
 - The playbook and the context are talia's own: upstream's send the agent to
   file the bug at T3 Code.
 - The commit is the one in the package's `VERSION`; without one, `main`.
-  Upstream clones the release tag of its version.
+  Upstream clones the release tag of its version. The server also writes it into
+  `server-runtime.json` (`package_commit`), for `talia triage`.
 - Old clones are pruned as upstream prunes them, but under more conditions
   (below). A clone that was half made or half deleted when the server stopped is
   removed at the next start (`<base>/source-staging`).

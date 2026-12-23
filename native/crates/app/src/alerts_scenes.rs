@@ -11,5 +11,6 @@ pub fn settings(app: &mut App, dark: bool) {
     app.notices.preferences = Some(Preferences {
         mode: Mode::Notifications,
         only_when_needed: true,
+        in_app: true,
     });
 }

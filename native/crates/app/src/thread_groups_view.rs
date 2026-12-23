@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use rune::{Color, El, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Menu, MenuEntry, MenuItem, TextInput};
+use rune_kit::{Button, ButtonVariant, Menu, MenuItem, TextInput};
 use talia_native_client::glance::{self, Link, Mark};
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::thread_groups::{self, Group, Part};
@@ -12,7 +12,6 @@ use talia_native_client::threads::snooze::wake_label;
 
 use crate::app::one_list::Listed;
 use crate::app::thread_groups::{Asks, Head};
-use crate::app::threads::menu::Submenu;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::{composer, glance_view, icons};
@@ -199,41 +198,14 @@ pub(crate) fn menus(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     }
 }
 
-/// What the row's menu has under "Organize": nothing where the server has groups off. With one
-/// entry it stands by itself, as the web app's menu has it.
-pub fn menu_entry(
-    main: &Main,
-    server: &Arc<str>,
-    row: &ThreadRow,
-    open: Option<Submenu>,
-    key: &str,
-) -> Option<MenuItem> {
+/// What the row's menu has for groups, first under "Organize" (`thread_menu_view::organize`):
+/// nothing where the server has groups off.
+pub fn menu_items(main: &Main, server: &Arc<str>, row: &ThreadRow, key: &str) -> Vec<MenuItem> {
     if !thread_groups::enabled(main.server_config().value()) {
-        return None;
+        return Vec::new();
     }
     let was = row.group.as_deref().map(|member| member.group.clone());
-    let add = {
-        let (server, thread, was) = (Arc::clone(server), row.id.clone(), was.clone());
-        let words = if was.is_some() {
-            "Move to group…"
-        } else {
-            "Add to group…"
-        };
-        MenuItem::new(words)
-            .key(format!("{key}-AddToGroup"))
-            .on_select_tx(move |app: &mut App, _: &mut Tx| {
-                close_menu(app, &server);
-                app.ask_group(Asks::Add {
-                    server: Arc::clone(&server),
-                    thread: thread.clone(),
-                    was: was.clone(),
-                });
-            })
-    };
-    if was.is_none() {
-        return Some(add);
-    }
-    let remove = {
+    let remove = was.is_some().then(|| {
         let (server, thread) = (Arc::clone(server), row.id.clone());
         MenuItem::new("Remove from group")
             .key(format!("{key}-RemoveFromGroup"))
@@ -242,19 +214,24 @@ pub fn menu_entry(
                 app.set_group(&server, &thread, None);
                 composer::focus_shown(app, tx);
             })
+    });
+    let words = if was.is_some() {
+        "Move to group…"
+    } else {
+        "Add to group…"
     };
-    let of = Arc::clone(server);
-    let list = vec![MenuEntry::item(add), MenuEntry::item(remove)];
-    Some(
-        MenuItem::new("Organize")
-            .key(format!("{key}-Organize"))
-            .submenu(list, open == Some(Submenu::Organize))
-            .on_submenu(move |app: &mut App, open| {
-                if let Some(main) = app.server_mut(&of) {
-                    main.show_submenu(Submenu::Organize, open);
-                }
-            }),
-    )
+    let (server, thread) = (Arc::clone(server), row.id.clone());
+    let add = MenuItem::new(words)
+        .key(format!("{key}-AddToGroup"))
+        .on_select_tx(move |app: &mut App, _: &mut Tx| {
+            close_menu(app, &server);
+            app.ask_group(Asks::Add {
+                server: Arc::clone(&server),
+                thread: thread.clone(),
+                was: was.clone(),
+            });
+        });
+    std::iter::once(add).chain(remove).collect()
 }
 
 fn close_menu(app: &mut App, server: &str) {

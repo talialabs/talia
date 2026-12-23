@@ -91,6 +91,8 @@ struct Memory {
     failures: IndexMap<Key, u32>,
     epochs: HashMap<String, u64>,
     last_known: IndexMap<(String, String), LastKnown>,
+    /// Counts the changes of the account choices.
+    accounts: u64,
 }
 
 /// Reads and remembers the pull request of each branch a status is shown for.
@@ -178,6 +180,16 @@ impl BranchLookup {
 
     fn now(&self) -> i64 {
         self.github.clock().now_millis()
+    }
+
+    /// Drops every answer, which a change of the account choices makes the
+    /// previous account's.
+    pub fn forget_accounts(&self) {
+        let mut memory = self.memory();
+        memory.slots.clear();
+        memory.failures.clear();
+        memory.last_known.clear();
+        memory.accounts += 1;
     }
 
     /// The forge requests about the folder go to: of the branch's remote if it
@@ -412,15 +424,16 @@ impl BranchLookup {
     /// The `pr` of the status and the head it was read at.
     async fn status(&self, repo: &Repo<'_>, head: BranchHead<'_>, refresh_missing: bool) -> Status {
         let branch_key = (head.cwd.to_owned(), head.branch.to_owned());
-        let key = {
+        let (accounts, key) = {
             let memory = self.memory();
-            Key {
+            let key = Key {
                 cwd: head.cwd.to_owned(),
                 branch: head.branch.to_owned(),
                 upstream_ref: head.upstream_ref.map(str::to_owned),
                 default_branch: head.default_branch.map(str::to_owned),
                 epoch: memory.epochs.get(head.cwd).copied().unwrap_or_default(),
-            }
+            };
+            (memory.accounts, key)
         };
         let Some(Found { latest, context }) = self.cached(repo, &key, refresh_missing).await else {
             let (pr, head_sha) = self.fallback(repo, &branch_key, head).await;
@@ -444,8 +457,11 @@ impl BranchLookup {
             head_remote_key: context.head_remote_key,
         };
         let mut memory = self.memory();
-        keep_within(&mut memory.last_known, &branch_key);
-        memory.last_known.insert(branch_key, known);
+        // Not what was read while the accounts changed.
+        if memory.accounts == accounts {
+            keep_within(&mut memory.last_known, &branch_key);
+            memory.last_known.insert(branch_key, known);
+        }
         Status {
             pr,
             head_sha,

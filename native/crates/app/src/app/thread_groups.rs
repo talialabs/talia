@@ -12,7 +12,7 @@ use rune::TextEdit;
 use talia_native_client::Call;
 use talia_native_client::commits::refusal_words;
 use talia_native_client::shell::across::{Placed, merged};
-use talia_native_client::shell::{Section, ThreadRow};
+use talia_native_client::shell::{self, Section, ThreadRow};
 use talia_native_client::thread_groups::{self, Group, Line, Part};
 
 use super::one_list::Listed;
@@ -321,6 +321,9 @@ impl App {
             .map(|it| (Arc::from(it.server), Arc::clone(it.row)))
             .collect();
         dragged(&mut listed);
+        if !main.device().on("sidebarWorkingShelfEnabled") && !grouping.is_empty() {
+            listed = without_working(listed);
+        }
         let placed: Vec<Placed<'_>> = { listed.iter() }
             .map(|(server, row)| Placed { server, row })
             .collect();
@@ -432,6 +435,30 @@ impl App {
     pub(crate) fn set_group_menu(&mut self, menu: Option<(Part, Group)>) {
         self.groups.menu = menu;
     }
+}
+
+struct Stands((Arc<str>, Arc<ThreadRow>));
+
+impl AsRef<ThreadRow> for Stands {
+    fn as_ref(&self) -> &ThreadRow {
+        &self.0.1
+    }
+}
+
+/// The list without its Working section, in that order before the groups gather their threads:
+/// what runs is in it and counts as of it.
+fn without_working(listed: Vec<(Arc<str>, Arc<ThreadRow>)>) -> Vec<(Arc<str>, Arc<ThreadRow>)> {
+    let (mixed, rest): (Vec<Stands>, Vec<Stands>) = { listed.into_iter().map(Stands) }
+        .partition(|it| matches!(it.0.1.section, Section::Active | Section::Working));
+    let mixed = shell::without_shelf(mixed)
+        .into_iter()
+        .map(|Stands(mut it)| {
+            if it.1.section == Section::Working {
+                Arc::make_mut(&mut it.1).section = Section::Active;
+            }
+            it
+        });
+    mixed.chain(rest.into_iter().map(|it| it.0)).collect()
 }
 
 /// The group each thread stands in, on the servers that have groups on.

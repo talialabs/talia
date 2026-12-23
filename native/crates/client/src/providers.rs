@@ -4,11 +4,17 @@
 //! make them. A provider instance is one entry of `providerInstances` in the server's settings,
 //! and changing it sends that whole entry.
 
+mod reference;
+
 use std::collections::BTreeSet;
 
 use serde_json::{Map, Value, json};
 
 use crate::settings::Config;
+pub use reference::{
+    Reference, Source, can_check, check, failure, invalid_words, parse, placeholder, set_reference,
+    sources,
+};
 
 /// How a field of a driver's configuration is typed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -655,8 +661,8 @@ pub struct Variable {
     pub sensitive: bool,
     /// The server has a value and will not say it.
     pub saved_secret: bool,
-    /// The secret provider it is read from, when it is not a value of its own.
-    pub from: Option<String>,
+    /// Where it is read from, when it is not a value of its own.
+    pub from: Option<Reference>,
 }
 
 /// The variables of an entry, those a driver asks for by name left out when `without` names them.
@@ -676,10 +682,7 @@ pub fn variables(entry: &Map<String, Value>, without: &[EnvField]) -> Vec<Variab
             value: string(one, "value").to_owned(),
             sensitive: one.get("sensitive") == Some(&Value::Bool(true)),
             saved_secret: one.get("valueRedacted") == Some(&Value::Bool(true)),
-            from: secret.map(|secret| {
-                let provider = secret["provider"].as_str().unwrap_or_default();
-                provider.to_owned()
-            }),
+            from: secret.map(Reference::read),
         }
     })
     .collect()
@@ -706,6 +709,8 @@ pub struct Row {
     pub name: String,
     /// What was typed; `None` keeps what is saved.
     pub value: Option<String>,
+    /// Read from a secret provider, instead of a value.
+    pub from: Option<Reference>,
     pub sensitive: bool,
 }
 
@@ -727,6 +732,7 @@ pub fn blocks(row: &Row) -> bool {
         && (!name.is_empty()
             || row.value.as_deref().is_some_and(|value| !value.is_empty())
             || !row.sensitive
+            || row.from.is_some()
             || row.saved.is_some())
 }
 
@@ -753,8 +759,12 @@ pub fn set_variables(entry: &mut Map<String, Value>, keep: &[EnvField], rows: &[
             .saved
             .as_deref()
             .and_then(|name| saved_of(&before, name));
+        if let Some(from) = &row.from {
+            all.push(from.variable(name));
+            continue;
+        }
         let one = match (&row.value, saved) {
-            // Untouched: as it was, a reference or a secret the server keeps included.
+            // Untouched: as it was, a secret the server keeps included.
             (None, Some(saved)) => {
                 let mut one = saved.clone();
                 one["name"] = name.into();
@@ -1020,6 +1030,7 @@ mod tests {
             saved: None,
             name: name.to_owned(),
             value: Some(value.to_owned()),
+            from: None,
             sensitive,
         };
         assert!(!blocks(&row("", "", true)));
@@ -1048,13 +1059,14 @@ mod tests {
         let shown = variables(&entry, cursor.env);
         assert_eq!(shown.len(), 3);
         assert!(shown[0].saved_secret);
-        assert_eq!(shown[1].from.as_deref(), Some("op"));
+        assert_eq!(shown[1].from.as_ref().unwrap().provider, "op");
         let rows: Vec<Row> = shown
             .iter()
             .map(|one| Row {
                 saved: Some(one.name.clone()),
                 name: one.name.clone(),
                 value: None,
+                from: None,
                 sensitive: one.sensitive,
             })
             .collect();
@@ -1071,6 +1083,7 @@ mod tests {
             saved: None,
             name: "TOKEN".to_owned(),
             value: Some("sk-invented".to_owned()),
+            from: None,
             sensitive: true,
         }];
         assert!(set_variables(&mut entry, &[], &rows));

@@ -124,8 +124,8 @@ fn sent(runtime: &Runtime<App>) -> Vec<String> {
         panic!("a scripted server");
     };
     let kinds = actions.iter().filter_map(|action| match action {
+        Action::Call { call, .. } if call.payload["type"] == "thread.stop" => Some("stop"),
         Action::Call { call, .. } => call.payload["type"].as_str(),
-        Action::Stop { .. } => Some("stop"),
         Action::Send { message, .. } => Some(if message.queue { "queue" } else { "steer" }),
         Action::Queued { into, .. } => Some(if into.is_some() { "into" } else { "drop" }),
         _ => None,
@@ -429,12 +429,10 @@ fn a_binding_is_changed_on_the_real_server() {
         main.open_settings(Page::Keybindings);
         main.clear_binding_search();
     });
-    until(&mut runtime, "the page", |runtime| {
-        runtime.state.main().is_some_and(|main| {
-            main.binding_rows()
-                .iter()
-                .any(|row| row.command == "sidebar.toggle")
-        })
+    // Before it the page lists the keys every server begins with.
+    until(&mut runtime, "the server's configuration", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.server_config().loaded())
     });
     let id = line(&runtime, "sidebar.toggle");
     runtime.update(|app, _| {

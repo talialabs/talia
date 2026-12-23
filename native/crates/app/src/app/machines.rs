@@ -224,6 +224,8 @@ impl App {
         if let Some(main) = self.main_mut() {
             // A server put aside is not polled: its microphone would stay open, unseen.
             main.dictation_leaves();
+            // A setting that was typed is for this server, not for the next one.
+            main.commit_typed();
             main.keep_unsent();
             main.drop_link_forms();
             main.write_all_files();
@@ -231,6 +233,14 @@ impl App {
         }
         match std::mem::replace(&mut self.screen, Screen::Pairing(Box::default())) {
             Screen::Main(mut main) => {
+                // What is typed into a card of this server is not kept while another is shown.
+                // The forms are made anew when it is shown again.
+                main.each_pane(|main| {
+                    main.secrets.clear();
+                    main.close_agent_sign_in();
+                    main.handoff_cards.clear();
+                    main.link_cards.clear();
+                });
                 main.forget_runs();
                 main.aside = true;
                 main.drop_tracker_form();
@@ -255,6 +265,8 @@ impl App {
             return false;
         };
         main.aside = false;
+        // The cards' forms were dropped when it was put aside.
+        main.each_pane(|main| main.refold());
         // The window may have been left or come back to while it was put aside.
         main.window_is(!self.away, self.time());
         // One that waits to try again does so now.
@@ -281,6 +293,18 @@ impl App {
         }
         self.tell_trouble();
         true
+    }
+
+    /// What a look at another server and back does to this one, for a test that has only one.
+    #[doc(hidden)]
+    pub fn look_away_and_back(&mut self, tx: &mut Tx) {
+        let id = self
+            .machines
+            .current
+            .get_or_insert_with(|| "here".to_owned());
+        let id = id.clone();
+        self.park();
+        self.show_parked(&id, Some(tx));
     }
 
     pub fn switch_machine(&mut self, environment_id: &str, tx: &mut Tx) {
@@ -674,19 +698,23 @@ impl Main {
             }
         });
         self.take_over_files(&mut old);
+        self.take_over_undos(&mut old);
         self.take_over_records(&mut old);
         self.drafts = old.drafts;
+        self.take_over_keys(std::mem::take(&mut old.pasted));
         // What happened in between is told against what was seen.
         self.alerts = old.alerts;
         self.doubts = old.doubts;
         // What the chips of those drafts point at.
         self.review = old.review;
+        self.browser_draw = std::mem::take(&mut old.browser_draw);
         self.field = old.field;
         self.places.take_over(old.places);
         self.threads.take_over(old.threads);
         self.many.take_over(old.many);
         self.unsent.take_over(old.unsent);
         self.issues.take_over(old.issues);
+        self.take_over_updates(old.updates);
         self.rewind.take_over(old.rewind);
         self.workflows.take_over(old.workflows);
         self.browser_extras.take_over(old.browser_extras);
@@ -803,6 +831,26 @@ mod tests {
         assert_eq!(&*old.draft.text, "queued words");
         let mut new = Main::new(Server::Scripted(Vec::new()));
         new.take_over(old);
+        assert_eq!(new.draft_words(), "my own words");
+    }
+
+    #[test]
+    fn a_draft_thrown_away_comes_back_on_the_screen_paired_again() {
+        let folder = std::env::temp_dir().join("talia-native-undo-no-session");
+        let mut app = App::new(Store::new(folder), || 0);
+        crate::scenes::tools(&mut app, false);
+        let Screen::Main(mut old) = app.screen else {
+            unreachable!("the main screen")
+        };
+        let thread = old.thread_id().expect("an open thread").to_owned();
+        old.draft.replace_text("my own words");
+        old.discard_draft(&thread);
+        assert_eq!(old.draft_words(), "");
+        let view = old.view.clone();
+        let mut new = Main::new(Server::Scripted(Vec::new()));
+        new.take_over(*old);
+        new.show_at_once(view);
+        assert!(new.undo_last_thread_action());
         assert_eq!(new.draft_words(), "my own words");
     }
 

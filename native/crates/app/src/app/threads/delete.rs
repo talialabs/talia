@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::Value;
+use talia_native_client::notices::undo::Claim;
 use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::threads::delete;
 use talia_native_client::{Call, NOT_REACHED, Refusal};
@@ -70,6 +71,11 @@ impl Main {
         }
         let asked = Asking::new(Arc::clone(row), Step::Thread { also: None });
         self.threads.asking = Some(asked);
+        // Switched off, the thread goes at once; its worktree is asked about all the same.
+        if !self.device().on("confirmThreadDelete") {
+            self.delete_confirmed();
+            return;
+        }
         // The question says what else goes, as soon as the server has said.
         let thread = row.id.clone();
         let call = Call::read("orchestration.getThreadFamily", delete::family_of(&thread));
@@ -236,6 +242,10 @@ impl Main {
         note: Option<String>,
     ) {
         self.threads.deleting.insert(row.id.clone());
+        self.forget_undo(
+            &row.id,
+            &[Claim::Settle, Claim::Snooze, Claim::Pin, Claim::Archive],
+        );
         let open = self.thread_id() == Some(row.id.as_str());
         // Where the user goes from the open thread: the next in the list, else the one above.
         let next = open.then(|| self.beside(&row.id)).flatten();
