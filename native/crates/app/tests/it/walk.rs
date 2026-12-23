@@ -320,6 +320,11 @@ fn walk(
 /// Controls that are right to do nothing here, each with why.
 const EXPECTED: &[(&str, &str)] = &[
     (
+        "button \"Record page\" after button \"Stop recording\"",
+        "the message about the stopped movie lies over the button for its five seconds, as the web \
+         app's toast does",
+    ),
+    (
         "button \"Connect\"",
         "the screen already says what is wrong with its link, and says it again",
     ),

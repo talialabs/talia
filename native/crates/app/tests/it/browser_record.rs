@@ -322,3 +322,60 @@ fn what_is_typed_never_reaches_the_movie_and_other_keys_and_presses_do() {
     assert!(of(Done::Enter) != plain, "Enter is not in the movie");
     assert!(of(Done::Press) != plain, "a press is not in the movie");
 }
+
+#[test]
+fn a_second_recording_starts_at_once_after_the_first_is_stopped() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = scene("browser");
+    runtime.state.downloads = Some(folder.path().to_owned());
+    runtime.update(|_, _| ());
+    settle(&mut runtime);
+    picture(&runtime, 90);
+    runtime.click("browser-record");
+    settle(&mut runtime);
+    // Stop and start again with no time between: the first movie is still being written.
+    runtime.click("browser-record");
+    settle(&mut runtime);
+    runtime.click("browser-record");
+    settle(&mut runtime);
+    assert!(
+        shows(&runtime, "Stop recording"),
+        "{:#?}",
+        runtime.elements()
+    );
+    picture(&runtime, 40);
+    runtime.click("browser-record");
+    settle(&mut runtime);
+    runtime.update(|app, _| app.add_machine());
+    settle(&mut runtime);
+    let files = saved(folder.path());
+    assert_eq!(files.len(), 2, "{files:?}");
+}
+
+/// The message about a movie lies over the button, as the web app's toast does, and goes by
+/// itself.
+#[test]
+fn the_message_about_a_movie_leaves_the_record_button_to_be_pressed_again() {
+    static CLOCK: AtomicI64 = AtomicI64::new(0);
+    CLOCK.store(scenes::NOW, Ordering::SeqCst);
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = scene_timed("browser", || CLOCK.load(Ordering::SeqCst));
+    runtime.state.downloads = Some(folder.path().to_owned());
+    runtime.update(|_, _| ());
+    settle(&mut runtime);
+    picture(&runtime, 90);
+    runtime.click("browser-record");
+    settle(&mut runtime);
+    runtime.click("browser-record");
+    finished(&mut runtime, &CLOCK, "Recording saved");
+    for _ in 0..12 {
+        CLOCK.fetch_add(1_000, Ordering::SeqCst);
+        runtime.update(|_, _| ());
+        runtime.frame(1.0);
+    }
+    settle(&mut runtime);
+    assert!(!shows(&runtime, "Recording saved"));
+    runtime.click("browser-record");
+    settle(&mut runtime);
+    assert!(shows(&runtime, "Stop recording"));
+}
