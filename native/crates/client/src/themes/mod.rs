@@ -9,6 +9,7 @@ pub mod color;
 mod derive;
 mod import;
 mod published;
+mod vscode;
 
 use std::sync::OnceLock;
 

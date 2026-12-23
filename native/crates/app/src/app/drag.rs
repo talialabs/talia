@@ -260,6 +260,11 @@ impl App {
     /// A row is being dragged. One that can be arranged is fainter in the list meanwhile; any
     /// row can be let go over a message field.
     pub(crate) fn lift_row(&mut self, row: &ThreadDrag) {
+        // In the list by folders a row goes to a message field or onto another folder, and
+        // nothing is put in order by hand (`isContextDrag`).
+        if self.lists_folders() {
+            return;
+        }
         let may = match &row.heading {
             Some(_) => self.can_drag(),
             None => self.may_move(&row.server, &row.thread),

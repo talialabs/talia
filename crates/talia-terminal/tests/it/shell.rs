@@ -187,3 +187,21 @@ fn terminals_open_links_in_the_app_unless_someone_chose_a_browser() {
         assert_eq!(got.map(std::ffi::OsString::as_os_str), expected);
     }
 }
+
+#[test]
+fn a_shell_gets_the_switch_of_the_scopes_only_where_it_turns_them_off() {
+    for (switch, seen) in [("1", None), ("0", Some("0")), ("", Some(""))] {
+        let base: Environment = [("TALIA_AGENT_SCOPES".into(), switch.into())].into();
+        let env = environment(EnvironmentInput {
+            base: &base,
+            runtime: &BTreeMap::new(),
+            unset: &BTreeSet::new(),
+            home: Path::new("/"),
+            thread_id: "thread-1",
+            server_version: "1.2.3",
+            browser: None,
+        });
+        let got = env.get(std::ffi::OsStr::new("TALIA_AGENT_SCOPES"));
+        assert_eq!(got.and_then(|it| it.to_str()), seen, "{switch:?}");
+    }
+}

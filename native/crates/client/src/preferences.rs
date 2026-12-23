@@ -40,6 +40,11 @@ pub const BUILT: &[&str] = &[
     "layout-side-pane-placement",
     "layout-side-pane-opens-on",
     "layout-new-tab-position",
+    // SnapShots
+    "snap-shot-enabled",
+    "snap-shot-shortcut",
+    "snap-shot-sound",
+    "snap-shot-flash",
     // Appearance
     "color-scheme",
     "theme",
@@ -56,6 +61,7 @@ pub const BUILT: &[&str] = &[
     "thread-notifications",
     "notifications-only-when-needed",
     "project-grouping",
+    "project-order",
     "working-shelf",
     "unpin-confirmation",
     "delete-confirmation",
@@ -140,6 +146,8 @@ pub const BUILT: &[&str] = &[
     "storage-artifacts",
     // Switches of the server, on pages of their own.
     "agent-browser-access",
+    "boring-sidebar",
+    "boring-sidebar-multiline",
     "thread-groups",
     "thread-group-tint",
     "workflows-beta",
@@ -269,6 +277,13 @@ fn rank<'a>(query: &str, among: impl Iterator<Item = &'a Item>) -> Vec<&'a Item>
     found.into_iter().map(|(_, item)| item).collect()
 }
 
+/// Whether this system has the setting. SnapShots are the Mac's alone.
+#[must_use]
+pub fn fits(item: &Item) -> bool {
+    (!(item.mac || item.page == "snap-shot") || cfg!(target_os = "macos"))
+        && (!item.windows || cfg!(target_os = "windows"))
+}
+
 /// The settings this app has that fit `query`, the best first.
 #[must_use]
 pub fn search(query: &str) -> Vec<&'static Item> {
@@ -276,10 +291,7 @@ pub fn search(query: &str) -> Vec<&'static Item> {
         .items
         .iter()
         .filter(|item| BUILT.contains(&item.id.as_str()))
-        .filter(|item| {
-            (!item.mac || cfg!(target_os = "macos"))
-                && (!item.windows || cfg!(target_os = "windows"))
-        });
+        .filter(|item| fits(item));
     rank(query, built)
 }
 
@@ -367,7 +379,7 @@ pub struct Setting {
     pub reset: &'static str,
     pub control: Control,
     pub default: Val,
-    /// A key that must have a value for the row to be there.
+    /// A key that must have a value, and not be off, for the row to be there.
     pub with: Option<&'static str>,
 }
 
@@ -471,6 +483,23 @@ pub const TABLE: &[Setting] = &[
         reset: "Reset project grouping to default",
         control: Control::Grouping,
         default: Val::Text("repository"),
+        with: None,
+    },
+    Setting {
+        id: "project-order",
+        page: "general",
+        section: "Sidebar",
+        key: "sidebarProjectSortOrder",
+        held: Held::Device,
+        about: "Order of projects in the sidebar project picker and command palette.",
+        label: "Project order",
+        reset: "Reset project order to default",
+        control: Control::Select(choices![
+            Val::Text("updated_at") => "Last user message",
+            Val::Text("created_at") => "Created at",
+            Val::Text("manual") => "Manual",
+        ]),
+        default: Val::Text("updated_at"),
         with: None,
     },
     Setting {
@@ -887,6 +916,34 @@ pub const TABLE: &[Setting] = &[
         control: Control::Switch,
         default: Val::Bool(true),
         with: None,
+    },
+    Setting {
+        id: "boring-sidebar",
+        page: "labs",
+        section: "Beta",
+        key: "boringSidebarEnabled",
+        held: Held::Device,
+        about: "Group sidebar threads into project folders. Pinned threads stay on top, and \
+                Snoozed and Settled stay below the folders.",
+        label: "Boring sidebar (group by project)",
+        reset: "Reset boring sidebar to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: None,
+    },
+    Setting {
+        id: "boring-sidebar-multiline",
+        page: "labs",
+        section: "Beta",
+        key: "boringSidebarMultilineRows",
+        held: Held::Device,
+        about: "Show folder threads on two lines: the title, then the items you place on the \
+                sidebar thread card in Appearance.",
+        label: "Two-line folder rows",
+        reset: "Reset two-line folder rows to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: Some("boringSidebarEnabled"),
     },
     Setting {
         id: "thread-groups",
