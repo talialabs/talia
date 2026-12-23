@@ -496,6 +496,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         // A quoted answer is a chip in the field, as in the thread's.
         .pill_icon(crate::composer::pill_sign)
         .pill_colors(look.link.alpha(0.0), Some(look.link))
+        .pill_copy_text(|link| Some(link.to_owned()))
         .on_edit(move |app: &mut App| app.field_of(pane, |main| main.side_field(&edited)))
         .on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
             composer::paste(app, event, &pasted)

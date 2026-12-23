@@ -175,13 +175,24 @@ impl Main {
 
     /// The patch of a file as the host sent it, which a view without white space differs from.
     pub(super) fn pull_source_of(&self, key: &str, path: &str) -> Option<FileDiff> {
-        let code = self.pull_code.code.get(key)?;
-        if let Some(Withheld::Read(whole)) = code.withheld(path) {
-            return Some((**whole).clone());
-        }
-        { code.slices.iter() }
+        self.pull_sources(key, &[path]).pop()?
+    }
+
+    /// The same of several files, with the diff read through once.
+    pub(super) fn pull_sources(&self, key: &str, paths: &[&str]) -> Vec<Option<FileDiff>> {
+        let Some(code) = self.pull_code.code.get(key) else {
+            return vec![None; paths.len()];
+        };
+        let parsed: Vec<FileDiff> = { code.slices.iter() }
             .flat_map(|(_, page)| rune_kit::diff::parse(&page.patch))
-            .find(|file| file.path() == path)
+            .collect();
+        let one = |path: &&str| {
+            if let Some(Withheld::Read(whole)) = code.withheld(path) {
+                return Some((**whole).clone());
+            }
+            parsed.iter().find(|file| file.path() == *path).cloned()
+        };
+        paths.iter().map(one).collect()
     }
 
     /// "+" beside a line, or beside the last of some.

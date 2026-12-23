@@ -50,6 +50,9 @@ mod browser_extras_more;
 pub mod browser_extras_scenes;
 mod browser_float_scenes;
 mod browser_float_view;
+pub mod browser_mark_scenes;
+mod browser_mark_view;
+mod browser_record_paint;
 mod browser_record_scenes;
 pub mod browser_scenes;
 mod browser_settings_scenes;
@@ -220,6 +223,7 @@ mod pullwork_view;
 mod queue_view;
 mod quotes_scenes;
 pub mod quotes_view;
+mod raw_audio_view;
 pub mod read_aloud_scenes;
 mod read_aloud_view;
 mod recent_scenes;
@@ -292,6 +296,7 @@ mod threads_page;
 mod threads_scenes;
 mod tidy_scenes;
 mod tidy_view;
+mod tool_call_scenes;
 mod tools_scenes;
 mod tools_view;
 pub mod trackers_scenes;
@@ -317,6 +322,7 @@ pub mod usage_view;
 pub mod viewer_scenes;
 mod viewer_view;
 mod voice_device_view;
+mod voice_engines_view;
 mod voice_keys_view;
 mod voice_mic_view;
 mod voice_words_view;
@@ -537,8 +543,9 @@ pub fn clock() -> Millis {
 }
 
 /// The panes side by side, each with its tabs, in `room` points across: those of every server on
-/// the window, one server after the other. `beside`: the card of the thread stands right of them.
-fn panes(app: &App, front: &Main, dark: bool, beside: bool, room: f32) -> El {
+/// the window, one server after the other. `beside`: the pane
+/// whose thread has the card right of it.
+fn panes(app: &App, front: &Main, dark: bool, beside: Option<app::PaneId>, room: f32) -> El {
     let blocks = app.blocks(front);
     let counts: Vec<usize> = { blocks.iter() }
         .map(|block| match block {
@@ -607,7 +614,13 @@ impl Columns {
             .pr(if index < self.last { HALF_GAP } else { 0.0 })
     }
 
-    fn of_server(&self, app: &App, main: &Main, dark: bool, beside: bool) -> Vec<El> {
+    fn of_server(
+        &self,
+        app: &App,
+        main: &Main,
+        dark: bool,
+        beside: Option<app::PaneId>,
+    ) -> Vec<El> {
         let columns = main.pane_columns();
         let shares: f32 = columns.iter().map(|column| column.width).sum();
         let grows = share(columns.len()) / shares.max(f32::EPSILON);
@@ -624,7 +637,7 @@ impl Columns {
         app: &App,
         main: &Main,
         dark: bool,
-        beside: bool,
+        beside: Option<app::PaneId>,
         (index, column, grows, more): (usize, &app::tabs::PaneColumn, f32, bool),
     ) -> impl Iterator<Item = El> {
         let (last, split) = (self.last, self.split);
@@ -638,7 +651,7 @@ impl Columns {
             .panes
             .iter()
             .enumerate()
-            .flat_map(|(row, (id, height))| {
+            .flat_map(|(at, (id, height))| {
                 let (id, height) = (*id, *height);
                 let drawn = main.with_pane(id, |main| {
                     let shown = if let Some(held) = main.held() {
@@ -650,20 +663,33 @@ impl Columns {
                     } else if let Some(draft) = main.new_draft() {
                         new_thread::view(app, main, draft, dark, narrow)
                     } else {
-                        thread::view(app, main, dark, beside && index == last, narrow)
+                        let beside = beside == Some(id);
+                        let narrow = narrow || beside && split && wide - panel::WIDTH < NARROW;
+                        thread::view(app, main, dark, beside, narrow)
                     };
+                    let shown = pane_view::own(id, shown.pr(0.0).pb(0.0));
+                    // Alone, the card is right of the whole column; above a terminal, here. The
+                    // row is there either way, so that nothing in the pane changes its place.
+                    let card = (beside == Some(id) && split)
+                        .then(|| panel::column(app, main, dark).pr(0.0).pb(0.0));
+                    let shown = row()
+                        .grow(1.0)
+                        .min_h(0.0)
+                        .w_full()
+                        .child(shown.grow(1.0).min_w(0.0))
+                        .children(card.map(|card| pane_view::own(id, card).key("details-column")));
                     let pane = col()
                         .key(main.pane_key())
                         .grow(height)
                         .flex_basis(0.0)
                         .min_h(0.0)
                         .w_full()
-                        .pt(if row > 0 { HALF_GAP } else { 0.0 })
-                        .pb(if row < below { HALF_GAP } else { 0.0 })
-                        .child(pane_view::own(id, shown.pr(0.0).pb(0.0)));
+                        .pt(if at > 0 { HALF_GAP } else { 0.0 })
+                        .pb(if at < below { HALF_GAP } else { 0.0 })
+                        .child(shown);
                     let pane = drag_view::pane(main, pane);
                     let pane = if split { claims(pane, id) } else { pane };
-                    let edge = (row < below)
+                    let edge = (at < below)
                         .then(|| pane_view::own(id, drag_view::below(look, main, main.place())));
                     [Some(pane), edge]
                 });
@@ -753,20 +779,43 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             .children(window_frame_view::quit_hint(app, dark));
     }
     let width = cx.window_size().0;
-    for block in app.blocks(main) {
-        if let Block::Open(_, main) = block {
-            main.drawn_in(width);
+    let blocks = app.blocks(main);
+    let columns = blocks.iter().map(|block| match block {
+        Block::Open(_, main) => main.pane_columns().len(),
+        Block::Closed(_) => 1,
+    });
+    let one = columns.sum::<usize>() == 1;
+    // The card stands beside its conversation, above a terminal that is under it. Side by side,
+    // or in a narrow window, it opens over them and the message field has the branch. It is that
+    // of the server with the keyboard, and its button is in the window's corner.
+    let talk = main.card_pane();
+    let inline = one && width >= panel::FITS;
+    for (at, block) in blocks.iter().enumerate() {
+        if let Block::Open(_, each) = block {
+            each.drawn_in(width);
+            each.card_inline.set(inline);
+            let corner = !one && talk.is_some() && at + 1 == blocks.len();
+            each.card_corner.set(corner);
         }
     }
-    let new = main.new_draft();
-    let listed = main.page().is_none() && new.is_none() && main.thread_row().is_some();
-    // Side by side, a thread shows what the card has at its message field.
+    let beside = talk.filter(|_| inline && !main.details_hidden);
+    let details = beside.is_some();
     let alone = main.is_alone();
-    let offered = alone && main.held().is_none() && width >= panel::FITS && listed;
-    let details = offered && !main.details_hidden;
-    let taken = if details { panel::WIDTH } else { 0.0 };
+    let taken = if details && alone { panel::WIDTH } else { 0.0 };
     let room = width - sidebar::width(main, width) - taken;
-    let thread = panes(app, main, dark, details, room);
+    let thread = panes(app, main, dark, beside, room);
+    let card = |talk| {
+        let drawn = main.with_pane(talk, |main| panel::column(app, main, dark));
+        drawn.map(|drawn| pane_view::own(talk, drawn).key("details-column"))
+    };
+    let floating = talk.filter(|_| !inline).and_then(|talk| {
+        let drawn = main.with_pane(talk, |main| {
+            (main.card_floats()).then(|| panel::floating(app, main, dark, cx.window_size()))
+        });
+        let [behind, shown] = drawn.flatten()?;
+        Some([behind, claims(pane_view::own(talk, shown), talk)])
+    });
+    let expanded = if inline { details } else { floating.is_some() };
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
     thread_groups_view::menus(app, main, dark, &mut menus);
@@ -790,7 +839,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     browse_view::menu(app, main, dark, &mut menus);
     handoff_card::menu(app, main, dark, &mut menus);
     pasted_view::layers(app, main, dark, &mut menus);
-    if details {
+    if expanded {
         issue_links_view::hover_card(app, main, dark, &mut menus);
     }
     let mut questions = Vec::new();
@@ -814,10 +863,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .child(sidebar::view(app, main, app.chrome_dark(dark), width))
         // The details' column is the right part of the thread's panel, and its margin.
         .child(if details { thread.pr(0.0) } else { thread })
-        .children(details.then(|| {
-            pane_view::own(main.pane(), panel::column(app, main, dark)).key("details-column")
-        }))
-        .children(offered.then(|| panel::toggle(look, width, details)))
+        .children(beside.filter(|_| alone).and_then(card))
+        .children(floating.into_iter().flatten())
+        .children(talk.map(|_| panel::toggle(look, width, expanded)))
         .children(plan::overlays(app, main, dark))
         .children(quotes_view::toolbar(look, main, cx))
         .children(quotes_view::popover(look, main))
