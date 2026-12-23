@@ -298,6 +298,7 @@ mod updates_view;
 mod upkeep_scenes;
 mod upkeep_view;
 mod usage_chart;
+mod usage_credit_view;
 mod usage_limits_view;
 pub mod usage_many_scenes;
 mod usage_many_view;
@@ -320,6 +321,8 @@ mod ways_view;
 mod webhook_view;
 mod window_frame_scenes;
 mod window_frame_view;
+#[cfg(debug_assertions)]
+mod wire_guard;
 pub mod workflows_scenes;
 mod workflows_view;
 mod writing_scenes;

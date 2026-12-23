@@ -165,6 +165,7 @@ pub mod updater;
 pub mod updates;
 pub mod upkeep;
 pub mod usage;
+pub mod usage_credit;
 pub mod usage_many;
 pub mod usage_rest;
 pub mod usage_sources;
@@ -225,6 +226,8 @@ const HINGE: WakeKey = WakeKey::new(180);
 const ADVANCE_AFTER: Millis = 200;
 
 pub struct App {
+    /// The credits that wait, of all machines.
+    pub(crate) credit_book: usage_credit::Book,
     /// The icons of projects, which the looks draw.
     pub(crate) icons: favicons::Icons,
     pub screen: Screen,
@@ -366,6 +369,9 @@ pub struct Main {
     pub(crate) spread: spread::Machine,
     pub(crate) sharing: pull_sharing::Held,
     pub server: Server,
+    /// What a scripted server was asked.
+    #[cfg(debug_assertions)]
+    asked: crate::wire_guard::Asked,
     pub view: View,
     /// What the sidebar looks for.
     pub search: TextEdit,
@@ -427,6 +433,7 @@ pub struct Main {
     pub palette: palette::State,
     pub pasted: pasted::State,
     pub usage: usage::State,
+    pub(crate) credit: usage_credit::State,
     viewer: viewer::State,
     pub workflows: workflows::State,
     pub issues: issues::State,
@@ -678,6 +685,7 @@ impl App {
             local_env: local_env::State::default(),
             math: rune_kit::math::Client::default(),
             sharing: pull_sharing::State::new(store.clone(), clock),
+            credit_book: usage_credit::Ledger::read(store.clone(), clock),
             store,
             choices_seen: 0,
             keeper: None,
@@ -1400,6 +1408,8 @@ impl Main {
             spread: spread::Machine::default(),
             sharing: pull_sharing::Held::default(),
             server,
+            #[cfg(debug_assertions)]
+            asked: crate::wire_guard::Asked::default(),
             origin: String::new(),
             closing: None,
             view: View {
@@ -1451,6 +1461,7 @@ impl Main {
             palette: palette::State::default(),
             pasted: pasted::State::default(),
             usage: usage::State::default(),
+            credit: usage_credit::State::default(),
             viewer: viewer::State::default(),
             restoring: restoring::State::default(),
             workflows: workflows::State::default(),
@@ -1546,7 +1557,11 @@ impl Main {
     pub fn act(&mut self, action: Action) {
         match &mut self.server {
             Server::Live(client) => client.act(action),
-            Server::Scripted(actions) => actions.push(action),
+            Server::Scripted(actions) => {
+                #[cfg(debug_assertions)]
+                self.asked.sent(&action);
+                actions.push(action);
+            }
         }
     }
 
@@ -1674,6 +1689,7 @@ impl Main {
             self.forget_runs();
         } else if !was {
             self.trackers_reconnected();
+            self.forget_credit_question();
             self.pages_reconnected();
             self.device_settings_reconnected();
             self.handoff.connections += 1;
@@ -1748,6 +1764,8 @@ impl Main {
 
     /// What happened once on the server.
     pub fn heard(&mut self, event: Event) {
+        #[cfg(debug_assertions)]
+        self.asked.heard(&event);
         match event {
             Event::Sent {
                 thread,
