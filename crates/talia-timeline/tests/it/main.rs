@@ -45,7 +45,10 @@ fn failed_tests_and_changed_lines_are_counted_as_upstream_counts_them() -> anyho
         }
         if without != case["pinned"] {
             let item: String = case["item"].to_string().chars().take(200).collect();
-            differences.push(format!("{item}: {without} is not {} as before", case["pinned"]));
+            differences.push(format!(
+                "{item}: {without} is not {} as before",
+                case["pinned"]
+            ));
         }
         if Value::Object(told.clone()) != case["told"] {
             let item = case["item"].to_string();

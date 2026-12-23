@@ -104,14 +104,16 @@ impl Script {
         })
     }
 
-    /// Expects a control request of this subtype and saves it under `name`.
-    #[must_use]
+    /// Answers every control request of this subtype with `response`, whenever
+    /// it comes.
     #[must_use]
     pub fn answering(mut self, subtype: &str, response: Value) -> Self {
         self.answers.push((subtype.to_owned(), response));
         self
     }
 
+    /// Expects a control request of this subtype and saves it under `name`.
+    #[must_use]
     pub fn expect_request(self, subtype: &str, name: &str) -> Self {
         self.step(Step::Expect {
             pattern: json!({"type": "control_request", "request": {"subtype": subtype}}),

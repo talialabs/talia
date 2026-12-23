@@ -378,7 +378,10 @@ mod tests {
             .unwrap();
         }
         let counts = message_counts(&conn).unwrap();
-        let counts: Value = counts.into_iter().collect::<serde_json::Map<_, _>>().into();
-        assert_eq!(counts, recorded["counts"]);
+        let counts: serde_json::Map<String, Value> = counts
+            .into_iter()
+            .map(|(thread, count)| (thread, count.into()))
+            .collect();
+        assert_eq!(Value::Object(counts), recorded["counts"]);
     }
 }
