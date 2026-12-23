@@ -96,6 +96,7 @@ pub mod pull_code;
 pub mod pull_edit;
 pub mod pull_lines;
 pub mod pull_review;
+pub(crate) mod pull_sharing;
 pub mod pull_talk;
 pub mod pull_timeline;
 pub mod pulls;
@@ -104,6 +105,7 @@ pub mod quotes;
 pub mod read_aloud;
 pub mod recent;
 pub mod releases;
+pub mod resume;
 pub mod review;
 pub mod rewind;
 pub mod right;
@@ -139,6 +141,7 @@ pub mod trackers;
 mod trial;
 pub mod turns;
 pub mod unsent;
+pub mod updater;
 pub mod updates;
 pub mod upkeep;
 pub mod usage;
@@ -263,12 +266,16 @@ pub struct App {
     network: Option<rune::NetworkStatus>,
     /// Whether there is a newer release of this program.
     pub releases: releases::State,
+    /// The update of this app itself.
+    pub updater: updater::State,
     /// Math is typeset aside; this window hears when an equation is ready.
     math: rune_kit::math::Client,
     /// A row of the list on its way to another place.
     pub(crate) dragging: drag::State,
     /// Projects being added to another machine, which spans two servers.
     pub second: second_machine::State,
+    /// Pull request calls held back for the router, and what it has learned.
+    pub(crate) sharing: pull_sharing::State,
     /// New threads spread by load.
     spread: spread::State,
     pub ssh: ssh::State,
@@ -324,6 +331,7 @@ pub struct Main {
     panes: Panes,
     pub field: Field,
     pub(crate) spread: spread::Machine,
+    pub(crate) sharing: pull_sharing::Held,
     pub server: Server,
     pub view: View,
     /// What the sidebar looks for.
@@ -458,6 +466,7 @@ pub struct Main {
     pub trackers: trackers::State,
     pub secrets_page: secrets_page::State,
     pub upkeep: upkeep::State,
+    pub resume: resume::State,
     access_extras: access_extras::State,
 }
 
@@ -615,9 +624,11 @@ impl App {
             parting: None,
             parting_drafts: Vec::new(),
             releases: releases::State::new(store.dismissed_release()),
+            updater: updater::State::default(),
             about: about::State::default(),
             local_env: local_env::State::default(),
             math: rune_kit::math::Client::default(),
+            sharing: pull_sharing::State::new(store.clone(), clock),
             store,
             choices_seen: 0,
             keeper: None,
@@ -782,6 +793,8 @@ impl App {
             }
         })?;
         let mut main = Main::new(Server::Live(client));
+        main.sharing.on = self.sharing_on();
+        main.sharing.saved = Some(saved.origin.clone());
         main.environment = environment;
         main.origin.clone_from(&origin);
         main.sign_in = sign_in::State::at(&saved.origin);
@@ -899,6 +912,7 @@ impl App {
             let background = main.background_due(self.now);
             { second.into_iter().chain(main.advance_at) }
                 .chain(main.turn_stop_due(self.now))
+                .chain(main.resume_due(self.now))
                 .chain(background)
                 .chain(main.workflows_changes_at(self.now))
                 .chain(main.subagents_change_at(self.now))
@@ -1030,7 +1044,10 @@ impl App {
                     tx.close_window();
                 }
             }
-            Some(Parting::Quit) => tx.cancel_quit(),
+            Some(Parting::Quit) => {
+                self.updater.stays();
+                tx.cancel_quit();
+            }
             Some(Parting::Close) | None => {}
         }
     }
@@ -1052,6 +1069,8 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
     app.keep_before_quit();
     app.ssh.shut();
     app.stop_here();
+    // Last: from here on nothing is written.
+    app.updater.leaves();
 }
 
 pub fn setup(app: &mut App, waker: Waker) {
@@ -1074,6 +1093,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.take_pairing();
     let (again, told) = app.releases_tick(app.time());
     changed |= told;
+    changed |= app.updater_tick(tx);
     if let Some(due) = again {
         tx.wake_at_unix_key(releases::WAKE, due);
     }
@@ -1250,6 +1270,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
             tx.wake_at_unix_key(pull_edit::WAKE, due);
         }
         changed |= main.tick_git(now);
+        main.each_pane(|main| main.resume_tick(now));
         changed |= main.access_tick(now);
         if let Some(due) = main.browse_tick(now) {
             tx.wake_at_unix_key(browse::WAKE, due);
@@ -1263,6 +1284,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= alerts::tick(app, now, tx);
     changed |= notices::poll(app, now, tx);
     changed |= app.step_adding();
+    changed |= app.step_sharing();
     if let Some(due) = app.adding_due() {
         tx.wake_at_unix_key(second_machine::WAKE, due);
     }
@@ -1302,6 +1324,7 @@ impl Main {
             panes: Panes::default(),
             field: Field::default(),
             spread: spread::Machine::default(),
+            sharing: pull_sharing::Held::default(),
             server,
             origin: String::new(),
             closing: None,
@@ -1423,6 +1446,7 @@ impl Main {
             trackers: trackers::State::default(),
             secrets_page: secrets_page::State::default(),
             upkeep: upkeep::State::default(),
+            resume: resume::State::default(),
             access_extras: access_extras::State::default(),
         }
     }

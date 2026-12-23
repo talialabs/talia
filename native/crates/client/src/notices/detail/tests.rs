@@ -99,6 +99,7 @@ fn made(entry: &Value) -> Arc<Item> {
                 words: text(&entry["label"]).to_owned(),
                 failure: None,
                 running: entry["running"] == true,
+                ahead: false,
             };
             item(id, run, Status::Done, kind)
         }

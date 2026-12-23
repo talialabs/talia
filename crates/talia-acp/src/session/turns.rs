@@ -392,6 +392,7 @@ impl Shared {
             });
             old.kill();
             old.gone().await;
+            self.end_terminals(false).await;
         }
         if self.runtime().is_some() {
             return Ok(());
@@ -1359,6 +1360,7 @@ impl Shared {
             // Under the same lock: from here on the run starts nothing.
             if stops {
                 state.quarantine(out, now);
+                self.stop_terminals();
             }
             Some((state.runtime.clone(), state.turn_over.clone()))
         });
@@ -1459,13 +1461,22 @@ impl Shared {
     }
 
     /// Stop after the turn ended: what still works runs in the agent's process,
-    /// so that is ended (`clearSettledBackgroundWork`).
+    /// so that is ended (`clearSettledBackgroundWork`). What talia runs for the
+    /// agent is ended also without that, and nothing begins before the next turn.
     async fn stop_settled(self: &Arc<Self>) {
         let mut follows = false;
         let runtime = self.update(|state, out, now| {
-            if state.turn.is_some() || !state.has_background_work() {
+            if state.turn.is_some() {
                 return None;
             }
+            if !state.has_background_work() {
+                if state.offered_terminals {
+                    state.quarantine(out, now);
+                    self.stop_terminals();
+                }
+                return None;
+            }
+            self.stop_terminals();
             follows = state.work.follows;
             state.quarantine(out, now);
             state.restart = true;
@@ -1478,6 +1489,7 @@ impl Shared {
             }
             runtime.kill();
             runtime.gone().await;
+            self.end_terminals(false).await;
         }
     }
 
@@ -1711,6 +1723,7 @@ impl Shared {
         {
             let mut state = self.lock();
             state.active = Some(forked.clone());
+            state.belongs(&forked, &input.target_thread);
             state.configured = None;
             state.history.clear();
             state.names.scoped = true;
@@ -1757,6 +1770,7 @@ impl Shared {
             runtime.kill();
             runtime.gone().await;
         }
+        self.end_terminals(true).await;
     }
 }
 
@@ -1790,6 +1804,9 @@ impl Drop for AcpSession {
         self.shared.ended.cancel();
         if let Some(runtime) = self.shared.runtime() {
             runtime.kill();
+        }
+        if let Some(terminals) = self.shared.terminals.get() {
+            terminals.end_now();
         }
     }
 }
