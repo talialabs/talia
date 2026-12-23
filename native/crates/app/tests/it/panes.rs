@@ -251,3 +251,18 @@ fn a_closed_pane_leaves_the_other_with_the_keyboard() {
     assert_eq!(&*main_of(&runtime).draft.text, "later");
     assert_eq!(main_of(&runtime).panes().len(), 2);
 }
+
+#[test]
+fn what_waits_for_a_second_press_ends_with_the_keyboard() {
+    let mut runtime = scene("beside-streaming");
+    let (left, right) = both(&runtime);
+    main_mut(&mut runtime).toggle_git_menu();
+    assert!(main_of(&runtime).commits.menu);
+    // A press on the right does its work and takes nothing away on the left.
+    press(&mut runtime, right, "stop");
+    assert!(main_of(&runtime).commits.menu);
+    main_mut(&mut runtime).focus_pane(right);
+    assert!(!main_of(&runtime).commits.menu);
+    main_mut(&mut runtime).focus_pane(left);
+    assert!(!main_of(&runtime).commits.menu);
+}

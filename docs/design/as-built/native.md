@@ -419,7 +419,7 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 - `client/src/activity.rs` sends what the web app's activity reporter sends, so
   the server fetches the open folder while the window is looked at.
 
-## Tabs, and what split panes need
+## Tabs and panes
 
 `client/src/tabs.rs` and `tabs/` are the web app's `layoutModel.ts`: columns of
 panes of tabs, sizes, ghosts (a tab that is only looked at), launchers. Its
@@ -427,7 +427,7 @@ answers are recorded by `tests/upstream/tabs.mjs`. `tabs/kept.rs` keeps the
 layout and the last 20 closed tabs in `tabs.json`, by server. `app/src/app/tabs.rs`
 is the state, `tabs_view.rs` the strip, the new tab and the menu.
 
-- One pane is drawn. The open thread and the tab with the keyboard always go
+- The open thread and the tab with the keyboard always go
   together: whoever opens a thread ends in `Main::switch`, which gives it a tab
   (`show_tab_of`); whoever changes the tabs goes through `rearrange`, after which
   the thread follows. Do not set `selected` anywhere else. `put_away` is the one
@@ -440,50 +440,49 @@ is the state, `tabs_view.rs` the strip, the new tab and the menu.
 - A side chat is never a tab: it opens its thread, with itself in the panel.
 - `mod+w` closes the shown tab of the panel first, then the thread's tab. The web
   closes whichever has the keyboard; that comes with surfaces as tabs.
-- The client follows several threads: `Action::OnScreen(threads)`, answered in
-  `View::beside` by id; `DetailsOf` and `LoadOlderOf` name the thread. The app does
-  not send them yet.
-- Not built: panes side by side, dragging, "Split right" and the other entries of
+- The client follows several threads: `Action::OnScreen(threads)` (sent only while
+  there is more than one pane), answered in `View::beside` by id; `DetailsOf` and
+  `LoadOlderOf` name the thread.
+- Not built: any way for a person to make a second pane, dragging, "Split right" and the other entries of
   the menu that need a second pane, several selected tabs, surfaces (diff, terminal, file, browser) and pages as
   tabs, the launcher's rows for them, "No project" in the launcher, the parent's
   back link.
 
-For whoever builds the panes (the plan is in the team's notes; a trial of the
-move compiled on Dec 23 with 15 one-line repairs, all of them a field of the
-pane borrowed mutably beside another field of `Main`):
+Panes (`app/src/app/pane.rs`, `app/src/pane_view.rs`). `Main` holds the panes of the
+shown workspace and derefs to the one that is worked for, so `main.draft` is that
+pane's. `Pane` has what there is once for each thread on the screen; everything else
+is `Main`'s, also what is kept by thread (`field`, `places`, `right`, `terminal`,
+`drafts`), because no thread is ever in two panes.
 
-- `struct Pane` with `Main: Deref<Target = Pane>`, so that `main.draft` stays as
-  it is written. In it: `view`, `selected`, `rows`, `revision`, `open`, `draft`,
-  `notice`, `cards`, `asks`, `asking`, `advance_at`, `conversation`, `turns`,
-  `quotes`, and `commits.checkout`. `quotes.environment` is the server's: a new
-  pane needs it too. `revision` starts at another number in each pane, as it does
-  for each server, because rows are keyed by it.
-- Everything else stays in `Main`. What is kept by thread (`field`, `places`,
-  `right`, `terminal`, `drafts`, `forks`) can, because the layout never holds a
-  thread twice: opening it again goes to its tab. So one thread never has two
-  drafts either. `pages` and `find` stay as well.
-- In `View`, `connection`, `shell`, `catalog` and `branches` are the server's.
-  `app/settings.rs` writes `view.catalog`: that has to reach every pane.
-- The current pane is changed by one function that puts the old one back. An
-  answer runs with the pane that asked. If that is gone, it runs with an empty
-  one that is thrown away. If it shows another thread by now, `notice` is taken
-  out before and put back after, and what was said goes to `notify` with the
-  thread. `put_back` looks for the pane that shows the thread, else writes to
-  `drafts`, where it must join what is there and not replace it, as it does now.
-- A stream is not a pane's: configuration, clones, browser and device events are
-  asked for by whichever pane is there first and must outlive it. Only the
-  status of the folder and the setup are a pane's, and end with it.
-- `poll` has one timer for each pane: `advance_at`. `next_change` needs the least.
-- Presses: `El::handlers` and `El::children` are public (hidden in the docs), so
-  one walk over a pane after it is drawn can wrap every handler with the pane's
-  id, the screen reader's and a late one included. The rows of `virtual_rows` are
-  built later: the walk belongs into its row function too. Not tried yet.
-  `Tx::key_context_value` follows the focus, not the press, so it does not do.
-- What a pane without the keyboard puts into `layer` (menus, popovers) can be
-  thrown away: menus stay in `Main` and are the keyboard's.
-- `browser` and `devices` hold one shown page and one shown device (`live`, `area`,
-  `typing`, `address`; `live`, `room`): each pane needs its own as soon as the
-  panel is drawn twice.
+- Which panes there are follows from the layout (`sync_panes`); nothing else makes or
+  closes one. `Main::open_beside` makes a second one.
+- Another pane is worked for only within `in_pane`, `with_pane` (to look) and
+  `App::enter_pane`, all of which go back. What is for every pane goes through
+  `each_pane`. Whoever changes something for a thread asks `pane_of(thread)` first.
+- An answer runs in the pane that asked (`answer_in`). If that shows another thread by
+  now, what is said goes over the window with the thread's name (`say_in`); if it is
+  gone, the answer runs with an empty pane that is thrown away, and words that come back
+  go to the thread's draft. So an answer may write `main.notice` as before.
+- A stream is heard in its pane while that is there, else in the one with the keyboard:
+  most streams are the server's and outlive the pane. The status of the folder, the
+  setup, the shown page and the shown device are a pane's and end with it.
+- `pane_view::own` walks over what a pane has drawn and gives every handler the pane's
+  id, so a press acts there wherever the keyboard is, the screen reader's too. It does
+  not reach three things, which say their pane themselves: a field's `on_edit`
+  (`App::text_in`), rows built later (`virtual_rows`, `memo`: call `own` in the row
+  function, as `thread.rs`) and callbacks of `Tx` such as `open_files`
+  (`enter_pane`/`leave_pane`). A new kind of handler of Rune needs a line in it.
+- `Main::view` stays the server's. A pane reads its thread with `thread()`,
+  `own_changes()` and `own_detail()`, never `view.thread`.
+- Rows are keyed by `revision`, which counts from another number in each pane and server.
+- Menus, dialogs, pages, the panel and the details are drawn for the pane with the
+  keyboard only. A question that waits for a second press ends when the keyboard leaves
+  (`lose_keyboard`). In a second pane's panel the virtual rows of `diff_tree`,
+  `file_view` and `browse_view` and the menu of `diff_panel` will need their pane.
+- The keys `timeline` and `message`, which `tx.scroll_*` and `tx.focus` name, are the
+  same in every pane still.
+- An edit of a queued message that is not saved is lost when its pane closes; the
+  message itself stays in the queue.
 
 ## Without a server
 
