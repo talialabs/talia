@@ -514,7 +514,8 @@ fn without_the_working_section_what_runs_is_arranged_too() {
     let running = running(&runtime);
     let card = format!("{running}/card");
     let list = |runtime: &Runtime<App>| {
-        let mut cards: Vec<(f32, String)> = { runtime.elements().iter() }
+        let elements = runtime.elements();
+        let mut cards: Vec<(f32, String)> = { elements.iter() }
             .filter(|one| one.path.ends_with("/card") && one.path.contains("/threads/"))
             .map(|one| (one.rect[1], one.path.clone()))
             .collect();

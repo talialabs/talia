@@ -21,20 +21,6 @@ fn key(runtime: &mut Runtime<App>, key: Key, alt: bool, shift: bool) {
     settle(runtime);
 }
 
-/// ⌥⌘ with an arrow on a Mac, Alt and Shift elsewhere (`layout.focusRight` and the others).
-fn go(runtime: &mut Runtime<App>, to: Key) {
-    let mac = cfg!(target_os = "macos");
-    let mods = Mods {
-        cmd: mac,
-        logo: mac,
-        shift: !mac,
-        alt: true,
-        ctrl: false,
-    };
-    runtime.key(KeyEvent { key: to, mods });
-    settle(runtime);
-}
-
 fn types(runtime: &mut Runtime<App>, words: &str) {
     runtime.key(KeyEvent::from(Key::Text(words.to_owned())));
     settle(runtime);
