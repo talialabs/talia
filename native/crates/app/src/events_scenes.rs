@@ -41,6 +41,8 @@ fn notice(id: &str, run: &str, words: &str, info: bool, count: u32) -> Arc<Item>
         words: words.into(),
         info,
         count,
+        title: None,
+        sign_in: false,
     };
     item(id, run, Status::Done, kind)
 }
@@ -117,6 +119,48 @@ pub(crate) fn happened(app: &mut App, dark: bool) {
     if let Some(main) = app.main_mut() {
         main.toggle("pulls");
     }
+}
+
+/// A run whose workspace could not be made, and after it a turn that runs with two warnings.
+pub(crate) fn running(app: &mut App, dark: bool) {
+    let unprepared = Failure {
+        label: "Workspace preparation failed".into(),
+        detail: "The branch `buoys` is checked out in another worktree.".into(),
+        failed: true,
+        limit: false,
+        reset_at: None,
+        verify: None,
+    };
+    let warned = |id: &str, title: Option<&str>, words: &str| {
+        let mut item = notice(id, "r2", words, false, 1);
+        if let Kind::Notice { title: held, .. } = &mut Arc::make_mut(&mut item).kind {
+            *held = title.map(str::to_owned);
+        }
+        item
+    };
+    let items = vec![
+        sent("first", "r1", "Draw the buoys.", Author::You, Value::Null),
+        item("unprepared", "r1", Status::Failed, Kind::Error(unprepared)),
+        sent(
+            "again",
+            "r2",
+            "Read the tide log.",
+            Author::You,
+            Value::Null,
+        ),
+        warned(
+            "warn",
+            Some("MCP server"),
+            "Failed to connect to linear-mcp right now.",
+        ),
+        warned("slow", None, "The model answers slowly."),
+    ];
+    let runs = [("r1", RunStatus::Failed), ("r2", RunStatus::Running)];
+    let mut thread = thread_of(items, &runs);
+    let mut times = thread.runs.to_vec();
+    times[0].retry_preparation = true;
+    thread.runs = times.into();
+    show(app, dark, thread);
 }
 
 /// Messages of others than the user here.

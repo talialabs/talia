@@ -65,6 +65,17 @@ pub fn payload(command: &str, thread: &str, failed: &Failed, model: Option<&Valu
     value
 }
 
+/// What prepares the workspace of a run again. `command` is a new id.
+#[must_use]
+pub fn prepare_again(command: &str, thread: &str, run: &str) -> Value {
+    serde_json::json!({
+        "type": "prepared-run.retry",
+        "commandId": command,
+        "threadId": thread,
+        "runId": run,
+    })
+}
+
 /// The words of an error as one reads them: a provider's JSON gives up its message.
 #[must_use]
 pub fn readable(error: &str) -> String {
@@ -137,6 +148,7 @@ mod tests {
                 status,
                 started: None,
                 completed: None,
+                retry_preparation: false,
             }]
             .into(),
             older: Older::None,
