@@ -585,8 +585,10 @@ fn the_keys_reach_every_way_to_add_a_project() {
 #[test]
 fn a_folder_with_no_origin_is_published_once_and_says_what_came_of_it() {
     let mut runtime = scene("start-publish");
-    let field = |runtime: &Runtime<App>, key: &str| label(runtime, key);
-    assert_eq!(field(&runtime, "publish-owner").as_deref(), Some("Owner"));
+    // The field is named for what the host calls the first part of a repository's path.
+    assert!(runtime.elements().into_iter().any(|one| {
+        one.role == "textbox" && one.accessible_name.as_deref() == Some("Owner")
+    }));
     press(&mut runtime, "publish-go");
     // While it runs there is no second press.
     assert!(element(&runtime, "publish-go").expect("it").disabled);
