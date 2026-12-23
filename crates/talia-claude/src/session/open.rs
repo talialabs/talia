@@ -161,10 +161,39 @@ impl Shared {
         })
     }
 
+    /// Stops a turn of an earlier run that is still open here. The runs of a
+    /// thread follow each other, so nobody waits for that turn any more: a Stop
+    /// can end a run before the server has read that its turn began. Upstream
+    /// refuses the new turn then; here the thread goes on.
+    async fn end_orphan(self: &Arc<Self>, input: &StartTurn) {
+        if is_continuation(input) {
+            return;
+        }
+        let process = {
+            let mut state = self.lock();
+            let orphan = state.events.active_turn().filter(|(_, turn)| {
+                turn.input.thread_id == input.thread_id && turn.input.attempt_id != input.attempt_id
+            });
+            let Some(id) = orphan.map(|(id, _)| id.clone()) else {
+                return;
+            };
+            tracing::warn!(turn = %id, "Claude still had the turn of an earlier run; it is stopped");
+            // It is active, so this cannot fail.
+            let _ = state.events.interrupt(&id);
+            state.live.as_ref().map(|live| live.process)
+        };
+        if let Some(process) = process
+            && !matches!(self.stop(process).await, Ok(true))
+        {
+            self.close_live().await;
+        }
+    }
+
     /// `prepared` is set once a failure shows the thread.
     async fn start(self: &Arc<Self>, input: &StartTurn, prepared: &mut bool) -> Result<(), Cause> {
         let known = required_native_id(&input.provider_thread).map_err(cause)?;
         let cwd = input.runtime_policy.cwd.clone();
+        self.end_orphan(input).await;
         let native = {
             let state = self.lock();
             if let Some((active, _)) = state.events.active_turn() {

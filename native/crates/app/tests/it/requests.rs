@@ -180,12 +180,48 @@ fn a_message_while_an_approval_waits_declines_it_with_the_text() {
                 request: "delete".into(),
                 feedback: Some("Move them away instead".into()),
                 reason: "Not connected.".into(),
+                maybe_arrived: false,
             });
     });
     settle(&mut runtime);
     assert_eq!(&*main_of(&runtime).draft.text, "Move them away instead");
     click(&mut runtime, "approve");
     assert!(matches!(last(&runtime), Action::Decide { .. }));
+}
+
+#[test]
+fn an_approval_that_did_not_arrive_waits_to_be_given_again() {
+    let decisions = |runtime: &Runtime<App>| {
+        let all = actions(runtime).iter();
+        all.filter(|action| matches!(action, Action::Decide { .. }))
+            .count()
+    };
+    for reason in [
+        "The connection broke before the server answered.",
+        "Not connected.",
+    ] {
+        let mut runtime = scene("approval");
+        click(&mut runtime, "approve");
+        assert_eq!(decisions(&runtime), 1);
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.heard(Event::NotAnswered {
+                thread: "t1".into(),
+                request: "delete".into(),
+                feedback: None,
+                reason: reason.into(),
+                maybe_arrived: false,
+            });
+            let view = main.view.clone();
+            main.show_at_once(view);
+        });
+        settle(&mut runtime);
+        // It stands there with why, and nothing goes by itself.
+        assert!(runtime.find("delete/approval").is_some());
+        assert_eq!(decisions(&runtime), 1);
+        click(&mut runtime, "approve");
+        assert_eq!(decisions(&runtime), 2);
+    }
 }
 
 #[test]

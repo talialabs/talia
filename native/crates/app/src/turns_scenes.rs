@@ -1,9 +1,14 @@
 //! Made-up threads for what is done with a turn (`scenes.rs`).
 
-use talia_native_client::thread::{Kind, Queued, RunStatus, Status};
+use std::sync::Arc;
 
-use crate::app::App;
-use crate::scenes::{answer, item, show, thread_of, user};
+use serde_json::json;
+use talia_native_client::shell::ThreadRow;
+use talia_native_client::thread::{Kind, Queued, RunStatus, Status};
+use talia_native_client::turns::banners::{Goal, Limited, RunStop};
+
+use crate::app::{App, Main};
+use crate::scenes::{NOW, answer, item, show, thread_of, user};
 
 const PLAN: &str = "# Start the fog signal at once
 
@@ -138,4 +143,61 @@ pub(crate) fn queue_edit(app: &mut App) {
     if let Some(main) = app.main_mut() {
         main.edit_queued("r3");
     }
+}
+
+/// Changes the list's row of the thread that is shown.
+fn row(main: &mut Main, change: impl FnOnce(&mut ThreadRow)) {
+    let shell = Arc::make_mut(&mut main.view.shell);
+    if let Some(row) = shell.threads.iter_mut().find(|row| row.id == "t1") {
+        change(Arc::make_mut(row));
+    }
+}
+
+/// The lines that offer something to do: a goal, a changed branch and a Stop left unanswered.
+pub(crate) fn banners(app: &mut App, dark: bool) {
+    let items = vec![
+        user("ask", "r1", "Make the fog signal start at once."),
+        answer("first-words", "r1", "Reading how it decides when to start."),
+    ];
+    let mut thread = thread_of(items, &[("r1", RunStatus::Running)]);
+    thread.stop = Some(RunStop {
+        run: "r1".into(),
+        unresponsive: true,
+        requested: Some(NOW - 42_000),
+        background: false,
+    });
+    show(app, dark, thread);
+    let Some(main) = app.main_mut() else { return };
+    main.set_config(&json!({"environment": {"capabilities": {"threadForceStop": true}}}));
+    row(main, |row| {
+        row.branch = Some("fix/fog-horn".into());
+        row.worktree = false;
+        row.goal = Some(Arc::new(Goal {
+            objective: "The signal starts within a second of the first reading".into(),
+            status: "active".into(),
+            tokens_used: Some(48_000),
+            time_used_seconds: Some(312),
+            ..Goal::default()
+        }));
+    });
+    main.draft
+        .replace_text("Run the tests for a clear night too.");
+}
+
+/// A usage limit ended the last turn.
+pub(crate) fn limited(app: &mut App, dark: bool) {
+    let items = vec![
+        user("ask", "r1", "Make the fog signal start at once."),
+        answer("first-words", "r1", "Reading how it decides when to start."),
+    ];
+    show(app, dark, thread_of(items, &[("r1", RunStatus::Failed)]));
+    let Some(main) = app.main_mut() else { return };
+    row(main, |row| {
+        row.limited = Some(Arc::new(Limited {
+            run: "r1".into(),
+            reset_at: Some("2026-12-21T14:05:00.000Z".into()),
+            stopped: NOW - 2_000,
+            ..Limited::default()
+        }));
+    });
 }
