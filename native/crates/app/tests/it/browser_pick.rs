@@ -10,7 +10,7 @@ use talia_native::app::browser_mark::MarkTool;
 use talia_native::app::{App, Main, Server, poll};
 use talia_native::{SIZE, browser_scenes, dictation_scenes, host_with, scenes};
 use talia_native_client::browser::stream::Seen;
-use talia_native_client::dictation::Heard;
+use talia_native_client::dictation::{Ask, Heard};
 use talia_native_client::{Action, Event, Store};
 use talia_native_testing::{Home, Server as Talia};
 
@@ -821,6 +821,24 @@ fn what_is_being_said_about_a_page_that_is_hidden_is_named_as_lost() {
     assert!(shows(&runtime, "What you were saying was not added."));
     told(&mut runtime, Heard::Transcript("Too late.".to_owned()));
     assert_eq!(comment(&runtime), "");
+}
+
+#[test]
+fn what_is_being_said_when_a_server_is_put_aside_is_still_written_down() {
+    let mut runtime = speaking();
+    press(&mut runtime, "dictate:browser-mark-comment");
+    runtime.update(|app, tx| app.look_away_and_back(tx));
+    settle(&mut runtime);
+    assert!(shows(&runtime, "What you marked is gone."));
+    assert!(!shows(&runtime, "What you were saying was not added."));
+    told(&mut runtime, Heard::Transcript("Make it bluer.".to_owned()));
+    // The mark is gone with the page's socket, so the words come in a message.
+    assert!(shows(&runtime, "Make it bluer."));
+    let main = runtime.state.main().expect("the main screen");
+    let asks = dictation_scenes::asked(main);
+    let count = |what: fn(&Ask) -> bool| asks.iter().filter(|ask| what(ask)).count();
+    assert_eq!(count(|ask| matches!(ask, Ask::Finish { .. })), 1);
+    assert_eq!(count(|ask| matches!(ask, Ask::Cancel { .. })), 0);
 }
 
 /// A movie keeps the socket of its page, and our server ends nobody's control by itself.

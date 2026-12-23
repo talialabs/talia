@@ -3959,7 +3959,10 @@ recorded keeps its socket for the movie and is sent `releaseControl`, since our
 server never ends control by itself. The typed comment stays with its thread and
 tab, and one sentence says that what was marked is gone, for a server put aside on
 the one that is shown. The web app drops all of it without a word. Settings or Usage
-over the window leave the page as it is.
+over the window leave the page as it is. Words still being spoken into the comment
+are cancelled with it, and that is said; those of a server that lost the keyboard or
+was put aside are written down all the same, and come in a message that holds them
+once the field is gone.
 
 
 ## The review guide of a pull request

@@ -641,12 +641,12 @@ impl Main {
     /// It is no longer on the window. What there is to say of that is for where it is seen.
     #[must_use]
     pub(super) fn put_aside(&mut self) -> Option<String> {
-        // A page nobody sees holds no agent up. Before the microphone is parked, so that what was
-        // being said about a mark is named as lost.
-        let mut said = None;
-        self.every_pane(|main| said = said.take().or(main.leave_watched_page()));
         // A server put aside is not polled: its microphone would stay open, unseen.
         self.dictation_parks();
+        // A page nobody sees holds no agent up. After the microphone, so that the words asked for
+        // are not cancelled with their mark.
+        let mut said = None;
+        self.every_pane(|main| said = said.take().or(main.leave_watched_page()));
         self.close_live_pages();
         self.stop_reading();
         // A setting that was typed is for this server, not for the next one.
