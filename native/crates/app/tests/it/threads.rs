@@ -21,7 +21,7 @@ use crate::window::{actions, main_of};
 use crate::{FRAME, enter, scene, settle};
 
 /// The newest request of a kind, and its number.
-fn asked(runtime: &Runtime<App>, method: &str) -> Option<(u64, Call)> {
+pub(crate) fn asked(runtime: &Runtime<App>, method: &str) -> Option<(u64, Call)> {
     actions(runtime)
         .iter()
         .rev()
@@ -202,7 +202,7 @@ fn a_new_worktree_starts_from_the_default_branch() {
 }
 
 /// The app, signed in to a real server that has the home's project.
-fn on_a_real_server(
+pub(crate) fn on_a_real_server(
     tokio: &tokio::runtime::Runtime,
     home: &Home,
 ) -> (Runtime<App>, Server, Session) {

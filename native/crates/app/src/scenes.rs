@@ -852,7 +852,7 @@ fn cloning(app: &mut App, dark: bool, phase: &str) {
 }
 
 /// Answers the last request of this kind, as the server would.
-fn answer_call(main: &mut Main, method: &str, value: serde_json::Value) {
+pub(crate) fn answer_call(main: &mut Main, method: &str, value: serde_json::Value) {
     let Server::Scripted(actions) = &main.server else {
         return;
     };
