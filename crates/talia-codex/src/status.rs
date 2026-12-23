@@ -4,7 +4,7 @@
 //! version is not looked up.
 
 use std::path::PathBuf;
-use std::sync::{Arc, PoisonError, RwLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -15,10 +15,13 @@ use talia_kernel::{FolderCatalog, ProviderStatus, RunningProgram};
 use talia_model::ProviderInstanceId;
 use talia_prims::clock::timeout;
 use talia_prims::js;
+use tokio::sync::mpsc;
+use tokio::task::JoinSet;
 
 use crate::adapter::DRIVER;
 use crate::helper::Helper;
 use crate::host::Host;
+use crate::login::{self, Logins, Watch};
 use crate::session::initialize_params;
 use crate::settings::{Instance, NOT_YET};
 use crate::{catalog, exec, limits, routes};
@@ -43,6 +46,9 @@ const CATALOG_LIMIT: Duration = Duration::from_secs(3);
 /// `DEFAULT_TIMEOUT_MS` of a probe.
 const VERSION_LIMIT: Duration = Duration::from_secs(4);
 const CATALOG_POLL: Duration = Duration::from_millis(100);
+/// `CODEX_STARTUP_WORK_GRACE`
+const STARTUP_GRACE: Duration = Duration::from_secs(60);
+const STARTUP_POLL: Duration = Duration::from_millis(500);
 
 /// What the last check of an instance found and others read: its adapter for
 /// the defaults of the models, and whoever writes short texts.
@@ -63,7 +69,22 @@ pub(crate) struct Status {
     /// keeps: the settings name none.
     pub ran: RwLock<Option<RunningProgram>>,
     /// Answers for the skills of folders.
-    pub helper: Helper,
+    pub helper: Arc<Helper>,
+    pub logins: Logins,
+    /// Of `auth.json` in the home, once somebody has asked to be told.
+    pub watch: OnceLock<Watch>,
+    /// The app-servers of checks that are left to finish their own work. They
+    /// end with the provider.
+    pub lingering: Mutex<JoinSet<()>>,
+}
+
+/// Killed if nobody gets to close it.
+struct Lingering(Client);
+
+impl Drop for Lingering {
+    fn drop(&mut self) {
+        self.0.control().kill();
+    }
 }
 
 struct Found {
@@ -117,6 +138,32 @@ impl Handler for Deaf {
 
 #[async_trait]
 impl ProviderStatus for Status {
+    /// `codex login` and `codex logout` in a terminal. A login that the server
+    /// keeps is not in the home, and `talia-sign-ins` tells of its changes.
+    fn outside_changes(&self) -> Option<mpsc::Receiver<()>> {
+        let settings = &self.instance.settings;
+        if !settings.enabled || settings.managed || self.watch.get().is_some() {
+            return None;
+        }
+        let home = &self.instance.home;
+        let home = home.effective().unwrap_or(&home.shared).to_owned();
+        // A home that is made of links is watched once it is one. The check
+        // says why it could not be made.
+        let instance = self.instance.clone();
+        let first = async move {
+            let _ = instance.prepare().await;
+        };
+        let clock = Arc::clone(&self.host.env.clock);
+        let (watch, changes) = login::watch(
+            home,
+            first,
+            clock,
+            self.logins.clone(),
+            Arc::clone(&self.helper),
+        );
+        self.watch.set(watch).ok().map(|()| changes)
+    }
+
     fn program(&self) -> Option<RunningProgram> {
         let ran = self.ran.read().unwrap_or_else(PoisonError::into_inner);
         ran.clone()
@@ -218,10 +265,12 @@ impl Status {
             return self.pending(now);
         }
         let is_managed = self.instance.settings.managed;
+        let checked = self.logins.current();
         let mut snapshot = match self.host.managed.as_ref().filter(|_| is_managed) {
             Some(managed) => self.check_managed(managed, now).await,
             None => self.snapshot(self.probe(&iso(now)).await),
         };
+        self.logins.confirm(&checked, &snapshot["auth"]);
         let listed = snapshot["models"].as_array().cloned().unwrap_or_default();
         // A failure that is not shown leaves what the adapter reads alone.
         if !(defer
@@ -388,7 +437,7 @@ impl Status {
             checked_at,
         };
         let asked = timeout(&**clock, LIMIT, self.ask(&client, &check)).await;
-        client.close().await;
+        self.stop_after_startup_work(client).await;
         match asked {
             None => {
                 let message = "Timed out while checking Codex app-server provider status.";
@@ -402,6 +451,33 @@ impl Status {
             }
             Some(Ok(found)) => found,
         }
+    }
+
+    /// `stopCodexAfterStartupWork`: Codex runs git, and ssh below it, for
+    /// plugin marketplaces as it starts, and exits without waiting. Stopping it
+    /// then can strand ssh in a request to the SSH agent. The answer does not
+    /// wait for this.
+    async fn stop_after_startup_work(&self, client: Client) {
+        if !client.control().busy().await {
+            client.close().await;
+            return;
+        }
+        let clock = Arc::clone(&self.host.env.clock);
+        let left = Lingering(client);
+        let mut lingering = self
+            .lingering
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        while lingering.try_join_next().is_some() {}
+        lingering.spawn(async move {
+            let quiet = async {
+                while left.0.control().busy().await {
+                    clock.sleep(STARTUP_POLL).await;
+                }
+            };
+            timeout(&*clock, STARTUP_GRACE, quiet).await;
+            left.0.close().await;
+        });
     }
 
     /// `probeCodexCliVersion`: an old Codex can exit before it says which one

@@ -5,12 +5,13 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
-use serde_json::Value;
+use serde_json::{Value, json};
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main, Server};
 use talia_native::menu;
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::send::Picture;
+use talia_native_client::shortcuts::{self, Rule};
 use talia_native_client::{Action, Session, Store};
 
 use crate::{scene, settle};
@@ -104,15 +105,19 @@ fn a_terminal_is_opened_and_hidden() {
     for key in [command('j'), alt(command('t'))] {
         let mut runtime = scene("tools");
         press(&mut runtime, key.clone());
-        assert!(matches!(
-            main_of(&runtime).surface(),
-            Some(Surface::Terminal(_))
-        ));
-        assert!(runtime.find("right-panel").is_some());
+        let main = main_of(&runtime);
+        let terminal = main.held_terminal().expect("a terminal").to_owned();
+        assert_eq!(main.panes().len(), 2, "below its thread");
+        assert!(runtime.find("right-panel").is_none());
         // The terminal has the keyboard now: the app's key is pressed from outside it.
         runtime.update(|_, tx| tx.blur());
+        press(&mut runtime, key.clone());
+        assert_eq!(main_of(&runtime).held_terminal(), None);
+        assert_eq!(main_of(&runtime).panes().len(), 1);
+        // It comes back as it was.
         press(&mut runtime, key);
-        assert!(runtime.find("right-panel").is_none());
+        assert_eq!(main_of(&runtime).held_terminal(), Some(terminal.as_str()));
+        assert_eq!(main_of(&runtime).panes().len(), 2);
     }
 }
 
@@ -138,12 +143,8 @@ fn the_letters_of_the_launcher_open_what_they_stand_by() {
         runtime.click("add-surface");
         settle(&mut runtime);
         press(&mut runtime, typed(letter));
-        let surface = main_of(&runtime).surface().cloned();
-        if terminal {
-            assert!(matches!(surface, Some(Surface::Terminal(_))), "{surface:?}");
-        } else {
-            assert_eq!(surface, Some(Surface::Diff));
-        }
+        assert_eq!(main_of(&runtime).held_terminal().is_some(), terminal);
+        assert_eq!(main_of(&runtime).surface(), Some(&Surface::Diff));
         assert!(runtime.find("open:diff").is_none(), "the launcher is gone");
     }
 }
@@ -194,7 +195,7 @@ fn escape_puts_the_launcher_away() {
 }
 
 fn pick(runtime: &mut Runtime<App>, title: &str) {
-    let items = menu::items(true);
+    let items = menu::items(true, false, shortcuts::defaults());
     let item = items.iter().find(|item| item.title() == title);
     let item = item.unwrap_or_else(|| panic!("no entry {title}"));
     runtime.update(|app, tx| assert!(item.invoke(app, tx), "{title} is off"));
@@ -203,7 +204,7 @@ fn pick(runtime: &mut Runtime<App>, title: &str) {
 
 #[test]
 fn every_entry_of_the_menu_bar_does_something() {
-    for item in menu::items(true) {
+    for item in menu::items(true, false, shortcuts::defaults()) {
         assert!(item.key_equivalent_shortcut().is_some(), "{}", item.title());
     }
     let mut runtime = scene("tools");
@@ -224,17 +225,47 @@ fn every_entry_of_the_menu_bar_does_something() {
     pick(&mut runtime, "Toggle Right Panel");
     assert!(runtime.find("right-panel").is_some());
     pick(&mut runtime, "Toggle Terminal");
-    assert!(matches!(
-        main_of(&runtime).surface(),
-        Some(Surface::Terminal(_))
-    ));
+    assert!(main_of(&runtime).held_terminal().is_some());
+    assert!(runtime.find("right-panel").is_some());
     pick(&mut runtime, "Toggle Terminal");
-    assert!(runtime.find("right-panel").is_none());
+    assert_eq!(main_of(&runtime).held_terminal(), None);
 
     let open = main_of(&runtime).thread_id().map(str::to_owned);
     pick(&mut runtime, "New Thread");
     assert!(main_of(&runtime).new_draft().is_some());
     assert_ne!(main_of(&runtime).thread_id().map(str::to_owned), open);
+}
+
+/// The keys an entry of the menu bar shows under these rules.
+fn shown(rules: &[Rule], title: &str) -> Option<String> {
+    let items = menu::items(true, false, rules);
+    let item = items.iter().find(|item| item.title() == title);
+    let keys = item.expect("an entry").key_equivalent_shortcut();
+    keys.map(|keys| keys.to_string())
+}
+
+#[test]
+fn the_menu_bar_shows_the_users_keys() {
+    let keys = |key: &str, alt: bool| {
+        json!({"key": key, "metaKey": false, "ctrlKey": false, "shiftKey": false,
+            "altKey": alt, "modKey": true})
+    };
+    let never = json!({"type": "identifier", "name": "false"});
+    let rules = shortcuts::rules(&json!([
+        {"command": "sidebar.toggle", "shortcut": keys("arrowup", true)},
+        // Taken away, and its usual key given to another command.
+        {"command": "diff.toggle", "shortcut": keys("d", false), "whenAst": never},
+        {"command": "usage.open", "shortcut": keys("j", false)},
+    ]));
+    let same = |written: &str| {
+        let keys: rune::Shortcut = written.parse().expect("keys");
+        Some(keys.to_string())
+    };
+    assert_eq!(shown(&rules, "Toggle Sidebar"), same("mod+alt+up"));
+    assert_eq!(shown(&rules, "Toggle Diff"), None);
+    // ⌘J is another command's now: the terminal keeps its other key.
+    assert_eq!(shown(&rules, "Toggle Terminal"), same("mod+alt+t"));
+    assert_eq!(shown(&rules, "New Thread"), same("mod+n"));
 }
 
 #[test]
@@ -245,10 +276,10 @@ fn without_a_server_the_entries_of_the_menu_bar_are_off() {
     let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
     let told = Rc::new(RefCell::new(Vec::new()));
     let hears = told.clone();
-    runtime.state.menu_bar = Some(Box::new(move |paired| hears.borrow_mut().push(paired)));
+    runtime.state.menu_bar = Some(Box::new(move |paired, _| hears.borrow_mut().push(paired)));
     // Only what is the window's own works then.
     let window = ["Actual Size", "Zoom In", "Zoom Out", "Toggle Full Screen"];
-    for item in menu::items(false) {
+    for item in menu::items(false, false, shortcuts::defaults()) {
         let title = item.title();
         assert_eq!(item.is_enabled(), window.contains(&title), "{title}");
     }

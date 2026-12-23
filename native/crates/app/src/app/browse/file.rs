@@ -116,6 +116,7 @@ impl Main {
         match file_tools::form(path) {
             Form::Picture => false,
             Form::Markdown => !self.renders_markdown(path),
+            Form::Table => !self.renders_table(path),
             _ => true,
         }
     }

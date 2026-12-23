@@ -10,8 +10,8 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use axum::Router;
-use axum::http::StatusCode;
 use axum::http::request::Parts;
+use axum::http::{StatusCode, header};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
 use futures_util::stream::BoxStream;
@@ -388,6 +388,7 @@ impl Server {
                 socket,
                 said: Vec::new(),
                 pictures: 0,
+                width: 0,
             }),
             Err(tokio_tungstenite::tungstenite::Error::Http(response)) => {
                 Err(response.status().as_u16())
@@ -420,6 +421,8 @@ pub struct Viewer {
     pub said: Vec<Value>,
     /// How many pictures came.
     pub pictures: usize,
+    /// How wide the last one is.
+    pub width: u16,
 }
 
 impl Viewer {
@@ -438,6 +441,7 @@ impl Viewer {
                 if !data.is_empty() {
                     assert_eq!(&data[..2], &[0xff, 0xd8], "a picture is a JPEG");
                     self.pictures += 1;
+                    self.width = jpeg_width(&data);
                 }
                 self.send(json!({ "type": "ack" })).await?;
             }
@@ -477,6 +481,23 @@ impl Viewer {
         Ok(())
     }
 
+    /// Reads until the last picture is `width` across.
+    pub async fn until_width(&mut self, width: u16) -> anyhow::Result<()> {
+        // A moving page keeps pictures coming, so one read's patience never ends.
+        let reading = async {
+            while self.width != width {
+                if let Some(closed) = self.read().await? {
+                    anyhow::bail!("closed with {closed:?}");
+                }
+            }
+            Ok(())
+        };
+        match tokio::time::timeout(PATIENCE, reading).await {
+            Ok(read) => read,
+            Err(_) => anyhow::bail!("no picture {width} across; the last is {}", self.width),
+        }
+    }
+
     pub async fn until_closed(&mut self) -> anyhow::Result<(u16, String)> {
         loop {
             if let Some(closed) = self.read().await? {
@@ -484,6 +505,20 @@ impl Viewer {
             }
         }
     }
+}
+
+/// The width in a JPEG's frame header.
+fn jpeg_width(data: &[u8]) -> u16 {
+    let mut at = 2;
+    while let Some(&[0xff, marker, high, low]) = data.get(at..at + 4) {
+        if matches!(marker, 0xc0..=0xc2) {
+            return data
+                .get(at + 7..at + 9)
+                .map_or(0, |width| u16::from_be_bytes([width[0], width[1]]));
+        }
+        at += 2 + usize::from(u16::from_be_bytes([high, low]));
+    }
+    0
 }
 
 /// A local site: a button that retitles the page, a field whose text becomes
@@ -519,7 +554,26 @@ pub async fn site() -> anyhow::Result<String> {
           onkeydown = (event) => { if (event.key === 'r') \
             document.oncopy = (copy) => { copy.clipboardData.setData('text/plain', 'replaced'); \
               copy.preventDefault(); }; };</script>";
+    // A box that moves until the button is pressed.
+    const MOVING: &str = "<!doctype html><title>moving</title>\
+        <style>div{width:200px;height:100px;background:red;animation:m 1s linear infinite alternate}\
+          @keyframes m{to{transform:translateX(500px)}}</style><div></div>\
+        <button style='position:fixed;left:0;top:120px;width:200px;height:40px' \
+          onclick=\"document.querySelector('div').style.animation='none'\">stop</button>";
+    // Its service worker sets a badge, which would end a worker left as it is.
+    const BADGE: &str = "<!doctype html><title>waiting</title><script>\
+        navigator.serviceWorker.onmessage = (event) => { document.title = event.data; };\
+        navigator.serviceWorker.register('/worker.js');\
+        navigator.serviceWorker.ready.then((ready) => ready.active.postMessage('badge'));</script>";
+    const WORKER: &str = "onmessage = async (event) => { let said = 'badged';\
+        try { await navigator.setAppBadge(1); await navigator.clearAppBadge(); }\
+        catch (error) { said = 'threw ' + error; }\
+        event.source.postMessage(said); };";
+    let worker = [(header::CONTENT_TYPE, "text/javascript")];
     let router = Router::new()
+        .route("/moving", get(|| async { Html(MOVING) }))
+        .route("/badge", get(|| async { Html(BADGE) }))
+        .route("/worker.js", get(move || async move { (worker, WORKER) }))
         .route("/copy", get(|| async { Html(COPY) }))
         .route("/select", get(|| async { Html(SELECT) }))
         .route("/opener", get(|| async { Html(OPENER) }))

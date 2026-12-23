@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::right::Surface;
-use talia_native::app::{App, Server};
-use talia_native::devices_scenes::{says, seen, state};
+use talia_native::app::{App, Main, Server};
+use talia_native::devices_scenes::{beside, says, seen, state};
 use talia_native::{SIZE, host_with};
 use talia_native_client::browser::stream::Seen;
 use talia_native_client::{Action, Event, Store};
@@ -49,7 +49,7 @@ fn answer(runtime: &mut Runtime<App>, method: &str, value: Value) {
 /// What was said to the device's screen.
 fn told(runtime: &Runtime<App>) -> Vec<String> {
     let message = |action: &Action| match action {
-        Action::Tell { message, .. } => Some(message.clone()),
+        Action::Tell { message, .. } => Some(message.to_string()),
         _ => None,
     };
     actions(runtime).iter().filter_map(message).collect()
@@ -124,7 +124,7 @@ fn the_list_starts_a_device_and_shows_it_in_a_tab_of_its_own() {
     assert!(runtime.find("tab:device").is_none(), "the list became it");
     assert_eq!(
         watched(&runtime),
-        ["/api/device-hub/vendor/serve-emu/ws?device=emulator-5556&video=0&hostId=local"]
+        ["/api/device-hub/vendor/serve-emu/ws?device=emulator-5556&frame-meta=1&hostId=local"]
     );
 }
 
@@ -216,6 +216,22 @@ fn the_screen_and_the_buttons_speak_to_the_device() {
         let at = touches[0][side].as_f64().expect("a number");
         assert!((at - 0.5).abs() < 0.01, "{side} {at}");
     }
+
+    // The screen has the keyboard now. A named key goes also with Control held.
+    settle(&mut runtime);
+    let before = told(&runtime).len();
+    let mut left = KeyEvent::from(Key::Left);
+    (left.mods.ctrl, left.mods.cmd) = (true, true);
+    runtime.key(left);
+    runtime.key(KeyEvent::from(Key::Text("a".into())));
+    settle(&mut runtime);
+    assert_eq!(
+        told(&runtime)[before..],
+        [
+            r#"{"type":"key","keycode":21}"#,
+            r#"{"type":"text","text":"a"}"#
+        ]
+    );
 
     // A swipe upwards.
     let (x, y) = runtime.find("device-screen").expect("the screen");
@@ -346,14 +362,12 @@ fn a_device_that_an_agent_opens_appears_and_a_closed_tab_stays_closed() {
     assert!(!matches!(main.surface(), Some(Surface::Device(Some(_)))));
 }
 
-#[test]
-fn an_emulator_is_listed_seen_and_pressed_through_the_server() {
-    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
-    let home = Home::new().devices();
+/// A real server with a scripted emulator, its list, and the emulator opened from it.
+fn opened(home: &Home, tokio: &tokio::runtime::Runtime) -> (Talia, Runtime<App>) {
     let (server, link) = tokio.block_on(async {
-        let server = Talia::start(&home, 0).await;
+        let server = Talia::start(home, 0).await;
         let session = server.pair().await;
-        server.create_project(&home, &session).await;
+        server.create_project(home, &session).await;
         server.create_thread(&session, "one", "First thread").await;
         let link = server.new_pairing_url(&session).await;
         (server, link)
@@ -377,12 +391,73 @@ fn an_emulator_is_listed_seen_and_pressed_through_the_server() {
         runtime.find("device-name:emulator-5554").is_some()
     });
     runtime.click("device-name:emulator-5554");
-    until(&mut runtime, "the screen's picture and input", |runtime| {
-        let main = runtime.state.main();
-        let live = main.and_then(|main| main.device.live.as_ref());
-        live.is_some_and(|live| live.size == Some((90, 200)) && live.input)
+    (server, runtime)
+}
+
+/// The screen's picture has this size and input is taken.
+fn shows(runtime: &Runtime<App>, size: (u32, u32)) -> bool {
+    let main = runtime.state.main();
+    let live = main.and_then(|main| main.device.live.as_ref());
+    live.is_some_and(|live| live.size == Some(size) && live.input)
+}
+
+/// Runs for half a second, and then until `done`, and says how many frames after the half second
+/// showed something new.
+fn draws(runtime: &mut Runtime<App>, done: impl Fn(Duration) -> bool) -> u32 {
+    let settled = Instant::now();
+    while settled.elapsed() < Duration::from_millis(500) {
+        runtime.frame(FRAME);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let (start, mut drawn) = (Instant::now(), 0);
+    while !done(start.elapsed()) {
+        assert!(start.elapsed() < talia_native_testing::PATIENCE, "not done");
+        drawn += u32::from(runtime.step_headless(FRAME));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    drawn
+}
+
+#[test]
+fn a_video_that_cannot_be_read_gives_way_to_a_picture_a_second() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new().devices();
+    // A parameter set and the start of a picture, then noise.
+    let mut damaged = vec![
+        0, 0, 0, 1, 9, 0x10, 0, 0, 0, 1, 0x67, 0x42, 0xc0, 0x1e, 0xff,
+    ];
+    damaged.extend([0, 0, 0, 1, 0x68, 0xff, 0xff, 0, 0, 0, 1, 0x65]);
+    damaged.extend((0..600u32).map(|at| u8::try_from(at * 97 % 251).unwrap_or(1) | 1));
+    home.video(&damaged);
+    let (server, mut runtime) = opened(&home, &tokio);
+    until(&mut runtime, "the line that says why", |runtime| {
+        named(
+            runtime,
+            "One picture a second: the video could not be read.",
+        )
+    });
+    until(&mut runtime, "a screenshot and input", |runtime| {
+        shows(runtime, (90, 200))
+    });
+    let shots = || home.hub_log().matches("/api/screenshot").count();
+    let before = shots();
+    let drawn = draws(&mut runtime, |_| shots() >= before + 2);
+    assert_eq!(drawn, 0, "an unchanged screen draws");
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+#[test]
+fn an_emulator_is_listed_seen_and_pressed_through_the_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new().devices();
+    let (server, mut runtime) = opened(&home, &tokio);
+    // The video's size: the screenshots' is another.
+    until(&mut runtime, "the video and input", |runtime| {
+        shows(runtime, (96, 200))
     });
     assert!(runtime.find("tab:device:local:emulator-5554").is_some());
+    assert!(runtime.find("device-reconnect").is_none());
 
     runtime.click("device-screen");
     runtime.click("device:home");
@@ -392,23 +467,71 @@ fn an_emulator_is_listed_seen_and_pressed_through_the_server() {
             && log.contains(r#"input {"type":"home"}"#)
     });
 
-    // The picture is asked for again and again; the same one draws nothing.
+    // While the video plays its pictures are shown (the stand-in's loop is not quite still) and no
+    // screenshots are taken.
     let shots = || home.hub_log().matches("/api/screenshot").count();
-    let settled = Instant::now();
-    while settled.elapsed() < Duration::from_millis(500) {
-        runtime.frame(FRAME);
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    let (before, start, mut drawn) = (shots(), Instant::now(), 0);
-    while shots() < before + 2 {
-        assert!(
-            start.elapsed() < talia_native_testing::PATIENCE,
-            "no new picture"
-        );
-        drawn += u32::from(runtime.frame(FRAME));
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    assert_eq!(drawn, 0, "an unchanged screen draws");
+    let before = shots();
+    let drawn = draws(&mut runtime, |passed| passed > Duration::from_secs(2));
+    assert!(drawn > 0, "the video stands still");
+    assert_eq!(shots() - before, 0);
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+#[test]
+fn two_panes_on_one_device_share_one_stream() {
+    let mut runtime = scene("beside-streaming");
+    let main = runtime.state.main().expect("the main screen");
+    let panes = ["t1", "t3"].map(|thread| main.pane_of(thread).expect("a pane"));
+    runtime.update(|app, _| beside(app.main_mut().expect("the main screen"), panes));
+    settle(&mut runtime);
+    let streams = |runtime: &Runtime<App>| {
+        let numbers = |action: &Action| match action {
+            Action::Screen { number, .. } => Some(("watch", *number)),
+            Action::Unwatch { number } => Some(("end", *number)),
+            _ => None,
+        };
+        actions(runtime)
+            .iter()
+            .filter_map(numbers)
+            .collect::<Vec<_>>()
+    };
+    let lives = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("the main screen");
+        panes.map(|pane| {
+            let live = main.pane_ref(pane)?.device.live.as_ref()?;
+            Some((live.size, live.input))
+        })
+    };
+    let first = streams(&runtime);
+    assert!(matches!(first.as_slice(), [("watch", _)]), "{first:?}");
+    screen_says(&mut runtime, Seen::Size(90, 200));
+    screen_says(
+        &mut runtime,
+        Seen::Said(json!({"type": "input", "connected": true})),
+    );
+    assert_eq!(lives(&runtime), [Some((Some((90, 200)), true)); 2]);
+
+    // Asked for again in one pane: one new stream for both.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.in_pane(panes[1], Main::reconnect_device);
+    });
+    settle(&mut runtime);
+    let again = streams(&runtime);
+    assert!(
+        matches!(again.as_slice(), [("watch", a), ("end", b), ("watch", c)] if a == b && a != c),
+        "{again:?}"
+    );
+
+    // One pane closes and the other keeps the stream.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.in_pane(panes[1], |main| {
+            main.close_shown_tab();
+        });
+    });
+    settle(&mut runtime);
+    assert_eq!(streams(&runtime).len(), 3);
+    assert_eq!(lives(&runtime)[0], Some((None, false)));
 }

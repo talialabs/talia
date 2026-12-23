@@ -274,19 +274,50 @@ pub fn links(answer: &Value) -> Result<Vec<Link>, String> {
         .map_err(|_| "The list of linked machines could not be read.".to_owned())
 }
 
+#[must_use]
+pub fn linked_names() -> Call {
+    Call::read("peerLinks.names", json!({})).within(ASKING)
+}
+
+/// The answer of [`linked_names`] (`linkedEnvironmentNames`): each machine once, where it first
+/// stood, under its last name.
+#[must_use]
+pub fn names(answer: &Value) -> Vec<(String, String)> {
+    let mut names: Vec<(String, String)> = Vec::new();
+    for link in answer["links"].as_array().into_iter().flatten() {
+        let (Some(id), Some(label)) = (link["environmentId"].as_str(), link["label"].as_str())
+        else {
+            continue;
+        };
+        match names.iter_mut().find(|(known, _)| known == id) {
+            Some((_, name)) => label.clone_into(name),
+            None => names.push((id.to_owned(), label.to_owned())),
+        }
+    }
+    names
+}
+
 /// Whether this session may move threads (`canMoveThreadsAtom`), of `/api/auth/session`.
 #[must_use]
 pub fn may_move(session: &Value) -> bool {
-    let holds = |key: &str| {
-        let list = session[key].as_array();
-        list.is_some_and(|list| list.iter().any(|one| one == "orchestration:operate"))
-    };
+    holds(session, "orchestration:operate")
+}
+
+/// Whether this session may link machines and forget them, of the same answer.
+#[must_use]
+pub fn may_link(session: &Value) -> bool {
+    holds(session, "access:write")
+}
+
+pub(crate) fn holds(session: &Value, scope: &str) -> bool {
     let held = if session["permissions"].is_array() {
         "permissions"
     } else {
         "scopes"
     };
-    session["authenticated"] == json!(true) && holds(held)
+    let list = session[held].as_array();
+    session["authenticated"] == json!(true)
+        && list.is_some_and(|list| list.iter().any(|one| one == scope))
 }
 
 /// Whether the server says it links to other machines (`offersLinkedEnvironments`).

@@ -1,0 +1,205 @@
+//! Dictation in made-up states, for pictures and tests. The microphone is made up too: nothing here
+//! records.
+
+use std::rc::Rc;
+
+use serde_json::{Value, json};
+use talia_native_client::dictation::{
+    Ask, Chosen, Engine, Failure, Heard, Model, Models, Offer, Provider, Way,
+};
+use talia_native_client::{Action, Event};
+
+use crate::app::dictation::Microphone;
+use crate::app::settings::Page;
+use crate::app::{App, Main, Server};
+use crate::microphone::{Opened, Recording};
+use crate::settings_scenes;
+
+/// A second of a made-up voice, loud and soft by turns.
+#[must_use]
+#[expect(clippy::cast_precision_loss, reason = "small numbers")]
+pub fn voice() -> Vec<f32> {
+    (0..16_000)
+        .map(|at| {
+            let loud = 0.05 + 0.1 * ((at / 2_400) % 3) as f32;
+            if at % 2 == 0 { loud } else { -loud }
+        })
+        .collect()
+}
+
+/// A microphone that has heard [`voice`] by the time it is open.
+#[must_use]
+pub fn microphone() -> Microphone {
+    Rc::new(|mut hear, _| {
+        hear(&voice());
+        Ok(Opened::Recording(Recording {
+            rate: 16_000,
+            lost: Box::new(|| false),
+        }))
+    })
+}
+
+/// The settings' configuration, of a server that sends sound to providers.
+#[must_use]
+pub fn config() -> Value {
+    let mut config = settings_scenes::config(46);
+    config["environment"] = json!({"capabilities": {
+        "voiceTranscription": false, "cloudVoiceTranscription": true, "voicePcm16": true}});
+    config
+}
+
+/// What the app has asked of its dictation, the newest last.
+#[must_use]
+pub fn asked(main: &Main) -> Vec<&Ask> {
+    let Server::Scripted(actions) = &main.server else {
+        return Vec::new();
+    };
+    actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::Voice(ask) => Some(ask),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The answer to the last question for the offer.
+pub fn offered(main: &mut Main, engine: bool, keys: Vec<Provider>) {
+    let number = asked(main).iter().rev().find_map(|ask| match ask {
+        Ask::Offer { number, .. } => Some(*number),
+        _ => None,
+    });
+    let engine = engine.then_some(Engine {
+        live: true,
+        live_pcm16: true,
+    });
+    if let Some(number) = number {
+        let heard = Heard::Offer(Ok(Offer {
+            engine,
+            keys,
+            no_model: false,
+        }));
+        main.heard(Event::Voice { number, heard });
+    }
+}
+
+/// Something heard of the recording that runs now.
+pub fn told(main: &mut Main, heard: Heard) {
+    let number = asked(main).iter().rev().find_map(|ask| match ask {
+        Ask::Start { number, .. } => Some(*number),
+        _ => None,
+    });
+    if let Some(number) = number {
+        main.heard(Event::Voice { number, heard });
+    }
+}
+
+/// A thread of a server with a key for `OpenAI`, chosen for this device.
+pub fn ready(app: &mut App, dark: bool) {
+    settings_scenes::limits(app, dark, 46);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    main.environment = "atlas".to_owned();
+    let openai = Chosen::Way(Way::Cloud(Provider::Openai));
+    main.dictation.set_up(Some(microphone()), false, openai);
+    main.set_config(&config());
+    offered(main, false, vec![Provider::Openai, Provider::Xai]);
+}
+
+pub fn recording(app: &mut App, dark: bool) {
+    ready(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    main.draft.replace_text("Before the release, ");
+    main.press_dictation();
+    main.hear_microphone();
+    let partial = Heard::Partial {
+        committed: "check that the upload keeps".to_owned(),
+        tentative: " its retry button".to_owned(),
+    };
+    told(main, partial);
+}
+
+pub fn transcribing(app: &mut App, dark: bool) {
+    recording(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.finish_dictation();
+    }
+}
+
+pub fn failed(app: &mut App, dark: bool) {
+    transcribing(app, dark);
+    if let Some(main) = app.main_mut() {
+        let failure = Failure {
+            message: "Could not transcribe this recording.".to_owned(),
+            again: true,
+        };
+        told(main, Heard::Failed(failure));
+    }
+}
+
+pub fn settings(app: &mut App, dark: bool) {
+    ready(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.open_settings(Page::Voice);
+        offered(main, false, vec![Provider::Openai, Provider::Xai]);
+    }
+}
+
+pub fn consent(app: &mut App, dark: bool) {
+    settings(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.confirm_voice(Some(Way::Cloud(Provider::Xai)));
+    }
+}
+
+/// The answer to the last question for the server's models.
+pub fn listed(main: &mut Main, models: &[(&str, &str, u64, bool)]) {
+    let number = asked(main).iter().rev().find_map(|ask| match ask {
+        Ask::Models { number } => Some(*number),
+        _ => None,
+    });
+    let models = models
+        .iter()
+        .map(|&(name, state, downloaded, active)| Model {
+            id: name.to_lowercase(),
+            name: name.to_owned(),
+            description: "Writes down speech in many languages.".to_owned(),
+            size: 200 * 1024 * 1024,
+            state: state.to_owned(),
+            downloaded: (downloaded > 0).then_some(downloaded * 1024 * 1024),
+            active,
+            recommended: false,
+        })
+        .collect();
+    if let Some(number) = number {
+        let heard = Heard::Models(Ok(Models {
+            unsupported: None,
+            models,
+        }));
+        main.heard(Event::Voice { number, heard });
+    }
+}
+
+/// The Voice settings of a server with its own engine and no model yet.
+pub fn models(app: &mut App, dark: bool) {
+    ready(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let mut config = config();
+    config["environment"]["capabilities"]["voiceTranscription"] = json!(true);
+    main.set_config(&config);
+    main.open_settings(Page::Voice);
+    offered(main, false, vec![Provider::Openai]);
+    listed(
+        main,
+        &[
+            ("Small", "installed", 0, true),
+            ("Parakeet", "downloading", 90, false),
+            ("Large", "downloadable", 0, false),
+        ],
+    );
+}

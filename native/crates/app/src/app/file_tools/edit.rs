@@ -11,11 +11,11 @@ use rune_kit::CodeLayoutHandle;
 use serde_json::Value;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::file_tools::save::{Effect, Save};
-use talia_native_client::file_tools::{self, FILE_CHANGED, Form, text};
+use talia_native_client::file_tools::{self, FILE_CHANGED, Form, markdown, text};
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, NOT_REACHED, Refusal, file_link};
 
-use crate::file_tools_view::{LINE, SCROLL};
+use crate::file_tools_view::SCROLL;
 
 use super::super::notices::Notice;
 use super::{Key, Main};
@@ -73,6 +73,8 @@ pub struct Editing {
     tabs: bool,
     /// The server refused the last write as changed, and it is being compared again.
     turned_away: bool,
+    /// How many writes of it the server refused as changed.
+    refusals: u32,
 }
 
 fn indented_with_tabs(contents: &str) -> bool {
@@ -103,6 +105,7 @@ impl Editing {
             failure: None,
             tabs: indented_with_tabs(contents),
             turned_away: false,
+            refusals: 0,
         }
     }
 
@@ -141,6 +144,12 @@ impl Editing {
     #[must_use]
     pub fn has_failed(&self) -> bool {
         self.save.has_failed()
+    }
+
+    /// How many writes the server refused because the file was not what had been read.
+    #[must_use]
+    pub fn server_refusals(&self) -> u32 {
+        self.refusals
     }
 
     /// The question that waits, if one does.
@@ -274,10 +283,11 @@ impl Main {
         let Some(editing) = shown.and_then(|key| self.file_tools.editing.get(key)) else {
             return;
         };
+        let high = crate::look::code_line(self.device());
         let place = editing.layout.position_for_byte(at);
         let [x, y] = place.unwrap_or_else(|| {
             let before = editing.edit.text.get(..at).unwrap_or_default();
-            [0.0, before.matches('\n').count() as f32 * LINE]
+            [0.0, before.matches('\n').count() as f32 * high]
         });
         // Something of what stands before it and above it stays in sight.
         let x = if x > SIDEWAYS {
@@ -285,7 +295,7 @@ impl Main {
         } else {
             0.0
         };
-        tx.scroll_to(SCROLL, x, (y - 3.0 * LINE).max(0.0));
+        tx.scroll_to(SCROLL, x, (y - 3.0 * high).max(0.0));
     }
 
     /// The file is shown: its writes go on.
@@ -335,6 +345,25 @@ impl Main {
         }
         self.notice_typing(&key);
         self.wake_for_files(tx);
+    }
+
+    /// A box of the rendered Markdown was pressed: its marker, at `at` of the editor's text, is
+    /// rewritten, and saved as something typed is.
+    pub fn tick_task(&mut self, path: &str, at: usize, checked: bool, now: Millis, tx: &mut Tx) {
+        let Some(key) = self.key_of(path) else {
+            return;
+        };
+        let Some(editing) = self.file_tools.editing.get_mut(&key) else {
+            return;
+        };
+        let Some(text) = markdown::with_task(&editing.edit.text, at, checked) else {
+            return;
+        };
+        // One step to undo; the caret stays where it was, the length being the same.
+        let (anchor, focus) = (editing.edit.anchor, editing.edit.focus);
+        editing.edit.replace_text_recorded(text);
+        (editing.edit.anchor, editing.edit.focus) = (anchor, focus);
+        self.file_typed(path, now, tx);
     }
 
     /// Writes what was typed now rather than after the pause.
@@ -644,6 +673,7 @@ impl Main {
             // so that a server that goes on refusing is a write that failed.
             Err(refusal) if refusal.tag == FILE_CHANGED && !editing.turned_away => {
                 editing.turned_away = true;
+                editing.refusals += 1;
                 return self.compare_and_write(key, contents);
             }
             Ok(()) => {
@@ -938,7 +968,7 @@ mod unsaved_text {
         let named = app.quit_question().expect("a question");
         assert_eq!(named.len(), 1);
         assert_eq!(named[0].path, PATH);
-        app.stay();
+        app.stay(&mut tx);
         assert!(app.quit_question().is_none());
     }
 }

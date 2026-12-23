@@ -1,6 +1,8 @@
 # Trying agent scopes on a real systemd
 
-No test has ever used a real one. Needs Linux with a user session (`echo $XDG_RUNTIME_DIR` prints a folder). Use a
+The automatic tests use scripts instead of a real one. On 2026-12-23 `crates/talia-service/tests/trial/run-protect`
+did the steps below, but not 11, on a rented machine with Ubuntu 24.04 (systemd 255, kernel 6.8, 30 GB, swap), with
+a stand-in for Claude: see the end. To do it by hand: needs Linux with a user session (`echo $XDG_RUNTIME_DIR` prints a folder). Use a
 home for the trial, not `~/.talia`. Nothing below names a unit of another program; look before you stop anything.
 
 1. Start: `TALIA_AGENT_SCOPES=1 talia serve --base-dir ~/talia-trial`. The log says "Agent scopes are on" with the
@@ -19,6 +21,15 @@ home for the trial, not `~/.talia`. Nothing below names a unit of another progra
    log or `ps`) and wait ten seconds: `claude` ends by itself, `sleep` stays. Start the server again as in 1: the
    log says "Stopping agents left by a previous server", and `sleep` is gone.
 8. Start a second server on the same folder while the first runs: it refuses, and the first one's agents go on.
+9. Open two terminals: `systemd-cgls --user-unit app-talia.slice` shows two `talia-terminal-….scope` directly in
+   `app-talia-agents.slice`. In one run `nohup sleep 1000 &`, then close it: its scope stays with `sleep` alone, and
+   the other terminal goes on. Repeat the end of step 7: this `sleep` is still there after the start. End it with
+   `kill`; the scope is gone then.
+10. Open a page in the preview without the desktop app: `talia-preview-browser-….scope` is in the slice of step 3, the
+   page is drawn, and the scope is gone when the server is stopped (for an incognito tab: when it is closed).
+11. While an agent runs, `systemctl --user set-property --runtime app-talia-agents.slice MemoryHigh=300M`: the app
+   should soon warn about memory and name the agent. The next start of an agent does not put the limit
+   back; a new start of the server does.
 
 Undo: stop the server, then stop the slice of step 3, by its whole name:
 
@@ -33,3 +44,25 @@ Only when no other talia of yours runs, because these end the agents of all of t
 The limits stay until the next boot, on talia's two slices only; without the variable nothing runs in those. Do not
 use `systemctl --user revert` or `daemon-reload` to take them away: both have the user's systemd load its units
 again, and that switches off what systemd-oomd watches for everything the user runs (systemd/systemd#43174).
+
+## What was seen
+
+Steps 1 to 10 went as described, 10 after a repair. In numbers, and where there was more to see:
+
+- The limits were `MemoryHigh` 24.6 GiB and `MemoryMax` 26.6 GiB, the slice's as in the log; weight 10 for
+  processor and disk. Agents, their commands, terminals and the browser had the OOM score 300, the server 200.
+- 5: with 60 MB for one agent's scope and no swap, a command of the agent that took 300 MB ended that agent alone.
+  Its thread said "Killed: out of memory.", its next message started a new agent. The same in a terminal ended that
+  terminal alone. The server kept its process id, the other agent worked on, and `systemctl --user --failed` was
+  empty, also for the terminal.
+- 7: after `kill -9` the service came back by itself, ended what the first agent had left, and went on with its turn.
+- **10 failed at first.** Chrome moved itself, a second after its start, to a scope of its own directly in
+  `app.slice`, with no limit. talia now starts it without the D-Bus address with which it asks systemd for that, and
+  it stays. A Chrome that was started in a *terminal* still leaves, and one of an agent will too.
+- Without a scope, in the server's group: `claude --version` and the short start of `claude` that asks which models
+  and commands there are, as upstream's, and one small shell for each agent that ends it with the server. While the
+  server is protected they get the score 300 from it.
+- `service protect` and `--undo`: `docs/design/as-built/talia-service.md`.
+
+Not tried: step 11, another agent than Claude, a real Claude, a machine whose own memory runs out (only a scope's
+limit was reached), a machine without swap or with cgroups v1, a reboot.

@@ -1,7 +1,9 @@
 //! The message field. While a turn runs, a message goes into it; the round button then stops it
 //! unless there is something to send.
 
-use rune::{El, FileDialogOptions, Key, KeyEvent, PointerPress, Tx, col, el, icon, row, text};
+use rune::{
+    El, FileDialogOptions, Icon, Key, KeyEvent, PointerPress, Tx, col, el, icon, row, text,
+};
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::places::clones::ProjectClone;
@@ -13,15 +15,43 @@ use talia_native_client::requests::Reply;
 use crate::app::threads::Stage;
 use crate::app::{App, Main};
 use crate::field::Menu;
-use crate::look::{COLUMN, COLUMN_PAD, Look, TINY};
-use crate::{ask, attachments, choose, icons, keys, limits, mentions, queue_view};
+use crate::look::{COLUMN_PAD, Look, TINY};
+use crate::sidebar::ThreadDrag;
+use crate::{
+    ask, attachments, choose, dictation_view, icons, keys, limits, mentions, queue_view,
+    terminal_view,
+};
 
 pub const FIELD: &str = "message";
 
 /// Gives the message field the keyboard, as the web app does when a thread is opened
-/// (`useFocusComposerOnThreadOpen`).
+/// (`useFocusComposerOnThreadOpen`), or the terminal where the pane shows one.
 pub fn focus(main: &Main, tx: &mut Tx) {
-    tx.focus_when_shown_in(main.keyboard_key(), FIELD, false);
+    let terminal = main.keyboard_terminal().map(terminal_view::key);
+    let field = terminal.unwrap_or_else(|| FIELD.to_owned());
+    tx.focus_when_shown_in(main.keyboard_key(), field, false);
+}
+
+/// The same after something was done to a thread of any server: the shown one's field has it.
+pub fn focus_shown(app: &App, tx: &mut Tx) {
+    if let Some(main) = app.main() {
+        focus(main, tx);
+    }
+}
+
+/// The sign on a chip of a message field, for the links that have one.
+pub(crate) fn pill_sign(link: &str) -> Option<&'static Icon> {
+    if link.starts_with("[Assistant quote](") {
+        Some(&icons::QUOTE)
+    } else if link.contains("](t3-context://v1/thread/") {
+        Some(&icons::MESSAGES)
+    } else if link.contains("](t3-context://v1/environment/") {
+        Some(&icons::SERVER)
+    } else if link.contains("](t3-context://v1/terminal/") {
+        Some(&icons::TERMINAL)
+    } else {
+        None
+    }
 }
 
 pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> El {
@@ -42,23 +72,28 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .on_edit(move |app: &mut App| app.text_in(pane, |pane| Some(&mut pane.draft)))
         .on_key_preview(key)
         .on_input_selection(typed)
+        .on_input_paste(crate::writing_view::pasted)
         // A quoted answer, and another link to what goes with the words, is a chip in the field.
-        .pill_icon(|link| {
-            link.starts_with("[Assistant quote](")
-                .then_some(&icons::QUOTE)
-        })
+        .pill_icon(pill_sign)
         .pill_colors(look.link.alpha(0.0), Some(look.link))
         .pill_copy_text(|link| Some(link.to_owned()))
+        .on_pill_press(|app: &mut App, link, press: PointerPress, tx: &mut Tx| {
+            let Some(main) = app.main_mut() else {
+                return false;
+            };
+            let opened = main.open_comment(link, [press.x, press.y]);
+            // Escape closes a comment's card.
+            if main.quotes.peek.is_some() {
+                tx.focus_when_shown(crate::diff_comments::PEEK, false);
+            }
+            opened
+        })
         .on_submit(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.send(tx);
             }
         })
-        .build(&look.kit)
-        .on_pill_press(|app: &mut App, link, press: PointerPress, _| {
-            app.main_mut()
-                .is_some_and(|main| main.open_comment(link, [press.x, press.y]))
-        })
+        .build(&look.field)
         .key(FIELD);
     let notice = main.notice.as_ref().map(|notice| {
         row()
@@ -70,6 +105,8 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
     });
     // The card has the branches' list while it is there.
     let elsewhere = details && main.menu() == Some(Menu::Branch);
+    // Whose field a dropped thread goes into.
+    let into = main.thread_id().map(str::to_owned);
     let written = col()
         .radius(18.0)
         .fill(look.raised)
@@ -86,8 +123,11 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .children(attachments::view(look, main).filter(|_| main.editing_queued().is_none()))
         .children(ask::panel(look, main))
         .children(notice)
+        .children(dictation_view::preview(look, main))
+        .children(crate::read_aloud_view::bar(look, main))
         .children(crate::ways_view::held(look, main))
         .children(crate::ways_view::menu(look, main, app.now))
+        .children(crate::writing_view::code(look, main))
         .child(
             row()
                 // The banner over it comes and goes.
@@ -104,6 +144,11 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                         .is_none()
                         .then(|| attach(look, is_there)),
                 )
+                .children(dictation_view::button(
+                    look,
+                    main,
+                    is_there && takes_text(main),
+                ))
                 .child(action(look, main)),
         )
         .children(choose::menu(look, main).filter(|_| !elsewhere));
@@ -120,7 +165,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
             col()
                 .key("composer")
                 .w_full()
-                .max_w(COLUMN)
+                .max_w(look.column)
                 .radius(18.0)
                 .fill(look.strip)
                 .box_shadow(look.raised_shadow)
@@ -128,6 +173,9 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                     if let Some(main) = app.main_mut() {
                         main.attach_files(paths);
                     }
+                })
+                .on_payload_drop_as(move |app: &mut App, row: &ThreadDrag, _, _: &mut Tx| {
+                    app.drop_on_message(row, into.as_deref());
                 })
                 .child(written)
                 .child(
@@ -142,7 +190,11 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
 /// The field's text or caret changed.
 fn typed(app: &mut App, _: &mut Tx) {
     let now = app.time();
+    let paired: Vec<(String, String)> = (app.machines.known.iter())
+        .map(|one| (one.environment_id.clone(), one.label.clone()))
+        .collect();
     if let Some(main) = app.main_mut() {
+        main.places.mentions.paired = paired;
         main.chips_for_links();
         main.typed(now);
     }
@@ -154,6 +206,12 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut()
         && (main.suggestion_key(event, tx) || crate::ways_view::key(main, event))
     {
+        return true;
+    }
+    if crate::writing_view::key(app, event, tx) {
+        return true;
+    }
+    if dictation_view::key(app, event, tx) {
         return true;
     }
     if event.key == Key::Escape
@@ -189,10 +247,17 @@ fn enter(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     };
     let (command, shift) = (event.mods.cmd, event.mods.shift);
+    // In a code block Return is a line of code, whatever sends the message.
+    if !command && main.return_in_code() {
+        return true;
+    }
     match main.return_does(command, shift) {
-        Return::Line if shift => false,
+        // Lists and quotes go on; elsewhere the field breaks the line itself.
+        Return::Line if shift => main.new_list_line(),
         Return::Line => {
-            main.draft.insert("\n");
+            if !main.new_list_line() {
+                main.draft.insert("\n");
+            }
             true
         }
         Return::Send { .. } if !command && !shift => false,

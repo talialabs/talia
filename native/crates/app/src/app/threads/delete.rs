@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::Value;
+use talia_native_client::notices::undo::Claim;
 use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::threads::delete;
 use talia_native_client::{Call, NOT_REACHED, Refusal};
@@ -40,6 +41,8 @@ pub enum Step {
     /// The thread is to go; its worktree, which only it uses, too? `along`: the threads that go
     /// with it.
     Worktree { along: Vec<String> },
+    /// "Delete 3 threads?"
+    Several { count: usize, whose: Option<String> },
 }
 
 impl Asking {
@@ -70,6 +73,11 @@ impl Main {
         }
         let asked = Asking::new(Arc::clone(row), Step::Thread { also: None });
         self.threads.asking = Some(asked);
+        // Switched off, the thread goes at once; its worktree is asked about all the same.
+        if !self.device().on("confirmThreadDelete") {
+            self.delete_confirmed();
+            return;
+        }
         // The question says what else goes, as soon as the server has said.
         let thread = row.id.clone();
         let call = Call::read("orchestration.getThreadFamily", delete::family_of(&thread));
@@ -125,6 +133,29 @@ impl Main {
         else {
             return;
         };
+        self.delete_asked(row);
+    }
+
+    pub(in crate::app) fn ask_about_several(
+        &mut self,
+        first: Arc<ThreadRow>,
+        count: usize,
+        whose: Option<String>,
+    ) {
+        self.threads.asking = Some(Asking::new(first, Step::Several { count, whose }));
+    }
+
+    pub(in crate::app) fn take_question_about_several(&mut self) -> bool {
+        let step = self.threads.asking.as_ref().map(|asking| &asking.step);
+        let several = matches!(step, Some(Step::Several { .. }));
+        if several {
+            self.threads.asking = None;
+        }
+        several
+    }
+
+    /// Deletes a thread the user has said yes to, and asks about its worktree first.
+    pub(in crate::app) fn delete_asked(&mut self, row: Arc<ThreadRow>) {
         // The thread as it is now, not as it was at the first press: it may have moved to another
         // folder, or been unarchived.
         let listed = self.view.shell.thread(&row.id);
@@ -194,6 +225,14 @@ impl Main {
 
     fn not_deleted(&mut self, thread: &str, why: &str) {
         self.threads.deleting.remove(thread);
+        if self.deletion_ended(thread, Some(why)) {
+            return;
+        }
+        // The line above the composer of a server that is not shown is not seen.
+        if self.aside {
+            self.notify(Notice::error("The thread was not deleted").text(why));
+            return;
+        }
         self.notice = Some(format!("The thread was not deleted. {why}"));
     }
 
@@ -231,6 +270,10 @@ impl Main {
         note: Option<String>,
     ) {
         self.threads.deleting.insert(row.id.clone());
+        self.forget_undo(
+            &row.id,
+            &[Claim::Settle, Claim::Snooze, Claim::Pin, Claim::Archive],
+        );
         let open = self.thread_id() == Some(row.id.as_str());
         // Where the user goes from the open thread: the next in the list, else the one above.
         let next = open.then(|| self.beside(&row.id)).flatten();
@@ -239,7 +282,8 @@ impl Main {
         self.call(Call::command(payload), move |main, answer| {
             main.threads.deleting.remove(&row.id);
             if let Err(refusal) = answer {
-                let said = if refusal.tag == NOT_REACHED && !refusal.never_sent() {
+                let unknown = refusal.tag == NOT_REACHED && !refusal.never_sent();
+                let said = if unknown {
                     "It is not known whether the thread was deleted"
                 } else {
                     "Failed to delete thread"
@@ -250,7 +294,14 @@ impl Main {
                     let name = delete::worktree_name(&row.cwd);
                     why = format!("{why} The worktree {name} was kept.");
                 }
-                main.notify(Notice::error(said).text(why));
+                let told = if unknown {
+                    main.deletion_unknown(&row.id, &why)
+                } else {
+                    main.deletion_ended(&row.id, Some(&why))
+                };
+                if !told {
+                    main.notify(Notice::error(said).text(why));
+                }
                 return;
             }
             main.forget_unsent(&row.id);
@@ -263,12 +314,15 @@ impl Main {
             if let Some(along) = remove {
                 main.remove_worktree(row, along);
             }
+            main.deletion_ended(&gone, None);
             if !leaves {
                 return;
             }
-            main.close_thread_tab(&gone, |main| match next {
-                Some(next) => main.open_thread(&next),
-                None => main.new_thread_in(&project),
+            main.keeping_picks(|main| {
+                main.close_thread_tab(&gone, |main| match next {
+                    Some(next) => main.open_thread(&next),
+                    None => main.new_thread_in(&project),
+                });
             });
         });
     }
@@ -314,6 +368,7 @@ impl Main {
     fn beside(&self, id: &str) -> Option<String> {
         let shown: Vec<&str> = { self.view.shell.threads.iter() }
             .filter(|row| row.section == Section::Active)
+            .filter(|row| row.id == id || !self.leaves_too(&row.id))
             .map(|row| row.id.as_str())
             .collect();
         let at = shown.iter().position(|one| *one == id)?;

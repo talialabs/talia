@@ -2,17 +2,29 @@
 //! reading an answer aloud. The HTTP routes are upstream's `voice` group, the
 //! live dictation socket is `/ws/voice`.
 //!
-//! No local model runs: this server has no speech engine (see the as-built
-//! note). The routes answer as upstream's do where no model is installed.
+//! Dictation models are downloaded or linked on this machine; the engine that
+//! runs them is a child process (see the as-built note).
 
 mod catalog;
+mod cleanup;
 mod cloud;
+mod dictation;
+#[cfg(test)]
+mod download_tests;
+mod engine;
 mod feature;
+mod fetch;
 mod http;
+mod live;
 mod local;
+mod m4a;
+mod math;
 mod mp3;
 mod platform;
 mod post_process;
+mod reading;
+mod recognizer;
+mod slot;
 mod socket;
 mod status;
 mod store;

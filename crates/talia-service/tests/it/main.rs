@@ -5,8 +5,11 @@
 #![allow(clippy::unwrap_used)]
 #![cfg(target_os = "linux")]
 
+mod command;
+mod fetch;
 mod mac;
 mod machine;
+mod protect;
 mod up;
 mod update;
 

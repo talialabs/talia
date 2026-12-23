@@ -92,7 +92,50 @@ pub const UPDATE: &str = "server.updateSettings";
 
 #[must_use]
 pub fn subscribe() -> Value {
-    json!({ "usageLimitSources": true })
+    json!({ "usageLimitSources": true, "hostPressure": true })
+}
+
+/// The kind of machine a server runs on, which clients draw an icon for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Machine {
+    #[default]
+    Server,
+    Cloud,
+    Linux,
+    Desktop,
+    Laptop,
+    MacMini,
+    MacStudio,
+}
+
+impl Machine {
+    pub const ALL: [Self; 7] = [
+        Self::Server,
+        Self::Cloud,
+        Self::Linux,
+        Self::Desktop,
+        Self::Laptop,
+        Self::MacMini,
+        Self::MacStudio,
+    ];
+
+    /// The word of the wire.
+    #[must_use]
+    pub const fn wire(self) -> &'static str {
+        match self {
+            Self::Server => "server",
+            Self::Cloud => "cloud",
+            Self::Linux => "linux",
+            Self::Desktop => "desktop",
+            Self::Laptop => "laptop",
+            Self::MacMini => "mac-mini",
+            Self::MacStudio => "mac-studio",
+        }
+    }
+
+    fn read(value: &Value) -> Option<Self> {
+        Self::ALL.into_iter().find(|one| value == one.wire())
+    }
 }
 
 /// The server's configuration as last heard.
@@ -115,6 +158,7 @@ impl Config {
             Some("keybindingsUpdated") => ("keybindings", &event["payload"]["keybindings"]),
             Some("settingsUpdated") => ("settings", &event["payload"]["settings"]),
             Some("usageLimitSourcesUpdated") => ("usageLimitSources", &event["payload"]["sources"]),
+            Some("hostPressureUpdated") => ("hostPressure", &event["payload"]),
             _ => return false,
         };
         self.set(part, new.clone())
@@ -151,9 +195,28 @@ impl Config {
         &self.value["settings"]
     }
 
+    /// What the user chose for this machine, else what the server found, else a server
+    /// (`resolveEnvironmentMachineKind`).
+    #[must_use]
+    pub fn machine(&self) -> Machine {
+        Machine::read(&self.value["settings"]["environmentIcon"])
+            .or_else(|| Machine::read(&self.value["environment"]["platform"]["machine"]))
+            .unwrap_or_default()
+    }
+
     #[must_use]
     pub fn catalog(&self) -> Catalog {
         Catalog::read(&self.value)
+    }
+
+    /// The same configuration with other settings: those that hold for one project.
+    #[must_use]
+    pub fn with_settings(&self, settings: Value) -> Self {
+        let mut other = self.clone();
+        if let Some(value) = other.value.as_object_mut() {
+            value.insert("settings".to_owned(), settings);
+        }
+        other
     }
 }
 
@@ -390,6 +453,13 @@ fn provider(value: &Value) -> Provider {
     }
 }
 
+/// The model that writes titles and the like when none was chosen (the schema's default).
+#[must_use]
+pub fn text_generation_default() -> Value {
+    json!({"instanceId": "codex", "model": "gpt-6-luna",
+        "options": [{"id": "reasoningEffort", "value": "low"}]})
+}
+
 /// The payload that switches a provider on or off: its whole entry, changed. When the provider
 /// that writes titles and the like goes off, that choice goes back to its default.
 #[must_use]
@@ -402,11 +472,9 @@ pub fn enable(config: &Config, instance: &str, driver: &str, on: bool) -> Value 
     entry.insert("enabled".to_owned(), on.into());
     let mut patch = Map::new();
     if !on && settings["textGenerationModelSelection"]["instanceId"] == instance {
-        // The schema's default.
         patch.insert(
             "textGenerationModelSelection".to_owned(),
-            json!({"instanceId": "codex", "model": "gpt-6-luna",
-                "options": [{"id": "reasoningEffort", "value": "low"}]}),
+            text_generation_default(),
         );
     }
     json!({
@@ -435,6 +503,29 @@ mod tests {
                 "defaultRuntimeMode": "auto"}
         }}));
         config
+    }
+
+    #[test]
+    fn the_chosen_icon_wins_over_what_the_server_found() {
+        let of = |settings: Value, platform: Value| {
+            let mut config = Config::default();
+            config.apply(&json!({"type": "snapshot",
+                "config": {"settings": settings, "environment": {"platform": platform}}}));
+            config.machine()
+        };
+        assert_eq!(Config::default().machine(), Machine::Server);
+        assert_eq!(of(json!({}), json!({})), Machine::Server);
+        assert_eq!(of(json!({}), json!({"machine": "cloud"})), Machine::Cloud);
+        assert_eq!(
+            of(
+                json!({"environmentIcon": "mac-mini"}),
+                json!({"machine": "cloud"})
+            ),
+            Machine::MacMini
+        );
+        for one in Machine::ALL {
+            assert_eq!(of(json!({"environmentIcon": one.wire()}), json!({})), one);
+        }
     }
 
     #[test]

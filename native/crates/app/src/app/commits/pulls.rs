@@ -5,10 +5,12 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use talia_native_client::commits::pulls::{self, Detail, PullRef, Said};
+use talia_native_client::commits::pulls::{self, Detail, PullRef};
 use talia_native_client::commits::refusal_words;
+use talia_native_client::pull_list::Entry;
+use talia_native_client::pull_talk::{self, Talk};
 use talia_native_client::time::Millis;
-use talia_native_client::{Call, NOT_REACHED, Refusal};
+use talia_native_client::{Call, NOT_REACHED, Refusal, pull_review};
 
 use super::super::Main;
 use super::super::pages::Page as Open;
@@ -51,14 +53,15 @@ pub struct Armed {
 pub struct Page {
     pub detail: Option<Detail>,
     pub error: Option<String>,
-    pub said: Option<Vec<Said>>,
+    pub talk: Option<Talk>,
     pub said_error: Option<String>,
     /// The chosen way of merging, where one was chosen.
     pub method: Option<String>,
     /// While the merge button asks to be pressed again.
     pub armed: Option<Armed>,
-    /// The last read found another head than the one before it.
-    pub pushed: bool,
+    /// The head that was first shown: merges and reviews name this one until the user takes
+    /// the newer one.
+    seen_head: Option<String>,
     /// The host took a merge: the next read that answers says where that did not merge it.
     report: bool,
     pub merging: bool,
@@ -73,6 +76,21 @@ pub struct Page {
 }
 
 impl Page {
+    /// The head a merge or a review applies to.
+    #[must_use]
+    pub fn seen_head(&self) -> Option<&str> {
+        let read = || self.detail.as_ref()?.head_sha.as_deref();
+        self.seen_head.as_deref().or_else(read)
+    }
+
+    /// A newer head than the one that applies, of an open one.
+    #[must_use]
+    pub fn unseen_head(&self) -> Option<&str> {
+        let detail = self.detail.as_ref()?;
+        let head = detail.head_sha.as_deref()?;
+        (detail.state == "open" && self.seen_head() != Some(head)).then_some(head)
+    }
+
     /// Whether the merge button is there.
     #[must_use]
     pub fn offers_merge(&self) -> bool {
@@ -111,6 +129,11 @@ impl State {
         changed
     }
 
+    /// The way of merging that was chosen last.
+    pub(crate) fn last_method(&self) -> Option<&str> {
+        self.last_method.as_deref()
+    }
+
     pub(super) fn changes_at(&self) -> Option<Millis> {
         { self.pages.values().filter_map(|page| page.armed.as_ref()) }
             .map(|armed| armed.at + ASKS_FOR)
@@ -120,12 +143,12 @@ impl State {
 
 /// The open tab's pull request.
 #[derive(Clone)]
-struct Shown {
+pub(crate) struct Shown {
     /// Of its page.
-    key: String,
+    pub(crate) key: String,
     project: String,
-    number: u64,
-    payload: Value,
+    pub(crate) number: u64,
+    pub(crate) payload: Value,
 }
 
 impl Shown {
@@ -219,6 +242,7 @@ impl Main {
             return;
         };
         self.open_surface(Surface::PullRequest {
+            project: None,
             host: pull.host,
             repository: pull.repository,
             number: pull.number,
@@ -227,7 +251,7 @@ impl Main {
 
     /// The one beside the list of all pull requests while that page is open, else the one of the
     /// thread's tab.
-    fn shown_pull(&self) -> Option<Shown> {
+    pub(crate) fn shown_pull(&self) -> Option<Shown> {
         if self.page() == Some(Open::Pulls) {
             let one = self.pulls.chosen()?;
             return Some(Shown::new(
@@ -237,7 +261,18 @@ impl Main {
                 one.number,
             ));
         }
+        // On the workflows page no panel is in sight: only what a run links to.
+        if self.page() == Some(Open::Workflows) {
+            let one = self.workflow_beside()?.pull()?;
+            return Some(Shown::new(
+                &one.project,
+                one.host.as_deref(),
+                &one.repository,
+                one.number,
+            ));
+        }
         let Some(Surface::PullRequest {
+            project,
             host,
             repository,
             number,
@@ -245,8 +280,69 @@ impl Main {
         else {
             return None;
         };
-        let project = &self.thread_row()?.project_id;
+        let project = match project {
+            Some(project) => project,
+            None => &self.thread_row()?.project_id,
+        };
         Some(Shown::new(project, host.as_deref(), repository, *number))
+    }
+
+    /// The pull request the open thread's card names, as a page is read for it.
+    pub(crate) fn card_shown(&self) -> Option<Shown> {
+        if self.page().is_some() {
+            return None;
+        }
+        let pull = self.thread_pull()?;
+        let project = &self.thread_row()?.project_id;
+        Some(Shown::new(
+            project,
+            pull.host.as_deref(),
+            &pull.repository,
+            pull.number,
+        ))
+    }
+
+    /// The page read for the card's pull request.
+    pub(crate) fn card_pull_page(&self) -> Option<&Page> {
+        let shown = self.card_shown()?;
+        self.commits.pulls.pages.get(&shown.key)
+    }
+
+    /// The page kept under this key.
+    pub(crate) fn pull_page_of(&self, key: &str) -> Option<&Page> {
+        self.commits.pulls.pages.get(key)
+    }
+
+    /// What was last read of this pull request of the project, if that still holds.
+    pub(crate) fn read_of(
+        &self,
+        project: &str,
+        host: &str,
+        repository: &str,
+        number: u64,
+    ) -> Option<&Detail> {
+        let pages = &self.commits.pulls.pages;
+        let page = [Some(host), None]
+            .into_iter()
+            .find_map(|host| pages.get(&Shown::new(project, host, repository, number).key))?;
+        page.detail.as_ref().filter(|_| page.fresh)
+    }
+
+    /// Reads it, or reads it again from the host, unless it is being read or merged.
+    pub(crate) fn read_shown(&mut self, shown: Shown, again: bool) {
+        let page = self.commits.pulls.pages.get(&shown.key);
+        if page.is_some_and(|page| !again || page.reading || page.merging) {
+            return;
+        }
+        self.read_pull(shown, again, Then::Show);
+    }
+
+    /// Reads it from the host after something was written on it, shown or not.
+    pub(crate) fn reread_pull(&mut self, shown: Shown) {
+        let page = self.commits.pulls.pages.get(&shown.key);
+        if page.is_some_and(|page| !page.merging) {
+            self.read_pull(shown, true, Then::Show);
+        }
     }
 
     /// The page of the tab that is shown.
@@ -269,6 +365,7 @@ impl Main {
     /// The clock on the wall, before what the server has said is taken.
     pub(crate) fn note_time(&mut self, now: Millis) {
         self.commits.pulls.now = now;
+        self.updates.now = now;
     }
 
     /// The time last noted.
@@ -278,6 +375,7 @@ impl Main {
 
     /// Reads the shown pull request, unless it is read or being read.
     pub fn load_shown_pull(&mut self) {
+        self.check_pull_session();
         let Some(shown) = self.shown_pull() else {
             return;
         };
@@ -349,6 +447,22 @@ impl Main {
         });
     }
 
+    /// Something was done with this one elsewhere: the page that shows it reads again, and one
+    /// that is not shown is read afresh when it is.
+    pub(crate) fn forget_pull_page(&mut self, entry: &Entry) {
+        let shown = Shown::new(
+            &entry.project_id,
+            Some(&entry.host),
+            &entry.repository,
+            entry.number,
+        );
+        if self.shown_pull().is_some_and(|one| one.key == shown.key) {
+            self.refresh_pull();
+        } else {
+            self.commits.pulls.pages.remove(&shown.key);
+        }
+    }
+
     /// The page, while read `number` of it is still the last one.
     fn read_page(&mut self, key: &str, number: u64) -> Option<&mut Page> {
         let page = self.commits.pulls.pages.get_mut(key)?;
@@ -365,7 +479,7 @@ impl Main {
         page.reading = false;
         // The read before a merge leaves the conversation out, and took the place of one that
         // may have been asking for it.
-        if page.said.is_none() {
+        if page.talk.is_none() {
             let number = page.number;
             self.ask_activity(shown, number);
         }
@@ -379,7 +493,10 @@ impl Main {
                 return;
             };
             match answer {
-                Ok(answer) => page.said = Some(pulls::conversation(&answer)),
+                Ok(answer) => {
+                    page.talk = Some(pull_talk::read(&answer));
+                    main.pull_talk.read_back(&key);
+                }
                 Err(refusal) => page.said_error = Some(refusal_words(&refusal)),
             }
         });
@@ -441,9 +558,11 @@ impl Main {
             }
         };
         let open = detail.state == "open";
-        let before = page.detail.as_ref().and_then(|one| one.head_sha.as_ref());
-        let head = before.zip(detail.head_sha.as_ref());
-        page.pushed = open && head.is_some_and(|(before, now)| before != now);
+        // What was on the page before this read is what was shown.
+        let shown_head = page.detail.as_ref().and_then(|one| one.head_sha.clone());
+        page.seen_head = { page.seen_head.take() }
+            .or(shown_head)
+            .or_else(|| detail.head_sha.clone());
         let report = std::mem::take(&mut page.report);
         let stacked = detail.may_be_stacked();
         let holds = match &then {
@@ -534,8 +653,23 @@ impl Main {
         }
     }
 
+    /// "Load new commits": from now on merges and reviews apply to `head`.
+    pub fn load_pull_commits(&mut self, page: &str, head: &str) {
+        let Some(shown) = self.shown_pull().filter(|shown| shown.key == page) else {
+            return;
+        };
+        if let Some(page) = self.commits.pulls.pages.get_mut(&shown.key) {
+            page.seen_head = Some(head.to_owned());
+            page.armed = None;
+        }
+        self.refresh_pull();
+    }
+
     /// The first press asks, a second one while it asks merges.
     pub fn merge_pull(&mut self, now: Millis) {
+        if !self.pull_may_write() {
+            return;
+        }
         let (Some(shown), Some(method)) = (self.shown_pull(), self.merge_method()) else {
             return;
         };
@@ -557,8 +691,8 @@ impl Main {
             return;
         }
         let method = armed.method.clone();
-        let Some(detail) = &page.detail else { return };
-        let Some(head) = detail.head_sha.clone() else {
+        let head = page.seen_head().map(str::to_owned);
+        let (Some(detail), Some(head)) = (&page.detail, head) else {
             return;
         };
         let asked = Asked {
@@ -611,9 +745,9 @@ impl Main {
                 Err(refusal) => refusal,
             };
             let words = refusal_words(&refusal);
-            // Of the server's words for a host that did not answer in time: the merge may have
-            // arrived there all the same.
-            let unanswered = words.starts_with("Could not reach GitHub");
+            // No answer, or the server's words for a host that did not answer in time: the
+            // merge may have arrived there all the same.
+            let unanswered = pull_review::unsure(&refusal);
             main.notify(Notice::error(if refusal.never_sent() {
                 not_merged(number, &words)
             } else if refusal.tag == NOT_REACHED {

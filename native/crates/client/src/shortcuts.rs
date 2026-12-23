@@ -3,6 +3,8 @@
 //! the conditions they hold under, and how a key is matched on other layouts. The answers are
 //! recorded from the web app's own code (`tests/upstream/keys.mjs`), as are the defaults.
 
+pub mod page;
+
 use std::sync::OnceLock;
 
 use serde_json::Value;
@@ -100,6 +102,60 @@ impl When {
     }
 }
 
+/// The modifiers that are held.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Held {
+    pub meta: bool,
+    pub ctrl: bool,
+    pub shift: bool,
+    pub alt: bool,
+}
+
+/// The keys a command answers to where `context` holds (`effectiveShortcutsByCommand`, the first
+/// of them): a rule further down takes its chord from those above it.
+fn effective<'a>(rules: &'a [Rule], command: &str, context: Context) -> Option<&'a Shortcut> {
+    let mut taken = Vec::new();
+    for rule in rules.iter().rev() {
+        if rule.when.as_ref().is_some_and(|when| !when.holds(context)) {
+            continue;
+        }
+        let chord = page::chord(&rule.shortcut, context.mac);
+        if taken.contains(&chord) {
+            continue;
+        }
+        if rule.command == command {
+            return Some(&rule.shortcut);
+        }
+        taken.push(chord);
+    }
+    None
+}
+
+/// What opens the first nine threads, as it is written, while the modifiers held are those of one
+/// of these commands (`shouldShowThreadJumpHintsForModifiers`). A command without keys has none.
+/// Nothing over a terminal, where held modifiers are the shell's.
+#[must_use]
+pub fn jump_hints(rules: &[Rule], context: Context, held: Held) -> Option<Vec<Option<String>>> {
+    if context.terminal_focus {
+        return None;
+    }
+    let keys: Vec<_> = (1..=9)
+        .map(|number| effective(rules, &format!("thread.jump.{number}"), context))
+        .collect();
+    let mac = context.mac;
+    let is_held = |shortcut: &Shortcut| {
+        held.meta == (shortcut.meta || shortcut.primary && mac)
+            && held.ctrl == (shortcut.ctrl || shortcut.primary && !mac)
+            && held.shift == shortcut.shift
+            && held.alt == shortcut.alt
+    };
+    keys.iter().flatten().any(|keys| is_held(keys)).then(|| {
+        (keys.iter())
+            .map(|keys| keys.map(|keys| page::shown(keys, mac)))
+            .collect()
+    })
+}
+
 /// A key that went down, in the words of a browser's event.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Stroke<'a> {
@@ -116,6 +172,19 @@ pub struct Stroke<'a> {
     pub alt: bool,
     /// `AltGr` is held.
     pub alt_graph: bool,
+}
+
+/// The keys to show beside `command`: of the rules that hold on this platform while nothing in
+/// particular has the keyboard, the last one's (`shortcutLabelForCommand`).
+#[must_use]
+pub fn shown<'a>(rules: &'a [Rule], command: &str, mac: bool) -> Option<&'a Shortcut> {
+    let context = Context {
+        mac,
+        ..Context::default()
+    };
+    let holds = |rule: &&Rule| rule.when.as_ref().is_none_or(|when| when.holds(context));
+    let mut of = { rules.iter().rev() }.filter(|rule| rule.command == command);
+    of.find(holds).map(|rule| &rule.shortcut)
 }
 
 /// The command of a press: of the rules that hold, the last one wins, but a key that was typed
@@ -553,6 +622,42 @@ mod tests {
                 "whenAst": {"type": "not", "node": {"type": "identifier", "name": "terminalFocus"}}},
         ]));
         assert_eq!(rules, defaults());
+    }
+
+    #[test]
+    fn the_modifiers_of_the_jump_keys_show_them() {
+        let context = Context {
+            mac: true,
+            ..Context::default()
+        };
+        let held = |meta, shift| Held {
+            meta,
+            shift,
+            ..Held::default()
+        };
+        let hints = jump_hints(defaults(), context, held(true, false)).expect("⌘ is theirs");
+        assert_eq!(hints[0].as_deref(), Some("⌘1"));
+        assert_eq!(hints.len(), 9);
+        assert_eq!(jump_hints(defaults(), context, held(true, true)), None);
+        assert_eq!(jump_hints(defaults(), context, held(false, false)), None);
+        let in_a_terminal = Context {
+            terminal_focus: true,
+            ..context
+        };
+        assert_eq!(
+            jump_hints(defaults(), in_a_terminal, held(true, false)),
+            None
+        );
+        // One whose keys another command took has none.
+        let sent = serde_json::json!([{
+            "command": "diff.toggle",
+            "shortcut": {"key": "1", "modKey": true, "metaKey": false, "ctrlKey": false,
+                         "shiftKey": false, "altKey": false},
+        }]);
+        let rules = rules(&sent);
+        let hints = jump_hints(&rules, context, held(true, false)).expect("the others are");
+        assert_eq!(hints[0], None);
+        assert_eq!(hints[1].as_deref(), Some("⌘2"));
     }
 
     #[test]

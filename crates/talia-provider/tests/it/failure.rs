@@ -68,7 +68,21 @@ fn cause(value: &Value) -> Cause {
             cause: inner,
         },
         "ProviderSetupError" => return Arc::new(UserFacing(text)),
-        "CodexAppServerProcessExitedError" => {
+        "ContextHandoffBudgetError" => return Arc::new(UserFacing(HANDOFF_BUDGET.to_owned())),
+        "ContextHandoffBackgroundWorkError" => {
+            return Arc::new(UserFacing(HANDOFF_BACKGROUND_WORK.to_owned()));
+        }
+        "ContextHandoffDeliveryUncertainError" => return Arc::new(HandoffDeliveryUncertain),
+        "ProviderCompactionUnsupportedError" => AdapterError::CompactionUnsupported {
+            driver,
+            thread: "p".parse().unwrap(),
+        },
+        // talia-acp says so for this code.
+        "AcpRequestError" if value["code"] == -32000 => {
+            let answered = Other { text, cause: inner };
+            return Arc::new(SignInRequired(Arc::new(answered)));
+        }
+        "AcpProcessExitedError" | "CodexAppServerProcessExitedError" => {
             return Arc::new(ProcessExited {
                 code: value["code"].as_i64().map(|code| code.try_into().unwrap()),
                 signal: value["signal"].as_str().map(str::to_owned),

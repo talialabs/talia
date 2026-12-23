@@ -8,6 +8,7 @@ use futures_util::future::join;
 use serde_json::{Map, Value, json};
 
 use crate::answers::About;
+use crate::bitbucket::waited_for;
 use crate::detail::{limited, nodes, trimmed};
 use crate::github::{Context, GitHubError, GraphQlRequest};
 use crate::list::{Listing, Repository};
@@ -91,6 +92,25 @@ impl Listing {
             self.hold_about(key, About::of(&repository, number), activity.clone());
             return Ok(activity);
         }
+        if let Some((api, repository)) = self.on_bitbucket(input).await {
+            let key = format!("activity {input}");
+            if let Some(held) = self.held(&key, TTL_MS, TTL_MS) {
+                return Ok(held);
+            }
+            let read = self.bitbucket_activity(api, &repository, input);
+            let activity = waited_for(read).await?;
+            self.hold_about(key, About::of(&repository, number), activity.clone());
+            return Ok(activity);
+        }
+        if let Some((pages, repository)) = self.on_azure(input).await {
+            let key = format!("activity {input}");
+            if let Some(held) = self.held(&key, TTL_MS, TTL_MS) {
+                return Ok(held);
+            }
+            let activity = self.azure_activity(pages, &repository, input).await?;
+            self.hold_about(key, About::of(&repository, number), activity.clone());
+            return Ok(activity);
+        }
         let repository = self.addressed(input).await?;
         let key = format!("activity {} {input}", repository.login);
         if let Some(held) = self.held(&key, TTL_MS, TTL_MS) {
@@ -109,17 +129,26 @@ impl Listing {
     }
 
     /// A pull request's `state` and `checks` read alone, for the watch of a
-    /// host that sends no change events: Forgejo is the one with checks.
-    pub(crate) async fn watch_checks(&self, input: &Value) -> Result<Value, ReadFailure> {
-        let Some((gt, repository)) = self.on_forgejo(input).await else {
+    /// host that sends no change events: GitLab, Forgejo, Bitbucket and Azure
+    /// DevOps.
+    pub async fn watch_checks(&self, input: &Value) -> Result<Value, ReadFailure> {
+        let number = input["number"].as_u64().unwrap_or_default();
+        if let Some((glab, repository)) = self.on_gitlab(input).await {
+            return self.gitlab_checks(glab, &repository, number).await;
+        }
+        let checks = if let Some((gt, repository)) = self.on_forgejo(input).await {
+            self.forgejo_checks(gt, &repository, number).await
+        } else if let Some((api, repository)) = self.on_bitbucket(input).await {
+            self.bitbucket_checks(api, &repository, number).await
+        } else if let Some((pages, repository)) = self.on_azure(input).await {
+            self.azure_checks(pages, &repository, number).await
+        } else {
             return Err(ReadFailure {
                 reason: Reason::Failed,
                 detail: "This host's checks are not read alone.".to_owned(),
                 operation: "checks",
             });
         };
-        let number = input["number"].as_u64().unwrap_or_default();
-        let checks = self.forgejo_checks(gt, &repository, number).await;
         checks.map_err(|error| ReadFailure::of_wire(&error))
     }
 
@@ -137,6 +166,14 @@ impl Listing {
         }
         if let Some((gt, repository)) = self.on_forgejo(input).await {
             let activity = self.forgejo_activity(gt, &repository, input).await;
+            return activity.map_err(|error| ReadFailure::of_wire(&error));
+        }
+        if let Some((api, repository)) = self.on_bitbucket(input).await {
+            let activity = self.bitbucket_activity(api, &repository, input).await;
+            return activity.map_err(|error| ReadFailure::of_wire(&error));
+        }
+        if let Some((pages, repository)) = self.on_azure(input).await {
+            let activity = self.azure_activity(pages, &repository, input).await;
             return activity.map_err(|error| ReadFailure::of_wire(&error));
         }
         let repository = self.addressed(input).await;

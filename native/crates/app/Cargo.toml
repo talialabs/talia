@@ -28,12 +28,15 @@ arboard.workspace = true
 png.workspace = true
 hayro.workspace = true
 talia-json.workspace = true
+qrcodegen.workspace = true
 rune.workspace = true
 rune-kit.workspace = true
 rune-notify.workspace = true
+rune-text-fonts.workspace = true
 talia-native-client = { path = "../client" }
 
 [dev-dependencies]
+rqrr.workspace = true
 tempfile.workspace = true
 talia-native-client = { path = "../client", features = ["testing"] }
 talia-native-testing = { path = "../testing" }

@@ -8,12 +8,22 @@ use super::*;
 
 impl Main {
     /// Says this of a thread where it is about that thread: over its field now if it is on the
-    /// screen, and otherwise when it is opened, for as long as the words it is about are there.
+    /// screen, and otherwise when it is opened, for as long as the words it is about are there. A
+    /// side chat is never open itself: its news is said over the field of the thread beside it.
     pub(super) fn say_of(&mut self, thread: &str, said: String) {
-        if let Some(pane) = self.pane_of(thread) {
-            self.in_pane(pane, |main| main.notice = Some(said));
+        let (thread, said) = self.heard_where(thread, said);
+        if let Some(pane) = self.pane_of(&thread) {
+            self.in_pane(pane, |main| main.say_here(said));
         } else {
-            self.doubts.insert(thread.to_owned(), said);
+            self.doubts.insert(thread, said);
+        }
+    }
+
+    /// The thread over whose field news of `thread` is read, and the news as it is said there.
+    fn heard_where(&self, thread: &str, said: String) -> (String, String) {
+        match self.side_parent(thread) {
+            Some(parent) => (parent, format!("Side chat: {said}")),
+            None => (thread.to_owned(), said),
         }
     }
 
@@ -38,7 +48,8 @@ impl Main {
             "It is not known whether the message was sent. {reason} Look at the thread before you \
              send it again."
         );
-        self.doubts.insert(thread.to_owned(), said.clone());
+        let (at, kept) = self.heard_where(thread, said.clone());
+        self.doubts.insert(at, kept);
         said
     }
 
@@ -61,6 +72,9 @@ impl Main {
             if let Some(kept) = main.kept_while_editing() {
                 // The field holds a queued message's words: it goes back with the thread's own.
                 *kept = before(kept);
+            } else if let Some(asking) = &mut main.asking {
+                // The field holds an answer: the message waits with what was written before.
+                asking.kept = before(&asking.kept);
             } else {
                 let both = before(&main.draft_words());
                 main.set_draft_words(&both);
@@ -76,6 +90,9 @@ impl Main {
 
     /// `queue` has the message wait for the running turn to end.
     pub fn send_as(&mut self, tx: &mut Tx, queue: bool) {
+        if self.dictation_takes_send(queue) {
+            return;
+        }
         if self.asking.is_some() {
             self.advance();
             return;
@@ -100,7 +117,7 @@ impl Main {
         if self.rewinding() {
             return true;
         }
-        let text = self.draft_words().trim().to_owned();
+        let text = self.message_to_send();
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return false;
         };
@@ -113,6 +130,7 @@ impl Main {
             return true;
         }
         // A message waits until the server has its files.
+        self.renew_files();
         match ways::files(self.files()) {
             Files::Failed(_) => return true,
             Files::Going => {
@@ -138,6 +156,13 @@ impl Main {
             if then == Some(Then::New) {
                 self.started_in_background(&thread);
                 self.take_step(step);
+            }
+            return true;
+        }
+        // `/fork` as the whole message forks instead of being sent, as in the web app.
+        if text.eq_ignore_ascii_case("/fork") && !attached && self.approvals().next().is_none() {
+            if self.fork_latest() {
+                self.draft.replace_text("");
             }
             return true;
         }
@@ -175,7 +200,8 @@ impl Main {
         self.record_branch();
         let row = self.view.shell.thread(&thread).cloned();
         let (model, access) = self.take_changes(row.as_deref());
-        let context = self.review_context(&thread, &text);
+        // The comments of the diff and the side chats that the words point at.
+        let context = self.with_thread_context(self.message_context(&thread, &text), &text);
         let message = Outgoing {
             context,
             leave_plan: row.as_ref().is_some_and(|row| row.plan_mode),
@@ -197,14 +223,17 @@ impl Main {
         if typed.trim().is_empty() {
             return;
         }
-        let draft = self.draft_words();
-        let draft = draft.trim_end();
-        let words = if draft.is_empty() {
-            typed.to_owned()
-        } else {
-            format!("{draft}\n\n{typed}")
+        let under = |draft: &str| match draft.trim_end() {
+            "" => typed.to_owned(),
+            draft => format!("{draft}\n\n{typed}"),
         };
-        self.set_draft_words(&words);
+        if let Some(own) = self.kept_while_editing() {
+            // The field holds a queued message's words.
+            *own = under(own);
+        } else {
+            let words = under(&self.draft_words());
+            self.set_draft_words(&words);
+        }
     }
 
     pub fn stop(&mut self) {

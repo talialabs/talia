@@ -22,6 +22,7 @@ const Contracts = await file("packages/contracts/src/settings.ts");
 const Provider = await file("packages/source-control-gitlab/src/server/GitLabPullRequestProvider.ts");
 const Cli = await file("packages/source-control-gitlab/src/server/GitLabPullRequestCli.ts");
 const GitLab = await file("packages/source-control-gitlab/src/server/GitLabCli.ts");
+const Vcs = await file("packages/contracts/src/vcs.ts");
 
 const project = {
   id: "app",
@@ -37,9 +38,9 @@ const project = {
   },
   scripts: [],
 };
-const PATH = "projects/acme%2Fgroup%2Fapp";
-const author = { id: 2, username: "author-one", name: "Author One", avatar_url: "https://example.test/a.png" };
-const request = (iid, over = {}) => ({
+export const PATH = "projects/acme%2Fgroup%2Fapp";
+export const author = { id: 2, username: "author-one", name: "Author One", avatar_url: "https://example.test/a.png" };
+export const request = (iid, over = {}) => ({
   id: 100 + iid,
   iid,
   title: `Change ${iid}`,
@@ -69,7 +70,7 @@ const request = (iid, over = {}) => ({
   references: { full: `acme/group/app!${iid}` },
   ...over,
 });
-const OPEN = [
+export const OPEN = [
   request(4, { labels: [{ id: 1, name: "bug", color: "#d73a4a", text_color: "#ffffff" }], reviewers: [{ id: 1, username: "octo" }] }),
   request(3, { draft: true, has_conflicts: true, merge_status: "cannot_be_merged", detailed_merge_status: "draft_status" }),
 ];
@@ -94,7 +95,7 @@ const graphql = (query) => {
   return { data: {} };
 };
 
-const answer = (args, stdin) => {
+export const answer = (args, stdin) => {
   const line = args.join(" ");
   if (args[0] !== "api") return { fail: true };
   const path = args[args.findIndex((a, i) => i > 0 && !a.startsWith("-") && args[i - 1] !== "--hostname" && args[i - 1] !== "--method")];
@@ -117,14 +118,32 @@ const answer = (args, stdin) => {
   return { fail: true };
 };
 
-export const serve = () => {
+/**
+ * `said` answers `glab`; `signedOut` in an answer is how it says so. `viewed`
+ * keeps the files ticked, for the cases that tick any.
+ */
+export const serve = (said = answer, { viewed = {} } = {}) => {
   let asked = [];
   const execute = (input) => {
-    const reply = answer(input.args, input.stdin);
+    const reply = said(input.args, input.stdin);
     asked.push({ args: input.args, ...(input.stdin === undefined ? {} : { stdin: input.stdin }), reply });
+    if (reply.signedOut) {
+      return Effect.fail(
+        new GitLab.GitLabCliAuthenticationError({ operation: "execute", command: "glab", cwd: input.cwd, cause: "glab auth login" }),
+      );
+    }
     if (reply.fail) {
       return Effect.fail(
-        new GitLab.GitLabCliCommandError({ operation: "execute", command: "glab", cwd: input.cwd, cause: "404 Not Found" }),
+        new GitLab.GitLabCliCommandError({
+          operation: "execute",
+          command: "glab",
+          cwd: input.cwd,
+          // What the host says is not there is told from what it refuses.
+          cause:
+            reply.fail === "not-found"
+              ? new Vcs.VcsProcessExitError({ operation: "execute", command: "glab", cwd: input.cwd, exitCode: 1, detail: "404 Not Found", failureKind: "not-found" })
+              : "404 Not Found",
+        }),
       );
     }
     return Effect.succeed({
@@ -170,7 +189,7 @@ export const serve = () => {
           resolveHandle: () => Effect.die("no remote is unrecognized"),
         }),
       ),
-      Layer.provide(Layer.mock(Viewed.PullRequestFilesViewedRepository)({})),
+      Layer.provide(Layer.mock(Viewed.PullRequestFilesViewedRepository)(viewed)),
       Layer.provide(
         Layer.succeed(ReadCache.PullRequestReadCache, {
           get: (_key, lookup) => lookup,
@@ -203,7 +222,7 @@ export const serve = () => {
   };
 };
 
-const reference = { provider: "gitlab", host: "gitlab.com", projectId: "app", repository: "acme/group/app", number: 4 };
+export const reference = { provider: "gitlab", host: "gitlab.com", projectId: "app", repository: "acme/group/app", number: 4 };
 const CASES = [
   { name: "the open ones", method: "list", input: { state: "open" } },
   { name: "one merge request", method: "detail", input: reference },
@@ -212,12 +231,14 @@ const CASES = [
   ...[4, 5, 6].map((number) => ({ name: `the summary of ${number}`, method: "summary", input: { ...reference, number }, options: { bypassCache: true } })),
 ];
 
-const upstream = serve();
-const recorded = [];
-for (const test of CASES) {
-  const said = await upstream.call((pullRequests) => pullRequests[test.method](test.input, test.options));
-  recorded.push({ ...test, answer: said, asked: upstream.taken() });
-  console.log(test.name, said.error ? JSON.stringify(said.error).slice(0, 300) : "ok");
+if (process.argv[1].endsWith("/gitlab.mjs")) {
+  const upstream = serve();
+  const recorded = [];
+  for (const test of CASES) {
+    const said = await upstream.call((pullRequests) => pullRequests[test.method](test.input, test.options));
+    recorded.push({ ...test, answer: said, asked: upstream.taken() });
+    console.log(test.name, said.error ? JSON.stringify(said.error).slice(0, 300) : "ok");
+  }
+  await upstream.dispose();
+  writeExpected("gitlab", recorded);
 }
-await upstream.dispose();
-writeExpected("gitlab", recorded);

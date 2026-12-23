@@ -803,8 +803,11 @@ fn a_thread_in_its_own_worktree_is_deleted_with_it() {
     };
     assert_eq!(trees(&day), 2, "a worktree was made");
 
-    // A right click on its row, which is the first, opens its menu.
-    let row = day.control("listitem", "").expect("the newest row");
+    // A right click on its row opens its menu. The row is back among the others once the thread
+    // has rested for a moment.
+    let title = "A title by the fake";
+    day.until("its row", |day| day.shows("listitem", title));
+    let row = day.control("listitem", title).expect("its row");
     let [x, y, w, h] = row.rect;
     day.runtime.secondary_down(x + w / 2.0, y + h / 2.0);
     day.runtime.secondary_up(x + w / 2.0, y + h / 2.0);
@@ -912,7 +915,8 @@ fn a_kill_loses_nothing_that_was_not_sent() {
     }
     day.open("Third thread");
     assert_eq!((day.written(), day.attached().len()), (String::new(), 0));
-    day.press("button", "New thread");
+    // "New thread" takes only an empty one: the written one is gone back to by its row.
+    day.press("listitem", "count the boats");
     day.until("the new thread's draft", |day| {
         day.written() == "count the boats"
     });
@@ -967,14 +971,14 @@ fn a_launch_that_was_not_answered_is_neither_lost_nor_started_twice_nor_sent_by_
             day.tokio.block_on(server.kill());
             day.runtime = opened_in(&folder);
             day.until("the copy of the list", |day| day.rows("First thread") == 1);
-            day.press("button", "New thread");
+            day.press("listitem", "count the buoys");
             day.sees("count the buoys");
             day.sees("Waiting for the server to say whether this was started.");
             day.server = Some(day.tokio.block_on(Server::start(&day.home, port)));
             day.sees("Not sent. talia was closed before the server answered.");
             day.linger(Duration::from_secs(1));
             assert_eq!(day.rows(title), 0, "{}", day.screen());
-            day.press("button", "New thread");
+            day.press("listitem", "count the buoys");
             day.until("the message in its field", |day| {
                 day.written() == "count the buoys"
             });
@@ -1022,7 +1026,8 @@ fn what_was_on_its_way_at_a_kill_is_in_the_field_again() {
         "It is not known whether the message was sent. talia was closed before the server \
          answered. Look at the thread before you send it again.",
     );
-    day.press("button", "New thread");
+    // "New thread" takes only an empty one: the written one is gone back to by its row.
+    day.press("listitem", "count the boats");
     day.until("the new thread's draft", |day| {
         day.written() == "count the boats"
     });

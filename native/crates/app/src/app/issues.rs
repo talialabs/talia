@@ -9,7 +9,7 @@ use talia_native_client::issues::{
 };
 use talia_native_client::reactions::{self, Reaction};
 use talia_native_client::time::Millis;
-use talia_native_client::{Refusal, Store};
+use talia_native_client::{NOT_REACHED, Refusal, Store};
 
 use super::Main;
 use super::pages::Page;
@@ -799,18 +799,51 @@ impl Main {
         self.close_issue_menu();
     }
 
-    /// Opens the issue a thread is linked to in the panel beside the thread.
-    pub fn open_linked_issue(&mut self, link: &Link) {
-        let reference = link.reference();
+    /// Opens the issue a link of a message names, in the panel beside the thread.
+    pub(super) fn open_issue_address(&mut self, reference: Reference, url: &str) {
         let id = id(&reference);
+        let key = reference.key.clone();
         let opened = self.issues.opened.entry(id.clone()).or_default();
         opened.reference = reference;
-        opened.url.clone_from(&link.url);
+        url.clone_into(&mut opened.url);
+        self.open_surface(Surface::Issue {
+            id: id.clone(),
+            key,
+        });
+        self.load_issue(&id, false);
+    }
+
+    /// Opens the issue a thread is linked to in the panel beside the thread.
+    pub fn open_linked_issue(&mut self, link: &Link) {
+        let id = self.hold_issue(link.reference(), link.url.clone());
         self.open_surface(Surface::Issue {
             id: id.clone(),
             key: link.display_key.clone(),
         });
         self.load_issue(&id, false);
+    }
+
+    /// Reads an issue that something outside the list names. What it is known by here.
+    pub(super) fn read_named_issue(&mut self, reference: Reference, url: String) -> String {
+        let id = self.hold_issue(reference, url);
+        self.load_issue(&id, false);
+        id
+    }
+
+    /// The issues page, with this one beside the list.
+    pub(super) fn show_issue_page(&mut self, reference: Reference, url: String) {
+        self.open_page(Page::Issues);
+        self.issues.selected = Some(self.read_named_issue(reference, url));
+    }
+
+    fn hold_issue(&mut self, reference: Reference, url: String) -> String {
+        let id = id(&reference);
+        let opened = self.issues.opened.entry(id.clone()).or_default();
+        opened.reference = reference;
+        if !url.is_empty() {
+            opened.url = url;
+        }
+        id
     }
 
     /// Reads an issue, and the threads it is linked to.
@@ -957,12 +990,20 @@ impl Main {
             match answer {
                 Ok(_) => {
                     main.issues.drafts.remove(&of);
+                    // The next one is an internal note again until the user says otherwise.
+                    main.issues.public.remove(&of);
                     // The field may hold another issue's comment by now.
                     if main.issues.writing(&of) {
                         main.issues.writing = None;
                         main.issues.comment = TextEdit::default();
                     }
                     main.issue_changed(&of);
+                }
+                Err(refusal) if refusal.tag == NOT_REACHED && !refusal.never_sent() => {
+                    main.issue_changed(&of);
+                    let words = "No answer came; the comment may have been posted. Look before \
+                                 posting it again.";
+                    main.issue_refused(&of, words.to_owned());
                 }
                 Err(refusal) => {
                     let why = issues::why(&refusal);
@@ -1175,7 +1216,8 @@ impl Main {
             let key = detail
                 .or(opened.seed.as_ref())
                 .map_or(opened.reference.key.as_str(), |entry| &entry.display_key);
-            self.notice = Some(format!("{key}: {words}"));
+            let words = format!("{key}: {words}");
+            self.say(None, words);
         }
     }
 

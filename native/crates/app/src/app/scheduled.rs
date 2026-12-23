@@ -5,13 +5,19 @@ use crate::app::notices::Notice;
 use std::collections::HashSet;
 
 use serde_json::Value;
+use talia_native_client::events::Author;
 use talia_native_client::scheduled::{self, List, Task};
+use talia_native_client::thread::Kind;
 use talia_native_client::time::Millis;
+use talia_native_client::timeline::Row;
 use talia_native_client::{Call, Follow, NOT_REACHED, News};
 
 use super::Main;
 use super::schedule_form::Editor;
 use super::settings::Page;
+
+/// What a refused change of the page is called.
+const FAILED: &str = "Could not update scheduled task";
 
 #[derive(Default)]
 pub struct State {
@@ -33,24 +39,31 @@ pub struct State {
     pub(super) editor: Option<Box<Editor>>,
     /// Numbers the saves of the dialog, so that an answer finds the dialog that asked.
     pub(super) saves: u64,
+    /// The task the page was opened for, and whether its dialog was opened.
+    linked: Option<(String, bool)>,
 }
 
 impl Main {
-    /// Follows the list while its page is shown.
+    /// Follows the list while its page is shown, while the card has the thread's automations, and
+    /// while a thread on screen shows the message of a task, which is told by the task's name.
     pub(super) fn sync_scheduled(&mut self) {
-        let shown = self.settings_page() == Some(Page::Scheduled);
-        if shown == self.scheduled.following.is_some() {
+        let page = self.settings_page() == Some(Page::Scheduled);
+        if !page {
+            self.scheduled.menu = None;
+            self.scheduled.deleting = None;
+            self.scheduled.editor = None;
+            self.scheduled.problem = None;
+            self.scheduled.linked = None;
+        }
+        let wanted = page || self.wants_automations() || self.shows_a_task();
+        if wanted == self.scheduled.following.is_some() {
             return;
         }
         if let Some(number) = self.scheduled.following.take() {
             self.unfollow(number);
         }
-        self.scheduled.menu = None;
-        self.scheduled.deleting = None;
-        self.scheduled.editor = None;
-        self.scheduled.problem = None;
         self.scheduled.lost = None;
-        if !shown {
+        if !wanted {
             return;
         }
         let follow = Follow::always(scheduled::SUBSCRIBE, serde_json::json!({}));
@@ -76,6 +89,52 @@ impl Main {
         self.scheduled.deleting = self.scheduled.deleting.take().filter(there);
         self.scheduled.list = Some(list);
         self.scheduled.lost = None;
+        self.open_linked_task();
+        // A line that names a task is drawn again.
+        if self.shows_a_task() {
+            self.each_pane(Self::refold);
+        }
+        // The card may have automations now, and their buttons ask what is allowed.
+        self.sync_details_card();
+    }
+
+    fn shows_a_task(&self) -> bool {
+        let of_task = |row: &Row| {
+            matches!(row, Row::Item(item)
+                if matches!(item.kind, Kind::User { author: Author::Automation(Some(_)), .. }))
+        };
+        { self.panes().into_iter() }
+            .filter_map(|pane| self.pane_ref(pane))
+            .any(|pane| pane.rows.iter().any(|entry| of_task(&entry.row)))
+    }
+
+    /// The page of the tasks, with the dialog of this one as soon as the list has it.
+    pub fn open_task(&mut self, id: &str) {
+        self.open_settings(Page::Scheduled);
+        self.scheduled.linked = Some((id.to_owned(), false));
+        self.open_linked_task();
+    }
+
+    /// Once only: a dialog the user closed stays closed, and one they opened is not replaced.
+    fn open_linked_task(&mut self) {
+        let Some((id, false)) = self.scheduled.linked.clone() else {
+            return;
+        };
+        if self.scheduled_task(&id).is_none() {
+            return;
+        }
+        self.scheduled.linked = Some((id.clone(), true));
+        if self.scheduled.editor.is_none() {
+            self.edit_task(&id);
+        }
+    }
+
+    /// The page was opened for a task the list does not have.
+    #[must_use]
+    pub fn linked_task_is_gone(&self) -> bool {
+        let linked = self.scheduled.linked.as_ref();
+        self.scheduled().is_some()
+            && linked.is_some_and(|(id, _)| self.scheduled_task(id).is_none())
     }
 
     /// The tasks and the server's zone; none until heard.
@@ -123,11 +182,12 @@ impl Main {
             id,
             scheduled::SET_ENABLED,
             scheduled::set_enabled(id, enabled),
+            FAILED,
         );
     }
 
     pub fn run_task(&mut self, id: &str) {
-        self.change_task(id, scheduled::RUN_NOW, scheduled::task(id));
+        self.change_task(id, scheduled::RUN_NOW, scheduled::task(id), FAILED);
     }
 
     #[must_use]
@@ -145,12 +205,19 @@ impl Main {
             return;
         };
         if yes {
-            self.change_task(&id, scheduled::DELETE, scheduled::task(&id));
+            self.change_task(&id, scheduled::DELETE, scheduled::task(&id), FAILED);
         }
     }
 
-    /// One change at a time for each task. What it changed comes over the stream.
-    fn change_task(&mut self, id: &str, method: &'static str, payload: Value) {
+    /// One change at a time for each task. What it changed comes over the stream. `failed` is what
+    /// a refusal is called.
+    pub(super) fn change_task(
+        &mut self,
+        id: &str,
+        method: &'static str,
+        payload: Value,
+        failed: &'static str,
+    ) {
         self.scheduled.menu = None;
         if !self.scheduled.busy.insert(id.to_owned()) {
             return;
@@ -168,15 +235,15 @@ impl Main {
             let said = if refusal.tag == NOT_REACHED {
                 "No answer came; it may have been done".to_owned()
             } else {
-                format!("Could not update scheduled task: {}", refusal.text)
+                format!("{failed}: {}", refusal.text)
             };
             // A closed page says nothing, and the change would be taken as made.
-            if main.scheduled.following.is_none() {
+            if main.settings_page() != Some(Page::Scheduled) {
                 main.notify(if refusal.tag == NOT_REACHED {
                     Notice::error(format!("\"{title}\": {said}"))
                 } else {
                     let why = format!("\"{title}\": {}", refusal.text);
-                    Notice::error("Could not update scheduled task").text(why)
+                    Notice::error(failed).text(why)
                 });
             } else {
                 main.scheduled.problem = Some(said);
@@ -187,7 +254,10 @@ impl Main {
     /// When a time on the shown page reads differently next.
     #[must_use]
     pub(super) fn scheduled_changes_at(&self, now: Millis) -> Option<Millis> {
-        self.scheduled.following?;
+        let card = self.wants_automations() && !self.automations().is_empty();
+        if self.settings_page() != Some(Page::Scheduled) && !card {
+            return None;
+        }
         let tasks = &self.scheduled()?.tasks;
         (tasks.iter())
             .filter(|task| task.enabled)

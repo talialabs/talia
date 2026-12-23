@@ -7,8 +7,8 @@ use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::rc::Rc;
 
 use rune::{
-    ClipboardContent, ClipboardImage, Color, Cursor, El, Icon, Tx, WakeKey, col, el, icon, row,
-    text,
+    ClipboardContent, ClipboardImage, Color, Cursor, El, Icon, TextStyle, Tx, WakeKey, col, el,
+    icon, row, text,
 };
 use rune_kit::markdown::{CodeFrame, DiffFrame, FenceContext};
 use rune_kit::mermaid::{self, FenceState};
@@ -18,7 +18,7 @@ use talia_native_client::code_blocks::{self, Fence};
 
 use crate::app::code_blocks::State;
 use crate::app::{App, Main};
-use crate::look::{Look, SMALL, TINY};
+use crate::look::{Look, TINY};
 use crate::rows::{self, copy_button};
 use crate::{file_icons, icons};
 
@@ -114,7 +114,10 @@ fn copy_picture(table: String, tx: &mut Tx) {
             }
             Err(error) => {
                 if let Some(main) = app.main_mut() {
-                    main.notice = Some(format!("The table cannot be copied as a picture: {error}"));
+                    main.say(
+                        None,
+                        format!("The table cannot be copied as a picture: {error}"),
+                    );
                 }
             }
         }
@@ -254,7 +257,7 @@ pub fn frames(
         [].into()
     };
     let mut key = DefaultHasher::new();
-    (look.kit.dark, streaming).hash(&mut key);
+    (look.kit.dark, streaming, look.code_font.size.to_bits()).hash(&mut key);
     for fence in fences.iter() {
         (&fence.language, &fence.meta).hash(&mut key);
     }
@@ -267,6 +270,7 @@ pub fn frames(
     };
     let blocks = Blocks {
         inks: Inks::of(look),
+        code_font: look.code_font,
         dark: look.kit.dark,
         added: look.done,
         removed: look.failed,
@@ -361,6 +365,7 @@ impl Inks {
 #[derive(Clone)]
 struct Blocks {
     inks: Inks,
+    code_font: TextStyle,
     dark: bool,
     added: Color,
     removed: Color,
@@ -493,7 +498,7 @@ impl Blocks {
 
     /// The lines of a diff or of a diagram's source, wrapped or running on.
     fn lines(&self, source: &str, wrapped: bool, color: impl Fn(&str) -> Color) -> El {
-        let font = SMALL.mono().lh(18.0);
+        let font = self.code_font;
         let lines = source.trim_end_matches('\n').split('\n').map(|line| {
             let shown = if line.is_empty() { " " } else { line };
             let words = text(shown.to_owned())

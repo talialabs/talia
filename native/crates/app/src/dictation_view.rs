@@ -1,0 +1,351 @@
+//! Dictation as it is seen: the microphone beside the message field, the words as they come, and
+//! the settings page where the user says where their sound may go.
+
+use rune::{El, Key, KeyEvent, ScrollSpec, Span, Tx, col, el, icon, row, text};
+use rune_kit::{Button, ButtonVariant, Dialog, Spinner};
+use talia_native_client::dictation::{Chosen, OPENROUTER_MODEL, Way};
+
+use crate::app::dictation::{Dictating, Phase};
+use crate::app::settings::Page;
+use crate::app::{App, Main};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::settings_page::heading;
+use crate::speech_models_view;
+use crate::{composer, icons};
+
+/// The microphone's button; none when this app cannot record or has nowhere to send the sound.
+pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
+    let shown = main.dictating();
+    if shown.is_none() && main.voice_way().is_none() {
+        return (main.voice_needs_model() && main.thread_id().is_some()).then(|| set_up(look));
+    }
+    main.thread_id()?;
+    let phase = shown.as_ref().map(|shown| shown.phase);
+    let (name, said, on) = match phase {
+        Some(Phase::Preparing) => ("Cancel voice input", "Waiting for microphone access", true),
+        Some(Phase::Recording) => ("Finish voice input", "Recording", true),
+        Some(Phase::Transcribing) => ("Transcribing", "Transcribing…", false),
+        Some(Phase::Failed { message, again }) => {
+            let name = if *again {
+                "Retry transcription"
+            } else {
+                "Record again"
+            };
+            (name, message.as_str(), usable)
+        }
+        Some(Phase::Silent { .. }) => ("Start voice input", "No speech heard", usable),
+        None if main.dictating_elsewhere() => (
+            "Start voice input",
+            "Another voice recording is already active.",
+            false,
+        ),
+        None => ("Start voice input", "", usable),
+    };
+    let sign = match shown.as_ref().map(|shown| (shown.phase, shown.levels)) {
+        Some((Phase::Recording, levels)) => bars(look, levels),
+        Some((Phase::Preparing | Phase::Transcribing, _)) => {
+            Spinner::new().size(16.0).color(look.muted).build(&look.kit)
+        }
+        Some((Phase::Failed { .. }, _)) => icon(&icons::ERROR, 16.0).color(look.failed),
+        Some((Phase::Silent { .. }, _)) => icon(&icons::ERROR, 16.0).color(look.muted),
+        None => icon(&icons::MIC, 16.0).color(look.muted),
+    };
+    let button = el()
+        .key("dictate")
+        .role("button")
+        .focusable(true)
+        .label(name)
+        .aria_disabled(!on)
+        .size(32.0, 32.0)
+        .radius(10.0)
+        .center()
+        .child(sign);
+    let button = if said.is_empty() {
+        button.help(name)
+    } else {
+        button.help(said.to_owned())
+    };
+    let button = if matches!(phase, Some(Phase::Recording)) {
+        button.fill(look.hover).border(1.0, look.line)
+    } else {
+        button.hover_fill(look.hover)
+    };
+    let button = if on {
+        button.on_press(|app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.press_dictation();
+                composer::focus(main, tx);
+            }
+        })
+    } else {
+        button
+    };
+    // The button's name says what a click does; this says what is happening.
+    Some(row().key("dictation").child(button).child(status(said)))
+}
+
+/// The button while the server has no model: it leads to where one is downloaded.
+fn set_up(look: &Look) -> El {
+    let button = el()
+        .key("dictate")
+        .role("button")
+        .focusable(true)
+        .label("Set up voice input")
+        .help("Set up voice input")
+        .size(32.0, 32.0)
+        .radius(10.0)
+        .center()
+        .hover_fill(look.hover)
+        .child(icon(&icons::MIC, 16.0).color(look.muted))
+        .on_press(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.open_settings(Page::Voice);
+            }
+        });
+    row().key("dictation").child(button)
+}
+
+fn status(said: &str) -> El {
+    el().key("dictation-status")
+        .role("status")
+        .label(said.to_owned())
+        .size(0.0, 0.0)
+}
+
+/// Three bars that follow the microphone, each a sample apart so that they never move as one.
+fn bars(look: &Look, levels: [f32; 3]) -> El {
+    let bar = |level: f32, gain: f32| {
+        let scale = 0.25 + 0.75 * level.clamp(0.0, 1.0).powf(1.5) * gain;
+        el().w(2.0).h(16.0 * scale).radius(1.0).fill(look.text)
+    };
+    row()
+        .size(16.0, 16.0)
+        .gap(2.0)
+        .items_center()
+        .justify_center()
+        .child(bar(levels[1], 0.7))
+        .child(bar(levels[2], 1.0))
+        .child(bar(levels[0], 0.85))
+}
+
+/// The words so far, over the field.
+pub fn preview(look: &Look, main: &Main) -> Option<El> {
+    let Dictating { phase, partial, .. } = main.dictating()?;
+    if !matches!(phase, Phase::Recording | Phase::Transcribing) {
+        return None;
+    }
+    let (committed, tentative) =
+        partial.filter(|(one, other)| !one.is_empty() || !other.is_empty())?;
+    let words = format!("{committed}{tentative}");
+    let unsure = Span::new(committed.len(), words.len()).color(look.muted);
+    Some(
+        col()
+            .key("dictation-preview")
+            .role("group")
+            .label("Live transcription")
+            .mx(12.0)
+            .mt(10.0)
+            .px(12.0)
+            .py(8.0)
+            .max_h(128.0)
+            .radius(10.0)
+            .fill(look.code)
+            .border(1.0, look.line)
+            .scroll(ScrollSpec { stick_bottom: true })
+            .child(
+                text(words)
+                    .spans(vec![unsure])
+                    .font(SMALL.lh(20.0))
+                    .color(look.text)
+                    .wrap(),
+            ),
+    )
+}
+
+/// Escape drops the recording, wherever the keyboard is.
+pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let mods = event.mods;
+    let enter =
+        event.key == Key::Enter && tx.focused().is_none() && !(mods.cmd || mods.alt || mods.shift);
+    if event.key != Key::Escape && !enter {
+        return false;
+    }
+    let Some(main) = app.main_mut() else {
+        return false;
+    };
+    // Behind a page Escape is the page's.
+    if main.settings_page().is_some() || main.page().is_some() {
+        return false;
+    }
+    if enter {
+        return main.dictation_takes_return(tx);
+    }
+    main.escape_dictation()
+}
+
+/// The settings page "Voice".
+pub fn page(look: &Look, main: &Main, layers: &mut Vec<El>) -> El {
+    let environment = main.environment.as_str();
+    let offer = main.voice_offer();
+    let chosen = main.voice_choice();
+    let ways = offer.map(|offer| offer.ways()).unwrap_or_default();
+    let unset = chosen == Chosen::Nothing;
+    let local = main.voice_is_local() && ways.contains(&Way::Server);
+    let about = if unset && local {
+        format!("Your first dictation uses {environment}, so audio stays on this computer.")
+    } else {
+        "Where your speech is turned into text.".to_owned()
+    };
+    // What a press would do now.
+    let now = match chosen {
+        Chosen::Nothing if !local => None,
+        Chosen::Nothing => Some(Chosen::Way(Way::Server)),
+        chosen => Some(chosen),
+    };
+    let mut options = vec![option(
+        look,
+        "off",
+        "Off",
+        now == Some(Chosen::Off),
+        |app| {
+            app.choose_voice(Chosen::Off);
+        },
+    )];
+    for way in &ways {
+        let on = now == Some(Chosen::Way(*way));
+        options.push(match *way {
+            Way::Server => option(look, "server", environment, on, |app| {
+                app.choose_voice(Chosen::Way(Way::Server));
+            }),
+            Way::Cloud(provider) => {
+                let words = format!("{} via {environment}", provider.label());
+                let way = *way;
+                option(look, provider.id(), &words, on, move |app| {
+                    if let Some(main) = app.main_mut() {
+                        main.confirm_voice(Some(way));
+                    }
+                })
+            }
+        });
+    }
+    let waiting = offer.is_none() && main.voice_problem().is_none();
+    let keyless = offer.is_some_and(|offer| offer.keys.is_empty());
+    let note = |words: String| text(words).font(TINY).color(look.muted).wrap();
+    if let Some(Way::Cloud(provider)) = main.voice_confirming() {
+        consent(look, environment, provider, layers);
+    }
+    col()
+        .key("voice-settings")
+        .gap(10.0)
+        .child(heading(look, "Transcription"))
+        .child(
+            col()
+                .gap(3.0)
+                .child(text("Transcribe with").font(TITLE).color(look.text))
+                .child(note(about)),
+        )
+        .child(
+            col()
+                .role("radiogroup")
+                .label("Transcribe with")
+                .padding(4.0)
+                .radius(12.0)
+                .border(1.0, look.line)
+                .children(options),
+        )
+        .children(waiting.then(|| note("Loading…".to_owned())))
+        .children(speech_models_view::section(look, main, layers))
+        .children(main.voice_problem().map(|words| {
+            text(words.to_owned())
+                .role("alert")
+                .font(TINY)
+                .color(look.failed)
+                .wrap()
+        }))
+        .children(keyless.then(|| {
+            note(
+                "To dictate with a cloud provider, save its API key in Settings → Voice of the \
+                 web app."
+                    .to_owned(),
+            )
+        }))
+}
+
+fn option(look: &Look, key: &str, words: &str, on: bool, press: impl Fn(&mut App) + 'static) -> El {
+    row()
+        .key(format!("voice:{key}"))
+        .role("radio")
+        .focusable(true)
+        .label(words.to_owned())
+        .checked(on)
+        .h(34.0)
+        .px(10.0)
+        .gap(8.0)
+        .radius(8.0)
+        .items_center()
+        .hover_fill(look.hover)
+        .child(
+            text(words.to_owned())
+                .font(SMALL_MEDIUM)
+                .color(look.text)
+                .grow(1.0),
+        )
+        .children(on.then(|| icon(&icons::CHECK, 14.0).color(look.text)))
+        .on_press(move |app: &mut App, _: &mut Tx| press(app))
+}
+
+/// What leaves the machine, said before anything does.
+fn consent(
+    look: &Look,
+    environment: &str,
+    provider: talia_native_client::dictation::Provider,
+    layers: &mut Vec<El>,
+) {
+    let name = provider.label();
+    let way = Way::Cloud(provider);
+    let what = if matches!(
+        way,
+        Way::Cloud(talia_native_client::dictation::Provider::Openrouter)
+    ) {
+        format!(
+            "After you stop, {environment} sends the recording to OpenRouter, to be written down \
+             by the model {OPENROUTER_MODEL}. OpenRouter chooses who runs it. The request asks \
+             for zero data retention; your OpenRouter account may allow safety retention."
+        )
+    } else {
+        format!(
+            "After you stop, {environment} sends your recording and vocabulary hints, including \
+             project names, to {}.",
+            provider.name()
+        )
+    };
+    let cancel = Button::new("Cancel")
+        .variant(ButtonVariant::Outline)
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.confirm_voice(None);
+            }
+        });
+    let consent = Button::new(format!("Use {name}"))
+        .variant(ButtonVariant::Contrast)
+        .on_press(move |app: &mut App| {
+            app.choose_voice(Chosen::Way(way));
+        });
+    let footer = row()
+        .gap(8.0)
+        .justify_end()
+        .child(cancel.build(&look.kit).key("voice-cancel"))
+        .child(consent.build(&look.kit).key("voice-use"));
+    Dialog::new("voice-consent", format!("Use {name} for dictation?"))
+        .description(what)
+        .open(true)
+        .width(440.0)
+        .fit()
+        .on_close(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.confirm_voice(None);
+            }
+        })
+        .footer(footer)
+        .build(&look.kit, layers);
+}

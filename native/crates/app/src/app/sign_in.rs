@@ -129,6 +129,8 @@ impl State {
 impl Main {
     /// Follows the sign-in of the provider the window shows one for, if it shows one.
     pub(super) fn sync_sign_in(&mut self) {
+        // The same pages show what can be installed.
+        self.sync_installs();
         // A provider that is gone takes its dialog and its question with it.
         if self.server_config().loaded() {
             let gone = |id: &str| self.sign_in_subject(id).is_none();
@@ -154,6 +156,7 @@ impl Main {
         };
         let wanted = match &self.sign_in.dialog {
             Some(dialog) => Some(dialog.instance.clone()),
+            None if self.codex_account_instance().is_some() => self.codex_account_instance(),
             None if self.settings_page() == Some(Page::Providers) => {
                 self.picked_provider().filter(has_account)
             }
@@ -208,6 +211,7 @@ impl Main {
                 if let Some(state) = states.last() {
                     self.sign_in.heard(Auth::read(state));
                 }
+                self.codex_go_on();
             }
             News::Ended(refusal) => {
                 self.sign_in.lost = refusal.map(|refusal| refusal.text);
@@ -350,6 +354,10 @@ impl Main {
         self.sign_in.answering.clear();
         self.sign_in.retype();
         self.sync_sign_in();
+        // The new account's dialog goes with its sign-in.
+        self.codex_go_on();
+        // "Set up all" of the welcome goes on to the next one.
+        self.welcome_next_setup();
     }
 
     /// Sends one call about the sign-in. The state comes from the stream alone: an answer can
@@ -369,7 +377,9 @@ impl Main {
             .as_str()
             .unwrap_or_default()
             .to_owned();
-        self.call(Call::change(method, payload), move |main, answer| {
+        // What is typed here can be a code or a key: no payload of these is printed.
+        let call = Call::change(method, payload).private();
+        self.call(call, move |main, answer| {
             main.sign_in.pending = false;
             match answer {
                 Ok(_) => then(main),

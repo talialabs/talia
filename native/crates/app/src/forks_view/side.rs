@@ -1,16 +1,23 @@
 //! Side chats: the card's list of those the open thread has, and one of them in the right panel
-//! with its own field (`SideThreadPane`).
+//! with its own field (`SideThreadPane`), which also shows a subagent.
 
-use rune::{Color, El, GrowthSpec, ScrollSpec, Shadow, Tx, col, el, icon, memo, row, text};
+use rune::{Color, El, GrowthSpec, Icon, ScrollSpec, Shadow, Tx, col, el, icon, memo, row, text};
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
+use talia_native_client::thread::Kind;
 use talia_native_client::timeline::Row;
 
 use crate::app::forks::{Chat, SideLine};
 use crate::app::{App, Main, Screen};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
-use crate::{icons, thread};
+use crate::{icons, pane_view, thread};
+
+mod agent;
+mod ask;
+
+/// How far the web app keeps the side chat's words and field from the panel's sides.
+const INSET: f32 = 2.0 * COLUMN_PAD;
 
 /// The card's "Side chats", which a thread without them does not have.
 pub fn section(look: &Look, main: &Main) -> Option<El> {
@@ -78,7 +85,7 @@ fn entry(look: &Look, line: SideLine) -> El {
         .hover_fill(look.hover)
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.open_side_chat(&thread);
+                main.open_related(&thread);
             }
         })
         .child(icon(&icons::MESSAGES, 14.0).color(look.muted))
@@ -101,27 +108,230 @@ fn entry(look: &Look, line: SideLine) -> El {
         )
 }
 
-/// The panel's tab of the side chat `thread`.
+/// What a pane that reads another thread calls itself.
+struct Words {
+    group: &'static str,
+    log: &'static str,
+    gone: &'static str,
+    /// Said until there is something to read; a side chat is empty until then.
+    loading: Option<&'static str>,
+    above: Above,
+}
+
+/// What stands over the conversation.
+enum Above {
+    /// Whose side chat it is, and the question before it is deleted.
+    Side,
+    /// What the subagent is at, and what can be done with it.
+    Agent,
+    Nothing,
+}
+
+const SIDE: Words = Words {
+    group: "Side chat",
+    log: "Side chat conversation",
+    gone: "This side chat was deleted.",
+    loading: None,
+    above: Above::Side,
+};
+
+const SUBAGENT: Words = Words {
+    group: "Subagent",
+    log: "Subagent conversation",
+    gone: "This thread is no longer available.",
+    loading: None,
+    above: Above::Agent,
+};
+
+const THREAD: Words = Words {
+    group: "Thread",
+    log: "Conversation of the thread",
+    gone: "This thread is no longer there.",
+    loading: Some("Loading the thread…"),
+    above: Above::Nothing,
+};
+
+/// The panel's tab of the side chat or subagent `thread`.
 pub fn pane(app: &App, main: &Main, dark: bool, thread: &str) -> El {
+    let words = if main.side_is_agent(thread) {
+        &SUBAGENT
+    } else {
+        &SIDE
+    };
+    read(app, main, dark, thread, words)
+}
+
+/// Any thread beside something else, read and written to as a side chat is
+/// (`WorkflowThreadPane`). One its provider runs takes no messages.
+pub fn beside(app: &App, main: &Main, dark: bool, thread: &str) -> El {
+    read(app, main, dark, thread, &THREAD)
+}
+
+fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
     let look = app.look(dark);
+    let within = thread.to_owned();
     let frame = col()
         .key(format!("side-pane-{thread}"))
         .role("group")
-        .label("Side chat")
+        .label(words.group)
+        .on_focus_within_change(move |app: &mut App, inside: bool, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.side_keyboard(&within, inside);
+            }
+        })
         .grow(1.0)
         .min_h(0.0);
-    if main.view.shell.loaded && main.view.shell.thread(thread).is_none() {
-        return frame.child(hint(look, "This side chat was deleted."));
+    let row = main.view.shell.thread(thread);
+    if main.view.shell.loaded && row.is_none() {
+        return frame.child(hint(look, words.gone));
     }
     let Some(chat) = main.side_chat(thread) else {
-        return frame;
+        return frame.children(words.loading.map(|loading| hint(look, loading)));
     };
     let read = if let Some(problem) = chat.problem() {
         hint(look, problem)
     } else {
-        conversation(main, dark, chat, thread)
+        conversation(main, dark, chat, thread, words.log)
     };
-    frame.child(read).child(field(look, main, chat, thread))
+    let above = match words.above {
+        Above::Side => Some(
+            col()
+                .children(question(look, main, thread))
+                .child(context(look, main)),
+        ),
+        Above::Agent => Some(agent::header(app, main, dark, thread)),
+        Above::Nothing => None,
+    };
+    // A subagent of the agent's own program takes no messages.
+    let under = match (row.filter(|row| row.runs_under.is_some()), &words.above) {
+        (None, _) | (_, Above::Side) => Some(field(look, main, chat, thread)),
+        (Some(row), Above::Agent) => Some(agent::read_only(look, main, row)),
+        (Some(_), Above::Nothing) => None,
+    };
+    frame
+        .children(above.map(|above| above.key("side-above")))
+        .child(read)
+        .children(ask::card(look, main, thread))
+        .children(under)
+}
+
+/// Whose side chat this is, above what was said in it.
+fn context(look: &Look, main: &Main) -> El {
+    let title = main.thread_row().map_or("", |row| row.title.as_str());
+    row()
+        .key("side-context")
+        .px(INSET)
+        .py(8.0)
+        .gap(4.0)
+        .items_center()
+        .child(text("Context from").font(TINY).color(look.muted))
+        .child(text(title).font(TINY).color(look.muted).truncate())
+}
+
+/// Whether to delete the side chat, while that is asked.
+fn question(look: &Look, main: &Main, thread: &str) -> Option<El> {
+    if main.side_deleting(thread) {
+        let said = text("Deleting side chat…").font(SMALL).color(look.muted);
+        let line = row().key("side-deleting").role("status").px(INSET).pt(8.0);
+        return Some(line.child(said));
+    }
+    if main.side_delete_asked() != Some(thread) {
+        return None;
+    }
+    let title = { main.view.shell.thread(thread) }.map_or("", |row| row.title.as_str());
+    let words =
+        format!("Delete side chat \"{title}\"? This permanently clears its conversation history.");
+    let asked = text(words).font(SMALL).color(look.text).wrap().grow(1.0);
+    let keep = plain(look, "keep-side", "Cancel", look.text).on_press(|app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.keep_side();
+        }
+    });
+    let delete =
+        plain(look, "delete-side-confirm", "Delete", look.failed).on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.delete_side();
+            }
+        });
+    let line = row()
+        .key("side-delete-question")
+        .px(INSET)
+        .pt(8.0)
+        .gap(6.0)
+        .items_center();
+    Some(line.child(asked).child(keep).child(delete))
+}
+
+/// What can be done with the side chat as a whole, at the end of the panel's row of tabs.
+pub fn actions(look: &Look, main: &Main, thread: &str) -> El {
+    let going = main.side_deleting(thread);
+    let can = !going && main.side_written(thread);
+    let adds = thread.to_owned();
+    let added = sign(look, "add-to-chat", "Add to chat", &icons::MESSAGE_PLUS)
+        .help(if can {
+            "Adds this side chat to the main thread's next message."
+        } else {
+            "Available after the first message."
+        })
+        .aria_disabled(!can);
+    let added = if can {
+        added.on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.add_to_chat(&adds);
+            }
+        })
+    } else {
+        added.opacity(0.6)
+    };
+    let deletes = thread.to_owned();
+    let delete = sign(look, "delete-side", "Delete side chat", &icons::TRASH)
+        .help("Delete side chat")
+        .aria_disabled(going);
+    let delete = if going {
+        delete.opacity(0.6)
+    } else {
+        delete.on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.ask_delete_side(&deletes);
+            }
+        })
+    };
+    row()
+        .key("side-actions")
+        .grow(1.0)
+        .justify_end()
+        .mb(4.0)
+        .gap(4.0)
+        .child(added)
+        .child(delete)
+}
+
+/// A button of a sign alone.
+fn sign(look: &Look, key: &str, name: &str, icon_of: &'static Icon) -> El {
+    el().key(key)
+        .role("button")
+        .focusable(true)
+        .label(name)
+        .size(28.0, 28.0)
+        .center()
+        .radius(8.0)
+        .hover_fill(look.hover)
+        .child(icon(icon_of, 14.0).color(look.muted))
+}
+
+/// A button of words.
+fn plain(look: &Look, key: &str, name: &str, ink: Color) -> El {
+    row()
+        .key(key)
+        .role("button")
+        .focusable(true)
+        .label(name)
+        .h(28.0)
+        .px(10.0)
+        .radius(8.0)
+        .items_center()
+        .hover_fill(look.hover)
+        .child(text(name).font(SMALL_MEDIUM).color(ink))
 }
 
 fn hint(look: &Look, words: &str) -> El {
@@ -133,15 +343,15 @@ fn hint(look: &Look, words: &str) -> El {
         .child(text(words).font(SMALL).color(look.muted).wrap())
 }
 
-fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str) -> El {
+fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str, label: &str) -> El {
     let (of_key, of_row, of_height) = (thread.to_owned(), thread.to_owned(), thread.to_owned());
     let revision = main.side_revision();
     let rows = col()
         .key("rows")
         .role("log")
-        .label("Side chat conversation")
+        .label(label.to_owned())
         .w_full()
-        .px(16.0)
+        .px(INSET)
         .pb(16.0)
         .selection_group(true)
         .growth(GrowthSpec::default())
@@ -166,7 +376,13 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str) -> El {
                     Row::Group { .. } | Row::Live { .. } => true,
                     _ => false,
                 });
-                let aside = main.side_aside(line);
+                let mut aside = main.side_aside(&of_row, line);
+                if let Row::Item(item) | Row::Member(item) = line
+                    && matches!(item.kind, Kind::Tool(_))
+                {
+                    let source = chat.source(&item.id).unwrap_or(&of_row);
+                    aside.call = Some(source.to_owned());
+                }
                 let shown = Shown {
                     look: app.look(dark),
                     open: main.open.contains(line.key()),
@@ -175,15 +391,35 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str) -> El {
                     root: main.view.shell.thread(&of_row).map(|row| &*row.root),
                     tight,
                     pictures: main.sent_pictures(),
+                    seen: main.seen(),
                     code: &main.code_blocks,
+                    html: &main.html,
+                    dark,
+                    place: crate::app::html::Place::Side,
+                    machines: &app.machines.known,
+                    links: main,
+                    beside: Some(&of_row),
                 };
                 let now =
                     matches!(line, Row::Working { paused: None, .. }).then_some(app.now / 1_000);
-                let deps = (revision, dark, now, main.code_blocks.version());
-                memo(line.key(), deps, || rows::view(line, &shown))
+                let drawn = (
+                    main.code_blocks.version(),
+                    main.viewer_version(),
+                    main.html.version,
+                    main.pane(),
+                );
+                let deps = (revision, dark, now, drawn);
+                // It is built when it is scrolled to, so the walk over the pane misses it.
+                memo(line.key(), deps, || {
+                    pane_view::own(main.pane(), rows::view(line, &shown))
+                })
             },
         )
-        .virtual_rows_version(revision)
+        .virtual_rows_version(
+            revision
+                .wrapping_mul(1_000_003)
+                .wrapping_add(main.viewer_version()),
+        )
         .virtual_row_estimates(move |app: &App, index| {
             let chat = app.main()?.side_chat(&of_height)?;
             Some(thread::estimate(chat.rows.get(index)?))
@@ -198,14 +434,19 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str) -> El {
 
 fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
     let (edited, sent) = (thread.to_owned(), thread.to_owned());
+    let typed = thread.to_owned();
+    let label = match main.side_is_agent(thread) {
+        true => "Subagent message",
+        false => "Side chat message",
+    };
     let input = TextArea::new(&chat.field)
-        .label("Side chat message")
-        .placeholder("Message")
+        .label(label)
+        .placeholder("Ask anything...")
         .plain()
         .width(None)
         .auto_grow(1, 8)
         // A quoted answer is a chip in the field, as in the thread's.
-        .pill_icon(|_| Some(&icons::QUOTE))
+        .pill_icon(crate::composer::pill_sign)
         .pill_colors(look.link.alpha(0.0), Some(look.link))
         .on_edit(move |app: &mut App| match &mut app.screen {
             Screen::Main(main) => match main.side_field(&edited) {
@@ -214,17 +455,22 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
             },
             Screen::Pairing(_) => &mut app.nowhere,
         })
+        .on_input_selection(move |app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.side_typed(&typed);
+            }
+        })
         .on_submit(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.send_side(&sent);
             }
         })
-        .build(&look.kit)
+        .build(&look.field)
         .key(format!("side-field-{thread}"));
     let button = action(look, main, chat, thread);
     row()
         .key("side-composer")
-        .mx(12.0)
+        .mx(INSET)
         .mb(12.0)
         .mt(6.0)
         .pl(6.0)
@@ -243,11 +489,17 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
 fn action(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
     let written = !chat.field.text.trim().is_empty();
     let stops = !written && main.side_running(thread);
-    let can = stops || written && matches!(main.view.connection, Connection::Connected { .. });
+    let open = !main.side_deleting(thread);
+    let can =
+        stops || open && written && matches!(main.view.connection, Connection::Connected { .. });
+    let (stop_words, send_words) = match main.side_is_agent(thread) {
+        true => ("Stop generation", "Send to subagent"),
+        false => ("Stop side chat", "Send to side chat"),
+    };
     let (key, name, sign) = if stops {
-        ("side-stop", "Stop side chat", &icons::STOP)
+        ("side-stop", stop_words, &icons::STOP)
     } else {
-        ("side-send", "Send to side chat", &icons::SEND)
+        ("side-send", send_words, &icons::SEND)
     };
     let (fill, ink) = if can {
         (look.text, look.raised)

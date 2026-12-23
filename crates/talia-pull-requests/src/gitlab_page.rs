@@ -1,25 +1,31 @@
 //! A GitLab project's merge requests on the pull request pages: the list, one
-//! of them, its conversation and its changes, asked of `glab`
-//! (`GitLabPullRequestProvider`). To read only: nothing here acts on one.
+//! of them and its changes, asked of `glab` (`GitLabPullRequestProvider`).
+//! Its conversation is in `gitlab_talk`, what is done to it in `gitlab_act`.
 
+use std::collections::HashMap;
 use std::fmt::Write as _;
 
-use futures_util::future::{join, join_all, join3};
+use futures_util::future::{join, join_all, join4};
 use serde_json::{Map, Value, json};
 
 use crate::answers::About;
 use crate::detail::ref_key;
 use crate::diff::quoted;
 use crate::gitlab::{Glab, GlabError, encoded};
-use crate::list::{Listing, Repository, author_filter};
+use crate::gitlab_act::{ACTIONS, Call, LABELS_QUERY, capabilities, failed};
+use crate::gitlab_checks::{check_rows, checks_state, shown};
+use crate::list::{Cursor, Listing, Repository, author_filter, cursor_at, parse_cursor};
 use crate::summary::{ReadFailure, Reason};
 
 /// GitLab's largest page.
 const PAGE: usize = 100;
 /// The files of one page of changes; larger ones fail on older GitLabs.
 const DIFF_PAGE: usize = 30;
+/// How often a list that filters thin out is read on.
+const FILTERED_READS: usize = 5;
 const TTL_MS: i64 = 30_000;
 const VIEWER_TTL_MS: i64 = 10 * 60_000;
+const SETTINGS_TTL_MS: i64 = 15 * 60_000;
 
 /// Upstream's GraphQL documents: what REST does not say.
 const STATES_QUERY: &str = "query($fullPath: ID!, $iids: [String!]) {
@@ -32,21 +38,20 @@ const STATES_QUERY: &str = "query($fullPath: ID!, $iids: [String!]) {
     }
   }
 }";
-const STATS_QUERY: &str = "query($fullPath: ID!, $iids: [String!]) {
+pub(crate) const STATS_QUERY: &str = "query($fullPath: ID!, $iids: [String!]) {
   project(fullPath: $fullPath) {
     mergeRequests(iids: $iids, first: 100) {
       nodes { iid diffStatsSummary { additions deletions } }
     }
   }
 }";
-const LABELS_QUERY: &str = "query($fullPath: ID!, $iid: String!) {
-  project(fullPath: $fullPath) {
-    mergeRequest(iid: $iid) {
-      userPermissions { adminMergeRequest }
-      labels(first: 100) { nodes { title color description } }
-    }
-  }
-}";
+
+/// One slice of a project's list.
+struct Slice {
+    rows: Vec<Value>,
+    more: bool,
+    next: Option<String>,
+}
 
 /// What the projects on another forge add to the list.
 #[derive(Default)]
@@ -62,12 +67,12 @@ pub(crate) struct Listed {
     pub next: Map<String, Value>,
 }
 
-fn trimmed(value: &Value) -> Option<&str> {
+pub(crate) fn trimmed(value: &Value) -> Option<&str> {
     let value = talia_prims::js::trim(value.as_str()?);
     (!value.is_empty()).then_some(value)
 }
 
-fn actor(raw: &Value) -> Option<Value> {
+pub(crate) fn actor(raw: &Value) -> Option<Value> {
     let login = trimmed(&raw["username"])?;
     Some(json!({
         "login": login,
@@ -91,7 +96,7 @@ fn labels(raw: &Value) -> Vec<(&str, Option<&str>, Option<&str>)> {
         .collect()
 }
 
-fn state(raw: &Value) -> &'static str {
+pub(crate) fn state(raw: &Value) -> &'static str {
     if trimmed(&raw["merged_at"]).is_some() {
         return "merged";
     }
@@ -145,15 +150,7 @@ fn standing(
     node: &Value,
     enterprise: Option<bool>,
 ) -> (Option<&'static str>, Option<Option<&'static str>>) {
-    let status = trimmed(&node["headPipeline"]["status"]).map(str::to_lowercase);
-    let checks = match status.as_deref() {
-        Some("success") => Some("passing"),
-        Some("failure" | "failed" | "cancelled" | "canceled") => Some("failing"),
-        Some("pending" | "created" | "waiting_for_resource" | "preparing" | "scheduled") => {
-            Some("pending")
-        }
-        _ => None,
-    };
+    let checks = checks_state(node["headPipeline"]["status"].as_str());
     let reviewers = node["reviewers"]["nodes"].as_array();
     let asked_for_changes = reviewers
         .into_iter()
@@ -179,25 +176,33 @@ fn standing(
 }
 
 fn unavailable(error: GlabError, operation: &'static str) -> Value {
-    let reason = match error {
-        GlabError::Missing => Reason::MissingTool,
-        GlabError::SignedOut => Reason::Unauthenticated,
-        _ => Reason::Failed,
-    };
-    let failure = ReadFailure {
-        reason,
-        detail: error.to_string(),
-        operation,
-    };
-    let mut wire = failure.wire();
-    if wire["_tag"] == "PullRequestOperationError" {
-        wire["operation"] = json!(operation);
-    }
-    wire
+    failed(error, operation).0
+}
+
+/// The labels of one merge request with their colors, which REST leaves out
+/// and [`LABELS_QUERY`] (`named`) says.
+pub(crate) fn colored_labels(raw: &Value, named: &Value) -> Vec<Value> {
+    let named = &named["data"]["project"]["mergeRequest"]["labels"]["nodes"];
+    let named = named.as_array().map_or(&[][..], Vec::as_slice);
+    labels(&raw["labels"])
+        .into_iter()
+        .map(|(name, color, description)| {
+            let known = named.iter().find(|label| label["title"] == name);
+            let color = color.or_else(|| trimmed(&known?["color"]));
+            let description = description.or_else(|| trimmed(&known?["description"]));
+            json!({ "name": name, "color": color, "description": description })
+        })
+        .collect()
 }
 
 /// The query string of the list (`listPage`).
-fn listed_path(repository: &Repository, input: &Value, viewer: &str, size: usize) -> String {
+fn listed_path(
+    repository: &Repository,
+    input: &Value,
+    viewer: &str,
+    size: usize,
+    page: usize,
+) -> String {
     let mut params: Vec<(&str, String)> = Vec::new();
     let wanted = input["state"].as_str().unwrap_or("open");
     let wanted = if wanted == "open" { "opened" } else { wanted };
@@ -255,7 +260,7 @@ fn listed_path(repository: &Repository, input: &Value, viewer: &str, size: usize
     params.push(("sort", "desc".to_owned()));
     params.push(("with_labels_details", "true".to_owned()));
     params.push(("per_page", size.to_string()));
-    params.push(("page", "1".to_owned()));
+    params.push(("page", page.to_string()));
     let mut path = format!("projects/{}/merge_requests", encoded(&repository.name));
     for (at, (name, value)) in params.iter().enumerate() {
         let joint = if at == 0 { '?' } else { '&' };
@@ -327,7 +332,7 @@ fn labelled(row: &Value, groups: &Value) -> bool {
 
 /// `quoteGitPatchPath` over a diff GitLab sends one file at a time
 /// (`mergeRequestPatch`).
-fn patch(files: &[Value]) -> (String, bool) {
+pub(crate) fn patch(files: &[Value]) -> (String, bool) {
     let mut sections = Vec::new();
     let mut truncated = false;
     for file in files {
@@ -395,7 +400,7 @@ fn patch(files: &[Value]) -> (String, bool) {
 }
 
 impl Listing {
-    async fn gitlab_viewer(
+    pub(crate) async fn gitlab_viewer(
         &self,
         glab: &Glab,
         repository: &Repository,
@@ -410,7 +415,102 @@ impl Listing {
         Ok(login.to_owned())
     }
 
-    /// One project's merge requests, and whether there are more.
+    /// One project's merge requests from `cursor` on (`listPage`). Pages are
+    /// counted from the newest: GitLab's filter by time can repeat a page of
+    /// equal times for ever.
+    async fn gitlab_slice(
+        &self,
+        glab: &Glab,
+        repository: &Repository,
+        viewer: &str,
+        input: &Value,
+        limit: usize,
+        cursor: Option<&Cursor>,
+    ) -> Result<Slice, GlabError> {
+        let delivered = cursor.map_or(0, |c| usize::try_from(c.delivered).unwrap_or(usize::MAX));
+        let size = (limit + 1).min(PAGE);
+        let first = delivered / size + 1;
+        // The pages of a list with nothing but unreadable rows end here.
+        let last = delivered.saturating_add(limit) / size + 1;
+        let mut rows: Vec<Value> = Vec::new();
+        let (mut advance, mut more) = (0, false);
+        for page in first.. {
+            let path = listed_path(repository, input, viewer, size, page);
+            let listed = glab.api(&repository.root, &repository.host, &path).await?;
+            let listed = listed.as_array().ok_or(GlabError::Unreadable)?;
+            let skip = if page == first { delivered % size } else { 0 };
+            let observed = self.clock.now_millis();
+            let mut found = listed
+                .iter()
+                .enumerate()
+                .skip(skip)
+                .filter_map(|(at, raw)| Some((at, entry(repository, raw, viewer, observed)?)));
+            let mut at_last = None;
+            while rows.len() < limit {
+                let Some((at, row)) = found.next() else {
+                    break;
+                };
+                rows.push(row);
+                at_last = Some(at);
+            }
+            if let Some(at) = at_last.filter(|_| rows.len() >= limit) {
+                advance += at + 1 - skip;
+                more = at + 1 < listed.len() || listed.len() == size;
+                break;
+            }
+            advance += listed.len().saturating_sub(skip);
+            if listed.len() < size {
+                break;
+            }
+            if page >= last {
+                more = true;
+                break;
+            }
+        }
+        let fetched: Vec<(u64, String)> = rows
+            .iter()
+            .filter_map(|row| {
+                let at = row["updatedAt"].as_str()?;
+                Some((row["number"].as_u64()?, at.to_owned()))
+            })
+            .collect();
+        let next = fetched
+            .iter()
+            .map(|(_, at)| at.as_str())
+            .min()
+            .filter(|_| more)
+            .map(|oldest| {
+                let fetched: Vec<(u64, &str)> =
+                    fetched.iter().map(|(n, at)| (*n, at.as_str())).collect();
+                cursor_at(cursor, oldest, &fetched, advance)
+            });
+        // What was sent at the cursor's instant comes again.
+        rows.retain(|row| {
+            cursor.is_none_or(|cursor| {
+                row["updatedAt"] != cursor.updated_before.as_str()
+                    || !row["number"]
+                        .as_u64()
+                        .is_some_and(|number| cursor.seen_at.contains(&number))
+            })
+        });
+        let numbers: Vec<u64> = rows
+            .iter()
+            .filter_map(|row| row["number"].as_u64())
+            .collect();
+        if !numbers.is_empty() {
+            self.add_standing(glab, repository, &numbers, &mut rows, false)
+                .await;
+        }
+        let filters = &input["filters"];
+        rows.retain(|row| labelled(row, &filters["labels"]));
+        if let Some(review @ ("changes-requested" | "review-required")) = filters["review"].as_str()
+        {
+            rows.retain(|row| row["reviewDecision"] == review);
+        }
+        Ok(Slice { rows, more, next })
+    }
+
+    /// Reads a project until it has a page of rows that pass the filters.
     async fn gitlab_rows(
         &self,
         glab: &Glab,
@@ -418,34 +518,29 @@ impl Listing {
         viewer: &str,
         input: &Value,
         limit: usize,
-    ) -> Result<(Vec<Value>, bool), GlabError> {
-        let size = (limit + 1).min(PAGE);
-        let path = listed_path(repository, input, viewer, size);
-        let listed = glab.api(&repository.root, &repository.host, &path).await?;
-        let listed = listed.as_array().ok_or(GlabError::Unreadable)?;
-        let observed = self.clock.now_millis();
-        let rows = listed
-            .iter()
-            .filter_map(|raw| entry(repository, raw, viewer, observed));
-        let mut rows: Vec<Value> = rows.collect();
-        let more = rows.len() > limit || listed.len() >= size;
-        rows.truncate(limit);
-        if rows.is_empty() {
-            return Ok((rows, more));
+        cursor: Option<&Cursor>,
+    ) -> Result<Slice, GlabError> {
+        let mut read = self
+            .gitlab_slice(glab, repository, viewer, input, limit, cursor)
+            .await?;
+        let mut reads = 1;
+        while !input["filters"].is_null() && read.rows.len() < limit && reads < FILTERED_READS {
+            let Some(at) = read.next.as_deref().and_then(parse_cursor) else {
+                break;
+            };
+            // A slice that failed keeps the cursor before it.
+            let Ok(next) = self
+                .gitlab_slice(glab, repository, viewer, input, limit, Some(&at))
+                .await
+            else {
+                break;
+            };
+            let mut rows = std::mem::take(&mut read.rows);
+            rows.extend(next.rows);
+            read = Slice { rows, ..next };
+            reads += 1;
         }
-        let numbers: Vec<u64> = rows
-            .iter()
-            .filter_map(|row| row["number"].as_u64())
-            .collect();
-        self.add_standing(glab, repository, &numbers, &mut rows, false)
-            .await;
-        let filters = &input["filters"];
-        rows.retain(|row| labelled(row, &filters["labels"]));
-        if let Some(review @ ("changes-requested" | "review-required")) = filters["review"].as_str()
-        {
-            rows.retain(|row| row["reviewDecision"] == review);
-        }
-        Ok((rows, more))
+        Ok(read)
     }
 
     /// Adds what the reviewers and the pipelines say to rows with these
@@ -545,14 +640,15 @@ impl Listing {
         Ok(row)
     }
 
-    /// The GitLab projects' part of `pullRequests.list`. A list is not carried
-    /// on: the first page is all of a project's.
+    /// The GitLab projects' part of `pullRequests.list`. `cursors` are those of
+    /// a list that is carried on, which reads only what they name.
     pub(crate) async fn gitlab_list(
         &self,
         glab: &Glab,
         repositories: &[Repository],
         input: &Value,
         limit: usize,
+        cursors: Option<&HashMap<String, Cursor>>,
     ) -> Listed {
         let mut listed = Listed::default();
         let mut hosts: Vec<&Repository> = Vec::new();
@@ -578,31 +674,76 @@ impl Listing {
                 "host": one.host,
                 "kind": "gitlab",
                 "searchesOnHost": true,
-                "actions": [],
+                "actions": ACTIONS,
                 "projectCount": on_host.clone().count(),
                 "configured": viewer.is_ok(),
                 "detail": detail,
             }));
-            for repository in on_host {
+            let selected =
+                on_host.filter(|r| cursors.is_none_or(|cursors| cursors.contains_key(&r.key())));
+            for repository in selected {
                 match viewer {
                     Ok(login) => readable.push((repository, login)),
-                    Err(_) => listed.errors.push(unread(repository)),
+                    Err(_) => {
+                        listed.errors.push(unread(repository));
+                        if let Some(given) = input["cursors"].get(repository.key()) {
+                            listed.next.insert(repository.key(), given.clone());
+                        }
+                    }
                 }
             }
         }
-        let reads = readable
-            .iter()
-            .map(|(repository, viewer)| self.gitlab_rows(glab, repository, viewer, input, limit));
-        for ((repository, _), rows) in readable.iter().zip(join_all(reads).await) {
-            match rows {
-                Ok((rows, more)) => {
-                    listed.truncated |= more;
-                    listed.entries.extend(rows);
+        let reads = readable.iter().map(|(repository, viewer)| {
+            let cursor = cursors.and_then(|cursors| cursors.get(&repository.key()));
+            self.gitlab_rows(glab, repository, viewer, input, limit, cursor)
+        });
+        for ((repository, _), read) in readable.iter().zip(join_all(reads).await) {
+            match read {
+                Ok(read) => {
+                    listed.truncated |= read.more;
+                    listed.entries.extend(read.rows);
+                    if let Some(next) = read.next {
+                        listed.next.insert(repository.key(), json!(next));
+                    }
                 }
-                Err(_) => listed.errors.push(unread(repository)),
+                Err(_) => {
+                    listed.errors.push(unread(repository));
+                    // The same slice is tried again with the next load.
+                    if let Some(given) = input["cursors"].get(repository.key()) {
+                        listed.next.insert(repository.key(), given.clone());
+                        listed.truncated = true;
+                    }
+                }
             }
         }
         listed
+    }
+
+    /// How a project merges, which changes in its settings alone.
+    async fn gitlab_merge_capabilities(
+        &self,
+        glab: &Glab,
+        repository: &Repository,
+    ) -> Result<Value, GlabError> {
+        let key = format!("gitlab merge {}", repository.key());
+        if let Some(held) = self.held(&key, SETTINGS_TTL_MS, SETTINGS_TTL_MS) {
+            return Ok(held);
+        }
+        let path = format!("projects/{}?license=false", encoded(&repository.name));
+        let project = glab.api(&repository.root, &repository.host, &path).await?;
+        if !project.is_object() {
+            return Err(GlabError::Unreadable);
+        }
+        let setting = |name: &str| trimmed(&project[name]).map(str::to_lowercase);
+        let method = setting("merge_method");
+        let squash = setting("squash_option");
+        let allowed = json!({
+            "merge": method.as_deref() == Some("merge"),
+            "rebase": matches!(method.as_deref(), Some("rebase_merge" | "ff")),
+            "squash": matches!(squash.as_deref(), Some("always" | "default_on" | "default_off")),
+        });
+        self.hold(key, allowed.clone());
+        Ok(allowed)
     }
 
     /// `pullRequests.detail` of a merge request.
@@ -624,31 +765,26 @@ impl Listing {
         );
         let one = json!({ "fullPath": repository.name, "iid": number.to_string() });
         let some = json!({ "fullPath": repository.name, "iids": [number.to_string()] });
-        let (raw, named, stats) = join3(
+        let (raw, named, stats, settings) = join4(
             glab.api(root, host, &path),
             glab.graphql(root, host, LABELS_QUERY, one),
             glab.graphql(root, host, STATS_QUERY, some),
+            self.gitlab_merge_capabilities(glab, repository),
         )
         .await;
         let raw = raw.map_err(|error| unavailable(error, "detail"))?;
+        let settings = settings.map_err(|error| unavailable(error, "detail"))?;
         let viewer = self.gitlab_viewer(glab, repository).await.ok();
         let invalid = || unavailable(GlabError::Unreadable, "detail");
-
-        // REST names the labels of one merge request without their colors.
         let named = named.unwrap_or_default();
-        let named = named["data"]["project"]["mergeRequest"]["labels"]["nodes"]
-            .as_array()
-            .cloned()
-            .unwrap_or_default();
-        let colored: Vec<Value> = labels(&raw["labels"])
-            .into_iter()
-            .map(|(name, color, description)| {
-                let known = named.iter().find(|label| label["title"] == name);
-                let color = color.or_else(|| trimmed(&known?["color"]));
-                let description = description.or_else(|| trimmed(&known?["description"]));
-                json!({ "name": name, "color": color, "description": description })
-            })
-            .collect();
+        let call = Call {
+            glab,
+            repository,
+            number,
+            operation: "detail",
+        };
+        let rights = call.rights(&raw, &named).await.map_err(|no| no.0)?;
+        let colored = colored_labels(&raw, &named);
         let stats = stats.unwrap_or_default();
         let counted = &stats["data"]["project"]["mergeRequests"]["nodes"][0]["diffStatsSummary"];
         let changed = changed_files(&raw);
@@ -660,30 +796,7 @@ impl Listing {
             fields.insert(key.to_owned(), value);
         };
         put("provider", json!("gitlab"));
-        put(
-            "capabilities",
-            json!({
-                "diff": true,
-                "comment": false,
-                "actions": [],
-                "mergeMethods": [],
-                "search": true,
-                "mentions": false,
-                "referenceSigils": ["#", "!"],
-                "review": {
-                    "inlineComment": false,
-                    "rangeComment": false,
-                    "reply": false,
-                    "resolve": false,
-                    "verdicts": [],
-                },
-                "reviewers": {
-                    "request": false,
-                    "listCandidates": false,
-                    "searchCandidates": false,
-                },
-            }),
-        );
+        put("capabilities", capabilities());
         put("projectId", json!(repository.project_id));
         put("projectTitle", json!(repository.title));
         put("workspaceRoot", json!(repository.root));
@@ -725,21 +838,30 @@ impl Listing {
         put("closedAt", json!(trimmed(&raw["closed_at"])));
         put("reviewers", json!(reviewers));
         put("labels", json!(colored));
-        put("checks", json!([]));
-        put(
-            "mergeCapabilities",
-            json!({ "merge": false, "squash": false, "rebase": false }),
-        );
-        put(
-            "viewerPermissions",
-            json!({
-                "actions": [],
-                "comment": false,
-                "resolve": false,
-                "verdicts": [],
-                "requestReviewers": false,
-            }),
-        );
+        let checks = check_rows(glab, repository, number, &raw).await;
+        let checks = checks.map_err(|error| unavailable(error, "detail"))?;
+        // With the job each build is, which the page is not told.
+        let jobs = ref_key("job checks", repository, number);
+        self.hold_about(jobs, About::of(repository, number), json!(checks));
+        put("checks", json!(shown(checks)));
+        put("mergeCapabilities", settings);
+        put("viewerPermissions", rights.permissions());
+        let armed = ["merge_when_pipeline_succeeds", "auto_merge_enabled"];
+        if armed.iter().any(|name| !raw[*name].is_null()) {
+            let on = armed.iter().any(|name| raw[*name] == true);
+            put("autoMergeEnabled", json!(on));
+            if on && raw["squash_on_merge"] == true {
+                put("autoMergeMethod", json!("squash"));
+            }
+        }
+        if let (Some(source), Some(target)) = (
+            raw["source_project_id"].as_i64(),
+            raw["target_project_id"].as_i64(),
+        ) && source != target
+        {
+            let may = raw["allow_collaboration"] == true;
+            put("maintainerCanModify", json!(may));
+        }
         if let Some(viewer) = viewer {
             put("viewer", json!(viewer));
         }
@@ -753,93 +875,8 @@ impl Listing {
         }
         let detail = Value::Object(fields);
         self.hold_about(key, About::of(repository, number), detail.clone());
+        self.seed_checks(repository, number, &detail);
         Ok(detail)
-    }
-
-    /// `pullRequests.activity` of a merge request: its comments, those on a
-    /// line among them, and its commits.
-    pub(crate) async fn gitlab_activity(
-        &self,
-        glab: &Glab,
-        repository: &Repository,
-        input: &Value,
-    ) -> Result<Value, Value> {
-        let number = input["number"].as_u64().unwrap_or_default();
-        let one = format!(
-            "projects/{}/merge_requests/{number}",
-            encoded(&repository.name)
-        );
-        let (root, host) = (repository.root.as_str(), repository.host.as_str());
-        let notes = format!("{one}/notes?per_page={PAGE}&page=1&order_by=created_at&sort=asc");
-        let commits = format!("{one}/commits?per_page={PAGE}&with_stats=true");
-        let (notes, commits) =
-            join(glab.api(root, host, &notes), glab.api(root, host, &commits)).await;
-        let notes = notes.map_err(|error| unavailable(error, "activity"))?;
-        let notes = notes.as_array().cloned().unwrap_or_default();
-        let web = format!(
-            "https://{host}/{}/-/merge_requests/{number}",
-            repository.name
-        );
-        let comments: Vec<Value> = notes
-            .iter()
-            .filter(|note| note["system"] != true)
-            .filter_map(|note| {
-                let id = note["id"].as_u64()?;
-                let body = note["body"].as_str().filter(|b| !b.trim().is_empty())?;
-                let line = trimmed(&note["type"]) == Some("DiffNote");
-                let place = &note["position"];
-                let path = trimmed(&place["new_path"]).or_else(|| trimmed(&place["old_path"]));
-                Some(json!({
-                    "id": id.to_string(),
-                    "kind": if line { "review-comment" } else { "issue-comment" },
-                    "author": actor(&note["author"]),
-                    "body": body,
-                    "createdAt": note["created_at"],
-                    "url": format!("{web}#note_{id}"),
-                    "path": path,
-                    "reviewState": null,
-                    "reactions": [],
-                }))
-            })
-            .collect();
-        let commits = commits.ok();
-        let listed = commits.as_ref().and_then(Value::as_array);
-        // GitLab names the newest first; the page reads oldest first.
-        let commits: Vec<Value> = listed
-            .into_iter()
-            .flatten()
-            .rev()
-            .filter_map(|commit| {
-                let date = trimmed(&commit["committed_date"])
-                    .or_else(|| trimmed(&commit["created_at"]))?;
-                let name = trimmed(&commit["author_name"]);
-                let login = name.or_else(|| trimmed(&commit["author_email"]));
-                let authors = login.map_or_else(Vec::new, |login| {
-                    vec![json!({ "login": login, "name": name, "avatarUrl": null })]
-                });
-                let mut said = Map::new();
-                said.insert("oid".to_owned(), json!(commit["id"].as_str()?));
-                let headline = commit["title"].as_str().unwrap_or_default();
-                said.insert("messageHeadline".to_owned(), json!(headline));
-                said.insert("committedDate".to_owned(), json!(date));
-                for key in ["additions", "deletions"] {
-                    if let Some(count) = commit["stats"][key].as_u64() {
-                        said.insert(key.to_owned(), json!(count));
-                    }
-                }
-                said.insert("authors".to_owned(), json!(authors));
-                Some(Value::Object(said))
-            })
-            .collect();
-        Ok(json!({
-            "reactions": [],
-            "comments": comments,
-            "commentCount": comments.len(),
-            "commentsTruncated": notes.len() >= PAGE,
-            "reviewThreads": [],
-            "overviewThreads": [],
-            "commits": commits,
-        }))
     }
 
     /// `pullRequests.diff` of a merge request, or of one of its commits.

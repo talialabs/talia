@@ -45,6 +45,7 @@ fn scope_words(main: &Main, turns: &[Turn]) -> String {
         Scope::Branch => "Branch changes".to_owned(),
         Scope::Uncommitted => "Working tree".to_owned(),
         Scope::Commit => main.diff_subject().unwrap_or("Commit").to_owned(),
+        Scope::Call => "Tool call".to_owned(),
         Scope::Turn(chosen) => {
             let older = turns
                 .iter()
@@ -226,6 +227,7 @@ fn content(app: &App, main: &Main, dark: bool, wide: f32) -> El {
                 Scope::Uncommitted => "Loading uncommitted changes...",
                 Scope::Turn(_) => "Loading checkpoint diff...",
                 Scope::Commit => "Loading commit...",
+                Scope::Call => "Loading tool call diff...",
             };
             col()
                 .grow(1.0)
@@ -260,6 +262,13 @@ fn content(app: &App, main: &Main, dark: bool, wide: f32) -> El {
                 Scope::Uncommitted => "The working tree matches the last commit.",
                 Scope::Turn(_) => "This turn left every file as it was.",
                 Scope::Commit => "This commit has no changes.",
+                Scope::Call => {
+                    return says(
+                        look,
+                        "No patch available",
+                        Some("There is nothing to show for this selection.".to_owned()),
+                    );
+                }
             };
             says(look, "No changes", Some(words.to_owned()))
         }
@@ -272,7 +281,9 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     let cut = main.diff_truncated().then(|| {
         // A turn's patch is all there is of it: what is cut is counted nowhere.
         let words = match main.diff_scope() {
-            Scope::Turn(_) => "This preview exceeds the size limit. Changes shown are incomplete.",
+            Scope::Turn(_) | Scope::Call => {
+                "This preview exceeds the size limit. Changes shown are incomplete."
+            }
             _ => {
                 "This preview exceeds the size limit. Changes shown are incomplete. \
                  Totals include all changes."
@@ -294,6 +305,7 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         // The arrows move over the lines, and ⌘C copies the selected ones.
         .focusable(true)
         .header_height(ROW)
+        .code_font(app.look(dark).code_font)
         .file_header(move |app: &App, index, _| {
             let look = app.look(dark);
             let file = app.main().and_then(|main| main.diff_files().get(index));

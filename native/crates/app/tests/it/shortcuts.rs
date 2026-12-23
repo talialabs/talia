@@ -1,10 +1,18 @@
 //! Every default key, keys that were changed, and switching between recent threads.
 
-use rune::{Key, KeyEvent, Mods, PhysicalKeyCode, Runtime};
+use rune::{Key, KeyEvent, Mods, PhysicalInput, PhysicalKeyCode, Runtime, clipboard};
 use serde_json::{Value, json};
+use std::sync::Arc;
 use talia_native::app::right::Surface;
-use talia_native::app::{App, Main};
+use talia_native::app::settings::Page;
+use talia_native::app::usage::Metric;
+use talia_native::app::{App, Main, Server};
+use talia_native::field::Menu;
+use talia_native_client::{Action, Event, Refusal};
+use talia_native_testing::Home;
 
+use crate::server::until;
+use crate::threads::on_a_real_server;
 use crate::{scene, settle};
 
 /// ⌘ on a Mac and Ctrl elsewhere, with a key.
@@ -94,4 +102,561 @@ fn a_shifted_bracket_is_known_by_where_it_sits_on_another_layout() {
     runtime.key_with(event, PhysicalKeyCode::BracketRight, Some('ъ'));
     settle(&mut runtime);
     assert_ne!(open(&runtime), first, "the next thread");
+}
+
+fn shift(mut event: KeyEvent) -> KeyEvent {
+    event.mods.shift = true;
+    event
+}
+
+fn letter(letter: char) -> KeyEvent {
+    command(Key::Command(letter))
+}
+
+fn write(runtime: &mut Runtime<App>, text: &str) {
+    for letter in text.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+}
+
+/// The kinds of the commands that were sent, but for the word that a thread was looked at.
+fn sent(runtime: &Runtime<App>) -> Vec<String> {
+    let Server::Scripted(actions) = &main_of(runtime).server else {
+        panic!("a scripted server");
+    };
+    let kinds = actions.iter().filter_map(|action| match action {
+        Action::Call { call, .. } => call.payload["type"].as_str(),
+        Action::Stop { .. } => Some("stop"),
+        Action::Send { message, .. } => Some(if message.queue { "queue" } else { "steer" }),
+        Action::Queued { into, .. } => Some(if into.is_some() { "into" } else { "drop" }),
+        _ => None,
+    });
+    kinds
+        .filter(|kind| *kind != "thread.visit")
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn escape_stops_the_turn_and_the_other_key_sends_the_other_way() {
+    let mut runtime = scene("queue");
+    press(&mut runtime, KeyEvent::from(Key::Escape));
+    assert_eq!(sent(&runtime), ["stop"]);
+    runtime.click("message");
+    write(&mut runtime, "Also the lamp.");
+    settle(&mut runtime);
+    let queues = main_of(&runtime).follow_up_queues(true);
+    press(&mut runtime, command(Key::Enter));
+    let other = if queues { "queue" } else { "steer" };
+    assert_eq!(sent(&runtime), ["stop", other]);
+    assert!(main_of(&runtime).draft.text.is_empty());
+}
+
+#[test]
+fn queued_messages_are_edited_and_sent_from_the_keyboard() {
+    let mut runtime = scene("queue");
+    runtime.click("message");
+    press(
+        &mut runtime,
+        KeyEvent {
+            key: Key::Up,
+            mods: Mods {
+                alt: true,
+                ..Mods::default()
+            },
+        },
+    );
+    assert_eq!(&*main_of(&runtime).draft.text, "Open a pull request.");
+    assert!(main_of(&runtime).editing_queued().is_some());
+    press(&mut runtime, KeyEvent::from(Key::Escape));
+    assert!(main_of(&runtime).editing_queued().is_none());
+    press(&mut runtime, shift(command(Key::Enter)));
+    assert_eq!(sent(&runtime), ["into"]);
+}
+
+#[test]
+fn the_model_the_effort_and_the_access_are_chosen_from_the_keyboard() {
+    let mut runtime = scene("tools");
+    let menu = |runtime: &Runtime<App>| main_of(runtime).menu();
+    let model = |runtime: &Runtime<App>| main_of(runtime).selection().cloned().expect("a model");
+    press(&mut runtime, shift(letter('m')));
+    assert_eq!(menu(&runtime), Some(Menu::Model));
+    press(&mut runtime, letter('2'));
+    assert_eq!(model(&runtime).model, "claude-sonnet-5-5");
+    assert_eq!(menu(&runtime), None);
+    press(&mut runtime, shift(letter('e')));
+    assert_eq!(menu(&runtime), Some(Menu::Options));
+    press(&mut runtime, shift(letter('a')));
+    assert_eq!(menu(&runtime), Some(Menu::Access));
+    let effort = |runtime: &Runtime<App>| {
+        let options = model(runtime).options;
+        options
+            .iter()
+            .find(|option| option.id == "effort")
+            .map(|option| option.value.clone())
+    };
+    let step = |runtime: &mut Runtime<App>, key: char, code| {
+        let mut event = KeyEvent {
+            key: Key::Command(key),
+            mods: Mods {
+                ctrl: true,
+                shift: true,
+                ..Mods::default()
+            },
+        };
+        event.mods.cmd = !cfg!(target_os = "macos");
+        runtime.key_with(event, code, Some(key));
+        settle(runtime);
+    };
+    step(&mut runtime, '.', PhysicalKeyCode::Period);
+    assert_eq!(effort(&runtime), Some(json!("high")));
+    step(&mut runtime, '.', PhysicalKeyCode::Period);
+    assert_eq!(effort(&runtime), Some(json!("low")));
+    step(&mut runtime, ',', PhysicalKeyCode::Comma);
+    assert_eq!(effort(&runtime), Some(json!("high")));
+}
+
+#[test]
+fn the_reference_of_the_thread_is_copied() {
+    let mut runtime = scene("tools");
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        "http://box".clone_into(&mut main.origin);
+    });
+    settle(&mut runtime);
+    let thread = open(&runtime);
+    press(&mut runtime, shift(letter('c')));
+    let link = board.text().expect("copied");
+    assert!(link.starts_with("http://box/"), "{}", &*link);
+    assert!(link.ends_with(&thread), "{}", &*link);
+}
+
+#[test]
+fn a_new_thread_is_started_in_the_background() {
+    let mut runtime = scene("new-thread");
+    let draft = open(&runtime);
+    runtime.click("message");
+    write(&mut runtime, "Count the gulls.");
+    settle(&mut runtime);
+    press(&mut runtime, command(Key::Enter));
+    assert_ne!(open(&runtime), draft, "the next one is being written");
+    assert!(main_of(&runtime).new_draft().is_some());
+    assert!(main_of(&runtime).draft.text.is_empty());
+}
+
+#[test]
+fn the_usage_page_and_the_card_answer_their_keys() {
+    let mut runtime = scene("tools");
+    press(&mut runtime, shift(letter('b')));
+    assert!(main_of(&runtime).details_hidden);
+    press(&mut runtime, letter('u'));
+    let typed = |runtime: &mut Runtime<App>, letter: &str| {
+        press(runtime, KeyEvent::from(Key::Text(letter.to_owned())));
+    };
+    typed(&mut runtime, "c");
+    assert_eq!(main_of(&runtime).usage.metric, Metric::Cost);
+    typed(&mut runtime, "t");
+    assert_eq!(main_of(&runtime).usage.metric, Metric::Tokens);
+    press(&mut runtime, shift(letter('2')));
+    assert_eq!(main_of(&runtime).usage.days(), 7);
+}
+
+/// The calls of a method: their numbers and what they carry.
+fn calls(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Value)> {
+    let Server::Scripted(actions) = &main_of(runtime).server else {
+        panic!("a scripted server");
+    };
+    actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::Call { number, call } if call.method == method => {
+                Some((*number, call.payload.clone()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn answer(runtime: &mut Runtime<App>, method: &str, answer: Result<Value, Refusal>) {
+    let (number, _) = calls(runtime, method).pop().expect(method);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(Event::Answered { number, answer });
+    settle(runtime);
+}
+
+fn says(runtime: &Runtime<App>, words: &str) -> bool {
+    let elements = runtime.elements().into_iter();
+    let mut texts = elements.filter_map(|one| one.text);
+    texts.any(|text| text.contains(words))
+}
+
+fn click(runtime: &mut Runtime<App>, key: &str) {
+    runtime.click(key);
+    settle(runtime);
+}
+
+/// The line of a command on the Keybindings page.
+fn line(runtime: &Runtime<App>, command: &str) -> String {
+    let rows = main_of(runtime).binding_rows();
+    let row = rows.iter().find(|row| row.command == command);
+    row.expect("a line").id()
+}
+
+const UPSERT: &str = "server.upsertKeybinding";
+const REMOVE: &str = "server.removeKeybinding";
+
+#[test]
+fn the_keybindings_are_listed_and_searched() {
+    let mut runtime = scene("keybindings");
+    assert!(says(&runtime, "Run script: Build"));
+    assert!(says(&runtime, "No keyboard shortcut assigned."));
+    click(&mut runtime, "keybinding-search");
+    write(&mut runtime, "toggle sidebar");
+    settle(&mut runtime);
+    assert!(says(&runtime, "Toggle sidebar"));
+    assert!(!says(&runtime, "Run script: Build"));
+    write(&mut runtime, " zzz");
+    settle(&mut runtime);
+    assert!(says(&runtime, "No keybindings match “toggle sidebar zzz”."));
+    // Escape empties the field, and the settings stay.
+    press(&mut runtime, KeyEvent::from(Key::Escape));
+    assert!(main_of(&runtime).binding_search().text.is_empty());
+    assert!(main_of(&runtime).settings_page() == Some(Page::Keybindings));
+}
+
+#[test]
+fn a_recorded_key_does_nothing_else_and_is_saved_through_the_server() {
+    let mut runtime = scene("keybindings");
+    let id = line(&runtime, "sidebar.toggle");
+    let hidden = main_of(&runtime).sidebar_hidden;
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.clear_binding_search();
+    });
+    click(&mut runtime, "keybinding-search");
+    write(&mut runtime, "toggle sidebar");
+    settle(&mut runtime);
+    click(&mut runtime, "keys");
+    assert!(
+        main_of(&runtime)
+            .binding_edit()
+            .is_some_and(|e| e.recording)
+    );
+    // ⌘K is the palette's: while it is recorded it is only the new keys.
+    press(&mut runtime, letter('k'));
+    let edit = main_of(&runtime).binding_edit().expect("the line");
+    assert_eq!(edit.key, "mod+k");
+    assert!(!edit.recording);
+    assert!(main_of(&runtime).palette().is_none());
+    assert_eq!(main_of(&runtime).sidebar_hidden, hidden);
+    assert!(says(&runtime, "mod+k"));
+    click(&mut runtime, "keybinding-save");
+    let sent = calls(&runtime, UPSERT).pop().expect("the change").1;
+    assert_eq!(sent["command"], "sidebar.toggle");
+    assert_eq!(sent["key"], "mod+k");
+    assert_eq!(sent["when"], "!terminalFocus");
+    assert_eq!(sent["replace"]["key"], "mod+shift+e");
+    assert_eq!(main_of(&runtime).saving_binding(), Some("sidebar.toggle"));
+    let rules = json!([rule("sidebar.toggle", "k", true)]);
+    answer(
+        &mut runtime,
+        UPSERT,
+        Ok(json!({ "keybindings": rules, "issues": [] })),
+    );
+    assert!(main_of(&runtime).binding_edit().is_none());
+    assert_ne!(line(&runtime, "sidebar.toggle"), id);
+}
+
+#[test]
+fn escape_leaves_the_recording_and_a_refused_change_is_said() {
+    let mut runtime = scene("keybindings-recording");
+    // The scene has no keyboard in the box yet, and its line is far down.
+    runtime.update(|_, tx| tx.scroll_into_view("keybinding-capture"));
+    settle(&mut runtime);
+    click(&mut runtime, "keybinding-capture");
+    press(&mut runtime, KeyEvent::from(Key::Escape));
+    assert!(main_of(&runtime).binding_edit().is_none());
+    assert!(main_of(&runtime).settings_page() == Some(Page::Keybindings));
+
+    let id = line(&runtime, "sidebar.toggle");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.reset_binding(&id);
+    });
+    settle(&mut runtime);
+    let sent = calls(&runtime, UPSERT).pop().expect("the reset").1;
+    assert_eq!(sent["key"], "mod+b");
+    assert_eq!(sent["replace"]["key"], "mod+shift+e");
+    let refused = Refusal {
+        tag: String::new(),
+        text: "The file is not writable.".into(),
+    };
+    answer(&mut runtime, UPSERT, Err(refused));
+    assert!(says(&runtime, "Unable to save keybinding"));
+    assert!(says(&runtime, "The file is not writable."));
+
+    let script = line(&runtime, "script.build.run");
+    let default = line(&runtime, "commandPalette.toggle");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.remove_binding(&script);
+    });
+    settle(&mut runtime);
+    let sent = calls(&runtime, REMOVE).pop().expect("the removal").1;
+    assert_eq!(sent["command"], "script.build.run");
+    answer(
+        &mut runtime,
+        REMOVE,
+        Ok(json!({"keybindings": [], "issues": []})),
+    );
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.unassign_binding(&default);
+    });
+    settle(&mut runtime);
+    let sent = calls(&runtime, UPSERT).pop().expect("the unassigning").1;
+    assert_eq!(sent["when"], "false");
+}
+
+#[test]
+fn a_binding_is_changed_on_the_real_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (mut runtime, server, _) = on_a_real_server(&tokio, &home);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_settings(Page::Keybindings);
+        main.clear_binding_search();
+    });
+    // Before it the page lists the keys every server begins with.
+    until(&mut runtime, "the server's configuration", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.server_config().loaded())
+    });
+    let id = line(&runtime, "sidebar.toggle");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.change_binding(&id, false);
+        if let Some(edit) = main.binding_edit_mut() {
+            "mod+shift+u".clone_into(&mut edit.key);
+            edit.recording = false;
+        }
+        main.save_binding();
+    });
+    let file = home.path().join("base/userdata/keybindings.json");
+    until(&mut runtime, "the change is answered", |runtime| {
+        runtime
+            .state
+            .main()
+            .is_some_and(|main| main.saving_binding().is_none() && main.binding_edit().is_none())
+    });
+    let written = std::fs::read_to_string(&file).expect("the file");
+    assert!(written.contains("mod+shift+u"), "{written}");
+    let id = line(&runtime, "sidebar.toggle");
+    assert!(id.contains("mod+shift+u"), "{id}");
+    drop(runtime);
+    tokio.block_on(async { drop(server) });
+}
+
+/// Ctrl and Tab, as the user binds them to the recent threads.
+fn ctrl_tab(back: bool) -> KeyEvent {
+    KeyEvent {
+        key: Key::Tab,
+        mods: Mods {
+            // Off macOS Rune reports Control as `cmd` too.
+            cmd: !cfg!(target_os = "macos"),
+            ctrl: true,
+            shift: back,
+            ..Mods::default()
+        },
+    }
+}
+
+/// A scene whose server binds Ctrl with Tab to the recent threads.
+fn switching() -> Runtime<App> {
+    let mut runtime = scene("tools");
+    let key = |command: &str, back: bool| {
+        json!({"command": command, "shortcut": {"key": "tab", "metaKey": false, "ctrlKey": true,
+            "shiftKey": back, "altKey": false, "modKey": false}})
+    };
+    bound(
+        &mut runtime,
+        json!([
+            key("thread.recent.next", false),
+            key("thread.recent.previous", true)
+        ]),
+    );
+    seen(&mut runtime);
+    runtime
+}
+
+/// The window notes which thread is on screen.
+fn seen(runtime: &mut Runtime<App>) {
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(runtime);
+}
+
+/// Ctrl is let go, which a window hears only of a key it heard go down.
+fn let_go(runtime: &mut Runtime<App>) {
+    for mods in [ctrl_tab(false).mods, Mods::default()] {
+        let held = PhysicalInput::Modifiers(mods);
+        runtime.physical_key_input_with_modifier(held, None, None, None);
+    }
+    settle(runtime);
+}
+
+/// How many rows of a list are on screen.
+fn rows(runtime: &mut Runtime<App>) -> usize {
+    let elements = runtime.elements().into_iter();
+    elements.filter(|one| one.role == "option").count()
+}
+
+#[test]
+fn ctrl_and_tab_let_go_at_once_is_the_thread_before() {
+    let mut runtime = switching();
+    let first = open(&runtime);
+    press(&mut runtime, command(Key::Command('2')));
+    seen(&mut runtime);
+    let second = open(&runtime);
+    press(&mut runtime, ctrl_tab(false));
+    assert_eq!(
+        open(&runtime),
+        second,
+        "nothing is opened while Ctrl is held"
+    );
+    let_go(&mut runtime);
+    assert_eq!(open(&runtime), first);
+    press(&mut runtime, ctrl_tab(false));
+    let_go(&mut runtime);
+    assert_eq!(open(&runtime), second, "and back again");
+}
+
+#[test]
+fn more_presses_go_down_the_recent_threads_and_escape_leaves_them() {
+    let mut runtime = switching();
+    press(&mut runtime, command(Key::Command('2')));
+    seen(&mut runtime);
+    let second = open(&runtime);
+    press(&mut runtime, ctrl_tab(false));
+    press(&mut runtime, ctrl_tab(false));
+    let listed = rows(&mut runtime);
+    assert!(listed >= 3, "the second press shows the list: {listed}");
+    press(&mut runtime, ctrl_tab(true));
+    press(&mut runtime, ctrl_tab(false));
+    press(
+        &mut runtime,
+        KeyEvent {
+            key: Key::Escape,
+            ..ctrl_tab(false)
+        },
+    );
+    assert_eq!(rows(&mut runtime), 0);
+    let_go(&mut runtime);
+    assert_eq!(open(&runtime), second, "nothing was chosen");
+
+    press(&mut runtime, ctrl_tab(false));
+    press(&mut runtime, ctrl_tab(false));
+    let_go(&mut runtime);
+    let further = open(&runtime);
+    assert_ne!(further, second);
+
+    // A press beside the list leaves it, and one on a row opens its thread.
+    press(&mut runtime, ctrl_tab(false));
+    press(&mut runtime, ctrl_tab(false));
+    runtime.pointer_down(4.0, 4.0);
+    runtime.pointer_up(4.0, 4.0);
+    settle(&mut runtime);
+    assert_eq!(rows(&mut runtime), 0);
+    assert_eq!(open(&runtime), further);
+
+    press(&mut runtime, ctrl_tab(false));
+    press(&mut runtime, ctrl_tab(false));
+    let rows = runtime
+        .elements()
+        .into_iter()
+        .filter(|one| one.role == "option");
+    let chosen = rows.map(|one| one.path).nth(2).expect("a third row");
+    runtime.click(&chosen);
+    settle(&mut runtime);
+    assert_ne!(open(&runtime), further, "the row that was pressed");
+}
+
+#[test]
+fn a_key_without_ctrl_switches_to_the_recent_thread_at_once() {
+    let mut runtime = scene("tools");
+    bound(
+        &mut runtime,
+        json!([rule("thread.recent.next", "f7", false)]),
+    );
+    seen(&mut runtime);
+    let first = open(&runtime);
+    press(&mut runtime, command(Key::Command('2')));
+    seen(&mut runtime);
+    let second = open(&runtime);
+    press(&mut runtime, KeyEvent::from(Key::Function(7)));
+    assert_eq!(open(&runtime), first);
+    press(&mut runtime, KeyEvent::from(Key::Function(7)));
+    assert_eq!(open(&runtime), second);
+}
+
+#[test]
+fn a_panel_tab_is_closed_and_a_title_asked_for_by_key() {
+    let mut runtime = scene("tools");
+    bound(
+        &mut runtime,
+        json!([
+            rule("thread.regenerateTitle", "f7", false),
+            rule("diff.toggle", "f8", false),
+            rule("rightPanel.close", "f9", false)
+        ]),
+    );
+    press(&mut runtime, KeyEvent::from(Key::Function(8)));
+    assert_eq!(main_of(&runtime).surface(), Some(&Surface::Diff));
+    press(&mut runtime, KeyEvent::from(Key::Function(9)));
+    assert_eq!(main_of(&runtime).surface(), None);
+    press(&mut runtime, KeyEvent::from(Key::Function(7)));
+    let asked = sent(&runtime).last().cloned();
+    assert_eq!(asked.as_deref(), Some("thread.metadata.update"));
+}
+
+#[test]
+fn a_thread_is_marked_unread_and_read_again_by_key() {
+    let mut runtime = scene("tools");
+    bound(
+        &mut runtime,
+        json!([rule("thread.toggleRead", "f6", false)]),
+    );
+    let seen_at = |runtime: &mut Runtime<App>, visited: &str| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            for row in &mut Arc::make_mut(&mut main.view.shell).threads {
+                let row = Arc::make_mut(row);
+                (row.can_mark_unread, row.can_archive) = (true, true);
+                row.marks.completed = Some("2026-01-02T00:00:00.000Z".into());
+                row.marks.visited = Some(visited.into());
+            }
+        });
+    };
+    let visits = |runtime: &Runtime<App>| {
+        let Server::Scripted(actions) = &main_of(runtime).server else {
+            panic!("a scripted server");
+        };
+        let kinds = actions.iter().filter_map(|action| match action {
+            Action::Call { call, .. } => call.payload["type"].as_str(),
+            _ => None,
+        });
+        kinds.map(str::to_owned).collect::<Vec<_>>()
+    };
+    seen_at(&mut runtime, "2026-01-03T00:00:00.000Z");
+    press(&mut runtime, KeyEvent::from(Key::Function(6)));
+    let last = visits(&runtime).pop();
+    assert_eq!(last.as_deref(), Some("thread.mark-unread"), "it was read");
+    seen_at(&mut runtime, "2026-01-01T00:00:00.000Z");
+    press(&mut runtime, KeyEvent::from(Key::Function(6)));
+    let last = visits(&runtime).pop();
+    assert_eq!(last.as_deref(), Some("thread.visit"), "it was unread");
 }

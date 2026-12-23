@@ -234,7 +234,7 @@ impl BranchLookup {
     }
 
     /// A git command of the checkout, which must succeed.
-    async fn checkout_git(
+    pub(super) async fn checkout_git(
         &self,
         cwd: &str,
         operation: &'static str,
@@ -457,6 +457,12 @@ impl PullRequestCheckout for BranchLookup {
             operation: "getChangeRequest",
             reference,
         };
+        if self.of_an_azure(cwd, &repo, reference).await {
+            return self.azure_pull_request(cwd, &repo, reference).await;
+        }
+        if self.of_a_bitbucket(cwd, &repo, reference).await {
+            return self.bitbucket_pull_request(cwd, &repo, reference).await;
+        }
         let found = if let Some(remote) = self.of_a_forgejo(cwd, &repo, reference).await {
             let found = self.gt.pull_request_named(cwd, &remote, reference).await;
             found.map_err(|error| of_forgejo(at.operation, Some(reference), &error))?
@@ -486,6 +492,12 @@ impl PullRequestCheckout for BranchLookup {
             operation: "checkoutChangeRequest",
             reference,
         };
+        if self.of_an_azure(cwd, &repo, reference).await {
+            return self.azure_check_out(cwd, &repo, reference).await;
+        }
+        if self.of_a_bitbucket(cwd, &repo, reference).await {
+            return self.bitbucket_check_out(cwd, &repo, reference).await;
+        }
         if let Some(remote) = self.of_a_forgejo(cwd, &repo, reference).await {
             let done = self.gt.check_out(cwd, &remote, reference).await;
             let done = done.map_err(|error| of_forgejo(at.operation, Some(reference), &error))?;
@@ -573,6 +585,12 @@ impl PullRequestCheckout for BranchLookup {
             let found = self.glab.clone_urls(cwd, repository).await;
             return found.map_err(|error| of_gitlab(OPERATION, None, error));
         }
+        // Likewise for a repository on bitbucket.org, or one the checkout's
+        // Bitbucket has.
+        let bitbucket = format!("https://{host}/{repository}/pull-requests/1");
+        if !remote::is_github_name(host) && self.of_a_bitbucket(cwd, &repo, &bitbucket).await {
+            return self.bitbucket_clone_urls(cwd, &repo, repository).await;
+        }
         if !remote::is_github_name(host) && self.on_forgejo(cwd, &repo, None).await.is_some() {
             let found = self.gt.clone_urls(cwd, host, repository).await;
             return found.map_err(|error| of_forgejo(OPERATION, None, &error));
@@ -603,7 +621,9 @@ impl PullRequestCheckout for BranchLookup {
     }
 
     fn repository_key(&self, url: &str) -> String {
-        remote::normalize_url(url)
+        let key = remote::normalize_url(url);
+        // Azure DevOps spells one repository in several ways.
+        talia_fold::azure_key(&key.to_lowercase()).unwrap_or(key)
     }
 
     fn is_ssh(&self, url: &str) -> bool {

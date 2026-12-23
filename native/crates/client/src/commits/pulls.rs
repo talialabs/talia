@@ -177,9 +177,28 @@ impl Check {
 pub struct Abilities {
     pub actions: Vec<String>,
     pub merge_methods: Vec<String>,
+    pub update_methods: Vec<String>,
+    pub delete_branch: Option<bool>,
     /// The host has stacks of pull requests, and merges them.
     pub stacks: bool,
     pub stack_actions: bool,
+    pub comment: bool,
+    /// The person may resolve threads; for the host's own abilities see `review`.
+    pub resolve: bool,
+    /// The reviews the person may give; the host's are in `review`.
+    pub verdicts: Vec<String>,
+    pub review: ReviewAbilities,
+    pub reactions: Option<bool>,
+    /// The person's approval is kept and not counted.
+    pub approval_advisory: Option<bool>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct ReviewAbilities {
+    pub reply: bool,
+    pub resolve: bool,
+    pub verdicts: Vec<String>,
 }
 
 /// Where the host's merge queue has it.
@@ -204,6 +223,7 @@ pub struct MergeCapabilities {
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Detail {
+    pub provider: String,
     pub title: String,
     pub body: String,
     pub url: String,
@@ -217,6 +237,7 @@ pub struct Detail {
     pub head_branch: String,
     pub head_sha: Option<String>,
     pub base_branch: String,
+    pub updated_at: Option<String>,
     pub checks: Vec<Check>,
     pub capabilities: Abilities,
     pub viewer_permissions: Abilities,
@@ -225,6 +246,10 @@ pub struct Detail {
     pub auto_merge_enabled: Option<bool>,
     pub auto_merge_method: Option<String>,
     pub merge_queue: Option<Queued>,
+    /// `behind`, `up-to-date`, where the host compared it with its base.
+    pub base_comparison: Option<String>,
+    pub behind_by: Option<u64>,
+    pub workflow_approvals_required: Option<u64>,
 }
 
 impl Detail {
@@ -429,80 +454,6 @@ pub fn checks_words(checks: &[Check]) -> String {
     }
 }
 
-/// One thing somebody said.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Said {
-    pub author: String,
-    pub body: String,
-    pub at: String,
-    /// The file it is about.
-    pub path: Option<String>,
-    /// What a review concluded, as the host names it.
-    pub review: Option<String>,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-struct Comment {
-    author: Option<Actor>,
-    body: String,
-    created_at: String,
-    path: Option<String>,
-    review_state: Option<String>,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-struct Thread {
-    path: Option<String>,
-    is_resolved: bool,
-    comments: Vec<Comment>,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-struct Activity {
-    comments: Vec<Comment>,
-    review_threads: Vec<Thread>,
-    overview_threads: Vec<Thread>,
-}
-
-/// Everything said in an answer of `pullRequests.activity`, oldest first. Resolved threads and
-/// comments without words stay out.
-#[must_use]
-pub fn conversation(activity: &Value) -> Vec<Said> {
-    let activity = Activity::deserialize(activity).unwrap_or_default();
-    let threads = activity
-        .review_threads
-        .into_iter()
-        .chain(activity.overview_threads)
-        .filter(|thread| !thread.is_resolved)
-        .flat_map(|thread| {
-            let path = thread.path;
-            thread.comments.into_iter().map(move |mut comment| {
-                comment.path.clone_from(&path);
-                comment
-            })
-        });
-    let mut said: Vec<Said> = activity
-        .comments
-        .into_iter()
-        .chain(threads)
-        .filter(|comment| !comment.body.trim().is_empty() || comment.review_state.is_some())
-        .map(|comment| Said {
-            author: comment
-                .author
-                .map_or_else(|| "ghost".to_owned(), |author| author.login),
-            body: comment.body,
-            at: comment.created_at,
-            path: comment.path,
-            review: comment.review_state,
-        })
-        .collect();
-    said.sort_by_key(|said| millis(&said.at));
-    said
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -610,24 +561,6 @@ mod tests {
             json!({"projectId": "p1", "repository": "keeper/lamp", "number": 3,
                 "action": "merge", "mergeMethod": "squash", "expectedHeadSha": "abc"})
         );
-    }
-
-    #[test]
-    fn the_conversation_is_in_order_and_leaves_out_what_is_resolved() {
-        let said = conversation(&json!({
-            "comments": [{"author": {"login": "bea"}, "body": "Second",
-                "createdAt": "2026-01-02T00:00:00Z"}],
-            "reviewThreads": [
-                {"path": "a.rs", "comments": [{"author": null, "body": "First",
-                    "createdAt": "2026-01-01T00:00:00Z"}]},
-                {"path": "b.rs", "isResolved": true, "comments": [{"body": "Done",
-                    "createdAt": "2026-01-01T00:00:00Z"}]},
-            ],
-        }));
-        let words: Vec<_> = said.iter().map(|said| said.body.as_str()).collect();
-        assert_eq!(words, ["First", "Second"]);
-        assert_eq!(said[0].author, "ghost");
-        assert_eq!(said[0].path.as_deref(), Some("a.rs"));
     }
 
     fn mergeable(extra: Value) -> Detail {

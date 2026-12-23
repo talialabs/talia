@@ -14,6 +14,10 @@ repository = "https://github.com/talialabs/talia"
 homepage = "https://talialabs.dev"
 
 [workspace.dependencies]
+# H.264 of an emulator's screen: BSD-2-Clause, no C. A young library, so exactly this version; its
+# picture type is in the second crate.
+rusty_h264-common = { version = "=0.19.0", default-features = false }
+rusty_h264-decoder = { version = "=0.19.0", default-features = false, features = ["std"] }
 # The reading of escape sequences and the grid of a terminal (Apache-2.0). Its own way of running a
 # shell is not used.
 alacritty_terminal = { version = "0.26", default-features = false }
@@ -22,6 +26,12 @@ png = "0.18"
 # Draws the pages of a PDF, in a process of its own (MIT or Apache-2.0; pure Rust, no system
 # library).
 hayro = "0.10"
+# The character classes of the spaces around a dictated text, as the web app's patterns name them.
+regex = { version = "1.12", default-features = false, features = ["perf", "std", "unicode-gencat", "unicode-perl", "unicode-script"] }
+# The QR code of a pairing link (MIT, no dependencies); the server and the CLI make theirs with it.
+qrcodegen = "1.8.0"
+# Only the tests read a QR code back (MIT or Apache-2.0, and ISC).
+rqrr = { version = "0.11", default-features = false }
 # Only the tests make certificates.
 rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"] }
 # Already there for TLS; the names of the offline copy's files are digests.
@@ -45,7 +55,6 @@ talia-prims = { path = "../crates/talia-prims" }
 hyper = { version = "1.13.1", features = ["client", "http1"] }
 hyper-util = { version = "0.1.21", features = ["tokio"] }
 jiff = "1.1.0"
-regex = "1.13"
 # Rune is a pre-release and changes its interface without notice: all of its crates are pinned to one
 # commit. No default features: they add video players, spelling dictionaries and image formats that
 # this app does not use, and each of them is compiled. `audio-decode` (which brings Rune's media
@@ -62,7 +71,10 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea772
     "gif",
     "icons",
     "jpeg",
+    "jpeg-encode",
     "layer-effects",
+    # The microphone, for dictation: macOS is asked for it through this.
+    "macos-media",
     "macos-standard-menus",
     "metal-backend",
     "partial-damage",
@@ -70,6 +82,7 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea772
     "retained-paint",
     "speech",
     "svg",
+    "svg-text",
     "text-edit",
     "text-full",
     "tt-hinting",
@@ -78,6 +91,8 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea772
     "webp",
     "x11",
 ] }
+# Only for the bytes of Rune's own Inter, which the words drawn on a picture are painted with.
+rune-text-fonts = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false, features = ["embedded-sans"] }
 rune-notify = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c" }
 rune-kit = { package = "rune-kit-core", git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", features = ["code-editor", "extra-widgets", "markdown", "menu", "mermaid", "syntax"] }
 serde = { version = "1.0.229", features = ["derive"] }

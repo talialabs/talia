@@ -251,7 +251,10 @@ async fn a_database_that_did_not_change_stays_and_a_wrong_copy_is_not_taken() {
         assert!(refused.contains("no copy from before"), "{refused}");
     }
     assert_eq!(last_migration(&state).unwrap(), Some(HEAD));
-    check_room_for_copy(&state).unwrap();
+    check_room_for_copy(&state, 0).unwrap();
+    // What is written before the copy counts too.
+    let refused = check_room_for_copy(&state, u64::MAX).unwrap_err();
+    assert!(refused.to_string().contains("free"), "{refused}");
 }
 
 #[tokio::test]

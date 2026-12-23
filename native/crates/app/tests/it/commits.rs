@@ -206,6 +206,48 @@ fn a_commit_and_push_can_go_to_a_branch_of_its_own() {
     assert_eq!(payload["featureBranch"], true);
 }
 
+/// A key given to "Commit and push" asks and does the same, and says what came of it over the
+/// window, as the buttons may be hidden.
+#[test]
+fn a_key_commits_and_pushes() {
+    let mut runtime = scene("git");
+    status(&mut runtime, on_main(false, 0));
+    let run = |runtime: &mut Runtime<App>| {
+        runtime.update(|app, tx| {
+            let main = app.main_mut().expect("the main screen");
+            main.run_command("git.commitPush", 0, tx);
+        });
+        settle(runtime);
+    };
+    // Nothing to commit.
+    let before = actions(&runtime).len();
+    run(&mut runtime);
+    assert_eq!(actions(&runtime).len(), before);
+    status(&mut runtime, on_main(true, 0));
+    run(&mut runtime);
+    assert!(says(&runtime, "Commit & push to default ref?"));
+    click(&mut runtime, "question-continue");
+    let (number, payload) = started(&runtime);
+    assert_eq!(payload["action"], "commit_push");
+    let done = json!({"kind": "action_finished", "result": {
+        "commit": {"status": "created"}, "branch": {"status": "skipped_not_requested"},
+        "pr": {"status": "skipped_not_requested"}, "toast": {"title": "Pushed abc1234",
+            "cta": {"kind": "run_action", "label": "Create PR",
+                "action": {"kind": "create_pr"}}}}});
+    hear(&mut runtime, number, News::Values(vec![done]));
+    hear(&mut runtime, number, News::Ended(None));
+    let main = runtime.state.main().expect("the main screen");
+    assert!(main.git_success().is_none());
+    assert!(says(&runtime, "Pushed abc1234"));
+    // The message offers what comes next, which asks as its button does.
+    click(&mut runtime, "actions/action");
+    let (last, _) = started(&runtime);
+    assert_eq!(last, number);
+    click(&mut runtime, "question-continue");
+    let (_, payload) = started(&runtime);
+    assert_eq!(payload["action"], "create_pr");
+}
+
 /// The payload of the last request to open something in an editor.
 fn opened(runtime: &Runtime<App>) -> Value {
     let found = actions(runtime)
@@ -904,11 +946,10 @@ fn the_question_ends_on_escape_a_press_elsewhere_and_another_thread() {
 #[test]
 fn commits_pushed_between_two_reads_are_said_and_a_page_without_a_head_offers_no_merge() {
     let mut runtime = timed_pull();
-    let pushed = "New commits were pushed.";
-    assert!(!says(&runtime, pushed));
+    assert!(runtime.find("pull-pushed").is_none());
     click(&mut runtime, "pull-refresh");
     answer_read(&mut runtime, Ok(pull_detail(json!({"headSha": "def456"}))));
-    assert!(says(&runtime, pushed));
+    assert!(runtime.find("pull-pushed").is_some());
     click(&mut runtime, "pull-refresh");
     answer_read(&mut runtime, Ok(pull_detail(json!({"headSha": null}))));
     assert!(runtime.find("pull-merge").is_none());
@@ -942,6 +983,7 @@ fn the_server_understands_the_read_of_a_pull_request() {
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
         main.open_surface(Surface::PullRequest {
+            project: None,
             host: None,
             repository: "keeper/lamp".to_owned(),
             number: 7,
@@ -1021,6 +1063,13 @@ fn a_commit_and_a_push_against_the_real_server() {
     runtime.frame(FRAME);
     runtime.click("link");
     enter(&mut runtime, &link);
+    until(&mut runtime, "the main screen", |runtime| {
+        runtime.state.main().is_some()
+    });
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.show_on_card("gitActions", true);
+    });
     until(&mut runtime, "the status of the checkout", |runtime| {
         let main = runtime.state.main();
         main.and_then(|main| main.git())

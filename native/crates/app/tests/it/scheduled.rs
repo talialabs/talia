@@ -66,6 +66,16 @@ fn said(runtime: &Runtime<App>) -> String {
     words.collect::<Vec<_>>().join("\n")
 }
 
+/// The settings, with nothing but their page to follow the list: the card of a thread follows it
+/// too, for its automations.
+fn settings() -> Runtime<App> {
+    let mut runtime = scene("settings");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.show_on_card("automations", false);
+    main.server = talia_native::app::Server::Scripted(Vec::new());
+    runtime
+}
+
 /// The scene's page with a stream the server has spoken on.
 fn shown() -> Runtime<App> {
     let mut runtime = scene("scheduled");
@@ -75,7 +85,7 @@ fn shown() -> Runtime<App> {
 
 #[test]
 fn the_list_is_followed_only_while_its_page_is_shown() {
-    let mut runtime = scene("settings");
+    let mut runtime = settings();
     assert!(follows(&runtime).is_empty());
     click(&mut runtime, "nav-scheduled");
     let [first] = follows(&runtime)[..] else {
@@ -102,7 +112,7 @@ fn the_page_says_when_there_is_nothing_or_no_list() {
     told(&mut runtime, json!({"tasks": [], "timeZone": "Etc/UTC"}));
     assert!(said(&runtime).contains("No scheduled tasks yet"));
 
-    let mut runtime = scene("settings");
+    let mut runtime = settings();
     click(&mut runtime, "nav-scheduled");
     let number = follows(&runtime)[0];
     let refusal = Refusal {
@@ -305,6 +315,24 @@ fn disabled(runtime: &Runtime<App>, key: &str) -> Option<bool> {
 }
 
 #[test]
+fn a_task_begun_before_the_providers_are_known_gets_its_model_when_they_are() {
+    let mut runtime = shown();
+    let known = main_of(&runtime).server_config().value().clone();
+    let mut early = known.clone();
+    early["providers"] = json!([]);
+    let model = |runtime: &Runtime<App>| {
+        let editor = main_of(runtime).task_editor().expect("the form");
+        editor.form.model.clone()
+    };
+    runtime.update(|app, _| app.main_mut().expect("main").set_config(&early));
+    click(&mut runtime, "new-task");
+    assert!(model(&runtime).is_none());
+    runtime.update(|app, _| app.main_mut().expect("main").set_config(&known));
+    settle(&mut runtime);
+    assert!(model(&runtime).is_some());
+}
+
+#[test]
 fn a_new_task_is_saved_once_and_closes_when_the_server_took_it() {
     let mut runtime = shown();
     click(&mut runtime, "new-task");
@@ -464,6 +492,11 @@ fn a_real_server_takes_a_new_task_and_its_edit() {
     write(&mut runtime, "task-form-title", "Count");
     write(&mut runtime, "task-form-prompt", "Count the lamps.");
     press(&mut runtime, "task-form-checkout");
+    // The server looks at its providers after it has answered.
+    until(&mut runtime, "the model", |runtime| {
+        let editor = runtime.state.main().and_then(|main| main.task_editor());
+        editor.is_some_and(|editor| editor.form.model.is_some())
+    });
     press(&mut runtime, "task-form-save");
     until(&mut runtime, "the task", |runtime| first(runtime).is_some());
     until(&mut runtime, "the dialog closing", |runtime| {

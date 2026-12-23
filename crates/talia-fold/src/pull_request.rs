@@ -415,7 +415,8 @@ fn forge_key(key: &str) -> Option<String> {
 }
 
 /// Azure DevOps has SSH, `visualstudio.com` and shorthand spellings.
-fn azure_key(key: &str) -> Option<String> {
+#[must_use]
+pub fn azure_key(key: &str) -> Option<String> {
     let mut key = key.to_owned();
     if let [
         "ssh.dev.azure.com" | "vs-ssh.visualstudio.com",

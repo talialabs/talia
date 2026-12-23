@@ -75,7 +75,8 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> El {
                 ),
         )
         .children(layer)
-        .children(details);
+        .children(details)
+        .children(crate::usage_rest_view::dialog(look, main, window));
     col()
         .key("usage-layer")
         .absolute(0.0, 0.0)
@@ -314,6 +315,13 @@ fn header(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
             }
         })
     };
+    let prices = tool(look, "usage-prices-open", &icons::SETTINGS, "Model prices").on_press(
+        |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.open_prices(None);
+            }
+        },
+    );
     let close = tool(look, "close-usage", &icons::CLOSE, "Close usage")
         .autofocus()
         .on_press(|app: &mut App| {
@@ -349,6 +357,7 @@ fn header(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
                 .children((!limits).then(|| segments(look, "Usage period", periods)))
                 .child(segments(look, "Usage metric", metrics))
                 .child(refresh)
+                .child(prices)
                 .child(close),
         )
 }

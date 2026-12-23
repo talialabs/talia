@@ -1,4 +1,944 @@
-//! Updating a server and the agents' programs, and what is new: the state, and what changes it.
+//! Updating a server and the agents' programs: the state, and what changes it.
+//!
+//! An update of the server is followed to its end: the lifecycle stream says when a process is
+//! ready again, and only one of the new version (or the launcher's word that it did not work)
+//! ends it. Nothing here starts an update by itself: every path begins at a press.
+
+pub mod install;
+
+use std::collections::HashSet;
+use std::time::Duration;
+
+use rune::{Tx, WakeKey};
+use serde_json::{Value, json};
+use talia_native_client::connection::State as Connection;
+use talia_native_client::limits::driver_name;
+use talia_native_client::time::Millis;
+use talia_native_client::updates::{
+    self as update, Accepted, Method, Offer, Pill, Ran, Ready, Stage, Told, Way,
+};
+use talia_native_client::usage;
+use talia_native_client::{Action, Call, Follow, News, Refusal, attached::Source};
+
+use super::settings::Page;
+use super::{App, Main, Notice};
+
+const WAKE: WakeKey = WakeKey::new(92);
+/// How long a server may take to come back (the launcher's trial and a roll back).
+const RESUME: Millis = 32 * 60 * 1000;
+/// While a server restarts, the connection is tried again this often.
+const NUDGE: Millis = 1000;
+/// How long the pill of a success stays.
+const PASSES: Millis = 3000;
+/// An installer of an agent's program can take a while.
+const INSTALL: Duration = Duration::from_secs(30 * 60);
+/// How often a desktop app is asked again to install what it prepared.
+const COMMITS: u8 = 3;
+/// A "yes" that comes sooner is the second press of a double press, which has not read the
+/// question.
+const READING: Millis = 500;
+/// After what the session may do could not be read.
+const REREAD: Millis = 10_000;
+
+/// An update of the server under way, or one that failed.
+pub struct Run {
+    /// Which press this is: what an earlier one still hears is not this one's.
+    number: u64,
+    /// "Box server".
+    pub label: String,
+    /// The version the server had at the press.
+    from: String,
+    pub to: String,
+    pub stage: Stage,
+    /// Why it did not work.
+    pub failed: Option<String>,
+    method: Method,
+    /// The server says how far it is.
+    reports: bool,
+    accepted: Option<Accepted>,
+    /// When the process that took the update on said it was ready.
+    accepted_at: Option<String>,
+    ready: Option<Ready>,
+    /// The stream of the way back; none between its end and the next.
+    lifecycle: Option<u64>,
+    /// The server ended it and it was followed again at once: the next time it waits.
+    refollowed: bool,
+    follow_due: Option<Millis>,
+    /// The server has said how far it is, so it took the request.
+    progressed: bool,
+    deadline: Option<Millis>,
+    nudge: Option<Millis>,
+    commits: u8,
+    /// The message that says why it failed.
+    notice: Option<u64>,
+}
 
 #[derive(Default)]
-pub struct State {}
+struct Session {
+    maintain: bool,
+    providers: bool,
+}
+
+#[derive(Default)]
+pub struct State {
+    /// What this session may do, once read.
+    session: Option<Session>,
+    reading: bool,
+    /// The last reading failed: it is tried again, at `reread`.
+    unread: bool,
+    reread: Option<Millis>,
+    run: Option<Run>,
+    presses: u64,
+    /// The question before a desktop app is updated, and since when it is there.
+    confirming: Option<Millis>,
+    /// The clock on the wall, noted before what happens is taken.
+    pub(super) now: Millis,
+    /// The instances whose update was asked for and not answered.
+    asking: HashSet<String>,
+    /// "Update all": how many are still to answer, and how the others went.
+    all: Option<(usize, Vec<Ran>)>,
+    /// What finished before this is not told (when this app first looked).
+    after: Option<String>,
+    dismissed: HashSet<String>,
+    /// The success that is shown and when it goes.
+    passing: Option<(Vec<String>, Millis)>,
+    /// Programs that are installed or removed.
+    pub installs: install::State,
+}
+
+impl State {
+    #[must_use]
+    pub fn run(&self) -> Option<&Run> {
+        self.run.as_ref()
+    }
+
+    #[must_use]
+    pub fn confirming(&self) -> bool {
+        self.confirming.is_some()
+    }
+
+    fn session_read(&self) -> bool {
+        self.session.is_some()
+    }
+
+    /// The session may update the agents' programs.
+    #[must_use]
+    pub fn may_manage(&self) -> bool {
+        self.session.as_ref().is_some_and(|one| one.providers)
+    }
+
+    #[must_use]
+    pub fn asked(&self, instance: &str) -> bool {
+        self.asking.contains(instance)
+    }
+
+    #[must_use]
+    pub fn updating_all(&self) -> bool {
+        self.all.is_some()
+    }
+}
+
+impl Main {
+    /// Whether a question about an update or an installed program waits for its answer.
+    pub(crate) fn asks_about_update(&self) -> bool {
+        self.updates.confirming() || self.updates.installs.removing().is_some()
+    }
+}
+
+impl Main {
+    /// What the server's version calls for.
+    #[must_use]
+    pub fn server_offer(&self) -> Option<Offer> {
+        update::offer(self.server_config().value(), update::APP_VERSION)
+    }
+
+    /// "Box server", as the messages name it.
+    #[must_use]
+    pub fn server_label(&self) -> String {
+        let named = self.server_config().value()["environment"]["label"].as_str();
+        let name = match (self.environment.as_str(), named) {
+            ("", Some(name)) => name,
+            ("", None) => return "Server".to_owned(),
+            (name, _) => name,
+        };
+        format!("{name} server")
+    }
+
+    /// How many threads have a run that a restart would stop.
+    #[must_use]
+    pub fn running_threads(&self) -> usize {
+        { self.view.shell.threads.iter() }
+            .filter(|row| row.state.is_running())
+            .count()
+    }
+
+    /// How many threads run on this provider.
+    #[must_use]
+    pub fn running_on(&self, instance: &str) -> usize {
+        { self.view.shell.threads.iter() }
+            .filter(|row| row.state.is_running() && row.selection.instance_id == instance)
+            .count()
+    }
+
+    /// The programs that are being installed, or were just asked to be.
+    fn installing(&self) -> impl Iterator<Item = &Value> {
+        { self.providers_said().as_array().into_iter().flatten() }.filter(|one| {
+            let instance = one["instanceId"].as_str().unwrap_or_default();
+            update::active(one)
+                || self.updates.asked(instance)
+                || self.updates.installs.busy(instance)
+        })
+    }
+
+    /// Why the button that updates the server cannot be pressed now.
+    #[must_use]
+    pub fn why_not_update_server(&self) -> Option<String> {
+        if !matches!(self.view.connection, Connection::Connected { .. }) {
+            return Some("Not connected to the server.".to_owned());
+        }
+        // The restart would end an installer that runs there.
+        let mut names: Vec<String> = Vec::new();
+        let mut updating = false;
+        for one in self.installing() {
+            let instance = one["instanceId"].as_str().unwrap_or_default();
+            updating |= update::active(one) || self.updates.asked(instance);
+            let name = driver_name(one["driver"].as_str().unwrap_or_default()).to_owned();
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        if !names.is_empty() {
+            let what = if updating { "update" } else { "installation" };
+            let names = update::listed(&names);
+            return Some(format!("Wait for the {what} of {names}"));
+        }
+        let why = match &self.updates.session {
+            Some(session) if session.maintain => return None,
+            Some(_) => "This session may not update the server.",
+            None if self.updates.unread => "Could not read what this session may do. Trying again.",
+            None => "Checking what this session may do…",
+        };
+        Some(why.to_owned())
+    }
+
+    /// The programs that "Update all" asks for: none of an agent of which one is being installed.
+    #[must_use]
+    pub fn updatable_at_once(&self) -> Vec<&Value> {
+        let busy: HashSet<&str> = { self.installing() }
+            .filter_map(|one| one["driver"].as_str())
+            .collect();
+        { update::one_click(self.providers_said()).into_iter() }
+            .filter(|_| !self.server_updating())
+            .filter(|one| !busy.contains(one["driver"].as_str().unwrap_or_default()))
+            .collect()
+    }
+
+    /// The providers of the configuration.
+    #[must_use]
+    pub fn providers_said(&self) -> &Value {
+        &self.server_config().value()["providers"]
+    }
+
+    fn provider_said(&self, instance: &str) -> Option<&Value> {
+        { self.providers_said().as_array()? }
+            .iter()
+            .find(|one| one["instanceId"] == instance)
+    }
+
+    /// The pill about the updates of the programs.
+    #[must_use]
+    pub fn update_pill(&self) -> Option<Pill> {
+        let after = self.updates.after.as_deref()?;
+        update::pill(self.providers_said(), after, &self.updates.dismissed)
+    }
+
+    pub fn dismiss_update_pill(&mut self) {
+        if let Some(pill) = self.update_pill() {
+            self.updates.dismissed.extend(pill.keys);
+        }
+    }
+
+    /// The configuration changed. What this session may do is read once something could be
+    /// updated, and again after a failure.
+    pub(crate) fn sync_updates(&mut self) {
+        if self.updates.after.is_none() {
+            let providers = self.providers_said().as_array();
+            self.updates.after = providers.and_then(|all| {
+                { all.iter() }
+                    .filter_map(|one| one["checkedAt"].as_str())
+                    .max()
+                    .map(str::to_owned)
+            });
+        }
+        // A failure says nothing of a server that has another version by now.
+        let environment = &self.server_config().value()["environment"];
+        let version = environment["serverVersion"].as_str().map(str::trim);
+        if let Some(run) = &self.updates.run
+            && run.failed.is_some()
+            && version.is_some_and(|version| !version.is_empty() && version != run.from)
+        {
+            if let Some(notice) = run.notice {
+                self.dismiss_notice(notice);
+            }
+            self.forget_update();
+        }
+        let providers = self.providers_said().as_array();
+        let something = self.server_offer().is_some()
+            || providers.is_some_and(|all| all.iter().any(|one| update::offered(one).is_some()));
+        if !something || self.updates.session.is_some() || self.updates.reading {
+            return;
+        }
+        self.read_session();
+    }
+
+    /// Reads what this session may do, unless that is known or asked.
+    fn need_session(&mut self) {
+        if self.updates.session.is_none() && !self.updates.reading && !self.updates.unread {
+            self.read_session();
+        }
+    }
+
+    fn read_session(&mut self) {
+        self.updates.reading = true;
+        self.get_file(
+            Source::Own(usage::SESSION.to_owned()),
+            |_| None,
+            |main, file| {
+                main.updates.reading = false;
+                let session: Option<Value> = file
+                    .ok()
+                    .and_then(|file| serde_json::from_slice(&file.bytes).ok());
+                main.updates.unread = session.is_none();
+                main.updates.session = session.map(|one| Session {
+                    maintain: update::may_maintain(&one),
+                    providers: usage::may_answer(&one),
+                });
+            },
+        );
+    }
+
+    // ---- The server ----
+
+    /// The press of "Update". A desktop app is asked about first.
+    pub fn update_server(&mut self) {
+        let Some(offer) = self.server_offer() else {
+            return;
+        };
+        let Way::Run { method, .. } = offer.way else {
+            return;
+        };
+        if offer.denial.is_some()
+            || self.why_not_update_server().is_some()
+            || self.server_updating()
+        {
+            return;
+        }
+        if method == Method::Desktop {
+            self.updates.confirming = Some(self.updates.now);
+        } else {
+            self.start_server_update();
+        }
+    }
+
+    pub fn answer_update_question(&mut self, yes: bool) {
+        let now = self.updates.now;
+        let Some(asked) = self.updates.confirming else {
+            return;
+        };
+        if yes && (0..READING).contains(&(now - asked)) {
+            return;
+        }
+        self.updates.confirming = None;
+        if yes {
+            self.start_server_update();
+        }
+    }
+
+    pub(crate) fn server_updating(&self) -> bool {
+        self.updates.run().is_some_and(|run| run.failed.is_none())
+    }
+
+    fn start_server_update(&mut self) {
+        let Some(offer) = self.server_offer() else {
+            return;
+        };
+        let Way::Run { method, progress } = offer.way else {
+            return;
+        };
+        if offer.denial.is_some()
+            || self.why_not_update_server().is_some()
+            || self.server_updating()
+        {
+            return;
+        }
+        self.forget_update();
+        self.updates.presses += 1;
+        let number = self.updates.presses;
+        // Before the request, so that the process that takes it on is known.
+        let lifecycle = self.follow_lifecycle(number);
+        self.updates.run = Some(Run {
+            number,
+            label: self.server_label(),
+            from: offer.from.clone(),
+            to: offer.to.clone(),
+            stage: Stage::Downloading,
+            failed: None,
+            method,
+            reports: progress,
+            accepted: None,
+            accepted_at: None,
+            ready: None,
+            lifecycle: Some(lifecycle),
+            refollowed: false,
+            follow_due: None,
+            progressed: false,
+            deadline: None,
+            nudge: None,
+            commits: 0,
+            notice: None,
+        });
+        let payload = update::server_payload(&offer.to);
+        if progress {
+            let follow = Follow::once(update::UPDATE_SERVER_PROGRESS, payload);
+            self.follow(follow, move |main, news| main.server_progress(number, news));
+        } else {
+            let call = Call::change(update::UPDATE_SERVER, payload)
+                .within(Duration::from_millis(RESUME.unsigned_abs()));
+            self.call(call, move |main, answer| match answer {
+                Ok(result) => main.server_accepted(number, &result),
+                Err(refusal) => main.server_refused(number, &refusal, true),
+            });
+        }
+    }
+
+    fn follow_lifecycle(&mut self, number: u64) -> u64 {
+        let lifecycle = Follow::always(update::LIFECYCLE, json!({}));
+        self.follow(lifecycle, move |main, news| match news {
+            News::Values(events) => {
+                for ready in events.iter().filter_map(Ready::read) {
+                    main.server_ready(number, ready);
+                }
+            }
+            News::Ended(_) => main.lifecycle_ended(number),
+            News::Again => {}
+        })
+    }
+
+    /// A server that stops can end the stream; the next one is to be heard all the same.
+    fn lifecycle_ended(&mut self, number: u64) {
+        let Some(run) = self.run_of(number) else {
+            return;
+        };
+        run.lifecycle = None;
+        // A second end without a word between waits, so that a server that refuses is not asked
+        // without pause.
+        if !std::mem::replace(&mut run.refollowed, true) {
+            self.follow_again(number);
+        }
+    }
+
+    fn follow_again(&mut self, number: u64) {
+        let lifecycle = self.follow_lifecycle(number);
+        if let Some(run) = self.run_of(number) {
+            run.lifecycle = Some(lifecycle);
+            run.follow_due = None;
+        }
+    }
+
+    /// The server was paired again: the update goes on, heard over the new connection.
+    pub(super) fn take_over_updates(&mut self, old: State) {
+        self.updates.after = old.after;
+        self.updates.dismissed = old.dismissed;
+        self.updates.presses = old.presses;
+        self.take_over_installs(old.installs);
+        let Some(mut run) = old.run else {
+            return;
+        };
+        run.lifecycle = None;
+        run.nudge = None;
+        let number = run.number;
+        let unheard = run.failed.is_none() && run.accepted.is_none();
+        // What the old connection was asked to say is lost with it.
+        let taken = run.method != Method::Desktop && (run.progressed || !run.reports);
+        let running = run.failed.is_none();
+        let method = match run.method {
+            Method::BootService => "boot-service",
+            Method::Respawn | Method::Desktop => "respawn",
+        };
+        let result = json!({"targetVersion": run.to, "method": method});
+        self.updates.run = Some(run);
+        if running {
+            self.follow_again(number);
+        }
+        if unheard && taken {
+            self.server_accepted(number, &result);
+        } else if unheard {
+            let why = "The connection was replaced before the server accepted the update.";
+            self.server_failed(number, why.to_owned());
+        }
+    }
+
+    fn run_of(&mut self, number: u64) -> Option<&mut Run> {
+        { self.updates.run.as_mut() }.filter(|run| run.number == number && run.failed.is_none())
+    }
+
+    fn server_progress(&mut self, number: u64, news: News) {
+        let Some(run) = self.run_of(number) else {
+            return;
+        };
+        match news {
+            News::Values(events) => {
+                for event in events {
+                    if event["type"] == "complete" {
+                        self.server_accepted(number, &event["result"]);
+                    } else if let Some(run) = self.run_of(number) {
+                        run.progressed = true;
+                        if event["stage"] == "installing" {
+                            run.stage = Stage::Installing;
+                        } else {
+                            run.stage = Stage::Downloading;
+                        }
+                    }
+                }
+            }
+            // After the last event nothing that the stream says matters.
+            News::Ended(_) if run.accepted.is_some() => {}
+            News::Ended(Some(refusal)) => {
+                let progressed = run.progressed;
+                self.server_refused(number, &refusal, progressed);
+            }
+            News::Ended(None) => {
+                let why = format!(
+                    "The t3@{} update ended before the server accepted the restart.",
+                    run.to
+                );
+                self.server_failed(number, why);
+            }
+            News::Again => {}
+        }
+    }
+
+    /// `handed`: a broken connection may mean that the server restarts already.
+    fn server_refused(&mut self, number: u64, refusal: &Refusal, handed: bool) {
+        let Some(run) = self.run_of(number) else {
+            return;
+        };
+        let gone = update::lost(refusal) || update::interrupted(refusal);
+        if handed && gone && run.method != Method::Desktop {
+            let method = match run.method {
+                Method::BootService => "boot-service",
+                Method::Respawn | Method::Desktop => "respawn",
+            };
+            let result = json!({"targetVersion": run.to, "method": method});
+            self.server_accepted(number, &result);
+        } else {
+            self.server_failed(number, update::words(refusal));
+        }
+    }
+
+    fn server_accepted(&mut self, number: u64, result: &Value) {
+        let now = self.updates.now;
+        let Some(run) = self.run_of(number) else {
+            return;
+        };
+        let Some(accepted) = Accepted::read(result) else {
+            let why = "The server's answer to the update could not be read.".to_owned();
+            self.server_failed(number, why);
+            return;
+        };
+        run.stage = Stage::Resuming;
+        // From now, not from the next look at the clock: a server that is not shown has none.
+        if now > 0 {
+            run.deadline.get_or_insert(now + RESUME);
+        }
+        run.to.clone_from(&accepted.target);
+        run.accepted = Some(accepted.clone());
+        if let Some(token) = accepted.token {
+            // What the process that prepared it said before is not its answer to the commit.
+            run.ready = None;
+            self.commit_desktop(number, &token);
+        }
+        self.check_resumed(number);
+    }
+
+    fn commit_desktop(&mut self, number: u64, token: &str) {
+        let Some(run) = self.run_of(number) else {
+            return;
+        };
+        run.commits += 1;
+        let call = Call::change(update::COMMIT_DESKTOP, update::commit_payload(token));
+        self.call(call, move |main, answer| {
+            if let Err(refusal) = answer
+                && !update::lost(&refusal)
+                && !update::interrupted(&refusal)
+            {
+                main.server_failed(number, update::words(&refusal));
+            }
+        });
+    }
+
+    fn server_ready(&mut self, number: u64, ready: Ready) {
+        let Some(run) = self.run_of(number) else {
+            return;
+        };
+        if run.accepted.is_none() && run.accepted_at.is_none() {
+            run.accepted_at = Some(ready.at.clone());
+        }
+        run.ready = Some(ready);
+        run.refollowed = false;
+        self.check_resumed(number);
+    }
+
+    fn check_resumed(&mut self, number: u64) {
+        let Some(run) = self.run_of(number) else {
+            return;
+        };
+        let (Some(accepted), Some(ready)) = (&run.accepted, &run.ready) else {
+            return;
+        };
+        if !ready.ends(accepted, run.accepted_at.as_deref()) {
+            return;
+        }
+        if accepted.token.is_some() && ready.version != accepted.target {
+            let token = accepted.token.clone().unwrap_or_default();
+            let commits = run.commits;
+            run.ready = None;
+            if commits < COMMITS {
+                self.commit_desktop(number, &token);
+            } else {
+                let why = "The desktop app resumed without installing the prepared update.";
+                self.server_failed(number, why.to_owned());
+            }
+            return;
+        }
+        match ready.check(accepted) {
+            Err(why) => self.server_failed(number, why),
+            Ok(()) => {
+                let words = if accepted.desktop {
+                    format!("Desktop app relaunched on {}.", accepted.target)
+                } else {
+                    format!("Reconnected on t3@{}.", accepted.target)
+                };
+                let title = format!("{} updated", run.label);
+                self.forget_update();
+                self.notify(Notice::success(title).text(words));
+            }
+        }
+    }
+
+    fn server_failed(&mut self, number: u64, why: String) {
+        let Some(run) = self.run_of(number) else {
+            return;
+        };
+        run.failed = Some(why.clone());
+        run.deadline = None;
+        run.nudge = None;
+        run.follow_due = None;
+        let title = format!("{} update failed", run.label);
+        if let Some(lifecycle) = run.lifecycle.take() {
+            self.unfollow(lifecycle);
+        }
+        let notice = self.notify(Notice::error(title).text(why));
+        if let Some(run) = &mut self.updates.run {
+            run.notice = Some(notice);
+        }
+    }
+
+    /// Puts a finished or failed update away.
+    pub fn forget_update(&mut self) {
+        if let Some(lifecycle) = self.updates.run.take().and_then(|run| run.lifecycle) {
+            self.unfollow(lifecycle);
+        }
+    }
+
+    // ---- The agents' programs ----
+
+    /// The press of a card's button: "Update now", "Install v1", "Reinstall".
+    pub fn update_provider(&mut self, instance: &str) {
+        // A restart of the server would end the installer, and one installer at a time.
+        if !self.updates.may_manage()
+            || self.updates.asked(instance)
+            || self.updates.installs.busy(instance)
+            || self.server_updating()
+        {
+            return;
+        }
+        let Some(provider) = self.provider_said(instance) else {
+            return;
+        };
+        if update::active(provider) {
+            return;
+        }
+        let target = match update::offered(provider) {
+            Some(update::Offered::Install(version)) => Some(version),
+            Some(update::Offered::Update { .. }) => None,
+            None => return,
+        };
+        let driver = provider["driver"].as_str().unwrap_or_default().to_owned();
+        self.ask_update(
+            instance,
+            &driver.clone(),
+            target.as_deref(),
+            move |main, answer| {
+                let Err(refusal) = answer else { return };
+                let name = driver_name(&driver);
+                let notice = if update::lost(&refusal) {
+                    let title = format!("Connection lost while updating {name}");
+                    Notice::warning(title).text(update::MAY_STILL_RUN)
+                } else {
+                    let title = format!("Could not update {name}");
+                    Notice::error(title).text(update::words(&refusal))
+                };
+                main.notify(notice);
+            },
+        );
+    }
+
+    fn ask_update(
+        &mut self,
+        instance: &str,
+        driver: &str,
+        target: Option<&str>,
+        then: impl FnOnce(&mut Self, Result<Value, Refusal>) + 'static,
+    ) {
+        self.updates.asking.insert(instance.to_owned());
+        let payload = update::provider_payload(driver, instance, target);
+        let call = Call::change(update::UPDATE_PROVIDER, payload).within(INSTALL);
+        let instance = instance.to_owned();
+        self.call(call, move |main, answer| {
+            main.updates.asking.remove(&instance);
+            then(main, answer);
+        });
+    }
+
+    /// The press of "Update all": every program that one press can update.
+    pub fn update_all_providers(&mut self) {
+        if !self.updates.may_manage() || self.updates.updating_all() {
+            return;
+        }
+        let candidates: Vec<(String, String)> = { self.updatable_at_once().into_iter() }
+            .filter_map(|one| {
+                let instance = one["instanceId"].as_str()?.to_owned();
+                Some((instance, one["driver"].as_str()?.to_owned()))
+            })
+            .collect();
+        if candidates.is_empty() {
+            return;
+        }
+        self.updates.all = Some((candidates.len(), Vec::new()));
+        for (instance, driver) in candidates {
+            let (of, asked) = (driver.clone(), instance.clone());
+            self.ask_update(&instance, &driver, None, move |main, answer| {
+                let run = update::ran(&of, &asked, &main.environment, &answer);
+                let Some((left, runs)) = &mut main.updates.all else {
+                    return;
+                };
+                runs.push(run);
+                *left -= 1;
+                if *left > 0 {
+                    return;
+                }
+                let runs = main.updates.all.take().map(|(_, runs)| runs);
+                if let Some((told, title, words)) = runs.and_then(|runs| update::run_summary(&runs))
+                {
+                    let notice = match told {
+                        Told::Success => Notice::success(title),
+                        Told::Warning => Notice::warning(title),
+                        Told::Error => Notice::error(title),
+                    };
+                    main.notify(notice.text(words));
+                }
+            });
+        }
+    }
+
+    /// The sidebar's line about programs that are behind leads to their card.
+    pub fn show_outdated(&mut self, instance: &str) {
+        self.open_settings(Page::Providers);
+        self.show_provider(instance);
+    }
+
+    // ---- Time ----
+
+    /// What waits for time in an update of the server and in reading the session; also of a server
+    /// that is not shown. True when something that is drawn changed, and when to look again.
+    fn tick_server_update(&mut self, now: Millis) -> (bool, Option<Millis>) {
+        let mut changed = false;
+        let mut due: Option<Millis> = None;
+        let mut at = |when: Millis| due = Some(due.map_or(when, |one| one.min(when)));
+        let lost = matches!(
+            self.view.connection,
+            Connection::Waiting { .. } | Connection::Blocked { .. }
+        );
+        // Trying again would fail again: another protocol version, not a session that ran out.
+        let hopeless = match &self.view.connection {
+            Connection::Blocked {
+                reason,
+                pair_again: false,
+            } => Some(reason.clone()),
+            _ => None,
+        };
+        let (mut retry, mut follow) = (false, false);
+        let mut failed = None;
+        if let Some(run) = &mut self.updates.run
+            && run.failed.is_none()
+        {
+            if run.lifecycle.is_none() {
+                let due = *run.follow_due.get_or_insert(now + NUDGE);
+                if due <= now {
+                    follow = true;
+                } else {
+                    at(due);
+                }
+            }
+            if run.stage == Stage::Resuming {
+                let deadline = *run.deadline.get_or_insert(now + RESUME);
+                if let Some(reason) = hopeless {
+                    failed = Some((run.number, reason));
+                } else if now >= deadline {
+                    let why = format!(
+                        "Could not confirm that the server resumed on t3@{}. Reconnect to check \
+                         the update outcome.",
+                        run.to
+                    );
+                    failed = Some((run.number, why));
+                } else {
+                    at(deadline);
+                    if !lost {
+                        run.nudge = None;
+                    } else if run.nudge.is_some_and(|due| due <= now) {
+                        run.nudge = None;
+                        retry = true;
+                    } else {
+                        at(*run.nudge.get_or_insert(now + NUDGE));
+                    }
+                }
+            }
+        }
+        if retry {
+            self.act(Action::RetryNow);
+        }
+        if follow && let Some(number) = self.updates.run.as_ref().map(|run| run.number) {
+            self.follow_again(number);
+        }
+        if let Some((number, why)) = failed {
+            self.server_failed(number, why);
+            changed = true;
+        }
+        if self.updates.unread && !self.updates.reading {
+            let due = *self.updates.reread.get_or_insert(now + REREAD);
+            if due <= now {
+                self.updates.reread = None;
+                self.read_session();
+            } else {
+                at(due);
+            }
+        }
+        (changed, due)
+    }
+
+    /// The success that the pill shows goes by itself.
+    fn tick_pill(&mut self, now: Millis) -> (bool, Option<Millis>) {
+        let mut changed = false;
+        let mut due = None;
+        match self.update_pill().filter(|pill| pill.passes) {
+            Some(pill) => match &self.updates.passing {
+                Some((keys, until)) if *keys == pill.keys => {
+                    if *until <= now {
+                        self.updates.passing = None;
+                        self.updates.dismissed.extend(pill.keys);
+                        changed = true;
+                    } else {
+                        due = Some(*until);
+                    }
+                }
+                _ => {
+                    self.updates.passing = Some((pill.keys, now + PASSES));
+                    due = Some(now + PASSES);
+                }
+            },
+            None => self.updates.passing = None,
+        }
+        (changed, due)
+    }
+}
+
+pub(super) fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
+    let mut changed = false;
+    let mut due: Vec<Millis> = Vec::new();
+    if let Some(main) = app.main_mut() {
+        for (one, next) in [main.tick_server_update(now), main.tick_pill(now)] {
+            changed |= one;
+            due.extend(next);
+        }
+    }
+    for (_, main) in app.machines.parked_mut() {
+        let (one, next) = main.tick_server_update(now);
+        changed |= one;
+        due.extend(next);
+    }
+    if let Some(due) = due.into_iter().min() {
+        tx.wake_at_unix_key(WAKE, due);
+    }
+    changed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::Server;
+
+    fn asked(main: &Main) -> &[Action] {
+        match &main.server {
+            Server::Scripted(actions) => actions,
+            Server::Live(_) => &[],
+        }
+    }
+
+    fn run(method: Method) -> Run {
+        Run {
+            number: 1,
+            label: "Box server".to_owned(),
+            from: "0.1.16".to_owned(),
+            to: "0.1.17".to_owned(),
+            stage: Stage::Downloading,
+            failed: None,
+            method,
+            reports: true,
+            accepted: None,
+            accepted_at: None,
+            ready: None,
+            lifecycle: Some(7),
+            refollowed: false,
+            follow_due: None,
+            progressed: true,
+            deadline: None,
+            nudge: None,
+            commits: 0,
+            notice: None,
+        }
+    }
+
+    #[test]
+    fn pairing_again_keeps_the_update_and_follows_it_on_the_new_connection() {
+        let take = |method| {
+            let old = State {
+                run: Some(run(method)),
+                presses: 1,
+                ..State::default()
+            };
+            let mut main = Main::new(Server::Scripted(Vec::new()));
+            main.take_over_updates(old);
+            main
+        };
+        let main = take(Method::Respawn);
+        let kept = main.updates.run().expect("the update");
+        assert_eq!((kept.stage, &kept.failed), (Stage::Resuming, &None));
+        assert!(asked(&main).iter().any(|one| {
+            matches!(one, Action::Follow { follow, .. } if follow.method == update::LIFECYCLE)
+        }));
+        // A desktop app that had not prepared anything yet was never told to install.
+        let main = take(Method::Desktop);
+        assert!(main.updates.run().is_some_and(|run| run.failed.is_some()));
+    }
+}

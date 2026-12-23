@@ -37,6 +37,25 @@ impl Main {
         Some(self.forks.under_way.contains(&item.id))
     }
 
+    /// The last answer of the open thread that can be forked from.
+    #[must_use]
+    pub(super) fn latest_fork(&self) -> Option<String> {
+        let mut items = self.thread()?.items.iter().rev();
+        let found = items.find(|item| self.fork_point(item).is_some())?;
+        Some(found.id.clone())
+    }
+
+    /// `/fork`: the thread forked from its last answer. False when there is none to fork from, which
+    /// is said.
+    pub(super) fn fork_latest(&mut self) -> bool {
+        let Some(item) = self.latest_fork() else {
+            self.notice = Some("Cannot fork from the last response.".to_owned());
+            return false;
+        };
+        self.fork(&item);
+        true
+    }
+
     /// "Fork from this response": a new thread that goes on from that turn, which is opened when
     /// the list has it (`useTimelineRewind`).
     pub fn fork(&mut self, item: &str) {
@@ -65,9 +84,9 @@ impl Main {
             main.forks.under_way.remove(&item);
             match answer {
                 Err(refusal) if refusal.text.is_empty() => {
-                    main.notice = Some("Failed to fork this response.".to_owned());
+                    main.say(Some(&source), "Failed to fork this response.");
                 }
-                Err(refusal) => main.notice = Some(refusal.text),
+                Err(refusal) => main.say(Some(&source), refusal.text),
                 // Unless the user has gone elsewhere since.
                 Ok(_) if main.thread_id() == Some(&source) => {
                     main.forks.arriving = Some((source, target));

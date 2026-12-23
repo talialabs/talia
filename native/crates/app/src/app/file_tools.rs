@@ -2,12 +2,16 @@
 
 mod edit;
 mod quit;
+mod table;
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use std::sync::Arc;
 
 use rune::{Image, ImageCache, Pixels, Waker};
 use talia_native_client::attached::{self, Decoded, Source};
+use talia_native_client::file_tools::diff::Difference;
 use talia_native_client::file_tools::{self, Form, Views, markdown};
 use talia_native_client::time::Millis;
 use talia_native_client::{NOT_REACHED, Refusal, Store};
@@ -27,6 +31,9 @@ pub const MIN_ZOOM: f32 = 0.05;
 pub const MAX_ZOOM: f32 = 8.0;
 /// Around a picture that is fitted, both sides together.
 const MARGIN: f32 = 32.0;
+/// Lines of both texts around each change, and the most rows of a difference.
+const AROUND: usize = 2;
+const ROWS: usize = 200;
 /// Pictures kept besides the one that is shown.
 const KEPT: usize = 8;
 
@@ -55,6 +62,9 @@ pub struct State {
     editing: HashMap<Key, Editing>,
     /// When the window last looked at them.
     now: Millis,
+    table: table::State,
+    /// The last two texts that were compared, and what tells them apart.
+    compared: RefCell<Option<(String, String, Rc<Difference>)>>,
     /// The byte of the editor's text to scroll to, once.
     reveal: Option<usize>,
     /// Whether there was a connection when the window last looked.
@@ -75,6 +85,15 @@ pub enum Picture {
     Failed,
 }
 
+/// Which picture a zoom is of.
+#[derive(Clone)]
+pub enum Zoomed {
+    /// A file of the panel, by its path.
+    File(String),
+    /// The one over the window.
+    Viewer,
+}
+
 pub struct Shown {
     pub pixels: Pixels,
     /// Its own width and height.
@@ -86,6 +105,26 @@ pub struct Shown {
 }
 
 impl Shown {
+    /// Fitted, and not laid out yet.
+    pub(super) fn of(decoded: Decoded) -> Self {
+        let (width, height) = decoded.natural;
+        #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
+        let natural = (width.max(1) as f32, height.max(1) as f32);
+        let (width, height) = decoded.size;
+        Self {
+            pixels: Pixels::from_rgba(width, height, decoded.rgba),
+            natural,
+            zoom: None,
+            area: (0.0, 0.0),
+        }
+    }
+
+    /// Whether it is larger than the room there is.
+    #[must_use]
+    pub fn overflows(&self) -> bool {
+        self.zoom.is_some_and(|zoom| zoom > self.fit())
+    }
+
     fn fit(&self) -> f32 {
         let (width, height) = self.area;
         if width <= 0.0 || height <= 0.0 {
@@ -114,7 +153,7 @@ impl Shown {
 }
 
 /// The pixels of a picture, and of a drawing that says what to draw rather than which pixels.
-fn whole(file: &[u8]) -> Option<Decoded> {
+pub(super) fn whole(file: &[u8]) -> Option<Decoded> {
     decode(file, LARGEST, LARGEST).or_else(|| drawing(file))
 }
 
@@ -150,6 +189,7 @@ impl Main {
         if changed {
             self.file_tools.embedded.clear();
             self.file_tools.decoding.clear();
+            self.file_tools.table.left();
             if let Some(before) = &before {
                 self.leave_file(before);
             }
@@ -227,15 +267,10 @@ impl Main {
         };
         let (zoom, area) = before.unwrap_or((None, (0.0, 0.0)));
         let picture = decoded.map_or(Picture::Failed, |decoded| {
-            let (width, height) = decoded.natural;
-            #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
-            let natural = (width.max(1) as f32, height.max(1) as f32);
-            let (width, height) = decoded.size;
             Picture::Ready(Shown {
-                pixels: Pixels::from_rgba(width, height, decoded.rgba),
-                natural,
                 zoom,
                 area,
+                ..Shown::of(decoded)
             })
         });
         self.file_tools.pictures.insert(key, picture);
@@ -255,29 +290,33 @@ impl Main {
         self.file_tools.pictures.get(&(cwd, path.to_owned()))
     }
 
-    fn shown_picture(&mut self, path: &str) -> Option<&mut Shown> {
+    fn shown_picture(&mut self, of: &Zoomed) -> Option<&mut Shown> {
+        let path = match of {
+            Zoomed::File(path) => path,
+            Zoomed::Viewer => return self.viewed_shown(),
+        };
         let cwd = self.thread_row()?.cwd.clone();
-        match self.file_tools.pictures.get_mut(&(cwd, path.to_owned()))? {
+        match self.file_tools.pictures.get_mut(&(cwd, path.clone()))? {
             Picture::Ready(shown) => Some(shown),
             _ => None,
         }
     }
 
-    pub fn zoom_picture(&mut self, path: &str, factor: f32) {
-        if let Some(shown) = self.shown_picture(path) {
+    pub fn zoom_picture(&mut self, of: &Zoomed, factor: f32) {
+        if let Some(shown) = self.shown_picture(of) {
             shown.change(factor);
         }
     }
 
     /// None fits it, 1 is its own size.
-    pub fn set_picture_zoom(&mut self, path: &str, zoom: Option<f32>) {
-        if let Some(shown) = self.shown_picture(path) {
+    pub fn set_picture_zoom(&mut self, of: &Zoomed, zoom: Option<f32>) {
+        if let Some(shown) = self.shown_picture(of) {
             shown.zoom = zoom;
         }
     }
 
-    pub(crate) fn picture_area(&mut self, path: &str, width: f32, height: f32) {
-        if let Some(shown) = self.shown_picture(path) {
+    pub(crate) fn picture_area(&mut self, of: &Zoomed, width: f32, height: f32) {
+        if let Some(shown) = self.shown_picture(of) {
             shown.area = (width, height);
         }
     }
@@ -345,13 +384,18 @@ impl Main {
     }
 
     fn keep_embedded(&mut self, file: String, bytes: Arc<[u8]>) {
+        let image = self.cached_image(bytes);
+        self.file_tools.decoding.insert(file.clone());
+        self.file_tools.embedded.insert(file, Embedded::Read(image));
+    }
+
+    /// A picture that is decoded beside the window's thread.
+    pub(super) fn cached_image(&mut self, bytes: Arc<[u8]>) -> Image {
         let cache = self
             .file_tools
             .cache
             .get_or_insert_with(|| ImageCache::new(Arc::new(|| {})));
-        let image = cache.load(bytes);
-        self.file_tools.decoding.insert(file.clone());
-        self.file_tools.embedded.insert(file, Embedded::Read(image));
+        cache.load(bytes)
     }
 
     /// What wakes the window when a picture of a page is decoded.
@@ -400,6 +444,21 @@ impl Main {
         true
     }
 
+    /// What tells the file's text on the disk from the person's, both with the editor's line
+    /// breaks.
+    #[must_use]
+    pub fn file_difference(&self, theirs: &str, mine: &str) -> Rc<Difference> {
+        let mut compared = self.file_tools.compared.borrow_mut();
+        match &*compared {
+            Some((one, other, found)) if one == theirs && other == mine => Rc::clone(found),
+            _ => {
+                let found = Rc::new(Difference::between(theirs, mine, AROUND, ROWS));
+                *compared = Some((theirs.to_owned(), mine.to_owned(), Rc::clone(&found)));
+                found
+            }
+        }
+    }
+
     /// How files were last shown.
     pub(crate) fn load_file_views(&mut self, store: Store) {
         self.file_tools.views = store.file_views();
@@ -410,15 +469,35 @@ impl Main {
     /// rendered form is asked for.
     #[must_use]
     pub fn renders_markdown(&self, path: &str) -> bool {
-        let line = self.opened_line(path);
-        let handled = self.file_tools.handled.as_ref();
-        file_tools::form(path) == Form::Markdown
-            && self.file_tools.views.markdown
-            && line.is_none_or(|line| handled.is_some_and(|(of, at)| of == path && *at == line))
+        file_tools::form(path) == Form::Markdown && self.renders(path)
     }
 
-    pub fn set_markdown_rendered(&mut self, path: &str, rendered: bool) {
-        let views = Views { markdown: rendered };
+    /// Whether a CSV or TSV file is shown as a table, which holds by the same rule.
+    #[must_use]
+    pub fn renders_table(&self, path: &str) -> bool {
+        file_tools::form(path) == Form::Table && self.renders(path)
+    }
+
+    /// Whether the other form of a file that has one is chosen, and no line waits to be seen.
+    fn renders(&self, path: &str) -> bool {
+        let chosen = match file_tools::form(path) {
+            Form::Markdown => self.file_tools.views.markdown,
+            Form::Table => self.file_tools.views.table,
+            Form::Picture | Form::Text => false,
+        };
+        let line = self.opened_line(path);
+        let handled = self.file_tools.handled.as_ref();
+        chosen && line.is_none_or(|line| handled.is_some_and(|(of, at)| of == path && *at == line))
+    }
+
+    /// Chooses how files of this kind are shown: rendered, or as their source.
+    pub fn set_rendered(&mut self, path: &str, rendered: bool) {
+        let mut views = self.file_tools.views;
+        match file_tools::form(path) {
+            Form::Markdown => views.markdown = rendered,
+            Form::Table => views.table = rendered,
+            Form::Picture | Form::Text => return,
+        }
         let line = self.opened_line(path).filter(|_| rendered);
         self.file_tools.handled = line.map(|line| (path.to_owned(), line));
         self.file_tools.views = views;

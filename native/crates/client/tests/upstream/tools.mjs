@@ -216,6 +216,22 @@ try {
   ];
   const off = OFF.map((one) => ({ settings: one, off: shared.isAgentMcpServerOff(one, "a") }));
 
+  // ---- a project's own servers, and the names talia gives agents ----
+  const layered = {
+    mcpServers: { a: configs.files },
+    projectSettingsOverrides: {
+      p: { mcpServers: { b: configs.files, c: { enabled: false } } },
+      q: {},
+    },
+  };
+  const own = {
+    settings: layered,
+    ours: ["a", "b", "c", "d"].map((name) => ({ name, ours: shared.isT3McpServer(layered, name) })),
+    projects: ["p", "q", "r"].map((project) => ({
+      project, configs: settings.projectMcpServerConfigs(layered, project),
+    })),
+  };
+
   // ---- the list ----
   const SIGN_INS = ["signed-in", "signed-out", "no-sign-in", "unreachable"];
   const REASONS = [undefined, "labs-off", "turned-off", "runs-locally", "insecure-address"];
@@ -253,7 +269,7 @@ try {
     return { servers, ...grouped(servers), off: impact === null ? null : settings.GATEWAY_OFF_MESSAGES[impact] };
   });
 
-  out = { drafts, opened, names, agents, sources, off, list, notes, views };
+  out = { drafts, opened, names, agents, sources, off, own, list, notes, views };
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

@@ -18,8 +18,7 @@ pub const MESSAGE: &str = "commit-message";
 
 /// The row of the environment, which opens the list of editors where the server has any.
 pub fn environment(main: &Main, line: El) -> El {
-    let folder = main.thread_row().is_some_and(|row| !row.cwd.is_empty());
-    if !folder || main.editors().is_empty() {
+    if !opens(main) {
         return line;
     }
     line.key("environment")
@@ -28,6 +27,37 @@ pub fn environment(main: &Main, line: El) -> El {
         .expanded(main.commits.editors_open)
         .label(format!("Run on: {}", main.environment))
         .radius(7.0)
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.commits.editors_open = !main.commits.editors_open;
+            }
+        })
+}
+
+/// The open thread's folder can be opened in an editor of the server's machine.
+pub fn opens(main: &Main) -> bool {
+    let folder = main.thread_row().is_some_and(|row| !row.cwd.is_empty());
+    folder && !main.editors().is_empty()
+}
+
+/// The row that lists the editors, where "Open in" does not stand beside the environment.
+pub fn open_in(look: &Look, main: &Main) -> El {
+    let words = "Open in…";
+    row()
+        .key("open-in")
+        .role("button")
+        .focusable(true)
+        .expanded(main.commits.editors_open)
+        .label(words)
+        .h(28.0)
+        .pl(10.0)
+        .pr(8.0)
+        .gap(10.0)
+        .items_center()
+        .radius(7.0)
+        .hover_fill(look.hover)
+        .child(icon(&icons::CODE, 16.0).color(look.muted))
+        .child(text(words).font(SMALL_MEDIUM).color(look.title))
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.commits.editors_open = !main.commits.editors_open;
@@ -143,6 +173,16 @@ pub fn beside(look: &Look, main: &Main, branch: El) -> El {
         })
     });
     let push = match why {
+        _ if main.can_publish() && !busy => square("git-push-button", "Publish repository")
+            .focusable(true)
+            .hover_fill(look.hover)
+            .help("Publish repository")
+            .on_press(|app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.open_publish_dialog();
+                }
+            })
+            .child(icon(&icons::PUSH_CLOUD, 14.0).color(look.muted)),
         Some(why) => push.aria_disabled(true).help(why),
         None => push
             .focusable(true)
@@ -182,13 +222,21 @@ fn square(key: &str, name: &str) -> El {
         .center()
 }
 
+/// The linked pull requests, which need no repository.
+pub fn pulls(look: &Look, main: &Main) -> Vec<El> {
+    let mut rows = Vec::new();
+    rows.extend(
+        main.thread_pull()
+            .map(|pull| crate::pullwork_view::card(look, main, pull::card_row(look, &pull))),
+    );
+    rows.extend(crate::thread_pulls_view::card(look, main));
+    rows
+}
+
 /// What stands under the branch: how an action goes on or what it has done, the list of actions, and
 /// "Initialize Git" for a folder that is none.
 pub fn under(look: &Look, main: &Main, now: Millis) -> Vec<El> {
     let mut rows = Vec::new();
-    // Linked pull requests need no repository.
-    rows.extend(main.thread_pull().map(|pull| pull::card_row(look, &pull)));
-    rows.extend(crate::thread_pulls_view::card(look, main));
     let Some(status) = main.git() else {
         return rows;
     };
@@ -402,6 +450,10 @@ fn menu(look: &Look, main: &Main, status: &Status) -> El {
                 .as_ref()
                 .map(|item| choice(look, "git-sync", &icons::SYNC, item, None, Main::sync)),
         )
+        .children(
+            main.can_publish()
+                .then(|| publish_row(look, main.git_busy())),
+        )
         .children(detached.map(|words| warning(words, look.waiting)))
         .children(behind.map(|words| warning(words, look.waiting)))
         .children(
@@ -414,6 +466,36 @@ fn menu(look: &Look, main: &Main, status: &Status) -> El {
             };
             main.commits.menu = false;
             true
+        })
+}
+
+/// The list's last row for a repository with no place to push to.
+fn publish_row(look: &Look, busy: bool) -> El {
+    let line = row()
+        .key("git-publish")
+        .role("menuitem")
+        .label("Publish repository...")
+        .h(28.0)
+        .px(8.0)
+        .gap(8.0)
+        .radius(7.0)
+        .items_center()
+        .child(icon(&icons::PUSH_CLOUD, 14.0).color(look.muted))
+        .child(
+            text("Publish repository...")
+                .font(TINY_MEDIUM)
+                .color(if busy { look.faint } else { look.text })
+                .grow(1.0),
+        );
+    if busy {
+        return line.aria_disabled(true);
+    }
+    line.focusable(true)
+        .hover_fill(look.hover)
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.open_publish_dialog();
+            }
         })
 }
 

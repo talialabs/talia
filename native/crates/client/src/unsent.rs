@@ -42,6 +42,8 @@ pub struct Unsent {
     pub asked: Option<Message>,
     /// Messages on their way, which the server has not taken yet.
     pub sending: Vec<Message>,
+    /// The records of what any of these words have a link to.
+    pub records: Vec<Value>,
     /// The comments on a diff that the words of these messages link to.
     pub comments: Vec<Record>,
     /// Put aside at this time, to be taken up in any thread: then `thread` is only its name.
@@ -69,6 +71,8 @@ pub struct New {
     pub checkout: Option<(String, String)>,
     /// The model of the thread that was open when it was begun.
     pub carried: Option<Value>,
+    /// Of the new threads, the later one has the greater number.
+    pub begun: u64,
 }
 
 impl Message {
@@ -323,6 +327,7 @@ impl Shelf {
                 "fromOrigin": new.from_origin,
                 "checkout": new.checkout,
                 "carried": new.carried,
+                "begun": new.begun,
             });
             value.insert("new".into(), new);
         }
@@ -336,6 +341,9 @@ impl Shelf {
                 sending.push(Value::from(self.message(message, referred, taken)?));
             }
             value.insert("sending".into(), sending.into());
+        }
+        if !draft.records.is_empty() {
+            value.insert("records".into(), draft.records.clone().into());
         }
         if !draft.comments.is_empty() {
             let comments = serde_json::to_value(&draft.comments)?;
@@ -373,7 +381,8 @@ impl Shelf {
                 Upload::UnderWay | Upload::Failed(_) => None,
             };
             if blob.is_some() || id.is_some() {
-                files.push(json!({"name": file.name, "blob": blob, "id": id}));
+                let stored = file.stored;
+                files.push(json!({"name": file.name, "blob": blob, "id": id, "stored": stored}));
             }
         }
         if !files.is_empty() {
@@ -398,6 +407,7 @@ impl Shelf {
                 from_origin: new["fromOrigin"].as_bool(),
                 checkout: serde_json::from_value(new["checkout"].clone()).unwrap_or_default(),
                 carried: some(&new["carried"]),
+                begun: new["begun"].as_u64().unwrap_or_default(),
             })
         });
         let asked = value.get("asked").map(|asked| self.read_message(asked));
@@ -413,6 +423,7 @@ impl Shelf {
             },
             asked,
             sending: sending.map(|one| self.read_message(one)).collect(),
+            records: value["records"].as_array().cloned().unwrap_or_default(),
             comments: { value["comments"].as_array().into_iter().flatten() }
                 .filter_map(|one| Record::deserialize(one).ok())
                 .collect(),
@@ -468,6 +479,7 @@ impl Shelf {
                 Some(id) => Upload::Done(id.to_owned()),
                 None => Upload::UnderWay,
             };
+            read.stored = file["stored"].as_i64();
             files.push(read);
         }
         Message {
@@ -486,7 +498,7 @@ fn remove(file: &Path) -> io::Result<()> {
 }
 
 /// Written whole beside the file, then renamed over it; its owner alone can read it.
-fn write_private(folder: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn write_private(folder: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
     let mut builder = std::fs::DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]
@@ -567,6 +579,7 @@ mod tests {
 
         let mut file = File::new(0, "tides.txt", b"high at seven".to_vec());
         file.upload = Upload::Done("file-1".into());
+        file.stored = Some(1_700_000_000_000);
         let mut one = draft("one", "about the lamp", vec![picture("a.png", 1)]);
         one.written.files.push(file);
         one.model = Some(json!({"instanceId": "claude", "model": "opus"}));
@@ -592,9 +605,11 @@ mod tests {
                 from_origin: Some(false),
                 checkout: Some(("https://github.com/a/b/pull/7".into(), "lamp".into())),
                 carried: None,
+                begun: 2,
             }),
             asked: Some(one.written.clone()),
             sending: vec![draft("", "on its way", Vec::new()).written],
+            records: vec![serde_json::json!({"contextId": "terminal_a", "text": "seen"})],
             ..Unsent::default()
         };
         // Put aside, in no thread.

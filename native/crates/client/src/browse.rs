@@ -457,12 +457,19 @@ impl Matches {
 }
 
 /// Writes a file that was not there, as a browser's download does: `name (1).ext` when `name.ext`
-/// is taken. A file that could not be written whole is taken away again.
+/// is taken. A file that could not be written whole is taken away again. The name may be the word of
+/// a server: only its last part counts, so that nothing is written outside the folder.
 ///
 /// # Errors
 /// Whatever the folder or the disk says.
 pub fn write_new(folder: &Path, name: &str, bytes: &[u8]) -> std::io::Result<PathBuf> {
     std::fs::create_dir_all(folder)?;
+    let name = name.rsplit(['/', '\\', '\0']).next().unwrap_or_default();
+    let name = if matches!(name, "" | "." | "..") {
+        "download"
+    } else {
+        name
+    };
     let (stem, ending) = match name.rsplit_once('.') {
         Some((stem, ending)) if !stem.is_empty() => (stem, format!(".{ending}")),
         _ => (name, String::new()),
@@ -642,6 +649,15 @@ mod tests {
             }
         }
         let folder = tempfile::tempdir().expect("a folder");
+        let inner = folder.path().join("inner");
+        for (name, written) in [
+            ("../../out.txt", "out.txt"),
+            ("/tmp/abs.txt", "abs.txt"),
+            ("..", "download"),
+        ] {
+            let made = write_new(&inner, name, b"x").expect("written");
+            assert_eq!(made, inner.join(written), "{name}");
+        }
         let made = write_new(folder.path(), "a.txt", b"first").expect("written");
         let again = write_new(folder.path(), "a.txt", b"second").expect("written");
         assert_eq!(made, folder.path().join("a.txt"));

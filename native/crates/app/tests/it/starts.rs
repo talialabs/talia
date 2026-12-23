@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::process::Command;
 
-use rune::{ElementInfo, Key, KeyEvent, Runtime};
+use rune::{ElementInfo, Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 use talia_native::app::{App, Main};
 use talia_native_client::threads::{Mode, Ref};
@@ -509,7 +509,7 @@ fn a_new_project_is_made_once_and_published() {
     let published = sent(&runtime, "sourceControl.publishRepository");
     assert_eq!(
         published.last().expect("a publish").1,
-        json!({"cwd": root, "provider": "github", "repository": "keeper/the-lamp-room",
+        json!({"cwd": root, "provider": "github", "repository": "github.com/keeper/the-lamp-room",
             "visibility": "private"})
     );
     let main = runtime.state.main().expect("the main screen");
@@ -521,9 +521,23 @@ fn a_new_project_is_made_once_and_published() {
         Err(refused("The name is taken.")),
     );
     assert_eq!(said(&runtime, "Could not create the GitHub repository"), 1);
+    let words = "The name is taken. keeper/the-lamp-room may have been created";
+    assert!(
+        runtime
+            .elements()
+            .into_iter()
+            .any(|one| { one.accessible_name.is_some_and(|name| name.contains(words)) })
+    );
     // The notice is the one place to publish it again.
     let before = sent(&runtime, "sourceControl.publishRepository").len();
     press(&mut runtime, "action");
+    // It looks first: a folder with a remote by now is not published again.
+    assert_eq!(
+        sent(&runtime, "sourceControl.publishRepository").len(),
+        before
+    );
+    let status = json!({"isRepo": true, "hasPrimaryRemote": false});
+    heard(&mut runtime, "vcs.refreshStatus", Ok(status));
     let again = sent(&runtime, "sourceControl.publishRepository");
     assert_eq!(again.len(), before + 1);
     assert_eq!(again[before].1, again[before - 1].1);
@@ -580,4 +594,72 @@ fn the_keys_reach_every_way_to_add_a_project() {
     runtime.key(KeyEvent::from(Key::Enter));
     settle(&mut runtime);
     assert!(element(&runtime, "lookup-repository").is_some());
+}
+
+#[test]
+fn a_new_worktree_takes_the_chosen_repositories_of_a_project_of_several() {
+    let mut runtime = scene("start-repositories");
+    let chip = |runtime: &Runtime<App>| label(runtime, "repositories").unwrap_or_default();
+    assert_eq!(
+        chip(&runtime),
+        "Repositories in the new worktree: All repositories"
+    );
+    let api = "repository:/home/keeper/code/lighthouse/api";
+    press(&mut runtime, api);
+    assert_eq!(
+        chip(&runtime),
+        "Repositories in the new worktree: 1 repository"
+    );
+    press(&mut runtime, "repository-none");
+    assert_eq!(
+        chip(&runtime),
+        "Repositories in the new worktree: No repositories"
+    );
+    press(&mut runtime, "repository-all");
+    press(&mut runtime, api);
+    press(&mut runtime, "repository-base");
+    type_in(&mut runtime, "main");
+    press(&mut runtime, "repositories");
+    press(&mut runtime, "message");
+    type_in(&mut runtime, "Trim the wick");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    let launches = sent(&runtime, "orchestration.launchThread");
+    assert_eq!(
+        launches.last().expect("a launch").1["workspaceStrategy"],
+        json!({"type": "worktree", "plainProjectBaseRef": "main",
+            "repositories": [{"path": "/home/keeper/code/lighthouse/apps/web"}],
+            "startFromOrigin": true})
+    );
+}
+
+#[test]
+fn a_key_opens_a_new_thread_without_a_project() {
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.set_config(&json!({"scratchWorkspaceRoot": "/home/keeper/scratch"}));
+        }
+    });
+    let mac = cfg!(target_os = "macos");
+    runtime.key(KeyEvent {
+        key: Key::Text("n".into()),
+        mods: Mods {
+            cmd: true,
+            ctrl: !mac,
+            logo: mac,
+            alt: true,
+            ..Mods::default()
+        },
+    });
+    settle(&mut runtime);
+    let project = first_project(&runtime);
+    heard(
+        &mut runtime,
+        "projects.ensureScratch",
+        Ok(json!({"projectId": project})),
+    );
+    let main = runtime.state.main().expect("the main screen");
+    let draft = main.new_draft().expect("a new thread");
+    assert_eq!(draft.row.project_id, project);
 }

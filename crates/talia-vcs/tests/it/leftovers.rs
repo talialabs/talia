@@ -587,6 +587,23 @@ async fn a_note_alone_deletes_nothing() -> Result<()> {
     Ok(())
 }
 
+/// A power cut can leave the record without a byte.
+#[tokio::test]
+async fn an_empty_record_stops_no_later_cleanup() -> Result<()> {
+    let server = server().await?;
+    killed(&server)?;
+    sh(&server, "moved; touch -d '2 days ago' $aside")?;
+    std::fs::write(file(&server), "")?;
+    assert_eq!(finish(&server, false).await?, []);
+    // Nothing is deleted for it, and the user is told of the files.
+    sh(&server, "test -e $aside/a; test -d $git")?;
+    let unused = server.cleanup.unused().await;
+    let unused = unused.map_err(|error| anyhow!("{error}"))?;
+    let aside = format!("{}.removing-0a1b2c", own(&server, "wt"));
+    assert!(unused.iter().any(|it| it.path == aside), "{unused:?}");
+    Ok(())
+}
+
 /// Neither half of it is lost when the next cleanup ends half-way too.
 #[tokio::test]
 async fn finishing_can_end_half_way_as_well() -> Result<()> {
