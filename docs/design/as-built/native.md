@@ -869,6 +869,22 @@ environment, an image and a file chip open nothing; "Open automation" opens the 
 line of an automation shows its first words, not the task's name; the sign-in of an MCP notice and "Retry" of a
 failed workspace preparation are not there.
 
+## A newer version of this app
+
+`client/src/releases.rs` reads the list of releases, `app/src/app/releases.rs` says when and what was found,
+`app/src/release_view.rs` draws it. Scenes `release` and `release-about*`.
+
+- Only a build with `TALIA_RELEASE_VERSION` asks: 15 s after its start, then hourly, a failed look once more after
+  two minutes, as the web app's desktop shell. The request carries `user-agent: talia` and nothing else of anybody.
+- Drafts and releases without this computer's app (`talia-mac-app-arm64.zip`, `talia-desktop-linux-x64.tar.gz`) do
+  not count; a version with a suffix is offered only to a build that has one. The page opened is made from the
+  checked version, never taken from the answer.
+- The sign at the sidebar's foot opens the notice (the web app's "manual update" one, with the release's notes);
+  "Dismiss" keeps the version in `dismissed-release` of the app's folder. The About page has "Version" with
+  "Check for Updates" and keeps saying that a newer one is there.
+- Not as the web app: no download or restart, no update track, no "Check for Updates…" in the Mac's menu bar, and
+  no sign in the sidebar after a background check that failed. Never tried against a real release: there is none.
+
 ## What is missing
 
 See "Against the web app" in [`../native.md`](../native.md).

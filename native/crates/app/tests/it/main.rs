@@ -55,6 +55,7 @@ mod providers;
 mod pulls;
 mod quotes;
 mod read_aloud;
+mod releases;
 mod requests;
 mod rewind;
 mod scheduled;
