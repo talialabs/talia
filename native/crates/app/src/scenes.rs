@@ -54,6 +54,7 @@ use crate::threads_scenes;
 use crate::turns_scenes;
 use crate::usage_scenes;
 use crate::waits_scenes;
+use crate::workflows_scenes;
 
 /// 2026-12-21 12:00 UTC.
 pub const NOW: Millis = 1_797_854_400_000;
@@ -154,8 +155,43 @@ const FIRST: &[(&str, Scene)] = &[
     ("limits", |app| settings_scenes::limits(app, false, 46)),
     ("signed-out", |app| sign_in_scenes::signed_out(app, false)),
     ("account", |app| sign_in_scenes::account(app, false, true)),
+    ("account-chatgpt", |app| {
+        sign_in_scenes::chatgpt(app, false, true)
+    }),
+    ("account-chatgpt-out", |app| {
+        sign_in_scenes::chatgpt(app, true, false)
+    }),
+    ("accounts", |app| sign_in_scenes::accounts(app, false)),
+    ("accounts-dark", |app| sign_in_scenes::accounts(app, true)),
     ("sign-in", |app| sign_in_scenes::dialog(app, false)),
     ("sign-in-dark", |app| sign_in_scenes::dialog(app, true)),
+    ("workflows", |app| {
+        workflows_scenes::page(app, false, Some(("r-ship", workflows_scenes::ship())));
+    }),
+    ("workflows-dark", |app| {
+        workflows_scenes::page(app, true, Some(("r-ship", workflows_scenes::ship())));
+    }),
+    ("workflows-paused", |app| {
+        workflows_scenes::page(app, false, Some(("r-nightly", workflows_scenes::nightly())));
+    }),
+    ("workflows-question", |app| {
+        workflows_scenes::question(app, false)
+    }),
+    ("workflows-question-dark", |app| {
+        workflows_scenes::question(app, true)
+    }),
+    ("workflows-thread", |app| {
+        workflows_scenes::in_thread(app, false)
+    }),
+    ("workflows-definitions", |app| {
+        workflows_scenes::definitions(app, false, None);
+    }),
+    ("workflows-definition", |app| {
+        workflows_scenes::definitions(app, false, Some("ship.ts"));
+    }),
+    ("workflows-definition-dark", |app| {
+        workflows_scenes::definitions(app, true, Some("tides.ts"));
+    }),
     ("scheduled", |app| {
         scheduled_scenes::page(app, false, &scheduled_scenes::list())
     }),
@@ -742,6 +778,7 @@ fn shell(first: ThreadState) -> ShellView {
 
 pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> ThreadView {
     ThreadView {
+        workflows: Arc::default(),
         context: Some(ContextUsage {
             used_tokens: 61_000,
             max_tokens: Some(200_000),

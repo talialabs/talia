@@ -3,15 +3,28 @@
 use super::*;
 
 impl Main {
+    /// Says this of a thread where it is about that thread: over its field now if it is on the
+    /// screen, and otherwise when it is opened, for as long as the words it is about are there.
+    pub(super) fn say_of(&mut self, thread: &str, said: String) {
+        if let Some(pane) = self.pane_of(thread) {
+            self.in_pane(pane, |main| main.notice = Some(said));
+        } else {
+            self.doubts.insert(thread.to_owned(), said);
+        }
+    }
+
     /// Says why a message is in its field again, and does not call it unsent when the server may
-    /// have it.
+    /// have it. Of a thread that is not on the screen it is said over the window too.
     pub(super) fn say_not_sent(&mut self, thread: &str, reason: &str, maybe_arrived: bool) {
         let said = if maybe_arrived {
             self.doubt_message(thread, reason)
         } else {
             format!("Not sent. {reason}")
         };
-        self.say_in(Some(thread), said);
+        self.say_of(thread, said.clone());
+        if self.pane_of(thread).is_none() {
+            self.say_in(Some(thread), said);
+        }
     }
 
     /// The server may have a message whose words are in its field again: that is said for as long

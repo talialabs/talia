@@ -102,6 +102,33 @@ fn a_launch_that_is_refused_gives_the_message_back() {
     assert_eq!(draft.stage, Stage::Writing);
 }
 
+/// The news of a new thread is not said of the thread that is open when it comes.
+#[test]
+fn a_refused_launch_is_said_of_its_own_thread() {
+    let mut runtime = scene("tools");
+    let id = write_and_send(&mut runtime, "Light the lamp");
+    let other = "t2";
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_thread(other);
+    assert_eq!(main.thread_id(), Some(other));
+    settle(&mut runtime);
+    let refusal = Refusal {
+        tag: String::new(),
+        text: "The server is full.".into(),
+    };
+    answer(&mut runtime, "orchestration.launchThread", Err(refusal));
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert_eq!(main.notice, None);
+    let said = main.notices_said();
+    let (_, title, why) = said.last().expect("a notice");
+    assert_eq!(title, "Could not start thread");
+    assert_eq!(why.as_deref(), Some("The server is full."));
+    main.open_thread(&id);
+    let refused = "Not sent. The server is full.";
+    assert_eq!(main.notice.as_deref(), Some(refused));
+    assert_eq!(&*main.draft.text, "Light the lamp");
+}
+
 /// What the client publishes after a reconnect.
 fn connected(runtime: &mut Runtime<App>, listed: Option<&str>) {
     let main = runtime.state.main_mut().expect("the main screen");
