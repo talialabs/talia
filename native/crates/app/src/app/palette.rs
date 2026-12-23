@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use rune::{TextEdit, WakeKey};
 use talia_native_client::Call;
+use talia_native_client::appearance as look_settings;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::find::{self, Match};
 use talia_native_client::palette::{self as rank, By, Choice, Groups, Hit, Kind};
@@ -107,6 +108,7 @@ pub enum Command {
     TakeSnapShot,
     ChooseAppearance,
     Appearance(Appearance),
+    BlackChrome,
     ChooseTheme,
     /// A theme's id; "" is the app's own look.
     Theme(String),
@@ -314,24 +316,28 @@ fn last_used(thread: &ThreadRow) -> Millis {
     thread.used.activity_at.unwrap_or(thread.at)
 }
 
-fn appearance_offers(appearance: Appearance) -> Vec<Offer> {
+fn appearance_offers(appearance: Appearance, black: bool) -> Vec<Offer> {
     let choices = [
         (Appearance::System, "System"),
         (Appearance::Light, "Light"),
         (Appearance::Dark, "Dark"),
     ];
-    let offer = |(choice, name): (Appearance, &str)| {
-        let mut offer = action(
-            Command::Appearance(choice),
-            name,
-            &[name, "appearance", "mode"],
-        );
+    let marked = |command: Command, name: &str, on: bool| {
+        let mut offer = action(command, name, &[name, "appearance", "mode"]);
         if let Shape::Action { current, .. } = &mut offer.entry.shape {
-            *current = choice == appearance;
+            *current = on;
         }
         offer
     };
-    choices.into_iter().map(offer).collect()
+    let black = black && appearance == Appearance::Light;
+    let offer = |(choice, name): (Appearance, &str)| {
+        let on = choice == appearance && !(black && choice == Appearance::Light);
+        marked(Command::Appearance(choice), name, on)
+    };
+    let mut offers: Vec<Offer> = choices.into_iter().map(offer).collect();
+    // Between "Light" and "Dark", as the web app lists it.
+    offers.insert(2, marked(Command::BlackChrome, "Black chrome", black));
+    offers
 }
 
 impl Main {
@@ -644,7 +650,7 @@ impl Main {
             (
                 Page::Appearance,
                 "Change appearance",
-                appearance_offers(appearance),
+                appearance_offers(appearance, look_settings::black_chrome(self.device())),
             ),
             (Page::Theme, "Change theme", self.theme_offers(appearance)),
             (Page::Snooze, "Snooze", times),
@@ -1361,7 +1367,10 @@ impl Main {
         };
         if palette.page != Page::Root {
             let (label, mut offers) = match palette.page {
-                Page::Appearance => ("Change appearance", appearance_offers(appearance)),
+                Page::Appearance => (
+                    "Change appearance",
+                    appearance_offers(appearance, look_settings::black_chrome(self.device())),
+                ),
                 Page::Theme => ("Change theme", self.theme_offers(appearance)),
                 Page::Snooze => ("Snooze", self.snooze_offers(palette.opened)),
                 Page::CopyOther => ("Copy other", self.copy_offers()),
@@ -1446,8 +1455,12 @@ impl Main {
                 None => offer,
             }
         };
-        let mut offers = vec![offer("", "T3 Code", None)];
-        for theme in themes::built_in().iter().chain(&installed) {
+        let mut offers = vec![offer("", "talia", None)];
+        let published = themes::published(device);
+        for theme in (themes::built_in().iter())
+            .chain(&installed)
+            .chain(&published)
+        {
             let only = match (theme.colors(Mode::Light), theme.colors(Mode::Dark)) {
                 (Some(_), None) => Some("For light mode"),
                 (None, Some(_)) => Some("For dark mode"),

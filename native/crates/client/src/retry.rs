@@ -153,6 +153,7 @@ mod tests {
                 status,
                 started: None,
                 completed: None,
+                stop_asked: false,
                 retry_preparation: false,
             }]
             .into(),

@@ -635,8 +635,8 @@ impl Main {
         }
     }
 
-    /// The "Secret" box of a variable. Unticked, what was typed goes, so that nothing typed as a
-    /// secret is ever shown.
+    /// The "Secret" box of a variable: it masks the field or shows it. What was typed stays, as
+    /// in the web app's dialog. A saved secret is never here to be shown.
     pub fn toggle_mcp_secret(&mut self, id: u64) {
         let Some(editor) = &mut self.tools.editor else {
             return;
@@ -653,12 +653,7 @@ impl Main {
         if !row.sensitive && row.saved_as.take().is_some() {
             row.retype = true;
         }
-        row.value = if row.sensitive {
-            field(&row.value.text, true)
-        } else {
-            row.value.replace_text("");
-            field("", false)
-        };
+        row.value = field(&row.value.text, row.sensitive);
     }
 
     /// Saves no client secret, for a client that has none.

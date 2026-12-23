@@ -6,7 +6,7 @@ pub mod panel;
 pub mod task_line;
 
 use std::cell::OnceCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use serde::Deserialize;
@@ -98,6 +98,9 @@ pub struct RunTimes {
     pub status: RunStatus,
     pub started: Option<Millis>,
     pub completed: Option<Millis>,
+    /// A stop was asked for in the run, or landed in it (`interruptedRunIds`), whatever became of
+    /// the run: that of a stopped subagent stands in a turn that goes on to its end.
+    pub stop_asked: bool,
     /// Its workspace could not be prepared, or was stopped while it was, and that can be tried
     /// again.
     pub retry_preparation: bool,
@@ -204,6 +207,8 @@ pub enum Kind {
     Unshown,
     /// A page the agent showed with `html_render`.
     Page(Box<crate::html::Page>),
+    /// A widget for a phone's home screen that the agent saved.
+    HomeWidget,
     Wake(Wake),
     /// The context was compacted, or could not be.
     Compaction {
@@ -449,6 +454,11 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
             };
             if let Some(page) = name.as_deref().and_then(shows) {
                 return Some(Kind::Page(Box::new(page)));
+            }
+            let saved =
+                |name: &str| crate::html::saved_home_widget(name, &item.output, &item.status);
+            if name.as_deref().is_some_and(saved) {
+                return Some(Kind::HomeWidget);
             }
             let viewed = item.viewed_image_path.take();
             let viewed = viewed.as_deref().and_then(pictures::viewed_path);
@@ -901,6 +911,12 @@ impl ThreadFold {
     #[must_use]
     pub fn id(&self) -> &str {
         &self.id
+    }
+
+    /// The thread's own name, once its snapshot is here.
+    #[must_use]
+    pub fn title(&self) -> &str {
+        &self.record.title
     }
 
     #[must_use]
@@ -1570,6 +1586,14 @@ impl ThreadFold {
             Some(of) => named(item, of),
             None => Some(self.with_tail(item)),
         };
+        let stops: HashSet<&str> = (self.entries.iter())
+            .filter(|entry| {
+                let kind = entry.wire.kind.as_str();
+                matches!(kind, "run_interrupt_request" | "run_interrupt_result")
+                    && self.is_visible(entry, starting)
+            })
+            .filter_map(|entry| entry.wire.run.as_deref())
+            .collect();
         let items = (self.entries.iter())
             .filter(|entry| self.is_visible(entry, starting))
             .flat_map(|entry| {
@@ -1581,6 +1605,7 @@ impl ThreadFold {
             items: once(items).into(),
             runs: { self.runs.iter() }
                 .map(|run| RunTimes {
+                    stop_asked: stops.contains(run.id.as_str()),
                     retry_preparation: self.retries_preparation(run),
                     ..run_times(run)
                 })
@@ -1944,6 +1969,7 @@ fn run_times(run: &Run) -> RunTimes {
         status: run_status(run),
         started: optional(run.started_at.as_ref()).or(optional(run.requested_at.as_ref())),
         completed: optional(run.completed_at.as_ref()),
+        stop_asked: false,
         retry_preparation: false,
     }
 }

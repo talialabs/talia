@@ -417,8 +417,108 @@ fn a_subagent_on_a_linked_machine_has_its_rows_and_opens_there() {
     let other = "subagent-open:remote:env-tide:tide-thread";
     runtime.click(other);
     runtime.frame(FRAME);
+    // It is read in a tab beside the thread, which stays.
     assert_eq!(open_thread(&runtime), Some("t1"));
+    press(&mut runtime, "Back to subagents");
     runtime.click(paired);
     runtime.frame(FRAME);
     assert_eq!(open_thread(&runtime), Some("reef-thread"));
+}
+
+/// The window as somebody has it who starts the app, on the store the last one left.
+fn started(home: &Home) -> Runtime<App> {
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime
+}
+
+/// The server's own list leaves a subagent at rest out, so its family is read.
+#[test]
+fn a_subagent_at_rest_is_still_there_after_the_app_starts_again() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let mut runtime = started(&home);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+
+    runtime.click("message");
+    enter(&mut runtime, "delegate wait for the tide");
+    until(&mut runtime, "a subagent at work", |runtime| {
+        let main = runtime.state.main();
+        let done = main.is_some_and(|main| !main.is_running());
+        done && agent(runtime).is_some_and(|agent| agent.state == State::Running)
+    });
+    let subagent = agent(&runtime).expect("the subagent");
+    let child = subagent.thread.expect("its thread");
+    press(&mut runtime, &format!("Open {}", subagent.title));
+    until(&mut runtime, "it beside its parent", |runtime| {
+        labelled(runtime, "Stop subagent").is_some()
+    });
+    press(&mut runtime, "Stop subagent");
+    until(&mut runtime, "the subagent stopped", |runtime| {
+        agent(runtime).is_some_and(|agent| agent.state == State::Stopped)
+    });
+    drop(runtime);
+
+    let mut runtime = started(&home);
+    let gone = |runtime: &Runtime<App>| {
+        let elements = runtime.elements();
+        elements.iter().any(|one| {
+            let said = one.text.as_deref().or(one.label.as_deref());
+            said.is_some_and(|said| {
+                said == "This thread is no longer available."
+                    || said == "This side chat was deleted."
+            })
+        })
+    };
+    until(
+        &mut runtime,
+        "the subagent's row from its family",
+        |runtime| {
+            assert!(!gone(runtime), "it is called gone");
+            let main = runtime.state.main();
+            // The copy of the last list still has the row: wait for the server's own and the family.
+            main.is_some_and(|main| {
+                let shell = &main.view.shell;
+                let read = !shell.copied && shell.settled.contains("one");
+                read && shell.thread(&child).is_some_and(|row| row.kin.agent)
+            })
+        },
+    );
+    until(&mut runtime, "its tab, as before", |runtime| {
+        labelled(runtime, "Subagent message").is_some()
+    });
+    assert!(!gone(&runtime));
+    assert_eq!(open_thread(&runtime), Some("one"));
+
+    // In its parent's place it stays too, though the list does not have it.
+    press(&mut runtime, "Open in main view");
+    until(&mut runtime, "its thread in the main view", |runtime| {
+        open_thread(runtime) == Some(child.as_str()) && runtime.find("message").is_some()
+    });
+    drop(runtime);
+    let mut runtime = started(&home);
+    until(&mut runtime, "it again, where it was left", |runtime| {
+        let main = runtime.state.main();
+        let listed = main.is_some_and(|main| {
+            !main.view.shell.copied && main.view.shell.thread(&child).is_some()
+        });
+        listed && open_thread(runtime) == Some(child.as_str())
+    });
+    drop(runtime);
+    tokio.block_on(server.kill());
 }
