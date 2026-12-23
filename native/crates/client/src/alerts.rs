@@ -6,7 +6,6 @@
 //! given, and nothing here shows anything.
 
 use std::collections::{HashMap, HashSet};
-use std::io;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -829,16 +828,34 @@ impl Store {
         }
     }
 
+    /// Keeps what `chosen` changes of `before`, as the file has the rest now, and gives back
+    /// both together.
+    ///
     /// # Errors
     /// When the file cannot be written.
-    pub fn keep_alerts(&self, preferences: Preferences) -> io::Result<()> {
-        std::fs::create_dir_all(self.folder())?;
+    pub fn change_alerts(
+        &self,
+        before: Preferences,
+        chosen: Preferences,
+    ) -> std::io::Result<Preferences> {
+        let _lock = self.hold_choices()?;
+        let mut kept = self.alerts();
+        if chosen.mode != before.mode {
+            kept.mode = chosen.mode;
+        }
+        if chosen.only_when_needed != before.only_when_needed {
+            kept.only_when_needed = chosen.only_when_needed;
+        }
+        if chosen.in_app != before.in_app {
+            kept.in_app = chosen.in_app;
+        }
         let value = json!({
-            "notificationMode": preferences.mode.word(),
-            "notificationsOnlyWhenNeeded": preferences.only_when_needed,
-            "inAppNotificationsEnabled": preferences.in_app,
+            "notificationMode": kept.mode.word(),
+            "notificationsOnlyWhenNeeded": kept.only_when_needed,
+            "inAppNotificationsEnabled": kept.in_app,
         });
-        std::fs::write(self.folder().join(FILE), talia_json::stringify(&value))
+        self.put_file(FILE, talia_json::stringify(&value).as_bytes())?;
+        Ok(kept)
     }
 }
 

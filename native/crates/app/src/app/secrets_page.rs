@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use rune::TextEdit;
 use talia_native_client::secrets_page::{self as rules, Draft, Issues, Provider};
-use talia_native_client::{Call, attached::Source, usage};
+use talia_native_client::{Call, usage};
 
 use super::Main;
 use super::settings::Page;
@@ -77,19 +77,11 @@ impl Main {
 
     fn check_may_change_secrets(&mut self) {
         self.secrets_page.checking = true;
-        self.get_file(
-            Source::Own(usage::SESSION.to_owned()),
-            |_| None,
-            |main, file| {
-                main.secrets_page.checking = false;
-                // A check that failed says nothing: the next look at the page asks again.
-                let may = file
-                    .ok()
-                    .and_then(|file| serde_json::from_slice(&file.bytes).ok())
-                    .map(|session| usage::may_answer(&session));
-                main.may_change_secrets(may);
-            },
-        );
+        self.with_session(|main, session| {
+            main.secrets_page.checking = false;
+            // A check that failed says nothing: the next look at the page asks again.
+            main.may_change_secrets(session.as_ref().map(usage::may_answer));
+        });
     }
 
     /// What the server said this session may do. Scenes give their own.
