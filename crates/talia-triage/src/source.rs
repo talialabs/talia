@@ -139,7 +139,9 @@ impl Git {
 struct Inner {
     repository: String,
     git: Git,
-    /// Asks what a clone has of its own.
+    /// Ask what a clone has of its own. Neither fetches what a partial clone
+    /// lacks: that would change the clone, and wait for the network.
+    asking: Git,
     driver: GitDriver,
     clock: Arc<dyn Clock>,
     uuids: Arc<dyn UuidSource>,
@@ -180,14 +182,23 @@ impl Clones {
         ] {
             environment.insert(name.into(), value.into());
         }
-        let driver = GitDriver::new(GitSettings::new(environment.clone()), Arc::clone(&uuids))
+        let mut questions = environment.clone();
+        questions.insert("GIT_NO_LAZY_FETCH".into(), "1".into());
+        let driver = GitDriver::new(GitSettings::new(questions.clone()), Arc::clone(&uuids))
             .with_clock(Arc::clone(&clock))
             .with_cancel(stop.clone())
             .without_hooks();
         Self {
             inner: Arc::new(Inner {
                 repository,
-                git: Git { environment, stop },
+                git: Git {
+                    environment,
+                    stop: stop.clone(),
+                },
+                asking: Git {
+                    environment: questions,
+                    stop,
+                },
                 driver,
                 clock,
                 uuids,

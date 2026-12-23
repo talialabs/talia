@@ -3,6 +3,7 @@
 //! only what a server made itself goes, and never what somebody may still
 //! want. When one cannot tell, the clone stays.
 
+use std::collections::HashSet;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -55,6 +56,46 @@ async fn marked(clone: &Path) -> Option<(String, i64)> {
     let text = tokio::fs::read_to_string(marker).await.ok()?;
     let (commit, handed_out) = text.strip_suffix('\n')?.split_once(' ')?;
     Some((commit.to_owned(), handed_out.parse().ok()?))
+}
+
+/// What `git count-objects -v` says of a repository with no object outside its
+/// packs, and nothing it does not know.
+fn has_no_loose_object(counted: &str) -> bool {
+    let quiet = |line: &str| match line.split_once(": ") {
+        Some(("count" | "size" | "prune-packable" | "garbage" | "size-garbage", number)) => {
+            number == "0"
+        }
+        Some(("in-pack" | "packs" | "size-pack", _)) => true,
+        _ => false,
+    };
+    counted.lines().any(|line| line == "count: 0") && counted.lines().all(quiet)
+}
+
+/// Whether every pack is one that origin sent to a partial clone, which git
+/// marks with a `.promisor` file. Anything else in the folder is a no.
+async fn has_only_packs_of_origin(objects: &Path) -> std::io::Result<bool> {
+    let packs = objects.join("pack");
+    if !is_folder(objects).await || !is_folder(&packs).await {
+        return Ok(false);
+    }
+    let mut entries = tokio::fs::read_dir(packs).await?;
+    let mut names = HashSet::new();
+    while let Some(entry) = entries.next_entry().await? {
+        let Ok(name) = entry.file_name().into_string() else {
+            return Ok(false);
+        };
+        if !entry.file_type().await?.is_file() {
+            return Ok(false);
+        }
+        names.insert(name);
+    }
+    Ok(names.iter().all(|name| {
+        name.rsplit_once('.').is_some_and(|(stem, kind)| {
+            stem.strip_prefix("pack-").is_some_and(is_hex)
+                && matches!(kind, "pack" | "idx" | "rev" | "promisor")
+                && names.contains(&format!("{stem}.promisor"))
+        })
+    }))
 }
 
 /// The names clones have.
@@ -114,24 +155,32 @@ impl Inner {
     }
 
     /// Moves the clone out of the cache if nobody wants it, and says where to.
-    /// No session is sent to a clone meanwhile.
     async fn take(&self, source_dir: &Path, name: &str) -> Result<PathBuf, String> {
+        let clone = source_dir.join(name);
+        // No session waits for this first look.
+        let seen = self.may_go(&clone, name).await?;
+        let staging = staging_of(source_dir);
+        let failed = |error: std::io::Error| error.to_string();
+        tokio::fs::create_dir_all(&staging).await.map_err(failed)?;
+
+        // From here no session of this server is sent to a clone.
         let newest = self.selecting.lock().await;
         if *newest == name {
             return Err("a session was just sent to it".to_owned());
         }
-        let clone = source_dir.join(name);
+        // Again, for what arrived meanwhile.
         self.may_go(&clone, name).await?;
-        let staging = staging_of(source_dir);
-        let failed = |error: std::io::Error| error.to_string();
-        tokio::fs::create_dir_all(&staging).await.map_err(failed)?;
+        // Last: another server that sends a session to it writes a time here.
+        if marked(&clone).await != Some(seen) {
+            return Err("a session was sent to it meanwhile".to_owned());
+        }
         let taken = staging.join(format!("prune-{}", self.uuids.v4()));
         tokio::fs::rename(&clone, &taken).await.map_err(failed)?;
         Ok(taken)
     }
 
-    /// Why the clone has to stay, as the error.
-    async fn may_go(&self, clone: &Path, commit: &str) -> Result<(), String> {
+    /// Why the clone has to stay, as the error; else what its marker says.
+    async fn may_go(&self, clone: &Path, commit: &str) -> Result<(String, i64), String> {
         let failed = |error: std::io::Error| error.to_string();
         let (of, handed_out) = marked(clone)
             .await
@@ -168,7 +217,8 @@ impl Inner {
         if let Some(reason) = users.reason_to_keep(clone).await {
             return Err(reason);
         }
-        self.nothing_of_its_own(clone, commit).await
+        self.nothing_of_its_own(clone, commit).await?;
+        Ok((of, handed_out))
     }
 
     /// Nothing in the clone is only there.
@@ -186,7 +236,7 @@ impl Inner {
             ];
             let args: Vec<&str> = bound.iter().chain(args).copied().collect();
             let limits = (OutputMode::Error, MOST_SAID);
-            self.git.run_within(clone, &args, LIMIT, limits).await
+            self.asking.run_within(clone, &args, LIMIT, limits).await
         };
         if git(&["remote"]).await?.trim() != "origin" {
             return Err("its remotes were changed".to_owned());
@@ -216,12 +266,14 @@ impl Inner {
         if own.trim() != "0" {
             return Err("it has commits of its own".to_owned());
         }
-        // What nothing names any more, not even a reflog.
-        let left = git(&["fsck", "--connectivity-only", "--no-progress"]).await?;
-        let is_work =
-            |line: &str| line.starts_with("dangling commit ") || line.starts_with("dangling tag ");
-        if left.lines().any(is_work) {
-            return Err("it has commits that nothing names".to_owned());
+        // That count does not see a tag, a tree or a file, nor what nothing
+        // names, nor what a branch that origin has since dropped holds. So:
+        // no object may be here that origin did not send.
+        let counted = git(&["count-objects", "-v"]).await?;
+        let objects = clone.join(".git").join("objects");
+        let packed = has_only_packs_of_origin(&objects).await;
+        if !has_no_loose_object(&counted) || !packed.map_err(|error| error.to_string())? {
+            return Err("it has objects that origin did not send".to_owned());
         }
         Ok(())
     }

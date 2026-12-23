@@ -9,6 +9,7 @@ use async_trait::async_trait;
 use talia_app::Want;
 use talia_kernel::{FolderInUse, TerminalActivity};
 use talia_model::ThreadId;
+use talia_prims::Clock as _;
 use talia_triage::Triage;
 
 use crate::{Machine, git, input, variables};
@@ -17,12 +18,25 @@ const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// What the rest of the server says of a folder: why it stays.
 #[derive(Default)]
-struct Users(Mutex<Option<String>>);
+struct Users {
+    says: Mutex<Option<String>>,
+    /// Run when the folder is asked about the second time: what arrives
+    /// between the two looks at a clone.
+    between: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    asked: Mutex<u32>,
+}
 
 #[async_trait]
 impl FolderInUse for Users {
     async fn reason_to_keep(&self, _folder: &Path) -> Option<String> {
-        self.0.lock().unwrap().clone()
+        let mut asked = self.asked.lock().unwrap();
+        *asked += 1;
+        if *asked == 2
+            && let Some(arrives) = self.between.lock().unwrap().take()
+        {
+            arrives();
+        }
+        self.says.lock().unwrap().clone()
     }
 }
 
@@ -119,6 +133,12 @@ impl Cache {
         assert!(output.status.success(), "{script}: {said}");
     }
 
+    fn packs(&self) -> usize {
+        std::fs::read_dir(self.old.join(".git/objects/pack"))
+            .unwrap()
+            .count()
+    }
+
     fn set_aside(&self) -> usize {
         std::fs::read_dir(self.machine.base().join("source-staging"))
             .unwrap()
@@ -185,6 +205,16 @@ async fn a_clone_with_anything_of_its_own_stays() {
         "git notes add -m mine",
         "echo more >> a; git stash -q",
         "git commit-tree -m mine -p HEAD 'HEAD^{tree}'",
+        // Other objects that are nowhere else: what a tag of the commit that
+        // is checked out says, a tagged file, a file that was staged once, and
+        // a branch that origin has dropped since.
+        "git tag -a mine -m 'long notes'",
+        "git tag -a mine -m 'long notes'; git gc -q",
+        "git tag mine $(echo notes | git hash-object -w --stdin)",
+        "echo notes > new; git add new; git rm -qf new",
+        "git switch -qc wip; echo more >> a; git commit -qam wip; git push -q origin wip
+         git checkout -q --detach HEAD~1; git branch -qD wip
+         git -C ../../../repository branch -qD wip",
         // Something is going on.
         "touch .git/index.lock",
         "git rev-parse HEAD > .git/MERGE_HEAD",
@@ -211,6 +241,42 @@ async fn a_clone_with_anything_of_its_own_stays() {
         cache.updated().await;
         assert!(cache.old.is_dir(), "deleted after: {case}");
     }
+}
+
+#[tokio::test]
+async fn what_arrives_between_the_two_looks_keeps_the_clone() {
+    for marker in [false, true] {
+        let cache = Cache::new().await;
+        let arrives: Box<dyn FnOnce() + Send> = if marker {
+            // Another server sends a session to the clone.
+            let file = cache.old.join(".git/talia-triage");
+            let line = std::fs::read_to_string(&file).unwrap();
+            let commit = line.split_once(' ').unwrap().0.to_owned();
+            let clock = Arc::clone(&cache.machine.clock);
+            Box::new(move || {
+                let line = format!("{commit} {}\n", clock.now_millis());
+                std::fs::write(file, line).unwrap();
+            })
+        } else {
+            let file = cache.old.join("new");
+            Box::new(move || std::fs::write(file, "new").unwrap())
+        };
+        *cache.users.between.lock().unwrap() = Some(arrives);
+        cache.updated().await;
+        assert!(cache.old.is_dir(), "marker: {marker}");
+        assert!(cache.users.between.lock().unwrap().is_none());
+    }
+}
+
+#[tokio::test]
+async fn asking_fetches_nothing_into_the_clone() {
+    let cache = Cache::new().await;
+    // `status` would look for a rename, in a file the clone never had.
+    cache.inside("git reset -q --soft origin/main");
+    let before = cache.packs();
+    cache.updated().await;
+    assert!(cache.old.exists());
+    assert_eq!(cache.packs(), before);
 }
 
 #[tokio::test]
@@ -275,10 +341,10 @@ async fn nothing_is_deleted_through_a_link_in_place_of_the_cache() {
 #[tokio::test]
 async fn a_clone_that_somebody_uses_stays() {
     let cache = Cache::new().await;
-    *cache.users.0.lock().unwrap() = Some("a thread uses it".to_owned());
+    *cache.users.says.lock().unwrap() = Some("a thread uses it".to_owned());
     cache.updated().await;
     assert!(cache.old.exists());
-    *cache.users.0.lock().unwrap() = None;
+    *cache.users.says.lock().unwrap() = None;
 
     // By its name or by where it really is.
     for folder in [cache.old.clone(), cache.old.canonicalize().unwrap()] {
