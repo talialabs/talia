@@ -125,33 +125,6 @@ const DONE: &[(&str, Reach, Run)] = &[
     }),
     ("composer.stash", Reach::Thread, |main, _| main.stash_key()),
     ("commandPalette.toggle", Reach::Everywhere, |_, _| false),
-    ("layout.moveLeft", Reach::List, |main, _| {
-        main.lay_out("layout.moveLeft")
-    }),
-    ("layout.moveRight", Reach::List, |main, _| {
-        main.lay_out("layout.moveRight")
-    }),
-    ("layout.moveUp", Reach::List, |main, _| {
-        main.lay_out("layout.moveUp")
-    }),
-    ("layout.moveDown", Reach::List, |main, _| {
-        main.lay_out("layout.moveDown")
-    }),
-    ("layout.focusFirstColumn", Reach::List, |main, _| {
-        main.lay_out("layout.focusFirstColumn")
-    }),
-    ("layout.focusLastColumn", Reach::List, |main, _| {
-        main.lay_out("layout.focusLastColumn")
-    }),
-    ("layout.cycleColumnWidth", Reach::List, |main, _| {
-        main.lay_out("layout.cycleColumnWidth")
-    }),
-    ("layout.pullLeft", Reach::List, |main, _| {
-        main.lay_out("layout.pullLeft")
-    }),
-    ("layout.pullRight", Reach::List, |main, _| {
-        main.lay_out("layout.pullRight")
-    }),
     ("workspace.focusNext", Reach::List, |main, tx| {
         main.focus_area(false, tx)
     }),

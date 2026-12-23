@@ -8,8 +8,8 @@
 //!   app's `DropZones.tsx`).
 
 use rune::{
-    Color, Cursor, Drag, El, Icon, Key, KeyEvent, Mods, PayloadHover, Phase, PointerEvent, Tx, col,
-    el, icon, row as line, text,
+    Color, Cursor, Drag, El, Icon, Key, KeyEvent, Live, Mods, PayloadHover, Phase, PointerEvent,
+    Tx, col, el, icon, row as line, text,
 };
 use rune_kit::MenuItem;
 use talia_native_client::tabs::{self, Direction, Drop, Frame, PaneFrame};
@@ -39,14 +39,16 @@ fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     }
 }
 
-/// Keeps where something is drawn. Only what is drawn over the panes follows from it.
-fn drawn_at(app: &mut App, tx: &mut Tx, keep: impl FnOnce(&mut Main)) {
-    if let Some(main) = app.main_mut() {
-        keep(main);
-        if main.carried().is_none() && main.edge_guide().is_none() {
-            tx.live_only();
-        }
-    }
+/// `place` knows where this is drawn. What is drawn over the panes follows from it.
+fn placed(drawn: El, place: &Live<[f32; 4]>) -> El {
+    drawn
+        .drawn_rect_into(place)
+        .chain_on_drawn_layout_tx(|app: &mut App, _, tx: &mut Tx| {
+            let over = |main: &Main| main.carried().is_some() || main.edge_guide().is_some();
+            if !app.main().is_some_and(over) {
+                tx.live_only();
+            }
+        })
 }
 
 /// Makes this something that can be dragged: `take` says what hangs on the pointer. A press that
@@ -92,7 +94,7 @@ fn hears(app: &mut App, drag: &mut Drag, tx: &mut Tx, take: impl Fn(&mut Main)) 
 
 /// A tab: it is dragged, alone or with the others that are chosen, and ⌘ and ⇧ choose it.
 pub fn tab(look: &Look, main: &Main, id: &str, drawn: El) -> El {
-    let [take, seen, one, range, both] = std::array::from_fn(|_| id.to_owned());
+    let [take, one, range, both] = std::array::from_fn(|_| id.to_owned());
     let picked = main.is_picked(id);
     let pick = |id: String, range: bool| {
         move |app: &mut App, _: &mut Tx| act(app, |main| main.pick_tab(&id, range))
@@ -101,10 +103,8 @@ pub fn tab(look: &Look, main: &Main, id: &str, drawn: El) -> El {
         .chain_on_press(|app: &mut App, _: &mut Tx| act(app, Main::unpick_tabs))
         .on_press_with(Mods::CMD, pick(one, false))
         .on_press_with(Mods::SHIFT, pick(range, true))
-        .on_press_with(Mods::SHIFT.union(Mods::CMD), pick(both, true))
-        .chain_on_drawn_layout_tx(move |app: &mut App, rect, tx: &mut Tx| {
-            drawn_at(app, tx, |main| main.place_tab(&seen, rect));
-        });
+        .on_press_with(Mods::SHIFT.union(Mods::CMD), pick(both, true));
+    let drawn = placed(drawn, &main.place_of_tab(id));
     let drawn = if main.is_carried(id) {
         drawn.opacity(0.5)
     } else {
@@ -131,10 +131,7 @@ pub fn plus(main: &Main, drawn: El) -> El {
 
 /// The row of tabs of a pane. While some are chosen, Escape lets them go.
 pub fn strip(main: &Main, drawn: El) -> El {
-    let place = main.place().to_owned();
-    let drawn = drawn.chain_on_drawn_layout_tx(move |app: &mut App, rect, tx: &mut Tx| {
-        drawn_at(app, tx, |main| main.place_strip(&place, rect));
-    });
+    let drawn = placed(drawn, &main.place_of_strip());
     if main.has_picked() {
         drawn.on_escape(|app: &mut App, _: &mut Tx| act(app, Main::unpick_tabs))
     } else {
@@ -144,10 +141,7 @@ pub fn strip(main: &Main, drawn: El) -> El {
 
 /// A pane with all that is in it.
 pub fn pane(main: &Main, drawn: El) -> El {
-    let place = main.place().to_owned();
-    drawn.chain_on_drawn_layout_tx(move |app: &mut App, rect, tx: &mut Tx| {
-        drawn_at(app, tx, |main| main.place_pane(&place, rect));
-    })
+    placed(drawn, &main.place_of_pane())
 }
 
 /// The window: a row of the list that is let go anywhere but over the list or a message field goes

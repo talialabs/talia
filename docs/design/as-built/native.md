@@ -1084,8 +1084,10 @@ in the window it is carried to the panes, `drag_view::takes_rows`.)
 - A drag only looks until it is dropped, and the drop is one `rearrange`. A change of the
   layout under a drag ends it (`follow_drag`, from `arrange`): a pane's handlers do not
   run once the pane is gone, so the pointer's own "cancelled" can be lost.
-- Where panes and tabs are drawn is told by `on_drawn_layout` and kept by id;
-  `pane_frames` gives only those that are there now.
+- Where panes and tabs are drawn is written by Rune into `Live` values, by id
+  (`drawn_rect_into`); `pane_frames` gives only those that are there now. A handler alone
+  (`on_drawn_layout`) misses the last place: Rune stops telling after several frames in a
+  row that the layout itself caused.
 - `arrange` now calls the model's `arrange` after every change, which gives new columns
   their share. Nobody did before.
 - The edges between panes show the layout as it would be (`drawn_layout`) and keep it on

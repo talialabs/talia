@@ -6,6 +6,9 @@
 //! follows from the layout, which changes only through [`Main::rearrange`]. When it changes under
 //! a drag, [`Main::follow_drag`] ends what no longer has something to drag.
 
+use std::cell::RefCell;
+
+use rune::Live;
 use talia_native_client::tabs::{
     Content, Direction, Dragged, Drop, Frame, Layout, NoRoom, PaneFrame, Picked, Room, Tab, under,
 };
@@ -29,9 +32,34 @@ pub struct State {
     /// An arrow key has moved this edge, which still has the keyboard.
     stepped: Option<Edge>,
     /// Where they are drawn, by id. Some may be gone.
-    panes: HashMap<String, Frame>,
-    strips: HashMap<String, Frame>,
-    tabs: HashMap<String, Frame>,
+    panes: Places,
+    strips: Places,
+    tabs: Places,
+}
+
+/// Rune writes each frame into these where the elements are. A handler that is told of it
+/// (`on_drawn_layout`) is not enough: Rune stops telling when the layout has caused several
+/// frames in a row, and the last place is then never heard of.
+#[derive(Default)]
+struct Places(RefCell<HashMap<String, Live<[f32; 4]>>>);
+
+impl Places {
+    /// For the view, to be given to the element.
+    fn of(&self, id: &str) -> Live<[f32; 4]> {
+        let mut all = self.0.borrow_mut();
+        let place = { all.entry(id.to_owned()) }.or_insert_with(|| Live::new([0.0; 4]));
+        place.clone()
+    }
+
+    /// None before it is drawn.
+    fn get(&self, id: &str) -> Option<Frame> {
+        let rect = self.0.borrow().get(id)?.get();
+        (rect[2] > 0.0).then(|| frame(rect))
+    }
+
+    fn retain(&mut self, stays: impl Fn(&str) -> bool) {
+        self.0.get_mut().retain(|id, _| stays(id));
+    }
 }
 
 /// What hangs on the pointer.
@@ -105,16 +133,16 @@ fn frame([x, y, w, h]: [f32; 4]) -> Frame {
 
 /// Where things are drawn.
 impl Main {
-    pub(crate) fn place_pane(&mut self, place: &str, rect: [f32; 4]) {
-        self.drag.panes.insert(place.to_owned(), frame(rect));
+    pub(crate) fn place_of_pane(&self) -> Live<[f32; 4]> {
+        self.drag.panes.of(&self.place)
     }
 
-    pub(crate) fn place_strip(&mut self, place: &str, rect: [f32; 4]) {
-        self.drag.strips.insert(place.to_owned(), frame(rect));
+    pub(crate) fn place_of_strip(&self) -> Live<[f32; 4]> {
+        self.drag.strips.of(&self.place)
     }
 
-    pub(crate) fn place_tab(&mut self, tab: &str, rect: [f32; 4]) {
-        self.drag.tabs.insert(tab.to_owned(), frame(rect));
+    pub(crate) fn place_of_tab(&self, tab: &str) -> Live<[f32; 4]> {
+        self.drag.tabs.of(tab)
     }
 
     /// The panes on the screen, as they are drawn. None while a page covers them.
@@ -129,10 +157,10 @@ impl Main {
             .filter_map(|(row, pane)| {
                 let row = if filled.is_some() { 0 } else { row };
                 let tabs = { pane.tabs.iter() }
-                    .filter_map(|tab| Some((tab.id.clone(), *self.drag.tabs.get(&tab.id)?)));
+                    .filter_map(|tab| Some((tab.id.clone(), self.drag.tabs.get(&tab.id)?)));
                 Some(PaneFrame {
                     pane: pane.id.clone(),
-                    frame: *self.drag.panes.get(&pane.id)?,
+                    frame: self.drag.panes.get(&pane.id)?,
                     head: HEADS[row.min(1)],
                     tabs: tabs.collect(),
                 })
@@ -150,7 +178,7 @@ impl Main {
     /// What a pane's tabs are seen through.
     #[must_use]
     pub fn strip_frame(&self, place: &str) -> Option<Frame> {
-        self.drag.strips.get(place).copied()
+        self.drag.strips.get(place)
     }
 
     /// The room all columns have, for [`Layout::arrange`].
@@ -354,9 +382,9 @@ impl Main {
             Load::Thread(_) => true,
         };
         drag.carried = drag.carried.take_if(stays);
-        drag.panes.retain(|pane, _| now.find_pane(pane).is_some());
-        drag.strips.retain(|pane, _| now.find_pane(pane).is_some());
-        drag.tabs.retain(|tab, _| now.find_tab(tab).is_some());
+        drag.panes.retain(|pane| now.find_pane(pane).is_some());
+        drag.strips.retain(|pane| now.find_pane(pane).is_some());
+        drag.tabs.retain(|tab| now.find_tab(tab).is_some());
     }
 
     /// The tab that is drawn at the pointer.

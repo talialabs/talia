@@ -472,10 +472,8 @@ fn a_thread_of_the_list_is_dragged_beside_the_open_one() {
 fn a_thread_let_go_over_a_message_field_is_added_to_the_message() {
     let mut runtime = scene("beside-two");
     let before = order(&runtime);
-    let [here, there] = {
-        let main = main_of(&runtime);
-        main.panes().try_into().expect("two panes")
-    };
+    let panes = main_of(&runtime).panes();
+    let [here, there] = [panes[0], panes[1]];
     let field = |runtime: &Runtime<App>, pane| {
         let place = main_of(runtime).pane_ref(pane).expect("a pane").place();
         on_in(runtime, &format!("pane:{place}/"), "/composer")
@@ -498,7 +496,8 @@ fn a_thread_let_go_over_a_message_field_is_added_to_the_message() {
         assert!(main_of(&runtime).carried().is_none());
         assert_eq!(order(&runtime), before);
         let words = written(&runtime, open);
-        assert!(words.contains("t5"), "{words}");
+        // The chip shows the thread's title.
+        assert!(words.contains("weather client"), "{words}");
     }
     // Past the field it is a pane's again.
     let to = within(frames(&runtime)[0].frame, 0.5, 0.3);
