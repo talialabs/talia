@@ -196,6 +196,15 @@ fn tool_calls_are_hidden_once_asked_and_stay_hidden() {
     assert!(!has_row(&runtime, "search") && !has_row(&runtime, "read"));
 }
 
+/// A picture of 3000 by 1500 pixels in `folder`.
+fn large_picture(folder: &std::path::Path) -> std::path::PathBuf {
+    let file = folder.join("chart.png");
+    let rgba = vec![200; 3000 * 1500 * 4];
+    let bytes = rune::image::encode_png_rgba8(3000, 1500, &rgba).expect("a PNG");
+    std::fs::write(&file, bytes).expect("a file");
+    file
+}
+
 /// The names of the pictures of the message and their size in pixels.
 fn attached(runtime: &mut Runtime<App>, file: &std::path::Path) -> Vec<[u32; 2]> {
     let main = runtime.state.main_mut().expect("main");
@@ -214,10 +223,7 @@ fn attached(runtime: &mut Runtime<App>, file: &std::path::Path) -> Vec<[u32; 2]>
 #[test]
 fn a_large_picture_is_brought_down_until_the_setting_says_no() {
     let home = Home::new();
-    let file = home.path().join("chart.png");
-    let rgba = vec![200; 3000 * 1500 * 4];
-    let bytes = rune::image::encode_png_rgba8(3000, 1500, &rgba).expect("a PNG");
-    std::fs::write(&file, bytes).expect("a file");
+    let file = large_picture(home.path());
 
     let mut runtime = kept("tools", home.path());
     assert_eq!(attached(&mut runtime, &file), [[2000, 1000]]);
@@ -273,4 +279,61 @@ fn a_thread_opens_at_the_last_message_once_asked() {
 
     let mut runtime = kept("long", home.path());
     assert!(last_message_in_sight(&mut runtime));
+}
+
+/// Attaches a large picture as a window does: made ready beside it.
+fn attach_beside(runtime: &mut Runtime<App>, file: &std::path::Path) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.set_picture_waker(Some(Arc::new(|| {})));
+        main.attach_files(&[file.to_owned()]);
+    });
+}
+
+/// Polls, as a woken window does, until no picture of the thread is on its way.
+fn wait_for_pictures(runtime: &mut Runtime<App>, thread: &str) {
+    let start = std::time::Instant::now();
+    while main_of(runtime).pictures_coming(thread) > 0 {
+        assert!(start.elapsed().as_secs() < 120, "the picture did not come");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        runtime.update(|app, tx| {
+            talia_native::app::poll(app, 0.0, tx);
+        });
+    }
+    settle(runtime);
+}
+
+#[test]
+fn a_message_waits_for_its_picture_which_goes_to_its_own_thread() {
+    let home = Home::new();
+    let file = large_picture(home.path());
+    let mut runtime = scene("tools");
+    let thread = main_of(&runtime).thread_id().expect("open").to_owned();
+    attach_beside(&mut runtime, &file);
+    assert_eq!(main_of(&runtime).pictures_coming(&thread), 1);
+    assert!(main_of(&runtime).pictures().is_empty());
+    runtime.click("message");
+    enter(&mut runtime, "The chart.");
+    runtime.click("send");
+    assert_eq!(commands(&runtime), Vec::<String>::new());
+    assert!(main_of(&runtime).sending_is_held());
+    wait_for_pictures(&mut runtime, &thread);
+    let sent = actions(&runtime).iter().find_map(|action| match action {
+        Action::Send { thread, message } => Some((thread.clone(), message.pictures.len())),
+        _ => None,
+    });
+    assert_eq!(sent, Some((thread, 1)));
+}
+
+#[test]
+fn a_picture_arrives_in_its_thread_after_another_was_opened() {
+    let home = Home::new();
+    let file = large_picture(home.path());
+    let mut runtime = scene("tools");
+    let thread = main_of(&runtime).thread_id().expect("open").to_owned();
+    attach_beside(&mut runtime, &file);
+    runtime.update(|app, _| app.main_mut().expect("main").open_thread("elsewhere"));
+    wait_for_pictures(&mut runtime, &thread);
+    assert!(main_of(&runtime).pictures().is_empty());
+    assert_eq!(main_of(&runtime).pictures_for(&thread).len(), 1);
 }

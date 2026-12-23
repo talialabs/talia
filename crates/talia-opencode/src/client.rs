@@ -2,14 +2,16 @@
 //! authentication, the folder in the query of a read and in a header of a
 //! write, errors with the message the SDK gives them, and the event stream.
 
+use std::time::Duration;
+
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use http_body_util::{BodyExt as _, Full};
-use hyper::body::{Bytes, Incoming};
+use hyper::body::{Bytes, Frame, Incoming};
 use hyper::header::{AUTHORIZATION, CONTENT_TYPE, HeaderValue};
 use hyper::{Method, Request, Response};
 use serde_json::{Value, json};
-use talia_prims::js;
+use talia_prims::{Clock, js, timeout};
 use talia_provider::NativeLog;
 
 /// What the native provider log calls this.
@@ -286,20 +288,52 @@ impl Events {
     /// The next event. `None`: the server ended the stream. Cancel safe.
     pub async fn next(&mut self) -> Option<Result<Value, Broken>> {
         loop {
-            while let Some(block) = take_block(&mut self.buffer) {
-                if let Some(event) = parse_block(&block) {
-                    return Some(Ok(event));
-                }
+            if let Some(event) = self.held() {
+                return Some(Ok(event));
             }
-            match self.body.frame().await? {
-                Ok(frame) => {
-                    if let Some(data) = frame.data_ref() {
-                        self.buffer.extend_from_slice(data);
-                    }
-                }
-                Err(_) => return Some(Err(Broken)),
+            let frame = self.body.frame().await?;
+            if let Err(broken) = self.take(frame) {
+                return Some(Err(broken));
             }
         }
+    }
+
+    /// The same, but a stream that sends nothing at all for `silence`, not
+    /// even a comment, is broken.
+    pub async fn next_unless_silent(
+        &mut self,
+        clock: &dyn Clock,
+        silence: Duration,
+    ) -> Option<Result<Value, Broken>> {
+        loop {
+            if let Some(event) = self.held() {
+                return Some(Ok(event));
+            }
+            let Some(frame) = timeout(clock, silence, self.body.frame()).await else {
+                return Some(Err(Broken));
+            };
+            if let Err(broken) = self.take(frame?) {
+                return Some(Err(broken));
+            }
+        }
+    }
+
+    /// The next event among what has come already.
+    fn held(&mut self) -> Option<Value> {
+        while let Some(block) = take_block(&mut self.buffer) {
+            if let Some(event) = parse_block(&block) {
+                return Some(event);
+            }
+        }
+        None
+    }
+
+    fn take(&mut self, frame: Result<Frame<Bytes>, hyper::Error>) -> Result<(), Broken> {
+        let frame = frame.map_err(|_| Broken)?;
+        if let Some(data) = frame.data_ref() {
+            self.buffer.extend_from_slice(data);
+        }
+        Ok(())
     }
 }
 

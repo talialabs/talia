@@ -57,8 +57,8 @@ fn system_hour12() -> bool {
     static SYSTEM: OnceLock<bool> = OnceLock::new();
     *SYSTEM.get_or_init(|| {
         #[cfg(target_os = "macos")]
-        if let Some(forced) = mac_forced() {
-            return forced;
+        if let Some(chosen) = mac_clock() {
+            return chosen;
         }
         let locale = ["LC_ALL", "LC_TIME", "LANG"]
             .iter()
@@ -68,20 +68,27 @@ fn system_hour12() -> bool {
     })
 }
 
-/// The "24-hour time" switch of macOS, when it was touched.
+/// What macOS says: its "24-hour time" switch when that was touched, else the region's habit. An
+/// app started from the Finder has no `LANG`.
 #[cfg(target_os = "macos")]
-fn mac_forced() -> Option<bool> {
+fn mac_clock() -> Option<bool> {
     let read = |key| {
         let out = std::process::Command::new("defaults")
             .args(["read", "-g", key])
             .output()
             .ok()?;
-        Some(out.stdout.starts_with(b"1"))
+        out.status
+            .success()
+            .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
     };
-    if read("AppleICUForce24HourTime") == Some(true) {
+    let is_on = |key| read(key).is_some_and(|value| value.starts_with('1'));
+    if is_on("AppleICUForce24HourTime") {
         return Some(false);
     }
-    (read("AppleICUForce12HourTime") == Some(true)).then_some(true)
+    if is_on("AppleICUForce12HourTime") {
+        return Some(true);
+    }
+    read("AppleLocale").map(|locale| locale_hour12(&locale))
 }
 
 /// Whether the clock of a POSIX locale name such as `de_DE.UTF-8` has AM and PM.
@@ -90,7 +97,11 @@ fn locale_hour12(locale: &str) -> bool {
     if matches!(name, "C" | "POSIX") {
         return true;
     }
+    // A region chosen apart from the language (`en_US@rg=dezzzz`) has the say.
+    let other = locale.split_once("@rg=").and_then(|(_, rg)| rg.get(..2));
+    let other = other.map(str::to_ascii_uppercase);
     let region = name.split_once('_').map(|(_, region)| region);
+    let region = other.as_deref().or(region);
     matches!(
         region,
         Some("US" | "CA" | "AU" | "NZ" | "IN" | "PH" | "PK" | "EG" | "SA" | "KR" | "MX" | "CO")
@@ -205,6 +216,20 @@ pub fn duration(length: Millis) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_locales_region_says_how_the_clock_goes() {
+        for (locale, twelve) in [
+            ("en_US", true),
+            ("en_US.UTF-8", true),
+            ("en_DE", false),
+            ("de_DE@currency=EUR", false),
+            ("en_US@rg=dezzzz", false),
+            ("C", true),
+        ] {
+            assert_eq!(locale_hour12(locale), twelve, "{locale}");
+        }
+    }
 
     #[test]
     fn the_chosen_format_writes_every_time_of_day() {

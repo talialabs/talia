@@ -9,6 +9,8 @@ use std::time::Duration;
 
 use serde_json::Value;
 use talia_prims::Clock;
+
+use crate::forgejo_branch::Unfiltered;
 use url::Url;
 
 use crate::forgejo_fj::{self, Keys};
@@ -16,6 +18,7 @@ use crate::github::Transport;
 use crate::tool::{Tool, Unrun};
 
 mod repository;
+pub(crate) use repository::{Unpublished, default_login, parsed, server_of};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_BYTES: usize = 16 * 1024 * 1024;
@@ -192,8 +195,10 @@ pub(crate) struct Ran {
 /// Asks Forgejo and Gitea servers with the accounts of `fj` and `gt`.
 pub struct ForgejoCli {
     env: HashMap<String, String>,
-    clock: Arc<dyn Clock>,
+    pub(crate) clock: Arc<dyn Clock>,
     http: Transport,
+    /// By server and repository: those whose list ignores `head`.
+    pub(crate) unfiltered: std::sync::Mutex<HashMap<String, Arc<Unfiltered>>>,
 }
 
 impl ForgejoCli {
@@ -203,6 +208,7 @@ impl ForgejoCli {
             env,
             clock,
             http: Transport::default(),
+            unfiltered: std::sync::Mutex::default(),
         }
     }
 
@@ -269,6 +275,10 @@ impl ForgejoCli {
                 })
             })
             .collect())
+    }
+
+    pub(crate) fn env(&self) -> &HashMap<String, String> {
+        &self.env
     }
 
     /// Whether there is an `fj` to ask.
@@ -755,6 +765,56 @@ mod tests {
         std::fs::remove_file(home.path().join("fj")).unwrap();
         let refused = asked("code.example.test").await.err();
         assert_eq!(refused, Some(ForgejoError::Missing));
+    }
+
+    /// Gitea lists every pull request whatever `head` says: all pages are read,
+    /// and later only what is new.
+    #[tokio::test]
+    async fn a_branch_s_pull_request_is_found_past_ten_pages() {
+        let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+        let asked = Arc::clone(&seen);
+        let pull = |number: u64| {
+            let branch = if number == 12 { "topic" } else { "other" };
+            serde_json::json!({
+                "number": number, "title": "Say more", "state": "open",
+                "updated_at": format!("2026-01-{:02}T00:00:00Z", 28 - number),
+                "html_url": format!("http://code.example.test/acme/app/pulls/{number}"),
+                "head": { "ref": branch, "repo": { "full_name": "acme/app" } },
+                "base": { "ref": "trunk", "repo": { "full_name": "acme/app" } },
+            })
+        };
+        let app = Router::new().fallback(move |request: Request| {
+            let path = request.uri().path().to_owned();
+            let query = request.uri().query().unwrap_or_default().to_owned();
+            asked.lock().unwrap().push(format!("{path}?{query}"));
+            let body = match path.rsplit('/').next() {
+                Some("pulls") => {
+                    let page = query.rsplit("page=").next().unwrap().parse::<u64>();
+                    let page = page.unwrap();
+                    let listed = (page <= 12).then(|| pull(page));
+                    serde_json::json!(listed.into_iter().collect::<Vec<_>>())
+                }
+                Some(number) => pull(number.parse().unwrap()),
+                None => serde_json::Value::Null,
+            };
+            std::future::ready(body.to_string())
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let host = listener.local_addr().unwrap().to_string();
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        let home = tempfile::tempdir().unwrap();
+        let cli = signed_in(home.path(), &host);
+        let cwd = home.path().to_string_lossy().into_owned();
+        let remote = format!("http://{host}/acme/app.git");
+
+        for reads in [15, 3] {
+            seen.lock().unwrap().clear();
+            let found = cli.pull_requests(&cwd, &remote, "topic", true, 1).await;
+            let found: Vec<i64> = found.unwrap().iter().map(|pr| pr.number).collect();
+            assert_eq!(found, [12]);
+            let seen = seen.lock().unwrap();
+            assert_eq!(seen.len(), reads, "{seen:?}");
+        }
     }
 
     /// A token is for the host and port it was stored for. An HTTP remote that

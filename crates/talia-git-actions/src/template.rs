@@ -1,9 +1,8 @@
 //! The repository's template for a pull request's description, by forge
 //! (`gitHubChangeRequestTemplate.ts`, `gitLabChangeRequestTemplate.ts`,
-//! `azureDevOpsChangeRequestTemplate.ts`). It is read from a commit, not from
-//! the working tree, where a path may be a link that leads anywhere.
-//!
-//! Upstream also reads one for Forgejo, where talia opens no pull request yet.
+//! `azureDevOpsChangeRequestTemplate.ts`, `forgejoChangeRequestTemplate.ts`).
+//! It is read from a commit, not from the working tree, where a path may be a
+//! link that leads anywhere.
 
 use std::path::Path;
 
@@ -38,6 +37,10 @@ const FOLDERS: [&str; 3] = [
 
 const GITLAB_FOLDER: &str = ".gitlab/merge_request_templates";
 
+/// In the order in which they are taken: Forgejo's, which keeps Gitea's.
+const FORGEJO_PLACES: [&str; 5] = ["", ".forgejo/", ".gitea/", ".github/", "docs/"];
+const FORGEJO_NAMES: [&str; 2] = ["PULL_REQUEST_TEMPLATE.md", "pull_request_template.md"];
+
 /// In the order in which they are looked in; the last is the root.
 const AZURE_FOLDERS: [&str; 4] = [".azuredevops", ".vsts", "docs", ""];
 
@@ -57,8 +60,35 @@ pub(crate) async fn detect(
         "github" => github(git, cwd, treeish).await,
         "gitlab" => gitlab(git, cwd, treeish).await,
         "azure-devops" => azure(git, cwd, treeish).await,
+        "forgejo" => forgejo(git, cwd, treeish).await,
         _ => None,
     }
+}
+
+/// The first of Forgejo's paths that says something.
+async fn forgejo(git: &GitDriver, cwd: &Path, treeish: &str) -> Option<String> {
+    let paths: Vec<String> = FORGEJO_PLACES
+        .iter()
+        .flat_map(|place| FORGEJO_NAMES.map(|name| format!("{place}{name}")))
+        .collect();
+    let mut args = vec!["ls-tree", "-z", "--full-tree", treeish, "--"];
+    args.extend(paths.iter().map(String::as_str));
+    let invoke = Invoke::new("forgejoChangeRequestTemplate.listTemplates", cwd, args)
+        .max_output(LISTING_BYTES);
+    let done = git.run(invoke).await.ok()?;
+    if done.stdout_truncated {
+        return None;
+    }
+    let blobs: Vec<Blob> = blobs_of(&done.stdout).collect();
+    for path in &paths {
+        let Some(blob) = blobs.iter().find(|blob| blob.path == *path) else {
+            continue;
+        };
+        if let Some(template) = read(git, cwd, blob).await? {
+            return Some(template);
+        }
+    }
+    None
 }
 
 /// The first `pull_request_template` that says something, of Azure DevOps'

@@ -56,8 +56,11 @@ neither, as upstream.
   showed before. A failed one is retried once, a day later. What was seen is in
   memory: a restart starts the day again. `tests/upstream/make-auto.mjs` records
   what upstream's sweep asks for.
-- An OpenCode 2 release is neither offered nor installed: talia cannot run it,
-  and it converts the shared database for good.
+- OpenCode stays within the installed generation, as upstream says: a 1.x is
+  neither offered nor given a 2, which converts the shared database for good,
+  and a 2 is never given a 1.x. mise's `opencode` is left to mise. Stricter than
+  upstream: OpenCode's installer is told the release for a 2 too where it is
+  known, and an OpenCode whose version cannot be read is not updated at all.
 - `talia-providers` asks for the advisory after each check, without holding the
   check up, and serves the call. `talia-sessions` says whether an instance is at
   work (`Sessions::at_work`).

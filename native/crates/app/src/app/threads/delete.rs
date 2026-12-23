@@ -46,6 +46,9 @@ pub enum Step {
     /// "Archive thread?". It removes nothing, and is asked in the same way only where the user
     /// wants to be asked.
     Archive,
+    /// "Unpin thread?", of one or of the `count` selected. It removes nothing, and is asked in
+    /// the same way only where the user wants to be asked.
+    Unpin { count: Option<usize> },
 }
 
 impl Asking {
@@ -153,6 +156,31 @@ impl Main {
             return;
         };
         self.delete_asked(row);
+    }
+
+    pub(in crate::app) fn ask_unpin(&mut self, row: Arc<ThreadRow>, count: Option<usize>) {
+        self.threads.asking = Some(Asking::new(row, Step::Unpin { count }));
+    }
+
+    /// The button of "Unpin thread?" about one thread.
+    pub fn unpin_confirmed(&mut self) {
+        if let Some(Asking {
+            row,
+            step: Step::Unpin { count: None },
+            ..
+        }) = self.threads.asking.take()
+        {
+            self.unpin_asked(&row.id);
+        }
+    }
+
+    pub(in crate::app) fn take_question_about_unpinning_several(&mut self) -> bool {
+        let step = self.threads.asking.as_ref().map(|asking| &asking.step);
+        let several = matches!(step, Some(Step::Unpin { count: Some(_) }));
+        if several {
+            self.threads.asking = None;
+        }
+        several
     }
 
     pub(in crate::app) fn ask_about_several(

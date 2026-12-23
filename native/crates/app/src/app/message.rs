@@ -111,6 +111,11 @@ impl Main {
             self.notify(Notice::error(why));
             return;
         }
+        // `/side` beats an open question, which would send the words to the thread.
+        let free = !self.rewinding() && self.editing_queued().is_none();
+        if free && self.side_command() {
+            return;
+        }
         if self.asking.is_some() {
             self.advance();
             return;
@@ -143,8 +148,14 @@ impl Main {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return false;
         };
-        let attached = !self.pictures().is_empty() || !self.files().is_empty();
+        let attached = !self.pictures().is_empty()
+            || !self.files().is_empty()
+            || self.pictures_coming(&thread) > 0;
         if text.is_empty() && !attached {
+            return false;
+        }
+        // What a link has just put there is not sent by a press that was on its way.
+        if self.just_moved() && self.holds_linked() {
             return false;
         }
         // A thread that moved away, or is moving, takes no messages here.
@@ -153,7 +164,11 @@ impl Main {
         }
         // A message waits until the server has its files.
         self.renew_files();
-        match ways::files(self.files()) {
+        let state = match ways::files(self.files()) {
+            Files::Up if self.pictures_coming(&thread) > 0 => Files::Going,
+            state => state,
+        };
+        match state {
             Files::Failed(_) => return true,
             Files::Going => {
                 self.hold(&thread, queue, then);
@@ -166,11 +181,14 @@ impl Main {
             return true;
         }
         self.cancel_held(&thread);
+        self.linked_sent(&thread);
         let step = self.step_after(then);
         self.keep_shown_tab();
         if self.new_draft().is_some() {
             // Where new threads are spread, the machine is looked at before the first message.
-            if !self.machine_settled(queue, then) {
+            // One whose project's commands were just approved has been looked at: another look
+            // would forget the approval and ask again, for ever.
+            if !self.commands_cleared(&thread) && !self.machine_settled(queue, then) {
                 tx.wake_at_unix_key(super::spread::WAKE, 0);
                 return true;
             }

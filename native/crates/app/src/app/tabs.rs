@@ -21,6 +21,15 @@ use super::notices::Notice;
 use super::right::Surface;
 use super::*;
 
+/// The fill that `rightPanel.toggleMaximized` made, to take back.
+struct SideFill {
+    tab: String,
+    /// The press opened what it filled the window with.
+    opened: bool,
+    /// The tab that had the keyboard.
+    back: Option<String>,
+}
+
 #[derive(Default)]
 pub struct State {
     /// None until something is opened.
@@ -38,6 +47,7 @@ pub struct State {
     /// What fills the window while it has the keyboard, by [`Content::key`]. Not kept: a restart
     /// shows every pane again.
     filled: HashSet<String>,
+    side_fill: Option<SideFill>,
     companions: companions::State,
     /// Counts the ids of a scene.
     ids: u64,
@@ -55,6 +65,7 @@ pub struct Name<'a> {
     pub title: Cow<'a, str>,
     /// Its project, for a thread.
     pub project: Option<&'a str>,
+    pub project_id: Option<&'a str>,
     pub draft: bool,
 }
 
@@ -69,8 +80,14 @@ impl Main {
                 main.tabs.kept = true;
             }
         });
+        self.load_splits(&store, &environment);
         self.tabs.environment = environment;
         self.tabs.store = Some(store);
+    }
+
+    /// Where this server's things are kept on this device.
+    pub(super) fn kept_at(&self) -> Option<(&Store, &str)> {
+        Some((self.tabs.store.as_ref()?, &self.tabs.environment))
     }
 
     fn with_ids<T>(&mut self, run: impl FnOnce(&mut Self, Ids) -> T) -> T {
@@ -197,6 +214,41 @@ impl Main {
         } else {
             self.tabs.filled.remove(&key);
         }
+    }
+
+    /// `rightPanel.toggleMaximized` (`toggleThreadSidePaneFill`): what stands beside the
+    /// conversation fills the window, after `open` where there is nothing. A window that is
+    /// filled shows every pane again, and what that press opened goes away.
+    pub(crate) fn toggle_side_fill(&mut self, open: impl FnOnce(&mut Self)) -> bool {
+        if self.pages.open.is_some() {
+            return false;
+        }
+        if self.is_filled() {
+            let made = self.tabs.side_fill.take();
+            let filled = self.focused_tab().map(|tab| tab.id.clone());
+            self.fill(false);
+            if let Some(made) = made.filter(|made| Some(&made.tab) == filled.as_ref()) {
+                if made.opened {
+                    self.toggle_side_tabs();
+                }
+                if let Some(back) = made.back {
+                    self.show_tab(&back);
+                }
+            }
+            return true;
+        }
+        let back = self.shown_tab().map(|tab| tab.id.clone());
+        let opened = !self.focus_side_tab();
+        if opened {
+            open(self);
+            if !self.focus_side_tab() {
+                return true;
+            }
+        }
+        self.fill(true);
+        let filled = self.focused_tab().map(|tab| tab.id.clone());
+        self.tabs.side_fill = filled.map(|tab| SideFill { tab, opened, back });
+        true
     }
 
     /// The tab with the keyboard, whichever pane is worked for, if there are other panes.
@@ -499,6 +551,7 @@ impl Main {
                 }
                 .into(),
                 project: row.map(|row| &*row.project),
+                project_id: row.map(|row| &*row.project_id),
                 draft: false,
             };
         }
@@ -506,6 +559,7 @@ impl Main {
             return Name {
                 title: "New tab".into(),
                 project: None,
+                project_id: None,
                 draft: false,
             };
         };
@@ -515,6 +569,7 @@ impl Main {
         Name {
             title: row.map_or("New thread", |row| &row.title).into(),
             project: { row.or(written) }.map(|row| &*row.project),
+            project_id: { row.or(written) }.map(|row| &*row.project_id),
             draft: row.is_none(),
         }
     }

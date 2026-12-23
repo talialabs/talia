@@ -226,6 +226,9 @@ impl Main {
                 of(&mut all, &open).written.text = text;
             }
         }
+        for (thread, words) in self.side_drafts() {
+            of(&mut all, thread).written.text = words;
+        }
         for (thread, pictures) in &self.field.pictures {
             if !pictures.is_empty() {
                 of(&mut all, thread).written.pictures.clone_from(pictures);
@@ -251,6 +254,11 @@ impl Main {
             of(&mut all, &thread).editing = Some(edit);
         }
         self.unsent_rounds(&mut all);
+        for (thread, one) in &mut all {
+            if self.is_unread_link(thread, &one.written.text) {
+                one.written.text.clear();
+            }
+        }
         self.unsent_new_threads(&mut all);
         for (thread, outgoing) in &self.unsent.sending {
             of(&mut all, thread).sending.push(message(outgoing));
@@ -382,6 +390,7 @@ impl Main {
             });
         }
         self.drafts.remove(thread);
+        self.side_forget(thread);
         self.unsent.edits.remove(thread);
         self.doubts.remove(thread);
         self.forget_line_comments(thread);

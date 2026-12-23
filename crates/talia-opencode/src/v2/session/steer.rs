@@ -2,6 +2,8 @@
 //! waits in OpenCode's inbox until the model reads it. A turn whose execution
 //! ends before that stays open for the execution that reads it.
 
+use std::sync::Arc;
+
 use hyper::Method;
 use serde_json::{Value, json};
 use talia_model::*;
@@ -37,33 +39,37 @@ impl Steer {
 }
 
 impl State {
-    /// Whether the turn of `native` waits for the model to read a steer. One
+    /// Whether the turn of `native` goes on without an execution: OpenCode works
+    /// towards a goal, or the model has yet to read a steer. One
     /// whose submission's outcome is unknown does not hold it: it may never
     /// have arrived (`shouldHoldTurn`).
-    fn holds_turn(&self, native: &str) -> bool {
+    pub(super) fn holds_turn(&self, native: &str) -> bool {
         let Some(thread) = self.threads.get(native) else {
             return false;
         };
         let steers = thread.turn.iter().flat_map(|turn| turn.steers.keys());
-        steers.into_iter().any(|id| !thread.stranded.contains(id))
+        steers.into_iter().any(|id| !thread.stranded.contains(id)) || self.goal_holds(native)
     }
 
     /// An execution of the turn ended. A steer that was not read starts another
-    /// one, which the turn owns too (`endExecution`).
-    pub(super) fn end_execution(&mut self, out: &mut Out, native: &str, end: End) {
+    /// one, which the turn owns too, and so does an active goal
+    /// (`endExecution`). True when OpenCode has to be asked whether it still
+    /// is: it can pause a goal without a word.
+    pub(super) fn end_execution(&mut self, out: &mut Out, native: &str, end: End) -> bool {
         if matches!(end, End::Completed)
             && self.holds_turn(native)
             && let Some(turn) = self.threads.get_mut(native).and_then(|it| it.turn.as_mut())
         {
             turn.held_end = Some(end);
-            return;
+            return self.goal_holds(native) && self.doubt_goal(native);
         }
         self.finish(out, native, end);
+        false
     }
 
     /// `endIfSettled`. A Stop asked for since the execution ended is how the
     /// turn ended.
-    fn end_if_settled(&mut self, out: &mut Out, native: &str) {
+    pub(super) fn end_if_settled(&mut self, out: &mut Out, native: &str) {
         if self.holds_turn(native) {
             return;
         }
@@ -75,33 +81,41 @@ impl State {
         }
     }
 
-    /// OpenCode's inbox gave the message to the model, or dropped it.
-    pub(super) fn steer_left(&mut self, out: &mut Out, native: &str, id: &str, delivered: bool) {
+    /// OpenCode's inbox gave the message to the model, or dropped it. False
+    /// when it is no steer.
+    pub(super) fn steer_left(
+        &mut self,
+        out: &mut Out,
+        native: &str,
+        id: &str,
+        delivered: bool,
+    ) -> bool {
         let Some(thread) = self.threads.get_mut(native) else {
-            return;
+            return false;
         };
         let Some(turn) = thread.turn.as_mut() else {
-            return;
+            return false;
         };
         let Some(steer) = turn.steers.shift_remove(id) else {
-            return;
+            return false;
         };
         thread.stranded.shift_remove(id);
         turn.settled_inbox.insert(id.to_owned());
         if delivered {
             out.push(steer.event(SteerStatus::Completed, true));
-            return;
+            return true;
         }
         // A Stop settles what was not read with the engine's own notice.
         if !turn.interrupted {
             out.push(steer.event(SteerStatus::Cancelled, false));
         }
         self.end_if_settled(out, native);
+        true
     }
 }
 
 impl Shared {
-    pub(super) async fn steer(&self, input: &SteerTurn) -> Result<(), AdapterError> {
+    pub(super) async fn steer(self: &Arc<Self>, input: &SteerTurn) -> Result<(), AdapterError> {
         let native = self.native_id(&input.provider_thread)?;
         let turn_id = &input.provider_turn_id;
         let inactive = || self.protocol(format!("OpenCode turn {turn_id} is not active"));
@@ -112,7 +126,7 @@ impl Shared {
             run: input.run_id.clone(),
             message: input.message.message_id.clone(),
         };
-        let retry = {
+        let (retry, directory) = {
             let mut state = self.lock();
             let thread = state.threads.get_mut(&native).ok_or_else(inactive)?;
             let turn = thread.turn.as_mut();
@@ -122,7 +136,8 @@ impl Shared {
                 return Ok(());
             }
             turn.steers.insert(id.clone(), steer.clone());
-            thread.stranded.shift_remove(&id)
+            let retry = thread.stranded.shift_remove(&id);
+            (retry, thread.directory.clone())
         };
         let mut submission = Submission {
             shared: self,
@@ -133,6 +148,7 @@ impl Shared {
             over: false,
         };
         let (text, files) = self.prompt(&input.message).await;
+        let skills = self.skills_mentioned(&directory, &input.message.text).await;
         // The turn may have gone, and an earlier attempt may have arrived,
         // while the files were read.
         let settled = self.update(|state, out| {
@@ -164,11 +180,16 @@ impl Shared {
         if !files.is_empty() {
             body["files"] = Value::Array(files);
         }
+        if !skills.is_empty() {
+            body["skills"] = Value::Array(skills);
+        }
         let path = format!("/api/session/{}/prompt", encoded(&native));
         // Given up from here on, it may have arrived.
         submission.uncertain = true;
         let Err(error) = self.call(Method::POST, &path, Some(body)).await else {
             submission.over = true;
+            drop(submission);
+            self.make_way(&native, turn_id, &id);
             return Ok(());
         };
         let refused = match &error {
@@ -187,6 +208,32 @@ impl Shared {
             turn: turn_id.clone(),
             cause: cause(Refused(error.to_string())),
         })
+    }
+
+    /// The step that reads the steer waits for the tools that run: OpenCode is
+    /// asked to let those go on beside the turn that can. That it could not is
+    /// no reason to send the message again.
+    fn make_way(self: &Arc<Self>, native: &str, turn: &ProviderTurnId, id: &str) {
+        let waits = {
+            let state = self.lock();
+            let running = state.threads.get(native).and_then(|it| it.turn.as_ref());
+            running.is_some_and(|it| {
+                it.id == *turn
+                    && !it.interrupted
+                    && it.steers.contains_key(id)
+                    && it.can_background()
+            })
+        };
+        if !waits {
+            return;
+        }
+        let shared = Arc::clone(self);
+        let path = format!("/api/session/{}/background", encoded(native));
+        tokio::spawn(async move {
+            if let Err(error) = shared.call(Method::POST, &path, None).await {
+                tracing::warn!(%error, "could not move a tool of OpenCode to the background");
+            }
+        });
     }
 
     /// The steers that a session of talia's that is gone left in OpenCode's

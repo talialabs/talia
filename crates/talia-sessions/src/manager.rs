@@ -32,6 +32,7 @@ use talia_model::*;
 use talia_prims::meter;
 use talia_provider::failure::UserFacing;
 use talia_provider::*;
+use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::{CancellationToken, DropGuard};
 use tokio_util::task::TaskTracker;
 
@@ -91,6 +92,8 @@ pub(crate) struct Live {
     /// takes it before it removes the entry, so such an event is either stored
     /// before the release or not at all.
     pub requests: tokio::sync::Mutex<()>,
+    /// See [`Live::caught_up`].
+    pub waits: mpsc::UnboundedSender<oneshot::Sender<()>>,
     /// `close` returned.
     pub closed: CancellationToken,
     /// What it was started with.
@@ -620,6 +623,7 @@ impl Inner {
         };
         let OpenAdapterSession { runtime, events } = opened;
         let sessions = &runtime.provider_session().capabilities.sessions;
+        let (waits, asked) = mpsc::unbounded_channel();
         let live = Arc::new(Live {
             id: id.clone(),
             generation: self.numbers.fetch_add(1, Ordering::Relaxed) + 1,
@@ -627,6 +631,7 @@ impl Inner {
             tasks: tokio::runtime::Handle::current(),
             subscribers: Subscribers::new(Arc::clone(&self.env().clock)),
             requests: tokio::sync::Mutex::default(),
+            waits,
             closed: CancellationToken::new(),
             launch: Launch::new(launched),
             runtime,
@@ -678,7 +683,7 @@ impl Inner {
             stored = self.store_opened(&live, &thread_id) => stored.map_err(Some),
         };
         let Err(error) = stored else {
-            pump::start(Arc::clone(&self), Arc::clone(&live), events);
+            pump::start(Arc::clone(&self), Arc::clone(&live), events, asked);
             self.touch(&live);
             self.retire_opened(&live).await;
             return Ok(exposed);

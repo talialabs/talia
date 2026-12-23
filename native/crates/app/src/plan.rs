@@ -25,7 +25,9 @@ pub fn card(item: &Item, words: &str, streaming: bool, shown: &Shown) -> El {
     let look = shown.look;
     let title = plan::title(words).unwrap_or_else(|| "Proposed plan".to_owned());
     let long = plan::is_long(words);
-    let cut = long && !shown.open;
+    let finding = shown.beside.is_none()
+        && (shown.links.navigate.find.as_ref()).is_some_and(|find| find.typed());
+    let cut = long && !shown.open && !finding;
     let id = item.id.clone();
     let actions = el()
         .key(menu_key(&item.id))

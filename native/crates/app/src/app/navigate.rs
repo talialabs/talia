@@ -127,6 +127,12 @@ impl Find {
                 .is_some_and(|found| found.total_matches > 0)
     }
 
+    /// There are words in the field: long plans show whole, as the web app's find expands them.
+    #[must_use]
+    pub fn typed(&self) -> bool {
+        !self.words.is_empty()
+    }
+
     /// The words to mark in the conversation: only while something was found for them.
     #[must_use]
     pub fn marked(&self) -> Option<&str> {
@@ -483,7 +489,32 @@ impl Main {
             find.row = Some(key.clone());
         }
         self.open_to(at);
+        self.open_hit(&key);
         self.navigate.scroll = Some(Scroll::Hit(key));
+    }
+
+    /// Opens the row of the shown hit, when the words may be in a part of it that is folded: a
+    /// long message, what an agent or a task sent, an answered question, the script of a
+    /// workflow's own thread.
+    fn open_hit(&mut self, key: &str) {
+        let item = self
+            .thread()
+            .and_then(|thread| (thread.items.iter()).find(|item| item.id == key));
+        let script = item.and_then(|item| self.opening_of(item));
+        if let Some(opening) = script {
+            if !opening.full {
+                self.toggle_opening_script();
+            }
+            return;
+        }
+        let folds = self.thread().is_some_and(|thread| {
+            (thread.items.iter()).any(|item| {
+                item.id == key && matches!(item.kind, Kind::User { .. } | Kind::Question(_))
+            })
+        });
+        if folds && !self.open.contains(key) {
+            self.toggle(key);
+        }
     }
 
     /// The hit is in nothing that can be shown.

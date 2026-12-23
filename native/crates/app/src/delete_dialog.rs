@@ -26,8 +26,8 @@ struct Question {
     no: fn(&mut Main),
     confirm: fn(&mut Main),
     variant: ButtonVariant,
-    /// It is about several threads, whose servers' screens are reached from the app.
-    several: bool,
+    /// Where it is about several threads, whose servers' screens are reached from the app.
+    several: Option<fn(&mut App, &str)>,
 }
 
 fn question(asking: &Asking) -> Question {
@@ -61,7 +61,7 @@ fn question(asking: &Asking) -> Question {
                 no: Main::keep_thread,
                 confirm: Main::delete_confirmed,
                 variant: ButtonVariant::Danger,
-                several: false,
+                several: None,
             }
         }
         Step::Worktree { along } => {
@@ -82,7 +82,7 @@ fn question(asking: &Asking) -> Question {
                 no: |main| main.answer_worktree(false),
                 confirm: |main| main.answer_worktree(true),
                 variant: ButtonVariant::Danger,
-                several: false,
+                several: None,
             }
         }
         Step::Several { count, whose } => {
@@ -100,7 +100,21 @@ fn question(asking: &Asking) -> Question {
                 no: Main::keep_thread,
                 confirm: |_| {},
                 variant: ButtonVariant::Danger,
-                several: true,
+                several: Some(tidy_state::delete_confirmed),
+            }
+        }
+        Step::Unpin { count } => {
+            let (title, said) = tidy::unpin_question(&asking.row.title, *count);
+            Question {
+                key: "unpin-thread",
+                title,
+                said: said.to_owned(),
+                keep: "Cancel",
+                yes: "Confirm",
+                no: Main::keep_thread,
+                confirm: Main::unpin_confirmed,
+                variant: ButtonVariant::Contrast,
+                several: count.map(|_| tidy_state::unpin_confirmed as fn(&mut App, &str)),
             }
         }
         Step::Archive => Question {
@@ -112,7 +126,7 @@ fn question(asking: &Asking) -> Question {
             no: Main::keep_thread,
             confirm: Main::archive_confirmed,
             variant: ButtonVariant::Contrast,
-            several: false,
+            several: None,
         },
     }
 }
@@ -222,8 +236,8 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                     {
                         let server = Arc::clone(&server);
                         move |app| {
-                            if several {
-                                tidy_state::delete_confirmed(app, &server);
+                            if let Some(several) = several {
+                                several(app, &server);
                             } else if let Some(main) = app.server_mut(&server) {
                                 confirm(main);
                             }

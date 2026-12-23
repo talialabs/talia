@@ -10,21 +10,6 @@ export default {
   priority: 2,
   // Upstream against itself differs in this too.
   racing: { "provider-session.updated": "written by the session that opens again while the run's start stores its own events" },
-  // What talia does not offer yet of OpenCode 2, as in scenario 64.
-  unbuilt: Object.fromEntries(
-    [
-      "supportsActiveSteering",
-      "canReadThreadSnapshot",
-      "canRollbackThread",
-      "canForkThread",
-      "canForkFromTurn",
-      "providerCanRollbackConversation",
-      "providerRollbackReturnsSnapshot",
-      "providerCanReadConversationSnapshot",
-      "canWaitForSubagents",
-      "supportsBackgroundWait",
-    ].map((key) => [key, "not built"]),
-  ),
   derived: "the task's thread is named by chance",
   agent: "opencode2",
   settings: {

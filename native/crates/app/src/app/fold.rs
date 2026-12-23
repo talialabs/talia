@@ -8,7 +8,7 @@ use talia_native_client::thread::{Item, ThreadView};
 use talia_native_client::timeline::{Calls, rows_shown};
 
 /// Where a thread is at work.
-fn place(row: &ThreadRow) -> Place<'_> {
+pub(crate) fn place(row: &ThreadRow) -> Place<'_> {
     Place {
         project: &row.project_id,
         project_title: &row.project,

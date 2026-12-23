@@ -51,23 +51,25 @@ fn part(look: &Look, signs: &[&'static Icon], words: &str) -> El {
 fn opens(
     look: &Look,
     main: &Main,
-    menu: Menu,
+    (of, menu): (Option<&str>, Menu),
     name: &str,
     signs: &[&'static Icon],
     (words, shown): (&str, &str),
 ) -> El {
     let hint = shown.is_empty().then(|| words.to_owned());
+    let prefix = if of.is_some() { "side-" } else { "" };
+    let side = of.map(str::to_owned);
     let part = part(look, signs, shown);
     { hint.into_iter() }
         .fold(part, El::help)
-        .key(name.to_lowercase())
+        .key(format!("{prefix}{}", name.to_lowercase()))
         .role("button")
         .focusable(true)
         .label(format!("{name}: {words}"))
-        .expanded(main.menu() == Some(menu))
+        .expanded(main.menu() == Some(menu) && main.menu_of() == of)
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
-                main.open_menu(menu);
+                main.open_menu_of(side.as_deref(), menu);
                 // The list of models is searched at once.
                 if main.menu() == Some(Menu::Model) {
                     tx.focus_when_shown(model_picker_view::SEARCH, false);
@@ -80,22 +82,28 @@ fn opens(
 const SIGN: f32 = 23.0;
 
 /// `narrow`: the names of the choices are left to the screen reader and the hint.
-pub fn line(look: &Look, main: &Main, details: bool, narrow: bool) -> El {
+/// `of`: the side chat under whose field the line stands, else the thread's own.
+pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: bool) -> El {
     let opens = |menu, name: &str, signs: &[&'static Icon], words: &str| {
         let shown = if narrow && menu != Menu::Model {
             ""
         } else {
             words
         };
-        opens(look, main, menu, name, signs, (words, shown))
+        opens(look, main, (of, menu), name, signs, (words, shown))
     };
     let line = row().h(30.0).px(12.0).gap(8.0).items_center().justify_end();
-    let Some((thread, selection)) = main.thread_row().zip(main.selection()) else {
+    let row_of = match of {
+        Some(side) => main.view.shell.thread(side).map(|row| &**row),
+        None => main.thread_row(),
+    };
+    let Some(thread) = row_of else {
         return line;
     };
-    let access = main.access().unwrap_or("approval-required");
+    let selection = main.selection_of(thread);
+    let access = main.access_of(thread);
     let model = main.catalog().model(selection);
-    let several = main.several_models();
+    let several = main.several_models().filter(|_| of.is_none());
     let names: Option<Vec<&str>> =
         several.map(|several| several.iter().map(|one| main.model_name(one)).collect());
     let model_words = match &names {
@@ -127,8 +135,9 @@ pub fn line(look: &Look, main: &Main, details: bool, narrow: bool) -> El {
             .collect(),
         None => vec![agent(&selection.instance_id)],
     };
-    let here = !details && !thread.cwd.is_empty();
-    let branch = main.branch().filter(|_| here).map(|words| {
+    // The details card has the pane's branch, but a side chat's stands under its field.
+    let here = (of.is_some() || !details) && !thread.cwd.is_empty();
+    let branch = main.branch_of(thread).filter(|_| here).map(|words| {
         let part = opens(Menu::Branch, "Branch", &[&icons::BRANCH], words);
         part.shrink().min_w(SIGN)
     });
@@ -195,7 +204,7 @@ fn heading(look: &Look, words: &str) -> El {
 /// The open list, if there is one.
 pub fn menu(look: &Look, main: &Main) -> Option<El> {
     let menu = main.menu()?;
-    let selection = main.selection()?;
+    let selection = main.menu_selection()?;
     let provider = main.catalog().provider(&selection.instance_id);
     let mut rows = Vec::new();
     let name = match menu {
@@ -220,9 +229,10 @@ pub fn menu(look: &Look, main: &Main) -> Option<El> {
             "Effort"
         }
         Menu::Access => {
-            let access = main.access();
+            let access = main.menu_row().map(|row| main.access_of(row));
             // Of several models the list offers what any of them takes.
-            let any = main.several_models().zip(access).map(|(several, access)| {
+            let several = main.several_models().filter(|_| main.menu_of().is_none());
+            let any = several.zip(access).map(|(several, access)| {
                 many::access(main.server_config().value(), several, access).0
             });
             for (mode, words) in MODES {
@@ -248,7 +258,7 @@ pub fn menu(look: &Look, main: &Main) -> Option<El> {
         }
         Menu::Branch => {
             let (cwd, branches) = &*main.view.branches;
-            let here = main.thread_row().is_some_and(|row| row.cwd == *cwd);
+            let here = main.menu_row().is_some_and(|row| row.cwd == *cwd);
             for branch in branches.iter().filter(|branch| here && !branch.taken) {
                 let name = branch.name.clone();
                 rows.push(item(

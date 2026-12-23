@@ -1,32 +1,177 @@
 //! What a picture is made of before it is attached (`resizeImageAttachments`).
 
+//! What a picture is made of before it is attached (`resizeImageAttachments`). Decoding one and
+//! writing it smaller takes long, so a window does it on a thread of its own, one at a time and in
+//! the order the pictures were given.
+
+use std::sync::mpsc::{self, Receiver, Sender};
+
+use rune::Waker;
 use talia_native_client::send::{LARGEST_PICTURE, Picture};
 
 use super::Main;
+use super::notices::Notice;
 use crate::draw;
 
+struct Job {
+    tag: u64,
+    name: String,
+    bytes: Vec<u8>,
+    resize: bool,
+}
+
+struct Made {
+    tag: u64,
+    name: String,
+    picture: Option<Picture>,
+}
+
+struct Worker {
+    jobs: Sender<Job>,
+    done: Receiver<Made>,
+}
+
+/// The pictures that are not ready yet.
+#[derive(Default)]
+pub(crate) struct Coming {
+    /// Without one there is no window to keep drawing, and the work is done at once.
+    waker: Option<Waker>,
+    worker: Option<Worker>,
+    /// Each one's number and the thread whose message it is for.
+    waiting: Vec<(u64, String)>,
+    tags: u64,
+}
+
+impl Worker {
+    fn start(waker: Waker) -> Self {
+        let (jobs, asked) = mpsc::channel::<Job>();
+        let (answer, done) = mpsc::channel();
+        std::thread::spawn(move || {
+            for job in asked {
+                let made = Made {
+                    tag: job.tag,
+                    picture: ready(&job.name, job.bytes, job.resize),
+                    name: job.name,
+                };
+                if answer.send(made).is_err() {
+                    return;
+                }
+                waker();
+            }
+        });
+        Self { jobs, done }
+    }
+}
+
+/// The picture to attach. None where it cannot be brought to what the server takes.
+fn ready(name: &str, bytes: Vec<u8>, resize: bool) -> Option<Picture> {
+    match fit(&bytes, resize)? {
+        Fit::Changed(smaller) => Picture::new(name, smaller),
+        Fit::Same => Picture::new(name, bytes),
+    }
+}
+
+/// Whether the picture has to be read and written again.
+fn takes_work(bytes: &[u8], resize: bool) -> bool {
+    bytes.len() > LARGEST_PICTURE || resize && is_scaled(bytes)
+}
+
+/// The longer side of the picture as it stands.
+fn longest_side(file: &[u8]) -> u32 {
+    let limits = rune::image::ImageLimits::default();
+    let info = rune::image::probe_raster(file, limits).ok();
+    let size = info.map(|info| info.upright_size.unwrap_or(info.encoded_size));
+    size.map_or(0, |[width, height]| width.max(height))
+}
+
+/// A PNG or JPEG larger than a picture is sent: other kinds keep their size.
+fn is_scaled(file: &[u8]) -> bool {
+    matches!(file, [0x89, b'P', b'N', b'G', ..] | [0xFF, 0xD8, 0xFF, ..])
+        && longest_side(file) > EDGE
+}
+
+fn cannot(name: &str) -> String {
+    format!(
+        "'{name}' could not be attached: it cannot be read, or is too large even after compression."
+    )
+}
+
 impl Main {
-    /// The picture of a file that may be larger than the server takes.
-    pub(crate) fn picture_of(&self, name: &str, bytes: Vec<u8>) -> Option<Picture> {
-        if bytes.len() <= LARGEST_PICTURE {
-            return Picture::new(name, bytes);
+    /// A window: from now on pictures are made ready beside it.
+    pub fn set_picture_waker(&mut self, waker: Option<Waker>) {
+        self.field.coming.waker = waker;
+    }
+
+    /// How many pictures of the thread's message are not ready.
+    #[must_use]
+    pub fn pictures_coming(&self, thread: &str) -> usize {
+        let waiting = self.field.coming.waiting.iter();
+        waiting.filter(|(_, of)| of == thread).count()
+    }
+
+    /// The thread's message is given up: what is still being made is not wanted.
+    pub(super) fn forget_coming(&mut self, thread: &str) {
+        self.field.coming.waiting.retain(|(_, of)| of != thread);
+    }
+
+    /// Puts a picture into the message of `thread`, at once or as soon as it is made ready.
+    pub(crate) fn take_picture(&mut self, thread: &str, name: &str, bytes: Vec<u8>) {
+        if !self.room_for(thread) {
+            return;
         }
         let resize = self.device().on("resizeImageAttachments");
-        match fit(&bytes, resize)? {
-            Fit::Changed(bytes) => Picture::new(name, bytes),
-            Fit::Same => None,
+        // One behind another that is still made waits too: the order stays.
+        let behind = self.pictures_coming(thread) > 0;
+        if (behind || takes_work(&bytes, resize))
+            && let Some(waker) = self.field.coming.waker.clone()
+        {
+            let coming = &mut self.field.coming;
+            coming.tags += 1;
+            let tag = coming.tags;
+            coming.waiting.push((tag, thread.to_owned()));
+            let worker = coming.worker.get_or_insert_with(|| Worker::start(waker));
+            let name = name.to_owned();
+            // The thread ends only with the screen.
+            let _ = worker.jobs.send(Job {
+                tag,
+                name,
+                bytes,
+                resize,
+            });
+            return;
+        }
+        match ready(name, bytes, resize) {
+            Some(picture) => self.put_picture(thread, picture),
+            None => self.notice = Some(cannot(name)),
         }
     }
 
-    /// The picture to attach: scaled to what the setting allows.
-    pub(crate) fn resized(&self, picture: Picture) -> Picture {
-        if !self.device().on("resizeImageAttachments") {
-            return picture;
+    /// Takes the pictures that have been made ready. True when there was one.
+    pub(super) fn hear_pictures(&mut self) -> bool {
+        let mut heard = false;
+        while let Some(made) =
+            { self.field.coming.worker.as_ref() }.and_then(|worker| worker.done.try_recv().ok())
+        {
+            let waiting = &mut self.field.coming.waiting;
+            let Some(at) = waiting.iter().position(|(tag, _)| *tag == made.tag) else {
+                continue;
+            };
+            let (_, thread) = waiting.remove(at);
+            heard = true;
+            match made.picture {
+                Some(picture) => {
+                    // A message that waits for it goes with it.
+                    self.held_gets(&thread, &picture);
+                    self.put_picture(&thread, picture);
+                }
+                None => {
+                    // And does not go without it.
+                    self.cancel_held(&thread);
+                    self.notify(Notice::error(cannot(&made.name)));
+                }
+            }
         }
-        match fit(&picture.bytes, true) {
-            Some(Fit::Changed(bytes)) => Picture::new(&picture.name, bytes).unwrap_or(picture),
-            _ => picture,
-        }
+        heard
     }
 }
 
@@ -48,13 +193,8 @@ pub enum Fit {
 /// smaller. None when that cannot be done.
 #[must_use]
 pub fn fit(file: &[u8], resize: bool) -> Option<Fit> {
-    let limits = rune::image::ImageLimits::default();
-    let info = rune::image::probe_raster(file, limits).ok();
-    let size = info.map(|info| info.upright_size.unwrap_or(info.encoded_size));
-    let longest = size.map_or(0, |[width, height]| width.max(height));
-    let scaled = resize
-        && longest > EDGE
-        && matches!(file, [0x89, b'P', b'N', b'G', ..] | [0xFF, 0xD8, 0xFF, ..]);
+    let longest = longest_side(file);
+    let scaled = resize && is_scaled(file);
     let mut from = file.to_vec();
     let mut changed = false;
     if scaled && let Some(bytes) = written(file, EDGE, None) {
@@ -127,5 +267,55 @@ mod tests {
         assert!(matches!(fit(&picture(3000, 1500), false), Some(Fit::Same)));
         assert!(matches!(fit(&picture(1200, 900), true), Some(Fit::Same)));
         assert!(Picture::new("a.png", bytes).is_some());
+    }
+
+    /// A JPEG that says it is to be turned a quarter to the right (EXIF orientation 6), as a
+    /// phone held upright writes it: stored 3000 wide and 1500 high, red left and blue right.
+    fn turned() -> Vec<u8> {
+        let (width, height) = (3000_u32, 1500_u32);
+        let mut rgb = Vec::new();
+        for _ in 0..height {
+            for x in 0..width {
+                let colour = if x < width / 2 {
+                    [220, 0, 0]
+                } else {
+                    [0, 0, 220]
+                };
+                rgb.extend_from_slice(&colour);
+            }
+        }
+        let jpeg = rune::image::encode_jpeg_rgb8(width, height, &rgb, 90).expect("a JPEG");
+        // APP1: "Exif", a little-endian TIFF header and one entry, 0x0112 = 6.
+        let exif: &[u8] =
+            b"Exif\0\0II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0";
+        let length = u16::try_from(exif.len() + 2).expect("short");
+        let mut with = jpeg[..2].to_vec();
+        with.extend_from_slice(&[0xFF, 0xE1]);
+        with.extend_from_slice(&length.to_be_bytes());
+        with.extend_from_slice(exif);
+        with.extend_from_slice(&jpeg[2..]);
+        with
+    }
+
+    #[test]
+    fn a_turned_photograph_is_still_upright_once_resized() {
+        let photograph = turned();
+        assert_eq!(longest_side(&photograph), 3000);
+        let Some(Fit::Changed(bytes)) = fit(&photograph, true) else {
+            panic!("not resized");
+        };
+        let limits = rune::image::ImageLimits::default();
+        let info = rune::image::probe_raster(&bytes, limits).expect("a JPEG");
+        assert_eq!(info.upright_size, Some([1000, 2000]));
+        // The stored left half is now on top, with or without a turn left in the file.
+        let (width, height, rgba) =
+            rune::image::raster_rgba_contain(&bytes, EDGE, EDGE, limits).expect("pixels");
+        assert_eq!([width, height], [1000, 2000]);
+        let at = |x: u32, y: u32| {
+            let start = ((y * width + x) * 4) as usize;
+            [rgba[start] > 150, rgba[start + 2] > 150]
+        };
+        assert_eq!(at(500, 100), [true, false], "red on top");
+        assert_eq!(at(500, 1900), [false, true], "blue below");
     }
 }

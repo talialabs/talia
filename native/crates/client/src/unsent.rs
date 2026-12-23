@@ -83,6 +83,8 @@ pub struct New {
     pub carried: Option<Value>,
     /// Of the new threads, the later one has the greater number.
     pub begun: u64,
+    /// The group it was begun in.
+    pub group: Option<crate::thread_groups::Group>,
 }
 
 impl Message {
@@ -339,6 +341,7 @@ impl Shelf {
                 "checkout": new.checkout,
                 "carried": new.carried,
                 "begun": new.begun,
+                "group": new.group,
             });
             value.insert("new".into(), new);
         }
@@ -423,6 +426,7 @@ impl Shelf {
                 checkout: serde_json::from_value(new["checkout"].clone()).unwrap_or_default(),
                 carried: some(&new["carried"]),
                 begun: new["begun"].as_u64().unwrap_or_default(),
+                group: serde_json::from_value(new["group"].clone()).unwrap_or_default(),
             })
         });
         let asked = value.get("asked").map(|asked| self.read_message(asked));
@@ -633,6 +637,7 @@ mod tests {
                 checkout: Some(("https://github.com/a/b/pull/7".into(), "lamp".into())),
                 carried: None,
                 begun: 2,
+                group: None,
             }),
             asked: Some(one.written.clone()),
             sending: vec![draft("", "on its way", Vec::new()).written],

@@ -24,6 +24,18 @@ pub(crate) fn failure(operation: &str, error: GitHubError) -> Value {
     wire
 }
 
+/// Why the artifacts were not read. That the host forbids them is not of
+/// upstream's wire: the agents' tool passes over that one, and the page is not
+/// told ([`Listing::artifacts`]'s two callers).
+fn artifacts_failure(error: GitHubError) -> Value {
+    let forbidden = error.is_forbidden();
+    let mut wire = failure("artifacts", error);
+    if forbidden {
+        wire["forbidden"] = json!(true);
+    }
+    wire
+}
+
 fn unreadable(operation: &str, read: &str) -> Value {
     json!({
         "_tag": "PullRequestOperationError",
@@ -153,7 +165,7 @@ impl Listing {
         let response = self
             .get(&repository, READ, path, Some(PAGE_BYTES))
             .await
-            .map_err(|error| failure("artifacts", error))?;
+            .map_err(artifacts_failure)?;
         let next = response
             .headers
             .get("link")
@@ -298,4 +310,24 @@ fn shown(page: &Value, asked: &Value) -> Value {
         })
         .collect();
     json!({ "items": items, "hasNextPage": next })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_host_that_forbids_the_artifacts_is_said_to() {
+        let answered = |status| {
+            artifacts_failure(GitHubError::Response {
+                host: "github.com".to_owned(),
+                operation: "getPullRequestArtifacts".to_owned(),
+                status,
+                errors: Vec::new(),
+                types: Vec::new(),
+            })
+        };
+        assert_eq!(answered(403)["forbidden"], true);
+        assert_eq!(answered(500)["forbidden"], Value::Null);
+    }
 }

@@ -414,6 +414,7 @@ impl App {
         let narrowed = self.narrowed(main);
         let screens: Vec<(&str, &Main, Vec<Arc<ThreadRow>>)> = self
             .every_screen(main)
+            .filter(|(server, _)| !main.hides(server))
             .map(|(server, screen)| {
                 let threads = { screen.view.shell.threads.iter() }
                     .filter(|thread| thread.section != Section::Unlisted)

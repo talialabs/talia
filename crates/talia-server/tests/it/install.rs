@@ -343,6 +343,16 @@ fn what_somebody_put_into_a_version_is_not_moved_and_not_removed() {
 
     std::fs::rename(&data, home.link().join("web/mine")).unwrap();
     assert!(home.refuses(&two).contains("web/mine/statev2.sqlite is in"));
+    // Below `scripts`, only the installer is talia's.
+    let own = home.link().join("scripts/mine.sh");
+    std::fs::create_dir(home.link().join("scripts")).unwrap();
+    std::fs::write(&own, "mine").unwrap();
+    std::fs::rename(home.link().join("web/mine"), home.top().join("aside")).unwrap();
+    let said = home.refuses(&two);
+    assert!(said.contains("talia-app/scripts/mine.sh is in"), "{said}");
+    std::fs::remove_file(own).unwrap();
+    std::fs::write(home.link().join("scripts/install"), "").unwrap();
+    std::fs::rename(home.top().join("aside"), home.link().join("web/mine")).unwrap();
 
     // The command that is printed moves it out.
     std::fs::rename(home.link().join("web/mine"), &data).unwrap();

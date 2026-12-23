@@ -129,6 +129,8 @@ pub struct Seen {
     files: HashMap<String, Written>,
     /// Newer pictures of files, which take the old ones' place once they are decoded.
     coming: Vec<(String, Image)>,
+    /// A video's or sound's address that is to be opened now.
+    opening: Option<String>,
     /// Rows are drawn again when it changes.
     version: u64,
 }
@@ -352,8 +354,8 @@ impl Main {
     }
 
     /// Opens a picture of the message being written, among the others of it.
-    pub fn open_draft_picture(&mut self, index: usize) {
-        let entries: Vec<Entry> = (self.pictures().iter())
+    pub fn open_draft_picture(&mut self, thread: &str, index: usize) {
+        let entries: Vec<Entry> = (self.pictures_for(thread).iter())
             .map(|picture| Entry {
                 origin: Origin::Draft(Arc::clone(&picture.bytes)),
                 name: picture.name.clone(),
@@ -922,6 +924,28 @@ impl Main {
         }
     }
 
+    /// Has `address` opened in the system's program, if the server there is still the session's.
+    ///
+    /// Left open: that program connects by itself, with no check, and may connect again while it
+    /// plays. A network that changes after the check gives another server the signed address, which
+    /// lets it name and read this one file where it is the same server's.
+    pub(crate) fn open_media(&mut self, address: String) {
+        self.get_file(
+            Source::Reach,
+            |_| None,
+            move |main, answer| match answer {
+                Ok(_) => main.seen.opening = Some(address),
+                Err(refusal) => {
+                    main.notify(Notice::error(refusal.text));
+                }
+            },
+        );
+    }
+
+    pub(crate) fn take_media_to_open(&mut self) -> Option<String> {
+        self.seen.opening.take()
+    }
+
     /// Asks where `key` is played from.
     fn play_from(&mut self, key: String, call: Call) {
         self.seen.played.insert(key.clone(), None);
@@ -986,9 +1010,13 @@ impl Main {
         };
         let name = attached_name(&open.entry().name, &file);
         if let Some(picture) = Picture::new(&name, file.to_vec()) {
-            let before = self.pictures().len();
+            let count = |main: &Self| {
+                let coming = main.thread_id().map_or(0, |id| main.pictures_coming(id));
+                main.pictures().len() + coming
+            };
+            let before = count(self);
             self.attach(picture);
-            if self.pictures().len() > before {
+            if count(self) > before {
                 self.notify(Notice::success("Added to chat").text(name));
             }
         } else {

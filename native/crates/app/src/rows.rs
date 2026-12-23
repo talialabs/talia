@@ -62,6 +62,8 @@ pub struct Shown<'a> {
     pub secrets: &'a secrets::Secrets,
     /// What the hand-off cards offer.
     pub handoffs: &'a handoff_request::Handoffs,
+    /// What a hand-off card reads from outside its pane.
+    pub around: &'a handoff_request::Around,
     pub link_cards: &'a link::Links,
     /// The servers the app knows, by which a move names where it came from.
     pub machines: &'a [Machine],
@@ -296,7 +298,8 @@ fn item_row(item: &Item, shown: &Shown) -> El {
                 failed: false,
             };
             let detail = (!asked.questions.is_empty() || !asked.given.is_empty())
-                .then(|| ask::history(look, asked));
+                .then(|| ask::history(look, asked))
+                .map(|history| navigate_view::found(look, history, &item.id, shown));
             worked(item, shown, &line, detail)
         }
         Kind::Todo(steps) => todo(item, shown, steps),
