@@ -41,6 +41,7 @@ mod keys;
 mod machines;
 mod notices;
 mod offline;
+mod one_list;
 mod outside;
 mod pages;
 mod palette;
