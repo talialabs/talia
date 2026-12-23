@@ -51,6 +51,11 @@ notarytool (the head of `native/scripts/sign-mac` says how).
 
 ## Updating a downloaded talia
 
+The native app is built with `TALIA_RELEASE_VERSION` set to the release's version
+(`option_env!`), since an installed copy has no VERSION file beside it. A release is a pre-release on
+GitHub, so `releases/latest` does not name it: whoever looks for a newer one lists
+`api.github.com/repos/talialabs/talia/releases` and leaves out drafts.
+
 talia never replaces itself: `server.updateServer` refuses as a server started by hand does
 (talia-host), and the web app offers no button. talia-maintenance's updates are of the agents' CLIs.
 A person downloads the newer one and puts it in the old one's place; the README says so. `talia

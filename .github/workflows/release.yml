@@ -253,6 +253,8 @@ jobs:
         working-directory: src
       - run: cargo build --release --locked -p talia-native
         working-directory: src/native
+        env: # the version the app can know itself by; a build from source has none
+          TALIA_RELEASE_VERSION: ${{ needs.plan.outputs.version }}
       - name: talia.app
         run: native/scripts/mac-app native/target/release/talia-native out
         working-directory: src
@@ -347,6 +349,8 @@ jobs:
         working-directory: src
       - run: cargo build --release --locked -p talia-native
         working-directory: src/native
+        env: # the version the app can know itself by; a build from source has none
+          TALIA_RELEASE_VERSION: ${{ needs.plan.outputs.version }}
       - name: Upstream's licence
         run: |
           set -euo pipefail
