@@ -63,6 +63,7 @@ talia-cmd-thread = { path = "../talia-cmd-thread" }
 talia-config = { path = "../talia-config" }
 talia-contracts = { path = "../talia-contracts" }
 talia-devices = { path = "../talia-devices" }
+talia-documents = { path = "../talia-documents" }
 talia-engine = { path = "../talia-engine" }
 talia-editors = { path = "../talia-editors" }
 talia-feedback = { path = "../talia-feedback" }
@@ -135,6 +136,8 @@ url.workspace = true
 
 [dev-dependencies]
 base64.workspace = true
+p256.workspace = true
+sha2.workspace = true
 flate2.workspace = true
 futures-util.workspace = true
 rustix = { workspace = true, features = ["process"] }

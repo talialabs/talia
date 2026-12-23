@@ -526,5 +526,266 @@
    }
   ],
   "exchanges": []
+ },
+ {
+  "name": "a forge no project is on",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "resolveUrl",
+    "input": [
+     "https://git.cafe/Acme/App/issues/7",
+     null
+    ],
+    "answer": {
+     "error": {
+      "_tag": "IssueOperationError",
+      "operation": "resolveUrl",
+      "detail": "No project in T3 Code is on git.cafe. Add any git.cafe project to read its issues."
+     }
+    }
+   },
+   {
+    "method": "resolveUrl",
+    "input": [
+     "https://source.tanstack.com/@acme/app/issues/7",
+     null
+    ],
+    "answer": {
+     "error": {
+      "_tag": "IssueOperationError",
+      "operation": "resolveUrl",
+      "detail": "No project in T3 Code is on source.tanstack.com. Add any source.tanstack.com project to read its issues."
+     }
+    }
+   },
+   {
+    "method": "resolveUrl",
+    "input": [
+     "https://source.tanstack.com/acme/app/issues/7",
+     "app"
+    ],
+    "answer": {
+     "error": {
+      "_tag": "IssueOperationError",
+      "operation": "resolveUrl",
+      "detail": "No project in T3 Code is on source.tanstack.com. Add any source.tanstack.com project to read its issues."
+     }
+    }
+   },
+   {
+    "method": "resolveUrl",
+    "input": [
+     "https://git.cafe/acme/app/pull/7",
+     null
+    ],
+    "answer": {
+     "error": {
+      "_tag": "IssueOperationError",
+      "operation": "resolveUrl",
+      "detail": "This is not a recognised issue URL.",
+      "reason": "not-found"
+     }
+    }
+   }
+  ],
+  "exchanges": []
+ },
+ {
+  "name": "what a link keeps",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   },
+   {
+    "id": "bare",
+    "title": "bare",
+    "workspaceRoot": "/work/bare",
+    "repositoryIdentity": null,
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "linkMetadata",
+    "input": [
+     {
+      "projectId": "app",
+      "tracker": "github",
+      "host": "github.com",
+      "scope": "acme/app",
+      "key": "7"
+     }
+    ],
+    "answer": {
+     "ok": {
+      "title": "A made-up issue",
+      "url": "https://github.com/acme/app/issues/7",
+      "displayKey": "#7"
+     }
+    }
+   },
+   {
+    "method": "linkMetadata",
+    "input": [
+     {
+      "projectId": "app",
+      "tracker": "github",
+      "host": "github.com",
+      "scope": "acme/app",
+      "key": "9"
+     }
+    ],
+    "answer": {
+     "error": {
+      "_tag": "IssueOperationError",
+      "operation": "detail",
+      "detail": "GitHub could not find the requested issue.",
+      "reason": "not-found"
+     }
+    }
+   },
+   {
+    "method": "linkMetadata",
+    "input": [
+     {
+      "projectId": "app",
+      "tracker": "github",
+      "host": "github.com",
+      "scope": "acme/app",
+      "key": "x"
+     }
+    ],
+    "answer": {
+     "error": {
+      "_tag": "IssueOperationError",
+      "operation": "detail",
+      "detail": "GitHub could not find the requested issue.",
+      "reason": "not-found"
+     }
+    }
+   },
+   {
+    "method": "linkMetadata",
+    "input": [
+     {
+      "projectId": "bare",
+      "tracker": "github",
+      "host": "github.com",
+      "scope": "acme/app",
+      "key": "7"
+     }
+    ],
+    "answer": {
+     "error": {
+      "_tag": "IssueUnavailableError",
+      "reason": "tracker-unsupported"
+     }
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueLinkMetadata($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){issue(number:$number){number title url}}}",
+      "operationName": "IssueLinkMetadata",
+      "variables": {
+       "owner": "acme",
+       "name": "app",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "issue": {
+         "number": 7,
+         "title": "A made-up issue",
+         "url": "https://github.com/acme/app/issues/7"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueLinkMetadata($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){issue(number:$number){number title url}}}",
+      "operationName": "IssueLinkMetadata",
+      "variables": {
+       "owner": "acme",
+       "name": "app",
+       "number": 9
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "issue": null
+       }
+      }
+     }
+    }
+   }
+  ]
  }
 ]

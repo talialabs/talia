@@ -37,6 +37,14 @@ fn press(runtime: &mut Runtime<App>, key: &str) {
     settle(runtime);
 }
 
+/// The cross of the message over the window; a tab has one of the same key.
+fn close_message(runtime: &mut Runtime<App>) {
+    let mut all = runtime.elements().into_iter();
+    let cross = all.find(|one| one.path.contains("notice-") && one.path.ends_with("/close"));
+    runtime.click(&cross.expect("a message").path);
+    settle(runtime);
+}
+
 fn type_in(runtime: &mut Runtime<App>, key: &str, words: &str) {
     press(runtime, key);
     let mut all = KeyEvent::from(Key::Text("a".to_owned()));
@@ -459,7 +467,7 @@ fn a_cross_or_a_lock_that_cannot_be_sent_is_put_back() {
     press(&mut runtime, &format!("provider-var-remove-{key}"));
     assert_eq!(row_id(&runtime, "ANTHROPIC_API_KEY"), key);
     assert_eq!(toasted(&runtime), blocked);
-    press(&mut runtime, "close");
+    close_message(&mut runtime);
 
     press(&mut runtime, &format!("provider-var-sensitive-{url}"));
     let rows = &main_of(&runtime).provider_editor().expect("a card").rows;
@@ -467,7 +475,7 @@ fn a_cross_or_a_lock_that_cannot_be_sent_is_put_back() {
     assert!(!row.sensitive);
     assert_eq!(row.value.text, "https://api.example.com");
     assert_eq!(toasted(&runtime), blocked);
-    press(&mut runtime, "close");
+    close_message(&mut runtime);
 
     type_in(&mut runtime, &format!("provider-var-value-{key}"), TYPED);
     return_key(&mut runtime);
@@ -636,7 +644,7 @@ fn a_second_claude_account_is_added_used_and_removed_on_a_real_server() {
     assert!(!read(&settings).contains(TYPED));
 
     // The message that it was added lies over the corner.
-    press(&mut runtime, "close");
+    close_message(&mut runtime);
     press(&mut runtime, "close-settings");
     assert!(runtime.find("settings").is_none());
     press(&mut runtime, "model");

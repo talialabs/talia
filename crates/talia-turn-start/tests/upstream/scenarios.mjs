@@ -1145,6 +1145,10 @@ export function scenarios(capabilities) {
       ...last(2, { message: { text: "/compact" } }),
       switched(2, 1, 1),
     ], { agent: { compacts: true, injects: "yes" }, hasConversation: true }),
+    // Stop arrives between the injection and the prompt: no prompt goes out.
+    scenario("injected-stopped", 3, [threads(loaded()), answered(1), missed(2), ...last(3)], {
+      agent: { injects: "stopped" },
+    }),
     scenario("injected-before", 3, [
       threads(loaded()),
       missed(1),
