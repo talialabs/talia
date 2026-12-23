@@ -150,7 +150,7 @@ impl Main {
             .collect()
     }
 
-    fn found(&self, kind: &str) -> Option<&Found> {
+    fn found_host(&self, kind: &str) -> Option<&Found> {
         let hosts = self
             .publish
             .dialog
@@ -168,7 +168,7 @@ impl Main {
         match self.publish.dialog.as_ref()?.hosts.as_ref() {
             None => Some("Asking the server which hosts are ready...".to_owned()),
             Some(Err(why)) => Some(why.clone()),
-            Some(Ok(_)) => publish::not_ready(self.found(kind)),
+            Some(Ok(_)) => publish::not_ready(self.found_host(kind)),
         }
     }
 
@@ -190,7 +190,9 @@ impl Main {
     #[must_use]
     pub fn publish_address(&self) -> Option<String> {
         let host = self.publish_host();
-        let signed_in = self.found(host.kind).and_then(|one| one.address.as_deref());
+        let signed_in = self
+            .found_host(host.kind)
+            .and_then(|one| one.address.as_deref());
         publish::fixed_address(host.kind, signed_in).or_else(|| {
             let (kind, said) = self.publish.dialog.as_ref()?.address.as_ref()?;
             said.clone().flatten().filter(|_| *kind == host.kind)
@@ -201,7 +203,9 @@ impl Main {
     /// has none.
     fn publish_settle(&mut self) {
         let host = self.publish_host();
-        let account = self.found(host.kind).and_then(|one| one.account.clone());
+        let account = self
+            .found_host(host.kind)
+            .and_then(|one| one.account.clone());
         let fixed = publish::fixed_address(host.kind, None).is_some();
         let ready = self.publish_not_ready(host.kind).is_none();
         let Some(dialog) = &mut self.publish.dialog else {

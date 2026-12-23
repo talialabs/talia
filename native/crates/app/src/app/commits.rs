@@ -203,7 +203,7 @@ impl Main {
         self.commits.checkout.as_ref()?.error.as_deref()
     }
 
-    fn git_cwd(&self) -> Option<&str> {
+    pub(super) fn git_cwd(&self) -> Option<&str> {
         Some(self.commits.checkout.as_ref()?.cwd.as_str())
     }
 

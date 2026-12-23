@@ -43,7 +43,12 @@ pub const HOSTS: [Host; 8] = [
     host("azure-devops", "Azure DevOps", "Azure", "Project"),
     host("gitcafe", "GitCafe", "GitCafe", "Owner"),
     host("cursor-origin", "Cursor Origin", "Cursor Origin", "Owner"),
-    host("tanstack-source", "TanStack Source", "TanStack Source", "Owner"),
+    host(
+        "tanstack-source",
+        "TanStack Source",
+        "TanStack Source",
+        "Owner",
+    ),
 ];
 
 #[must_use]
@@ -290,9 +295,18 @@ mod tests {
         };
         assert_eq!(
             request.payload(),
-            Some(json!({"cwd": "/w", "provider": "github", "repository": "keeper/lamp",
-                "visibility": "private", "remoteName": "origin", "protocol": "ssh"}))
+            Some(
+                json!({"cwd": "/w", "provider": "github", "repository": "keeper/lamp",
+                "visibility": "private", "remoteName": "origin", "protocol": "ssh"})
+            )
         );
-        assert_eq!(Request { name: " ", ..request }.payload(), None);
+        assert_eq!(
+            Request {
+                name: " ",
+                ..request
+            }
+            .payload(),
+            None
+        );
     }
 }
