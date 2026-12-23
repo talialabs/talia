@@ -3,6 +3,7 @@
 
 use std::ops::Range;
 
+use rune::tok::TextStyle;
 use rune::{Color, El, Icon, ScrollSpec, Span, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::output::{Detail, Fetch};
@@ -241,6 +242,14 @@ pub fn diff(look: &Look, words: &str) -> El {
         .selectable(true)
 }
 
+/// The words of a button, cut off where the card has no room for them.
+fn cut(words: String) -> impl FnOnce(TextStyle, Color) -> El + 'static {
+    move |font, ink| {
+        let words = text(words).font(font).color(ink);
+        words.truncate().shrink().min_w(0.0)
+    }
+}
+
 fn actions(approval: &Approval, shown: &Shown) -> El {
     let look = shown.look;
     let card = &shown.aside.card;
@@ -254,6 +263,7 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
     let answers = |one: &Choose, variant: ButtonVariant| {
         let (request, decision) = (request.clone(), one.decision);
         let button = Button::new(one.label.as_str())
+            .label_with(cut(one.label.clone()))
             .variant(variant)
             .control_size(ControlSize::Large)
             .disabled(off)
@@ -295,7 +305,8 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
     let more = (card.more && !buttons.more.is_empty()).then(|| {
         let options = buttons.more.iter().map(|one| {
             let button = answers(one, ButtonVariant::Ghost).build(&kit);
-            button.key(format!("option:{}", one.decision.wire()))
+            let button = button.key(format!("option:{}", one.decision.wire()));
+            button.shrink().min_w(0.0)
         });
         row()
             .role("group")
@@ -308,6 +319,7 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
 
     let session = buttons.session.as_ref().map(|one| {
         Button::new(one.label.as_str())
+            .label_with(cut(one.label.clone()))
             .control_size(ControlSize::Large)
             .pressed(card.always)
             .disabled(off)
@@ -315,6 +327,8 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             .on_press(changes(request, |card| card.always = !card.always))
             .build(&kit)
             .key("session")
+            .shrink()
+            .min_w(0.0)
     });
     let others = (!buttons.more.is_empty()).then(|| {
         Button::new("More")
@@ -328,7 +342,7 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
     });
     let decline = buttons.decline.as_ref().map(|one| {
         let button = answers(one, ButtonVariant::Neutral).build(&kit);
-        button.key("decline")
+        button.key("decline").shrink().min_w(0.0)
     });
     let primary = buttons.primary.as_ref().map(|one| {
         // The switch turns it into an accept for the session.
@@ -340,7 +354,7 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             one.warning.clone_from(&session.warning);
         }
         let button = answers(&one, ButtonVariant::Contrast);
-        button.build(&kit).key("approve")
+        button.build(&kit).key("approve").shrink().min_w(0.0)
     });
 
     col().key("decide").gap(8.0).children(more).child(
@@ -354,9 +368,21 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             .children(review)
             .child(el().grow(1.0))
             .children(session)
-            .children(others)
-            .children(decline)
-            .children(primary),
+            // These stay together, as the web app's do, and go on one by one only where the card
+            // is too narrow for the three.
+            .child(
+                row()
+                    .key("answer")
+                    .flex_wrap()
+                    .justify_end()
+                    .items_center()
+                    .gap(8.0)
+                    .shrink()
+                    .min_w(0.0)
+                    .children(others)
+                    .children(decline)
+                    .children(primary),
+            ),
     )
 }
 
