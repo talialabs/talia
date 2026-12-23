@@ -776,17 +776,14 @@ fn sign(look: &Look, one: &Entry) -> (&'static Icon, Color, &'static str) {
 }
 
 /// How much it changes, where that is known.
-pub(crate) fn sized(look: &Look, additions: u64, deletions: u64) -> Vec<El> {
-    if additions + deletions == 0 {
-        return Vec::new();
-    }
+pub(crate) fn sized(look: &Look, additions: u64, deletions: u64) -> Option<El> {
     let count = |words: String, color: Color| text(words).font(TINY).color(color);
-    vec![
+    (additions + deletions > 0).then(|| {
         row()
             .gap(4.0)
             .child(count(format!("+{additions}"), look.done))
-            .child(count(format!("−{deletions}"), look.failed)),
-    ]
+            .child(count(format!("−{deletions}"), look.failed))
+    })
 }
 
 /// A row's number.
@@ -890,7 +887,7 @@ fn line(look: &Look, main: &Main, one: &Entry, now: i64, rail: Option<El>, wide:
     if rail.is_none() {
         marks.extend(pulls_stack_view::chip(look, main, one));
     }
-    marks.extend(sized(look, one.additions, one.deletions));
+    marks.extend(pulls_stack_view::size(look, main, &[one], None));
     let shown = lines(
         look,
         Lines {

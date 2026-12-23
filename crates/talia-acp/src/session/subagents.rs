@@ -81,6 +81,30 @@ impl Subagent {
         same || self.report.task == report.task
     }
 
+    /// The claim of a card of an earlier turn to a report, the higher the
+    /// better: that of the very task first, then one at work.
+    pub(super) fn claim(&self, report: &SubagentReport) -> Option<(bool, bool)> {
+        let task = self.report.task == report.task;
+        self.is_of(report).then(|| (task, self.is_working()))
+    }
+
+    /// The claim of the card of a child that a finished turn keeps, over or
+    /// not: none where another call than its own names the session of one that
+    /// is over, which launches the child anew.
+    pub(super) fn claim_of_child(
+        &self,
+        report: &SubagentReport,
+        call: &str,
+    ) -> Option<(bool, bool)> {
+        let launcher = self.report.task == report.task && report.task == call;
+        let anew = !self.is_working() && !is_over(report.status) && !launcher;
+        self.claim(report).filter(|_| !anew)
+    }
+
+    pub(super) fn task(&self) -> &str {
+        &self.report.task
+    }
+
     pub(super) fn is_working(&self) -> bool {
         !is_over(self.report.status)
     }
@@ -447,10 +471,11 @@ impl Turn {
             .any(|known| known.report.session.as_deref() == Some(session))
     }
 
-    /// The subagent that runs in this session.
+    /// The subagent that runs in this session: one at work, if any is.
     pub fn subagent_of(&mut self, session: &str) -> Option<&mut Subagent> {
-        let mut all = self.subagents.values_mut();
-        all.find(|known| known.report.session.as_deref() == Some(session))
+        let all = self.subagents.values_mut();
+        let of = all.filter(|known| known.report.session.as_deref() == Some(session));
+        of.min_by_key(|known| !known.is_working())
     }
 
     /// Writes the words of subagents that were held back long enough.

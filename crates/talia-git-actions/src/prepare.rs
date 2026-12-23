@@ -943,10 +943,10 @@ impl Preparation {
     async fn branch_at_head(&self, pull: &NamedPullRequest, branch: &str) -> Done<()> {
         let cwd = self.cwd();
         let Err(first) = self.fetch_source_into(pull, branch).await else {
-            return Ok(());
+            return self.keep_private_again(pull, branch).await;
         };
         let Err(second) = self.checkouts.fetch_head_into(cwd, pull, branch).await else {
-            return Ok(());
+            return self.keep_private_again(pull, branch).await;
         };
         let number = pull.number;
         let message = format!(
@@ -972,6 +972,13 @@ impl Preparation {
                 "cause": cause,
             })),
         })
+    }
+
+    /// Notes a private branch once more, now that it is there: a checkout in
+    /// the folder that ran beside this one and failed takes its note back while
+    /// it sees no branch.
+    async fn keep_private_again(&self, pull: &NamedPullRequest, branch: &str) -> Done<()> {
+        self.checkouts.keep_private(self.cwd(), pull, branch).await
     }
 
     async fn fetch_source_into(&self, pull: &NamedPullRequest, branch: &str) -> Done<()> {

@@ -20,6 +20,12 @@ pub(crate) const ASIDE: &str = "thread-aside";
 /// A scene with a side chat of its thread in the panel, which the test then says what is in.
 pub(crate) fn side_scene(name: &str) -> Runtime<App> {
     let mut runtime = scene(name);
+    open_aside(&mut runtime);
+    runtime
+}
+
+/// Gives the open thread a side chat and shows it in the panel.
+pub(crate) fn open_aside(runtime: &mut Runtime<App>) {
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
         let parent = main.thread_id().expect("a thread").to_owned();
@@ -34,8 +40,7 @@ pub(crate) fn side_scene(name: &str) -> Runtime<App> {
         main.show_at_once(view);
         main.open_side_chat(ASIDE);
     });
-    settle(&mut runtime);
-    runtime
+    settle(runtime);
 }
 
 /// The server says what is in the side chat.

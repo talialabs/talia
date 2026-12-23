@@ -859,6 +859,8 @@ impl Main {
             code.version += 1;
         }
         self.follow_pull_code();
+        // The changes panel of a thread goes by the same setting.
+        self.every_pane(Self::follow_diff);
     }
 
     #[must_use]

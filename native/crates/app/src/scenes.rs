@@ -476,6 +476,13 @@ const FIRST: &[(&str, Scene)] = &[
         pulls_scenes::stack(app, true, true)
     }),
     ("pulls-stack-layers", pulls_scenes::stack_layers),
+    ("pulls-size", |app| pulls_scenes::sizes(app, false, false)),
+    ("pulls-size-stack", |app| {
+        pulls_scenes::sizes(app, true, false)
+    }),
+    ("pulls-size-stack-dark", |app| {
+        pulls_scenes::sizes(app, true, true)
+    }),
     ("pulls-filter-labels", |app| {
         pulls_scenes::filter_labels(app, false)
     }),
@@ -842,6 +849,24 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("diff-call", |app| diff(app, false, diff_scenes::call)),
     ("diff-call-dark", |app| diff(app, true, diff_scenes::call)),
+    ("diff-repositories", |app| {
+        diff(app, false, diff_scenes::several_of_a_turn)
+    }),
+    ("diff-repositories-dark", |app| {
+        diff(app, true, diff_scenes::several_of_a_turn)
+    }),
+    ("diff-repository", |app| {
+        diff(app, false, diff_scenes::several_to_read)
+    }),
+    ("diff-repository-dark", |app| {
+        diff(app, true, diff_scenes::several_to_read)
+    }),
+    ("diff-tests", |app| {
+        diff(app, false, diff_scenes::tests_hidden)
+    }),
+    ("diff-tests-dark", |app| {
+        diff(app, true, diff_scenes::tests_hidden)
+    }),
     ("diff-more", |app| diff(app, false, diff_scenes::more)),
     ("diff-more-dark", |app| diff(app, true, diff_scenes::more)),
     ("subagents", |app| subagent_scenes::rows(app, false)),

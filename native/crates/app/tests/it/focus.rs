@@ -80,6 +80,7 @@ const EXCEPT: &[(&str, usize, &str)] = &[
         1,
         "the settings lie over the window",
     ),
+    ("themes_view.rs", 2, "the settings lie over the window"),
     ("voice_keys_view.rs", 1, "the settings lie over the window"),
     ("voice_words_view.rs", 1, "the settings lie over the window"),
     (
@@ -95,6 +96,8 @@ const EXCEPT: &[(&str, usize, &str)] = &[
     ("saved_views_view.rs", 2, "a dialog"),
     ("thread_pulls_view.rs", 1, "a dialog"),
     ("draw_view.rs", 2, "a dialog"),
+    ("usage_rest_view.rs", 1, "a dialog"),
+    ("upkeep_view.rs", 1, "the settings lie over the window"),
     ("starts_view/create.rs", 1, "a dialog"),
     (
         "project_setup_view/actions.rs",

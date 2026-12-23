@@ -2,8 +2,8 @@
 
 use rune::Runtime;
 use serde_json::{Value, json};
-use talia_native::app::App;
 use talia_native::app::pull_branch::Drawn;
+use talia_native::app::{App, Main};
 use talia_native::issues_scenes;
 use talia_native::pull_branch_scenes::{armed, behind};
 use talia_native::pull_review_scenes::talk_activity;
@@ -577,4 +577,90 @@ fn the_checkout_command_is_copied() {
     let mut runtime = timed("pull-branch");
     reach(&mut runtime, "pull-copy-checkout");
     assert_eq!(newest(&runtime).0, "Checkout command copied");
+}
+
+/// A server of the two on the window.
+fn on<'a>(runtime: &'a Runtime<App>, id: &str) -> &'a Main {
+    if runtime.state.machines.current.as_deref() == Some(id) {
+        main_of(runtime)
+    } else {
+        runtime.state.machines.parked(id).expect(id)
+    }
+}
+
+/// Presses what has this name in the pane of this server.
+fn press_on(runtime: &mut Runtime<App>, id: &str, key: &str) {
+    let main = on(runtime, id);
+    let place = main.pane_ref(main.keyboard_pane()).expect("a pane").place();
+    let (inside, end) = (format!("pane:{place}/"), format!("/{key}"));
+    let elements = runtime.elements();
+    let mut paths = elements.iter().map(|one| &*one.path);
+    let found = paths.find(|path| path.contains(&inside) && path.ends_with(&end));
+    let found = found.map(str::to_owned).unwrap_or_else(|| {
+        let others = elements.iter().map(|one| &*one.path);
+        let others: Vec<_> = others.filter(|path| path.ends_with(&end)).collect();
+        panic!("no {key} of {id} in {inside}: {others:?}")
+    });
+    runtime.click(&found);
+    settle(runtime);
+}
+
+#[test]
+fn the_question_of_a_page_beside_another_servers_is_its_own() {
+    type Says = fn(&Main) -> bool;
+    let buttons: [(&str, Says, Says); 3] = [
+        (
+            "pull-merge",
+            |main| main.pull_page().is_some_and(|page| page.armed.is_some()),
+            |main| main.pull_page().is_some_and(|page| page.merging),
+        ),
+        ("pull-update:rebase", Main::pull_rebase_armed, |main| {
+            main.pull_branch_running() == Some("update-branch")
+        }),
+        ("pull-auto", Main::pull_auto_armed, |main| {
+            main.pull_branch_running() == Some("enable-auto-merge")
+        }),
+    ];
+    for (key, asks, done) in buttons {
+        let mut runtime = timed("pull");
+        talia_native::pull_branch_scenes::on_two_servers(&mut runtime.state);
+        settle(&mut runtime);
+        // The buttons that bring a branch up stand in the folded row about conflicts.
+        if key.starts_with("pull-update:") {
+            press_on(&mut runtime, "env-tower", "pull-conflicts");
+            press_on(&mut runtime, "env-desk", "pull-conflicts");
+        }
+        press_on(&mut runtime, "env-desk", key);
+        assert!(asks(on(&runtime, "env-desk")), "{key}");
+        // A press on the other page is a press elsewhere to the first one.
+        pass(&mut runtime, 500);
+        press_on(&mut runtime, "env-tower", key);
+        assert!(!asks(on(&runtime, "env-desk")), "{key}");
+        assert!(asks(on(&runtime, "env-tower")), "{key}");
+        pass(&mut runtime, 500);
+        press_on(&mut runtime, "env-tower", key);
+        assert!(done(on(&runtime, "env-tower")), "{key} is confirmed");
+        assert!(!done(on(&runtime, "env-desk")), "{key}");
+    }
+}
+
+#[test]
+fn the_approval_question_of_a_page_beside_another_servers_is_its_own() {
+    const KEY: &str = "pull-head-approve";
+    let mut runtime = timed("pull");
+    talia_native::pull_head_scenes::on_two_servers(&mut runtime.state);
+    settle(&mut runtime);
+    press_on(&mut runtime, "env-desk", KEY);
+    assert!(on(&runtime, "env-desk").pull_approve_state().0);
+    pass(&mut runtime, 500);
+    press_on(&mut runtime, "env-tower", KEY);
+    assert!(!on(&runtime, "env-desk").pull_approve_state().0);
+    assert!(on(&runtime, "env-tower").pull_approve_state().0);
+    pass(&mut runtime, 500);
+    press_on(&mut runtime, "env-tower", KEY);
+    assert!(
+        on(&runtime, "env-tower").pull_approve_state().1,
+        "confirmed"
+    );
+    assert!(!on(&runtime, "env-desk").pull_approve_state().1);
 }

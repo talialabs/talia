@@ -657,6 +657,18 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
     }
 }
 
+/// The preparation of a run's workspace, which the web app gives no row: the command that ran it,
+/// however it ended, and what a stop of it took back (`turnItemIsWorkspacePreparation`). A failure
+/// of it stays, with its Retry. Upstream shows one with `deferredWork`, which is never asked for.
+fn preparation_step(item: &TurnItem) -> bool {
+    match (item.kind.as_str(), item.status.as_str()) {
+        ("command_execution", _) => item.input == "Preparing workspace",
+        ("run_interrupt_request" | "run_interrupt_result", "cancelled") => true,
+        ("error", "cancelled") => item.failure["code"] == "workspace_preparation_failed",
+        _ => false,
+    }
+}
+
 /// An item with what decides about its place.
 #[derive(Clone, Debug)]
 struct Entry {
@@ -805,7 +817,11 @@ impl Entry {
         let refusal = limit::Refusal::of(&item);
         let list = task_list(&item);
         let limit = item.kind == "error" && item.failure["class"] == "usage_limit";
-        let kind = kind(&mut item, local);
+        let kind = if preparation_step(&item) {
+            None
+        } else {
+            kind(&mut item, local)
+        };
         let message = item.message_id.take();
         let interrupt = item.kind == "run_interrupt_request";
         let asked = item.started_at.as_ref().or(item.updated_at.as_ref());
@@ -1658,6 +1674,7 @@ impl ThreadFold {
             .filter(|entry| {
                 let kind = entry.wire.kind.as_str();
                 matches!(kind, "run_interrupt_request" | "run_interrupt_result")
+                    && entry.wire.status != "cancelled"
                     && self.is_visible(entry, starting)
             })
             .filter_map(|entry| entry.wire.run.as_deref())

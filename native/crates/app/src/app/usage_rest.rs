@@ -530,13 +530,15 @@ impl Main {
         editor.attempt = None;
     }
 
-    pub fn add_price_row(&mut self) {
-        if let Some(editor) = &mut self.usage.prices
-            && !editor.locked()
-        {
-            editor.attempt = None;
-            editor.add_row("");
+    /// Returns the row's id, where one was added.
+    pub fn add_price_row(&mut self) -> Option<String> {
+        let editor = self.usage.prices.as_mut()?;
+        if editor.locked() {
+            return None;
         }
+        editor.attempt = None;
+        editor.add_row("");
+        editor.rows.last().map(|row| row.id.clone())
     }
 
     /// A new row goes; a saved one is marked to be taken back, or no more.
