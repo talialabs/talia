@@ -9,7 +9,7 @@ use talia_native::app::settings::Page;
 use talia_native_client::Store;
 
 use crate::keyboard::letter;
-use crate::threads::choose;
+use crate::threads::{choose, row_of};
 use crate::window::{main_of, toast, toasted};
 use crate::{FRAME, enter, scene, settle};
 
@@ -259,6 +259,31 @@ fn folders_in_an_order_of_their_own_are_not_dragged() {
     let before = names(&runtime);
     drag(&mut runtime, "Harbour", "Lighthouse", None);
     assert_eq!(names(&runtime), before);
+}
+
+#[test]
+fn a_thread_let_go_on_another_folder_is_asked_to_move_there() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = folders(folder.path());
+    let listed = rows(&runtime);
+    let let_go = |runtime: &mut Runtime<App>, to: f32| {
+        let [x, y, _, h] = row_of(runtime, "t3");
+        runtime.pointer_down(x + 40.0, y + h / 2.0);
+        runtime.frame(FRAME);
+        runtime.pointer_move(x + 40.0, to);
+        settle(runtime);
+        runtime.pointer_up(x + 40.0, to);
+        settle(runtime);
+    };
+    // On a row of the list nothing is put in order.
+    let [_, y, _, h] = row_of(&runtime, "t5");
+    let_go(&mut runtime, y + h / 2.0);
+    assert_eq!(rows(&runtime), listed);
+    assert!(runtime.find("move-dialog").is_none());
+
+    let [_, y, _, h] = header(&runtime, "Harbour").0;
+    let_go(&mut runtime, y + h / 2.0);
+    assert!(runtime.find("move-dialog").is_some());
 }
 
 #[test]

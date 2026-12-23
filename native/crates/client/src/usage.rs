@@ -776,7 +776,7 @@ fn source_messages(sources: &[&Value]) -> Vec<String> {
 /// A moment as the page writes it, in this machine's time.
 #[must_use]
 pub fn date_time_local(at: Millis) -> String {
-    date_time_short(at, &TimeZone::system(), true)
+    date_time_short(at, &TimeZone::system(), crate::time::hour12())
 }
 
 /// Where the server says what this session may do.
@@ -1167,8 +1167,8 @@ mod tests {
                 .map(|period| match period {
                     Period::Day(day) => json!(day_short(&day)),
                     Period::Hour(at) => json!([
-                        hour_short(at, &zone, true),
-                        date_time_short(at, &zone, true)
+                        hour_short(at, &zone, crate::time::hour12()),
+                        date_time_short(at, &zone, crate::time::hour12())
                     ]),
                 })
                 .collect();

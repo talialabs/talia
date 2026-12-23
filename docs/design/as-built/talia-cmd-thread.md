@@ -20,6 +20,10 @@ the update and the follow-up message are decided in one plan, the message queued
 With `resumeRunId` the message is the server's notice "Resumed thread"; none is sent once that run
 has ended or was stopped, and the update is refused if another run has taken over.
 
+`metadata.update` with `linkedPullRequest` sets the thread's one linked pull request, the form older
+clients and the web's replacement of a finished one send. The link among `pullRequests` follows, by
+the rule `thread.pull-request.sync` uses (`talia_fold::relinked`).
+
 ## Proof
 
 `tests/cases.mjs` holds the cases; `tests/regenerate.sh` runs them through upstream's orchestrator
@@ -34,9 +38,8 @@ threads, thread groups turned on, and a run held `waiting` for its checkpoint wh
 
 ## Not built
 
-- `thread.auto-settle`, pull request and issue links. Of the groups,
+- `thread.auto-settle` and issue links. Of the groups,
   `thread.group.set` is built (`group.rs`, compared with upstream in `tests/expected/`).
-- `metadata.update` with `linkedPullRequest` is refused as not available.
 
 ## Needs from others
 

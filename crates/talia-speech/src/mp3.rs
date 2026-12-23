@@ -69,7 +69,8 @@ fn tag_length(bytes: &[u8]) -> usize {
 
 /// The frame that plays at `seconds`: its offset and when it starts; nothing
 /// until `bytes` reach it (`mp3FrameAt`).
-pub(crate) fn frame_from(bytes: &[u8], seconds: f64) -> Option<(usize, f64)> {
+#[must_use]
+pub fn frame_from(bytes: &[u8], seconds: f64) -> Option<(usize, f64)> {
     let mut at = tag_length(bytes);
     let mut elapsed = 0.0;
     while at + 4 <= bytes.len() {
@@ -91,7 +92,7 @@ pub(crate) fn frame_from(bytes: &[u8], seconds: f64) -> Option<(usize, f64)> {
 
 /// Counts the playing time of a stream as its chunks arrive (`mp3Duration`).
 #[derive(Default)]
-pub(crate) struct Duration {
+pub struct Duration {
     carry: Vec<u8>,
     skip: usize,
     started: bool,
@@ -99,7 +100,7 @@ pub(crate) struct Duration {
 }
 
 impl Duration {
-    pub(crate) fn push(&mut self, chunk: &[u8]) {
+    pub fn push(&mut self, chunk: &[u8]) {
         self.carry.extend_from_slice(chunk);
         if !self.started {
             if self.carry.len() < 10 {

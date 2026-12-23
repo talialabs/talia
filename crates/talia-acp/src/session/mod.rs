@@ -9,6 +9,7 @@ mod background;
 mod carried;
 mod emit;
 mod history;
+mod noticed;
 mod open;
 mod recovery;
 mod requests;
@@ -170,6 +171,9 @@ struct State {
     /// What the modes stood at when the session was last set, or last reported.
     configured_modes: HashMap<String, String>,
     policy: crate::policy::Policy,
+    /// Whether the agent last said of the open session that it works
+    /// (`rootForegroundWork`).
+    foreground: Option<bool>,
     turn: Option<Turn>,
     /// What the agent does beside and between the turns.
     background: background::Background,
@@ -197,6 +201,9 @@ struct State {
 /// What a native session keeps in its history and need not hear again.
 #[derive(Debug, Clone, Default)]
 struct Told {
+    /// How often the session has been compacted: what a prompt sent before the
+    /// last time said, is no longer known to it.
+    compactions: u64,
     wrap: Option<Instructions>,
     runtime: Option<String>,
     /// The app's notes, by key.
@@ -300,6 +307,11 @@ impl Listener for Ear {
         if let Some((session, failure)) = shared.adapter.flavor.retry_notice(method, params) {
             shared.update(|state, out, now| state.retrying(&session, failure, out, now));
         }
+        if let Some((session, notice)) = shared.adapter.flavor.session_notice(method, params) {
+            shared.update(|state, out, now| {
+                state.noticed(&shared, &session, notice, out, now);
+            });
+        }
         let end = shared.rewritten(|rewrite| rewrite.notified(method, params));
         if let Some(end) = end.flatten() {
             shared.update(|state, out, now| state.subagent_over(end, out, now));
@@ -351,6 +363,8 @@ impl Shared {
                 if fails {
                     state.fail_held(self, out, now);
                 }
+                // What still worked beside the turns did not survive it.
+                state.close_carried_by_exit(out, now);
                 // After the turn, which keeps what it left idle.
                 state.end_released(out, now, "failed");
                 state.forget_background(out, now);

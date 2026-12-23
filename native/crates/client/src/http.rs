@@ -243,13 +243,29 @@ pub(crate) async fn file(keys: &Keys, path: &str) -> Result<Vec<u8>, HttpError> 
 pub(crate) async fn own_file(keys: &Keys, path: &str) -> Result<Vec<u8>, HttpError> {
     let request = Request::builder().uri(path);
     let drawn = path.starts_with("/api/talia/page-picture?");
-    let patience = if drawn { PICTURE_PATIENCE } else { PATIENCE };
+    // A whole thread, which the web app waits a minute for.
+    let transcript = path.ends_with("/transcript");
+    let patience = if drawn {
+        PICTURE_PATIENCE
+    } else if transcript {
+        HISTORY_PATIENCE
+    } else {
+        PATIENCE
+    };
     let (status, body) = keys.transfer(patience, request, Bytes::new(), true).await?;
     // Why a page is not drawn is said to the person, so it is kept.
     if drawn && status == StatusCode::SERVICE_UNAVAILABLE && (1..=MOST_WORDS).contains(&body.len())
     {
         let words = String::from_utf8_lossy(&body).into_owned();
         return Err(HttpError::Refused(status, words));
+    }
+    let too_large = |body: &Bytes| {
+        let said = serde_json::from_slice::<serde_json::Value>(body);
+        said.is_ok_and(|said| said["reason"] == crate::thread_file::TOO_LARGE)
+    };
+    if transcript && status == StatusCode::BAD_REQUEST && too_large(&body) {
+        let reason = crate::thread_file::TOO_LARGE.to_owned();
+        return Err(HttpError::Refused(status, reason));
     }
     Ok(read_status(status, body)?.to_vec())
 }

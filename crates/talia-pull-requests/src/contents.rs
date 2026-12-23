@@ -64,6 +64,7 @@ impl Listing {
         if let Some((pages, repository)) = self.on_azure(&input).await {
             return self.azure_file_contents(pages, &repository, &input).await;
         }
+        self.origin_lacks("diffFileContents", &input).await?;
         let repository = self.addressed(&input).await?;
         let read = self.both_sides(&repository, &input).await;
         read.map_err(|failed| match failed {

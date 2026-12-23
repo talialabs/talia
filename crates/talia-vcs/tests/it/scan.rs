@@ -34,7 +34,13 @@ async fn finds_what_upstream_finds() -> Result<()> {
         };
         let theirs = expected[name].to_string();
         let theirs = theirs.replace("$ROOT/home", &home);
-        let theirs: Value = serde_json::from_str(&theirs.replace("$ROOT", &server.root))?;
+        let mut theirs: Value = serde_json::from_str(&theirs.replace("$ROOT", &server.root))?;
+        // A Mac's disk takes `aaa/b` and `aaa/B` for one folder.
+        if cfg!(target_os = "macos")
+            && let Some(folders) = theirs.get_mut("folders").and_then(Value::as_array_mut)
+        {
+            folders.retain(|folder| folder["name"] != "B");
+        }
         if ours != theirs {
             wrong.push(format!("{name}:\n  ours     {ours}\n  upstream {theirs}"));
         }

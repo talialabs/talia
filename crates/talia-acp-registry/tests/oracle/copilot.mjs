@@ -61,11 +61,23 @@ const steps = [
   event("subagent.completed", {}),
   event("assistant.idle", {}),
   event("something.else", { toolCallId: "x" }),
+  event("assistant.turn_start", {}),
+  event("assistant.turn_start", {}, "agent-b"),
+  event("assistant.turn_start", { aborted: true }),
+  event("assistant.idle", {}, "agent-b"),
+  event("assistant.idle", { aborted: true }),
+  event("assistant.idle", { aborted: false }),
+  event("session.compaction_complete", { success: true, outcome: "applied" }),
+  event("session.compaction_complete", { success: true }),
+  event("session.compaction_complete", { success: true, outcome: "rejected" }),
+  event("session.compaction_complete", { success: false, outcome: "applied" }),
+  event("session.compaction_complete", { success: true }, "agent-b"),
 ];
 
 const routing = copilot.makeCopilotSubagentRouting();
 let handler;
 let ended = null;
+let noticed = null;
 const context = {
   runtime: {
     handleExtNotification: (_method, _schema, handle) => {
@@ -74,16 +86,18 @@ const context = {
     },
   },
   finishSubagent: (notice) => Effect.sync(() => (ended = notice)),
-  markSessionCompacted: () => Effect.void,
-  reportForegroundWork: () => Effect.void,
+  markSessionCompacted: (sessionId) => Effect.sync(() => (noticed = [sessionId, "compacted"])),
+  reportForegroundWork: ({ sessionId, state }) =>
+    Effect.sync(() => (noticed = [sessionId, state === "running" ? "working" : "idle"])),
 };
 Effect.runSync(routing.registerExtensions(context));
 
 const routed = steps.map((step) => {
   if (step.event) {
     ended = null;
+    noticed = null;
     Effect.runSync(handler(step.event));
-    return { event: step.event, ends: ended };
+    return { event: step.event, ends: ended, notices: noticed };
   }
   return { update: step.update, becomes: routing.normalizeSessionUpdate(structuredClone(step.update)) };
 });

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use rune::{El, Key, KeyEvent, PayloadHover, PointerPress, Tx, col, el, icon, row, text};
 use rune_kit::{Menu, MenuItem};
 use talia_native_client::folders::Dot;
-use talia_native_client::settings::Machine;
+use talia_native_client::row_layout::Layout;
 use talia_native_client::time::Millis;
 
 use crate::app::drag::DISTANCE;
@@ -307,8 +307,9 @@ pub(crate) struct Folded<'a> {
     pub snoozable: bool,
     /// The buttons stay without the pointer.
     pub held: bool,
-    /// A second line, with the server and the kind of machine.
-    pub second: Option<(&'a str, Machine)>,
+    /// With two lines, what stands beside the title and on the line under it.
+    pub second: Option<(Vec<El>, Vec<El>)>,
+    pub layout: &'a Layout,
 }
 
 /// A thread's row in a folder: the title, lined up with the folder's name, and how it is doing;
@@ -322,6 +323,7 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
         snoozable,
         held,
         second,
+        layout,
     } = line;
     let sidebar::Row {
         thread,
@@ -359,10 +361,13 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
         buttons.group_opacity(0.0, 1.0)
     };
     let one = second.is_none();
-    let marked = |line: El| match one {
-        // One line has the terminals, the issues and the pull request.
-        true => line.children(glance_view::marks(look, (server, &thread.id), marks, 0)),
-        false => line,
+    let (beside, under) = second.unwrap_or_default();
+    // One line has the terminals, the issues and the pull request, those the layout does not hide.
+    let beside = if one {
+        let signs = glance_view::marks(look, (server, &thread.id), marks, 0);
+        signs.shown(layout).collect()
+    } else {
+        beside
     };
     // Keyed: a card of the same thread, outside the folders, has other things in the same places.
     let top = row()
@@ -382,9 +387,10 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
                 .grow(1.0)
                 .min_w(0.0),
         })
+        .children(beside)
         .children(thread.pinned.then(|| icon(&icons::PIN, 12.0).color(look.faint)));
     // Keyed: what comes and goes before it would else move its buttons.
-    let top = marked(top).child(
+    let top = top.child(
         el().key("corner")
             .min_w(32.0)
             .child(row().h(20.0).items_center().justify_end().child(corner))
@@ -395,27 +401,15 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
         .px(10.0)
         .justify_center()
         .child(top)
-        .children(second.map(|(environment, machine)| {
+        // In the title's column.
+        .children((!one).then(|| {
             row()
                 .mt(2.0)
                 .h(16.0)
                 .gap(6.0)
                 .items_center()
                 .child(el().w(20.0))
-                .child(glance_view::machine(look, machine))
-                .child(
-                    text(environment)
-                        .font(TINY)
-                        .color(look.muted)
-                        .truncate()
-                        .grow(1.0),
-                )
-                .children(glance_view::marks(
-                    look,
-                    (server, &thread.id),
-                    marks,
-                    thread.glance.subagents,
-                ))
+                .children(under)
         }));
     sidebar::surface(look, body, it)
 }
