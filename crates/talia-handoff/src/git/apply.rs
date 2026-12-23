@@ -8,6 +8,7 @@ use talia_git::{SubmoduleMode, WorktreeSettings, worktrees_directory};
 use talia_kernel::KeyedLocks;
 use tokio_util::sync::CancellationToken;
 
+use super::filters::{self, Arrived, CheckedOut};
 use super::run::Repo;
 use super::{MOVED_BRANCH_PREFIX, checkout_modules, temporary_ref};
 use crate::receive::{Bundle, SubagentBranch};
@@ -54,6 +55,8 @@ struct Undo {
 pub(crate) struct Applied {
     pub worktree_path: String,
     pub branch: Option<String>,
+    /// Files under a filter, which did not run.
+    pub as_stored: Vec<Arrived>,
     common_dir: String,
     undo: Undo,
 }
@@ -388,7 +391,7 @@ async fn check_out(
     request: &ApplyRequest<'_>,
     modules: &checkout_modules::Plan,
     staged: Option<&str>,
-) -> Result<(), Refusal> {
+) -> Result<Vec<Arrived>, Refusal> {
     // Read again here: a configuration may apply to worktrees only. No filter
     // runs, so LFS files land as pointers and nothing is downloaded from an
     // address a sent `.lfsconfig` names.
@@ -411,12 +414,20 @@ async fn check_out(
     } else {
         repo = repo.config("core.sparseCheckout=false");
     }
-    checkout_modules::check_out(&repo, folder, modules, request.stop).await?;
+    let in_modules = checkout_modules::check_out(&repo, folder, modules, request.stop).await?;
     // By path, so no branch that someone moved since is written.
     let index = staged.unwrap_or(&sent.tip);
     repo.run(folder, &["reset", "--quiet", index, "--", "."])
         .await?;
-    Ok(())
+    let made = CheckedOut {
+        tree: &sent.snapshot,
+        tip: &sent.tip,
+        staged,
+        prefix: "",
+    };
+    let mut as_stored = filters::settle(&repo, folder, &made).await?;
+    as_stored.extend(in_modules);
+    Ok(as_stored)
 }
 
 /// Puts the bundle into a new worktree of the project's repository, in the
@@ -471,18 +482,19 @@ pub(super) async fn apply_in(
         let held = repositories.lock(common_dir.clone()).await;
         let branch = add_worktree(&mut undo, &repo, request, folder_name).await?;
         drop(held);
-        check_out(&repo, &folder, request, &modules, staged.as_deref()).await?;
-        Ok(branch)
+        let as_stored = check_out(&repo, &folder, request, &modules, staged.as_deref()).await?;
+        Ok((branch, as_stored))
     }
     .await;
     match done {
-        Ok(branch) => {
+        Ok((branch, as_stored)) => {
             for name in &temporary {
                 let _ = undo.repo.run(&root, &["update-ref", "-d", name]).await;
             }
             Ok(Applied {
                 worktree_path: folder_name.to_owned(),
                 branch,
+                as_stored,
                 common_dir,
                 undo,
             })

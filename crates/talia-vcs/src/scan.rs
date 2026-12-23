@@ -69,15 +69,43 @@ fn base_name(path: &Path) -> String {
     bounded(&name.to_string_lossy())
 }
 
-/// Only regular files: reading a pipe would never end.
-fn read_file(path: &Path) -> Option<String> {
-    fs::metadata(path).ok().filter(Metadata::is_file)?;
-    let bytes = fs::read(path).ok()?;
-    Some(String::from_utf8_lossy(&bytes).into_owned())
+/// The places a scan could not look at. The settings go on without them, as
+/// upstream; a move may not, or it would leave what is there behind unsaid.
+#[derive(Default)]
+pub(crate) struct Unread(pub Vec<PathBuf>);
+
+impl Unread {
+    /// The answer, or that nothing is there for this user: a missing or a
+    /// closed folder holds no work of theirs. Anything else is noted.
+    fn or_note<T>(&mut self, path: &Path, answer: io::Result<T>) -> Option<T> {
+        use io::ErrorKind::{InvalidFilename, NotADirectory, NotFound, PermissionDenied};
+        let error = match answer {
+            Ok(answer) => return Some(answer),
+            Err(error) => error,
+        };
+        let nothing_there = matches!(
+            error.kind(),
+            NotFound | NotADirectory | PermissionDenied | InvalidFilename
+        ) || error.raw_os_error() == Some(libc::ELOOP);
+        if !nothing_there {
+            tracing::warn!(path = %path.display(), %error, "a scan could not look here");
+            self.0.push(path.to_owned());
+        }
+        None
+    }
+
+    /// Only regular files: reading a pipe would never end.
+    fn read_file(&mut self, path: &Path) -> Option<String> {
+        let metadata = self.or_note(path, fs::metadata(path));
+        metadata.filter(Metadata::is_file)?;
+        let bytes = self.or_note(path, fs::read(path))?;
+        Some(String::from_utf8_lossy(&bytes).into_owned())
+    }
 }
 
 pub(crate) fn declared_submodules(folder: &Path) -> Vec<String> {
-    let text = read_file(&folder.join(".gitmodules"));
+    // One that cannot be read declares nothing, so more is found, not less.
+    let text = Unread::default().read_file(&folder.join(".gitmodules"));
     text.map_or_else(Vec::new, |text| gitmodules_paths(&text))
 }
 
@@ -99,14 +127,14 @@ fn is_declared_submodule(folder: &Path) -> bool {
 
 /// Whether the folder is a repository of its own rather than a worktree or a
 /// submodule of another. `git` is its `.git`.
-pub(crate) fn owns_history(folder: &Path, git: &Metadata) -> bool {
+pub(crate) fn owns_history(folder: &Path, git: &Metadata, unread: &mut Unread) -> bool {
     if git.is_dir() {
         return true;
     }
     if !git.is_file() || git.len() > LARGEST_GITFILE {
         return false;
     }
-    let Some(text) = read_file(&folder.join(".git")) else {
+    let Some(text) = unread.read_file(&folder.join(".git")) else {
         return false;
     };
     let target = text.strip_prefix("gitdir: ").unwrap_or_default();
@@ -160,27 +188,27 @@ fn found(path: PathBuf, name: &str) -> Candidate {
 /// The folder if it is a repository, else the repositories right inside it:
 /// they are often kept under `src` or `packages`. Nothing is looked for in one
 /// whose name starts with a dot.
-fn repositories_at(folder: &Path, name: &str) -> Vec<Candidate> {
-    if let Ok(git) = fs::metadata(folder.join(".git")) {
-        let owns = owns_history(folder, &git);
+fn repositories_at(folder: &Path, name: &str, unread: &mut Unread) -> Vec<Candidate> {
+    if let Some(git) = unread.or_note(folder, fs::metadata(folder.join(".git"))) {
+        let owns = owns_history(folder, &git, unread);
         return Vec::from_iter(owns.then(|| found(folder.to_owned(), name)));
     }
     if name.starts_with('.') {
         return Vec::new();
     }
-    let entries = entries(folder).unwrap_or_default();
+    let entries = unread.or_note(folder, entries(folder)).unwrap_or_default();
     let names = folder_names(&entries).filter(|name| !name.starts_with('.'));
     let nested = names.filter_map(|name| {
         let nested = folder.join(name);
-        let git = fs::metadata(nested.join(".git")).ok()?;
-        owns_history(&nested, &git).then(|| found(nested, name))
+        let git = unread.or_note(&nested, fs::metadata(nested.join(".git")))?;
+        owns_history(&nested, &git, unread).then(|| found(nested, name))
     });
     nested.collect()
 }
 
 /// What a `.code-workspace` file lists, or `None` for one that cannot be read.
-fn listed_folders(root: &Path, file: &str) -> Option<Vec<Candidate>> {
-    let document = talia_json::parse_lenient(&read_file(&root.join(file))?).ok()?;
+fn listed_folders(root: &Path, file: &str, unread: &mut Unread) -> Option<Vec<Candidate>> {
+    let document = talia_json::parse_lenient(&unread.read_file(&root.join(file))?).ok()?;
     let text = |folder: &Value, key: &str| match folder.get(key) {
         None => Some(None),
         Some(value) => value.as_str().map(|text| Some(text.to_owned())),
@@ -210,21 +238,29 @@ fn listed_folders(root: &Path, file: &str) -> Option<Vec<Candidate>> {
     Some(listed)
 }
 
-/// Looks through `root`, an absolute path. It blocks.
+/// Looks through `root`, an absolute path, for as many folders as a project
+/// may track. It blocks.
 pub(crate) fn scan(root: &Path) -> io::Result<Scan> {
+    let mut scan = scan_all(root, &mut Unread::default())?;
+    scan.folders.truncate(MOST_FOLDERS);
+    Ok(scan)
+}
+
+/// As [`scan`], without a limit, and noting what it could not look at.
+pub(crate) fn scan_all(root: &Path, unread: &mut Unread) -> io::Result<Scan> {
     let entries = entries(root)?;
     // A file that cannot be read does not hide a good one after it.
     let mut workspace_files = entries
         .iter()
         .filter(|(name, _)| name.ends_with(".code-workspace"));
-    let listed =
-        workspace_files.find_map(|(name, _)| Some((root.join(name), listed_folders(root, name)?)));
+    let listed = workspace_files
+        .find_map(|(name, _)| Some((root.join(name), listed_folders(root, name, unread)?)));
     let (workspace_file, mut candidates) =
         listed.map_or((None, Vec::new()), |(file, folders)| (Some(file), folders));
     // Mix clones what a project depends on into `deps`.
     let is_mix = entries.iter().any(|(name, _)| name == "mix.exs");
     for name in folder_names(&entries).filter(|name| !is_mix || *name != "deps") {
-        candidates.extend(repositories_at(&root.join(name), name));
+        candidates.extend(repositories_at(&root.join(name), name, unread));
     }
 
     // Submodules follow the repository they are in.
@@ -257,6 +293,6 @@ pub(crate) fn scan(root: &Path) -> io::Result<Scan> {
         root: root.to_owned(),
         is_repository: root.join(".git").exists(),
         workspace_file,
-        folders: there.take(MOST_FOLDERS).collect(),
+        folders: there.collect(),
     })
 }

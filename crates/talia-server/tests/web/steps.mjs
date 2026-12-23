@@ -5320,8 +5320,21 @@ function sharedCheckout({ dir, env }) {
   return folder;
 }
 
+/** Work in a further repository of the project, two levels down, which Git does not see from the top. */
+function furtherWork({ dir, env }) {
+  const shared = join(dir, "shared");
+  const folder = join(shared, "packages/x");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(shared, ".git/info/exclude"), "/packages/\n");
+  writeFileSync(join(folder, "work.txt"), "not committed\n");
+  const git = (...args) => execFileSync("git", args, { cwd: folder, env });
+  git("init", "--quiet");
+  return { file: join(folder, "work.txt"), commit: () => (git("add", "-A"), git("commit", "--quiet", "-m", "Work")) };
+}
+
 /**
- * A thread goes to another machine from its menu: the app follows it there, and
+ * A thread goes to another machine from its menu, once no other repository of its project has
+ * uncommitted work: the app follows it there, says which file arrived as Git stores it, and
  * over there a worktree holds the file that was not committed.
  */
 async function moveThread(main) {
@@ -5355,10 +5368,21 @@ async function moveThread(main) {
   await send(page, "PARITY WRITE a file to move");
   await said(page, "Wrote parity.txt.").waitFor();
   await settle();
+  const further = furtherWork(walk.sandbox);
+  writeFileSync(join(walk.sandbox.dir, "shared/.gitattributes"), "*.key filter=git-crypt\n");
+  writeFileSync(join(walk.sandbox.dir, "shared/door.key"), "as Git stores it\n");
   const threads = page.getByRole("navigation", { name: "Threads" });
   await threads.locator('[aria-current="page"]').first().click({ button: "right" });
   await page.getByRole("menuitem", { name: /^Continue on another machine/ }).click();
   const dialog = page.getByRole("dialog").filter({ hasText: "Continue on another machine" });
+  await dialog.getByRole("button", { name: "Move to second machine" }).click();
+  await page.getByText("Tracked repository x has uncommitted changes that a move would leave behind.").first().waitFor();
+  await settle(1_000, 5_000);
+  await shoot("move-refused");
+  assert.equal(readFileSync(further.file, "utf8"), "not committed\n");
+  assert.equal(worktrees(theirs).length, 0, "nothing over there");
+  further.commit();
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
   const move = dialog.getByRole("button", { name: "Move to second machine" });
   await move.waitFor();
   await shoot("move-dialog");
@@ -5370,6 +5394,7 @@ async function moveThread(main) {
   await shown("PARITY WRITE a file to move");
   await shown(HELLO);
   await page.getByText("Thread moved from").waitFor();
+  await shown("1 file is here as Git stores it");
   // The link keeps talking, so the sockets are never quiet for long.
   await settle(1_000, 5_000);
   await shoot("moved-there");

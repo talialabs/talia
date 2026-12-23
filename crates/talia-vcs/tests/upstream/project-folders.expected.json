@@ -1,0 +1,1696 @@
+{
+ "repositories of every shape": {
+  "found": [
+   {
+    "path": "$ROOT/shop/apps/one/deep",
+    "name": "Deep one",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/shop/packages/x",
+    "name": "The x",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/shop/.config-repo",
+    "name": ".config-repo",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/shop/packages/apart",
+    "name": "apart",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/shop/skipped",
+    "name": "skipped",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/shop/skipped-not",
+    "name": "skipped-not",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/shop/top",
+    "name": "top",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/shop/vendor/skipped",
+    "name": "skipped",
+    "discovered": true
+   }
+  ],
+  "all": [
+   {
+    "path": "$ROOT/shop/apps/one/deep",
+    "name": "Deep one",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/shop/packages/x",
+    "name": "The x",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/shop/.config-repo",
+    "name": ".config-repo",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/shop/packages/apart",
+    "name": "apart",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/shop/skipped",
+    "name": "skipped",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/shop/skipped-not",
+    "name": "skipped-not",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/shop/top",
+    "name": "top",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/shop/vendor/skipped",
+    "name": "skipped",
+    "discovered": true
+   }
+  ]
+ },
+ "with folders someone added": {
+  "found": [
+   {
+    "path": "$ROOT/shop/apps/one/deep",
+    "name": "Deep one",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/shop/packages/x",
+    "name": "The x",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/shop/.config-repo",
+    "name": ".config-repo",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/shop/packages/apart",
+    "name": "apart",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/shop/skipped",
+    "name": "skipped",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/shop/skipped-not",
+    "name": "skipped-not",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/shop/top",
+    "name": "top",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/shop/vendor/skipped",
+    "name": "skipped",
+    "discovered": true
+   }
+  ],
+  "all": [
+   {
+    "path": "$ROOT/shop/apps/one/deep",
+    "name": "Deep one",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/shop/packages/x",
+    "name": "The x",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/shop/.config-repo",
+    "name": ".config-repo",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/shop/packages/apart",
+    "name": "apart",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/shop/skipped",
+    "name": "skipped",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/shop/skipped-not",
+    "name": "skipped-not",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/shop/top",
+    "name": "top",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/shop/vendor/skipped",
+    "name": "skipped",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/outside",
+    "name": "Outside"
+   },
+   {
+    "path": "$ROOT/shop/trees/own",
+    "name": "A worktree"
+   }
+  ]
+ },
+ "some left out": {
+  "found": [
+   {
+    "path": "$ROOT/ignoring/.config-repo",
+    "name": ".config-repo",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/ignoring/packages/apart",
+    "name": "apart",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/ignoring/skipped-not",
+    "name": "skipped-not",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/ignoring/top",
+    "name": "top",
+    "discovered": true
+   }
+  ],
+  "all": [
+   {
+    "path": "$ROOT/ignoring/.config-repo",
+    "name": ".config-repo",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/ignoring/packages/apart",
+    "name": "apart",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/ignoring/skipped-not",
+    "name": "skipped-not",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/ignoring/top",
+    "name": "top",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/ignoring/vendor/skipped",
+    "name": "Added all the same"
+   }
+  ]
+ },
+ "all left out": {
+  "found": [],
+  "all": [
+   {
+    "path": "$ROOT/outside",
+    "name": "Outside"
+   }
+  ]
+ },
+ "a t3.json that is not valid": {
+  "found": [
+   {
+    "path": "$ROOT/invalid/apps/one/deep",
+    "name": "Deep one",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/invalid/packages/x",
+    "name": "The x",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/invalid/.config-repo",
+    "name": ".config-repo",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/invalid/packages/apart",
+    "name": "apart",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/invalid/skipped",
+    "name": "skipped",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/invalid/skipped-not",
+    "name": "skipped-not",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/invalid/top",
+    "name": "top",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/invalid/vendor/skipped",
+    "name": "skipped",
+    "discovered": true
+   }
+  ],
+  "all": [
+   {
+    "path": "$ROOT/invalid/apps/one/deep",
+    "name": "Deep one",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/invalid/packages/x",
+    "name": "The x",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/invalid/.config-repo",
+    "name": ".config-repo",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/invalid/packages/apart",
+    "name": "apart",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/invalid/skipped",
+    "name": "skipped",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/invalid/skipped-not",
+    "name": "skipped-not",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/invalid/top",
+    "name": "top",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/invalid/vendor/skipped",
+    "name": "skipped",
+    "discovered": true
+   }
+  ]
+ },
+ "more than a project tracks": {
+  "found": [
+   {
+    "path": "$ROOT/many/d1",
+    "name": "d1",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d10",
+    "name": "d10",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d100",
+    "name": "d100",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d101",
+    "name": "d101",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d102",
+    "name": "d102",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d103",
+    "name": "d103",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d104",
+    "name": "d104",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d105",
+    "name": "d105",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d106",
+    "name": "d106",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d107",
+    "name": "d107",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d108",
+    "name": "d108",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d109",
+    "name": "d109",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d11",
+    "name": "d11",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d110",
+    "name": "d110",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d111",
+    "name": "d111",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d112",
+    "name": "d112",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d113",
+    "name": "d113",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d114",
+    "name": "d114",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d115",
+    "name": "d115",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d116",
+    "name": "d116",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d117",
+    "name": "d117",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d118",
+    "name": "d118",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d119",
+    "name": "d119",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d12",
+    "name": "d12",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d120",
+    "name": "d120",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d121",
+    "name": "d121",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d122",
+    "name": "d122",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d123",
+    "name": "d123",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d124",
+    "name": "d124",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d125",
+    "name": "d125",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d126",
+    "name": "d126",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d127",
+    "name": "d127",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d128",
+    "name": "d128",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d129",
+    "name": "d129",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d13",
+    "name": "d13",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d130",
+    "name": "d130",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d131",
+    "name": "d131",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d132",
+    "name": "d132",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d133",
+    "name": "d133",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d134",
+    "name": "d134",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d135",
+    "name": "d135",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d136",
+    "name": "d136",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d137",
+    "name": "d137",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d138",
+    "name": "d138",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d139",
+    "name": "d139",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d14",
+    "name": "d14",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d140",
+    "name": "d140",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d15",
+    "name": "d15",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d16",
+    "name": "d16",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d17",
+    "name": "d17",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d18",
+    "name": "d18",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d19",
+    "name": "d19",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d2",
+    "name": "d2",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d20",
+    "name": "d20",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d21",
+    "name": "d21",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d22",
+    "name": "d22",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d23",
+    "name": "d23",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d24",
+    "name": "d24",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d25",
+    "name": "d25",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d26",
+    "name": "d26",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d27",
+    "name": "d27",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d28",
+    "name": "d28",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d29",
+    "name": "d29",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d3",
+    "name": "d3",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d30",
+    "name": "d30",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d31",
+    "name": "d31",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d32",
+    "name": "d32",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d33",
+    "name": "d33",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d34",
+    "name": "d34",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d35",
+    "name": "d35",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d36",
+    "name": "d36",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d37",
+    "name": "d37",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d38",
+    "name": "d38",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d39",
+    "name": "d39",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d4",
+    "name": "d4",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d40",
+    "name": "d40",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d41",
+    "name": "d41",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d42",
+    "name": "d42",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d43",
+    "name": "d43",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d44",
+    "name": "d44",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d45",
+    "name": "d45",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d46",
+    "name": "d46",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d47",
+    "name": "d47",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d48",
+    "name": "d48",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d49",
+    "name": "d49",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d5",
+    "name": "d5",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d50",
+    "name": "d50",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d51",
+    "name": "d51",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d52",
+    "name": "d52",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d53",
+    "name": "d53",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d54",
+    "name": "d54",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d55",
+    "name": "d55",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d56",
+    "name": "d56",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d57",
+    "name": "d57",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d58",
+    "name": "d58",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d59",
+    "name": "d59",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d6",
+    "name": "d6",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d60",
+    "name": "d60",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d61",
+    "name": "d61",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d62",
+    "name": "d62",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d63",
+    "name": "d63",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d64",
+    "name": "d64",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d65",
+    "name": "d65",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d66",
+    "name": "d66",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d67",
+    "name": "d67",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d68",
+    "name": "d68",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d69",
+    "name": "d69",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d7",
+    "name": "d7",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d70",
+    "name": "d70",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d71",
+    "name": "d71",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d72",
+    "name": "d72",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d73",
+    "name": "d73",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d74",
+    "name": "d74",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d75",
+    "name": "d75",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d76",
+    "name": "d76",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d77",
+    "name": "d77",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d78",
+    "name": "d78",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d79",
+    "name": "d79",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d8",
+    "name": "d8",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d80",
+    "name": "d80",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d81",
+    "name": "d81",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d82",
+    "name": "d82",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d83",
+    "name": "d83",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d84",
+    "name": "d84",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d85",
+    "name": "d85",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d86",
+    "name": "d86",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d87",
+    "name": "d87",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d88",
+    "name": "d88",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d89",
+    "name": "d89",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d9",
+    "name": "d9",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d90",
+    "name": "d90",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d91",
+    "name": "d91",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d92",
+    "name": "d92",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d93",
+    "name": "d93",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d94",
+    "name": "d94",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d95",
+    "name": "d95",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d96",
+    "name": "d96",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d97",
+    "name": "d97",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d98",
+    "name": "d98",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d99",
+    "name": "d99",
+    "discovered": true
+   }
+  ],
+  "all": [
+   {
+    "path": "$ROOT/many/d1",
+    "name": "d1",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d10",
+    "name": "d10",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d100",
+    "name": "d100",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d101",
+    "name": "d101",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d102",
+    "name": "d102",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d103",
+    "name": "d103",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d104",
+    "name": "d104",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d105",
+    "name": "d105",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d106",
+    "name": "d106",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d107",
+    "name": "d107",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d108",
+    "name": "d108",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d109",
+    "name": "d109",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d11",
+    "name": "d11",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d110",
+    "name": "d110",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d111",
+    "name": "d111",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d112",
+    "name": "d112",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d113",
+    "name": "d113",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d114",
+    "name": "d114",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d115",
+    "name": "d115",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d116",
+    "name": "d116",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d117",
+    "name": "d117",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d118",
+    "name": "d118",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d119",
+    "name": "d119",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d12",
+    "name": "d12",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d120",
+    "name": "d120",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d121",
+    "name": "d121",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d122",
+    "name": "d122",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d123",
+    "name": "d123",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d124",
+    "name": "d124",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d125",
+    "name": "d125",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d126",
+    "name": "d126",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d127",
+    "name": "d127",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d128",
+    "name": "d128",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d129",
+    "name": "d129",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d13",
+    "name": "d13",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d130",
+    "name": "d130",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d131",
+    "name": "d131",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d132",
+    "name": "d132",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d133",
+    "name": "d133",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d134",
+    "name": "d134",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d135",
+    "name": "d135",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d136",
+    "name": "d136",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d137",
+    "name": "d137",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d138",
+    "name": "d138",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d139",
+    "name": "d139",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d14",
+    "name": "d14",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d140",
+    "name": "d140",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d15",
+    "name": "d15",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d16",
+    "name": "d16",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d17",
+    "name": "d17",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d18",
+    "name": "d18",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d19",
+    "name": "d19",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d2",
+    "name": "d2",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d20",
+    "name": "d20",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d21",
+    "name": "d21",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d22",
+    "name": "d22",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d23",
+    "name": "d23",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d24",
+    "name": "d24",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d25",
+    "name": "d25",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d26",
+    "name": "d26",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d27",
+    "name": "d27",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d28",
+    "name": "d28",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d29",
+    "name": "d29",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d3",
+    "name": "d3",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d30",
+    "name": "d30",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d31",
+    "name": "d31",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d32",
+    "name": "d32",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d33",
+    "name": "d33",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d34",
+    "name": "d34",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d35",
+    "name": "d35",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d36",
+    "name": "d36",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d37",
+    "name": "d37",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d38",
+    "name": "d38",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d39",
+    "name": "d39",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d4",
+    "name": "d4",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d40",
+    "name": "d40",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d41",
+    "name": "d41",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d42",
+    "name": "d42",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d43",
+    "name": "d43",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d44",
+    "name": "d44",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d45",
+    "name": "d45",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d46",
+    "name": "d46",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d47",
+    "name": "d47",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d48",
+    "name": "d48",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d49",
+    "name": "d49",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d5",
+    "name": "d5",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d50",
+    "name": "d50",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d51",
+    "name": "d51",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d52",
+    "name": "d52",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d53",
+    "name": "d53",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d54",
+    "name": "d54",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d55",
+    "name": "d55",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d56",
+    "name": "d56",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d57",
+    "name": "d57",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d58",
+    "name": "d58",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d59",
+    "name": "d59",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d6",
+    "name": "d6",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d60",
+    "name": "d60",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d61",
+    "name": "d61",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d62",
+    "name": "d62",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d63",
+    "name": "d63",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d64",
+    "name": "d64",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d65",
+    "name": "d65",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d66",
+    "name": "d66",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d67",
+    "name": "d67",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d68",
+    "name": "d68",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d69",
+    "name": "d69",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d7",
+    "name": "d7",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d70",
+    "name": "d70",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d71",
+    "name": "d71",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d72",
+    "name": "d72",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d73",
+    "name": "d73",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d74",
+    "name": "d74",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d75",
+    "name": "d75",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d76",
+    "name": "d76",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d77",
+    "name": "d77",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d78",
+    "name": "d78",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d79",
+    "name": "d79",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d8",
+    "name": "d8",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d80",
+    "name": "d80",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d81",
+    "name": "d81",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d82",
+    "name": "d82",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d83",
+    "name": "d83",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d84",
+    "name": "d84",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d85",
+    "name": "d85",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d86",
+    "name": "d86",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/many/d87",
+    "name": "d87",
+    "discovered": true
+   },
+   {
+    "path": "$ROOT/outside",
+    "name": "Outside"
+   }
+  ]
+ },
+ "two levels down": {
+  "found": [
+   {
+    "path": "$ROOT/below/inner/repo",
+    "name": "repo",
+    "discovered": true
+   }
+  ],
+  "all": [
+   {
+    "path": "$ROOT/below/inner/repo",
+    "name": "repo",
+    "discovered": true
+   }
+  ]
+ },
+ "nothing in it": {
+  "found": [],
+  "all": []
+ },
+ "nothing there": {
+  "found": [],
+  "all": []
+ }
+}
