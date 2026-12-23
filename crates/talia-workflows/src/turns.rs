@@ -228,7 +228,7 @@ fn duration_text(millis: i64) -> String {
     }
 }
 
-fn is_project_path(project: &str) -> bool {
+pub(crate) fn is_project_path(project: &str) -> bool {
     let drive = project.as_bytes();
     project.starts_with('/')
         || (drive.len() > 2

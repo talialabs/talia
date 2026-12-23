@@ -8,6 +8,7 @@ mod error;
 mod exec;
 mod hooks;
 mod host;
+mod opened;
 mod pools;
 mod prune;
 mod rpc;
@@ -31,7 +32,8 @@ use futures_util::StreamExt as _;
 use talia_app::{Feature, Phase, Registry, ServerOptions};
 use talia_auth::LinkSessions;
 use talia_kernel::{
-    Dispatcher, Env, ProviderSnapshots, Reads, ServerLaunches, SettingsReader, WorkflowRuns,
+    Dispatcher, Env, IssueActions, ProviderSnapshots, PullRequestActions, Reads, ServerLaunches,
+    SettingsReader, WorkflowRuns,
 };
 use talia_shell::ProjectShells;
 use talia_store::Store;
@@ -42,6 +44,8 @@ use crate::service::{Ports, Service};
 /// wants `SettingsReader`, without which workflows are off, and `LinkSessions`,
 /// which names who answered a question. Agent steps want `ServerLaunches`,
 /// `Dispatcher`, `Reads`, `ProjectShells` and `ProviderSnapshots`.
+/// The `opened` triggers want `IssueActions`, `PullRequestActions` and
+/// `ProjectShells`.
 pub struct WorkflowsFeature;
 
 impl Feature for WorkflowsFeature {
@@ -61,6 +65,8 @@ impl Feature for WorkflowsFeature {
             reads: app.wants::<dyn Reads>(),
             providers: app.wants::<dyn ProviderSnapshots>(),
             projects: app.wants::<dyn ProjectShells>(),
+            issues: app.wants::<dyn IssueActions>(),
+            pull_requests: app.wants::<dyn PullRequestActions>(),
         }));
         rpc::register(app, &service);
         app.provides::<dyn WorkflowRuns>(Arc::new(agent::AgentRuns(service.clone())));
