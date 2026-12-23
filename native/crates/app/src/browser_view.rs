@@ -510,13 +510,6 @@ fn takes_input(room: El, live: &Live) -> El {
             {
                 main.leave_browser_page();
             }
-        })
-        // On the page or in the annotation's panel over it, the dictation keys are the
-        // annotation's, as in the web app.
-        .on_focus_within_change(|app: &mut App, focused: bool, _: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.mark_focus(focused);
-            }
         });
     if connected {
         room.cursor(Cursor::Default)
