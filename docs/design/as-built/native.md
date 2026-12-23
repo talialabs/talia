@@ -777,8 +777,9 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
 - "Checkouts" (`project_setup_view/checkouts.rs`) gives every checkout of the
   project's group its grouping rule, kept on the device as the web app's
   `sidebarProjectGroupingMode` and `…Overrides` (`shell::groups::Rules`, checked
-  against upstream in `tests/upstream/groups.mjs`). The device's own rule has no
-  control here; it stays "Group by repository".
+  against upstream in `tests/upstream/groups.mjs`). The device's own rule is the
+  switch "Project grouping" (General, Sidebar): off is "separate", on is the mode
+  it was last on (`lastEnabledProjectGroupingMode`, the web app's local key).
 - The worktree commands are read when the page opens, after an approval and on a
   new connection; a read that failed has Retry.
 - For tests: the folder of `Home::new()` is not a git repository until the test
@@ -1301,8 +1302,17 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   shows the download, cancels it, offers "Update Codex" and "Use existing CLI"; "Runtime" shows the three paths the
   server chose, read-only as in the web app. "Connect a ChatGPT account instead" in the add wizard adds an account.
   As in the web app, an instance on the existing CLI has no switch back: an account is added instead.
-  Not built: installing the CLI for the existing way (`ProviderSetupSection`, `provider.install` for other drivers),
-  and hiding the buttons from a session without `providers:manage` (the server refuses it).
+  Not built: installing the CLI for the existing way (`ProviderSetupSection`, `provider.install` for other drivers).
+- A session without `providers:manage` is told so ("Limited permissions"): "Add provider" and the sign-in card are
+  not drawn, the switches and the fields of an instance are shown and off, and "Usage providers" has no buttons.
+  Text generators have no "Add generator" and no menu, their switch is shown and off. Models are not locked as a
+  block: favourites, order and what the picker shows need only `settings:write`; a model of one's own needs the
+  right. A dialog or question open when the "no" arrives is closed. The answer is asked again when the settings
+  page opens and after a reconnect; the old one holds until the new one is there.
+- "Usage providers": the hubs and HTTP sources of `usageLimitSources`, added in the web app's two dialogs and
+  removed after a question (`client/src/usage_sources.rs`, the ids compared with the web app's code;
+  `app/usage_sources.rs`, `usage_sources_view.rs`). The key is in a secure field, or read from a secret provider,
+  and goes with the dialog. As in the web app a source cannot be edited: add its address again.
 - "Text generators" under the providers: add and edit in two steps (check the
   service's model list, then pick it for titles, commit messages or voice
   cleanup and test it), switch, remove after a question, list and refresh the
@@ -1390,7 +1400,7 @@ server, finds a thread by its server's name and searches the messages of each;
 a row of another server is a `Command::There`, which shows that server first.
 
 Not yet: with one server two checkouts of a repository are two projects (the web
-app joins them too); the grouping setting and the web's pinned and archived
+app joins them too); the web's pinned and archived
 projects and server filter; a group's settings page is the one project's; "New
 thread in" takes the shown thread's server or the group's own; "Send and go to
 next" and "Back" stay on one server. Message matches of several servers are
@@ -2543,15 +2553,14 @@ Each is dimmed until the server has said the session may change it (`providers:m
 
 A setting is offered only when what it sets exists here. Missing, with whose row it is:
 
-- General: project grouping, project order, navigation entries (52). Join requests (T3 Connect).
+- General: project order, navigation entries (52). Join requests (T3 Connect).
   The language (the app is English). Time format, "show usage consumed", confirmations of
   archiving and unpinning: no row, not built.
 - Chat: rich text (51), image resizing, side chats' place (64), opening at your last message,
   tool calls in chat, screen reader announcements and window title (58).
 - Threads: project defaults (73).
 - Appearance but light/dark and word wrap: 55; thread details: 65.
-- Providers, also compact idle threads and usage providers: 72. Source control, all rows: 74.
-  Secrets: 76.
+- Providers: 72. Source control, all rows: 74. Secrets: 76.
   Worktree submodules, background activity, diagnostics, telemetry export: 77.
 - Maintenance: agent feedback is not drawn, the server offers agents none (it could send it
   nowhere). The git fetch interval is in the dialog of background activity.
@@ -2656,10 +2665,21 @@ A setting is offered only when what it sets exists here. Missing, with whose row
   that only a rewrite gives back. The rewrite asks first; without the right or the server's offer the
   command is there to copy. Unlike the web app it names only the machine shown (the web lists all
   connected ones), and says "talia" for the server. "Dismiss" is kept on the device.
-- Missing: the choice of machines or a project (belongs above the first section; `client/upkeep.rs`
-  reads only the machine's rules), the web's feedback row (it goes to another team). "Start from
-  remote" is also still on the Threads page,
-  which has the project picker; take it from there when Worktrees has one.
+- One project (`SCOPED_PAGES` has Worktrees and Maintenance): the picker in the head, a project's
+  cleanup as Inherit / Off / Custom (only for a server that says `projectWorktreeCleanup`), each
+  rule written with the whole set as the web app does. A setting only all projects share says "Set
+  for all projects" instead of its control. As in the web app, a project's Maintenance has no
+  "Artifacts and logs", "Delete now", last run or database notice.
+- One machine (`upkeep_view/picker.rs`, `App::settings_of_machine`): with more than one, the head of
+  Worktrees, Maintenance and Diagnostics names the machine shown. Picking another one switches the
+  window to it and opens the same page there. A question that waits to be confirmed is dropped when
+  the machine or the project changes, so it cannot delete somewhere else.
+- Unlike the web app there is no "All machines" and no level of one checkout.
+- Missing: Inherit does not say which rules of the machine then hold (nor does the web app); a
+  project's save that is lost with the connection says only the error; two machines of the same name
+  are told apart only in the open list.
+- Missing: the web's feedback row (talia sends no feedback). "Start from remote" is also still on
+  the Threads page.
 - Tried against a real server: the "unchanged" rule on a branch that was merged, and a worktree with
   an untracked file. "Pull request is merged" needs a forge and is not tried from this app. The
   Diagnostics page and a signal are tried only with made-up answers.
