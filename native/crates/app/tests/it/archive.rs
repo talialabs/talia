@@ -87,13 +87,6 @@ fn the_page_lists_and_searches_the_archive() {
     }
     settle(&mut runtime);
     assert!(rows(&runtime).is_empty());
-    let seen: Vec<_> = (runtime.elements().into_iter())
-        .filter_map(|one| Some((one.key?, one.text, one.accessible_name, one.rect)))
-        .filter(|one| one.3[0] > 300.0)
-        .collect();
-    eprintln!("{seen:?} {:?}", main_of(&runtime).archive.search().text);
-    let main = main_of(&runtime);
-    eprintln!("{:?} {} {:?} {:?}", main.settings_page(), main.has_archived(), main.archive.groups().map(<[_]>::len), main.archived().len());
     click(&mut runtime, "archive-clear");
     assert_eq!(rows(&runtime), ["a1", "a2", "a3"]);
 }
