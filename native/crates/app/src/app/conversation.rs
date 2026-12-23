@@ -33,6 +33,8 @@ pub enum Opened {
     Loading,
     Ready {
         lines: Arc<[String]>,
+        /// The same as it came.
+        text: Arc<str>,
         /// Only the beginning of a large file came.
         truncated: bool,
     },
@@ -323,6 +325,9 @@ impl Main {
 
     /// Reads the file of the tab that is shown, if it is not here.
     pub(super) fn load_shown_file(&mut self) {
+        if self.follow_file_tools() {
+            return;
+        }
         let Some(Surface::File(path)) = self.surface() else {
             return;
         };
@@ -354,6 +359,7 @@ impl Main {
         let opened = match file_link::contents(answer) {
             Some((contents, truncated)) => Opened::Ready {
                 lines: contents.lines().map(str::to_owned).collect(),
+                text: contents.into(),
                 truncated,
             },
             None => Opened::Failed("The file cannot be read.".to_owned()),

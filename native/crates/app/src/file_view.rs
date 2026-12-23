@@ -7,6 +7,7 @@ use rune::{El, GrowthSpec, ScrollSpec, col, el, row, text};
 
 use crate::app::App;
 use crate::app::conversation::Opened;
+use crate::file_tools_view;
 use crate::look::{Look, SMALL, TINY};
 
 /// The viewport, to scroll it to a line.
@@ -28,9 +29,23 @@ pub fn view(look: &Look, app: &App, path: &str, dark: bool) -> El {
         .h(36.0)
         .px(12.0)
         .items_center()
-        .child(text(path).font(TINY).color(look.muted).truncate());
+        .gap(8.0)
+        .child(
+            text(path)
+                .font(TINY)
+                .color(look.muted)
+                .grow(1.0)
+                .min_w(0.0)
+                .truncate(),
+        )
+        .children(main.map_or_else(Vec::new, |main| file_tools_view::head(look, main, path)));
+    if let Some(body) = main.and_then(|main| file_tools_view::body(app, main, path, dark)) {
+        return col().grow(1.0).min_h(0.0).child(head).child(body);
+    }
     let body = match opened {
-        Some(Opened::Ready { lines, truncated }) => {
+        Some(Opened::Ready {
+            lines, truncated, ..
+        }) => {
             let note = truncated.then(|| {
                 col().px(12.0).pb(4.0).child(
                     text("The file is large. Only its beginning is shown.")
