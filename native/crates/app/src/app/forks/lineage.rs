@@ -8,9 +8,13 @@ use serde_json::{Value, json};
 use talia_native_client::Call;
 use talia_native_client::catalog;
 use talia_native_client::forks::lineage::{self, Kin, Relation, Relative};
-use talia_native_client::wire::Thread;
+use talia_native_client::wire::{ModelSelection, Thread};
 
 use crate::app::Main;
+
+mod agents;
+
+pub use agents::{Agent, Agents, Group};
 
 /// How many relatives the card shows at first, and how many more for each press.
 const FIRST: usize = 5;
@@ -31,6 +35,13 @@ pub struct State {
     /// The archived threads, as last asked for, by id: the list has them not, and an archived fork
     /// is still a fork.
     archived: Vec<(String, Kin)>,
+    /// Of which thread "Previous agents" is open.
+    previous_open: Option<String>,
+    /// As [`State::more`], for the agents at work and the earlier ones.
+    more_active: Option<(String, usize)>,
+    more_previous: Option<(String, usize)>,
+    /// The thread of the subagent that is being stopped.
+    stopping: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -76,6 +87,10 @@ pub struct Section {
     pub merge: Option<Merge>,
     /// "Lineage actions" is there, and whether it is open and busy.
     pub actions: Option<(bool, bool)>,
+    /// The thread's subagents.
+    pub agents: Agents,
+    /// The button to their panel is there, and whether that is open.
+    pub panel: Option<bool>,
 }
 
 impl Main {
@@ -104,7 +119,8 @@ impl Main {
             .into_iter()
             .filter_map(|relative| self.line(relative))
             .collect();
-        if lines.is_empty() {
+        let agents = self.lineage_agents();
+        if lines.is_empty() && agents.is_empty() {
             return None;
         }
         let own = self.thread_row().map(|row| &row.kin);
@@ -127,6 +143,8 @@ impl Main {
             .filter(|(of, _)| *of == thread.id)
             .map_or(FIRST, |(_, shown)| *shown);
         Some(Section {
+            panel: self.lineage_panel(),
+            agents,
             shown: more.min(lines.len()),
             lines,
             folded: state.folded,
@@ -154,16 +172,7 @@ impl Main {
         let agent = row.map(|row| {
             let known = self.view.catalog.model(&row.selection);
             let model = known.map_or_else(|| row.model.clone(), |model| model.short.clone());
-            // Only an effort that was set is named.
-            let effort = known.and_then(|model| {
-                let effort = { model.traits.iter() }.find(|one| {
-                    matches!(one.id.as_str(), "reasoningEffort" | "effort" | "reasoning")
-                })?;
-                let set = { row.selection.options.iter() }.any(|option| option.id == effort.id);
-                catalog::chosen(&row.selection, effort)
-                    .filter(|_| set)
-                    .map(|choice| choice.label.clone())
-            });
+            let effort = self.set_effort(&row.selection);
             (row.provider.clone(), model, effort)
         });
         let title = match relative.relation {
@@ -177,6 +186,17 @@ impl Main {
             relation: relative.relation,
             agent,
         })
+    }
+
+    /// The effort that a selection sets, by name. Only one that was set is named.
+    fn set_effort(&self, selection: &ModelSelection) -> Option<String> {
+        let model = self.view.catalog.model(selection)?;
+        let effort = { model.traits.iter() }
+            .find(|one| matches!(one.id.as_str(), "reasoningEffort" | "effort" | "reasoning"))?;
+        let set = { selection.options.iter() }.any(|option| option.id == effort.id);
+        catalog::chosen(selection, effort)
+            .filter(|_| set)
+            .map(|choice| choice.label.clone())
     }
 
     /// The titles that could not be read are asked for again.

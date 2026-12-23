@@ -1,0 +1,133 @@
+//! How long a turn took, for the line that folds it away (`turnElapsedMs` in the web app's
+//! `MessagesTimeline.logic.ts`). The run's own times count only for the latest turn; every other
+//! turn goes from the message that began it to the last thing in it, which is all an older page
+//! brings.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use crate::thread::{Item, Kind, ThreadView};
+use crate::time::{Millis, optional};
+use crate::wire::TurnItem;
+
+/// The times of one item as the web app's timeline has them.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Stamp {
+    /// `startedAt`, else `updatedAt`.
+    created: Option<Millis>,
+    updated: Option<Millis>,
+    /// When it ended: a message at its last change, work that a stop cut short when it stopped,
+    /// and all else when it was made.
+    end: Option<Millis>,
+    /// A message sent into a running turn.
+    pub steer: bool,
+}
+
+/// By the id of the item.
+pub type Stamps = HashMap<Arc<str>, Stamp>;
+
+impl Stamp {
+    pub(crate) fn of(item: &TurnItem) -> Self {
+        let updated = optional(item.updated_at.as_ref());
+        let created = optional(item.started_at.as_ref()).or(updated);
+        let cut = matches!(item.status.as_str(), "interrupted" | "cancelled");
+        let end = match item.kind.as_str() {
+            "user_message" | "assistant_message" => updated,
+            _ if cut => optional(item.completed_at.as_ref()).max(created),
+            _ => created,
+        };
+        Self {
+            created,
+            updated,
+            end,
+            steer: matches!(
+                item.input_intent.as_deref(),
+                Some("steer" | "promoted_queued_to_steer")
+            ),
+        }
+    }
+}
+
+fn stamp(stamps: &Stamps, item: &Item) -> Stamp {
+    stamps.get(item.id.as_str()).copied().unwrap_or(Stamp {
+        created: item.started.or(item.completed),
+        updated: item.completed.or(item.started),
+        end: item.completed.or(item.started),
+        steer: false,
+    })
+}
+
+#[derive(Default)]
+struct Turn {
+    /// When the message or the wake that began it was made.
+    asked: Option<Millis>,
+    first: Option<Millis>,
+    /// When the last reply last changed.
+    replied: Option<Millis>,
+    last: Option<Millis>,
+}
+
+/// The times of the turns of a thread, read once for all their folds.
+pub(super) struct Turns<'a> {
+    stamps: &'a Stamps,
+    turns: HashMap<&'a str, Turn>,
+}
+
+impl<'a> Turns<'a> {
+    pub(super) fn of(thread: &'a ThreadView) -> Self {
+        let mut turns: HashMap<&str, Turn> = HashMap::new();
+        for item in thread.items.iter() {
+            let Some(run) = item.run.as_deref() else {
+                continue;
+            };
+            let turn = turns.entry(run).or_default();
+            let at = stamp(&thread.stamps, item);
+            let began = turn.first.is_none();
+            match &item.kind {
+                Kind::User { .. } if at.steer => {}
+                Kind::User { .. } | Kind::Wake(_) if began => {
+                    turn.asked = turn.asked.or(at.created);
+                }
+                Kind::User { .. } => {}
+                // A card a subagent leaves behind the reply adds no time.
+                Kind::Agent(_) if turn.replied.is_some() => {}
+                kind => {
+                    turn.first = turn.first.or(at.created);
+                    turn.last = at.end;
+                    if matches!(kind, Kind::Assistant { .. }) {
+                        turn.replied = at.updated;
+                    }
+                }
+            }
+        }
+        Self {
+            stamps: &thread.stamps,
+            turns,
+        }
+    }
+
+    /// From what began the turn to its end.
+    pub(super) fn whole(&self, run: &str) -> Option<Millis> {
+        let turn = self.turns.get(run)?;
+        let start = turn.asked.or(turn.first)?;
+        Some((turn.last.max(turn.replied)? - start).max(0))
+    }
+
+    /// From the message sent into the turn to the last thing that followed it.
+    pub(super) fn after(&self, steer: &Item, segment: &[Arc<Item>]) -> Option<Millis> {
+        let start = stamp(self.stamps, steer).created?;
+        let mut replied = false;
+        let mut end = None;
+        for item in segment.iter().rev() {
+            replied |= matches!(item.kind, Kind::Assistant { .. });
+            // Read backwards: a subagent is late when no reply follows it here.
+            if !(matches!(item.kind, Kind::Agent(_)) && !replied) {
+                end = end.max(stamp(self.stamps, item).end);
+            }
+        }
+        Some((end.unwrap_or(start) - start).max(0))
+    }
+}
+
+#[cfg(test)]
+mod tests;

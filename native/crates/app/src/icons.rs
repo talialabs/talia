@@ -84,6 +84,7 @@ icons! {
     SERVER r#"<rect x="2.25" y="2.75" width="11.5" height="4.5" rx="1.25"/><rect x="2.25" y="8.75" width="11.5" height="4.5" rx="1.25"/><path d="M4.75 5h.01M4.75 11h.01"/>"#
     TERMINAL r#"<rect x="2" y="3" width="12" height="10" rx="1.75"/><path d="M4.75 6.25L6.75 8l-2 1.75M8.5 10h2.5"/>"#
     TYPE r#"<path d="M3 4.5V3h10v1.5M8 3v10M6 13h4"/>"#
+    INBOX r#"<path d="M2.25 8.75h3.5l1 1.5h2.5l1-1.5h3.5M2.25 8.75l2-5.5h7.5l2 5.5v4h-11.5z"/>"#
     PENCIL r#"<path d="M10.75 2.75l2.5 2.5-7.5 7.5-3.25.75.75-3.25zM9.25 4.25l2.5 2.5"/>"#
     STAR r#"<path d="M8 2.25l1.75 3.6 3.95.55-2.85 2.8.68 3.95L8 11.3l-3.53 1.85.68-3.95L2.3 6.4l3.95-.55z"/>"#
     STAR_ON r#"<path fill="currentColor" d="M8 2.25l1.75 3.6 3.95.55-2.85 2.8.68 3.95L8 11.3l-3.53 1.85.68-3.95L2.3 6.4l3.95-.55z"/>"#
@@ -101,6 +102,7 @@ icons! {
     POWER r#"<path d="M8 2.25v5.5M4.9 4.25a5 5 0 1 0 6.2 0"/>"#
     GLOBE r#"<circle cx="8" cy="8" r="5.75"/><path d="M2.25 8h11.5M8 2.25c3.25 3.5 3.25 8 0 11.5M8 2.25c-3.25 3.5-3.25 8 0 11.5"/>"#
     AGENT r#"<rect x="2.75" y="5" width="10.5" height="8" rx="2"/><path d="M8 5V2.75M6 8.5v1M10 8.5v1"/>"#
+    OWN_TOOL r#"<rect x="2" y="2" width="12" height="12" rx="3"/><path d="M6.75 4.75v5a1.5 1.5 0 0 0 1.5 1.5H9.5M5 7h4.25"/>"#
     TOOL r#"<path d="M9.75 5.25l3-3a3.75 3.75 0 0 1-4.9 4.9l-4.1 4.1a1.4 1.4 0 0 1-2-2l4.1-4.1a3.75 3.75 0 0 1 4.9-4.9z" transform="translate(.75 1)"/>"#
     THOUGHT r#"<path d="M5.75 11.25a4.25 4.25 0 1 1 4.5 0v1.25h-4.5zM6.5 14.25h3"/>"#
     STOPPED r#"<circle cx="8" cy="8" r="5.75"/><rect x="6" y="6" width="4" height="4" rx=".75"/>"#
