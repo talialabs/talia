@@ -343,6 +343,17 @@ impl Main {
         self.start_action(Start::new(action));
     }
 
+    /// What a result offered next, which is said as it was: only for the checkout it was offered
+    /// for, since the message can outlive the look at it.
+    fn run_offered(&mut self, cwd: &str, action: Stacked) {
+        if self.git_cwd() == Some(cwd) {
+            self.start_action(Start {
+                by_key: true,
+                ..Start::new(action)
+            });
+        }
+    }
+
     /// `git.commitPush`. False when the list of actions does not offer it now.
     pub(super) fn commit_push_by_key(&mut self) -> bool {
         let offered = self.git_items().commit_push;
@@ -478,7 +489,7 @@ impl Main {
                         None => notice,
                     };
                     let notice = match done.next {
-                        Some(next) => offer(notice, next, said_in.clone()),
+                        Some(next) => offer(notice, next, said_in.clone(), run.cwd),
                         None => notice,
                     };
                     self.notify(match said_in {
@@ -645,7 +656,7 @@ impl Main {
 }
 
 /// The button of a result, as the web app's toast has it.
-fn offer(notice: Notice, next: Next, thread: Option<String>) -> Notice {
+fn offer(notice: Notice, next: Next, thread: Option<String>, cwd: String) -> Notice {
     let notice = notice.lasting(SHOWN_FOR);
     match next {
         Next::OpenRequest { label, url } => notice.action_tx(&label, move |main, tx| {
@@ -663,9 +674,9 @@ fn offer(notice: Notice, next: Next, thread: Option<String>) -> Notice {
             // In the pane that shows the thread, which may not be the one with the keyboard.
             match thread.and_then(|thread| main.pane_of(&thread)) {
                 Some(pane) => {
-                    main.in_pane(pane, |main| main.run_git(action));
+                    main.in_pane(pane, |main| main.run_offered(&cwd, action));
                 }
-                None => main.run_git(action),
+                None => main.run_offered(&cwd, action),
             }
         }),
     }

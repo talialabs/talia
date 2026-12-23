@@ -11,6 +11,7 @@ mod cases;
 mod codex;
 mod goals;
 mod history;
+mod login;
 mod managed;
 mod own_questions;
 mod play;

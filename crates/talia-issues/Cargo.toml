@@ -44,6 +44,7 @@ axum.workspace = true
 futures-util.workspace = true
 talia-fold = { path = "../talia-fold" }
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
+talia-provider = { path = "../talia-provider" }
 tempfile.workspace = true
 
 [[test]]

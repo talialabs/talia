@@ -23,7 +23,7 @@ use tokio_util::sync::CancellationToken;
 use crate::browser::{Config, ServerBrowser};
 use crate::chrome::install::{Archives, Online};
 use crate::open_route;
-use crate::render::Renderer;
+use crate::render::{PICTURE_PATH, Pictures, Renderer};
 use crate::sessions::Sessions;
 use crate::tools::broker::Broker;
 use crate::{chrome, rpc, stream, tools, tunnel};
@@ -182,6 +182,15 @@ impl Feature for PreviewFeature {
         tools::register(app, &services);
         let renderer = Arc::new(Renderer::new(services.clone()));
         app.provides::<dyn PageRenderer>(renderer.clone());
+        let pictures = Pictures::new(services.clone(), renderer.clone());
+        app.http(
+            Method::GET,
+            PICTURE_PATH,
+            get(move |request: Request| {
+                let pictures = pictures.clone();
+                async move { pictures.serve(request).await }
+            }),
+        );
         let watched = services.clone();
         app.http(
             Method::GET,

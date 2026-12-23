@@ -20,10 +20,23 @@ const NEEDED: u32 = 22;
 const ASK_AGAIN_MILLIS: i64 = 60_000;
 /// How long a program has to say what it is.
 const ANSWER_WAIT: Duration = Duration::from_secs(10);
-const QUESTION: &str = "JSON.stringify([process.versions.node, process.arch, process.execPath])";
+/// The glibc version is read as upstream's `HostProcess.GlibcVersion` reads
+/// it, without the report's look at the network.
+const QUESTION: &str = "process.report.excludeNetwork=true,JSON.stringify([process.versions.node,\
+                        process.arch,process.execPath,\
+                        process.report.getReport().header.glibcVersionRuntime??null])";
+
+/// A Node.js that did.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Found {
+    /// The program to run.
+    pub program: OsString,
+    /// The glibc it runs on, where it runs on one.
+    pub glibc: Option<String>,
+}
 
 /// The program to run, or why none does.
-type Checked = Result<OsString, String>;
+type Checked = Result<Found, String>;
 
 pub(crate) struct Node {
     program: OsString,
@@ -70,9 +83,9 @@ impl Node {
         let output = output.and_then(Result::ok);
         let answer = output.filter(|output| output.status.success());
         let answer = answer.and_then(|output| {
-            serde_json::from_slice::<(String, String, String)>(&output.stdout).ok()
+            serde_json::from_slice::<(String, String, String, Option<String>)>(&output.stdout).ok()
         });
-        let Some((version, arch, program)) = answer else {
+        let Some((version, arch, program, glibc)) = answer else {
             return Err(format!(
                 "{needs}: install it, or set TALIA_NODE to the program"
             ));
@@ -93,7 +106,10 @@ impl Node {
                  TALIA_NODE to it"
             ));
         }
-        Ok(program.into())
+        Ok(Found {
+            program: program.into(),
+            glibc,
+        })
     }
 
     /// The program that runs a model, asked in `folder`, or why none does.
@@ -105,7 +121,7 @@ impl Node {
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
         match last {
-            Some((Ok(program), _)) if Path::new(&program).is_file() => return Ok(program),
+            Some((Ok(found), _)) if Path::new(&found.program).is_file() => return Ok(found),
             Some((Err(reason), until)) if now < until => return Err(reason),
             _ => {}
         }
@@ -142,7 +158,8 @@ mod tests {
     /// it sees a variable it is not to get.
     fn says(version: &str, arch: &str, at: &str) -> String {
         format!(
-            "[ -z \"$CARGO_MANIFEST_DIR\" ] && printf '%s' '[\"{version}\",\"{arch}\",\"{at}\"]'"
+            "[ -z \"$CARGO_MANIFEST_DIR\" ] && printf '%s' \
+             '[\"{version}\",\"{arch}\",\"{at}\",\"2.39\"]'"
         )
     }
 
@@ -157,7 +174,11 @@ mod tests {
         let arch = platform::arch();
         let good = says("22.3.0", arch, "/opt/node/bin/node");
         let checked = said(folder.path(), "good", &good).await?;
-        assert_eq!(checked, Ok("/opt/node/bin/node".into()));
+        let found = Found {
+            program: "/opt/node/bin/node".into(),
+            glibc: Some("2.39".to_owned()),
+        };
+        assert_eq!(checked, Ok(found));
 
         let old = said(folder.path(), "old", &says("20.1.0", arch, "/n")).await?;
         assert!(old.is_err_and(|reason| reason.contains("found 20.1.0")));

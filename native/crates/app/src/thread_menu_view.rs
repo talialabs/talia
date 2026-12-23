@@ -2,6 +2,8 @@
 //! shown title or where a tab was right-clicked (the web app's `ChatHeader` and `PaneTabs`), what
 //! the menu of a row gains, and "Move thread to project" (`ThreadWorkspaceDialog`).
 
+use std::sync::Arc;
+
 use rune::{Color, El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant, Menu, MenuEntry, MenuItem, TextInput};
 use talia_native_client::shell::ThreadRow;
@@ -85,16 +87,16 @@ fn title_field(look: &Look, title: &rune::TextEdit) -> El {
             }
             escape
         })
+        .on_blur(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.commit_title_rename();
+            }
+        })
         .build(&look.kit)
         .key(RENAME)
         .fill(look.panel)
         .radius(6.0)
         .w(220.0)
-        .on_focus_change(|app: &mut App, focused, _: &mut Tx| {
-            if !focused && let Some(main) = app.main_mut() {
-                main.commit_title_rename();
-            }
-        })
 }
 
 fn icon(item: Item) -> Option<&'static Icon> {
@@ -122,6 +124,7 @@ pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let Some((thread, open)) = main.title_menu() else {
         return;
     };
+    let server: Arc<str> = Arc::from(app.shown_server());
     let mut menu = Menu::new(KEY)
         .label(format!("Thread actions for {}", thread.title))
         .gutter(4.0)
@@ -148,7 +151,7 @@ pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .is_some_and(|one| one.item == Item::NewSideChat);
     let mut entries = entries.into_iter();
     if side && let Some(entry) = entries.next() {
-        menu = menu.item(header_item(main, thread, open, entry));
+        menu = menu.item(header_item(main, &server, thread, open, entry));
     }
     if tabs_view::has_entries(main) {
         if side {
@@ -163,12 +166,18 @@ pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         if entry.separated {
             menu = menu.separator();
         }
-        menu = menu.item(header_item(main, thread, open, entry));
+        menu = menu.item(header_item(main, &server, thread, open, entry));
     }
     menu.build_overlay(&app.look(dark).kit, layer);
 }
 
-fn header_item(main: &Main, thread: &ThreadRow, menu: &TitleMenu, entry: Entry) -> MenuItem {
+fn header_item(
+    main: &Main,
+    server: &Arc<str>,
+    thread: &ThreadRow,
+    menu: &TitleMenu,
+    entry: Entry,
+) -> MenuItem {
     let item = entry.item;
     let words = match item {
         Item::Retitle if !entry.enabled => "Regenerating…".to_owned(),
@@ -187,12 +196,12 @@ fn header_item(main: &Main, thread: &ThreadRow, menu: &TitleMenu, entry: Entry) 
     let list = match item {
         Item::Snooze => {
             let times = { menu.presets.iter() }
-                .map(|preset| MenuEntry::item(row_menu::time_item(&thread.id, preset)));
+                .map(|preset| MenuEntry::item(row_menu::time_item(server, &thread.id, preset)));
             let mut times: Vec<MenuEntry> = times.collect();
             if !times.is_empty() {
                 times.push(MenuEntry::Separator);
             }
-            times.push(MenuEntry::item(row_menu::custom_item(&thread.id)));
+            times.push(MenuEntry::item(row_menu::custom_item(server, &thread.id)));
             Some((Submenu::Snooze, times))
         }
         Item::AutoSettle => {
@@ -215,7 +224,7 @@ fn header_item(main: &Main, thread: &ThreadRow, menu: &TitleMenu, entry: Entry) 
                 vec![way("Follow settings", true), way("Never", false)],
             ))
         }
-        Item::CopyOther => Some((Submenu::Copy, row_menu::others(thread))),
+        Item::CopyOther => Some((Submenu::Copy, row_menu::others(server, thread))),
         _ => None,
     };
     if let Some((which, list)) = list {
@@ -248,6 +257,7 @@ fn header_item(main: &Main, thread: &ThreadRow, menu: &TitleMenu, entry: Entry) 
 pub(crate) fn organize(
     mut menu: Menu,
     main: &Main,
+    server: &Arc<str>,
     thread: &ThreadRow,
     open: Option<RowSubmenu>,
     entry: &talia_native_client::threads::actions::Entry,
@@ -263,17 +273,18 @@ pub(crate) fn organize(
     }
     let entries = rules::organize(thread, main.menu_support(thread));
     let items = entries.iter().map(|entry| {
-        let (id, item) = (thread.id.clone(), entry.item);
+        let (of, id, item) = (Arc::clone(server), thread.id.clone(), entry.item);
         MenuItem::new(rules::words(item, thread))
             .key(format!("{}-{item:?}", row_menu::KEY))
             .aria_disabled(!entry.enabled)
             .on_select_tx(move |app: &mut App, tx: &mut Tx| {
-                if let Some(main) = app.main_mut() {
-                    main.close_row_menu();
-                    main.title_action(&id, item);
-                    if item != Item::Move {
-                        composer::focus(main, tx);
-                    }
+                let Some(main) = app.server_mut(&of) else {
+                    return;
+                };
+                main.close_row_menu();
+                main.title_action(&id, item);
+                if item != Item::Move {
+                    composer::focus_shown(app, tx);
                 }
             })
     });
@@ -285,11 +296,12 @@ pub(crate) fn organize(
         return menu;
     }
     let list = items.into_iter().map(MenuEntry::item).collect();
+    let of = Arc::clone(server);
     let item = MenuItem::new("Organize")
         .key(format!("{}-organize", row_menu::KEY))
         .submenu(list, open == Some(RowSubmenu::Organize))
-        .on_submenu(|app: &mut App, open| {
-            if let Some(main) = app.main_mut() {
+        .on_submenu(move |app: &mut App, open| {
+            if let Some(main) = app.server_mut(&of) {
                 main.show_submenu(RowSubmenu::Organize, open);
             }
         });
@@ -298,10 +310,20 @@ pub(crate) fn organize(
 
 /// "Move thread to project" while it is open.
 pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
+    // The question is on the screen of the thread's server, shown or not.
+    let Some((server, main)) = app.screen_with(main, |screen| screen.moving().is_some()) else {
+        return;
+    };
     let Some((thread, moving)) = main.moving() else {
         return;
     };
     let look = &app.look(dark);
+    let edited = Arc::clone(&server);
+    let entered = Arc::clone(&server);
+    let keyed = Arc::clone(&server);
+    let left = Arc::clone(&server);
+    let moved = Arc::clone(&server);
+    let closed = Arc::clone(&server);
     let pending = moving.pending;
     let search = TextInput::new(&moving.search)
         .label("Search projects")
@@ -309,21 +331,16 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .width(None)
         .height(30.0)
         .text_style(SMALL)
-        .on_edit(|app: &mut App| match &mut app.screen {
-            Screen::Main(main) => match main.move_search() {
-                Some(text) => text,
-                None => &mut app.nowhere,
-            },
-            Screen::Pairing(_) => &mut app.nowhere,
-        })
-        .on_submit(|app: &mut App, _: &mut Tx| {
-            if let Some(main) = app.main_mut() {
+        .on_edit(move |app: &mut App| app.text_on(&edited, Main::move_search))
+        .on_submit(move |app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.server_mut(&entered) {
                 main.submit_move();
             }
         })
         // Escape empties the search before it closes the dialog.
-        .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
-            event.key == Key::Escape && app.main_mut().is_some_and(Main::clear_move_search)
+        .on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
+            let main = { event.key == Key::Escape }.then(|| app.server_mut(&keyed));
+            main.flatten().is_some_and(Main::clear_move_search)
         })
         .build(&look.kit)
         .key(SEARCH)
@@ -332,6 +349,7 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let (projects, none) = main.move_destinations();
     let choice = |key: String, choice: Choice, name: &str, folder: Option<&str>| {
         let on = chosen.as_ref() == Some(&choice);
+        let of = Arc::clone(&server);
         col()
             .key(key)
             .role("radio")
@@ -347,7 +365,7 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             .child(text(name).font(SMALL_MEDIUM).color(look.text).truncate())
             .children(folder.map(|folder| text(folder).font(TINY).color(look.muted).truncate()))
             .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
+                if let Some(main) = app.server_mut(&of) {
                     main.choose_destination(choice.clone());
                 }
             })
@@ -388,10 +406,10 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let cancel = Button::new("Cancel")
         .variant(ButtonVariant::Neutral)
         .disabled(pending)
-        .on_press(|app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.server_mut(&left) {
                 main.close_move();
-                composer::focus(main, tx);
+                composer::focus_shown(app, tx);
             }
         })
         .build(&look.kit)
@@ -399,8 +417,8 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let confirm = Button::new(if pending { "Saving…" } else { "Move thread" })
         .variant(ButtonVariant::Contrast)
         .disabled(pending || chosen.is_none())
-        .on_press(|app: &mut App, _: &mut Tx| {
-            if let Some(main) = app.main_mut() {
+        .on_press(move |app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.server_mut(&moved) {
                 main.submit_move();
             }
         })
@@ -418,8 +436,8 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .fill(look.raised)
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
-        .modal(true, |app: &mut App| {
-            if let Some(main) = app.main_mut() {
+        .modal(true, move |app: &mut App| {
+            if let Some(main) = app.server_mut(&closed) {
                 main.close_move();
             }
         })

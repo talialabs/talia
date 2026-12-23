@@ -7,13 +7,14 @@
 //! `workflows.saveDefinition`. Nothing runs while the `workflowsEnabled`
 //! setting is off. The process is `node` running `host/host.mjs`.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::io;
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
-use rustix::process::{Pid, Signal, kill_process_group};
+use rustix::process::{Pid, Signal, getpgid, kill_process_group};
+use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 use tokio::process::{Child, Command};
 
 /// The oldest Node that runs a `.ts` file as it is.
@@ -120,7 +121,7 @@ impl Exec {
     /// Ends what is left of a host whose server died: it may still be inside a
     /// step that does not return, which would then run beside its own second
     /// try. A group id may be another's by now, so the group is ended only when
-    /// a process of it carries the mark it was started with. Needs `/proc`.
+    /// a process of it carries the mark it was started with.
     pub(crate) fn end_left(&self) {
         let Ok(record) = std::fs::read_to_string(self.host_dir.join(RECORD)) else {
             return;
@@ -146,7 +147,34 @@ impl Exec {
 
 /// Whether a process of `group` was started with `mark`.
 fn marked(group: Pid, mark: &str) -> bool {
-    let wanted = format!("{MARK}={mark}").into_bytes();
+    let wanted = format!("{MARK}={mark}");
+    match cfg!(target_os = "macos") {
+        true => marked_without_proc(group, &wanted),
+        false => marked_in_proc(group, &wanted),
+    }
+}
+
+/// As a Mac is asked, which has no `/proc`: through `sysinfo`, as for the
+/// process diagnostics there. A Mac keeps the environment of its own programs
+/// to itself, so the mark is found on `node` and what else is installed.
+pub(crate) fn marked_without_proc(group: Pid, wanted: &str) -> bool {
+    let mut system = System::new();
+    let environments = ProcessRefreshKind::nothing()
+        .with_environ(UpdateKind::Always)
+        .without_tasks();
+    system.refresh_processes_specifics(ProcessesToUpdate::All, true, environments);
+    system.processes().iter().any(|(pid, process)| {
+        let carries = process
+            .environ()
+            .iter()
+            .any(|line| line == OsStr::new(wanted));
+        let pid = i32::try_from(pid.as_u32()).ok().and_then(Pid::from_raw);
+        carries && pid.and_then(|pid| getpgid(Some(pid)).ok()) == Some(group)
+    })
+}
+
+fn marked_in_proc(group: Pid, wanted: &str) -> bool {
+    let wanted = wanted.as_bytes();
     let Ok(processes) = std::fs::read_dir("/proc") else {
         return false;
     };

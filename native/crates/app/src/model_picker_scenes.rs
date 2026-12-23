@@ -1,0 +1,88 @@
+//! The open list of models: made-up data for its pictures.
+
+use rune::TextEdit;
+use serde_json::{Value, json};
+
+use crate::app::{App, Main};
+use crate::field::Menu;
+use crate::scenes::{Scene, tools};
+
+pub(crate) const ALL: &[(&str, Scene)] = &[
+    ("model-favourites", |app| favourites(app, false)),
+    ("model-favourites-dark", |app| favourites(app, true)),
+    ("model-provider", |app| provider(app, false, "claudeAgent")),
+    ("model-provider-dark", |app| {
+        provider(app, true, "claudeAgent")
+    }),
+    ("model-backends", |app| provider(app, false, "opencode")),
+    ("model-backends-dark", |app| provider(app, true, "opencode")),
+    ("model-not-ready", |app| provider(app, false, "cursor")),
+    ("model-not-ready-dark", |app| provider(app, true, "cursor")),
+    ("model-search", |app| search(app, false)),
+    ("model-search-dark", |app| search(app, true)),
+];
+
+/// Four providers: two that answer, one whose backends differ and one that is not signed in.
+pub(crate) fn config() -> Value {
+    let model = |slug: &str, name: &str| json!({"slug": slug, "name": name});
+    let backend =
+        |slug: &str, name: &str, of: &str| json!({"slug": slug, "name": name, "subProvider": of});
+    let mut sonnet = model("claude-sonnet-5-5", "Claude Sonnet 5.5");
+    sonnet["badge"] = "new".into();
+    let mut older = model("claude-opus-4-5", "Claude Opus 4.5");
+    older["isLegacy"] = true.into();
+    json!({
+        "providers": [
+            {"instanceId": "claudeAgent", "driver": "claudeAgent", "enabled": true,
+             "status": "ready",
+             "models": [model("claude-opus-5-5", "Claude Opus 5.5"), sonnet,
+                        model("claude-haiku-5-5", "Claude Haiku 5.5"), older]},
+            {"instanceId": "codex", "driver": "codex", "enabled": true, "status": "ready",
+             "updateRequiredModels": [
+                 {"slug": "gpt-7", "name": "GPT-7", "minVersion": "0.150.0"}],
+             "models": [model("gpt-6", "GPT-6"), model("gpt-6-mini", "GPT-6 Mini")]},
+            {"instanceId": "cursor", "driver": "cursor", "enabled": true, "status": "error",
+             "message": "Sign in to Cursor to use its models.", "models": []},
+            {"instanceId": "opencode", "driver": "opencode", "enabled": true,
+             "status": "warning",
+             "subProviders": [{"name": "OpenRouter"},
+                              {"name": "Zen", "unavailableReason": "No credit is left."}],
+             "models": [backend("openrouter/qwen-4", "Qwen 4", "OpenRouter"),
+                        backend("openrouter/kimi-k3", "Kimi K3", "OpenRouter"),
+                        backend("zen/glm-6", "GLM-6", "Zen")]},
+        ],
+        "settings": {"favorites": [
+            {"provider": "claudeAgent", "model": "claude-sonnet-5-5"},
+            {"provider": "codex", "model": "gpt-6"},
+        ]},
+    })
+}
+
+/// A thread with the list of models open.
+fn open(app: &mut App, dark: bool) -> Option<&mut Main> {
+    tools(app, dark);
+    let main = app.main_mut()?;
+    main.set_config(&config());
+    main.open_menu(Menu::Model);
+    Some(main)
+}
+
+fn favourites(app: &mut App, dark: bool) {
+    open(app, dark);
+}
+
+fn provider(app: &mut App, dark: bool, instance: &str) {
+    if let Some(main) = open(app, dark) {
+        main.show_model_tab(Some(instance.to_owned()));
+        if instance == "opencode" {
+            main.toggle_model_group("backend:opencode:OpenRouter");
+        }
+    }
+}
+
+fn search(app: &mut App, dark: bool) {
+    if let Some(main) = open(app, dark) {
+        main.models.search = TextEdit::new("son");
+        main.models_searched();
+    }
+}

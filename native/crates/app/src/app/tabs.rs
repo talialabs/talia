@@ -269,8 +269,24 @@ impl Main {
         self.rearrange(|layout, ids| layout.focus_pane(place, ids));
     }
 
+    /// What is open, with the keyboard where the next change would be made; none until it is shown.
+    pub(super) fn layout_as_it_is(&self) -> Option<Layout> {
+        let mut layout = self.tabs.layout.clone().filter(|_| !self.tabs.kept)?;
+        let mut count = 0;
+        focus(&mut layout, &self.place, &mut |kind| {
+            count += 1;
+            format!("{kind}-as-it-is-{count}")
+        });
+        Some(layout)
+    }
+
+    /// The thread the keyboard's pane would open a new tab from.
+    pub(super) fn tab_context(&self) -> Option<Target> {
+        self.thread_id().map(|id| self.target(id))
+    }
+
     /// [`Main::arrange`], after which the thread of the tab with the keyboard is shown.
-    fn rearrange(&mut self, change: impl FnOnce(&mut Layout, Ids)) {
+    pub(super) fn rearrange(&mut self, change: impl FnOnce(&mut Layout, Ids)) {
         self.rearrange_with(|_, layout, ids| change(layout, ids));
     }
 
