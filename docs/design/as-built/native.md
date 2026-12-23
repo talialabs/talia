@@ -409,7 +409,7 @@ app runs.
 
 - The web hides the card's git actions until they are switched on; the native
   app has no such switch and shows them.
-- Not built: publishing a repository, cancelling a push, keeping the preferred
+- Not built: cancelling a push, keeping the preferred
   editor across starts, commenting and reviewing on a pull request, its diff,
   auto-merge and stack merges.
 - Of several open links the web names the top of a stack; here the newest wins.
@@ -752,7 +752,11 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `right`, `terminal`
   repository without a remote offers "Publish repository" (the push button and
   the git menu's last row). Private is preselected, the place is said above the
   button, one request per folder is on its way at a time (closing the dialog
-  does not forget it), and a lost answer says the repository may have been made.
+  does not forget it, worktrees and a new project's own publishing share it).
+  A lost answer, and any refusal not known to come before creation, says the
+  repository may have been made. Nothing is created once the folder has a
+  remote, from a detached head, or for an owner or name the server would read
+  as another place (GitHub is sent with its host in front).
   Held against the web app's hosts and readiness (`tests/upstream/publish.mjs`).
   A host that is not ready is not chosen; its reason is its tooltip (the web's
   tile opens a settings page, which is empty here). Only tried with scripted
