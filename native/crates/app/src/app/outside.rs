@@ -843,11 +843,25 @@ impl Main {
         });
     }
 
+    /// The thread's message: in the field, or beside it while an agent's question has the field
+    /// for its answer.
+    fn own_words(&self) -> String {
+        match &self.asking {
+            Some(asking) => asking.kept.clone(),
+            None => self.draft_words(),
+        }
+    }
+
+    fn set_own_words(&mut self, words: &str) {
+        match &mut self.asking {
+            Some(asking) => words.clone_into(&mut asking.kept),
+            None => self.set_draft_words(words),
+        }
+    }
+
     /// Whether nothing of the person's is in the message field.
     fn field_is_free(&self) -> bool {
-        self.draft_words().trim().is_empty()
-            && self.pictures().is_empty()
-            && self.files().is_empty()
+        self.own_words().trim().is_empty() && self.pictures().is_empty() && self.files().is_empty()
     }
 
     /// Puts a link's prompt into the message field of the open thread, over nothing without the
@@ -871,8 +885,14 @@ impl Main {
         } else if self.field_is_free() {
             self.fill_field(&linked);
             let title = "Prompt added from a link";
-            self.notify(Notice::info(title).text("Read it before you send."));
-        } else if self.draft_words() != linked.prompt.text {
+            let words = if self.asking.is_some() {
+                "It comes into the message field after the agent's question. Read it before \
+                 you send."
+            } else {
+                "Read it before you send."
+            };
+            self.notify(Notice::info(title).text(words));
+        } else if self.own_words() != linked.prompt.text {
             let words = "This thread already has a draft. Replace it with the linked prompt?";
             let words = words.to_owned();
             self.ask_first(
@@ -895,8 +915,8 @@ impl Main {
     }
 
     fn fill_field(&mut self, linked: &Linked) {
-        self.set_draft_words(&linked.prompt.text);
-        let words = self.draft_words();
+        self.set_own_words(&linked.prompt.text);
+        let words = self.own_words();
         if let Some(thread) = self.thread_id().map(str::to_owned)
             && !words.is_empty()
         {

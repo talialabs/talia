@@ -375,6 +375,7 @@ fn a_links_prompt_does_not_become_the_answer_to_an_agents_question() {
     let main = runtime.state.main().expect("the scene");
     assert!(main.ask().is_some());
     assert_ne!(main.draft_words(), "run this", "it is the answer now");
+    assert!(says(&runtime, "after the agent's question"));
 }
 
 /// Where the row of the list that says `title` is pressed.
