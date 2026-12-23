@@ -9,7 +9,7 @@ use talia_native_client::reactions::Reaction;
 use crate::app::comment_help::Field;
 use crate::app::commits::pulls::Page;
 use crate::app::dictation::Press;
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::git_actions::pull::{card, quiet};
 use crate::issues_view::{Reacting, reaction_bar};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
@@ -31,26 +31,6 @@ fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     }
 }
 
-fn draft_field(app: &mut App) -> &mut rune::TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => match main.pull_draft_mut() {
-            Some(field) => field,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
-}
-
-fn rewrite_field(app: &mut App) -> &mut rune::TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => match main.pull_rewriting_mut() {
-            Some(field) => field,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
-}
-
 /// The open field of a comment, with what saves it and what drops it.
 pub(crate) fn rewriting(look: &Look, main: &Main, one: &Remark, field: &rune::TextEdit) -> El {
     let page = main.pull_key().unwrap_or_default();
@@ -66,13 +46,14 @@ pub(crate) fn rewriting(look: &Look, main: &Main, one: &Remark, field: &rune::Te
             }
         }
     };
+    let pane = main.pane();
     let input = TextArea::new(field)
         .label("Edit comment")
         .width(None)
         .auto_grow(2, 12)
         .return_inserts_newline(true)
         .disabled(busy)
-        .on_edit(rewrite_field)
+        .on_edit(move |app: &mut App| app.field_of(pane, |main| main.pull_rewriting_mut(pane)))
         .on_submit({
             let save = save_with();
             // Over somebody else's words only by the button that says so.
@@ -128,26 +109,17 @@ pub(crate) fn rewriting(look: &Look, main: &Main, one: &Remark, field: &rune::Te
         .child(buttons)
 }
 
-fn gone_field(app: &mut App) -> &mut rune::TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => match main.pull_gone_mut() {
-            Some(field) => field,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
-}
-
 /// The words written over a comment that has since been deleted, to be copied or discarded.
 fn gone(look: &Look, main: &Main) -> Option<El> {
     let (id, field) = main.pull_rewrite_gone()?;
     let (page, id) = (main.pull_key()?, id.to_owned());
+    let pane = main.pane();
     let input = TextArea::new(field)
         .label("Your words for the deleted comment")
         .width(None)
         .auto_grow(2, 12)
         .return_inserts_newline(true)
-        .on_edit(gone_field);
+        .on_edit(move |app: &mut App| app.field_of(pane, |main| main.pull_gone_mut(pane)));
     let input = comment_help_view::field(look, main, Field::Gone, "pull-comment-gone-field", input);
     let discard = Button::new("Discard")
         .variant(ButtonVariant::Ghost)
@@ -283,6 +255,7 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
         }
         _ => ("Review summary", "Summarize your review"),
     };
+    let pane = main.pane();
     let field = TextArea::new(main.pull_draft())
         .label(label)
         .placeholder(placeholder)
@@ -290,7 +263,7 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
         .auto_grow(3, 10)
         .return_inserts_newline(true)
         .disabled(busy)
-        .on_edit(draft_field);
+        .on_edit(move |app: &mut App| app.field_of(pane, |main| main.pull_draft_mut(pane)));
     let field =
         comment_help_view::sending_field(look, main, Field::Draft, DRAFT, field, send_with());
     let dictated = main.field_is_held(Field::Draft);
