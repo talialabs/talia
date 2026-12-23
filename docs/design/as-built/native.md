@@ -2790,3 +2790,24 @@ on the server, so they would be the server's devices); no reading of the clipboa
 after five minutes without input (the server's limit) and when its row is gone, and starts afresh; the app is not told locale or time zone; an approval is shown under the
 app, not as a dialog. Tried only with a scripted server and a made-up document: no real MCP
 server.
+
+## Settings: Browser
+
+The page has the web client's rows that this app can act on: the search engine
+and custom URL of the address bar, the link target, and a new tab's size, zoom,
+colors and recording frame rate, plus the browser's profiles (make, rename,
+default, clear data, remove). The values are kept on this device
+(`client/src/browser_settings.rs`); the server learns the profiles, the default
+and the frame rate by `preview.reportProfiles`.
+
+- Clear and remove ask every connected server with a browser. A profile leaves
+  the list only when all that were asked said yes; one that is not connected is
+  named in the question, and its data stays there.
+- A closed tab is reopened in its profile. An Incognito one is kept in memory
+  only, never in the file of the tabs.
+- Import from another browser is not offered: upstream does it in its desktop
+  shell, and no server has a call for it.
+- "Auto-show floating preview" off: a page floats only by its button, or when
+  an agent forces it up.
+- The recording of key and mouse presses stays hidden until `PRESSES_RECORDED`
+  is set.

@@ -49,6 +49,8 @@ mod browser_float_scenes;
 mod browser_float_view;
 mod browser_record_scenes;
 pub mod browser_scenes;
+mod browser_settings_scenes;
+mod browser_settings_view;
 mod browser_view;
 pub mod choose;
 pub mod clipboard;

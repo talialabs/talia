@@ -5,6 +5,7 @@
 
 use talia_native_client::Action;
 use talia_native_client::browser_float::{Composer, Edge, Frame, Room, SOURCE};
+use talia_native_client::browser_settings;
 use talia_native_client::devices::{Platform, Service};
 
 use super::Main;
@@ -171,7 +172,8 @@ impl Main {
         float.what = what;
     }
 
-    /// "Float preview over chat": the tab goes over the chat, and the panel goes.
+    /// "Float preview over chat": the tab goes over the chat, and the panel goes. Asked for, so
+    /// whatever "Auto-show floating preview" says.
     pub fn float_browser(&mut self, tab: &str) {
         self.float_over_chat(Floated::Browser(tab.to_owned()));
     }
@@ -192,6 +194,10 @@ impl Main {
             self.hand_device_to_chat(&thread, tab);
         }
         if self.beside_shown() {
+            // Before the panel's pane closes, also where it would not float by itself.
+            if let Floated::Browser(tab) = &what {
+                self.hand_socket_to_chat(&thread, tab);
+            }
             self.toggle_side_tabs();
         }
         // After the panel has gone, which floats what was in front of it.
@@ -221,13 +227,13 @@ impl Main {
     }
 
     /// What stood beside the conversation was put away with this in front: a browser's page
-    /// floats instead of going (the web app's "Auto-show floating preview", which is on unless
-    /// somebody turned it off).
+    /// floats instead of going, unless "Auto-show floating preview" is off.
     pub(super) fn float_on_close(&mut self, thread: &str, surface: Option<&str>) {
         let Some(tab) = surface.and_then(|one| one.strip_prefix("browser:")) else {
             return;
         };
-        if !self.browser_url(thread, tab).is_empty() {
+        let auto = browser_settings::floats_by_itself(self.device());
+        if auto && !self.browser_url(thread, tab).is_empty() {
             self.float_in(thread.to_owned(), Floated::Browser(tab.to_owned()));
             self.hand_socket_to_chat(thread, tab);
         }
@@ -279,6 +285,10 @@ impl Main {
     /// Somebody else, such as the agent, asks for a tab to be seen (`revealServerTabs`). `had`:
     /// the thread had its tab before.
     pub(super) fn reveal_browser(&mut self, thread: &str, tab: String, forced: bool, had: bool) {
+        // `revealServerTabs`: with the setting off, only what is forced comes up.
+        if !forced && !browser_settings::floats_by_itself(self.device()) {
+            return;
+        }
         let here = |main: &Self| main.thread_id() == Some(thread);
         let open = self.of_all_panes(here).contains(&true);
         if had && forced {
