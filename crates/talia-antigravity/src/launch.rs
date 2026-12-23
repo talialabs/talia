@@ -92,7 +92,8 @@ pub struct Instance {
     gcp_project: String,
     gcp_location: String,
     env: Env,
-    home: PathBuf,
+    /// The home `agy` sees.
+    pub(crate) home: PathBuf,
     pub profile: PathBuf,
     /// The runtime the server installs, where it can.
     runtime: Option<Runtime>,
@@ -131,6 +132,7 @@ impl Instance {
         let config = entry.config.unwrap_or_default();
         let trimmed = |text: Option<String>| trim(text.as_deref().unwrap_or("")).to_owned();
         let mut env = host.clone();
+        env.remove(OsStr::new(talia_agent_scope::SWITCH));
         for variable in entry.environment.unwrap_or_default() {
             match variable.value {
                 Some(value) => set(&mut env, &variable.name, value),

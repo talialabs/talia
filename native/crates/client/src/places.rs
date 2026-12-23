@@ -2,6 +2,7 @@
 //! (`useComposerMenuItems.ts` and `onSelectComposerItem` of the web app).
 
 pub mod actions;
+pub mod clones;
 pub mod files;
 pub mod link;
 pub mod projects;

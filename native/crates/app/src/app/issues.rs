@@ -4,16 +4,21 @@ use std::collections::{HashMap, HashSet};
 
 use rune::TextEdit;
 use talia_native_client::issues::{
-    self, Comment, CommentsPage, Detail, Entry, Filter, Link, LinkedThread, Listing, Order,
-    Reference, Status, Who,
+    self, Candidates, Comment, CommentsPage, Detail, Entry, Filter, Link, LinkedThread, Listing,
+    Order, Part, Picks, Reference, Scope, Status, Who,
 };
 use talia_native_client::time::Millis;
+use talia_native_client::{Refusal, Store};
 
 use super::Main;
+use super::pages::Page;
 use super::right::Surface;
+use super::saved_views::{SavedViews, ViewsPage, Words};
 
 /// The wait after the last letter of a search (the web app's).
 const SEARCH_AFTER: Millis = 300;
+/// And after the last letter of a person looked for.
+const PEOPLE_AFTER: Millis = 250;
 
 /// A list that drops from a button.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,10 +28,42 @@ pub enum Dropdown {
     Tracker,
     /// What can be done with the shown issue.
     Actions,
-    /// The threads it can be linked to.
-    Link,
     /// The threads it is linked to.
     Linked,
+    /// The picker of the shown issue's labels or assignees.
+    Picker(Part),
+    /// The saved views.
+    Views,
+}
+
+/// A list that stands beside one line of the menu "Filters".
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sub {
+    State,
+    Involvement,
+    Projects,
+    Labels,
+    Assignee,
+}
+
+/// The labels and people of one scope, or those a search for a person found.
+#[derive(Debug, Default)]
+struct Offered {
+    data: Option<Candidates>,
+    query: String,
+    loading: bool,
+    error: Option<String>,
+}
+
+/// What a list of labels or people can show now.
+#[derive(Debug, Default)]
+pub struct Choices {
+    pub all: Candidates,
+    /// Those the tracker's own search found for what the field reads.
+    pub searched: Vec<issues::Person>,
+    pub loading: bool,
+    pub searching: bool,
+    pub error: Option<String>,
 }
 
 #[derive(Default)]
@@ -50,6 +87,8 @@ pub struct State {
     opened: HashMap<String, Opened>,
     /// The issue a comment is being written on.
     writing: Option<String>,
+    /// The issue whose labels or assignees are being picked.
+    picking: Option<String>,
     /// The field of that comment.
     pub comment: TextEdit,
     /// Comments not sent yet, by issue.
@@ -58,6 +97,17 @@ pub struct State {
     public: HashSet<String>,
     /// Links of threads whose issue was asked for.
     read_links: HashSet<String>,
+    sub: Option<Sub>,
+    pub views: SavedViews<Filter>,
+    /// Where the last filter is kept.
+    store: Option<Store>,
+    /// The search field of a list of labels or people.
+    pub pick_search: TextEdit,
+    pick_due: Option<Millis>,
+    /// Labels and people by scope.
+    offered: HashMap<String, Offered>,
+    /// People a tracker found by search, by scope.
+    found: HashMap<String, Offered>,
 }
 
 /// One issue as far as it has been read.
@@ -85,9 +135,42 @@ pub struct Opened {
     /// What could not be done, in the web app's words.
     pub problem: Option<String>,
     asked: u64,
+    labels: Picks,
+    assignees: Picks,
 }
 
 impl Opened {
+    #[must_use]
+    pub fn picks(&self, part: Part) -> &Picks {
+        match part {
+            Part::Labels => &self.labels,
+            Part::Assignees => &self.assignees,
+        }
+    }
+
+    fn picks_mut(&mut self, part: Part) -> &mut Picks {
+        match part {
+            Part::Labels => &mut self.labels,
+            Part::Assignees => &mut self.assignees,
+        }
+    }
+
+    /// The labels' names or the assignees' logins it has.
+    #[must_use]
+    pub fn held(&self, part: Part) -> Vec<String> {
+        let Some(detail) = &self.detail else {
+            return Vec::new();
+        };
+        match part {
+            Part::Labels => { detail.entry.labels.iter() }
+                .map(|label| label.name.clone())
+                .collect(),
+            Part::Assignees => { detail.entry.assignees.iter() }
+                .map(|actor| actor.login.clone())
+                .collect(),
+        }
+    }
+
     /// Older comments first.
     pub fn comments(&self) -> impl Iterator<Item = &Comment> {
         let shown = self.detail.as_ref().map_or(&[][..], |d| &d.comments);
@@ -116,6 +199,12 @@ pub fn id(issue: &Reference) -> String {
 }
 
 impl State {
+    /// The unsent comments of a screen this one takes the place of.
+    pub(super) fn take_over(&mut self, old: Self) {
+        self.drafts = old.drafts;
+        self.public = old.public;
+    }
+
     #[must_use]
     pub fn filter(&self) -> &Filter {
         &self.filter
@@ -171,6 +260,44 @@ impl State {
         self.public.contains(id)
     }
 
+    #[must_use]
+    pub fn sub(&self) -> Option<Sub> {
+        self.sub
+    }
+
+    /// The labels and people of these scopes, as far as they are read, and what the trackers'
+    /// search found for the field.
+    #[must_use]
+    pub fn choices(&self, scopes: &[Scope]) -> Choices {
+        let offered = || { scopes.iter() }.filter_map(|scope| self.offered.get(&scope.id()));
+        let query = self.pick_search.text.trim().to_owned();
+        let searchable: Vec<&Scope> = { scopes.iter() }
+            .filter(|scope| {
+                let data = self
+                    .offered
+                    .get(&scope.id())
+                    .and_then(|one| one.data.as_ref());
+                data.is_some_and(|data| data.assignee_search)
+            })
+            .collect();
+        let found: Vec<&Offered> = { searchable.iter() }
+            .filter_map(|scope| self.found.get(&scope.id()))
+            .filter(|one| one.query == query && !query.is_empty())
+            .collect();
+        let current = found.len() == searchable.len() && !found.iter().any(|one| one.loading);
+        let searched = Candidates::merged(found.iter().filter_map(|one| one.data.as_ref()));
+        Choices {
+            all: Candidates::merged(offered().filter_map(|one| one.data.as_ref())),
+            searched: searched.assignees,
+            loading: offered().any(|one| one.loading && one.data.is_none()),
+            searching: !query.is_empty() && !searchable.is_empty() && !current,
+            error: offered()
+                .filter(|one| one.data.is_none())
+                .chain(found.iter().copied())
+                .find_map(|one| one.error.clone()),
+        }
+    }
+
     /// When the search is to be sent.
     #[must_use]
     pub fn search_due(&self) -> Option<Millis> {
@@ -179,9 +306,18 @@ impl State {
 }
 
 impl Main {
+    /// Takes up the saved views and the filter of the last time.
+    pub fn load_issue_views(&mut self, store: Store) {
+        self.issues.filter = store.issue_filter();
+        self.issues.search = TextEdit::new(&self.issues.filter.query);
+        self.issues.store = Some(store.clone());
+        let filter = &self.issues.filter;
+        self.issues.views.load(store, IssueViews::FILE, filter);
+    }
+
     /// The page was opened: what it shows is read again.
     pub(super) fn issues_opened(&mut self) {
-        self.issues.menu = None;
+        self.close_issue_menu();
         self.load_issues(false);
         if let Some(id) = self.issues.selected.clone() {
             self.load_issue(&id, false);
@@ -224,7 +360,15 @@ impl Main {
             return;
         }
         self.issues.filter = filter;
-        self.issues.listing = None;
+        self.issues.views.follow(&self.issues.filter);
+        if let Some(store) = &self.issues.store {
+            // As the web app: a filter that cannot be remembered is only not there next time.
+            let _ = store.keep_issue_filter(&self.issues.filter);
+        }
+        // What the filters offer comes from the listing, so it stays up until the next one.
+        if self.issues.sub.is_none() {
+            self.issues.listing = None;
+        }
         self.issues.error = None;
         self.load_issues(false);
     }
@@ -238,12 +382,12 @@ impl Main {
     }
 
     pub fn set_issue_order(&mut self, order: Order) {
-        self.issues.menu = None;
+        self.close_issue_menu();
         self.filter_issues(|filter| filter.order = order);
     }
 
     pub fn set_issue_tracker(&mut self, host: Option<String>) {
-        self.issues.menu = None;
+        self.close_issue_menu();
         self.filter_issues(|filter| filter.host = host);
     }
 
@@ -253,6 +397,19 @@ impl Main {
         self.filter_issues(|filter| {
             if !filter.hidden.remove(&project) {
                 filter.hidden.insert(project);
+            }
+        });
+    }
+
+    /// The line "Show all" of the projects: all of them again, or, where they are, none.
+    pub fn show_issue_projects(&mut self, all_shown: bool) {
+        let ids: Vec<String> = { self.view.shell.projects.iter() }
+            .map(|project| project.id.clone())
+            .collect();
+        self.filter_issues(|filter| {
+            filter.hidden.clear();
+            if all_shown {
+                filter.hidden.extend(ids);
             }
         });
     }
@@ -267,6 +424,128 @@ impl Main {
                 ..Filter::default()
             };
         });
+    }
+
+    /// Narrows to the issues that carry this label too, or no longer.
+    pub fn toggle_issue_label(&mut self, label: &str) {
+        let label = label.to_owned();
+        self.filter_issues(|filter| {
+            let before = filter.labels.len();
+            filter.labels.retain(|one| *one != label);
+            if filter.labels.len() == before && before < issues::MOST_LABELS {
+                filter.labels.push(label);
+            }
+        });
+    }
+
+    pub fn set_issue_assignee(&mut self, login: Option<String>) {
+        self.filter_issues(|filter| filter.assignee = login);
+    }
+
+    /// Shows the list beside this line of the menu "Filters".
+    pub fn open_issue_sub(&mut self, sub: Sub) {
+        if self.issues.sub == Some(sub) {
+            return;
+        }
+        self.issues.sub = Some(sub);
+        self.clear_pick_search();
+        if matches!(sub, Sub::Labels | Sub::Assignee) {
+            self.load_filter_candidates();
+        }
+    }
+
+    fn load_filter_candidates(&mut self) {
+        let listing = self.issues.listing.as_ref();
+        for scope in listing.map(issues::filter_scopes).unwrap_or_default() {
+            self.load_candidates(&scope);
+        }
+    }
+
+    /// Reads the labels and people of a scope; what was read before shows meanwhile.
+    fn load_candidates(&mut self, scope: &Scope) {
+        let id = scope.id();
+        let offered = self.issues.offered.entry(id.clone()).or_default();
+        if offered.loading {
+            return;
+        }
+        offered.loading = true;
+        self.call(issues::candidates(scope, None), move |main, answer| {
+            let offered = main.issues.offered.entry(id).or_default();
+            offered.loading = false;
+            match read_candidates(answer) {
+                Ok(data) => {
+                    offered.data = Some(data);
+                    offered.error = None;
+                }
+                Err(error) => offered.error = Some(error),
+            }
+        });
+    }
+
+    fn clear_pick_search(&mut self) {
+        self.issues.pick_search = TextEdit::default();
+        self.issues.pick_due = None;
+    }
+
+    /// The field of a list of labels or people changed. Returns when the trackers are to be
+    /// asked for people.
+    pub fn issue_pick_typed(&mut self, now: Millis) -> Option<Millis> {
+        let people = matches!(self.issues.menu, Some(Dropdown::Picker(Part::Assignees)))
+            || self.issues.sub == Some(Sub::Assignee);
+        let typed = !self.issues.pick_search.text.trim().is_empty();
+        self.issues.pick_due = (people && typed).then_some(now + PEOPLE_AFTER);
+        self.issues.pick_due
+    }
+
+    /// The scopes whose lists are on the screen.
+    #[must_use]
+    pub fn issue_pick_scopes(&self) -> Vec<Scope> {
+        match self.issues.menu {
+            Some(Dropdown::Picker(_)) => { self.issues.picking.as_ref() }
+                .and_then(|id| self.issues.opened.get(id))
+                .map(|opened| vec![Scope::of(&opened.reference)])
+                .unwrap_or_default(),
+            _ => { self.issues.listing.as_ref() }
+                .map(issues::filter_scopes)
+                .unwrap_or_default(),
+        }
+    }
+
+    fn search_people(&mut self) {
+        let query = self.issues.pick_search.text.trim().to_owned();
+        for scope in self.issue_pick_scopes() {
+            let id = scope.id();
+            let searches = { self.issues.offered.get(&id) }
+                .and_then(|one| one.data.as_ref())
+                .is_some_and(|data| data.assignee_search);
+            if !searches || query.is_empty() {
+                continue;
+            }
+            let found = self.issues.found.entry(id.clone()).or_default();
+            if found.query == query && (found.loading || found.data.is_some()) {
+                continue;
+            }
+            *found = Offered {
+                query: query.clone(),
+                loading: true,
+                ..Offered::default()
+            };
+            let asked = query.clone();
+            let call = issues::candidates(&scope, Some(&query));
+            self.call(call, move |main, answer| {
+                let Some(found) = main.issues.found.get_mut(&id) else {
+                    return;
+                };
+                if found.query != asked {
+                    return;
+                }
+                found.loading = false;
+                match read_candidates(answer) {
+                    Ok(data) => found.data = Some(data),
+                    Err(error) => found.error = Some(error),
+                }
+            });
+        }
     }
 
     /// The search field changed, or only its caret moved. Returns when the text is to be sent.
@@ -294,7 +573,12 @@ impl Main {
         if due {
             self.send_issue_search();
         }
-        due
+        let people = self.issues.pick_due.is_some_and(|due| due <= now);
+        if people {
+            self.issues.pick_due = None;
+            self.search_people();
+        }
+        due || people
     }
 
     /// The next page of one host's repositories.
@@ -334,11 +618,98 @@ impl Main {
     }
 
     pub fn toggle_issue_menu(&mut self, menu: Dropdown) {
-        self.issues.menu = (self.issues.menu != Some(menu)).then_some(menu);
+        let open = self.issues.menu != Some(menu);
+        self.close_issue_menu();
+        self.issues.menu = open.then_some(menu);
     }
 
+    /// Closes what is open. A picker of labels or assignees then writes its picks, whatever
+    /// closed it: a press beside it, Escape, another issue, a thread or another page.
     pub fn close_issue_menu(&mut self) {
+        if let Some(Dropdown::Picker(part)) = self.issues.menu {
+            self.write_issue_picks(part);
+        }
         self.issues.menu = None;
+        self.issues.sub = None;
+        self.issues.picking = None;
+    }
+
+    /// Opens or closes the picker of an issue's labels or assignees.
+    pub fn toggle_issue_picker(&mut self, id: &str, part: Part) {
+        let open = self.issues.menu != Some(Dropdown::Picker(part));
+        self.close_issue_menu();
+        if !open {
+            return;
+        }
+        let Some(opened) = self.issues.opened.get(id) else {
+            return;
+        };
+        let scope = Scope::of(&opened.reference);
+        self.issues.menu = Some(Dropdown::Picker(part));
+        self.issues.picking = Some(id.to_owned());
+        self.clear_pick_search();
+        self.load_candidates(&scope);
+    }
+
+    /// Picks a label (its name twice) or a person (id and login), or takes it back.
+    pub fn pick_issue_choice(&mut self, write: &str, held: &str) {
+        let Some(Dropdown::Picker(part)) = self.issues.menu else {
+            return;
+        };
+        let id = self.issues.picking.as_ref();
+        let Some(opened) = id.and_then(|id| self.issues.opened.get_mut(id)) else {
+            return;
+        };
+        let has = opened.held(part);
+        opened.picks_mut(part).toggle(write, held, &has);
+    }
+
+    /// The issue whose picker is open.
+    #[must_use]
+    pub fn picking_issue(&self) -> Option<&str> {
+        self.issues.picking.as_deref()
+    }
+
+    fn write_issue_picks(&mut self, part: Part) {
+        let Some(of) = self.issues.picking.clone() else {
+            return;
+        };
+        let Some(opened) = self.issues.opened.get_mut(&of) else {
+            return;
+        };
+        let has = opened.held(part);
+        let Some(names) = opened.picks(part).write(&has) else {
+            return;
+        };
+        let call = issues::update(&opened.reference, part, &names);
+        opened.problem = None;
+        opened.picks_mut(part).written = Some(names.clone());
+        let sent = opened.picks(part).draft.clone();
+        self.call(call, move |main, answer| {
+            let Some(opened) = main.issues.opened.get_mut(&of) else {
+                return;
+            };
+            match answer {
+                Ok(_) => main.issue_changed(&of),
+                Err(refusal) => {
+                    let what = match part {
+                        Part::Labels => "labels",
+                        Part::Assignees => "assignees",
+                    };
+                    let why = issues::why(&refusal);
+                    // A later write carries these picks with its own; else they are dropped,
+                    // unless the picker was picked in again since.
+                    let picks = opened.picks_mut(part);
+                    if picks.written.as_ref() == Some(&names) {
+                        picks.written = None;
+                        if picks.draft == sent {
+                            picks.draft.clear();
+                        }
+                    }
+                    main.issue_refused(&of, format!("Could not change {what}: {why}"));
+                }
+            }
+        });
     }
 
     /// The issue a row of the list stands for, beside the list.
@@ -350,7 +721,7 @@ impl Main {
         opened.seed = Some(entry.clone());
         opened.url.clone_from(&entry.url);
         self.issues.selected = Some(id.clone());
-        self.issues.menu = None;
+        self.close_issue_menu();
         self.load_issue(&id, false);
     }
 
@@ -358,7 +729,7 @@ impl Main {
     pub fn close_issue(&mut self) {
         self.stop_writing();
         self.issues.selected = None;
-        self.issues.menu = None;
+        self.close_issue_menu();
     }
 
     /// Opens the issue a thread is linked to in the panel beside the thread.
@@ -389,6 +760,7 @@ impl Main {
         let reference = opened.reference.clone();
         let of = id.to_owned();
         self.call(issues::detail(&reference, refresh), move |main, answer| {
+            let picking = main.issues.picking.as_deref() == Some(of.as_str());
             let Some(opened) = main.issues.opened.get_mut(&of) else {
                 return;
             };
@@ -401,6 +773,14 @@ impl Main {
                 .and_then(Detail::read)
             {
                 Ok(detail) => {
+                    // Picks made against an older read are not a later picker's.
+                    for part in [Part::Labels, Part::Assignees] {
+                        let picks = opened.picks_mut(part);
+                        picks.written = None;
+                        if !picking {
+                            picks.draft.clear();
+                        }
+                    }
                     opened.url.clone_from(&detail.entry.url);
                     opened.detail = Some(detail);
                     opened.error = None;
@@ -462,7 +842,7 @@ impl Main {
         let draft = self.issues.drafts.get(id).map_or("", String::as_str);
         self.issues.comment = TextEdit::new(draft);
         self.issues.writing = Some(id.to_owned());
-        self.issues.menu = None;
+        self.close_issue_menu();
     }
 
     /// Puts the field away. What was written stays.
@@ -517,10 +897,8 @@ impl Main {
                     main.issue_changed(&of);
                 }
                 Err(refusal) => {
-                    opened.problem = Some(format!(
-                        "The comment could not be posted: {}",
-                        issues::why(&refusal)
-                    ));
+                    let why = issues::why(&refusal);
+                    main.issue_refused(&of, format!("The comment could not be posted: {why}"));
                 }
             }
         });
@@ -528,7 +906,7 @@ impl Main {
 
     /// Closes, reopens or otherwise moves an issue to the state of this name.
     pub fn move_issue(&mut self, id: &str, state: &str) {
-        self.issues.menu = None;
+        self.close_issue_menu();
         let Some(opened) = self.issues.opened.get_mut(id) else {
             return;
         };
@@ -547,13 +925,34 @@ impl Main {
             match answer {
                 Ok(_) => main.issue_changed(&of),
                 Err(refusal) => {
-                    opened.problem = Some(format!(
-                        "The state could not be changed: {}",
-                        issues::why(&refusal)
-                    ));
+                    let why = issues::why(&refusal);
+                    main.issue_refused(&of, format!("The state could not be changed: {why}"));
                 }
             }
         });
+    }
+
+    /// Says why a write to an issue was refused: with its text, and where the person is when
+    /// that is not open.
+    fn issue_refused(&mut self, id: &str, words: String) {
+        let shown = match self.page() {
+            Some(Page::Issues) => self.issues.selected() == Some(id),
+            Some(_) => false,
+            None => {
+                matches!(self.surface(), Some(Surface::Issue { id: beside, .. }) if beside == id)
+            }
+        };
+        let Some(opened) = self.issues.opened.get_mut(id) else {
+            return;
+        };
+        if !shown {
+            let detail = opened.detail.as_ref().map(|detail| &detail.entry);
+            let key = detail
+                .or(opened.seed.as_ref())
+                .map_or(opened.reference.key.as_str(), |entry| &entry.display_key);
+            self.notice = Some(format!("{key}: {words}"));
+        }
+        opened.problem = Some(words);
     }
 
     /// Something was written to an issue: it and the list are read again.
@@ -566,7 +965,7 @@ impl Main {
 
     /// Links the shown issue to a thread, or takes the link away.
     pub fn link_issue(&mut self, id: &str, thread: &str, remove: bool) {
-        self.issues.menu = None;
+        self.close_issue_menu();
         let Some(opened) = self.issues.opened.get_mut(id) else {
             return;
         };
@@ -590,10 +989,8 @@ impl Main {
                 Ok(_) => main.load_linked_threads(&of),
                 Err(refusal) => {
                     let what = if remove { "unlink" } else { "link" };
-                    opened.problem = Some(format!(
-                        "Could not {what} the issue: {}",
-                        issues::why(&refusal)
-                    ));
+                    let why = issues::why(&refusal);
+                    main.issue_refused(&of, format!("Could not {what} the issue: {why}"));
                 }
             }
         });
@@ -620,5 +1017,62 @@ impl Main {
             opened.url = link.url;
             self.load_issue(&id, false);
         }
+    }
+}
+
+fn read_candidates(answer: Result<serde_json::Value, Refusal>) -> Result<Candidates, String> {
+    let answer = answer.map_err(|refusal| issues::why(&refusal))?;
+    serde_json::from_value(answer).map_err(|error| error.to_string())
+}
+
+/// The saved views of the issues page.
+pub struct IssueViews;
+
+impl ViewsPage for IssueViews {
+    type Filter = Filter;
+    const WORDS: Words = Words {
+        saved: "Saved issue views",
+        save: "Save issue view",
+        rename: "Rename issue view",
+        failed: "Could not save issue views",
+        placeholder: "Issues Assigned to Me",
+    };
+    const FILE: &'static str = "issue-views.json";
+
+    fn saved(main: &Main) -> &SavedViews<Filter> {
+        &main.issues.views
+    }
+
+    fn saved_mut(main: &mut Main) -> &mut SavedViews<Filter> {
+        &mut main.issues.views
+    }
+
+    fn current(main: &Main) -> &Filter {
+        &main.issues.filter
+    }
+
+    fn apply(main: &mut Main, filter: Filter) {
+        main.issues.search = TextEdit::new(&filter.query);
+        main.issues.search_due = None;
+        main.filter_issues(|current| *current = filter);
+    }
+
+    fn suggested_name(main: &Main) -> &'static str {
+        match main.issues.filter.who {
+            Who::Assigned => Self::WORDS.placeholder,
+            _ => "",
+        }
+    }
+
+    fn menu_open(main: &Main) -> bool {
+        main.issues.menu == Some(Dropdown::Views)
+    }
+
+    fn toggle_menu(main: &mut Main) {
+        main.toggle_issue_menu(Dropdown::Views);
+    }
+
+    fn close_menu(main: &mut Main) {
+        main.close_issue_menu();
     }
 }

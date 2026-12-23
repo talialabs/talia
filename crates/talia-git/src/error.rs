@@ -93,6 +93,7 @@ pub struct GitCommandError {
     pub stdout_length: Option<usize>,
     pub stderr_length: Option<usize>,
     /// The name and message of the error behind this one, where upstream sends it.
+    /// Without a name upstream sends the text alone.
     pub cause: Option<Box<(&'static str, String)>>,
 }
 

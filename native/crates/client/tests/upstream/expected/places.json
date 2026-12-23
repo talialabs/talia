@@ -1,4 +1,185 @@
 {
+ "cloneNames": [
+  {
+   "repository": null,
+   "destinationPath": "/home/u/code/beacon",
+   "name": "beacon"
+  },
+  {
+   "repository": {
+    "nameWithOwner": "acme/beacon"
+   },
+   "destinationPath": "/x/y",
+   "name": "acme/beacon"
+  },
+  {
+   "repository": null,
+   "destinationPath": "/a/b//",
+   "name": "b"
+  },
+  {
+   "repository": null,
+   "destinationPath": "C:\\code\\beacon",
+   "name": "beacon"
+  },
+  {
+   "repository": null,
+   "destinationPath": "\\\\host\\share\\repo",
+   "name": "repo"
+  },
+  {
+   "repository": null,
+   "destinationPath": "/a/back\\slash",
+   "name": "back\\slash"
+  },
+  {
+   "repository": null,
+   "destinationPath": "/",
+   "name": "/"
+  }
+ ],
+ "cloneProgress": [
+  {
+   "stage": "connecting",
+   "stalled": false,
+   "percent": null,
+   "detail": null,
+   "summary": "Connecting"
+  },
+  {
+   "stage": "connecting",
+   "stalled": false,
+   "percent": 0,
+   "detail": "",
+   "summary": "Connecting · 0%"
+  },
+  {
+   "stage": "connecting",
+   "stalled": false,
+   "percent": 42,
+   "detail": "1.20 MiB | 3.00 MiB/s",
+   "summary": "Connecting · 42% · 1.20 MiB | 3.00 MiB/s"
+  },
+  {
+   "stage": "connecting",
+   "stalled": true,
+   "percent": 100,
+   "detail": "3.00 MiB/s",
+   "summary": "Connecting · 100% · Stalled"
+  },
+  {
+   "stage": "counting",
+   "stalled": false,
+   "percent": null,
+   "detail": null,
+   "summary": "Counting objects"
+  },
+  {
+   "stage": "counting",
+   "stalled": false,
+   "percent": 0,
+   "detail": "",
+   "summary": "Counting objects · 0%"
+  },
+  {
+   "stage": "counting",
+   "stalled": false,
+   "percent": 42,
+   "detail": "1.20 MiB | 3.00 MiB/s",
+   "summary": "Counting objects · 42% · 1.20 MiB | 3.00 MiB/s"
+  },
+  {
+   "stage": "counting",
+   "stalled": true,
+   "percent": 100,
+   "detail": "3.00 MiB/s",
+   "summary": "Counting objects · 100% · Stalled"
+  },
+  {
+   "stage": "receiving",
+   "stalled": false,
+   "percent": null,
+   "detail": null,
+   "summary": "Receiving objects"
+  },
+  {
+   "stage": "receiving",
+   "stalled": false,
+   "percent": 0,
+   "detail": "",
+   "summary": "Receiving objects · 0%"
+  },
+  {
+   "stage": "receiving",
+   "stalled": false,
+   "percent": 42,
+   "detail": "1.20 MiB | 3.00 MiB/s",
+   "summary": "Receiving objects · 42% · 1.20 MiB | 3.00 MiB/s"
+  },
+  {
+   "stage": "receiving",
+   "stalled": true,
+   "percent": 100,
+   "detail": "3.00 MiB/s",
+   "summary": "Receiving objects · 100% · Stalled"
+  },
+  {
+   "stage": "resolving",
+   "stalled": false,
+   "percent": null,
+   "detail": null,
+   "summary": "Resolving deltas"
+  },
+  {
+   "stage": "resolving",
+   "stalled": false,
+   "percent": 0,
+   "detail": "",
+   "summary": "Resolving deltas · 0%"
+  },
+  {
+   "stage": "resolving",
+   "stalled": false,
+   "percent": 42,
+   "detail": "1.20 MiB | 3.00 MiB/s",
+   "summary": "Resolving deltas · 42% · 1.20 MiB | 3.00 MiB/s"
+  },
+  {
+   "stage": "resolving",
+   "stalled": true,
+   "percent": 100,
+   "detail": "3.00 MiB/s",
+   "summary": "Resolving deltas · 100% · Stalled"
+  },
+  {
+   "stage": "checkout",
+   "stalled": false,
+   "percent": null,
+   "detail": null,
+   "summary": "Checking out files"
+  },
+  {
+   "stage": "checkout",
+   "stalled": false,
+   "percent": 0,
+   "detail": "",
+   "summary": "Checking out files · 0%"
+  },
+  {
+   "stage": "checkout",
+   "stalled": false,
+   "percent": 42,
+   "detail": "1.20 MiB | 3.00 MiB/s",
+   "summary": "Checking out files · 42% · 1.20 MiB | 3.00 MiB/s"
+  },
+  {
+   "stage": "checkout",
+   "stalled": true,
+   "percent": 100,
+   "detail": "3.00 MiB/s",
+   "summary": "Checking out files · 100% · Stalled"
+  }
+ ],
  "triggers": [
   {
    "text": "",

@@ -105,6 +105,34 @@ try {
   writeFileSync(join(shared, "nativeSkillSearch.ts"), local(read("apps/web/src/providerSkillSearch.ts")));
   writeFileSync(join(shared, "nativeSlashSearch.ts"), local(read("apps/web/src/components/chat/composerSlashCommandSearch.ts")));
 
+  // The words of a clone's banner.
+  const labels = read("packages/client-runtime/src/contractLabels.ts");
+  const functionOf = (source, name) => source.match(new RegExp(`^export function ${name}\\b[\\s\\S]*?\\n}\\n`, "m"))[0];
+  writeFileSync(
+    join(shared, "nativeClone.ts"),
+    [
+      'const msg = (given) => typeof given === "string" ? given : (strings) => strings.join("");\n',
+      "const mSource = (words) => words;\n",
+      labels.match(/^const PROJECT_CLONE_STAGE_LABELS\b[\s\S]*?\n};\n/m)[0],
+      functionOf(labels, "projectCloneStageLabel"),
+      functionOf(labels, "projectCloneProgressSummary"),
+      functionOf(read("packages/contracts/src/projectClone.ts"), "projectCloneDisplayName"),
+    ].join(""),
+  );
+  const clone = await import(join(shared, "nativeClone.ts"));
+  const named = [
+    [null, "/home/u/code/beacon"], [{ nameWithOwner: "acme/beacon" }, "/x/y"], [null, "/a/b//"],
+    [null, "C:\\code\\beacon"], [null, "\\\\host\\share\\repo"], [null, "/a/back\\slash"], [null, "/"],
+  ].map(([repository, destinationPath]) => ({ repository, destinationPath }));
+  const progress = ["connecting", "counting", "receiving", "resolving", "checkout"].flatMap((stage) =>
+    [
+      { percent: null, detail: null },
+      { percent: 0, detail: "" },
+      { percent: 42, detail: "1.20 MiB | 3.00 MiB/s" },
+      { percent: 100, detail: "3.00 MiB/s", stalled: true },
+    ].map((rest) => ({ stage, stalled: false, ...rest })),
+  );
+
   const trigger = await import(join(shared, "composerTrigger.ts"));
   const { searchProviderSkills } = await import(join(shared, "nativeSkillSearch.ts"));
   const { searchSlashCommandItems } = await import(join(shared, "nativeSlashSearch.ts"));
@@ -124,6 +152,8 @@ try {
     };
   });
   const answers = {
+    cloneNames: named.map((one) => ({ ...one, name: clone.projectCloneDisplayName(one) })),
+    cloneProgress: progress.map((one) => ({ ...one, summary: clone.projectCloneProgressSummary(one) })),
     triggers,
     links: PATHS.map((path) => ({ path, link: trigger.serializeComposerFileLink(path) })),
     skills: SKILLS,

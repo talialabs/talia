@@ -290,27 +290,6 @@ fn pending_request(row: &ThreadRow) -> Result<Option<Value>, ReadError> {
     })
 }
 
-/// The link a thread written before `pullRequests` had. Upstream also reads
-/// the repository out of the address for each forge it knows; here the stored
-/// repository is taken as it stands.
-fn legacy_link(linked: &Value) -> Option<Value> {
-    let url = text(linked, "url")?;
-    let host = url::Url::parse(url)
-        .ok()
-        .and_then(|url| url.host_str().map(str::to_lowercase))
-        .unwrap_or_else(|| "unknown".to_owned());
-    Some(json!({
-        "host": host,
-        "repository": text(linked, "repository")?.trim().to_lowercase(),
-        "number": linked.get("number")?,
-        "url": url,
-        "source": "manual",
-        "linkedAt": "1970-01-01T00:00:00.000Z",
-        "snapshot": null,
-        "stack": null,
-    }))
-}
-
 /// Keys of the thread the shell always carries, `null` when the thread has no
 /// value.
 const COPIED: [&str; 30] = [
@@ -372,6 +351,12 @@ pub(crate) fn shell_from_row(
 ) -> Result<Shell, ReadError> {
     // Decoded as upstream decodes it, so that defaults are filled in.
     let thread: Thread = talia_json::from_str(&row.payload)?;
+    // The list of a thread written before `pullRequests` had one link.
+    let upgraded = if thread.pull_requests.is_none() {
+        talia_fold::pull_request_links(&thread)
+    } else {
+        Vec::new()
+    };
     let Value::Object(mut thread) = serde_json::to_value(thread)? else {
         return Err(ReadError::Statement("a thread that is not an object"));
     };
@@ -397,10 +382,10 @@ pub(crate) fn shell_from_row(
     }
     let stored_links = thread.remove("pullRequests");
     let has_stored_links = stored_links.is_some();
-    let links = stored_links.unwrap_or_else(|| {
-        let linked = shell.get("linkedPullRequest").and_then(legacy_link);
-        linked.into_iter().collect()
-    });
+    let links = match stored_links {
+        Some(links) => links,
+        None => serde_json::to_value(upgraded)?,
+    };
     shell.insert("pullRequests".to_owned(), links);
     if let Some(group) = thread.remove("group").filter(|group| !group.is_null()) {
         shell.insert("group".to_owned(), group);

@@ -85,6 +85,9 @@ pub struct DispatchOptions {
     /// `CanRememberProjectApproval`: the caller may change settings, so an
     /// answer of theirs may allow a tool for the whole project.
     pub can_remember_project_approval: bool,
+    /// What the caller waited to send was called off meanwhile: refuse it with
+    /// this as the cause, and record it as refused (`WorkspaceRetryStopped`).
+    pub called_off: Option<&'static str>,
 }
 
 #[derive(Clone, Debug)]
@@ -471,6 +474,9 @@ pub trait ProviderSnapshots: Send + Sync {
     ) -> Vec<ProviderSnapshot> {
         self.current()
     }
+    /// Reads `cwd` again for every instance that has read it or is reading it,
+    /// after something wrote into it (`rescanWorkspace`). Does not wait.
+    fn rescan_workspace(&self, _cwd: &str) {}
     /// [`ProviderSnapshots::refresh_folder`] that asks again, after dropping
     /// what the other instances know of the folder (`fresh`).
     async fn rescan_folder(
@@ -499,6 +505,15 @@ pub trait ProviderSnapshots: Send + Sync {
 #[async_trait]
 pub trait AttachmentTexts: Send + Sync {
     async fn prepare(&self, attachments: &[ChatAttachment]);
+}
+
+/// Keeps a program that the model manifest rates broken from being run
+/// (`ProviderAdapterRegistry.ts`, `refuseBroken`). Always `wants`.
+/// `talia-providers`; `talia-sessions` asks before it opens a session.
+#[async_trait]
+pub trait BrokenRuntimes: Send + Sync {
+    /// Why no session of the instance is opened, written for the user.
+    async fn refusal(&self, instance: &ProviderInstanceId) -> Option<String>;
 }
 
 /// Keeps sessions from opening while the credentials they would use are being
@@ -809,6 +824,15 @@ pub trait RunPreparations: Send + Sync {
     async fn prepare_run(&self, command_id: &CommandId, thread_id: &ThreadId, run_id: &RunId);
 }
 
+/// What waits to act on a thread and gives up when the thread is stopped
+/// (`stopWorkspaceRetries`). The engine tells it of every `thread.stop` it
+/// accepts, whoever sent it, while it still holds the thread's lock: so what
+/// takes that lock and then looks cannot miss a Stop. Always `wants`.
+/// `talia-web`, for the retries of a preparation.
+pub trait StopListener: Send + Sync {
+    fn stopped(&self, thread_id: &ThreadId);
+}
+
 /// Brings back the worktree of a thread whose folder is gone, say after a cleanup
 /// (`restoreMissingWorktree.ts`). Always `wants`: without it such a thread cannot
 /// go on. `talia-vcs`.
@@ -824,6 +848,25 @@ pub trait WorktreeRestore: Send + Sync {
     /// whom `restore` would wait for ever.
     async fn restore_held(&self, thread: &Thread, _lease: Arc<FolderLease>) -> Result<(), Cause> {
         self.restore(thread).await
+    }
+    /// What an undo finds instead of the thread's worktree, when it needs one and
+    /// this server would have made it.
+    async fn missing_for_undo(
+        &self,
+        _thread: &Thread,
+        _restores_files: bool,
+    ) -> Option<MissingWorktree> {
+        None
+    }
+    /// Checks the thread's branch out again for an undo that has the folder. A
+    /// folder that is still there is moved aside and given back.
+    async fn make_again_for_undo(
+        &self,
+        _thread: &Thread,
+        _missing: MissingWorktree,
+        _lease: Option<Arc<FolderLease>>,
+    ) -> Result<Option<Box<dyn ReplacedFolder>>, Cause> {
+        Ok(None)
     }
     /// Whether [`Self::set_up`] has something to do.
     async fn needs_set_up(&self, _thread: &Thread) -> bool {
@@ -841,6 +884,50 @@ pub trait WorktreeRestore: Send + Sync {
     }
 }
 
+/// See [`WorktreeRestore::missing_for_undo`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MissingWorktree {
+    Gone,
+    /// A folder without its checkout, as a failed removal leaves it. It can have
+    /// files of the user's.
+    Leftover,
+    /// The worktree is there, but an undo that was cut off, as by the end of the
+    /// server, left files of the folder before it set aside.
+    SetAside,
+    /// The thread works in the folder of a task: what is gone of its checkouts is
+    /// made again, and what is there stays. That can be all of it.
+    OfTask {
+        is_own_gone: bool,
+    },
+}
+
+impl MissingWorktree {
+    /// Whether the thread's own checkout is made anew, without what an earlier
+    /// attempt of the undo did in it.
+    pub fn is_own_made_again(self) -> bool {
+        match self {
+            Self::Gone | Self::Leftover => true,
+            Self::SetAside => false,
+            Self::OfTask { is_own_gone } => is_own_gone,
+        }
+    }
+}
+
+/// The folder that was in the way of a new checkout. Dropped before
+/// [`Self::merge`] it goes back in the place of that, unless an earlier undo made
+/// the checkout; dropped after it, the rest stays aside, the log says where, and
+/// the next undo that puts files back takes it up. So an undo that fails, is
+/// stopped or dies with the server loses nothing.
+#[async_trait]
+pub trait ReplacedFolder: Send {
+    /// Moves into the new checkout what that does not have, such as ignored
+    /// files. What is left are other contents of files that it has.
+    async fn merge(&mut self);
+    /// Removes what is left, once the undo has put the files back. Not another
+    /// version of a file that git ignores: no checkpoint has it.
+    async fn discard(self: Box<Self>);
+}
+
 /// Keeps those who use a folder apart (`workspaceLease.ts`): what one of them
 /// writes must not be lost to another who puts files back, switches the branch
 /// or removes the folder. Every method waits until the folder is free; to stop
@@ -851,7 +938,8 @@ pub trait FolderLeases: Send + Sync {
     /// For an undo, from before the agent forgets its turns to the last file
     /// (`withWorkspaceLease`): the folder is not removed or used meanwhile. When
     /// it `restores_files`, also no turn starts in a folder above or below it
-    /// (`withCheckpointRestoreReservation`).
+    /// (`withCheckpointRestoreReservation`). In the folder of a task the same goes
+    /// for its other repositories.
     async fn undo(&self, worktree: &str, restores_files: bool) -> FolderLease;
     /// For the start of a turn, until its run is shown as running
     /// (`withTurnStartReservation`, `withTurnStartLeases`). No branch switch, pull
@@ -898,6 +986,8 @@ pub trait WorktreeCleanup: Send + Sync {
     async fn place(&self, worktree: &str) -> WorktreePlace;
     /// Removes the worktree or says why it stays. Goes on when dropped.
     async fn remove(&self, worktree: UnneededWorktree) -> WorktreeRemoval;
+    /// Finishes removals that ended half-way in an earlier sweep.
+    async fn finish(&self, dry_run: bool) -> Result<Vec<FinishedRemoval>, Cause>;
     /// The folders among this server's worktrees that no thread has, not even a
     /// deleted one. They are only reported.
     async fn unused(&self) -> Result<Vec<UnusedFolder>, Cause>;
@@ -946,6 +1036,8 @@ pub struct UnneededWorktree {
     pub sweep: u64,
     /// Everything is looked at and nothing removed.
     pub dry_run: bool,
+    /// What the report says of it, for a later [`FinishedRemoval`].
+    pub entry: serde_json::Value,
     pub kept_since: KeptSince,
 }
 
@@ -988,6 +1080,23 @@ pub enum WorktreeRemoval {
 pub struct RemovedCheckout {
     pub path: String,
     pub bytes: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Finishing {
+    /// In a dry run, it would be.
+    Removed,
+    Kept,
+    Failed,
+}
+
+/// What became of a removal that had ended half-way.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FinishedRemoval {
+    /// [`UnneededWorktree::entry`] of then.
+    pub entry: serde_json::Value,
+    pub outcome: Finishing,
+    pub reason: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2663,6 +2772,23 @@ pub trait WorkflowRuns: Send + Sync {
     ) -> Result<String, WorkflowRefusal>;
     async fn resume(&self, run_id: &str) -> Result<(), WorkflowRefusal>;
     async fn cancel(&self, run_id: &str, reason: Option<String>) -> Result<(), WorkflowRefusal>;
+    /// `Workflows.signal`. `address` is `{runId, wait}` or `{workflow, channel}`, the same
+    /// `id` is the same signal and `answered_by` is what the caller's client is called.
+    async fn signal(
+        &self,
+        address: serde_json::Value,
+        value: serde_json::Value,
+        id: &str,
+        answered_by: Option<String>,
+    ) -> Result<SignalDelivery, WorkflowRefusal>;
+    /// Closes an open question without an answer; `false` when none is open.
+    async fn withdraw(
+        &self,
+        run_id: &str,
+        wait: &str,
+        by: &str,
+        reason: Option<String>,
+    ) -> Result<bool, WorkflowRefusal>;
     /// What workflows keep under keys that start with `prefix`.
     async fn stored(&self, prefix: &str) -> Result<Vec<serde_json::Value>, WorkflowRefusal>;
     /// Keeps `value` under `key`; `None` removes the key.
@@ -2683,6 +2809,17 @@ pub struct WorkflowFilter {
     /// Only runs after the run with this id.
     pub before: Option<String>,
     pub limit: Option<u32>,
+}
+
+/// What became of a signal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignalDelivery {
+    /// It ended a wait.
+    Delivered,
+    /// Nothing waits for it yet; it is kept.
+    Buffered,
+    /// A retry of one that already ended its wait, or an answer to a question that has closed.
+    AlreadyDelivered,
 }
 
 #[derive(Debug, Clone, thiserror::Error)]
@@ -2725,6 +2862,14 @@ pub trait ServerLaunches: Send + Sync {
         Err(AgentLaunchError::Unavailable)
     }
 
+    /// The new thread of a workflow's agent step (`WorkflowAgentThreads.start`):
+    /// from the system, its title chosen. A launch with the same ids as an
+    /// earlier one answers with that one's thread and starts nothing.
+    async fn launch_for_workflow(&self, launch: WorkflowLaunch) -> Result<ThreadId, String> {
+        let _ = launch;
+        Err("This server launches no threads for workflows.".to_owned())
+    }
+
     /// The registered git worktree of the repository at `root` that `path`
     /// is, as git names it.
     async fn registered_worktree(&self, root: &str, path: &str) -> Option<String> {
@@ -2739,6 +2884,17 @@ pub trait ServerLaunches: Send + Sync {
         let _ = root;
         None
     }
+}
+
+/// See [`ServerLaunches::launch_for_workflow`].
+#[derive(Debug, Clone)]
+pub struct WorkflowLaunch {
+    pub input: talia_contracts::OrchestrationV2ThreadLaunchInput,
+    /// The schema of the result the first message asks for.
+    pub output_schema: Option<serde_json::Value>,
+    /// The run and step the thread works for (`OrchestrationV2WorkflowOrigin`),
+    /// upstream's JSON.
+    pub origin: serde_json::Value,
 }
 
 /// See [`ServerLaunches::launch_for_agent`].
@@ -2998,14 +3154,35 @@ pub struct AgentPullRequest {
 
 /// What a push for an agent may do with the repository's push hooks, which are
 /// its owner's code.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PushHooks {
     Run,
-    /// They need a person's yes, which the caller's client can be asked for.
-    /// Nothing asks yet, so a push that would run one is refused.
-    NeedApproval,
-    /// They need a yes and nobody can be asked: they are left out.
+    /// Only what a person approved runs: the hooks this digest was taken of,
+    /// none yet for `None`. A push that finds others is refused and names them.
+    Approved(Option<String>),
+    /// Nobody can be asked: they are left out.
     Off,
+}
+
+/// Hooks a push would run and nobody has approved
+/// (`GitPushHooksUnapprovedError`). Nothing was pushed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnapprovedPushHooks {
+    pub branch: String,
+    /// The files the digest covers, by their full paths.
+    pub files: Vec<String>,
+    /// The hooks of git's configuration, by name and command.
+    pub commands: Vec<(String, String)>,
+    pub digest: String,
+}
+
+/// Why no pull request was opened.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AgentPullRequestError {
+    /// What the agent is told.
+    Failed(String),
+    /// A person has to be asked first.
+    Unapproved(Box<UnapprovedPushHooks>),
 }
 
 #[derive(Clone, Debug)]
@@ -3027,9 +3204,11 @@ pub struct OpenedForAgent {
 /// Implemented by `talia-git-actions`.
 #[async_trait]
 pub trait AgentPullRequests: Send + Sync {
-    /// Pushes the branch where it needs it and opens its pull request. `Err`
-    /// is what the agent is told.
-    async fn open_for_agent(&self, input: AgentPullRequest) -> Result<OpenedForAgent, String>;
+    /// Pushes the branch where it needs it and opens its pull request.
+    async fn open_for_agent(
+        &self,
+        input: AgentPullRequest,
+    ) -> Result<OpenedForAgent, AgentPullRequestError>;
 }
 
 /// A pull request that somebody named by its number, URL or branch.

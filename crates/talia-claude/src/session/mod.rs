@@ -7,6 +7,7 @@
 
 mod apps;
 mod change;
+mod compaction;
 mod fork;
 mod history;
 mod offered;
@@ -37,6 +38,7 @@ use tokio::sync::{Notify, mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
 use crate::adapter::{Adapter, DRIVER, capabilities, protocol};
+use crate::catalog::Catalog;
 use crate::catalog::Selection;
 use crate::exit::{Exit, is_conversation_not_found};
 use crate::lookup::Files;
@@ -80,10 +82,14 @@ struct Live {
     opened_mode: String,
     initialized: bool,
     stopping: bool,
+    /// The messages of the conversation it emitted.
+    emitted: HashSet<String>,
     /// How many turns it said the result of.
     results: watch::Sender<u64>,
     /// Cancelled when it is gone and its lines are handled.
     closed: CancellationToken,
+    /// What a compaction in the background needs of it.
+    copies: compaction::Source,
 }
 
 struct State {
@@ -105,6 +111,9 @@ struct State {
     moving: HashSet<String>,
     /// What running commands print, by the node of the call.
     tails: HashMap<NodeId, Arc<tails::Running>>,
+    /// The models the latest turn began with (`currentTurn.modelCatalog`),
+    /// which a steer of it goes by although the manifest changed since.
+    turn_models: Option<(ProviderTurnId, Arc<Catalog>)>,
 }
 
 struct Shared {
@@ -189,6 +198,7 @@ pub(crate) fn open(
             allowed_servers: HashSet::new(),
             moving: HashSet::new(),
             tails: HashMap::new(),
+            turn_models: None,
         }),
         turns: tokio::sync::Mutex::new(()),
         changed: Arc::new(Notify::new()),
@@ -275,11 +285,17 @@ impl Shared {
         self: &Arc<Self>,
         change: impl FnOnce(&mut State, Timestamp) -> Result<(Step, T), E>,
     ) -> Result<T, E> {
+        let wanted = self.compacts_in_background();
+        let mut reads = Vec::new();
         let (actions, value) = {
             let mut state = self.lock();
             let now = self.adapter.host.env.now();
             let (step, value) = change(&mut state, now)?;
             for event in step.events {
+                let process = state.live.as_ref().map(|live| live.process);
+                if let Some(read) = state.note_usage(&event, wanted, &self.adapter) {
+                    reads.extend(process.map(|process| (process, read)));
+                }
                 if let AdapterEvent::TurnTerminal { turn, .. } = &event {
                     self.adapter.turn_ended(turn);
                 }
@@ -292,6 +308,9 @@ impl Shared {
         };
         self.changed.notify_one();
         self.moved.send_replace(());
+        for (process, read) in reads {
+            self.read_threshold(process, read);
+        }
         for action in actions {
             self.act(action);
         }
@@ -366,7 +385,12 @@ impl Shared {
                 });
             }
             Action::SteerWaits { process } => self.move_calls_for_steer(process),
-            Action::TurnSettled { process, .. } => {
+            Action::TurnSettled {
+                process,
+                turn,
+                completed,
+            } => {
+                self.with_live(process, |live| live.copies.settled(&turn, completed));
                 let waits = self.lock().live.as_ref().is_some_and(|live| {
                     live.process == process && live.pending_selection.is_some()
                 });
@@ -593,6 +617,7 @@ impl Shared {
                 live.observe(message);
                 live.prompt_suggestions
             });
+            state.note_compaction(message, &self.adapter);
             match suggested {
                 Some(suggested) if asked && wanted => {
                     state
@@ -608,6 +633,13 @@ impl Shared {
 impl Live {
     fn observe(&mut self, message: &Message) {
         let text = |key: &str| message.raw.get(key).and_then(Value::as_str);
+        let own = message.raw.get("parent_tool_use_id") == Some(&Value::Null);
+        if own
+            && matches!(text("type"), Some("assistant" | "user"))
+            && let Some(uuid) = text("uuid")
+        {
+            self.emitted.insert(uuid.to_owned());
+        }
         let subtype = text("subtype");
         if text("type") != Some("system") || !matches!(subtype, Some("init" | "status")) {
             return;
