@@ -139,12 +139,16 @@ fn listing(fake: &Fake) -> anyhow::Result<Arc<Listing>> {
 /// The listing of one project, whose remote is `remote_url`.
 fn listing_of(fake: &Fake, remote_url: &str) -> anyhow::Result<Arc<Listing>> {
     let home = fake.dir.path();
+    let name = match remote_url.contains("/site") {
+        true => "site",
+        false => "app",
+    };
     let project = serde_json::from_value(json!({
         "id": "app",
         "title": "app",
         "workspaceRoot": home,
         "repositoryIdentity": {
-            "canonicalKey": format!("{HOST}/acme/app"),
+            "canonicalKey": format!("{HOST}/acme/{name}"),
             "locator": {
                 "source": "git-remote",
                 "remoteName": "origin",
@@ -152,8 +156,8 @@ fn listing_of(fake: &Fake, remote_url: &str) -> anyhow::Result<Arc<Listing>> {
             },
             "provider": "forgejo",
             "owner": "acme",
-            "name": "app",
-            "displayName": "acme/app",
+            "name": name,
+            "displayName": format!("acme/{name}"),
         },
         "defaultModelSelection": null,
         "scripts": [],
@@ -267,6 +271,39 @@ async fn the_pages_of_a_forgejo_project_answer_as_upstream_does() -> anyhow::Res
         } else {
             assert_eq!(calls, requests(case), "{name}");
         }
+    }
+    Ok(())
+}
+
+/// A pull request of a repository that no project has is read and answered
+/// through another checkout on the host, as upstream's `requireProject` does.
+#[tokio::test]
+async fn a_pull_request_of_another_forgejo_repository_is_read() -> anyhow::Result<()> {
+    let text = include_str!("../upstream/expected/forgejo_elsewhere.json");
+    let cases: Vec<Value> = serde_json::from_str(text)?;
+    for case in &cases {
+        let name = &case["name"];
+        let method = case["method"].as_str().unwrap();
+        let input = &case["input"];
+        let fake = Fake::start().await?;
+        replay(fake.dir.path(), case)?;
+        let listing = listing_of(&fake, &format!("https://{HOST}/acme/site.git"))?;
+        let said = match method {
+            "detail" => listing.detail(input).await,
+            "activity" => listing.activity(input).await,
+            "diff" => listing.diff(input).await,
+            "summary" => {
+                assert!(listing.linked_summary(input).await.is_some(), "{name}");
+                continue;
+            }
+            _ => listing.act(method, input).await.map(|_| Value::Null),
+        };
+        let said = said.map_err(|error| anyhow::anyhow!("{name}: {error}"))?;
+        assert_eq!(
+            comparable(method, json!({ "ok": said })),
+            comparable(method, case["answer"].clone()),
+            "{name}"
+        );
     }
     Ok(())
 }

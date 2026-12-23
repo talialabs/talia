@@ -38,6 +38,7 @@ mod publish_origin;
 mod rebase;
 mod refresh;
 mod settlement;
+mod side_by_side;
 mod signin;
 mod stack;
 mod stats;
