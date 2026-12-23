@@ -58,10 +58,11 @@ pub fn inline_scripts(command: &str) -> Vec<Script> {
             continue;
         }
         lines.raw(c, at);
-        if c == '\n' && command[..at].ends_with('\r') {
-            if let Some(span) = lines.spans.last_mut() {
-                span.start -= 1;
-            }
+        if c == '\n'
+            && command[..at].ends_with('\r')
+            && let Some(span) = lines.spans.last_mut()
+        {
+            span.start -= 1;
         }
     }
     scan(&lines.text, Some(&lines), 0, &mut found);
