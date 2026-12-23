@@ -6,7 +6,8 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use super::{Ask, Desktop, Failure, Taken, png_size, run};
+use super::app_text::{Captured, Context, Rect};
+use super::{Ask, Desktop, Failure, Taken, mac_text, png_size, run};
 
 /// The largest a picture is kept (`MAX_CAPTURE_WIDTH`, `MAX_CAPTURE_HEIGHT`).
 const MAX: (f64, f64) = (2_560.0, 1_600.0);
@@ -86,7 +87,21 @@ function run(argv) {
     x: one.b.X, y: one.b.Y, width: one.b.Width, height: one.b.Height,
     alpha: one.alpha,
   }));
-  return JSON.stringify({ front: pid, windows });
+  // The app's icon, 64 pixels square; without it the picture has a letter.
+  let icon = "";
+  try {
+    const size = 64;
+    const rep = $.NSBitmapImageRep.alloc.initWithBitmapDataPlanesPixelsWidePixelsHighBitsPerSampleSamplesPerPixelHasAlphaIsPlanarColorSpaceNameBytesPerRowBitsPerPixel(
+      null, size, size, 8, 4, true, false, $.NSCalibratedRGBColorSpace, 0, 0);
+    $.NSGraphicsContext.saveGraphicsState;
+    $.NSGraphicsContext.setCurrentContext($.NSGraphicsContext.graphicsContextWithBitmapImageRep(rep));
+    app.icon.drawInRectFromRectOperationFraction(
+      $.NSMakeRect(0, 0, size, size), $.NSZeroRect, $.NSCompositingOperationSourceOver, 1);
+    $.NSGraphicsContext.restoreGraphicsState;
+    const png = rep.representationUsingTypeProperties($.NSBitmapImageFileTypePNG, $({}));
+    icon = "data:image/png;base64," + ObjC.unwrap(png.base64EncodedStringWithOptions(0));
+  } catch (error) {}
+  return JSON.stringify({ front: pid, windows, icon });
 }
 "#;
 
@@ -101,6 +116,14 @@ pub struct Window {
     y: f64,
     width: f64,
     height: f64,
+}
+
+/// The app's icon from what the lookup printed, as the contract takes one.
+fn app_icon(printed: &str) -> Option<String> {
+    let seen: Value = serde_json::from_str(printed.trim()).ok()?;
+    let url = seen["icon"].as_str()?;
+    let png = url.starts_with("data:image/png;base64,") && url.len() <= 100_000;
+    png.then(|| url.to_owned())
 }
 
 /// The window to take from what the lookup printed: of the app in front, or, when that is `not`,
@@ -218,7 +241,42 @@ impl Desktop for Mac {
         true
     }
 
+    fn can_read_text(&self) -> bool {
+        true
+    }
+
     fn take(&self, ask: &Ask) -> Result<Taken, Failure> {
+        self.capture(ask).map(|(_, taken, _)| taken)
+    }
+
+    fn take_with_text(&self, ask: &Ask) -> Result<(Taken, Option<Context>), Failure> {
+        let (window, taken, icon) = self.capture(ask)?;
+        let read = png_size(&taken.png).filter(|_| ask.text).and_then(|size| {
+            let title = window.title.trim();
+            let target = mac_text::Target {
+                pid: window.pid,
+                captured: Captured {
+                    title,
+                    source_title: &taken.window_title,
+                    bounds: Rect {
+                        x: window.x,
+                        y: window.y,
+                        width: window.width,
+                        height: window.height,
+                    },
+                    bundle: &window.bundle,
+                },
+            };
+            mac_text::read(&self.osascript, &target, size)
+        });
+        let mut context = read.unwrap_or_default();
+        context.icon = icon;
+        Ok((taken, Some(context)))
+    }
+}
+
+impl Mac {
+    fn capture(&self, ask: &Ask) -> Result<(Window, Taken, Option<String>), Failure> {
         let passed = ask.not_process.map(|pid| pid.to_string());
         let mut args = vec!["-l", "JavaScript", "-"];
         args.extend(passed.as_deref());
@@ -260,15 +318,16 @@ impl Desktop for Mac {
         // The picture of somebody's window stays in no file.
         std::fs::remove_file(&file).ok();
         let title = window.title.trim();
-        Ok(Taken {
+        let taken = Taken {
             png: taken?,
             window_title: if title.is_empty() {
                 window.app.clone()
             } else {
                 title.to_owned()
             },
-            app_name: window.app,
-            app_identifier: (!window.bundle.is_empty()).then_some(window.bundle),
-        })
+            app_name: window.app.clone(),
+            app_identifier: (!window.bundle.is_empty()).then(|| window.bundle.clone()),
+        };
+        Ok((window, taken, app_icon(&printed)))
     }
 }

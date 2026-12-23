@@ -391,6 +391,8 @@ const EXPECTED: &[(&str, &str)] = &[
         "it shows the zoom, and a page that stands at 100 % already has nothing to reset, as in the \
          web app",
     ),
+    ("button \"Play Whoosh\"", "it is heard, not seen"),
+    ("button \"Play Click\"", "it is heard, not seen"),
     (
         "button \"SnapShot shortcut\"",
         "it waits for the keys already in the scene of it",
