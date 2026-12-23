@@ -28,8 +28,7 @@ const FRAME: &str = "<!doctype html><title>inner</title>\
     <input id=one type=file accept='.txt'><input id=many type=file multiple>\
     <button style='top:0' onclick='one.click()'>one</button>\
     <button style='top:50px' onclick='many.click()'>many</button>\
-    <button style='top:100px' onclick=\"location.search = 'again'\">again</button>\
-    <button style='top:250px' onclick='swap()'>swap</button>\
+    <button style='top:100px' onclick='leave()'>leave</button>\
     <input id=field style='top:150px' value='cut out of the frame'>\
     <p id=words style='top:200px'>words in the frame</p>\
     <script>\
@@ -41,9 +40,10 @@ const FRAME: &str = "<!doctype html><title>inner</title>\
         say(input.id + ' ' + told.join(','));\
       };\
       field.oninput = () => say('field [' + field.value + ']');\
-      const swap = () => {\
+      const leave = () => {\
         const home = location.hostname[0] === 'a';\
-        location.href = 'http://' + (home ? 'b' : 'a') + '.localhost:' + location.port\
+        if (!home && !location.search) location.search = 'again';\
+        else location.href = 'http://' + (home ? 'b' : 'a') + '.localhost:' + location.port\
           + (home ? '/frame' : '/plain');\
       };\
       addEventListener('load', () =>\
@@ -103,7 +103,19 @@ async fn click(viewer: &mut Viewer, y: u32) -> anyhow::Result<()> {
     click_at(viewer, 100, y).await
 }
 
+/// Takes the pictures that wait and answers them, as the app does all the
+/// time: a viewer that leaves them unread holds up what the page draws, and a
+/// click on a document that was never drawn goes nowhere.
+async fn caught_up(viewer: &mut Viewer) -> anyhow::Result<()> {
+    let reading = viewer.until_pictures(usize::MAX);
+    match tokio::time::timeout(Duration::from_millis(500), reading).await {
+        Ok(read) => read,
+        Err(_) => Ok(()),
+    }
+}
+
 async fn click_at(viewer: &mut Viewer, x: u32, y: u32) -> anyhow::Result<()> {
+    caught_up(viewer).await?;
     for action in ["down", "up"] {
         viewer
             .send(json!({
@@ -251,13 +263,9 @@ async fn the_person_gives_a_frame_of_another_site_its_files() -> anyhow::Result<
 
     // Another document in the frame takes its picker with it: of the same
     // site, back in the page's process, and out of it again.
-    for (y, loaded) in [
-        (120, "ready b/frame?again"),
-        (270, "ready a/plain"),
-        (270, "ready b/frame"),
-    ] {
+    for loaded in ["ready b/frame?again", "ready a/plain", "ready b/frame"] {
         let asked = offer(&mut viewer, 20, &mut seen).await?;
-        click(&mut viewer, y).await?;
+        click(&mut viewer, 120).await?;
         closed(&mut viewer, &asked).await?;
         assert_eq!(give(&server, &tab, &asked, "operator", &two).await?, 409);
         titled(&server, loaded).await?;
