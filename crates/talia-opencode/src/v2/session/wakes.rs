@@ -22,8 +22,8 @@ use crate::session::Out;
 
 /// An execution that no run of talia's has yet (`Wake`).
 pub(super) struct Wake {
-    /// Which of the session's wakes it is: what was asked for names it.
-    id: u64,
+    /// The message of the run that is asked for: its turn finds the wake by it.
+    id: Option<MessageId>,
     /// What came of it, in order.
     events: Vec<Value>,
     pub running: bool,
@@ -44,12 +44,6 @@ pub(super) struct HeldShells {
     pub needs_user: HashSet<String>,
 }
 
-/// A run that was asked for and has not begun.
-pub(super) struct AskedRun {
-    wake: u64,
-    detail: Option<String>,
-}
-
 /// What another client sent to the session.
 pub(super) struct External {
     pub text: String,
@@ -60,7 +54,7 @@ pub(super) struct External {
 /// A run to ask for.
 pub(super) struct Offer {
     native: String,
-    wake: u64,
+    message: MessageId,
     thread: ThreadId,
     provider_thread: ProviderThreadId,
     detail: Option<String>,
@@ -203,7 +197,12 @@ impl State {
 
     /// An execution of `native` began that nobody asked for (`onWake`). It
     /// reads `reports`.
-    pub(super) fn wake(&mut self, native: &str, reports: Vec<Reported>) -> Option<Offer> {
+    pub(super) fn wake(
+        &mut self,
+        native: &str,
+        reports: Vec<Reported>,
+        uuid: &str,
+    ) -> Option<Offer> {
         let thread = self.threads.get_mut(native)?;
         // History begins with whichever came first. A prompt leads only this
         // wake: one that is dropped must not move where a later one begins.
@@ -212,10 +211,13 @@ impl State {
         for prompt in thread.external.values_mut() {
             prompt.leads = false;
         }
-        self.wakes += 1;
-        let id = self.wakes;
+        let app_thread = thread.record.app_thread_id.clone();
+        let id = app_thread.as_ref().and_then(|it| {
+            let id = talia_prims::ids::message(it.as_str(), 0, uuid);
+            MessageId::new(id).ok()
+        });
         thread.wakes.push(Wake {
-            id,
+            id: id.clone(),
             events: Vec::new(),
             running: true,
             first: leading.or_else(|| reports.first().map(|it| it.inbox.clone())),
@@ -224,30 +226,17 @@ impl State {
         });
         let texts: Vec<&str> = reports.iter().map(|it| it.text.as_str()).collect();
         let detail = (!texts.is_empty()).then(|| texts.join("\n\n"));
-        let app_thread = thread.record.app_thread_id.clone()?;
-        thread.asked.push_back(AskedRun {
-            wake: id,
-            detail: detail.clone(),
-        });
+        let (app_thread, message) = (app_thread?, id?);
         tracing::info!(session = %native, "OpenCode went on by itself; a run is asked for");
         let reports: Vec<_> = reports.into_iter().map(|it| it.report).collect();
         Some(Offer {
             native: native.to_owned(),
-            wake: id,
+            message,
             thread: app_thread,
             provider_thread: thread.record.id.clone(),
             detail,
             notification: notification(&reports).map(Box::new),
         })
-    }
-
-    /// The wake a run was asked for with these words. Runs of a thread begin
-    /// in the order they were asked for, without those that were cancelled.
-    fn asked_for(&mut self, native: &str, text: &str) -> Option<u64> {
-        let asked = &mut self.threads.get_mut(native)?.asked;
-        let same = |it: &AskedRun| it.detail.as_deref() == Some(text);
-        let at = asked.iter().position(same).unwrap_or(0);
-        asked.remove(at).map(|it| it.wake)
     }
 
     /// Nobody will hear of these wakes. The subagents they started, which
@@ -283,31 +272,26 @@ impl Shared {
     /// Asks for a run that takes what the wake holds (`offerWake`). One that
     /// is cancelled before it starts leaves the wake to a later run or to Stop.
     pub(super) fn offer(self: &Arc<Self>, offer: Offer) {
-        let Offer { native, wake, .. } = offer;
+        let Offer {
+            native, message, ..
+        } = offer;
         let shared = Arc::downgrade(self);
-        let asking = (shared.clone(), native.clone());
         self.instance.host.continuations.offer(ContinuationRequest {
-            delivery: ContinuationDelivery::Buffered,
+            delivery: ContinuationDelivery::BufferedAs(message.clone()),
             thread_id: offer.thread,
             provider_thread_id: offer.provider_thread,
             driver: self.driver().clone(),
             detail: offer.detail,
             notification: offer.notification,
             current: Arc::new(move || {
-                let (shared, native) = &asking;
                 shared.upgrade().is_some_and(|shared| {
                     let state = shared.lock();
-                    let thread = state.threads.get(native);
-                    thread.is_some_and(|it| it.wakes.iter().any(|held| held.id == wake))
+                    let thread = state.threads.get(&native);
+                    let held = |it: &Wake| it.id.as_ref() == Some(&message);
+                    thread.is_some_and(|it| it.wakes.iter().any(held))
                 })
             }),
-            retire: Arc::new(move || {
-                if let Some(shared) = shared.upgrade()
-                    && let Some(thread) = shared.lock().threads.get_mut(&native)
-                {
-                    thread.asked.retain(|it| it.wake != wake);
-                }
-            }),
+            retire: Arc::new(|| {}),
         });
     }
 
@@ -322,9 +306,11 @@ impl Shared {
         let window = self.listed_window(directory, input.model_selection.model.as_ref());
         self.begin(native, input, window, false)?;
         let held = self.update(|state, out| {
-            let asked = state.asked_for(native, &input.message.text);
             let held = state.threads.get_mut(native).and_then(|thread| {
-                let at = thread.wakes.iter().position(|it| Some(it.id) == asked)?;
+                let at = thread
+                    .wakes
+                    .iter()
+                    .position(|it| it.id.as_ref() == Some(&input.message.message_id))?;
                 // Runs cannot change places: earlier ones never came.
                 let missed: Vec<Wake> = thread.wakes.drain(..at).collect();
                 let wake = thread.wakes.remove(0);

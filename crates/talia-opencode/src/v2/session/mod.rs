@@ -13,7 +13,7 @@ mod submit;
 mod turn;
 mod wakes;
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
@@ -41,7 +41,7 @@ use self::place::Place;
 use self::shells::{Ended, Shell};
 use self::subagents::{Call, CallKey, Child};
 use self::turn::{End, Native, Pending, Turn};
-use self::wakes::{AskedRun, External, HeldShells, Wake};
+use self::wakes::{External, HeldShells, Wake};
 use super::api::{Api, Failure};
 use super::rules;
 use super::server::Connection;
@@ -155,9 +155,8 @@ struct Thread {
     reports: IndexMap<String, Reported>,
     /// What another client sent and the model has not read.
     external: IndexMap<String, External>,
-    /// What it ran unasked, until a run takes it, and the runs asked for.
+    /// What it ran unasked, until a run takes it.
     wakes: Vec<Wake>,
-    asked: VecDeque<AskedRun>,
     /// The jobs and subagents that Stop ended: their reports wake nobody.
     stopped: HashSet<String>,
     /// What it runs beside its turns was read from OpenCode rather than seen,
@@ -195,7 +194,6 @@ impl Thread {
             reports: IndexMap::new(),
             external: IndexMap::new(),
             wakes: Vec::new(),
-            asked: VecDeque::new(),
             stopped: HashSet::new(),
             session_scoped: false,
             published: None,
@@ -227,8 +225,6 @@ struct State {
     /// spoke of (`shellInfo`).
     shells: IndexMap<String, Shell>,
     known_shells: IndexMap<String, Option<Ended>>,
-    /// How many wakes there were.
-    wakes: u64,
     /// The shells of the wake that is replayed.
     replaying: HeldShells,
 }
@@ -324,7 +320,6 @@ pub(crate) async fn open(
             strays: IndexMap::new(),
             shells: IndexMap::new(),
             known_shells: IndexMap::new(),
-            wakes: 0,
             replaying: HeldShells::default(),
         }),
         models: Mutex::default(),
@@ -750,6 +745,7 @@ impl Shared {
     /// An execution of a session that has no turn began: a subagent's is its
     /// turn, any other is one nobody asked for.
     fn started(self: &Arc<Self>, native: &str) {
+        let uuid = self.instance.host.env.uuids.v4();
         let offer = self.update(|state, out| {
             let (reports, stopped) = state.take_reports(native);
             if stopped {
@@ -763,7 +759,7 @@ impl Shared {
                 self.start_child_turn(state, out, native);
                 return Ok(None);
             }
-            Ok(state.wake(native, reports))
+            Ok(state.wake(native, reports, &uuid))
         });
         match offer {
             Ok(Some(offer)) => self.offer(offer),

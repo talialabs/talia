@@ -2,7 +2,7 @@
 //! that run shows it (upstream's tests of the same in
 //! `OpenCode2Adapter.test.ts`).
 
-use talia_provider::StartTurn;
+use talia_provider::{ContinuationDelivery, StartTurn};
 
 use super::*;
 
@@ -23,6 +23,11 @@ impl Second {
         self.runs += 1;
         let text = offer.detail.clone().unwrap_or_default();
         let mut turn = start_turn(&self.thread, self.runs, &text);
+        // The run is known by the message that was asked for.
+        let ContinuationDelivery::BufferedAs(id) = &offer.delivery else {
+            panic!("nothing names the run");
+        };
+        turn.message.message_id = id.clone();
         turn.message.created_by = "agent".to_owned();
         turn.message.creation_source = "provider".to_owned();
         turn
@@ -147,7 +152,6 @@ async fn a_run_shows_only_its_own_and_those_before_it_never_came() {
     second.execution("session.execution.succeeded");
     let (first, next) = (second.offer().await, second.offer().await);
     // The first run is cancelled before it starts.
-    (first.retire)();
     second.ended().await;
     second.go_on(&next).await;
     let (shown, _) = second.shown().await;
