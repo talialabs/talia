@@ -16,7 +16,7 @@ pub(crate) fn put(staging: &Path, state: &Path, backup: Option<&Path>) -> Result
         return Err(Error::NoDatabase(staging.to_owned()));
     }
     let Some(backup) = backup else {
-        return fs::rename(staging, state).map_err(put);
+        return instead_of_unused(staging, state).map_err(put);
     };
     // The two change places in one step: whenever the import is killed, there
     // is data in the place, and what a later import removes is not the old. The
@@ -39,6 +39,26 @@ pub(crate) fn put(staging: &Path, state: &Path, backup: Option<&Path>) -> Result
         let _ = fs::rename(backup, state);
         put(error)
     })
+}
+
+/// Moves `staging` to `state`, where there is nothing or a folder with no data:
+/// that of the owner lock the import holds.
+fn instead_of_unused(staging: &Path, state: &Path) -> std::io::Result<()> {
+    if state.symlink_metadata().is_err() {
+        return fs::rename(staging, state);
+    }
+    match renameat_with(CWD, staging, CWD, state, RenameFlags::EXCHANGE) {
+        // A later import would remove it too.
+        Ok(()) => {
+            let _ = fs::remove_dir_all(staging);
+            Ok(())
+        }
+        Err(Errno::INVAL | Errno::NOSYS | Errno::NOTSUP) => {
+            fs::remove_dir_all(state)?;
+            fs::rename(staging, state)
+        }
+        Err(error) => Err(error.into()),
+    }
 }
 
 /// The old data that an import with `--replace` moved away and then did not get

@@ -70,21 +70,29 @@ pub async fn import(import: Import, env: &Env, progress: Progress) -> Result<Rep
         let now = now.clone();
         move || Plan::make(&import, &now)
     });
-    let (mut plan, lock) = joined(plan.await)?;
+    let mut plan = joined(plan.await)?;
     let made = plan.fill(env, now, &progress).await;
     let result = match made {
         Ok(made) => place::put(&plan.staging, &plan.state, plan.backup.as_deref()).map(|()| made),
         Err(error) => Err(error),
     };
     match result {
-        Ok(_) => plan.claim.made.keep(),
+        Ok(_) => plan.claim.keep(),
         // The first error is the one to tell.
         Err(_) => {
             let _ = fs::remove_dir_all(&plan.staging);
         }
     }
-    drop(lock);
     result
+}
+
+/// Whether an import into `home` is running: the lock it holds on that folder.
+/// What a killed import left holds none.
+#[must_use]
+pub fn is_running(home: &Path) -> bool {
+    // Shared, so that two that only ask do not take each other for an import.
+    fs::File::open(home)
+        .is_ok_and(|folder| matches!(folder.try_lock_shared(), Err(fs::TryLockError::WouldBlock)))
 }
 
 fn joined<T>(result: Result<T, tokio::task::JoinError>) -> T {
@@ -136,10 +144,103 @@ impl Drop for Made {
 
 /// The target, while the import works on it.
 struct Claim {
-    /// Declared first, so dropped first: removed while the lock is still held.
+    /// Declared first, so dropped first: removed while the locks are still held.
+    state: Option<MadeState>,
     made: Made,
+    /// The lock a server holds on the data, so that none starts on it: one of
+    /// another version of talia does not look for the lock below.
+    _owner: Option<OwnerLock>,
     /// The lock of [`lock_target`].
     _lock: fs::File,
+}
+
+impl Claim {
+    fn keep(&mut self) {
+        self.state = None;
+        self.made.keep();
+    }
+
+    /// Takes the owner lock of `state`, and makes the folder for it where there
+    /// is none. Unless the import is kept, what was made for that goes again.
+    fn own(&mut self, state: &Path, target: &Path) -> Result<()> {
+        let folder = state.symlink_metadata().is_err();
+        let lock = !StateDir::new(state).owner_lock().exists();
+        if folder {
+            fs::create_dir(state).map_err(file("create", state))?;
+        }
+        self.state = (folder || lock).then(|| MadeState {
+            path: state.to_owned(),
+            folder,
+            lock,
+        });
+        match OwnerLock::acquire(&StateDir::new(state)) {
+            Err(talia_store::Error::ServerAlreadyRunning(_)) => {
+                // The lock file is the other's now.
+                self.state = None;
+                Err(Error::InUse(target.to_owned()))
+            }
+            owner => {
+                self._owner = Some(owner?);
+                Ok(())
+            }
+        }
+    }
+}
+
+/// What was made to hold the owner lock of a target that had none.
+struct MadeState {
+    path: PathBuf,
+    folder: bool,
+    lock: bool,
+}
+
+/// The names of the owner lock and what a server keeps beside it.
+const OWNER_FILES: &str = "server-owner";
+
+impl Drop for MadeState {
+    fn drop(&mut self) {
+        if self.lock
+            && let Ok(entries) = fs::read_dir(&self.path)
+        {
+            for entry in entries.flatten() {
+                if entry.file_name().to_string_lossy().starts_with(OWNER_FILES) {
+                    let path = entry.path();
+                    let _ = fs::remove_file(&path).or_else(|_| fs::remove_dir_all(&path));
+                }
+            }
+        }
+        if self.folder {
+            let _ = fs::remove_dir(&self.path);
+        }
+    }
+}
+
+/// Whether `state` is a folder with no data in it: nothing but the owner lock
+/// that a killed import left, and what a server that was turned away by it
+/// makes before it asks for the lock.
+fn is_unused(state: &Path) -> bool {
+    fn holds_no_file(folder: &Path) -> bool {
+        fs::read_dir(folder).is_ok_and(|mut entries| {
+            entries.all(|entry| {
+                entry.is_ok_and(|entry| {
+                    entry.file_type().is_ok_and(|kind| kind.is_dir())
+                        && holds_no_file(&entry.path())
+                })
+            })
+        })
+    }
+    state.symlink_metadata().is_ok_and(|found| found.is_dir())
+        && fs::read_dir(state).is_ok_and(|mut entries| {
+            entries.all(|entry| {
+                entry.is_ok_and(|entry| {
+                    let name = entry.file_name();
+                    name.to_string_lossy().starts_with(OWNER_FILES)
+                        || name == "logs"
+                        || (entry.file_type().is_ok_and(|kind| kind.is_dir())
+                            && holds_no_file(&entry.path()))
+                })
+            })
+        })
 }
 
 struct Plan {
@@ -253,7 +354,7 @@ fn take_place(new: &Path, database: &Path) -> Result<()> {
 impl Plan {
     /// Also locks the data that is replaced: a server that starts meanwhile (a
     /// service does so by itself) would go on writing into the backup.
-    fn make(import: &Import, now: &str) -> Result<(Self, Option<OwnerLock>)> {
+    fn make(import: &Import, now: &str) -> Result<Self> {
         let source = Source::find(&import.from)?;
         let target = resolved(&import.to)?;
         if target.starts_with(source.home()) || source.home().starts_with(&target) {
@@ -267,23 +368,24 @@ impl Plan {
             // The folder is the other import's now, whoever made it.
             made.keep();
         }
-        let claim = Claim {
+        let mut claim = Claim {
+            state: None,
             made,
+            _owner: None,
             _lock: locked?,
         };
-        let found = found_in(&target)?;
+        let mut found = found_in(&target)?;
+        // Said before anything else: `--replace` would not help against it.
+        if talia_store::is_owner_lock_held(&StateDir::new(&state))? {
+            return Err(Error::InUse(target));
+        }
+        let unused = is_unused(&state);
+        if unused {
+            found.retain(|name| name != "userdata");
+        }
         if !import.replace && !found.is_empty() {
             return Err(Error::NotEmpty(target));
         }
-        let lock = match state.is_dir() {
-            true => match OwnerLock::acquire(&StateDir::new(&state)) {
-                Err(talia_store::Error::ServerAlreadyRunning(_)) => {
-                    return Err(Error::InUse(target));
-                }
-                lock => Some(lock?),
-            },
-            false => None,
-        };
         let files = files::bytes_in(&source.state().join("attachments"))
             + antigravity::bytes(source.state())?;
         let written = space::Written {
@@ -298,12 +400,13 @@ impl Plan {
             .filter(|c| c.is_ascii_digit() || *c == 'T')
             .take("20261222T010203".len())
             .collect();
+        let there = !unused && state.symlink_metadata().is_ok();
+        if state.is_dir() || state.symlink_metadata().is_err() {
+            claim.own(&state, &target)?;
+        }
         // Only the state moves: other servers' and talia's own worktrees below
         // the home are registered in their repositories under their paths.
-        let backup = state
-            .symlink_metadata()
-            .is_ok()
-            .then(|| target.join(format!("userdata.backup-{stamp}")));
+        let backup = there.then(|| target.join(format!("userdata.backup-{stamp}")));
         let plan = Self {
             claim,
             staging: target.join(format!("{STAGING}{stamp}")),
@@ -312,7 +415,7 @@ impl Plan {
             state,
             backup,
         };
-        Ok((plan, lock))
+        Ok(plan)
     }
 
     async fn fill(&self, env: &Env, now: String, progress: &Progress) -> Result<Report> {

@@ -38,10 +38,14 @@ goes on that the other server still does. For users: `docs/running.md`.
   The error says for each disk that lacks room what it needs, has and lacks. The factors are margins, not
   measured on a large upgrade. Disks are told apart by device number, which Btrfs subvolumes do not share.
 - **One import at a time** on a target: a `flock` on the folder itself, from before leftovers are removed until
-  the new state is in place; it leaves no file and goes with the process. `place::put` refuses a new state
-  folder without a database.
+  the new state is in place; it leaves no file and goes with the process. A server asks for it
+  (`talia_import::is_running`) before it writes into `userdata`, and while it is held does not start: one
+  sentence, exit code 78, no waiting. `place::put` refuses a new state folder without a database.
 - **Target**: empty, or `--replace`, which keeps the old state folder as `userdata.backup-<time>`. A server that
-  runs on it is refused, and none can start on it: the import holds its owner lock until the end. A refused or failed
+  runs on it is refused at the start. The import holds the owner lock of `userdata` from its start to its end,
+  also in an empty folder, for which it makes `userdata` with the lock in it, so that no server of another
+  version starts either. A `userdata` with only that lock, logs and empty folders (a killed first import, a
+  server start that was refused) counts as no `userdata`: it is exchanged and removed, with no backup. A refused or failed
   import leaves the target as it was: the folders that this run made for it go again while they are empty
   (`remove_dir`, never a recursive delete), and one that was there stays (`tests/it/refused.rs`). A run that is
   killed cleans up nothing. Old and new change places in one step (`RENAME_EXCHANGE`), so an import that is killed
@@ -98,6 +102,11 @@ goes on that the other server still does. For users: `docs/running.md`.
 - **Counted**: threads in the old format too, said as such, and of them only those that will be listed: each is
   read as the conversion reads it, and those that do not read are said apart. **Named**: attachments that were there before the
   database was copied and are gone afterwards, and Codex accounts whose login the app keeps itself (`setupMode: "managed"`).
+
+**talia's own service** under the lock: systemd does not restart after exit code 78
+(`RestartPreventExitStatus`), so the service stays stopped, also after the import, until `talia service start`.
+The launchd agent has `KeepAlive`: macOS starts it again every five seconds, each time refused, and then for
+good once the import has ended. Not tried on a Mac.
 
 ## What both servers use
 

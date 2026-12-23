@@ -198,6 +198,19 @@ fn main() -> ExitCode {
             return ExitCode::from(1);
         }
     };
+    // Before anything is written into the data: an import is making it.
+    let state = &options.server.state_dir;
+    if let Some(home) = state.parent()
+        && state.ends_with("userdata")
+        && talia_import::is_running(home)
+    {
+        eprintln!(
+            "talia does not start: `talia import` is copying data into {}. Start talia again when \
+             it has ended.",
+            home.display()
+        );
+        return ExitCode::from(78);
+    }
     // Before the first thread starts.
     talia_memory::give_back_freed();
     if options.service
