@@ -248,8 +248,8 @@ fn rendered(look: &Look, main: &Main, path: &str, words: &str, truncated: bool) 
                 main.notify(Notice::error("This link cannot be opened here").text(url));
             }
         });
-    let page =
-        code_blocks_view::frames(page, look, &key, &words, &main.code_blocks).build(&look.kit);
+    let page = code_blocks_view::frames(page, look, &key, &words, false, &main.code_blocks)
+        .build(&look.kit);
     let note = truncated.then(|| {
         text("The file is large. Only its beginning is shown.")
             .font(TINY)

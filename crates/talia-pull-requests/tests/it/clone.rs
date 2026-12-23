@@ -89,8 +89,9 @@ async fn a_github_repository_is_looked_up_by_name() -> anyhow::Result<()> {
         body: json!({ "message": "Not Found" }).to_string(),
     });
     let error = repositories.lookup(&asked("acme/gone")).await.unwrap_err();
-    assert_eq!(error["_tag"], "SourceControlProviderError");
-    assert_eq!(error["reason"], "not-found");
+    // The error the method is declared to answer, as upstream maps it.
+    assert_eq!(error["_tag"], "SourceControlRepositoryError");
+    assert_eq!(error["operation"], "lookupRepository");
     assert_eq!(
         error["detail"],
         "Repository acme/gone was not found. Check the owner and name and try again."

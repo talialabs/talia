@@ -99,6 +99,9 @@ pub enum Stage {
     Writing,
     /// The server is asked to start it, with this first message.
     Sending(String),
+    /// It was asked for with this before the app was closed, and only the server's own list says
+    /// whether it was started. Its field can be written in; nothing is sent until then.
+    Asked(String),
     /// The server has it; the list does not show it yet.
     Started,
 }
@@ -244,7 +247,8 @@ impl Main {
     pub(super) fn forget_started(&mut self) {
         let shell = &self.view.shell;
         { &mut self.threads.drafts }.retain(|draft| {
-            matches!(draft.stage, Stage::Sending(_)) || shell.thread(&draft.row.id).is_none()
+            matches!(draft.stage, Stage::Sending(_) | Stage::Asked(_))
+                || shell.thread(&draft.row.id).is_none()
         });
     }
 
@@ -285,7 +289,10 @@ impl Main {
             return;
         };
         let written = { self.threads.drafts.iter() }
-            .find(|draft| draft.row.project_id == project.id && draft.stage == Stage::Writing)
+            .find(|draft| {
+                let free = matches!(draft.stage, Stage::Writing | Stage::Asked(_));
+                draft.row.project_id == project.id && free
+            })
             .map(|draft| draft.row.id.clone());
         let id = written.unwrap_or_else(|| {
             let carried = self.thread_row().map(|row| row.selection.clone());
@@ -461,11 +468,14 @@ impl Main {
             self.notice = Some("Choose a model first.".into());
             return;
         };
+        let text = self.draft_words().trim().to_owned();
+        let context = self.review_context(&id, &text);
         let launch = Launch {
+            context,
             thread: id.clone(),
             message: self.new_id("message"),
             project,
-            text: self.draft_words().trim().to_owned(),
+            text,
             model,
             access: access.to_owned(),
             workspace,
@@ -602,6 +612,8 @@ impl Main {
     /// with it, and nothing is sent again by itself.
     pub(super) fn return_launches(&mut self) {
         let waiting: Vec<(String, bool)> = { self.threads.drafts.iter() }
+            // One that was asked for before the app was closed waits for the server's list.
+            .filter(|draft| matches!(draft.stage, Stage::Sending(_)))
             .filter_map(|draft| {
                 let launching = draft.launching.as_ref()?;
                 Some((draft.row.id.clone(), launching.sent))
@@ -695,8 +707,32 @@ impl Main {
         }
     }
 
-    /// A new thread read from disk that the server does not have. What it was asked and did not
-    /// answer goes back into its field: nothing is sent that a person does not send again.
+    /// The server's own list has the thread that was asked for before the app was closed, or the
+    /// message goes back into its field: nothing is sent that a person does not send again.
+    pub(super) fn settle_asked(&mut self) {
+        // The copy of the list on this computer can be older than the launch.
+        if self.view.shell.copied {
+            return;
+        }
+        let asked: Vec<String> = { self.threads.drafts.iter() }
+            .filter(|draft| matches!(draft.stage, Stage::Asked(_)))
+            .map(|draft| draft.row.id.clone())
+            .collect();
+        for id in asked {
+            if self.view.shell.thread(&id).is_some() {
+                // What was written since stays in the thread's field.
+                self.threads.drafts.retain(|draft| draft.row.id != id);
+                if self.thread_id() == Some(id.as_str()) {
+                    self.act(Action::Open(Some(id)));
+                }
+            } else {
+                self.launch_refused(&id, super::unsent::CLOSED);
+            }
+        }
+    }
+
+    /// A new thread read from disk, with what it was asked and did not answer. See
+    /// [`Main::settle_asked`].
     pub(super) fn restore_new_thread(&mut self, id: &str, new: &New, asked: Option<Message>) {
         let Some(project) = self.project(&new.project) else {
             return;
@@ -740,13 +776,11 @@ impl Main {
                 sent: false,
             }
         });
-        let unanswered = asked.is_some();
+        if let Some(asked) = &asked {
+            draft.stage = Stage::Asked(asked.text.clone());
+        }
         draft.launching = asked;
         self.threads.drafts.push(draft);
-        if unanswered {
-            // Whether it had gone is not known.
-            self.launch_unanswered(id, super::unsent::CLOSED);
-        }
         self.ask_refs(id);
     }
 }

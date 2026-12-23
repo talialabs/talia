@@ -121,10 +121,6 @@ fn presses() -> Vec<Action> {
             cwd: "/repo".to_owned(),
             branch: "other".to_owned(),
         },
-        Action::SaveScripts {
-            project: "project".to_owned(),
-            scripts: Vec::new(),
-        },
     ]
 }
 
@@ -224,6 +220,8 @@ async fn a_message_arrives_once_however_the_connection_ends() {
         }
         let request = worker.commands[0].request.unwrap();
         assert!(worker.answered(request, Ok(None)).is_none());
+        // Said once, so that the copy on the disk is let go.
+        assert!(matches!(said.try_recv(), Ok(Event::Sent { .. })));
         worker.lose_calls();
         nothing_goes_again(&mut worker).await;
         assert!(said.try_recv().is_err());

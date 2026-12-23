@@ -18,6 +18,7 @@ use talia_prims::Clock;
 
 use self::probe::{Auth, Cli, Probed, Ran, Runner, TIMEOUT, describe, option};
 use crate::github::{APP_NAME, Context, GitHub, GitHubError, HostSettings, RestRequest};
+use crate::hosted::{Configured, bitbucket_configured};
 use talia_kernel::{read_secret, secret_reference};
 
 /// The hosting providers, in upstream's order.
@@ -226,7 +227,7 @@ impl Discovery {
             gitcafe,
             tanstack,
             forgejo,
-            self.bitbucket(),
+            self.bitbucket().await,
             azure,
         ];
         json!({
@@ -572,28 +573,31 @@ impl Discovery {
         item(true, auth)
     }
 
-    /// Bitbucket has no tool. talia does not call it, so a token is reported
-    /// as upstream reports one it could not check.
-    fn bitbucket(&self) -> Item {
-        let set = |name: &str| {
-            self.runner
-                .variable(name)
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-        };
-        let auth = if set("T3CODE_BITBUCKET_ACCESS_TOKEN").is_some() {
-            Auth::new("unknown").detail("An access token is configured.")
-        } else if let (Some(email), Some(_)) = (
-            set("T3CODE_BITBUCKET_EMAIL"),
-            set("T3CODE_BITBUCKET_API_TOKEN"),
-        ) {
-            Auth::new("unknown")
-                .account(email)
-                .detail("An API token is configured.")
-        } else {
-            Auth::new("unauthenticated").detail(
+    /// Bitbucket has no tool. talia does not call it here, so a token is
+    /// reported as upstream reports one it could not check.
+    async fn bitbucket(&self) -> Item {
+        let env = [
+            "T3CODE_BITBUCKET_ACCESS_TOKEN",
+            "T3CODE_BITBUCKET_EMAIL",
+            "T3CODE_BITBUCKET_API_TOKEN",
+        ]
+        .into_iter()
+        .filter_map(|name| Some((name.to_owned(), self.runner.variable(name)?.to_owned())))
+        .collect();
+        let (settings, _) = self.settings.bitbucket();
+        let secrets = self.settings.secrets();
+        let configured = bitbucket_configured(&settings, &env, secrets.as_deref()).await;
+        let auth = match configured {
+            Configured::Unreadable(provider) => Auth::new("unauthenticated").detail(format!(
+                "Could not read the credential from the secret provider \"{provider}\". Unlock or fix it in Settings, then try again."
+            )),
+            Configured::Access => Auth::new("unknown").detail("An access token is configured."),
+            Configured::Api(email) => Auth::new("unknown")
+                .account(email.as_str())
+                .detail("An API token is configured."),
+            Configured::Nothing => Auth::new("unauthenticated").detail(
                 "Add a Bitbucket token in Settings → Source control & issues, or set the T3CODE_BITBUCKET_* environment variables on the server.",
-            )
+            ),
         };
         Item {
             kind: "bitbucket",

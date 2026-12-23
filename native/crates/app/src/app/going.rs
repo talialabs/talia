@@ -71,6 +71,9 @@ impl Main {
         // A queued message being edited leaves the field with its thread.
         self.swap_queued_edit();
         self.leave_quotes();
+        if self.thread_id() != Some(id) {
+            self.forget_runs();
+        }
         let draft = self.draft_words();
         if let Some(old) = self.selected.take()
             && !draft.is_empty()

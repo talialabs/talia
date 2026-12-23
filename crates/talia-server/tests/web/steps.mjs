@@ -5742,6 +5742,59 @@ async function mcpAgentSignIn(walk) {
   }
 }
 
+/** "Add project" finds a repository on GitLab through `glab`, and says when there is none. */
+async function addFromGitLab(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const glab = join(sandbox.bin, "glab");
+  const project = {
+    path_with_namespace: "acme/app",
+    web_url: "https://gitlab.com/acme/app",
+    http_url_to_repo: "https://gitlab.com/acme/app.git",
+    ssh_url_to_repo: "git@gitlab.com:acme/app.git",
+  };
+  writeFileSync(
+    glab,
+    `#!/bin/sh
+case "$*" in
+  "--version") echo "glab 1.55.0" ;;
+  "auth status"*) printf 'gitlab.com\\n  Logged in to gitlab.com as walker (/home/x/config.yml)\\n' ;;
+  "api projects/acme%2Fapp") echo '${JSON.stringify(project)}' ;;
+  *) echo "glab: 404 Project Not Found (HTTP 404)" >&2; exit 1 ;;
+esac
+`,
+    { mode: 0o755 },
+  );
+  // The app offers GitHub alone until Settings offer a forge too.
+  const file = join(sandbox.base, "userdata", "settings.json");
+  const before = readFileSync(file, "utf8");
+  const offered = { ...JSON.parse(before), offeredSourceControlProviders: { gitlab: true } };
+  try {
+    writeFileSync(file, JSON.stringify(offered));
+    await walk.restart();
+    await page.goto(origin);
+    await page.getByRole("combobox", { name: "Search threads" }).waitFor();
+    await settle();
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.getByRole("option", { name: /^Add project/ }).click();
+    await page.getByRole("option", { name: /^GitLab repository/ }).click();
+    const field = page.getByRole("dialog").getByRole("combobox");
+    await field.fill("acme/gone");
+    await field.press("Enter");
+    await page.getByText(/Repository acme\/gone was not found/).first().waitFor();
+    await shoot("gitlab-project-not-found");
+    await field.fill("acme/app");
+    await field.press("Enter");
+    // The folder to clone into is asked for once the repository is found.
+    await waitUntil(async () => (await field.inputValue()) !== "acme/app", "the folder is asked for");
+    await settle(1_500);
+    await shoot("gitlab-project-found");
+    await page.keyboard.press("Escape");
+  } finally {
+    writeFileSync(file, before);
+    rmSync(glab);
+  }
+}
+
 /**
  * Clones a repository as a new project. The repository is the sandbox's own,
  * reached through an "ssh" that answers only once it is let through, or fails:
@@ -6739,6 +6792,7 @@ const STEPS = [
   // Late: these leave the app in a project of their own.
   { name: "a worktree of several repositories", run: taskFolder, needs: ["add a project"] },
   { name: "a repository cloned as a project", run: cloneProject, needs: ["add a project"] },
+  { name: "a project added from GitLab", run: addFromGitLab, needs: ["add a project"] },
   { name: "an agent's session brought in from the welcome page", run: importedSession, needs: ["add a project"] },
   // Late: a new thread after it would be one of the registry's agent.
   { name: "agents of the ACP Registry", run: registryAgents, needs: ["add a project"], ours: true },

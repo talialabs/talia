@@ -144,8 +144,22 @@ impl Server {
         server
     }
 
+    /// With `others` beside the auth feature, started.
+    pub async fn start_with(host: Option<&str>, others: &dyn Feature) -> Self {
+        let server = Self::assembled_with(host, Some(others)).await;
+        for (_, _, hook) in &server.app.start {
+            hook(CancellationToken::new()).await.unwrap();
+        }
+        *server.script.made_up.lock().unwrap() = Some(0);
+        server
+    }
+
     /// All in place, but no start hook has run.
     pub async fn assembled(host: Option<&str>) -> Self {
+        Self::assembled_with(host, None).await
+    }
+
+    async fn assembled_with(host: Option<&str>, others: Option<&dyn Feature>) -> Self {
         let dir = TempDir::new().unwrap();
         let state = dir.path().join("userdata");
         write_private_files(&state);
@@ -155,28 +169,28 @@ impl Server {
         let clock = ManualClock::at(START);
         let script = Arc::new(Script::default());
         let found = Arc::default();
-        let app = assemble(&[
-            &AuthFeature::new(script.clone()),
-            &Surroundings {
-                store: store.clone(),
-                env: Env {
-                    clock: Arc::new(clock.clone()),
-                    uuids: script.clone(),
-                },
-                options: ServerOptions {
-                    host: host.map(str::to_owned),
-                    port: 3773,
-                    base_dir: dir.path().to_owned(),
-                    state_dir: state,
-                    cwd: dir.path().to_owned(),
-                    static_dir: None,
-                    no_browser: true,
-                    auto_bootstrap_project_from_cwd: false,
-                },
-                found: Arc::clone(&found),
+        let auth = AuthFeature::new(script.clone());
+        let surroundings = Surroundings {
+            store: store.clone(),
+            env: Env {
+                clock: Arc::new(clock.clone()),
+                uuids: script.clone(),
             },
-        ])
-        .unwrap();
+            options: ServerOptions {
+                host: host.map(str::to_owned),
+                port: 3773,
+                base_dir: dir.path().to_owned(),
+                state_dir: state,
+                cwd: dir.path().to_owned(),
+                static_dir: None,
+                no_browser: true,
+                auto_bootstrap_project_from_cwd: false,
+            },
+            found: Arc::clone(&found),
+        };
+        let mut features: Vec<&dyn Feature> = vec![&auth, &surroundings];
+        features.extend(others);
+        let app = assemble(&features).unwrap();
         let provided = found.lock().unwrap().clone().unwrap();
         let sessions = Arc::clone(provided.sessions.get());
         let mut router = Router::new();
