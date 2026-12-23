@@ -49,6 +49,16 @@ pub(crate) fn in_home(command: &mut Command, env: &Env) {
     }
 }
 
+/// Runs a command in `folder`, or with none in the home folder.
+pub(crate) fn run_in(command: &mut Command, folder: Option<&Path>, env: &Env) {
+    match folder {
+        Some(folder) => {
+            command.current_dir(folder);
+        }
+        None => in_home(command, env),
+    }
+}
+
 /// A command's answer. `None` when it failed or said too much.
 pub(crate) async fn probe(
     program: PathBuf,
@@ -57,8 +67,19 @@ pub(crate) async fn probe(
     exit_codes: &[i32],
     limit: Duration,
 ) -> Option<String> {
+    probe_at(None, program, args, env, exit_codes, limit).await
+}
+
+async fn probe_at(
+    folder: Option<PathBuf>,
+    program: PathBuf,
+    args: Vec<String>,
+    env: Env,
+    exit_codes: &[i32],
+    limit: Duration,
+) -> Option<String> {
     let mut command = Command::new(&program);
-    in_home(&mut command, &env);
+    run_in(&mut command, folder.as_deref(), &env);
     command
         .args(&args)
         .env_clear()
@@ -102,6 +123,16 @@ pub(crate) fn simple(
     env: Env,
 ) -> BoxFuture<'static, Option<String>> {
     async move { probe(program, args, env, &[0], PROBE_TIMEOUT).await }.boxed()
+}
+
+/// [`simple`] run in `folder`, as mise and Vite+ are asked.
+pub(crate) fn in_folder(
+    folder: PathBuf,
+) -> impl Fn(PathBuf, Vec<String>, Env) -> BoxFuture<'static, Option<String>> + Send + Sync {
+    move |program, args, env| {
+        let folder = Some(folder.clone());
+        async move { probe_at(folder, program, args, env, &[0], PROBE_TIMEOUT).await }.boxed()
+    }
 }
 
 fn words(args: &[&str]) -> Vec<String> {
@@ -255,12 +286,16 @@ fn installer_key(install: &Install) -> String {
         | Source::Muse { url } => url.clone(),
         Source::Antigravity => "antigravity-cli-manifest".to_owned(),
         // Their answers depend on the configuration the environment names.
-        Source::Mise { mise, tool } => {
-            format!("mise\0{}\0{tool}\0{:?}", mise.display(), install.env)
-        }
-        Source::VitePlus => format!(
-            "vite-plus-global\0{}\0{:?}",
+        Source::Mise { mise, tool, folder } => format!(
+            "mise\0{}\0{tool}\0{}\0{:?}",
+            mise.display(),
+            folder.display(),
+            install.env
+        ),
+        Source::VitePlus { folder } => format!(
+            "vite-plus-global\0{}\0{}\0{:?}",
             install.package.unwrap_or_default(),
+            folder.display(),
             install.env
         ),
         _ => {
@@ -331,14 +366,17 @@ impl Latest {
         let (env, package) = (&install.env, install.package.unwrap_or_default());
         match &install.source {
             Source::Registry | Source::Unasked => None,
-            Source::Mise { mise, tool } => {
+            Source::Mise { mise, tool, folder } => {
                 let args = words(&["latest", tool]);
-                let said = simple(mise.clone(), args, env.clone()).await?;
+                let said = in_folder(folder.clone())(mise.clone(), args, env.clone()).await?;
                 let said = said.trim();
                 let plain = !said.is_empty() && !said.contains(char::is_whitespace);
                 plain.then(|| said.to_owned())
             }
-            Source::VitePlus => crate::managers::vite_plus_latest(package, env, &simple).await,
+            Source::VitePlus { folder } => {
+                let there = in_folder(folder.clone());
+                crate::managers::vite_plus_latest(package, env, &there).await
+            }
             Source::Antigravity => match self.downloads.get() {
                 Some(downloads) => downloads.channel_release(ANTIGRAVITY).await,
                 None => None,
@@ -431,7 +469,7 @@ impl Latest {
     pub(crate) async fn of(&self, install: &Install, fresh: bool) -> Option<String> {
         let falls_back = matches!(
             install.source,
-            Source::Registry | Source::Pnpm { .. } | Source::Bun { .. } | Source::VitePlus
+            Source::Registry | Source::Pnpm { .. } | Source::Bun { .. } | Source::VitePlus { .. }
         );
         let installer = installer_key(install);
         if !matches!(install.source, Source::Registry) {

@@ -116,6 +116,7 @@ fn laid_out(layout: &Value) -> Laid {
         },
         env: env.clone(),
         server: env,
+        folder: home.clone(),
         home,
         version: Some(layout["version"].as_str().unwrap_or("1.0.0").to_owned()),
         downloaded: false,
@@ -269,6 +270,33 @@ async fn each_installation_is_updated_as_upstream_updates_it() {
     }
 }
 
+/// Upstream offers `pi update --self` here, which writes with npm into Volta's
+/// folder; talia offers nothing.
+#[tokio::test]
+async fn a_pi_that_a_link_leads_into_volta_has_no_button() {
+    let package = "home/.volta/tools/image/packages/@earendil-works/pi-coding-agent";
+    let manifest =
+        format!("{package}/lib/node_modules/@earendil-works/pi-coding-agent/package.json");
+    for held in [false, true] {
+        let mut files = serde_json::Map::new();
+        files.insert("home/.volta/bin/volta-shim".into(), "#!/bin/sh\n".into());
+        if held {
+            files.insert(manifest.clone(), r#"{"version":"1.0.0"}"#.into());
+        }
+        let laid = laid_out(&json!({
+            "driver": "pi",
+            "files": files,
+            "links": {
+                "home/.volta/bin/pi": "home/.volta/bin/volta-shim",
+                "home/bin/pi": "home/.volta/bin/pi",
+            },
+            "path": ["home/bin", "home/.volta/bin"],
+        }));
+        let maintenance = Maintenance::new(Arc::new(NoNetwork), Arc::new(ManualClock::at(0)));
+        assert!(maintenance.resolve(&laid.program).await.is_none(), "{held}");
+    }
+}
+
 /// Each package manager is given the package of the installed generation, and
 /// mise's `opencode`, which follows releases into 2.x, is left to mise.
 #[tokio::test]
@@ -310,6 +338,7 @@ async fn opencode_is_installed_from_the_package_of_its_generation() {
                     env: env.clone(),
                     server: env.clone(),
                     home: root.join("home"),
+                    folder: root.join("home"),
                     version: Some(version.to_owned()),
                     downloaded: false,
                 })

@@ -2,8 +2,9 @@
  {
   "name": "a mise shim of claude",
   "driver": "claudeAgent",
+  "version": "2.0.0",
   "files": {
-   "home/.local/bin/mise": "#!/bin/sh\necho \"mise $*\" >> ROOT/asked\ncase \"$*\" in\n\"which claude\") echo 'ROOT/home/.local/share/mise/installs/claude/2.0.0/bin/claude' ;;\n\"ls --json --installed claude\") echo '[{\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]' ;;\n\"ls --json --installed\") echo '{\"node\":[],\"claude\":[{\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]}' ;;\n\"latest claude\") echo '3.0.0' ;;\n*) exit 1 ;;\nesac\n",
+   "home/.local/bin/mise": "#!/bin/sh\necho \"mise $*\" >> ROOT/asked\ncase \"$*\" in\n\"which claude\") echo 'ROOT/home/.local/share/mise/installs/claude/2.0.0/bin/claude' ;;\n\"ls --json --installed claude\") echo '[{\"version\":\"2.0.0\",\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]' ;;\n\"ls --json --installed\") echo '{\"node\":[],\"claude\":[{\"version\":\"2.0.0\",\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]}' ;;\n\"latest claude\") echo '3.0.0' ;;\n*) exit 1 ;;\nesac\n",
    "home/.local/share/mise/installs/claude/2.0.0/bin/claude": "#!/bin/sh\n",
    "tools/npm": "#!/bin/sh\necho \"npm $*\" >> ROOT/asked\ncase \"$*\" in\n\"view --global --json @anthropic-ai/claude-code@latest version\") echo '\"3.0.0\"' ;;\n\"outdated -g --prefix ROOT/node --json @anthropic-ai/claude-code\") echo '{\"@anthropic-ai/claude-code\":{\"latest\":\"3.0.0\"}}' ;;\n*) exit 1 ;;\nesac\n"
   },
@@ -29,7 +30,7 @@
    },
    "advisory": {
     "status": "behind_latest",
-    "currentVersion": "1.0.0",
+    "currentVersion": "2.0.0",
     "latestVersion": "3.0.0",
     "updateCommand": "mise upgrade claude",
     "canUpdate": true,
@@ -48,8 +49,9 @@
  {
   "name": "a mise shim of codex",
   "driver": "codex",
+  "version": "2.0.0",
   "files": {
-   "home/.local/bin/mise": "#!/bin/sh\necho \"mise $*\" >> ROOT/asked\ncase \"$*\" in\n\"which codex\") echo 'ROOT/home/.local/share/mise/installs/codex/2.0.0/bin/codex' ;;\n\"ls --json --installed codex\") echo '[{\"install_path\":\"ROOT/home/.local/share/mise/installs/codex/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]' ;;\n\"ls --json --installed\") echo '{\"node\":[],\"codex\":[{\"install_path\":\"ROOT/home/.local/share/mise/installs/codex/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]}' ;;\n\"latest codex\") echo '3.0.0' ;;\n*) exit 1 ;;\nesac\n",
+   "home/.local/bin/mise": "#!/bin/sh\necho \"mise $*\" >> ROOT/asked\ncase \"$*\" in\n\"which codex\") echo 'ROOT/home/.local/share/mise/installs/codex/2.0.0/bin/codex' ;;\n\"ls --json --installed codex\") echo '[{\"version\":\"2.0.0\",\"install_path\":\"ROOT/home/.local/share/mise/installs/codex/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]' ;;\n\"ls --json --installed\") echo '{\"node\":[],\"codex\":[{\"version\":\"2.0.0\",\"install_path\":\"ROOT/home/.local/share/mise/installs/codex/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]}' ;;\n\"latest codex\") echo '3.0.0' ;;\n*) exit 1 ;;\nesac\n",
    "home/.local/share/mise/installs/codex/2.0.0/bin/codex": "#!/bin/sh\n",
    "tools/npm": "#!/bin/sh\necho \"npm $*\" >> ROOT/asked\ncase \"$*\" in\n\"view --global --json @openai/codex@latest version\") echo '\"3.0.0\"' ;;\n\"outdated -g --prefix ROOT/node --json @openai/codex\") echo '{\"@openai/codex\":{\"latest\":\"3.0.0\"}}' ;;\n*) exit 1 ;;\nesac\n"
   },
@@ -75,7 +77,7 @@
    },
    "advisory": {
     "status": "behind_latest",
-    "currentVersion": "1.0.0",
+    "currentVersion": "2.0.0",
     "latestVersion": "3.0.0",
     "updateCommand": "mise upgrade codex",
     "canUpdate": true,
@@ -94,8 +96,9 @@
  {
   "name": "a mise shim of pi",
   "driver": "pi",
+  "version": "2.0.0",
   "files": {
-   "home/.local/bin/mise": "#!/bin/sh\necho \"mise $*\" >> ROOT/asked\ncase \"$*\" in\n\"which pi\") echo 'ROOT/home/.local/share/mise/installs/pi/2.0.0/bin/pi' ;;\n\"ls --json --installed pi\") echo '[{\"install_path\":\"ROOT/home/.local/share/mise/installs/pi/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]' ;;\n\"ls --json --installed\") echo '{\"node\":[],\"pi\":[{\"install_path\":\"ROOT/home/.local/share/mise/installs/pi/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]}' ;;\n\"latest pi\") echo '3.0.0' ;;\n*) exit 1 ;;\nesac\n",
+   "home/.local/bin/mise": "#!/bin/sh\necho \"mise $*\" >> ROOT/asked\ncase \"$*\" in\n\"which pi\") echo 'ROOT/home/.local/share/mise/installs/pi/2.0.0/bin/pi' ;;\n\"ls --json --installed pi\") echo '[{\"version\":\"2.0.0\",\"install_path\":\"ROOT/home/.local/share/mise/installs/pi/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]' ;;\n\"ls --json --installed\") echo '{\"node\":[],\"pi\":[{\"version\":\"2.0.0\",\"install_path\":\"ROOT/home/.local/share/mise/installs/pi/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]}' ;;\n\"latest pi\") echo '3.0.0' ;;\n*) exit 1 ;;\nesac\n",
    "home/.local/share/mise/installs/pi/2.0.0/bin/pi": "#!/bin/sh\n",
    "tools/npm": "#!/bin/sh\necho \"npm $*\" >> ROOT/asked\ncase \"$*\" in\n\"view --global --json @earendil-works/pi-coding-agent@latest version\") echo '\"3.0.0\"' ;;\n\"outdated -g --prefix ROOT/node --json @earendil-works/pi-coding-agent\") echo '{\"@earendil-works/pi-coding-agent\":{\"latest\":\"3.0.0\"}}' ;;\n*) exit 1 ;;\nesac\n"
   },
@@ -121,7 +124,7 @@
    },
    "advisory": {
     "status": "behind_latest",
-    "currentVersion": "1.0.0",
+    "currentVersion": "2.0.0",
     "latestVersion": "3.0.0",
     "updateCommand": "mise upgrade pi",
     "canUpdate": true,
@@ -141,7 +144,7 @@
   "name": "a mise shim of opencode 2",
   "driver": "opencode",
   "files": {
-   "home/.local/bin/mise": "#!/bin/sh\necho \"mise $*\" >> ROOT/asked\ncase \"$*\" in\n\"which opencode\") echo 'ROOT/home/.local/share/mise/installs/opencode/2.0.0/bin/opencode' ;;\n\"ls --json --installed opencode\") echo '[{\"install_path\":\"ROOT/home/.local/share/mise/installs/opencode/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]' ;;\n\"ls --json --installed\") echo '{\"node\":[],\"opencode\":[{\"install_path\":\"ROOT/home/.local/share/mise/installs/opencode/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]}' ;;\n\"latest opencode\") echo '3.0.0' ;;\n*) exit 1 ;;\nesac\n",
+   "home/.local/bin/mise": "#!/bin/sh\necho \"mise $*\" >> ROOT/asked\ncase \"$*\" in\n\"which opencode\") echo 'ROOT/home/.local/share/mise/installs/opencode/2.0.0/bin/opencode' ;;\n\"ls --json --installed opencode\") echo '[{\"version\":\"2.0.0\",\"install_path\":\"ROOT/home/.local/share/mise/installs/opencode/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]' ;;\n\"ls --json --installed\") echo '{\"node\":[],\"opencode\":[{\"version\":\"2.0.0\",\"install_path\":\"ROOT/home/.local/share/mise/installs/opencode/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]}' ;;\n\"latest opencode\") echo '3.0.0' ;;\n*) exit 1 ;;\nesac\n",
    "home/.local/share/mise/installs/opencode/2.0.0/bin/opencode": "#!/bin/sh\n",
    "tools/npm": "#!/bin/sh\necho \"npm $*\" >> ROOT/asked\ncase \"$*\" in\n\"view --global --json opencode-ai@latest version\") echo '\"1.5.0\"' ;;\n\"outdated -g --prefix ROOT/node --json opencode-ai\") echo '{\"opencode-ai\":{\"latest\":\"3.0.0\"}}' ;;\n*) exit 1 ;;\nesac\n"
   },
@@ -188,7 +191,7 @@
   "name": "a mise shim of opencode 1, which mise would take to 2",
   "driver": "opencode",
   "files": {
-   "home/.local/bin/mise": "#!/bin/sh\necho \"mise $*\" >> ROOT/asked\ncase \"$*\" in\n\"which opencode\") echo 'ROOT/home/.local/share/mise/installs/opencode/2.0.0/bin/opencode' ;;\n\"ls --json --installed opencode\") echo '[{\"install_path\":\"ROOT/home/.local/share/mise/installs/opencode/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]' ;;\n\"ls --json --installed\") echo '{\"node\":[],\"opencode\":[{\"install_path\":\"ROOT/home/.local/share/mise/installs/opencode/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]}' ;;\n\"latest opencode\") echo '3.0.0' ;;\n*) exit 1 ;;\nesac\n",
+   "home/.local/bin/mise": "#!/bin/sh\necho \"mise $*\" >> ROOT/asked\ncase \"$*\" in\n\"which opencode\") echo 'ROOT/home/.local/share/mise/installs/opencode/2.0.0/bin/opencode' ;;\n\"ls --json --installed opencode\") echo '[{\"version\":\"2.0.0\",\"install_path\":\"ROOT/home/.local/share/mise/installs/opencode/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]' ;;\n\"ls --json --installed\") echo '{\"node\":[],\"opencode\":[{\"version\":\"2.0.0\",\"install_path\":\"ROOT/home/.local/share/mise/installs/opencode/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]}' ;;\n\"latest opencode\") echo '3.0.0' ;;\n*) exit 1 ;;\nesac\n",
    "home/.local/share/mise/installs/opencode/2.0.0/bin/opencode": "#!/bin/sh\n",
    "tools/npm": "#!/bin/sh\necho \"npm $*\" >> ROOT/asked\ncase \"$*\" in\n\"view --global --json opencode-ai@latest version\") echo '\"1.5.0\"' ;;\n\"outdated -g --prefix ROOT/node --json opencode-ai\") echo '{\"opencode-ai\":{\"latest\":\"3.0.0\"}}' ;;\n*) exit 1 ;;\nesac\n"
   },
@@ -223,8 +226,9 @@
  {
   "name": "a mise shim of another name",
   "driver": "claudeAgent",
+  "version": "2.0.0",
   "files": {
-   "home/.local/bin/mise": "#!/bin/sh\necho \"mise $*\" >> ROOT/asked\ncase \"$*\" in\n\"which claude\") echo 'ROOT/home/.local/share/mise/installs/claude/2.0.0/bin/claude' ;;\n\"ls --json --installed claude\") echo '[{\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]' ;;\n\"ls --json --installed\") echo '{\"node\":[],\"claude\":[{\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]}' ;;\n\"latest claude\") echo '3.0.0' ;;\n*) exit 1 ;;\nesac\n",
+   "home/.local/bin/mise": "#!/bin/sh\necho \"mise $*\" >> ROOT/asked\ncase \"$*\" in\n\"which claude\") echo 'ROOT/home/.local/share/mise/installs/claude/2.0.0/bin/claude' ;;\n\"ls --json --installed claude\") echo '[{\"version\":\"2.0.0\",\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]' ;;\n\"ls --json --installed\") echo '{\"node\":[],\"claude\":[{\"version\":\"2.0.0\",\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]}' ;;\n\"latest claude\") echo '3.0.0' ;;\n*) exit 1 ;;\nesac\n",
    "home/.local/share/mise/installs/claude/2.0.0/bin/claude": "#!/bin/sh\n",
    "tools/npm": "#!/bin/sh\necho \"npm $*\" >> ROOT/asked\ncase \"$*\" in\n\"view --global --json @anthropic-ai/claude-code@latest version\") echo '\"3.0.0\"' ;;\n\"outdated -g --prefix ROOT/node --json @anthropic-ai/claude-code\") echo '{\"@anthropic-ai/claude-code\":{\"latest\":\"3.0.0\"}}' ;;\n*) exit 1 ;;\nesac\n"
   },
@@ -241,7 +245,7 @@
    "update": null,
    "advisory": {
     "status": "behind_latest",
-    "currentVersion": "1.0.0",
+    "currentVersion": "2.0.0",
     "latestVersion": "3.0.0",
     "updateCommand": null,
     "canUpdate": false,
@@ -257,8 +261,9 @@
  {
   "name": "a mise tool configured by its backend",
   "driver": "claudeAgent",
+  "version": "2.0.0",
   "files": {
-   "home/.local/bin/mise": "#!/bin/sh\necho \"mise $*\" >> ROOT/asked\ncase \"$*\" in\n\"which claude\") echo 'ROOT/home/.local/share/mise/installs/claude/2.0.0/bin/claude' ;;\n\"ls --json --installed claude\") echo '[{\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]' ;;\n\"ls --json --installed\") echo '{\"node\":[],\"npm:@anthropic-ai/claude-code\":[{\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]}' ;;\n\"latest claude\") echo '3.0.0' ;;\n*) exit 1 ;;\nesac\n",
+   "home/.local/bin/mise": "#!/bin/sh\necho \"mise $*\" >> ROOT/asked\ncase \"$*\" in\n\"which claude\") echo 'ROOT/home/.local/share/mise/installs/claude/2.0.0/bin/claude' ;;\n\"ls --json --installed claude\") echo '[{\"version\":\"2.0.0\",\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]' ;;\n\"ls --json --installed\") echo '{\"node\":[],\"npm:@anthropic-ai/claude-code\":[{\"version\":\"2.0.0\",\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]}' ;;\n\"latest claude\") echo '3.0.0' ;;\n*) exit 1 ;;\nesac\n",
    "home/.local/share/mise/installs/claude/2.0.0/bin/claude": "#!/bin/sh\n",
    "tools/npm": "#!/bin/sh\necho \"npm $*\" >> ROOT/asked\ncase \"$*\" in\n\"view --global --json @anthropic-ai/claude-code@latest version\") echo '\"3.0.0\"' ;;\n\"outdated -g --prefix ROOT/node --json @anthropic-ai/claude-code\") echo '{\"@anthropic-ai/claude-code\":{\"latest\":\"3.0.0\"}}' ;;\n*) exit 1 ;;\nesac\n"
   },
@@ -284,7 +289,7 @@
    },
    "advisory": {
     "status": "behind_latest",
-    "currentVersion": "1.0.0",
+    "currentVersion": "2.0.0",
     "latestVersion": "3.0.0",
     "updateCommand": "mise upgrade npm:@anthropic-ai/claude-code",
     "canUpdate": true,
@@ -303,8 +308,9 @@
  {
   "name": "a mise tool held at a version",
   "driver": "claudeAgent",
+  "version": "2.0.0",
   "files": {
-   "home/.local/bin/mise": "#!/bin/sh\necho \"mise $*\" >> ROOT/asked\ncase \"$*\" in\n\"which claude\") echo 'ROOT/home/.local/share/mise/installs/claude/2.0.0/bin/claude' ;;\n\"ls --json --installed claude\") echo '[{\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"2\",\"active\":true}]' ;;\n\"ls --json --installed\") echo '{\"node\":[],\"claude\":[{\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"2\",\"active\":true}]}' ;;\n\"latest claude\") echo '3.0.0' ;;\n*) exit 1 ;;\nesac\n",
+   "home/.local/bin/mise": "#!/bin/sh\necho \"mise $*\" >> ROOT/asked\ncase \"$*\" in\n\"which claude\") echo 'ROOT/home/.local/share/mise/installs/claude/2.0.0/bin/claude' ;;\n\"ls --json --installed claude\") echo '[{\"version\":\"2.0.0\",\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"2\",\"active\":true}]' ;;\n\"ls --json --installed\") echo '{\"node\":[],\"claude\":[{\"version\":\"2.0.0\",\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"2\",\"active\":true}]}' ;;\n\"latest claude\") echo '3.0.0' ;;\n*) exit 1 ;;\nesac\n",
    "home/.local/share/mise/installs/claude/2.0.0/bin/claude": "#!/bin/sh\n",
    "tools/npm": "#!/bin/sh\necho \"npm $*\" >> ROOT/asked\ncase \"$*\" in\n\"view --global --json @anthropic-ai/claude-code@latest version\") echo '\"3.0.0\"' ;;\n\"outdated -g --prefix ROOT/node --json @anthropic-ai/claude-code\") echo '{\"@anthropic-ai/claude-code\":{\"latest\":\"3.0.0\"}}' ;;\n*) exit 1 ;;\nesac\n"
   },
@@ -321,7 +327,7 @@
    "update": null,
    "advisory": {
     "status": "behind_latest",
-    "currentVersion": "1.0.0",
+    "currentVersion": "2.0.0",
     "latestVersion": "3.0.0",
     "updateCommand": null,
     "canUpdate": false,
@@ -339,8 +345,9 @@
  {
   "name": "a mise tool that is not active",
   "driver": "claudeAgent",
+  "version": "2.0.0",
   "files": {
-   "home/.local/bin/mise": "#!/bin/sh\necho \"mise $*\" >> ROOT/asked\ncase \"$*\" in\n\"which claude\") echo 'ROOT/home/.local/share/mise/installs/claude/2.0.0/bin/claude' ;;\n\"ls --json --installed claude\") echo '[{\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"latest\",\"active\":false}]' ;;\n\"ls --json --installed\") echo '{\"node\":[],\"claude\":[{\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"latest\",\"active\":false}]}' ;;\n\"latest claude\") echo '3.0.0' ;;\n*) exit 1 ;;\nesac\n",
+   "home/.local/bin/mise": "#!/bin/sh\necho \"mise $*\" >> ROOT/asked\ncase \"$*\" in\n\"which claude\") echo 'ROOT/home/.local/share/mise/installs/claude/2.0.0/bin/claude' ;;\n\"ls --json --installed claude\") echo '[{\"version\":\"2.0.0\",\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"latest\",\"active\":false}]' ;;\n\"ls --json --installed\") echo '{\"node\":[],\"claude\":[{\"version\":\"2.0.0\",\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"latest\",\"active\":false}]}' ;;\n\"latest claude\") echo '3.0.0' ;;\n*) exit 1 ;;\nesac\n",
    "home/.local/share/mise/installs/claude/2.0.0/bin/claude": "#!/bin/sh\n",
    "tools/npm": "#!/bin/sh\necho \"npm $*\" >> ROOT/asked\ncase \"$*\" in\n\"view --global --json @anthropic-ai/claude-code@latest version\") echo '\"3.0.0\"' ;;\n\"outdated -g --prefix ROOT/node --json @anthropic-ai/claude-code\") echo '{\"@anthropic-ai/claude-code\":{\"latest\":\"3.0.0\"}}' ;;\n*) exit 1 ;;\nesac\n"
   },
@@ -357,7 +364,7 @@
    "update": null,
    "advisory": {
     "status": "behind_latest",
-    "currentVersion": "1.0.0",
+    "currentVersion": "2.0.0",
     "latestVersion": "3.0.0",
     "updateCommand": null,
     "canUpdate": false,
@@ -375,8 +382,9 @@
  {
   "name": "the latest link of a mise tool",
   "driver": "claudeAgent",
+  "version": "2.0.0",
   "files": {
-   "home/.local/bin/mise": "#!/bin/sh\necho \"mise $*\" >> ROOT/asked\ncase \"$*\" in\n\"which claude\") echo 'ROOT/home/.local/share/mise/installs/claude/2.0.0/bin/claude' ;;\n\"ls --json --installed claude\") echo '[{\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]' ;;\n\"ls --json --installed\") echo '{\"node\":[],\"claude\":[{\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]}' ;;\n\"latest claude\") echo '3.0.0' ;;\n*) exit 1 ;;\nesac\n",
+   "home/.local/bin/mise": "#!/bin/sh\necho \"mise $*\" >> ROOT/asked\ncase \"$*\" in\n\"which claude\") echo 'ROOT/home/.local/share/mise/installs/claude/2.0.0/bin/claude' ;;\n\"ls --json --installed claude\") echo '[{\"version\":\"2.0.0\",\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]' ;;\n\"ls --json --installed\") echo '{\"node\":[],\"claude\":[{\"version\":\"2.0.0\",\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]}' ;;\n\"latest claude\") echo '3.0.0' ;;\n*) exit 1 ;;\nesac\n",
    "home/.local/share/mise/installs/claude/2.0.0/bin/claude": "#!/bin/sh\n",
    "tools/npm": "#!/bin/sh\necho \"npm $*\" >> ROOT/asked\ncase \"$*\" in\n\"view --global --json @anthropic-ai/claude-code@latest version\") echo '\"3.0.0\"' ;;\n\"outdated -g --prefix ROOT/node --json @anthropic-ai/claude-code\") echo '{\"@anthropic-ai/claude-code\":{\"latest\":\"3.0.0\"}}' ;;\n*) exit 1 ;;\nesac\n"
   },
@@ -401,7 +409,7 @@
    },
    "advisory": {
     "status": "behind_latest",
-    "currentVersion": "1.0.0",
+    "currentVersion": "2.0.0",
     "latestVersion": "3.0.0",
     "updateCommand": "mise upgrade claude",
     "canUpdate": true,
@@ -420,8 +428,9 @@
  {
   "name": "one version's folder of a mise tool",
   "driver": "claudeAgent",
+  "version": "2.0.0",
   "files": {
-   "home/.local/bin/mise": "#!/bin/sh\necho \"mise $*\" >> ROOT/asked\ncase \"$*\" in\n\"which claude\") echo 'ROOT/home/.local/share/mise/installs/claude/2.0.0/bin/claude' ;;\n\"ls --json --installed claude\") echo '[{\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]' ;;\n\"ls --json --installed\") echo '{\"node\":[],\"claude\":[{\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]}' ;;\n\"latest claude\") echo '3.0.0' ;;\n*) exit 1 ;;\nesac\n",
+   "home/.local/bin/mise": "#!/bin/sh\necho \"mise $*\" >> ROOT/asked\ncase \"$*\" in\n\"which claude\") echo 'ROOT/home/.local/share/mise/installs/claude/2.0.0/bin/claude' ;;\n\"ls --json --installed claude\") echo '[{\"version\":\"2.0.0\",\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]' ;;\n\"ls --json --installed\") echo '{\"node\":[],\"claude\":[{\"version\":\"2.0.0\",\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]}' ;;\n\"latest claude\") echo '3.0.0' ;;\n*) exit 1 ;;\nesac\n",
    "home/.local/share/mise/installs/claude/2.0.0/bin/claude": "#!/bin/sh\n",
    "tools/npm": "#!/bin/sh\necho \"npm $*\" >> ROOT/asked\ncase \"$*\" in\n\"view --global --json @anthropic-ai/claude-code@latest version\") echo '\"3.0.0\"' ;;\n\"outdated -g --prefix ROOT/node --json @anthropic-ai/claude-code\") echo '{\"@anthropic-ai/claude-code\":{\"latest\":\"3.0.0\"}}' ;;\n*) exit 1 ;;\nesac\n"
   },
@@ -437,7 +446,7 @@
    "update": null,
    "advisory": {
     "status": "behind_latest",
-    "currentVersion": "1.0.0",
+    "currentVersion": "2.0.0",
     "latestVersion": "3.0.0",
     "updateCommand": null,
     "canUpdate": false,
@@ -455,8 +464,9 @@
  {
   "name": "a mise install that another one shadows",
   "driver": "claudeAgent",
+  "version": "2.0.0",
   "files": {
-   "home/.local/bin/mise": "#!/bin/sh\necho \"mise $*\" >> ROOT/asked\ncase \"$*\" in\n\"which claude\") echo 'ROOT/elsewhere/claude' ;;\n\"ls --json --installed claude\") echo '[{\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]' ;;\n\"ls --json --installed\") echo '{\"node\":[],\"claude\":[{\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]}' ;;\n\"latest claude\") echo '3.0.0' ;;\n*) exit 1 ;;\nesac\n",
+   "home/.local/bin/mise": "#!/bin/sh\necho \"mise $*\" >> ROOT/asked\ncase \"$*\" in\n\"which claude\") echo 'ROOT/elsewhere/claude' ;;\n\"ls --json --installed claude\") echo '[{\"version\":\"2.0.0\",\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]' ;;\n\"ls --json --installed\") echo '{\"node\":[],\"claude\":[{\"version\":\"2.0.0\",\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]}' ;;\n\"latest claude\") echo '3.0.0' ;;\n*) exit 1 ;;\nesac\n",
    "home/.local/share/mise/installs/claude/2.0.0/bin/claude": "#!/bin/sh\n",
    "tools/npm": "#!/bin/sh\necho \"npm $*\" >> ROOT/asked\ncase \"$*\" in\n\"view --global --json @anthropic-ai/claude-code@latest version\") echo '\"3.0.0\"' ;;\n\"outdated -g --prefix ROOT/node --json @anthropic-ai/claude-code\") echo '{\"@anthropic-ai/claude-code\":{\"latest\":\"3.0.0\"}}' ;;\n*) exit 1 ;;\nesac\n"
   },
@@ -472,7 +482,7 @@
    "update": null,
    "advisory": {
     "status": "behind_latest",
-    "currentVersion": "1.0.0",
+    "currentVersion": "2.0.0",
     "latestVersion": "3.0.0",
     "updateCommand": null,
     "canUpdate": false,
@@ -490,8 +500,9 @@
  {
   "name": "a mise install whose listing fails",
   "driver": "claudeAgent",
+  "version": "2.0.0",
   "files": {
-   "home/.local/bin/mise": "#!/bin/sh\necho \"mise $*\" >> ROOT/asked\ncase \"$*\" in\n\"which claude\") echo 'ROOT/home/.local/share/mise/installs/claude/2.0.0/bin/claude' ;;\n\"ls --json --installed\") echo '{\"node\":[],\"claude\":[{\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]}' ;;\n\"latest claude\") echo '3.0.0' ;;\n*) exit 1 ;;\nesac\n",
+   "home/.local/bin/mise": "#!/bin/sh\necho \"mise $*\" >> ROOT/asked\ncase \"$*\" in\n\"which claude\") echo 'ROOT/home/.local/share/mise/installs/claude/2.0.0/bin/claude' ;;\n\"ls --json --installed\") echo '{\"node\":[],\"claude\":[{\"version\":\"2.0.0\",\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]}' ;;\n\"latest claude\") echo '3.0.0' ;;\n*) exit 1 ;;\nesac\n",
    "home/.local/share/mise/installs/claude/2.0.0/bin/claude": "#!/bin/sh\n",
    "tools/npm": "#!/bin/sh\necho \"npm $*\" >> ROOT/asked\ncase \"$*\" in\n\"view --global --json @anthropic-ai/claude-code@latest version\") echo '\"3.0.0\"' ;;\n\"outdated -g --prefix ROOT/node --json @anthropic-ai/claude-code\") echo '{\"@anthropic-ai/claude-code\":{\"latest\":\"3.0.0\"}}' ;;\n*) exit 1 ;;\nesac\n"
   },
@@ -507,7 +518,7 @@
    "update": null,
    "advisory": {
     "status": "behind_latest",
-    "currentVersion": "1.0.0",
+    "currentVersion": "2.0.0",
     "latestVersion": "3.0.0",
     "updateCommand": null,
     "canUpdate": false,
@@ -525,8 +536,9 @@
  {
   "name": "a shadowed mise install whose listing fails",
   "driver": "claudeAgent",
+  "version": "2.0.0",
   "files": {
-   "home/.local/bin/mise": "#!/bin/sh\necho \"mise $*\" >> ROOT/asked\ncase \"$*\" in\n\"which claude\") echo 'ROOT/elsewhere/claude' ;;\n\"ls --json --installed\") echo '{\"node\":[],\"claude\":[{\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]}' ;;\n\"latest claude\") echo '3.0.0' ;;\n*) exit 1 ;;\nesac\n",
+   "home/.local/bin/mise": "#!/bin/sh\necho \"mise $*\" >> ROOT/asked\ncase \"$*\" in\n\"which claude\") echo 'ROOT/elsewhere/claude' ;;\n\"ls --json --installed\") echo '{\"node\":[],\"claude\":[{\"version\":\"2.0.0\",\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]}' ;;\n\"latest claude\") echo '3.0.0' ;;\n*) exit 1 ;;\nesac\n",
    "home/.local/share/mise/installs/claude/2.0.0/bin/claude": "#!/bin/sh\n",
    "tools/npm": "#!/bin/sh\necho \"npm $*\" >> ROOT/asked\ncase \"$*\" in\n\"view --global --json @anthropic-ai/claude-code@latest version\") echo '\"3.0.0\"' ;;\n\"outdated -g --prefix ROOT/node --json @anthropic-ai/claude-code\") echo '{\"@anthropic-ai/claude-code\":{\"latest\":\"3.0.0\"}}' ;;\n*) exit 1 ;;\nesac\n"
   },
@@ -542,7 +554,7 @@
    "update": null,
    "advisory": {
     "status": "behind_latest",
-    "currentVersion": "1.0.0",
+    "currentVersion": "2.0.0",
     "latestVersion": "3.0.0",
     "updateCommand": null,
     "canUpdate": false,
@@ -609,7 +621,7 @@
   "driver": "claudeAgent",
   "files": {
    "home/bin/claude": "#!/bin/sh\nexec mise x claude -- claude\n",
-   "home/.local/bin/mise": "#!/bin/sh\necho \"mise $*\" >> ROOT/asked\ncase \"$*\" in\n\"which claude\") echo 'ROOT/home/.local/share/mise/installs/claude/2.0.0/bin/claude' ;;\n\"ls --json --installed claude\") echo '[{\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]' ;;\n\"ls --json --installed\") echo '{\"node\":[],\"claude\":[{\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]}' ;;\n\"latest claude\") echo '3.0.0' ;;\n*) exit 1 ;;\nesac\n",
+   "home/.local/bin/mise": "#!/bin/sh\necho \"mise $*\" >> ROOT/asked\ncase \"$*\" in\n\"which claude\") echo 'ROOT/home/.local/share/mise/installs/claude/2.0.0/bin/claude' ;;\n\"ls --json --installed claude\") echo '[{\"version\":\"2.0.0\",\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]' ;;\n\"ls --json --installed\") echo '{\"node\":[],\"claude\":[{\"version\":\"2.0.0\",\"install_path\":\"ROOT/home/.local/share/mise/installs/claude/2.0.0\",\"requested_version\":\"latest\",\"active\":true}]}' ;;\n\"latest claude\") echo '3.0.0' ;;\n*) exit 1 ;;\nesac\n",
    "tools/npm": "#!/bin/sh\necho \"npm $*\" >> ROOT/asked\ncase \"$*\" in\n\"view --global --json @anthropic-ai/claude-code@latest version\") echo '\"3.0.0\"' ;;\n\"outdated -g --prefix ROOT/node --json @anthropic-ai/claude-code\") echo '{\"@anthropic-ai/claude-code\":{\"latest\":\"3.0.0\"}}' ;;\n*) exit 1 ;;\nesac\n"
   },
   "path": [
@@ -643,7 +655,7 @@
    "home/.volta/bin/volta-shim": "#!/bin/sh\n",
    "home/.volta/bin/volta": "#!/bin/sh\necho \"volta $*\" >> ROOT/asked\ncase \"$*\" in\n\n*) exit 1 ;;\nesac\n",
    "tools/npm": "#!/bin/sh\necho \"npm $*\" >> ROOT/asked\ncase \"$*\" in\n\"view --global --json @openai/codex@latest version\") echo '\"3.0.0\"' ;;\n\"outdated -g --prefix ROOT/node --json @openai/codex\") echo '{\"@openai/codex\":{\"latest\":\"3.0.0\"}}' ;;\n*) exit 1 ;;\nesac\n",
-   "home/.volta/tools/image/packages/@openai/codex/package.json": "{}"
+   "home/.volta/tools/image/packages/@openai/codex/lib/node_modules/@openai/codex/package.json": "{\"version\":\"1.0.0\"}"
   },
   "links": {
    "home/.volta/bin/codex": "home/.volta/bin/volta-shim"
@@ -685,7 +697,7 @@
    "home/.volta/bin/volta-shim": "#!/bin/sh\n",
    "home/.volta/bin/volta": "#!/bin/sh\necho \"volta $*\" >> ROOT/asked\ncase \"$*\" in\n\n*) exit 1 ;;\nesac\n",
    "tools/npm": "#!/bin/sh\necho \"npm $*\" >> ROOT/asked\ncase \"$*\" in\n\"view --global --json @anthropic-ai/claude-code@latest version\") echo '\"3.0.0\"' ;;\n\"outdated -g --prefix ROOT/node --json @anthropic-ai/claude-code\") echo '{\"@anthropic-ai/claude-code\":{\"latest\":\"3.0.0\"}}' ;;\n*) exit 1 ;;\nesac\n",
-   "home/.volta/tools/image/packages/@anthropic-ai/claude-code/package.json": "{}"
+   "home/.volta/tools/image/packages/@anthropic-ai/claude-code/lib/node_modules/@anthropic-ai/claude-code/package.json": "{\"version\":\"1.0.0\"}"
   },
   "links": {
    "home/.volta/bin/claude": "home/.volta/bin/volta-shim"
@@ -727,7 +739,7 @@
    "home/.volta/bin/volta-shim": "#!/bin/sh\n",
    "home/.volta/bin/volta": "#!/bin/sh\necho \"volta $*\" >> ROOT/asked\ncase \"$*\" in\n\n*) exit 1 ;;\nesac\n",
    "tools/npm": "#!/bin/sh\necho \"npm $*\" >> ROOT/asked\ncase \"$*\" in\n\"view --global --json @earendil-works/pi-coding-agent@latest version\") echo '\"3.0.0\"' ;;\n\"outdated -g --prefix ROOT/node --json @earendil-works/pi-coding-agent\") echo '{\"@earendil-works/pi-coding-agent\":{\"latest\":\"3.0.0\"}}' ;;\n*) exit 1 ;;\nesac\n",
-   "home/.volta/tools/image/packages/@earendil-works/pi-coding-agent/package.json": "{}"
+   "home/.volta/tools/image/packages/@earendil-works/pi-coding-agent/lib/node_modules/@earendil-works/pi-coding-agent/package.json": "{\"version\":\"1.0.0\"}"
   },
   "links": {
    "home/.volta/bin/pi": "home/.volta/bin/volta-shim"
@@ -769,7 +781,7 @@
    "home/.volta/bin/codex": "#!/bin/bash\nvolta run \"$(basename $0)\" \"$@\"\n",
    "home/.volta/bin/volta": "#!/bin/sh\necho \"volta $*\" >> ROOT/asked\ncase \"$*\" in\n\n*) exit 1 ;;\nesac\n",
    "tools/npm": "#!/bin/sh\necho \"npm $*\" >> ROOT/asked\ncase \"$*\" in\n\"view --global --json @openai/codex@latest version\") echo '\"3.0.0\"' ;;\n\"outdated -g --prefix ROOT/node --json @openai/codex\") echo '{\"@openai/codex\":{\"latest\":\"3.0.0\"}}' ;;\n*) exit 1 ;;\nesac\n",
-   "home/.volta/tools/image/packages/@openai/codex/package.json": "{}"
+   "home/.volta/tools/image/packages/@openai/codex/lib/node_modules/@openai/codex/package.json": "{\"version\":\"1.0.0\"}"
   },
   "links": {},
   "path": [
@@ -809,7 +821,7 @@
    "home/.volta/bin/codex": "#!/bin/sh\nvolta run codex\n",
    "home/.volta/bin/volta": "#!/bin/sh\necho \"volta $*\" >> ROOT/asked\ncase \"$*\" in\n\n*) exit 1 ;;\nesac\n",
    "tools/npm": "#!/bin/sh\necho \"npm $*\" >> ROOT/asked\ncase \"$*\" in\n\"view --global --json @openai/codex@latest version\") echo '\"3.0.0\"' ;;\n\"outdated -g --prefix ROOT/node --json @openai/codex\") echo '{\"@openai/codex\":{\"latest\":\"3.0.0\"}}' ;;\n*) exit 1 ;;\nesac\n",
-   "home/.volta/tools/image/packages/@openai/codex/package.json": "{}"
+   "home/.volta/tools/image/packages/@openai/codex/lib/node_modules/@openai/codex/package.json": "{\"version\":\"1.0.0\"}"
   },
   "links": {},
   "path": [

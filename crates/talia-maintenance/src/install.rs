@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use talia_claude_cli::executable::find_on_path;
 use talia_claude_cli::options::Env;
 
+use crate::latest;
 use crate::managers::{self, Mise};
 
 pub const CLAUDE: &str = "claudeAgent";
@@ -40,6 +41,9 @@ pub struct Update {
     pub command: String,
     /// The command's whole environment.
     pub env: Env,
+    /// Where a manager of the program is run: [`Program::folder`]. Anything
+    /// else is run in the home folder.
+    pub folder: Option<PathBuf>,
 }
 
 /// Whose word the newest version is.
@@ -84,9 +88,12 @@ pub enum Source {
     Mise {
         mise: PathBuf,
         tool: &'static str,
+        folder: PathBuf,
     },
     /// What the npm of Vite+'s own Node would install.
-    VitePlus,
+    VitePlus {
+        folder: PathBuf,
+    },
     /// Nobody: the newest release is not looked up.
     Unasked,
 }
@@ -149,6 +156,10 @@ pub struct Program {
     pub home: PathBuf,
     /// The installed version, when the check found one.
     pub version: Option<String>,
+    /// The folder that version was read in. mise, Volta and Vite+ run another
+    /// release in another folder (a project's pin or dependency), so they are
+    /// asked and run here.
+    pub folder: PathBuf,
     /// The program is the server's own download.
     pub downloaded: bool,
 }
@@ -255,6 +266,7 @@ fn update(executable: &str, args: &[&str], lock_key: &str, env: Env) -> Update {
         lock_key: lock_key.to_owned(),
         command: words.map(quoted).collect::<Vec<_>>().join(" "),
         env,
+        folder: None,
     }
 }
 
@@ -763,20 +775,34 @@ pub(crate) async fn resolve(program: &Program, probe: Probe<'_>) -> Option<Insta
         // mise's `opencode` follows releases into 2.x, which would take a 1.x
         // across that line.
         upgrades: package != "opencode-ai",
+        version: program.version.as_deref(),
         resolved: &resolved,
         real: &real,
         env,
     };
-    match managers::mise(asked, probe).await {
+    // Volta's Pi would take `pi update --self` for its own, which writes with
+    // npm into Volta's folder. A link to the shim proves nothing.
+    let voltas = any(&|path| {
+        path.contains("/.volta/")
+            || path.ends_with("/volta-shim")
+            || path.ends_with("/volta-shim.exe")
+    });
+    if pi && voltas && !managers::of_volta(&resolved, &real, package) {
+        return None;
+    }
+    let there = latest::in_folder(program.folder.clone());
+    match managers::mise(asked, &there).await {
         Some(Mise::Manual(path)) => return left(&path, None),
         Some(Mise::Upgrade { mise, configured }) => {
             let args = ["upgrade", &configured];
             let mut update = update(mise.to_str()?, &args, "mise", env.clone());
             update.command = format!("mise {}", args.join(" "));
+            let folder = program.folder.clone();
+            update.folder = Some(folder.clone());
             return Some(Install {
                 package: Some(package),
                 action: Action::Run(update),
-                source: Source::Mise { mise, tool },
+                source: Source::Mise { mise, tool, folder },
                 env: env.clone(),
             });
         }
@@ -825,10 +851,10 @@ pub(crate) async fn resolve(program: &Program, probe: Probe<'_>) -> Option<Insta
     let latest = format!("{package}@latest");
     if any(&managers::in_vite_plus) {
         let args = ["i", "-g", package];
-        return found(
-            update("vp", &args, "vite-plus-global", env.clone()),
-            Source::VitePlus,
-        );
+        let mut update = update("vp", &args, "vite-plus-global", env.clone());
+        let folder = program.folder.clone();
+        update.folder = Some(folder.clone());
+        return found(update, Source::VitePlus { folder });
     }
     let bun = [&resolved, &real].into_iter().find(|path| {
         lower(path)
@@ -886,11 +912,16 @@ pub(crate) async fn resolve(program: &Program, probe: Probe<'_>) -> Option<Insta
         );
     }
     if managers::of_volta(&resolved, &real, package) {
+        // In a project that depends on the package, Volta's shim runs that
+        // one, and `volta install` would update another.
+        let held = managers::volta_version(&resolved, package);
+        if program.version.is_none() || held != program.version {
+            return left(&real, None);
+        }
         let args = ["install", &latest];
-        return found(
-            update("volta", &args, "volta", env.clone()),
-            Source::Registry,
-        );
+        let mut update = update("volta", &args, "volta", env.clone());
+        update.folder = Some(program.folder.clone());
+        return found(update, Source::Registry);
     }
     // npm's proof outranks a Homebrew keg around it.
     if let Some(prefix) = prefix {

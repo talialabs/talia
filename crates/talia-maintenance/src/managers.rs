@@ -119,6 +119,18 @@ pub(crate) fn of_volta(resolved: &str, real: &str, package: &str) -> bool {
         || script == "#!/bin/bash\nvolta run \"$(basename $0)\" \"$@\""
 }
 
+/// The release of the package in Volta's home, which the command is in.
+pub(crate) fn volta_version(resolved: &str, package: &str) -> Option<String> {
+    let home = Path::new(resolved).parent()?.parent()?;
+    let held = home.join("tools/image/packages").join(package);
+    // Where npm puts it on Unix, and on Windows.
+    let text = ["lib/node_modules", "node_modules"].iter().find_map(|at| {
+        std::fs::read_to_string(held.join(at).join(package).join("package.json")).ok()
+    })?;
+    let manifest: Value = serde_json::from_str(&text).ok()?;
+    Some(manifest["version"].as_str()?.to_owned())
+}
+
 /// What mise has to do with a program.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Mise {
@@ -137,6 +149,7 @@ pub(crate) enum Mise {
 struct Installed {
     install_path: String,
     requested_version: Option<String>,
+    version: Option<String>,
     active: Option<bool>,
 }
 
@@ -191,6 +204,8 @@ pub(crate) struct Asked<'a> {
     pub tool: &'a str,
     /// Without it mise's installs are claimed and left alone.
     pub upgrades: bool,
+    /// The release that was read of the program.
+    pub version: Option<&'a str>,
     pub resolved: &'a str,
     pub real: &'a str,
     pub env: &'a Env,
@@ -201,6 +216,7 @@ pub(crate) async fn mise(asked: Asked<'_>, probe: Probe<'_>) -> Option<Mise> {
     let Asked {
         tool,
         upgrades,
+        version,
         resolved,
         real,
         env,
@@ -266,6 +282,10 @@ pub(crate) async fn mise(asked: Asked<'_>, probe: Probe<'_>) -> Option<Mise> {
     let Some(install) = latest.filter(|_| runs && upgrades) else {
         return manual(&binary);
     };
+    // What was read may be another release than the one mise would upgrade.
+    if version.is_none() || install.version.as_deref() != version {
+        return manual(&binary);
+    }
     // A launcher of one version's folder would keep running what the upgrade
     // prunes: only the `latest` link, which the upgrade moves, will do.
     if !shim {

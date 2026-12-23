@@ -76,7 +76,7 @@ const mise = ({
   listing = true,
 }) => {
   const folder = `ROOT/${HOME_MISE}/installs/${tool}/${version}`;
-  const install = { install_path: folder, requested_version: requested, active };
+  const install = { version, install_path: folder, requested_version: requested, active };
   return manager("mise", [
     [`which ${tool}`, say(which ?? `${folder}/bin/${tool}`)],
     ...(listing ? [[`ls --json --installed ${tool}`, say([install])]] : []),
@@ -102,6 +102,9 @@ const registry = (tool) =>
 const shimmed = (name, tool, options = {}, command = tool) => ({
   name,
   driver: tool === "claude" ? "claudeAgent" : tool,
+  // The release mise holds, which talia offers to upgrade only when it is the
+  // one that was read.
+  ...(tool === "opencode" ? {} : { version: "2.0.0" }),
   files: {
     "home/.local/bin/mise": mise({ tool, ...options }),
     [installed(tool)]: script(),
@@ -115,6 +118,7 @@ const shimmed = (name, tool, options = {}, command = tool) => ({
 const launched = (name, folder, options = {}) => ({
   name,
   driver: "claudeAgent",
+  version: "2.0.0",
   files: {
     "home/.local/bin/mise": mise({ tool: "claude", ...options }),
     [installed("claude")]: script(),
@@ -136,7 +140,12 @@ const volta = (name, driver, command, packageName, { held = true, shim } = {}) =
     ...(shim ? { [`home/.volta/bin/${command}`]: shim } : { "home/.volta/bin/volta-shim": script() }),
     "home/.volta/bin/volta": manager("volta", []),
     "tools/npm": npm(packageName),
-    ...(held ? { [`home/.volta/tools/image/packages/${packageName}/package.json`]: "{}" } : {}),
+    ...(held
+      ? {
+          [`home/.volta/tools/image/packages/${packageName}/lib/node_modules/${packageName}/package.json`]:
+            '{"version":"1.0.0"}',
+        }
+      : {}),
   },
   links: shim ? {} : { [`home/.volta/bin/${command}`]: "home/.volta/bin/volta-shim" },
   path: ["home/.volta/bin", "tools"],
