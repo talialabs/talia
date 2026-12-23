@@ -386,6 +386,7 @@ impl IssueService {
         let involvement = input.involvement.flatten();
         let involvement = involvement.unwrap_or(IssueInvolvement::All);
         let sort = input.sort.flatten().unwrap_or(IssueListSort::Updated);
+        let refresh = input.refresh.flatten() == Some(true);
         let cursors = input.cursors.flatten();
         let query = input.query.flatten();
         let labels = input.labels.flatten().unwrap_or_default();
@@ -454,6 +455,7 @@ impl IssueService {
                             assignee: assignee.as_ref().map(|a| a.as_str()),
                             sort,
                             cursor,
+                            refresh,
                         };
                         served.api.list(asked).await
                     }

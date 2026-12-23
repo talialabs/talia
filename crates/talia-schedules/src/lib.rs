@@ -40,6 +40,12 @@ impl ThreadTasks for Schedules {
             .await
             .map_err(talia_kernel::cause)
     }
+
+    async fn next_run_in(&self, task_id: &str, thread_id: &ThreadId) -> Result<Option<i64>, Cause> {
+        self.next_run_of(task_id, thread_id)
+            .await
+            .map_err(talia_kernel::cause)
+    }
 }
 
 /// The scheduled tasks of the server.
@@ -80,6 +86,7 @@ impl Feature for SchedulesFeature {
             projects: app.wants(),
             outbox: app.wants(),
             worktrees: app.wants(),
+            scratch: app.wants(),
             ceiling: app.wants(),
             secrets: app.wants(),
             random: Arc::new(SystemRandom),

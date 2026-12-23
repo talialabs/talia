@@ -1,0 +1,514 @@
+[
+ {
+  "command": "\"$T3_ACP_MCP_NODE\" acp-mcp-call orchestrator_capabilities {}",
+  "identity": {
+   "server": "t3-code",
+   "tool": "orchestrator_capabilities",
+   "input": {}
+  }
+ },
+ {
+  "command": "\"$T3_ACP_MCP_NODE\" acp-mcp-call t3_thread_list '{\"limit\":2}'",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list",
+   "input": {
+    "limit": 2
+   }
+  }
+ },
+ {
+  "command": "\"$T3_ACP_MCP_NODE\" acp-mcp-call t3_thread_send '{\n  \"message\": \"two\\nlines\"\n}'",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_send",
+   "input": {
+    "message": "two\nlines"
+   }
+  }
+ },
+ {
+  "command": "\"$T3_ACP_MCP_NODE\" acp-mcp-call t3_thread_list '{\"limit\":1}'\necho done",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list",
+   "input": {
+    "limit": 1
+   }
+  }
+ },
+ {
+  "command": "\"$T3_ACP_MCP_NODE\" acp-mcp-call t3_thread_list \"{\\\"limit\\\":1}\"",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list",
+   "input": {
+    "limit": 1
+   }
+  }
+ },
+ {
+  "command": "\"$T3_ACP_MCP_NODE\" acp-mcp-call t3_thread_send - <<'EOF'\n{\"message\":\"from stdin\"}\nEOF",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_send",
+   "input": {
+    "message": "from stdin"
+   }
+  }
+ },
+ {
+  "command": "\"$T3_ACP_MCP_NODE\" acp-mcp-call t3_thread_send - <<-END\n\t{\"message\":\"tabbed\"}\n\tEND\necho after",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_send",
+   "input": {
+    "message": "tabbed"
+   }
+  }
+ },
+ {
+  "command": "\"$T3_ACP_MCP_NODE\" acp-mcp-call t3_thread_send - <<EOF\n{\"message\":\"never closed\"}",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_send",
+   "input": {
+    "message": "never closed"
+   }
+  }
+ },
+ {
+  "command": "\"$T3_ACP_MCP_NODE\" acp-mcp-call t3_thread_list - <<<'{\"limit\":3}'",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list"
+  }
+ },
+ {
+  "command": "# \"$T3_ACP_MCP_NODE\" acp-mcp-call t3_thread_list\ntrue",
+  "identity": null
+ },
+ {
+  "command": "cat <<EOF\n\"$T3_ACP_MCP_NODE\" acp-mcp-call t3_thread_list\nEOF",
+  "identity": null
+ },
+ {
+  "command": "cat <<EOF\nnotes\nEOF\n\"$T3_ACP_MCP_NODE\" acp-mcp-call t3_thread_list {}",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list",
+   "input": {}
+  }
+ },
+ {
+  "command": "echo '<<EOF'\n\"$T3_ACP_MCP_NODE\" acp-mcp-call t3_thread_list {}",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list",
+   "input": {}
+  }
+ },
+ {
+  "command": "grep \"acp-mcp-call\" notes.txt",
+  "identity": null
+ },
+ {
+  "command": "\"$T3_ACP_MCP_NODE\" acp-mcp-call not_a_tool {}",
+  "identity": null
+ },
+ {
+  "command": "\"$T3_ACP_MCP_NODE\" acp-mcp-call not_a_tool; \"$T3_ACP_MCP_NODE\" acp-mcp-call t3_thread_list {}",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list",
+   "input": {}
+  }
+ },
+ {
+  "command": "\"$T3_ACP_MCP_NODE\" acp-mcp-call \"t3_thread_list\"",
+  "identity": null
+ },
+ {
+  "command": "\"$T3_ACP_MCP_NODE\" acp-mcp-call t3_thread_list; echo",
+  "identity": null
+ },
+ {
+  "command": "\"$T3_ACP_MCP_NODE\" acp-mcp-call t3_thread_list $(cat args.json)",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list"
+  }
+ },
+ {
+  "command": "\"$T3_ACP_MCP_NODE\" acp-mcp-call t3_thread_list [1,2]",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list"
+  }
+ },
+ {
+  "command": "CALL=acp-mcp-call t3_thread_list",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list"
+  }
+ },
+ {
+  "command": "my-acp-mcp-call t3_thread_list {}",
+  "identity": null
+ },
+ {
+  "command": "\"$T3_ACP_MCP_NODE\" acp-mcp-call tool_call '{\"name\":\"t3_thread_list\",\"arguments\":{\"limit\":4}}'",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list",
+   "input": {
+    "limit": 4
+   }
+  }
+ },
+ {
+  "command": "\"$T3_ACP_MCP_NODE\" acp-mcp-call tool_call '{\"name\":\"tool_search\"}'",
+  "identity": {
+   "server": "t3-code",
+   "tool": "tool_call",
+   "input": {
+    "name": "tool_search"
+   }
+  }
+ },
+ {
+  "command": "\"$T3_ACP_MCP_NODE\" acp-mcp-call tool_call",
+  "identity": {
+   "server": "t3-code",
+   "tool": "tool_call"
+  }
+ },
+ {
+  "command": "ls -la",
+  "identity": null
+ },
+ {
+  "command": "mcp__t3_code_t3_thread_list --limit 2",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list"
+  }
+ },
+ {
+  "command": "  mcp__t3_code__t3_thread_list",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list"
+  }
+ },
+ {
+  "command": "mcp__t3_code_t3_thread_list --help",
+  "identity": null
+ },
+ {
+  "command": "mcp__t3_code_tool_call t3_thread_list --arguments '{\"limit\":6}'",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list",
+   "input": {
+    "limit": 6
+   }
+  }
+ },
+ {
+  "command": "mcp__t3_code_tool_call t3_thread_list --arguments={\"limit\":7}",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list",
+   "input": {
+    "limit": 7
+   }
+  }
+ },
+ {
+  "command": "mcp__t3_code_tool_call tool_search",
+  "identity": {
+   "server": "t3-code",
+   "tool": "tool_call"
+  }
+ },
+ {
+  "command": "mcp__t3_code_tool_call",
+  "identity": {
+   "server": "t3-code",
+   "tool": "tool_call"
+  }
+ },
+ {
+  "command": "mcp__other_t3_thread_list",
+  "identity": null
+ },
+ {
+  "title": "\"$T3_ACP_MCP_NODE\" acp-mcp-call t3_thread_list {\"limit\":5}",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list",
+   "input": {
+    "limit": 5
+   }
+  }
+ },
+ {
+  "command": "ls",
+  "title": "\"$T3_ACP_MCP_NODE\" acp-mcp-call t3_thread_list",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list"
+  }
+ },
+ {
+  "data": {
+   "meta": {
+    "kiro": {
+     "serverName": "notes"
+    }
+   },
+   "rawInput": {
+    "tool_id": "notes::find"
+   }
+  },
+  "identity": {
+   "server": "notes",
+   "tool": "find"
+  }
+ },
+ {
+  "data": {
+   "meta": {
+    "kiro": {
+     "serverName": "notes"
+    }
+   },
+   "rawInput": {
+    "tool_id": "notes::"
+   }
+  },
+  "identity": null
+ },
+ {
+  "data": {
+   "meta": {
+    "kiro": {
+     "serverName": "notes"
+    }
+   },
+   "rawInput": {
+    "tool_id": "other::find"
+   }
+  },
+  "identity": null
+ },
+ {
+  "data": {
+   "meta": {
+    "kiro": {
+     "serverName": ""
+    }
+   },
+   "rawInput": {
+    "tool_id": "::find"
+   },
+   "title": "t3_thread_list"
+  },
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list"
+  }
+ },
+ {
+  "data": {
+   "meta": {
+    "goose": {
+     "toolCall": {
+      "extensionName": "developer",
+      "toolName": "shell"
+     }
+    }
+   }
+  },
+  "identity": null
+ },
+ {
+  "data": {
+   "meta": {
+    "serverId": "gh",
+    "toolName": "mcp__gh__issues"
+   }
+  },
+  "identity": {
+   "server": "gh",
+   "tool": "issues"
+  }
+ },
+ {
+  "data": {
+   "meta": {
+    "serverId": "gh",
+    "toolName": "mcp::gh::issues"
+   }
+  },
+  "identity": {
+   "server": "gh",
+   "tool": "issues"
+  }
+ },
+ {
+  "data": {
+   "meta": {
+    "serverId": "gh",
+    "toolName": "mcp__gh__"
+   }
+  },
+  "identity": null
+ },
+ {
+  "data": {
+   "meta": {
+    "serverId": "gh"
+   },
+   "title": "t3_thread_list"
+  },
+  "identity": null
+ },
+ {
+  "data": {
+   "meta": {
+    "goose": {
+     "toolCall": {
+      "extensionName": "gh"
+     }
+    }
+   },
+   "title": "t3_thread_list"
+  },
+  "identity": null
+ },
+ {
+  "data": {
+   "meta": {
+    "serverId": "t3-code",
+    "goose": {
+     "toolCall": {
+      "toolName": "t3_thread_list"
+     }
+    }
+   }
+  },
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list"
+  }
+ },
+ {
+  "data": {
+   "meta": {
+    "claudeCode": {
+     "toolName": "mcp__t3-code__t3_thread_list"
+    }
+   }
+  },
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list"
+  }
+ },
+ {
+  "data": {
+   "meta": {
+    "claudeCode": {
+     "toolName": "mcp__gh__issues"
+    }
+   }
+  },
+  "identity": {
+   "server": "gh",
+   "tool": "issues"
+  }
+ },
+ {
+  "data": {
+   "rawInput": {
+    "path": "xd://mcp__t3_code_t3_thread_list",
+    "content": "{\"limit\":8}"
+   }
+  },
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list",
+   "input": {
+    "limit": 8
+   }
+  }
+ },
+ {
+  "data": {
+   "rawInput": {
+    "path": "xd://mcp__t3_code_t3_thread_list",
+    "content": "not arguments"
+   }
+  },
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list"
+  }
+ },
+ {
+  "data": {
+   "rawInput": {
+    "path": "xd://mcp__t3_code_t3_thread_list"
+   }
+  },
+  "identity": null
+ },
+ {
+  "data": {
+   "rawInput": {
+    "path": "xd://mcp__t3_code_nothing",
+    "content": "{}"
+   }
+  },
+  "identity": null
+ },
+ {
+  "data": {
+   "title": "mcp__editor_t3_code_0a1b2c3d__t3_thread_list"
+  },
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list"
+  }
+ },
+ {
+  "data": {
+   "title": "mcp__editor_t3code_0a1b2c3d__t3_thread_list"
+  },
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list"
+  }
+ },
+ {
+  "data": {
+   "title": "mcp__editor_t3_code_0a1b__t3_thread_list"
+  },
+  "identity": {
+   "server": "editor_t3_code_0a1b",
+   "tool": "t3_thread_list"
+  }
+ },
+ {
+  "data": {
+   "title": "mcp__editor_t3_code_0a1b2c3d__not_a_tool"
+  },
+  "identity": {
+   "server": "editor_t3_code_0a1b2c3d",
+   "tool": "not_a_tool"
+  }
+ }
+]

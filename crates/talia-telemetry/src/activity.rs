@@ -1,9 +1,11 @@
 //! What the clients say they are doing (`background/BackgroundPolicy.ts`), as far
 //! as anything here asks: work nobody asked for, such as looking for local
-//! servers again, only runs while somebody looks.
+//! servers again or fetching a branch, only runs while somebody looks.
 //!
-//! The server has no power monitor of its own: upstream learns that from the
-//! desktop app, and without one the host never holds work back.
+//! The server has no power monitor of its own: upstream learns battery, lock,
+//! sleep and heat from its desktop app, and without one its snapshot stays
+//! stale and holds nothing back. So `pauseWhenHostLocked`,
+//! `pauseWhenHostLowPower` and `pauseWhenOnBattery` have nothing to act on.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -12,8 +14,8 @@ use talia_contracts::{
     BackgroundActivityProfile as Profile, BackgroundActivityProfileSelection as Selection,
     ServerSettings,
 };
-use talia_contracts_rpc::{BackgroundBooleanState, ClientActivityReportInput};
-use talia_kernel::{Env, SettingsReader};
+use talia_contracts_rpc::{BackgroundBooleanState, BackgroundScope, ClientActivityReportInput};
+use talia_kernel::{BackgroundWork, Env, SettingsReader};
 
 const DEFAULT_TTL: f64 = 45_000.0;
 const MIN_TTL: f64 = 1_000.0;
@@ -28,11 +30,13 @@ struct Key {
     client: String,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 struct Lease {
     /// Seen, and either focused or used just now.
     foreground: bool,
     low_power: bool,
+    /// The folders whose `vcs-status` the client shows.
+    status_folders: Vec<String>,
     updated: i64,
     expires: i64,
 }
@@ -67,6 +71,14 @@ impl Leases {
         let lease = Lease {
             foreground: input.visible && (input.focused || input.recently_interacted),
             low_power: input.low_power_mode == Some(BackgroundBooleanState::True),
+            status_folders: input
+                .scopes
+                .iter()
+                .filter_map(|scope| match scope {
+                    BackgroundScope::VcsStatus(status) => Some(status.cwd.clone()),
+                    _ => None,
+                })
+                .collect(),
             updated: now,
             expires: now.saturating_add(ttl as i64),
         };
@@ -88,6 +100,12 @@ impl Leases {
         leases.insert(key, lease);
     }
 
+    /// `removeRpcClient`: a socket that closed looks at nothing.
+    pub fn remove(&self, session: &str, connection: &str) {
+        self.lock()
+            .retain(|key, _| key.session != session || key.connection != connection);
+    }
+
     /// `shouldRunOpportunisticWork`: somebody is looking, on a device that does
     /// not ask for rest.
     pub fn somebody_looks(&self, now: i64, pause_on_low_power: bool) -> bool {
@@ -95,27 +113,49 @@ impl Leases {
             lease.expires > now && lease.foreground && !(pause_on_low_power && lease.low_power)
         })
     }
+
+    /// `shouldRunScopeWork` for the `vcs-status` of a folder: a client shows it,
+    /// is not saving, and is looked at unless the profile is `performance`.
+    pub fn shows_status(
+        &self,
+        folder: &str,
+        now: i64,
+        performance: bool,
+        pause_on_low_power: bool,
+    ) -> bool {
+        self.lock().values().any(|lease| {
+            lease.expires > now
+                && lease.status_folders.iter().any(|shown| shown == folder)
+                && !(pause_on_low_power && lease.low_power)
+                && (performance || lease.foreground)
+        })
+    }
 }
 
-/// `pauseWhenClientLowPower` of `resolveServerBackgroundActivitySettings`.
-pub fn pauses_on_low_power(settings: &ServerSettings) -> bool {
+/// The preset the settings start from, as `resolveServerBackgroundActivitySettings`
+/// names it in `profile`.
+fn base_profile(settings: &ServerSettings) -> Profile {
     let activity = &settings.background_activity;
-    let overrides = &activity.overrides;
     let untouched = activity.profile == Selection::Balanced
         && activity.base_profile.is_none()
-        && serde_json::to_value(overrides).is_ok_and(|set| set == serde_json::json!({}));
-    let base = match activity.profile {
+        && serde_json::to_value(&activity.overrides).is_ok_and(|set| set == serde_json::json!({}));
+    match activity.profile {
         // Settings from before the profiles speak through the older field.
         _ if untouched => settings.background_activity_profile,
         Selection::Balanced => Profile::Balanced,
         Selection::Performance => Profile::Performance,
         Selection::BatterySaver => Profile::BatterySaver,
         Selection::Custom => activity.base_profile.unwrap_or(Profile::Balanced),
-    };
+    }
+}
+
+/// `pauseWhenClientLowPower` of `resolveServerBackgroundActivitySettings`.
+pub fn pauses_on_low_power(settings: &ServerSettings) -> bool {
+    let activity = &settings.background_activity;
     let own = (activity.profile == Selection::Custom)
-        .then_some(overrides.pause_when_client_low_power)
+        .then_some(activity.overrides.pause_when_client_low_power)
         .flatten();
-    own.unwrap_or(base != Profile::Performance)
+    own.unwrap_or(base_profile(settings) != Profile::Performance)
 }
 
 /// The leases with the settings and the clock that decide about them.
@@ -132,6 +172,24 @@ impl Policy {
         let now = self.env.get().clock.now_millis();
         self.leases
             .somebody_looks(now, pauses_on_low_power(&settings))
+    }
+}
+
+impl BackgroundWork for Policy {
+    fn host_work(&self) -> bool {
+        // Upstream's host is never held back without its desktop app.
+        true
+    }
+
+    fn status_work(&self, cwd: &str) -> bool {
+        let settings = self.settings.get().current();
+        let now = self.env.get().clock.now_millis();
+        self.leases.shows_status(
+            cwd,
+            now,
+            base_profile(&settings) == Profile::Performance,
+            pauses_on_low_power(&settings),
+        )
     }
 }
 

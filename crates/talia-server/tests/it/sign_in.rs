@@ -22,11 +22,16 @@ pub async fn http(
     cookie: Option<&str>,
     body: Option<&Value>,
 ) -> Answer {
+    let cookie = cookie.map_or_else(String::new, |cookie| format!("Cookie: {cookie}\r\n"));
+    http_with(server, line, &cookie, body).await
+}
+
+/// `headers` are whole lines, each with its end.
+pub async fn http_with(server: &Server, line: &str, headers: &str, body: Option<&Value>) -> Answer {
     let host = server.origin.strip_prefix("http://").expect("an origin");
     let body = body.map_or_else(String::new, talia_json::stringify);
-    let cookie = cookie.map_or_else(String::new, |cookie| format!("Cookie: {cookie}\r\n"));
     let request = format!(
-        "{line} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n{cookie}\
+        "{line} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n{headers}\
          Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
         body.len()
     );
@@ -79,8 +84,28 @@ pub async fn start(home: &Home, port: &str) -> (Server, String) {
     (server, token)
 }
 
-/// What the config stream says about sign-in, over a socket with a ticket.
-async fn auth_of_config(server: &Server, cookie: &str) -> Value {
+/// The cookie the printed code gives.
+pub async fn pair(server: &Server, token: &str) -> String {
+    let paired = http(
+        server,
+        "POST /api/auth/browser-session",
+        None,
+        Some(&json!({ "credential": token })),
+    )
+    .await;
+    assert_eq!(paired.status, 200, "{}", paired.head);
+    paired
+        .head
+        .lines()
+        .find_map(|line| {
+            let (name, value) = line.split_once(": ")?;
+            let cookie = name.eq_ignore_ascii_case("set-cookie").then_some(value)?;
+            Some(cookie.split(';').next()?.to_owned())
+        })
+        .expect("a cookie")
+}
+
+async fn ticket(server: &Server, cookie: &str) -> String {
     let ticket = http(
         server,
         "POST /api/auth/websocket-ticket",
@@ -89,7 +114,12 @@ async fn auth_of_config(server: &Server, cookie: &str) -> Value {
     )
     .await;
     assert_eq!(ticket.status, 200, "{}", ticket.head);
-    let ticket = ticket.body["ticket"].as_str().expect("a ticket").to_owned();
+    ticket.body["ticket"].as_str().expect("a ticket").to_owned()
+}
+
+/// What the config stream says about sign-in, over a socket with a ticket.
+async fn auth_of_config(server: &Server, cookie: &str) -> Value {
+    let ticket = ticket(server, cookie).await;
     let mut client = Client::connect_with_ticket(server, &ticket).await;
     let id = client.request("subscribeServerConfig", json!({})).await;
     client.next(&id).await["values"][0]["config"]["auth"].take()
@@ -101,23 +131,7 @@ async fn the_printed_code_lets_one_browser_in_and_its_cookie_stays_good() {
     let (server, token) = start(&home, "0").await;
     let credential = json!({ "credential": token });
 
-    let paired = http(
-        &server,
-        "POST /api/auth/browser-session",
-        None,
-        Some(&credential),
-    )
-    .await;
-    assert_eq!(paired.status, 200, "{}", paired.head);
-    let cookie = paired
-        .head
-        .lines()
-        .find_map(|line| {
-            let (name, value) = line.split_once(": ")?;
-            let cookie = name.eq_ignore_ascii_case("set-cookie").then_some(value)?;
-            Some(cookie.split(';').next()?.to_owned())
-        })
-        .expect("a cookie");
+    let cookie = pair(&server, &token).await;
     let again = http(
         &server,
         "POST /api/auth/browser-session",
@@ -145,5 +159,28 @@ async fn the_printed_code_lets_one_browser_in_and_its_cookie_stays_good() {
     let (server, _) = start(&home, &port).await;
     let session = http(&server, "GET /api/auth/session", Some(&cookie), None).await;
     assert_eq!(session.body["authenticated"], true, "after a restart");
+    server.stop().await;
+}
+
+/// The socket's own address says whether the way here limits an upload, and
+/// the config tells the client.
+#[tokio::test]
+async fn the_way_a_socket_came_decides_the_upload_it_is_told() {
+    let home = Home::new();
+    let (server, token) = start(&home, "0").await;
+    let cookie = pair(&server, &token).await;
+    let routes = [(None, 2_147_483_648_u64), (Some("203.0.113.9"), 52_428_800)];
+    for (from, limit) in routes {
+        let ticket = ticket(&server, &cookie).await;
+        let mut client = match from {
+            Some(from) => Client::connect_forwarded(&server, &ticket, from).await,
+            None => Client::connect_with_ticket(&server, &ticket).await,
+        };
+        let id = client.request("subscribeServerConfig", json!({})).await;
+        let mut first = client.next(&id).await;
+        let files =
+            first["values"][0]["config"]["environment"]["capabilities"]["fileAttachments"].take();
+        assert_eq!(files, json!({ "maxUploadBytes": limit }), "{from:?}");
+    }
     server.stop().await;
 }

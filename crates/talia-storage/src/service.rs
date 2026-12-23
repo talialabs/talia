@@ -2,7 +2,7 @@
 //! hour, when a rule changes, when a thread was deleted, when a session ends
 //! that a deleted thread's worktree may have waited for, and when asked.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -12,9 +12,10 @@ use serde_json::Value;
 use talia_app::{Need, RpcError, RpcRequest, RpcSink, ServerOptions, Streaming, Want};
 use talia_contracts::OrchestrationV2ProviderSessionStatus as SessionStatus;
 use talia_contracts_rpc::StorageCleanupReportTrigger as Trigger;
+use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
-    Cause, Env, Reactor, Sessions, SettingsReader, TerminalActivity, ThreadShells, WorkspaceHolds,
-    WorktreeCleanup,
+    Cause, Dispatcher, Env, ImportedWork, Reactor, Sessions, SettingsReader, TerminalActivity,
+    ThreadShells, WorkspaceHolds, WorktreeCleanup,
 };
 use talia_model::{EventBody, StoredEvent};
 use talia_store::Store;
@@ -23,6 +24,7 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use crate::rules;
+use crate::snapshots::Snapshots;
 use crate::sweep::{Ports, sweep};
 
 const INTERVAL: Duration = Duration::from_secs(60 * 60);
@@ -46,6 +48,23 @@ pub(crate) struct Services {
     pub sessions: Want<dyn Sessions>,
     pub terminals: Want<dyn TerminalActivity>,
     pub holds: Want<dyn WorkspaceHolds>,
+    pub dispatcher: Want<dyn Dispatcher>,
+    pub imported: Want<dyn ImportedWork>,
+    pub dry_run: bool,
+}
+
+impl Services {
+    /// None without the locks that keep a thread as it is.
+    fn snapshots(&self) -> Option<Snapshots> {
+        let mut settings = GitSettings::new(std::env::vars_os().collect());
+        settings.ceiling = Some(self.options.get().base_dir.clone());
+        Some(Snapshots {
+            store: self.store.get().as_ref().clone(),
+            git: GitDriver::new(settings, Arc::clone(&self.env.get().uuids)),
+            dispatcher: Arc::clone(self.dispatcher.get()?),
+            imported: self.imported.get().cloned(),
+        })
+    }
 }
 
 struct Inner {
@@ -95,6 +114,9 @@ impl StorageCleanup {
                 sessions: services.sessions.get().cloned(),
                 terminals: services.terminals.get().cloned(),
                 holds: services.holds.get().cloned(),
+                snapshots: services.snapshots(),
+                dry_run: services.dry_run,
+                sweeps: AtomicU64::new(0),
             })
         })
     }

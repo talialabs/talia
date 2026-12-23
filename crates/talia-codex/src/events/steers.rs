@@ -1,6 +1,8 @@
 //! Steers: only the user message Codex records proves that one arrived
 //! (`CodexSteerReceipts.ts`).
 
+use std::sync::Arc;
+
 use talia_model::*;
 use talia_provider::{AdapterEvent, SteerStatus};
 
@@ -23,6 +25,7 @@ pub(super) fn recorded(turn: &mut Turn, client_id: Option<&str>, step: &mut Step
         return;
     };
     if let Some(steer) = turn.steers.shift_remove(client_id) {
+        turn.last_steer = Some(Arc::clone(&steer.words));
         step.events
             .push(update(steer, SteerStatus::Completed, true));
         return;
@@ -36,11 +39,13 @@ pub(super) fn recorded(turn: &mut Turn, client_id: Option<&str>, step: &mut Step
         return;
     }
     turn.carried_recorded = true;
+    let words = Arc::new(message.clone());
     for message in &message.carried_steers {
         let steer = PendingSteer {
             thread: turn.input.thread_id.clone(),
             run: turn.input.run_id.clone(),
             message: message.clone(),
+            words: Arc::clone(&words),
         };
         step.events
             .push(update(steer, SteerStatus::Completed, false));
@@ -50,9 +55,10 @@ pub(super) fn recorded(turn: &mut Turn, client_id: Option<&str>, step: &mut Step
 impl Events {
     /// The native turn a provider turn is, while it runs.
     pub fn steerable(&self, turn: &ProviderTurnId) -> Option<(String, String)> {
+        let latest = self.latest(turn);
         self.turns
             .values()
-            .find(|it| it.id == *turn && it.phase == super::Phase::Active)
+            .find(|it| it.id == latest && it.phase == super::Phase::Active)
             .map(|it| (it.native_thread.clone(), it.native.clone()))
     }
 

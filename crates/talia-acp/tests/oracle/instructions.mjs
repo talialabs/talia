@@ -20,6 +20,7 @@ const texts = {
   device: Shared.T3_CODE_DEVICE_TOOL_INSTRUCTIONS,
   orchestration: Shared.T3_CODE_ORCHESTRATION_INSTRUCTIONS.trim(),
   proxy: Shared.T3_CODE_ACP_DEFERRED_PROXY_INSTRUCTIONS,
+  fallback: Shared.T3_CODE_ACP_MCP_FALLBACK_INSTRUCTIONS,
   linking: Runtime.PULL_REQUEST_LINKING_INSTRUCTIONS,
   feedback: Runtime.AGENT_FEEDBACK_INSTRUCTIONS,
 };
@@ -37,10 +38,7 @@ for (const interactionMode of ["default", "plan"]) {
         hasBrowserTools: tools,
         ...(tools ? { toolExposure: "deferred-proxy" } : {}),
       };
-      const text = Shared.t3AcpPromptWithInstructions({ prompt: "Do it", state });
-      // talia has no `acp-mcp-call`, so the text about it is left out.
-      const fallback = `\n\n${Shared.T3_CODE_ACP_MCP_FALLBACK_INSTRUCTIONS}`;
-      cases.push({ state, text: text.replace(fallback, "") });
+      cases.push({ state, text: Shared.t3AcpPromptWithInstructions({ prompt: "Do it", state }) });
     }
   }
 }

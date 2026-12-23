@@ -21,6 +21,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use talia_contracts_rpc::{VcsRefreshStatusResult, VcsStatusRemoteResult};
+use talia_kernel::{CheckedOut, FolderLease};
 use talia_prims::Clock;
 use tokio::sync::{mpsc, watch};
 
@@ -43,6 +44,18 @@ pub trait Policy: Send + Sync {
     /// Whether the project in this folder, named as a client did, is pulled
     /// when its default branch falls behind.
     async fn auto_pull(&self, folder: &str) -> bool;
+
+    /// Whether a run works in the checkout of `cwd` now. A pull nobody asked
+    /// for changes no files under an agent (upstream pulls there all the same).
+    async fn run_works_in(&self, cwd: &str) -> bool;
+
+    /// Whether the status of this folder, named as a client did, is read again
+    /// although nobody asked for it (`shouldRunScopeWork`).
+    fn may_poll(&self, folder: &str) -> bool;
+
+    /// Whether work nobody asked for runs on this host now
+    /// (`shouldRunHostWork`).
+    fn may_work(&self) -> bool;
 }
 
 type Refreshed = Result<VcsRefreshStatusResult>;
@@ -135,6 +148,22 @@ impl Drop for Hold {
         state.trim();
     }
 }
+
+/// How the remote part is read.
+#[derive(Clone, Copy, Default)]
+struct Reading {
+    fetch: bool,
+    /// Reads what the poller compares to tell whether anything moved.
+    as_poll: bool,
+    /// Asks the forge again where it last said there is no pull request.
+    ask_again: bool,
+}
+
+const AFTER_RUN: Reading = Reading {
+    fetch: false,
+    as_poll: false,
+    ask_again: true,
+};
 
 struct RemoteRead {
     /// `None` when the branch changed while it was read.
@@ -285,16 +314,16 @@ impl Inner {
         self.state().folder(cwd).remote.clone()
     }
 
-    async fn read_remote(
-        &self,
-        cwd: &str,
-        refresh_upstream: bool,
-        as_poll: bool,
-    ) -> Result<RemoteRead> {
+    async fn read_remote(&self, cwd: &str, reading: Reading) -> Result<RemoteRead> {
+        let Reading {
+            fetch,
+            as_poll,
+            ask_again,
+        } = reading;
         let branch = self.workflow.current_branch(cwd).await?;
         let previous = self.cached_remote(cwd);
         let poll = if as_poll {
-            self.workflow.status_poll(cwd, refresh_upstream).await?
+            self.workflow.status_poll(cwd, fetch).await?
         } else {
             None
         };
@@ -304,7 +333,7 @@ impl Inner {
             .filter(|details| details.branch == branch);
         let mut value = self
             .workflow
-            .remote_status(cwd, refresh_upstream && !as_poll, known)
+            .remote_status(cwd, fetch && !as_poll, known, ask_again)
             .await?;
         if let Some(value) = &mut value {
             let latest = self.cached_remote(cwd);
@@ -377,7 +406,7 @@ impl Inner {
         }
         let pulled = self.auto_pull(cwd, branch).await;
         let failed = match pulled {
-            Ok(AutoPull::Refused) => return Ok(None),
+            Ok(AutoPull::Refused(_)) => return Ok(None),
             Ok(AutoPull::Pulled | AutoPull::CheckoutChanged) => {
                 match self.after_auto_pull(cwd).await {
                     Ok(()) => return Ok(self.state().folder(cwd).parts()),
@@ -395,10 +424,24 @@ impl Inner {
     }
 
     async fn auto_pull(&self, cwd: &str, branch: &str) -> Result<AutoPull> {
+        let lease = self.hold_checkout(cwd).await?;
+        self.pull_holding(lease, cwd, branch).await
+    }
+
+    /// The checkout of `cwd`, held for a pull: no turn starts in it meanwhile.
+    async fn hold_checkout(&self, cwd: &str) -> Result<FolderLease> {
         const OPERATION: &str = "GitWorkflowService.autoPullDefaultBranch";
         let repository = self.workflow.repository(OPERATION, cwd).await?;
         let checkout = real_folder(&repository.root_path.to_string_lossy()).await;
-        let lease = self.leases.checkout(&checkout).await;
+        Ok(self.leases.checkout(&checkout).await)
+    }
+
+    async fn pull_holding(&self, lease: FolderLease, cwd: &str, branch: &str) -> Result<AutoPull> {
+        // Asked with the checkout held: a turn may have started while this
+        // waited for it.
+        if self.policy.run_works_in(cwd).await {
+            return Ok(AutoPull::Refused("a run works in the checkout"));
+        }
         let (workflow, cwd, branch) = (self.workflow.clone(), cwd.to_owned(), branch.to_owned());
         // On its own: the last subscriber leaving must not kill a checkout.
         let task = tokio::spawn(async move {
@@ -412,7 +455,7 @@ impl Inner {
         self.workflow.git.invalidate_status(Path::new(cwd)).await?;
         self.workflow.forget_pull_request(cwd);
         self.refresh_local(cwd).await?;
-        let read = self.read_remote(cwd, false, false).await?;
+        let read = self.read_remote(cwd, Reading::default()).await?;
         self.state().folder(cwd).set_remote(read.remote);
         Ok(())
     }
@@ -426,9 +469,12 @@ impl Inner {
             demand,
             inputs,
         } = refresh;
-        let read = self
-            .read_remote(cwd, refresh_upstream, inputs.is_some())
-            .await?;
+        let reading = Reading {
+            fetch: refresh_upstream,
+            as_poll: inputs.is_some(),
+            ask_again: false,
+        };
+        let read = self.read_remote(cwd, reading).await?;
         if refresh_upstream
             && self
                 .maybe_auto_pull(cwd, read.remote.as_ref(), &demand)
@@ -474,7 +520,11 @@ impl Inner {
         let refresh_upstream = !self.policy.fetch_interval().is_zero();
         self.workflow.git.invalidate_status(Path::new(cwd)).await?;
         self.workflow.forget_pull_request(cwd);
-        let read = self.read_remote(cwd, refresh_upstream, false).await?;
+        let reading = Reading {
+            fetch: refresh_upstream,
+            ..Reading::default()
+        };
+        let read = self.read_remote(cwd, reading).await?;
         if refresh_upstream {
             let demand = [as_named.to_owned()];
             let pulled = self
@@ -655,6 +705,31 @@ impl Broadcaster {
         }))
     }
 
+    pub(crate) fn fetch_interval(&self) -> Duration {
+        self.0.policy.fetch_interval()
+    }
+
+    pub(crate) fn may_work(&self) -> bool {
+        self.0.policy.may_work()
+    }
+
+    /// The checkout of `cwd`, held for a pull. Waits for a turn that starts
+    /// and for an undo there.
+    pub(crate) async fn hold_checkout(&self, cwd: &str) -> Result<FolderLease> {
+        self.0.hold_checkout(cwd).await
+    }
+
+    /// Fast-forwards `branch` in `cwd` if it can still be, under
+    /// [`Self::hold_checkout`].
+    pub(crate) async fn pull_behind(
+        &self,
+        lease: FolderLease,
+        cwd: &str,
+        branch: &str,
+    ) -> Result<AutoPull> {
+        self.0.pull_holding(lease, cwd, branch).await
+    }
+
     /// The branch changes of all folders, for the one who records them on the
     /// threads. `None` once taken.
     pub(crate) fn branch_changes(&self) -> Option<mpsc::UnboundedReceiver<BranchChange>> {
@@ -679,12 +754,12 @@ impl Broadcaster {
         }
     }
 
-    /// For the end of a run: the local part, how far the branch is from its
-    /// upstream without a fetch, and its pull request.
-    pub async fn refresh_local_status(&self, cwd: &str) -> Result<()> {
+    /// The local part, and how far the branch is from its upstream without a
+    /// fetch. Says what is checked out.
+    pub async fn refresh_local_status(&self, cwd: &str) -> Result<CheckedOut> {
         let inner = &self.0;
         let cwd = &real_folder(cwd).await;
-        inner.refresh_local(cwd).await?;
+        let local = inner.refresh_local(cwd).await?;
         let followed = |remote: Option<CachedRemote>| remote.and_then(|remote| remote.value);
         if followed(inner.cached_remote(cwd)).is_some_and(|remote| remote.has_upstream)
             && let Some(now) = inner.workflow.upstream_divergence(cwd).await?
@@ -706,27 +781,34 @@ impl Broadcaster {
                 }));
             }
         }
-        // A run may have opened the pull request.
-        if followed(inner.cached_remote(cwd)).is_some()
-            && let Some(pr) = inner.workflow.pull_request_after_run(cwd).await?
+        Ok(CheckedOut {
+            ref_name: local.branch().map(str::to_owned),
+            is_default_ref: local.value.is_default_ref,
+        })
+    }
+
+    /// The remote part again without a fetch, asking the forge also where it
+    /// last said there is no pull request: a run may just have opened one. Only
+    /// for a folder whose status was read, and was a repository.
+    pub async fn refresh_pull_request_status(&self, cwd: &str) -> Result<()> {
+        let inner = &self.0;
+        let cwd = &real_folder(cwd).await;
+        let _hold = inner.hold_remote_read(cwd);
+        let _lock = inner.remote_locks.lock(cwd).await;
         {
             let mut state = inner.state();
-            let read = state.next();
             let folder = state.folder(cwd);
-            if let Some(remote) = &folder.remote
-                && let Some(value) = &remote.value
-                && value.pr != pr
-            {
-                let mut value = VcsStatusRemoteResult::clone(value);
-                value.pr = pr;
-                let branch = remote.branch.clone();
-                folder.set_remote(Some(CachedRemote {
-                    branch,
-                    value: Some(Arc::new(value)),
-                    read,
-                }));
+            let unread = folder.local.is_none() && folder.remote.is_none();
+            let none = folder
+                .remote
+                .as_ref()
+                .is_some_and(|read| read.value.is_none());
+            if unread || none {
+                return Ok(());
             }
         }
+        let read = inner.read_remote(cwd, AFTER_RUN).await?;
+        inner.state().folder(cwd).set_remote(read.remote);
         Ok(())
     }
 

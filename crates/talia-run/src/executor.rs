@@ -100,6 +100,7 @@ async fn conduct(services: Arc<Services>, run: RootRun, accepted: oneshot::Sende
     let mut accepted = Accepted(Some(accepted));
     let records = RunRecords {
         checkpoint_scope: run.checkpoint_scope.id.clone(),
+        folder: run.checkpoint_scope.cwd.as_str().to_owned(),
         captures_checkpoints: services.checkpoints.get().is_some(),
         run: run.run.clone(),
         root_node: run.root_node.clone(),
@@ -121,6 +122,7 @@ async fn conduct(services: Arc<Services>, run: RootRun, accepted: oneshot::Sende
             let run = &job.origin.run;
             let error = panicked(&*payload);
             tracing::error!(%run, source = ?error, "executing a run panicked");
+            job.launch_over(false).await;
             end_unprepared(&job, provider_failure(FailureInput::default())).await;
             true
         }
@@ -286,6 +288,7 @@ async fn drive(job: &Arc<Job>, mut run: RootRun, accepted: &mut Accepted) -> boo
         (Some(Started::Failed { error, ours }), _) => {
             let id = &job.origin.run;
             tracing::error!(run = %id, source = ?error, "the agent did not start the turn");
+            job.launch_over(false).await;
             let failure = provider_failure(if ours {
                 not_started(&error)
             } else {
@@ -371,7 +374,10 @@ async fn start(job: &Job, input: &StartTurn) -> Started {
     // Without an answer the server is stopping, and nobody asks for this.
     let started = job.unless_stopping(caught(prompt)).await;
     match started.unwrap_or(Ok(false)) {
-        Ok(true) => Started::Accepted,
+        Ok(true) => {
+            job.launch_accepted().await;
+            Started::Accepted
+        }
         Ok(false) => Started::NotOurs,
         Err(error) => Started::Failed { error, ours },
     }
