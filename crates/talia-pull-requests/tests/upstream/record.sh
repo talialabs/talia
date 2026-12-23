@@ -4,6 +4,9 @@
 # A recorder is a .mjs file beside this one, without the suffix, or `links`
 # for the decisions of link-cases.mjs (tools/upstream-decide); all by default.
 # No network and no login of anyone: every request is answered by the script.
+# What the redesigned web app reads beyond the pin is recorded from the merged
+# tree (docs/upstream/redesign-delta.md), with its dependencies installed, at
+# $TALIA_REDESIGN.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/../../../../scripts/upstream-env.sh"
@@ -18,5 +21,9 @@ for name in "${names[@]}"; do
     python3 -I "$here/../../../talia-cmd-thread/tests/trim.py" "$out" "$here/expected/links"
     continue
   fi
-  env -i PATH="$PATH" HOME=/nonexistent TZ=UTC TALIA_UPSTREAM="$TALIA_UPSTREAM" "$node" "$here/$name.mjs"
+  tree=$TALIA_UPSTREAM
+  case $name in
+    activity | detail | queries | talk) tree=${TALIA_REDESIGN:-$HOME/code/t3code-base} ;;
+  esac
+  env -i PATH="$PATH" HOME=/nonexistent TZ=UTC TALIA_UPSTREAM="$tree" "$node" "$here/$name.mjs"
 done

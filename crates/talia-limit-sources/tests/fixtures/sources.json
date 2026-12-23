@@ -1,0 +1,1924 @@
+{
+ "table": {
+  "GET /hub/v0/management/auth-files": {
+   "status": 200,
+   "body": "{\"files\":[{\"id\":\"codex-a\",\"auth_index\":\"a1\",\"provider\":\"codex\",\"email\":\"a@example.com\",\"id_token\":{\"chatgpt_account_id\":\"ws-1\",\"chatgpt_plan_type\":\"pro\"}},{\"id\":\"codex b(1)\",\"auth_index\":\"b1\",\"provider\":\"codex\",\"id_token\":{\"plan_type\":\"team\"}},{\"id\":\"codex-refused\",\"auth_index\":\"r1\",\"provider\":\"codex\",\"email\":\"r@example.com\"},{\"id\":\"codex-odd\",\"auth_index\":\"o1\",\"provider\":\"codex\",\"email\":\"\",\"id_token\":{\"chatgpt_account_id\":\"  \"}},{\"id\":\"codex-off\",\"auth_index\":\"x1\",\"provider\":\"codex\",\"disabled\":true},{\"id\":\"claude-a\",\"auth_index\":\"c1\",\"provider\":\"claude\",\"email\":\"c@example.com\"},{\"id\":\"claude-short\",\"auth_index\":\"c2\",\"provider\":\"claude\"},{\"id\":\"grok-week\",\"auth_index\":\"g1\",\"provider\":\"xai\",\"email\":\"g@example.com\"},{\"id\":\"grok-month\",\"auth_index\":\"g2\",\"provider\":\"xai\",\"email\":\"g2@example.com\"},{\"id\":\"grok-odd\",\"auth_index\":\"g3\",\"provider\":\"xai\"},{\"id\":\"gemini\",\"auth_index\":\"m1\",\"provider\":\"gemini\"},{\"id\":\"qwen\",\"auth_index\":\"q1\",\"provider\":\" Qwen \"},{\"id\":\"nameless\",\"auth_index\":\"n1\",\"provider\":\"  \"},{\"id\":\"iflow-off\",\"auth_index\":\"i1\",\"provider\":\"iflow\",\"disabled\":true}]}",
+   "auth": "Bearer hub-key"
+  },
+  "GET /hub/v0/management/auth-files/models?name=codex-a": {
+   "status": 200,
+   "body": "{\"models\":[{\"id\":\" gpt-5 \"},{\"id\":\"\"},{\"id\":\"gpt-5-mini\",\"name\":\"x\"}]}",
+   "auth": "Bearer hub-key"
+  },
+  "GET /hub/v0/management/auth-files/models?name=codex%20b(1)": {
+   "status": 200,
+   "body": "{\"models\":[]}",
+   "auth": "Bearer hub-key"
+  },
+  "GET /hub/v0/management/auth-files/models?name=claude-a": {
+   "status": 200,
+   "body": "{\"models\":[{\"id\":\"claude-opus-4-8\"}]}",
+   "auth": "Bearer hub-key"
+  },
+  "POST /hub/v0/management/api-call a1 https://chatgpt.com/backend-api/wham/usage": {
+   "status": 200,
+   "body": "{\"status_code\":200,\"body\":\"{\\\"plan_type\\\":\\\"plus\\\",\\\"rate_limit\\\":{\\\"primary_window\\\":{\\\"used_percent\\\":40.5,\\\"reset_after_seconds\\\":3600,\\\"limit_window_seconds\\\":18000},\\\"secondary_window\\\":{\\\"used_percent\\\":120,\\\"reset_at\\\":1900000000,\\\"limit_window_seconds\\\":604800}}}\"}",
+   "auth": "Bearer hub-key"
+  },
+  "POST /hub/v0/management/api-call a1 https://chatgpt.com/backend-api/wham/rate-limit-reset-credits": {
+   "status": 200,
+   "body": "{\"status_code\":200,\"body\":\"{\\\"credits\\\":[{\\\"id\\\":\\\"late\\\",\\\"status\\\":\\\"available\\\",\\\"reset_type\\\":\\\"codex_rate_limits\\\",\\\"expires_at\\\":\\\"2031-03-01T00:00:00Z\\\"},{\\\"id\\\":\\\"gone\\\",\\\"status\\\":\\\"available\\\",\\\"reset_type\\\":\\\"codex_rate_limits\\\",\\\"expires_at\\\":\\\"2020-01-01T00:00:00Z\\\"},{\\\"id\\\":\\\"used\\\",\\\"status\\\":\\\"redeemed\\\",\\\"reset_type\\\":\\\"codex_rate_limits\\\",\\\"expires_at\\\":\\\"2030-01-01T00:00:00Z\\\"},{\\\"id\\\":\\\"soon\\\",\\\"status\\\":\\\"available\\\",\\\"reset_type\\\":\\\"codex_rate_limits\\\",\\\"expires_at\\\":\\\"2030-06-01T12:30:00+02:00\\\"},{\\\"id\\\":\\\"other\\\",\\\"status\\\":\\\"available\\\",\\\"reset_type\\\":\\\"weekly\\\",\\\"expires_at\\\":\\\"2029-01-01T00:00:00Z\\\"}]}\"}",
+   "auth": "Bearer hub-key"
+  },
+  "POST /hub/v0/management/api-call b1 https://chatgpt.com/backend-api/wham/usage": {
+   "status": 200,
+   "body": "{\"status_code\":200,\"body\":\"{\\\"rate_limit\\\":null}\"}",
+   "auth": "Bearer hub-key"
+  },
+  "POST /hub/v0/management/api-call b1 https://chatgpt.com/backend-api/wham/rate-limit-reset-credits": {
+   "status": 200,
+   "body": "{\"status_code\":500,\"body\":\"no\"}",
+   "auth": "Bearer hub-key"
+  },
+  "POST /hub/v0/management/api-call r1 https://chatgpt.com/backend-api/wham/usage": {
+   "status": 200,
+   "body": "{\"status_code\":403,\"body\":\"secret words\"}",
+   "auth": "Bearer hub-key"
+  },
+  "POST /hub/v0/management/api-call r1 https://chatgpt.com/backend-api/wham/rate-limit-reset-credits": {
+   "status": 200,
+   "body": "{\"status_code\":200,\"body\":\"{\\\"credits\\\":[]}\"}",
+   "auth": "Bearer hub-key"
+  },
+  "POST /hub/v0/management/api-call o1 https://chatgpt.com/backend-api/wham/usage": {
+   "status": 200,
+   "body": "{\"status_code\":200,\"body\":\"not json\"}",
+   "auth": "Bearer hub-key"
+  },
+  "POST /hub/v0/management/api-call o1 https://chatgpt.com/backend-api/wham/rate-limit-reset-credits": {
+   "status": 200,
+   "body": "{\"status_code\":200,\"body\":\"{\\\"credits\\\":[]}\"}",
+   "auth": "Bearer hub-key"
+  },
+  "POST /hub/v0/management/api-call c1 https://api.anthropic.com/api/oauth/usage": {
+   "status": 200,
+   "body": "{\"status_code\":200,\"body\":\"{\\\"five_hour\\\":{\\\"utilization\\\":12.5,\\\"resets_at\\\":\\\"2030-01-01T00:00:00Z\\\"},\\\"seven_day\\\":{\\\"utilization\\\":null,\\\"resets_at\\\":null},\\\"limits\\\":[{\\\"kind\\\":\\\"weekly_scoped\\\",\\\"percent\\\":55,\\\"resets_at\\\":\\\"2030-01-02T03:04:05.678Z\\\",\\\"scope\\\":{\\\"model\\\":{\\\"display_name\\\":\\\"Opus 4.8\\\"}}},{\\\"kind\\\":\\\"session\\\",\\\"percent\\\":9,\\\"scope\\\":{\\\"model\\\":{\\\"display_name\\\":\\\"Not scoped\\\"}}},{\\\"kind\\\":\\\"weekly_scoped\\\",\\\"percent\\\":null,\\\"scope\\\":{\\\"model\\\":{\\\"display_name\\\":\\\"No percent\\\"}}},{\\\"kind\\\":\\\"weekly_scoped\\\",\\\"percent\\\":1,\\\"scope\\\":null}],\\\"extra_usage\\\":{\\\"is_enabled\\\":true,\\\"monthly_limit\\\":100,\\\"used_credits\\\":25,\\\"utilization\\\":99},\\\"spend\\\":{\\\"enabled\\\":false}}\"}",
+   "auth": "Bearer hub-key"
+  },
+  "POST /hub/v0/management/api-call c2 https://api.anthropic.com/api/oauth/usage": {
+   "status": 200,
+   "body": "{\"status_code\":200,\"body\":\"{\\\"five_hour\\\":{\\\"utilization\\\":1}}\"}",
+   "auth": "Bearer hub-key"
+  },
+  "POST /hub/v0/management/api-call g1 https://cli-chat-proxy.grok.com/v1/billing?format=credits": {
+   "status": 200,
+   "body": "{\"status_code\":200,\"body\":\"{\\\"config\\\":{\\\"creditUsagePercent\\\":33.3,\\\"currentPeriod\\\":{\\\"type\\\":\\\"USAGE_PERIOD_TYPE_WEEKLY\\\",\\\"start\\\":\\\"2026-12-20T00:00:00Z\\\",\\\"end\\\":\\\"2026-12-27T00:00:00.000+00:00\\\"}}}\"}",
+   "auth": "Bearer hub-key"
+  },
+  "POST /hub/v0/management/api-call g2 https://cli-chat-proxy.grok.com/v1/billing?format=credits": {
+   "status": 200,
+   "body": "{\"status_code\":200,\"body\":\"{\\\"config\\\":{\\\"currentPeriod\\\":{\\\"type\\\":\\\"USAGE_PERIOD_TYPE_MONTHLY\\\",\\\"start\\\":\\\"2026-12-01T00:00:00Z\\\",\\\"end\\\":\\\"2027-01-01T00:00:00Z\\\"}}}\"}",
+   "auth": "Bearer hub-key"
+  },
+  "POST /hub/v0/management/api-call g3 https://cli-chat-proxy.grok.com/v1/billing?format=credits": {
+   "status": 200,
+   "body": "{\"status_code\":200,\"body\":\"{\\\"config\\\":{\\\"currentPeriod\\\":{\\\"type\\\":\\\"USAGE_PERIOD_TYPE_WEEKLY\\\",\\\"start\\\":\\\"2026-02-30T00:00:00Z\\\",\\\"end\\\":\\\"2026-03-07T00:00:00Z\\\"}}}\"}",
+   "auth": "Bearer hub-key"
+  },
+  "POST /hub/v0/management/api-call a1 https://chatgpt.com/backend-api/wham/rate-limit-reset-credits/consume soon": {
+   "status": 200,
+   "body": "{\"status_code\":200,\"body\":\"{\\\"code\\\":\\\"reset\\\"}\"}",
+   "auth": "Bearer hub-key"
+  },
+  "POST /hub/v0/management/reset-quota a1": {
+   "status": 200,
+   "body": "{\"ok\":true}",
+   "auth": "Bearer hub-key"
+  },
+  "POST /hub/v0/management/api-call a1 https://chatgpt.com/backend-api/wham/rate-limit-reset-credits/consume none": {
+   "status": 200,
+   "body": "{\"status_code\":200,\"body\":\"{\\\"code\\\":\\\"no_credit\\\"}\"}",
+   "auth": "Bearer hub-key"
+  },
+  "POST /hub/v0/management/api-call b1 https://chatgpt.com/backend-api/wham/rate-limit-reset-credits/consume twice": {
+   "status": 200,
+   "body": "{\"status_code\":200,\"body\":\"{\\\"code\\\":\\\"already_redeemed\\\"}\"}",
+   "auth": "Bearer hub-key"
+  },
+  "POST /hub/v0/management/reset-quota b1": {
+   "status": 500,
+   "body": "broken",
+   "auth": "Bearer hub-key"
+  },
+  "POST /hub/v0/management/api-call b1 https://chatgpt.com/backend-api/wham/rate-limit-reset-credits/consume strange": {
+   "status": 200,
+   "body": "{\"status_code\":200,\"body\":\"{\\\"code\\\":\\\"weird\\\"}\"}",
+   "auth": "Bearer hub-key"
+  },
+  "GET /broken/v0/management/auth-files": {
+   "status": 200,
+   "body": "{\"files\":[{\"id\":1}]}"
+  },
+  "GET /html/v0/management/auth-files": {
+   "status": 200,
+   "body": "<html>"
+  },
+  "GET /moved/v0/management/auth-files": {
+   "status": 302,
+   "body": "",
+   "location": "/hub/v0/management/auth-files"
+  },
+  "GET /quota.json": {
+   "status": 200,
+   "body": "{\"version\":1,\"extra\":true,\"accounts\":[{\"id\":\" team \",\"label\":\" Team \",\"providerInstanceId\":\"codex\",\"windows\":[{\"id\":\"w\",\"kind\":\"weekly\",\"label\":\"w\",\"usedPercent\":0,\"resetsAt\":\"not checked\",\"modelIds\":[\"x\"]}]},{\"id\":\"two\",\"label\":\"Two\",\"windows\":[]}]}"
+  },
+  "GET /quota.json?team=1": {
+   "status": 200,
+   "body": "{\"version\":1,\"accounts\":[]}"
+  },
+  "GET /private.json": {
+   "status": 200,
+   "body": "{\"version\":1,\"accounts\":[{\"id\":\"p\",\"label\":\"P\",\"windows\":[{\"id\":\"w\",\"kind\":\"session\",\"label\":\"w\",\"usedPercent\":100}]}]}",
+   "auth": "Bearer source-key"
+  },
+  "GET /version.json": {
+   "status": 200,
+   "body": "{\"version\":2,\"accounts\":[]}"
+  },
+  "GET /range.json": {
+   "status": 200,
+   "body": "{\"version\":1,\"accounts\":[{\"id\":\"p\",\"label\":\"P\",\"windows\":[{\"id\":\"w\",\"kind\":\"weekly\",\"label\":\"w\",\"usedPercent\":101}]}]}"
+  },
+  "GET /null.json": {
+   "status": 200,
+   "body": "{\"version\":1,\"accounts\":[{\"id\":\"p\",\"label\":\"P\",\"windows\":[{\"id\":\"w\",\"kind\":\"weekly\",\"label\":\"w\",\"usedPercent\":1,\"resetsAt\":null}]}]}"
+  },
+  "GET /blank.json": {
+   "status": 200,
+   "body": "{\"version\":1,\"accounts\":[{\"id\":\"  \",\"label\":\"P\",\"windows\":[]}]}"
+  },
+  "GET /error.json": {
+   "status": 500,
+   "body": "{}"
+  },
+  "GET /redirect.json": {
+   "status": 307,
+   "body": "",
+   "location": "/quota.json"
+  },
+  "GET /big.json": {
+   "status": 200,
+   "body": "",
+   "padded": 1048577
+  }
+ },
+ "steady": {
+  "POST /hub/v0/management/api-call a1 https://chatgpt.com/backend-api/wham/usage": {
+   "status": 200,
+   "body": "{\"status_code\":200,\"body\":\"{\\\"plan_type\\\":\\\"plus\\\",\\\"rate_limit\\\":{\\\"primary_window\\\":{\\\"used_percent\\\":40.5,\\\"reset_at\\\":1900000000,\\\"limit_window_seconds\\\":18000},\\\"secondary_window\\\":{\\\"used_percent\\\":120,\\\"reset_at\\\":1900000000,\\\"limit_window_seconds\\\":604800}}}\"}",
+   "auth": "Bearer hub-key"
+  }
+ },
+ "later": {
+  "POST /hub/v0/management/api-call a1 https://chatgpt.com/backend-api/wham/usage": {
+   "status": 200,
+   "body": "{\"status_code\":429,\"body\":\"\"}",
+   "auth": "Bearer hub-key"
+  },
+  "POST /hub/v0/management/api-call b1 https://chatgpt.com/backend-api/wham/usage": {
+   "status": 200,
+   "body": "{\"status_code\":429,\"body\":\"\"}",
+   "auth": "Bearer hub-key"
+  },
+  "POST /hub/v0/management/api-call r1 https://chatgpt.com/backend-api/wham/usage": {
+   "status": 200,
+   "body": "{\"status_code\":429,\"body\":\"\"}",
+   "auth": "Bearer hub-key"
+  },
+  "GET /hub/v0/management/auth-files/models?name=codex-a": {
+   "status": 404,
+   "body": "",
+   "auth": "Bearer hub-key"
+  }
+ },
+ "sources": {
+  "team": {
+   "kind": "cliproxy",
+   "url": "{origin}/hub/management.html",
+   "managementKey": "hub-key",
+   "label": "Team hub"
+  },
+  "wrong-key": {
+   "kind": "cliproxy",
+   "url": "{origin}/hub/",
+   "managementKey": "nope"
+  },
+  "no-key": {
+   "kind": "cliproxy",
+   "url": "{origin}/hub//Management.HTML/",
+   "managementKey": ""
+  },
+  "by-reference": {
+   "kind": "cliproxy",
+   "url": "{origin}/hub",
+   "managementKey": {
+    "provider": "vault",
+    "reference": "op://made/up/key"
+   }
+  },
+  "broken": {
+   "kind": "cliproxy",
+   "url": "{origin}/broken",
+   "managementKey": "hub-key"
+  },
+  "html": {
+   "kind": "cliproxy",
+   "url": "{origin}/html",
+   "managementKey": "hub-key"
+  },
+  "moved": {
+   "kind": "cliproxy",
+   "url": "{origin}/moved",
+   "managementKey": "hub-key"
+  },
+  "nobody": {
+   "kind": "cliproxy",
+   "url": "http://{dead}/",
+   "managementKey": "hub-key"
+  },
+  "no-address": {
+   "kind": "cliproxy",
+   "url": "not an address",
+   "managementKey": "hub-key"
+  },
+  "off": {
+   "kind": "cliproxy",
+   "url": "{origin}/hub",
+   "managementKey": "hub-key",
+   "enabled": false
+  },
+  "quota": {
+   "kind": "http",
+   "url": "{origin}/quota.json"
+  },
+  "query": {
+   "kind": "http",
+   "url": "{origin}/quota.json?team=1"
+  },
+  "private": {
+   "kind": "http",
+   "url": "{origin}/private.json",
+   "managementKey": "source-key"
+  },
+  "version": {
+   "kind": "http",
+   "url": "{origin}/version.json"
+  },
+  "range": {
+   "kind": "http",
+   "url": "{origin}/range.json"
+  },
+  "null": {
+   "kind": "http",
+   "url": "{origin}/null.json"
+  },
+  "blank": {
+   "kind": "http",
+   "url": "{origin}/blank.json"
+  },
+  "error": {
+   "kind": "http",
+   "url": "{origin}/error.json"
+  },
+  "redirect": {
+   "kind": "http",
+   "url": "{origin}/redirect.json"
+  },
+  "big": {
+   "kind": "http",
+   "url": "{origin}/big.json"
+  },
+  "password": {
+   "kind": "http",
+   "url": "http://user:pw@{host}/quota.json"
+  },
+  "ftp": {
+   "kind": "http",
+   "url": "ftp://example.invalid/quota.json"
+  },
+  "  spaced  ": {
+   "kind": "http",
+   "url": "nothing"
+  },
+  "referred": {
+   "kind": "http",
+   "url": "{origin}/quota.json",
+   "managementKey": {
+    "provider": "vault",
+    "reference": "op://made/up/key"
+   }
+  }
+ },
+ "first": {
+  "version": 1,
+  "type": "usageLimitSourcesUpdated",
+  "payload": {
+   "sources": [
+    {
+     "id": "team",
+     "kind": "cliproxy",
+     "label": "Team hub",
+     "origin": "{origin}",
+     "endpoint": "{origin}/hub",
+     "checkedAt": "{time}",
+     "accounts": [
+      {
+       "id": "codex-a",
+       "driver": "codex",
+       "email": "a@example.com",
+       "plan": "ChatGPT Plus Subscription",
+       "workspaceId": "ws-1",
+       "models": [
+        "gpt-5",
+        "gpt-5-mini"
+       ],
+       "usageLimits": {
+        "checkedAt": "{time}",
+        "windows": [
+         {
+          "id": "primary",
+          "kind": "session",
+          "label": "Session",
+          "usedPercent": 40.5,
+          "resetsAt": "{in an hour}",
+          "windowDurationMins": 300
+         },
+         {
+          "id": "secondary",
+          "kind": "weekly",
+          "label": "Weekly",
+          "usedPercent": 100,
+          "resetsAt": "2030-03-17T17:46:40.000Z",
+          "windowDurationMins": 10080
+         }
+        ],
+        "resetCredits": {
+         "availableCount": 2,
+         "nextExpiresAt": "2030-06-01T10:30:00.000Z",
+         "nextCreditId": "soon"
+        }
+       }
+      },
+      {
+       "id": "codex b(1)",
+       "driver": "codex",
+       "plan": "ChatGPT Business Subscription",
+       "models": [],
+       "usageLimits": {
+        "checkedAt": "{time}",
+        "windows": []
+       }
+      },
+      {
+       "id": "codex-refused",
+       "driver": "codex",
+       "email": "r@example.com",
+       "usageLimits": {
+        "checkedAt": "{time}",
+        "windows": [],
+        "unavailable": {
+         "reason": "probeFailed",
+         "message": "The provider refused the hub request (HTTP 403)."
+        }
+       }
+      },
+      {
+       "id": "codex-odd",
+       "driver": "codex",
+       "usageLimits": {
+        "checkedAt": "{time}",
+        "windows": [],
+        "unavailable": {
+         "reason": "probeFailed",
+         "message": "The hub could not read this account's usage."
+        }
+       }
+      },
+      {
+       "id": "claude-a",
+       "driver": "claudeAgent",
+       "email": "c@example.com",
+       "plan": "Claude Subscription",
+       "models": [
+        "claude-opus-4-8"
+       ],
+       "usageLimits": {
+        "checkedAt": "{time}",
+        "windows": [
+         {
+          "id": "five_hour",
+          "kind": "session",
+          "label": "Session",
+          "usedPercent": 12.5,
+          "resetsAt": "2030-01-01T00:00:00.000Z",
+          "windowDurationMins": 300
+         },
+         {
+          "id": "seven_day_opus_4_8",
+          "kind": "weekly",
+          "label": "Opus 4.8",
+          "usedPercent": 55,
+          "resetsAt": "2030-01-02T03:04:05.678Z",
+          "windowDurationMins": 10080
+         },
+         {
+          "id": "monthly_spend",
+          "kind": "monthly",
+          "label": "Monthly spend",
+          "usedPercent": 25
+         }
+        ]
+       }
+      },
+      {
+       "id": "claude-short",
+       "driver": "claudeAgent",
+       "usageLimits": {
+        "checkedAt": "{time}",
+        "windows": [],
+        "unavailable": {
+         "reason": "probeFailed",
+         "message": "The hub could not read this account's usage."
+        }
+       }
+      },
+      {
+       "id": "grok-week",
+       "driver": "cursor",
+       "email": "g@example.com",
+       "usageLimits": {
+        "checkedAt": "{time}",
+        "windows": [
+         {
+          "id": "subscription",
+          "kind": "weekly",
+          "label": "Weekly",
+          "usedPercent": 33.3,
+          "resetsAt": "2026-12-27T00:00:00.000Z",
+          "windowDurationMins": 10080
+         }
+        ]
+       }
+      },
+      {
+       "id": "grok-month",
+       "driver": "cursor",
+       "email": "g2@example.com",
+       "usageLimits": {
+        "checkedAt": "{time}",
+        "windows": [
+         {
+          "id": "subscription",
+          "kind": "monthly",
+          "label": "Monthly",
+          "usedPercent": 0,
+          "resetsAt": "2027-01-01T00:00:00.000Z",
+          "windowDurationMins": 44640
+         }
+        ]
+       }
+      },
+      {
+       "id": "grok-odd",
+       "driver": "cursor",
+       "usageLimits": {
+        "checkedAt": "{time}",
+        "windows": []
+       }
+      }
+     ],
+     "unreadProviders": [
+      "Qwen",
+      "gemini"
+     ]
+    },
+    {
+     "id": "wrong-key",
+     "kind": "cliproxy",
+     "label": "{host}",
+     "origin": "{origin}",
+     "endpoint": "{origin}/hub",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "The hub answered with HTTP 401."
+    },
+    {
+     "id": "no-key",
+     "kind": "cliproxy",
+     "label": "{host}",
+     "origin": "{origin}",
+     "endpoint": "{origin}/hub/",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "No management key configured."
+    },
+    {
+     "id": "by-reference",
+     "kind": "cliproxy",
+     "label": "{host}",
+     "origin": "{origin}",
+     "endpoint": "{origin}/hub",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "Could not read the management key from its secret provider."
+    },
+    {
+     "id": "broken",
+     "kind": "cliproxy",
+     "label": "{host}",
+     "origin": "{origin}",
+     "endpoint": "{origin}/broken",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "The hub could not list accounts."
+    },
+    {
+     "id": "html",
+     "kind": "cliproxy",
+     "label": "{host}",
+     "origin": "{origin}",
+     "endpoint": "{origin}/html",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "The hub management request failed."
+    },
+    {
+     "id": "moved",
+     "kind": "cliproxy",
+     "label": "{host}",
+     "origin": "{origin}",
+     "endpoint": "{origin}/moved",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "The hub management request failed."
+    },
+    {
+     "id": "nobody",
+     "kind": "cliproxy",
+     "label": "{dead}",
+     "origin": "http://{dead}",
+     "endpoint": "http://{dead}",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "The hub request failed (ECONNREFUSED)."
+    },
+    {
+     "id": "no-address",
+     "kind": "cliproxy",
+     "label": "no-address",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "The hub URL is not valid."
+    },
+    {
+     "id": "quota",
+     "kind": "http",
+     "label": "{host}",
+     "endpoint": "{origin}/quota.json",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "quotaAccounts": [
+      {
+       "id": "team",
+       "label": "Team",
+       "providerInstanceId": "codex",
+       "windows": [
+        {
+         "id": "w",
+         "kind": "weekly",
+         "label": "w",
+         "usedPercent": 0,
+         "resetsAt": "not checked"
+        }
+       ]
+      },
+      {
+       "id": "two",
+       "label": "Two",
+       "windows": []
+      }
+     ]
+    },
+    {
+     "id": "query",
+     "kind": "http",
+     "label": "{host}",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "quotaAccounts": []
+    },
+    {
+     "id": "private",
+     "kind": "http",
+     "label": "{host}",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "quotaAccounts": [
+      {
+       "id": "p",
+       "label": "P",
+       "windows": [
+        {
+         "id": "w",
+         "kind": "session",
+         "label": "w",
+         "usedPercent": 100
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "version",
+     "kind": "http",
+     "label": "{host}",
+     "endpoint": "{origin}/version.json",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "Could not read the HTTP quota source."
+    },
+    {
+     "id": "range",
+     "kind": "http",
+     "label": "{host}",
+     "endpoint": "{origin}/range.json",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "Could not read the HTTP quota source."
+    },
+    {
+     "id": "null",
+     "kind": "http",
+     "label": "{host}",
+     "endpoint": "{origin}/null.json",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "Could not read the HTTP quota source."
+    },
+    {
+     "id": "blank",
+     "kind": "http",
+     "label": "{host}",
+     "endpoint": "{origin}/blank.json",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "Could not read the HTTP quota source."
+    },
+    {
+     "id": "error",
+     "kind": "http",
+     "label": "{host}",
+     "endpoint": "{origin}/error.json",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "Could not read the HTTP quota source."
+    },
+    {
+     "id": "redirect",
+     "kind": "http",
+     "label": "{host}",
+     "endpoint": "{origin}/redirect.json",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "Could not read the HTTP quota source."
+    },
+    {
+     "id": "big",
+     "kind": "http",
+     "label": "{host}",
+     "endpoint": "{origin}/big.json",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "Could not read the HTTP quota source."
+    },
+    {
+     "id": "password",
+     "kind": "http",
+     "label": "{host}",
+     "endpoint": "{origin}/quota.json",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "Invalid HTTP quota source URL."
+    },
+    {
+     "id": "ftp",
+     "kind": "http",
+     "label": "example.invalid",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "Invalid HTTP quota source URL."
+    },
+    {
+     "id": "  spaced  ",
+     "kind": "http",
+     "label": "spaced",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "Invalid HTTP quota source URL."
+    },
+    {
+     "id": "referred",
+     "kind": "http",
+     "label": "{host}",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "Could not resolve the quota source token."
+    }
+   ]
+  }
+ },
+ "read": [
+  {
+   "request": "GET /big.json",
+   "authorization": null,
+   "body": null
+  },
+  {
+   "request": "GET /blank.json",
+   "authorization": null,
+   "body": null
+  },
+  {
+   "request": "GET /broken/v0/management/auth-files",
+   "authorization": "Bearer hub-key",
+   "body": null
+  },
+  {
+   "request": "GET /error.json",
+   "authorization": null,
+   "body": null
+  },
+  {
+   "request": "GET /html/v0/management/auth-files",
+   "authorization": "Bearer hub-key",
+   "body": null
+  },
+  {
+   "request": "GET /hub/v0/management/auth-files",
+   "authorization": "Bearer hub-key",
+   "body": null
+  },
+  {
+   "request": "GET /hub/v0/management/auth-files",
+   "authorization": "Bearer nope",
+   "body": null
+  },
+  {
+   "request": "GET /hub/v0/management/auth-files/models?name=claude-a",
+   "authorization": "Bearer hub-key",
+   "body": null
+  },
+  {
+   "request": "GET /hub/v0/management/auth-files/models?name=claude-short",
+   "authorization": "Bearer hub-key",
+   "body": null
+  },
+  {
+   "request": "GET /hub/v0/management/auth-files/models?name=codex%20b(1)",
+   "authorization": "Bearer hub-key",
+   "body": null
+  },
+  {
+   "request": "GET /hub/v0/management/auth-files/models?name=codex-a",
+   "authorization": "Bearer hub-key",
+   "body": null
+  },
+  {
+   "request": "GET /hub/v0/management/auth-files/models?name=codex-odd",
+   "authorization": "Bearer hub-key",
+   "body": null
+  },
+  {
+   "request": "GET /hub/v0/management/auth-files/models?name=codex-refused",
+   "authorization": "Bearer hub-key",
+   "body": null
+  },
+  {
+   "request": "GET /hub/v0/management/auth-files/models?name=grok-month",
+   "authorization": "Bearer hub-key",
+   "body": null
+  },
+  {
+   "request": "GET /hub/v0/management/auth-files/models?name=grok-odd",
+   "authorization": "Bearer hub-key",
+   "body": null
+  },
+  {
+   "request": "GET /hub/v0/management/auth-files/models?name=grok-week",
+   "authorization": "Bearer hub-key",
+   "body": null
+  },
+  {
+   "request": "GET /moved/v0/management/auth-files",
+   "authorization": "Bearer hub-key",
+   "body": null
+  },
+  {
+   "request": "GET /null.json",
+   "authorization": null,
+   "body": null
+  },
+  {
+   "request": "GET /private.json",
+   "authorization": "Bearer source-key",
+   "body": null
+  },
+  {
+   "request": "GET /quota.json",
+   "authorization": null,
+   "body": null
+  },
+  {
+   "request": "GET /quota.json?team=1",
+   "authorization": null,
+   "body": null
+  },
+  {
+   "request": "GET /range.json",
+   "authorization": null,
+   "body": null
+  },
+  {
+   "request": "GET /redirect.json",
+   "authorization": null,
+   "body": null
+  },
+  {
+   "request": "GET /version.json",
+   "authorization": null,
+   "body": null
+  },
+  {
+   "request": "POST /hub/v0/management/api-call",
+   "authorization": "Bearer hub-key",
+   "body": {
+    "auth_index": "a1",
+    "method": "GET",
+    "url": "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits",
+    "header": {
+     "Authorization": "Bearer $TOKEN$",
+     "Content-Type": "application/json",
+     "OpenAI-Beta": "codex-1",
+     "Originator": "Codex Desktop",
+     "Chatgpt-Account-Id": "ws-1"
+    }
+   }
+  },
+  {
+   "request": "POST /hub/v0/management/api-call",
+   "authorization": "Bearer hub-key",
+   "body": {
+    "auth_index": "a1",
+    "method": "GET",
+    "url": "https://chatgpt.com/backend-api/wham/usage",
+    "header": {
+     "Authorization": "Bearer $TOKEN$",
+     "Content-Type": "application/json",
+     "OpenAI-Beta": "codex-1",
+     "Originator": "Codex Desktop",
+     "Chatgpt-Account-Id": "ws-1"
+    }
+   }
+  },
+  {
+   "request": "POST /hub/v0/management/api-call",
+   "authorization": "Bearer hub-key",
+   "body": {
+    "auth_index": "b1",
+    "method": "GET",
+    "url": "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits",
+    "header": {
+     "Authorization": "Bearer $TOKEN$",
+     "Content-Type": "application/json",
+     "OpenAI-Beta": "codex-1",
+     "Originator": "Codex Desktop"
+    }
+   }
+  },
+  {
+   "request": "POST /hub/v0/management/api-call",
+   "authorization": "Bearer hub-key",
+   "body": {
+    "auth_index": "b1",
+    "method": "GET",
+    "url": "https://chatgpt.com/backend-api/wham/usage",
+    "header": {
+     "Authorization": "Bearer $TOKEN$",
+     "Content-Type": "application/json",
+     "OpenAI-Beta": "codex-1",
+     "Originator": "Codex Desktop"
+    }
+   }
+  },
+  {
+   "request": "POST /hub/v0/management/api-call",
+   "authorization": "Bearer hub-key",
+   "body": {
+    "auth_index": "c1",
+    "method": "GET",
+    "url": "https://api.anthropic.com/api/oauth/usage",
+    "header": {
+     "Authorization": "Bearer $TOKEN$",
+     "anthropic-beta": "oauth-2025-04-20",
+     "User-Agent": "claude-code/2.1.273"
+    }
+   }
+  },
+  {
+   "request": "POST /hub/v0/management/api-call",
+   "authorization": "Bearer hub-key",
+   "body": {
+    "auth_index": "c2",
+    "method": "GET",
+    "url": "https://api.anthropic.com/api/oauth/usage",
+    "header": {
+     "Authorization": "Bearer $TOKEN$",
+     "anthropic-beta": "oauth-2025-04-20",
+     "User-Agent": "claude-code/2.1.273"
+    }
+   }
+  },
+  {
+   "request": "POST /hub/v0/management/api-call",
+   "authorization": "Bearer hub-key",
+   "body": {
+    "auth_index": "g1",
+    "method": "GET",
+    "url": "https://cli-chat-proxy.grok.com/v1/billing?format=credits",
+    "header": {
+     "Authorization": "Bearer $TOKEN$",
+     "x-xai-token-auth": "xai-grok-cli",
+     "x-grok-client-version": "1.0.77",
+     "User-Agent": "grok-cli/1.0.77"
+    }
+   }
+  },
+  {
+   "request": "POST /hub/v0/management/api-call",
+   "authorization": "Bearer hub-key",
+   "body": {
+    "auth_index": "g2",
+    "method": "GET",
+    "url": "https://cli-chat-proxy.grok.com/v1/billing?format=credits",
+    "header": {
+     "Authorization": "Bearer $TOKEN$",
+     "x-xai-token-auth": "xai-grok-cli",
+     "x-grok-client-version": "1.0.77",
+     "User-Agent": "grok-cli/1.0.77"
+    }
+   }
+  },
+  {
+   "request": "POST /hub/v0/management/api-call",
+   "authorization": "Bearer hub-key",
+   "body": {
+    "auth_index": "g3",
+    "method": "GET",
+    "url": "https://cli-chat-proxy.grok.com/v1/billing?format=credits",
+    "header": {
+     "Authorization": "Bearer $TOKEN$",
+     "x-xai-token-auth": "xai-grok-cli",
+     "x-grok-client-version": "1.0.77",
+     "User-Agent": "grok-cli/1.0.77"
+    }
+   }
+  },
+  {
+   "request": "POST /hub/v0/management/api-call",
+   "authorization": "Bearer hub-key",
+   "body": {
+    "auth_index": "o1",
+    "method": "GET",
+    "url": "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits",
+    "header": {
+     "Authorization": "Bearer $TOKEN$",
+     "Content-Type": "application/json",
+     "OpenAI-Beta": "codex-1",
+     "Originator": "Codex Desktop",
+     "Chatgpt-Account-Id": "  "
+    }
+   }
+  },
+  {
+   "request": "POST /hub/v0/management/api-call",
+   "authorization": "Bearer hub-key",
+   "body": {
+    "auth_index": "o1",
+    "method": "GET",
+    "url": "https://chatgpt.com/backend-api/wham/usage",
+    "header": {
+     "Authorization": "Bearer $TOKEN$",
+     "Content-Type": "application/json",
+     "OpenAI-Beta": "codex-1",
+     "Originator": "Codex Desktop",
+     "Chatgpt-Account-Id": "  "
+    }
+   }
+  },
+  {
+   "request": "POST /hub/v0/management/api-call",
+   "authorization": "Bearer hub-key",
+   "body": {
+    "auth_index": "r1",
+    "method": "GET",
+    "url": "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits",
+    "header": {
+     "Authorization": "Bearer $TOKEN$",
+     "Content-Type": "application/json",
+     "OpenAI-Beta": "codex-1",
+     "Originator": "Codex Desktop"
+    }
+   }
+  },
+  {
+   "request": "POST /hub/v0/management/api-call",
+   "authorization": "Bearer hub-key",
+   "body": {
+    "auth_index": "r1",
+    "method": "GET",
+    "url": "https://chatgpt.com/backend-api/wham/usage",
+    "header": {
+     "Authorization": "Bearer $TOKEN$",
+     "Content-Type": "application/json",
+     "OpenAI-Beta": "codex-1",
+     "Originator": "Codex Desktop"
+    }
+   }
+  }
+ ],
+ "stamps": {
+  "version": 1,
+  "type": "checkStampsUpdated",
+  "payload": {
+   "usageLimitSources": [
+    {
+     "id": "team",
+     "checkedAt": "{time}",
+     "accounts": [
+      {
+       "index": 0,
+       "id": "codex-a",
+       "checkedAt": "{time}"
+      },
+      {
+       "index": 1,
+       "id": "codex b(1)",
+       "checkedAt": "{time}"
+      },
+      {
+       "index": 2,
+       "id": "codex-refused",
+       "checkedAt": "{time}"
+      },
+      {
+       "index": 3,
+       "id": "codex-odd",
+       "checkedAt": "{time}"
+      },
+      {
+       "index": 4,
+       "id": "claude-a",
+       "checkedAt": "{time}"
+      },
+      {
+       "index": 5,
+       "id": "claude-short",
+       "checkedAt": "{time}"
+      },
+      {
+       "index": 6,
+       "id": "grok-week",
+       "checkedAt": "{time}"
+      },
+      {
+       "index": 7,
+       "id": "grok-month",
+       "checkedAt": "{time}"
+      },
+      {
+       "index": 8,
+       "id": "grok-odd",
+       "checkedAt": "{time}"
+      }
+     ]
+    },
+    {
+     "id": "wrong-key",
+     "checkedAt": "{time}"
+    },
+    {
+     "id": "no-key",
+     "checkedAt": "{time}"
+    },
+    {
+     "id": "by-reference",
+     "checkedAt": "{time}"
+    },
+    {
+     "id": "broken",
+     "checkedAt": "{time}"
+    },
+    {
+     "id": "html",
+     "checkedAt": "{time}"
+    },
+    {
+     "id": "moved",
+     "checkedAt": "{time}"
+    },
+    {
+     "id": "nobody",
+     "checkedAt": "{time}"
+    },
+    {
+     "id": "no-address",
+     "checkedAt": "{time}"
+    },
+    {
+     "id": "quota",
+     "checkedAt": "{time}"
+    },
+    {
+     "id": "query",
+     "checkedAt": "{time}"
+    },
+    {
+     "id": "private",
+     "checkedAt": "{time}"
+    },
+    {
+     "id": "version",
+     "checkedAt": "{time}"
+    },
+    {
+     "id": "range",
+     "checkedAt": "{time}"
+    },
+    {
+     "id": "null",
+     "checkedAt": "{time}"
+    },
+    {
+     "id": "blank",
+     "checkedAt": "{time}"
+    },
+    {
+     "id": "error",
+     "checkedAt": "{time}"
+    },
+    {
+     "id": "redirect",
+     "checkedAt": "{time}"
+    },
+    {
+     "id": "big",
+     "checkedAt": "{time}"
+    },
+    {
+     "id": "password",
+     "checkedAt": "{time}"
+    },
+    {
+     "id": "ftp",
+     "checkedAt": "{time}"
+    },
+    {
+     "id": "  spaced  ",
+     "checkedAt": "{time}"
+    },
+    {
+     "id": "referred",
+     "checkedAt": "{time}"
+    }
+   ]
+  }
+ },
+ "redeemed": [
+  {
+   "name": "a reset",
+   "input": {
+    "sourceId": "team",
+    "accountId": "codex-a",
+    "creditId": "soon"
+   },
+   "exit": {
+    "_tag": "Success",
+    "value": {
+     "outcome": "reset"
+    }
+   },
+   "requests": [
+    {
+     "request": "POST /hub/v0/management/api-call",
+     "authorization": "Bearer hub-key",
+     "body": {
+      "auth_index": "a1",
+      "method": "POST",
+      "url": "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits/consume",
+      "header": {
+       "Authorization": "Bearer $TOKEN$",
+       "Content-Type": "application/json",
+       "OpenAI-Beta": "codex-1",
+       "Originator": "Codex Desktop",
+       "Chatgpt-Account-Id": "ws-1"
+      },
+      "data": "{\"redeem_request_id\":\"363b242b-4852-50d5-b6e1-ccbe5ac01cca\",\"credit_id\":\"soon\"}"
+     }
+    },
+    {
+     "request": "POST /hub/v0/management/reset-quota",
+     "authorization": "Bearer hub-key",
+     "body": {
+      "auth_index": "a1"
+     }
+    }
+   ]
+  },
+  {
+   "name": "no credit",
+   "input": {
+    "sourceId": "team",
+    "accountId": "codex-a",
+    "creditId": "none"
+   },
+   "exit": {
+    "_tag": "Success",
+    "value": {
+     "outcome": "noCredit"
+    }
+   },
+   "requests": [
+    {
+     "request": "POST /hub/v0/management/api-call",
+     "authorization": "Bearer hub-key",
+     "body": {
+      "auth_index": "a1",
+      "method": "POST",
+      "url": "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits/consume",
+      "header": {
+       "Authorization": "Bearer $TOKEN$",
+       "Content-Type": "application/json",
+       "OpenAI-Beta": "codex-1",
+       "Originator": "Codex Desktop",
+       "Chatgpt-Account-Id": "ws-1"
+      },
+      "data": "{\"redeem_request_id\":\"e9eda19e-2b1e-5304-b3e3-6b17f8f77bf9\",\"credit_id\":\"none\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "redeemed, not cleared",
+   "input": {
+    "sourceId": "team",
+    "accountId": "codex b(1)",
+    "creditId": "twice"
+   },
+   "exit": {
+    "_tag": "Success",
+    "value": {
+     "outcome": "alreadyRedeemed",
+     "warning": "Credit redeemed, but the hub cooldown could not be cleared. Routing may resume after its cooldown expires."
+    }
+   },
+   "requests": [
+    {
+     "request": "POST /hub/v0/management/api-call",
+     "authorization": "Bearer hub-key",
+     "body": {
+      "auth_index": "b1",
+      "method": "POST",
+      "url": "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits/consume",
+      "header": {
+       "Authorization": "Bearer $TOKEN$",
+       "Content-Type": "application/json",
+       "OpenAI-Beta": "codex-1",
+       "Originator": "Codex Desktop"
+      },
+      "data": "{\"redeem_request_id\":\"c95cdd8d-f895-562e-9236-9fc17be4643f\",\"credit_id\":\"twice\"}"
+     }
+    },
+    {
+     "request": "POST /hub/v0/management/reset-quota",
+     "authorization": "Bearer hub-key",
+     "body": {
+      "auth_index": "b1"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a strange answer",
+   "input": {
+    "sourceId": "team",
+    "accountId": "codex b(1)",
+    "creditId": "strange"
+   },
+   "exit": {
+    "_tag": "Failure",
+    "cause": [
+     {
+      "_tag": "Fail",
+      "error": {
+       "_tag": "UsageLimitSourceError",
+       "detail": "The hub returned an unexpected reset-credit response."
+      }
+     }
+    ]
+   },
+   "requests": [
+    {
+     "request": "POST /hub/v0/management/api-call",
+     "authorization": "Bearer hub-key",
+     "body": {
+      "auth_index": "b1",
+      "method": "POST",
+      "url": "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits/consume",
+      "header": {
+       "Authorization": "Bearer $TOKEN$",
+       "Content-Type": "application/json",
+       "OpenAI-Beta": "codex-1",
+       "Originator": "Codex Desktop"
+      },
+      "data": "{\"redeem_request_id\":\"7e71c05e-f209-535e-9060-95ae76411644\",\"credit_id\":\"strange\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "not a Codex account",
+   "input": {
+    "sourceId": "team",
+    "accountId": "claude-a",
+    "creditId": "soon"
+   },
+   "exit": {
+    "_tag": "Failure",
+    "cause": [
+     {
+      "_tag": "Fail",
+      "error": {
+       "_tag": "UsageLimitSourceError",
+       "detail": "The Codex hub account is missing or disabled."
+      }
+     }
+    ]
+   },
+   "requests": []
+  },
+  {
+   "name": "a disabled account",
+   "input": {
+    "sourceId": "team",
+    "accountId": "codex-off",
+    "creditId": "soon"
+   },
+   "exit": {
+    "_tag": "Failure",
+    "cause": [
+     {
+      "_tag": "Fail",
+      "error": {
+       "_tag": "UsageLimitSourceError",
+       "detail": "The Codex hub account is missing or disabled."
+      }
+     }
+    ]
+   },
+   "requests": []
+  },
+  {
+   "name": "an HTTP source",
+   "input": {
+    "sourceId": "quota",
+    "accountId": "codex-a",
+    "creditId": "soon"
+   },
+   "exit": {
+    "_tag": "Failure",
+    "cause": [
+     {
+      "_tag": "Fail",
+      "error": {
+       "_tag": "UsageLimitSourceError",
+       "detail": "The usage limit source is missing or disabled."
+      }
+     }
+    ]
+   },
+   "requests": []
+  },
+  {
+   "name": "a source that is off",
+   "input": {
+    "sourceId": "off",
+    "accountId": "codex-a",
+    "creditId": "soon"
+   },
+   "exit": {
+    "_tag": "Failure",
+    "cause": [
+     {
+      "_tag": "Fail",
+      "error": {
+       "_tag": "UsageLimitSourceError",
+       "detail": "The usage limit source is missing or disabled."
+      }
+     }
+    ]
+   },
+   "requests": []
+  },
+  {
+   "name": "no source",
+   "input": {
+    "sourceId": "nothing",
+    "accountId": "codex-a",
+    "creditId": "soon"
+   },
+   "exit": {
+    "_tag": "Failure",
+    "cause": [
+     {
+      "_tag": "Fail",
+      "error": {
+       "_tag": "UsageLimitSourceError",
+       "detail": "The usage limit source is missing or disabled."
+      }
+     }
+    ]
+   },
+   "requests": []
+  },
+  {
+   "name": "no key",
+   "input": {
+    "sourceId": "no-key",
+    "accountId": "codex-a",
+    "creditId": "soon"
+   },
+   "exit": {
+    "_tag": "Failure",
+    "cause": [
+     {
+      "_tag": "Fail",
+      "error": {
+       "_tag": "UsageLimitSourceError",
+       "detail": "No management key configured."
+      }
+     }
+    ]
+   },
+   "requests": []
+  },
+  {
+   "name": "a wrong key",
+   "input": {
+    "sourceId": "wrong-key",
+    "accountId": "codex-a",
+    "creditId": "soon"
+   },
+   "exit": {
+    "_tag": "Failure",
+    "cause": [
+     {
+      "_tag": "Fail",
+      "error": {
+       "_tag": "UsageLimitSourceError",
+       "detail": "The hub answered with HTTP 401."
+      }
+     }
+    ]
+   },
+   "requests": []
+  }
+ ],
+ "last": {
+  "version": 1,
+  "type": "usageLimitSourcesUpdated",
+  "payload": {
+   "sources": [
+    {
+     "id": "team",
+     "kind": "cliproxy",
+     "label": "Team hub",
+     "origin": "{origin}",
+     "endpoint": "{origin}/hub",
+     "checkedAt": "{time}",
+     "accounts": [
+      {
+       "id": "codex-a",
+       "driver": "codex",
+       "email": "a@example.com",
+       "plan": "ChatGPT Plus Subscription",
+       "workspaceId": "ws-1",
+       "models": null,
+       "usageLimits": {
+        "checkedAt": "{time}",
+        "windows": [
+         {
+          "id": "primary",
+          "kind": "session",
+          "label": "Session",
+          "usedPercent": 40.5,
+          "resetsAt": "2030-03-17T17:46:40.000Z",
+          "windowDurationMins": 300
+         },
+         {
+          "id": "secondary",
+          "kind": "weekly",
+          "label": "Weekly",
+          "usedPercent": 100,
+          "resetsAt": "2030-03-17T17:46:40.000Z",
+          "windowDurationMins": 10080
+         }
+        ],
+        "resetCredits": {
+         "availableCount": 2,
+         "nextExpiresAt": "2030-06-01T10:30:00.000Z",
+         "nextCreditId": "soon"
+        }
+       }
+      },
+      {
+       "id": "codex b(1)",
+       "driver": "codex",
+       "models": [],
+       "usageLimits": {
+        "checkedAt": "{time}",
+        "windows": [],
+        "unavailable": {
+         "reason": "probeFailed",
+         "message": "The provider refused the hub request (HTTP 429)."
+        }
+       }
+      },
+      {
+       "id": "codex-refused",
+       "driver": "codex",
+       "email": "r@example.com",
+       "usageLimits": {
+        "checkedAt": "{time}",
+        "windows": [],
+        "unavailable": {
+         "reason": "probeFailed",
+         "message": "The provider refused the hub request (HTTP 429)."
+        }
+       }
+      },
+      {
+       "id": "codex-odd",
+       "driver": "codex",
+       "usageLimits": {
+        "checkedAt": "{time}",
+        "windows": [],
+        "unavailable": {
+         "reason": "probeFailed",
+         "message": "The hub could not read this account's usage."
+        }
+       }
+      },
+      {
+       "id": "claude-a",
+       "driver": "claudeAgent",
+       "email": "c@example.com",
+       "plan": "Claude Subscription",
+       "models": [
+        "claude-opus-4-8"
+       ],
+       "usageLimits": {
+        "checkedAt": "{time}",
+        "windows": [
+         {
+          "id": "five_hour",
+          "kind": "session",
+          "label": "Session",
+          "usedPercent": 12.5,
+          "resetsAt": "2030-01-01T00:00:00.000Z",
+          "windowDurationMins": 300
+         },
+         {
+          "id": "seven_day_opus_4_8",
+          "kind": "weekly",
+          "label": "Opus 4.8",
+          "usedPercent": 55,
+          "resetsAt": "2030-01-02T03:04:05.678Z",
+          "windowDurationMins": 10080
+         },
+         {
+          "id": "monthly_spend",
+          "kind": "monthly",
+          "label": "Monthly spend",
+          "usedPercent": 25
+         }
+        ]
+       }
+      },
+      {
+       "id": "claude-short",
+       "driver": "claudeAgent",
+       "usageLimits": {
+        "checkedAt": "{time}",
+        "windows": [],
+        "unavailable": {
+         "reason": "probeFailed",
+         "message": "The hub could not read this account's usage."
+        }
+       }
+      },
+      {
+       "id": "grok-week",
+       "driver": "cursor",
+       "email": "g@example.com",
+       "usageLimits": {
+        "checkedAt": "{time}",
+        "windows": [
+         {
+          "id": "subscription",
+          "kind": "weekly",
+          "label": "Weekly",
+          "usedPercent": 33.3,
+          "resetsAt": "2026-12-27T00:00:00.000Z",
+          "windowDurationMins": 10080
+         }
+        ]
+       }
+      },
+      {
+       "id": "grok-month",
+       "driver": "cursor",
+       "email": "g2@example.com",
+       "usageLimits": {
+        "checkedAt": "{time}",
+        "windows": [
+         {
+          "id": "subscription",
+          "kind": "monthly",
+          "label": "Monthly",
+          "usedPercent": 0,
+          "resetsAt": "2027-01-01T00:00:00.000Z",
+          "windowDurationMins": 44640
+         }
+        ]
+       }
+      },
+      {
+       "id": "grok-odd",
+       "driver": "cursor",
+       "usageLimits": {
+        "checkedAt": "{time}",
+        "windows": []
+       }
+      }
+     ],
+     "unreadProviders": [
+      "Qwen",
+      "gemini"
+     ]
+    },
+    {
+     "id": "wrong-key",
+     "kind": "cliproxy",
+     "label": "{host}",
+     "origin": "{origin}",
+     "endpoint": "{origin}/hub",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "The hub answered with HTTP 401."
+    },
+    {
+     "id": "no-key",
+     "kind": "cliproxy",
+     "label": "{host}",
+     "origin": "{origin}",
+     "endpoint": "{origin}/hub/",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "No management key configured."
+    },
+    {
+     "id": "by-reference",
+     "kind": "cliproxy",
+     "label": "{host}",
+     "origin": "{origin}",
+     "endpoint": "{origin}/hub",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "Could not read the management key from its secret provider."
+    },
+    {
+     "id": "broken",
+     "kind": "cliproxy",
+     "label": "{host}",
+     "origin": "{origin}",
+     "endpoint": "{origin}/broken",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "The hub could not list accounts."
+    },
+    {
+     "id": "html",
+     "kind": "cliproxy",
+     "label": "{host}",
+     "origin": "{origin}",
+     "endpoint": "{origin}/html",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "The hub management request failed."
+    },
+    {
+     "id": "moved",
+     "kind": "cliproxy",
+     "label": "{host}",
+     "origin": "{origin}",
+     "endpoint": "{origin}/moved",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "The hub management request failed."
+    },
+    {
+     "id": "nobody",
+     "kind": "cliproxy",
+     "label": "{dead}",
+     "origin": "http://{dead}",
+     "endpoint": "http://{dead}",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "The hub request failed (ECONNREFUSED)."
+    },
+    {
+     "id": "no-address",
+     "kind": "cliproxy",
+     "label": "no-address",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "The hub URL is not valid."
+    },
+    {
+     "id": "quota",
+     "kind": "http",
+     "label": "{host}",
+     "endpoint": "{origin}/quota.json",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "quotaAccounts": [
+      {
+       "id": "team",
+       "label": "Team",
+       "providerInstanceId": "codex",
+       "windows": [
+        {
+         "id": "w",
+         "kind": "weekly",
+         "label": "w",
+         "usedPercent": 0,
+         "resetsAt": "not checked"
+        }
+       ]
+      },
+      {
+       "id": "two",
+       "label": "Two",
+       "windows": []
+      }
+     ]
+    },
+    {
+     "id": "query",
+     "kind": "http",
+     "label": "{host}",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "quotaAccounts": []
+    },
+    {
+     "id": "private",
+     "kind": "http",
+     "label": "{host}",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "quotaAccounts": [
+      {
+       "id": "p",
+       "label": "P",
+       "windows": [
+        {
+         "id": "w",
+         "kind": "session",
+         "label": "w",
+         "usedPercent": 100
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "version",
+     "kind": "http",
+     "label": "{host}",
+     "endpoint": "{origin}/version.json",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "Could not read the HTTP quota source."
+    },
+    {
+     "id": "range",
+     "kind": "http",
+     "label": "{host}",
+     "endpoint": "{origin}/range.json",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "Could not read the HTTP quota source."
+    },
+    {
+     "id": "null",
+     "kind": "http",
+     "label": "{host}",
+     "endpoint": "{origin}/null.json",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "Could not read the HTTP quota source."
+    },
+    {
+     "id": "blank",
+     "kind": "http",
+     "label": "{host}",
+     "endpoint": "{origin}/blank.json",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "Could not read the HTTP quota source."
+    },
+    {
+     "id": "error",
+     "kind": "http",
+     "label": "{host}",
+     "endpoint": "{origin}/error.json",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "Could not read the HTTP quota source."
+    },
+    {
+     "id": "redirect",
+     "kind": "http",
+     "label": "{host}",
+     "endpoint": "{origin}/redirect.json",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "Could not read the HTTP quota source."
+    },
+    {
+     "id": "big",
+     "kind": "http",
+     "label": "{host}",
+     "endpoint": "{origin}/big.json",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "Could not read the HTTP quota source."
+    },
+    {
+     "id": "password",
+     "kind": "http",
+     "label": "{host}",
+     "endpoint": "{origin}/quota.json",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "Invalid HTTP quota source URL."
+    },
+    {
+     "id": "ftp",
+     "kind": "http",
+     "label": "example.invalid",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "Invalid HTTP quota source URL."
+    },
+    {
+     "id": "  spaced  ",
+     "kind": "http",
+     "label": "spaced",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "Invalid HTTP quota source URL."
+    },
+    {
+     "id": "referred",
+     "kind": "http",
+     "label": "{host}",
+     "checkedAt": "{time}",
+     "accounts": [],
+     "error": "Could not resolve the quota source token."
+    }
+   ]
+  }
+ }
+}

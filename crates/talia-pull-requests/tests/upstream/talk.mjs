@@ -81,6 +81,26 @@ const reviewers = {
           { requestedReviewer: null },
         ],
       },
+      suggestedReviewers: [
+        { isAuthor: true, isCommenter: true, reviewer: { __typename: "User", login: "toucher", name: "Toucher", avatarUrl: "https://example.test/t.png" } },
+        { isAuthor: false, isCommenter: true, reviewer: { __typename: "User", login: "reviewer-one", name: null, avatarUrl: "" } },
+        { isAuthor: false, isCommenter: false, reviewer: { __typename: "User", login: "guessed", name: " ", avatarUrl: "" } },
+        { isAuthor: true, isCommenter: false, reviewer: { __typename: "User", login: "asked", name: null, avatarUrl: "" } },
+        { isAuthor: true, isCommenter: false, reviewer: { __typename: "User", login: "author-one", name: null, avatarUrl: "" } },
+        null,
+      ],
+      requestEvents: {
+        nodes: [
+          [3, { __typename: "User", login: "asked" }],
+          [2, { __typename: "User", login: "asked" }],
+          [4, { __typename: "Team", slug: "core" }],
+          [5, null],
+        ].map(([day, requestedReviewer]) => ({
+          __typename: "ReviewRequestedEvent",
+          createdAt: `2026-01-0${day}T00:00:00Z`,
+          requestedReviewer,
+        })),
+      },
     },
     assignableUsers: {
       pageInfo: page(),
