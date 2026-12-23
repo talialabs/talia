@@ -17,6 +17,7 @@ mod fake;
 mod forgejo;
 mod github;
 mod gitlab;
+mod link_subjects;
 mod linked;
 mod links;
 mod list;

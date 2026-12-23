@@ -52,8 +52,7 @@ impl Tools<'_> {
                 self.session.origin, error.message
             ));
         };
-        // The server words an unknown or hidden tool exactly this way.
-        if code == INVALID_PARAMS && message == format!("Tool '{tool}' not found") {
+        if code == INVALID_PARAMS && message == CallError::unknown_words(tool) {
             return Failure::new(format!(
                 "This talia server has no {tool} tool. Update talia, then retry."
             ));
@@ -68,6 +67,20 @@ impl Tools<'_> {
         } else {
             format!("The server refused the request: {message}")
         })
+    }
+
+    /// [`Self::call`], with `None` for a server that lists no such tool: it
+    /// predates it, or hides it from this session.
+    pub(crate) async fn call_if_listed(
+        &mut self,
+        tool: &str,
+        arguments: Value,
+    ) -> Result<Option<Value>, Failure> {
+        let missing = self.call_failed(tool, CallError::unknown(tool));
+        match self.call(tool, arguments).await {
+            Err(failure) if failure.message == missing.message => Ok(None),
+            done => done.map(Some),
+        }
     }
 
     /// The structured content of a tool's answer.
