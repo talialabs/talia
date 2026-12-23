@@ -153,7 +153,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Browser => preferences_view::browser(look, main, &mut layer),
         Page::Tools => tools_view::tools(look, app, main, &mut layer),
         Page::Projects => project_setup_view::page(look, app, main, &mut layer),
-        Page::SourceControl => trackers_view::page(look, main),
+        Page::SourceControl => trackers_view::page(look, main, &mut layer),
         Page::Worktrees => upkeep_view::worktrees(look, app, main, &mut layer),
         Page::Access => access_view::page(look, app, main, &mut layer),
         Page::Secrets => secrets_page_view::page(look, main),
@@ -244,6 +244,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             .children(secrets_page_view::dialogs(look, main, window))
             .children(scheduled_view::dialogs(look, main, window))
             .children(schedule_form_view::dialog(look, main, window, app.now))
+            .children(project_setup_view::dialogs(look, main, window))
             .children(crate::linking_view::dialog(app, main, dark)),
     )
 }
@@ -485,6 +486,25 @@ pub(crate) fn setting_noted(
                 .children(note),
         )
         .children(control)
+}
+
+/// The arrow that takes a setting back to what it is when never set.
+pub(crate) fn reset(look: &Look, key: &str, name: &str, press: impl Fn(&mut Main) + 'static) -> El {
+    el().key(key)
+        .size(20.0, 20.0)
+        .radius(5.0)
+        .center()
+        .role("button")
+        .focusable(true)
+        .label(name)
+        .help(name)
+        .hover_fill(look.hover)
+        .child(icon(&icons::RESET, 12.0).color(look.muted))
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                press(main);
+            }
+        })
 }
 
 /// The mock of the window on a card of the appearance's choice.

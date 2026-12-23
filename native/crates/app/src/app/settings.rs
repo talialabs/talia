@@ -42,7 +42,7 @@ pub enum Page {
 }
 
 /// Pages the web app has and this app does not show yet: whoever builds one takes its line away.
-const NOT_BUILT: &[Page] = &[Page::Projects];
+const NOT_BUILT: &[Page] = &[];
 
 impl Page {
     /// The page's name in an element's key.
@@ -218,6 +218,9 @@ impl Main {
         self.sync_fields();
         self.sync_sign_in();
         self.sync_scheduled();
+        if matches!(page, Page::Providers | Page::SourceControl) {
+            self.read_secret_rights();
+        }
         if page == Page::Voice {
             self.ask_voice_again();
             self.confirm_reader(None);
@@ -235,6 +238,7 @@ impl Main {
 
     pub fn close_settings(&mut self) {
         self.commit_typed();
+        self.leave_project_setup();
         self.clear_search();
         self.unmark_setting();
         self.leave_scope();
@@ -407,6 +411,7 @@ impl Main {
             self.sync_browser();
             self.sync_updates();
             self.fill_upkeep();
+            self.reseed_forge_source();
             self.usage_settings_arrived();
             self.sync_tools();
             self.sync_secrets_page();

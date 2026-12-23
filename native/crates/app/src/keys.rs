@@ -36,8 +36,8 @@ pub(crate) fn new_thread(app: &mut App, tx: &mut Tx) {
 
 /// What nothing that has the keyboard has taken.
 pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
-    // A question about an update has the keyboard to itself; the window keeps its zoom.
-    if app.main().is_some_and(Main::asks_about_update) {
+    // A question has the keyboard to itself; the window keeps its zoom.
+    if app.main().is_some_and(Main::question_has_the_keyboard) {
         return crate::app::window_frame::key(app, event);
     }
     // Behind the welcome nothing is seen, so only the window's own keys do something there.
@@ -48,6 +48,10 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     // The command palette has the keyboard to itself.
     if app.main().is_some_and(|main| main.palette().is_some()) {
         return shortcuts::press(app, event, tx, false);
+    }
+    // A link has just taken the window elsewhere: these keys were meant for what was there.
+    if !event.mods.cmd && app.main().is_some_and(Main::just_moved) {
+        return true;
     }
     workflows_view::keys::key(app, event, tx)
         || ask::key(app, event, tx)
