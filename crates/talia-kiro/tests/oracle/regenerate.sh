@@ -9,3 +9,4 @@ here=crates/talia-kiro/tests/oracle
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 env -i PATH="$PATH" HOME="$tmp" TMPDIR="$tmp" TALIA_UPSTREAM="$TALIA_UPSTREAM" node "$here/kiro.mjs"
+env -i PATH="$PATH" HOME="$tmp" TMPDIR="$tmp" TALIA_UPSTREAM="$TALIA_UPSTREAM" node "$here/subagents.mjs"
