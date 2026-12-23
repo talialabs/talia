@@ -517,7 +517,8 @@ When the lookup of a branch's pull request fails, storage clean-up shows why in 
 `src/hosted/{login,api,http,cli,token,forge}.rs`, shared with talia-issues: `Logins` finds the token,
 `Api::request` sends it to the forge's own hosts only. `ApiError` carries the reason.
 
-## GitCafe's pages (`gitcafe.rs`, `gitcafe_json.rs`, `gitcafe_page.rs`, `gitcafe_write.rs`)
+## GitCafe's pages (`gitcafe.rs`, `gitcafe_json.rs`, `gitcafe_page.rs`, `gitcafe_write.rs`,
+`gitcafe_edit.rs`, `gitcafe_people.rs`)
 
 Exists: the list with its filters and pages, preview, summary, detail with checks, the stack, the
 conversation, the diff (whole; a commit's is refused as upstream refuses it), file contents, linked
@@ -525,13 +526,18 @@ pull requests' refresh and the agents' read tools, and comment, reply to a threa
 Expectations: `tests/upstream/gitcafe.mjs`, checked by `tests/it/gitcafe.rs` against a stand-in for
 the network. No real host was asked.
 
-- Capabilities name only what is built: no line comments in a review, as upstream has none.
-- Edits (`gitcafe_edit.rs`: title, body, a comment), labels, reviewers and reactions
-  (`gitcafe_people.rs`) and the menus of labels, authors and reviewers (those two and
-  `gitcafe_options.rs`, which `filterOptions` asks beside GitHub) are compared with upstream in
-  `tests/upstream/gitcafe_editing.mjs`. Unlike upstream: reviewers or labels cut short after ten
-  pages are not written back, which would take off the ones not read, and a reaction not found in a
-  list cut short is not said to be taken back.
+Acting: merge, close, reopen, draft, ready, landing and restacking a stack, and a review's verdict
+(`tests/upstream/gitcafe_write.mjs`). A review takes no line comments, as upstream's. Unlike
+upstream: a write without an answer says it may have been done, a stack operation that stops says
+that lower layers may have landed, and a stack without a revision is not acted on.
+
+Editing title, body and comments (`gitcafe_edit.rs`), labels, reviewers and reactions
+(`gitcafe_people.rs`) and the menus of labels, authors and reviewers (that file and
+`gitcafe_options.rs`, which `filterOptions` asks beside GitHub) are compared with upstream in
+`tests/upstream/gitcafe_editing.mjs`. Unlike upstream: reviewers or labels cut short after ten
+pages are not written back, which would take off the ones not read, and a reaction not found in a
+list cut short is not said to be taken back.
+
 - Upstream reads no checks alone for this host: `pullRequests.checks` answers null and the watch does
   not poll running checks.
 - No viewed ticks (upstream's provider has none). A linked pull request's stack is not synced.

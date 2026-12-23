@@ -183,7 +183,7 @@ pub(crate) fn listing(fake: &Fake, stand: &Arc<Stand>) -> anyhow::Result<Arc<Lis
     Ok(Arc::new(listing))
 }
 
-async fn call(listing: &Arc<Listing>, method: &str, input: &Value) -> Value {
+pub(crate) async fn call(listing: &Arc<Listing>, method: &str, input: &Value) -> Value {
     let said = match method {
         "list" => listing.list(input).await,
         "detail" => listing.detail(input).await,
@@ -202,37 +202,6 @@ async fn call(listing: &Arc<Listing>, method: &str, input: &Value) -> Value {
     match said {
         Ok(found) => json!({ "ok": found }),
         Err(error) => json!({ "error": error }),
-    }
-}
-
-/// Upstream says what it can do in slice two as well; those parts are ours.
-fn ours_of_capabilities(said: &Value, theirs: &mut Value) {
-    let listed = theirs["error"]["listResult"].is_object();
-    let (said, theirs) = match listed {
-        true => (
-            &said["error"]["listResult"],
-            theirs.pointer_mut("/error/listResult"),
-        ),
-        false => (&said["ok"], theirs.get_mut("ok")),
-    };
-    let Some(theirs) = theirs.and_then(Value::as_object_mut) else {
-        return;
-    };
-    for name in ["capabilities", "viewerPermissions"] {
-        if theirs.contains_key(name) {
-            theirs.insert(name.to_owned(), said[name].clone());
-        }
-    }
-    for provider in theirs
-        .get_mut("providers")
-        .and_then(Value::as_array_mut)
-        .into_iter()
-        .flatten()
-    {
-        if provider.get("actions").is_some() {
-            let ours = said["providers"][0]["actions"].clone();
-            provider["actions"] = ours;
-        }
     }
 }
 
@@ -288,7 +257,7 @@ async fn check(listing: &Arc<Listing>, stand: &Stand, case: &Value) {
         .collect();
     assert_eq!(written(ours), written(their_lines), "{name}");
 
-    let mut theirs = case["answer"].clone();
+    let theirs = case["answer"].clone();
     if method == "checks" && !theirs["ok"].is_object() {
         return;
     }
@@ -296,7 +265,6 @@ async fn check(listing: &Arc<Listing>, stand: &Stand, case: &Value) {
         crate::sync::same_summary(&said, &theirs);
         return;
     }
-    ours_of_capabilities(&said, &mut theirs);
     assert_eq!(
         comparable(method, said),
         comparable(method, theirs),
@@ -330,7 +298,7 @@ async fn each_failure_on_gitcafe_answers_as_upstream_does() -> anyhow::Result<()
 }
 
 /// The pages' recorded host, to be changed by a test.
-async fn host() -> anyhow::Result<(Fake, Arc<Stand>, Arc<Listing>)> {
+pub(crate) async fn host() -> anyhow::Result<(Fake, Arc<Stand>, Arc<Listing>)> {
     let recorded = recorded()?;
     let fake = Fake::start().await?;
     let stand = Stand::new(recorded["pages"].as_array().unwrap());
@@ -338,7 +306,7 @@ async fn host() -> anyhow::Result<(Fake, Arc<Stand>, Arc<Listing>)> {
     Ok((fake, stand, listing))
 }
 
-fn four(more: Value) -> Value {
+pub(crate) fn four(more: Value) -> Value {
     let mut input = json!({
         "provider": "gitcafe", "host": "git.cafe", "projectId": "app",
         "repository": "acme/web", "number": 4,

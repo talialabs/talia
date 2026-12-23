@@ -22,6 +22,7 @@ mod feature;
 mod forgejo;
 mod gitcafe;
 mod gitcafe_editing;
+mod gitcafe_write;
 mod github;
 mod gitlab;
 mod gitlab_act;
