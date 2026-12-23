@@ -11,7 +11,7 @@ use talia_native_client::thread::agent_model;
 use crate::app::App;
 use crate::icons;
 use crate::look::{COLUMN, COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
-use crate::rows::Shown;
+use crate::rows::{self, Shown};
 
 /// What a subagent's row says that is not in the row itself.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -126,7 +126,7 @@ pub fn line(item: &Item, agent: &Agent, shown: &Shown) -> El {
             .label(format!("Open {}", agent.title))
             .hover_fill(look.hover)
             .on_press(move |app: &mut App, tx: &mut Tx| {
-                tx.release_stick_bottom(crate::thread::SCROLL);
+                rows::hold(app, tx);
                 if let Some(main) = app.main_mut() {
                     main.open_thread(&thread);
                 }

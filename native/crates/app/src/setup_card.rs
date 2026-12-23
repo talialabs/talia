@@ -9,6 +9,7 @@ use talia_native_client::time::{Millis, duration, working};
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY};
+use crate::rows;
 
 const OUTPUT: TextStyle = TextStyle::new(12.5, 400.0).mono().lh(17.5);
 
@@ -129,7 +130,7 @@ fn head(look: &Look, setup: &Setup, line: &Line, opened: bool, now: Millis) -> E
         .expanded(opened)
         .hover_fill(look.hover)
         .on_press(move |app: &mut App, tx: &mut Tx| {
-            tx.release_stick_bottom(crate::thread::SCROLL);
+            rows::hold(app, tx);
             if let Some(main) = app.main_mut() {
                 Main::toggle_setup(main, &id);
             }

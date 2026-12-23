@@ -1,5 +1,6 @@
 //! Forking a thread: the requests, and what their answers mean.
 
+pub mod aside;
 pub mod lineage;
 
 use std::collections::{HashMap, HashSet};
@@ -12,7 +13,7 @@ use crate::thread::{Item, Kind, Status, ThreadView};
 /// What an open thread says of its forks and relatives, beyond its rows. Empty for most threads.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Origins {
-    /// The rows a fork has from another thread, with that thread.
+    /// The answers and file changes a fork has from another thread, with that thread.
     pub inherited: HashMap<String, String>,
     /// Answers whose agent can neither fork nor be told the conversation.
     pub unforkable: HashSet<String>,

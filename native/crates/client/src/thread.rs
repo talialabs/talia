@@ -23,8 +23,8 @@ use crate::time::{Millis, optional};
 use crate::turns::banners::{self, Interrupt, RunStop};
 use crate::turns::compact;
 use crate::wire::{
-    Attempt, ContextUsage, DeltaTarget, HistoryPage, ProviderThread, ProviderTurn, Run,
-    RuntimeRequest, Sent, TextDelta, ThreadItem, ThreadSnapshot, TurnItem, VisibleItem,
+    Attempt, ContextUsage, DeltaTarget, FileOperation, HistoryPage, ProviderThread, ProviderTurn,
+    Run, RuntimeRequest, Sent, TextDelta, ThreadItem, ThreadSnapshot, TurnItem, VisibleItem,
 };
 use crate::workflows::tool::Workflow;
 
@@ -210,6 +210,8 @@ pub struct Tool {
     pub description: String,
     /// The user refused the call.
     pub declined: bool,
+    /// Of a file change that says more than the one file: see [`crate::work::changed`].
+    pub changes: Vec<FileOperation>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -308,6 +310,7 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
             omitted,
             description: description.clone(),
             declined,
+            changes: Vec::new(),
         }))
     };
     match item.kind.as_str() {
@@ -342,17 +345,26 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
             None,
             item.exit_code,
         ),
-        "file_change" => tool(
-            ToolKind::Edit,
-            "Edited",
-            text(&mut item.file_name),
-            cut(text(&mut item.diff_str)),
-            Some((
-                item.additions.unwrap_or_default(),
-                item.deletions.unwrap_or_default(),
-            )),
-            None,
-        ),
+        "file_change" => {
+            let changes = item.changes.take().unwrap_or_default();
+            let mut edit = tool(
+                ToolKind::Edit,
+                "Edited",
+                text(&mut item.file_name),
+                cut(text(&mut item.diff_str)),
+                (item.additions.is_some() || item.deletions.is_some()).then(|| {
+                    (
+                        item.additions.unwrap_or_default(),
+                        item.deletions.unwrap_or_default(),
+                    )
+                }),
+                None,
+            );
+            if let Some(Kind::Tool(tool)) = &mut edit {
+                tool.changes = changes;
+            }
+            edit
+        }
         "file_search" => tool(
             ToolKind::Search,
             "Searched files",
@@ -402,6 +414,7 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
                 omitted: omitted || item.input.get("truncated").is_some(),
                 description: String::new(),
                 declined,
+                changes: Vec::new(),
             }))
         }
         "todo_list" => {
@@ -1340,7 +1353,9 @@ impl ThreadFold {
             ..forks::Origins::default()
         };
         for entry in &self.entries {
-            if entry.wire.kind != "assistant_message" {
+            // An answer is forked from, and a file change's diff is asked for.
+            let answer = entry.wire.kind == "assistant_message";
+            if !answer && entry.wire.kind != "file_change" {
                 continue;
             }
             if !entry.local {
@@ -1349,6 +1364,9 @@ impl ThreadFold {
                         .inherited
                         .insert(entry.wire.id.clone(), source.clone());
                 }
+                continue;
+            }
+            if !answer {
                 continue;
             }
             let session = entry.wire.agent.as_ref().and_then(|agent| {

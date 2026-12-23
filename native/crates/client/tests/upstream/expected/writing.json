@@ -343,6 +343,38 @@
   {
    "text": "線性代數\n- 考試 😀\n後",
    "sent": "線性代數\n- 考試 😀\n\n後"
+  },
+  {
+   "text": "1. a\n1. b",
+   "sent": "1. a\n1. b"
+  },
+  {
+   "text": "3. a\n1. b\ntail",
+   "sent": "3. a\n1. b\n\ntail"
+  },
+  {
+   "text": "1. a\n5. b",
+   "sent": "1. a\n5. b"
+  },
+  {
+   "text": "1. a\n\n2. b",
+   "sent": "1. a\n\n2. b"
+  },
+  {
+   "text": "- a\n\n- b",
+   "sent": "- a\n\n- b"
+  },
+  {
+   "text": "* [ ] x\n+ [x] y",
+   "sent": "* [ ] x\n+ [x] y"
+  },
+  {
+   "text": "| a | b |\n|-|-|\n| 1 | 2 |",
+   "sent": "| a | b |\n|-|-|\n| 1 | 2 |"
+  },
+  {
+   "text": "1.  a\n10. b",
+   "sent": "1.  a\n10. b"
   }
  ],
  "breaks": [
