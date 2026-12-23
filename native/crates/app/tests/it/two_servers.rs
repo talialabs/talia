@@ -4,8 +4,11 @@
 use std::path::Path;
 
 use rune::{ClipboardContent, Key, KeyEvent, Mods, Runtime};
+use talia_native::app::pages::Page;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main};
+use talia_native_client::commits::Stacked;
+use talia_native_client::pull_list::Sort;
 use talia_native_client::thread::Kind;
 use talia_native_client::{Session, Store};
 use talia_native_testing::{Home, Server};
@@ -33,12 +36,18 @@ const B: usize = 1;
 
 impl Two {
     fn new() -> Self {
+        Self::with(|_| ())
+    }
+
+    /// `prepare` changes the home of each before its server starts.
+    fn with(prepare: impl Fn(&Home)) -> Self {
         let tokio = tokio::runtime::Runtime::new().expect("a runtime");
         let homes = [Home::new(), Home::new()];
         for home in &homes {
             let folder = home.path().join("project");
             std::fs::create_dir_all(&folder).expect("the project's folder");
             std::fs::write(folder.join("notes.txt"), "start\n").expect("a file");
+            prepare(home);
         }
         let serve = |at: usize| {
             tokio.block_on(async {
@@ -78,7 +87,11 @@ impl Two {
 
     /// The second server's thread is shown, and the first one's is opened to its side.
     fn side_by_side() -> Self {
-        let mut two = Self::new();
+        Self::new().put_side_by_side()
+    }
+
+    fn put_side_by_side(self) -> Self {
+        let mut two = self;
         right_click(&mut two.runtime, "one");
         choose(&mut two.runtime, "Open to the side");
         two.until("both threads", Self::shows_both);
@@ -464,22 +477,24 @@ fn both_are_there_after_a_restart_and_a_server_that_is_away_leaves_its_pane() {
     two.end();
 }
 
+/// The keys that go to the pane beside.
+fn go(two: &mut Two, key: Key) {
+    let mac = cfg!(target_os = "macos");
+    let mods = Mods {
+        cmd: mac,
+        logo: mac,
+        shift: !mac,
+        alt: true,
+        ctrl: false,
+    };
+    two.runtime.key(KeyEvent { key, mods });
+    two.runtime.frame(FRAME);
+    two.runtime.frame(FRAME);
+}
+
 #[test]
 fn the_keyboard_goes_from_server_to_server_and_the_last_tab_takes_one_off() {
     let mut two = Two::side_by_side();
-    let go = |two: &mut Two, key: Key| {
-        let mac = cfg!(target_os = "macos");
-        let mods = Mods {
-            cmd: mac,
-            logo: mac,
-            shift: !mac,
-            alt: true,
-            ctrl: false,
-        };
-        two.runtime.key(KeyEvent { key, mods });
-        two.runtime.frame(FRAME);
-        two.runtime.frame(FRAME);
-    };
     // The first stands right of the second.
     go(&mut two, Key::Left);
     assert_eq!(two.front(), B);
@@ -878,5 +893,159 @@ fn no_page_of_one_server_has_the_number_of_one_of_another() {
     let numbers = [A, B, A, B].map(|at| two.change(at, Main::watch_number));
     let all: std::collections::HashSet<u64> = numbers.into_iter().collect();
     assert_eq!(all.len(), 4, "{numbers:?}");
+    two.end();
+}
+
+/// Runs git in `folder` with the temporary home and returns what it prints.
+fn git(home: &Path, folder: &Path, args: &[&str]) -> String {
+    let output = std::process::Command::new("git")
+        .args(args)
+        .current_dir(folder)
+        .env("HOME", home)
+        .output()
+        .expect("git");
+    assert!(output.status.success(), "git {args:?}");
+    String::from_utf8_lossy(&output.stdout).trim().to_owned()
+}
+
+/// The project is a repository with a change, and has a place to push to.
+fn as_repository(home: &Home) {
+    let user = home.path().join("home");
+    let folder = home.path().join("project");
+    let remote = home.path().join("remote.git");
+    std::fs::create_dir_all(&user).expect("the home");
+    let identity = "[user]\n\tname = Keeper\n\temail = keeper@example.invalid\n";
+    std::fs::write(user.join(".gitconfig"), identity).expect("who commits");
+    let run = |folder: &Path, args: &[&str]| git(&user, folder, args);
+    let bare = remote.to_str().expect("a path");
+    run(home.path(), &["init", "--quiet", "--bare", bare]);
+    run(&folder, &["init", "--quiet", "--initial-branch=main"]);
+    run(&folder, &["add", "-A"]);
+    run(&folder, &["commit", "--quiet", "--message=start"]);
+    run(&folder, &["remote", "add", "origin", bare]);
+    let push = ["push", "--quiet", "--set-upstream", "origin", "main"];
+    run(&folder, &push);
+    std::fs::write(folder.join("notes.txt"), "changed\n").expect("a change");
+}
+
+/// Both servers have the same folder's name, branch and file, and only one is asked.
+#[test]
+fn a_commit_and_a_push_are_of_the_checkout_of_the_server_with_the_keyboard() {
+    let mut two = Two::with(as_repository).put_side_by_side();
+    let last = |two: &Two, at: usize, folder: &str| {
+        let home = two.homes[at].path();
+        let args = ["log", "-1", "--format=%s", "main"];
+        git(&home.join("home"), &home.join(folder), &args)
+    };
+    let changed = |two: &Two, at: usize| {
+        let status = two.of(at).and_then(Main::git);
+        status.is_some_and(|status| status.has_changes)
+    };
+    two.until("both changes", |two| changed(two, A) && changed(two, B));
+    let send = |two: &mut Two| {
+        two.runtime.key(KeyEvent {
+            key: Key::Enter,
+            mods: Mods {
+                cmd: true,
+                ctrl: !cfg!(target_os = "macos"),
+                logo: cfg!(target_os = "macos"),
+                ..Mods::default()
+            },
+        });
+        settle(&mut two.runtime);
+    };
+
+    // The dialog of the one that loses the keyboard is not over the other, and takes no key.
+    two.click(A, "message");
+    two.change(A, Main::open_commit_dialog);
+    settle(&mut two.runtime);
+    two.runtime.click("commit-message");
+    two.types("of the first");
+    two.click(B, "message");
+    if two.front() == B {
+        assert!(two.runtime.find("commit-message").is_none());
+        send(&mut two);
+    }
+    assert_eq!(
+        [last(&two, A, "project"), last(&two, B, "project")],
+        ["start", "start"]
+    );
+    if two.front() == B {
+        two.click(A, "message");
+    }
+    assert_eq!(two.front(), A);
+    two.runtime.click("commit-message");
+    send(&mut two);
+    two.until("the commit", |two| !changed(two, A));
+    assert_eq!(last(&two, A, "project"), "of the first");
+    assert_eq!(last(&two, B, "project"), "start");
+    assert!(changed(&two, B));
+
+    // The question before a push is of the first, and so is what is answered.
+    two.click(B, "message");
+    two.change(B, Main::open_commit_dialog);
+    settle(&mut two.runtime);
+    two.runtime.click("commit-message");
+    two.types("of the second");
+    send(&mut two);
+    two.until("the other commit", |two| !changed(two, B));
+    let ahead = |two: &Two, at: usize| two.of(at).and_then(Main::git).map(|git| git.ahead);
+    two.until("both have one to push", |two| {
+        [ahead(two, A), ahead(two, B)] == [Some(1), Some(1)]
+    });
+    two.change(B, |main| main.run_git(Stacked::Push));
+    settle(&mut two.runtime);
+    two.runtime.click("question-continue");
+    two.until("the push", |two| ahead(two, B) == Some(0));
+    assert_eq!(last(&two, B, "remote.git"), "of the second");
+    assert_eq!(last(&two, A, "remote.git"), "start");
+    assert_eq!(ahead(&two, A), Some(1));
+    two.end();
+}
+
+/// The same page of both: its list hangs under the button that was pressed, and changes that one.
+#[test]
+fn a_page_beside_the_same_page_of_another_server_is_its_own() {
+    let mut two = Two::side_by_side();
+    for at in [A, B] {
+        two.click(at, "message");
+        two.change(at, |main| main.open_page(Page::Pulls));
+        settle(&mut two.runtime);
+        assert_eq!(two.front(), at);
+    }
+    let sort = |two: &Two, at: usize| two.of(at).expect("a server").pulls.filter().sort;
+    let before = [sort(&two, A), sort(&two, B)];
+    assert_ne!(before[A], Sort::Oldest);
+    for (at, other) in [(A, B), (B, A)] {
+        two.click(at, "pull-sort");
+        settle(&mut two.runtime);
+        assert_eq!(two.front(), at);
+        let left = |two: &Two, path: &str| {
+            let path = two.find(at, path).expect("it is there");
+            let elements = two.runtime.elements();
+            let one = elements.iter().find(|one| *one.path == *path);
+            let rect = one.expect("it is drawn").rect;
+            (rect[0], rect[0] + rect[2])
+        };
+        // Both end at the same place on the right.
+        let (button, list) = (left(&two, "pull-sort"), left(&two, "pull-menu"));
+        assert!((button.1 - list.1).abs() < 2.0, "{button:?} {list:?}");
+        // The keyboard goes to the other one: the list is closed.
+        go(&mut two, if at == A { Key::Left } else { Key::Right });
+        assert_eq!(two.front(), other);
+        assert!(two.find(at, "pull-menu").is_none());
+        two.click(at, "pull-sort");
+        two.click(at, "pull-sort:Oldest shown");
+        assert_eq!(sort(&two, at), Sort::Oldest);
+        if at == A {
+            assert_eq!(sort(&two, B), before[B]);
+        }
+    }
+    // The name of each stands over its page too, and what is searched is searched there.
+    assert!(two.runtime.find("server-name").is_some());
+    two.click(A, "pull-search");
+    two.types("lamp");
+    let search = |two: &Two, at: usize| two.of(at).expect("a server").pulls.search.text.clone();
+    assert_eq!([&*search(&two, A), &*search(&two, B)], ["lamp", ""]);
     two.end();
 }

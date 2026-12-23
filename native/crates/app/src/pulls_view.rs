@@ -7,11 +7,14 @@ use talia_native_client::issues::ago;
 use talia_native_client::pull_list::{Entry, Group, Involvement, ListState, Sort};
 use talia_native_client::pull_query::Filters;
 
+use crate::app::pages::Page;
 use crate::app::pulls::{Dropdown, PullViews, Sub, WAKE};
 use crate::app::{App, Main, Screen};
 use crate::icons;
-use crate::issues_view::{button, chevron, dot, entry, page_notice, scrolls, tab, tool};
+use crate::issues_view::{button, chevron, dot, entry, page_notice, scrolls, tool};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::pages_view::{self, Beside};
+use crate::pane_view;
 use crate::saved_views_view;
 
 /// The key of the search field.
@@ -38,103 +41,51 @@ fn pick_field(app: &mut App) -> &mut TextEdit {
     }
 }
 
-/// The page, in the thread's place.
-pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
+/// The page in its pane, which is `wide` points across.
+pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     let look = app.look(dark);
-    let list = col()
-        .key("pulls-column")
+    let list = [Some(controls(look, main)), page_notice(look, main)];
+    let list = list.into_iter().flatten().chain([col()
+        .key("pull-list")
+        .w_full()
         .grow(1.0)
-        .min_w(0.0)
-        .h_full()
-        .child(
-            row().h(44.0).items_end().window_drag().child(
-                tab(look, "Pull requests".to_owned(), &icons::PULL_REQUEST)
-                    .role("heading")
-                    .key("tab"),
-            ),
-        )
+        .min_h(0.0)
+        .items_center()
+        .scroll(scrolls())
         .child(
             col()
-                .key("panel")
-                .role("main")
-                .label("Pull requests")
-                .grow(1.0)
-                .min_h(0.0)
-                .corners([0.0, 12.0, 12.0, 12.0])
-                .fill(look.panel)
-                .clip_rounded(12.0)
-                .items_center()
-                .child(controls(look, main))
-                .children(page_notice(look, main))
-                .child(
-                    col()
-                        .key("pull-list")
-                        .w_full()
-                        .grow(1.0)
-                        .min_h(0.0)
-                        .items_center()
-                        .scroll(scrolls())
-                        .child(
-                            col()
-                                .w_full()
-                                .max_w(LIST)
-                                .px(20.0)
-                                .pb(24.0)
-                                .children(listed(look, main, app.now)),
-                        ),
-                ),
-        );
-    let beside = main.pulls.chosen().map(|one| {
-        let close = tool(look, "pulls-close", &icons::CLOSE, "Close pull request")
-            .mb(4.0)
-            .ml(6.0)
-            .on_press(|app: &mut App| act(app, Main::close_chosen_pull));
-        col()
-            .key("pulls-beside")
-            .w_frac(0.45)
-            .min_w(360.0)
-            .h_full()
-            .pl(8.0)
-            .child(
-                row()
-                    .h(44.0)
-                    .items_end()
-                    .window_drag()
-                    .child(tab(look, format!("#{}", one.number), &icons::PULL_REQUEST))
-                    .child(close),
-            )
-            .child(
-                col()
-                    .grow(1.0)
-                    .min_h(0.0)
-                    .corners([0.0, 12.0, 12.0, 12.0])
-                    .fill(look.panel)
-                    .clip_rounded(12.0)
-                    .child(
-                        // Another pull request is another page: nothing of the last one stays.
-                        col()
-                            .key(format!("pulls-page:{}", one.key()))
-                            .grow(1.0)
-                            .min_h(0.0)
-                            .child(crate::pull_code_view::page(
-                                app,
-                                main,
-                                dark,
-                                // What the column beside the list has of the window.
-                                (window * 0.45).max(360.0),
-                            )),
-                    ),
-            )
+                .w_full()
+                .max_w(LIST)
+                .px(20.0)
+                .pb(24.0)
+                .children(listed(look, main, app.now)),
+        )]);
+    let beside = main.pulls.chosen().map(|one| Beside {
+        key: "pulls-beside",
+        title: format!("#{}", one.number),
+        close: ("pulls-close", "Back to pull requests", "Close pull request"),
+        on_close: Main::close_chosen_pull,
+        // Another pull request is another page: nothing of the last one stays.
+        shown: col()
+            .key(format!("pulls-page:{}", one.key()))
+            .grow(1.0)
+            .min_h(0.0)
+            .child(crate::pull_code_view::page(
+                app,
+                main,
+                dark,
+                pages_view::beside_width(wide),
+            )),
     });
-    let mut page = row()
-        .key("pulls-page")
-        .grow(1.0)
-        .min_w(0.0)
-        .h_full()
-        .pr(8.0)
-        .pb(8.0)
-        .child(list)
-        .children(beside);
+    let mut page = pages_view::with_beside(
+        app,
+        main,
+        dark,
+        wide,
+        ("pulls-page", "pulls-column", Page::Pulls),
+        list,
+        beside,
+    );
     match main.pulls.menu() {
         Some(Dropdown::Host) => page = page.children(crate::pull_review_view::hosts(look, main)),
         Some(Dropdown::Sort) => page = page.children(sorts(look, main)),
@@ -190,6 +141,9 @@ fn controls(look: &Look, main: &Main) -> El {
         + shown.labels.len();
     let filters = button(look, "pull-filters", &icons::FILTER, "Filters")
         .children((count > 0).then(|| text(count.to_string()).font(TINY).color(look.muted)));
+    let filters = dropper(filters, Dropdown::Filters, open);
+    let sort = button(look, "pull-sort", &icons::SORT, "Sort").child(chevron(look));
+    let sort = dropper(sort, Dropdown::Sort, open);
     let refresh = tool(
         look,
         "pulls-refresh",
@@ -207,12 +161,8 @@ fn controls(look: &Look, main: &Main) -> El {
         .items_center()
         .child(col().grow(1.0).min_w(0.0).child(search))
         .child(crate::pull_review_view::host_button(look, main))
-        .child(dropper(
-            button(look, "pull-sort", &icons::SORT, "Sort").child(chevron(look)),
-            Dropdown::Sort,
-            open,
-        ))
-        .child(dropper(filters, Dropdown::Filters, open))
+        .child(pane_view::opens(main, "pull-sort", sort))
+        .child(pane_view::opens(main, "pull-filters", filters))
         .child(saved_views_view::button::<PullViews>(look, main))
         .child(refresh)
 }
@@ -247,13 +197,16 @@ fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
 }
 
 /// A list under the button of this key, and what closes it on a press beside it.
-pub(crate) fn dropdown(look: &Look, anchor: &'static str, label: &str, rows: Vec<El>) -> [El; 2] {
+pub(crate) fn dropdown(look: &Look, main: &Main, key: &str, label: &str, rows: Vec<El>) -> [El; 2] {
+    // Another server beside this one can show its own page.
+    let anchor = pane_view::way_back(main, key);
     let scrim = el()
         .key("pull-scrim")
+        .a11y_hidden()
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .anchored_backdrop(anchor)
+        .anchored_backdrop(anchor.clone())
         .on_press(|app: &mut App| act(app, Main::close_pull_menu));
     let list =
         list(look, "pull-menu", label, rows).anchored(anchor, Side::Bottom, rune::Align::End, 4.0);
@@ -309,7 +262,13 @@ fn sorts(look: &Look, main: &Main) -> [El; 2] {
         entry(look, format!("pull-sort:{words}"), words, Some(on))
             .on_press(move |app: &mut App| act(app, |main| main.set_pull_sort(sort)))
     });
-    dropdown(look, "pull-sort", "Sort pull requests", rows.collect())
+    dropdown(
+        look,
+        main,
+        "pull-sort",
+        "Sort pull requests",
+        rows.collect(),
+    )
 }
 
 fn sub_of(sub: Sub) -> (&'static str, &'static str, &'static Icon) {
@@ -406,7 +365,7 @@ fn filters(look: &Look, main: &Main) -> Vec<El> {
         rows.push(rule("pulls-project-rule"));
         rows.push(opener(look, main, Sub::Project));
     }
-    let mut shown: Vec<El> = dropdown(look, "pull-filters", "Filters", rows).into();
+    let mut shown: Vec<El> = dropdown(look, main, "pull-filters", "Filters", rows).into();
     if let Some(sub) = main.pulls.sub() {
         let (key, label, _) = sub_of(sub);
         let rows = sublist(look, main, sub);

@@ -35,6 +35,11 @@ pub fn focus(main: &Main, tx: &mut Tx) {
     if main.beside.behind {
         return;
     }
+    if main.with_pane(main.keyboard_pane(), |main| main.tab_page().is_some()) == Some(true) {
+        // A page has no field that waits for words: its own keys work.
+        tx.blur();
+        return;
+    }
     let field = main.with_pane(main.keyboard_pane(), |main| {
         main.surface().map(|surface| surfaces::field(main, surface))
     });

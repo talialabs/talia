@@ -7,11 +7,14 @@
 
 use std::collections::HashSet;
 
-use rune::TextEdit;
+use rune::{TextEdit, WakeKey};
 use serde_json::Value;
 use talia_native_client::client::NOT_REACHED;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::device_settings::{self as hosts, SshHost, Tested};
+use talia_native_client::device_settings_clouds::Kind;
 use talia_native_client::devices::{self, Configure};
+use talia_native_client::time::Millis;
 use talia_native_client::{Refusal, usage};
 
 use super::Main;
@@ -20,6 +23,10 @@ use super::settings::Page;
 
 /// Said when a change was sent and nothing came back.
 pub const MAYBE_DONE: &str = "No answer came; it may have been done.";
+
+/// How long after a question without an answer it is asked again.
+const ASK_AGAIN: Millis = 3000;
+pub(super) const WAKE: WakeKey = WakeKey::new(177);
 
 /// A tool of the server's machine that has versions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -133,17 +140,22 @@ pub struct State {
     pub looking: bool,
     /// The host whose removal is asked about.
     removing: Option<String>,
+    pub(super) removing_cloud: Option<(Kind, String)>,
+    /// The question what the session may do got no answer on a connection that stands: when it
+    /// is asked again, once the clock has said so.
+    in_vain: Option<Option<Millis>>,
     pub editor: Option<Editor>,
-    opened: u64,
+    pub(super) cloud: Option<super::device_settings_clouds::CloudEditor>,
+    pub(super) opened: u64,
 }
 
 /// Whether the request left and nothing came back, so that nobody knows what was done.
-fn unknown(refusal: &Refusal) -> bool {
+pub(super) fn unknown(refusal: &Refusal) -> bool {
     refusal.tag == NOT_REACHED && !refusal.never_sent()
 }
 
 /// The title of a failure. It claims no outcome when the answer was lost.
-fn title_of(refusal: &Refusal, failed: String, subject: &str) -> String {
+pub(super) fn title_of(refusal: &Refusal, failed: String, subject: &str) -> String {
     if unknown(refusal) {
         format!("{subject}: no answer")
     } else {
@@ -196,24 +208,44 @@ impl Main {
     /// Another session may have answered the connection: ask again what it may do.
     pub(super) fn device_settings_reconnected(&mut self) {
         self.device_settings.may_change = None;
+        self.device_settings.in_vain = None;
         self.sync_device_settings();
+    }
+
+    /// Asks again when the moment has come. Says when to be woken for it.
+    pub(super) fn ask_rights_again(&mut self, now: Millis) -> Option<Millis> {
+        let at = *self.device_settings.in_vain?.get_or_insert(now + ASK_AGAIN);
+        self.device_settings.in_vain = Some(Some(at));
+        if now < at {
+            return Some(at);
+        }
+        self.device_settings.in_vain = None;
+        self.sync_device_settings();
+        None
     }
 
     /// Asks what this session may do, on each opening of the page and until the server has said.
     pub(super) fn sync_device_settings(&mut self) {
         if self.settings_page() != Some(Page::Devices) {
             self.device_settings.editor = None;
+            self.drop_cloud_editor();
             self.device_settings.removing = None;
+            self.device_settings.removing_cloud = None;
             self.device_settings.may_change = None;
+            self.device_settings.in_vain = None;
             return;
         }
-        if self.device_settings.may_change.is_some() || self.device_settings.checking {
+        let state = &self.device_settings;
+        if state.may_change.is_some() || state.checking || state.in_vain.is_some() {
             return;
         }
         self.device_settings.checking = true;
         self.with_session(|main, session| {
             main.device_settings.checking = false;
-            // A check that failed says nothing: the next look at the page asks again.
+            // A check that failed says nothing: it is asked again in a moment, or with the next
+            // connection.
+            let connected = matches!(main.view.connection, Connection::Connected { .. });
+            main.device_settings.in_vain = (session.is_none() && connected).then_some(None);
             main.may_change_devices(session.as_ref().map(usage::may_write_settings));
         });
     }
@@ -229,7 +261,7 @@ impl Main {
         self.device_settings.may_change = may;
     }
 
-    fn say_refused(&mut self, title: impl Into<String>, words: impl Into<String>) {
+    pub(super) fn say_refused(&mut self, title: impl Into<String>, words: impl Into<String>) {
         self.notify(Notice::error(title).text(words));
     }
 
@@ -342,7 +374,7 @@ impl Main {
 
     /// Opens the dialog for a new host, or for the one with this id.
     pub fn edit_device_host(&mut self, id: Option<&str>) {
-        if !self.may_edit_hosts() {
+        if !self.may_edit_hosts() || self.cloud_editor().is_some() {
             return;
         }
         let edited = id.and_then(|id| self.device_hosts().into_iter().find(|one| one.id == id));

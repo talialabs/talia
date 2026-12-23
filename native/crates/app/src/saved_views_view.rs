@@ -12,6 +12,7 @@ use crate::app::saved_views::ViewsPage;
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::pane_view;
 
 /// The key of the button, under which the menu hangs.
 const BUTTON: &str = "saved-views";
@@ -38,7 +39,7 @@ pub fn button<V: ViewsPage>(look: &Look, main: &Main) -> El {
         true => format!("{}: {name}, modified view", V::WORDS.saved),
         false => format!("{}: {name}", V::WORDS.saved),
     };
-    row()
+    let button = row()
         .key(BUTTON)
         .role("button")
         .focusable(true)
@@ -62,7 +63,8 @@ pub fn button<V: ViewsPage>(look: &Look, main: &Main) -> El {
                 .min_w(0.0),
         )
         .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.faint))
-        .on_press(|app: &mut App| act(app, V::toggle_menu))
+        .on_press(|app: &mut App| act(app, V::toggle_menu));
+    pane_view::opens(main, BUTTON, button)
 }
 
 fn line(look: &Look, key: String, sign: Option<&'static Icon>, words: &str, color: Color) -> El {
@@ -148,10 +150,11 @@ pub fn menu<V: ViewsPage>(look: &Look, main: &Main) -> Option<[El; 2]> {
     }
     let scrim = el()
         .key("views-scrim")
+        .a11y_hidden()
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .anchored_backdrop(BUTTON)
+        .anchored_backdrop(pane_view::way_back(main, BUTTON))
         .on_press(|app: &mut App| act(app, V::close_menu));
     let list = col()
         .key("views-menu")
@@ -175,7 +178,12 @@ pub fn menu<V: ViewsPage>(look: &Look, main: &Main) -> Option<[El; 2]> {
             true
         })
         .children(rows)
-        .anchored(BUTTON, Side::Bottom, rune::Align::End, 4.0);
+        .anchored(
+            pane_view::way_back(main, BUTTON),
+            Side::Bottom,
+            rune::Align::End,
+            4.0,
+        );
     Some([scrim, list])
 }
 

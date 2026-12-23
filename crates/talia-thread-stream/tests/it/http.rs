@@ -384,6 +384,7 @@ packed_recordings!(
     folded_changing_later: "folded-changing-later",
     folded_changing_undone: "folded-changing-undone",
     folded_kinds: "folded-kinds",
+    folded_converted: "folded-converted",
 );
 
 recordings!(

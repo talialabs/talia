@@ -6,9 +6,12 @@ use std::path::Path;
 
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::Value;
+use talia_native::app::pages::Page;
 use talia_native::app::right::Surface;
+use talia_native::app::workflows::Scope;
 use talia_native::app::{App, Main, PaneId};
 use talia_native::issues_scenes;
+use talia_native::workflows_scenes;
 use talia_native_client::tabs::Direction;
 
 use crate::panes::{both, main_mut, path_in, press};
@@ -87,16 +90,6 @@ const EXCEPT: &[(&str, usize, &str)] = &[
         2,
         "a page in the place of the panes",
     ),
-    (
-        "workflows_view/files.rs",
-        1,
-        "a page in the place of the panes",
-    ),
-    (
-        "workflows_view/keys.rs",
-        3,
-        "a page in the place of the panes",
-    ),
 ];
 
 /// The files that have more of `asks` than of the forms `right` and than `known` allows.
@@ -149,8 +142,7 @@ const HUNG: &[(&str, usize, &str)] = &[
     ("plan.rs", 2, "a plan's id is its own"),
     ("find_view.rs", 1, "the list of threads is there once"),
     ("release_view.rs", 1, "the list of threads is there once"),
-    ("pulls_view.rs", 3, "a page in the place of the panes"),
-    ("saved_views_view.rs", 2, "a page in the place of the panes"),
+    ("pulls_view.rs", 1, "a line of the list that is open"),
     (
         "voice_device_view.rs",
         2,
@@ -327,6 +319,38 @@ fn a_shells_menu_gives_the_keyboard_back_to_that_shell() {
         settle(&mut runtime);
         assert_eq!(next_goes_to(&mut runtime), "t3", "{entry:?}");
     }
+}
+
+/// A page is a tab in a pane, and the thread is still beside it.
+#[test]
+fn the_reason_of_a_workflows_question_is_typed_on_the_page_beside_a_thread() {
+    let mut runtime = scene("beside-streaming");
+    let (left, right) = both(&runtime);
+    press(&mut runtime, left, "message");
+    let main = main_mut(&mut runtime);
+    main.focus_pane(right);
+    main.set_config(&workflows_scenes::config());
+    settle(&mut runtime);
+    runtime.click("open-workflows");
+    settle(&mut runtime);
+    let main = main_mut(&mut runtime);
+    assert_eq!((main.pane(), main.page()), (right, Some(Page::Workflows)));
+    main.set_workflows(&[workflows_scenes::list()]);
+    main.set_workflows_scope(Scope::NeedsYou);
+    main.set_workflow_detail(&workflows_scenes::release());
+    // Beside a thread the page has room for the list or the question.
+    main.show_workflows_detail(true);
+    settle(&mut runtime);
+    write(&mut runtime, "r");
+    assert!(path_in(&runtime, right, "workflow-reason").is_some());
+    write(&mut runtime, "fog");
+    let main = main_of(&runtime);
+    let question = main.picked_workflow_row().and_then(|row| row.ask);
+    let question = question.expect("the question that waits");
+    let reason = main.reason(&question.key()).map(|edit| edit.text.clone());
+    assert_eq!(reason.as_deref(), Some("fog"));
+    let of = |main: &Main| main.pane_ref(left).map(|pane| pane.draft.text.clone());
+    assert_eq!(of(main).as_deref(), Some(""));
 }
 
 /// The box `[x, y, w, h]` of the only one with this path.

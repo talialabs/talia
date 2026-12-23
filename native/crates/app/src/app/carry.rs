@@ -13,6 +13,7 @@ use talia_native_client::tabs::{
     Content, Dragged, Drop, Frame, Layout, NoRoom, PaneFrame, Picked, Room, Tab, Target, under,
 };
 
+use super::pages::Page;
 use super::*;
 use crate::sidebar::ThreadDrag;
 
@@ -255,6 +256,21 @@ impl Main {
         self.drag.carried.as_ref()
     }
 
+    /// A thread has left the list, for the panes or a message field.
+    #[must_use]
+    pub fn has_thread_out(&self) -> bool {
+        self.carried().is_some_and(|one| {
+            matches!(one.load, Load::Thread(_)) && (one.over.is_some() || one.field.is_some())
+        })
+    }
+
+    /// The message field that takes what is dragged.
+    #[must_use]
+    pub fn taking_field(&self) -> Option<Frame> {
+        let field = self.pane_ref(self.carried()?.field?)?;
+        self.drag.fields.get(field.place())
+    }
+
     /// The tab is on its way.
     #[must_use]
     pub fn is_carried(&self, tab: &str) -> bool {
@@ -294,6 +310,15 @@ impl Main {
     pub fn carry_new_tab(&mut self) {
         let context = self.thread_id().map(|id| self.target(id));
         let content = self.with_ids(|_, ids| Content::launcher(context, ids));
+        self.carry(Load::New(content, self.place.clone()));
+    }
+
+    /// A page from the foot of the list. Its tab is moved, if it has one.
+    pub fn carry_page(&mut self, page: Page) {
+        let there = self.page_tab(page).map(|(_, content)| content);
+        let Some(content) = there.or_else(|| Some(Content::page(page.kind()?, &[]))) else {
+            return;
+        };
         self.carry(Load::New(content, self.place.clone()));
     }
 
@@ -339,7 +364,7 @@ impl Main {
         let takes = |main: &Self| {
             let shown = main.tab_pane().and_then(|pane| pane.active.as_ref());
             // Something else than a conversation has no field, and its place is an old one.
-            let has_field = main.held().is_none() && !main.on_new_tab() && { main.thread_row() }
+            let has_field = main.held().is_none() && main.page().is_none() && { main.thread_row() }
                 .is_none_or(|row| row.runs_under.is_none());
             has_field
                 && filled.is_none_or(|only| only == main.place())
@@ -646,7 +671,9 @@ impl Main {
     /// The pane that fills the window now.
     fn filled_place(&self) -> Option<&str> {
         let front = { self.layout() }.and_then(Layout::pane);
-        front.filter(|_| self.is_filled()).map(|pane| &*pane.id)
+        front
+            .filter(|_| self.shows_one_pane())
+            .map(|pane| &*pane.id)
     }
 }
 

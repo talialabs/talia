@@ -1241,5 +1241,653 @@
    },
    "shown": null
   }
+ ],
+ "cloud": [
+  {
+   "list": [],
+   "host": {
+    "kind": "eas",
+    "id": "a",
+    "label": "a",
+    "accessToken": ""
+   },
+   "keep": false,
+   "result": [
+    {
+     "kind": "eas",
+     "id": "a",
+     "label": "a",
+     "accessToken": ""
+    }
+   ]
+  },
+  {
+   "list": [],
+   "host": {
+    "kind": "eas",
+    "id": "a",
+    "label": "a",
+    "accessToken": ""
+   },
+   "keep": true,
+   "result": [
+    {
+     "kind": "eas",
+     "id": "a",
+     "label": "a",
+     "accessToken": ""
+    }
+   ]
+  },
+  {
+   "list": [],
+   "host": {
+    "kind": "eas",
+    "id": "a",
+    "label": "a",
+    "accessToken": ""
+   },
+   "remove": true,
+   "result": []
+  },
+  {
+   "list": [],
+   "host": {
+    "kind": "eas",
+    "id": "b",
+    "label": "b",
+    "accessToken": "typed"
+   },
+   "keep": false,
+   "result": [
+    {
+     "kind": "eas",
+     "id": "b",
+     "label": "b",
+     "accessToken": "typed"
+    }
+   ]
+  },
+  {
+   "list": [],
+   "host": {
+    "kind": "eas",
+    "id": "b",
+    "label": "b",
+    "accessToken": "typed"
+   },
+   "keep": true,
+   "result": [
+    {
+     "kind": "eas",
+     "id": "b",
+     "label": "b",
+     "accessToken": ""
+    }
+   ]
+  },
+  {
+   "list": [],
+   "host": {
+    "kind": "eas",
+    "id": "b",
+    "label": "b",
+    "accessToken": "typed"
+   },
+   "remove": true,
+   "result": []
+  },
+  {
+   "list": [],
+   "host": {
+    "kind": "eas",
+    "id": "new",
+    "label": "new",
+    "accessToken": "typed"
+   },
+   "keep": false,
+   "result": [
+    {
+     "kind": "eas",
+     "id": "new",
+     "label": "new",
+     "accessToken": "typed"
+    }
+   ]
+  },
+  {
+   "list": [],
+   "host": {
+    "kind": "eas",
+    "id": "new",
+    "label": "new",
+    "accessToken": "typed"
+   },
+   "keep": true,
+   "result": [
+    {
+     "kind": "eas",
+     "id": "new",
+     "label": "new",
+     "accessToken": ""
+    }
+   ]
+  },
+  {
+   "list": [],
+   "host": {
+    "kind": "eas",
+    "id": "new",
+    "label": "new",
+    "accessToken": "typed"
+   },
+   "remove": true,
+   "result": []
+  },
+  {
+   "list": [
+    {
+     "kind": "eas",
+     "id": "a",
+     "label": "a",
+     "accessToken": "•••"
+    },
+    {
+     "kind": "eas",
+     "id": "b",
+     "label": "b",
+     "accessToken": {
+      "provider": "v",
+      "reference": "op://v/i/f"
+     }
+    }
+   ],
+   "host": {
+    "kind": "eas",
+    "id": "a",
+    "label": "a",
+    "accessToken": ""
+   },
+   "keep": false,
+   "result": [
+    {
+     "kind": "eas",
+     "id": "a",
+     "label": "a",
+     "accessToken": ""
+    },
+    {
+     "kind": "eas",
+     "id": "b",
+     "label": "b",
+     "accessToken": {
+      "provider": "v",
+      "reference": "op://v/i/f"
+     }
+    }
+   ]
+  },
+  {
+   "list": [
+    {
+     "kind": "eas",
+     "id": "a",
+     "label": "a",
+     "accessToken": "•••"
+    },
+    {
+     "kind": "eas",
+     "id": "b",
+     "label": "b",
+     "accessToken": {
+      "provider": "v",
+      "reference": "op://v/i/f"
+     }
+    }
+   ],
+   "host": {
+    "kind": "eas",
+    "id": "a",
+    "label": "a",
+    "accessToken": ""
+   },
+   "keep": true,
+   "result": [
+    {
+     "kind": "eas",
+     "id": "a",
+     "label": "a",
+     "accessToken": "•••"
+    },
+    {
+     "kind": "eas",
+     "id": "b",
+     "label": "b",
+     "accessToken": {
+      "provider": "v",
+      "reference": "op://v/i/f"
+     }
+    }
+   ]
+  },
+  {
+   "list": [
+    {
+     "kind": "eas",
+     "id": "a",
+     "label": "a",
+     "accessToken": "•••"
+    },
+    {
+     "kind": "eas",
+     "id": "b",
+     "label": "b",
+     "accessToken": {
+      "provider": "v",
+      "reference": "op://v/i/f"
+     }
+    }
+   ],
+   "host": {
+    "kind": "eas",
+    "id": "a",
+    "label": "a",
+    "accessToken": ""
+   },
+   "remove": true,
+   "result": [
+    {
+     "kind": "eas",
+     "id": "b",
+     "label": "b",
+     "accessToken": {
+      "provider": "v",
+      "reference": "op://v/i/f"
+     }
+    }
+   ]
+  },
+  {
+   "list": [
+    {
+     "kind": "eas",
+     "id": "a",
+     "label": "a",
+     "accessToken": "•••"
+    },
+    {
+     "kind": "eas",
+     "id": "b",
+     "label": "b",
+     "accessToken": {
+      "provider": "v",
+      "reference": "op://v/i/f"
+     }
+    }
+   ],
+   "host": {
+    "kind": "eas",
+    "id": "b",
+    "label": "b",
+    "accessToken": "typed"
+   },
+   "keep": false,
+   "result": [
+    {
+     "kind": "eas",
+     "id": "a",
+     "label": "a",
+     "accessToken": "•••"
+    },
+    {
+     "kind": "eas",
+     "id": "b",
+     "label": "b",
+     "accessToken": "typed"
+    }
+   ]
+  },
+  {
+   "list": [
+    {
+     "kind": "eas",
+     "id": "a",
+     "label": "a",
+     "accessToken": "•••"
+    },
+    {
+     "kind": "eas",
+     "id": "b",
+     "label": "b",
+     "accessToken": {
+      "provider": "v",
+      "reference": "op://v/i/f"
+     }
+    }
+   ],
+   "host": {
+    "kind": "eas",
+    "id": "b",
+    "label": "b",
+    "accessToken": "typed"
+   },
+   "keep": true,
+   "result": [
+    {
+     "kind": "eas",
+     "id": "a",
+     "label": "a",
+     "accessToken": "•••"
+    },
+    {
+     "kind": "eas",
+     "id": "b",
+     "label": "b",
+     "accessToken": {
+      "provider": "v",
+      "reference": "op://v/i/f"
+     }
+    }
+   ]
+  },
+  {
+   "list": [
+    {
+     "kind": "eas",
+     "id": "a",
+     "label": "a",
+     "accessToken": "•••"
+    },
+    {
+     "kind": "eas",
+     "id": "b",
+     "label": "b",
+     "accessToken": {
+      "provider": "v",
+      "reference": "op://v/i/f"
+     }
+    }
+   ],
+   "host": {
+    "kind": "eas",
+    "id": "b",
+    "label": "b",
+    "accessToken": "typed"
+   },
+   "remove": true,
+   "result": [
+    {
+     "kind": "eas",
+     "id": "a",
+     "label": "a",
+     "accessToken": "•••"
+    }
+   ]
+  },
+  {
+   "list": [
+    {
+     "kind": "eas",
+     "id": "a",
+     "label": "a",
+     "accessToken": "•••"
+    },
+    {
+     "kind": "eas",
+     "id": "b",
+     "label": "b",
+     "accessToken": {
+      "provider": "v",
+      "reference": "op://v/i/f"
+     }
+    }
+   ],
+   "host": {
+    "kind": "eas",
+    "id": "new",
+    "label": "new",
+    "accessToken": "typed"
+   },
+   "keep": false,
+   "result": [
+    {
+     "kind": "eas",
+     "id": "a",
+     "label": "a",
+     "accessToken": "•••"
+    },
+    {
+     "kind": "eas",
+     "id": "b",
+     "label": "b",
+     "accessToken": {
+      "provider": "v",
+      "reference": "op://v/i/f"
+     }
+    },
+    {
+     "kind": "eas",
+     "id": "new",
+     "label": "new",
+     "accessToken": "typed"
+    }
+   ]
+  },
+  {
+   "list": [
+    {
+     "kind": "eas",
+     "id": "a",
+     "label": "a",
+     "accessToken": "•••"
+    },
+    {
+     "kind": "eas",
+     "id": "b",
+     "label": "b",
+     "accessToken": {
+      "provider": "v",
+      "reference": "op://v/i/f"
+     }
+    }
+   ],
+   "host": {
+    "kind": "eas",
+    "id": "new",
+    "label": "new",
+    "accessToken": "typed"
+   },
+   "keep": true,
+   "result": [
+    {
+     "kind": "eas",
+     "id": "a",
+     "label": "a",
+     "accessToken": "•••"
+    },
+    {
+     "kind": "eas",
+     "id": "b",
+     "label": "b",
+     "accessToken": {
+      "provider": "v",
+      "reference": "op://v/i/f"
+     }
+    },
+    {
+     "kind": "eas",
+     "id": "new",
+     "label": "new",
+     "accessToken": ""
+    }
+   ]
+  },
+  {
+   "list": [
+    {
+     "kind": "eas",
+     "id": "a",
+     "label": "a",
+     "accessToken": "•••"
+    },
+    {
+     "kind": "eas",
+     "id": "b",
+     "label": "b",
+     "accessToken": {
+      "provider": "v",
+      "reference": "op://v/i/f"
+     }
+    }
+   ],
+   "host": {
+    "kind": "eas",
+    "id": "new",
+    "label": "new",
+    "accessToken": "typed"
+   },
+   "remove": true,
+   "result": [
+    {
+     "kind": "eas",
+     "id": "a",
+     "label": "a",
+     "accessToken": "•••"
+    },
+    {
+     "kind": "eas",
+     "id": "b",
+     "label": "b",
+     "accessToken": {
+      "provider": "v",
+      "reference": "op://v/i/f"
+     }
+    }
+   ]
+  }
+ ],
+ "limits": [
+  {
+   "kind": "eas",
+   "host": {
+    "maxConcurrentSessions": 1,
+    "maxSessionMinutes": 30,
+    "idleMinutes": 10
+   },
+   "words": "Up to 1 session at once, each stopped after 30 min or 10 idle min"
+  },
+  {
+   "kind": "simlock",
+   "host": {
+    "maxLeases": 1,
+    "maxLeaseMinutes": 60
+   },
+   "words": "Up to 1 device at once, each released after 60 min"
+  },
+  {
+   "kind": "eas",
+   "host": {
+    "maxConcurrentSessions": 2,
+    "maxSessionMinutes": 30,
+    "idleMinutes": 10
+   },
+   "words": "Up to 2 sessions at once, each stopped after 30 min or 10 idle min"
+  },
+  {
+   "kind": "simlock",
+   "host": {
+    "maxLeases": 2,
+    "maxLeaseMinutes": 60
+   },
+   "words": "Up to 2 devices at once, each released after 60 min"
+  }
+ ],
+ "origins": [
+  {
+   "url": "http://gateway.test",
+   "taken": true
+  },
+  {
+   "url": "https://gateway.test:4700",
+   "taken": true
+  },
+  {
+   "url": "https://gateway.test:4700/",
+   "taken": true
+  },
+  {
+   "url": "https://gateway.test/path",
+   "taken": false
+  },
+  {
+   "url": "https://gateway.test//",
+   "taken": false
+  },
+  {
+   "url": "https://",
+   "taken": false
+  },
+  {
+   "url": "https:///",
+   "taken": false
+  },
+  {
+   "url": "gateway.test",
+   "taken": false
+  },
+  {
+   "url": "ftp://gateway.test",
+   "taken": false
+  },
+  {
+   "url": "https://gate way.test",
+   "taken": false
+  },
+  {
+   "url": "HTTPS://gateway.test",
+   "taken": false
+  }
+ ],
+ "gateways": [
+  {
+   "one": "https://gateway.test",
+   "other": "https://gateway.test/",
+   "same": true
+  },
+  {
+   "one": "https://gateway.test",
+   "other": "HTTPS://Gateway.Test",
+   "same": true
+  },
+  {
+   "one": "https://gateway.test:443",
+   "other": "https://gateway.test",
+   "same": true
+  },
+  {
+   "one": "http://gateway.test:80/",
+   "other": "http://gateway.test",
+   "same": true
+  },
+  {
+   "one": "https://gateway.test:80",
+   "other": "https://gateway.test",
+   "same": false
+  },
+  {
+   "one": "https://gateway.test:4700",
+   "other": "https://gateway.test",
+   "same": false
+  },
+  {
+   "one": "http://gateway.test",
+   "other": "https://gateway.test",
+   "same": false
+  },
+  {
+   "one": "https://gateway.test",
+   "other": "https://other.test",
+   "same": false
+  }
  ]
 }

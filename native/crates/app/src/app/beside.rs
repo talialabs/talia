@@ -623,6 +623,7 @@ impl Main {
         self.aside = true;
         self.beside = Beside::default();
         self.drop_tracker_form();
+        self.drop_cloud_editor();
     }
 
     /// It is on the window again.
@@ -654,6 +655,10 @@ impl Main {
         // What waits to be confirmed is asked over the window, and this one has it no longer.
         self.drop_upkeep_questions();
         self.close_page();
+        self.close_issue_menu();
+        self.close_pull_menu();
+        // A merge that was pressed once is not sent by the first press on the way back.
+        self.disarm_pulls();
         self.close_palette();
         self.close_row_menu();
         self.close_tab_menu();

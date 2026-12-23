@@ -36,6 +36,7 @@ pub mod conversation;
 pub mod details_card;
 mod device;
 pub mod device_settings;
+pub mod device_settings_clouds;
 pub mod devices;
 pub mod devices_fold;
 pub mod devices_rename;
@@ -367,9 +368,9 @@ pub struct Main {
     pub working_open: Option<bool>,
     pub snoozed_open: Option<bool>,
     pub settled_open: Option<bool>,
-    /// Threads left behind, and threads gone back from.
-    past: Vec<String>,
-    ahead: Vec<String>,
+    /// Threads and pages left behind, and those gone back from.
+    past: Vec<going::Place>,
+    ahead: Vec<going::Place>,
     /// Of the threads that are not open.
     drafts: HashMap<String, String>,
     /// What to say again at a thread whose words are in its field although the server may have
@@ -1344,6 +1345,7 @@ impl Main {
         self.each_pane(|main| main.resume_tick(now));
         changed |= self.access_tick(now);
         wakes.at(browse::WAKE, self.browse_tick(now));
+        wakes.at(device_settings::WAKE, self.ask_rights_again(now));
         self.close_loose_file_pages();
         let (ran, due) = self.rest_tick(now);
         wakes.at(live_html::REST_WAKE, due);
@@ -1630,6 +1632,7 @@ impl Main {
             self.forget_runs();
         } else if !was {
             self.trackers_reconnected();
+            self.pages_reconnected();
             self.device_settings_reconnected();
             self.handoff.connections += 1;
         }

@@ -5,15 +5,19 @@ use rune::{
     icon, row, text,
 };
 use rune_kit::{Menu, MenuItem, TextInput};
-use talia_native_client::tabs::{Direction, Tab};
+use talia_native_client::tabs::{Content, Direction, Tab};
 
 use crate::app::beside::Ask;
 use crate::app::companions::Held;
+use crate::app::pages::Page;
 use crate::app::right::Surface;
 use crate::app::tabs::Name;
 use crate::app::{App, Main, Screen};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
-use crate::{composer, drag_view, file_tools_view, icons, pane_view, project_setup_view, surfaces};
+use crate::{
+    composer, drag_view, file_tools_view, icons, pages_view, pane_view, project_setup_view,
+    surfaces,
+};
 
 /// The list of a new tab, which has the keyboard when it opens.
 pub const NEW_TAB: &str = "new-tab-list";
@@ -50,7 +54,7 @@ pub fn focus(main: &Main, tx: &mut Tx) {
 /// The row over a pane, with its tabs. That of an upper one is a part of the window's bar.
 pub fn top(app: &App, main: &Main, dark: bool) -> El {
     row()
-        .h(if main.is_at_top() { 44.0 } else { 36.0 })
+        .h(pages_view::bar(main))
         .items_end()
         .window_drag()
         .children(strip(app, main, dark))
@@ -114,6 +118,10 @@ fn strip(app: &App, main: &Main, dark: bool) -> Option<El> {
 pub fn sign(look: &Look, main: &Main, tab: &Tab, name: &Name) -> El {
     let held = main.held_of(tab);
     match name.project_id {
+        _ if let Content::Page { kind, .. } = &tab.content => {
+            let sign = Page::of(*kind).map(pages_view::sign);
+            el().children(sign.map(|sign| icon(sign, 14.0).color(look.muted)))
+        }
         _ if tab.content.is_launcher() => icon(&icons::SQUARE_DASHED, 14.0).color(look.muted),
         _ if held.is_some() => {
             let sign = held.as_ref().map(|held| match &held.surface {
@@ -465,6 +473,26 @@ pub fn new_tab(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         )
         .child(words(look, "Add project"))
         .on_press(|app: &mut App| act(app, Main::open_add_project));
+    let pages = Page::TABS
+        .into_iter()
+        .filter(|&page| pages_view::available(main, page));
+    let pages = pages.map(|page| {
+        let name = match page {
+            Page::Pulls => "All pull requests",
+            Page::Issues => "All issues",
+            _ => page.title(),
+        };
+        line(look, format!("start-page:{}", page.title()), name)
+            .child(
+                el().size(16.0, 16.0)
+                    .center()
+                    .child(icon(pages_view::sign(page), 16.0).color(look.muted)),
+            )
+            .child(words(look, name))
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                act_there(app, tx, |main| main.open_page_from_launcher(page));
+            })
+    });
     // It takes the keyboard, so that Escape closes the tab again.
     let list = col()
         .key(NEW_TAB)
@@ -496,6 +524,8 @@ pub fn new_tab(app: &App, main: &Main, dark: bool, wide: f32) -> El {
                 .child(el().mx(10.0).my(4.0).h(1.0).fill(look.line))
                 .child(open)
         }))
+        .child(el().mx(10.0).my(4.0).h(1.0).fill(look.line))
+        .children(pages)
         .child(el().mx(10.0).my(4.0).h(1.0).fill(look.line))
         .child(add);
     col()
@@ -565,7 +595,7 @@ pub fn split(main: &mut Main, tx: &mut Tx, side: Direction) -> bool {
 pub fn go(main: &mut Main, tx: &mut Tx, direction: Direction) -> bool {
     if main.go_to_pane(direction) {
         focus(main, tx);
-    } else if main.beside.shares && main.page().is_none() {
+    } else if main.beside.shares && main.page() != Some(Page::Usage) {
         match direction {
             Direction::Left => main.ask_window(Ask::Go { back: true }),
             Direction::Right => main.ask_window(Ask::Go { back: false }),

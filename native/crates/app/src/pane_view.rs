@@ -26,6 +26,7 @@ use rune::{
     StateAccess, StepHandler, Tx, TxHandler, ValueHandler, VisibleRowsHandler, WheelHandler,
 };
 
+use crate::app::pages::Page;
 use crate::app::{App, Main, PaneId};
 
 /// Runs a handler in its pane, and not at all when that is gone.
@@ -138,9 +139,9 @@ pub fn focus_now(main: &Main, tx: &mut Tx, key: &str, ring: bool) {
 }
 
 /// Whether nothing else in the window has the same keys: beside the only pane is its card, which
-/// is not in it, and a page is drawn instead of the panes.
+/// is not in it, and the usage page is drawn instead of the panes. Any other page is a tab in one.
 fn alone(main: &Main) -> bool {
-    main.is_alone() || main.page().is_some()
+    main.is_alone() || main.page() == Some(Page::Usage)
 }
 
 /// The key of the box round something of the pane that is worked for. The pane is in it, because a

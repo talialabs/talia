@@ -714,10 +714,19 @@ impl Main {
                 self.act(Action::Open(self.streamed_thread(&thread)));
             }
         }
+        // A page has no thread behind it.
+        if self.tab_page().is_some() {
+            if self.selected.is_some() {
+                self.leave_thread();
+            } else if front == left && self.is_front() && was.is_some() {
+                self.act(Action::Open(None));
+            }
+        }
         self.follow_tabs_behind();
         self.forget_unseen_runs();
         self.tell_followed();
         self.follow_turned();
+        self.sync_pages();
     }
 
     /// The panes that show something else than before ask for what that needs, and let go of what
