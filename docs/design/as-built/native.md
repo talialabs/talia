@@ -2187,6 +2187,10 @@ Only tried with scripted answers, not against a server with a fake GitHub: react
   ChatGPT accounts.
 - The rows carry the web app's setting ids (`preferences_view::marked`); the search finds them once
   `preferences::BUILT` has `color-scheme`, `default-model`, `fallback-model`, `default-permissions`, `new-threads`.
+- Every row this app draws of the web app's list is in `BUILT` (`every_row_drawn_here_is_found_and_gone_to`): a
+  new row takes its id there and `marked`, or `around` for a row with a key of its own. A found row of a project
+  opens the open thread's project, else the first; "Git fetch interval" is in a dialog, so the row that opens it
+  is marked.
 
 ## Browsing the project's files
 

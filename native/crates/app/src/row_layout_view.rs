@@ -11,6 +11,7 @@ use crate::app::{App, Main};
 use crate::appearance_view::back;
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
+use crate::preferences_view::around;
 use crate::row_samples_view;
 use crate::settings_page::{card, heading, setting, switch};
 
@@ -654,6 +655,9 @@ pub(crate) fn settings(look: &Look, app: &App, main: &Main) -> El {
         .child(heading(look, "Sidebar"))
         .child(card(
             look,
-            [Some(head), editor].into_iter().flatten().collect(),
+            [Some(around(look, main, "sidebar-row-layout", head)), editor]
+                .into_iter()
+                .flatten()
+                .collect(),
         ))
 }

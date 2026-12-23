@@ -149,10 +149,10 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
                 main.has_microphone()
                     .then(|| dictation_view::page(look, main, &mut layer)),
             )
-            .children(
-                main.has_speaker()
-                    .then(|| crate::read_aloud_view::settings(look, main, &mut layer)),
-            ),
+            .children(main.has_speaker().then(|| {
+                let part = crate::read_aloud_view::settings(look, main, &mut layer);
+                preferences_view::around(look, main, "read-aloud", part)
+            })),
         Page::Providers => providers(look, main, &mut layer),
         Page::Threads => threads_page::threads(look, app, main, &mut layer),
         Page::Scheduled => scheduled_view::page(look, main, &mut layer, app.now),
@@ -174,11 +174,20 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Archived => archive_view::page(look, app, main, &mut layer),
         Page::Links => col()
             .gap(12.0)
-            .child(crate::linking_view::page(look, main, app.now))
-            .children(crate::spread_view::settings(app, look))
-            .children(crate::pull_sharing_view::settings(
-                app, look, main, &mut layer,
-            )),
+            .child(preferences_view::around(
+                look,
+                main,
+                "linked-environments",
+                crate::linking_view::page(look, main, app.now),
+            ))
+            .children(
+                crate::spread_view::settings(app, look)
+                    .map(|part| preferences_view::around(look, main, "load-balancing", part)),
+            )
+            .children(
+                crate::pull_sharing_view::settings(app, look, main, &mut layer)
+                    .map(|part| preferences_view::around(look, main, "pull-request-routing", part)),
+            ),
     };
     let problem = main.settings_problem().map(|words| {
         col().key("settings-problem").px(24.0).pb(8.0).child(
@@ -808,11 +817,10 @@ fn providers(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
                         )),
                 )
         }))
-        .children(
-            main.server_config()
-                .loaded()
-                .then(|| usage_sources_view::section(look, main)),
-        )
+        .children(main.server_config().loaded().then(|| {
+            let part = usage_sources_view::section(look, main);
+            preferences_view::around(look, main, "usage-providers", part)
+        }))
         .children(text_generators_view::section(look, main, layer))
         .children(
             main.server_config()

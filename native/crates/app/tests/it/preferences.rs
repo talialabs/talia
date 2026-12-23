@@ -7,7 +7,7 @@ use talia_native::app::issues::IssueViews;
 use talia_native::app::places::Step;
 use talia_native::app::settings::Page;
 use talia_native::app::upkeep::Field;
-use talia_native::{SIZE, host_with};
+use talia_native::{SIZE, host_with, settings_scenes};
 use talia_native_client::preferences::{Return, setting};
 use talia_native_client::upkeep::background::Interval;
 use talia_native_client::{Action, Event, Refusal, Store};
@@ -29,6 +29,140 @@ fn a_setting_is_found_and_its_row_marked() {
     assert_eq!(main_of(&runtime).settings_page(), Some(Page::Diffs));
     assert_eq!(main_of(&runtime).marked_setting(), Some("diff-layout"));
     assert!(runtime.find("setting-diff-layout").is_some());
+}
+
+/// The rows this app draws of those the web app's list names, each under a scene that draws it: it
+/// is found by its title, and a press on what was found goes to it.
+#[test]
+fn every_row_drawn_here_is_found_and_gone_to() {
+    let scenes: &[(&str, &[&str])] = &[
+        (
+            "settings-general",
+            &[
+                "sidebar-row-layout",
+                "open-source-licenses",
+                "git-fetch-interval",
+                "project-actions",
+                "project-repositories",
+                "automatic-pull",
+            ],
+        ),
+        (
+            "access-network",
+            &[
+                "network-access",
+                "tailscale-https",
+                "mcp-url",
+                "connections-environment",
+                "environment-icon",
+                "preview-tunnel",
+            ],
+        ),
+        (
+            "spread-settings",
+            &[
+                "linked-environments",
+                "load-balancing",
+                "pull-request-routing",
+            ],
+        ),
+        ("settings-diagnostics", &["telemetry-export"]),
+        ("source-control", &["source-control-host-github"]),
+        ("settings-providers", &["usage-providers"]),
+        (
+            "settings-devices",
+            &[
+                "device-sources",
+                "device-hub",
+                "agent-device-access",
+                "device-platform-support",
+            ],
+        ),
+        (
+            "voice-device",
+            &[
+                "dictation-shortcut-mode",
+                "speech-language",
+                "speech-dictionary",
+                "speech-silence-filtering",
+                "remove-filler-words",
+                "speech-post-processing",
+                "voice-microphone",
+                "microphone-test",
+            ],
+        ),
+        ("read-aloud-settings", &["read-aloud"]),
+    ];
+    // All that is wrong at once: each case stands for itself.
+    let mut wrong = Vec::new();
+    for (name, ids) in scenes {
+        for id in *ids {
+            if let Err(why) = found_and_gone_to(name, id) {
+                wrong.push(format!("{name}: {id} {why}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+fn found_and_gone_to(name: &str, id: &str) -> Result<(), String> {
+    let mut runtime = scene(name);
+    // The page of the other machines is that of a server that links them.
+    if name == "spread-settings" {
+        runtime.update(|app, _| {
+            if let Some(main) = app.main_mut() {
+                let mut config = main.server_config().value().clone();
+                config["environment"]["capabilities"]["peerLinks"] = json!(true);
+                main.set_config(&config);
+            }
+        });
+        settle(&mut runtime);
+    }
+    if name == "access-network" {
+        runtime.update(|app, _| {
+            let mut config = settings_scenes::config(46);
+            config["environment"]["capabilities"]["previewTunnelSetting"] = json!(true);
+            config["directEndpoints"] = json!([
+                {"kind": "lan", "httpBaseUrl": "http://192.0.2.10:4773/"},
+                {"kind": "tailnet", "httpBaseUrl": "https://box.example.ts.net/"},
+            ]);
+            if let Some(main) = app.main_mut() {
+                main.set_config(&config);
+            }
+        });
+        settle(&mut runtime);
+    }
+    let item = talia_native_client::preferences::item(id).ok_or("is not known")?;
+    type_over(&mut runtime, "settings-search", &item.title);
+    let found = format!("found-{id}");
+    if runtime.find(&found).is_none() {
+        return Err("is not found".to_owned());
+    }
+    click(&mut runtime, &found);
+    let page = talia_native::app::preferences::page_with(item);
+    if main_of(&runtime).settings_page() != page {
+        return Err("opens another page".to_owned());
+    }
+    let marked = main_of(&runtime).marked_setting().ok_or("marks nothing")?;
+    let row = format!("setting-{marked}");
+    match runtime.find(&row) {
+        Some(_) => Ok(()),
+        None => Err(format!("has no {row}")),
+    }
+}
+
+/// What the tester typed and was told "No settings found".
+#[test]
+fn the_search_answers_for_sharing_and_about() {
+    for (typed, id) in [
+        ("Network access", "network-access"),
+        ("Preview tunnel", "preview-tunnel"),
+        ("pairing", "connections-environment"),
+        ("Licenses", "open-source-licenses"),
+    ] {
+        let found = talia_native_client::preferences::search(typed);
+        assert!(found.iter().any(|item| item.id == id), "{typed}");
+    }
 }
 
 #[test]

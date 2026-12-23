@@ -14,7 +14,7 @@ use talia_native_client::preferences;
 use crate::app::device_settings::{Check, Editor, Tool, Working};
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
-use crate::preferences_view::marked;
+use crate::preferences_view::{around, marked};
 use crate::settings_page::{card, heading, switch};
 use crate::sign_in_view::{alert, button, over_window, words};
 use crate::tools_view::{about, managed};
@@ -470,7 +470,8 @@ fn local_row(look: &Look, main: &Main) -> El {
         platforms,
         standing,
     };
-    source(look, &one, refresh.into_iter().collect())
+    let part = source(look, &one, refresh.into_iter().collect());
+    around(look, main, "device-platform-support", part)
 }
 
 fn ssh_row(look: &Look, main: &Main, host: &SshHost) -> El {

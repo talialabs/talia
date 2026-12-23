@@ -140,7 +140,7 @@ impl Main {
             .collect()
     }
 
-    fn current_project(&self) -> Option<&str> {
+    pub(super) fn current_project(&self) -> Option<&str> {
         self.thread_row().map(|row| row.project_id.as_str())
     }
 

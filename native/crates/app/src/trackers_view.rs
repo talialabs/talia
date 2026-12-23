@@ -10,6 +10,7 @@ use crate::app::providers::SourceAt;
 use crate::app::trackers::{Form, Removal, Target};
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::preferences_view::around;
 use crate::secret_source_view::{Referenced, reference_field, source_select};
 use crate::settings_page::{card, heading, switch};
 use crate::sign_in_view::{alert, button, over_window, strong, words};
@@ -173,13 +174,20 @@ fn tool(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Tool) -> El {
     let rules = (one.kind == "github" && open.is_some()).then(|| rules::accounts(look, main));
     let offered = main.host_offered(&one.kind).filter(|_| one.provider);
     let offered = offered.map(|on| offer(look, main, one, on));
-    col()
+    let all = col()
         .key(format!("tool:{}", one.kind))
         .child(head)
         .children(logins)
         .children(offered)
         .children(open)
-        .children(rules)
+        .children(rules);
+    // The hosts that have settings of their own are found one by one.
+    if keyed.is_some() || fielded.is_some() {
+        let id = format!("source-control-host-{}", one.kind);
+        around(look, main, &id, all)
+    } else {
+        all
+    }
 }
 
 /// Whether adding and publishing a project offer this host.

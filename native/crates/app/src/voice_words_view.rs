@@ -8,6 +8,7 @@ use talia_native_client::dictation::{Provider, Shortcut, VoiceDevice, Way};
 use crate::app::dictation::{Book, SHARED_WORDS};
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::preferences_view::around;
 use crate::preferences_view::{source, way_back};
 use crate::settings_page::{card, setting, switch};
 
@@ -242,15 +243,11 @@ fn recognition(look: &Look, main: &Main) -> Option<El> {
         ));
     }
     if openai {
-        rows.push(setting(
-            look,
-            "Silence filtering",
-            "OpenAI handles silence itself.",
-            None,
-            Vec::new(),
-        ));
+        let said = "OpenAI handles silence itself.";
+        let row = setting(look, "Silence filtering", said, None, Vec::new());
+        rows.push(around(look, main, "speech-silence-filtering", row));
     } else {
-        rows.push(toggle(
+        let row = toggle(
             look,
             "voice-silence",
             "Silence filtering",
@@ -261,16 +258,18 @@ fn recognition(look: &Look, main: &Main) -> Option<El> {
                     device.silence_filtering = !device.silence_filtering;
                 });
             },
-        ));
+        );
+        rows.push(around(look, main, "speech-silence-filtering", row));
     }
-    rows.push(toggle(
+    let fillers = toggle(
         look,
         "voice-fillers",
         "Remove filler words",
         "Drop “um” and “uh” from transcripts.",
         device.remove_fillers,
         |app| app.choose_voice_device(|device| device.remove_fillers = !device.remove_fillers),
-    ));
+    );
+    rows.push(around(look, main, "remove-filler-words", fillers));
     Some(card(look, rows).key("voice-recognition"))
 }
 
@@ -285,10 +284,15 @@ fn cleanup(look: &Look, main: &Main) -> El {
         main.voice_device().cleanup,
         |app| app.choose_voice_device(VoiceDevice::switch_cleanup),
     );
-    let mut rows = vec![row];
+    let mut rows = vec![around(look, main, "speech-post-processing", row)];
     if main.voice_device().cleanup {
         rows.push(instructions(look, main));
-        rows.push(cue(look, main));
+        rows.push(around(
+            look,
+            main,
+            "speech-correction-word",
+            cue(look, main),
+        ));
     }
     card(look, rows).key("voice-cleanup-card")
 }
@@ -384,7 +388,8 @@ fn shortcut(look: &Look, main: &Main) -> El {
             })
     });
     let row = setting(look, "Dictation shortcut", about, None, buttons.to_vec());
-    card(look, vec![row]).key("voice-shortcut")
+    let part = card(look, vec![row]).key("voice-shortcut");
+    around(look, main, "dictation-shortcut-mode", part)
 }
 
 pub fn section(look: &Look, main: &Main) -> Option<El> {
@@ -393,8 +398,11 @@ pub fn section(look: &Look, main: &Main) -> Option<El> {
             .key("voice-taking")
             .gap(12.0)
             .child(shortcut(look, main))
-            .child(own(look, main))
-            .children(shared(look, main))
+            .child(around(look, main, "speech-dictionary", own(look, main)))
+            .children(
+                shared(look, main)
+                    .map(|part| around(look, main, "speech-project-dictionary", part)),
+            )
             .children(recognition(look, main))
             .child(cleanup(look, main))
     })
