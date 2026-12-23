@@ -6,9 +6,9 @@ use talia_native_client::{Action, Event};
 
 use crate::app::pages::Page;
 use crate::app::{App, Main, Server};
-use crate::scenes;
+use crate::scenes::{self, Scene};
 
-pub const ALL: &[(&str, fn(&mut App))] = &[
+pub const ALL: &[(&str, Scene)] = &[
     ("pulls-empty", |app| nothing(app, false)),
     ("pulls-empty-dark", |app| nothing(app, true)),
     ("pulls-empty-filtered", filtered),

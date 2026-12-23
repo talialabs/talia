@@ -9,9 +9,10 @@ use talia_native_client::{Action, Event};
 
 use crate::app::pages::Page;
 use crate::app::{App, Main, Server};
-use crate::{pulls_scenes, scenes};
+use crate::pulls_scenes;
+use crate::scenes::{self, Scene};
 
-pub const ALL: &[(&str, fn(&mut App))] = &[
+pub const ALL: &[(&str, Scene)] = &[
     ("pulls-labels-folded", |app| folded(app, false)),
     ("pulls-labels-folded-dark", |app| folded(app, true)),
     ("pulls-stale", |app| stale(app, false)),

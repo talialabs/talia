@@ -72,6 +72,11 @@ impl State {
         }
     }
 
+    /// Whether a row's action was sent, or about to be, and has no answer yet.
+    pub(super) fn on_their_way(&self) -> bool {
+        !self.running.is_empty()
+    }
+
     pub(super) fn forget_hosts(&mut self) {
         self.hosts.clear();
     }

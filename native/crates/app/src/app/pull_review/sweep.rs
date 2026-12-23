@@ -2,6 +2,8 @@
 //! `usePullRequestCloseBatch`): the rows are marked while the pointer is down, and only its release
 //! writes on the host.
 
+use std::collections::{HashMap, HashSet};
+
 use talia_native_client::commits::refusal_words;
 use talia_native_client::pull_list::Entry;
 use talia_native_client::time::Millis;
@@ -27,7 +29,11 @@ struct Batch {
 pub(super) struct Sweeps {
     /// The rows marked under the pointer, by [`Entry::key`].
     marked: Vec<String>,
-    batches: std::collections::HashMap<u64, Batch>,
+    /// The rows of the origin's group as the drag found them; where they are others, or in another
+    /// order, the drag is off.
+    order: Vec<String>,
+    off: bool,
+    batches: HashMap<u64, Batch>,
 }
 
 /// The one line a release says of all of them.
@@ -76,45 +82,77 @@ impl Main {
         self.pull_review.sweeps.marked.iter().any(|one| one == key)
     }
 
-    /// Whether a release would close this row.
+    /// Whether a release would close this row: not one that has something under way, nor a layer
+    /// of a stack that is being worked on or whose end is unknown, as with a press on it.
     fn sweeps(&self, entry: &Entry) -> bool {
         entry.state == "open"
             && self.pull_review.offered(entry).contains(&"close")
             && self.pull_review.running(&entry.key()).is_none()
+            && !self.pull_stack_holds_one(&entry.host, &entry.repository, entry.number)
+    }
+
+    /// The keys of the rows under the heading that has `origin`, as they stand.
+    fn group_of(&self, origin: &str) -> Vec<String> {
+        let groups = self.pulls.groups();
+        let mut held = groups
+            .iter()
+            .filter(|group| group.entries.iter().any(|one| one.key() == origin));
+        let found = held.next();
+        found.map_or_else(Vec::new, |group| {
+            group.entries.iter().map(Entry::key).collect()
+        })
     }
 
     /// The pointer of a drag that began on the "Close" of `origin` is `below` rows under it (above
     /// it where negative): every row from there to the origin that can be closed is marked, within
     /// the origin's group. `None`: the pointer left the list, and nothing is marked.
     pub fn sweep_pulls(&mut self, origin: &str, below: Option<i64>) {
-        let marked = below.and_then(|below| {
-            let groups = self.pulls.groups();
-            let (group, at) = groups.iter().find_map(|group| {
-                let at = group.entries.iter().position(|one| one.key() == origin)?;
-                Some((group, at))
-            })?;
-            let last = group.entries.len() as i64 - 1;
+        let order = self.group_of(origin);
+        let sweeps = &mut self.pull_review.sweeps;
+        if sweeps.order.is_empty() {
+            sweeps.order.clone_from(&order);
+        }
+        sweeps.off |= sweeps.order != order;
+        let off = sweeps.off;
+        let at = order.iter().position(|one| one == origin);
+        let marked = (below.zip(at)).filter(|_| !off).map(|(below, at)| {
+            let last = order.len() as i64 - 1;
             let to = (at as i64 + below).clamp(0, last) as usize;
-            let rows = &group.entries[at.min(to)..=at.max(to)];
-            let marked = rows.iter().filter(|one| self.sweeps(one));
-            Some(marked.map(Entry::key).collect())
+            let passed: &[String] = &order[at.min(to)..=at.max(to)];
+            let groups = self.pulls.groups();
+            let entries = groups.iter().flat_map(|group| &group.entries);
+            let rows = entries.filter(|one| passed.contains(&one.key()) && self.sweeps(one));
+            rows.map(Entry::key).collect()
         });
         self.pull_review.sweeps.marked = marked.unwrap_or_default();
     }
 
     /// The pointer was let go (`release`), or the drag was called off.
-    pub fn end_pull_sweep(&mut self, release: bool, now: Millis) {
-        let marked = std::mem::take(&mut self.pull_review.sweeps.marked);
-        if !release || !self.pull_may_write() {
+    pub fn end_pull_sweep(&mut self, origin: &str, release: bool, now: Millis) {
+        let order = self.group_of(origin);
+        let held = std::mem::take(&mut self.pull_review.sweeps);
+        self.pull_review.sweeps.batches = held.batches;
+        if !release || held.off || held.order != order || !self.pull_may_write() {
             return;
         }
         let groups = self.pulls.groups();
         let entries = groups.iter().flat_map(|group| &group.entries);
+        // Never twice the same: that would be two closes, and a count that never ends.
+        let mut taken = HashSet::new();
         let batch: Vec<Entry> = entries
-            .filter(|one| marked.contains(&one.key()) && self.sweeps(one))
+            .filter(|one| held.marked.contains(&one.key()) && self.sweeps(one))
+            .filter(|one| taken.insert(one.key()))
             .cloned()
             .collect();
         self.close_pulls(batch, now);
+    }
+
+    /// A drag whose release will not come: the page was left.
+    pub(crate) fn drop_pull_sweep(&mut self) {
+        let sweeps = &mut self.pull_review.sweeps;
+        sweeps.marked.clear();
+        sweeps.order.clear();
+        sweeps.off = false;
     }
 
     /// Closes each of these, and says once how that went.

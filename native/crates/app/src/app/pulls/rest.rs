@@ -64,13 +64,33 @@ impl Main {
             self.send_pull_search();
             return;
         };
-        self.clear_pull_search();
-        self.show_pull_page(Pull {
+        let mut one = Pull {
             project,
             host: Some(found.authority.unwrap_or(found.host)),
             repository: found.repository,
             number: found.number,
-        });
+        };
+        // A listed request is taken as its row spells it: the address is read in lower case.
+        if let Some(entry) = self.listed_pull(&one) {
+            one.project.clone_from(&entry.project_id);
+            one.host = Some(entry.host.clone());
+            one.repository.clone_from(&entry.repository);
+        }
+        self.clear_pull_search();
+        self.show_pull_page(one);
+    }
+
+    /// The row of this request, in any of the lists read so far.
+    fn listed_pull(&self, one: &Pull) -> Option<&Entry> {
+        let host = one.host.as_deref().unwrap_or_default();
+        let held = super::EVERY.iter();
+        held.filter_map(|&which| self.pulls.read(which).data.as_ref())
+            .flat_map(|data| &data.entries)
+            .find(|entry| {
+                entry.number == one.number
+                    && entry.host.eq_ignore_ascii_case(host)
+                    && entry.repository.eq_ignore_ascii_case(&one.repository)
+            })
     }
 
     /// The project that reads a request of this address (`resolveChangeRequestLinkTarget`): one
@@ -92,10 +112,9 @@ impl Main {
             projects.iter().find(|one| host_of(one) == Some(host))
         };
         let folder = || {
-            let found = projects
+            projects
                 .iter()
-                .find(|one| Some(one.id.as_str()) == chosen && one.repository_identity.is_none());
-            found
+                .find(|one| Some(one.id.as_str()) == chosen && one.repository_identity.is_none())
         };
         let found = own.or_else(hosted).or_else(folder);
         found.map(|project| project.id.clone())

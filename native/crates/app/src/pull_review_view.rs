@@ -28,7 +28,7 @@ fn words(action: &str) -> (&'static str, &'static str, &'static Icon) {
 }
 
 /// The buttons at a row's end while Shift is held, or while one of them runs.
-pub(crate) fn quick(look: &Look, main: &Main, one: &Entry) -> Option<El> {
+pub(crate) fn quick(look: &Look, main: &Main, one: &Entry, across: f32) -> Option<El> {
     let key = one.key();
     let running = main.pull_review.running(&key);
     // A drag's rows keep their buttons, also when Shift is let go under it.
@@ -72,7 +72,7 @@ pub(crate) fn quick(look: &Look, main: &Main, one: &Entry) -> Option<El> {
         }
         let button = button.hover_fill(look.hover);
         if action == "close" {
-            return sweeps_from(look, button, swept, entry);
+            return sweeps_from(look, button, swept, entry, across);
         }
         button.on_press(move |app: &mut App| {
             let now = app.time();
@@ -95,12 +95,16 @@ pub(crate) fn quick(look: &Look, main: &Main, one: &Entry) -> Option<El> {
 const DRAG: f32 = 6.0;
 /// Further right than this the pointer has left the list.
 const OUTSIDE: f32 = 80.0;
+/// The buttons stand at a row's right end, no further from it than this: a pointer that went
+/// further left than the rest of the row is taken to have left the list.
+const BUTTONS: f32 = 200.0;
 /// From a row's top to the top of its buttons.
 const ABOVE: f32 = (ROW - BUTTON) / 2.0;
 const BUTTON: f32 = 24.0;
 
 /// "Close", which also closes every row it is dragged over.
-fn sweeps_from(look: &Look, button: El, swept: bool, entry: Entry) -> El {
+fn sweeps_from(look: &Look, button: El, swept: bool, entry: Entry, across: f32) -> El {
+    let leftmost = (across - BUTTONS).max(BUTTONS);
     let button = if swept {
         button.border(1.0, look.failed).a11y_selected(true)
     } else {
@@ -117,22 +121,23 @@ fn sweeps_from(look: &Look, button: El, swept: bool, entry: Entry) -> El {
             let key = entry.key();
             let Some(main) = app.main_mut() else { return };
             match drag.phase {
-                Phase::Down => {}
+                // Nothing is left of a drag whose release never came.
+                Phase::Down => main.drop_pull_sweep(),
                 Phase::Move => {
                     // Once it is a drag it stays one, also back over its own button.
                     if drag.dx.hypot(drag.dy) > DRAG {
                         drag.data = 1.0;
                     }
                     if drag.data > 0.0 {
-                        let from_top = ABOVE + drag.start_y + drag.dy;
-                        let below = (from_top / ROW).floor() as i64;
-                        let inside = drag.dx < OUTSIDE;
+                        // From the button where it now is: right also after the list scrolled.
+                        let below = ((ABOVE + drag.y) / ROW).floor() as i64;
+                        let inside = drag.dx < OUTSIDE && drag.dx > -leftmost;
                         main.sweep_pulls(&key, inside.then_some(below));
                     }
                 }
                 Phase::Up => {
                     if drag.data > 0.0 {
-                        main.end_pull_sweep(!drag.cancelled(), now);
+                        main.end_pull_sweep(&key, !drag.cancelled(), now);
                     }
                 }
             }

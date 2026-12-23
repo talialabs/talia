@@ -13,7 +13,7 @@ use crate::app::pages::Page;
 use crate::app::pulls::{Dropdown, PullViews, Sub, WAKE};
 use crate::app::{App, Main, Screen};
 use crate::icons;
-use crate::issues_view::{button, chevron, dot, entry, page_notice, scrolls, tool};
+use crate::issues_view::{button, chevron, entry, page_notice, scrolls, tool};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened_in_pane;
 use crate::pages_view::{self, Beside};
@@ -587,6 +587,9 @@ fn secondary(look: &Look, key: &str, words: &str, press: fn(&mut Main)) -> El {
 fn listed(look: &Look, main: &Main, now: i64, wide: f32) -> Vec<El> {
     let state = &main.pulls;
     let groups = state.groups();
+    // How wide the list's rows are, with what may stand beside the list.
+    let beside = main.pulls.chosen().map(|_| pages_view::beside_width(wide));
+    let across = (wide - beside.unwrap_or_default()).min(LIST) - 40.0;
     let mut rows = Vec::new();
     if let Some(error) = state.error()
         && groups.is_empty()
@@ -637,7 +640,7 @@ fn listed(look: &Look, main: &Main, now: i64, wide: f32) -> Vec<El> {
         rows.extend(group.entries.iter().map(|one| {
             let entry = one.clone();
             let line = line(look, one, now, wide)
-                .children(crate::pull_review_view::quick(look, main, one))
+                .children(crate::pull_review_view::quick(look, main, one, across))
                 .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
                     act(app, |main| main.open_pull_row_menu(&entry, at));
                 });

@@ -516,7 +516,7 @@ impl Main {
         self.pulls.sub = None;
         self.pulls.row_menu = None;
         // A drag over "Close" whose release never came closes nothing.
-        self.end_pull_sweep(false, 0);
+        self.drop_pull_sweep();
         // What was read is read again when the page is come back to.
         for read in &mut self.pulls.reads {
             read.request = Value::Null;
