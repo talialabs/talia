@@ -10,7 +10,7 @@ pub use self::asking::Asking;
 use self::returns::Returns;
 
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use serde::Deserialize;
@@ -45,6 +45,12 @@ pub struct ShellView {
     pub removals: u64,
     /// By a thread: those under it whose approvals are answered in it too.
     pub approving: Arc<HashMap<String, Vec<String>>>,
+    /// Counts up with each whole list, which leaves out idle subagents again.
+    pub lists: u64,
+    /// Of which threads it is known since the last whole list that they are not there if they are
+    /// not in [`Self::threads`]: they left the list, or their family was read
+    /// ([`ShellFold::hold_family`]).
+    pub settled: Arc<HashSet<String>>,
 }
 
 impl ShellView {
@@ -52,6 +58,13 @@ impl ShellView {
     pub fn thread(&self, id: &str) -> Option<&Arc<ThreadRow>> {
         self.threads.iter().find(|thread| thread.id == id)
     }
+}
+
+/// Whether this is a subagent's thread by its id, which is all there is to tell of one that a whole
+/// list leaves out.
+#[must_use]
+pub fn is_subagent_id(id: &str) -> bool {
+    id.starts_with("thread:subagent:") || id.starts_with("thread:delegated-task:")
 }
 
 /// One of a project's actions (`ProjectScript`).
@@ -136,6 +149,8 @@ pub struct ThreadRow {
     pub cwd: String,
     /// It works in a worktree of its own, not in the project's folder.
     pub worktree: bool,
+    /// It waits for the user and no turn runs: what was asked stays after its turn.
+    pub turn_over: bool,
     pub project_id: String,
     /// What it is to other threads.
     pub kin: Kin,
@@ -262,6 +277,7 @@ impl ThreadRow {
             branch: Some("main".to_owned()),
             cwd: String::new(),
             worktree: false,
+            turn_over: false,
             project_id: "p".to_owned(),
             kin: Kin::default(),
             listed: true,
@@ -316,6 +332,13 @@ impl ThreadRow {
             settles: true,
             snoozes: true,
         }
+    }
+
+    /// Whether a turn runs, so that there is something to stop. As the web app, this goes by the
+    /// run (`derivePhase`): a card can wait for the user after its turn.
+    #[must_use]
+    pub fn is_running(&self) -> bool {
+        self.state.is_running() && !self.turn_over
     }
 
     /// What the lists say of it: a subagent that asks counts as the thread asking
@@ -657,6 +680,16 @@ fn state(thread: &Thread) -> ThreadState {
     }
 }
 
+/// Whether the run it is at, or else its latest one, has not ended.
+fn has_turn(thread: &Thread) -> bool {
+    let activity = thread.activity_run_status.as_ref();
+    let status = activity.and_then(Option::as_deref);
+    matches!(
+        status.unwrap_or(&thread.status),
+        "preparing" | "starting" | "queued" | "running" | "waiting"
+    )
+}
+
 /// When the server's dates say that the thread last returned to the list.
 fn returned(thread: &Thread) -> Millis {
     let created = crate::time::millis(&thread.created_at);
@@ -848,6 +881,7 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             project.map_or_else(String::new, |project| project.workspace_root.clone())
         }),
         worktree: thread.worktree_path.is_some(),
+        turn_over: waits && !has_turn(thread),
         listed: thread.lineage.is_listed(),
         delegated: !thread.delegated_from.is_null(),
         runs_under: (thread.lineage.relationship_to_parent.as_deref() == Some("subagent")
@@ -987,6 +1021,10 @@ pub struct ShellFold {
     threads: HashMap<String, Thread>,
     rows: HashMap<String, Arc<ThreadRow>>,
     removals: u64,
+    lists: u64,
+    settled: Arc<HashSet<String>>,
+    /// Where the list was when each of these threads left it, since the last whole list.
+    gone: HashMap<String, i64>,
     returns: Returns,
 }
 
@@ -1099,9 +1137,46 @@ impl ShellFold {
         new
     }
 
+    /// The answer to `orchestration.getThreadFamily` of `asked`, which was sent when the list
+    /// was the `list`th whole one ([`ShellView::lists`]): it names the idle subagents
+    /// that a whole list leaves out (`omitIdleSubagents`). A row the list has wins, as do its
+    /// later changes, and what left the list after the answer was made stays away
+    /// (`threadFamilyRowsMissingFromShell`). An answer for an earlier whole list is not taken:
+    /// what left before this one is not remembered. Whether it was taken.
+    pub(crate) fn hold_family(&mut self, asked: &str, list: u64, answer: &Value) -> bool {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Family {
+            snapshot_sequence: i64,
+            #[serde(deserialize_with = "crate::wire::rows")]
+            threads: Vec<Thread>,
+        }
+        // Without the server's own list there is nothing to add to.
+        if self.copied || self.sequence.is_none() || list != self.lists {
+            return false;
+        }
+        let Ok(family) = Family::deserialize(answer) else {
+            return false;
+        };
+        for thread in family.threads {
+            let left = self.gone.get(&thread.id);
+            if left.is_some_and(|at| *at > family.snapshot_sequence)
+                || self.threads.contains_key(&thread.id)
+            {
+                continue;
+            }
+            self.keep(thread);
+        }
+        Arc::make_mut(&mut self.settled).insert(asked.to_owned());
+        true
+    }
+
     fn restore(&mut self, snapshot: ShellSnapshot) {
         // A whole list does not say what was archived since the last one.
         self.removals += 1;
+        self.lists += 1;
+        self.settled = Arc::default();
+        self.gone.clear();
         self.sequence = Some(snapshot.snapshot_sequence);
         self.unread = None;
         let known = std::mem::take(&mut self.projects);
@@ -1149,6 +1224,10 @@ impl ShellFold {
     /// The server says that a thread is archived or deleted, which may be one the list never had.
     fn left(&mut self, id: &str) -> bool {
         self.removals += 1;
+        if let Some(sequence) = self.sequence {
+            self.gone.insert(id.to_owned(), sequence);
+        }
+        Arc::make_mut(&mut self.settled).insert(id.to_owned());
         self.remove(id);
         true
     }
@@ -1219,6 +1298,8 @@ impl ShellFold {
             sequence: self.unread.or(self.sequence),
             removals: self.removals,
             approving: Arc::new(asking::approving(&self.threads)),
+            lists: self.lists,
+            settled: Arc::clone(&self.settled),
         }
     }
 }
@@ -1440,6 +1521,26 @@ mod tests {
         let before = fold.view().removals;
         fold.apply(snapshot());
         assert!(fold.view().removals > before);
+    }
+
+    #[test]
+    fn a_family_read_before_a_newer_whole_list_is_not_taken() {
+        let mut fold = ShellFold::default();
+        let list = |sequence: i64| {
+            item(json!({"kind": "snapshot", "snapshot": {
+                "snapshotSequence": sequence, "projects": [], "threads": [],
+            }}))
+        };
+        fold.apply(list(1));
+        let answer = json!({"snapshotSequence": 1, "threads": [thread("child", 1, "completed")]});
+        let first = fold.view().lists;
+        assert!(fold.hold_family("parent", first, &answer));
+        assert!(fold.view().thread("child").is_some());
+        // The subagent was deleted meanwhile: the next whole list does not say so.
+        fold.apply(list(9));
+        assert!(!fold.hold_family("parent", first, &answer));
+        assert!(fold.view().thread("child").is_none());
+        assert!(!fold.view().settled.contains("parent"));
     }
 
     #[test]

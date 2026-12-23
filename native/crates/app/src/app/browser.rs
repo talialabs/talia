@@ -734,12 +734,13 @@ impl Main {
 
     /// When a size that was held back is to go, or the agent's pointer is to fade.
     pub(super) fn browser_due(&self) -> Option<Millis> {
-        let due = [self.page.due, self.browser_extras_due()];
+        let due = [self.page.due, self.browser_extras_due(), self.pick_due()];
         due.into_iter().flatten().min()
     }
 
     pub(super) fn send_due_size(&mut self, now: Millis) {
         self.fade_browser_pointer(now);
+        self.give_up_pick(now);
         if self.page.due.is_some_and(|due| due <= now) {
             self.size_page(now);
         }
@@ -840,6 +841,8 @@ impl Main {
             Said::SelectClosed => live.select = None,
             // The page's file picker is `browser_extras`'s, which hears the same messages.
             Said::Files(_) => {}
+            Said::Picking => self.element_picking(),
+            Said::Picked(element) => self.element_picked(element.as_ref()),
             Said::Unavailable(why) => live.unavailable = Some(why),
         }
     }
@@ -976,6 +979,12 @@ impl Main {
 
     /// A key went down or up on the page.
     pub fn browser_key(&mut self, down: bool, event: &KeyEvent) -> Pressed {
+        // Escape ends picking, and the page does not hear it.
+        let picking = self.picking_element() || self.asked_to_pick();
+        if down && event.key == Key::Escape && picking {
+            self.end_element_pick();
+            return Pressed::Done;
+        }
         let (input, (key, code, key_code)) = match page_key(down, event) {
             Ok(sent) => sent,
             Err(pressed) => return pressed,

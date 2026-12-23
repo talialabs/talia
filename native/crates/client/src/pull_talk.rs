@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::Store;
 use crate::commits::pulls::Detail;
+use crate::lenient;
 use crate::pull_code::comments::Held;
 use crate::pull_review;
 use crate::reactions::Reaction;
@@ -32,6 +33,7 @@ struct Comment {
     path: Option<String>,
     review_state: Option<String>,
     can_edit: Option<bool>,
+    #[serde(deserialize_with = "lenient::rows")]
     reactions: Vec<Reaction>,
     url: Option<String>,
     /// Of a comment on a line: the review that posted it.
@@ -48,6 +50,7 @@ struct RawThread {
     is_resolved: bool,
     is_outdated: bool,
     can_resolve: Option<bool>,
+    #[serde(deserialize_with = "lenient::rows")]
     comments: Vec<Comment>,
     comment_count: Option<u64>,
     next_comments_cursor: Option<String>,
@@ -56,9 +59,13 @@ struct RawThread {
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct Activity {
+    #[serde(deserialize_with = "lenient::rows")]
     comments: Vec<Comment>,
+    #[serde(deserialize_with = "lenient::rows")]
     review_threads: Vec<RawThread>,
+    #[serde(deserialize_with = "lenient::rows")]
     overview_threads: Vec<RawThread>,
+    #[serde(deserialize_with = "lenient::rows")]
     reactions: Vec<Reaction>,
     review_threads_truncated: Option<bool>,
 }
