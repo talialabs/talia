@@ -31,6 +31,7 @@ mod day;
 mod details_card;
 mod devices;
 mod devices_tools;
+mod device_settings;
 mod dictation;
 mod diff_comments;
 mod events;
