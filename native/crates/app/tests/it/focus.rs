@@ -60,6 +60,7 @@ const EXCEPT: &[(&str, usize, &str)] = &[
         1,
         "a page's number is its own, and it can be over the window",
     ),
+    ("opened.rs", 1, "the settings lie over the window"),
     ("tidy_view.rs", 1, "the pane is in the key"),
     (
         "tabs_view.rs",

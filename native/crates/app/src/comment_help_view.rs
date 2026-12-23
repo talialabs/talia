@@ -21,9 +21,9 @@ pub fn field(look: &Look, main: &Main, field: Field, key: &'static str, area: Te
         })
         .build(&look.kit)
         .key(key);
-    // With the pane: beside it can be the same field of another pull request.
     let over = format!("comment-help:{key}");
     col()
+        // With the pane: two pull requests side by side have the same field.
         .key(pane_view::way_back(main, &over))
         .w_full()
         .on_focus_within_change(move |app: &mut App, on: bool, _: &mut Tx| {
