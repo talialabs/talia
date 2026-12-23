@@ -114,6 +114,27 @@ reading only).
   its diff.
 - Of several open links the web names the top of a stack; here the newest wins.
 
+## Places: the message field's menus, attachments and projects
+
+`client/src/places/` (the rules, checked against upstream's answers from
+`tests/upstream/places.mjs`), `app/src/app/places.rs`, `app/src/app/project.rs`,
+`mentions.rs`, `attachments.rs`, `add_project.rs`, `project_menu.rs`,
+`clone_banner.rs`.
+
+- `@` files and folders, `/` commands, `$` skills; pictures with thumbnails and
+  other files as attachments; a model of another provider in an existing thread.
+- A project is added from a folder or by cloning a Git URL, renamed and removed.
+  Removing deletes its threads and never its files; the question's button ignores
+  a press for half a second, and the command names the threads that were counted,
+  so the server refuses if there are others by then. A shell item the client
+  cannot read holds that count's sequence back and has the list asked for anew.
+- `projectClone.start` answers when the clone has only begun. The banner over the
+  message field follows `subscribeProjectClones`; nothing is sent until the clone
+  is done.
+- Not built: HEIC and TIFF pictures, pictures over 10 MB, the web's clone toasts
+  (a clone is only shown while its project is open), filtering the list by
+  project.
+
 ## Pages, and usage
 
 `app/src/app/pages.rs` and `pages_view.rs`: a page is opened from the foot of

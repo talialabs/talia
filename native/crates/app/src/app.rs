@@ -350,6 +350,7 @@ impl App {
                 main.sign_in = sign_in::State::at(&origin);
                 main.load_scope(self.store.clone());
                 main.watch_config();
+                main.watch_clones();
                 Screen::Main(Box::new(main))
             }
             Err(error) => Screen::Pairing(Box::new(Pairing::refused("", &error.to_string()))),

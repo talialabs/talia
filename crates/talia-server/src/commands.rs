@@ -40,6 +40,7 @@ pub fn run(words: &[String]) -> ExitCode {
         address: Box::new(access::address),
         thread: std::env::var("T3CODE_THREAD_ID").ok(),
         local: Box::new(|options| Box::pin(offline::open(options))),
+        data: Box::new(|options| Box::pin(offline::data(options))),
     };
     ExitCode::from(runtime.block_on(talia_cli::run(words, around)))
 }
