@@ -164,6 +164,11 @@ any other lasting yes is Codex's to keep. A completed agent message with
 `delivery: "async"` and questions is a card whose answer is sent as a message.
 Proof: parity scenario `43-codex-forms`, walk step "questions in Codex".
 
+A question of the server's own tools (matched by server and message in
+`McpSessions::approvals`) is shown even in full access, is never remembered and
+carries `pushHooks`; the person's answer is left with the request
+(`it::own_questions`).
+
 ## Subagents
 
 A subagent is a thread of Codex's own on the same app-server. `events/agent.rs`
@@ -267,10 +272,10 @@ Every case of upstream's tests, with the test that shows it, is in
 - A question of an MCP server that needs text from a person is cancelled, as
   upstream does. `talia-mcp` asks for no approval of its own, so upstream's
   branch that lets such a card answer the elicitation is left out.
-- Refusing to run a version that is rated broken: the ratings are in T102's
-  `feat/model-manifest`. Redeeming a reset credit. A `codex login` in a terminal is
-  noticed at the next check only. A check stops Codex at once, even while it still
-  fetches plugins, and each folder's skills are read by a Codex of their own.
+- Whether there is a newer Codex, installing and updating it (`canInstall` is
+  false). Redeeming a reset credit. A `codex login` in a terminal is noticed at the
+  next check only. A check stops Codex at once, even while it still fetches plugins,
+  and each folder's skills are read by a Codex of their own.
 - Archiving a thread, and history of other agents as items (`thread/inject_items`):
   the next slice.
 - MCP apps. Audio as audio. Embeds of generated images are simplified.

@@ -3,8 +3,9 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use talia_agent_scope::AgentScopes;
 use talia_claude_cli::{Env, Ids, ProcessSpawner, RandomIds, Spawner};
-use talia_kernel::{ImportedWork, RateLimitReports, Reads, SettingsReader};
+use talia_kernel::{ImportedWork, ProviderSnapshots, RateLimitReports, Reads, SettingsReader};
 use talia_model::ThreadId;
 use talia_prims::Random;
 use talia_provider::{Continuations, McpSessions};
@@ -36,9 +37,13 @@ pub struct Host {
     pub imported: Option<Arc<dyn ImportedWork>>,
     /// Who is told what a turn says the account has left.
     pub rate_limits: Option<Arc<dyn RateLimitReports>>,
+    /// The provider list, told of a folder a session has started in.
+    pub snapshots: Option<Arc<dyn ProviderSnapshots>>,
     /// The server's settings, read when they matter. Without them what they
     /// can switch on stays off.
     pub settings: Option<Arc<dyn SettingsReader>>,
+    /// Where the CLIs run with a limit on their memory, if that is turned on.
+    pub scopes: AgentScopes,
     /// What the server stores, to see whether work of its own will wake a
     /// thread.
     pub reads: Option<Arc<dyn Reads>>,
@@ -67,7 +72,9 @@ impl Host {
             continuations,
             imported: None,
             rate_limits: None,
+            snapshots: None,
             settings: None,
+            scopes: AgentScopes::default(),
             reads: None,
             models: Arc::new(ClaudeModels::bundled()),
             spawners: Arc::new(|marker| {

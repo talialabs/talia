@@ -26,6 +26,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
+use talia_agent_scope::Launch;
 use talia_codex_client::{Client, Handler, codes};
 use talia_contracts::McpStartupFailureSignIn;
 use talia_kernel::RecordFilter;
@@ -188,8 +189,25 @@ pub(crate) async fn open(
     let instance = &ready.instance;
     instance.prepare().await.map_err(|it| failed(it.into()))?;
     let marker = adapter.host.env.uuids.v4();
-    let command = instance.app_server(cwd.into(), marker);
+    let mut command = instance.app_server(cwd.into(), marker);
+    let scopes = &adapter.host.scopes;
+    // One app-server serves several threads, so it goes on when one of its tools
+    // was killed for its memory.
+    let launched = scopes.wrap(Launch {
+        command: &command.program,
+        args: &command.args,
+        name: "codex",
+        thread: Some(input.thread_id.as_str()),
+        env: &command.env,
+        survives_restart: false,
+        shared: true,
+    });
+    let launched = launched.await;
+    (command.program, command.args) = (launched.command, launched.args);
     let connection = (adapter.host.spawn)(&command).map_err(|error| failed(error.into()))?;
+    if let Some(unit) = launched.unit {
+        scopes.stop_after(unit, connection.control.gone());
+    }
 
     let (out, mut waiting) = mpsc::unbounded_channel();
     // Upstream's queue has no limit; the forwarder gives the consumer its

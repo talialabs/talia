@@ -30,52 +30,62 @@
      {
       "path": "a.txt",
       "insertions": 1,
-      "deletions": 0
+      "deletions": 0,
+      "status": "modified"
      },
      {
       "path": "dir/b.txt",
       "insertions": 2,
-      "deletions": 0
+      "deletions": 0,
+      "status": "modified"
      },
      {
       "path": "émoji.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "long.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "deleted"
      },
      {
       "path": "moved long.txt",
       "insertions": 1,
-      "deletions": 0
+      "deletions": 0,
+      "status": "renamed"
      },
      {
       "path": "new file.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "nul.bin",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "added"
      },
      {
       "path": "staged.txt",
       "insertions": 1,
-      "deletions": 0
+      "deletions": 0,
+      "status": "added"
      },
      {
       "path": "u/",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "Zeta.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      }
     ],
     "insertions": 5,
@@ -103,52 +113,62 @@
      {
       "path": "a.txt",
       "insertions": 1,
-      "deletions": 0
+      "deletions": 0,
+      "status": "modified"
      },
      {
       "path": "dir/b.txt",
       "insertions": 2,
-      "deletions": 0
+      "deletions": 0,
+      "status": "modified"
      },
      {
       "path": "émoji.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "long.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "deleted"
      },
      {
       "path": "moved long.txt",
       "insertions": 1,
-      "deletions": 0
+      "deletions": 0,
+      "status": "renamed"
      },
      {
       "path": "new file.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "nul.bin",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "added"
      },
      {
       "path": "staged.txt",
       "insertions": 1,
-      "deletions": 0
+      "deletions": 0,
+      "status": "added"
      },
      {
       "path": "u/",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "Zeta.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      }
     ],
     "insertions": 5,
@@ -191,52 +211,62 @@
      {
       "path": "a.txt",
       "insertions": 1,
-      "deletions": 0
+      "deletions": 0,
+      "status": "modified"
      },
      {
       "path": "dir/b.txt",
       "insertions": 2,
-      "deletions": 0
+      "deletions": 0,
+      "status": "modified"
      },
      {
       "path": "émoji.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "long.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "deleted"
      },
      {
       "path": "moved long.txt",
       "insertions": 1,
-      "deletions": 0
+      "deletions": 0,
+      "status": "renamed"
      },
      {
       "path": "new file.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "nul.bin",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "added"
      },
      {
       "path": "staged.txt",
       "insertions": 1,
-      "deletions": 0
+      "deletions": 0,
+      "status": "added"
      },
      {
       "path": "u/",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "Zeta.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      }
     ],
     "insertions": 5,
@@ -264,52 +294,62 @@
      {
       "path": "a.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "modified"
      },
      {
       "path": "dir/b.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "modified"
      },
      {
       "path": "émoji.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "long.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "deleted"
      },
      {
       "path": "moved long.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "renamed"
      },
      {
       "path": "new file.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "nul.bin",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "added"
      },
      {
       "path": "staged.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "added"
      },
      {
       "path": "u/",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "Zeta.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      }
     ],
     "insertions": 0,

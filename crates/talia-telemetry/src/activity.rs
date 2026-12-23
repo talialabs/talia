@@ -37,6 +37,9 @@ struct Lease {
     low_power: bool,
     /// The folders whose `vcs-status` the client shows.
     status_folders: Vec<String>,
+    /// What it asks for of the scope `provider-status`: all providers (`None`)
+    /// or one instance.
+    provider_status: Vec<Option<String>>,
     updated: i64,
     expires: i64,
 }
@@ -79,6 +82,16 @@ impl Leases {
                     _ => None,
                 })
                 .collect(),
+            provider_status: input
+                .scopes
+                .iter()
+                .filter_map(|scope| match scope {
+                    BackgroundScope::ProviderStatus(scope) => {
+                        Some(scope.instance_id.as_ref().map(|id| id.as_str().to_owned()))
+                    }
+                    _ => None,
+                })
+                .collect(),
             updated: now,
             expires: now.saturating_add(ttl as i64),
         };
@@ -111,6 +124,25 @@ impl Leases {
     pub fn somebody_looks(&self, now: i64, pause_on_low_power: bool) -> bool {
         self.lock().values().any(|lease| {
             lease.expires > now && lease.foreground && !(pause_on_low_power && lease.low_power)
+        })
+    }
+
+    /// `shouldRunScopeWork` for `provider-status`: a lease asks for all
+    /// providers or for this one, from a client that is not saving and is looked
+    /// at unless the profile is `performance`.
+    fn wants_provider_status(
+        &self,
+        instance: Option<&str>,
+        now: i64,
+        performance: bool,
+        pause_on_low_power: bool,
+    ) -> bool {
+        self.lock().values().any(|lease| {
+            lease.expires > now
+                && (lease.provider_status.iter())
+                    .any(|asked| asked.is_none() || asked.as_deref() == instance)
+                && !(pause_on_low_power && lease.low_power)
+                && (performance || lease.foreground)
         })
     }
 
@@ -191,6 +223,17 @@ impl BackgroundWork for Policy {
             pauses_on_low_power(&settings),
         )
     }
+
+    fn provider_work(&self, instance: Option<&str>) -> bool {
+        let settings = self.settings.get().current();
+        let now = self.env.get().clock.now_millis();
+        self.leases.wants_provider_status(
+            instance,
+            now,
+            base_profile(&settings) == Profile::Performance,
+            pauses_on_low_power(&settings),
+        )
+    }
 }
 
 #[cfg(test)]
@@ -255,5 +298,41 @@ mod tests {
         assert!(leases.somebody_looks(20, true));
         leases.report("s", "c", &hidden, 17);
         assert!(!leases.somebody_looks(20, true));
+    }
+
+    /// Each case as upstream's `leaseMayRunScopedWork` answers it.
+    #[test]
+    fn provider_checks_run_for_a_lease_that_asks_and_looks() {
+        let all = json!([{ "type": "provider-status" }]);
+        let one = json!([{ "type": "provider-status", "instanceId": "codex" }]);
+        let other = json!([{ "type": "server-config" }]);
+        let wants = |over: Value, instance: Option<&str>, performance: bool| {
+            let leases = Leases::default();
+            leases.report("s", "c", &report("a", over), 0);
+            leases.wants_provider_status(instance, 1, performance, true)
+        };
+        assert!(wants(json!({ "scopes": all.clone() }), None, false));
+        assert!(wants(
+            json!({ "scopes": all.clone() }),
+            Some("claudeAgent"),
+            false
+        ));
+        assert!(wants(
+            json!({ "scopes": one.clone() }),
+            Some("codex"),
+            false
+        ));
+        assert!(!wants(
+            json!({ "scopes": one.clone() }),
+            Some("claudeAgent"),
+            false
+        ));
+        assert!(!wants(json!({ "scopes": one }), None, false));
+        assert!(!wants(json!({ "scopes": other }), None, false));
+        let hidden = json!({ "scopes": all.clone(), "visible": false });
+        assert!(!wants(hidden.clone(), None, false));
+        assert!(wants(hidden, None, true));
+        let saving = json!({ "scopes": all, "lowPowerMode": "true" });
+        assert!(!wants(saving, None, true));
     }
 }

@@ -2,35 +2,48 @@
 //! (`SidebarUtilityMenu`): after the settings' gear, one for each page that works, and on a page
 //! only the way back.
 
-use rune::{El, el, icon, row, text};
+use rune::{El, Icon, el, icon, row, text};
 
 use crate::app::pages::Page;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM};
-use crate::{issues_view, settings_page};
+use crate::{issues_view, pulls_view, settings_page, usage_view};
 
 /// The pages that have an entry, in the web app's order.
-const ENTRIES: &[Page] = &[Page::Issues];
+const ENTRIES: &[Page] = &[Page::Pulls, Page::Issues, Page::Usage];
 
 /// The page in the thread's place, if one is open.
 pub fn view(app: &App, main: &Main, dark: bool) -> Option<El> {
     match main.page()? {
         Page::Issues => Some(issues_view::view(app, main, dark)),
+        Page::Pulls => Some(pulls_view::view(app, main, dark)),
+        Page::Usage => None,
+    }
+}
+
+/// The page that lies over everything, if one is open.
+pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<El> {
+    match main.page()? {
+        Page::Issues | Page::Pulls => None,
+        Page::Usage => Some(usage_view::overlay(app, main, dark, window)),
     }
 }
 
 /// The bottom row of the sidebar.
 pub fn footer(look: &Look, main: &Main) -> El {
-    if main.page().is_some() {
+    // A page that covers the whole window leaves the sidebar as it is.
+    if main.page().is_some_and(|page| !matches!(page, Page::Usage)) {
         return back(look);
     }
     settings_page::footer(look).children(ENTRIES.iter().map(|&page| entry(look, page)))
 }
 
 fn entry(look: &Look, page: Page) -> El {
-    let (key, sign, words) = match page {
+    let (key, sign, name): (&str, &'static Icon, &str) = match page {
         Page::Issues => ("open-issues", &icons::CIRCLE_DOT, "Issues"),
+        Page::Pulls => ("open-pulls", &icons::PULL_REQUEST, "Pull requests"),
+        Page::Usage => ("open-usage", &icons::CHART, "Usage"),
     };
     el().key(key)
         .size(32.0, 32.0)
@@ -38,13 +51,17 @@ fn entry(look: &Look, page: Page) -> El {
         .center()
         .role("button")
         .focusable(true)
-        .label(words)
-        .help(words)
+        .label(name)
+        .help(name)
         .hover_fill(look.hover)
         .child(icon(sign, 16.0).color(look.muted))
         .on_press(move |app: &mut App| {
+            let now = app.time();
             if let Some(main) = app.main_mut() {
-                main.open_page(page);
+                match page {
+                    Page::Issues | Page::Pulls => main.open_page(page),
+                    Page::Usage => main.open_usage(now),
+                }
             }
         })
 }

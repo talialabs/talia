@@ -11,6 +11,7 @@ mod check;
 mod command_sessions;
 mod control;
 mod core;
+mod desktop;
 mod error;
 mod feature;
 mod files;

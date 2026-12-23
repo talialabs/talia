@@ -4,6 +4,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
 use serde_json::{Value, json};
 use talia_acp::flavor::SubagentStatus;
@@ -11,7 +12,9 @@ use talia_acp::testing::{Agent, Reply, Session, open_input, soon, usual};
 use talia_antigravity::catalog::Catalog;
 use talia_antigravity::flavor::Antigravity;
 use talia_antigravity::launch::Instance;
-use talia_provider::{AdapterEvent, OpenSession, StartTurn, TerminalStatus};
+use talia_provider::{
+    AdapterEvent, AwaitTasks, OpenSession, ResumeThread, StartTurn, TerminalStatus,
+};
 
 /// An executable file that is named as `agy` is.
 pub fn program(folder: &Path, script: &str) -> String {
@@ -154,7 +157,7 @@ async fn work_agy_takes_up_by_itself_is_cancelled_before_it_is_continued() {
 }
 
 /// What `agy` says when it starts a subagent: the call, still under way.
-fn invoke_subagent() -> Value {
+pub fn invoke_subagent() -> Value {
     json!({
         "sessionUpdate": "tool_call", "toolCallId": "call-1",
         "title": "Running invoke_subagent", "kind": "other", "status": "in_progress",
@@ -246,4 +249,87 @@ async fn a_stop_interrupts_a_subagent_at_work() {
         .until(|event| matches!(event, AdapterEvent::TurnTerminal { .. }))
         .await;
     assert_eq!(states(&ended), [SubagentStatus::Interrupted]);
+}
+
+#[tokio::test]
+async fn a_command_that_is_not_waited_for_holds_the_turn_no_longer() {
+    let folder = tempfile::tempdir().unwrap();
+    let agent = Agent::new(agy());
+    let mut session = Session::open(&agent, flavor(folder.path()), opening(None))
+        .await
+        .unwrap();
+    let first = turn(&mut session, "go", "antigravity-default");
+    let prompt = session.start(first).await;
+    let command = json!({
+        "sessionUpdate": "tool_call", "toolCallId": "run-1", "title": "Running run_command",
+        "kind": "execute", "status": "in_progress", "rawInput": {"CommandLine": "sleep 100"},
+    });
+    agent.update(0, "native-1", command);
+    let usage = json!({"sessionUpdate": "usage_update", "used": 1, "size": 10});
+    agent.update(0, "native-1", usage);
+    agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+    session.rest().await;
+
+    assert!(session.runtime.features().await_background_tasks);
+    let thread = session.thread.clone();
+    let wait = |awaited| AwaitTasks {
+        provider_thread: thread.clone(),
+        task_ids: vec!["task-7".to_owned(), "task-7".to_owned()],
+        awaited,
+        needs_user_action: false,
+    };
+    // The calls name no task: any id stands for the commands that run.
+    for (awaited, matched) in [(false, 1), (false, 0), (true, 1), (false, 1)] {
+        let marked = session.runtime.await_background_tasks(wait(awaited)).await;
+        let marked = marked.unwrap().unwrap();
+        assert_eq!(marked, vec!["task-7"; matched], "{awaited}");
+    }
+    session.clock.advance(Duration::from_secs(4)).await;
+    let status = session.terminal().await;
+    assert!(
+        matches!(status, TerminalStatus::Completed { .. }),
+        "{status:?}"
+    );
+}
+
+/// The conversation of a stored or imported thread: `agy` is asked to go on
+/// with it, and the next prompt goes into it. For one that is not there the
+/// thread's resume fails with what `agy` said, and the history is handed over.
+#[tokio::test]
+async fn a_conversation_is_gone_on_with_or_said_to_be_missing() {
+    for there in [true, false] {
+        let folder = tempfile::tempdir().unwrap();
+        let agy = agy();
+        let agent = Agent::new(move |method, params| match method {
+            "session/resume" if !there => Reply::Error(-32002, "Session not found".to_owned()),
+            _ => agy(method, params),
+        });
+        let input = opening(Some("conversation-7"));
+        let mut session = Session::open(&agent, flavor(folder.path()), input)
+            .await
+            .unwrap();
+        let asked = agent.heard("session/resume").await;
+        assert_eq!(asked.params()["sessionId"], "conversation-7");
+        let resume = ResumeThread {
+            provider_thread: session.thread.clone(),
+            thread_id: session.thread.app_thread_id.clone(),
+            model_selection: None,
+            runtime_policy: None,
+            imported_native_session: true,
+            restart_continuation_run: None,
+        };
+        let resumed = session.runtime.resume_thread(resume).await;
+        if there {
+            resumed.unwrap();
+            assert_eq!(agent.count("session/new"), 0);
+            let next = turn(&mut session, "go on", "antigravity-default");
+            let prompt = session.start(next).await;
+            assert_eq!(prompt.params()["sessionId"], "conversation-7");
+            answered(&agent, &mut session, &prompt).await;
+        } else {
+            let error = resumed.unwrap_err();
+            let cause = std::error::Error::source(&error).unwrap().to_string();
+            assert!(cause.contains("Session not found"), "{cause}");
+        }
+    }
 }

@@ -19,12 +19,15 @@
 //                 when released again, that reply ends
 //   anything else answer in two paragraphs
 //
+// A question for a short text is answered with a title.
+//
 // A sign-in with a code leaves a login file in the profile, which `agy usage
 // --json` answers for and a sign-out removes.
 //
 // Real `agy` keeps files about its subagents beside its conversations, which the
-// server reads. PARITY DETACH writes those of one at work; the prompt that
-// carries on after a restart finds it done and has it report.
+// server reads. PARITY AGENTS writes the transcript of the swarm worker. PARITY
+// DETACH writes the records of one at work; the prompt that carries on after a
+// restart finds it done and has it report.
 //
 // A session is a file in the profile, so that it can be resumed after a restart.
 //
@@ -135,6 +138,12 @@ function detach(parent, prompt) {
   });
 }
 const detached = () => existsSync(join(brain, CHILD, ".system_generated", "messages", "launch.json"));
+/** What a worker with a session of its own has thought, done and answered. */
+function record(conversation, ...steps) {
+  const directory = join(brain, conversation, ".system_generated", "logs");
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, "transcript.jsonl"), steps.map((step, step_index) => `${JSON.stringify({ step_index, ...step })}\n`).join(""));
+}
 const reportBack = (parent) =>
   note(parent, "messages", "report.json", { id: "report", sender: CHILD, timestamp: new Date().toISOString(), content: "Watched." });
 
@@ -212,6 +221,11 @@ async function permitted(call, question) {
 }
 
 async function turn(text) {
+  // A question for a short text holds the user's words, so it comes first.
+  if (text.startsWith("Use only the input below.")) {
+    say(JSON.stringify({ title: "A title by Antigravity", needsRefinement: false }));
+    return ended();
+  }
   const has = (word) => text.includes(`PARITY ${word}`);
   if (has("WAIT")) while (!existsSync(`${logFile}.go`)) await delay(10);
   if (text.includes("Continue where you left off") && detached()) reportBack(session);
@@ -350,6 +364,13 @@ async function turn(text) {
     const Prompt = "Read the change and say what you see.";
     await started("Running invoke_subagent", { Subagents: [{ Role: "Reviewer", Prompt }] }, "Started.");
     const worker = { action: "add", name: "scout", brief: "Look around." };
+    record(
+      "parity-child",
+      { type: "SYSTEM_MESSAGE", content: "Look around." },
+      { type: "PLANNER_RESPONSE", thinking: "Where to look?", tool_calls: [{ name: "run_command", args: { CommandLine: '"ls"' } }] },
+      { type: "GENERIC", status: "DONE", content: "parity.txt" },
+      { type: "PLANNER_RESPONSE", content: "There is one file." },
+    );
     await started("Run swarm", worker, { conversation_id: "parity-child", model: "gemini-parity-flash" });
     say("They are at work.");
     // The usage update ends the reply, and with it the subagents' work. The
@@ -399,9 +420,18 @@ const methods = {
     return {};
   },
   "session/new": ({ cwd }) => {
-    const [group, what] = cwd?.endsWith("/talia-probe") ? ["9000", "probes"] : ["8000", "sessions"];
+    // Sessions nobody sees are numbered apart.
+    const [group, what] = cwd?.endsWith("/talia-probe")
+      ? ["9000", "probes"]
+      : cwd?.includes("t3-antigravity-text-") ? ["a000", "texts"] : ["8000", "sessions"];
     session = `00000000-0000-4000-${group}-${String(next(what)).padStart(12, "0")}`;
     writeFileSync(file(session), JSON.stringify({ prompts: 0 }));
+    return { sessionId: session, ...setup() };
+  },
+  "session/fork": ({ sessionId }) => {
+    if (!existsSync(file(sessionId))) throw { code: -32602, message: `Session not found: ${sessionId}` };
+    session = `00000000-0000-4000-8000-${String(next("sessions")).padStart(12, "0")}`;
+    writeFileSync(file(session), readFileSync(file(sessionId)));
     return { sessionId: session, ...setup() };
   },
   "session/resume": async ({ sessionId }) => {

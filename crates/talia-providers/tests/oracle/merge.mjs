@@ -142,6 +142,21 @@ add("retained, the next check", { ...failed, models: previous.models, modelsReta
 
 add("another way to pay", {}, { ...failed, auth: { subscriptionSharing: true } });
 
+// The instance now runs another driver: what is kept goes by the new one.
+for (const [before, after] of [
+  ["claudeAgent", "codex"],
+  ["codex", "claudeAgent"],
+  ["opencode", "cursor"],
+]) {
+  for (const [status, installed, enabled] of [["ready", true, true], ["warning", false, true], ["disabled", false, false]]) {
+    add(
+      `${before} turned ${after}, ${status}`,
+      { driver: before },
+      { driver: after, status, installed, enabled, models: listed },
+    );
+  }
+}
+
 // Antigravity's health check signs in to nothing.
 const google = { driver: "antigravity" };
 const unknown = { driver: "antigravity", status: "warning", auth: { status: "unknown" } };

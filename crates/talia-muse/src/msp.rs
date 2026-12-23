@@ -321,6 +321,7 @@ impl Connection {
                 _ => error.to_string(),
             })
         })?;
+        talia_prims::descriptors::give_back(child.id());
         let (Some(mut stdin), Some(stdout), Some(mut stderr)) =
             (child.stdin.take(), child.stdout.take(), child.stderr.take())
         else {
@@ -535,6 +536,14 @@ impl Connection {
         match timeout(&*self.clock, limit, tries).await {
             Some(answer) => answer,
             None => Err(MspError::Timeout),
+        }
+    }
+
+    /// Completes once Muse has ended, also after this is dropped.
+    pub fn gone(&self) -> impl Future<Output = ()> + Send + 'static {
+        let mut exit = self.exit.clone();
+        async move {
+            let _ = exit.wait_for(|exited| *exited).await;
         }
     }
 

@@ -40,6 +40,9 @@ expires (`IdleCompactionService.ts`).
   all when something else happened meanwhile (`talia-cmd-message` looks once more). The timers are in memory:
   a restart forgets them, as upstream does.
 
+- A thread does not settle in the two minutes after its continuation after a restart failed to start: the
+  retry may not be stored yet (`command.rs`, `starts_again`).
+
 ## Proof
 
 - `tests/upstream/idle.mjs`: upstream's idle service on a test clock; what it sent, when, and what it read.
@@ -56,7 +59,6 @@ expires (`IdleCompactionService.ts`).
 
 ## Missing
 
-- Compaction before the cache expires does not wait for a background compaction, which talia does not make yet.
 - The recovery worker has no proof of its own against upstream's worker: its queries, decisions and commands
   have. Not tried: a Stop that arrives between reading and arming, and the retry under a new command id.
 - Upstream's cleanup knows which settle scripts are queued. `talia-storage` keeps a worktree for a minute after its
