@@ -7,7 +7,7 @@ use rune::{ElementInfo, Runtime};
 use serde_json::json;
 use talia_native::app::{App, Main};
 use talia_native_client::threads::{Mode, Ref};
-use talia_native_client::{Action, Event};
+use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 use talia_native_testing::{Home, PROJECT, call};
 
 use crate::issues::scripted_gh;
@@ -283,6 +283,20 @@ fn a_pick_that_was_overtaken_checks_nothing_out() {
     let none: [&str; 0] = [];
     assert_eq!(overtaken(&|main| main.choose_mode(Mode::Worktree)), none);
     assert_eq!(overtaken(&|_| {}), ["feat/oil-level"]);
+
+    // The look into the worktree is not asked again, and without its answer nothing is checked out.
+    let mut runtime = scene("start-modes");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.pick_ref(held());
+    let (number, call) = asked(&runtime, "vcs.listRefs").expect("a look into the worktree");
+    assert!(!call.asks_again());
+    let answer = Err(Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "The connection broke.".into(),
+    });
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(Event::Answered { number, answer });
+    assert_eq!(switches(&runtime), none);
 }
 
 /// The one request of the invented host.
@@ -329,7 +343,8 @@ fn a_thread_starts_from_a_pull_request_on_the_real_server() {
     let project = home.path().join("project");
     let remote = home.path().join("remote.git");
     let at = remote.display().to_string();
-    git(&project, &["init", "-q", "-b", "main"]);
+    // `scripted_gh` has made the repository, with whatever this machine names a first branch.
+    git(&project, &["symbolic-ref", "HEAD", "refs/heads/main"]);
     git(&project, &["commit", "-q", "--allow-empty", "-m", "first"]);
     git(&project, &["init", "-q", "--bare", "-b", "main", &at]);
     git(&project, &["push", "-q", &at, "main"]);

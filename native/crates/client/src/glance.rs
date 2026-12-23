@@ -2,6 +2,10 @@
 //! `resolveSidebarThreadStatus`), what it counts, and whether the work keeps it among those that
 //! are at work (`isThreadWorking`).
 
+pub mod marks;
+
+use std::sync::Arc;
+
 use crate::alerts::{Facts, Status, list_status};
 use crate::connection;
 use crate::shell::{ThreadRow, ThreadState};
@@ -34,6 +38,8 @@ pub struct Glance {
     /// What it waits for is its own run or work it left running, so that it belongs to the
     /// "Working" shelf (`isThreadWorking`). What a subagent asks is seen to by the list.
     pub at_work: bool,
+    /// The pull request of its links, or the one of its branch that the server is asked about.
+    pub pull: Arc<marks::Pulls>,
 }
 
 impl Glance {
@@ -92,6 +98,10 @@ impl Glance {
             && thread.settled_override.as_deref() != Some("settled")
             && (facts.raised_at()).is_some_and(|at| visited.is_none_or(|seen| seen < at));
         Self {
+            pull: Arc::new(marks::Pulls::of(
+                &thread.pull_requests,
+                thread.branch_pull_request.as_ref(),
+            )),
             status: Some(list_status(facts, None)),
             woke: raise_unseen && facts.raised_hand(),
             raise_unseen,

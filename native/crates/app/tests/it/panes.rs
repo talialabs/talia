@@ -1,11 +1,14 @@
 //! Two threads side by side: what is asked, pressed and said in one leaves the other alone.
 
+use std::sync::Arc;
+
 use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::json;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main, PaneId};
-use talia_native::{SIZE, host_with};
+use talia_native::{SIZE, host_with, rewind_scenes};
 use talia_native_client::tabs::Direction;
+use talia_native_client::thread::ThreadView;
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::{Action, Call, Event, Refusal, Store};
 use talia_native_testing::{Home, Server};
@@ -124,6 +127,7 @@ fn a_message_that_did_not_go_comes_back_to_its_thread() {
         thread,
         message,
         reason: "Not connected.".to_owned(),
+        maybe_arrived: false,
     });
     settle(&mut runtime);
     assert_eq!(&*main_of(&runtime).draft.text, "");
@@ -409,4 +413,96 @@ fn a_file_of_the_other_pane_is_neither_read_nor_written_with_every_news() {
     main_mut(&mut runtime).focus_pane(right);
     settle(&mut runtime);
     assert_eq!(read(&runtime), ["a.txt", "b.txt"]);
+}
+
+/// The thread on the right has two finished turns and can go back.
+fn with_turns(runtime: &mut Runtime<App>) -> (PaneId, PaneId) {
+    let panes = both(runtime);
+    let main = main_mut(runtime);
+    main.set_config(&json!({"providers": [{"instanceId": "claudeAgent"}]}));
+    let mut thread = rewind_scenes::thread();
+    "t3".clone_into(&mut thread.id);
+    let facts = Arc::make_mut(&mut thread.rewind);
+    "t3".clone_into(&mut facts.thread.id);
+    facts.agents[0].app_thread_id = Some("t3".to_owned());
+    show_right(main, thread);
+    settle(runtime);
+    panes
+}
+
+/// The server's next word about the thread on the right, which is idle.
+fn show_right(main: &mut Main, thread: ThreadView) {
+    let mut view = main.view.clone();
+    let idle = view.shell.thread("t1").expect("t1").state;
+    let shell = Arc::make_mut(&mut view.shell);
+    for row in &mut shell.threads {
+        if row.id == "t3" {
+            Arc::make_mut(row).state = idle;
+        }
+    }
+    let beside = Arc::make_mut(&mut view.beside);
+    beside.get_mut("t3").expect("t3").thread = Arc::new(thread);
+    main.show_at_once(view);
+}
+
+#[test]
+fn a_thread_goes_back_in_its_pane_and_leaves_the_keyboard_where_it_is() {
+    let mut runtime = scene("beside-streaming");
+    let (left, right) = with_turns(&mut runtime);
+    press(&mut runtime, right, "again/sent/edit-from-here");
+    assert_eq!(main_of(&runtime).pane(), left);
+    runtime.click("rewind-keep");
+    settle(&mut runtime);
+    let Some(Action::Call { number, call }) = actions(&runtime).last().cloned() else {
+        panic!("nothing was asked");
+    };
+    assert_eq!(call.payload["type"], "checkpoint.rollback");
+    assert_eq!(call.payload["threadId"], "t3");
+    let answer = Ok(json!({"sequence": 1}));
+    main_mut(&mut runtime).heard(Event::Answered { number, answer });
+    let main = main_mut(&mut runtime);
+    let mut thread = (*main.view.beside["t3"].thread).clone();
+    let facts = Arc::make_mut(&mut thread.rewind);
+    "rolled_back".clone_into(&mut facts.runs[1].status);
+    facts.agents[0].last_run_ordinal = Some(1);
+    thread.items = thread.items.iter().take(2).cloned().collect();
+    show_right(main, thread);
+    settle(&mut runtime);
+    let main = main_of(&runtime);
+    let words = |pane| &*main.pane_ref(pane).expect("a pane").draft.text;
+    assert_eq!(words(right), "Start it with the first reading.");
+    assert_eq!(words(left), "");
+    assert_eq!(main.pane(), left);
+}
+
+#[test]
+fn the_question_before_going_back_ends_when_another_pane_gets_the_keyboard() {
+    let mut runtime = scene("beside-streaming");
+    let (_, right) = with_turns(&mut runtime);
+    main_mut(&mut runtime).focus_pane(right);
+    settle(&mut runtime);
+    press(&mut runtime, right, "again/sent/edit-from-here");
+    assert!(main_of(&runtime).rewind_question().is_some());
+    main_mut(&mut runtime).open_thread("t1");
+    assert!(main_of(&runtime).rewind_question().is_none());
+}
+
+#[test]
+fn a_mark_in_the_list_opens_beside_the_thread_it_is_of() {
+    let mut runtime = scene("beside-streaming");
+    let (left, right) = both(&runtime);
+    let main = main_mut(&mut runtime);
+    main.hear_terminals(&json!({"type": "upsert", "terminal": {
+        "threadId": "t3", "terminalId": "term-1", "label": "cargo", "hasRunningSubprocess": true,
+    }}));
+    main.open_row_terminal("t3");
+    settle(&mut runtime);
+    let main = main_of(&runtime);
+    assert_eq!((main.pane(), main.thread_id()), (right, Some("t3")));
+    let shown = |pane| {
+        main.with_pane(pane, |main| main.surface().cloned())
+            .flatten()
+    };
+    assert_eq!(shown(right), Some(Surface::Terminal("term-1".to_owned())));
+    assert_eq!(shown(left), None);
 }

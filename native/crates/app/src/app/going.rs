@@ -79,7 +79,13 @@ impl Main {
         self.swap_queued_edit();
         self.leave_quotes();
         let draft = self.draft_words();
-        if let Some(old) = self.selected.take()
+        let old = self.selected.take();
+        if let Some(confirm) = &self.rewind.confirm
+            && Some(&confirm.thread) == old.as_ref()
+        {
+            self.rewind.confirm = None;
+        }
+        if let Some(old) = old
             && !draft.is_empty()
         {
             self.drafts.insert(old, draft);
@@ -100,6 +106,11 @@ impl Main {
         self.put_away();
         let kept = self.drafts.remove(id).unwrap_or_default();
         self.set_draft_words(&kept);
+        // What may have arrived is said again for as long as its words are here.
+        if kept.is_empty() && self.field.pictures.get(id).is_none_or(Vec::is_empty) {
+            self.doubts.remove(id);
+        }
+        self.notice = self.doubts.get(id).cloned();
         self.selected = Some(id.to_owned());
         self.swap_queued_edit();
         self.settle_requests();

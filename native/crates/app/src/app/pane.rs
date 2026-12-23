@@ -513,6 +513,7 @@ impl Main {
     /// What waits for a second press here waits no longer.
     fn lose_keyboard(&mut self) {
         self.commits.question = None;
+        self.rewind.confirm = None;
         self.commits.menu = false;
         self.commits.editors_open = false;
         self.disarm_pulls();

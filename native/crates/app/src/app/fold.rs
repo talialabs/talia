@@ -64,6 +64,7 @@ impl Main {
         };
         let detail = |item: &str| self.own_detail(item).cloned();
         match &item.kind {
+            Kind::User { .. } => aside.rewind = self.rewind_button(&item.id),
             Kind::Agent(agent) => aside.agent = Some(self.told(agent)),
             Kind::Plan { .. } => aside.said = self.turns.plan_said.get(&item.id).cloned(),
             Kind::Tool(_) if self.open.contains(&item.id) => {

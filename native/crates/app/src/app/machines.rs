@@ -85,6 +85,13 @@ impl State {
         self.parked.iter().map(|(_, main)| &**main)
     }
 
+    /// The servers that are not shown, each with its environment.
+    pub(super) fn parked_mut(&mut self) -> impl Iterator<Item = (&str, &mut Main)> {
+        self.parked
+            .iter_mut()
+            .map(|(id, main)| (id.as_str(), &mut **main))
+    }
+
     /// The screen of a server that is not shown, for what the list says of it.
     #[must_use]
     pub fn parked(&self, environment_id: &str) -> Option<&Main> {
@@ -165,6 +172,8 @@ impl App {
         let Some(mut main) = self.machines.take(environment_id) else {
             return false;
         };
+        // The window may have been left or come back to while it was put aside.
+        main.window_is(!self.away, self.time());
         // One that waits to try again does so now.
         main.act(Action::RetryNow);
         if main.thread_id().is_none()
@@ -302,7 +311,6 @@ impl App {
 
     /// Keeps a new session and shows its server, with what was written there before.
     pub(super) fn take_session(&mut self, session: Session) {
-        let origin = session.origin.clone();
         // What was shown of it has a connection with the old token.
         let id = session.environment_id.clone();
         let mut old = self.machines.take(&id);
@@ -315,13 +323,7 @@ impl App {
         *self.machines.paired.entry(id.clone()).or_default() += 1;
         self.enter(session.clone(), old.is_none());
         match (self.main_mut(), old) {
-            (Some(main), Some(old)) => {
-                let moved = old.origin != origin;
-                main.take_over(*old);
-                if moved {
-                    main.hold_launches();
-                }
-            }
+            (Some(main), Some(old)) => main.take_over(*old),
             (None, Some(mut old)) => {
                 old.keep_unsent_of(&self.store, &id, false);
                 self.machines.parked.push((id, old));
@@ -553,6 +555,9 @@ impl Main {
         });
         self.take_over_files(&mut old);
         self.drafts = old.drafts;
+        // What happened in between is told against what was seen.
+        self.alerts = old.alerts;
+        self.doubts = old.doubts;
         // What the chips of those drafts point at.
         self.review = old.review;
         self.field = old.field;
@@ -560,11 +565,12 @@ impl Main {
         self.threads.take_over(old.threads);
         self.unsent.take_over(old.unsent);
         self.issues.take_over(old.issues);
+        self.rewind.take_over(old.rewind);
         // Before anything is said here: going to a thread puts away what was said.
         if let Some(open) = open {
             self.switch(&open);
         }
-        self.return_unstored();
+        self.return_launches();
         self.asks = old.asks;
         for ask in self.asks.values_mut() {
             ask.responding = false;
