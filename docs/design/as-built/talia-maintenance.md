@@ -21,9 +21,19 @@ neither, as upstream.
   mise install that no upgrade would move is told who updates it. Vite+'s shim
   set to `system_first` and Omarchy's account dispatcher are looked past.
   `tests/upstream/make-managers.mjs` records upstream's answers, with scripted
-  managers. As for every installation, managers are asked and run from the home
-  folder, so mise reads the person's own configuration; upstream runs them in the
-  folder its server was started in.
+  managers. mise, Volta and Vite+ are asked and run in the folder the version
+  was read in, as upstream runs them in its server's folder (the state folder
+  for Claude): a project's mise pin or dependency there is what answered.
+  Everything else is run from the home folder. Stricter than upstream: `mise
+  upgrade` and `volta install` are offered only where the release mise or Volta
+  holds is the one that was read, and a Pi that leads into Volta without that
+  proof (a link to its shim) is offered nothing, where upstream offers `pi update
+  --self`, which writes with npm into Volta's folder. Volta's release is read
+  from its image's `package.json`; where that is elsewhere there is no button.
+- As upstream, and left so: "Provider updated." is said when `mise latest` fails
+  and nothing can be compared; an instance set to mise's version folder by hand
+  is not waited for; a relative `PATH` entry is taken as it is; `volta` and `vp`
+  are those of `PATH` also when the command is in another home of theirs.
 - Antigravity: an `agy` on PATH from Google's installer runs `agy update`, any
   other one is for its owner. A `binaryPath` in the settings gets no note, as
   upstream.
