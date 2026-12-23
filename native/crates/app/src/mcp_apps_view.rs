@@ -104,6 +104,17 @@ fn footer(look: &Look, main: &Main, wizard: &Wizard, open: bool) -> El {
             Main::close_mcp_wizard,
         ));
     }
+    if wizard.step != Step::Connect {
+        // The last step ends with "Done".
+        actions = actions.child(button(
+            look,
+            "mcp-close",
+            "Cancel",
+            ButtonVariant::Ghost,
+            false,
+            Main::close_mcp_wizard,
+        ));
+    }
     if wizard.step != Step::App {
         actions = actions.child(button(
             look,
