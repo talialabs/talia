@@ -31,6 +31,7 @@ pub(crate) fn failed(detail: impl Into<String>) -> ApiError {
         detail: detail.into(),
         retry_at: None,
         unclear: false,
+        status: None,
     }
 }
 
@@ -38,6 +39,7 @@ pub(crate) fn failed(detail: impl Into<String>) -> ApiError {
 pub(crate) fn unreadable() -> ApiError {
     ApiError {
         unclear: true,
+        status: None,
         ..failed("TanStack Source returned an unreadable response.")
     }
 }
@@ -216,10 +218,10 @@ impl Client<'_> {
         &self,
         method: &'static str,
         path: &str,
-        body: &Value,
+        body: Option<&Value>,
     ) -> Result<(), ApiError> {
         let forge = Forge::TanStackSource;
-        let sent = self.api.request(forge, self.host, method, path, Some(body));
+        let sent = self.api.request(forge, self.host, method, path, body);
         sent.await.map(drop)
     }
 

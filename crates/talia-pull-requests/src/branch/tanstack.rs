@@ -303,7 +303,9 @@ impl BranchLookup {
             repository: &repository,
         };
         let path = client.base().map_err(|error| failed(&error.detail))?;
-        let sent = client.send("POST", &format!("{path}/pulls"), &new).await;
+        let sent = client
+            .send("POST", &format!("{path}/pulls"), Some(&new))
+            .await;
         sent.map_err(|error| failed(tanstack::unclear(&error).unwrap_or(&error.detail)))
     }
 

@@ -184,6 +184,12 @@ impl Main {
             }
             Files::Up => {}
         }
+        // A new thread's message waits for the checkout that the thread was opened for: it would
+        // start in the project's own folder (`readPendingWorkspaceDefault`).
+        if self.checkout_runs(&thread) {
+            self.hold(&thread, queue, then);
+            return true;
+        }
         // Nothing works in a folder whose repository is not there yet.
         if self.open_clone().is_some() {
             return true;
