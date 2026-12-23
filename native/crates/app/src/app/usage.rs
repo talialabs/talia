@@ -18,6 +18,9 @@ const SCAN: Duration = Duration::from_secs(10 * 60);
 /// How soon after a read of the limits the page asks for another by itself.
 const LIMITS_AGAIN: Millis = 5 * 60_000;
 
+/// As the web app says of a setting the server dropped.
+const UNSUPPORTED: &str = "This environment does not support this setting. Update talia on it.";
+
 /// What the page shows: the subscription limits, or what the sessions count.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Metric {
@@ -71,7 +74,13 @@ pub struct State {
     /// Why the last answer was not all saved.
     save_problem: Option<String>,
     /// And of the last switch on a card: of which login, and why.
-    card_problem: Option<(String, String)>,
+    card_problem: Option<(String, bool, String)>,
+    /// What the question's failed writes asked for.
+    unsaved: Vec<(String, bool)>,
+    /// The window of the read that is left out after a failed save, until the question is gone.
+    read_owed: Option<Millis>,
+    /// The login whose address is shown.
+    email_shown: Option<String>,
     /// This session may say what the agents may read; unknown until the server has said.
     may_answer: Option<bool>,
     /// The server is asked about this session.
@@ -98,6 +107,9 @@ impl Default for State {
             saving: 0,
             save_problem: None,
             card_problem: None,
+            unsaved: Vec::new(),
+            read_owed: None,
+            email_shown: None,
             may_answer: None,
             checking: false,
             limits_now: 0,
@@ -159,8 +171,13 @@ impl State {
     /// Why the switch on this login's card did not take.
     #[must_use]
     pub fn card_problem(&self, instance: &str) -> Option<&str> {
-        let (of, words) = self.card_problem.as_ref()?;
+        let (of, _, words) = self.card_problem.as_ref()?;
         (of == instance).then_some(words.as_str())
+    }
+
+    #[must_use]
+    pub fn email_shown(&self, instance: &str) -> bool {
+        self.email_shown.as_deref() == Some(instance)
     }
 }
 
@@ -238,6 +255,7 @@ impl Main {
 
     /// The window that ends now, read again.
     pub fn load_usage(&mut self, now: Millis) {
+        self.usage.read_owed = None;
         let window = Window::local(self.usage.days, now);
         let filter = self.server_config().settings().get("usageModelFilter");
         let call = Call::read(usage::SUMMARY, window.payload(filter)).within(SCAN);
@@ -316,13 +334,16 @@ impl Main {
             return;
         }
         self.usage.save_problem = None;
+        self.usage.unsaved.clear();
+        self.usage.read_owed = None;
         self.usage.saving = answers.len();
         self.save_usage_access(answers, Saving::Question(now));
     }
 
     /// The switch "Usage access" on a login's card in the settings.
     pub fn set_usage_access(&mut self, instance: &str, driver: &str, allowed: bool) {
-        if self.usage.saving > 0 {
+        // A login that has gone meanwhile is not written anew.
+        if self.usage.saving > 0 || !usage::has_login(self.server_config().value(), instance) {
             return;
         }
         let ask = Ask {
@@ -345,10 +366,13 @@ impl Main {
             let Some((ask, allowed)) = waiting.pop_front() else {
                 // After a failure the question stays, with the words: a read that fails too
                 // would take both away.
-                if let Saving::Question(now) = of
-                    && self.usage.save_problem.is_none()
-                {
-                    self.load_usage(now);
+                if let Saving::Question(now) = of {
+                    if self.usage.save_problem.is_none() {
+                        self.load_usage(now);
+                    } else {
+                        self.usage.read_owed = Some(now);
+                        self.usage_settings_arrived();
+                    }
                 }
                 return;
             };
@@ -357,23 +381,69 @@ impl Main {
                 self.usage.saving = self.usage.saving.saturating_sub(1);
                 continue;
             }
-            break usage::answer(config, &ask, allowed);
+            let payload = usage::answer(config, &ask, allowed);
+            break (ask.instance, allowed, payload);
         };
+        let (instance, allowed, payload) = payload;
         let call = Call::change(settings::UPDATE, payload);
         self.call(call, move |main, answer| {
             main.usage.saving = main.usage.saving.saturating_sub(1);
-            if let Err(refusal) = answer {
-                let words = format!("Could not save usage access: {}", refusal.text);
+            let failed = match answer {
+                Err(refusal) => Some(refusal.text),
+                Ok(saved) => {
+                    usage::access_dropped(&saved, &instance).then(|| UNSUPPORTED.to_owned())
+                }
+            };
+            if let Some(why) = failed {
+                let words = format!("Could not save usage access: {why}");
                 match &of {
                     Saving::Question(_) => {
                         main.usage.save_problem.get_or_insert(words);
+                        main.usage.unsaved.push((instance, allowed));
                     }
-                    Saving::Card(instance) => {
-                        main.usage.card_problem = Some((instance.clone(), words));
+                    Saving::Card(of) => {
+                        main.usage.card_problem = Some((of.clone(), allowed, words));
                     }
                 }
             }
             main.save_usage_access(waiting, of);
         });
+    }
+
+    /// The settings were read anew: a save said to have failed may have taken after all, and a
+    /// question that waits for no one any more gives way to the figures.
+    pub(crate) fn usage_settings_arrived(&mut self) {
+        let config = self.server_config().value();
+        let took = (self.usage.card_problem.as_ref())
+            .is_some_and(|(instance, allowed, _)| usage::access_is(config, instance, *allowed));
+        let unsaved: Vec<(String, bool)> = { self.usage.unsaved.iter() }
+            .filter(|(instance, allowed)| !usage::access_is(config, instance, *allowed))
+            .cloned()
+            .collect();
+        if took {
+            self.usage.card_problem = None;
+        }
+        self.usage.unsaved = unsaved;
+        if self.usage.unsaved.is_empty() {
+            self.usage.save_problem = None;
+        }
+        if let Some(now) = self.usage.read_owed
+            && self.usage.saving == 0
+            && self.usage_asks().is_empty()
+        {
+            self.usage.save_problem = None;
+            self.load_usage(now);
+        }
+    }
+
+    /// What was said on a card belongs to that visit of the settings.
+    pub(crate) fn usage_settings_opened(&mut self) {
+        self.usage.card_problem = None;
+        self.usage.email_shown = None;
+    }
+
+    pub fn toggle_login_email(&mut self, instance: &str) {
+        let shown = self.usage.email_shown(instance);
+        self.usage.email_shown = (!shown).then(|| instance.to_owned());
     }
 }

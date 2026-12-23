@@ -848,6 +848,41 @@ pub fn access_allowed(config: &Value, instance: &str) -> bool {
     config["settings"]["providerInstances"][instance]["usageAccess"] == "allowed"
 }
 
+/// The settings say of this login what was asked: allowed, or not.
+#[must_use]
+pub fn access_is(config: &Value, instance: &str, allowed: bool) -> bool {
+    let word = if allowed { "allowed" } else { "denied" };
+    config["settings"]["providerInstances"][instance]["usageAccess"] == word
+}
+
+/// The settings that came back from a write hold the login without what was said of its access:
+/// a server too old for the setting drops it and says nothing (`providerInstanceFieldsDropped`).
+#[must_use]
+pub fn access_dropped(saved: &Value, instance: &str) -> bool {
+    let entry = &saved["providerInstances"][instance];
+    entry.is_object() && entry["usageAccess"].is_null()
+}
+
+/// The address a signed-in login goes by, where the server says it.
+#[must_use]
+pub fn login_email<'a>(config: &'a Value, instance: &str) -> Option<&'a str> {
+    let provider = list(&config["providers"])
+        .iter()
+        .find(|one| one["instanceId"] == instance)?;
+    let auth = &provider["auth"];
+    (auth["status"] == "authenticated")
+        .then(|| text(&auth["email"]).trim())
+        .filter(|email| !email.is_empty())
+}
+
+/// The login is one of the server's.
+#[must_use]
+pub fn has_login(config: &Value, instance: &str) -> bool {
+    list(&config["providers"])
+        .iter()
+        .any(|one| one["instanceId"] == instance)
+}
+
 /// The requests of a summary that the server's configuration says are still open
 /// (`unansweredUsageAccessRequests`): none until the settings are there.
 #[must_use]

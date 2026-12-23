@@ -383,7 +383,8 @@ fn an_allowed_agents_sessions_are_counted_by_a_real_server() {
 fn a_cards_switch_changes_what_was_answered() {
     let mut runtime = scene("settings-providers");
     let press = |runtime: &mut rune::Runtime<talia_native::app::App>| {
-        runtime.click("provider-usage-access");
+        let switch = card_switch(runtime);
+        runtime.click(&switch);
         settle(runtime);
     };
     press(&mut runtime);
@@ -535,4 +536,180 @@ fn the_limits_refresh_looks_at_the_session_again() {
     runtime.click("usage-refresh");
     settle(&mut runtime);
     assert_eq!(looks(&runtime).len(), 2);
+}
+
+/// The key of the switch on the card that is shown.
+fn card_switch(runtime: &rune::Runtime<talia_native::app::App>) -> String {
+    let picked = main_of(runtime).picked_provider().expect("a provider");
+    format!("provider-usage-access-{picked}")
+}
+
+/// The server's providers, changed by `change`, as the configuration's stream says them.
+fn logins(runtime: &mut rune::Runtime<talia_native::app::App>, change: impl Fn(&mut Vec<Value>)) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut providers = main.server_config().value()["providers"].clone();
+    change(providers.as_array_mut().expect("providers"));
+    main.configured(&json!({"type": "providerStatuses",
+        "payload": {"providers": providers}}));
+}
+
+fn spare_login() -> Value {
+    json!({"instanceId": "claude_spare", "driver": "claudeAgent", "enabled": true,
+        "installed": true, "status": "ready", "auth": {"status": "authenticated"}})
+}
+
+#[test]
+fn two_logins_without_a_name_do_not_read_alike_in_the_settings() {
+    let mut runtime = scene("settings-providers");
+    logins(&mut runtime, |all| {
+        for one in all.iter_mut() {
+            one.as_object_mut()
+                .expect("a provider")
+                .remove("displayName");
+        }
+        all.push(spare_login());
+    });
+    let config = main_of(&runtime).server_config();
+    let mut names: Vec<String> = talia_native_client::settings::providers(config)
+        .into_iter()
+        .filter(|one| one.driver == "claudeAgent")
+        .map(|one| one.name)
+        .collect();
+    names.sort();
+    assert_eq!(names, ["Claude", "Claude Spare"]);
+}
+
+#[test]
+fn a_cards_address_is_shown_when_asked_for() {
+    let mut runtime = scene("settings-providers");
+    let picked = main_of(&runtime).picked_provider().expect("a provider");
+    logins(&mut runtime, |all| {
+        for one in all.iter_mut() {
+            one["auth"] = json!({"status": "authenticated", "email": "someone@example.com"});
+        }
+    });
+    settle(&mut runtime);
+    let said = |runtime: &rune::Runtime<talia_native::app::App>| {
+        runtime.elements().into_iter().any(|one| {
+            one.accessible_name
+                .is_some_and(|name| name.contains("Hide the account email"))
+        })
+    };
+    assert!(!said(&runtime));
+    runtime.click(&format!("provider-usage-email-{picked}"));
+    settle(&mut runtime);
+    assert!(said(&runtime));
+}
+
+#[test]
+fn a_switch_held_while_its_login_goes_switches_no_other() {
+    let mut runtime = scene("settings-providers");
+    let picked = main_of(&runtime).picked_provider().expect("a provider");
+    let (x, y) = runtime.find(&card_switch(&runtime)).expect("the switch");
+    runtime.pointer_down(x, y);
+    logins(&mut runtime, |all| {
+        all.retain(|one| one["instanceId"] != picked.as_str());
+    });
+    settle(&mut runtime);
+    runtime.pointer_up(x, y);
+    settle(&mut runtime);
+    assert_eq!(asked_to_write(&runtime), []);
+}
+
+#[test]
+fn allow_held_while_the_list_changes_answers_nothing() {
+    let mut runtime = scene("usage-access");
+    let (x, y) = runtime.find("usage-grant").expect("the button");
+    runtime.pointer_down(x, y);
+    logins(&mut runtime, |all| all.push(spare_login()));
+    settle(&mut runtime);
+    let (x, y) = runtime.find("usage-grant").expect("the button");
+    runtime.pointer_up(x, y);
+    settle(&mut runtime);
+    assert_eq!(asked_to_write(&runtime), []);
+}
+
+#[test]
+fn a_login_that_has_gone_is_not_written_anew() {
+    let mut runtime = scene("settings-providers");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_usage_access("gone", "claudeAgent", true);
+    settle(&mut runtime);
+    assert_eq!(asked_to_write(&runtime), []);
+}
+
+fn card_problem(runtime: &rune::Runtime<talia_native::app::App>) -> Option<String> {
+    runtime
+        .elements()
+        .into_iter()
+        .find(|one| one.role == "alert")
+        .and_then(|one| one.accessible_name)
+}
+
+#[test]
+fn a_server_that_drops_the_setting_is_said() {
+    let mut runtime = scene("settings-providers");
+    let picked = main_of(&runtime).picked_provider().expect("a provider");
+    let switch = card_switch(&runtime);
+    runtime.click(&switch);
+    settle(&mut runtime);
+    let number = asked_to_write(&runtime)[0].0;
+    let mut saved = json!({"providerInstances": {}});
+    saved["providerInstances"][&picked] = json!({"driver": "codex"});
+    let answer = Ok(saved);
+    heard(&mut runtime, Event::Answered { number, answer });
+    let said = card_problem(&runtime).expect("the words");
+    assert!(said.contains("does not support this setting"), "{said}");
+}
+
+#[test]
+fn a_cards_failure_goes_when_the_value_arrives_or_the_settings_open() {
+    let mut runtime = scene("settings-providers");
+    let picked = main_of(&runtime).picked_provider().expect("a provider");
+    let switch = card_switch(&runtime);
+    let fail = |runtime: &mut rune::Runtime<talia_native::app::App>, at: usize| {
+        runtime.click(&switch);
+        settle(runtime);
+        let number = asked_to_write(runtime)[at].0;
+        let answer = Err(Refusal {
+            tag: "NotReached".to_owned(),
+            text: "The connection broke.".to_owned(),
+        });
+        heard(runtime, Event::Answered { number, answer });
+        assert!(card_problem(runtime).is_some());
+    };
+    fail(&mut runtime, 0);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(talia_native::app::settings::Page::Providers);
+    settle(&mut runtime);
+    assert_eq!(card_problem(&runtime), None);
+    fail(&mut runtime, 1);
+    elsewhere(
+        &mut runtime,
+        &picked,
+        json!({"driver": "codex", "usageAccess": "allowed"}),
+    );
+    assert_eq!(card_problem(&runtime), None);
+}
+
+#[test]
+fn the_figures_are_read_once_a_failed_question_is_gone() {
+    let mut runtime = scene("usage-access");
+    let reads = asked(&runtime, SUMMARY);
+    runtime.click("usage-deny");
+    settle(&mut runtime);
+    let answer = Err(Refusal {
+        tag: "NotReached".to_owned(),
+        text: "The connection broke.".to_owned(),
+    });
+    writes(&mut runtime, answer);
+    elsewhere(
+        &mut runtime,
+        "claudeAgent",
+        json!({"usageAccess": "denied"}),
+    );
+    assert_eq!(asked(&runtime, SUMMARY), reads, "one is still asked about");
+    elsewhere(&mut runtime, "codex", json!({"usageAccess": "denied"}));
+    assert_eq!(asked(&runtime, SUMMARY), reads + 1);
+    assert!(runtime.find("usage-access-problem").is_none());
 }

@@ -476,6 +476,8 @@ fn access(look: &Look, main: &Main, asks: &[usage::Ask]) -> El {
                 .children(problem)
                 .child(
                     row()
+                        // A button held while the list changes is not the one released.
+                        .key(format!("usage-answers-{}", drawn.join("+")))
                         .gap(8.0)
                         .justify_end()
                         .child(answer(
@@ -504,7 +506,8 @@ pub(crate) fn access_setting(
     let reads = usage::access_reads(driver)?;
     let on = usage::access_allowed(main.server_config().value(), instance);
     let switch = settings_page::switch(look, on)
-        .key("provider-usage-access")
+        // The login in the key: what is held for one is never released on another.
+        .key(format!("provider-usage-access-{instance}"))
         .label(format!("Usage access for {name}"));
     let switch = if main.usage.saving() || !main.server_config().loaded() {
         switch.aria_disabled(true).opacity(0.5)
@@ -516,6 +519,32 @@ pub(crate) fn access_setting(
             }
         })
     };
+    let email = usage::login_email(main.server_config().value(), instance).map(|email| {
+        let shown = main.usage.email_shown(instance);
+        let (said, label) = if shown {
+            (
+                format!("Authenticated as {email}"),
+                "Hide the account email",
+            )
+        } else {
+            (
+                "Authenticated as ••••••".to_owned(),
+                "Show the account email",
+            )
+        };
+        let instance = instance.to_owned();
+        row()
+            .key(format!("provider-usage-email-{instance}"))
+            .role("button")
+            .focusable(true)
+            .label(label)
+            .child(text(said).font(SMALL).color(look.muted))
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.toggle_login_email(&instance);
+                }
+            })
+    });
     let words = col()
         .grow(1.0)
         .min_w(0.0)
@@ -534,6 +563,7 @@ pub(crate) fn access_setting(
             .px(16.0)
             .py(14.0)
             .gap(6.0)
+            .children(email)
             .child(row().gap(14.0).items_center().child(words).child(switch))
             .children(problem),
     )
