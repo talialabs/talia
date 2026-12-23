@@ -24,6 +24,8 @@ const LOST: &str = "Could not finish voice recording.";
 pub(super) const NOT_SENT: &str = LEFT;
 const BEFORE_EDIT: &str = "The recording is attached to the thread's own message, \
                            not to the queued one.";
+const NOT_OPEN: &str = "Nothing was recorded: the microphone was not open yet.";
+const NO_SOUND: &str = "No speech heard: no recording was attached.";
 const UNVERIFIED: &str = "Uploaded file could not be verified. Retry when the server reconnects.";
 const EXPIRED: &str = "Uploaded file expired. Remove it and attach it again.";
 const NOT_DELETED: &str = "The server did not confirm that the removed recording was deleted.";
@@ -125,8 +127,22 @@ impl Main {
         if self.dictation.send_now.take_if(recorded).is_some() {
             self.notify(Notice::error(BEFORE_EDIT));
         } else if self.records_for(thread) {
+            let had = self.files_for(thread).len();
+            let run = self.dictation.run.as_ref();
+            let asking = run.is_some_and(|run| run.phase == Phase::Preparing);
             self.finish_dictation();
-            self.notify(Notice::info(BEFORE_EDIT));
+            // Said as it went: only a file that is there was attached.
+            let phase = self.dictation.run.as_ref().map(|run| &run.phase);
+            let said = if self.files_for(thread).len() > had {
+                Notice::info(BEFORE_EDIT)
+            } else if matches!(phase, Some(Phase::Failed { .. })) {
+                Notice::error(LOST)
+            } else if asking && phase.is_none() {
+                Notice::info(NOT_OPEN)
+            } else {
+                Notice::info(NO_SOUND)
+            };
+            self.notify(said);
         }
     }
 

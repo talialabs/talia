@@ -345,14 +345,13 @@ fn a_machine_is_pinned_from_run_on_by_its_pin_and_by_the_keys_of_the_row() {
 #[test]
 fn a_new_thread_is_not_moved_while_something_is_being_said_for_it() {
     let mut runtime = scene("spread");
+    let mic = crate::raw_audio::armed(&mut runtime);
     // This machine's server writes down what is said.
     let main = runtime.state.main_mut().expect("the main screen");
     let mut config = main.server_config().value().clone();
     let heard = talia_native::dictation_scenes::config();
     config["environment"]["capabilities"] = heard["environment"]["capabilities"].clone();
     main.set_config(&config);
-    let mic = crate::raw_audio::armed(&mut runtime);
-    let main = runtime.state.main_mut().expect("the main screen");
     let openai = talia_native_client::dictation::Provider::Openai;
     talia_native::dictation_scenes::offered(main, false, vec![openai]);
     // The machines are asked how busy they are, and the person starts to speak.

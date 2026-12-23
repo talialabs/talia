@@ -517,6 +517,27 @@ fn a_queued_message_being_edited_gets_no_recording() {
     assert!(!main_of(&runtime).model_hears());
 }
 
+#[test]
+fn an_edit_that_starts_while_the_system_asks_says_nothing_was_recorded() {
+    let (mut runtime, mic) = ready();
+    let queue = crate::scene("queue");
+    let queued = main_of(&queue).thread().expect("a thread").queued.clone();
+    let run = queued[1].run.clone();
+    let main = runtime.state.main_mut().expect("the main screen");
+    let thread = main.view.thread.as_mut().expect("a thread");
+    Arc::make_mut(thread).queued = queued;
+    settle(&mut runtime);
+    switch(&mut runtime);
+    mic.asks.set(true);
+    click(&mut runtime, "dictate");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.edit_queued(&run);
+    settle(&mut runtime);
+    assert!(files(&runtime).is_empty());
+    let said = toasted(&runtime).expect("said").0;
+    assert!(said.starts_with("Nothing was recorded"), "{said}");
+}
+
 static LATER: AtomicI64 = AtomicI64::new(0);
 
 #[test]
