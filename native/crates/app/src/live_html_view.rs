@@ -12,6 +12,7 @@ use crate::app::browser::Pressed;
 use crate::app::html::{Spot, State};
 use crate::app::live_html::Live;
 use crate::look::{Look, SMALL};
+use crate::pane_view::Asked;
 
 const HOVER_WAKE: WakeKey = WakeKey::new(141);
 
@@ -100,6 +101,7 @@ fn key(app: &mut App, number: u64, down: bool, event: &KeyEvent, tx: &mut Tx) ->
     let Some(main) = app.main_mut() else {
         return false;
     };
+    let asked = Asked::from(Some(main));
     match main.page_key(number, down, event, now) {
         Pressed::No => false,
         Pressed::Done => true,
@@ -109,9 +111,9 @@ fn key(app: &mut App, number: u64, down: bool, event: &KeyEvent, tx: &mut Tx) ->
         }
         Pressed::Paste => {
             tx.read_clipboard(move |app: &mut App, content, _| {
-                if let Some(main) = app.main_mut() {
+                asked.there(app, |main| {
                     main.page_type(number, content.text().to_owned());
-                }
+                });
             });
             true
         }

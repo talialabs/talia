@@ -16,7 +16,9 @@ use talia_native_client::tabs::{
     Tab, Target, ThreadRef,
 };
 use talia_native_client::thread::agent;
+use talia_native_client::work;
 
+use super::beside::Ask;
 use super::companions::{self, Held};
 use super::notices::Notice;
 use super::pages::Page;
@@ -116,6 +118,16 @@ impl Main {
         });
         self.tabs.ids = count;
         result
+    }
+
+    /// For a scene of two scripted servers, whose panes would have the same ids: only this thread
+    /// is open, and what is counted begins here.
+    pub(crate) fn count_tabs_from(&mut self, first: u64, thread: &str) {
+        self.tabs = State {
+            ids: first,
+            ..State::default()
+        };
+        self.open_in_tab(thread);
     }
 
     /// Changes what is open and what is put away beside the threads, and keeps it. Every change
@@ -513,6 +525,37 @@ impl Main {
         self.tell_followed();
     }
 
+    /// "Open in main view": the tab of a side chat or a subagent becomes the thread's own
+    /// (`showSideThreadTabAsChat`). Where the thread has a tab, that one is gone to.
+    pub fn tab_to_main_view(&mut self, tab: &str, thread: &str) {
+        self.close_tab_menu();
+        let chat = self.chat(thread);
+        if self
+            .tabs
+            .layout
+            .as_ref()
+            .is_some_and(|one| one.find_content(&chat).is_none())
+        {
+            self.arrange_with(|companions, layout, ids| {
+                let before = layout.clone();
+                layout.replace(tab, chat, false, ids);
+                layout.focus_tab(tab, ids);
+                companions.follow(&before, layout, ids);
+            });
+        }
+        self.open_thread(thread);
+    }
+
+    /// A file of a thread's folder by its whole path, as "Copy path" gives it.
+    #[must_use]
+    pub fn path_of(&self, thread: Option<&str>, path: &str) -> Option<String> {
+        let row = thread.and_then(|thread| self.listed(thread));
+        match row.filter(|row| !row.cwd.is_empty()) {
+            Some(row) => Some(work::whole_path(path, Some(&row.cwd))),
+            None => self.absolute(path),
+        }
+    }
+
     pub(super) fn chat(&self, thread: &str) -> Content {
         Content::Chat(self.target(thread))
     }
@@ -584,7 +627,9 @@ impl Main {
 
     #[must_use]
     pub fn can_close_tab(&self, tab: &str) -> bool {
-        { self.tabs.layout.as_ref() }.is_some_and(|layout| layout.can_close(tab))
+        // The last one of a server beside another takes the server off the window.
+        self.beside.shares || { self.tabs.layout.as_ref() }
+            .is_some_and(|layout| layout.can_close(tab))
     }
 
     /// A new tab is shown, which offers what can be opened in it.
@@ -947,6 +992,12 @@ impl Main {
         if let Some(held) = self.held_in(tab) {
             self.close_tab_menu();
             self.close_surface_of(&held.thread, &held.surface.id());
+            return;
+        }
+        if self.beside.shares && self.is_only_tab(tab) {
+            // It is there again when the server is.
+            self.close_tab_menu();
+            self.ask_window(Ask::Off);
             return;
         }
         self.remember_tab(tab);

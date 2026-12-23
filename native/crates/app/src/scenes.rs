@@ -118,6 +118,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::updates_scenes::ALL,
     crate::starts_scenes::ALL,
     crate::spread_scenes::ALL,
+    crate::beside_scenes::ALL,
     crate::ssh_scenes::ALL,
     crate::browse_scenes::ALL,
     crate::pdf_scenes::ALL,
@@ -650,6 +651,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("events-running-dark", |app| {
         events_scenes::running(app, true)
     }),
+    ("events-steer", |app| events_scenes::steer(app, false)),
+    ("events-steer-dark", |app| events_scenes::steer(app, true)),
     ("events-senders", |app| events_scenes::senders(app, false)),
     ("events-senders-dark", |app| {
         events_scenes::senders(app, true)
@@ -1178,6 +1181,7 @@ fn pull(app: &mut App, dark: bool) {
     main.open_pull();
     let check = |name: &str, status: &str, description: &str| serde_json::json!({"name": name, "status": status, "description": description, "url": null});
     let detail = serde_json::json!({
+        "provider": "github",
         "title": "Start the fog signal at once",
         "body": "The signal waited for **two** readings. It now starts with the first one.",
         "url": "https://github.com/keeper/lighthouse/pull/12",
@@ -1234,6 +1238,7 @@ fn shell(first: ThreadState) -> ShellView {
         let mut row = ThreadRow::sample(id, title, project, state, NOW - minutes * MINUTE);
         row.branch = Some("feat/fog-signal".into());
         row.cwd = "/work/lighthouse".into();
+        row.root = "/work/lighthouse".into();
         let id = match project {
             "Lighthouse" => "p1",
             "Harbour map" => "p2",
@@ -1365,6 +1370,7 @@ pub(crate) fn item(id: &str, run: &str, status: Status, kind: Kind) -> Arc<Item>
 
 pub(crate) fn user(id: &str, run: &str, text: &str) -> Arc<Item> {
     let kind = Kind::User {
+        steer: None,
         text: text.into(),
         attachments: Vec::new(),
         context: serde_json::Value::Null,
@@ -1897,6 +1903,7 @@ fn sent_pictures(app: &mut App, dark: bool) {
     };
     let sent = |id: &str, run: &str, words: &str, attachments: Vec<serde_json::Value>| {
         let kind = Kind::User {
+            steer: None,
             text: words.into(),
             attachments,
             context: serde_json::Value::Null,

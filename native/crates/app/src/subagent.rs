@@ -210,6 +210,7 @@ pub fn line(item: &Item, agent: &Agent, shown: &Shown) -> El {
             .focusable(true)
             .label(format!("Open {}", agent.title))
             .hover_fill(look.hover)
+            .on_secondary_press(crate::small_menu_view::side(&thread))
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 rows::hold(app, tx);
                 if let Some(main) = app.main_mut() {
@@ -307,6 +308,7 @@ pub fn asks(look: &Look, asking: &Asking) -> El {
         .label(format!("Open {}", asking.title))
         .hover_fill(look.hover)
         .child(text("Open").font(SMALL_MEDIUM).color(look.text))
+        .on_secondary_press(crate::small_menu_view::side(&thread))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.open_related(&thread);

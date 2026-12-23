@@ -14,6 +14,7 @@ use talia_native_client::{attached, linked};
 use crate::app::linked::Read;
 use crate::app::notices::Notice;
 use crate::app::{App, Aside, Main};
+use crate::events_view;
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
 use crate::{approval, ask, code_blocks_view, icons};
@@ -39,6 +40,7 @@ pub(super) fn view(
         aside,
         root: None,
         tight,
+        joined: false,
         pictures: &pictures,
         seen: main.seen(),
         code: &main.code_blocks,
@@ -162,7 +164,7 @@ fn own(shown: &Shown, read: &Read, item: &Item) -> Option<El> {
             plain(look, &icons::FORK, words.to_owned()).pb(8.0)
         }
         // A file or visual lives on the linked machine, which this client has no way to ask.
-        Kind::Page(_) | Kind::App(_) => row().py(6.0).child(
+        Kind::Page(_) | Kind::App(_) => col().py(6.0).child(
             text(format!(
                 "Open this thread on {} to see this visual.",
                 read.label()
@@ -404,6 +406,7 @@ fn user(shown: &Shown, item: &Item) -> El {
         .gap(8.0)
         .items_end()
         .children(from.map(|from| text(from).font(TINY).color(look.muted)))
+        .children(events_view::steer_mark(look, item))
         .children(files)
         .children(bubble)
         .child(meta)

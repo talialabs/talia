@@ -136,9 +136,9 @@ fn offers(main: &Main) -> Vec<Opens> {
         );
     }
     offer(side, 's', &icons::MESSAGES, "Side chat", none());
+    offer(true, 'm', &icons::PHONE, "Device", none());
     let subagents = main.has_subagents();
     offer(subagents, 'a', &icons::AGENT, "Subagents", none());
-    offer(true, 'm', &icons::PHONE, "Device", none());
     offers
 }
 
@@ -190,8 +190,62 @@ fn choose(main: &mut Main, letter: char, tx: &mut Tx) {
     give_keyboard(main, made, tx);
 }
 
-/// "Open for <thread>": what a new tab opens besides a thread.
-pub fn launcher(look: &Look, main: &Main) -> Option<El> {
+/// The least room for two columns (`SurfaceLauncherGrid`).
+const TWO_COLUMNS: f32 = 428.0;
+
+/// The row that an arrow key goes to from the one with the keyboard, or from the tab around them
+/// (`moveLauncherFocus`): up and down stay in the column and go round, left and right go to the
+/// one before and the one after.
+#[must_use]
+pub fn neighbour<'a>(
+    lines: &'a [Vec<String>],
+    focused: Option<&str>,
+    event: &KeyEvent,
+) -> Option<&'a str> {
+    let mods = event.mods;
+    if mods.cmd || mods.ctrl || mods.alt {
+        return None;
+    }
+    let forward = matches!(event.key, Key::Down | Key::Right);
+    let vertical = matches!(event.key, Key::Down | Key::Up);
+    if !forward && !matches!(event.key, Key::Up | Key::Left) {
+        return None;
+    }
+    let all: Vec<(usize, usize, &str)> = { lines.iter().enumerate() }
+        .flat_map(|(at, line)| {
+            let keys = line.iter().enumerate();
+            keys.map(move |(column, key)| (at, column, key.as_str()))
+        })
+        .collect();
+    // So many further, and from the end to the beginning.
+    let step = |at: usize, by: usize, of: usize| {
+        if forward {
+            (at + by) % of
+        } else {
+            (at + of - by) % of
+        }
+    };
+    let Some(here) = focused.and_then(|key| all.iter().position(|one| one.2 == key)) else {
+        let end = if forward { all.first() } else { all.last() };
+        return end.map(|one| one.2);
+    };
+    let (line, column, own) = all[here];
+    if !vertical {
+        return Some(all[step(here, 1, all.len())].2);
+    }
+    // A row over the whole width is above and below both columns.
+    let paired = lines.iter().any(|line| line.len() > 1);
+    let half = |line: &[String]| paired && line.iter().all(|key| key.starts_with("open:"));
+    let mut others = (1..lines.len()).map(|by| &lines[step(line, by, lines.len())]);
+    let next = others.find_map(|other| {
+        let both = half(other) && half(&lines[line]);
+        other.get(if both { column } else { 0 })
+    });
+    Some(next.map_or(own, String::as_str))
+}
+
+/// "Open for <thread>": what a new tab opens besides a thread, with the keys of its lines.
+pub fn launcher(look: &Look, main: &Main, room: f32) -> Option<(El, Vec<Vec<String>>)> {
     let pane = main.launcher_pane()?;
     let (offers, title) = main.with_pane(pane, |main| {
         let title = main.thread_row().map(|row| row.title.clone());
@@ -200,16 +254,23 @@ pub fn launcher(look: &Look, main: &Main) -> Option<El> {
     let title = title.unwrap_or_else(|| "New thread".to_owned());
     let profiles = profiles::all(main.device());
     let listed = main.browser_settings.profiles.listed;
-    let letters: Vec<char> = offers.iter().map(|one| one.letter).collect();
-    let rows = offers.into_iter().map(|one| {
+    let columns = if room < TWO_COLUMNS { 1 } else { 2 };
+    let lines: Vec<Vec<char>> = (offers.chunks(columns))
+        .map(|line| line.iter().map(|one| one.letter).collect())
+        .collect();
+    let mut cells = offers.into_iter().map(|one| {
         let letter = one.letter;
         let label = format!("{} {}", one.title, one.detail);
         row()
             .key(format!("open:{letter}"))
             .role("button")
             .focusable(true)
+            .press_on_return()
             .label(label.trim_end().to_owned())
             .h(34.0)
+            .grow(1.0)
+            .flex_basis(0.0)
+            .min_w(0.0)
             .px(10.0)
             .gap(10.0)
             .radius(8.0)
@@ -232,6 +293,25 @@ pub fn launcher(look: &Look, main: &Main) -> Option<El> {
                     .color(look.muted),
             )
     });
+    let (mut rows, mut keys) = (Vec::new(), Vec::new());
+    for letters in lines {
+        let mut line: Vec<El> = cells.by_ref().take(letters.len()).collect();
+        // One alone is as wide as those above it.
+        while line.len() < columns {
+            line.push(el().px(10.0).grow(1.0).flex_basis(0.0));
+        }
+        // By key: the profiles come and go between two lines.
+        let name: String = letters.iter().collect();
+        rows.push(row().key(format!("line:{name}")).gap(28.0).children(line));
+        keys.push(letters.iter().map(|one| format!("open:{one}")).collect());
+        // Under the line of "Browser", over the whole width.
+        if letters.contains(&'b') {
+            for (key, line) in in_profile(look, &profiles, listed) {
+                rows.push(line);
+                keys.push(vec![key]);
+            }
+        }
+    }
     let head = row()
         .px(10.0)
         .pb(4.0)
@@ -244,31 +324,24 @@ pub fn launcher(look: &Look, main: &Main) -> Option<El> {
                 .truncate()
                 .min_w(0.0),
         );
-    let rows: Vec<El> = rows
-        .zip(letters)
-        .flat_map(|(row, letter)| {
-            let inside = (letter == 'b').then(|| in_profile(look, &profiles, listed));
-            std::iter::once(row).chain(inside.into_iter().flatten())
-        })
-        .collect();
-    Some(
-        col()
-            .key("launcher")
-            .role("group")
-            .label("Open a surface")
-            .gap(2.0)
-            .child(head)
-            .children(rows),
-    )
+    let view = col()
+        .key("launcher")
+        .role("group")
+        .label("Open a surface")
+        .gap(2.0)
+        .child(head)
+        .children(rows);
+    Some((view, keys))
 }
 
 /// Under "Browser": a tab in another profile than the default one.
-fn in_profile(look: &Look, all: &[Profile], listed: bool) -> Vec<El> {
-    let line = |key: String, label: String| {
+fn in_profile(look: &Look, all: &[Profile], listed: bool) -> Vec<(String, El)> {
+    let line = |key: &str, label: String| {
         row()
-            .key(key)
+            .key(key.to_owned())
             .role("button")
             .focusable(true)
+            .press_on_return()
             .label(label.clone())
             .h(28.0)
             .px(36.0)
@@ -277,38 +350,36 @@ fn in_profile(look: &Look, all: &[Profile], listed: bool) -> Vec<El> {
             .hover_fill(look.hover)
             .child(text(label).font(TINY).color(look.muted))
     };
-    let toggle = line(
-        "open-profiles".to_owned(),
-        "Browser in a profile\u{2026}".to_owned(),
-    )
-    .checked(listed)
-    .on_press(|app: &mut App, _: &mut Tx| {
-        if let Some(main) = app.main_mut() {
-            let listed = &mut main.browser_settings.profiles.listed;
-            *listed = !*listed;
-        }
-    });
+    let toggle = line("open-profiles", "Browser in a profile\u{2026}".to_owned())
+        .checked(listed)
+        .on_press(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                let listed = &mut main.browser_settings.profiles.listed;
+                *listed = !*listed;
+            }
+        });
     let each = all.iter().filter(|_| listed).map(|one| {
         let id = one.id.clone();
-        line(format!("open-profile:{id}"), one.name.clone()).on_press(
-            move |app: &mut App, tx: &mut Tx| {
-                if let Some(main) = app.main_mut() {
-                    main.browser_settings.profiles.listed = false;
-                    main.from_launcher(|main| main.new_browser_tab_in_profile(&id));
-                    give_keyboard(main, None, tx);
-                }
-            },
-        )
+        let key = format!("open-profile:{id}");
+        let shown = line(&key, one.name.clone()).on_press(move |app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.browser_settings.profiles.listed = false;
+                main.from_launcher(|main| main.new_browser_tab_in_profile(&id));
+                give_keyboard(main, None, tx);
+            }
+        });
+        (key, shown)
     });
+    let toggle = ("open-profiles".to_owned(), toggle);
     std::iter::once(toggle).chain(each).collect()
 }
 
 /// A letter while the new tab has the keyboard (`useSurfaceLauncherKeys`).
 fn launcher_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let mods = event.mods;
-    let there = tx
-        .focused()
-        .is_some_and(|key| key == tabs_view::NEW_TAB || key.starts_with("open:"));
+    let there = tx.focused().is_some_and(|key| {
+        key == tabs_view::NEW_TAB || key.starts_with("open:") || key.starts_with("open-profile")
+    });
     if !there || mods.cmd || mods.ctrl || mods.alt {
         return false;
     }

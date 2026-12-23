@@ -1,6 +1,7 @@
 //! A thread's pull request: its row in the card and its page in the panel.
 
 use crate::app::notices::Notice;
+use crate::small_menu_view::pull_number;
 use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Markdown, Spinner};
 use talia_native_client::commits::pulls::{self, Check, Detail, PullRef};
@@ -210,6 +211,13 @@ fn loaded(app: &App, look: &Look, main: &Main, page: &Page, detail: &Detail) -> 
                         .font(TINY_MEDIUM)
                         .color(colour(look, Some(detail.state.as_str()))),
                 )
+                .children(main.shown_pull().map(|shown| {
+                    let words = text(format!("#{}", shown.number))
+                        .key("pull-number")
+                        .font(TINY)
+                        .color(look.muted);
+                    pull_number(words, shown.number, &detail.url, &detail.provider)
+                }))
                 .child(el().grow(1.0))
                 .child(button(
                     look,

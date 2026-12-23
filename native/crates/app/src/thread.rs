@@ -114,20 +114,18 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
             main.rows.len(),
             80.0,
             move |app: &App, index| {
-                let pane = app.main().and_then(|main| main.pane_ref(pane));
+                let pane = { app.main_with(pane) }.and_then(|main| main.pane_ref(pane));
                 let entry = pane.and_then(|pane| pane.rows.get(index));
                 entry.map_or("", |entry| entry.row.key()).into()
             },
             move |app: &App, index| {
-                let drawn = app.main().and_then(|main| {
-                    main.with_pane(pane, |main| row_at(app, main, dark, index, first_sent))
-                });
-                drawn.unwrap_or_else(el)
+                let row = |main: &Main| row_at(app, main, dark, index, first_sent);
+                app.drawn_pane(pane, row).unwrap_or_else(el)
             },
         )
         .virtual_rows_version(main.revision)
         .virtual_row_estimates(move |app: &App, index| {
-            let entry = app.main()?.pane_ref(pane)?.rows.get(index)?;
+            let entry = app.main_with(pane)?.pane_ref(pane)?.rows.get(index)?;
             Some(estimate(&entry.row))
         })
         .on_visible_rows(|app: &mut App, visible| {
@@ -165,6 +163,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         Row::Group { .. } | Row::Live { .. } => true,
         _ => false,
     });
+    let before = index.checked_sub(1).and_then(|at| main.rows.get(at));
     let around = match &entry.row {
         Row::Item(item) => match &item.kind {
             Kind::Handoff(asked) => crate::app::handoff_request::around(app, main, &item.id, asked),
@@ -179,6 +178,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         aside: &entry.aside,
         root: main.thread_row().map(|row| &*row.root),
         tight,
+        joined: before.is_some_and(|before| rows::is_own(&before.row)),
         pictures: main.sent_pictures(),
         seen: main.seen(),
         code: &main.code_blocks,
@@ -213,7 +213,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         entry.version,
         (dark, shown.look.math, written),
         now,
-        tight,
+        (tight, shown.joined),
         (drawn, around.clone()),
     );
     let card = (first_sent == Some(index))
