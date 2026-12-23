@@ -22,7 +22,7 @@ use crate::app::{App, Aside, Main};
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::{
     approval, ask, code_blocks_view, compaction, diff_stat, events_view, forks_view, icons,
-    links_view, plan, printed, subagent, tables,
+    links_view, navigate_view, plan, printed, subagent, tables,
 };
 
 /// What a row needs besides itself.
@@ -348,23 +348,30 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, main: &Main) ->
     let code = &main.code_blocks;
     let parts = tables::parts(words);
     let count = parts.len();
+    // What the find in the thread looks for, and which of this item's hits it is at.
+    let find = main.navigate.find.as_ref();
+    let looked = find.and_then(|find| find.marked());
+    let at = find
+        .filter(|find| find.row.as_deref() == Some(id))
+        .and_then(|find| find.hit.as_ref().map(|hit| hit.occurrence));
+    let mut seen = 0;
     let parts = parts.into_iter().enumerate().map(|(index, part)| {
         let key = if index == 0 {
             format!("text:{id}")
         } else {
             format!("text:{id}:{index}")
         };
-        let text = links_view::wire(
+        let written = markdown(
             look,
-            main,
+            key.clone(),
             part.words,
-            markdown(
-                look,
-                key.clone(),
-                part.words,
-                streaming && index + 1 == count,
-            ),
+            streaming && index + 1 == count,
         );
+        let written = match looked {
+            Some(words) => navigate_view::marked(look, written, part.words, words, at, &mut seen),
+            None => written,
+        };
+        let text = links_view::wire(look, main, part.words, written);
         let text = code_blocks_view::frames(
             text,
             look,
