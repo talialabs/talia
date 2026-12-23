@@ -57,7 +57,7 @@ impl Main {
     }
 
     /// In a terminal's pane: that of its thread's conversation, where another thread is opened.
-    fn other_talk(&self) -> Option<PaneId> {
+    pub(super) fn other_talk(&self) -> Option<PaneId> {
         self.pane_of(&self.held()?.thread)
     }
 
