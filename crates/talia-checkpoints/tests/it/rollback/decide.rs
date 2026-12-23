@@ -3,14 +3,15 @@
 
 use std::sync::Arc;
 
+use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_app::Want;
 use talia_checkpoints::{RollbackCommands, RollbackServices};
 use talia_contracts::stored;
 use talia_kernel::testing::UpsertOverlay;
 use talia_kernel::{
-    CommandHandler, CommandTable, Decide, DispatchError, Env, ImportedWork, KeyedLocks, Overlay,
-    Plan, Reads,
+    Cause, CommandHandler, CommandTable, Decide, DispatchError, Env, ImportedWork, KeyedLocks,
+    Overlay, Plan, ProjectFolders, Reads,
 };
 use talia_model::*;
 use talia_prims::ManualClock;
@@ -50,6 +51,14 @@ fn error_json(error: &DispatchError) -> Value {
 }
 
 async fn decide(answer: &Value, imported: Want<dyn ImportedWork>) -> Result<Plan, DispatchError> {
+    decide_with(answer, imported, None).await
+}
+
+async fn decide_with(
+    answer: &Value,
+    imported: Want<dyn ImportedWork>,
+    projects: Option<Want<dyn ProjectFolders>>,
+) -> Result<Plan, DispatchError> {
     let sent = answer["command"].clone();
     let command = match serde_json::from_value::<ClientCommand>(sent.clone()) {
         Ok(command) => Command::from(command),
@@ -67,10 +76,13 @@ async fn decide(answer: &Value, imported: Want<dyn ImportedWork>) -> Result<Plan
     let locks = KeyedLocks::default();
     let lock = locks.thread(command.thread_id().clone()).await;
     let mut cx = Decide::new(&lock, &env, &reads, &overlay, &commands);
-    let services = RollbackServices {
+    let mut services = RollbackServices {
         imported,
         ..services(answer, "/workspace", None, None)
     };
+    if let Some(projects) = projects {
+        services.projects = projects;
+    }
     let handler = RollbackCommands::new(services);
     handler.decide(&mut cx, &command).await?;
     Ok(cx.plan)
@@ -117,6 +129,44 @@ async fn as_upstream_decides() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// A project of which only the deleted row is left.
+struct Deleted(&'static str);
+
+#[async_trait]
+impl ProjectFolders for Deleted {
+    async fn workspace_root(&self, _: &ProjectId) -> Result<Option<String>, Cause> {
+        Ok(None)
+    }
+
+    async fn workspace_root_also_deleted(&self, _: &ProjectId) -> Result<Option<String>, Cause> {
+        Ok(Some(self.0.to_owned()))
+    }
+}
+
+/// A thread without a worktree in the folder of a deleted project: the answer is
+/// that of its folder, as for a project that is there.
+#[tokio::test]
+async fn a_thread_left_in_a_deleted_project_counts_by_its_folder() {
+    // The other thread has no worktree, the restored one is in `/workspace/tree`.
+    let answer = answer("decide", "folder-of-the-project", "/workspace");
+    let with = async |root| {
+        let projects = Want::ready(Arc::new(Deleted(root)) as _);
+        decide_with(&answer, Want::absent(), Some(projects)).await
+    };
+    with("/elsewhere").await.unwrap();
+    let (_, refused) = both("folder-of-the-project").await;
+    let overlapping = with("/workspace").await.unwrap_err();
+    assert_eq!(error_json(&overlapping), refused);
+}
+
+/// Without any row of the project nobody knows where the thread works.
+#[tokio::test]
+async fn a_thread_of_no_project_refuses_the_restore() {
+    let (ours, theirs) = both("folder-project-unknown").await;
+    assert_eq!(ours, theirs);
+    assert!(ours["message"].is_string(), "{ours}");
 }
 
 /// Such a worktree is shared whether or not a thread of this server is there.
