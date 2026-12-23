@@ -1,0 +1,260 @@
+[
+ {
+  "name": "completed",
+  "turns": [
+   {
+    "updates": [
+     {
+      "sessionUpdate": "tool_call",
+      "toolCallId": "call-1",
+      "_meta": {
+       "kiro": {
+        "agentSubtaskId": "sub-1",
+        "kind": "agent-subtask"
+       }
+      },
+      "title": "invoke_sub_agent",
+      "kind": "other",
+      "status": "in_progress",
+      "rawInput": {
+       "name": "reader",
+       "prompt": "Read the notes."
+      }
+     },
+     {
+      "sessionUpdate": "agent_message_chunk",
+      "messageId": "m1",
+      "content": {
+       "type": "text",
+       "text": "Looking. "
+      },
+      "_meta": {
+       "kiro": {
+        "agentSubtaskId": "sub-1"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "updates": [
+     {
+      "sessionUpdate": "agent_message_chunk",
+      "messageId": "m1",
+      "content": {
+       "type": "text",
+       "text": "Still. "
+      },
+      "_meta": {
+       "kiro": {
+        "agentSubtaskId": "sub-1"
+       }
+      }
+     },
+     {
+      "sessionUpdate": "tool_call_update",
+      "toolCallId": "call-1",
+      "_meta": {
+       "kiro": {
+        "agentSubtaskId": "sub-1",
+        "kind": "agent-subtask"
+       }
+      },
+      "status": "completed",
+      "rawOutput": "Found it."
+     }
+    ]
+   }
+  ],
+  "seen": [
+   {
+    "ended": "completed",
+    "subagents": [
+     [
+      "running",
+      null
+     ]
+    ],
+    "words": [
+     "Looking. "
+    ]
+   },
+   {
+    "ended": "completed",
+    "subagents": [
+     [
+      "completed",
+      "Found it."
+     ]
+    ],
+    "words": [
+     "Looking. Still. "
+    ]
+   }
+  ]
+ },
+ {
+  "name": "replaced",
+  "turns": [
+   {
+    "updates": [
+     {
+      "sessionUpdate": "tool_call",
+      "toolCallId": "call-1",
+      "_meta": {
+       "kiro": {
+        "agentSubtaskId": "sub-1",
+        "kind": "agent-subtask"
+       }
+      },
+      "title": "invoke_sub_agent",
+      "kind": "other",
+      "status": "in_progress",
+      "rawInput": {
+       "name": "reader",
+       "prompt": "Read the notes."
+      }
+     },
+     {
+      "sessionUpdate": "agent_message_chunk",
+      "messageId": "m1",
+      "content": {
+       "type": "text",
+       "text": "Looking. "
+      },
+      "_meta": {
+       "kiro": {
+        "agentSubtaskId": "sub-1"
+       }
+      }
+     }
+    ],
+    "replaced": true
+   },
+   {
+    "updates": [
+     {
+      "sessionUpdate": "agent_message_chunk",
+      "messageId": "m1",
+      "content": {
+       "type": "text",
+       "text": "Still. "
+      },
+      "_meta": {
+       "kiro": {
+        "agentSubtaskId": "sub-1"
+       }
+      }
+     },
+     {
+      "sessionUpdate": "tool_call_update",
+      "toolCallId": "call-1",
+      "_meta": {
+       "kiro": {
+        "agentSubtaskId": "sub-1",
+        "kind": "agent-subtask"
+       }
+      },
+      "status": "completed",
+      "rawOutput": "Found it."
+     }
+    ]
+   }
+  ],
+  "seen": [
+   {
+    "ended": "interrupted",
+    "subagents": [
+     [
+      "running",
+      "Looking. "
+     ]
+    ],
+    "words": [
+     "Looking. "
+    ]
+   },
+   {
+    "ended": "completed",
+    "subagents": [
+     [
+      "completed",
+      "Found it."
+     ]
+    ],
+    "words": [
+     "Looking. Still. "
+    ]
+   }
+  ]
+ },
+ {
+  "name": "stopped",
+  "turns": [
+   {
+    "updates": [
+     {
+      "sessionUpdate": "tool_call",
+      "toolCallId": "call-1",
+      "_meta": {
+       "kiro": {
+        "agentSubtaskId": "sub-1",
+        "kind": "agent-subtask"
+       }
+      },
+      "title": "invoke_sub_agent",
+      "kind": "other",
+      "status": "in_progress",
+      "rawInput": {
+       "name": "reader",
+       "prompt": "Read the notes."
+      }
+     },
+     {
+      "sessionUpdate": "agent_message_chunk",
+      "messageId": "m1",
+      "content": {
+       "type": "text",
+       "text": "Looking. "
+      },
+      "_meta": {
+       "kiro": {
+        "agentSubtaskId": "sub-1"
+       }
+      }
+     }
+    ],
+    "stopped": true
+   },
+   {
+    "updates": []
+   }
+  ],
+  "seen": [
+   {
+    "ended": "interrupted",
+    "subagents": [
+     [
+      "interrupted",
+      "Looking. "
+     ]
+    ],
+    "words": [
+     "Looking. "
+    ]
+   },
+   {
+    "ended": "completed",
+    "subagents": [
+     [
+      "interrupted",
+      "Looking. "
+     ]
+    ],
+    "words": [
+     "Looking. "
+    ]
+   }
+  ]
+ }
+]
