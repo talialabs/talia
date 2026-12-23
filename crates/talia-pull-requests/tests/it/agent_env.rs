@@ -60,7 +60,10 @@ async fn handed(case: &Value) -> Option<String> {
     std::fs::create_dir_all(&bin).unwrap();
     git(&repo, &["init", "--quiet"]);
     for remote in case["remotes"].as_array().unwrap() {
-        git(&repo, &["remote", "add", text(&remote[0]), text(&remote[1])]);
+        git(
+            &repo,
+            &["remote", "add", text(&remote[0]), text(&remote[1])],
+        );
     }
     for mark in case["marks"].as_array().unwrap() {
         let key = format!("remote.{}.gh-resolved", text(&mark[0]));

@@ -139,6 +139,21 @@ of a shared lookup whose first reader gave up.
 - A read that reuses an `etag` under the app's sign-in is not asked again with the user's own
   credential when refused.
 
+## The agent's GitHub login (`agent_env.rs`)
+
+`AgentLogins` is the `ForgeEnvironment` of the kernel
+(`gitHubAgentEnvironment.ts`): a session in a GitHub checkout gets `GH_TOKEN`
+for the login that Settings choose for its repository or owner. Which
+repository that is follows `GH_REPO`, else the remotes and `gh-resolved`, as
+`gh` ranks them. Nothing is handed unless the credential comes from `gh` and is
+the chosen login: not a saved token, not one of the environment, not the app's
+sign-in, and only on github.com and GHE.com, because `gh` reads `GH_TOKEN`
+nowhere else. `tests/upstream/agent_env.mjs` records upstream's answers.
+
+Owners, repositories and hosts in the settings are read without regard to
+case, here and for talia's own requests: upstream lowercases them when it reads
+the file, and `talia-settings` keeps them as written.
+
 ## Watching (`watch/`)
 
 `watch/rules.rs` and `message.rs` are upstream's `pullRequestWatch.ts`: what is news and what the woken thread reads. `commands.rs` decides `thread.pull-request.watch`, `.watch.sync` and `.watch.checks-reopen`; `watcher.rs` is `PullRequestWatchReactor.ts`: every two minutes, at once for a new watch, and when a merge or close command of the thread's own ends. Watches are stored on the thread's links, so they survive a restart. `tests/upstream/watch_rules.mjs` records upstream's answers to its own rule tests and `watch::tests` compares them; `it::watch` runs the watcher with the real decisions.

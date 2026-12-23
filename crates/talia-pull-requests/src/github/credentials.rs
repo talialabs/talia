@@ -231,9 +231,7 @@ impl Credentials {
     /// What Settings hold for `host` (`hosts[host]`), `Null` when nothing.
     fn choice(&self, host: &str) -> Value {
         let (settings, _) = self.settings.github();
-        named(&settings["hosts"], host)
-            .cloned()
-            .unwrap_or_default()
+        named(&settings["hosts"], host).cloned().unwrap_or_default()
     }
 
     pub(super) fn settings(&self) -> &dyn HostSettings {
