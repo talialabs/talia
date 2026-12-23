@@ -254,9 +254,19 @@ task).
   (`forks_view/side/agent.rs`) has its state, elapsed time, message field or,
   for one of the agent's own program, the read-only bar, and a stop: "Stop
   entire workflow" for a running workflow of Claude's, else "Stop subagent"
-  where one can be stopped by itself (`resolveSubagentStopTarget`). Missing:
-  "Back to subagents" (there is no subagents panel). The stop of a provider's
-  own subagent or workflow was not tried against a real agent.
+  where one can be stopped by itself (`resolveSubagentStopTarget`). The stop of
+  a provider's own subagent or workflow was not tried against a real agent.
+- The panel's "Subagents" (its "+" list, letter A) has every subagent the
+  thread started, the working ones first, those a subagent started under it:
+  state and time, one line of what came of it, stop, "Open in main view", and a
+  footer of counts. A row opens the subagent's tab, which leads back ("Back to
+  subagents"). Its rows are `thread/panel.rs` in the client, held against the
+  web app's own functions on 400 made-up threads
+  (`tests/upstream/subagents_panel.mjs`). Missing: a workflow's phases and
+  agents under its row, subagents on a linked machine, the model of one without
+  a thread, its branch and hover card, the thread's last message where a record
+  says nothing, the time of a later run of its thread that is already over, and
+  the way back on the side chat's tab.
 - A workspace's usage limit offers "Copy request for admin" under the
   conversation (`banners_view.rs`).
 
