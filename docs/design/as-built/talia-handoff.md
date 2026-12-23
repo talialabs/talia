@@ -38,7 +38,12 @@ and the receiving tools in `mcp/toolkits/{project,attachment,thread}`.
   commands in the new worktree run the receiver's own configuration, as on any
   checkout.
 - A folder without a project (`scratch.rs`): a tar of what it does not ignore.
-  Unpacking writes nothing outside the new folder.
+  Unpacking writes nothing outside the new folder. Files keep their dates,
+  recorded from upstream (`tests/upstream/scratch.mjs`); folders do too between
+  talia servers (upstream's archive dates none).
+- A refusal of the other machine that cannot be written here is written by the
+  half-minute sweep, without asking again (`depart/tests.rs`). Upstream asks
+  again, which as a confirm can leave the thread "moving".
 
 The crates it connects are behind ports in `talia-kernel` (`moves.rs`).
 
