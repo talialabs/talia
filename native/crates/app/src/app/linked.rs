@@ -623,6 +623,7 @@ impl App {
             let ended = main.ended_dial()?;
             // Pairing takes a moment: one who has gone elsewhere is not moved.
             let stayed = main.settings_page().is_none()
+                && main.page().is_none()
                 && matches!(main.surface(), Some(Surface::Linked { machine, thread, .. })
                     if *machine == ended.machine && *thread == ended.thread);
             Some((ended, stayed))
@@ -645,6 +646,16 @@ impl App {
             }
             Dialled::Unreachable => return true,
         };
+        if (!stayed || ended.unasked) && self.store.elsewhere(&session).is_some() {
+            // The question would come over what the person does meanwhile.
+            if let Some(main) = self.main_mut() {
+                let title = format!("Could not connect to {}", ended.label);
+                let words = "It is saved here with another address. \"Connect to interact\" in its \
+                             thread asks whether to replace that.";
+                main.notify(Notice::error(title).text(words));
+            }
+            return true;
+        }
         if stayed
             && let Some(main) = self.main_mut()
             && let Some(tab) = main.surface().map(Surface::id)
@@ -653,7 +664,7 @@ impl App {
             main.close_surface(&tab);
         }
         let thread = stayed.then_some(ended.thread.as_str());
-        if !self.take_linked(session, thread) || ended.unasked {
+        if !self.take_linked(session, thread) {
             return true;
         }
         tx.instant();
