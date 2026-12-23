@@ -120,7 +120,7 @@ Agent steps have no events of their own: they are ordinary threads and turns.
 Parity scenarios `23-workflows` (lists, definitions), `24-workflow-runs` (webhook, ends,
 pause, resume, cancel, restart in a step; answers and tables) `26-workflow-asks`
 (questions, sleep, timeouts), `27-workflow-parts` (signals, store, invoke, start, cancel) and
-`28-workflow-pools`, `29-workflow-times` and `29-workflow-agents` (a scripted Codex; no submitted
-result). Pruning is not compared: it needs an hour to pass. Walk steps "a workflow file", "a workflow run" and "a workflow's
+`28-workflow-pools`, `29-workflow-times` and `29-workflow-agents` (a scripted Codex; `returns` not compared: how it asks again is
+a matter of speed). Pruning is not compared: it needs an hour to pass. Walk steps "a workflow file", "a workflow run" and "a workflow's
 question". Not compared: the route's 405, 413 and 429 answers.
 Not tried: a Node.js other than 26 and this machine's 22.21; macOS.
