@@ -949,6 +949,8 @@ fn the_language_and_microphone_of_this_device_are_used() {
     main.open_settings(Page::Voice);
     settle(&mut runtime);
 
+    // Found ones stand below the system's default until they are moved above it.
+    click(&mut runtime, "microphone-up:device:head");
     click(&mut runtime, "microphone-up:device:head");
     click(&mut runtime, "voice-language");
     click(&mut runtime, "language:bg");
@@ -958,7 +960,11 @@ fn the_language_and_microphone_of_this_device_are_used() {
     );
     let kept = Store::new(folder.clone()).voice_device();
     assert_eq!(kept.language, "bg");
-    assert_eq!(kept.order()[0], Entry::Device(found[1].clone()));
+    let head = Entry::Device {
+        id: found[1].id.clone(),
+        label: found[1].name.clone(),
+    };
+    assert_eq!(kept.order()[0], head);
 
     runtime.update(|app, _| {
         app.main_mut().expect("the main screen").close_settings();
@@ -1394,4 +1400,54 @@ fn the_keys_of_dictation_record_and_write_down_and_may_be_held() {
     }
     settle(&mut runtime);
     assert_eq!(mic.open.get(), 0);
+}
+
+#[test]
+fn the_dictionary_is_kept_and_goes_with_a_recording() {
+    let folder = std::env::temp_dir().join(format!("talia-voice-words-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let (mut runtime, _mic) = ready_in(Store::new(folder.clone()));
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .open_settings(Page::Voice);
+    });
+    settle(&mut runtime);
+
+    let typed = |runtime: &mut Runtime<App>, words: &str| {
+        for letter in words.chars() {
+            runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+        }
+        runtime.key(KeyEvent::from(Key::Enter));
+        settle(runtime);
+    };
+    click(&mut runtime, "voice-word");
+    typed(&mut runtime, "Talia, Rune");
+    click(&mut runtime, "alias:Talia");
+    typed(&mut runtime, "tall ya");
+    click(&mut runtime, "remove-word:Rune");
+    click(&mut runtime, "voice-fillers");
+
+    let kept = Store::new(folder.clone()).voice_device();
+    assert_eq!(kept.words.len(), 1);
+    assert_eq!(kept.words[0].term, "Talia");
+    assert_eq!(kept.words[0].aliases, ["tall ya"]);
+    assert!(!kept.remove_fillers);
+    assert!(kept.silence_filtering);
+
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").close_settings();
+    });
+    settle(&mut runtime);
+    click(&mut runtime, "dictate");
+    let sent = asked(main_of(&runtime))
+        .iter()
+        .find_map(|ask| match ask {
+            Ask::Start { options, .. } => Some(options.value()),
+            _ => None,
+        })
+        .expect("a recording begun");
+    assert_eq!(sent["speechRemoveFillerWords"], false);
+    assert_eq!(sent["speechCustomWords"][0]["term"], "Talia");
+    let _ = std::fs::remove_dir_all(folder);
 }

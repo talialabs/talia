@@ -274,6 +274,7 @@ mod viewer_view;
 mod voice_device_view;
 mod voice_keys_view;
 mod voice_mic_view;
+mod voice_words_view;
 mod waits_scenes;
 mod warnings_view;
 mod ways_scenes;

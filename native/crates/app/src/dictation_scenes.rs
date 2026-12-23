@@ -139,11 +139,13 @@ pub(crate) fn devices(app: &mut App, dark: bool) {
             },
             Entry::Default,
         ],
+        ..VoiceDevice::default()
     };
     let listed = found.to_vec();
     main.dictation
         .set_microphones(Rc::new(move || listed.clone()), chosen);
     main.open_settings(Page::Voice);
+    usage_scenes::session(main);
 }
 
 /// The same page with a test recording made, to be heard.

@@ -6,6 +6,7 @@ use std::io;
 use serde::{Deserialize, Serialize};
 
 use super::order::{Entry, order};
+use super::vocabulary::Word;
 use crate::store::Store;
 
 const FILE: &str = "voice-device.json";
@@ -93,6 +94,19 @@ pub struct VoiceDevice {
     /// The order they are preferred in, as it was saved (`voiceMicrophones`).
     #[serde(default)]
     pub microphones: Vec<Entry>,
+    /// Names and terms to spell the person's way (`speechCustomWords`).
+    #[serde(default, rename = "speechCustomWords")]
+    pub words: Vec<Word>,
+    #[serde(default, rename = "speechTranslateToEnglish")]
+    pub translate: bool,
+    #[serde(default = "on", rename = "speechSilenceFiltering")]
+    pub silence_filtering: bool,
+    #[serde(default = "on", rename = "speechRemoveFillerWords")]
+    pub remove_fillers: bool,
+}
+
+fn on() -> bool {
+    true
 }
 
 impl VoiceDevice {
@@ -123,6 +137,10 @@ impl Default for VoiceDevice {
             language: AUTO.to_owned(),
             microphone: None,
             microphones: Vec::new(),
+            words: Vec::new(),
+            translate: false,
+            silence_filtering: true,
+            remove_fillers: true,
         }
     }
 }

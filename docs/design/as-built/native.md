@@ -1274,8 +1274,14 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
   `app/src/voice_device_view.rs`). A chosen input that is gone gives way to the
   system's. The list of inputs is Rune's; only the app itself asks for it, and
   no real one was listed or opened by a test. Languages the table has no name
-  for are shown by their code. The web app keeps an order of microphones; this
-  keeps the one chosen.
+  for are shown by their code.
+- Microphones are kept in the person's order, as the web keeps it
+  (`client/src/dictation/order.rs`, held to `microphoneOrder.ts`): the first
+  that is there records. "Test microphone" records ten seconds and plays them
+  back, on this device only (`app/dictation/mic_test.rs`,
+  `voice_mic_view.rs`); the microphone is closed when the page is left or
+  another one is preferred. Rows move with buttons, not by dragging. No real
+  microphone or speaker was used by a test.
 - A provider's key is saved and removed from the same page
   (`dictation/keys.rs`, `app/dictation/key_form.rs`, `voice_keys_view.rs`). The
   server keeps it and never gives it out; the app holds what is typed only while
@@ -1298,6 +1304,12 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
   field, the shortcut, the button's context menu.
 - A waiting send that is dropped says why. Pairing the server again keeps the
   words still being written: the old connection is held until they are there.
+
+Page Voice also holds "Your dictionary" (this device; other spellings; at most 100 words) and the
+switches translate (only where the server's model translates), silence filtering (off for OpenAI)
+and filler words; all go with each recording. Spellings are not brought to one Unicode form, as the
+web app does. Missing: cleanup, the project's dictionary editor, raw audio, the shortcut's mode,
+the model test and the engine rows.
 
 ## Reading aloud
 

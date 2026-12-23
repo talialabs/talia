@@ -6,12 +6,14 @@
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use rune::TextEdit;
 use rune::{Mods, Tx, Waker};
 use serde_json::Value;
 use talia_native_client::client::Client;
+use talia_native_client::dictation::vocabulary::{Word, vocabulary};
 use talia_native_client::dictation::{
     Ask, Capabilities, Capture, Chosen, ChosenMicrophone, Draft, Heard, ModelChange, Models, Offer,
-    Options, VoiceDevice, Way, change, hints,
+    Options, VoiceDevice, Way, change,
     order::{preferred_id, remember},
     project_words,
 };
@@ -29,6 +31,7 @@ use crate::speaker::Speaker;
 mod comment;
 mod key_form;
 mod mic_test;
+mod words;
 
 use comment::{Note, Then};
 pub use key_form::KeyForm;
@@ -74,6 +77,9 @@ pub struct State {
     found: Vec<ChosenMicrophone>,
     device: VoiceDevice,
     picking: Option<Pick>,
+    /// What stands in the dictionary's field, and the word another spelling is being typed for.
+    word: TextEdit,
+    alias: Option<(String, TextEdit)>,
     /// What plays the test of a microphone back.
     speaker: Option<Rc<dyn Speaker>>,
     test: Option<MicTest>,
@@ -714,10 +720,19 @@ impl Main {
         let config = self.settings.config().value();
         let row = self.thread_row();
         let project = row.map_or("", |row| row.project_id.as_str());
-        let words = project_words(config, project);
-        let hints = hints(&words, row.map_or("", |row| row.project.as_str()));
+        let shared = project_words(config, project);
+        let shared: Vec<Word> = serde_json::from_value(shared.into()).unwrap_or_default();
+        let device = &self.dictation.device;
+        let title = row.map_or("", |row| row.project.as_str());
+        let (words, hints) = vocabulary(&shared, &device.words, &[title]);
+        let words = words
+            .iter()
+            .filter_map(|word| serde_json::to_value(word).ok())
+            .collect();
         let pcm16 = Capabilities::read(config).pcm16;
-        let language = self.dictation.device.language.clone();
+        let language = device.language.clone();
+        let (translate, remove_fillers) = (device.translate, device.remove_fillers);
+        let silence_filtering = device.silence_filtering;
         self.act(Action::Voice(Ask::Start {
             number,
             way,
@@ -725,6 +740,9 @@ impl Main {
                 language,
                 words,
                 hints,
+                translate,
+                remove_fillers,
+                silence_filtering,
             },
             pcm16,
         }));
@@ -887,6 +905,7 @@ impl Main {
     pub(super) fn dictation_parks(&mut self) {
         self.where_dictated(Self::dictation_leaves);
         self.wipe_key_form();
+        self.wipe_words();
         self.dictation.test = None;
     }
 
