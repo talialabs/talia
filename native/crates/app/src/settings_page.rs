@@ -185,7 +185,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
                 crate::linking_view::page(look, main, app.now),
             ))
             .children(
-                crate::spread_view::settings(app, look)
+                crate::spread_view::settings(app, look, &mut layer)
                     .map(|part| preferences_view::around(look, main, "load-balancing", part)),
             )
             .children(

@@ -16,7 +16,11 @@ pub(crate) fn read(error: &Value) -> bool {
         "IssueOperationError" | "SecretRequestError" | "PeerLinkRequestError" => true,
         // By these two `pull_sharing::route` knows where a call may go.
         "PullRequestOperationError" => error["operation"] == "routeIdentity",
-        "PullRequestUnavailableError" => error["reason"] == "provider-unsupported",
+        // The list leads to the settings where Bitbucket is signed out.
+        "PullRequestUnavailableError" => {
+            error["reason"] == "provider-unsupported"
+                || crate::pull_list_rest::bitbucket_signed_out(error)
+        }
         _ => false,
     }
 }

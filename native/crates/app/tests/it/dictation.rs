@@ -161,7 +161,7 @@ fn cancelled(runtime: &Runtime<App>) -> usize {
 }
 
 #[test]
-fn there_is_no_button_without_a_microphone_or_a_way() {
+fn there_is_no_button_without_a_microphone_and_a_dimmed_one_without_a_way() {
     // An app that cannot record.
     let runtime = scene("tools");
     assert_eq!(button(&runtime), None);
@@ -174,7 +174,18 @@ fn there_is_no_button_without_a_microphone_or_a_way() {
     offered(main, false, Vec::new());
     main.close_settings();
     settle(&mut runtime);
-    assert_eq!(button(&runtime), None);
+    assert_eq!(
+        button(&runtime).as_deref(),
+        Some("Voice input is not ready on atlas. Check Settings > Voice.")
+    );
+    // Turned off on this device: said, and a press records nothing.
+    runtime.update(|app, _| app.choose_voice(Chosen::Off));
+    settle(&mut runtime);
+    let off = "Voice input is off. Turn it on in Settings > Voice.";
+    assert_eq!(button(&runtime).as_deref(), Some(off));
+    let before = asked(main_of(&runtime)).len();
+    click(&mut runtime, "dictate");
+    assert_eq!(asked(main_of(&runtime)).len(), before);
 }
 
 #[test]
@@ -1936,6 +1947,37 @@ fn a_model_of_its_own_for_cleanup_is_a_setting_of_the_server() {
             assert_eq!(actions(&runtime).len(), before);
         }
     }
+}
+
+/// What the server cleans with is what the row says: not a model whose provider is gone.
+#[test]
+fn a_cleanup_model_whose_provider_is_gone_gives_way_to_the_text_model() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let (mut runtime, _) = ready_in(Store::new(folder.path().to_owned()));
+    let mut config = dictation_scenes::config();
+    let provider = config["providers"][0].clone();
+    let model = provider["models"][0].clone();
+    config["settings"]["textGenerationModelSelection"] =
+        json!({"instanceId": provider["instanceId"], "model": model["slug"]});
+    config["settings"]["speechPostProcessingModelSelection"] =
+        json!({"instanceId": "gone-away", "model": "ghost-model"});
+    runtime.update(move |app, _| {
+        app.choose_voice_device(VoiceDevice::switch_cleanup);
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&config);
+        main.open_settings(Page::Voice);
+    });
+    settle(&mut runtime);
+    let elements = runtime.elements();
+    let says = |words: &str| {
+        let has = |one: &Option<String>| one.as_deref().is_some_and(|one| one.contains(words));
+        elements.iter().any(|one| has(&one.text) || has(&one.label))
+    };
+    // A Claude model's button leaves out the "Claude" of its name.
+    let name = model["name"].as_str().expect("a name");
+    let name = name.strip_prefix("Claude ").unwrap_or(name);
+    assert!(!says("ghost-model"));
+    assert!(says(name), "{name}");
 }
 
 #[test]

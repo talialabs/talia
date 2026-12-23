@@ -33,12 +33,12 @@ use crate::app::settings::Page;
 use crate::app::usage::{Breakdown, Metric};
 use crate::app::{App, Main, Pairing, Screen, Server};
 use crate::background_scenes;
-use crate::browser_draw_scenes;
 use crate::browser_extras_scenes;
 use crate::browser_float_scenes;
 use crate::browser_mark_scenes;
 use crate::browser_record_scenes;
 use crate::browser_scenes;
+use crate::browser_style_scenes;
 use crate::code_blocks_scenes;
 use crate::devices_scenes;
 use crate::devices_tools_scenes;
@@ -118,12 +118,14 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::updates_scenes::ALL,
     crate::starts_scenes::ALL,
     crate::spread_scenes::ALL,
+    crate::beside_scenes::ALL,
     crate::ssh_scenes::ALL,
     crate::browse_scenes::ALL,
     crate::pdf_scenes::ALL,
     crate::file_tools_scenes::ALL,
     crate::viewer_scenes::ALL,
     crate::details_card_scenes::ALL,
+    crate::task_line_scenes::ALL,
     crate::preferences_scenes::ALL,
     crate::browser_settings_scenes::ALL,
     crate::providers_scenes::ALL,
@@ -144,8 +146,13 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::pull_review_scenes::ALL,
     crate::comment_help_scenes::ALL,
     crate::pull_branch_scenes::ALL,
+    crate::pull_checks_scenes::ALL,
+    crate::pull_stack_scenes::ALL,
     crate::pull_guide_scenes::ALL,
+    crate::pull_head_scenes::ALL,
     crate::pull_media_scenes::ALL,
+    crate::pulls_empty_scenes::ALL,
+    crate::pull_list_rest_scenes::ALL,
     crate::navigate_scenes::ALL,
 ];
 
@@ -552,6 +559,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("footnotes-dark", |app| {
         code_blocks_scenes::footnotes(app, true)
     }),
+    ("callouts", |app| code_blocks_scenes::callouts(app, false)),
+    ("callouts-dark", |app| {
+        code_blocks_scenes::callouts(app, true)
+    }),
     ("diagram", |app| {
         code_blocks_scenes::diagram(app, false, false)
     }),
@@ -690,11 +701,11 @@ const FIRST: &[(&str, Scene)] = &[
     ("browser", |app| browser_scenes::page(app, false)),
     ("browser-dark", |app| browser_scenes::page(app, true)),
     ("browser-empty", |app| browser_scenes::empty(app, false)),
-    ("browser-draw", |app| {
-        browser_draw_scenes::drawing(app, false)
+    ("browser-style", |app| {
+        browser_style_scenes::styling(app, false)
     }),
-    ("browser-draw-dark", |app| {
-        browser_draw_scenes::drawing(app, true)
+    ("browser-style-dark", |app| {
+        browser_style_scenes::styling(app, true)
     }),
     ("browser-mark", |app| {
         browser_mark_scenes::marking(app, false)
@@ -914,6 +925,9 @@ const FIRST: &[(&str, Scene)] = &[
     ("release-about", |app| {
         release_scenes::about(app, false, false)
     }),
+    ("release-about-dark", |app| {
+        release_scenes::about(app, true, false)
+    }),
     ("release-about-newer", |app| {
         release_scenes::about(app, false, true)
     }),
@@ -1047,14 +1061,18 @@ const FIRST: &[(&str, Scene)] = &[
         let thread = thread_of(Vec::new(), &[]);
         show(app, false, thread);
     }),
-    ("pairing", |app| {
-        app.dark = Some(false);
-        app.screen = Screen::Pairing(Box::new(Pairing::refused(
-            "http://127.0.0.1:4773/pair",
-            "There is no code in this link. Paste the whole line after “Pairing URL:”.",
-        )));
-    }),
+    ("pairing", |app| pairing(app, false)),
+    ("pairing-dark", |app| pairing(app, true)),
 ];
+
+/// The screen that asks for a server, with a link that was refused.
+fn pairing(app: &mut App, dark: bool) {
+    app.dark = Some(dark);
+    app.screen = Screen::Pairing(Box::new(Pairing::refused(
+        "http://127.0.0.1:4773/pair",
+        "There is no code in this link. Paste the whole line after “Pairing URL:”.",
+    )));
+}
 
 /// A real server, for the comparison with the web app (`native/looks`): the session of this home
 /// folder, the thread `TALIA_LOOKS_THREAD` open, and the time stopped at `TALIA_LOOKS_NOW`
@@ -1222,6 +1240,7 @@ fn shell(first: ThreadState) -> ShellView {
         let mut row = ThreadRow::sample(id, title, project, state, NOW - minutes * MINUTE);
         row.branch = Some("feat/fog-signal".into());
         row.cwd = "/work/lighthouse".into();
+        row.root = "/work/lighthouse".into();
         let id = match project {
             "Lighthouse" => "p1",
             "Harbour map" => "p2",
@@ -1333,6 +1352,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         origins: Arc::default(),
         stop: None,
         tasks: None,
+        task_line: None,
         resume: Default::default(),
         stamps: Default::default(),
     }

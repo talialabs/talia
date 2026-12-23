@@ -111,7 +111,7 @@ export const comment = (id, body, over = {}) => ({
 let paged = false;
 let broken = false;
 
-const answer = (method, path) => {
+export const answer = (method, path) => {
   const [at, query = ""] = path.split("?");
   const params = new URLSearchParams(query);
   const page = Number(params.get("page") ?? "1");
@@ -265,7 +265,7 @@ export const serve = ({ change, viewed } = {}) => {
 const listed = { state: "open" };
 export const reference = { provider: "forgejo", host: HOST, projectId: "app", repository: "acme/app", number: 4 };
 const carried = { ...listed, limit: 1, cursors: { [`${HOST} acme/app`]: "2026-01-02T00:00:04.000Z|1|4" } };
-const CASES = [
+export const CASES = [
   { name: "the open ones", method: "list", input: listed },
   { name: "the merged ones", method: "list", input: { state: "merged" } },
   { name: "filtered by a label and by checks", method: "list", input: { state: "open", filters: { labels: [["BUG"]], checks: "passing", draft: "hide" } } },
@@ -336,4 +336,18 @@ if (process.argv[1].endsWith("/forgejo.mjs")) {
     viewed.push({ name: test.name, marks, steps, rows, asked: reader.taken() });
   }
   writeExpected("forgejo_viewed", viewed);
+
+  // The same pull requests, read and answered through the checkout of another
+  // repository on the host.
+  project.repositoryIdentity = JSON.parse(JSON.stringify(project.repositoryIdentity).replaceAll("acme/app", "acme/site").replace('"name":"app"', '"name":"site"'));
+  const elsewhere = [];
+  for (const test of CASES.filter(({ name }) => ["one pull request", "its conversation", "its changes", "the summary of 4", "a label put on"].includes(name))) {
+    const upstream = serve();
+    paged = broken = false;
+    const said = await upstream.call((pullRequests) => pullRequests[test.method](test.input, test.options));
+    elsewhere.push({ ...test, answer: said, asked: upstream.taken() });
+    console.log("elsewhere:", test.name, said.error ? JSON.stringify(said.error).slice(0, 300) : "ok");
+    await upstream.dispose();
+  }
+  writeExpected("forgejo_elsewhere", elsewhere);
 }

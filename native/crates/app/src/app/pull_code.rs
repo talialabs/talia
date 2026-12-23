@@ -73,6 +73,10 @@ pub struct Code {
     /// The page asked for and not answered.
     asking: Option<Option<String>>,
     error: Option<String>,
+    /// The diff got no connection to the server: [`Main::lost_on`], and the page that was asked.
+    lost: Option<(u64, Option<String>)>,
+    /// The same for the marks of the viewed files.
+    marks_lost: Option<u64>,
     pub viewed: Viewed,
     pub viewed_error: Option<String>,
     folds: Folds,
@@ -272,7 +276,7 @@ fn without_spaces(mut file: FileDiff) -> FileDiff {
     file
 }
 
-fn change_of(file: &FileDiff) -> &'static str {
+pub(super) fn change_of(file: &FileDiff) -> &'static str {
     use rune_kit::diff::FileStatus;
     match file.status {
         FileStatus::Added => "new",
@@ -452,9 +456,31 @@ impl Main {
                 self.read_viewed(&shown);
             }
         }
+        self.reread_lost_diff(&shown);
         self.draw_pull_code();
         self.mark_pull_lines();
         self.want_guide_files();
+    }
+
+    /// Asks once more for what of the diff was lost with the connection.
+    fn reread_lost_diff(&mut self, shown: &Shown) {
+        let Some(code) = self.pull_code.code.get(&shown.key) else {
+            return;
+        };
+        let diff = code.lost.clone();
+        let diff = diff.filter(|(on, _)| self.reached_since(Some(*on)));
+        let marks = self.reached_since(code.marks_lost);
+        let afresh = code.afresh;
+        if let Some((_, cursor)) = diff {
+            if afresh {
+                self.ask_pull_slice(shown, cursor);
+            } else {
+                self.load_pull_diff(shown);
+            }
+        }
+        if marks {
+            self.read_viewed(shown);
+        }
     }
 
     /// The first page, for a new load.
@@ -467,6 +493,7 @@ impl Main {
         code.number = number;
         code.asking = Some(None);
         code.error = None;
+        code.lost = None;
         code.afresh = false;
         // Files read by themselves may be of older commits than what is read now.
         code.withheld.clear();
@@ -477,6 +504,7 @@ impl Main {
         self.call(
             Call::change(talia_native_client::commits::pulls::INVALIDATE, payload),
             move |main, answer| {
+                let lost = answer.as_ref().err().and_then(|one| main.lost_on(one));
                 let Some(code) = main.pull_code.code.get_mut(&shown.key) else {
                     return;
                 };
@@ -489,7 +517,10 @@ impl Main {
                         code.afresh = true;
                         main.ask_pull_slice(&shown, None);
                     }
-                    Err(refusal) => code.error = Some(refusal_words(&refusal)),
+                    Err(refusal) => {
+                        code.error = Some(refusal_words(&refusal));
+                        code.lost = lost.map(|on| (on, None));
+                    }
                 }
             },
         );
@@ -504,6 +535,7 @@ impl Main {
         }
         code.asking = Some(cursor.clone());
         code.error = None;
+        code.lost = None;
         let number = code.number;
         let payload = code::diff_payload(
             &shown.payload,
@@ -513,6 +545,7 @@ impl Main {
         );
         let key = shown.key.clone();
         self.call(Call::read(code::DIFF, payload), move |main, answer| {
+            let lost = answer.as_ref().err().and_then(|one| main.lost_on(one));
             let Some(code) = main.pull_code.code.get_mut(&key) else {
                 return;
             };
@@ -520,6 +553,7 @@ impl Main {
                 return;
             }
             code.asking = None;
+            code.lost = lost.map(|on| (on, cursor.clone()));
             let read = answer
                 .map_err(|refusal| refusal_words(&refusal))
                 .and_then(|answer| {
@@ -711,12 +745,15 @@ impl Main {
             return;
         };
         let number = code.viewed.read_asked();
+        code.marks_lost = None;
         let key = shown.key.clone();
         let call = Call::read(code::FILES_VIEWED, shown.payload.clone());
         self.call(call, move |main, answer| {
+            let lost = answer.as_ref().err().and_then(|one| main.lost_on(one));
             let Some(code) = main.pull_code.code.get_mut(&key) else {
                 return;
             };
+            code.marks_lost = lost;
             match answer {
                 Ok(answer) => {
                     if code.viewed.read(number, &answer) {

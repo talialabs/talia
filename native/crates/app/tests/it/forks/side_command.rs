@@ -112,7 +112,7 @@ fn a_side_command_that_starts_nothing_keeps_its_words() {
     for (refusal, said) in [
         (
             Refusal {
-                tag: "OrchestrationDispatchCommandError".into(),
+                tag: "OrchestrationV2DispatchCommandError".into(),
                 text: "Thread t1 was deleted.".into(),
             },
             "Could not start a side chat. Thread t1 was deleted.",

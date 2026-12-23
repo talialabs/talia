@@ -20,6 +20,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("spread-menu-dark", |app| menu(app, true)),
     ("spread-settings", |app| settings(app, false)),
     ("spread-settings-dark", |app| settings(app, true)),
+    ("spread-settings-away", |app| away(app, false)),
+    ("spread-settings-away-dark", |app| away(app, true)),
 ];
 
 fn config(name: &str) -> Value {
@@ -112,3 +114,21 @@ pub(crate) fn settings(app: &mut App, dark: bool) {
         scenes::answer_call(main, "peerLinks.list", json!({"links": []}));
     }
 }
+
+/// The same page with a machine that is off line and one with a long name, as far as anyone can
+/// see them go wrong.
+pub(crate) fn away(app: &mut App, dark: bool) {
+    let mut attic = tower(app, dark);
+    attic.environment = LONG_NAME.into();
+    attic.view.connection = Connection::Waiting {
+        failures: 3,
+        reason: "https://env-attic.example.test cannot be reached".into(),
+    };
+    attic.origin = "https://env-attic.example.test".into();
+    settings(app, dark);
+    app.machines.known.push(known("env-attic", LONG_NAME));
+    app.machines.hold_screen("env-attic", attic);
+}
+
+/// Sixty letters.
+const LONG_NAME: &str = "The lighthouse keeper's old workshop laptop up in the north ";

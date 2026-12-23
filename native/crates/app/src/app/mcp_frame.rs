@@ -472,7 +472,11 @@ impl Main {
             .filter_map(|one| one.app.as_deref());
         // A question under any app: it would lie there unseen, and be ready under the pointer.
         let asked = apps.any(|run| !run.questions.is_empty());
-        if asked || self.full_app().is_some() || self.app_awaits_person(spot, side.as_deref()) {
+        if self.beside.behind
+            || asked
+            || self.full_app().is_some()
+            || self.app_awaits_person(spot, side.as_deref())
+        {
             return false;
         }
         let shows = self.pane_ref(spot.pane).and_then(|pane| pane.thread());

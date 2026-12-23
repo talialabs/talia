@@ -6,6 +6,7 @@
 //! otherwise whole to `/api/voice/transcribe`, or to `/api/voice/cloud/<provider>/transcribe` with
 //! the key the server keeps. Dropping a recording ([`Ask::Cancel`]) ends what is under way.
 
+pub mod browser;
 pub mod cleanup;
 mod desk;
 mod device;
