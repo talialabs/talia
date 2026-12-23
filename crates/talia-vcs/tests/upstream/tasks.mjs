@@ -75,6 +75,7 @@ async function record(test) {
   const steps = [];
   const program = Effect.gen(function* () {
     const folders = yield* TaskFolders.TaskFolders;
+    const git = yield* GitVcsDriver.GitVcsDriver;
     const writes = yield* Writes.LayoutCommandApprovalWrites;
     const config = yield* ServerConfig.ServerConfig;
     const projectId = Kit.taskFoldersTestProjectId;
@@ -149,6 +150,31 @@ async function record(test) {
             force: step.remove.force,
             projectCommands: "permitted",
           });
+        }
+        if (step.undo) {
+          // As CheckpointRollbackService.ts:307-325 calls it. The user reads only
+          // that the undo failed.
+          const taskFolder = yield* folders.find(made.path);
+          return yield* folders
+            .restore({
+              taskFolder,
+              branch: made.refName,
+              projectCommands: "permitted",
+              recreate: (checkout) =>
+                git.pruneWorktrees({ cwd: checkout.repositoryPath }).pipe(
+                  Effect.andThen(
+                    git.createWorktree(
+                      {
+                        cwd: checkout.repositoryPath,
+                        refName: made.refName,
+                        path: checkout.worktreePath,
+                      },
+                      { refreshIndexBeforeReturning: true },
+                    ),
+                  ),
+                ),
+            })
+            .pipe(Effect.as(null), Effect.mapError(() => ({ detail: "failed" })));
         }
         if (step.layoutCommands) return yield* folders.layoutCommands(projectId);
         if (step.approve) {
