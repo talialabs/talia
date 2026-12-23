@@ -190,9 +190,23 @@ fn program(name: &str) -> PathBuf {
 /// finds, and some of them reach the network by themselves (`az` does).
 const HOST_TOOLS: [&str; 8] = ["az", "cafe", "fj", "gh", "glab", "gt", "origin", "src"];
 
+/// What the system's own folders hold that reaches a host, the user's keys or the user's screen
+/// (a Mac's do).
+const SYSTEM_TOOLS: [&str; 7] = [
+    "curl",
+    "open",
+    "osascript",
+    "security",
+    "ssh",
+    "xcrun",
+    "xdg-open",
+];
+
 /// `PATH` for a server under test: the test's own programs in `<home>/bin` (a scripted `gh`), then
-/// for each code host's tool one that only fails, the machine's `node` (workflows run on it, and it
-/// is often not in a system folder), then the system's own folders. Not the machine's `PATH`: a server would start the agents and tools installed on it, which reach the network.
+/// for each code host's tool and each of the system's that reaches out one that only fails, the
+/// machine's `node` (workflows run on it, and it is often not in a system folder), then the system's
+/// own folders. Not the machine's `PATH`: a server would start the agents and tools installed on it,
+/// which reach the network.
 ///
 /// # Panics
 ///
@@ -201,7 +215,7 @@ const HOST_TOOLS: [&str; 8] = ["az", "cafe", "fj", "gh", "glab", "gt", "origin",
 pub fn server_path(home: &Home) -> OsString {
     let absent = home.path().join("absent");
     std::fs::create_dir_all(&absent).expect("a folder");
-    for tool in HOST_TOOLS {
+    for tool in HOST_TOOLS.iter().chain(&SYSTEM_TOOLS) {
         devices::program(&absent.join(tool), "#!/bin/sh\nexit 127\n");
     }
     let machine = std::env::var_os("PATH").unwrap_or_default();
@@ -226,6 +240,61 @@ pub fn server_path(home: &Home) -> OsString {
     std::env::join_paths(folders).expect("folders without a colon")
 }
 
+/// What a server under test is started with, apart from what its test adds: none may reach a host
+/// or this user's keys, whatever the machine has installed.
+#[must_use]
+pub fn server_environment(home: &Home) -> Vec<(OsString, OsString)> {
+    let variables = [
+        ("PATH", server_path(home)),
+        ("HOME", home.path().join("home").into()),
+        // A server reads the `PATH` of a login shell over its own, and a Mac's puts the system's
+        // folders ahead of the test's.
+        ("SHELL", test_shell(home.path()).into()),
+        // Not the system's own file of git, which on a Mac hands out the Keychain's passwords.
+        ("GIT_CONFIG_NOSYSTEM", "1".into()),
+        // No `https` and no `git`; `ssh` is the one on `PATH`, the test's or one that fails.
+        ("GIT_ALLOW_PROTOCOL", "file:ssh".into()),
+        // Never the machine's own systemd.
+        ("TALIA_AGENT_SCOPES", "".into()),
+    ];
+    variables.map(|(name, value)| (name.into(), value)).into()
+}
+
+/// A shell in `<folder>/shell`, by the user's shell's name: a reading of the login shell (`-ilc`)
+/// gets the test's `.profile`, if it has one, and none of the machine's. Everything else is the
+/// user's shell.
+///
+/// # Panics
+///
+/// If it cannot be written.
+#[must_use]
+pub fn test_shell(folder: &Path) -> PathBuf {
+    let usual = if cfg!(target_os = "macos") {
+        "/bin/zsh"
+    } else {
+        "/bin/bash"
+    };
+    let real = std::env::var_os("SHELL").map(PathBuf::from);
+    let real = real.filter(|shell| {
+        let name = shell.file_name().and_then(|name| name.to_str());
+        matches!(name, Some("bash" | "dash" | "sh" | "zsh")) && shell.is_file()
+    });
+    let real = real.unwrap_or_else(|| usual.into());
+    let made = folder.join("shell");
+    std::fs::create_dir_all(&made).expect("a folder");
+    let shell = made.join(real.file_name().expect("a name"));
+    // Already there when the server is started again, and may be running.
+    if !shell.exists() {
+        let script = format!(
+            "#!/bin/sh\nif [ \"$1\" = -ilc ]; then\n  if [ -f \"$HOME/.profile\" ]; then . \"$HOME/.profile\"; fi\n  \
+             exec /bin/sh -c \"$2\"\nfi\nexec '{}' \"$@\"\n",
+            real.display()
+        );
+        devices::program(&shell, &script);
+    }
+    shell
+}
+
 pub struct Server {
     child: Child,
     pub origin: String,
@@ -247,25 +316,12 @@ impl Server {
             .append(true)
             .open(&errors)
             .expect("a log");
-        let path = server_path(home);
-        // The server takes the `PATH` of a login shell, which may put the system's folders ahead of
-        // the test's own (a Mac does). So git is told its `ssh` outright: the test's, or one that
-        // only fails, and never one that reaches a host.
-        let mut ssh = home.path().join("bin/ssh");
-        if !ssh.is_file() {
-            ssh = home.path().join("absent/ssh");
-            devices::program(&ssh, "#!/bin/sh\nexit 255\n");
-        }
         let mut child = Command::new(program("talia"))
             // Nothing of the shell: it may belong to an agent of a live server.
             .env_clear()
-            .env("PATH", path)
-            .env("GIT_SSH", ssh)
+            .envs(server_environment(home))
             .envs(devices::environment(home))
             .envs(flags(home))
-            .env("HOME", home.path().join("home"))
-            // Never the machine's own systemd.
-            .env("TALIA_AGENT_SCOPES", "")
             // Test machines forbid the browser's sandbox.
             .env("T3CODE_SERVER_BROWSER_SANDBOX", "0")
             .envs(variables.iter().copied())

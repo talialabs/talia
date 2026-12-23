@@ -8,7 +8,7 @@ use talia_native_client::model_list::{Entry, Line, Listed};
 use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::look::{BADGE, Look, SMALL, TINY, TINY_MEDIUM};
-use crate::{agent_sign, composer, icons};
+use crate::{agent_sign, composer, icons, pane_view};
 
 /// The key of the search field.
 pub const SEARCH: &str = "model-search";
@@ -150,7 +150,7 @@ fn tab(
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.show_model_tab(tab.clone());
-                tx.focus(SEARCH, false);
+                pane_view::focus_now(main, tx, SEARCH, false);
             }
         });
     if on {
@@ -323,7 +323,7 @@ fn model(
             if let Some(main) = app.main_mut() {
                 if tx.mods().shift && main.offers_several() {
                     main.toggle_model(&instance, &slug);
-                    tx.focus(SEARCH, false);
+                    pane_view::focus_now(main, tx, SEARCH, false);
                 } else {
                     main.choose_model(&instance, &slug);
                     composer::focus(main, tx);

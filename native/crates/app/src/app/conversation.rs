@@ -361,7 +361,8 @@ impl Main {
         Arc::ptr_eq(of, file).then_some(image)
     }
 
-    fn folder(&self) -> Option<String> {
+    /// The folder a message's files are read from.
+    pub(crate) fn folder(&self) -> Option<String> {
         let row = self.thread_row()?;
         Some(row.cwd.clone()).filter(|cwd| !cwd.is_empty())
     }

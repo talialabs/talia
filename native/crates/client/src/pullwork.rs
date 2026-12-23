@@ -111,7 +111,7 @@ fn field(value: &str) -> String {
 }
 
 /// The host's short and long word for a pull request, from its address.
-fn words(url: &str) -> (&'static str, &'static str) {
+pub(crate) fn words(url: &str) -> (&'static str, &'static str) {
     if url.contains("/-/merge_requests/") {
         ("MR", "merge request")
     } else {
@@ -230,9 +230,14 @@ fn digest(value: &str) -> String {
     format!("{forward:08x}{reverse:08x}")
 }
 
-/// `toKindScopedComposerContextId` of `pull-request-context:<url>`.
+/// The id of the pull request's own chip.
 fn context_id(url: &str) -> String {
-    let producer = format!("review-comment_pull-request-context:{url}");
+    scoped_id(&format!("pull-request-context:{url}"))
+}
+
+/// `toKindScopedComposerContextId` of a review comment.
+pub(crate) fn scoped_id(id: &str) -> String {
+    let producer = format!("review-comment_{id}");
     let plain = |letter: char| letter.is_ascii_alphanumeric() || matches!(letter, '-' | '_');
     if producer.len() <= 128 && producer.chars().all(plain) {
         return producer;

@@ -308,19 +308,39 @@ fn send_failure(thread: &ThreadId, error: &DispatchError) -> ToolError {
         }
         _ => {
             let reason = match error {
-                DispatchError::Dispatch {
-                    cause: Some(cause), ..
-                }
-                | DispatchError::Rejected {
-                    cause: Some(cause), ..
-                } => cause.to_string(),
                 DispatchError::PreviouslyRejected { detail, .. } => detail.clone(),
-                _ => error.to_string(),
+                _ => talia_rules::user_facing_error(error).unwrap_or_else(|| error.to_string()),
             };
             refused(
                 "orchestration_error",
                 format!("Unable to send to thread {thread}: {reason}"),
             )
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use talia_kernel::{SinkError, cause};
+    use talia_store::rusqlite;
+
+    #[test]
+    fn an_agent_reads_what_to_do_about_a_full_database() {
+        let full = rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(13), None);
+        let write = SinkError::Write {
+            event_count: 1,
+            cause: Some(cause(full)),
+        };
+        let error = DispatchError::Dispatch {
+            command_id: talia_kernel::testing::id("c"),
+            command_type: "message.dispatch",
+            cause: Some(cause(write)),
+        };
+        let told = format!(
+            "{:?}",
+            send_failure(&talia_kernel::testing::id("t"), &error)
+        );
+        assert!(told.contains("Unable to send to thread t: The T3 Code server could not save"));
     }
 }

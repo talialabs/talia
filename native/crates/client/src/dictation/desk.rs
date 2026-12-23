@@ -212,6 +212,16 @@ impl Desk {
                 // Not to be dropped with a look at the list: a download goes on.
                 tokio::spawn(models::change(wires, number, watched, change, id));
             }
+            Ask::Clean { number, body } => {
+                // Under the recording's number: `Cancel` ends the request.
+                let (sender, mut feed) = mpsc::unbounded_channel();
+                self.takes.insert(number, sender);
+                tokio::spawn(async move {
+                    if let Some(cleaned) = unless_dropped(&mut feed, clean(&wires, &body)).await {
+                        wires.tell(number, Heard::Cleaned(cleaned));
+                    }
+                });
+            }
             Ask::Audio { number, samples } => self.feed(number, Feed::Audio(samples)),
             Ask::Finish { number } => self.feed(number, Feed::Finish),
             Ask::Again { number } => self.feed(number, Feed::Again),
@@ -226,6 +236,20 @@ impl Desk {
             // A task that failed for good takes nothing more.
             let _ = take.send(feed);
         }
+    }
+}
+
+async fn clean(wires: &Wires, body: &Value) -> Result<String, String> {
+    let answer = wires.post_json(
+        Method::POST,
+        "/api/voice/post-process",
+        body,
+        ENGINE_PATIENCE,
+    );
+    let (worked, answer) = answer.await.map_err(|_| String::new())?;
+    match answer["text"].as_str() {
+        Some(text) if worked => Ok(text.to_owned()),
+        _ => Err(answer["detail"].as_str().unwrap_or_default().to_owned()),
     }
 }
 

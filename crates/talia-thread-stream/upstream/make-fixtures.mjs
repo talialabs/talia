@@ -2,7 +2,7 @@
 // and what upstream's `subscribeThread` sends for them.
 //
 //   . scripts/upstream-env.sh
-//   node crates/talia-thread-stream/upstream/make-fixtures.mjs [recordings-dir]
+//   node crates/talia-thread-stream/upstream/make-fixtures.mjs [recordings-dir] [only]
 //
 // The input events of the recorded threads are taken from upstream's recorded
 // provider sessions (`verifier/expected` of the first attempt); the other
@@ -11,6 +11,7 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
+import * as NodeZlib from "node:zlib";
 
 import {
   Effect,
@@ -19,12 +20,15 @@ import {
   upstreamModule,
   withDatabase,
 } from "../../talia-store/upstream/lib.mjs";
+import { folded } from "./folded.mjs";
 import { decodeEvent, encodeEvent, scenarios } from "./scenarios.mjs";
 
 const here = NodePath.dirname(NodeURL.fileURLToPath(import.meta.url));
 const out = NodePath.join(here, "../tests/fixtures");
 const recordings =
   process.argv[2] ?? NodePath.join(NodeOS.homedir(), "talia-restart/first-attempt/verifier/expected");
+
+const only = process.argv[3] ?? "";
 
 const Schema = await upstreamModule("node_modules/effect/dist/Schema.js");
 const Stream = await upstreamModule("node_modules/effect/dist/Stream.js");
@@ -133,11 +137,28 @@ const web = {
 };
 const bounded = { acceptBoundedSnapshot: true, requestCompletionMarker: true };
 
-async function fixture(name, events, { full = true, live } = {}) {
+// As the web app subscribes, and with each flag by itself.
+const work = { acceptDeferredWork: true };
+const turns = { ...work, acceptDeferredTurns: true };
+
+/** The ways to ask for folds. */
+const folding = (last) => ({
+  "bounded work": { ...bounded, ...work },
+  "bounded turns": { ...bounded, ...turns },
+  "web work": { ...web, ...work },
+  "web turns": { ...web, ...turns },
+  "turns without work": { ...web, acceptDeferredTurns: true },
+  "whole with turns": { ...turns },
+  "resume with turns": { ...web, ...turns, afterSequence: Math.max(last - 20, 0) },
+});
+
+async function fixture(name, events, { full = true, live, folds = false, convert } = {}) {
+  if (!name.includes(only)) return;
   const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "talia-stream-"));
   const file = NodePath.join(directory, "state.sqlite");
   try {
     await withDatabase(file, Migrations.runMigrations({}));
+    await convert?.(file);
     const result = await withDatabase(
       file,
       Effect.gen(function* () {
@@ -151,7 +172,9 @@ async function fixture(name, events, { full = true, live } = {}) {
         for (const threadId of threadIds) {
           const [{ last }] = yield* sql`SELECT MAX(sequence) AS last FROM orchestration_events
             WHERE stream_id = ${threadId}`;
-          const variants = {
+          const variants = folds
+            ? folding(last)
+            : {
             ...(full ? { full: {} } : { bounded }),
             web,
             resume: { ...web, afterSequence: Math.max(last - 20, 0) },
@@ -165,7 +188,7 @@ async function fixture(name, events, { full = true, live } = {}) {
         }
         // Live events come last: they change the database for every later case.
         if (live !== undefined) {
-          const input = { threadId: live.threadId, ...web };
+          const input = { threadId: live.threadId, ...web, ...(folds ? turns : {}) };
           const written = [];
           const batches = [];
           const items = yield* subscribe(
@@ -194,7 +217,13 @@ async function fixture(name, events, { full = true, live } = {}) {
       }).pipe(Effect.provide(app)),
     );
     NodeFS.mkdirSync(out, { recursive: true });
-    NodeFS.writeFileSync(NodePath.join(out, `${name}.json`), `${JSON.stringify(result)}\n`);
+    const text = `${JSON.stringify(result)}\n`;
+    if (folds) {
+      const packed = NodeZlib.gzipSync(text, { level: 9 });
+      NodeFS.writeFileSync(NodePath.join(out, `${name}.json.gz`), packed);
+    } else {
+      NodeFS.writeFileSync(NodePath.join(out, `${name}.json`), text);
+    }
     console.log(name, result.cases.map((entry) => `${entry.name}:${entry.items.length}`).join(" "));
   } finally {
     NodeFS.rmSync(directory, { recursive: true, force: true });
@@ -256,5 +285,12 @@ for (const name of [
 {
   const thread = bulky();
   await fixture("syn_bulky", thread.events);
+}
+for (const name of ["mixed", "attempts", "helpers", "live", "family", "changing", "kinds", "converted"]) {
+  const { threads: made, events, later, undone, convert } = folded[name];
+  // A new turn after folded ones, and their undo, while a client listens.
+  const live = undone && { threadId: made[0].threadId, batches: [later.slice(-20), undone] };
+  const before = undone ? [...events, ...later.slice(0, -20)] : events;
+  await fixture(`folded_${name}`, before, { folds: true, live, convert });
 }
 process.exit(0);

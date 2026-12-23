@@ -4,20 +4,31 @@
 use rune::{Align, El, ScrollSpec, Side, col, el, icon, row, text};
 use talia_native_client::timeline::Warning;
 
-use crate::app::App;
+use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
-use crate::rows;
+use crate::{pane_view, rows};
 
 /// The key of the "Working" row, by which the list is open or not.
 const ROW: &str = "working";
 const CHIP: &str = "turn-warnings";
 
+/// Where the list opens: the side chat of a pane can have a running turn as its thread has.
+fn place(beside: Option<&str>) -> String {
+    format!("{CHIP}:{}", beside.unwrap_or_default())
+}
+
 fn count(one: &Warning) -> Option<String> {
     (one.count > 1).then(|| format!("\u{d7}{}", one.count))
 }
 
-pub fn chip(look: &Look, warnings: &[Warning], open: bool) -> Option<El> {
+pub fn chip(
+    look: &Look,
+    main: &Main,
+    beside: Option<&str>,
+    warnings: &[Warning],
+    open: bool,
+) -> Option<El> {
     let (words, label) = match warnings {
         [] => return None,
         [one] => {
@@ -56,11 +67,11 @@ pub fn chip(look: &Look, warnings: &[Warning], open: bool) -> Option<El> {
                 .max_w(176.0)
                 .truncate(),
         );
-    Some(chip)
+    Some(pane_view::opens(main, &place(beside), chip))
 }
 
 /// The list, under the chip, and behind it what a press beside it closes.
-pub fn list(look: &Look, warnings: &[Warning]) -> Vec<El> {
+pub fn list(look: &Look, main: &Main, beside: Option<&str>, warnings: &[Warning]) -> Vec<El> {
     if warnings.is_empty() {
         return Vec::new();
     }
@@ -70,7 +81,7 @@ pub fn list(look: &Look, warnings: &[Warning]) -> Vec<El> {
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .anchored_backdrop(CHIP)
+        .anchored_backdrop(pane_view::way_back(main, &place(beside)))
         .on_press(close);
     let entries = warnings.iter().enumerate().map(|(index, one)| {
         let title = one.title.as_ref().map(|title| {
@@ -118,7 +129,12 @@ pub fn list(look: &Look, warnings: &[Warning]) -> Vec<El> {
         .key("turn-warnings-list")
         .role("dialog")
         .label(heading)
-        .anchored(CHIP, Side::Bottom, Align::End, 4.0)
+        .anchored(
+            pane_view::way_back(main, &place(beside)),
+            Side::Bottom,
+            Align::End,
+            4.0,
+        )
         .w(320.0)
         .max_h(240.0)
         .scroll(ScrollSpec {

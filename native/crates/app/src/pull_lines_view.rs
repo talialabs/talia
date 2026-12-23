@@ -50,6 +50,9 @@ pub fn card(app: &App, main: &Main, mark: &Annotation, dark: bool) -> El {
                 .mx(8.0)
                 .my(6.0)
                 .child(crate::pull_talk_view::thread(look, main, detail, &thread))
+                .children(crate::pull_ask_view::chat_thread(
+                    look, main, detail, &thread,
+                ))
         });
     }
     main.pull_held()

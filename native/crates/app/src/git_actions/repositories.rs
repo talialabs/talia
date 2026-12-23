@@ -13,6 +13,7 @@ use crate::details_card_view::more;
 use crate::icons;
 use crate::issues_view::scrolls;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::pane_view;
 
 pub fn rows(look: &Look, main: &Main, now: Millis) -> Vec<El> {
     let listed = main.repositories();
@@ -104,6 +105,7 @@ pub(super) fn picker(look: &Look, main: &Main, layers: &mut Vec<El>) {
     };
     let scrim = el()
         .key("repositories-scrim")
+        .a11y_hidden()
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
@@ -178,7 +180,7 @@ fn offered(look: &Look, one: Pinned) -> El {
                 main.pick_repository(one.clone());
                 // A row that is there at once is where the eyes and the keys go next.
                 if main.task_folder().is_none() {
-                    tx.focus_when_shown(format!("{row_key}/repository-head"), false);
+                    pane_view::focus(main, tx, &format!("{row_key}/repository-head"));
                 }
             }
         })

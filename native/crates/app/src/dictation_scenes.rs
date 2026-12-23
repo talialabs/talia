@@ -46,6 +46,7 @@ pub fn config() -> Value {
     let mut config = settings_scenes::config(46);
     config["environment"] = json!({"capabilities": {
         "voiceTranscription": false, "cloudVoiceTranscription": true, "voicePcm16": true}});
+    config["settings"]["speechProjectCustomWords"] = json!([]);
     config
 }
 

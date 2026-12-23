@@ -183,11 +183,14 @@ mod providers_scenes;
 mod providers_view;
 mod publish_scenes;
 mod publish_view;
+mod pull_ask_view;
 pub mod pull_branch_scenes;
 mod pull_branch_view;
 pub mod pull_code_scenes;
 mod pull_code_view;
 mod pull_edit_view;
+pub mod pull_guide_scenes;
+mod pull_guide_view;
 mod pull_lines_view;
 pub mod pull_review_scenes;
 pub mod pull_review_view;
@@ -209,10 +212,12 @@ mod recent_view;
 mod release_scenes;
 mod release_view;
 pub mod rest_scenes;
+mod restore_view;
 pub mod rewind_scenes;
 mod rewind_view;
 mod row_layout_view;
 mod row_menu;
+mod row_samples_view;
 pub mod rows;
 mod saved_views_view;
 pub mod scenes;
@@ -284,6 +289,7 @@ mod usage_model_view;
 pub mod usage_rest_scenes;
 mod usage_rest_view;
 pub mod usage_scenes;
+mod usage_sources_view;
 pub mod usage_view;
 pub mod viewer_scenes;
 mod viewer_view;
@@ -517,6 +523,8 @@ fn panes(app: &App, main: &Main, dark: bool, beside: bool, room: f32) -> El {
                 let drawn = main.with_pane(id, |main| {
                     let shown = if let Some(held) = main.held() {
                         tabs_view::held(app, main, dark, held, wide)
+                    } else if let Some(page) = pages_view::view(app, main, dark, wide) {
+                        page
                     } else if main.on_new_tab() {
                         tabs_view::new_tab(app, main, dark)
                     } else if let Some(draft) = main.new_draft() {
@@ -632,18 +640,16 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             .children(window_frame_view::quit_hint(app, dark));
     }
     let width = cx.window_size().0;
+    main.drawn_in(width);
     let new = main.new_draft();
-    let page = pages_view::view(app, main, dark, width);
     let listed = main.page().is_none() && new.is_none() && main.thread_row().is_some();
     // Side by side, a thread shows what the card has at its message field.
     let alone = main.panes().len() == 1;
     let offered = alone && main.held().is_none() && width >= panel::FITS && listed;
     let details = offered && !main.details_hidden;
-    let thread = page.unwrap_or_else(|| {
-        let taken = if details { panel::WIDTH } else { 0.0 };
-        let room = width - sidebar::width(main, width) - taken;
-        panes(app, main, dark, details, room)
-    });
+    let taken = if details { panel::WIDTH } else { 0.0 };
+    let room = width - sidebar::width(main, width) - taken;
+    let thread = panes(app, main, dark, details, room);
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
     thread_groups_view::menus(app, main, dark, &mut menus);
@@ -671,6 +677,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     }
     let mut questions = Vec::new();
     delete_dialog::view(app, main, dark, &mut questions);
+    restore_view::question(app, main, dark, &mut questions);
     actions::question(app, main, dark, &mut questions);
     snooze_dialog::view(app, main, dark, &mut questions);
     updates_view::dialog(app, main, dark, &mut questions);

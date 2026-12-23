@@ -35,6 +35,14 @@ fn files(folder: &Path, found: &mut Vec<PathBuf>) {
     }
 }
 
+/// `talia_native_testing::server_environment` sets the switch. The crate it is
+/// from is looked at as any other file, so it has to name the switch itself.
+fn takes_the_testing_environment(name: &str, text: &str) -> bool {
+    !name.starts_with("native/crates/testing/")
+        && text.contains("talia_native_testing")
+        && text.contains("server_environment(")
+}
+
 /// Whether this file starts a talia that cargo's own value does not reach.
 fn gets_past_cargo(name: &str, text: &str) -> bool {
     let has = |words: &[&str]| words.iter().any(|word| text.contains(word));
@@ -97,7 +105,9 @@ fn what_starts_a_talia_past_cargo_says_whether_it_gets_scopes() {
             continue;
         }
         looked += 1;
-        if !SWITCH.iter().any(|word| text.contains(word)) {
+        if !SWITCH.iter().any(|word| text.contains(word))
+            && !takes_the_testing_environment(&name, &text)
+        {
             silent.push(name);
         }
     }

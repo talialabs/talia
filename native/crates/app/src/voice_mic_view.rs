@@ -1,14 +1,16 @@
 //! The microphones on Settings → Voice: their order, preferred first (`MicrophoneOrderList.tsx`),
 //! and the test of the one that records (`MicrophoneTest.tsx`).
 
-use rune::{El, Icon, col, el, icon, row, text};
+use rune::{Cursor, Drag, El, Icon, Phase, Tx, col, el, icon, row, text};
 use rune_kit::Slider;
 use talia_native_client::dictation::order::{Entry, forgotten, moved, preferred};
+use talia_native_client::time;
 
 use crate::app::dictation::{TEST_SECONDS, TestPhase};
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
+use crate::tools_view::managed;
 
 /// A square button with a drawing; unlit and not to be pressed when `press` is none.
 fn square(
@@ -77,6 +79,37 @@ fn head(name: &str, about: &str, button: El) -> impl FnOnce(&Look) -> El {
     }
 }
 
+const NO_LIST: &str = "This computer gives talia no list of microphones.";
+
+/// A row's height: its buttons and the space over and under them.
+const ROW: f32 = 36.0;
+
+/// Takes a row to another of the `count` places. Escape puts it back.
+fn grip(look: &Look, key: &str, name: &str, index: usize, count: usize) -> El {
+    let dragged = key.to_owned();
+    el().key(format!("microphone-grip:{key}"))
+        .size(16.0, 28.0)
+        .center()
+        .role("button")
+        .label(format!("Reorder {name}"))
+        .help("Drag to reorder")
+        .cursor(Cursor::Grab)
+        .child(icon(&icons::GRIP, 14.0).color(look.muted))
+        .on_drag(
+            move |app: &mut App, drag: &mut Drag, _: &mut Tx| match drag.phase {
+                Phase::Down => drag.data = index as f32,
+                Phase::Move => {
+                    let last = count.saturating_sub(1) as f32;
+                    let to = (drag.data + (drag.dy / ROW).round()).clamp(0.0, last);
+                    if let Some(main) = app.main_mut() {
+                        main.drag_microphone(&dragged, to as usize);
+                    }
+                }
+                Phase::Up => app.drop_microphone(!drag.cancelled()),
+            },
+        )
+}
+
 /// The rows of the order, preferred first.
 fn order_list(look: &Look, main: &Main) -> El {
     let order = main.voice_device().order();
@@ -85,6 +118,15 @@ fn order_list(look: &Look, main: &Main) -> El {
     // Without an id of any device, which of them is connected is not known.
     let known = found.iter().any(|one| !one.id.is_empty());
     let count = order.len();
+    // While one is dragged they stand as they would after the drop.
+    let dragged = main.dragged_microphone();
+    let order = dragged
+        .and_then(|(key, to)| {
+            let from = order.iter().position(|one| one.key() == key)?;
+            let steps = isize::try_from(to).ok()? - isize::try_from(from).ok()?;
+            moved(&order, key, steps)
+        })
+        .unwrap_or(order);
     let rows = order.into_iter().enumerate().map(|(at, entry)| {
         let key = entry.key();
         let device = match &entry {
@@ -150,8 +192,10 @@ fn order_list(look: &Look, main: &Main) -> El {
                 ),
                 None => el().w(28.0),
             });
-        row()
+        let label = name.clone();
+        let line = row()
             .key(format!("microphone-row:{key}"))
+            .role("listitem")
             .label(mark.map_or_else(|| name.clone(), |(words, _)| format!("{name}, {words}")))
             .px(10.0)
             .py(4.0)
@@ -172,7 +216,13 @@ fn order_list(look: &Look, main: &Main) -> El {
                     .wrap(),
             )
             .children(mark.map(|(words, color)| text(words).font(TINY).color(color).nowrap()))
-            .child(buttons)
+            .child(grip(look, &key, &label, at, count))
+            .child(buttons);
+        if dragged.is_some_and(|(one, _)| one == key) {
+            line.radius(8.0).fill(look.hover)
+        } else {
+            line
+        }
     });
     col()
         .key("microphone-order")
@@ -345,29 +395,47 @@ fn test(look: &Look, main: &Main) -> El {
     };
     let about = "Record ten seconds and play it back. The audio stays on this device.";
     col()
+        .key("voice-mic-test")
         .gap(8.0)
         .child(head("Test microphone", about, button)(look))
         .children(phase.map(|phase| panel(look, phase)))
 }
 
 pub fn section(look: &Look, main: &Main) -> El {
+    let can = main.can_look_for_microphones();
     let refresh = worded(
         look,
         "microphone-refresh",
         "Refresh microphones",
         &icons::ROTATE,
-        true,
+        can,
     )
     .on_press(|app: &mut App| {
+        let now = app.time();
         if let Some(main) = app.main_mut() {
-            main.look_for_microphones();
+            main.refresh_microphones(now);
         }
     });
+    let refresh = managed(refresh, (!can).then_some(NO_LIST));
+    let said = match main.looked_for_microphones() {
+        Some((at, words)) => Some(format!(
+            "{words} \u{b7} looked at {}",
+            time::of_day_to_the_second(at)
+        )),
+        None => (!can).then(|| NO_LIST.to_owned()),
+    };
     let about = "Voice input uses the first connected microphone in this list.";
     col()
         .key("voice-microphones")
         .gap(12.0)
         .child(head("Microphone", about, refresh)(look))
+        .children(said.map(|said| {
+            row()
+                .key("microphone-looked")
+                .role("status")
+                .label(said.clone())
+                .child(text(said).font(TINY).color(look.muted).wrap())
+        }))
         .child(order_list(look, main))
         .child(test(look, main))
 }
