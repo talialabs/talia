@@ -89,6 +89,9 @@ async fn the_feed_follows_a_terminal_and_the_command_it_runs() -> anyhow::Result
 async fn a_command_that_replaces_the_shell_is_reported() -> anyhow::Result<()> {
     let server = server()?;
     let mut feed = server.terminals.watch_metadata();
+    // The list first: read after the opening, on a slow machine, it can hold the
+    // command already, and then no change of its own follows.
+    until(&mut feed, |_| true).await?;
     let request = server.open_script("t1", "exec sleep 30")?;
     server.terminals.open(request).await?;
     until(&mut feed, upsert(true, "sleep")).await?;

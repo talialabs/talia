@@ -1,0 +1,1250 @@
+{
+ "pressures": [
+  {
+   "name": "calm",
+   "pressure": {
+    "memory": "none",
+    "cpu": "none",
+    "io": "none",
+    "disk": "none",
+    "diskFreeBytes": null,
+    "heaviestAgents": []
+   },
+   "kinds": [],
+   "byMemory": true,
+   "titles": [],
+   "bare": [],
+   "explanations": [],
+   "general": [],
+   "untilClear": false
+  },
+  {
+   "name": "elevated",
+   "pressure": {
+    "memory": "elevated",
+    "cpu": "elevated",
+    "io": "none",
+    "disk": "none",
+    "diskFreeBytes": null,
+    "heaviestAgents": [],
+    "severeSince": {}
+   },
+   "kinds": [],
+   "byMemory": true,
+   "titles": [],
+   "bare": [],
+   "explanations": [],
+   "general": [],
+   "untilClear": true
+  },
+  {
+   "name": "overloaded",
+   "pressure": {
+    "memory": "none",
+    "cpu": "severe",
+    "io": "none",
+    "disk": "none",
+    "diskFreeBytes": null,
+    "heaviestAgents": [],
+    "severeSince": {
+     "cpu": 1000
+    }
+   },
+   "kinds": [
+    "cpu"
+   ],
+   "byMemory": false,
+   "titles": [
+    "Ridge is overloaded"
+   ],
+   "bare": [
+    "Machine overloaded"
+   ],
+   "explanations": [
+    "Some tasks are waiting for a free CPU."
+   ],
+   "general": [
+    "Some tasks are waiting for a free CPU."
+   ],
+   "untilClear": true
+  },
+  {
+   "name": "all",
+   "pressure": {
+    "memory": "severe",
+    "cpu": "severe",
+    "io": "severe",
+    "disk": "severe",
+    "diskFreeBytes": 1610612736,
+    "heaviestAgents": [],
+    "severeSince": {
+     "memory": 10,
+     "cpu": 20,
+     "io": 30,
+     "disk": 40
+    }
+   },
+   "kinds": [
+    "memory",
+    "disk",
+    "cpu",
+    "io"
+   ],
+   "byMemory": true,
+   "titles": [
+    "Ridge is low on memory",
+    "Ridge is almost out of disk space",
+    "Ridge is overloaded",
+    "Disk I/O waits on Ridge"
+   ],
+   "bare": [
+    "Low on memory",
+    "Almost out of disk space",
+    "Machine overloaded",
+    "Disk I/O waits"
+   ],
+   "explanations": [
+    "Agents keep waiting while the system frees up memory, so they may stop responding. Stopping the largest agent helps the rest.",
+    "1.50 GB left where T3 Code keeps its data and worktrees. Agents fail once it is full. Remove worktrees you no longer need.",
+    "Some tasks are waiting for a free CPU.",
+    "Some tasks are waiting for disk reads or writes."
+   ],
+   "general": [
+    "Agents keep waiting while the system frees up memory, so they may stop responding. Stopping the largest agent helps the rest.",
+    "Agents fail once the disk is full. Remove worktrees you no longer need.",
+    "Some tasks are waiting for a free CPU.",
+    "Some tasks are waiting for disk reads or writes."
+   ],
+   "untilClear": true
+  },
+  {
+   "name": "old",
+   "pressure": {
+    "memory": "none",
+    "cpu": "none",
+    "io": "severe",
+    "disk": "severe",
+    "diskFreeBytes": null,
+    "heaviestAgents": []
+   },
+   "kinds": [
+    "disk",
+    "io"
+   ],
+   "byMemory": true,
+   "titles": [
+    "Ridge is almost out of disk space",
+    "Disk I/O waits on Ridge"
+   ],
+   "bare": [
+    "Almost out of disk space",
+    "Disk I/O waits"
+   ],
+   "explanations": [
+    "Agents fail once the disk is full. Remove worktrees you no longer need.",
+    "Some tasks are waiting for disk reads or writes."
+   ],
+   "general": [
+    "Agents fail once the disk is full. Remove worktrees you no longer need.",
+    "Some tasks are waiting for disk reads or writes."
+   ],
+   "untilClear": false
+  },
+  {
+   "name": "macQuiet",
+   "pressure": {
+    "memory": "severe",
+    "cpu": "severe",
+    "io": "none",
+    "disk": "none",
+    "diskFreeBytes": null,
+    "heaviestAgents": [],
+    "macOSMemory": null,
+    "severeSince": {
+     "cpu": 5
+    }
+   },
+   "kinds": [
+    "cpu"
+   ],
+   "byMemory": true,
+   "titles": [
+    "Ridge is overloaded"
+   ],
+   "bare": [
+    "Machine overloaded"
+   ],
+   "explanations": [
+    "Some tasks are waiting for a free CPU."
+   ],
+   "general": [
+    "Some tasks are waiting for a free CPU."
+   ],
+   "untilClear": true
+  },
+  {
+   "name": "macWarns",
+   "pressure": {
+    "memory": "elevated",
+    "cpu": "none",
+    "io": "none",
+    "disk": "none",
+    "diskFreeBytes": null,
+    "heaviestAgents": [],
+    "macOSMemory": {
+     "since": 77,
+     "agentBytes": 3221225472
+    },
+    "severeSince": {}
+   },
+   "kinds": [
+    "memory"
+   ],
+   "byMemory": true,
+   "titles": [
+    "Ridge is low on memory"
+   ],
+   "bare": [
+    "Low on memory"
+   ],
+   "explanations": [
+    "Local agents and their tools use about 3.00 GB. macOS can include this in T3 Code’s memory total."
+   ],
+   "general": [
+    "Agents keep waiting while the system frees up memory, so they may stop responding. Stopping the largest agent helps the rest."
+   ],
+   "untilClear": true
+  },
+  {
+   "name": "macUnknown",
+   "pressure": {
+    "memory": "elevated",
+    "cpu": "none",
+    "io": "none",
+    "disk": "severe",
+    "diskFreeBytes": null,
+    "heaviestAgents": [],
+    "macOSMemory": {
+     "since": 78,
+     "agentBytes": null
+    },
+    "severeSince": {
+     "disk": 9
+    }
+   },
+   "kinds": [
+    "memory",
+    "disk"
+   ],
+   "byMemory": true,
+   "titles": [
+    "Ridge is low on memory",
+    "Ridge is almost out of disk space"
+   ],
+   "bare": [
+    "Low on memory",
+    "Almost out of disk space"
+   ],
+   "explanations": [
+    "macOS can include local agents and their tools in T3 Code’s memory total.",
+    "Agents fail once the disk is full. Remove worktrees you no longer need."
+   ],
+   "general": [
+    "Agents keep waiting while the system frees up memory, so they may stop responding. Stopping the largest agent helps the rest.",
+    "Agents fail once the disk is full. Remove worktrees you no longer need."
+   ],
+   "untilClear": true
+  }
+ ],
+ "summaries": [
+  {
+   "firsts": [
+    "cpu",
+    "cpu"
+   ],
+   "words": "2 machines are overloaded"
+  },
+  {
+   "firsts": [
+    "memory",
+    "memory"
+   ],
+   "words": "2 machines are low on memory"
+  },
+  {
+   "firsts": [
+    "disk",
+    "disk",
+    "disk"
+   ],
+   "words": "3 machines are almost out of disk space"
+  },
+  {
+   "firsts": [
+    "io",
+    "io"
+   ],
+   "words": "2 machines have disk I/O waits"
+  },
+  {
+   "firsts": [
+    "cpu",
+    "disk"
+   ],
+   "words": "2 machines need attention"
+  }
+ ],
+ "hidden": [
+  {
+   "name": "overloaded",
+   "hide": "untilClear",
+   "at": 1768404600000,
+   "dismissals": [
+    {
+     "environmentId": "a",
+     "kind": "cpu",
+     "since": 1000,
+     "until": null
+    }
+   ],
+   "looks": [
+    {
+     "after": 0,
+     "same": [],
+     "anew": [
+      "cpu"
+     ],
+     "other": [
+      "cpu"
+     ]
+    },
+    {
+     "after": 3540000,
+     "same": [],
+     "anew": [
+      "cpu"
+     ],
+     "other": [
+      "cpu"
+     ]
+    },
+    {
+     "after": 3660000,
+     "same": [],
+     "anew": [
+      "cpu"
+     ],
+     "other": [
+      "cpu"
+     ]
+    },
+    {
+     "after": 61200000,
+     "same": [],
+     "anew": [
+      "cpu"
+     ],
+     "other": [
+      "cpu"
+     ]
+    },
+    {
+     "after": 64800000,
+     "same": [],
+     "anew": [
+      "cpu"
+     ],
+     "other": [
+      "cpu"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "all",
+   "hide": "untilClear",
+   "at": 1768404600000,
+   "dismissals": [
+    {
+     "environmentId": "a",
+     "kind": "memory",
+     "since": 10,
+     "until": null
+    },
+    {
+     "environmentId": "a",
+     "kind": "disk",
+     "since": 40,
+     "until": null
+    },
+    {
+     "environmentId": "a",
+     "kind": "cpu",
+     "since": 20,
+     "until": null
+    },
+    {
+     "environmentId": "a",
+     "kind": "io",
+     "since": 30,
+     "until": null
+    }
+   ],
+   "looks": [
+    {
+     "after": 0,
+     "same": [],
+     "anew": [
+      "memory",
+      "disk",
+      "cpu",
+      "io"
+     ],
+     "other": [
+      "memory",
+      "disk",
+      "cpu",
+      "io"
+     ]
+    },
+    {
+     "after": 3540000,
+     "same": [],
+     "anew": [
+      "memory",
+      "disk",
+      "cpu",
+      "io"
+     ],
+     "other": [
+      "memory",
+      "disk",
+      "cpu",
+      "io"
+     ]
+    },
+    {
+     "after": 3660000,
+     "same": [],
+     "anew": [
+      "memory",
+      "disk",
+      "cpu",
+      "io"
+     ],
+     "other": [
+      "memory",
+      "disk",
+      "cpu",
+      "io"
+     ]
+    },
+    {
+     "after": 61200000,
+     "same": [],
+     "anew": [
+      "memory",
+      "disk",
+      "cpu",
+      "io"
+     ],
+     "other": [
+      "memory",
+      "disk",
+      "cpu",
+      "io"
+     ]
+    },
+    {
+     "after": 64800000,
+     "same": [],
+     "anew": [
+      "memory",
+      "disk",
+      "cpu",
+      "io"
+     ],
+     "other": [
+      "memory",
+      "disk",
+      "cpu",
+      "io"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "old",
+   "hide": "untilClear",
+   "at": 1768404600000,
+   "dismissals": [
+    {
+     "environmentId": "a",
+     "kind": "disk",
+     "since": null,
+     "until": 1768408200000
+    },
+    {
+     "environmentId": "a",
+     "kind": "io",
+     "since": null,
+     "until": 1768408200000
+    }
+   ],
+   "looks": [
+    {
+     "after": 0,
+     "same": [],
+     "anew": [],
+     "other": [
+      "disk",
+      "io"
+     ]
+    },
+    {
+     "after": 3540000,
+     "same": [],
+     "anew": [],
+     "other": [
+      "disk",
+      "io"
+     ]
+    },
+    {
+     "after": 3660000,
+     "same": [
+      "disk",
+      "io"
+     ],
+     "anew": [
+      "disk",
+      "io"
+     ],
+     "other": [
+      "disk",
+      "io"
+     ]
+    },
+    {
+     "after": 61200000,
+     "same": [
+      "disk",
+      "io"
+     ],
+     "anew": [
+      "disk",
+      "io"
+     ],
+     "other": [
+      "disk",
+      "io"
+     ]
+    },
+    {
+     "after": 64800000,
+     "same": [
+      "disk",
+      "io"
+     ],
+     "anew": [
+      "disk",
+      "io"
+     ],
+     "other": [
+      "disk",
+      "io"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "macWarns",
+   "hide": "untilClear",
+   "at": 1768404600000,
+   "dismissals": [
+    {
+     "environmentId": "a",
+     "kind": "memory",
+     "since": 77,
+     "until": null
+    }
+   ],
+   "looks": [
+    {
+     "after": 0,
+     "same": [],
+     "anew": [
+      "memory"
+     ],
+     "other": [
+      "memory"
+     ]
+    },
+    {
+     "after": 3540000,
+     "same": [],
+     "anew": [
+      "memory"
+     ],
+     "other": [
+      "memory"
+     ]
+    },
+    {
+     "after": 3660000,
+     "same": [],
+     "anew": [
+      "memory"
+     ],
+     "other": [
+      "memory"
+     ]
+    },
+    {
+     "after": 61200000,
+     "same": [],
+     "anew": [
+      "memory"
+     ],
+     "other": [
+      "memory"
+     ]
+    },
+    {
+     "after": 64800000,
+     "same": [],
+     "anew": [
+      "memory"
+     ],
+     "other": [
+      "memory"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "overloaded",
+   "hide": "hour",
+   "at": 1768404600000,
+   "dismissals": [
+    {
+     "environmentId": "a",
+     "kind": "cpu",
+     "since": 1000,
+     "until": 1768408200000
+    }
+   ],
+   "looks": [
+    {
+     "after": 0,
+     "same": [],
+     "anew": [],
+     "other": [
+      "cpu"
+     ]
+    },
+    {
+     "after": 3540000,
+     "same": [],
+     "anew": [],
+     "other": [
+      "cpu"
+     ]
+    },
+    {
+     "after": 3660000,
+     "same": [
+      "cpu"
+     ],
+     "anew": [
+      "cpu"
+     ],
+     "other": [
+      "cpu"
+     ]
+    },
+    {
+     "after": 61200000,
+     "same": [
+      "cpu"
+     ],
+     "anew": [
+      "cpu"
+     ],
+     "other": [
+      "cpu"
+     ]
+    },
+    {
+     "after": 64800000,
+     "same": [
+      "cpu"
+     ],
+     "anew": [
+      "cpu"
+     ],
+     "other": [
+      "cpu"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "all",
+   "hide": "hour",
+   "at": 1768404600000,
+   "dismissals": [
+    {
+     "environmentId": "a",
+     "kind": "memory",
+     "since": 10,
+     "until": 1768408200000
+    },
+    {
+     "environmentId": "a",
+     "kind": "disk",
+     "since": 40,
+     "until": 1768408200000
+    },
+    {
+     "environmentId": "a",
+     "kind": "cpu",
+     "since": 20,
+     "until": 1768408200000
+    },
+    {
+     "environmentId": "a",
+     "kind": "io",
+     "since": 30,
+     "until": 1768408200000
+    }
+   ],
+   "looks": [
+    {
+     "after": 0,
+     "same": [],
+     "anew": [],
+     "other": [
+      "memory",
+      "disk",
+      "cpu",
+      "io"
+     ]
+    },
+    {
+     "after": 3540000,
+     "same": [],
+     "anew": [],
+     "other": [
+      "memory",
+      "disk",
+      "cpu",
+      "io"
+     ]
+    },
+    {
+     "after": 3660000,
+     "same": [
+      "memory",
+      "disk",
+      "cpu",
+      "io"
+     ],
+     "anew": [
+      "memory",
+      "disk",
+      "cpu",
+      "io"
+     ],
+     "other": [
+      "memory",
+      "disk",
+      "cpu",
+      "io"
+     ]
+    },
+    {
+     "after": 61200000,
+     "same": [
+      "memory",
+      "disk",
+      "cpu",
+      "io"
+     ],
+     "anew": [
+      "memory",
+      "disk",
+      "cpu",
+      "io"
+     ],
+     "other": [
+      "memory",
+      "disk",
+      "cpu",
+      "io"
+     ]
+    },
+    {
+     "after": 64800000,
+     "same": [
+      "memory",
+      "disk",
+      "cpu",
+      "io"
+     ],
+     "anew": [
+      "memory",
+      "disk",
+      "cpu",
+      "io"
+     ],
+     "other": [
+      "memory",
+      "disk",
+      "cpu",
+      "io"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "old",
+   "hide": "hour",
+   "at": 1768404600000,
+   "dismissals": [
+    {
+     "environmentId": "a",
+     "kind": "disk",
+     "since": null,
+     "until": 1768408200000
+    },
+    {
+     "environmentId": "a",
+     "kind": "io",
+     "since": null,
+     "until": 1768408200000
+    }
+   ],
+   "looks": [
+    {
+     "after": 0,
+     "same": [],
+     "anew": [],
+     "other": [
+      "disk",
+      "io"
+     ]
+    },
+    {
+     "after": 3540000,
+     "same": [],
+     "anew": [],
+     "other": [
+      "disk",
+      "io"
+     ]
+    },
+    {
+     "after": 3660000,
+     "same": [
+      "disk",
+      "io"
+     ],
+     "anew": [
+      "disk",
+      "io"
+     ],
+     "other": [
+      "disk",
+      "io"
+     ]
+    },
+    {
+     "after": 61200000,
+     "same": [
+      "disk",
+      "io"
+     ],
+     "anew": [
+      "disk",
+      "io"
+     ],
+     "other": [
+      "disk",
+      "io"
+     ]
+    },
+    {
+     "after": 64800000,
+     "same": [
+      "disk",
+      "io"
+     ],
+     "anew": [
+      "disk",
+      "io"
+     ],
+     "other": [
+      "disk",
+      "io"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "macWarns",
+   "hide": "hour",
+   "at": 1768404600000,
+   "dismissals": [
+    {
+     "environmentId": "a",
+     "kind": "memory",
+     "since": 77,
+     "until": 1768408200000
+    }
+   ],
+   "looks": [
+    {
+     "after": 0,
+     "same": [],
+     "anew": [],
+     "other": [
+      "memory"
+     ]
+    },
+    {
+     "after": 3540000,
+     "same": [],
+     "anew": [],
+     "other": [
+      "memory"
+     ]
+    },
+    {
+     "after": 3660000,
+     "same": [
+      "memory"
+     ],
+     "anew": [
+      "memory"
+     ],
+     "other": [
+      "memory"
+     ]
+    },
+    {
+     "after": 61200000,
+     "same": [
+      "memory"
+     ],
+     "anew": [
+      "memory"
+     ],
+     "other": [
+      "memory"
+     ]
+    },
+    {
+     "after": 64800000,
+     "same": [
+      "memory"
+     ],
+     "anew": [
+      "memory"
+     ],
+     "other": [
+      "memory"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "overloaded",
+   "hide": "tomorrow",
+   "at": 1768404600000,
+   "dismissals": [
+    {
+     "environmentId": "a",
+     "kind": "cpu",
+     "since": 1000,
+     "until": 1768467600000
+    }
+   ],
+   "looks": [
+    {
+     "after": 0,
+     "same": [],
+     "anew": [],
+     "other": [
+      "cpu"
+     ]
+    },
+    {
+     "after": 3540000,
+     "same": [],
+     "anew": [],
+     "other": [
+      "cpu"
+     ]
+    },
+    {
+     "after": 3660000,
+     "same": [],
+     "anew": [],
+     "other": [
+      "cpu"
+     ]
+    },
+    {
+     "after": 61200000,
+     "same": [],
+     "anew": [],
+     "other": [
+      "cpu"
+     ]
+    },
+    {
+     "after": 64800000,
+     "same": [
+      "cpu"
+     ],
+     "anew": [
+      "cpu"
+     ],
+     "other": [
+      "cpu"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "all",
+   "hide": "tomorrow",
+   "at": 1768404600000,
+   "dismissals": [
+    {
+     "environmentId": "a",
+     "kind": "memory",
+     "since": 10,
+     "until": 1768467600000
+    },
+    {
+     "environmentId": "a",
+     "kind": "disk",
+     "since": 40,
+     "until": 1768467600000
+    },
+    {
+     "environmentId": "a",
+     "kind": "cpu",
+     "since": 20,
+     "until": 1768467600000
+    },
+    {
+     "environmentId": "a",
+     "kind": "io",
+     "since": 30,
+     "until": 1768467600000
+    }
+   ],
+   "looks": [
+    {
+     "after": 0,
+     "same": [],
+     "anew": [],
+     "other": [
+      "memory",
+      "disk",
+      "cpu",
+      "io"
+     ]
+    },
+    {
+     "after": 3540000,
+     "same": [],
+     "anew": [],
+     "other": [
+      "memory",
+      "disk",
+      "cpu",
+      "io"
+     ]
+    },
+    {
+     "after": 3660000,
+     "same": [],
+     "anew": [],
+     "other": [
+      "memory",
+      "disk",
+      "cpu",
+      "io"
+     ]
+    },
+    {
+     "after": 61200000,
+     "same": [],
+     "anew": [],
+     "other": [
+      "memory",
+      "disk",
+      "cpu",
+      "io"
+     ]
+    },
+    {
+     "after": 64800000,
+     "same": [
+      "memory",
+      "disk",
+      "cpu",
+      "io"
+     ],
+     "anew": [
+      "memory",
+      "disk",
+      "cpu",
+      "io"
+     ],
+     "other": [
+      "memory",
+      "disk",
+      "cpu",
+      "io"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "old",
+   "hide": "tomorrow",
+   "at": 1768404600000,
+   "dismissals": [
+    {
+     "environmentId": "a",
+     "kind": "disk",
+     "since": null,
+     "until": 1768467600000
+    },
+    {
+     "environmentId": "a",
+     "kind": "io",
+     "since": null,
+     "until": 1768467600000
+    }
+   ],
+   "looks": [
+    {
+     "after": 0,
+     "same": [],
+     "anew": [],
+     "other": [
+      "disk",
+      "io"
+     ]
+    },
+    {
+     "after": 3540000,
+     "same": [],
+     "anew": [],
+     "other": [
+      "disk",
+      "io"
+     ]
+    },
+    {
+     "after": 3660000,
+     "same": [],
+     "anew": [],
+     "other": [
+      "disk",
+      "io"
+     ]
+    },
+    {
+     "after": 61200000,
+     "same": [],
+     "anew": [],
+     "other": [
+      "disk",
+      "io"
+     ]
+    },
+    {
+     "after": 64800000,
+     "same": [
+      "disk",
+      "io"
+     ],
+     "anew": [
+      "disk",
+      "io"
+     ],
+     "other": [
+      "disk",
+      "io"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "macWarns",
+   "hide": "tomorrow",
+   "at": 1768404600000,
+   "dismissals": [
+    {
+     "environmentId": "a",
+     "kind": "memory",
+     "since": 77,
+     "until": 1768467600000
+    }
+   ],
+   "looks": [
+    {
+     "after": 0,
+     "same": [],
+     "anew": [],
+     "other": [
+      "memory"
+     ]
+    },
+    {
+     "after": 3540000,
+     "same": [],
+     "anew": [],
+     "other": [
+      "memory"
+     ]
+    },
+    {
+     "after": 3660000,
+     "same": [],
+     "anew": [],
+     "other": [
+      "memory"
+     ]
+    },
+    {
+     "after": 61200000,
+     "same": [],
+     "anew": [],
+     "other": [
+      "memory"
+     ]
+    },
+    {
+     "after": 64800000,
+     "same": [
+      "memory"
+     ],
+     "anew": [
+      "memory"
+     ],
+     "other": [
+      "memory"
+     ]
+    }
+   ]
+  }
+ ]
+}

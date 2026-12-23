@@ -120,6 +120,7 @@ pub mod pdf;
 pub mod pictures;
 pub mod places;
 pub mod preferences;
+pub mod pressure;
 pub mod proactive;
 pub mod project_setup;
 pub mod provider_models;
