@@ -707,13 +707,21 @@ fn age_row(look: &Look, main: &Main, layer: &mut Vec<El>, age: Age) -> El {
     );
     let mut controls = vec![list];
     if custom {
-        let field = input(
+        let mut field = input(
             look,
             main,
             Field::Days(age),
             (days_key, format!("{} in days", age.title()), ""),
             72.0,
         );
+        if main.age_asked(age) {
+            field = field.on_mount(move |app: &mut App, tx: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.age_field_shown();
+                    tx.focus(days_key, false);
+                }
+            });
+        }
         let unit = if main.upkeep_field(Field::Days(age)).text.trim() == "1" {
             "day"
         } else {

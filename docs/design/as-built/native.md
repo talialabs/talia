@@ -3935,6 +3935,13 @@ and into `tests/it/opened_fields.rs`.
 Rune's `autofocus` says nothing in a dialog that is already open (the settings
 are one), and did not reach the voice key's field in its own. The pairing link's
 field takes the keyboard unless a link filled it: Return would connect.
+The same holds for a field that comes later than its view (a service's model search, with its
+list) or in place (custom storage days, only when "Custom" is picked and not for a saved age).
+Where a press handler has `tx`, it may ask for the focus itself (a new price row). Gone through
+with these on Dec 23: every other field already had the keyboard where the web app gives it,
+and the rest (page searches, settings fields) get none there either.
+The PDF password field is read-only while it is checked, not disabled, and has the keyboard
+after Unlock, as after a wrong password in the web app.
 
 ## What is asked before the server is reached
 
