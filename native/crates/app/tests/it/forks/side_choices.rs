@@ -27,6 +27,23 @@ fn beside() -> (rune::Runtime<App>, String) {
 }
 
 #[test]
+fn the_branch_under_a_side_field_switches_for_that_chat() {
+    let (mut runtime, chat) = beside();
+    runtime.click("side-branch");
+    settle(&mut runtime);
+    assert!(matches!(
+        actions(&runtime).last(),
+        Some(Action::Branches { .. })
+    ));
+    runtime.click("branch:main");
+    settle(&mut runtime);
+    assert!(matches!(
+        actions(&runtime).last(),
+        Some(Action::Switch { thread, branch, .. }) if *thread == chat && branch == "main"
+    ));
+}
+
+#[test]
 fn what_is_chosen_under_a_side_field_is_that_chats_alone() {
     let (mut runtime, chat) = beside();
     let before = main_of(&runtime).access();

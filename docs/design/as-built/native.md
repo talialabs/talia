@@ -1442,7 +1442,8 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
 chat with the rest of the message and its attachments. The side field takes files,
 keeps its draft (`app/forks/side/keep.rs`), and has under it the composer's own
 line of model, effort and access, with its lists (`Main::menu_of` says whose they
-are). No branch is picked there: a side chat works where its thread does. The
+are). The branch stands there too, also with the details card open, and
+switching it moves that chat's thread (`Main::branch_of`). The
 output of an open, running command is followed (`app/forks/side/steps.rs`).
 
 ## A thread's linked pull requests
@@ -2080,6 +2081,11 @@ path of "Add project" and of a looked-up repository, `places/clone_layout.rs`) a
 prompt". A snooze row keeps its place while it is edited and is sorted when the focus leaves the
 list. "Custom snooze" leads to the choices only for the shown server.
 
+Providers has "Advanced" (`upkeep_view/providers.rs`): automatic updates of the agents' programs
+and the health check's interval, which is the same value as in Maintenance's background dialog.
+Each is dimmed until the server has said the session may change it (`providers:manage`,
+`settings:write`). The web app's writer models are the pickers of "Text generators".
+
 A setting is offered only when what it sets exists here. Missing, with whose row it is:
 
 - General: project grouping, project order, navigation entries (52). Join requests (T3 Connect).
@@ -2090,8 +2096,7 @@ A setting is offered only when what it sets exists here. Missing, with whose row
 - Diffs: opening panels by itself, pull requests opened here.
 - Threads: project defaults (73).
 - Appearance but light/dark and word wrap: 55; thread details: 65.
-- Providers, also compact idle threads, usage providers, text generators, automatic CLI updates,
-  health check interval: 72. Source control, all rows: 74. Access, all rows: 75. Secrets: 76.
+- Providers, also compact idle threads and usage providers: 72. Source control, all rows: 74. Access, all rows: 75. Secrets: 76.
   Worktree submodules, background activity, diagnostics, telemetry export: 77.
 - Maintenance: agent feedback, git fetch interval: no row, not built.
 - Browser but the agents' access: profiles, defaults, recording, link target (the browser's own
