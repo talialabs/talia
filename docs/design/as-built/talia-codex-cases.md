@@ -94,7 +94,7 @@ values upstream's own code wrote. A scenario is one of `parity/scenarios/`.
 | 5282 | …but not of one the user stopped (…) | same (commands.rs) |
 | 5378 | a command whose end Codex did not tell | same (commands.rs) |
 | 5433 | commands end with their thread | same (commands.rs) |
-| 5506 | a command is stopped after its turn (…) | same (commands.rs) |
+| 5506 | a command is stopped after its turn (…) | **repaired** (commands.rs): a command that Codex did not end counted as stopped, and could not be stopped again |
 | 5927 | tools that wait and monitors | same (commands.rs) |
 
 ## Loading, archiving, undo, fork
