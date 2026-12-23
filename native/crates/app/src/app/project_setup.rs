@@ -66,6 +66,7 @@ impl Main {
             saved: title,
         });
         self.close_choice();
+        self.look_up_project_account(id);
         self.load_project_places(id);
         self.read_offered(true);
     }

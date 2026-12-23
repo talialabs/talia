@@ -17,6 +17,7 @@ use super::providers::{SourceAt, SourceDraft};
 use super::settings::Page;
 
 pub mod app_sign_in;
+pub mod project_account;
 mod rules;
 
 const UNREADABLE: &str = "The server's answer could not be read.";
@@ -155,6 +156,8 @@ pub struct State {
     reading: u64,
     /// The GitHub App's sign-in card.
     sign_in: app_sign_in::State,
+    /// The login row of the project whose page is open.
+    project: project_account::State,
 }
 
 impl Main {
