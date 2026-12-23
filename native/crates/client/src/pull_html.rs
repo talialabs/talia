@@ -107,6 +107,8 @@ fn attribute(tag: &str, wanted: &str) -> Option<String> {
 
 /// An address as a Markdown link takes it.
 fn address(url: &str) -> String {
+    // No line break or other control within: an address is one line.
+    let url: String = url.chars().filter(|one| !one.is_control()).collect();
     url.trim()
         .replace(' ', "%20")
         .replace('(', "%28")
@@ -379,7 +381,11 @@ pub fn drawn(markdown: &str) -> Cow<'_, str> {
                     Some(at) => shown[at..at + dest_url.len()].fill(true),
                     // Only an address of the web: a line that reads as a footnote also makes
                     // one, of whatever word follows it.
-                    None if dest_url.starts_with("http://") || dest_url.starts_with("https://") => {
+                    None if (dest_url.starts_with("http://")
+                        || dest_url.starts_with("https://"))
+                        && !dest_url
+                            .contains(|one: char| one.is_whitespace() || one.is_control()) =>
+                    {
                         beside.push((range.end, format!(" ({dest_url})")));
                     }
                     None => {}

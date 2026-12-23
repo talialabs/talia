@@ -1,7 +1,8 @@
-//! The code under a remark on a line.
+//! Where a pull request stands with its reviewers, and the code under a remark on a line.
 
 use talia_native::pull_code_scenes;
 
+use crate::pulls::says;
 use crate::{scene, settle};
 
 #[test]
