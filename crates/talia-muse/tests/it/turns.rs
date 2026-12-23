@@ -266,3 +266,33 @@ async fn a_running_turn_is_not_taken_for_an_earlier_runs() {
     }
     assert_eq!(muse.interrupts(), 0);
 }
+
+/// What the session's log was given: the protocol of each frame, and whether
+/// the server sent it.
+#[derive(Default)]
+struct Heard(std::sync::Mutex<Vec<(String, bool)>>);
+
+impl talia_provider::SessionLog for Heard {
+    fn frame(&self, protocol: &str, outgoing: bool, _decoded: bool, _payload: serde_json::Value) {
+        self.0.lock().unwrap().push((protocol.to_owned(), outgoing));
+    }
+
+    fn hide(&self, _value: &serde_json::Value) {}
+}
+
+impl Heard {
+    fn both_ways(&self, protocol: &str) -> bool {
+        let frames = self.0.lock().unwrap();
+        [true, false]
+            .iter()
+            .all(|outgoing| frames.contains(&(protocol.to_owned(), *outgoing)))
+    }
+}
+
+#[tokio::test]
+async fn what_passes_is_recorded() {
+    let heard = std::sync::Arc::new(Heard::default());
+    let log = talia_provider::NativeLog::new(heard.clone());
+    let _muse = log.during(Muse::open()).await;
+    assert!(heard.both_ways("muse.msp"));
+}

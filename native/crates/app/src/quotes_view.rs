@@ -397,20 +397,14 @@ fn go(main: &mut Main, thread: &str, message: &str, tx: &mut Tx) {
 
 /// The words of a sent message that quotes: its text, with a card where each link stands. `None`
 /// for a message that quotes nothing.
-pub fn sent(look: &Look, words: &str) -> Option<El> {
+pub fn sent(look: &Look, words: &str, drawn: &dyn Fn(&str) -> El) -> Option<El> {
     let found = quotes::collect(words);
     if found.is_empty() {
         return None;
     }
     let part = |part: &str| {
         let part = part.trim_matches(['\n', ' ']);
-        (!part.is_empty()).then(|| {
-            text(part)
-                .font(BODY.lh(22.0))
-                .color(look.text)
-                .wrap_anywhere()
-                .selectable(true)
-        })
+        (!part.is_empty()).then(|| drawn(part))
     };
     let mut out = col().gap(10.0).selection_group(true);
     let mut at = 0;

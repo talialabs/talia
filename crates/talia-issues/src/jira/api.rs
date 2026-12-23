@@ -346,6 +346,8 @@ impl Signed<'_> {
             authorization: self.authorization.clone(),
             body,
             timeout: TIMEOUT,
+            agent: None,
+            follow: true,
         };
         let response = self
             .jira

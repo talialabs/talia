@@ -2,7 +2,7 @@ use std::fmt;
 use std::path::PathBuf;
 
 use crate::antigravity::Antigravity;
-use crate::park::{Stopped, SwitchedOff};
+use crate::park::{MovedThread, Stopped, SwitchedOff};
 use crate::sign_ins::SignIn;
 use crate::unreadable::Unreadable;
 
@@ -32,6 +32,11 @@ pub struct Report {
     /// Threads that have a record that cannot be read: those at work, and those
     /// that the thread list cannot show.
     pub unreadable: Vec<Unreadable>,
+    /// Threads that were waiting to move to another machine or moving: the
+    /// move has ended in the copy, and the other app may finish it.
+    pub moves_stopped: Vec<MovedThread>,
+    /// Threads that had moved to another machine, and stay so.
+    pub moved_away: Vec<MovedThread>,
     pub attachments: usize,
     pub stopped: Stopped,
     pub switched_off: SwitchedOff,
@@ -135,6 +140,30 @@ impl Antigravity {
 }
 
 impl Report {
+    fn tell_moves(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut tell = |threads: &[MovedThread], what: &str| {
+            if threads.is_empty() {
+                return Ok(());
+            }
+            writeln!(f, "\n{what}")?;
+            for thread in threads {
+                let (title, label) = (plain(&thread.title), plain(&thread.label));
+                writeln!(f, "  {title} (to {label})")?;
+            }
+            Ok(())
+        };
+        tell(
+            &self.moves_stopped,
+            "These threads were being moved to another machine. The move has ended in the copy, but \
+             the other app may finish it: look on that machine before you go on with one here:",
+        )?;
+        tell(
+            &self.moved_away,
+            "These threads had moved to another machine and go on there. talia shows one only from \
+             that machine, so link it first (Settings > Environments):",
+        )
+    }
+
     fn tell_unreadable(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut tell = |left_out: bool, what: &str| {
             let threads = { self.unreadable.iter() }.filter(|thread| thread.left_out == left_out);
@@ -228,6 +257,7 @@ impl fmt::Display for Report {
             }
         }
         self.tell_unreadable(f)?;
+        self.tell_moves(f)?;
         self.switched_off.tell(f)?;
         self.antigravity.tell(f)?;
         if !self.codex_accounts.is_empty() {

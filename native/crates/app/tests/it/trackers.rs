@@ -336,6 +336,42 @@ fn nothing_else_is_removed_until_the_list_after_a_change_is_in() {
 }
 
 #[test]
+fn a_list_that_cannot_be_read_does_not_keep_a_hosts_token() {
+    let mut runtime = scene("source-control");
+    press(&mut runtime, "host:github");
+    press(&mut runtime, "remove:token:github:github.com");
+    press(&mut runtime, "remove-yes:token:github:github.com");
+    // Until the server answers, both kinds wait, and the page says why.
+    assert!(says(&runtime, "Waiting for the server to answer"));
+    answer(&mut runtime, "server.updateSettings", Ok(json!({})));
+    answer(&mut runtime, trackers::LIST, Err(broke()));
+    assert!(main_of(&runtime).locked(true).is_some());
+    press(&mut runtime, "remove:token:github:github.com");
+    press(&mut runtime, "remove-yes:token:github:github.com");
+    assert_eq!(sent(&runtime, "server.updateSettings").len(), 2);
+    answer(&mut runtime, "server.updateSettings", Ok(json!({})));
+    answer(&mut runtime, trackers::LIST, Err(broke()));
+    press(&mut runtime, "tracker:linear:a2");
+    down(&mut runtime);
+    assert!(says(&runtime, "until their list can be read"));
+}
+
+#[test]
+fn two_accounts_that_read_the_same_are_named_by_their_place() {
+    let mut runtime = scene("source-control");
+    let mut twice = trackers_scenes::accounts();
+    let mut again = twice["trackers"][0].clone();
+    again["accountId"] = json!("a9");
+    twice["accounts"] = json!([again]);
+    main_of_mut(&mut runtime).read_accounts();
+    answer(&mut runtime, trackers::LIST, Ok(twice));
+    let main = main_of(&runtime);
+    let second = main.tracker_accounts().and_then(|all| all.get(1));
+    let name = main.name_of(&Removal::of(second.expect("the second")));
+    assert_eq!(name, "the second Linear account mira@example.com (Harbour)");
+}
+
+#[test]
 fn an_older_list_that_comes_last_is_left_alone() {
     let mut runtime = scene("source-control");
     let main = main_of_mut(&mut runtime);
@@ -457,9 +493,12 @@ impl Wall {
         Self { url, asked }
     }
 
-    fn variables(&self) -> [(&str, &str); 3] {
+    fn variables(&self) -> [(&str, &str); 5] {
         [
             ("NODE_USE_ENV_PROXY", "1"),
+            // Whatever the machine exempts from its proxy is asked through the wall too.
+            ("NO_PROXY", ""),
+            ("no_proxy", ""),
             ("http_proxy", &self.url),
             ("https_proxy", &self.url),
         ]
@@ -522,7 +561,7 @@ fn a_token_is_kept_by_a_real_server_and_taken_away_again() {
     let saved = "remove:token:github:github.invalid";
     until(&mut runtime, "the saved token", shows(saved));
     until(&mut runtime, "the list from after it", |runtime| {
-        !main_of(runtime).changing()
+        main_of(runtime).locked(true).is_none()
     });
     assert!(!shown(&runtime).contains(SECRET));
     let base = home.path().join("base");

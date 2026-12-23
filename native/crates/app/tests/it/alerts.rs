@@ -10,7 +10,7 @@ use talia_native::app::alerts::{Order, Told, clicked};
 use talia_native::scenes::{ALL, NOW};
 use talia_native::{SIZE, host_with};
 use talia_native_client::Store;
-use talia_native_client::alerts::{Facts, Mode, Preferences};
+use talia_native_client::alerts::{Facts, Kind, Mode, Preferences};
 use talia_native_client::wire::Thread;
 use talia_native_testing::{Home, Server};
 
@@ -97,12 +97,11 @@ fn title_of(runtime: &Runtime<App>, id: &str) -> String {
     row.title.clone()
 }
 
-fn posted(body: String, title: &'static str, id: &str, sound: bool) -> Order {
+fn posted(body: String, title: &'static str, id: &str) -> Order {
     Order::Post {
         of: told(id),
         title,
         body,
-        sound,
     }
 }
 
@@ -121,7 +120,8 @@ fn a_turn_that_ends_behind_the_users_back_is_posted_and_counted_until_they_look(
     assert_eq!(
         orders(&mut runtime),
         [
-            posted(body, "Thread completed", "t4", true),
+            Order::Chime(Kind::Completion),
+            posted(body, "Thread completed", "t4"),
             Order::Badge(1)
         ]
     );
@@ -133,7 +133,11 @@ fn a_turn_that_ends_behind_the_users_back_is_posted_and_counted_until_they_look(
     let body = title_of(&runtime, "t2");
     assert_eq!(
         orders(&mut runtime),
-        [posted(body, "Approval needed", "t2", true), Order::Badge(2)]
+        [
+            Order::Chime(Kind::Input),
+            posted(body, "Approval needed", "t2"),
+            Order::Badge(2)
+        ]
     );
     away(&mut runtime, false);
     let mut taken = orders(&mut runtime);
@@ -151,6 +155,16 @@ fn a_window_that_is_looked_at_posts_nothing_and_neither_does_one_that_never_chos
     away(&mut runtime, true);
     a_turn_ends(&mut runtime, "t4");
     assert_eq!(orders(&mut runtime), []);
+}
+
+#[test]
+fn sound_only_is_heard_wherever_the_user_is_and_posts_nothing() {
+    let (_folder, mut runtime) = device(Mode::Sound);
+    a_turn_ends(&mut runtime, "t4");
+    assert_eq!(orders(&mut runtime), [Order::Chime(Kind::Completion)]);
+    away(&mut runtime, true);
+    a_turn_ends(&mut runtime, "t4");
+    assert_eq!(orders(&mut runtime), [Order::Chime(Kind::Completion)]);
 }
 
 #[test]

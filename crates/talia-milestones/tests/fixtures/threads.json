@@ -1,0 +1,984 @@
+{
+ "startedAt": "2026-01-01T00:00:00.000Z",
+ "threads": [
+  {
+   "createdBy": "user",
+   "creationSource": "web",
+   "id": "thread:parent",
+   "projectId": "project:one",
+   "title": "thread:parent",
+   "providerInstanceId": "codex",
+   "modelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-5.1-codex"
+   },
+   "runtimeMode": "full-access",
+   "interactionMode": "default",
+   "branch": null,
+   "worktreePath": null,
+   "activeProviderThreadId": null,
+   "lineage": {
+    "parentThreadId": null,
+    "relationshipToParent": null,
+    "rootThreadId": "thread:parent"
+   },
+   "forkedFrom": null,
+   "createdAt": "2025-12-31T23:59:59.000Z",
+   "updatedAt": "2025-12-31T23:59:59.000Z",
+   "archivedAt": null,
+   "settledOverride": null,
+   "settledAt": null,
+   "lastVisitedAt": null,
+   "deletedAt": null
+  },
+  {
+   "createdBy": "user",
+   "creationSource": "web",
+   "id": "thread:child",
+   "projectId": "project:one",
+   "title": "thread:child",
+   "providerInstanceId": "codex",
+   "modelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-5.1-codex"
+   },
+   "runtimeMode": "full-access",
+   "interactionMode": "default",
+   "branch": null,
+   "worktreePath": null,
+   "activeProviderThreadId": null,
+   "lineage": {
+    "parentThreadId": "thread:parent",
+    "relationshipToParent": "subagent",
+    "rootThreadId": "thread:parent"
+   },
+   "forkedFrom": null,
+   "createdAt": "2025-12-31T23:59:59.000Z",
+   "updatedAt": "2025-12-31T23:59:59.000Z",
+   "archivedAt": null,
+   "settledOverride": null,
+   "settledAt": null,
+   "lastVisitedAt": null,
+   "deletedAt": null
+  },
+  {
+   "createdBy": "user",
+   "creationSource": "web",
+   "id": "thread:fork",
+   "projectId": "project:two",
+   "title": "thread:fork",
+   "providerInstanceId": "codex",
+   "modelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-5.1-codex"
+   },
+   "runtimeMode": "full-access",
+   "interactionMode": "default",
+   "branch": null,
+   "worktreePath": null,
+   "activeProviderThreadId": null,
+   "lineage": {
+    "parentThreadId": "thread:parent",
+    "relationshipToParent": "fork",
+    "rootThreadId": "thread:parent"
+   },
+   "forkedFrom": null,
+   "createdAt": "2025-12-31T23:59:59.000Z",
+   "updatedAt": "2025-12-31T23:59:59.000Z",
+   "archivedAt": null,
+   "settledOverride": null,
+   "settledAt": null,
+   "lastVisitedAt": null,
+   "deletedAt": null
+  },
+  {
+   "createdBy": "user",
+   "creationSource": "web",
+   "id": "thread:step",
+   "projectId": "project:one",
+   "title": "thread:step",
+   "providerInstanceId": "codex",
+   "modelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-5.1-codex"
+   },
+   "runtimeMode": "full-access",
+   "interactionMode": "default",
+   "branch": null,
+   "worktreePath": null,
+   "activeProviderThreadId": null,
+   "workflowRun": {
+    "environmentId": "environment:one",
+    "runId": "workflow-run:review",
+    "workflow": "review",
+    "step": "triage"
+   },
+   "lineage": {
+    "parentThreadId": null,
+    "relationshipToParent": null,
+    "rootThreadId": "thread:step"
+   },
+   "forkedFrom": null,
+   "createdAt": "2025-12-31T23:59:59.000Z",
+   "updatedAt": "2025-12-31T23:59:59.000Z",
+   "archivedAt": null,
+   "settledOverride": null,
+   "settledAt": null,
+   "lastVisitedAt": null,
+   "deletedAt": null
+  }
+ ],
+ "events": [
+  {
+   "id": "event:1",
+   "threadId": "thread:parent",
+   "runId": "run:completed",
+   "occurredAt": "2026-01-01T00:00:00.500Z",
+   "type": "run.updated",
+   "payload": {
+    "id": "run:completed",
+    "threadId": "thread:parent",
+    "ordinal": 1,
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.1-codex"
+    },
+    "providerThreadId": null,
+    "userMessageId": "message:run:completed",
+    "rootNodeId": null,
+    "activeAttemptId": null,
+    "status": "completed",
+    "requestedAt": "2025-12-31T23:59:59.500Z",
+    "startedAt": "2026-01-01T00:00:00.010Z",
+    "completedAt": "2026-01-01T00:00:00.100Z",
+    "checkpointId": null,
+    "contextHandoffId": null
+   }
+  },
+  {
+   "id": "event:2",
+   "threadId": "thread:parent",
+   "runId": "run:completed",
+   "occurredAt": "2026-01-01T00:00:00.500Z",
+   "type": "run.updated",
+   "payload": {
+    "id": "run:completed",
+    "threadId": "thread:parent",
+    "ordinal": 1,
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.1-codex"
+    },
+    "providerThreadId": null,
+    "userMessageId": "message:run:completed",
+    "rootNodeId": null,
+    "activeAttemptId": null,
+    "status": "completed",
+    "requestedAt": "2025-12-31T23:59:59.500Z",
+    "startedAt": "2026-01-01T00:00:00.010Z",
+    "completedAt": "2026-01-01T00:00:00.200Z",
+    "checkpointId": null,
+    "contextHandoffId": null
+   }
+  },
+  {
+   "id": "event:3",
+   "threadId": "thread:child",
+   "runId": "run:failed",
+   "occurredAt": "2026-01-01T00:00:00.500Z",
+   "type": "run.updated",
+   "payload": {
+    "id": "run:failed",
+    "threadId": "thread:child",
+    "ordinal": 1,
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.1-codex"
+    },
+    "providerThreadId": null,
+    "userMessageId": "message:run:failed",
+    "rootNodeId": null,
+    "activeAttemptId": null,
+    "status": "failed",
+    "requestedAt": "2025-12-31T23:59:59.500Z",
+    "startedAt": "2026-01-01T00:00:00.010Z",
+    "completedAt": "2026-01-01T00:00:00.100Z",
+    "checkpointId": null,
+    "contextHandoffId": null
+   }
+  },
+  {
+   "id": "event:4",
+   "threadId": "thread:fork",
+   "runId": "run:interrupted",
+   "occurredAt": "2026-01-01T00:00:00.500Z",
+   "type": "run.updated",
+   "payload": {
+    "id": "run:interrupted",
+    "threadId": "thread:fork",
+    "ordinal": 1,
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.1-codex"
+    },
+    "providerThreadId": null,
+    "userMessageId": "message:run:interrupted",
+    "rootNodeId": null,
+    "activeAttemptId": null,
+    "status": "interrupted",
+    "requestedAt": "2025-12-31T23:59:59.500Z",
+    "startedAt": "2026-01-01T00:00:00.010Z",
+    "completedAt": "2026-01-01T00:00:00.100Z",
+    "checkpointId": null,
+    "contextHandoffId": null
+   }
+  },
+  {
+   "id": "event:5",
+   "threadId": "thread:step",
+   "runId": "run:cancelled",
+   "occurredAt": "2026-01-01T00:00:00.500Z",
+   "type": "run.updated",
+   "payload": {
+    "id": "run:cancelled",
+    "threadId": "thread:step",
+    "ordinal": 1,
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.1-codex"
+    },
+    "providerThreadId": null,
+    "userMessageId": "message:run:cancelled",
+    "rootNodeId": null,
+    "activeAttemptId": null,
+    "status": "cancelled",
+    "requestedAt": "2025-12-31T23:59:59.500Z",
+    "startedAt": "2026-01-01T00:00:00.010Z",
+    "completedAt": "2026-01-01T00:00:00.100Z",
+    "checkpointId": null,
+    "contextHandoffId": null
+   }
+  },
+  {
+   "id": "event:6",
+   "threadId": "thread:parent",
+   "runId": "run:waiting",
+   "occurredAt": "2026-01-01T00:00:00.500Z",
+   "type": "run.updated",
+   "payload": {
+    "id": "run:waiting",
+    "threadId": "thread:parent",
+    "ordinal": 1,
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.1-codex"
+    },
+    "providerThreadId": null,
+    "userMessageId": "message:run:waiting",
+    "rootNodeId": null,
+    "activeAttemptId": null,
+    "status": "waiting",
+    "requestedAt": "2025-12-31T23:59:59.500Z",
+    "startedAt": "2026-01-01T00:00:00.010Z",
+    "completedAt": "2026-01-01T00:00:00.100Z",
+    "checkpointId": null,
+    "contextHandoffId": null
+   }
+  },
+  {
+   "id": "event:7",
+   "threadId": "thread:parent",
+   "runId": "run:rolled-back",
+   "occurredAt": "2026-01-01T00:00:00.500Z",
+   "type": "run.updated",
+   "payload": {
+    "id": "run:rolled-back",
+    "threadId": "thread:parent",
+    "ordinal": 1,
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.1-codex"
+    },
+    "providerThreadId": null,
+    "userMessageId": "message:run:rolled-back",
+    "rootNodeId": null,
+    "activeAttemptId": null,
+    "status": "rolled_back",
+    "requestedAt": "2025-12-31T23:59:59.500Z",
+    "startedAt": "2026-01-01T00:00:00.010Z",
+    "completedAt": "2026-01-01T00:00:00.100Z",
+    "checkpointId": null,
+    "contextHandoffId": null
+   }
+  },
+  {
+   "id": "event:8",
+   "threadId": "thread:parent",
+   "runId": "run:never-started",
+   "occurredAt": "2026-01-01T00:00:00.500Z",
+   "type": "run.updated",
+   "payload": {
+    "id": "run:never-started",
+    "threadId": "thread:parent",
+    "ordinal": 1,
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.1-codex"
+    },
+    "providerThreadId": null,
+    "userMessageId": "message:run:never-started",
+    "rootNodeId": null,
+    "activeAttemptId": null,
+    "status": "cancelled",
+    "requestedAt": "2025-12-31T23:59:59.500Z",
+    "startedAt": null,
+    "completedAt": "2026-01-01T00:00:00.100Z",
+    "checkpointId": null,
+    "contextHandoffId": null
+   }
+  },
+  {
+   "id": "event:9",
+   "threadId": "thread:parent",
+   "runId": "run:unfinished",
+   "occurredAt": "2026-01-01T00:00:00.500Z",
+   "type": "run.updated",
+   "payload": {
+    "id": "run:unfinished",
+    "threadId": "thread:parent",
+    "ordinal": 1,
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.1-codex"
+    },
+    "providerThreadId": null,
+    "userMessageId": "message:run:unfinished",
+    "rootNodeId": null,
+    "activeAttemptId": null,
+    "status": "completed",
+    "requestedAt": "2025-12-31T23:59:59.500Z",
+    "startedAt": "2026-01-01T00:00:00.010Z",
+    "completedAt": null,
+    "checkpointId": null,
+    "contextHandoffId": null
+   }
+  },
+  {
+   "id": "event:10",
+   "threadId": "thread:parent",
+   "runId": "run:old",
+   "occurredAt": "2026-01-01T00:00:00.500Z",
+   "type": "run.updated",
+   "payload": {
+    "id": "run:old",
+    "threadId": "thread:parent",
+    "ordinal": 1,
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.1-codex"
+    },
+    "providerThreadId": null,
+    "userMessageId": "message:run:old",
+    "rootNodeId": null,
+    "activeAttemptId": null,
+    "status": "completed",
+    "requestedAt": "2025-12-31T23:59:59.500Z",
+    "startedAt": "2025-12-31T23:59:59.800Z",
+    "completedAt": "2025-12-31T23:59:59.900Z",
+    "checkpointId": null,
+    "contextHandoffId": null
+   }
+  },
+  {
+   "id": "event:11",
+   "threadId": "thread:parent",
+   "runId": "run:just-now",
+   "occurredAt": "2026-01-01T00:00:00.500Z",
+   "type": "run.updated",
+   "payload": {
+    "id": "run:just-now",
+    "threadId": "thread:parent",
+    "ordinal": 1,
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.1-codex"
+    },
+    "providerThreadId": null,
+    "userMessageId": "message:run:just-now",
+    "rootNodeId": null,
+    "activeAttemptId": null,
+    "status": "completed",
+    "requestedAt": "2025-12-31T23:59:59.500Z",
+    "startedAt": "2025-12-31T23:59:59.800Z",
+    "completedAt": "2026-01-01T00:00:00.000Z",
+    "checkpointId": null,
+    "contextHandoffId": null
+   }
+  },
+  {
+   "id": "event:12",
+   "threadId": "thread:nobody",
+   "runId": "run:orphan",
+   "occurredAt": "2026-01-01T00:00:00.500Z",
+   "type": "run.updated",
+   "payload": {
+    "id": "run:orphan",
+    "threadId": "thread:nobody",
+    "ordinal": 1,
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.1-codex"
+    },
+    "providerThreadId": null,
+    "userMessageId": "message:run:orphan",
+    "rootNodeId": null,
+    "activeAttemptId": null,
+    "status": "completed",
+    "requestedAt": "2025-12-31T23:59:59.500Z",
+    "startedAt": "2026-01-01T00:00:00.010Z",
+    "completedAt": "2026-01-01T00:00:00.100Z",
+    "checkpointId": null,
+    "contextHandoffId": null
+   }
+  },
+  {
+   "id": "event:13",
+   "threadId": "thread:parent",
+   "occurredAt": "2026-01-01T00:00:00.700Z",
+   "type": "runtime-request.updated",
+   "payload": {
+    "id": "request:user_input",
+    "nodeId": "node:one",
+    "providerTurnId": null,
+    "nativeRequestRef": null,
+    "kind": "user_input",
+    "status": "pending",
+    "responseCapability": {
+     "type": "message"
+    },
+    "createdAt": "2026-01-01T00:00:00.050Z",
+    "resolvedAt": null
+   }
+  },
+  {
+   "id": "event:14",
+   "threadId": "thread:parent",
+   "occurredAt": "2026-01-01T00:00:00.700Z",
+   "type": "runtime-request.updated",
+   "payload": {
+    "id": "request:mcp-elicitation",
+    "nodeId": "node:one",
+    "providerTurnId": null,
+    "nativeRequestRef": null,
+    "kind": "mcp-elicitation",
+    "status": "pending",
+    "responseCapability": {
+     "type": "message"
+    },
+    "createdAt": "2026-01-01T00:00:00.050Z",
+    "resolvedAt": null
+   }
+  },
+  {
+   "id": "event:15",
+   "threadId": "thread:parent",
+   "occurredAt": "2026-01-01T00:00:00.700Z",
+   "type": "runtime-request.updated",
+   "payload": {
+    "id": "request:command",
+    "nodeId": "node:one",
+    "providerTurnId": null,
+    "nativeRequestRef": null,
+    "kind": "command",
+    "status": "pending",
+    "responseCapability": {
+     "type": "message"
+    },
+    "createdAt": "2026-01-01T00:00:00.050Z",
+    "resolvedAt": null
+   }
+  },
+  {
+   "id": "event:16",
+   "threadId": "thread:parent",
+   "occurredAt": "2026-01-01T00:00:00.700Z",
+   "type": "runtime-request.updated",
+   "payload": {
+    "id": "request:file-read",
+    "nodeId": "node:one",
+    "providerTurnId": null,
+    "nativeRequestRef": null,
+    "kind": "file-read",
+    "status": "pending",
+    "responseCapability": {
+     "type": "message"
+    },
+    "createdAt": "2026-01-01T00:00:00.050Z",
+    "resolvedAt": null
+   }
+  },
+  {
+   "id": "event:17",
+   "threadId": "thread:parent",
+   "occurredAt": "2026-01-01T00:00:00.700Z",
+   "type": "runtime-request.updated",
+   "payload": {
+    "id": "request:file-change",
+    "nodeId": "node:one",
+    "providerTurnId": null,
+    "nativeRequestRef": null,
+    "kind": "file-change",
+    "status": "pending",
+    "responseCapability": {
+     "type": "message"
+    },
+    "createdAt": "2026-01-01T00:00:00.050Z",
+    "resolvedAt": null
+   }
+  },
+  {
+   "id": "event:18",
+   "threadId": "thread:parent",
+   "occurredAt": "2026-01-01T00:00:00.700Z",
+   "type": "runtime-request.updated",
+   "payload": {
+    "id": "request:permission",
+    "nodeId": "node:one",
+    "providerTurnId": null,
+    "nativeRequestRef": null,
+    "kind": "permission",
+    "status": "pending",
+    "responseCapability": {
+     "type": "message"
+    },
+    "createdAt": "2026-01-01T00:00:00.050Z",
+    "resolvedAt": null
+   }
+  },
+  {
+   "id": "event:19",
+   "threadId": "thread:parent",
+   "occurredAt": "2026-01-01T00:00:00.700Z",
+   "type": "runtime-request.updated",
+   "payload": {
+    "id": "request:dynamic_tool_call",
+    "nodeId": "node:one",
+    "providerTurnId": null,
+    "nativeRequestRef": null,
+    "kind": "dynamic_tool_call",
+    "status": "pending",
+    "responseCapability": {
+     "type": "message"
+    },
+    "createdAt": "2026-01-01T00:00:00.050Z",
+    "resolvedAt": null
+   }
+  },
+  {
+   "id": "event:20",
+   "threadId": "thread:parent",
+   "occurredAt": "2026-01-01T00:00:00.700Z",
+   "type": "runtime-request.updated",
+   "payload": {
+    "id": "request:auth_refresh",
+    "nodeId": "node:one",
+    "providerTurnId": null,
+    "nativeRequestRef": null,
+    "kind": "auth_refresh",
+    "status": "pending",
+    "responseCapability": {
+     "type": "message"
+    },
+    "createdAt": "2026-01-01T00:00:00.050Z",
+    "resolvedAt": null
+   }
+  },
+  {
+   "id": "event:21",
+   "threadId": "thread:parent",
+   "occurredAt": "2026-01-01T00:00:00.700Z",
+   "type": "runtime-request.updated",
+   "payload": {
+    "id": "request:command",
+    "nodeId": "node:one",
+    "providerTurnId": null,
+    "nativeRequestRef": null,
+    "kind": "command",
+    "status": "pending",
+    "responseCapability": {
+     "type": "message"
+    },
+    "createdAt": "2026-01-01T00:00:00.050Z",
+    "resolvedAt": null
+   }
+  },
+  {
+   "id": "event:22",
+   "threadId": "thread:parent",
+   "occurredAt": "2026-01-01T00:00:00.700Z",
+   "type": "runtime-request.updated",
+   "payload": {
+    "id": "request:command",
+    "nodeId": "node:one",
+    "providerTurnId": null,
+    "nativeRequestRef": null,
+    "kind": "command",
+    "status": "resolved",
+    "responseCapability": {
+     "type": "message"
+    },
+    "createdAt": "2026-01-01T00:00:00.050Z",
+    "resolvedAt": "2026-01-01T00:00:00.060Z"
+   }
+  },
+  {
+   "id": "event:23",
+   "threadId": "thread:child",
+   "occurredAt": "2026-01-01T00:00:00.700Z",
+   "type": "runtime-request.updated",
+   "payload": {
+    "id": "request:expired",
+    "nodeId": "node:one",
+    "providerTurnId": null,
+    "nativeRequestRef": null,
+    "kind": "user_input",
+    "status": "expired",
+    "responseCapability": {
+     "type": "message"
+    },
+    "createdAt": "2026-01-01T00:00:00.050Z",
+    "resolvedAt": "2026-01-01T00:00:00.061Z"
+   }
+  },
+  {
+   "id": "event:24",
+   "threadId": "thread:step",
+   "occurredAt": "2026-01-01T00:00:00.700Z",
+   "type": "runtime-request.updated",
+   "payload": {
+    "id": "request:cancelled",
+    "nodeId": "node:one",
+    "providerTurnId": null,
+    "nativeRequestRef": null,
+    "kind": "permission",
+    "status": "cancelled",
+    "responseCapability": {
+     "type": "message"
+    },
+    "createdAt": "2026-01-01T00:00:00.050Z",
+    "resolvedAt": null
+   }
+  },
+  {
+   "id": "event:25",
+   "threadId": "thread:parent",
+   "occurredAt": "2026-01-01T00:00:00.700Z",
+   "type": "runtime-request.updated",
+   "payload": {
+    "id": "request:old",
+    "nodeId": "node:one",
+    "providerTurnId": null,
+    "nativeRequestRef": null,
+    "kind": "command",
+    "status": "pending",
+    "responseCapability": {
+     "type": "message"
+    },
+    "createdAt": "2025-12-31T23:59:59.999Z",
+    "resolvedAt": null
+   }
+  },
+  {
+   "id": "event:26",
+   "threadId": "thread:parent",
+   "occurredAt": "2026-01-01T00:00:00.700Z",
+   "type": "runtime-request.updated",
+   "payload": {
+    "id": "request:old-answer",
+    "nodeId": "node:one",
+    "providerTurnId": null,
+    "nativeRequestRef": null,
+    "kind": "command",
+    "status": "resolved",
+    "responseCapability": {
+     "type": "message"
+    },
+    "createdAt": "2025-12-31T23:59:59.950Z",
+    "resolvedAt": "2025-12-31T23:59:59.999Z"
+   }
+  },
+  {
+   "id": "event:27",
+   "threadId": "thread:parent",
+   "occurredAt": "2026-01-01T00:00:00.700Z",
+   "type": "runtime-request.updated",
+   "payload": {
+    "id": "request:late-answer",
+    "nodeId": "node:one",
+    "providerTurnId": null,
+    "nativeRequestRef": null,
+    "kind": "command",
+    "status": "resolved",
+    "responseCapability": {
+     "type": "message"
+    },
+    "createdAt": "2025-12-31T23:59:59.950Z",
+    "resolvedAt": "2026-01-01T00:00:00.062Z"
+   }
+  },
+  {
+   "id": "event:28",
+   "threadId": "thread:parent",
+   "occurredAt": "2026-01-01T00:00:00.700Z",
+   "type": "runtime-request.updated",
+   "payload": {
+    "id": "request:dynamic",
+    "nodeId": "node:one",
+    "providerTurnId": null,
+    "nativeRequestRef": null,
+    "kind": "dynamic_tool_call",
+    "status": "resolved",
+    "responseCapability": {
+     "type": "message"
+    },
+    "createdAt": "2026-01-01T00:00:00.050Z",
+    "resolvedAt": "2026-01-01T00:00:00.063Z"
+   }
+  }
+ ],
+ "milestones": [
+  {
+   "id": "thread.run_settled:run:completed",
+   "occurredAt": "2026-01-01T00:00:00.100Z",
+   "projectId": "project:one",
+   "threadId": "thread:parent",
+   "parentThreadId": null,
+   "actor": {
+    "type": "agent",
+    "id": "codex"
+   },
+   "isSubagentChild": false,
+   "type": "thread.run_settled",
+   "runId": "run:completed",
+   "outcome": "completed"
+  },
+  {
+   "id": "thread.run_settled:run:failed",
+   "occurredAt": "2026-01-01T00:00:00.100Z",
+   "projectId": "project:one",
+   "threadId": "thread:child",
+   "parentThreadId": "thread:parent",
+   "actor": {
+    "type": "agent",
+    "id": "codex"
+   },
+   "isSubagentChild": true,
+   "type": "thread.run_settled",
+   "runId": "run:failed",
+   "outcome": "failed"
+  },
+  {
+   "id": "thread.run_settled:run:interrupted",
+   "occurredAt": "2026-01-01T00:00:00.100Z",
+   "projectId": "project:two",
+   "threadId": "thread:fork",
+   "parentThreadId": "thread:parent",
+   "actor": {
+    "type": "agent",
+    "id": "codex"
+   },
+   "isSubagentChild": false,
+   "type": "thread.run_settled",
+   "runId": "run:interrupted",
+   "outcome": "interrupted"
+  },
+  {
+   "id": "thread.run_settled:run:cancelled",
+   "occurredAt": "2026-01-01T00:00:00.100Z",
+   "projectId": "project:one",
+   "threadId": "thread:step",
+   "parentThreadId": null,
+   "actor": {
+    "type": "agent",
+    "id": "codex"
+   },
+   "isSubagentChild": false,
+   "workflowRunId": "workflow-run:review",
+   "type": "thread.run_settled",
+   "runId": "run:cancelled",
+   "outcome": "cancelled"
+  },
+  {
+   "id": "thread.run_settled:run:just-now",
+   "occurredAt": "2026-01-01T00:00:00.000Z",
+   "projectId": "project:one",
+   "threadId": "thread:parent",
+   "parentThreadId": null,
+   "actor": {
+    "type": "agent",
+    "id": "codex"
+   },
+   "isSubagentChild": false,
+   "type": "thread.run_settled",
+   "runId": "run:just-now",
+   "outcome": "completed"
+  },
+  {
+   "id": "thread.needs_input:request:user_input",
+   "occurredAt": "2026-01-01T00:00:00.050Z",
+   "projectId": "project:one",
+   "threadId": "thread:parent",
+   "parentThreadId": null,
+   "actor": {
+    "type": "agent"
+   },
+   "isSubagentChild": false,
+   "type": "thread.needs_input",
+   "requestId": "request:user_input",
+   "kind": "user_input"
+  },
+  {
+   "id": "thread.needs_input:request:mcp-elicitation",
+   "occurredAt": "2026-01-01T00:00:00.050Z",
+   "projectId": "project:one",
+   "threadId": "thread:parent",
+   "parentThreadId": null,
+   "actor": {
+    "type": "agent"
+   },
+   "isSubagentChild": false,
+   "type": "thread.needs_input",
+   "requestId": "request:mcp-elicitation",
+   "kind": "user_input"
+  },
+  {
+   "id": "thread.needs_input:request:command",
+   "occurredAt": "2026-01-01T00:00:00.050Z",
+   "projectId": "project:one",
+   "threadId": "thread:parent",
+   "parentThreadId": null,
+   "actor": {
+    "type": "agent"
+   },
+   "isSubagentChild": false,
+   "type": "thread.needs_input",
+   "requestId": "request:command",
+   "kind": "approval"
+  },
+  {
+   "id": "thread.needs_input:request:file-read",
+   "occurredAt": "2026-01-01T00:00:00.050Z",
+   "projectId": "project:one",
+   "threadId": "thread:parent",
+   "parentThreadId": null,
+   "actor": {
+    "type": "agent"
+   },
+   "isSubagentChild": false,
+   "type": "thread.needs_input",
+   "requestId": "request:file-read",
+   "kind": "approval"
+  },
+  {
+   "id": "thread.needs_input:request:file-change",
+   "occurredAt": "2026-01-01T00:00:00.050Z",
+   "projectId": "project:one",
+   "threadId": "thread:parent",
+   "parentThreadId": null,
+   "actor": {
+    "type": "agent"
+   },
+   "isSubagentChild": false,
+   "type": "thread.needs_input",
+   "requestId": "request:file-change",
+   "kind": "approval"
+  },
+  {
+   "id": "thread.needs_input:request:permission",
+   "occurredAt": "2026-01-01T00:00:00.050Z",
+   "projectId": "project:one",
+   "threadId": "thread:parent",
+   "parentThreadId": null,
+   "actor": {
+    "type": "agent"
+   },
+   "isSubagentChild": false,
+   "type": "thread.needs_input",
+   "requestId": "request:permission",
+   "kind": "approval"
+  },
+  {
+   "id": "thread.input_resolved:request:command",
+   "occurredAt": "2026-01-01T00:00:00.060Z",
+   "projectId": "project:one",
+   "threadId": "thread:parent",
+   "parentThreadId": null,
+   "actor": {
+    "type": "user"
+   },
+   "isSubagentChild": false,
+   "type": "thread.input_resolved",
+   "requestId": "request:command",
+   "kind": "approval",
+   "resolution": "resolved"
+  },
+  {
+   "id": "thread.input_resolved:request:expired",
+   "occurredAt": "2026-01-01T00:00:00.061Z",
+   "projectId": "project:one",
+   "threadId": "thread:child",
+   "parentThreadId": "thread:parent",
+   "actor": {
+    "type": "system"
+   },
+   "isSubagentChild": true,
+   "type": "thread.input_resolved",
+   "requestId": "request:expired",
+   "kind": "user_input",
+   "resolution": "expired"
+  },
+  {
+   "id": "thread.input_resolved:request:cancelled",
+   "occurredAt": "2026-01-01T00:00:00.700Z",
+   "projectId": "project:one",
+   "threadId": "thread:step",
+   "parentThreadId": null,
+   "actor": {
+    "type": "system"
+   },
+   "isSubagentChild": false,
+   "workflowRunId": "workflow-run:review",
+   "type": "thread.input_resolved",
+   "requestId": "request:cancelled",
+   "kind": "approval",
+   "resolution": "cancelled"
+  },
+  {
+   "id": "thread.input_resolved:request:late-answer",
+   "occurredAt": "2026-01-01T00:00:00.062Z",
+   "projectId": "project:one",
+   "threadId": "thread:parent",
+   "parentThreadId": null,
+   "actor": {
+    "type": "user"
+   },
+   "isSubagentChild": false,
+   "type": "thread.input_resolved",
+   "requestId": "request:late-answer",
+   "kind": "approval",
+   "resolution": "resolved"
+  }
+ ]
+}

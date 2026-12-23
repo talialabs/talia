@@ -138,6 +138,8 @@ fn the_menu_under_the_title_has_the_web_apps_entries() {
         [
             // What is done with the tab comes first.
             "Keep open",
+            "Split right",
+            "Split down",
             "Close",
             "New thread on feat/fog-signal",
             "Pin thread",
@@ -172,7 +174,7 @@ fn the_menu_under_the_title_has_the_web_apps_entries() {
     runtime.secondary_down(x, y);
     runtime.secondary_up(x, y);
     settle(&mut runtime);
-    assert_eq!(entries(&runtime).len(), 15);
+    assert_eq!(entries(&runtime).len(), 17);
 }
 
 #[test]
@@ -196,7 +198,14 @@ fn the_menu_of_another_tab_acts_on_its_thread() {
     runtime.secondary_up(x + w / 2.0, y + h / 2.0);
     settle(&mut runtime);
     let shown = entries(&runtime);
-    assert_eq!(shown[..2], ["Close", "Close others"], "{shown:?}");
+    let of_the_tab = [
+        "Split right",
+        "Split down",
+        "Move to a new column",
+        "Close",
+        "Close others",
+    ];
+    assert_eq!(shown[..5], of_the_tab, "{shown:?}");
     assert!(shown.contains(&"Settle thread".to_owned()), "{shown:?}");
     choose(&mut runtime, "Rename thread");
     // Its tab is shown, and the field stands in it.
@@ -286,6 +295,8 @@ fn auto_settle_is_set_and_a_refusal_is_said() {
     choose(&mut runtime, "Auto-settle behavior");
     assert!(entries(&runtime).ends_with(&["Follow settings".to_owned(), "Never".to_owned()]));
     pick(&mut runtime, "Never");
+    // Nothing of the menu stays, not the tab's own entries either.
+    assert!(entries(&runtime).is_empty(), "{:?}", entries(&runtime));
     assert_eq!(
         commands(&runtime),
         [json!({"type": "thread.auto-settle.set", "threadId": "t1", "enabled": false})]
@@ -381,6 +392,18 @@ fn a_rows_menu_moves_a_thread_too_and_the_title_is_written_over() {
     assert_eq!(
         commands(&runtime).last(),
         Some(&json!({"type": "thread.metadata.update", "threadId": "t1", "title": "Winter lamps"}))
+    );
+    assert!(runtime.find("title-rename").is_none());
+
+    // Leaving the field keeps what was written.
+    open(&mut runtime);
+    choose(&mut runtime, "Rename thread");
+    runtime.key(KeyEvent::from(Key::Text("Oil".into())));
+    runtime.key(KeyEvent::from(Key::Tab));
+    settle(&mut runtime);
+    assert_eq!(
+        commands(&runtime).last(),
+        Some(&json!({"type": "thread.metadata.update", "threadId": "t1", "title": "Oil"}))
     );
     assert!(runtime.find("title-rename").is_none());
 }

@@ -10,13 +10,15 @@ use crate::time::Millis;
 /// How long it can be undone.
 pub const LASTING: Millis = 5_000;
 
-/// What was done. A draft cannot be discarded in this app, so there is no undoing that.
+/// What was done.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Done {
     Settled,
     Snoozed,
     Unpinned,
     Archived,
+    /// A draft was thrown away. No server has a part in the way back.
+    Discarded,
 }
 
 /// The state an action moves a thread in or out of: a newer action on it takes the older one's
@@ -27,6 +29,7 @@ pub enum Claim {
     Snooze,
     Pin,
     Archive,
+    Discard,
 }
 
 impl Done {
@@ -37,6 +40,7 @@ impl Done {
             Self::Snoozed => Claim::Snooze,
             Self::Unpinned => Claim::Pin,
             Self::Archived => Claim::Archive,
+            Self::Discarded => Claim::Discard,
         }
     }
 
@@ -48,6 +52,7 @@ impl Done {
             Self::Snoozed => "Snoozed",
             Self::Unpinned => "Unpinned",
             Self::Archived => "Archived",
+            Self::Discarded => "Discarded",
         };
         match count {
             1 => format!("{word},"),
@@ -63,8 +68,9 @@ impl Done {
             Self::Snoozed => "Snoozed",
             Self::Unpinned => "Unpinned",
             Self::Archived => "Archived",
+            Self::Discarded => "Discarded",
         };
-        format!("{word} {}", threads(count))
+        format!("{word} {}", self.counted(count))
     }
 
     /// What a screen reader is told once it is undone.
@@ -75,11 +81,24 @@ impl Done {
             Self::Snoozed => "snooze",
             Self::Unpinned => "unpin",
             Self::Archived => "archive",
+            Self::Discarded => "discard",
         };
-        format!("Undid {word} of {}", threads(count))
+        format!("Undid {word} of {}", self.counted(count))
     }
 
-    /// The title of the message when the server refuses.
+    fn counted(self, count: usize) -> String {
+        let noun = if self == Self::Discarded {
+            "draft"
+        } else {
+            "thread"
+        };
+        match count {
+            1 => format!("1 {noun}"),
+            more => format!("{more} {noun}s"),
+        }
+    }
+
+    /// The title of the message when it cannot be done.
     #[must_use]
     pub fn failed(self) -> &'static str {
         match self {
@@ -87,14 +106,8 @@ impl Done {
             Self::Snoozed => "Failed to wake thread",
             Self::Unpinned => "Failed to undo unpin",
             Self::Archived => "Failed to undo archive",
+            Self::Discarded => "Failed to restore draft",
         }
-    }
-}
-
-fn threads(count: usize) -> String {
-    match count {
-        1 => "1 thread".to_owned(),
-        more => format!("{more} threads"),
     }
 }
 
@@ -157,6 +170,7 @@ pub fn plan(done: Done, row: &ThreadRow) -> Vec<Step> {
     let pin = Step::Pin(row.pin_order().map(str::to_owned));
     match done {
         Done::Archived => vec![Step::Unarchive],
+        Done::Discarded => Vec::new(),
         Done::Snoozed => vec![snooze.unwrap_or(Step::Unsnooze)],
         // Pinning takes the snooze off, so that goes back after it.
         Done::Unpinned => [Some(pin), snooze].into_iter().flatten().collect(),
@@ -223,5 +237,7 @@ mod tests {
         assert_eq!(Done::Snoozed.short(3), "Snoozed 3,");
         assert_eq!(Done::Archived.summary(2), "Archived 2 threads");
         assert_eq!(Done::Unpinned.undone(1), "Undid unpin of 1 thread");
+        assert_eq!(Done::Discarded.summary(2), "Discarded 2 drafts");
+        assert_eq!(Done::Discarded.undone(1), "Undid discard of 1 draft");
     }
 }

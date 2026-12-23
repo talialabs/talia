@@ -3081,6 +3081,7 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "sha2",
  "talia-app",
  "talia-auth",
  "talia-contracts",
@@ -3094,6 +3095,7 @@ dependencies = [
  "talia-store",
  "talia-tailscale",
  "talia-themes",
+ "talia-triage",
  "talia-vcs",
  "talia-web",
  "tempfile",
@@ -3260,6 +3262,9 @@ dependencies = [
  "async-trait",
  "futures-util",
  "indexmap",
+ "notify",
+ "percent-encoding",
+ "pulldown-cmark",
  "regex",
  "serde",
  "serde_json",
@@ -3417,6 +3422,7 @@ dependencies = [
  "regex",
  "rustix",
  "serde_json",
+ "talia-agent-scope",
  "talia-app",
  "talia-contracts",
  "talia-contracts-rpc",
@@ -3661,6 +3667,7 @@ dependencies = [
  "talia-prims",
  "talia-rules",
  "talia-store",
+ "talia-vcs",
  "tar",
  "tempfile",
  "thiserror 2.0.21",
@@ -3683,6 +3690,7 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "sysinfo",
  "talia-agent-scope",
  "talia-app",
  "talia-claude",
@@ -3698,6 +3706,7 @@ dependencies = [
  "talia-providers",
  "talia-settings",
  "talia-store",
+ "talia-telemetry",
  "talia-tls",
  "tempfile",
  "tokio",
@@ -3794,6 +3803,7 @@ dependencies = [
  "talia-kernel",
  "talia-model",
  "talia-prims",
+ "talia-provider",
  "talia-pull-requests",
  "talia-settings",
  "talia-shell",
@@ -4042,6 +4052,7 @@ dependencies = [
  "talia-json",
  "talia-kernel",
  "talia-log",
+ "talia-milestones",
  "talia-model",
  "talia-net",
  "talia-prims",
@@ -4079,6 +4090,23 @@ name = "talia-memory"
 version = "0.1.0"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "talia-milestones"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -4386,6 +4414,27 @@ dependencies = [
  "tokio",
  "unicode-segmentation",
  "url",
+]
+
+[[package]]
+name = "talia-provider-logs"
+version = "0.0.0"
+dependencies = [
+ "futures-util",
+ "indexmap",
+ "regex",
+ "serde_json",
+ "sha2",
+ "talia-app",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-provider",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "tracing",
 ]
 
 [[package]]
@@ -4727,6 +4776,7 @@ dependencies = [
  "talia-files",
  "talia-fold",
  "talia-fx",
+ "talia-git",
  "talia-git-actions",
  "talia-guest",
  "talia-handoff",
@@ -4743,6 +4793,7 @@ dependencies = [
  "talia-log",
  "talia-mcp",
  "talia-memory",
+ "talia-milestones",
  "talia-muse",
  "talia-net",
  "talia-opencode",
@@ -4752,6 +4803,7 @@ dependencies = [
  "talia-preview",
  "talia-prims",
  "talia-projects",
+ "talia-provider-logs",
  "talia-providers",
  "talia-pull-requests",
  "talia-reads",
@@ -5263,11 +5315,13 @@ dependencies = [
 name = "talia-triage"
 version = "0.0.0"
 dependencies = [
+ "async-trait",
  "serde_json",
  "talia-app",
  "talia-contracts-rpc",
  "talia-git",
  "talia-kernel",
+ "talia-model",
  "talia-prims",
  "tempfile",
  "tokio",
@@ -5373,6 +5427,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "futures-util",
+ "libc",
  "notify",
  "regex",
  "rustix",
@@ -5473,6 +5528,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "subtle",
+ "sysinfo",
  "talia-app",
  "talia-auth",
  "talia-cmd-delegation",
@@ -5481,6 +5537,7 @@ dependencies = [
  "talia-fold",
  "talia-json",
  "talia-kernel",
+ "talia-milestones",
  "talia-model",
  "talia-prims",
  "talia-rules",

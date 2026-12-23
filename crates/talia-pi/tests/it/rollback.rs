@@ -517,3 +517,33 @@ async fn a_session_of_another_folder_is_copied_before_it_is_switched_to() {
     let reference = json!(thread.native_thread_ref);
     assert_eq!(reference["nativeId"], json!(pi.path("moved-here.jsonl")));
 }
+
+/// What the session's log was given: the protocol of each frame, and whether
+/// the server sent it.
+#[derive(Default)]
+struct Heard(std::sync::Mutex<Vec<(String, bool)>>);
+
+impl talia_provider::SessionLog for Heard {
+    fn frame(&self, protocol: &str, outgoing: bool, _decoded: bool, _payload: serde_json::Value) {
+        self.0.lock().unwrap().push((protocol.to_owned(), outgoing));
+    }
+
+    fn hide(&self, _value: &serde_json::Value) {}
+}
+
+impl Heard {
+    fn both_ways(&self, protocol: &str) -> bool {
+        let frames = self.0.lock().unwrap();
+        [true, false]
+            .iter()
+            .all(|outgoing| frames.contains(&(protocol.to_owned(), *outgoing)))
+    }
+}
+
+#[tokio::test]
+async fn what_passes_is_recorded() {
+    let heard = Arc::new(Heard::default());
+    let log = talia_provider::NativeLog::new(heard.clone());
+    let _pi = log.during(Pi::open(&[], &[])).await;
+    assert!(heard.both_ways("pi.rpc"));
+}

@@ -13,25 +13,32 @@ pub fn capture(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
 
 /// The arrows, Return and Escape in the search field (`handleThreadSearchKeyDown`).
 pub fn search_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
-    let Some(main) = app.main_mut() else {
+    let Some(main) = app.main() else {
         return false;
     };
+    let searching = !main.thread_query().is_empty();
     let plain = !(event.mods.cmd || event.mods.alt || event.mods.ctrl || event.mods.shift);
     match event.key {
-        Key::Up | Key::Down if plain && !main.thread_query().is_empty() => {
-            if let Some(id) = main.move_found(event.key == Key::Up) {
-                tx.scroll_into_view(find_view::row_key(&id));
+        Key::Up | Key::Down if plain && searching => {
+            if let Some(key) = app.move_found(event.key == Key::Up) {
+                tx.scroll_into_view(find_view::row_key(&key));
             }
         }
-        Key::Enter if plain && !main.thread_query().is_empty() => {
-            if main.open_found() {
-                composer::focus(main, tx);
-                find_view::show(main, tx);
+        Key::Enter if plain && searching => {
+            if app.open_found(tx) {
+                composer::focus_shown(app, tx);
+                if let Some(main) = app.main_mut() {
+                    find_view::show(main, tx);
+                }
             }
         }
         // The first Escape empties the field, the next one leaves it.
-        Key::Escape if main.thread_query().is_empty() => composer::focus(main, tx),
-        Key::Escape => main.end_search(),
+        Key::Escape if !searching => composer::focus_shown(app, tx),
+        Key::Escape => {
+            if let Some(main) = app.main_mut() {
+                main.end_search();
+            }
+        }
         _ => return false,
     }
     true

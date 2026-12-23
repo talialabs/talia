@@ -78,6 +78,9 @@ pub const BUILT: &[&str] = &[
     "background-activity",
     "keep-awake-while-agents-work",
     "diagnostics",
+    // Secrets
+    "secret-providers",
+    "secret-providers-add",
 ];
 
 /// A setting as the search knows it.

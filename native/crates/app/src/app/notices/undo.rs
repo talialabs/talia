@@ -1,5 +1,5 @@
-//! "Undo" of what was done to a thread of the list: what can be undone now, and doing it. It
-//! stands at the foot of the sidebar, as in the web app.
+//! "Undo" of what was done to a thread of the list, and of a draft thrown away: what can be
+//! undone now, and doing it. It stands at the foot of the sidebar, as in the web app.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -12,8 +12,10 @@ use talia_native_client::shell::ThreadRow;
 use talia_native_client::time::Millis;
 
 use super::Notice;
-use crate::app::Main;
 use crate::app::settings::Page;
+use crate::app::threads::Draft;
+use crate::app::threads::drafts::Discarded;
+use crate::app::{App, Main};
 
 struct Entry {
     done: Done,
@@ -21,6 +23,8 @@ struct Entry {
     steps: Vec<Step>,
     /// It was the open thread, which the undo goes back to.
     reopen: bool,
+    /// What was thrown away, which is here and nowhere else: it goes when the offer does.
+    kept: Option<Box<Discarded>>,
 }
 
 #[derive(Default)]
@@ -42,6 +46,14 @@ pub(super) struct Undos {
 impl Undos {
     pub(super) fn due(&self) -> Option<Millis> {
         self.until
+    }
+
+    /// Until when it stands: of two servers' offers the one that ends last is the newest.
+    fn stands(&self) -> Millis {
+        if self.fresh {
+            return Millis::MAX;
+        }
+        self.until.unwrap_or_default()
     }
 
     /// Tells a screen reader of a new offer, and of what was undone.
@@ -87,6 +99,26 @@ struct Undoing {
     group: Arc<Group>,
 }
 
+impl App {
+    /// The newest offer in the window, and its server, which need not be the one shown: `main` is.
+    pub(crate) fn newest_undo(&self, main: &Main) -> Option<(Arc<str>, Done, usize)> {
+        let offers = { self.every_screen(main) }
+            .filter_map(|(server, screen)| Some((server, screen, screen.undo_offer()?)));
+        let (server, _, (done, count)) =
+            offers.max_by_key(|(_, screen, _)| screen.notices.undos.stands())?;
+        Some((Arc::from(server), done, count))
+    }
+
+    /// Undoes the newest thread action of the window (`thread.undo`). False when there is none.
+    pub(crate) fn undo_newest(&mut self) -> bool {
+        let newest = self.main().and_then(|main| self.newest_undo(main));
+        let Some((server, ..)) = newest else {
+            return false;
+        };
+        { self.server_mut(&server) }.is_some_and(Main::undo_last_thread_action)
+    }
+}
+
 impl Main {
     /// Before `done` is sent for the thread of `row`, which is still as it was.
     pub(crate) fn undoable(&mut self, done: Done, row: &ThreadRow, reopen: bool) -> Undoable {
@@ -100,6 +132,7 @@ impl Main {
             thread: row.id.clone(),
             steps: plan(done, row),
             reopen,
+            kept: None,
         };
         Undoable { token, entry }
     }
@@ -116,6 +149,21 @@ impl Main {
         undos.fresh = true;
     }
 
+    /// A draft of `thread` was thrown away: offers it back.
+    pub(crate) fn offer_draft_back(&mut self, thread: &str, kept: Discarded) {
+        self.forget_undo(thread, &[Claim::Discard]);
+        let entry = Entry {
+            done: Done::Discarded,
+            thread: thread.to_owned(),
+            steps: Vec::new(),
+            reopen: false,
+            kept: Some(Box::new(kept)),
+        };
+        let undos = &mut self.notices.undos;
+        undos.list.push(entry);
+        undos.fresh = true;
+    }
+
     /// What is done to `thread` now ends these.
     pub(crate) fn forget_undo(&mut self, thread: &str, claims: &[Claim]) {
         let undos = &mut self.notices.undos;
@@ -125,6 +173,19 @@ impl Main {
         undos
             .list
             .retain(|entry| entry.thread != thread || !claims.contains(&entry.done.claim()));
+    }
+
+    /// The new thread of that id that was thrown away and can still come back.
+    pub(in crate::app) fn discarded_draft_mut(&mut self, id: &str) -> Option<&mut Draft> {
+        let list = self.notices.undos.list.iter_mut();
+        let mut kept = list.filter_map(|entry| entry.kept.as_deref_mut());
+        kept.find_map(|one| one.new_thread_mut(id))
+    }
+
+    /// The offer, with what was thrown away, goes over to the screen that takes this one's
+    /// place.
+    pub(in crate::app) fn take_over_undos(&mut self, old: &mut Main) {
+        self.notices.undos = std::mem::take(&mut old.notices.undos);
     }
 
     pub(super) fn expire_undos(&mut self, now: Millis) -> bool {
@@ -147,8 +208,8 @@ impl Main {
         offer(&self.notices.undos.list)
     }
 
-    /// Undoes the newest thread action, with those of its kind just before it
-    /// (`thread.undo`). False when there is none.
+    /// Undoes this server's newest thread action, with those of its kind just before it. False when
+    /// there is none.
     pub fn undo_last_thread_action(&mut self) -> bool {
         let Some((_, count)) = self.undo_offer() else {
             return false;
@@ -171,6 +232,17 @@ impl Main {
     }
 
     fn undo_step(&mut self, mut undoing: Undoing) {
+        if let Some(kept) = undoing.entry.kept.take() {
+            let refused = self.take_back_draft(kept).err();
+            let done = refused.is_none();
+            if let Some((why, kept)) = refused {
+                self.notify(Notice::error(undoing.entry.done.failed()).text(why));
+                // It is still the only place of those words: offered again.
+                self.offer_draft_back(&undoing.entry.thread, *kept);
+            }
+            self.undid(&undoing, done);
+            return;
+        }
         if undoing.entry.steps.is_empty() {
             self.undid(&undoing, true);
             return;

@@ -22,6 +22,7 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 subtle.workspace = true
+sysinfo.workspace = true
 talia-app = { path = "../talia-app" }
 talia-auth = { path = "../talia-auth" }
 talia-cmd-delegation = { path = "../talia-cmd-delegation" }
@@ -30,6 +31,7 @@ talia-fold = { path = "../talia-fold" }
 talia-contracts = { path = "../talia-contracts" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
+talia-milestones = { path = "../talia-milestones" }
 talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
 talia-rules = { path = "../talia-rules" }

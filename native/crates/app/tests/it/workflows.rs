@@ -12,6 +12,7 @@ use talia_native_client::{Action, Event, NOT_REACHED, News, Refusal, Store, sett
 use talia_native_testing::{Home, Server, call};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
+use crate::one_list::{pair_both, started};
 use crate::server::{now, until};
 use crate::window::{actions, main_of};
 use crate::{FRAME, enter, scene, scene_timed, settle};
@@ -561,6 +562,51 @@ fn a_real_servers_run_is_followed_to_where_it_pauses() {
     });
     assert!(!home.path().join("base/workflows/tides.ts").exists());
     drop(server);
+}
+
+#[test]
+fn another_servers_runs_are_picked_on_the_page() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let serve = |home: &Home, thread: &str, title: &str| {
+        tokio.block_on(async {
+            let server = Server::start(home, 0).await;
+            let session = server.pair().await;
+            server.create_project(home, &session).await;
+            server.create_thread(&session, thread, title).await;
+            let on = settings::patch("workflowsEnabled", true.into());
+            call(&session, settings::UPDATE, &on).await;
+            let link = server.new_pairing_url(&session).await;
+            (server, link)
+        })
+    };
+    let (a, link_a) = serve(&first, "one", "First thread");
+    let (b, link_b) = serve(&second, "two", "Second thread");
+    let store = Store::in_home(&own.path().join("home"));
+    let (id_a, id_b) = pair_both(&store, &link_a, &link_b);
+    let mut runtime = started(&store);
+    until(&mut runtime, "the button of workflows", |runtime| {
+        runtime.find("open-workflows").is_some()
+    });
+    runtime.click("open-workflows");
+    until(&mut runtime, "the picker of servers", |runtime| {
+        runtime.find("workflows-server").is_some()
+    });
+    assert_eq!(runtime.state.machines.current.as_ref(), Some(&id_b));
+    click(&mut runtime, "workflows-server");
+    let other = (runtime.elements().into_iter())
+        .find(|one| one.role == "option" && one.path.contains(&id_a))
+        .expect("the other server");
+    click(&mut runtime, &other.path);
+    until(&mut runtime, "its page", |runtime| {
+        runtime.state.machines.current.as_ref() == Some(&id_a)
+            && main_of(runtime).workflows().is_some()
+    });
+    assert_eq!(main_of(&runtime).page(), Some(Page::Workflows));
+    // The server that was left no longer follows its list.
+    let left = runtime.state.machines.parked(&id_b).expect("kept");
+    assert_eq!(left.page(), None);
+    drop((a, b));
 }
 
 #[test]
@@ -1134,4 +1180,114 @@ fn the_questions_are_narrowed_by_kind_and_ordered_and_the_runs_by_workflow() {
     settle(&mut runtime);
     let narrowed = order(&runtime).len();
     assert!(narrowed > 0 && narrowed < all, "{narrowed} of {all}");
+}
+
+#[test]
+fn a_linked_issue_stands_beside_the_question_and_the_keys_close_and_open_it() {
+    let mut runtime = scene("workflows-linked");
+    let words = said(&runtime);
+    assert!(words.contains("The lamp stays dark"), "{words}");
+    // The decision stays with the item in front of one.
+    assert!(runtime.find("workflow-choice-Ship").is_some());
+    assert!(runtime.find("workflow-linked-back").is_some());
+    press(&mut runtime, Key::Escape);
+    assert!(runtime.find("workflow-linked-back").is_none());
+    assert!(runtime.find("workflow-open-run").is_some());
+    typed(&mut runtime, "l");
+    assert!(runtime.find("workflow-linked-back").is_some());
+    click(&mut runtime, "workflow-linked-back");
+    assert!(main_of(&runtime).workflow_beside().is_none());
+
+    // A thread is read where the run was, and no longer once it is put away.
+    click(&mut runtime, "workflow-ref-thread-thread-notes");
+    let threads = |runtime: &Runtime<App>| {
+        (actions(runtime).iter())
+            .filter_map(|action| match action {
+                Action::Follow { number, follow }
+                    if follow.payload["threadId"] == "thread-notes" =>
+                {
+                    Some(*number)
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let number = *threads(&runtime).last().expect("followed");
+    press(&mut runtime, Key::Escape);
+    assert!(
+        (actions(&runtime).iter())
+            .any(|action| matches!(action, Action::Unfollow { number: one } if *one == number))
+    );
+}
+
+#[test]
+fn a_runs_pull_request_opens_beside_it_and_on_its_own_page() {
+    let mut runtime = scene("workflows");
+    let chip = "workflow-ref-pullRequest-harbor/lamps#41";
+    click(&mut runtime, chip);
+    assert!(!calls(&runtime, "pullRequests.detail").is_empty());
+    assert!(said(&runtime).contains("Back to run"));
+    // Another run has no subject: nothing of this one stays beside it.
+    click(&mut runtime, "workflow-row-run:r-nightly");
+    assert!(main_of(&runtime).workflow_beside().is_none());
+    click(&mut runtime, "workflow-row-run:r-ship");
+    click(&mut runtime, chip);
+    click(&mut runtime, "workflow-linked-page");
+    assert_eq!(main_of(&runtime).page(), Some(Page::Pulls));
+}
+
+#[test]
+fn a_workflows_own_thread_opens_with_its_plan_in_place_of_the_script() {
+    let mut runtime = scene("workflows-opening");
+    let words = said(&runtime);
+    for wanted in [
+        "Workflow started",
+        "signal-review",
+        "3 agents · 2 working · 1 done",
+        "read the sources",
+        "The sources read well.",
+        "Show full script",
+    ] {
+        assert!(words.contains(wanted), "{wanted} not in {words}");
+    }
+    // The end of a long script shows when asked for.
+    assert!(!words.contains("phase('Judge')"), "{words}");
+    click(&mut runtime, "opening-script");
+    let words = said(&runtime);
+    assert!(words.contains("Show less"), "{words}");
+    // The agents are on the thread above, which is followed.
+    assert!((actions(&runtime).iter()).any(|action| matches!(action,
+        Action::Follow { follow, .. } if follow.payload["threadId"] == "thread-parent")));
+    click(&mut runtime, "opening-agent-0");
+    assert_eq!(main_of(&runtime).thread_id(), Some("thread-sources"));
+}
+
+#[test]
+fn a_press_on_a_problem_goes_to_its_line() {
+    let mut runtime = scene("workflows-problem");
+    click(&mut runtime, "definition-unloaded-0");
+    let editor = main_of(&runtime).definition_editor().expect("open");
+    // The second line, which is empty: the end of the text.
+    assert_eq!(editor.range(), (editor.text.len(), editor.text.len()));
+}
+
+#[test]
+fn a_kind_that_no_question_has_any_more_says_what_it_hides() {
+    let mut runtime = scene("workflows");
+    click(&mut runtime, "workflows-needs-you");
+    runtime.update(|app, _| {
+        app.main_mut().expect("main").filter_kind(Some("gone-kind"));
+    });
+    settle(&mut runtime);
+    let words = said(&runtime);
+    assert!(
+        words.contains("1 more waits outside this filter."),
+        "{words}"
+    );
+    assert!(runtime.find("workflow-choice-Ship").is_none());
+    typed(&mut runtime, "1");
+    press(&mut runtime, Key::Enter);
+    assert!(calls(&runtime, "workflows.answer").is_empty());
+    click(&mut runtime, "workflows-show-all");
+    assert!(runtime.find("workflow-choice-Ship").is_some());
 }
