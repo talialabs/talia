@@ -49,5 +49,6 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         || dictation_view::key(app, event, tx)
         || tabs_view::key(app, event, tx)
         || crate::app::window_frame::key(app, event)
+        || crate::tidy_view::key(app, event)
         || shortcuts::press(app, event, tx, false)
 }

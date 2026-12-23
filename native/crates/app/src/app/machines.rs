@@ -616,13 +616,18 @@ impl App {
         {
             self.let_go_unkept();
         }
-        drop(self.machines.take(environment_id));
+        let why = "Its server was removed.";
+        let parked = self.machines.take(environment_id);
+        let mut lost = parked.map_or_else(Vec::new, |mut main| main.tidy_let_go(why));
         sweep_copies(&self.store);
         let shown = self.machines.current.as_deref() == Some(environment_id);
         let asked_about = matches!(&self.screen, Screen::Pairing(pairing)
             if matches!(&pairing.phase, Phase::Unopened { environment_id: id, .. } if id == environment_id));
         let let_go = shown || asked_about;
         if let_go {
+            if shown && let Screen::Main(main) = &mut self.screen {
+                lost.extend(main.tidy_let_go(why));
+            }
             self.machines.current = None;
             self.screen = Screen::Pairing(Box::default());
         }
@@ -642,6 +647,17 @@ impl App {
         self.removed_here(environment_id);
         self.start_here();
         self.sync_forwards();
+        for notice in lost {
+            match &mut self.screen {
+                Screen::Main(main) => {
+                    main.notify(notice);
+                }
+                Screen::Pairing(_) => {
+                    let text = notice.text.unwrap_or_default();
+                    self.machines.said = Some(format!("{}: {text}", notice.title));
+                }
+            }
+        }
     }
 
     /// Where something went wrong: a message over the server's screen, or words on the pairing
@@ -683,6 +699,7 @@ impl Main {
         old.hear_while_away();
         old.hear_closing();
         old.hear_behind();
+        let untold = old.tidy_let_go("The connection was replaced.");
         let open = old.selected.clone();
         old.stop_writing();
         old.each_pane(|old| {
@@ -735,6 +752,9 @@ impl Main {
                     "It may have been done. Look at the pull request before sending it again.",
                 ),
             );
+        }
+        for notice in untold {
+            self.notify(notice);
         }
         self.trackers_taken_over(&old.trackers);
         self.return_launches();

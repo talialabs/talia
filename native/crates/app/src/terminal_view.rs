@@ -4,7 +4,8 @@
 use std::rc::Rc;
 
 use rune::{
-    Color, Cursor, Drag, El, Key, KeyEvent, Phase, PointerEvent, PointerPress, TextEdit, Tx, WheelEvent, col, el, icon, row, text,
+    Color, Cursor, Drag, El, Key, KeyEvent, Phase, PointerEvent, PointerPress, TextEdit, Tx,
+    WheelEvent, col, el, icon, row, text,
 };
 use rune_kit::{Button, ButtonVariant, Dialog, Menu, MenuItem, TextInput};
 use talia_native_client::terminal::{Color as Ink, Row, Screen, Shape};

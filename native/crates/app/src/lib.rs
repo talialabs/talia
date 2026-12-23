@@ -527,7 +527,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let right = open.then(|| right_panel::width(main, width));
     let thread = page.unwrap_or_else(|| {
         let taken = right.or(details.then_some(panel::WIDTH)).unwrap_or(0.0);
-        let room = width - sidebar::width(main) - taken;
+        let room = width - sidebar::width(main, width) - taken;
         panes(app, main, dark, details || open, room)
     });
     let mut menus = Vec::new();
@@ -562,7 +562,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .w_full()
         .h_full()
         .fill(look.window)
-        .child(sidebar::view(app, main, dark))
+        .child(sidebar::view(app, main, dark, width))
         // The details' column is the right part of the thread's panel, and its margin.
         .child(if details || open {
             thread.pr(0.0)

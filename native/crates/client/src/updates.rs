@@ -258,7 +258,7 @@ pub fn offer(config: &Value, app: &str) -> Option<Offer> {
     let policy = &config["managedPolicy"];
     let denial = (policy["limits"]["updates"]["mode"] == "off").then(|| {
         let organization = policy["organization"].as_str().unwrap_or_default();
-        format!("{organization} manages T3 Code updates.")
+        format!("{organization} manages talia updates.")
     });
     let way = match method {
         Some(Method::Desktop) if capabilities["desktopAppUpdate"] != true => {
@@ -1305,10 +1305,7 @@ mod tests {
             json!({"organization": "Acme", "limits": {"updates": {"mode": "off"}}});
         old["environment"]["capabilities"]["serverInstallation"] = json!({"kind": "npx"});
         let copy = offer(&old, "0.1.17").expect("behind");
-        assert_eq!(
-            copy.denial.as_deref(),
-            Some("Acme manages T3 Code updates.")
-        );
+        assert_eq!(copy.denial.as_deref(), Some("Acme manages talia updates."));
         assert_eq!(
             copy.way,
             Way::Copy {

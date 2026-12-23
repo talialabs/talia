@@ -450,7 +450,7 @@ impl Main {
             None => {}
             Some(message) => {
                 if from == From::Processes && figures::already_exited(message.as_deref()) {
-                    let words = "The process is not a child of the T3 Server. It might already \
+                    let words = "The process is not a child of the server. It might already \
                                  have exited.";
                     self.notify(Notice::info("Process already exited").text(words));
                 } else {

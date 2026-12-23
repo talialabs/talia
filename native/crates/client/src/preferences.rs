@@ -700,7 +700,7 @@ pub const TABLE: &[Setting] = &[
         section: "Beta",
         key: "mcpGatewayEnabled",
         held: Held::Server,
-        about: "Agents reach HTTP MCP servers through T3 Code, which signs them in and keeps the sign-in out of the agent's config. Servers signed in elsewhere sign in again here. Open threads switch over when their agent restarts.",
+        about: "Agents reach HTTP MCP servers through talia, which signs them in and keeps the sign-in out of the agent's config. Servers signed in elsewhere sign in again here. Open threads switch over when their agent restarts.",
         label: "MCP gateway",
         reset: "Reset MCP gateway to default",
         control: Control::Switch,

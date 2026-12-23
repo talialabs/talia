@@ -527,6 +527,27 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
         return true;
     }
     let several = app.several_servers();
+    // A new "Undo" has `mod+z` also in a text field. A hidden list does not show it.
+    let claimed = app.main().is_some_and(|main| !main.welcome_shown())
+        && (app
+            .main()
+            .is_some_and(|main| !main.sidebar_hidden && main.undo_claims_key())
+            || app.machines.parked_screens().any(Main::undo_claims_key));
+    if first && claimed && !matches!(event.key, Key::Modifier { .. }) {
+        let Some(main) = app.main_mut() else {
+            return false;
+        };
+        if main.records(tx) {
+        } else if main.shortcut_of(event, tx, true).as_deref() == Some("thread.undo") {
+            let free = main.reaches("thread.undo", Reach::List) && main.menu() != Some(Menu::Model);
+            if free && (tx.key_repeat() || app.undo_newest()) {
+                return true;
+            }
+        } else {
+            main.release_undo_key();
+            app.machines.every_parked().for_each(Main::release_undo_key);
+        }
+    }
     // Behind the welcome no command runs: nothing of what it would change is seen.
     let Some(main) = app.main_mut().filter(|main| !main.welcome_shown()) else {
         return false;
@@ -659,11 +680,22 @@ impl Main {
 
     /// The command of a key press.
     pub(crate) fn shortcut(&mut self, event: &KeyEvent, tx: &Tx) -> Option<String> {
+        self.shortcut_of(event, tx, false)
+    }
+
+    /// `as_outside_fields`: the command the keys would be where no text field has the keyboard.
+    fn shortcut_of(
+        &mut self,
+        event: &KeyEvent,
+        tx: &Tx,
+        as_outside_fields: bool,
+    ) -> Option<String> {
         let name = name(&event.key)?;
         let code = tx.physical_key().map(|code| format!("{code:?}"));
         let stroke = stroke(&name, code.as_deref(), event, tx);
         let mac = cfg!(target_os = "macos");
-        let context = self.key_context(tx, mac);
+        let mut context = self.key_context(tx, mac);
+        context.editable_focus &= !as_outside_fields;
         let rules = self.rules();
         shortcuts::command(&rules, stroke, context).map(str::to_owned)
     }
