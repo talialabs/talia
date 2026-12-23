@@ -1,7 +1,7 @@
 //! The find bar lies over the transcript, where approval cards are: a press on an empty place of
 //! the bar must not reach a card's "Allow" under it.
 
-use rune::{ElementInfo, Runtime};
+use rune::{ElementInfo, Key, Runtime};
 use talia_native::app::{App, Screen, Server};
 use talia_native::scenes;
 use talia_native_client::Action;
@@ -137,4 +137,42 @@ fn a_press_on_the_find_bar_does_not_allow_what_is_under_it() {
     let (lines, sent, made) = presses();
     println!("{lines}");
     assert!(!sent && made > 0, "{lines}");
+}
+
+/// The bar keeps the presses on its empty places, and its own controls still take theirs.
+#[test]
+fn the_find_bar_s_field_arrows_and_close_take_a_pointer() {
+    let mut runtime = at_the_end((1280.0, 800.0));
+    let middle = |runtime: &Runtime<App>, key: &str| {
+        let all = runtime.elements();
+        let found = all.iter().find(|one| one.key.as_deref() == Some(key));
+        let [x, y, w, h] = found.unwrap_or_else(|| panic!("no {key}")).rect;
+        (x + w / 2.0, y + h / 2.0)
+    };
+    let find = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("the main screen");
+        let find = main.navigate.find.as_ref();
+        find.map(|find| (find.query.text.to_string(), find.label()))
+    };
+    let shown = |words: &str, count: &str| Some((words.to_owned(), count.to_owned()));
+    assert_eq!(find(&runtime), shown("lamp", "25/27"));
+    for (key, count) in [
+        ("thread-find-next", "26/27"),
+        ("thread-find-previous", "25/27"),
+    ] {
+        let (x, y) = middle(&runtime, key);
+        press(&mut runtime, x, y);
+        assert_eq!(find(&runtime), shown("lamp", count), "{key}");
+    }
+    // The keyboard is in the message first, and a press on the field takes it there.
+    runtime.click("message");
+    let (x, y) = middle(&runtime, "thread-find-field");
+    press(&mut runtime, x, y);
+    runtime.key(Key::Text("s".to_owned()).into());
+    settle(&mut runtime);
+    let words = find(&runtime).expect("find").0;
+    assert!(words.len() == 5 && words.contains('s'), "{words}");
+    let (x, y) = middle(&runtime, "thread-find-close");
+    press(&mut runtime, x, y);
+    assert_eq!(find(&runtime), None);
 }
