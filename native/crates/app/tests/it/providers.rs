@@ -724,6 +724,82 @@ fn a_window_that_is_none_says_why_it_is_not_saved() {
     assert!(runtime.find("provider-window-error").is_some());
 }
 
+#[test]
+fn every_change_of_a_usage_source_and_of_a_switch_arrives_at_a_real_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let settings = home.path().join("base/userdata/settings.json");
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, talia_native::clock);
+    let mut runtime = host.headless_runtime_with_on_ready(WHOLE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the configuration", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.server_config().loaded())
+    });
+    press(&mut runtime, "open-settings");
+    press(&mut runtime, "nav-providers");
+
+    // What the server answers with is what the page reads; no source is there before.
+    let sources = |runtime: &Runtime<App>| main_of(runtime).usage_sources();
+    assert!(sources(&runtime).is_empty());
+    // A closed port of this machine: nothing is asked of anyone outside it.
+    press(&mut runtime, "add-usage-hub");
+    type_in(&mut runtime, "usage-url", "http://127.0.0.1:9");
+    type_in(&mut runtime, "usage-key", TYPED);
+    press(&mut runtime, "usage-source-add");
+    until(&mut runtime, "the saved hub", |runtime| {
+        sources(runtime).len() == 1
+    });
+    press(&mut runtime, "add-usage-http");
+    type_in(&mut runtime, "usage-url", "http://127.0.0.1:9/quota");
+    type_in(&mut runtime, "usage-label", "Lantern");
+    press(&mut runtime, "usage-source-add");
+    until(&mut runtime, "the saved endpoint", |runtime| {
+        sources(runtime).len() == 2
+    });
+    let saved = main_of(&runtime).server_config().settings().clone();
+    assert!(!saved.to_string().contains(TYPED));
+    assert!(read(&settings).contains("127.0.0.1:9/quota"));
+    assert!(!read(&settings).contains(TYPED));
+
+    let hub = "cliproxy-127.0.0.1-9";
+    press(&mut runtime, &format!("usage-source-remove-{hub}"));
+    for _ in 0..8 {
+        runtime.frame(0.1);
+    }
+    press(&mut runtime, "usage-remove-confirm");
+    until(&mut runtime, "the hub gone", |runtime| {
+        sources(runtime).len() == 1
+    });
+    assert_eq!(sources(&runtime)[0].label, "Lantern");
+
+    let enabled = |runtime: &Runtime<App>| {
+        let providers = &main_of(runtime).server_config().value()["providers"];
+        let mut all = providers.as_array().into_iter().flatten();
+        all.find(|one| one["instanceId"] == "claudeAgent")
+            .and_then(|one| one["enabled"].as_bool())
+    };
+    until(&mut runtime, "claude on", |runtime| {
+        enabled(runtime) == Some(true)
+    });
+    press(&mut runtime, "enable-claudeAgent");
+    until(&mut runtime, "claude off", |runtime| {
+        enabled(runtime) == Some(false)
+    });
+
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
 /// Draws as a screen would until `done`. The server needs real time for its part.
 fn until(runtime: &mut Runtime<App>, what: &str, done: impl Fn(&Runtime<App>) -> bool) {
     let start = Instant::now();
