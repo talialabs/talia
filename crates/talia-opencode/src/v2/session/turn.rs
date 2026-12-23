@@ -18,6 +18,8 @@ use talia_prims::js;
 use talia_provider::failure::{FailureInput, FailurePlace, provider_failure, retry_item};
 use talia_provider::{AdapterEvent, Disposition, McpSessions, TerminalStatus, TurnFailure};
 
+use super::steer::Steer;
+
 use crate::permissions::request_kind;
 use crate::session::{Out, events, record};
 use crate::tool_items::{self, File, Tool};
@@ -81,7 +83,11 @@ pub(crate) struct Turn {
     pub run: Option<RunId>,
     pub root: NodeId,
     pub run_ordinal: i64,
+    /// What its items name: the record the session holds, which for a fork is
+    /// not the one the run planned (`state.providerThread.id`).
     pub provider_thread: ProviderThreadId,
+    /// The thread the run planned, which its end names.
+    pub planned_thread: ProviderThreadId,
     pub id: ProviderTurnId,
     /// The provider turn as it was started.
     pub record: Map<String, Value>,
@@ -118,10 +124,18 @@ pub(crate) struct Turn {
     pub app_thread: Box<talia_model::Thread>,
     pub model: String,
     pub used_subagents: bool,
+    /// The last text it ended.
+    pub answer: Option<String>,
     /// Stop was asked for.
     pub interrupted: bool,
     /// The prompt is not sent yet.
     pub unsent: bool,
+    /// What was sent into the turn and the model has not read, by the inbox id.
+    pub steers: IndexMap<String, Steer>,
+    /// The inbox ids that were delivered or dropped.
+    pub settled_inbox: HashSet<String>,
+    /// How an execution ended that the turn outlasts.
+    pub held_end: Option<End>,
 }
 
 impl Turn {
@@ -146,6 +160,7 @@ impl Turn {
             run,
             root,
             run_ordinal,
+            planned_thread: provider_thread.clone(),
             provider_thread,
             id,
             record,
@@ -171,8 +186,12 @@ impl Turn {
             app_thread,
             model,
             used_subagents: false,
+            answer: None,
             interrupted: false,
             unsent: false,
+            steers: IndexMap::new(),
+            settled_inbox: HashSet::new(),
+            held_end: None,
         }
     }
 
@@ -283,6 +302,9 @@ impl Turn {
         }
         let status = if ended { "completed" } else { "running" };
         let completed = ended.then_some(out.now);
+        if ended && kind == "text" {
+            self.answer = Some(text.to_owned());
+        }
         let node_kind = if kind == "text" {
             "assistant_message"
         } else {
@@ -721,7 +743,7 @@ impl Turn {
             None => TerminalStatus::Completed { reason: None },
         };
         Some(AdapterEvent::TurnTerminal {
-            provider_thread: self.provider_thread.clone(),
+            provider_thread: self.planned_thread.clone(),
             turn: self.id.clone(),
             run_ordinal: self.run_ordinal,
             status: terminal,

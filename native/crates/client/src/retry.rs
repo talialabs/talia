@@ -138,11 +138,13 @@ mod tests {
         ThreadView {
             context: None,
             workflows: Arc::default(),
+            subagents: Arc::default(),
             id: "t".into(),
             turns: Arc::default(),
             work: Arc::default(),
             origins: Arc::default(),
             stop: None,
+            tasks: None,
             items: vec![Arc::new(message)].into(),
             runs: vec![RunTimes {
                 id: "run:1".into(),

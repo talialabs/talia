@@ -65,7 +65,7 @@ struct Held {
 }
 
 #[derive(PartialEq)]
-struct Written {
+pub(super) struct Written {
     words: String,
     pictures: Vec<Picture>,
     /// The files' numbers: how far they are is not a change.
@@ -78,7 +78,7 @@ impl Main {
     }
 
     /// What would be sent for a thread now.
-    fn written_for(&self, thread: &str) -> Written {
+    pub(super) fn written_for(&self, thread: &str) -> Written {
         let words = if self.thread_id() == Some(thread) {
             self.draft_words()
         } else {
@@ -151,6 +151,11 @@ impl Main {
             if open {
                 self.notice = Some("Not sent. Not connected.".into());
             }
+            return true;
+        }
+        if self.has_keys(&thread) {
+            let why = "Secure or remove pending keys before sending.";
+            self.notify(Notice::error("Message not sent").text(why));
             return true;
         }
         let attached = self.attached_files().get(&thread);
@@ -422,6 +427,12 @@ impl Main {
                 }
                 _ => self.toggle_stash_menu(),
             }
+            return true;
+        }
+        // A prompt is not put aside without its key.
+        if self.has_keys(&thread) {
+            let why = "Secure or remove pending keys before stashing.";
+            self.notify(Notice::error(why));
             return true;
         }
         match ways::files(self.files()) {

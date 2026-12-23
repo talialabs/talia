@@ -1,0 +1,136 @@
+//! Three threads side by side in a small window: nothing at a field or on a card is drawn over
+//! something else or outside what holds it.
+
+use rune::{ElementInfo, Env, Runtime};
+use talia_native::app::App;
+use talia_native::{host_with, scenes};
+use talia_native_client::Store;
+use talia_native_client::tabs::Direction;
+
+use crate::window::main_of;
+use crate::{scene, settle};
+
+/// The scene with two panes, in a small window, the lower one moved to the right of the others.
+fn three_side_by_side() -> Runtime<App> {
+    let folder = std::env::temp_dir().join("talia-native-no-session-here");
+    let host = host_with(Store::new(folder), || scenes::NOW);
+    let mut runtime = host.headless_runtime((900.0, 640.0), Env::new(false, 1.0));
+    let (_, fill) = { scenes::ALL.iter() }
+        .find(|(name, _)| *name == "beside-two")
+        .expect("a scene");
+    fill(&mut runtime.state);
+    let main = runtime.state.main_mut().expect("the main screen");
+    let right = main.pane_of("t3").expect("a pane");
+    main.focus_pane(right);
+    main.open_beside("t4", Direction::Right);
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).pane_columns().len(), 3);
+    runtime
+}
+
+fn over([x, y, w, h]: [f32; 4], [a, b, c, d]: [f32; 4]) -> bool {
+    x + w > a + 0.5 && a + c > x + 0.5 && y + h > b + 0.5 && b + d > y + 0.5
+}
+
+fn holds([x, y, w, h]: [f32; 4], [a, b, c, d]: [f32; 4]) -> bool {
+    a >= x - 0.5 && b >= y - 0.5 && a + c <= x + w + 0.5 && b + d <= y + h + 0.5
+}
+
+/// What has a path inside this one.
+fn within<'a>(all: &'a [ElementInfo], outer: &str) -> Vec<&'a ElementInfo> {
+    let inside = format!("{outer}/");
+    all.iter()
+        .filter(|one| one.path.starts_with(&inside))
+        .collect()
+}
+
+/// The line under every field: its signs and words keep to their own part, part and field, and none
+/// is drawn over another.
+fn lines_are_clean(runtime: &Runtime<App>) {
+    let all = runtime.elements();
+    let fields = all
+        .iter()
+        .filter(|one| one.path.ends_with("/under/composer"));
+    let fields: Vec<_> = fields.collect();
+    assert_eq!(fields.len(), 3);
+    for field in fields {
+        // The line under the field is the one with the model.
+        let inside = within(&all, &field.path);
+        let model = inside.iter().find(|one| one.path.ends_with("/model"));
+        let model = model.expect("the model").path.as_str();
+        let (line, _) = model.rsplit_once('/').expect("a line");
+        let drawn = within(&all, line);
+        let drawn = drawn
+            .iter()
+            .filter(|one| matches!(one.role, "text" | "icon") && one.rect[2] > 0.0);
+        let drawn: Vec<_> = drawn.collect();
+        for (at, one) in drawn.iter().enumerate() {
+            let (part, _) = one.path.rsplit_once('/').expect("a part");
+            let part = all.iter().find(|found| found.path == part).expect("a part");
+            assert!(holds(part.rect, one.rect), "{} {:?}", one.path, one.rect);
+            assert!(holds(field.rect, one.rect), "{} {:?}", one.path, one.rect);
+            for other in &drawn[at + 1..] {
+                assert!(
+                    !over(one.rect, other.rect),
+                    "{} {:?} is over {} {:?}",
+                    one.path,
+                    one.rect,
+                    other.path,
+                    other.rect
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn the_choices_under_a_narrow_field_are_drawn_beside_each_other() {
+    lines_are_clean(&three_side_by_side());
+}
+
+/// Wide enough for the words of the choices, which a long branch does not leave room for.
+#[test]
+fn a_long_branch_is_cut_off_before_the_model() {
+    let mut runtime = scene("beside-two");
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut view = main.view.clone();
+    let mut shell = (*view.shell).clone();
+    for row in &mut shell.threads {
+        let row = std::sync::Arc::make_mut(row);
+        row.branch = Some("feat/the-fog-signal-starts-with-the-first-reading-below".to_owned());
+    }
+    view.shell = shell.into();
+    main.show_at_once(view);
+    settle(&mut runtime);
+    lines_are_clean(&runtime);
+}
+
+#[test]
+fn the_buttons_of_an_approval_stay_on_its_card_in_a_narrow_pane() {
+    let runtime = three_side_by_side();
+    let all = runtime.elements();
+    let card = all.iter().find(|one| one.path.ends_with("/approval"));
+    let card = card.expect("the card");
+    let buttons = within(&all, &card.path);
+    let buttons = buttons.iter().filter(|one| one.role == "button");
+    let buttons: Vec<_> = buttons.collect();
+    assert!(buttons.len() >= 4, "{}", buttons.len());
+    for button in &buttons {
+        assert!(
+            holds(card.rect, button.rect),
+            "{} {:?} leaves {:?}",
+            button.path,
+            button.rect,
+            card.rect
+        );
+        // Its words are on it.
+        for word in within(&all, &button.path) {
+            assert!(
+                holds(button.rect, word.rect),
+                "{} {:?}",
+                word.path,
+                word.rect
+            );
+        }
+    }
+}

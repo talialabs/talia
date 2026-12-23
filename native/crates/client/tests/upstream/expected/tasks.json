@@ -1,0 +1,518 @@
+[
+ {
+  "name": "no plans",
+  "plans": [],
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "running"
+   }
+  ],
+  "steps": null
+ },
+ {
+  "name": "a proposed plan only",
+  "plans": [
+   {
+    "id": "p",
+    "runId": "r1",
+    "kind": "proposed_plan",
+    "status": "active",
+    "markdown": "x"
+   }
+  ],
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "running"
+   }
+  ],
+  "steps": null
+ },
+ {
+  "name": "a list of the run at work",
+  "plans": [
+   {
+    "id": "l",
+    "runId": "r1",
+    "kind": "todo_list",
+    "status": "active",
+    "steps": [
+     {
+      "id": "a",
+      "text": "Step a",
+      "status": "completed",
+      "durationMs": 1500
+     },
+     {
+      "id": "b",
+      "text": "Step b",
+      "status": "running"
+     }
+    ]
+   }
+  ],
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "running"
+   }
+  ],
+  "steps": [
+   {
+    "id": "a",
+    "text": "Step a",
+    "status": "completed",
+    "durationMs": 1500
+   },
+   {
+    "id": "b",
+    "text": "Step b",
+    "status": "running"
+   }
+  ]
+ },
+ {
+  "name": "a list of an ended run",
+  "plans": [
+   {
+    "id": "l",
+    "runId": "r1",
+    "kind": "todo_list",
+    "status": "active",
+    "steps": [
+     {
+      "id": "a",
+      "text": "Step a",
+      "status": "completed",
+      "durationMs": 1500
+     },
+     {
+      "id": "b",
+      "text": "Step b",
+      "status": "running"
+     }
+    ]
+   }
+  ],
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "completed"
+   }
+  ],
+  "steps": [
+   {
+    "id": "a",
+    "text": "Step a",
+    "status": "completed",
+    "durationMs": 1500
+   },
+   {
+    "id": "b",
+    "text": "Step b",
+    "status": "pending"
+   }
+  ]
+ },
+ {
+  "name": "an empty list",
+  "plans": [
+   {
+    "id": "l",
+    "runId": "r1",
+    "kind": "todo_list",
+    "status": "active",
+    "steps": []
+   }
+  ],
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "running"
+   }
+  ],
+  "steps": null
+ },
+ {
+  "name": "a list put aside",
+  "plans": [
+   {
+    "id": "l",
+    "runId": "r1",
+    "kind": "todo_list",
+    "status": "superseded",
+    "steps": [
+     {
+      "id": "a",
+      "text": "Step a",
+      "status": "completed",
+      "durationMs": 1500
+     },
+     {
+      "id": "b",
+      "text": "Step b",
+      "status": "running"
+     }
+    ]
+   }
+  ],
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "running"
+   }
+  ],
+  "steps": null
+ },
+ {
+  "name": "the newer run's, whatever the order",
+  "plans": [
+   {
+    "id": "new",
+    "runId": "r2",
+    "kind": "todo_list",
+    "status": "active",
+    "steps": [
+     {
+      "id": "n",
+      "text": "Step n",
+      "status": "pending"
+     }
+    ]
+   },
+   {
+    "id": "old",
+    "runId": "r1",
+    "kind": "todo_list",
+    "status": "active",
+    "steps": [
+     {
+      "id": "a",
+      "text": "Step a",
+      "status": "completed",
+      "durationMs": 1500
+     },
+     {
+      "id": "b",
+      "text": "Step b",
+      "status": "running"
+     }
+    ]
+   }
+  ],
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "completed"
+   },
+   {
+    "id": "r2",
+    "ordinal": 2,
+    "status": "running"
+   }
+  ],
+  "steps": [
+   {
+    "id": "n",
+    "text": "Step n",
+    "status": "pending"
+   }
+  ]
+ },
+ {
+  "name": "of one run, the later",
+  "plans": [
+   {
+    "id": "first",
+    "runId": "r1",
+    "kind": "todo_list",
+    "status": "active",
+    "steps": [
+     {
+      "id": "a",
+      "text": "Step a",
+      "status": "completed",
+      "durationMs": 1500
+     },
+     {
+      "id": "b",
+      "text": "Step b",
+      "status": "running"
+     }
+    ]
+   },
+   {
+    "id": "second",
+    "runId": "r1",
+    "kind": "todo_list",
+    "status": "active",
+    "steps": [
+     {
+      "id": "s",
+      "text": "Step s",
+      "status": "pending"
+     }
+    ]
+   }
+  ],
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "running"
+   }
+  ],
+  "steps": [
+   {
+    "id": "s",
+    "text": "Step s",
+    "status": "pending"
+   }
+  ]
+ },
+ {
+  "name": "a run that is not known",
+  "plans": [
+   {
+    "id": "l",
+    "runId": "gone",
+    "kind": "todo_list",
+    "status": "active",
+    "steps": [
+     {
+      "id": "a",
+      "text": "Step a",
+      "status": "completed",
+      "durationMs": 1500
+     },
+     {
+      "id": "b",
+      "text": "Step b",
+      "status": "running"
+     }
+    ]
+   }
+  ],
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "completed"
+   }
+  ],
+  "steps": [
+   {
+    "id": "a",
+    "text": "Step a",
+    "status": "completed",
+    "durationMs": 1500
+   },
+   {
+    "id": "b",
+    "text": "Step b",
+    "status": "running"
+   }
+  ]
+ },
+ {
+  "name": "no run at all",
+  "plans": [
+   {
+    "id": "l",
+    "runId": null,
+    "kind": "todo_list",
+    "status": "active",
+    "steps": [
+     {
+      "id": "a",
+      "text": "Step a",
+      "status": "completed",
+      "durationMs": 1500
+     },
+     {
+      "id": "b",
+      "text": "Step b",
+      "status": "running"
+     }
+    ]
+   }
+  ],
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "completed"
+   }
+  ],
+  "steps": [
+   {
+    "id": "a",
+    "text": "Step a",
+    "status": "completed",
+    "durationMs": 1500
+   },
+   {
+    "id": "b",
+    "text": "Step b",
+    "status": "running"
+   }
+  ]
+ },
+ {
+  "name": "updated by the run at work",
+  "plans": [
+   {
+    "id": "l",
+    "runId": "r1",
+    "kind": "todo_list",
+    "status": "active",
+    "steps": [
+     {
+      "id": "a",
+      "text": "Step a",
+      "status": "completed",
+      "durationMs": 1500
+     },
+     {
+      "id": "b",
+      "text": "Step b",
+      "status": "running"
+     }
+    ],
+    "reportedByRunId": "r2"
+   }
+  ],
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "completed"
+   },
+   {
+    "id": "r2",
+    "ordinal": 2,
+    "status": "waiting"
+   }
+  ],
+  "steps": [
+   {
+    "id": "a",
+    "text": "Step a",
+    "status": "completed",
+    "durationMs": 1500
+   },
+   {
+    "id": "b",
+    "text": "Step b",
+    "status": "running"
+   }
+  ]
+ },
+ {
+  "name": "updated by a run that ended, while another works",
+  "plans": [
+   {
+    "id": "l",
+    "runId": "r1",
+    "kind": "todo_list",
+    "status": "active",
+    "steps": [
+     {
+      "id": "a",
+      "text": "Step a",
+      "status": "completed",
+      "durationMs": 1500
+     },
+     {
+      "id": "b",
+      "text": "Step b",
+      "status": "running"
+     }
+    ],
+    "reportedByRunId": "r1"
+   }
+  ],
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "completed"
+   },
+   {
+    "id": "r2",
+    "ordinal": 2,
+    "status": "running"
+   }
+  ],
+  "steps": [
+   {
+    "id": "a",
+    "text": "Step a",
+    "status": "completed",
+    "durationMs": 1500
+   },
+   {
+    "id": "b",
+    "text": "Step b",
+    "status": "pending"
+   }
+  ]
+ },
+ {
+  "name": "of an older server, while a run works",
+  "plans": [
+   {
+    "id": "l",
+    "runId": "r1",
+    "kind": "todo_list",
+    "status": "active",
+    "steps": [
+     {
+      "id": "a",
+      "text": "Step a",
+      "status": "completed",
+      "durationMs": 1500
+     },
+     {
+      "id": "b",
+      "text": "Step b",
+      "status": "running"
+     }
+    ]
+   }
+  ],
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "completed"
+   },
+   {
+    "id": "r2",
+    "ordinal": 2,
+    "status": "queued"
+   }
+  ],
+  "steps": [
+   {
+    "id": "a",
+    "text": "Step a",
+    "status": "completed",
+    "durationMs": 1500
+   },
+   {
+    "id": "b",
+    "text": "Step b",
+    "status": "running"
+   }
+  ]
+ }
+]

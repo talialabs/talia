@@ -760,6 +760,11 @@ fn a_turns_changes_are_read_committed_and_pushed() {
     day.sees("a line");
     day.press("button", "Close Diff");
 
+    // The card's Git actions are not on it until asked for.
+    day.runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.show_on_card("gitActions", true);
+    });
     day.press("button", "Git action options");
     day.press("menuitem", "Commit");
     day.press("textbox", "Commit message (optional)");

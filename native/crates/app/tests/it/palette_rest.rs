@@ -328,6 +328,12 @@ fn linked_items_are_listed_only_where_there_are_some() {
     pick(&mut runtime, "Show linked items");
     let shown = main_of(&runtime).surface().map(|one| one.id());
     assert_eq!(shown.as_deref(), Some("pull-requests"));
+    // A thread that has only an issue has something to show too.
+    let mut issues = scene("marks");
+    issues.update(|app, _| app.main_mut().expect("main").open_thread("m0"));
+    settle(&mut issues);
+    chord(&mut issues, 'k', false);
+    assert!(place(&issues, "Show linked items").is_some());
 }
 
 #[test]

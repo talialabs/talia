@@ -11,6 +11,7 @@ use talia_native_client::thread::agent::{Agent, State};
 use talia_native_client::timeline::Row;
 use talia_native_testing::{Home, Server};
 
+use crate::beside;
 use crate::server::{now, until};
 use crate::{FRAME, enter};
 
@@ -85,6 +86,26 @@ fn a_subagent_has_its_row_and_opens_beside_its_parent_from_it() {
 
     let child = agent(&runtime).and_then(|agent| agent.thread);
     let child = child.expect("the thread of the subagent");
+
+    // From the panel "Subagents" it opens beside the thread, and leads back there.
+    beside::new_tab(&mut runtime);
+    runtime.click("open:a");
+    runtime.frame(FRAME);
+    let line = format!("subagent-open:thread:{child}");
+    until(&mut runtime, "its line in the panel", |runtime| {
+        runtime.find(&line).is_some()
+    });
+    runtime.click(&line);
+    until(&mut runtime, "the way back to the panel", |runtime| {
+        runtime.find("agent-back").is_some()
+    });
+    assert!(runtime.find(&line).is_none());
+    runtime.click("agent-back");
+    until(&mut runtime, "the panel again", |runtime| {
+        runtime.find(&line).is_some()
+    });
+    assert_eq!(open_thread(&runtime), Some("one"));
+
     press(&mut runtime, &open);
     until(&mut runtime, "it beside its parent", |runtime| {
         let chat = runtime.state.main().and_then(|main| main.side_chat(&child));

@@ -146,6 +146,9 @@ struct Readings {
     latest: IndexMap<String, Vec<Report>>,
 }
 
+/// The models of OpenCode Go, whose key has limits of its own.
+const GO: &str = "opencode-go/";
+
 /// `launchKey`: OpenCode takes a model from the provider in its name, and each
 /// has credentials of its own.
 fn launch_key(binding: &str, model: Option<&str>) -> String {
@@ -165,7 +168,7 @@ fn open_code_pools(instance: &ProviderInstanceId, window: &Window) -> Vec<String
     let mut pools: Vec<String> = match (&window.models, &window.providers) {
         (Some(models), _) => models.iter().map(|model| of(model)).collect(),
         (None, Some(providers)) => providers.iter().map(|id| of(&format!("{id}/"))).collect(),
-        (None, None) => vec![of("opencode-go/")],
+        (None, None) => vec![of(GO)],
     };
     let mut seen = HashSet::new();
     pools.retain(|pool| seen.insert(pool.clone()));
@@ -512,10 +515,12 @@ impl State {
             let key = &accounts[&report.instance];
             match &report.usage {
                 Some(usage) if report.driver == OPENCODE => {
+                    let go = launch_key(key, Some(GO));
                     for (pool, windows) in self.budgets(key, &report.instance, usage) {
+                        let source = report.workspace.as_ref().filter(|_| pool != go);
                         let usage = Usage {
                             windows,
-                            ..usage.clone()
+                            ..source.unwrap_or(usage).clone()
                         };
                         let report = Report {
                             usage: Some(usage),
@@ -566,7 +571,7 @@ impl State {
         usage: &Usage,
     ) -> IndexMap<String, Vec<Window>> {
         let mut pools: IndexMap<String, Vec<Window>> = IndexMap::new();
-        pools.insert(launch_key(key, Some("opencode-go/")), Vec::new());
+        pools.insert(launch_key(key, Some(GO)), Vec::new());
         let mut held: HashMap<String, Hold> = HashMap::new();
         let beneath = format!("{key}\0");
         // Another workspace may not have a budget for a provider at all.

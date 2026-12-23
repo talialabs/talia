@@ -7,15 +7,18 @@ use rune_kit::{Menu, MenuEntry, MenuItem};
 use crate::app::threads::drafts::DraftRow;
 use crate::app::{App, Main};
 use crate::look::{BODY, Look, TINY};
-use crate::{composer, icons, sidebar};
+use crate::sidebar::{CARD, PITCH};
+use crate::{composer, glance_view, icons, sidebar};
 
 pub const KEY: &str = "draft-menu";
-const CARD: f32 = 60.0;
-/// A card and the space around it.
-const PITCH: f32 = 65.0;
 
 /// The rows, and a line under them; none without drafts.
-pub fn rows(look: &Look, main: &Main, drafts: &[DraftRow]) -> Option<El> {
+pub fn rows(
+    look: &Look,
+    main: &Main,
+    drafts: &[DraftRow],
+    hint: impl Fn(&str) -> Option<String>,
+) -> Option<El> {
     if drafts.is_empty() {
         return None;
     }
@@ -24,12 +27,16 @@ pub fn rows(look: &Look, main: &Main, drafts: &[DraftRow]) -> Option<El> {
         .key("drafts")
         .role("list")
         .label("Drafts")
-        .children(drafts.iter().map(|draft| one(look, main, draft)))
+        .children(
+            drafts
+                .iter()
+                .map(|draft| one(look, main, draft, hint(&draft.id))),
+        )
         .child(line);
     Some(list)
 }
 
-fn one(look: &Look, main: &Main, draft: &DraftRow) -> El {
+fn one(look: &Look, main: &Main, draft: &DraftRow, hint: Option<String>) -> El {
     let project = { main.view.shell.projects.iter() }
         .find(|one| one.id == draft.project)
         .map_or("", |one| one.title.as_str());
@@ -43,7 +50,6 @@ fn one(look: &Look, main: &Main, draft: &DraftRow) -> El {
         .w_full()
         .gap(6.0)
         .items_center()
-        .child(icon(&icons::PENCIL, 12.0).color(look.waiting))
         .child(sidebar::badge(look, project))
         .child(
             text(project)
@@ -52,6 +58,14 @@ fn one(look: &Look, main: &Main, draft: &DraftRow) -> El {
                 .grow(1.0)
                 .truncate(),
         );
+    // In the corner, where a thread's card says how it is doing; "Discard draft" takes its place
+    // under the pointer.
+    let mark = row()
+        .gap(4.0)
+        .items_center()
+        .child(icon(&icons::PENCIL, 12.0).color(look.waiting))
+        .child(text("Draft").font(TINY).color(look.muted));
+    let head = head.child(mark.group_opacity(1.0, 0.0));
     let id = draft.id.clone();
     let discard = sidebar::small(look, "draft-discard", "Discard draft")
         .w(20.0)
@@ -62,14 +76,13 @@ fn one(look: &Look, main: &Main, draft: &DraftRow) -> El {
                 main.discard_draft(&id);
             }
         });
-    let head = el().h(20.0).child(head).child(
-        row()
-            .absolute(0.0, 0.0)
-            .w_full()
-            .justify_end()
-            .group_opacity(0.0, 1.0)
-            .child(discard),
-    );
+    // The keys that open the row stand where "Discard draft" is, which is not offered then.
+    let corner = row().absolute(0.0, 0.0).w_full().justify_end();
+    let corner = match hint {
+        Some(keys) => corner.child(sidebar::jump_hint(look, el().size(20.0, 20.0), &keys)),
+        None => corner.group_opacity(0.0, 1.0).child(discard),
+    };
+    let head = el().h(20.0).child(head).child(corner);
     let (open, tab, menu) = (draft.id.clone(), draft.id.clone(), draft.id.clone());
     let card = col()
         .key("card")
@@ -109,6 +122,21 @@ fn one(look: &Look, main: &Main, draft: &DraftRow) -> El {
                     .grow(1.0)
                     .truncate(),
             ),
+        )
+        .child(
+            row()
+                .mt(2.0)
+                .h(16.0)
+                .gap(6.0)
+                .items_center()
+                .child(glance_view::machine(look, main.server_config().machine()))
+                .child(
+                    text(main.environment.as_str())
+                        .font(TINY)
+                        .color(look.muted)
+                        .grow(1.0)
+                        .truncate(),
+                ),
         );
     let card = if draft.open {
         card.box_shadow(look.raised_shadow)

@@ -51,7 +51,7 @@ impl Handoff {
     }
 }
 
-#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Project {
     pub id: String,
@@ -59,6 +59,31 @@ pub struct Project {
     pub title: String,
     #[serde(deserialize_with = "text")]
     pub workspace_root: String,
+}
+
+/// Who of a linked machine started a thread here.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct LinkOrigin {
+    #[serde(deserialize_with = "text")]
+    pub label: String,
+    pub access: Option<String>,
+    pub adopted: Option<bool>,
+}
+
+/// The machine a thread was moved from over a link below full access, while nobody here has
+/// taken it over: its agent may change only what that link started (`threadAwaitsAdoption`).
+#[must_use]
+pub fn awaits_adoption<'a>(thread: &str, origin: Option<&'a LinkOrigin>) -> Option<&'a str> {
+    let origin = origin?;
+    let fenced = origin.access.as_deref() != Some("full-access") && origin.adopted != Some(true);
+    (thread.starts_with("thread:import:") && fenced).then_some(origin.label.as_str())
+}
+
+/// The user takes a moved thread over as a normal one of this machine.
+#[must_use]
+pub fn adopt(thread: &str) -> Call {
+    Call::change("threadHandoff.adopt", json!({ "threadId": thread }))
 }
 
 /// A linked machine the thread could go to.
@@ -378,6 +403,21 @@ mod tests {
         assert!(session("scopes", "orchestration:operate"));
         assert!(session("permissions", "orchestration:operate"));
         assert!(!session("scopes", "orchestration:read"));
+    }
+
+    #[test]
+    fn only_a_moved_thread_of_a_limited_link_waits_to_be_taken_over() {
+        let origin = |access: &str, adopted| LinkOrigin {
+            label: "Desk".into(),
+            access: Some(access.into()),
+            adopted,
+        };
+        let awaits = |id: &str, origin: &LinkOrigin| awaits_adoption(id, Some(origin)).is_some();
+        assert!(awaits("thread:import:a", &origin("auto", None)));
+        assert!(!awaits("thread:import:a", &origin("full-access", None)));
+        assert!(!awaits("thread:import:a", &origin("auto", Some(true))));
+        assert!(!awaits("thread:local", &origin("auto", None)));
+        assert!(!adopt("t").asks_again());
     }
 
     #[test]
