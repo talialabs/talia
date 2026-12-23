@@ -239,3 +239,20 @@ fn a_side_chats_field_keeps_a_width_to_type_in() {
     let field = field.expect("the side chat's field");
     assert!(field.rect[2] >= 100.0, "{} {:?}", field.path, field.rect);
 }
+
+/// In a low window the list of a new thread's projects is as high as what is over the message field,
+/// and scrolls: no project is cut off above it.
+#[test]
+fn a_new_threads_projects_are_not_cut_off_in_a_low_window() {
+    let runtime = crate::scene_in("new-thread", (640.0, 420.0), || scenes::NOW);
+    let all = runtime.elements();
+    let of = |end: &str| all.iter().find(|one| one.path.ends_with(end));
+    let above = of("/panel/above").expect("over the field");
+    let list = of("/panel/above/#0/projects").expect("the projects");
+    assert!(
+        holds(above.rect, list.rect),
+        "{:?} {:?}",
+        above.rect,
+        list.rect
+    );
+}
