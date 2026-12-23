@@ -89,7 +89,7 @@ pub mod outbox;
 pub mod outside;
 pub mod pages;
 pub mod palette;
-mod palette_rest;
+pub(crate) mod palette_rest;
 mod pane;
 pub mod pasted;
 pub mod pdf;
