@@ -11,6 +11,7 @@ use crate::app::trackers::{Form, Removal, Target};
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::opened::opened;
+use crate::preferences_view::around;
 use crate::secret_source_view::{Referenced, reference_field, source_select};
 use crate::settings_page::{card, heading, switch};
 use crate::sign_in_view::{alert, button, over_window, redacted, strong, words};
@@ -225,14 +226,21 @@ fn tool(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Tool) -> El {
     // Only where the server has an app to sign in with.
     let sign_in = (one.kind == "github" && one.app_sign_in && open.is_some())
         .then(|| app_sign_in::part(look, main, one));
-    col()
+    let all = col()
         .key(format!("tool:{}", one.kind))
         .child(head)
         .children(logins)
         .children(offered)
         .children(sign_in)
         .children(open)
-        .children(rules)
+        .children(rules);
+    // The hosts that have settings of their own are found one by one.
+    if keyed.is_some() || fielded.is_some() {
+        let id = format!("source-control-host-{}", one.kind);
+        around(look, main, &id, all)
+    } else {
+        all
+    }
 }
 
 /// Whether adding and publishing a project offer this host.
