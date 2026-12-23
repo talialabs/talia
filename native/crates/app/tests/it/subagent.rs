@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use rune::{Env, Runtime};
+use serde_json::json;
 use talia_native::app::App;
 use talia_native::{SIZE, host_with};
 use talia_native_client::Store;
@@ -16,7 +17,8 @@ use talia_native_testing::{Home, Server};
 
 use crate::beside;
 use crate::server::{now, until};
-use crate::{FRAME, enter};
+use crate::threads::asked;
+use crate::{FRAME, enter, scene, settle};
 
 /// The only subagent of the open thread.
 fn agent(runtime: &Runtime<App>) -> Option<Agent> {
@@ -432,6 +434,21 @@ fn started(home: &Home) -> Runtime<App> {
     let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
     runtime.frame(FRAME);
     runtime
+}
+
+/// The list can be here before the configuration says that the server leaves any out.
+#[test]
+fn the_open_threads_family_is_asked_for_when_the_configuration_comes_after_the_list() {
+    const FAMILY: &str = "orchestration.getThreadFamily";
+    let mut runtime = scene("tools");
+    assert!(asked(&runtime, FAMILY).is_none());
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let config = json!({"environment": {"capabilities": {"shellThreadFamilies": true}}});
+        main.configured(&json!({"version": 1, "type": "snapshot", "config": config}));
+    });
+    settle(&mut runtime);
+    assert!(asked(&runtime, FAMILY).is_some());
 }
 
 /// The server's own list leaves a subagent at rest out, so its family is read.
