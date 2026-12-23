@@ -438,3 +438,28 @@ fn beside_another_pane_each_keeps_its_own_place_and_find() {
     assert!(button.rect[2] > 0.0, "{:?}", button.rect);
     assert!(path(&runtime, right, "to-end").is_none());
 }
+
+#[test]
+fn find_shows_the_whole_script_of_a_workflows_thread_where_its_hit_is() {
+    let mut runtime = scene("workflows-opening");
+    let labelled = |runtime: &Runtime<App>, label: &str| {
+        (runtime.elements().into_iter()).any(|one| one.label.as_deref() == Some(label))
+    };
+    assert!(labelled(&runtime, "Show full script"));
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&json!({"threadFind": true, "settings": {}}));
+    });
+    let id = {
+        let thread = main_of(&runtime).thread().expect("the thread");
+        thread.items[0].message.clone().expect("the message")
+    };
+    runtime.key(command('f'));
+    settle(&mut runtime);
+    typed(&mut runtime, "judge");
+    rest(&mut runtime);
+    let number = finds(&runtime)[0].0;
+    let listed = [(id.as_str(), 0, 1)];
+    answer(&mut runtime, number, Ok(found(1, 0, &id, &listed)));
+    assert!(labelled(&runtime, "Show less"), "the script is whole");
+}

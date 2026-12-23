@@ -7,13 +7,15 @@ use std::sync::Arc;
 use rune::{Color, El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant, Menu, MenuEntry, MenuItem, TextInput};
 use talia_native_client::shell::ThreadRow;
+use talia_native_client::shortcuts;
 use talia_native_client::thread_menu::{self as rules, Entry, Item};
 
+use crate::app::thread_groups::Asks;
 use crate::app::thread_menu::{Choice, Submenu, TitleMenu};
 use crate::app::threads::menu::{Copied, Submenu as RowSubmenu};
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
-use crate::{composer, icons, row_menu, tabs_view, thread_groups_view};
+use crate::{composer, icons, navigate_view, row_menu, tabs_view, thread_groups_view};
 
 /// The menu under the title.
 pub const KEY: &str = "title-menu";
@@ -104,6 +106,8 @@ fn title_field(look: &Look, title: &rune::TextEdit) -> El {
 fn icon(item: Item) -> Option<&'static Icon> {
     Some(match item {
         Item::NewSideChat => &icons::MESSAGES,
+        Item::Find => &icons::SEARCH,
+        Item::Group | Item::Ungroup => &icons::FOLDER,
         Item::NewThread => &icons::SQUARE_PEN,
         Item::Pin | Item::Unpin => &icons::PIN,
         Item::Settle | Item::Unsettle => &icons::CHECK,
@@ -153,7 +157,7 @@ pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .is_some_and(|one| one.item == Item::NewSideChat);
     let mut entries = entries.into_iter();
     if side && let Some(entry) = entries.next() {
-        menu = menu.item(header_item(main, &server, thread, open, entry));
+        menu = menu.item(header_item(app, main, &server, thread, open, entry));
     }
     if main.tab_menu().is_some() {
         if side {
@@ -168,12 +172,18 @@ pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         if entry.separated {
             menu = menu.separator();
         }
-        menu = menu.item(header_item(main, &server, thread, open, entry));
+        menu = menu.item(header_item(app, main, &server, thread, open, entry));
     }
     menu.build_overlay(&app.look(dark).kit, layer);
 }
 
+/// An entry that this session may not press, with why.
+pub(crate) fn denied(item: MenuItem) -> MenuItem {
+    item.aria_disabled(true).help(rules::DENIED)
+}
+
 fn header_item(
+    app: &App,
     main: &Main,
     server: &Arc<str>,
     thread: &ThreadRow,
@@ -182,7 +192,8 @@ fn header_item(
 ) -> MenuItem {
     let item = entry.item;
     let words = match item {
-        Item::Retitle if !entry.enabled => "Regenerating…".to_owned(),
+        // Greyed also for a session that only reads, which asks for no title.
+        Item::Retitle if main.retitling(thread) => "Regenerating…".to_owned(),
         item => rules::words(item, thread),
     };
     let mut drawn = MenuItem::new(words)
@@ -193,6 +204,19 @@ fn header_item(
         .aria_disabled(!entry.enabled || item == Item::Delete && main.is_deleting(&thread.id));
     if let Some(icon) = icon(item) {
         drawn = drawn.icon(icon);
+    }
+    if main.session_denies_operate() && rules::requires_operate(item) {
+        return denied(drawn);
+    }
+    // These keys act on the open thread only.
+    if main.thread_id() == Some(thread.id.as_str()) {
+        let all = shortcuts::rules(&main.server_config().value()["keybindings"]);
+        if let Some(keys) = rules::keys(item, &all, cfg!(target_os = "macos")) {
+            drawn = drawn.shortcut(keys);
+        }
+    }
+    if matches!(item, Item::Group | Item::Ungroup) {
+        return group_item(app, main, server, thread, menu, item, drawn);
     }
     let id = thread.id.clone();
     let list = match item {
@@ -246,12 +270,95 @@ fn header_item(
         }
         main.title_action(&id, item);
         match item {
+            Item::Find => {
+                navigate_view::find_in_thread(main, tx);
+            }
             Item::Rename => tx.focus_when_shown(RENAME, false),
             // Their dialog takes the keyboard itself.
             Item::Delete | Item::Move | Item::ContinueElsewhere | Item::ProjectSettings => {}
             _ => composer::focus(main, tx),
         }
     })
+}
+
+/// "Add to group", "Move to group" and "Remove from group" of the menu under the title: with
+/// groups to join they are listed, else the window that makes one opens (`buildGroupMenuItems`).
+fn group_item(
+    app: &App,
+    main: &Main,
+    server: &Arc<str>,
+    thread: &ThreadRow,
+    menu: &TitleMenu,
+    item: Item,
+    drawn: MenuItem,
+) -> MenuItem {
+    let was = thread.group.as_deref().map(|member| member.group.clone());
+    let (of, id) = (Arc::clone(server), thread.id.clone());
+    if item == Item::Ungroup {
+        return drawn.on_select_tx(move |app: &mut App, tx: &mut Tx| {
+            close(app, &of);
+            app.set_group(&of, &id, None);
+            composer::focus_shown(app, tx);
+        });
+    }
+    let ask = move |mut entry: MenuItem| {
+        let (of, id, was) = (of.clone(), id.clone(), was.clone());
+        entry = entry.on_select_tx(move |app: &mut App, _: &mut Tx| {
+            close(app, &of);
+            app.ask_group(Asks::Add {
+                server: Arc::clone(&of),
+                thread: id.clone(),
+                was: was.clone(),
+            });
+        });
+        entry
+    };
+    let has = thread
+        .group
+        .as_deref()
+        .map(|member| member.group.id.as_str());
+    let groups = app.groups_to_join(main, has);
+    if groups.is_empty() {
+        return ask(drawn);
+    }
+    let mut list: Vec<MenuEntry> = groups
+        .into_iter()
+        .map(|group| {
+            let (of, id) = (Arc::clone(server), thread.id.clone());
+            MenuEntry::item(
+                MenuItem::new(group.name.clone())
+                    .key(format!("{KEY}-group-{}", group.id))
+                    .on_select_tx(move |app: &mut App, tx: &mut Tx| {
+                        close(app, &of);
+                        app.set_group(&of, &id, Some(&group));
+                        composer::focus_shown(app, tx);
+                    }),
+            )
+        })
+        .collect();
+    list.push(MenuEntry::Separator);
+    let new = MenuItem::new("New group…").key(format!("{KEY}-group-new"));
+    list.push(MenuEntry::item(ask(new)));
+    let words = if thread.group.is_some() {
+        "Move to group"
+    } else {
+        "Add to group"
+    };
+    MenuItem::new(words)
+        .key(format!("{KEY}-{item:?}"))
+        .icon(&icons::FOLDER)
+        .submenu(list, menu.open == Some(Submenu::Group))
+        .on_submenu(move |app: &mut App, open| {
+            if let Some(main) = app.main_mut() {
+                main.show_title_submenu(Submenu::Group, open);
+            }
+        })
+}
+
+fn close(app: &mut App, server: &str) {
+    if let Some(main) = app.server_mut(server) {
+        main.close_title_menu();
+    }
 }
 
 /// What puts a thread into a group, "Move to project…" and "Turn into project" in the menu of a
@@ -274,6 +381,7 @@ pub(crate) fn organize(
         return menu;
     }
     let entries = rules::organize(thread, main.menu_support(thread));
+    let locked = main.session_denies_operate();
     let items = entries.iter().map(|entry| {
         let (of, id, item) = (Arc::clone(server), thread.id.clone(), entry.item);
         MenuItem::new(rules::words(item, thread))
@@ -292,6 +400,9 @@ pub(crate) fn organize(
     });
     let groups = thread_groups_view::menu_items(main, server, thread, row_menu::KEY);
     let mut items: Vec<MenuItem> = groups.into_iter().chain(items).collect();
+    if locked {
+        items = items.into_iter().map(denied).collect();
+    }
     if items.len() < 2 {
         for item in items.drain(..) {
             menu = menu.item(item);

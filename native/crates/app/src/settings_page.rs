@@ -32,7 +32,7 @@ use crate::upkeep_view;
 
 const NAV: f32 = 230.0;
 /// The widest the sections are.
-const CONTENT: f32 = 640.0;
+pub(crate) const CONTENT: f32 = 640.0;
 
 /// The pages in the web app's order, under its headings (`settingsSearch.ts`). Where the web app
 /// hides the heading it is empty here.
@@ -508,8 +508,7 @@ pub(crate) fn reset(look: &Look, key: &str, name: &str, press: impl Fn(&mut Main
 }
 
 /// The mock of the window on a card of the appearance's choice.
-fn sketch(dark: bool, width: f32) -> El {
-    let look = Look::new(dark);
+fn sketch(look: &Look, width: f32) -> El {
     let bar = |width: f32| el().w(width).h(4.0).radius(2.0).fill(look.line);
     row()
         .w(width)
@@ -552,8 +551,8 @@ fn appearance(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
         let on = current == one;
         let inner = width - 16.0;
         let preview = match one {
-            Appearance::Light => sketch(false, inner),
-            Appearance::Dark => sketch(true, inner),
+            Appearance::Light => sketch(app.look(false), inner),
+            Appearance::Dark => sketch(app.look(true), inner),
             // Half of each, as the system may be either.
             Appearance::System => row()
                 .w(inner)
@@ -563,7 +562,7 @@ fn appearance(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
                         .w(inner / 2.0)
                         .h(104.0)
                         .clip_x()
-                        .child(sketch(false, inner)),
+                        .child(sketch(app.look(false), inner)),
                 )
                 .child(
                     col()
@@ -571,7 +570,7 @@ fn appearance(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
                         .h(104.0)
                         .clip_x()
                         .items_end()
-                        .child(sketch(true, inner)),
+                        .child(sketch(app.look(true), inner)),
                 ),
         };
         col()
@@ -745,6 +744,11 @@ fn providers(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
             )
         }))
         .children(text_generators_view::section(look, main, layer))
+        .children(
+            main.server_config()
+                .loaded()
+                .then(|| upkeep_view::providers_advanced(look, main)),
+        )
 }
 
 /// The web app's switch: a dark track and a light knob when on.

@@ -177,6 +177,13 @@ impl App {
             })
     }
 
+    /// The groups that a thread in group `has` can join (`joinableGroups`).
+    #[must_use]
+    pub(crate) fn groups_to_join(&self, main: &Main, has: Option<&str>) -> Vec<Group> {
+        let listed = thread_groups::listed(self.grouping_rows(main).map(|(_, row)| row));
+        thread_groups::joinable(listed, &[has])
+    }
+
     /// The groups the window offers for its thread, narrowed by what is typed, and the one the
     /// typed name is (`namedGroup`).
     #[must_use]

@@ -137,69 +137,70 @@ fn blocks(look: &Look, main: &Main, now: Millis, tray: impl Fn(El) -> El) -> Vec
     };
     for block in &shown {
         let block: &'static str = block;
-        let content = match block {
-            "environment" => {
-                let line = line(look, &icons::CLOUD, &main.environment);
-                if open_beside {
-                    let mut all = vec![git_actions::environment(main, line)];
+        let content =
+            match block {
+                "environment" => {
+                    let line = line(look, &icons::CLOUD, &main.environment);
+                    if open_beside {
+                        let mut all = vec![git_actions::environment(main, line)];
+                        all.extend(git_actions::editors(look, main));
+                        all
+                    } else {
+                        vec![line]
+                    }
+                }
+                "workspace" => vec![line(look, &icons::FOLDER, checkout)],
+                "openIn" if !open_beside => {
+                    let mut all = vec![git_actions::open_in(look, main)];
                     all.extend(git_actions::editors(look, main));
                     all
-                } else {
-                    vec![line]
                 }
-            }
-            "workspace" => vec![line(look, &icons::FOLDER, checkout)],
-            "openIn" if !open_beside => {
-                let mut all = vec![git_actions::open_in(look, main)];
-                all.extend(git_actions::editors(look, main));
-                all
-            }
-            // Beside the environment's row, it has none of its own.
-            "openIn" => Vec::new(),
-            "branch" => {
-                let mut all = Vec::new();
-                if let Some(branch) = branch {
-                    let branch = switch(look, main, branch);
-                    all.push(if git_beside {
-                        git_actions::beside(look, main, branch)
-                    } else {
-                        row().child(col().grow(1.0).min_w(0.0).child(branch))
-                    });
-                    // Its list opens under it.
-                    all.extend(
-                        choose::menu(look, main).filter(|_| main.menu() == Some(Menu::Branch)),
-                    );
-                }
-                all.extend(git_actions::pulls(look, main));
-                all.extend(crate::issue_links_view::card(look, main));
-                all
-            }
-            "git" => {
-                let mut all = Vec::new();
-                if git {
-                    if !git_beside {
-                        let words = line(look, &icons::BRANCH, "Git actions");
-                        all.push(git_actions::beside(look, main, words));
+                // Beside the environment's row, it has none of its own.
+                "openIn" => Vec::new(),
+                "branch" => {
+                    let mut all = Vec::new();
+                    if let Some(branch) = branch {
+                        let branch = switch(look, main, branch);
+                        all.push(if git_beside {
+                            git_actions::beside(look, main, branch)
+                        } else {
+                            row().child(col().grow(1.0).min_w(0.0).child(branch))
+                        });
+                        // Its list opens under it.
+                        all.extend(choose::menu(look, main).filter(|_| {
+                            main.menu() == Some(Menu::Branch) && main.menu_of().is_none()
+                        }));
                     }
-                    all.extend(git_actions::under(look, main, now));
+                    all.extend(git_actions::pulls(look, main));
+                    all.extend(crate::issue_links_view::card(look, main));
+                    all
                 }
-                all.extend(changes.map(|changes| changed(look, changes)));
-                all
-            }
-            "repositories" => git_actions::repositories::rows(look, main, now),
-            "scripts" => actions::rows(look, main),
-            // What follows is not a row of the tray.
-            block => {
-                let drawn = standing(look, main, now, block);
-                if !drawn.is_empty() {
-                    flush(&mut parts, &mut rows);
-                    parts.extend(workflows.take());
-                    drawn_any = true;
+                "git" => {
+                    let mut all = Vec::new();
+                    if git {
+                        if !git_beside {
+                            let words = line(look, &icons::BRANCH, "Git actions");
+                            all.push(git_actions::beside(look, main, words));
+                        }
+                        all.extend(git_actions::under(look, main, now));
+                    }
+                    all.extend(changes.map(|changes| changed(look, changes)));
+                    all
                 }
-                parts.push(placed(look, main, block, drawn));
-                continue;
-            }
-        };
+                "repositories" => git_actions::repositories::rows(look, main, now),
+                "scripts" => actions::rows(look, main),
+                // What follows is not a row of the tray.
+                block => {
+                    let drawn = standing(look, main, now, block);
+                    if !drawn.is_empty() {
+                        flush(&mut parts, &mut rows);
+                        parts.extend(workflows.take());
+                        drawn_any = true;
+                    }
+                    parts.push(placed(look, main, block, drawn));
+                    continue;
+                }
+            };
         if content.is_empty() {
             parts.push(placed(look, main, block, content));
         } else {
@@ -304,7 +305,7 @@ fn switch(look: &Look, main: &Main, branch: &str) -> El {
         .role("button")
         .focusable(true)
         .label(format!("Branch: {branch}"))
-        .expanded(main.menu() == Some(Menu::Branch))
+        .expanded(main.menu() == Some(Menu::Branch) && main.menu_of().is_none())
         .radius(7.0)
         .hover_fill(look.hover)
         .on_press(|app: &mut App| {

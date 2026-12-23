@@ -154,6 +154,13 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         Row::Group { .. } | Row::Live { .. } => true,
         _ => false,
     });
+    let around = match &entry.row {
+        Row::Item(item) => match &item.kind {
+            Kind::Handoff(asked) => crate::app::handoff_request::around(app, main, &item.id, asked),
+            _ => Default::default(),
+        },
+        _ => Default::default(),
+    };
     let shown = Shown {
         look: app.look(dark),
         open: main.open.contains(entry.row.key()),
@@ -167,6 +174,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         pane: main.pane(),
         secrets: &main.secrets,
         handoffs: &main.handoff_cards,
+        around: &around,
         link_cards: &main.link_cards,
         machines: &app.machines.known,
         links: main,
@@ -188,7 +196,13 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         // What a row asks for is named by its pane.
         main.pane(),
     );
-    let deps = (entry.version, (dark, shown.look.math), now, tight, drawn);
+    let deps = (
+        entry.version,
+        (dark, shown.look.math),
+        now,
+        tight,
+        (drawn, around.clone()),
+    );
     let card = (first_sent == Some(index))
         .then(|| main.setup_card())
         .flatten();

@@ -592,11 +592,11 @@ pub(crate) async fn ask(keys: &Keys, ask: &Ask) -> Result<Reply, Refusal> {
     let peer_code = matches!(ask, Ask::PeerCode { .. });
     let bytes = answer.map_err(|error| match error {
         // The hand-off card says another thing when the session may not make a code.
-        HttpError::SignInRefused if peer_code => Refusal {
+        HttpError::Forbidden if peer_code => Refusal {
             tag: REFUSED.to_owned(),
             text: NOT_ALLOWED.to_owned(),
         },
-        HttpError::SignInRefused | HttpError::Status(_) => refused(),
+        HttpError::SignInRefused | HttpError::Forbidden | HttpError::Status(_) => refused(),
         other => Refusal {
             tag: NOT_REACHED.to_owned(),
             text: other.to_string(),

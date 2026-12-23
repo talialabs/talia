@@ -1,7 +1,6 @@
 //! What the menu of a group's heading does to the threads under it (`SidebarThreadGroup.tsx` and
 //! its handlers in `Sidebar.tsx`), and where "New thread in group" can start one.
 
-use std::rc::Rc;
 use std::sync::Arc;
 
 use talia_native_client::connection::State as Connection;
@@ -9,8 +8,9 @@ use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::thread_groups::{self, Group, Part};
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::Preset;
+use talia_native_client::tidy::Pick;
 
-use super::App;
+use super::{App, tidy};
 
 /// A thread a heading acts on: its server and its row.
 pub(crate) type Member = (Arc<str>, Arc<ThreadRow>);
@@ -66,28 +66,26 @@ impl App {
         self.on_each(&threads, |main, id| main.row_action(id, action));
     }
 
+    /// What is refused of them is said once, as for several selected threads.
     pub(crate) fn snooze_group(&mut self, part: Part, group: &str, preset: &Preset) {
-        let threads = self.heading_threads(part, group);
+        let picks = self.heading_picks(part, group);
         let now = self.now;
         self.set_group_menu(None);
-        let tally = Rc::default();
-        self.on_each(&threads, |main, id| {
-            main.snooze_counted(id, preset, now, Some(&tally));
-        });
+        tidy::snooze_picks(self, &picks, preset, now);
     }
 
-    /// "Custom…", where all of them are on one server.
+    /// "Custom…".
     pub(crate) fn snooze_group_custom(&mut self, part: Part, group: &str) {
-        let threads = self.heading_threads(part, group);
+        let picks = self.heading_picks(part, group);
         let now = self.now;
         self.set_group_menu(None);
-        let Some((server, _)) = threads.first() else {
-            return;
-        };
-        let ids = threads.iter().map(|(_, row)| row.id.clone()).collect();
-        if let Some(main) = self.server_mut(server) {
-            main.open_snooze_form_for(ids, now);
-        }
+        tidy::snooze_custom_of(self, picks, now);
+    }
+
+    fn heading_picks(&self, part: Part, group: &str) -> Vec<Pick> {
+        { self.heading_threads(part, group).into_iter() }
+            .map(|(server, row)| Pick::new(&server, &row.id))
+            .collect()
     }
 
     /// Each server's threads together, so that none of them is opened as they leave the list.

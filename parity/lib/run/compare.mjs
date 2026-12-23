@@ -116,6 +116,12 @@ export function createComparison(upstream, target) {
     return [...paired.filter((value) => value !== undefined), ...leftover];
   };
 
+  /** How long a row is valid that says when it was made; equal to nothing for any other. */
+  const minutesOf = (row) => {
+    const lasts = Date.parse(row.expires_at) - Date.parse(row.created_at);
+    return Number.isNaN(lasts) ? Symbol("unknown") : Math.round(lasts / 60_000);
+  };
+
   const shown = (normalizer, value) => (value === ABSENT ? ABSENT : sketch(normalizer, value));
   const differ = (path, expected, actual, note) => ({
     path,
@@ -166,6 +172,9 @@ export function createComparison(upstream, target) {
       const match = others.find((other) => byTemplate.get(other) === template && affinity(key, other) >= 0);
       if (match === undefined) return differ(`${path}.${template}`, expected[key], ABSENT);
       byTemplate.delete(match);
+      // A lifetime counts from its own beginning. From the run's, that of a server started again
+      // about a minute into the run told a slow machine from a fast one.
+      if (key === "expires_at" && minutesOf(expected) === minutesOf(actual)) continue;
       const found =
         difference(key, match, `${path}.${template} (the key)`) ??
         difference(expected[key], actual[match], `${path}.${template}`);

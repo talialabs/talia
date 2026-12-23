@@ -6,8 +6,10 @@ use talia_native::app::App;
 use talia_native::app::issues::IssueViews;
 use talia_native::app::places::Step;
 use talia_native::app::settings::Page;
+use talia_native::app::upkeep::Field;
 use talia_native::{SIZE, host_with};
 use talia_native_client::preferences::{Return, setting};
+use talia_native_client::upkeep::background::Interval;
 use talia_native_client::{Action, Event, Refusal, Store};
 use talia_native_testing::{Home, PROJECT, Server};
 
@@ -510,6 +512,11 @@ fn the_switches_of_the_server_are_on_their_pages() {
             json!({"workflowsEnabled": true}),
         ),
         (
+            Page::Labs,
+            "background-compaction-beta",
+            json!({"backgroundCompactionEnabled": true}),
+        ),
+        (
             Page::Browser,
             "agent-browser-access",
             json!({"enableAgentBrowserAccess": false}),
@@ -621,6 +628,56 @@ fn keep_view(runtime: &mut Runtime<App>, name: &str) {
 fn view_names(runtime: &Runtime<App>) -> Vec<String> {
     let views = main_of(runtime).issues.views.list().iter();
     views.map(|view| view.name.clone()).collect()
+}
+
+#[test]
+fn the_providers_advanced_rows_change_what_the_session_may() {
+    let mut runtime = scene("settings-providers");
+    let health = |patch: &Value| {
+        patch["backgroundActivity"]["overrides"]["providerHealthRefreshInterval"].clone()
+    };
+    let interval = |runtime: &Runtime<App>| {
+        let health = Field::Interval(Interval::ProviderHealth);
+        main_of(runtime).upkeep_field(health).text.to_string()
+    };
+    let calls = |runtime: &Runtime<App>| {
+        let calls = { actions(runtime).iter() }.filter(|one| matches!(one, Action::Call { .. }));
+        calls.count()
+    };
+    // Nothing is offered before the server has said what this session may do.
+    let before = calls(&runtime);
+    click(&mut runtime, "provider-auto-update");
+    click(&mut runtime, "Increase-1");
+    assert_eq!(calls(&runtime), before);
+    runtime.update(|app, _| talia_native::usage_scenes::session(app.main_mut().expect("main")));
+    settle(&mut runtime);
+
+    click(&mut runtime, "provider-auto-update");
+    assert_eq!(asked(&runtime).1, json!({"autoUpdateProviders": true}));
+    assert_eq!(interval(&runtime), "300");
+    assert!(
+        runtime
+            .find("reset-provider-health-check-interval")
+            .is_none()
+    );
+    click(&mut runtime, "Increase-1");
+    assert_eq!(health(&asked(&runtime).1), 330_000);
+    type_over(&mut runtime, "interval-1", "90");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(health(&asked(&runtime).1), 90_000);
+
+    click(&mut runtime, "reset-provider-health-check-interval");
+    let patch = asked(&runtime).1;
+    assert_eq!(patch["backgroundActivity"]["baseProfile"], "balanced");
+    assert!(health(&patch).is_null());
+    assert_eq!(interval(&runtime), "300");
+
+    // Typed and left without a click: sent.
+    type_over(&mut runtime, "interval-1", "60");
+    runtime.update(|app, _| app.main_mut().expect("main").close_settings());
+    settle(&mut runtime);
+    assert_eq!(health(&asked(&runtime).1), 60_000);
 }
 
 /// The snooze choices of the last change.

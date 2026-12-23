@@ -310,6 +310,21 @@ pub fn set_pause(settings: &Value, pause: Pause, on: bool) -> Value {
     change(settings, pause.key(), json!(on))
 }
 
+/// The seconds of the profile in force: what one interval goes back to.
+#[must_use]
+pub fn default_seconds(settings: &Value, interval: Interval) -> u64 {
+    preset(Activity::read(settings).profile).seconds(interval)
+}
+
+/// One interval given back to its profile: all else that is in force is written.
+#[must_use]
+pub fn reset_interval(settings: &Value, interval: Interval) -> Value {
+    let mut all = Activity::read(settings).overrides();
+    all.remove(interval.key());
+    let base = base_of(&settings["backgroundActivity"]);
+    patch("custom", Some(base), all)
+}
+
 /// Whether the row has anything to reset.
 #[must_use]
 pub fn changed(settings: &Value) -> bool {

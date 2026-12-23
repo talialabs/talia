@@ -76,6 +76,7 @@ pub mod environments;
 mod events_scenes;
 mod events_view;
 pub mod failed;
+mod favicons_scenes;
 pub mod field;
 mod file_icons;
 mod file_tools_scenes;
@@ -193,6 +194,7 @@ pub mod scenes;
 mod schedule_form_view;
 pub mod scheduled_scenes;
 mod scheduled_view;
+mod second_machine_view;
 mod secret_card;
 pub mod secret_scenes;
 mod secret_source_view;
@@ -201,6 +203,7 @@ mod secrets_page_view;
 pub mod settings_page;
 pub mod settings_scenes;
 mod setup_card;
+mod shortcut_sheet_view;
 mod shortcuts_scenes;
 mod shortcuts_view;
 pub mod sidebar;
@@ -225,6 +228,7 @@ mod tabs_view;
 pub mod terminal_scenes;
 pub mod terminal_view;
 mod text_generators_view;
+mod themes_view;
 pub mod thread;
 mod thread_groups_scenes;
 mod thread_groups_view;
@@ -332,6 +336,10 @@ fn host_in(
     let host = Host::new_with(spec, move || {
         let mut app = App::new(store, clock);
         app.downloads = downloads;
+        // As with the microphone: a picture or a test asks nothing of the internet.
+        if notify {
+            app.ask_site_icons_of(talia_native_client::favicons::SERVICE);
+        }
         // Only the app itself, the one that also notifies, records: a picture or a test is
         // given no microphone.
         app.microphone = notify.then(|| Rc::new(microphone::open) as app::dictation::Microphone);
@@ -341,10 +349,13 @@ fn host_in(
         app
     })
     .on_key_capture(keyboard_view::capture)
+    .on_key_up_capture(app::shortcuts::release)
     .on_modifiers(|app: &mut App, mods, tx| {
         app.recent_modifiers(mods, tx);
         app.hold_modifiers(mods, tx);
+        let now = app.time();
         if let Some(main) = app.main_mut() {
+            main.dictation_modifiers(mods, now);
             main.set_pull_speed(mods.shift && !(mods.cmd || mods.ctrl || mods.alt));
             main.alternate_held = mods.cmd || mods.ctrl;
         }
@@ -633,6 +644,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(html_view::dialog(app, main, dark, cx.window_size()))
         .children(add_project::overlay(look, main))
         .children(find_view::scope_menu(app, main, dark))
+        .children(shortcut_sheet_view::dialog(look, main, cx.window_size()))
         .children(rewind_view::overlay(look, main))
         .children(saved_views_view::dialog::<app::issues::IssueViews>(
             look, main,
@@ -645,9 +657,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(thread_pulls_view::dialog(app, main, dark))
         .children(pull_edit_view::overlay(look, main).into_iter().flatten())
         .children(publish_view::dialog(app, main, dark))
-        .children(handoff_view::dialog(app, main, dark))
         .children(pasted_view::dialog(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
+        // Over the settings: a project is added to another machine from its page there.
+        .children(handoff_view::dialog(app, main, dark))
         .children(project_menu::dialog(look, app, main))
         .children(pages_view::overlay(app, main, dark, cx.window_size()))
         .children(browse_view::overlay(app, main, dark))
@@ -657,6 +670,11 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(terminal_view::layers(app, main, dark))
         .children(git_actions::layers(app, main, dark))
         .children(questions)
+        .children(themes_view::editor(app, dark, cx.window_size().1))
+        .children(
+            app.main()
+                .and_then(|main| themes_view::adding(app, main, dark)),
+        )
         .children(notices_view::view(app, main, dark, width))
         .children(recent_view::overlay(app, main, dark))
         .children(ssh_view::question(app, look, cx.window_size()))
