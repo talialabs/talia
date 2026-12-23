@@ -703,8 +703,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("field-dark", |app| field(app, true)),
     ("files", |app| mentions(app, false, "Look at @sig")),
     ("files-dark", |app| mentions(app, true, "Look at @sig")),
-    ("at", |app| mentions(app, false, "Look at @")),
-    ("at-dark", |app| mentions(app, true, "Look at @")),
+    ("at", |app| mentions(app, false, "Look at @la")),
+    ("at-dark", |app| mentions(app, true, "Look at @la")),
     ("references", |app| references(app, false)),
     ("references-dark", |app| references(app, true)),
     ("commands", |app| mentions(app, false, "/")),
@@ -1270,14 +1270,22 @@ fn mentions(app: &mut App, dark: bool, written: &str) {
     let Some(main) = app.main_mut() else {
         return;
     };
+    // A server that links machines, and one paired with this device for `@` to offer.
+    let mut config = main.server_config().value().clone();
+    config["environment"]["capabilities"]["peerLinks"] = serde_json::json!(true);
+    main.set_config(&config);
+    main.places.mentions.paired = vec![("laptop".into(), "Harbour laptop".into())];
     main.draft = TextEdit::new(written);
     main.draft.focused = true;
     main.typed(NOW);
     if let Server::Scripted(actions) = &main.server
-        && let Some(Action::Call { number, call }) = actions.last()
-        && call.method == "projects.searchEntries"
+        && let Some(number) = actions.iter().rev().find_map(|action| match action {
+            Action::Call { number, call } if call.method == "projects.searchEntries" => {
+                Some(*number)
+            }
+            _ => None,
+        })
     {
-        let number = *number;
         let entry = |path: &str, kind: &str| serde_json::json!({"path": path, "kind": kind});
         let answer = Ok(serde_json::json!({"entries": [
             entry("src/signal.rs", "file"),

@@ -193,6 +193,24 @@ impl Main {
         self.mark_line_comments();
     }
 
+    /// Shift and a press on another number: the comment being written reaches to that line, and
+    /// what was typed stays.
+    pub fn widen_file_comment(&mut self, path: &str, line: u32) {
+        let shown =
+            { self.writing_line_comment() }.is_some_and(|one| one.on_file() && one.path == path);
+        let Some(contents) = self.file_as_shown(path).filter(|_| shown) else {
+            return;
+        };
+        let Some(writing) = self.review.writing.as_mut() else {
+            return;
+        };
+        let number = |at: usize| u32::try_from(at + 1).unwrap_or(u32::MAX);
+        let first = number(writing.excerpt.start_index).min(line);
+        let last = number(writing.excerpt.end_index).max(line);
+        writing.excerpt = review::file_excerpt(&contents, first, last);
+        self.mark_line_comments();
+    }
+
     /// The text of a file as it is on the screen: the editor's, where it is in one.
     fn file_as_shown(&self, path: &str) -> Option<Arc<str>> {
         match self.editing(path) {
