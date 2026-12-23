@@ -4,7 +4,9 @@ use std::sync::Arc;
 
 use serde_json::json;
 use talia_native_client::shell::ThreadRow;
-use talia_native_client::thread::{Kind, Queued, RunStatus, RunTimes, Status, ThreadFold};
+use talia_native_client::thread::{
+    Continuation, Kind, Queued, RunStatus, RunTimes, Status, ThreadFold,
+};
 use talia_native_client::turns::banners::{Goal, Limited, RunStop};
 
 use crate::app::{App, Main};
@@ -144,6 +146,32 @@ pub(crate) fn queue_edit(app: &mut App) {
     if let Some(main) = app.main_mut() {
         main.edit_queued("r3");
     }
+}
+
+/// A turn that was stopped, with nothing written: the button beside the field resumes. With
+/// `held` the messages of its queue wait for that too.
+pub(crate) fn resumable(app: &mut App, dark: bool, held: bool) {
+    let mut items = vec![
+        user("ask", "r1", "Make the fog signal start at once."),
+        answer("first-words", "r1", "Reading how it decides when to start."),
+    ];
+    let kind = Kind::Stopped("Stopped by user".into());
+    items.push(item("stopped", "r1", Status::Done, kind));
+    let mut thread = thread_of(items, &[("r1", RunStatus::Interrupted)]);
+    if held {
+        let queued = NEXT[..2].iter().enumerate().map(|(at, text)| Queued {
+            run: format!("r{}", at + 2),
+            text: (*text).into(),
+            attachments: 0,
+            editable: true,
+        });
+        thread.queued = queued.collect::<Vec<_>>().into();
+    }
+    thread.continuation = Some(Continuation {
+        run: Some("r1".into()),
+        held,
+    });
+    show(app, dark, thread);
 }
 
 /// Changes the list's row of the thread that is shown.

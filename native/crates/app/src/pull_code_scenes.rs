@@ -193,7 +193,7 @@ pub fn comment_on(main: &mut Main, first: u32, last: u32, words: &str) {
         start: LineRef::new(Side::New, first),
         end: LineRef::new(Side::New, last),
     });
-    if let Some(text) = main.pull_writing_mut() {
+    if let Some(text) = main.pull_writing_mut(main.pane()) {
         text.replace_text(words.to_owned());
     }
 }
