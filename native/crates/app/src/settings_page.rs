@@ -506,15 +506,18 @@ pub(crate) fn setting_noted(
     reset: Option<El>,
     control: Vec<El>,
 ) -> El {
+    // Where the control leaves the words less than this it goes under them, as the web app's rows
+    // stack on a narrow page.
     row()
         .px(16.0)
         .py(14.0)
         .gap(16.0)
         .items_center()
+        .flex_wrap()
         .child(
             col()
                 .grow(1.0)
-                .min_w(0.0)
+                .min_w(160.0)
                 .gap(3.0)
                 .child(
                     row()
