@@ -78,15 +78,13 @@ async fn the_answers_upstream_gives_from_its_machine_have_its_form() {
 
     // It watches the processor for a moment, on the test's clock.
     let method = "server.getHostResources";
-    let mut asked = std::pin::pin!(answer(&app, method, json!({})));
-    let ours = loop {
-        tokio::select! {
-            ours = &mut asked => break ours,
-            () = tokio::task::yield_now() => {
-                clock.advance(Duration::from_millis(200)).await;
-            }
+    // Moved once: a Mac's programs have a limit on the same clock.
+    let (ours, ()) = tokio::join!(answer(&app, method, json!({})), async {
+        while clock.sleepers() == 0 {
+            tokio::task::yield_now().await;
         }
-    };
+        clock.advance(Duration::from_millis(200)).await;
+    });
     fits::<contract::HostResourcesSnapshot>(&ours);
     assert_eq!(keys(&ours), keys(&recorded(method)));
     assert_eq!(keys(&ours["disks"][0]), keys(&recorded(method)["disks"][0]));
