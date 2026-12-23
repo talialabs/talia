@@ -241,7 +241,7 @@ fn user(item: &Item, words: &str, attached: &[Attached], shown: &Shown) -> El {
     // Under the message, there on the pointer's arrival: when it was sent, and what can be done.
     let at = item.started.or(item.completed);
     let actions = row()
-        .key("actions")
+        .key("sent")
         .h(24.0)
         .gap(8.0)
         .items_center()

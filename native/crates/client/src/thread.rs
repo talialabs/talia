@@ -1,5 +1,6 @@
 //! One thread: upstream's `state/orchestrationV2Projection.ts`, reduced to what is drawn.
 
+use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -506,6 +507,8 @@ pub struct ThreadFold {
     checkpoints: Vec<Checkpoint>,
     record: ThreadRecord,
     scopes: Vec<Scope>,
+    /// What a rewind looks at, until something of it changes.
+    facts: OnceCell<Arc<Facts>>,
     requests: HashMap<String, RuntimeRequest>,
     /// The user's messages: their text and how many pictures, by id.
     said: HashMap<String, (String, usize)>,
@@ -529,6 +532,7 @@ impl ThreadFold {
             checkpoints: Vec::new(),
             record: ThreadRecord::default(),
             scopes: Vec::new(),
+            facts: OnceCell::new(),
             requests: HashMap::new(),
             cursor: None,
             older: Older::None,
@@ -577,6 +581,10 @@ impl ThreadFold {
     /// # Errors
     /// [`Gap`] when the thread has to be read anew.
     pub fn apply(&mut self, item: ThreadItem) -> Result<bool, Gap> {
+        // Text that comes in changes nothing that a rewind looks at.
+        if !matches!(item, ThreadItem::TextDelta(_)) {
+            self.facts.take();
+        }
         match item {
             ThreadItem::Snapshot(snapshot) => {
                 self.restore(*snapshot);
@@ -923,6 +931,7 @@ impl ThreadFold {
         older.retain(|new| !self.entries.iter().any(|old| old.wire.id == new.wire.id));
         older.append(&mut self.entries);
         self.entries = older;
+        self.facts.take();
         self.cursor = page.next_cursor.filter(|_| page.has_more_history);
         self.older = if self.cursor.is_some() {
             Older::More
@@ -1022,7 +1031,7 @@ impl ThreadFold {
             problem: self.problem.clone(),
             context: self.context(),
             turns: changes::turns(&self.checkpoints).into(),
-            rewind: Arc::new(self.rewind_facts()),
+            rewind: Arc::clone(self.facts.get_or_init(|| Arc::new(self.rewind_facts()))),
         }
     }
 

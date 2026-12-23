@@ -3,7 +3,7 @@
 //! as functions of what the server said (upstream's `session-logic.ts`, `threadCheckpoints.ts`,
 //! `useTimelineRewind.ts` and `chatViewSend.ts`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -188,23 +188,33 @@ fn available(facts: &Facts) -> Option<HashMap<&str, u32>> {
     if agent.provider_instance_id.as_ref() != Some(chosen) {
         return None;
     }
-    let captured = |run: &str| {
-        facts.marks.iter().any(|mark| {
-            mark.run.as_deref() == Some(run) && mark.turn.is_some() && mark.status != "stale"
-        })
-    };
+    // Made into maps first: a long thread has hundreds of each.
+    let captured: HashSet<&str> = { facts.marks.iter() }
+        .filter(|mark| mark.turn.is_some() && mark.status != "stale")
+        .filter_map(|mark| mark.run.as_deref())
+        .collect();
+    let mut latest: HashMap<&str, &ProviderTurn> = HashMap::new();
+    let mut turns: HashMap<&str, &ProviderTurn> = HashMap::new();
+    for turn in &facts.turns {
+        turns.insert(&turn.id, turn);
+        if let Some(attempt) = &turn.run_attempt_id {
+            let known = latest.entry(attempt).or_insert(turn);
+            if turn.ordinal > known.ordinal {
+                *known = turn;
+            }
+        }
+    }
+    let attempts: HashMap<&str, &str> = { facts.attempts.iter() }
+        .filter_map(|it| Some((it.id.as_str(), it.provider_turn_id.as_deref()?)))
+        .collect();
     let runs = facts.runs.iter().filter_map(|run| {
-        let attempt = run.active_attempt_id.as_ref()?;
-        if !captured(&run.id) {
+        let attempt = run.active_attempt_id.as_deref()?;
+        if !captured.contains(run.id.as_str()) {
             return None;
         }
-        let of_attempt = { facts.turns.iter() }
-            .filter(|turn| turn.run_attempt_id.as_ref() == Some(attempt))
-            .max_by_key(|turn| turn.ordinal);
-        let turn = of_attempt.or_else(|| {
-            let attempt = facts.attempts.iter().find(|it| it.id == *attempt)?;
-            let id = attempt.provider_turn_id.as_ref()?;
-            facts.turns.iter().find(|turn| turn.id == *id)
+        let turn = latest.get(attempt).copied().or_else(|| {
+            let id = attempts.get(attempt)?;
+            turns.get(id).copied()
         })?;
         // A checkpoint of the files alone cannot restore the agent's conversation.
         (turn.provider_thread_id.as_ref() == Some(&agent.id))
@@ -224,6 +234,10 @@ pub fn targets(facts: &Facts, said: &[Said], more_history: bool) -> HashMap<Stri
     let from_start = !more_history && mark_for(facts, 0).is_some();
     let mut of_run: HashMap<&str, Option<u32>> = HashMap::new();
     let mut previous: Option<&str> = None;
+    let unsettled: HashSet<&str> = { facts.runs.iter() }
+        .filter(|run| is_unsettled(run))
+        .map(|run| run.id.as_str())
+        .collect();
     for said in said {
         let target = *of_run.entry(said.run).or_insert_with(|| {
             let target = match previous {
@@ -233,10 +247,9 @@ pub fn targets(facts: &Facts, said: &[Said], more_history: bool) -> HashMap<Stri
             previous = Some(said.run);
             target
         });
-        let unsettled = { facts.runs.iter() }.any(|run| run.id == said.run && is_unsettled(run));
         if said.by_user
             && said.starts
-            && !unsettled
+            && !unsettled.contains(said.run)
             && let Some(target) = target
         {
             targets.insert(said.item.to_owned(), target);
