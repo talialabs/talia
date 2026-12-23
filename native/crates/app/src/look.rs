@@ -167,9 +167,11 @@ impl Contrast {
             return color;
         }
         let ground = self.ground;
+        // `Color` is in linear light; the web app mixes the numbers as they are written.
         let one = |bg: f32, line: f32, words: f32| {
-            (bg + (1.0 - self.rim) * self.base * (line - bg) + self.rim * (words - bg))
-                .clamp(0.0, 1.0)
+            let (bg, line, words) = (encoded(bg), encoded(line), encoded(words));
+            let mixed = bg + (1.0 - self.rim) * self.base * (line - bg) + self.rim * (words - bg);
+            decoded(mixed.clamp(0.0, 1.0))
         };
         Color {
             r: one(ground.r, color.r, self.words_color.r),
@@ -177,6 +179,23 @@ impl Contrast {
             b: one(ground.b, color.b, self.words_color.b),
             a: color.a,
         }
+    }
+}
+
+/// A channel of linear light as sRGB writes it, and back.
+fn encoded(light: f32) -> f32 {
+    if light <= 0.003_130_8 {
+        light * 12.92
+    } else {
+        1.055 * light.powf(1.0 / 2.4) - 0.055
+    }
+}
+
+fn decoded(written: f32) -> f32 {
+    if written <= 0.040_45 {
+        written / 12.92
+    } else {
+        ((written + 0.055) / 1.055).powf(2.4)
     }
 }
 
@@ -225,14 +244,15 @@ pub(crate) fn code_line(device: &Device) -> f32 {
 #[must_use]
 pub fn painted(colors: &Colors, role: &str) -> Color {
     let held = theme_color::parse(colors.get(role));
-    let [r, g, b, a] = held.map_or([0.0, 0.0, 0.0, 1.0], theme_color::painted);
-    #[expect(clippy::cast_possible_truncation, reason = "shares of a channel")]
-    Color {
-        r: r as f32,
-        g: g as f32,
-        b: b as f32,
-        a: a as f32,
-    }
+    let shares = held.map_or([0.0, 0.0, 0.0, 1.0], theme_color::painted);
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "0 to 255 by the clamp"
+    )]
+    let [r, g, b, a] = shares.map(|share| (share.clamp(0.0, 1.0) * 255.0).round() as u8);
+    // A theme says sRGB, of which the browser draws eight bits; a `Color` is in linear light.
+    Color::srgba_u8(r, g, b, a)
 }
 
 /// `share` of `color` and the rest of `other`, in Oklab, as `color-mix` does.

@@ -95,7 +95,6 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
     if let Command::Ports(act) = command {
         return crate::app::forwards::run(app, tx, act);
     }
-    }
     let now = app.now;
     let Some(main) = app.main_mut() else { return };
     match command {

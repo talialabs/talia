@@ -1709,6 +1709,10 @@ brings it back (it was never compiled).
 - The editor lies over the window and the app wears the draft at once. It is
   opened by "New theme", "Edit" and `themeEditor.toggle`; `theme.select` opens
   the palette's list of themes.
+- The settings are a modal dialog, and what floats over a modal without being
+  one cannot be pressed or typed in. So the editor is a modal of its own.
+- `rune::Color` is linear light. Numbers in sRGB (a theme's) go in through
+  `Color::srgba_u8`, and what the web app mixes in sRGB is encoded first.
 
 Missing against the web app: importing and pasting a theme file; `lab()`, `lch()` and `color()` in a file; a theme's
 style sheet and code colours; the themes a server publishes (`t3 theme set`);

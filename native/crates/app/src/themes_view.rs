@@ -427,7 +427,9 @@ pub(crate) fn editor(app: &App, dark: bool, height: f32) -> Option<El> {
             .border(1.0, look.line)
             .fill(look.raised)
             .box_shadow(look.raised_shadow)
-            .on_escape(|app: &mut App, _: &mut Tx| app.close_theme_editor())
+            // The settings are a modal dialog: without being one over them, the editor's controls
+            // could not be reached. A press beside it gives nothing up.
+            .modal(false, |app: &mut App| app.close_theme_editor())
             .child(head)
             .child(
                 col()

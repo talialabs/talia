@@ -356,6 +356,11 @@ pub fn changed(colors: &Colors, mode: Mode, role: &str, value: &str) -> Colors {
     let words = |background: Rgb| written(words_on(background));
     let tone = |background: Rgb| {
         let lighter = luminance(background) < MIDDLE;
+        // The picked colour's alpha is mixed into the surfaces; words are solid.
+        let picked = Oklch {
+            alpha: 1.0,
+            ..picked
+        };
         theme(solve(picked, &[background], 4.6, lighter))
     };
     let mut set = |role: &str, value: String| next.set(role, value);

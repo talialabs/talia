@@ -123,7 +123,7 @@ fn word_wrap_is_turned_off_and_reset() {
 fn chord(key: char, alt: bool, shift: bool) -> KeyEvent {
     let mac = cfg!(target_os = "macos");
     KeyEvent {
-        key: Key::Command(key.to_string().into()),
+        key: Key::Command(key),
         mods: Mods {
             cmd: true,
             ctrl: !mac,
@@ -137,7 +137,14 @@ fn chord(key: char, alt: bool, shift: bool) -> KeyEvent {
 /// Types in place of what the field holds.
 fn write(runtime: &mut Runtime<App>, key: &str, words: &str) {
     click(runtime, key);
-    runtime.key(chord('a', false, false));
+    let all = Mods {
+        cmd: true,
+        ..Mods::default()
+    };
+    runtime.key(KeyEvent {
+        key: Key::Text("a".to_owned()),
+        mods: all,
+    });
     for letter in words.chars() {
         runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
     }
@@ -148,14 +155,14 @@ fn write(runtime: &mut Runtime<App>, key: &str, words: &str) {
 fn shown(id: &str, mode: Mode, role: &str) -> rune::Color {
     let theme = themes::built_in().iter().find(|one| one.id == id);
     let colors = theme.and_then(|one| one.colors(mode)).expect("the theme");
-    let [r, g, b, _] = color::painted(color::parse(colors.get(role)).expect("a colour"));
-    #[expect(clippy::cast_possible_truncation, reason = "shares of a channel")]
-    rune::Color {
-        r: r as f32,
-        g: g as f32,
-        b: b as f32,
-        a: 1.0,
-    }
+    let shares = color::painted(color::parse(colors.get(role)).expect("a colour"));
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "shares of a channel"
+    )]
+    let [r, g, b, _] = shares.map(|share| (share * 255.0).round() as u8);
+    rune::Color::srgb_u8(r, g, b)
 }
 
 fn worn(runtime: &Runtime<App>, mode: Mode) -> String {
@@ -180,6 +187,7 @@ fn a_chosen_theme_colours_the_app_until_the_own_look_is_chosen_again() {
             shown("grove", mode, "terminalBackground")
         );
     }
+    assert_eq!(runtime.state.look(false).panel.hex(), "#f3f7f4ff");
     click(&mut runtime, "theme-card-t3-code");
     assert_eq!(worn(&runtime, Mode::Light), "");
     assert_eq!(runtime.state.look(false).panel, own);
@@ -214,6 +222,15 @@ fn a_theme_is_made_in_the_editor_from_two_colours() {
     let mut runtime = scene("appearance");
     click(&mut runtime, "theme-new");
     write(&mut runtime, "theme-name", "Plum");
+    let name = runtime
+        .state
+        .theme_editor
+        .as_ref()
+        .expect("the editor")
+        .name
+        .text
+        .clone();
+    assert_eq!(name, "Plum", "the editor is reached over the settings");
     let before = runtime.state.look(false).panel;
     write(&mut runtime, "theme-color-light-canvas", "#f0e0f0");
     // The app wears the draft at once.

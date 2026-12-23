@@ -444,7 +444,6 @@ pub const WAITING: &[&str] = &[
     "rightPanel.toggleMaximized",
     "terminal.split",
     "terminal.splitVertical",
-    // No themes beyond light and dark.
 ];
 
 fn new_thread(main: &mut Main, tx: &mut Tx) -> bool {
