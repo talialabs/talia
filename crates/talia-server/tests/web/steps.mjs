@@ -4536,12 +4536,12 @@ async function mergeRequest(walk) {
 /**
  * The one call of this walk that may fail: the app asks about the requests that
  * threads of earlier steps are linked to. This GitHub does not have `acme/walk`,
- * and the GitLab project's remote is gone again (and talia reads no GitLab).
+ * and the `glab` of the merge request step, which only opens one, is gone again.
  */
 const unreadable = ({ method, status, payload }) =>
   status === "FAILS" &&
   method === "pullRequests.detail" &&
-  [`github.com/acme/walk`, `gitlab.com/acme/group`].includes(`${payload.host}/${payload.repository}`);
+  [`github.com/acme/walk`, `gitlab.com/acme/group/app`].includes(`${payload.host}/${payload.repository}`);
 
 /** The pull requests page lists, opens and comments, and every call it makes is answered. */
 async function pullRequestsPage(walk) {
