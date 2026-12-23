@@ -47,7 +47,10 @@ mod browser_extras_more;
 pub mod browser_extras_scenes;
 mod browser_float_scenes;
 mod browser_float_view;
+mod browser_record_scenes;
 pub mod browser_scenes;
+mod browser_settings_scenes;
+mod browser_settings_view;
 mod browser_view;
 pub mod choose;
 pub mod clipboard;
@@ -61,6 +64,7 @@ pub mod composer;
 mod delete_dialog;
 mod details_card_scenes;
 mod details_card_view;
+mod devices_fold_view;
 pub mod devices_scenes;
 pub mod devices_tools_scenes;
 mod devices_tools_view;
@@ -177,6 +181,7 @@ mod publish_view;
 pub mod pull_code_scenes;
 mod pull_code_view;
 mod pull_edit_view;
+mod pull_lines_view;
 pub mod pull_review_scenes;
 pub mod pull_review_view;
 mod pull_talk_view;
@@ -373,6 +378,7 @@ fn host_in(
         app
     })
     .on_key_capture(keyboard_view::capture)
+    .on_ime(devices_view::composed)
     .on_key_up_capture(app::shortcuts::release)
     .on_modifiers(|app: &mut App, mods, tx| {
         app.recent_modifiers(mods, tx);

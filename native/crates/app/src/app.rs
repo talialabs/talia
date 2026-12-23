@@ -19,6 +19,9 @@ pub mod browser;
 pub mod browser_draw;
 pub mod browser_extras;
 pub mod browser_float;
+pub mod browser_record;
+pub mod browser_settings;
+pub mod browser_settings_profiles;
 mod calls;
 pub mod carry;
 pub mod changes;
@@ -32,6 +35,7 @@ pub mod conversation;
 pub mod details_card;
 mod device;
 pub mod devices;
+pub mod devices_fold;
 pub mod devices_tools;
 pub mod dictation;
 pub(crate) mod drag;
@@ -71,6 +75,7 @@ pub mod navigate;
 pub mod notices;
 pub mod offline;
 pub(crate) mod one_list;
+pub mod outbox;
 pub mod outside;
 pub mod pages;
 pub mod palette;
@@ -87,6 +92,7 @@ pub mod providers;
 pub mod publish;
 pub mod pull_code;
 pub mod pull_edit;
+pub mod pull_lines;
 pub mod pull_review;
 pub mod pull_talk;
 pub mod pull_timeline;
@@ -119,6 +125,7 @@ pub mod starts;
 pub mod tabs;
 pub mod terminal;
 pub mod text_generators;
+mod thread_drop;
 pub(crate) mod thread_group_actions;
 pub mod thread_groups;
 pub mod thread_menu;
@@ -184,6 +191,8 @@ const MARKS: WakeKey = WakeKey::new(90);
 const REWIND: WakeKey = WakeKey::new(91);
 /// The load of the server's machine is asked again.
 const LOAD: WakeKey = WakeKey::new(94);
+/// A command of the iPhone Duo's hinge that is not answered.
+const HINGE: WakeKey = WakeKey::new(180);
 /// How long a chosen answer is shown before the next question, as in the web app.
 const ADVANCE_AFTER: Millis = 200;
 
@@ -231,6 +240,7 @@ pub struct App {
     waker: Option<Waker>,
     /// The paired servers. Here and not in [`Main`]: it stays when another one is shown.
     pub machines: machines::State,
+    profile_deletions: Vec<browser_settings_profiles::Deletion>,
     /// What this device does about notifications.
     pub notices: alerts::Device,
     /// The keys that open the rows, while their modifiers are held.
@@ -387,6 +397,7 @@ pub struct Main {
     pub handoff: handoff::State,
     /// Moves that link a machine first.
     pub handoff_link: handoff_link::State,
+    pub(crate) thread_drop: thread_drop::State,
     pub browser: browser::State,
     pub browser_draw: browser_draw::State,
     pub browser_extras: browser_extras::Kept,
@@ -411,6 +422,7 @@ pub struct Main {
     pub ways: ways::State,
     pub glance: glance::State,
     pub tidy: tidy::State,
+    pub(crate) outbox: outbox::Outbox,
     pub thread_menu: thread_menu::State,
     pub archive: archive::State,
     pub tabs: tabs::State,
@@ -430,6 +442,7 @@ pub struct Main {
     pub publish: publish::State,
     pub pullwork: pullwork::State,
     pub preferences: preferences::State,
+    pub browser_settings: browser_settings::State,
     pub snooze_options: snooze_options::State,
     pub providers: providers::State,
     pub generators: text_generators::State,
@@ -605,6 +618,7 @@ impl App {
             keeper: None,
             waker: None,
             machines: machines::State::default(),
+            profile_deletions: Vec::new(),
             notices: alerts::Device::default(),
             jump_keys: shortcuts::JumpKeys::default(),
             here: first_run::Here::default(),
@@ -793,6 +807,7 @@ impl App {
         main.dictation.set_speaker(self.speaker.clone());
         main.read_aloud = read_aloud::State::of(self.speaker.clone(), self.waker.clone(), reading);
         main.keep_unsent_of(&self.store, &environment_id, restore);
+        main.load_outbox(&self.store, &environment_id, self.clock);
         main.watch_config();
         main.watch_clones();
         main.window_is(!self.away, self.time());
@@ -886,12 +901,14 @@ impl App {
                 .min()
         });
         let pages = main.of_all_panes(|main| main.browser_due());
+        let recordings = main.recordings_due();
         let git = main.git_changes_at(self.now);
         let tasks = main.scheduled_changes_at(self.now);
         let banners = main.of_panes(|main| main.banners_due(self.now));
         let note = main.dictation_changes_at();
         { ages.into_iter().chain(git).chain(tasks) }
             .chain(panes.into_iter().chain(pages).flatten())
+            .chain(recordings)
             .chain(main.side_advance_at())
             .chain(banners.into_iter().flatten())
             .chain(main.offline_changes_at(self.now))
@@ -1076,6 +1093,8 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     // After the servers, shown or not, were heard.
     changed |= app.relay_handoff_links();
     changed |= app.relay_adoptions();
+    changed |= app.settle_profile_deletions();
+    changed |= app.relay_thread_files();
     changed |= app.tend_welcome();
     app.follow_menu_keys();
     app.note_visit();
@@ -1117,6 +1136,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
             // A file's page follows what was written, read or closed since.
             main.sync_file_page();
         });
+        changed |= main.tick_recordings(now);
     }
     changed |= app.follow_drops();
     app.reveal_across();
@@ -1142,6 +1162,15 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         && let Some(due) = main.preview_tick(now)
     {
         tx.wake_at_unix_key(pullwork::WAKE, due);
+    }
+    if let Some(main) = app.main_mut() {
+        let mut due: Option<Millis> = None;
+        main.each_pane(|main| {
+            due = due.into_iter().chain(main.duo_tick(now)).min();
+        });
+        if let Some(due) = due {
+            tx.wake_at_unix_key(HINGE, due);
+        }
     }
     if let Some(due) = visit {
         tx.wake_at_unix_key(VISIT, due);
@@ -1333,6 +1362,7 @@ impl Main {
             thread_pulls: thread_pulls::State::default(),
             handoff: handoff::State::default(),
             handoff_link: handoff_link::State::default(),
+            thread_drop: thread_drop::State::default(),
             browser: browser::State::default(),
             browser_draw: browser_draw::State::default(),
             browser_extras: browser_extras::Kept::default(),
@@ -1356,6 +1386,7 @@ impl Main {
             ways: ways::State::default(),
             glance: glance::State::default(),
             tidy: tidy::State::default(),
+            outbox: outbox::Outbox::default(),
             thread_menu: thread_menu::State::default(),
             archive: archive::State::default(),
             tabs: tabs::State::default(),
@@ -1375,6 +1406,7 @@ impl Main {
             publish: publish::State::default(),
             pullwork: pullwork::State::default(),
             preferences: preferences::State::default(),
+            browser_settings: browser_settings::State::default(),
             snooze_options: snooze_options::State::default(),
             providers: providers::State::default(),
             generators: text_generators::State::default(),
@@ -1520,6 +1552,7 @@ impl Main {
         }
         let was = matches!(self.view.connection, Connection::Connected { .. });
         let before = std::mem::replace(&mut self.view, view).shell;
+        self.outbox_heard();
         self.settle_unanswered();
         self.field.settle(&self.view.shell);
         if !matches!(self.view.connection, Connection::Connected { .. }) {
@@ -1529,6 +1562,7 @@ impl Main {
             self.trackers_reconnected();
             self.handoff.connections += 1;
         }
+        self.report_browser_settings();
         self.forget_started();
         self.bring_back_waiting();
         self.each_pane(|main| {

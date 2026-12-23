@@ -148,9 +148,8 @@ impl Main {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return false;
         };
-        let attached = !self.pictures().is_empty()
-            || !self.files().is_empty()
-            || self.pictures_coming(&thread) > 0;
+        let attached =
+            !self.pictures().is_empty() || !self.files().is_empty() || self.is_awaited(&thread);
         if text.is_empty() && !attached {
             return false;
         }
@@ -165,7 +164,7 @@ impl Main {
         // A message waits until the server has its files.
         self.renew_files();
         let state = match ways::files(self.files()) {
-            Files::Up if self.pictures_coming(&thread) > 0 => Files::Going,
+            Files::Up if self.is_awaited(&thread) => Files::Going,
             state => state,
         };
         match state {

@@ -115,6 +115,7 @@ impl StorageCleanup {
                 terminals: services.terminals.get().cloned(),
                 holds: services.holds.get().cloned(),
                 snapshots: services.snapshots(),
+                dispatcher: services.dispatcher.get().cloned(),
                 dry_run: services.dry_run,
                 sweeps: AtomicU64::new(0),
             })
