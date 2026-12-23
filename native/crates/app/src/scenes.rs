@@ -41,6 +41,7 @@ use crate::issue_links_scenes;
 use crate::issues_scenes;
 use crate::quotes_scenes;
 use crate::scheduled_scenes;
+use crate::secret_scenes;
 use crate::settings_scenes;
 use crate::sign_in_scenes;
 use crate::subagent_scenes;
@@ -208,6 +209,9 @@ pub const ALL: &[(&str, Scene)] = &[
     ("compact-dark", |app| turns_scenes::compact(app, true)),
     ("forked", |app| forks_scenes::forked(app, false)),
     ("forked-dark", |app| forks_scenes::forked(app, true)),
+    ("secret", |app| secret_scenes::asked(app, false)),
+    ("secret-dark", |app| secret_scenes::asked(app, true)),
+    ("secret-fields", |app| secret_scenes::fields(app, false)),
     ("unshown", |app| waits_scenes::unshown(app, false)),
     ("unshown-dark", |app| waits_scenes::unshown(app, true)),
     ("lineage", |app| forks_scenes::lineage(app, false)),
@@ -399,6 +403,7 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
         Kind::Question(asked) if asked.waiting.pending => Some(ThreadState::NeedsInput),
         // The server lists a waiting card as a question.
         Kind::Unshown if item.status == Status::Running => Some(ThreadState::NeedsInput),
+        Kind::Secret(asked) if asked.open() => Some(ThreadState::NeedsInput),
         _ => None,
     });
     let first = asks.unwrap_or(if running {

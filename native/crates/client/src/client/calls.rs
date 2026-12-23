@@ -1,6 +1,7 @@
 //! Requests that the caller makes up itself: a call with one answer, and a stream that is followed.
 //! The worker knows only their numbers, so that a new request of the app needs nothing new here.
 
+use std::fmt;
 use std::time::Duration;
 
 use serde_json::value::RawValue;
@@ -18,6 +19,9 @@ pub const NOT_CONNECTED: &str = "Not connected.";
 
 const DISPATCH: &str = "orchestration.dispatchCommand";
 
+/// Methods whose payload holds what a person typed and nothing may write down.
+const UNPRINTED: &[&str] = &[crate::secret::METHOD];
+
 impl Refusal {
     /// There was no connection: nothing was sent, so nothing was done. [`NOT_REACHED`] alone also
     /// means that it may have been.
@@ -28,13 +32,25 @@ impl Refusal {
 }
 
 /// One request with one answer.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct Call {
     pub method: &'static str,
     pub payload: Value,
     /// Sent again when the connection broke before the answer.
     pub(super) again: bool,
     pub(super) timeout: Duration,
+}
+
+impl fmt::Debug for Call {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut call = out.debug_struct("Call");
+        call.field("method", &self.method);
+        match UNPRINTED.contains(&self.method) {
+            true => call.field("payload", &"[redacted]"),
+            false => call.field("payload", &self.payload),
+        };
+        call.field("again", &self.again).finish_non_exhaustive()
+    }
 }
 
 impl Call {

@@ -33,6 +33,7 @@ pub mod right;
 pub mod saved_views;
 pub mod schedule_form;
 pub mod scheduled;
+pub mod secrets;
 pub mod settings;
 pub mod sign_in;
 pub mod terminal;
@@ -176,6 +177,8 @@ pub struct Main {
     pub action_form: Option<crate::actions::Form>,
     /// What was done on the card of an approval that waits, by request.
     cards: HashMap<String, Card>,
+    /// What is typed into the secret cards.
+    pub secrets: secrets::Secrets,
     /// The questions that wait, by request.
     asks: HashMap<String, Ask>,
     /// The request whose question the message field answers now.
@@ -280,6 +283,8 @@ pub struct Aside {
     pub agent: Option<subagent::Told>,
     /// Under an answer that can be forked from: whether its fork is under way.
     pub fork: Option<bool>,
+    /// Of a secret card: changes with what is typed into it.
+    pub secret: Option<u64>,
 }
 
 impl PartialEq for Aside {
@@ -294,6 +299,7 @@ impl PartialEq for Aside {
             && self.said == other.said
             && self.agent == other.agent
             && self.fork == other.fork
+            && self.secret == other.secret
             && self.details.len() == other.details.len()
             && { self.details.iter().zip(&other.details) }.all(|(one, other)| same(one, other))
     }
@@ -592,6 +598,7 @@ impl Main {
             actions_open: false,
             action_form: None,
             cards: HashMap::new(),
+            secrets: secrets::Secrets::default(),
             asks: HashMap::new(),
             asking: None,
             advance_at: None,

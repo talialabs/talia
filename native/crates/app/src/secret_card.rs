@@ -1,0 +1,232 @@
+//! The card of a secret the agent asks for, and the line of one that was answered (the web app's
+//! `SecretRequestCard.tsx`). What is typed lives in `app/secrets.rs`.
+
+use rune::{El, Icon, Link, Span, Tx, col, el, icon, rich, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
+use talia_native_client::secret::{Input, Request, State};
+use talia_native_client::thread::Item;
+
+use crate::app::secrets::Form;
+use crate::app::{App, Screen};
+use crate::icons;
+use crate::look::{Look, SMALL, TINY, TITLE};
+use crate::rows::Shown;
+
+pub fn view(item: &Item, asked: &Request, shown: &Shown) -> El {
+    let form = shown.secrets.form(&item.id);
+    match form {
+        Some(form) if asked.open() => card(&item.id, asked, form, shown.look),
+        _ => line(asked, shown.look),
+    }
+}
+
+/// An answered card, or one that only the thread it came from can answer.
+fn line(asked: &Request, look: &Look) -> El {
+    let sign: &'static Icon = match asked.state {
+        State::Pending => &icons::LOCK,
+        State::Saved => &icons::CHECK,
+        State::Declined | State::Ended => &icons::MINUS,
+    };
+    let words = format!("{} {}", asked.label, asked.state.outcome());
+    row()
+        .py(6.0)
+        .gap(8.0)
+        .child(el().pt(1.0).child(icon(sign, 14.0).color(look.muted)))
+        .child(
+            text(words)
+                .font(SMALL)
+                .color(look.muted)
+                .grow(1.0)
+                .wrap_anywhere()
+                .selectable(true),
+        )
+}
+
+fn card(item: &str, asked: &Request, form: &Form, look: &Look) -> El {
+    let title = row()
+        .gap(8.0)
+        .items_center()
+        .child(icon(&icons::KEY, 16.0).color(look.waiting))
+        .child(
+            text(asked.label.as_str())
+                .font(TITLE)
+                .color(look.text)
+                .grow(1.0)
+                .wrap_anywhere(),
+        )
+        .child(
+            row()
+                .gap(4.0)
+                .items_center()
+                .help(asked.privacy_note())
+                .child(icon(&icons::SHIELD_CHECK, 12.0).color(look.muted))
+                .child(text(asked.privacy_label()).font(TINY).color(look.muted)),
+        );
+    let fields = (asked.inputs.iter().enumerate())
+        .map(|(index, input)| field(item, asked, form, index, input, look));
+    let error = form.error.as_ref().map(|error| {
+        row()
+            .key("error")
+            .role("alert")
+            .child(text(error.as_str()).font(SMALL).color(look.failed).wrap())
+    });
+    col().py(6.0).child(
+        col()
+            .key("secret")
+            .role("group")
+            .label(asked.label.clone())
+            .padding(12.0)
+            .gap(10.0)
+            .radius(14.0)
+            .fill(look.card)
+            .border(1.0, look.line)
+            .child(title)
+            .children(reason(asked, look))
+            .child(col().key("fields").gap(8.0).children(fields))
+            .child(actions(item, asked, form, look))
+            .children(error),
+    )
+}
+
+/// The reason, with the page it names as a link that shows its host.
+fn reason(asked: &Request, look: &Look) -> Option<El> {
+    let parts = asked.reason_parts();
+    let Some(link) = parts.link else {
+        return (!parts.before.is_empty()).then(|| {
+            text(parts.before)
+                .key("reason")
+                .font(SMALL)
+                .color(look.muted)
+                .wrap_anywhere()
+                .selectable(true)
+        });
+    };
+    let start = parts.before.len();
+    let end = start + link.host.len();
+    let words = format!("{}{}{}", parts.before, link.host, parts.after);
+    let href = link.href.clone();
+    let words = rich(words, vec![Span::new(start, end).color(look.working)])
+        .key("reason")
+        .font(SMALL)
+        .color(look.muted)
+        .wrap_anywhere()
+        .selectable(true)
+        .help(link.href)
+        .link(Link::new(start..end, "page"))
+        .on_link(move |app: &mut App, _: &str, tx: &mut Tx| {
+            if tx.open_url(&href).is_err()
+                && let Some(main) = app.main_mut()
+            {
+                main.notice = Some(format!("This link cannot be opened here: {href}"));
+            }
+        });
+    Some(words)
+}
+
+fn field(item: &str, asked: &Request, form: &Form, index: usize, input: &Input, look: &Look) -> El {
+    let Some(edit) = form.fields.get(index) else {
+        return el();
+    };
+    let shown = form.shown.get(index) == Some(&true);
+    let prefix = asked.prefix().map(|prefix| {
+        text(prefix)
+            .key("prefix")
+            .font(SMALL.mono())
+            .color(look.muted)
+            .truncate()
+            .max_w(200.0)
+    });
+    let typing = item.to_owned();
+    let enter = item.to_owned();
+    let box_ = TextInput::new(edit)
+        .label(input.label.clone())
+        .placeholder(input.placeholder.as_str())
+        .secure()
+        .width(None)
+        .disabled(form.busy)
+        .on_edit(move |app: &mut App| match &mut app.screen {
+            Screen::Main(main) => main.secret_field(&typing, index),
+            Screen::Pairing(_) => &mut app.nowhere,
+        })
+        .on_submit(move |app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.save_secret(&enter);
+            }
+        })
+        .build(&look.kit)
+        .key("typed")
+        .grow(1.0);
+    let reveal = input.secret.then(|| {
+        let item = item.to_owned();
+        let sign: &'static Icon = if shown { &icons::EYE_OFF } else { &icons::EYE };
+        Button::new(format!("Show {}", input.label))
+            .label_with(move |_, ink| icon(sign, 14.0).color(ink))
+            .variant(ButtonVariant::Ghost)
+            .control_size(ControlSize::Small)
+            .pressed(shown)
+            .disabled(form.busy)
+            .build(&look.kit)
+            .key("reveal")
+            .help(format!("Show {}", input.label))
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.reveal_secret(&item, index);
+                }
+            })
+    });
+    // A single input is told by the card's title.
+    let label = asked
+        .named
+        .then(|| text(input.label.as_str()).font(TINY).color(look.muted));
+    col()
+        .key(format!("field-{index}"))
+        .gap(4.0)
+        .children(label)
+        .child(
+            row()
+                .gap(6.0)
+                .items_center()
+                .children(prefix)
+                .child(box_)
+                .children(reveal),
+        )
+}
+
+fn actions(item: &str, asked: &Request, form: &Form, look: &Look) -> El {
+    let button = |words: &str, variant: ButtonVariant| {
+        Button::new(words)
+            .variant(variant)
+            .control_size(ControlSize::Small)
+    };
+    let save = item.to_owned();
+    let decline = item.to_owned();
+    row()
+        .key("actions")
+        .gap(6.0)
+        .justify_end()
+        .flex_wrap()
+        .child(
+            button("Save securely", ButtonVariant::Contrast)
+                .shortcut("enter")
+                .show_shortcut()
+                .disabled(form.busy || !form.complete(asked))
+                .build(&look.kit)
+                .key("save")
+                .on_press(move |app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.save_secret(&save);
+                    }
+                }),
+        )
+        .child(
+            button("Decline", ButtonVariant::Ghost)
+                .disabled(form.busy)
+                .build(&look.kit)
+                .key("decline")
+                .on_press(move |app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.decline_secret(&decline);
+                    }
+                }),
+        )
+}

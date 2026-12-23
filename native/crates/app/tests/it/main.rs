@@ -32,6 +32,7 @@ mod read_aloud;
 mod requests;
 mod rewind;
 mod scheduled;
+mod secrets;
 mod server;
 mod settings;
 mod sign_in;

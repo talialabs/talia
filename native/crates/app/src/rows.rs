@@ -16,12 +16,13 @@ use talia_native_client::work::{self, Action as Did, Sign};
 
 use crate::app::code_blocks;
 use crate::app::conversation::Loaded;
+use crate::app::secrets;
 use crate::app::{App, Aside};
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::media;
 use crate::{
     approval, ask, code_blocks_view, compaction, diff_stat, forks_view, icons, plan, printed,
-    quotes_view, subagent, tables,
+    quotes_view, secret_card, subagent, tables,
 };
 
 /// What a row needs besides itself.
@@ -38,6 +39,8 @@ pub struct Shown<'a> {
     pub pictures: &'a HashMap<String, Loaded>,
     /// Which code blocks do not wrap.
     pub code: &'a code_blocks::State,
+    /// The forms of the secret cards.
+    pub secrets: &'a secrets::Secrets,
 }
 
 pub fn view(row: &Row, shown: &Shown) -> El {
@@ -212,6 +215,7 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         Kind::Agent(agent) => subagent::line(item, agent, shown),
         Kind::Approval(approval) if approval.waiting.pending => approval::card(approval, shown),
         Kind::Approval(approval) => approval::answered(approval, item.status == Status::Done, look),
+        Kind::Secret(asked) => secret_card::view(item, asked, shown),
         Kind::Question(asked) => {
             let said = { asked.given.iter() }.map(|(_, answer)| answer.as_str());
             let said = said.collect::<Vec<_>>().join(" · ").replace('\n', " ");

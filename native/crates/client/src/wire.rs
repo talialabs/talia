@@ -468,6 +468,8 @@ pub struct Attempt {
 #[serde(rename_all = "camelCase", default)]
 pub struct TurnItem {
     pub id: String,
+    /// The thread it is a row of.
+    pub thread_id: String,
     #[serde(rename = "type")]
     pub kind: String,
     pub run_id: Option<String>,
@@ -551,6 +553,15 @@ pub struct TurnItem {
     // Where a fork came from.
     pub source: Option<ForkSource>,
     pub target_thread_id: Option<String>,
+
+    // A secret that is asked for (`secret_request`), with `reason` above.
+    pub label: Option<String>,
+    pub placeholder: Option<String>,
+    pub url: Option<String>,
+    pub delivery: Option<String>,
+    /// The named values, when it asks for more than one.
+    pub fields: Value,
+    pub secret_status: Option<String>,
 
     // Notices.
     pub message: Option<String>,

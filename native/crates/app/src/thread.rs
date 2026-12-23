@@ -131,7 +131,8 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
                 let tight = next.is_some_and(|next| match next {
                     // An approval's card brings its own room.
                     Row::Item(item) => {
-                        rows::is_step(item) || matches!(item.kind, Kind::Approval(_))
+                        rows::is_step(item)
+                            || matches!(item.kind, Kind::Approval(_) | Kind::Secret(_))
                     }
                     Row::Group { .. } | Row::Live { .. } => true,
                     _ => false,
@@ -145,6 +146,7 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
                     tight,
                     pictures: main.sent_pictures(),
                     code: &main.code_blocks,
+                    secrets: &main.secrets,
                 };
                 // The row of a running turn counts seconds.
                 let now = (matches!(entry.row, Row::Working { paused: None, .. })

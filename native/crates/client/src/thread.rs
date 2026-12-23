@@ -15,6 +15,7 @@ use crate::forks;
 use crate::forks::lineage;
 use crate::output::arguments;
 use crate::requests::{Approval, Asked, Decision, File, Reply, Waiting, given};
+use crate::secret;
 use crate::time::{Millis, optional};
 use crate::turns::compact;
 use crate::wire::{
@@ -131,6 +132,8 @@ pub enum Kind {
     Agent(Box<Agent>),
     Approval(Approval),
     Question(Asked),
+    /// The agent asks for a secret.
+    Secret(Box<secret::Request>),
     Todo(Vec<(String, Status)>),
     /// The user stopped the turn.
     Stopped(String),
@@ -254,7 +257,7 @@ impl Status {
 }
 
 /// None for items that have no row, all of which ask the user nothing.
-fn kind(item: &mut TurnItem) -> Option<Kind> {
+fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
     let text = |field: &mut Option<String>| field.take().unwrap_or_default();
     let streaming = item.streaming;
     let omitted = item.output_omitted == Some(true) || item.result_omitted == Some(true);
@@ -436,6 +439,10 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
         }
         "checkpoint" | "run_interrupt_request" | "handoff" | "thread_created" => None,
         // A card it has no screen for yet, or a kind that is newer than it.
+        "secret_request" => Some(match secret::read(item, local) {
+            Some(asked) => Kind::Secret(Box::new(asked)),
+            None => Kind::Unshown,
+        }),
         _ => Some(Kind::Unshown),
     }
 }
@@ -522,7 +529,7 @@ impl Entry {
     fn new(mut item: TurnItem, local: bool) -> Self {
         let (native, files) = (Native::of(&item), files(&item));
         let piece = Piece::of(&item).map(Arc::new);
-        let kind = kind(&mut item);
+        let kind = kind(&mut item, local);
         let message = item.message_id.take();
         let wire = Wire {
             id: item.id.clone(),

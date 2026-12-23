@@ -44,6 +44,7 @@ pub mod rpc;
 pub mod saved_views;
 pub mod schedule_form;
 pub mod scheduled;
+pub mod secret;
 pub mod send;
 pub mod settings;
 pub mod shell;

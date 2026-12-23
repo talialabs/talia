@@ -250,6 +250,19 @@ for a waiting secret or link because the server lists those as questions; it lis
 more than the web app does. A card's `failure` is words where an error's is an object: reading it as
 an object made the whole thread unreadable.
 
+### The secret card
+
+`client/src/secret.rs`, `app/src/app/secrets.rs`, `app/src/secret_card.rs`. What is typed goes one
+way: a secure `TextInput` → a `TextEdit` in `Secrets` (no history, nothing copied out, wiped when
+dropped) → `Request::save` → `Call::change("secrets.answerRequest")` → the socket. It is in no draft,
+notice or log; `Call` does not print the payload of this method; of a refusal only the server's two
+typed errors are shown. A form goes when its card is answered, and all of them when another thread
+or server is shown. Not built: values taken from a password manager's reference (the web app's
+`SecretSourceSelect`), and pasting into the card from the message field.
+
+Rune gives a secure field no name in the element list, so a test finds it by its path; and it asks
+for a field's `TextEdit` when nothing was typed, so typing does not clear the card's error.
+
 ## Pages, and usage
 
 `app/src/app/pages.rs` and `pages_view.rs`: a page is opened from the foot of

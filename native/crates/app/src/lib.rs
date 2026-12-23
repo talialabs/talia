@@ -79,6 +79,8 @@ pub mod scenes;
 mod schedule_form_view;
 pub mod scheduled_scenes;
 mod scheduled_view;
+mod secret_card;
+pub mod secret_scenes;
 pub mod settings_page;
 pub mod settings_scenes;
 mod setup_card;
