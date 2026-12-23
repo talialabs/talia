@@ -1,6 +1,7 @@
 //! Fonts, sizes, themes, contrast, the width of the conversation.
 
-use rune::{Key, KeyEvent, Mods, Runtime};
+use rune::{Key, KeyEvent, Mods, Runtime, hex};
+use rune_kit::syntax::Syntax;
 use serde_json::json;
 use talia_native::app::App;
 use talia_native_client::appearance::{CONTRAST, Face, Width, chat_width, contrast, size};
@@ -441,4 +442,30 @@ fn restoring_the_defaults_names_what_was_changed_asks_and_puts_it_back() {
         sent,
         [json!({"patch": {"enableProviderUpdateChecks": true}})]
     );
+}
+
+#[test]
+fn code_has_the_colours_the_theme_brings_and_the_apps_own_without_it() {
+    let home = tempfile::tempdir().expect("a folder");
+    let folder = home.path().to_path_buf();
+    let mut runtime = scene_with(folder, "code-colours", SIZE, || scenes::NOW);
+    let of = |runtime: &Runtime<App>, dark: bool, kind: Syntax| {
+        runtime.state.look(dark).syntax_theme().color(kind)
+    };
+    let is = |color: &str| hex(color).expect("a colour");
+    assert_eq!(of(&runtime, false, Syntax::Keyword), is("#9a3412"));
+    assert_eq!(of(&runtime, true, Syntax::Keyword), is("#ffb703"));
+    assert_eq!(
+        runtime
+            .state
+            .look(true)
+            .syntax_theme()
+            .weight(Syntax::Keyword),
+        Some(700.0)
+    );
+    // What the theme does not name is its plain colour.
+    assert_eq!(of(&runtime, true, Syntax::Function), is("#e0e1dd"));
+    runtime.state.choose_theme("");
+    assert_eq!(of(&runtime, false, Syntax::Keyword), is("#b12251"));
+    assert_eq!(of(&runtime, true, Syntax::Function), is("#9d6afb"));
 }
