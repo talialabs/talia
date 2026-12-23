@@ -247,7 +247,10 @@ const DONE: &[(&str, Reach, Run)] = &[
     }),
     ("preview.refresh", Reach::Thread, |main, _| {
         let there = main.shown_browser_tab().is_some();
-        if there {
+        if there && matches!(main.surface(), Some(Surface::File(_))) {
+            // Its address may be at its end: a new one, not the old one again.
+            main.draw_file_page_again();
+        } else if there {
             main.tell_browser(&Input::Reload);
         }
         there

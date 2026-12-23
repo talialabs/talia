@@ -407,9 +407,11 @@ impl Main {
             self.saving(&key, effects);
             self.try_again(&key, connected);
         }
+        let page = self.pages_due(now);
         let editing = self.file_tools.editing.values();
         editing
             .filter_map(|one| one.save.due().into_iter().chain(one.retry).min())
+            .chain(page)
             .min()
     }
 

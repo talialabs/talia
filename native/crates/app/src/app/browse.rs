@@ -430,7 +430,7 @@ impl Main {
 
     /// Changes when the thread's work may have changed the folder (`deriveWorkspaceMutationId`,
     /// and Git's status beside it).
-    fn workspace_revision(&self) -> String {
+    pub(in crate::app) fn workspace_revision(&self) -> String {
         let mut revision = String::new();
         if let Some(thread) = self.thread() {
             let works = |kind: &Kind| matches!(kind, Kind::Tool(tool) if !matches!(tool.kind, ToolKind::Search | ToolKind::Web));

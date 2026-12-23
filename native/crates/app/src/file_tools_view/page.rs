@@ -2,6 +2,7 @@
 
 use rune::{El, col, row, text};
 use rune_kit::{Button, ButtonVariant};
+use talia_native_client::browser::Tab;
 
 use crate::app::file_tools::At;
 use crate::app::{App, Main};
@@ -19,7 +20,18 @@ pub(super) fn unsupported(look: &Look) -> El {
 pub(super) fn view(look: &Look, main: &Main, path: &str, can_save: bool) -> El {
     match main.file_page(path) {
         Some(At::Tab(tab)) => match main.browser_tab(tab) {
-            Some(tab) => {
+            // The browser's own words are about a development server.
+            Some(Tab {
+                failure: Some(failure),
+                ..
+            }) => said(
+                look,
+                "This file is unavailable.",
+                Some(&failure.description),
+                Some("Try again"),
+            ),
+            // A page that went to an empty one has nothing to go back with.
+            Some(tab) if !tab.url.is_empty() => {
                 let live = main.page.live.as_ref().filter(|live| live.tab == tab.id);
                 col()
                     .key("file-page")
@@ -27,7 +39,7 @@ pub(super) fn view(look: &Look, main: &Main, path: &str, can_save: bool) -> El {
                     .min_h(0.0)
                     .child(browser_view::page(look, main, tab, live, can_save))
             }
-            None => said(look, "The preview was closed.", None, Some("Open it again")),
+            _ => said(look, "The preview was closed.", None, Some("Open it again")),
         },
         Some(At::Failed(why)) => said(
             look,

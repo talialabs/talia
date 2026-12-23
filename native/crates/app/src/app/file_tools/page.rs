@@ -10,11 +10,17 @@ use std::sync::Arc;
 use serde_json::Value;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::file_tools::{self, PageTab};
-use talia_native_client::{NOT_REACHED, Refusal, browser, outside};
+use talia_native_client::time::Millis;
+use talia_native_client::{Call, NOT_REACHED, Refusal, browser, outside};
 
 use super::super::conversation::Opened;
 use super::super::right::Surface;
 use super::Main;
+
+/// How long before its address stops being served a page is drawn from a new one.
+const AHEAD: Millis = 60_000;
+/// A page stands at least this long, also where this machine's clock is far from the server's.
+const STANDS: Millis = 5 * 60_000;
 
 /// How far the page of a file is.
 #[derive(Debug)]
@@ -36,6 +42,18 @@ pub struct Preview {
     /// The file's text as it was when the page was asked for, or as it was first read since.
     seen: Option<Arc<str>>,
     at: At,
+    /// The server's revision of the page and of the files it asked for, where it tells one.
+    revision: Option<String>,
+    /// The workspace's state when the revision was last asked.
+    workspace: String,
+    /// The revision is being asked.
+    asking: bool,
+    /// When the address is near its end.
+    renew: Option<Millis>,
+}
+
+fn revision(answer: &Value) -> Option<String> {
+    answer["fileRevision"].as_str().map(str::to_owned)
 }
 
 #[derive(Default)]
@@ -100,6 +118,7 @@ impl Main {
                 Opened::Ready { text, .. } => Some(Arc::clone(text)),
                 Opened::Loading | Opened::Failed(_) => None,
             });
+        let now = self.file_tools.now;
         if let Some(preview) = &mut self.page.preview
             && wanted
                 .as_ref()
@@ -109,10 +128,11 @@ impl Main {
                 (&preview.seen, &text),
                 (Some(seen), Some(now)) if !Arc::ptr_eq(seen, now) && seen != now
             );
-            if !changed {
+            if !changed && preview.renew.is_none_or(|renew| now < renew) {
                 if text.is_some() {
                     preview.seen = text;
                 }
+                self.ask_page_again();
                 return;
             }
         }
@@ -125,26 +145,41 @@ impl Main {
         }
     }
 
+    /// The call that asks for the address of a page.
+    fn page_call(&self, thread: &str, path: &str) -> Option<Call> {
+        let cwd = &self.thread_row()?.cwd;
+        // A thread that is only begun is not at the server yet.
+        let begun = self.view.shell.thread(thread).is_none();
+        Some(file_tools::page_resource(thread, cwd, path, begun))
+    }
+
     fn open_file_page(&mut self, thread: String, path: String, seen: Option<Arc<str>>) {
-        let Some(cwd) = self.thread_row().map(|row| row.cwd.clone()) else {
+        let Some(call) = self.page_call(&thread, &path) else {
             return;
         };
         self.file_tools.pages.number += 1;
         let number = self.file_tools.pages.number;
-        // A thread that is only begun is not at the server yet.
-        let begun = self.view.shell.thread(&thread).is_none();
-        let call = file_tools::page_resource(&thread, &cwd, &path, begun);
         self.page.preview = Some(Preview {
             number,
             thread: thread.clone(),
             path,
             seen,
             at: At::Opening,
+            revision: None,
+            workspace: self.workspace_revision(),
+            asking: false,
+            renew: None,
         });
         self.call(call, move |main, answer| {
+            let now = main.file_tools.now;
             // Left meanwhile: no tab is made.
-            if main.asked_page(number).is_none() {
+            let Some(preview) = main.asked_page(number) else {
                 return;
+            };
+            if let Ok(value) = &answer {
+                preview.revision = revision(value);
+                let expires = value["expiresAt"].as_i64();
+                preview.renew = expires.map(|expires| (expires - AHEAD).max(now + STANDS));
             }
             let address = answer.and_then(|value| {
                 outside::page_address(&main.origin, &value).ok_or_else(|| Refusal {
@@ -157,6 +192,52 @@ impl Main {
                 Err(refusal) => main.without_page(number, &refusal),
             }
         });
+    }
+
+    /// The workspace changed: the server is asked whether the page or a file it loaded did, and
+    /// the page is drawn anew if so. Where it cannot say, every change draws it anew, as in the web
+    /// app.
+    fn ask_page_again(&mut self) {
+        let workspace = self.workspace_revision();
+        let Some(preview) = &self.page.preview else {
+            return;
+        };
+        let drawn = matches!(preview.at, At::Tab(_));
+        if !drawn || preview.asking || preview.workspace == workspace || !self.connected() {
+            return;
+        }
+        let Some(call) = self.page_call(&preview.thread, &preview.path) else {
+            return;
+        };
+        let number = preview.number;
+        if let Some(preview) = self.asked_page(number) {
+            preview.asking = true;
+            preview.workspace = workspace;
+        }
+        self.call(call, move |main, answer| {
+            let Some(preview) = main.asked_page(number) else {
+                return;
+            };
+            preview.asking = false;
+            // Not answered: the page that is drawn stays.
+            let Ok(value) = answer else {
+                return;
+            };
+            if preview.revision.is_none() || preview.revision != revision(&value) {
+                main.draw_file_page_again();
+            }
+        });
+    }
+
+    /// When the first page's address is near its end. One that is there already is drawn anew.
+    pub(super) fn pages_due(&mut self, now: Millis) -> Option<Millis> {
+        let renews = self.of_panes(|main| main.page.preview.as_ref()?.renew);
+        let first = renews.into_iter().flatten().min()?;
+        if first > now {
+            return Some(first);
+        }
+        self.sync_browser();
+        None
     }
 
     fn browse_page(&mut self, thread: String, number: u64, address: &str) {
@@ -291,5 +372,83 @@ impl Main {
         );
         // Not written: a tab left by this run stays until the server ends.
         let _ = store.keep_page_tabs(&kept);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+    use talia_native_client::{Action, Event};
+
+    use super::super::super::{App, Server};
+    use super::*;
+    use talia_native_client::Store;
+
+    fn drawn() -> App {
+        let folder = std::env::temp_dir().join("talia-native-page-anew");
+        let mut app = App::new(Store::new(folder), || 0);
+        let mut scenes = crate::file_tools_scenes::ALL.iter();
+        let (_, draw) = scenes
+            .find(|(name, _)| *name == "file-page")
+            .expect("the scene");
+        draw(&mut app);
+        app
+    }
+
+    /// The numbers of the calls of `method`, in their order.
+    fn asked(main: &Main, method: &str) -> Vec<u64> {
+        let Server::Scripted(actions) = &main.server else {
+            unreachable!("a script")
+        };
+        { actions.iter() }
+            .filter_map(|action| match action {
+                Action::Call { number, call } if call.method == method => Some(*number),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The workspace changes, and the server says the page's revision is `revision`.
+    fn work(main: &mut Main, revision: &str) {
+        main.page.preview.as_mut().expect("a page").workspace = "before".into();
+        main.sync_browser();
+        let number = *asked(main, "assets.createUrl").last().expect("asked");
+        let address = json!({
+            "relativeUrl": "/api/assets/made-up/index.html", "fileRevision": revision,
+        });
+        main.heard(Event::Answered {
+            number,
+            answer: Ok(address),
+        });
+    }
+
+    #[test]
+    fn the_page_is_drawn_anew_when_it_or_a_file_it_loaded_changed() {
+        let mut app = drawn();
+        let main = app.main_mut().expect("the main screen");
+        main.page.preview.as_mut().expect("a page").revision = Some("one".into());
+        let before = asked(main, "assets.createUrl").len();
+        work(main, "one");
+        assert_eq!(asked(main, "assets.createUrl").len(), before + 1);
+        assert_eq!(main.file_page_tab("site/index.html"), Some("page-1"));
+        // Nothing happened since: nothing is asked.
+        main.sync_browser();
+        assert_eq!(asked(main, "assets.createUrl").len(), before + 1);
+        work(main, "two");
+        assert_eq!(asked(main, "assets.createUrl").len(), before + 3);
+        assert_eq!(main.file_page_tab("site/index.html"), None);
+    }
+
+    #[test]
+    fn the_page_is_drawn_anew_before_its_address_ends() {
+        let mut app = drawn();
+        let main = app.main_mut().expect("the main screen");
+        main.page.preview.as_mut().expect("a page").renew = Some(1_000);
+        let before = asked(main, "assets.createUrl").len();
+        assert_eq!(main.files_due(999), Some(1_000));
+        assert_eq!(asked(main, "assets.createUrl").len(), before);
+        main.files_due(1_000);
+        assert_eq!(asked(main, "assets.createUrl").len(), before + 1);
+        assert_eq!(asked(main, "preview.close").len(), 1);
     }
 }

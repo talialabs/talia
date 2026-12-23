@@ -1110,15 +1110,18 @@ app does not update itself).
   panel does not list (`app/file_tools/page.rs`, `file_tools_view/page.rs`):
   asked with `reveal: false` in the `incognito` profile, at the asset URL the web
   app puts in its `<iframe>` (`workspace-file`; a draft's and a file outside the
-  project as the web app has them). What is typed is written first, and the page
-  is drawn again when the file is read with another text, or on Refresh. It is
-  closed as soon as it is not on the screen, also when another server is shown;
-  ids are kept in `file-pages.json` so that the next run closes what a quit
-  left (one opened just before a quit or a lost connection stays until then). A server without a browser shows
-  the source and says so.
+  project as the web app has them). What is typed is written first. The page is
+  drawn again when the file is read with another text; when, after a change in
+  the workspace, the server gives the page another `fileRevision` (the page and
+  the files it loaded, as in the web app); a minute before its address ends (it
+  is served for an hour); and on the refresh key. It is closed as soon as it is
+  not on the screen, also when another server is shown or removed and on quit.
+  Ids are kept in `file-pages.json` so that the next run closes what a lost
+  connection left, and the server closes such a tab after 5 minutes with nobody
+  watching. A server without a browser shows the source and says so.
 - Not carried over from the web viewer: "Open in preview browser", keeping the
-  scroll position, reloading when the workspace changes under an open page, and
-  following the app's light or dark.
+  scroll position when the page is drawn again, and following the app's light or
+  dark.
 
 ### What a page of the project can reach
 
@@ -1138,11 +1141,12 @@ and browser.
   local network included (requests without CORS go out, answers to them cannot
   be read); navigate its tab; submit forms; start downloads as the server's
   browser allows.
-- Popups: the server's browser does not block them, so `window.open` makes a tab
-  that the panel lists. It keeps the profile and the sandbox, and stays open
-  after the preview closes.
-- Agents of the thread are told of the hidden tab like of any tab; one with no
-  tab of its own could use it.
+- Popups: the server closes a window the page opens. A page the person opens in
+  the browser themself keeps its popups.
+- Agents are not told of the hidden tab and cannot act on it.
+- The server asks itself for the page, so it is drawn also where this app
+  reaches the server through a forwarded port or a proxy (`talia-preview.md`,
+  "a person's tab out of sight").
 
 - In a headless test a typed letter is in the field only after the next frame
   (`settle`). `tests/it/file_tools.rs` has the editing on a real server.

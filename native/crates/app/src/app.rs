@@ -852,6 +852,8 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
     if let Some(main) = app.main_mut() {
         main.commit_typed();
         main.flush_unsent();
+        // Else the page of a file runs on at the server. Sent before the copy below is written.
+        main.leave_file_pages();
     }
     app.flush_parked();
     app.keep_before_quit();

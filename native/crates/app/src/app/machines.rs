@@ -602,6 +602,10 @@ impl App {
         drop(self.machines.take(environment_id));
         sweep_copies(&self.store);
         let shown = self.machines.current.as_deref() == Some(environment_id);
+        // Said while there is still a connection to say it on.
+        if shown && let Some(main) = self.main_mut() {
+            main.leave_file_pages();
+        }
         let asked_about = matches!(&self.screen, Screen::Pairing(pairing)
             if matches!(&pairing.phase, Phase::Unopened { environment_id: id, .. } if id == environment_id));
         let let_go = shown || asked_about;
