@@ -1,8 +1,10 @@
 //! What the list of pull requests does besides reading: a pasted address opens its request, the
 //! key copies the link of the one that stands beside, and what stops the list says what to do.
 
+use rune::PointerPress;
 use talia_native_client::outside::link::Repository;
 use talia_native_client::palette_rest::{self as copy, Shown, Target};
+use talia_native_client::pull_list::Entry;
 use talia_native_client::pull_list_rest::pasted_address;
 use talia_native_client::thread_pulls::url::{self, Parsed};
 use talia_native_client::wire::Project;
@@ -30,6 +32,16 @@ impl State {
         let cut = active.data.as_ref().is_some_and(|data| data.truncated);
         cut && active.answered == active.request && !self.has_more()
     }
+}
+
+/// The menu of a row (`showPullRequestLinkContextMenu`), at the pointer or under the row.
+#[derive(Clone, Debug)]
+pub struct RowMenu {
+    pub key: String,
+    pub address: String,
+    pub host: String,
+    pub provider: String,
+    pub at: PointerPress,
 }
 
 /// The host a project's repository is on.
@@ -66,7 +78,8 @@ impl Main {
     /// it has no repository of its own. The chosen project goes first.
     fn project_for(&self, found: &Parsed) -> Option<String> {
         let chosen = self.pulls.filter.project_id.as_deref();
-        let mut projects: Vec<&Project> = self.view.shell.projects.iter().collect();
+        let held = self.view.shell.projects.iter();
+        let mut projects: Vec<&Project> = held.map(|one| &**one).collect();
         projects.sort_by_key(|project| Some(project.id.as_str()) != chosen);
         let repository = Repository {
             host: found.host.clone(),
@@ -86,6 +99,23 @@ impl Main {
         };
         let found = own.or_else(hosted).or_else(folder);
         found.map(|project| project.id.clone())
+    }
+
+    /// A right press on a row, or the menu key while it has the keyboard.
+    pub fn open_pull_row_menu(&mut self, entry: &Entry, at: PointerPress) {
+        self.pulls.menu = None;
+        self.pulls.sub = None;
+        self.pulls.row_menu = Some(RowMenu {
+            key: entry.key(),
+            address: entry.url.clone(),
+            host: entry.host.clone(),
+            provider: entry.provider.clone(),
+            at,
+        });
+    }
+
+    pub fn close_pull_row_menu(&mut self) {
+        self.pulls.row_menu = None;
     }
 
     /// The link of the request beside the list, where the page of pull requests is in front.

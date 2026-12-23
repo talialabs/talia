@@ -1,7 +1,9 @@
 //! The page of all pull requests (`PullRequestsPage`): search, sort, filters, saved views and the
 //! list under its headings.
 
-use rune::{Color, El, Icon, Key, KeyEvent, Side, TextEdit, Tx, col, el, icon, row, text};
+use rune::{
+    Color, El, Icon, Key, KeyEvent, PointerPress, Side, TextEdit, Tx, col, el, icon, row, text,
+};
 use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 use talia_native_client::issues::ago;
 use talia_native_client::pull_list::{Entry, Group, Involvement, ListState, Sort};
@@ -20,6 +22,8 @@ use crate::saved_views_view;
 /// The key of the search field.
 pub const SEARCH: &str = "pull-search";
 const LIST: f32 = 1000.0;
+/// How tall a row is: a drag from one row's "Close" counts the rows it passes by this.
+pub(crate) const ROW: f32 = 56.0;
 
 fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
@@ -96,7 +100,7 @@ pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         }
         None => {}
     }
-    page
+    page.children(crate::pull_list_rest_view::row_menu(look, main))
 }
 
 fn controls(look: &Look, main: &Main) -> El {
@@ -590,7 +594,7 @@ fn listed(look: &Look, main: &Main, now: i64, wide: f32) -> Vec<El> {
         return vec![crate::pull_list_rest_view::failed(look, main, error)];
     }
     let Some(listing) = state.listing() else {
-        return vec![notice(look, "Loading pull requests…", None, None)];
+        return vec![crate::pull_list_rest_view::loading(look)];
     };
     // Signed out everywhere, or nothing could be read: the notice says it all.
     let replaced = groups.is_empty() && crate::pulls_empty_view::says_the_hosts(main);
@@ -631,8 +635,12 @@ fn listed(look: &Look, main: &Main, now: i64, wide: f32) -> Vec<El> {
         rows.extend(head(look, group));
         let chosen = main.pulls.chosen();
         rows.extend(group.entries.iter().map(|one| {
+            let entry = one.clone();
             let line = line(look, one, now, wide)
-                .children(crate::pull_review_view::quick(look, main, one));
+                .children(crate::pull_review_view::quick(look, main, one))
+                .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
+                    act(app, |main| main.open_pull_row_menu(&entry, at));
+                });
             if chosen.is_some_and(|chosen| chosen.is(one)) {
                 line.a11y_selected(true).fill(look.hover)
             } else {
@@ -773,6 +781,7 @@ fn line(look: &Look, one: &Entry, now: i64, wide: f32) -> El {
             "Pull request #{}: {}, {words}",
             one.number, one.title
         ))
+        .h(ROW)
         .px(10.0)
         .py(8.0)
         .gap(10.0)

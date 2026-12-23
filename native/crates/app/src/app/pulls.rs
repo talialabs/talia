@@ -23,6 +23,8 @@ use super::saved_views::{SavedViews, ViewsPage, Words};
 
 mod rest;
 
+pub use rest::RowMenu;
+
 /// The wake of the search's wait.
 pub(crate) const WAKE: WakeKey = WakeKey::new(36);
 /// The wait after the last letter of a search (the web app's).
@@ -136,6 +138,7 @@ pub struct State {
     pub pick_search: TextEdit,
     pub views: SavedViews<Filter>,
     chosen: Option<Chosen>,
+    row_menu: Option<RowMenu>,
     /// Where the filter of the last time is kept.
     store: Option<Store>,
 }
@@ -149,6 +152,11 @@ impl State {
     #[must_use]
     pub fn chosen(&self) -> Option<&Chosen> {
         self.chosen.as_ref()
+    }
+
+    #[must_use]
+    pub fn row_menu(&self) -> Option<&RowMenu> {
+        self.row_menu.as_ref()
     }
 
     #[must_use]
@@ -505,6 +513,7 @@ impl Main {
         self.check_pull_session();
         self.pulls.menu = None;
         self.pulls.sub = None;
+        self.pulls.row_menu = None;
         // What was read is read again when the page is come back to.
         for read in &mut self.pulls.reads {
             read.request = Value::Null;
