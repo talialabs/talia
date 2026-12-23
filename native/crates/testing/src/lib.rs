@@ -174,6 +174,11 @@ pub struct Server {
 impl Server {
     /// `port` 0 takes a free one.
     pub async fn start(home: &Home, port: u16) -> Self {
+        Self::start_with(home, port, &[]).await
+    }
+
+    /// [`Server::start`] with variables of the test's own.
+    pub async fn start_with(home: &Home, port: u16, variables: &[(&str, &str)]) -> Self {
         let errors = home.path().join("server.log");
         let log = std::fs::File::options()
             .create(true)
@@ -188,6 +193,7 @@ impl Server {
             .env("HOME", home.path().join("home"))
             // Test machines forbid the browser's sandbox.
             .env("T3CODE_SERVER_BROWSER_SANDBOX", "0")
+            .envs(variables.iter().copied())
             .arg("serve")
             .arg(format!("--port={port}"))
             .arg("--base-dir")
