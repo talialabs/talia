@@ -57,45 +57,50 @@ impl Gate {
         self.keys.clone()
     }
 
-    /// Opens the client's own connection: the address says which server it is, and only that one is
-    /// given the token.
-    pub(crate) async fn connect(&self) -> Result<(Socket, Capabilities), Unopened> {
-        let (session, trust) = (&self.keys.session, &self.keys.trust);
-        let environment = http::environment_trusting(&session.origin, trust).await;
-        let environment = environment.map_err(|error| Unopened::Failed(error.to_string()))?;
-        // Before the token is sent anywhere. Everything beside this connection asks `Keys::session`.
-        if environment.environment_id != session.environment_id {
-            return Err(Unopened::OtherServer);
+    /// The worker's own connection, which is what checks the server. The future borrows nothing.
+    pub(crate) fn connect(
+        &self,
+    ) -> impl Future<Output = Result<(Socket, Capabilities), Unopened>> + use<> {
+        let Keys { session, trust, .. } = self.keys();
+        async move { open(&session, &trust).await }
+    }
+}
+
+async fn open(session: &Session, trust: &Trust) -> Result<(Socket, Capabilities), Unopened> {
+    let environment = http::environment_trusting(&session.origin, trust).await;
+    let environment = environment.map_err(|error| Unopened::Failed(error.to_string()))?;
+    // Before the token is sent anywhere. Everything beside this connection asks `Keys::session`.
+    if environment.environment_id != session.environment_id {
+        return Err(Unopened::OtherServer);
+    }
+    if environment.orchestration_protocol_version != Some(PROTOCOL) {
+        return Err(Unopened::OtherVersion);
+    }
+    let failed = |error: &dyn std::fmt::Display| Unopened::Failed(error.to_string());
+    let mut request = socket_url(&session.origin)
+        .into_client_request()
+        .map_err(|error| failed(&error))?;
+    let bearer = format!("Bearer {}", session.token)
+        .parse()
+        .map_err(|error| failed(&error))?;
+    request.headers_mut().insert("authorization", bearer);
+    let url = url::Url::parse(&session.origin).map_err(|error| failed(&error))?;
+    let opened = async {
+        let stream = transport::open(&url, trust)
+            .await
+            .map_err(SocketError::Io)?;
+        tokio_tungstenite::client_async(request, stream).await
+    };
+    let opened = tokio::time::timeout(SOCKET_OPEN_TIMEOUT, opened).await;
+    match opened {
+        Ok(Ok((socket, _))) => Ok((socket, environment.capabilities)),
+        Ok(Err(SocketError::Http(answer))) if matches!(answer.status().as_u16(), 401 | 403) => {
+            Err(Unopened::SignIn)
         }
-        if environment.orchestration_protocol_version != Some(PROTOCOL) {
-            return Err(Unopened::OtherVersion);
-        }
-        let failed = |error: &dyn std::fmt::Display| Unopened::Failed(error.to_string());
-        let mut request = socket_url(&session.origin)
-            .into_client_request()
-            .map_err(|error| failed(&error))?;
-        let bearer = format!("Bearer {}", session.token)
-            .parse()
-            .map_err(|error| failed(&error))?;
-        request.headers_mut().insert("authorization", bearer);
-        let url = url::Url::parse(&session.origin).map_err(|error| failed(&error))?;
-        let opened = async {
-            let stream = transport::open(&url, trust)
-                .await
-                .map_err(SocketError::Io)?;
-            tokio_tungstenite::client_async(request, stream).await
-        };
-        let opened = tokio::time::timeout(SOCKET_OPEN_TIMEOUT, opened).await;
-        match opened {
-            Ok(Ok((socket, _))) => Ok((socket, environment.capabilities)),
-            Ok(Err(SocketError::Http(answer))) if matches!(answer.status().as_u16(), 401 | 403) => {
-                Err(Unopened::SignIn)
-            }
-            // Without the library's "IO error:" before what `transport` says.
-            Ok(Err(SocketError::Io(error))) => Err(failed(&error)),
-            Ok(Err(error)) => Err(failed(&error)),
-            Err(_) => Err(Unopened::Failed("The server did not answer.".to_owned())),
-        }
+        // Without the library's "IO error:" before what `transport` says.
+        Ok(Err(SocketError::Io(error))) => Err(failed(&error)),
+        Ok(Err(error)) => Err(failed(&error)),
+        Err(_) => Err(Unopened::Failed("The server did not answer.".to_owned())),
     }
 }
 
@@ -232,13 +237,14 @@ mod tests {
 
     /// Where something is signed with the session. A new place belongs here, in the list of
     /// `tests/it/keys.rs`, and behind [`Keys::session`](super::Keys::session).
-    const SIGNS: [(&str, usize); 6] = [
+    const SIGNS: [(&str, usize); 7] = [
         ("browser/stream.rs", 1),
         ("browser_files.rs", 1),
         ("devices/hub.rs", 1),
         ("devices/screen.rs", 1),
         ("dictation/desk.rs", 1),
         ("http.rs", 3),
+        ("read_aloud/desk.rs", 1),
     ];
 
     #[test]

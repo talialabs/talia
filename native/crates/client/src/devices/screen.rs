@@ -1077,6 +1077,10 @@ mod tests {
                         "stream.avcc" => (video.status, video.body),
                         "stream.mjpeg" => ("200 OK", part("jpeg").into_bytes()),
                         "screenshot" => ("200 OK", b"png".to_vec()),
+                        // Asked before anything is signed: the server is still the one.
+                        "environment" => {
+                            ("200 OK", br#"{"environmentId":"e","label":"l"}"#.to_vec())
+                        }
                         _ => ("404 Not Found", Vec::new()),
                     };
                     let head = format!("HTTP/1.1 {status}\r\nConnection: close\r\n\r\n");
@@ -1117,7 +1121,7 @@ mod tests {
                 (width, height)
             }),
         );
-        let session = Session {
+        let session = crate::Session {
             origin,
             environment_id: "e".into(),
             label: "l".into(),
@@ -1131,7 +1135,9 @@ mod tests {
             }
         });
         let (_socket, inbox) = mpsc::unbounded_channel();
-        let running = tokio::spawn(run(session, Trust::default(), screen, inbox, tell));
+        let gate = crate::keys::Gate::new(session, crate::Trust::default());
+        gate.set(true);
+        let running = tokio::spawn(run(gate.keys(), screen, inbox, tell));
         let mut got = Vec::new();
         let found = timeout(Duration::from_secs(20), async {
             while let Some(one) = all.recv().await {

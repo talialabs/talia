@@ -166,6 +166,10 @@ impl Worker {
                 self.voice(ask);
                 Ok(())
             }
+            Action::ReadAloud(ask) => {
+                self.read_aloud(ask);
+                Ok(())
+            }
             Action::Access { number, ask } => {
                 self.access(number, ask);
                 Ok(())

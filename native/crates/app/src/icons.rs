@@ -126,6 +126,8 @@ icons! {
     GUARDED r#"<path d="M8 2.25l4.75 1.75v3.75c0 2.9-2 5-4.75 6-2.75-1-4.75-3.1-4.75-6V4z"/>"#
     CHECK r#"<path d="M3.5 8.5l3 3 6-7"/>"#
     MINUS r#"<path d="M4 8h8"/>"#
+    PAUSE r#"<rect x="4.5" y="3.5" width="2.5" height="9" rx=".5" fill="currentColor"/><rect x="9" y="3.5" width="2.5" height="9" rx=".5" fill="currentColor"/>"#
+    VOLUME r#"<path d="M7.25 3.5L4.5 5.75H2.25v4.5H4.5l2.75 2.25zM10 5.75a3.25 3.25 0 0 1 0 4.5M11.75 3.75a5.75 5.75 0 0 1 0 8.5"/>"#
     PLAY r#"<path d="M5 3.5v9l7.25-4.5z"/>"#
     PLUS r#"<path d="M8 3.25v9.5M3.25 8h9.5"/>"#
     SCAN r#"<path d="M2.5 5.5v-3h3M10.5 2.5h3v3M13.5 10.5v3h-3M5.5 13.5h-3v-3"/>"#
@@ -165,7 +167,6 @@ icons! {
     PLUG r#"<path d="M6 2v3.500M10 2v3.500M4 5.500h8v2a4 4 0 0 1-8 0zM8 11.500V14"/>"#
     MESSAGE_PLUS r#"<path d="M2.5 3.25h11v8h-6l-3 2.5v-2.5h-2zM8 5.25v4M6 7.25h4"/>"#
     EXTERNAL r#"<path d="M9.5 2.5h4v4M13.5 2.5L7.5 8.5M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"/>"#
-    MAXIMIZE r#"<path d="M10 2.5h3.5V6M13.5 2.5L9.75 6.25M6 13.5H2.5V10M2.5 13.5l3.75-3.75"/>"#
     ARROW_UP_RIGHT r#"<path d="M5 11l6-6M5.5 5H11v5.5"/>"#
     LINK r#"<path d="M6.5 11.5H5a3.500 3.500 0 0 1 0-7h1.500M9.5 4.5H11a3.500 3.500 0 0 1 0 7H9.500M5.500 8h5"/>"#
     UNLINK r#"<path d="M6.5 11.5H5a3.500 3.500 0 0 1 0-7h1.500M9.5 4.5H11a3.500 3.500 0 0 1 0 7H9.500M2.500 2.500l11 11"/>"#

@@ -25,6 +25,7 @@ use talia_native_client::{Action, Event, RunView, View, wire};
 
 use crate::actions_scenes;
 use crate::alerts_scenes;
+use crate::app::palette::Page as Listed;
 use crate::app::places::Step;
 use crate::app::right::Surface;
 use crate::app::settings::Page;
@@ -53,6 +54,7 @@ use crate::palette_scenes;
 use crate::pulls_scenes;
 use crate::pullwork_scenes;
 use crate::quotes_scenes;
+use crate::read_aloud_scenes;
 use crate::release_scenes;
 use crate::rest_scenes;
 use crate::rewind_scenes;
@@ -65,6 +67,7 @@ use crate::thread_pulls_scenes;
 use crate::threads_scenes;
 use crate::trackers_scenes;
 use crate::turns_scenes;
+use crate::usage_rest_scenes;
 use crate::usage_scenes;
 use crate::waits_scenes;
 use crate::ways_scenes;
@@ -261,6 +264,14 @@ const FIRST: &[(&str, Scene)] = &[
         dictation_scenes::settings(app, true)
     }),
     ("voice-consent", |app| dictation_scenes::consent(app, false)),
+    ("speech-models", |app| dictation_scenes::models(app, false)),
+    ("read-aloud", |app| read_aloud_scenes::reading(app, false)),
+    ("read-aloud-dark", |app| {
+        read_aloud_scenes::reading(app, true)
+    }),
+    ("read-aloud-settings", |app| {
+        read_aloud_scenes::settings(app, false)
+    }),
     ("settings", |app| {
         settings_scenes::page(app, false, Page::Appearance)
     }),
@@ -288,6 +299,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("usage-access", |app| usage_scenes::access(app, false)),
     ("usage-model", |app| usage_scenes::model(app, false)),
     ("usage-model-dark", |app| usage_scenes::model(app, true)),
+    ("usage-prices", |app| usage_rest_scenes::prices(app, false)),
+    ("usage-prices-dark", |app| {
+        usage_rest_scenes::prices(app, true)
+    }),
     ("usage-limits", |app| usage_scenes::limits(app, false)),
     ("usage-limits-dark", |app| usage_scenes::limits(app, true)),
     ("issues", |app| issues_scenes::page(app, false)),
@@ -313,6 +328,15 @@ const FIRST: &[(&str, Scene)] = &[
     ("links-pull", |app| links_scenes::pull(app, false)),
     ("links-issue", |app| links_scenes::issue(app, false)),
     ("links-thread", |app| links_scenes::thread(app, true)),
+    ("links-details", |app| links_scenes::folded(app, false)),
+    ("links-menu", |app| {
+        let at = rune::PointerPress { x: 560.0, y: 330.0 };
+        links_scenes::menu(app, false, links_scenes::PAGE, at);
+    }),
+    ("links-file-menu", |app| {
+        let at = rune::PointerPress { x: 440.0, y: 130.0 };
+        links_scenes::menu(app, true, links_scenes::CODE, at);
+    }),
     ("issue-cards", |app| issue_links_scenes::cards(app, false)),
     ("issue-cards-dark", |app| {
         issue_links_scenes::cards(app, true)
@@ -362,6 +386,14 @@ const FIRST: &[(&str, Scene)] = &[
     ("pull-resolve", |app| pullwork_scenes::resolve(app, false)),
     ("pull-watch", |app| pullwork_scenes::watch(app, false)),
     ("pull-preview", |app| pullwork_scenes::preview(app, false)),
+    ("publish-menu", |app| {
+        crate::publish_scenes::menu(app, false)
+    }),
+    ("publish", |app| crate::publish_scenes::form(app, false)),
+    ("publish-dark", |app| crate::publish_scenes::form(app, true)),
+    ("publish-done", |app| {
+        crate::publish_scenes::done(app, false)
+    }),
     ("pull-issues", |app| pullwork_scenes::issues(app, false)),
     ("link-pull", |app| thread_pulls_scenes::dialog(app, false)),
     ("link-pull-dark", |app| {
@@ -605,6 +637,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("palette-actions", |app| {
         palette_scenes::open(app, false, ">")
     }),
+    ("palette-beside", |app| {
+        palette_scenes::list(app, Listed::OpenBeside)
+    }),
+    ("palette-layout", |app| {
+        palette_scenes::list(app, Listed::Layout)
+    }),
     ("palette-search", |app| {
         palette_scenes::open(app, false, "lamp")
     }),
@@ -809,7 +847,7 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
 }
 
 /// A thread whose checkout has two changed files.
-fn git(app: &mut App, dark: bool) {
+pub(crate) fn git(app: &mut App, dark: bool) {
     let items = vec![answer("answer", "r1", "The signal now starts at once.")];
     show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
     let file = |path: &str, insertions: u64, deletions: u64| serde_json::json!({"path": path, "insertions": insertions, "deletions": deletions});

@@ -201,6 +201,12 @@ input messages, the screen's sockets), `app/src/app/devices.rs`,
   profile decode to the same pictures as ffmpeg's; 10 bits are refused (and the
   app says so and takes screenshots). Pictures are shown in the order they
   arrive, so a stream with B-frames would jitter; a live encoder has none.
+- Keys as the web app's `sendKey`: a simulator gets the key's place on the
+  keyboard (its own layout says what that types) with Control, Shift, Alt and,
+  for R only, ⌘ around it; an emulator gets keycodes and text. Ctrl+V and
+  Shift+Insert paste. Not done: a modifier held alone or a key held down (each
+  press goes down and up at once), and input methods, which the web app's screen
+  has none of either. No sound: the hub's proxy has no path for it.
 - Panes that show the same device share one stream and one picture.
 - Only the tab that is shown watches. A device that an agent opens gets a tab; a
   tab you closed stays closed.
@@ -219,6 +225,21 @@ input messages, the screen's sockets), `app/src/app/devices.rs`,
   read yet; check whether Settings needs `DeviceHostAvailability.tsx` and
   `DeviceToolVersions.tsx`), the iPhone Duo and 3D views, the floating player,
   renaming a tab, sound.
+- Left of the video's row, none of it begun:
+  - The floating player: the web app's mini player over the chat takes a device
+    as its source (`previewMiniPlayerStore.ts`,
+    `components/preview/ThreadPreviewMiniPlayerHost.tsx`). Meant: draw the
+    pane's `Live` there, sharing its stream as two panes do.
+  - Recording: no record button was found in the web app's device views, so
+    check what it offers for a device before building (`browserRecording.ts`
+    records preview tabs with the browser's `MediaRecorder`). If it is wanted,
+    the writer proposed, not tried: MP4 around the H.264 units the device
+    already sends (a small muxer of our own or the `mp4` crate), with no second
+    encoding; screenshots and MJPEG could not be recorded that way, so no button
+    there.
+  - The 3D frame (`DevicePhoneViewport.tsx`, `models/*.glb`): not looked at.
+    Ask the lead before building.
+  - Measure a real simulator and emulator; WebRTC is not spoken.
 
 ## The frame around it
 
@@ -471,7 +492,7 @@ app runs.
 
 - The web hides the card's git actions until they are switched on; the native
   app has no such switch and shows them.
-- Not built: publishing a repository, cancelling a push, keeping the preferred
+- Not built: cancelling a push, keeping the preferred
   editor across starts, commenting and reviewing on a pull request, its diff,
   auto-merge and stack merges.
 - Of several open links the web names the top of a stack; here the newest wins.
@@ -677,9 +698,31 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   one write at a time, and no write is repeated after a broken connection.
 - A model's row opens its details (`app/src/usage_model_view.rs`); the list
   "All providers" leaves providers out of every figure.
-- Not built: redeeming a reset credit (they are only counted; it spends a credit,
-  so ask first and send once), own model prices, several environments, keeping
-  the chosen period, metric and left-out providers across starts.
+- Own model prices and mappings (`app/src/app/usage_rest.rs`,
+  `usage_rest_view.rs`): what a field takes, what the table says and what a
+  save sends are in `client/src/usage/prices.rs`, held against the web's code
+  by `tests/upstream/usage-prices.mjs`. One write at a time; after a broken
+  connection the edits stay and nothing is sent again by itself. The models
+  seen in the sessions are not offered in the fields, as the web's lists do.
+- Period, metric and left-out providers are kept in this device's preferences
+  (`client/src/usage/kept.rs`).
+- Not built yet (web files under `apps/web/src/components/usage/` unless said):
+  - Model names offered in the price fields: the `datalist`s of
+    `UsagePriceOverrides.tsx`.
+  - Several machines side by side, chosen from the header: `UsagePage.tsx`
+    (`UsageEnvironmentFilter`), `apps/web/src/state/usage.ts`,
+    `packages/client-runtime/src/state/usageSelection.ts`,
+    `packages/shared/src/usageMerge.ts` (`claimSources`, `ownedContribution`;
+    `owners` in `client/src/usage.rs` holds only part of them, and nothing of
+    the newer partial scans). Other machines' screens are parked in
+    `app/src/app/machines.rs`; limits pool them too (`UsageLimitsPooled.tsx`).
+  - One price for several machines, with a result and a retry for each:
+    `UsagePriceOverrides.tsx`, `usagePriceTargets.ts`. `prices.rs` already
+    decides over several targets; `app/src/app/usage_rest.rs` gives it one.
+  - Redeeming a reset credit (they are only counted; it spends a credit, so ask
+    first and send once): `UsageLimits.tsx` (`useResetCredit`, `OUTCOME_TEXT`),
+    `UsageLimitsPooled.tsx`, and `consumeResetCredit` in
+    `packages/client-runtime/src/state/server.ts`.
 
 ## Provider instances
 
@@ -782,9 +825,36 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
 - talia's server has no speech engine and cannot be pointed at a stand-in
   provider, so a transcript has only come from a stand-in in the client's test.
 - Not tried: a real microphone on either system, macOS's permission question.
+- Settings, Voice lists the server's speech models where the server says it has
+  the engine: download (then chosen, as the web app does), cancel, use and delete
+  after a question. The list is asked again every second while one is coming. A
+  press with no model leads there. A change with no answer may have been done.
+  Tried against a scripted server only.
 - Not built: entering a provider's key, the rest of the web's voice settings
-  (language, dictionary, cleanup, local models), the level line over the field,
-  the shortcut, the button's context menu.
+  (language, dictionary, cleanup), linking a model file, searching and sorting
+  the models, their benchmarks, the web's setup window, the level line over the
+  field, the shortcut, the button's context menu.
+- A waiting send that is dropped says why. Pairing the server again keeps the
+  words still being written: the old connection is held until they are there.
+
+## Reading aloud
+
+`client/src/read_aloud.rs` and `read_aloud/` (the words a voice is given, the
+choice, the requests), `app/src/app/read_aloud.rs`, `app/src/speaker.rs`,
+`app/src/read_aloud_view.rs`. `client/tests/upstream/read_aloud.mjs` records
+the web app's own code.
+
+- One reading in a window. It ends when its thread is in no pane, under the
+  settings or a page, and when the server is put aside.
+- The player takes a whole recording, so a server's speech is asked for in
+  pieces of 2,000 characters, one ahead of the one that is heard. A piece that
+  was fetched ahead and never heard was still paid for.
+- Changing the speed of a recording changes its pitch: Rune's player resamples.
+- Only the app itself has a speaker. No sound has been made by any test, and
+  none has been heard on a real device.
+- Not built: the word being said is not marked in the answer, emoji and formulas
+  are not said as words, no local model, no waveform, no preview of a voice.
+
 
 ## Tabs and panes
 
@@ -909,8 +979,21 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `right`, `terminal`
   typing has settled (only for the host of the thread's project). Rows say what
   a pull request's page has read since the row's last sync. The thread's linked
   issues stand above the pull requests (no hover card there).
-- Not there yet: publishing a repository; the sort is not remembered after a
-  restart, and it orders by what the rows say.
+- `client/src/publish.rs`, `app/src/app/publish.rs`, `publish_view.rs`: a
+  repository without a remote offers "Publish repository" (the push button and
+  the git menu's last row). Private is preselected, the place is said above the
+  button, one request per folder is on its way at a time (closing the dialog
+  does not forget it, worktrees and a new project's own publishing share it).
+  A lost answer, and any refusal not known to come before creation, says the
+  repository may have been made. Nothing is created once the folder has a
+  remote, from a detached head, or for an owner or name the server would read
+  as another place (GitHub is sent with its host in front).
+  Held against the web app's hosts and readiness (`tests/upstream/publish.mjs`).
+  A host that is not ready is not chosen; its reason is its tooltip and its
+  tile opens the source control settings. Only tried with scripted answers.
+- The list's order is kept on the device under the web app's key. It orders by
+  what the rows say.
+
 ## Messages
 
 `Main::notify` (`app/notices.rs`) puts a message over everything, settings
@@ -1308,14 +1391,29 @@ it worked); `app/src/app/rewind.rs` acts, `app/src/rewind_view.rs` asks.
 ## The palette's other entries
 
 After the web app's list, read from its sources (`client/tests/upstream/palette-entries.mjs`), with
-their words, order and keys: new thread without a project, go to file, search project contents,
-pull requests, workflows, copy (what is in front, and the thread's link), link a pull request,
-linked items, restart agent session. `app/tests/it/palette_rest.rs` holds every entry of the web app
-as present or named as absent. Absent because the app has no such function: find in the thread,
-prompt links, subagents panel, split terminal and panes, new project, choose workspace, triage,
-share with a guest, project pin, use in another app, custom frontend, the sidebar and focus
-entries. "Show linked items" asks for a linked pull request: the panel does not list issues.
-"Copy thread" gives the server's address, not the hosted app's, and no clipboard chip.
+their words, order and keys: new thread without a project, choose workspace (a new thread), go to
+file, search project contents, pull requests, workflows, copy (what is in front, and the thread's
+link), prompt links, link a pull request, linked items, restart agent session, snooze and wake,
+regenerate title, continue on another machine, "Copy other", "Open beside…", "Layout…", the focus
+of the window's next and previous part, pin project, every setting as a row. In a split window an
+entry acts on the pane with the keyboard. `app/tests/it/palette_rest.rs` holds every entry of the
+web app as present or named as absent.
+
+A prompt link is the web app's (`client/src/palette_rest.rs`, held against `promptLinks.ts` under
+Node) at the server's own address, not the hosted app's; so is "Copy thread". Which hosts may be
+named as a repository is the server's `provider` of the identity, not the web app's own reading of
+the address.
+
+Absent, each a row of its own (files under `apps/web/src`):
+
+- Find in the thread (`components/chat`), find on a browser page (`preview.find`).
+- Subagents panel (`SurfaceLauncher.tsx` "subagents"), split terminal (`ThreadTerminalDrawer`).
+- New project (`hooks/useNewProject.ts`), new thread on the branch, move to project, turn into
+  project, thread groups, auto-settle per thread, pop out (`threadActionMenu.logic.ts`).
+- Share with a guest, use in another app (`components/mcp`), port forward
+  (`CommandPalettePortForwardItems.tsx`), triage, custom frontend, boring sidebar, design system.
+- Change theme, app icon, theme editor (`CommandPaletteThemeItems.tsx`).
+- Fill the window, the sheet of shortcuts, rows of workspaces (`layout/`; the last behind Labs).
 
 ## Links of answers
 
@@ -1336,6 +1434,20 @@ is `app/src/links_view.rs`, its state and requests `app/src/app/links.rs`.
   A pull request or an issue is read when its card opens, once, and kept.
 - As in the web app a pull request or issue link carries no state of its own:
   the state is in the card.
+- `<details>` in an answer is a part that opens and closes, written open or not.
+  The renderer drops HTML, so `client/src/details.rs` cuts the answer around it
+  (held against the web app's reading, `details.mjs`); `app/src/answer.rs` draws
+  it. A text keeps its number whether it is shown or not, and quotes count by it.
+  A part is open while the find bar stands on its answer.
+- A right press on a web link or a file link has the web app's entries in its
+  order (`app/src/app/link_menu.rs`). "Open diff" takes the newest turn that
+  changed the file (held against `findLatestTurnChangingFile`).
+
+Differences from the web app in these two:
+
+- Link reference definitions outside a `<details>` are not seen inside it.
+- "Preview media" is offered for pictures only and opens the file panel.
+- "Open diff" does not look at other repositories under the thread's folder.
 
 Missing:
 

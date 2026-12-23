@@ -43,6 +43,7 @@ use crate::http::{self, HttpError};
 use crate::keys::{Gate, Keys, Socket, Unopened};
 use crate::offline::Keeper;
 use crate::output::Detail;
+use crate::read_aloud;
 use crate::requests::Decision;
 use crate::rpc::{Conversation, Message, Received, Refusal, RequestId};
 use crate::send::{Outgoing, Sending};
@@ -208,6 +209,8 @@ pub enum Action {
     },
     /// Dictation. What it hears are [`Event::Voice`].
     Voice(dictation::Ask),
+    /// Reading aloud. What it hears are [`Event::ReadAloud`].
+    ReadAloud(read_aloud::Ask),
     /// Watches a tab of the preview browser. What it says are [`Event::Seen`] with the same number.
     Watch {
         number: u64,
@@ -291,6 +294,11 @@ pub enum Event {
     Voice {
         number: u64,
         heard: dictation::Heard,
+    },
+    /// Of an [`Action::ReadAloud`].
+    ReadAloud {
+        number: u64,
+        heard: read_aloud::Heard,
     },
 }
 
@@ -395,6 +403,7 @@ impl Client {
             state: State::START,
             shell: ShellFold::default(),
             dictation: dictation::Desk::default(),
+            reading: read_aloud::Desk::default(),
             front: None,
             watched: Vec::new(),
             threads: Vec::new(),
@@ -531,6 +540,7 @@ struct Worker {
     state: State,
     shell: ShellFold,
     dictation: dictation::Desk,
+    reading: read_aloud::Desk,
     /// The open thread.
     front: Option<String>,
     /// The threads that stay followed when another one is opened.
@@ -694,6 +704,7 @@ impl Worker {
                         bytes,
                     } => self.put(number, path, mime, bytes),
                     Action::Voice(ask) => self.voice(ask),
+                    Action::ReadAloud(ask) => self.read_aloud(ask),
                     Action::Follow { number, follow } => self.follow_later(number, follow),
                     Action::Unfollow { number } => {
                         self.unfollow(number);
@@ -776,6 +787,7 @@ impl Worker {
                         bytes,
                     } => self.put(number, path, mime, bytes),
                     Action::Voice(ask) => self.voice(ask),
+                    Action::ReadAloud(ask) => self.read_aloud(ask),
                     Action::Follow { number, follow } => self.follow_later(number, follow),
                     Action::Unfollow { number } => {
                         self.unfollow(number);
@@ -986,6 +998,16 @@ impl Worker {
             wake: Arc::clone(&self.wake),
         };
         self.dictation.take(ask, wires);
+    }
+
+    /// Reading aloud, beside the socket.
+    fn read_aloud(&mut self, ask: read_aloud::Ask) {
+        let wires = dictation::Wires {
+            keys: self.gate.keys(),
+            events: self.events.clone(),
+            wake: Arc::clone(&self.wake),
+        };
+        self.reading.take(ask, wires);
     }
 
     /// Sends a file beside the socket.
@@ -1223,27 +1245,27 @@ async fn fetch(keys: &Keys, source: Source, decode: Decoder) -> Result<File, Ref
             }
         }
         // The path was signed for this session.
-        Source::Path(path) => match {
+        Source::Path(path) => {
             let session = keys.session().await;
             let session = session.map_err(|why| calls::not_reached(&why))?;
-            http::file(session.origin(), trust, &path).await
-        } {
-            Ok(bytes) => bytes.into(),
-            // Only the server's "no" is one; everything else can be tried again.
-            Err(error @ HttpError::SignInRefused) => {
-                return Err(Refusal {
-                    tag: String::new(),
-                    text: error.to_string(),
-                });
+            match http::file(session.origin(), trust, &path).await {
+                Ok(bytes) => bytes.into(),
+                // Only the server's "no" is one; everything else can be tried again.
+                Err(error @ HttpError::SignInRefused) => {
+                    return Err(Refusal {
+                        tag: String::new(),
+                        text: error.to_string(),
+                    });
+                }
+                Err(HttpError::Status(status)) if status.is_client_error() => {
+                    return Err(Refusal {
+                        tag: String::new(),
+                        text: status.to_string(),
+                    });
+                }
+                Err(error) => return Err(calls::not_reached(&error.to_string())),
             }
-            Err(HttpError::Status(status)) if status.is_client_error() => {
-                return Err(Refusal {
-                    tag: String::new(),
-                    text: status.to_string(),
-                });
-            }
-            Err(error) => return Err(calls::not_reached(&error.to_string())),
-        },
+        }
     };
     let given = Arc::clone(&bytes);
     // Takes a while for a large photo.

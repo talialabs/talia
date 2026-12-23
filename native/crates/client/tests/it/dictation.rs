@@ -8,6 +8,7 @@ use base64::Engine as _;
 use base64::prelude::BASE64_STANDARD;
 use futures_util::{SinkExt as _, StreamExt as _};
 use serde_json::{Value, json};
+use talia_native_client::connection::State;
 use talia_native_client::dictation::{
     Ask, Capabilities, Capture, Chosen, Draft, Engine, Failure, Heard, Offer, Options, Provider,
     Way, commit, hints, request_body,
@@ -140,6 +141,15 @@ fn the_project_is_hinted_and_the_upload_is_written_as_the_web_app_writes_it() {
     }
 }
 
+/// The server is asked nothing with the session before the client has checked it.
+async fn connected(client: &mut Client) {
+    let open = client.until(|view| matches!(view.connection, State::Connected { .. }));
+    tokio::time::timeout(PATIENCE, open)
+        .await
+        .expect("in time")
+        .expect("connected");
+}
+
 async fn heard(client: &mut Client) -> (u64, Heard) {
     let next = async {
         loop {
@@ -229,6 +239,7 @@ async fn the_real_server_is_asked_what_it_offers_and_takes_the_recording() {
         .expect("a description");
     assert!(!environment.environment_id.is_empty());
     let mut client = Client::start(session.clone(), || {}).expect("a thread");
+    connected(&mut client).await;
 
     let capabilities = Capabilities {
         engine: true,
@@ -245,6 +256,7 @@ async fn the_real_server_is_asked_what_it_offers_and_takes_the_recording() {
     let offer = Offer {
         engine: None,
         keys: vec![Provider::Openai],
+        no_model: true,
     };
     assert_eq!(heard(&mut client).await, (1, Heard::Offer(Ok(offer))));
 
@@ -255,7 +267,7 @@ async fn the_real_server_is_asked_what_it_offers_and_takes_the_recording() {
     // A server with no model: the engine is there to be downloaded with one.
     let none = failed(
         "Could not start voice input. The server has no speech model yet: download one in \
-         Settings → Voice of the web app.",
+         Settings → Voice.",
         false,
     );
     assert_eq!(heard(&mut client).await, (3, none));
@@ -461,6 +473,7 @@ async fn live(socket: TcpStream, seen: Arc<Mutex<Seen>>) {
 async fn a_server_with_an_engine_writes_while_the_recording_runs() {
     let server = StandIn::start().await;
     let mut client = server.client();
+    connected(&mut client).await;
     let capabilities = Capabilities {
         engine: true,
         cloud: false,
@@ -480,6 +493,7 @@ async fn a_server_with_an_engine_writes_while_the_recording_runs() {
     let offer = Offer {
         engine: Some(engine),
         keys: Vec::new(),
+        no_model: false,
     };
     assert_eq!(heard(&mut client).await, (1, Heard::Offer(Ok(offer))));
 
@@ -525,6 +539,7 @@ async fn what_is_said_and_a_stop_while_the_connection_is_made_are_kept() {
     let held = Arc::new(Hold::default());
     *server.held.lock().expect("a lock") = Some(Arc::clone(&held));
     let mut client = server.client();
+    connected(&mut client).await;
     let capabilities = Capabilities {
         engine: true,
         cloud: false,
@@ -572,6 +587,7 @@ async fn what_is_said_and_a_stop_while_the_connection_is_made_are_kept() {
 async fn a_whole_recording_is_sent_again_when_asked_after_a_refusal() {
     let server = StandIn::start().await;
     let mut client = server.client();
+    connected(&mut client).await;
     // Taken from the end: the refusal first.
     let answers = [
         (200, json!({"text": "written down"})),
@@ -610,6 +626,7 @@ async fn a_whole_recording_is_sent_again_when_asked_after_a_refusal() {
 async fn a_dropped_recording_is_not_sent_and_is_silent() {
     let server = StandIn::start().await;
     let mut client = server.client();
+    connected(&mut client).await;
     start(&client, 1, Way::Cloud(Provider::Openai));
     sound(&client, 1, 3_200);
     voice(&client, Ask::Cancel { number: 1 });

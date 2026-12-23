@@ -661,9 +661,10 @@ fn removal_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
         .gap(10.0)
         .child(title(look, format!("Remove {}?", removal.name)))
         .children(folder)
-        .child(words(look, said))
+        .child(words(look, said).key("mcp-remove-said"))
         .child(
             row()
+                .key("mcp-remove-ways")
                 .gap(8.0)
                 .justify_end()
                 .child(

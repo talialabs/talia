@@ -14,6 +14,7 @@ use talia_native_client::devices::hub::Follow as Hub;
 use talia_native_client::devices::input::Protocol;
 use talia_native_client::devices::screen::Screen;
 use talia_native_client::dictation::{Ask as Voice, Capabilities, Failure, Heard, Options, Way};
+use talia_native_client::read_aloud::{Ask as Reading, Heard as Read, Provider, Settings};
 use talia_native_client::{Action, Client, Event, NOT_CONNECTED, Session};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::{TcpListener, TcpStream};
@@ -212,6 +213,18 @@ fn everything(client: &Client, file: &std::path::Path, from: u64) {
         samples: vec![0.25; 1600].into(),
     }));
     client.act(Action::Voice(Voice::Finish { number }));
+    client.act(Action::ReadAloud(Reading::Catalog {
+        number: from + 13,
+        provider: Provider::Xai,
+    }));
+    client.act(Action::ReadAloud(Reading::Make {
+        number: from + 14,
+        settings: Settings {
+            provider: Provider::Xai,
+            ..Settings::default()
+        },
+        text: "of an answer".to_owned(),
+    }));
 }
 
 #[tokio::test]
@@ -288,6 +301,17 @@ async fn another_server_at_the_address_is_given_nothing_of_the_session() {
         }),
         "{events:?}"
     );
+
+    for number in [213, 214] {
+        let said = events.iter().any(|event| match event {
+            Event::ReadAloud {
+                number: of,
+                heard: Read::Catalog(Err(why)) | Read::Recording(Err(why)),
+            } => *of == number && why == NOT_CONNECTED,
+            _ => false,
+        });
+        assert!(said, "{number}: {events:?}");
+    }
 
     let after = address.after_the_move();
     let given: Vec<&String> = after

@@ -5,6 +5,7 @@ use rune::{TextEdit, Tx};
 use serde_json::Value;
 use talia_native_client::Store;
 use talia_native_client::preferences::{self, Device, Held, Return, Setting};
+use talia_native_client::thread_pulls::Sort;
 
 use super::settings::Page;
 use super::{App, Main};
@@ -90,8 +91,18 @@ impl Main {
         }
     }
 
+    /// A choice of this device as the file has it now; none where nothing is kept.
+    pub(crate) fn kept_choice(&self, key: &str) -> Option<Value> {
+        let store = self.preferences.store.as_ref()?;
+        Some(store.device().value(key))
+    }
+
     /// Keeps a choice of this device, by its key in the web app's client settings.
     pub fn keep_preference(&mut self, key: &str, value: Value) {
+        // Another server's screen may have kept a choice since this one read the file.
+        if let Some(store) = &self.preferences.store {
+            self.preferences.device = store.device();
+        }
         self.preferences.device.set(key, value);
         if let Some(store) = &self.preferences.store
             && let Err(error) = store.keep_device(&self.preferences.device)
@@ -107,6 +118,7 @@ impl Main {
         let split = device.value("diffLayout") == "split";
         let spaces = !device.on("diffIgnoreWhitespace");
         let expanded = !device.on("diffFilesCollapsed");
+        self.thread_pulls.sort = Sort::of_id(device.value(Sort::KEPT).as_str());
         self.diff_defaults(split, spaces, expanded);
     }
 
