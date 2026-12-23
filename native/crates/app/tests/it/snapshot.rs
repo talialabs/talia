@@ -908,7 +908,7 @@ fn switching_the_text_on_asks_for_accessibility() {
     assert!(runtime.find("snap-shot-allow-text").is_some());
     assert!(runtime.find("snap-shot-continue").is_none());
     privacy::set_headless_status(Permission::Accessibility, PermissionStatus::Granted);
-    runtime.update(|_, _| ());
+    settle(&mut runtime);
     assert!(runtime.find("snap-shot-continue").is_some());
     privacy::clear_headless_state();
 
