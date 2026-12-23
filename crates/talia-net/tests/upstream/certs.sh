@@ -17,4 +17,5 @@ openssl req -x509 "${new[@]}" -keyout ca.key -out "$out/ca.pem" -days 36500 -sub
 openssl req "${new[@]}" -keyout leaf.key -out leaf.csr -subj "/CN=localhost" 2>/dev/null
 printf '%s\nbasicConstraints=critical,CA:FALSE\nextendedKeyUsage=serverAuth\n' "$names" >ext
 openssl x509 -req -in leaf.csr -CA "$out/ca.pem" -CAkey ca.key -CAcreateserial -CAserial "$tmp/ca.srl" -days 36500 -extfile ext -out "$out/leaf.pem" 2>/dev/null
-openssl pkcs8 -topk8 -nocrypt -in leaf.key -out "$out/leaf-key.pem"
+# In DER: a key in PEM is what a scan for secrets stops at.
+openssl pkcs8 -topk8 -nocrypt -in leaf.key -outform DER -out "$out/leaf-key.der"

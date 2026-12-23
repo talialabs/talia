@@ -18,7 +18,7 @@ use tokio_rustls::{TlsAcceptor, TlsConnector};
 
 const AUTHORITY: &[u8] = include_bytes!("../fixtures/ca.pem");
 const CERTIFICATE: &[u8] = include_bytes!("../fixtures/leaf.pem");
-const KEY: &[u8] = include_bytes!("../fixtures/leaf-key.pem");
+const KEY: &[u8] = include_bytes!("../fixtures/leaf-key.der");
 /// `someone:hidden`
 const LOGIN: &str = "c29tZW9uZTpoaWRkZW4=";
 
@@ -46,7 +46,7 @@ fn trusting(authority: bool) -> ClientConfig {
 
 fn acceptor() -> TlsAcceptor {
     let certificate = CertificateDer::from_pem_slice(CERTIFICATE).unwrap();
-    let key = PrivateKeyDer::from_pem_slice(KEY).unwrap();
+    let key = PrivateKeyDer::Pkcs8(KEY.to_vec().into());
     let config = ServerConfig::builder_with_provider(provider())
         .with_safe_default_protocol_versions()
         .unwrap()

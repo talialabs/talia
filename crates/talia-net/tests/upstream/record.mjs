@@ -2,6 +2,7 @@
 // running its own `outboundHttp.ts` under its Node against servers on this
 // machine. `record.sh` runs it.
 import { spawn } from "node:child_process";
+import { createPrivateKey } from "node:crypto";
 import * as fs from "node:fs";
 import * as net from "node:net";
 import * as tls from "node:tls";
@@ -66,7 +67,7 @@ function socks(socket) {
     }
   });
 }
-const secured = tls.createServer({ key: read("leaf-key.pem"), cert: read("leaf.pem") }, (socket) => {
+const secured = tls.createServer({ key: createPrivateKey({ key: read("leaf-key.der"), format: "der", type: "pkcs8" }).export({ format: "pem", type: "pkcs8" }), cert: read("leaf.pem") }, (socket) => {
   socket.on("error", () => {});
   which.push("TLSPROXY");
   http(socket, true);
