@@ -363,9 +363,6 @@ fn the_help_is_upstreams() {
     for command in help {
         let mut typed = words(&command["words"]);
         let name = typed.join(" ");
-        if name == "app" {
-            continue;
-        }
         typed.push("--help".to_owned());
         let Read::Help(talia) = crate::spec::read("talia", &commands::ROOT, &typed) else {
             panic!("{name}");

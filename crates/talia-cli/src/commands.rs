@@ -827,6 +827,17 @@ const DOCTOR: Spec = leaf(
     ],
 );
 
+const APP: Spec = leaf(
+    "app",
+    "Open a project in the running talia desktop app.",
+    &[Positional {
+        name: "path",
+        description: "Project directory. Default: current directory.",
+        optional: true,
+    }],
+    &[BASE_DIR],
+);
+
 const TRIAGE: Spec = leaf(
     "triage",
     "Investigate a talia problem on this machine with Claude Code, Codex, or Antigravity, and help file a good issue.",
@@ -850,6 +861,7 @@ pub(crate) static ROOT: Spec = group(
     "talia",
     "Work with talia from a terminal or a script.",
     &[
+        APP,
         group("project", "Manage projects.", PROJECT_COMMANDS),
         group(
             "thread",

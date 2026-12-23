@@ -22,6 +22,7 @@ regex.workspace = true
 rustix = { workspace = true, features = ["fs", "process"] }
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 talia-app = { path = "../talia-app" }
 talia-auth = { path = "../talia-auth" }
 talia-contracts = { path = "../talia-contracts" }
@@ -47,3 +48,4 @@ url.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }

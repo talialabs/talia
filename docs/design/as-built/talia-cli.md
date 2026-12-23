@@ -78,7 +78,25 @@ Upstream's `apps/server/src/cli/`. `talia-server` gives it the clock, the data f
   sentence that names the playbook; it inherits the variables and the terminal. A signal ends it
   (TERM, after 3 s KILL). No `T3CODE_HOME`, as for every command here. Compared with upstream's
   command on scripted agents (`tests/oracle/triage.mjs`), `--help` too.
+- `app [folder]` (`app.rs`): asks the desktop app on this machine to open a folder. Compared with
+  upstream's command against the same fake app, and with its address function
+  (`tests/oracle/app.mjs`). **No talia app listens yet**, so today it says it cannot reach one.
 - Compared with upstream's own commands: `talia-server/tests/commands/record.mjs`.
+
+## What the desktop app must do for `talia app`
+
+Upstream's `apps/desktop/src/app/DesktopAppActivation.ts` is the reference.
+
+1. Listen on the Unix socket `<tmp>/talia-<uid>/<hash>.sock`: `<tmp>` is `TMPDIR`, `TMP`, `TEMP` or `/tmp`; `<hash>` is the hex of the first 12 bytes of SHA-256 of the absolute path `<base>/userdata` (`<base>/dev` for a development app).
+2. A path over 107 bytes (macOS 103) moves the folder to `/tmp/talia-<uid>`. Make the folder this user's own, mode 0700, not a link.
+3. Bind a staging name in it, chmod 0600, rename over the address. If the socket goes (macOS: look every second), bind anew and `link`, never replace another's.
+4. Read one line of JSON (at most 64 KiB, within 5 s): `{"version":1,"requestId":"…","type":"open-workspace","workspaceRoot":"…","platform":"linux"}` (or `"darwin"`).
+5. Focus the window, find or add the project of that folder, open a new thread in it.
+6. Answer one line and close: `{"version":1,"requestId":"<the same>","ok":true,"projectId":"…","threadId":"…"}`,
+7. or `{"version":1,"requestId":"…","ok":false,"code":"…","message":"…"}`.
+8. Codes: `invalid-request`, `renderer-unavailable`, `environment-unavailable`, `platform-mismatch`, `project-create-failed`, `thread-open-failed`, `request-timeout`, `internal-error`.
+9. Give up after 15 s with `request-timeout` (the command waits 17 s and takes 64 KiB back).
+10. On quit, remove the socket only if it is still the one it bound (same inode).
 
 ## How a command gets in
 
