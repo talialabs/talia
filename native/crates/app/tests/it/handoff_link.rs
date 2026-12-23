@@ -26,7 +26,10 @@ fn two_servers() -> Runtime<App> {
             .find(|(name, _)| *name == "handoff-card")
             .expect("the scene");
         fill(app);
-        app.main_mut().expect("the thread's server").handoff.may_link = Some(true);
+        app.main_mut()
+            .expect("the thread's server")
+            .handoff
+            .may_link = Some(true);
         let far = app.scripted_aside("env-far").expect("Far");
         far.environment = "Far".into();
         far.origin = "https://far.example.test".into();
@@ -94,7 +97,10 @@ fn a_machine_that_is_not_linked_is_linked_with_its_own_code_and_the_thread_moved
     settle(&mut runtime);
     assert!(on_screen(&runtime, "Far (not linked yet)"));
     let project = choose_far(&mut runtime);
-    assert!(on_screen(&runtime, "This machine is not linked to Far yet."));
+    assert!(on_screen(
+        &runtime,
+        "This machine is not linked to Far yet."
+    ));
     assert_eq!(asked_code(&mut runtime), None, "nothing before the press");
 
     press(&mut runtime, "Link and move");
@@ -135,7 +141,10 @@ fn a_link_that_was_not_confirmed_is_not_followed_by_a_move_nor_sent_again() {
     press(&mut runtime, "Link and move");
     make_code(&mut runtime, code());
     heard(&mut runtime, LINK, Err(lost()));
-    assert!(on_screen(&runtime, "Could not answer the request. Try again."));
+    assert!(on_screen(
+        &runtime,
+        "Could not answer the request. Try again."
+    ));
     assert!(!on_screen(&runtime, "socket closed"));
     assert_eq!(sent(&runtime, START).len(), 0);
     assert_eq!(sent(&runtime, LINK).len(), 1);

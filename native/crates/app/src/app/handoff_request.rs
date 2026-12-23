@@ -67,7 +67,8 @@ impl Form {
         let chosen = self.link.chosen.as_ref()?;
         let asked = self.asked.as_ref()?;
         let suggested = asked.project.as_deref();
-        let suggested = suggested.filter(|_| asked.machine.as_ref() == Some(&chosen.environment_id));
+        let suggested =
+            suggested.filter(|_| asked.machine.as_ref() == Some(&chosen.environment_id));
         let project = match chosen.needs_project {
             true => Some(self.project()?.id.as_str()),
             false => suggested,

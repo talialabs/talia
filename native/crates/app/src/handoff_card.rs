@@ -9,10 +9,10 @@ use talia_native_client::thread::Item;
 
 use crate::app::handoff_request::{Form, List};
 use crate::app::{App, Main};
-use crate::{handoff_link_view, icons};
 use crate::look::{Look, SMALL, TITLE};
 use crate::rows::Shown;
 use crate::sign_in_view::{alert, button, words};
+use crate::{handoff_link_view, icons};
 
 const TITLE_LINE: &str = "Move this thread";
 
