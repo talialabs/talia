@@ -42,6 +42,13 @@ impl Launcher {
 
         // The claimed records keep the shape of the ones sent.
         let rewritten = rewrite(message, &sent, &claimed.attachments);
+        // A document whose upload left no text gets it now, as upstream's claim
+        // does.
+        if rewritten.is_ok()
+            && let Some(texts) = self.texts()
+        {
+            texts.prepare(&message.attachments).await;
+        }
         let outcome = match rewritten {
             Ok(()) => self.run(input, strategy).await,
             Err(error) => Err(error),

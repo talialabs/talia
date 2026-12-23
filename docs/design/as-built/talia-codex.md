@@ -24,6 +24,18 @@ Codex as a provider: `CodexDriver.ts` and `CodexAdapter.ts` on top of
 - An account with a home of its own (`shadowHomePath`): `home.rs`, after
   `CodexHomeLayout.ts`. See below.
 
+## MCP apps
+
+As upstream's `CodexAdapter`: a finished `mcpToolCall` with a `ui://` document
+keeps its row running while the document is read (`mcpServer/resource/read`,
+20 seconds), also past the end of its turn; a turn that is stopped or fails
+leaves a plain row and no document (`events/apps.rs`, `session/apps.rs`). The
+app's requests are `mcpServerStatus/list`, `mcpServer/tool/call` and
+`mcpServer/resource/read` of the thread, which is resumed if Codex unloaded it.
+Codex has no permission rules to ask: `mcpServer/tool/call` runs what
+`talia-mcp` let through, as upstream. `parity/run 76-codex-mcp-apps` and
+`it::apps`; only against the scripted `codex`.
+
 ## An account with a home of its own
 
 Everything is shared by links; `auth.json`, `auth.lock`, the caches of models,
@@ -250,7 +262,7 @@ the last one, with the settings of the turn before. So:
   Codex starts one as soon as the thread is loaded. That one is stopped too, but the
   goal stays active for the run that was cut off (`Load`), whose prompt names it.
   When that run ends without a turn, `end_restart_load` pauses the goal
-  (`talia-cmd-queue`). A Stop between two tries of such a run does not do that yet.
+  (`talia-cmd-queue`).
 
 Proof: `tests/it/goals.rs`, parity scenarios `50-codex-goals` and
 `51-codex-goal-restart`. A goal that waits for a delegated
@@ -266,28 +278,52 @@ reads them. Proof: parity scenario `52-codex-suggestion`.
 
 ## What is missing
 
+Every case of upstream's tests, with the test that shows it, is in
+[talia-codex-cases.md](talia-codex-cases.md).
+
 - A question of an MCP server that needs text from a person is cancelled, as
   upstream does. `talia-mcp` asks for no approval of its own, so upstream's
-  branch that lets such a card answer the elicitation is left out. The old `execCommandApproval` and `applyPatchApproval`
-  requests are answered with "method not found".
+  branch that lets such a card answer the elicitation is left out.
 - Whether there is a newer Codex, installing and updating it (`canInstall` is
-  false). Redeeming a reset credit. A `codex login` in a terminal is noticed
-  at the next check only. A check stops Codex at once, even while it still
-  fetches plugins.
-- Reading the config again after servers were removed. Giving the context back after a compaction by Codex before 0.171. MCP apps.
-  Audio as audio. Embeds of generated images are simplified.
+  false). Redeeming a reset credit. A `codex login` in a terminal is noticed at the
+  next check only. A check stops Codex at once, even while it still fetches plugins.
+  The skills of folders are read by one Codex that stays for thirty seconds
+  (`helper.rs`).
+- Audio as audio. Embeds of generated images are simplified.
+- The plan that a turn's limits name (`usageAuthLabel`) is not kept over the next
+  check: that is the provider list's (`managedProvider.ts:371-460`).
+- A continuation that is not carried on (disabled, too often) leaves the goal of its
+  load active until the next message (`Orchestrator.ts:20494-20505`).
 
-Where to begin, in `CodexAdapter.ts` of the pin:
+## Loading and archiving
 
-- The context after an old compaction: 8812–8825.
-- Old approvals: 7526–7668. Reading the config again: 2751–2770 and 9181–9200.
-  `thread/inject_items`: 10046. Archiving threads: about 10290.
+- Codex keeps the config that a thread was loaded with. Before each turn the config is
+  read again, and when a server is gone from it, or the user switched the compaction
+  beside turns, the thread is let go and loaded anew (`refresh`, `session/threads.rs`).
+- Codex archives the thread of a delegated task once its result was delivered, and no
+  other (`talia-sessions/src/idle.rs` decides, `session/unload.rs` does it). It is asked
+  first whether an earlier session did it. When it fails, the thread is only unloaded.
+  So is one that another server on this machine goes on with (imported data).
+  A resume, a fork, an undo and a turn take it out. talia's own archive does not touch
+  Codex.
+- History of other agents goes in as items (`thread/inject_items`,
+  `session/context.rs`), and so do the notes that Codex before 0.171 forgets when it
+  compacts.
+- What a version can do is in `Version` (`session/mod.rs`).
 
-The label of the account that a turn's
-limits belong to (`usageAuthLabel`) is not kept.
+## A version that is too old
+
+Upstream's manifest rates Codex before 0.149.0 broken. The check still learns the
+version from `codex --version`, the provider list warns, and `talia-sessions` opens
+no session of it (`BrokenRuntimes`, `talia-providers`). Proof: `tests/it/status.rs`,
+parity scenario `53-codex-too-old`.
 
 ## Deliberate differences
 
+- A turn that an earlier run left open (a Stop came before the server had read that
+  the turn began) is stopped before the next one is sent (`end_orphan`,
+  `session/turns.rs`), as `talia-claude` does. Upstream sends the new turn beside
+  it, Codex answers with the old one, and every later message is refused.
 - The texts Codex gets leave out what speaks of MCP tools talia does not have.
 - `parity/ignored.tsv` leaves out these texts and the `durationMs` of steps.
 

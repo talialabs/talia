@@ -2,7 +2,7 @@
 
 use rune::{El, Key, KeyEvent, PointerPress, ScrollSpec, TextStyle, Tx, col, el, icon, row, text};
 use rune_kit::{Menu, MenuItem};
-use talia_native_client::tabs::Tab;
+use talia_native_client::tabs::{Direction, Tab};
 
 use crate::app::right::Surface;
 use crate::app::{App, Main};
@@ -32,14 +32,23 @@ fn act_there(app: &mut App, tx: &mut Tx, change: impl FnOnce(&mut Main)) {
 /// The keyboard goes where the shown tab wants it.
 fn focus(main: &Main, tx: &mut Tx) {
     if main.on_new_tab() {
-        tx.focus_when_shown(NEW_TAB, false);
+        tx.focus_when_shown_in(main.keyboard_key(), NEW_TAB, false);
     } else {
-        composer::focus(tx);
+        composer::focus(main, tx);
     }
 }
 
+/// The row over a pane, with its tabs. That of an upper one is a part of the window's bar.
+pub fn top(app: &App, main: &Main, dark: bool) -> El {
+    row()
+        .h(if main.is_at_top() { 44.0 } else { 36.0 })
+        .items_end()
+        .window_drag()
+        .children(strip(app, main, dark))
+}
+
 /// The tabs over the thread, and "+".
-pub fn strip(app: &App, main: &Main, dark: bool) -> Option<El> {
+fn strip(app: &App, main: &Main, dark: bool) -> Option<El> {
     let look = app.look(dark);
     let pane = main.tab_pane()?;
     let tabs = pane
@@ -109,6 +118,12 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
             })
             .child(icon(&icons::CLOSE, 12.0).color(look.muted))
     });
+    // Of several panes only the one with the keyboard has strong tabs.
+    let ink = match (main.is_front(), shown) {
+        (true, true) => look.text,
+        (true, false) | (false, true) => look.muted,
+        (false, false) => look.faint,
+    };
     let font: TextStyle = if main.shows_ghost(&tab.id) {
         SMALL_MEDIUM.italic()
     } else {
@@ -138,7 +153,7 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
             &tab.id,
             text(name.title.to_owned())
                 .font(font)
-                .color(if shown { look.text } else { look.muted })
+                .color(ink)
                 .max_w(if shown { TITLES.1 } else { TITLES.0 })
                 .truncate(),
         ));
@@ -188,12 +203,31 @@ pub fn entries(main: &Main, menu: Menu) -> Menu {
     let Some((tab, _)) = main.tab_menu() else {
         return menu;
     };
-    let [keep, close, others] = std::array::from_fn(|_| tab.id.clone());
+    let [keep, close, others, right, down, column] = std::array::from_fn(|_| tab.id.clone());
     let mut menu = menu;
     if tab.is_ghost() {
         menu = menu.item(MenuItem::new("Keep open").on_select_tx(
             move |app: &mut App, _: &mut Tx| {
                 act(app, |main| main.keep_tab(&keep));
+            },
+        ));
+    }
+    menu = menu
+        .item(
+            MenuItem::new("Split right").on_select_tx(move |app: &mut App, tx: &mut Tx| {
+                act_there(app, tx, |main| main.split_tab(&right, Direction::Right));
+            }),
+        )
+        .item(
+            MenuItem::new("Split down").on_select_tx(move |app: &mut App, tx: &mut Tx| {
+                act_there(app, tx, |main| main.split_tab(&down, Direction::Down));
+            }),
+        );
+    let siblings = main.tab_pane().is_some_and(|pane| pane.tabs.len() > 1);
+    if siblings || main.panes().len() > 1 {
+        menu = menu.item(MenuItem::new("Move to a new column").on_select_tx(
+            move |app: &mut App, tx: &mut Tx| {
+                act_there(app, tx, |main| main.tab_to_column(&column));
             },
         ));
     }
@@ -204,7 +238,7 @@ pub fn entries(main: &Main, menu: Menu) -> Menu {
             }),
         );
     }
-    if main.tab_pane().is_some_and(|pane| pane.tabs.len() > 1) {
+    if siblings {
         menu = menu.item(MenuItem::new("Close others").on_select_tx(
             move |app: &mut App, tx: &mut Tx| {
                 act_there(app, tx, |main| main.close_other_tabs(&others));
@@ -245,8 +279,7 @@ pub fn new_tab(app: &App, main: &Main, dark: bool) -> El {
             .child(sidebar::badge(look, &project.title))
             .child(words(look, &project.title))
             .on_press(move |app: &mut App, tx: &mut Tx| {
-                act(app, |main| main.new_thread_in(&id));
-                composer::focus(tx);
+                act_there(app, tx, |main| main.new_thread_in(&id));
             })
     });
     let add = line(look, "start-add".to_owned(), "Add project")
@@ -282,13 +315,7 @@ pub fn new_tab(app: &App, main: &Main, dark: bool) -> El {
         .h_full()
         .pr(8.0)
         .pb(8.0)
-        .child(
-            row()
-                .h(44.0)
-                .items_end()
-                .window_drag()
-                .children(strip(app, main, dark)),
-        )
+        .child(top(app, main, dark))
         .child(
             col()
                 .key("panel")
@@ -335,6 +362,23 @@ fn words(look: &Look, name: &str) -> El {
         .font(SMALL_MEDIUM)
         .color(look.text)
         .truncate()
+}
+
+/// A new tab in a pane of its own: `mod+\\`.
+pub fn split(main: &mut Main, tx: &mut Tx, side: Direction) -> bool {
+    main.new_pane(side);
+    focus(main, tx);
+    true
+}
+
+/// The keyboard goes to the pane beside, above or below.
+pub fn go(main: &mut Main, tx: &mut Tx, direction: Direction) -> bool {
+    let went = main.go_to_pane(direction);
+    if went {
+        focus(main, tx);
+    }
+    // Also at the edge: the keys mean nothing else.
+    true
 }
 
 /// `mod+w`: the tab of the panel first, as long as that is no tab of this strip, then the shown one.

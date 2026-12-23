@@ -107,7 +107,7 @@ pub(crate) struct Weighted {
     floor: f64,
     /// Keywords are matched as written.
     typos: bool,
-    prepared: std::cell::OnceCell<SearchField>,
+    prepared: std::sync::OnceLock<SearchField>,
 }
 
 impl Weighted {
@@ -119,7 +119,7 @@ impl Weighted {
             mid_word: false,
             floor: 0.0,
             typos: true,
-            prepared: std::cell::OnceCell::new(),
+            prepared: std::sync::OnceLock::new(),
         }
     }
 

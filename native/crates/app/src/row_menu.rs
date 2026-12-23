@@ -101,7 +101,7 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                     RowAction::Rename => tx.focus_when_shown(sidebar::RENAME, false),
                     // The question takes the keyboard itself.
                     RowAction::Delete => {}
-                    _ => composer::focus(tx),
+                    _ => composer::focus(main, tx),
                 }
             }
         });
@@ -114,7 +114,7 @@ pub(crate) fn copy(main: &mut Main, tx: &mut Tx, thread: &str, what: Copied) {
     if let Some(text) = main.copied(thread, what) {
         tx.copy(text);
     }
-    composer::focus(tx);
+    composer::focus(main, tx);
 }
 
 /// What "Copy other" holds: the thread's name first, then where it works.
@@ -156,7 +156,7 @@ pub(crate) fn time_item(thread: &str, preset: &Preset) -> MenuItem {
         let now = app.now;
         if let Some(main) = app.main_mut() {
             main.snooze(&id, &preset, now);
-            composer::focus(tx);
+            composer::focus(main, tx);
         }
     });
     if !when.is_empty() {

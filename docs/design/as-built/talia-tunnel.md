@@ -1,7 +1,8 @@
 # talia-tunnel
 
 A Cloudflare tunnel of the user's own, which leads one public address to this
-talia. The user makes it at Cloudflare; talia only gets its run token.
+talia. The user makes it at Cloudflare and talia gets its run token, or talia
+makes it with an API token.
 
 - `talia tunnel setup --token-file <file> --address https://<host>` copies the
   token to `<state>/secrets/tunnel-run-token.bin` (mode 600, in the folder that
@@ -13,7 +14,18 @@ talia. The user makes it at Cloudflare; talia only gets its run token.
   also that Cloudflare refuses the token (after the fourth time), or that there
   is no connection.
 - `talia tunnel remove` forgets both files and waits until the program is gone.
-  The tunnel at Cloudflare stays: talia has no right to delete it.
+  A tunnel the user made stays at Cloudflare.
+- `talia tunnel setup --domain example.org [--name talia]` makes one (`made.rs`,
+  `cloudflare.rs`). The API token comes from `--api-token-file` or standard input
+  and is written nowhere. In this order: is the domain an active zone the token
+  can see, has the name no DNS record of any type, the tunnel (its rules are
+  talia's, `config_src: local`), its run token, the DNS record. What was made is
+  in `tunnel/made.json` before the next step, so a setup that breaks off takes it
+  back, or says what is left. No call changes a record.
+- `talia tunnel remove --api-token-file <file>` deletes what `made.json` names:
+  the record only if it still is a CNAME of that name to that tunnel, and the
+  tunnel once no connector holds it. Without the token it only closes the tunnel
+  and says what is still there.
 
 ## The connector (`connector.rs`, after `ManagedEndpointRuntime.ts`)
 
@@ -64,6 +76,9 @@ What this does not cover:
 it, or one on `PATH` from 2026.10.3 on. If there is none, it is installed without
 a question: setting up a tunnel asks for it.
 
+The app's `cloud.getRelayClientStatus` and `cloud.installRelayClient`
+(`calls.rs`) answer about the same program, as upstream's.
+
 ## Who gets in (`talia-server/src/tunnel.rs`)
 
 Requests from the tunnel arrive at the ordinary listener from 127.0.0.1. While a
@@ -94,10 +109,11 @@ later: `every_route_is_closed_to_the_internet_unless_it_is_listed`.
 
 ## Missing
 
-- `setup` with an API token, which makes the tunnel and its DNS record.
 - Upstream keeps the change to HTTP/2 over restarts, writes the program's output
   to a file of its own and hands over between two programs on an update.
 - The connector was never run with a run token of Cloudflare: the tests have a
   script in the program's place. A quick tunnel in front of a talia of its own
   was tried once (Dec 22): sign-in and `/ws` work through the real edge, every
   closed route answers 401, forged forwarding headers change nothing.
+- `setup --domain` was never tried with Cloudflare: the tests have a stand-in
+  for its API, written after the API's reference.
