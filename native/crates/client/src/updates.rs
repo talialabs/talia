@@ -517,10 +517,11 @@ pub fn advisory(provider: &Value) -> Option<Advisory> {
 }
 
 fn presented(advisory: &Value, compatibility: &Value, shown: bool) -> Option<Advisory> {
+    // Also for a provider that is off.
     let incompatible = matches!(
         compatibility["latestVersionStatus"].as_str(),
         Some("broken" | "unsupported")
-    ) && shown;
+    );
     let title = match compatibility["status"].as_str() {
         Some("graceful") => Some("Limited support"),
         Some("unsupported") => Some("Unsupported version"),

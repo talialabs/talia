@@ -142,7 +142,7 @@ fn an_update_is_followed_until_the_new_version_is_ready() {
     assert!(main_of(&runtime).updates.run().is_none());
     assert_eq!(
         toasted(&runtime),
-        toast("Lighthouse server updated", "Reconnected on t3@0.1.17.")
+        toast("This machine server updated", "Reconnected on t3@0.1.17.")
     );
     assert!(
         actions(&runtime)
@@ -204,7 +204,7 @@ fn a_server_that_does_not_come_back_is_said_after_half_an_hour() {
                update outcome.";
     assert_eq!(
         toasted(&runtime),
-        toast("Lighthouse server update failed", why)
+        toast("This machine server update failed", why)
     );
 }
 
@@ -214,7 +214,7 @@ fn a_failed_update_says_why_and_can_be_tried_again_or_put_away() {
     let why = "Server update failed: The download did not finish.";
     assert_eq!(
         toasted(&runtime),
-        toast("Lighthouse server update failed", why)
+        toast("This machine server update failed", why)
     );
     assert!(says(&runtime, why));
     let before = followed(&runtime, UPDATE_SERVER_PROGRESS)
@@ -263,6 +263,41 @@ fn a_desktop_app_is_asked_about_first() {
     press(&mut runtime, "update-server");
     press(&mut runtime, "update-question-confirm");
     assert!(followed(&runtime, UPDATE_SERVER_PROGRESS).is_some());
+}
+
+#[test]
+fn a_desktop_app_is_told_to_install_and_told_again_if_it_comes_back_old() {
+    let mut runtime = scene("update-desktop");
+    press(&mut runtime, "update-question-confirm");
+    says_to(
+        &mut runtime,
+        "subscribeServerLifecycle",
+        ready("0.1.16", "a"),
+    );
+    let complete = json!({"type": "complete", "result": {"targetVersion": "0.1.17",
+        "method": "desktop-app", "desktopUpdateToken": "prepared"}});
+    says_to(&mut runtime, UPDATE_SERVER_PROGRESS, complete);
+    let commits = called(&runtime, "server.commitDesktopUpdate");
+    assert_eq!(commits.len(), 1);
+    assert_eq!(commits[0].1.payload, json!({"requestId": "prepared"}));
+    says_to(
+        &mut runtime,
+        "subscribeServerLifecycle",
+        ready("0.1.16", "b"),
+    );
+    assert_eq!(called(&runtime, "server.commitDesktopUpdate").len(), 2);
+    says_to(
+        &mut runtime,
+        "subscribeServerLifecycle",
+        ready("0.1.17", "c"),
+    );
+    assert_eq!(
+        toasted(&runtime),
+        toast(
+            "This machine server updated",
+            "Desktop app relaunched on 0.1.17."
+        )
+    );
 }
 
 #[test]
@@ -374,7 +409,9 @@ fn a_failed_installer_shows_what_it_printed() {
     let mut runtime = scene("update-provider-failed");
     assert!(says(&runtime, "The update command exited with code 1."));
     assert!(says(&runtime, "npm error permission denied"));
-    // The pill of the sidebar, put away, stays away.
+    // The pill of the sidebar, which the settings page covers, put away, stays away.
+    runtime.update(|app, _| app.main_mut().expect("main").close_settings());
+    settle(&mut runtime);
     press(&mut runtime, "dismiss-update-pill");
     assert!(runtime.find("update-pill").is_none());
 }

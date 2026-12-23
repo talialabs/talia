@@ -138,5 +138,6 @@ fn providers(app: &mut App, dark: bool, state: Option<Value>) {
             main.set_config(&config);
         }
         main.open_settings(Page::Providers);
+        main.show_provider("claudeAgent");
     }
 }

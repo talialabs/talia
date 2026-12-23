@@ -363,6 +363,8 @@ impl Main {
         run.to.clone_from(&accepted.target);
         run.accepted = Some(accepted.clone());
         if let Some(token) = accepted.token {
+            // What the process that prepared it said before is not its answer to the commit.
+            run.ready = None;
             self.commit_desktop(number, &token);
         }
         self.check_resumed(number);

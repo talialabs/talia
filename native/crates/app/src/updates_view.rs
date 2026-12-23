@@ -177,7 +177,11 @@ fn run_block(look: &Look, main: &Main, run: &Run, prefix: &str) -> El {
                             Main::forget_update,
                         )),
                 )
-                .child(line(why.clone(), look.muted).role("alert"))
+                .child(
+                    line(why.clone(), look.muted)
+                        .role("alert")
+                        .label(why.clone()),
+                )
                 .children(again.then(|| {
                     button(
                         look,

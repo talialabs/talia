@@ -332,6 +332,28 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 - `client/src/activity.rs` sends what the web app's activity reporter sends, so
   the server fetches the open folder while the window is looked at.
 
+## Old servers and old agent programs (row 71, slice 1)
+
+`client/src/updates.rs` (rules, recorded from upstream's code by `client/tests/upstream/updates.mjs`), `app/src/app/updates.rs`,
+`updates_view.rs`, `updates_scenes.rs`, `app/tests/it/updates.rs`.
+
+**What exists**: a server older than `APP_VERSION` (kept equal to `talia-web`'s `SERVER_VERSION` by a test) is said in a card of the
+sidebar and on the About page, which is now shown. A server that updates itself is updated by a press, with the stages, the desktop
+app's question, and the way back through `subscribeServerLifecycle` (the new version, the launcher's reason, or after 32 minutes a
+sentence). One that cannot gives its command to copy. A provider's page has its version card (update, install, reinstall, progress,
+failure with the last lines of the output, the command by hand) and "Update all"; the sidebar has the pill of running and finished
+updates. Nothing starts without a press; the words beside it say what restarts and how many threads run.
+
+**Beyond the web app**: the restart and thread count beside the buttons, and the installer's output (the web app shows only the message).
+
+**Missing**: "Update everything" (`UpdateEverythingDialog`), release notes, updating a server too old to connect
+(`OutdatedServerUpdateAction`: the app stops at another protocol version), the desktop track switch, the composer's banner for a
+running or failed server update, the version row of Sharing & access, an update button in the providers' list rows.
+
+**For the successor**: talia's own server advertises no `serverSelfUpdate` and no `serverInstallation`, so an old talia would be given
+upstream's `npx t3@…`, as the web app's rule says, which is not talia. The state is per server (`Main`); the pill and the deadline
+run on the window's wake (`app::updates::tick`).
+
 ## What is missing
 
 See "Against the web app" in [`../native.md`](../native.md).
