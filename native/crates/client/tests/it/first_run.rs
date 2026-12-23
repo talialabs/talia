@@ -114,6 +114,15 @@ async fn a_server_is_started_signed_in_to_started_again_and_ended() {
     let second = record(&base).expect("its record");
     assert_ne!(second.pid, first.pid);
 
+    // Known a moment after it was said to be ready.
+    let ends = async {
+        while !supervisor.ends_with_it() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let ends = tokio::time::timeout(PATIENCE, ends).await;
+    ends.expect("it is one that ends with the app");
+
     // The pairing link was asked for, not printed.
     let printed = std::fs::read_to_string(output).expect("what it printed");
     assert!(!printed.contains("Pairing URL"), "{printed}");

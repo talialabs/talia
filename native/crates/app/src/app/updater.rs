@@ -301,7 +301,7 @@ impl App {
 
     /// The new version runs: nothing goes back by itself any more, so its server may take up the
     /// data.
-    fn proven(&mut self) {
+    pub fn proven(&mut self) {
         self.updater.proving = false;
         self.start_here();
     }

@@ -118,6 +118,7 @@ mod restart {
 
     use rune::{Key, Shell};
     use talia_native::app::updater::Installed;
+    use talia_native_client::first_run::Local;
     use talia_native_client::updater::place::Folder;
     use talia_native_client::updater::{LINUX, Ready, unpack};
 
@@ -231,6 +232,32 @@ mod restart {
         enter(&mut runtime, "unsent");
         runtime.update(talia_native::app::quit);
         assert!(copy.told().contains("\"version\":\"0.2.0\""));
+    }
+
+    /// The version before may come back until then, and has to find its data as they were.
+    #[test]
+    fn a_new_version_starts_its_server_only_after_it_has_shown_that_it_runs() {
+        let (mut runtime, copy) = ready();
+        let installed = Installed {
+            package: LINUX,
+            app: copy.app.clone(),
+            this: "0.1.0".to_owned(),
+        };
+        let home = copy.home.path().to_owned();
+        let app = &mut runtime.state;
+        app.is_installed(installed, true);
+        app.look_after(Local {
+            program: None,
+            base_dir: home.join("base"),
+            config_home: None,
+            env: Some(Vec::new()),
+            home,
+            first_port: None,
+            first_delay: Duration::from_millis(1),
+        });
+        assert!(!app.here.looked_after());
+        app.proven();
+        assert!(app.here.looked_after());
     }
 
     #[test]
