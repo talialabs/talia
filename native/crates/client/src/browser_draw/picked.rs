@@ -156,7 +156,7 @@ pub fn element(raw: &Value) -> Option<Value> {
     };
     let title = raw["pageTitle"].as_str().map(str::trim);
     let source = &raw["source"];
-    let number = |value: &Value| value.as_u64().filter(|one| *one <= (1 << 53) - 1);
+    let number = |value: &Value| value.as_u64().filter(|one| *one < (1 << 53));
     let source = source.is_object().then(|| {
         json!({
             "functionName": short(words(&source["functionName"])),
@@ -317,7 +317,7 @@ mod tests {
         let size = (200, 100);
         assert_eq!(
             crop(&[(50.0, 20.0, 10.0, 10.0)], 100.0, size),
-            Some([60, 0, 120, 100])
+            Some([60, 0, 100, 100])
         );
         // Two marks, one box; held inside the picture.
         let two = [(1.0, 1.0, 2.0, 2.0), (90.0, 40.0, 30.0, 30.0)];

@@ -89,8 +89,9 @@ fn the_ink_is_where_it_was_drawn() {
     assert_eq!(at(17, 5), INK);
     assert_eq!(at(5, 12), INK);
     assert_eq!(at(20, 27), INK);
-    // Inside the box and away from the line it is as it was.
-    assert_eq!(at(17, 12), [255, 255, 255]);
+    // Inside the box there is a little ink, outside it none.
+    assert_eq!(at(17, 12), [242, 246, 254]);
+    assert_eq!(at(35, 12), [255, 255, 255]);
     assert_eq!(at(20, 23), [255, 255, 255]);
     // What is drawn past the edge does nothing.
     paint(

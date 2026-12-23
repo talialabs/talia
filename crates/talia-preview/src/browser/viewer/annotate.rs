@@ -59,10 +59,11 @@ impl Viewer {
                     return self.lose_pick();
                 }
             }
-            // Only asks whether the page is still the one that was marked.
-            "look" => {
+            // "look" asks whether the page is still the one that was marked; "calm" takes the
+            // outline under the pointer away.
+            "look" | "calm" => {
                 if self
-                    .run_pick(tab, context, "look", &Value::Null)
+                    .run_pick(tab, context, op, &Value::Null)
                     .await
                     .is_none()
                 {

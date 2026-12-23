@@ -114,7 +114,11 @@ fn a_review_of_the_timeline_and_a_conversation_of_the_code_go_to_the_chat() {
     let mut said = talk_activity();
     let review = json!({"id": "r1", "kind": "review", "author": {"login": "oskar"},
         "reviewState": "APPROVED", "body": "Reads well.",
-        "createdAt": "2026-12-21T13:00:00.000Z"});
+        "createdAt": "2026-12-21T13:00:00.000Z",
+        "url": "https://github.com/Harbour/Lighthouse/pull/52#pullrequestreview-7"});
+    // One of the conversations on a line is what that review posted.
+    said["reviewThreads"][0]["comments"][0]["reviewUrl"] = review["url"].clone();
+    said["reviewThreadsTruncated"] = false.into();
     if let Some(comments) = said["comments"].as_array_mut() {
         comments.push(review);
     }
@@ -127,5 +131,22 @@ fn a_review_of_the_timeline_and_a_conversation_of_the_code_go_to_the_chat() {
     assert_eq!(
         words(&runtime).matches("](").count(),
         before.matches("](").count() + 2
+    );
+    // The review takes its link and its line comments along.
+    let words = words(&runtime);
+    let from = words.rfind("review-comment_").expect("a chip");
+    let id: String = { words[from..].chars() }
+        .take_while(|one| !matches!(one, ')' | '"' | ' '))
+        .collect();
+    let text = beside::talk(&runtime, |main| {
+        main.line_comment(&id).map(|record| record.text.clone())
+    });
+    let text = text.unwrap_or_else(|| panic!("no record of {id} in {words}"));
+    assert!(
+        text.ends_with(
+            "#pullrequestreview-7\n\nLine comments in this review:\n\n\
+             mira on `src/lamp.rs` line 18: What if the disk is full?"
+        ),
+        "{text}"
     );
 }

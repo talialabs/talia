@@ -49,8 +49,10 @@
       if (!value || !longhandsOf(property).some((longhand) => edited.has(longhand))) continue;
       style.setProperty(property, value, baseline.getPropertyPriority(property));
     }
-    // An element that had no style attribute gets none.
-    if (target.hadNoStyle && !style.cssText) target.element.removeAttribute("style");
+    // Where nothing else changed the looks, the attribute gets its own words back, or none.
+    if (style.cssText !== target.baselineCssText) return;
+    if (target.attribute === null) target.element.removeAttribute("style");
+    else target.element.setAttribute("style", target.attribute);
   };
 
   const stop = () => {
@@ -196,7 +198,7 @@
       outline: createBox(),
       label: createLabel(),
       baselineCssText: null,
-      hadNoStyle: false,
+      attribute: null,
       editedProperties: new Set(),
       rect: rectOf(element),
     };
@@ -319,7 +321,7 @@
         if (!style) continue;
         if (target.baselineCssText === null) {
           target.baselineCssText = style.cssText;
-          target.hadNoStyle = !target.element.hasAttribute("style");
+          target.attribute = target.element.getAttribute("style");
         }
         target.editedProperties.add(property);
         const key = `${target.id}:${property}`;
@@ -349,6 +351,12 @@
         selector: elements.find((one) => one.id === change.targetId)?.element.selector ?? null,
       }));
       return { view: view(), elements, styleChanges };
+    }
+    // The pointer is about something else now: nothing stays outlined under it.
+    if (op === "calm") {
+      hoverPoint = null;
+      hover.style.display = "none";
+      return true;
     }
     // The nth selected node itself, for what only the page's own world can tell of it.
     if (op === "node") return Array.from(selected.keys())[arg] ?? null;

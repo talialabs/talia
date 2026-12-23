@@ -9,10 +9,12 @@ use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{Look, TINY, TINY_MEDIUM};
 
-/// The button that unfolds the panel.
-pub fn toggle(look: &Look, main: &Main) -> El {
+/// The button that unfolds the panel; none where no element is selected, as there is nothing whose
+/// looks it could change.
+pub fn toggle(look: &Look, main: &Main) -> Option<El> {
     let open = main.style_panel_open();
-    el().key("browser-style-toggle")
+    let button = el()
+        .key("browser-style-toggle")
         .role("button")
         .label("Adjust styles")
         .expanded(open)
@@ -27,7 +29,8 @@ pub fn toggle(look: &Look, main: &Main) -> El {
             if let Some(main) = app.main_mut() {
                 main.toggle_style_panel();
             }
-        })
+        });
+    (main.marked_elements() > 0).then_some(button)
 }
 
 /// The controls; none while the panel is folded or nothing is selected.

@@ -78,9 +78,14 @@ impl Main {
     /// Why this device may not add, change or remove the provider's key; none when it may.
     #[must_use]
     pub fn voice_keys_off(&self, provider: Provider) -> Option<String> {
+        self.voice_setting_off(&format!("cloudSpeechCredentials.{}", provider.id()))
+    }
+
+    /// Why this setting of the server cannot be changed from here.
+    #[must_use]
+    pub fn voice_setting_off(&self, path: &str) -> Option<String> {
         let config = self.settings.config().value();
-        let path = format!("cloudSpeechCredentials.{}", provider.id());
-        if let Some(why) = managed(config, &path) {
+        if let Some(why) = managed(config, path) {
             return Some(why);
         }
         let environment = &self.environment;

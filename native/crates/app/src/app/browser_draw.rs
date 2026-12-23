@@ -129,6 +129,8 @@ impl Main {
             drawing: false,
         };
         self.leave_browser_page();
+        // The live page is no longer what is marked.
+        self.end_element_pick();
         self.browser_draw.sheets.entry(key).or_insert(sheet);
     }
 

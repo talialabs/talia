@@ -24,6 +24,23 @@ fn sets(runtime: &Runtime<App>) -> Vec<(String, String)> {
     actions.iter().filter_map(set).collect()
 }
 
+/// What the page was told of a press, the wheel or a key.
+fn reached_the_page(runtime: &Runtime<App>) -> Vec<String> {
+    let main = runtime.state.main().expect("the main screen");
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let input = |action: &Action| {
+        let Action::Tell { message, .. } = action else {
+            return None;
+        };
+        let said: Value = serde_json::from_str(message).ok()?;
+        let pressed = said["type"] == "mouse" && said["action"] != "move";
+        (pressed || said["type"] == "wheel" || said["type"] == "key").then(|| message.to_string())
+    };
+    actions.iter().filter_map(input).collect()
+}
+
 fn pairs(all: &[(&str, &str)]) -> Vec<(String, String)> {
     let one = |(property, value): &(&str, &str)| ((*property).to_owned(), (*value).to_owned());
     all.iter().map(one).collect()
@@ -82,6 +99,9 @@ fn the_panels_controls_set_looks_on_the_page() {
     enter(&mut runtime, " 2px");
     settle(&mut runtime);
     assert_eq!(sets(&runtime)[4..], pairs(&[("gap", "0px 2px")]));
+
+    // What is done in the panel stays in it.
+    assert_eq!(reached_the_page(&runtime), Vec::<String>::new());
 
     // Folding the panel takes the controls away; Escape in a field ends the picking.
     press(&mut runtime, "browser-style-toggle");

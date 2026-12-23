@@ -846,7 +846,8 @@ impl Main {
             Said::Picking(many) => self.element_picking(many),
             Said::Selection(message) => self.element_selection(&message),
             Said::Picked(message) => self.element_picked(message.as_ref()),
-            Said::Boxed(_) | Said::Erased(_) => {}
+            Said::Boxed(message) => self.element_boxed(&message),
+            Said::Erased(message) => self.element_erased(&message),
             Said::Unavailable(why) => live.unavailable = Some(why),
         }
     }
@@ -892,6 +893,10 @@ impl Main {
         let Some(at) = self.browser_point(x, y) else {
             return;
         };
+        // While a box or a line is being marked, the page hears nothing of the pointer.
+        if self.mark_pointer(act, at, button) {
+            return;
+        }
         let Some(live) = &mut self.page.live else {
             return;
         };
@@ -983,8 +988,8 @@ impl Main {
 
     /// A key went down or up on the page.
     pub fn browser_key(&mut self, down: bool, event: &KeyEvent) -> Pressed {
-        // Escape ends picking, and the page does not hear it.
-        if self.marking_key(down, &event.key) {
+        // The keys of marking the page are not the page's.
+        if self.marking_key(down, event) {
             return Pressed::Done;
         }
         let (input, (key, code, key_code)) = match page_key(down, event) {
