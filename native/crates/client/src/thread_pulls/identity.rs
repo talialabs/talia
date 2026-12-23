@@ -20,6 +20,16 @@ pub struct Identity {
     pub provider: Option<String>,
     pub owner: Option<String>,
     pub name: Option<String>,
+    /// The fork the checkout's `origin` names, where that is another repository.
+    pub origin: Option<Origin>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Origin {
+    pub canonical_key: String,
+    pub remote_url: String,
+    pub display_name: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]

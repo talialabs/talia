@@ -72,9 +72,9 @@ pub fn card(item: &Item, words: &str, streaming: bool, shown: &Shown) -> El {
             .child(text(words.as_str()).font(TINY).color(ink).wrap_anywhere())
     });
     let body = if cut {
-        rows::said(look, &item.id, &plan::preview(words), false, shown.code)
+        rows::said(look, &item.id, &plan::preview(words), false, shown.links)
     } else {
-        rows::said(look, &item.id, &plan::shown(words), streaming, shown.code)
+        rows::said(look, &item.id, &plan::shown(words), streaming, shown.links)
     };
     let body = col().pt(16.0).child(if cut {
         col()

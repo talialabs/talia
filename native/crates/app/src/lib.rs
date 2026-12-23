@@ -73,6 +73,7 @@ mod issue_links_scenes;
 pub mod issue_links_view;
 pub mod issues_scenes;
 pub mod issues_view;
+mod links_view;
 pub mod keyboard_view;
 pub mod keys;
 pub mod kit;
@@ -288,6 +289,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     row_menu::view(app, main, dark, &mut menus);
     thread_pulls_view::menus(app, main, dark, &mut menus);
     code_blocks_view::layers(app, main, dark, cx.window_size(), &mut menus);
+    links_view::card(app, main, dark, &mut menus);
     if details {
         issue_links_view::hover_card(app, main, dark, &mut menus);
     }

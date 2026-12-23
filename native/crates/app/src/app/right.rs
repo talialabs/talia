@@ -23,6 +23,8 @@ pub enum Surface {
     File(String),
     /// A pull request of the thread's project.
     PullRequest {
+        /// The project it is read through, where that is not the thread's.
+        project: Option<String>,
         /// Where it is, where that is known: one project may have repositories on several hosts.
         host: Option<String>,
         repository: String,
@@ -48,6 +50,7 @@ impl Surface {
             Self::Terminal(terminal) => format!("terminal:{terminal}"),
             Self::File(path) => format!("file:{path}"),
             Self::PullRequest {
+                project: _,
                 host,
                 repository,
                 number,

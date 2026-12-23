@@ -340,6 +340,7 @@ fn launcher(look: &Look, main: &Main) -> El {
     });
     let pull = main.thread_pull().map(|pull| Opens {
         surface: Surface::PullRequest {
+            project: None,
             host: pull.host,
             repository: pull.repository,
             number: pull.number,

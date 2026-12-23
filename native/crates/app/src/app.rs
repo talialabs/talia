@@ -30,6 +30,7 @@ mod going;
 pub mod issue_links;
 pub mod issues;
 pub mod keyboard;
+pub mod links;
 pub mod machines;
 mod message;
 pub mod notices;
@@ -233,6 +234,7 @@ pub struct Main {
     pub issues: issues::State,
     pub pulls: pulls::State,
     pub issue_links: issue_links::State,
+    pub links: links::State,
     pub thread_pulls: thread_pulls::State,
     pub browser: browser::State,
     pub devices: devices::State,
@@ -632,6 +634,13 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         }
     }
     if let Some(main) = app.main_mut() {
+        let (turned, due) = main.link_card_tick(now);
+        changed |= turned;
+        if let Some(due) = due {
+            tx.wake_at_unix_key(links::WAKE, due);
+        }
+    }
+    if let Some(main) = app.main_mut() {
         changed |= main.code_blocks.expire(now);
         changed |= main.file_pictures_arrived();
         changed |= main.issues_tick(now);
@@ -715,6 +724,7 @@ impl Main {
             issues: issues::State::default(),
             pulls: pulls::State::default(),
             issue_links: issue_links::State::default(),
+            links: links::State::default(),
             thread_pulls: thread_pulls::State::default(),
             browser: browser::State::default(),
             devices: devices::State::default(),
@@ -855,6 +865,7 @@ impl Main {
         self.sync_archive();
         self.sync_browser();
         self.sync_devices();
+        self.follow_links();
     }
 
     /// The chosen thread, once it is loaded or known to be unreadable.
