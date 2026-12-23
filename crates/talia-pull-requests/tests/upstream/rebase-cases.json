@@ -1,0 +1,735 @@
+{
+ "date": "1767225600 +0000",
+ "rebasedDate": "1767312000 +0000",
+ "cases": [
+  {
+   "name": "each layer's own commits move onto the rebased layer below",
+   "build": [
+    {
+     "branch": "main",
+     "file": "index.ts",
+     "text": "export const answer = 41;\n",
+     "message": "Initial"
+    },
+    {
+     "branch": "feat/answer-42",
+     "from": "main",
+     "file": "index.ts",
+     "text": "export const answer = 42;\n",
+     "message": "A: set the answer to 42"
+    },
+    {
+     "branch": "feat/answer-doc",
+     "from": "feat/answer-42",
+     "file": "index.ts",
+     "text": "/** The answer. */\nexport const answer = 42;\n",
+     "message": "B: document the answer"
+    },
+    {
+     "branch": "main",
+     "file": "README.md",
+     "text": "main moved ahead\n",
+     "message": "Docs"
+    }
+   ],
+   "layers": [
+    "feat/answer-42",
+    "feat/answer-doc"
+   ]
+  },
+  {
+   "name": "a base that did not move changes nothing",
+   "build": [
+    {
+     "branch": "main",
+     "file": "index.ts",
+     "text": "export const answer = 41;\n",
+     "message": "Initial"
+    },
+    {
+     "branch": "feat/answer-42",
+     "from": "main",
+     "file": "index.ts",
+     "text": "export const answer = 42;\n",
+     "message": "A: set the answer to 42"
+    },
+    {
+     "branch": "feat/answer-doc",
+     "from": "feat/answer-42",
+     "file": "index.ts",
+     "text": "/** The answer. */\nexport const answer = 42;\n",
+     "message": "B: document the answer"
+    }
+   ],
+   "layers": [
+    "feat/answer-42",
+    "feat/answer-doc"
+   ]
+  },
+  {
+   "name": "a squash-merged lower layer's commits are dropped",
+   "build": [
+    {
+     "branch": "main",
+     "file": "index.ts",
+     "text": "export const answer = 41;\n",
+     "message": "Initial"
+    },
+    {
+     "branch": "feat/two-steps",
+     "from": "main",
+     "file": "index.ts",
+     "text": "export const answer = 40;\n",
+     "message": "A1"
+    },
+    {
+     "branch": "feat/two-steps",
+     "file": "index.ts",
+     "text": "export const answer = 42;\n",
+     "message": "A2"
+    },
+    {
+     "branch": "feat/on-top",
+     "from": "feat/two-steps",
+     "file": "index.ts",
+     "text": "/** The answer. */\nexport const answer = 42;\n",
+     "message": "B"
+    },
+    {
+     "squash": "feat/two-steps",
+     "message": "A (#1)"
+    }
+   ],
+   "merged": "feat/two-steps",
+   "layers": [
+    "feat/on-top"
+   ]
+  },
+  {
+   "name": "a merged head outside the layer above falls back to the fork point",
+   "build": [
+    {
+     "branch": "main",
+     "file": "index.ts",
+     "text": "export const answer = 41;\n",
+     "message": "Initial"
+    },
+    {
+     "branch": "feat/two-steps",
+     "from": "main",
+     "file": "index.ts",
+     "text": "export const answer = 40;\n",
+     "message": "A1"
+    },
+    {
+     "branch": "feat/two-steps",
+     "file": "index.ts",
+     "text": "export const answer = 42;\n",
+     "message": "A2"
+    },
+    {
+     "branch": "feat/on-top",
+     "from": "feat/two-steps",
+     "file": "index.ts",
+     "text": "/** The answer. */\nexport const answer = 42;\n",
+     "message": "B"
+    },
+    {
+     "squash": "feat/two-steps",
+     "message": "A (#1)"
+    },
+    {
+     "branch": "feat/gone",
+     "from": "main",
+     "file": "gone.md",
+     "text": "gone\n",
+     "message": "Gone"
+    }
+   ],
+   "merged": "feat/gone",
+   "layers": [
+    "feat/on-top"
+   ]
+  },
+  {
+   "name": "the lowest layer conflicts",
+   "build": [
+    {
+     "branch": "main",
+     "file": "index.ts",
+     "text": "export const answer = 41;\n",
+     "message": "Initial"
+    },
+    {
+     "branch": "feat/answer-42",
+     "from": "main",
+     "file": "index.ts",
+     "text": "export const answer = 42;\n",
+     "message": "A: set the answer to 42"
+    },
+    {
+     "branch": "feat/answer-doc",
+     "from": "feat/answer-42",
+     "file": "index.ts",
+     "text": "/** The answer. */\nexport const answer = 42;\n",
+     "message": "B: document the answer"
+    },
+    {
+     "branch": "main",
+     "file": "index.ts",
+     "text": "export const answer = 43;\n",
+     "message": "Conflict"
+    }
+   ],
+   "layers": [
+    "feat/answer-42",
+    "feat/answer-doc"
+   ]
+  },
+  {
+   "name": "the top layer conflicts after the lower one was pushed",
+   "build": [
+    {
+     "branch": "main",
+     "file": "index.ts",
+     "text": "export const answer = 41;\n",
+     "message": "Initial"
+    },
+    {
+     "branch": "feat/answer-42",
+     "from": "main",
+     "file": "index.ts",
+     "text": "export const answer = 42;\n",
+     "message": "A: set the answer to 42"
+    },
+    {
+     "branch": "feat/answer-doc",
+     "from": "feat/answer-42",
+     "file": "index.ts",
+     "text": "/** The answer. */\nexport const answer = 42;\n",
+     "message": "B: document the answer"
+    },
+    {
+     "branch": "feat/answer-doc",
+     "file": "notes.md",
+     "text": "of the layer\n",
+     "message": "C: notes"
+    },
+    {
+     "branch": "main",
+     "file": "notes.md",
+     "text": "of main\n",
+     "message": "Notes"
+    }
+   ],
+   "layers": [
+    "feat/answer-42",
+    "feat/answer-doc"
+   ]
+  },
+  {
+   "name": "a layer pushed after it was read is not overwritten",
+   "build": [
+    {
+     "branch": "main",
+     "file": "index.ts",
+     "text": "export const answer = 41;\n",
+     "message": "Initial"
+    },
+    {
+     "branch": "feat/answer-42",
+     "from": "main",
+     "file": "index.ts",
+     "text": "export const answer = 42;\n",
+     "message": "A: set the answer to 42"
+    },
+    {
+     "branch": "feat/answer-doc",
+     "from": "feat/answer-42",
+     "file": "index.ts",
+     "text": "/** The answer. */\nexport const answer = 42;\n",
+     "message": "B: document the answer"
+    },
+    {
+     "branch": "main",
+     "file": "README.md",
+     "text": "main moved ahead\n",
+     "message": "Docs"
+    }
+   ],
+   "layers": [
+    "feat/answer-42",
+    "feat/answer-doc"
+   ],
+   "after": [
+    {
+     "branch": "feat/answer-doc",
+     "file": "late.md",
+     "text": "late\n",
+     "message": "Pushed late"
+    }
+   ]
+  },
+  {
+   "name": "a lower layer pushed after it was read stops before anything is written",
+   "build": [
+    {
+     "branch": "main",
+     "file": "index.ts",
+     "text": "export const answer = 41;\n",
+     "message": "Initial"
+    },
+    {
+     "branch": "feat/answer-42",
+     "from": "main",
+     "file": "index.ts",
+     "text": "export const answer = 42;\n",
+     "message": "A: set the answer to 42"
+    },
+    {
+     "branch": "feat/answer-doc",
+     "from": "feat/answer-42",
+     "file": "index.ts",
+     "text": "/** The answer. */\nexport const answer = 42;\n",
+     "message": "B: document the answer"
+    },
+    {
+     "branch": "main",
+     "file": "README.md",
+     "text": "main moved ahead\n",
+     "message": "Docs"
+    }
+   ],
+   "layers": [
+    "feat/answer-42",
+    "feat/answer-doc"
+   ],
+   "after": [
+    {
+     "branch": "feat/answer-42",
+     "file": "late.md",
+     "text": "late\n",
+     "message": "Pushed late"
+    }
+   ]
+  },
+  {
+   "name": "three layers move one after the other",
+   "build": [
+    {
+     "branch": "main",
+     "file": "index.ts",
+     "text": "export const answer = 41;\n",
+     "message": "Initial"
+    },
+    {
+     "branch": "feat/a",
+     "from": "main",
+     "file": "a.md",
+     "text": "a\n",
+     "message": "A"
+    },
+    {
+     "branch": "feat/b",
+     "from": "feat/a",
+     "file": "b.md",
+     "text": "b\n",
+     "message": "B"
+    },
+    {
+     "branch": "feat/c",
+     "from": "feat/b",
+     "file": "c.md",
+     "text": "c\n",
+     "message": "C"
+    },
+    {
+     "branch": "main",
+     "file": "README.md",
+     "text": "main moved ahead\n",
+     "message": "Docs"
+    }
+   ],
+   "layers": [
+    "feat/a",
+    "feat/b",
+    "feat/c"
+   ]
+  },
+  {
+   "name": "the middle layer conflicts",
+   "build": [
+    {
+     "branch": "main",
+     "file": "index.ts",
+     "text": "export const answer = 41;\n",
+     "message": "Initial"
+    },
+    {
+     "branch": "feat/a",
+     "from": "main",
+     "file": "a.md",
+     "text": "a\n",
+     "message": "A"
+    },
+    {
+     "branch": "feat/b",
+     "from": "feat/a",
+     "file": "b.md",
+     "text": "b\n",
+     "message": "B"
+    },
+    {
+     "branch": "feat/c",
+     "from": "feat/b",
+     "file": "c.md",
+     "text": "c\n",
+     "message": "C"
+    },
+    {
+     "branch": "main",
+     "file": "b.md",
+     "text": "of main\n",
+     "message": "Taken"
+    }
+   ],
+   "layers": [
+    "feat/a",
+    "feat/b",
+    "feat/c"
+   ]
+  },
+  {
+   "name": "the push of the middle layer is refused",
+   "build": [
+    {
+     "branch": "main",
+     "file": "index.ts",
+     "text": "export const answer = 41;\n",
+     "message": "Initial"
+    },
+    {
+     "branch": "feat/a",
+     "from": "main",
+     "file": "a.md",
+     "text": "a\n",
+     "message": "A"
+    },
+    {
+     "branch": "feat/b",
+     "from": "feat/a",
+     "file": "b.md",
+     "text": "b\n",
+     "message": "B"
+    },
+    {
+     "branch": "feat/c",
+     "from": "feat/b",
+     "file": "c.md",
+     "text": "c\n",
+     "message": "C"
+    },
+    {
+     "branch": "main",
+     "file": "README.md",
+     "text": "main moved ahead\n",
+     "message": "Docs"
+    }
+   ],
+   "layers": [
+    "feat/a",
+    "feat/b",
+    "feat/c"
+   ],
+   "refuses": "feat/b"
+  },
+  {
+   "name": "a middle layer rewritten after it was read is not overwritten",
+   "build": [
+    {
+     "branch": "main",
+     "file": "index.ts",
+     "text": "export const answer = 41;\n",
+     "message": "Initial"
+    },
+    {
+     "branch": "feat/a",
+     "from": "main",
+     "file": "a.md",
+     "text": "a\n",
+     "message": "A"
+    },
+    {
+     "branch": "feat/b",
+     "from": "feat/a",
+     "file": "b.md",
+     "text": "b\n",
+     "message": "B"
+    },
+    {
+     "branch": "feat/c",
+     "from": "feat/b",
+     "file": "c.md",
+     "text": "c\n",
+     "message": "C"
+    },
+    {
+     "branch": "main",
+     "file": "README.md",
+     "text": "main moved ahead\n",
+     "message": "Docs"
+    }
+   ],
+   "layers": [
+    "feat/a",
+    "feat/b",
+    "feat/c"
+   ],
+   "after": [
+    {
+     "branch": "feat/b",
+     "file": "b.md",
+     "text": "another b\n",
+     "message": "B again",
+     "amend": true
+    }
+   ]
+  },
+  {
+   "name": "a middle layer that is gone stops the rest",
+   "build": [
+    {
+     "branch": "main",
+     "file": "index.ts",
+     "text": "export const answer = 41;\n",
+     "message": "Initial"
+    },
+    {
+     "branch": "feat/a",
+     "from": "main",
+     "file": "a.md",
+     "text": "a\n",
+     "message": "A"
+    },
+    {
+     "branch": "feat/b",
+     "from": "feat/a",
+     "file": "b.md",
+     "text": "b\n",
+     "message": "B"
+    },
+    {
+     "branch": "feat/c",
+     "from": "feat/b",
+     "file": "c.md",
+     "text": "c\n",
+     "message": "C"
+    },
+    {
+     "branch": "main",
+     "file": "README.md",
+     "text": "main moved ahead\n",
+     "message": "Docs"
+    }
+   ],
+   "layers": [
+    "feat/a",
+    "feat/b",
+    "feat/c"
+   ],
+   "after": [
+    {
+     "delete": "feat/b"
+    }
+   ]
+  },
+  {
+   "name": "asked again after the lowest layer was moved",
+   "build": [
+    {
+     "branch": "main",
+     "file": "index.ts",
+     "text": "export const answer = 41;\n",
+     "message": "Initial"
+    },
+    {
+     "branch": "feat/old-a",
+     "from": "main",
+     "file": "a.md",
+     "text": "a\n",
+     "message": "A"
+    },
+    {
+     "branch": "feat/b",
+     "from": "feat/old-a",
+     "file": "b.md",
+     "text": "b\n",
+     "message": "B"
+    },
+    {
+     "branch": "feat/c",
+     "from": "feat/b",
+     "file": "c.md",
+     "text": "c\n",
+     "message": "C"
+    },
+    {
+     "branch": "main",
+     "file": "README.md",
+     "text": "main moved ahead\n",
+     "message": "Docs"
+    },
+    {
+     "branch": "feat/a",
+     "from": "main",
+     "file": "a.md",
+     "text": "a\n",
+     "message": "A"
+    }
+   ],
+   "layers": [
+    "feat/a",
+    "feat/b",
+    "feat/c"
+   ]
+  },
+  {
+   "name": "a lower layer that got more commits",
+   "build": [
+    {
+     "branch": "main",
+     "file": "index.ts",
+     "text": "export const answer = 41;\n",
+     "message": "Initial"
+    },
+    {
+     "branch": "feat/a",
+     "from": "main",
+     "file": "a.md",
+     "text": "a\n",
+     "message": "A"
+    },
+    {
+     "branch": "feat/b",
+     "from": "feat/a",
+     "file": "b.md",
+     "text": "b\n",
+     "message": "B"
+    },
+    {
+     "branch": "feat/c",
+     "from": "feat/b",
+     "file": "c.md",
+     "text": "c\n",
+     "message": "C"
+    },
+    {
+     "branch": "feat/a",
+     "file": "more.md",
+     "text": "more\n",
+     "message": "A2"
+    }
+   ],
+   "layers": [
+    "feat/a",
+    "feat/b",
+    "feat/c"
+   ]
+  },
+  {
+   "name": "a layer that merged its base keeps its own commits",
+   "build": [
+    {
+     "branch": "main",
+     "file": "index.ts",
+     "text": "export const answer = 41;\n",
+     "message": "Initial"
+    },
+    {
+     "branch": "feat/a",
+     "from": "main",
+     "file": "a.md",
+     "text": "a\n",
+     "message": "A"
+    },
+    {
+     "branch": "main",
+     "file": "README.md",
+     "text": "main moved ahead\n",
+     "message": "Docs"
+    },
+    {
+     "branch": "feat/a",
+     "merge": "main",
+     "message": "Merge main"
+    },
+    {
+     "branch": "feat/a",
+     "file": "more.md",
+     "text": "more\n",
+     "message": "A2"
+    },
+    {
+     "branch": "feat/b",
+     "from": "feat/a",
+     "file": "b.md",
+     "text": "b\n",
+     "message": "B"
+    },
+    {
+     "branch": "main",
+     "file": "later.md",
+     "text": "later\n",
+     "message": "Later"
+    }
+   ],
+   "layers": [
+    "feat/a",
+    "feat/b"
+   ]
+  },
+  {
+   "name": "a conflict above a layer that needed no push",
+   "build": [
+    {
+     "branch": "main",
+     "file": "index.ts",
+     "text": "export const answer = 41;\n",
+     "message": "Initial"
+    },
+    {
+     "branch": "feat/a",
+     "from": "main",
+     "file": "a.md",
+     "text": "a\n",
+     "message": "A"
+    },
+    {
+     "branch": "feat/b",
+     "from": "feat/a",
+     "file": "b.md",
+     "text": "b\n",
+     "message": "B"
+    },
+    {
+     "branch": "feat/c",
+     "from": "feat/b",
+     "file": "c.md",
+     "text": "c\n",
+     "message": "C"
+    },
+    {
+     "branch": "feat/a",
+     "file": "b.md",
+     "text": "of a\n",
+     "message": "A2"
+    }
+   ],
+   "layers": [
+    "feat/a",
+    "feat/b",
+    "feat/c"
+   ]
+  }
+ ]
+}

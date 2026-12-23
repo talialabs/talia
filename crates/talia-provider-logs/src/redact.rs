@@ -309,6 +309,12 @@ const SECRETS: &[(&str, &str)] = &[
         "${1}<redacted>",
     ),
     (r"(?i)\b(bearer\s+)[A-Za-z0-9._~+/=-]{8,}", "${1}<redacted>"),
+    // A token bound to a key. It has a dot: the reasons a proof is refused
+    // for, which name DPoP too, stay readable.
+    (
+        r"(?i)\b(dpop\s+)[A-Za-z0-9_~+/=-]{8,}\.[A-Za-z0-9._~+/=-]+",
+        "${1}<redacted>",
+    ),
     // Keys that show what they are.
     (
         r"\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,}|xox[abposr]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,})",

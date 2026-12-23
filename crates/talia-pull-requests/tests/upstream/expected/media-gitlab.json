@@ -1,0 +1,877 @@
+{
+ "claimed": [
+  {
+   "address": "https://gitlab.com/group/project/uploads/0123456789abcdef0123456789abcdef/shot.png",
+   "media": {
+    "fetchUrl": "https://gitlab.com/group/project/uploads/0123456789abcdef0123456789abcdef/shot.png",
+    "fileName": "shot.png",
+    "immutable": true
+   }
+  },
+  {
+   "address": "https://gitlab.com/group/sub/project/uploads/0123456789ABCDEF0123456789ABCDEF/s%20h.png",
+   "media": {
+    "fetchUrl": "https://gitlab.com/group/sub/project/uploads/0123456789ABCDEF0123456789ABCDEF/s%20h.png",
+    "fileName": "s h.png",
+    "immutable": true
+   }
+  },
+  {
+   "address": "https://gitlab.com/-/project/42/uploads/0123456789abcdef0123456789abcdef/shot.png",
+   "media": {
+    "fetchUrl": "https://gitlab.com/-/project/42/uploads/0123456789abcdef0123456789abcdef/shot.png",
+    "fileName": "shot.png",
+    "immutable": true
+   }
+  },
+  {
+   "address": "https://gitlab.corp.example:8443/g/p/uploads/0123456789abcdef0123456789abcdef/a.png?x=1#y",
+   "media": {
+    "fetchUrl": "https://gitlab.corp.example:8443/g/p/uploads/0123456789abcdef0123456789abcdef/a.png",
+    "fileName": "a.png",
+    "immutable": true
+   }
+  },
+  {
+   "address": "https://GitLab.com:443/g/p/uploads/0123456789abcdef0123456789abcdef/a.png",
+   "media": {
+    "fetchUrl": "https://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/a.png",
+    "fileName": "a.png",
+    "immutable": true
+   }
+  },
+  {
+   "address": "https://gitlab.com/g/p/-/uploads/0123456789abcdef0123456789abcdef/a.png",
+   "media": null
+  },
+  {
+   "address": "https://user@gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/a.png",
+   "media": null
+  },
+  {
+   "address": "https://:pw@gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/a.png",
+   "media": null
+  },
+  {
+   "address": "http://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/a.png",
+   "media": null
+  },
+  {
+   "address": "https://gitlab.com/g/p/uploads/short/a.png",
+   "media": null
+  },
+  {
+   "address": "https://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/a/b.png",
+   "media": null
+  },
+  {
+   "address": "https://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/%2e%2e",
+   "media": null
+  },
+  {
+   "address": "https://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/a%2Fb%01.png",
+   "media": {
+    "fetchUrl": "https://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/a%2Fb%01.png",
+    "fileName": "ab.png",
+    "immutable": true
+   }
+  },
+  {
+   "address": "https://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/%zz.png",
+   "media": {
+    "fetchUrl": "https://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/%zz.png",
+    "fileName": "%zz.png",
+    "immutable": true
+   }
+  },
+  {
+   "address": "https://gitlab.com/uploads/0123456789abcdef0123456789abcdef/a.png",
+   "media": null
+  },
+  {
+   "address": "https://github.com/acme/app/uploads/0123456789abcdef0123456789abcdef/a.png",
+   "media": {
+    "fetchUrl": "https://github.com/acme/app/uploads/0123456789abcdef0123456789abcdef/a.png",
+    "fileName": "a.png",
+    "immutable": true
+   }
+  },
+  {
+   "address": "not a url",
+   "media": null
+  }
+ ],
+ "cases": [
+  {
+   "name": "the upload is read through the API with the login",
+   "token": "t",
+   "url": "https://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/a.png",
+   "headers": {
+    "range": "bytes=0-1"
+   },
+   "routes": {
+    "https://gitlab.com/api/v4/projects/g%2Fp/uploads/0123456789abcdef0123456789abcdef/a.png": [
+     {
+      "status": 302,
+      "headers": {
+       "location": "https://store.example/a.png?signature=1"
+      }
+     }
+    ],
+    "https://store.example/a.png?signature=1": [
+     {
+      "status": 200,
+      "headers": {
+       "content-type": "image/png"
+      }
+     }
+    ]
+   },
+   "requests": [
+    {
+     "url": "https://gitlab.com/api/v4/projects/g%2Fp/uploads/0123456789abcdef0123456789abcdef/a.png",
+     "authorization": "Bearer t",
+     "headers": {
+      "range": "bytes=0-1",
+      "accept-encoding": "identity"
+     }
+    },
+    {
+     "url": "https://store.example/a.png?signature=1",
+     "authorization": null,
+     "headers": {
+      "range": "bytes=0-1",
+      "accept-encoding": "identity"
+     }
+    }
+   ],
+   "asked": [
+    "gitlab.com"
+   ],
+   "forgotten": [],
+   "status": 200
+  },
+  {
+   "name": "a path of the same origin keeps the login",
+   "token": "t",
+   "url": "https://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/a.png",
+   "headers": {
+    "range": "bytes=0-1"
+   },
+   "routes": {
+    "https://gitlab.com/api/v4/projects/g%2Fp/uploads/0123456789abcdef0123456789abcdef/a.png": [
+     {
+      "status": 302,
+      "headers": {
+       "location": "/x"
+      }
+     }
+    ],
+    "https://gitlab.com/x": [
+     {
+      "status": 200,
+      "headers": {
+       "content-type": "image/png"
+      }
+     }
+    ]
+   },
+   "requests": [
+    {
+     "url": "https://gitlab.com/api/v4/projects/g%2Fp/uploads/0123456789abcdef0123456789abcdef/a.png",
+     "authorization": "Bearer t",
+     "headers": {
+      "range": "bytes=0-1",
+      "accept-encoding": "identity"
+     }
+    },
+    {
+     "url": "https://gitlab.com/x",
+     "authorization": "Bearer t",
+     "headers": {
+      "range": "bytes=0-1",
+      "accept-encoding": "identity"
+     }
+    }
+   ],
+   "asked": [
+    "gitlab.com"
+   ],
+   "forgotten": [],
+   "status": 200
+  },
+  {
+   "name": "another port of the host gets no login",
+   "token": "t",
+   "url": "https://gitlab.com/-/project/42/uploads/0123456789abcdef0123456789abcdef/a.png",
+   "headers": {
+    "range": "bytes=0-1"
+   },
+   "routes": {
+    "https://gitlab.com/api/v4/projects/42/uploads/0123456789abcdef0123456789abcdef/a.png": [
+     {
+      "status": 302,
+      "headers": {
+       "location": "https://gitlab.com:8443/x"
+      }
+     }
+    ],
+    "https://gitlab.com:8443/x": [
+     {
+      "status": 200,
+      "headers": {
+       "content-type": "image/png"
+      }
+     }
+    ]
+   },
+   "requests": [
+    {
+     "url": "https://gitlab.com/api/v4/projects/42/uploads/0123456789abcdef0123456789abcdef/a.png",
+     "authorization": "Bearer t",
+     "headers": {
+      "range": "bytes=0-1",
+      "accept-encoding": "identity"
+     }
+    },
+    {
+     "url": "https://gitlab.com:8443/x",
+     "authorization": null,
+     "headers": {
+      "range": "bytes=0-1",
+      "accept-encoding": "identity"
+     }
+    }
+   ],
+   "asked": [
+    "gitlab.com"
+   ],
+   "forgotten": [],
+   "status": 200
+  },
+  {
+   "name": "a look-alike host gets no login",
+   "token": "t",
+   "url": "https://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/a.png",
+   "headers": {
+    "range": "bytes=0-1"
+   },
+   "routes": {
+    "https://gitlab.com/api/v4/projects/g%2Fp/uploads/0123456789abcdef0123456789abcdef/a.png": [
+     {
+      "status": 302,
+      "headers": {
+       "location": "https://gitlab.com.evil.example/x"
+      }
+     }
+    ],
+    "https://gitlab.com.evil.example/x": [
+     {
+      "status": 200,
+      "headers": {
+       "content-type": "image/png"
+      }
+     }
+    ]
+   },
+   "requests": [
+    {
+     "url": "https://gitlab.com/api/v4/projects/g%2Fp/uploads/0123456789abcdef0123456789abcdef/a.png",
+     "authorization": "Bearer t",
+     "headers": {
+      "range": "bytes=0-1",
+      "accept-encoding": "identity"
+     }
+    },
+    {
+     "url": "https://gitlab.com.evil.example/x",
+     "authorization": null,
+     "headers": {
+      "range": "bytes=0-1",
+      "accept-encoding": "identity"
+     }
+    }
+   ],
+   "asked": [
+    "gitlab.com"
+   ],
+   "forgotten": [],
+   "status": 200
+  },
+  {
+   "name": "a subdomain gets no login",
+   "token": "t",
+   "url": "https://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/a.png",
+   "headers": {
+    "range": "bytes=0-1"
+   },
+   "routes": {
+    "https://gitlab.com/api/v4/projects/g%2Fp/uploads/0123456789abcdef0123456789abcdef/a.png": [
+     {
+      "status": 302,
+      "headers": {
+       "location": "https://cdn.gitlab.com/x"
+      }
+     }
+    ],
+    "https://cdn.gitlab.com/x": [
+     {
+      "status": 200,
+      "headers": {
+       "content-type": "image/png"
+      }
+     }
+    ]
+   },
+   "requests": [
+    {
+     "url": "https://gitlab.com/api/v4/projects/g%2Fp/uploads/0123456789abcdef0123456789abcdef/a.png",
+     "authorization": "Bearer t",
+     "headers": {
+      "range": "bytes=0-1",
+      "accept-encoding": "identity"
+     }
+    },
+    {
+     "url": "https://cdn.gitlab.com/x",
+     "authorization": null,
+     "headers": {
+      "range": "bytes=0-1",
+      "accept-encoding": "identity"
+     }
+    }
+   ],
+   "asked": [
+    "gitlab.com"
+   ],
+   "forgotten": [],
+   "status": 200
+  },
+  {
+   "name": "a redirect to plain http goes nowhere, then the address itself",
+   "token": "t",
+   "url": "https://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/a.png",
+   "headers": {
+    "range": "bytes=0-1"
+   },
+   "routes": {
+    "https://gitlab.com/api/v4/projects/g%2Fp/uploads/0123456789abcdef0123456789abcdef/a.png": [
+     {
+      "status": 302,
+      "headers": {
+       "location": "http://gitlab.com/x"
+      }
+     }
+    ],
+    "https://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/a.png": [
+     {
+      "status": 404,
+      "headers": {
+       "content-type": "text/plain"
+      }
+     }
+    ]
+   },
+   "requests": [
+    {
+     "url": "https://gitlab.com/api/v4/projects/g%2Fp/uploads/0123456789abcdef0123456789abcdef/a.png",
+     "authorization": "Bearer t",
+     "headers": {
+      "range": "bytes=0-1",
+      "accept-encoding": "identity"
+     }
+    },
+    {
+     "url": "https://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/a.png",
+     "authorization": null,
+     "headers": {
+      "range": "bytes=0-1",
+      "accept-encoding": "identity"
+     }
+    }
+   ],
+   "asked": [
+    "gitlab.com"
+   ],
+   "forgotten": [],
+   "status": 404
+  },
+  {
+   "name": "a redirect with a password goes nowhere",
+   "token": "t",
+   "url": "https://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/a.png",
+   "headers": {
+    "range": "bytes=0-1"
+   },
+   "routes": {
+    "https://gitlab.com/api/v4/projects/g%2Fp/uploads/0123456789abcdef0123456789abcdef/a.png": [
+     {
+      "status": 302,
+      "headers": {
+       "location": "https://a:b@gitlab.com/x"
+      }
+     }
+    ],
+    "https://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/a.png": [
+     {
+      "status": 404,
+      "headers": {
+       "content-type": "text/plain"
+      }
+     }
+    ]
+   },
+   "requests": [
+    {
+     "url": "https://gitlab.com/api/v4/projects/g%2Fp/uploads/0123456789abcdef0123456789abcdef/a.png",
+     "authorization": "Bearer t",
+     "headers": {
+      "range": "bytes=0-1",
+      "accept-encoding": "identity"
+     }
+    },
+    {
+     "url": "https://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/a.png",
+     "authorization": null,
+     "headers": {
+      "range": "bytes=0-1",
+      "accept-encoding": "identity"
+     }
+    }
+   ],
+   "asked": [
+    "gitlab.com"
+   ],
+   "forgotten": [],
+   "status": 404
+  },
+  {
+   "name": "too many redirects",
+   "token": "t",
+   "url": "https://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/a.png",
+   "headers": {
+    "range": "bytes=0-1"
+   },
+   "routes": {
+    "https://gitlab.com/api/v4/projects/g%2Fp/uploads/0123456789abcdef0123456789abcdef/a.png": [
+     {
+      "status": 302,
+      "headers": {
+       "location": "https://gitlab.com/api/v4/projects/g%2Fp/uploads/0123456789abcdef0123456789abcdef/a.png"
+      }
+     }
+    ],
+    "https://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/a.png": [
+     {
+      "status": 302,
+      "headers": {
+       "location": "https://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/a.png"
+      }
+     }
+    ]
+   },
+   "requests": [
+    {
+     "url": "https://gitlab.com/api/v4/projects/g%2Fp/uploads/0123456789abcdef0123456789abcdef/a.png",
+     "authorization": "Bearer t",
+     "headers": {
+      "range": "bytes=0-1",
+      "accept-encoding": "identity"
+     }
+    },
+    {
+     "url": "https://gitlab.com/api/v4/projects/g%2Fp/uploads/0123456789abcdef0123456789abcdef/a.png",
+     "authorization": "Bearer t",
+     "headers": {
+      "range": "bytes=0-1",
+      "accept-encoding": "identity"
+     }
+    },
+    {
+     "url": "https://gitlab.com/api/v4/projects/g%2Fp/uploads/0123456789abcdef0123456789abcdef/a.png",
+     "authorization": "Bearer t",
+     "headers": {
+      "range": "bytes=0-1",
+      "accept-encoding": "identity"
+     }
+    },
+    {
+     "url": "https://gitlab.com/api/v4/projects/g%2Fp/uploads/0123456789abcdef0123456789abcdef/a.png",
+     "authorization": "Bearer t",
+     "headers": {
+      "range": "bytes=0-1",
+      "accept-encoding": "identity"
+     }
+    },
+    {
+     "url": "https://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/a.png",
+     "authorization": null,
+     "headers": {
+      "range": "bytes=0-1",
+      "accept-encoding": "identity"
+     }
+    },
+    {
+     "url": "https://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/a.png",
+     "authorization": null,
+     "headers": {
+      "range": "bytes=0-1",
+      "accept-encoding": "identity"
+     }
+    },
+    {
+     "url": "https://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/a.png",
+     "authorization": null,
+     "headers": {
+      "range": "bytes=0-1",
+      "accept-encoding": "identity"
+     }
+    },
+    {
+     "url": "https://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/a.png",
+     "authorization": null,
+     "headers": {
+      "range": "bytes=0-1",
+      "accept-encoding": "identity"
+     }
+    }
+   ],
+   "asked": [
+    "gitlab.com"
+   ],
+   "forgotten": [],
+   "status": null
+  },
+  {
+   "name": "not modified is no redirect",
+   "token": "t",
+   "url": "https://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/a.png",
+   "headers": {
+    "range": "bytes=0-1"
+   },
+   "routes": {
+    "https://gitlab.com/api/v4/projects/g%2Fp/uploads/0123456789abcdef0123456789abcdef/a.png": [
+     {
+      "status": 304,
+      "headers": {}
+     }
+    ]
+   },
+   "requests": [
+    {
+     "url": "https://gitlab.com/api/v4/projects/g%2Fp/uploads/0123456789abcdef0123456789abcdef/a.png",
+     "authorization": "Bearer t",
+     "headers": {
+      "range": "bytes=0-1",
+      "accept-encoding": "identity"
+     }
+    }
+   ],
+   "asked": [
+    "gitlab.com"
+   ],
+   "forgotten": [],
+   "status": 304
+  },
+  {
+   "name": "a refused token is forgotten and the upload read without it",
+   "token": "t",
+   "url": "https://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/a.png",
+   "headers": {
+    "range": "bytes=0-1"
+   },
+   "routes": {
+    "https://gitlab.com/api/v4/projects/g%2Fp/uploads/0123456789abcdef0123456789abcdef/a.png": [
+     {
+      "status": 401
+     },
+     {
+      "status": 404,
+      "headers": {
+       "content-type": "text/plain"
+      }
+     }
+    ],
+    "https://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/a.png": [
+     {
+      "status": 200,
+      "headers": {
+       "content-type": "image/png"
+      }
+     }
+    ]
+   },
+   "requests": [
+    {
+     "url": "https://gitlab.com/api/v4/projects/g%2Fp/uploads/0123456789abcdef0123456789abcdef/a.png",
+     "authorization": "Bearer t",
+     "headers": {
+      "range": "bytes=0-1",
+      "accept-encoding": "identity"
+     }
+    },
+    {
+     "url": "https://gitlab.com/api/v4/projects/g%2Fp/uploads/0123456789abcdef0123456789abcdef/a.png",
+     "authorization": null,
+     "headers": {
+      "range": "bytes=0-1",
+      "accept-encoding": "identity"
+     }
+    },
+    {
+     "url": "https://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/a.png",
+     "authorization": null,
+     "headers": {
+      "range": "bytes=0-1",
+      "accept-encoding": "identity"
+     }
+    }
+   ],
+   "asked": [
+    "gitlab.com"
+   ],
+   "forgotten": [
+    "gitlab.com"
+   ],
+   "status": 200
+  },
+  {
+   "name": "an old GitLab has no such route",
+   "token": "t",
+   "url": "https://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/a.png",
+   "headers": {
+    "range": "bytes=0-1"
+   },
+   "routes": {
+    "https://gitlab.com/api/v4/projects/g%2Fp/uploads/0123456789abcdef0123456789abcdef/a.png": [
+     {
+      "status": 404,
+      "headers": {
+       "content-type": "text/plain"
+      }
+     }
+    ],
+    "https://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/a.png": [
+     {
+      "status": 200,
+      "headers": {
+       "content-type": "image/png"
+      }
+     }
+    ]
+   },
+   "requests": [
+    {
+     "url": "https://gitlab.com/api/v4/projects/g%2Fp/uploads/0123456789abcdef0123456789abcdef/a.png",
+     "authorization": "Bearer t",
+     "headers": {
+      "range": "bytes=0-1",
+      "accept-encoding": "identity"
+     }
+    },
+    {
+     "url": "https://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/a.png",
+     "authorization": null,
+     "headers": {
+      "range": "bytes=0-1",
+      "accept-encoding": "identity"
+     }
+    }
+   ],
+   "asked": [
+    "gitlab.com"
+   ],
+   "forgotten": [],
+   "status": 200
+  },
+  {
+   "name": "the address itself is read without the login",
+   "token": "t",
+   "url": "https://gitlab.corp.example:8443/g/p/uploads/0123456789abcdef0123456789abcdef/a.png",
+   "headers": {
+    "range": "bytes=0-1"
+   },
+   "routes": {
+    "https://gitlab.corp.example:8443/api/v4/projects/g%2Fp/uploads/0123456789abcdef0123456789abcdef/a.png": [
+     {
+      "status": 404,
+      "headers": {
+       "content-type": "text/plain"
+      }
+     }
+    ],
+    "https://gitlab.corp.example:8443/g/p/uploads/0123456789abcdef0123456789abcdef/a.png": [
+     {
+      "status": 404,
+      "headers": {
+       "content-type": "text/plain"
+      }
+     }
+    ]
+   },
+   "requests": [
+    {
+     "url": "https://gitlab.corp.example:8443/api/v4/projects/g%2Fp/uploads/0123456789abcdef0123456789abcdef/a.png",
+     "authorization": "Bearer t",
+     "headers": {
+      "range": "bytes=0-1",
+      "accept-encoding": "identity"
+     }
+    },
+    {
+     "url": "https://gitlab.corp.example:8443/g/p/uploads/0123456789abcdef0123456789abcdef/a.png",
+     "authorization": null,
+     "headers": {
+      "range": "bytes=0-1",
+      "accept-encoding": "identity"
+     }
+    }
+   ],
+   "asked": [
+    "gitlab.corp.example:8443"
+   ],
+   "forgotten": [],
+   "status": 404
+  },
+  {
+   "name": "a host of one's own",
+   "token": "t",
+   "url": "https://gitlab.corp.example:8443/g/p/uploads/0123456789abcdef0123456789abcdef/a.png",
+   "headers": {
+    "range": "bytes=0-1"
+   },
+   "routes": {
+    "https://gitlab.corp.example:8443/api/v4/projects/g%2Fp/uploads/0123456789abcdef0123456789abcdef/a.png": [
+     {
+      "status": 200,
+      "headers": {
+       "content-type": "image/png"
+      }
+     }
+    ]
+   },
+   "requests": [
+    {
+     "url": "https://gitlab.corp.example:8443/api/v4/projects/g%2Fp/uploads/0123456789abcdef0123456789abcdef/a.png",
+     "authorization": "Bearer t",
+     "headers": {
+      "range": "bytes=0-1",
+      "accept-encoding": "identity"
+     }
+    }
+   ],
+   "asked": [
+    "gitlab.corp.example:8443"
+   ],
+   "forgotten": [],
+   "status": 200
+  },
+  {
+   "name": "a host glab has no login for is not asked",
+   "token": null,
+   "url": "https://gitlab.corp.example:8443/g/p/uploads/0123456789abcdef0123456789abcdef/a.png",
+   "headers": {
+    "range": "bytes=0-1"
+   },
+   "routes": {},
+   "requests": [],
+   "asked": [
+    "gitlab.corp.example:8443"
+   ],
+   "forgotten": [],
+   "status": null
+  },
+  {
+   "name": "the public GitLab is asked without a login",
+   "token": null,
+   "url": "https://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/a.png",
+   "headers": {
+    "range": "bytes=0-1"
+   },
+   "routes": {
+    "https://gitlab.com/api/v4/projects/g%2Fp/uploads/0123456789abcdef0123456789abcdef/a.png": [
+     {
+      "status": 200,
+      "headers": {
+       "content-type": "image/png"
+      }
+     }
+    ]
+   },
+   "requests": [
+    {
+     "url": "https://gitlab.com/api/v4/projects/g%2Fp/uploads/0123456789abcdef0123456789abcdef/a.png",
+     "authorization": null,
+     "headers": {
+      "range": "bytes=0-1",
+      "accept-encoding": "identity"
+     }
+    }
+   ],
+   "asked": [
+    "gitlab.com"
+   ],
+   "forgotten": [],
+   "status": 200
+  },
+  {
+   "name": "without a login a refusal is not asked again",
+   "token": null,
+   "url": "https://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/a.png",
+   "headers": {
+    "range": "bytes=0-1"
+   },
+   "routes": {
+    "https://gitlab.com/api/v4/projects/g%2Fp/uploads/0123456789abcdef0123456789abcdef/a.png": [
+     {
+      "status": 401
+     }
+    ],
+    "https://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/a.png": [
+     {
+      "status": 404,
+      "headers": {
+       "content-type": "text/plain"
+      }
+     }
+    ]
+   },
+   "requests": [
+    {
+     "url": "https://gitlab.com/api/v4/projects/g%2Fp/uploads/0123456789abcdef0123456789abcdef/a.png",
+     "authorization": null,
+     "headers": {
+      "range": "bytes=0-1",
+      "accept-encoding": "identity"
+     }
+    },
+    {
+     "url": "https://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/a.png",
+     "authorization": null,
+     "headers": {
+      "range": "bytes=0-1",
+      "accept-encoding": "identity"
+     }
+    }
+   ],
+   "asked": [
+    "gitlab.com"
+   ],
+   "forgotten": [],
+   "status": 404
+  },
+  {
+   "name": "an address that is no upload",
+   "token": "t",
+   "url": "https://gitlab.com/g/p",
+   "headers": {
+    "range": "bytes=0-1"
+   },
+   "routes": {},
+   "requests": [],
+   "asked": [],
+   "forgotten": [],
+   "status": null
+  }
+ ]
+}

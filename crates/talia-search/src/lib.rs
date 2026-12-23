@@ -11,6 +11,9 @@
 mod feature;
 mod find;
 mod js;
+mod kept;
+#[cfg(test)]
+mod kept_tests;
 mod messages;
 mod palette;
 mod query;

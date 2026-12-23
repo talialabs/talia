@@ -175,6 +175,7 @@ mod tests {
             (r#"stderr="{\"access_token\": \"zzz999\"}""#, "zzz999"),
             ("Authorization: Basic dXNlcjpwYXNz", "dXNlcj"),
             ("sent bearer 0123456789abcdef", "0123456789"),
+            ("sent DPoP 0123456789abcdef.ghijklmnop", "0123456789"),
             ("remote: ghp_0123456789abcdefghijABCDEF", "0123456789"),
             ("jwt eyJhbGciOi.eyJzdWIiOi.c2lnbmF0dXJl here", "c2lnbmF0"),
         ] {
@@ -189,6 +190,8 @@ mod tests {
             r#"failed   git.pull: {"_tag":"GitCommandError","cwd":"/home/u/p","exitCode":128}"#,
             "started again without CLAUDE_CODE_TASK_LIST_ID, T3CODE_HOST",
             "git@github.com:owner/repo.git",
+            "DPoP authorization with a token that is not bound",
+            "invalid DPoP signature",
         ] {
             assert_eq!(clean(line), line);
         }

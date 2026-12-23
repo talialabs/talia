@@ -239,7 +239,7 @@ impl Main {
         notice.thread.as_deref().is_none_or(|thread| {
             self.settings_page().is_none()
                 && self.page().is_none()
-                && self.thread_id() == Some(thread)
+                && self.pane_of(thread).is_some()
         })
     }
 
@@ -249,10 +249,12 @@ impl Main {
             self.hold_notices(Hold::Pointer, false, now);
             self.hold_notices(Hold::Keyboard, false, now);
         }
-        let thread = self.thread_id().map(str::to_owned);
+        let shown: Vec<_> = self.of_panes(|main| main.thread_id().map(str::to_owned));
         let covered = self.settings_page().is_some() || self.page().is_some();
         let gone = self.notices.stack.tick(now, |notice| {
-            { notice.thread.as_deref() }.is_none_or(|of| !covered && thread.as_deref() == Some(of))
+            { notice.thread.as_deref() }.is_none_or(|of| {
+                !covered && shown.iter().any(|thread| thread.as_deref() == Some(of))
+            })
         });
         let said = match &mut self.notices.copied {
             Some((_, until @ None)) => {

@@ -2,8 +2,8 @@
 //! a snapshot, or the changes since the client's cursor, `synchronized`, then
 //! the rows of whatever changes.
 
-use std::collections::{BTreeMap, HashSet};
-use std::sync::Arc;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -16,15 +16,14 @@ use talia_contracts::{
 };
 use talia_kernel::{EventFilter, EventSink, Subscription};
 use talia_model::{EventBody, StoredEvent, TurnItem};
+use tokio::sync::Notify;
 use tokio::time::Instant;
 
 use crate::identified;
 use crate::read::{self, Select};
 use crate::view::{Item, View};
-use crate::{Form, ProjectChange, ReadError, Shell, ShellReader, Trims, trim};
+use crate::{Form, ProjectChange, ReadError, Shell, ShellReader, Trims, missed};
 
-/// A cursor further behind than this gets a snapshot.
-const RESUME_MAX_GAP: i64 = 1_000;
 const BATCH_SIZE: usize = 512;
 /// How long a batch waits for more changes to the same rows.
 const BATCH_WINDOW: Duration = Duration::from_millis(50);
@@ -81,9 +80,130 @@ enum Change {
     Identified(String),
 }
 
-impl Change {
-    fn project(change: ProjectChange) -> Self {
-        Self::Project(Box::new(change))
+/// What a thread's row is sent for.
+#[derive(Clone, Copy, Default)]
+struct ThreadChange {
+    /// Its latest change.
+    sequence: i64,
+    acknowledges: bool,
+}
+
+/// The last change of each thread and project.
+#[derive(Default)]
+struct Batch {
+    threads: HashMap<String, ThreadChange>,
+    projects: HashMap<String, ProjectChange>,
+    identified: Vec<String>,
+}
+
+impl Batch {
+    fn len(&self) -> usize {
+        self.threads.len() + self.projects.len()
+    }
+
+    fn is_empty(&self) -> bool {
+        self.len() == 0 && self.identified.is_empty()
+    }
+}
+
+/// What has changed and was not sent yet. Of an event only its number and thread
+/// stay, and a newer one takes the place of an older one. So it cannot outgrow the
+/// list itself, however long the client takes (`bufferLatestLiveStream`; upstream
+/// holds whole rows and gives up at 1,000 of them).
+#[derive(Default)]
+struct Pending {
+    batch: Batch,
+    subagents: HashSet<String>,
+    /// Nothing more comes.
+    ended: bool,
+}
+
+impl Pending {
+    fn add(&mut self, change: Change) {
+        match change {
+            Change::Thread(stored) => {
+                if publishes(&stored, &mut self.subagents) {
+                    let id = stored.event.thread_id.as_str().to_owned();
+                    let thread = self.batch.threads.entry(id).or_default();
+                    thread.sequence = thread.sequence.max(stored.sequence);
+                    thread.acknowledges |= ACKNOWLEDGED.contains(&stored.event.body.kind());
+                }
+            }
+            Change::Project(change) => {
+                let id = change.project_id.clone();
+                self.batch.projects.insert(id, *change);
+            }
+            Change::Identified(root) => {
+                if !self.batch.identified.contains(&root) {
+                    self.batch.identified.push(root);
+                }
+            }
+        }
+    }
+
+    /// The oldest changes. All that is left is newer, so a client that has these
+    /// can come back with the last of their sequences and misses nothing.
+    fn take(&mut self) -> Batch {
+        let mut all = std::mem::take(&mut self.batch);
+        if all.len() > BATCH_SIZE {
+            let threads = all.threads.values().map(|thread| thread.sequence);
+            let projects = all.projects.values().map(|project| project.sequence);
+            let mut sequences: Vec<i64> = threads.chain(projects).collect();
+            let (_, last, _) = sequences.select_nth_unstable(BATCH_SIZE - 1);
+            let last = *last;
+            let later = all.threads.extract_if(|_, thread| thread.sequence > last);
+            self.batch.threads = later.collect();
+            let later = all
+                .projects
+                .extract_if(|_, project| project.sequence > last);
+            self.batch.projects = later.collect();
+        }
+        all
+    }
+}
+
+/// [`Pending`], and the bell for who waits for it.
+#[derive(Default)]
+struct Queue {
+    pending: Mutex<Pending>,
+    changed: Notify,
+}
+
+impl Queue {
+    fn lock(&self) -> MutexGuard<'_, Pending> {
+        self.pending.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Takes every change as soon as it is there. Ends only with an error.
+    async fn fill(&self, mut changes: BoxStream<'static, Feed>) -> ReadError {
+        while let Some(change) = changes.next().await {
+            match change {
+                Ok(change) => self.lock().add(change),
+                Err(error) => return error,
+            }
+            self.changed.notify_one();
+        }
+        self.lock().ended = true;
+        self.changed.notify_one();
+        std::future::pending().await
+    }
+
+    async fn wait_until(&self, is_so: impl Fn(&Pending) -> bool) {
+        while !is_so(&self.lock()) {
+            self.changed.notified().await;
+        }
+    }
+
+    /// `None` once all is sent and nothing more comes.
+    async fn next(&self) -> Option<Batch> {
+        let ended = |pending: &Pending| pending.ended;
+        self.wait_until(|pending| ended(pending) || !pending.batch.is_empty())
+            .await;
+        let deadline = Instant::now() + BATCH_WINDOW;
+        let is_full = |pending: &Pending| ended(pending) || pending.batch.len() >= BATCH_SIZE;
+        let _ = tokio::time::timeout_at(deadline, self.wait_until(is_full)).await;
+        let batch = self.lock().take();
+        (!batch.is_empty()).then_some(batch)
     }
 }
 
@@ -135,43 +255,12 @@ async fn shells_of(
         .collect())
 }
 
-/// The project events of a replayed range, each with the project as it is
-/// now.
-async fn project_changes(
-    reader: &ShellReader,
-    after: i64,
-    through: i64,
-) -> Result<Vec<Change>, ReadError> {
-    let Some(projects) = &reader.projects else {
-        return Ok(Vec::new());
-    };
-    let events = reader
-        .store
-        .read(move |conn| read::project_events(conn, after, through))
-        .await?;
-    if events.is_empty() {
-        return Ok(Vec::new());
-    }
-    let listed = projects.list().await.map_err(ReadError::Projects)?;
-    Ok(events
-        .into_iter()
-        .map(|(sequence, project_id)| {
-            let project = listed.iter().find(|p| p.id.as_str() == project_id);
-            Change::project(ProjectChange {
-                sequence,
-                project: project.cloned(),
-                project_id,
-            })
-        })
-        .collect())
-}
-
 struct Subscriber<'a> {
     service: &'a SubscribeShell,
     sink: &'a mut dyn RpcSink,
     view: View,
     trims: Trims,
-    subagents: HashSet<String>,
+    queue: Arc<Queue>,
     /// Taken from the start, so that a lookup that ends while the first
     /// snapshot is read is not missed.
     resolutions: BoxStream<'static, String>,
@@ -184,7 +273,8 @@ impl Subscriber<'_> {
         for item in items {
             if self.view.needs_snapshot(&item) {
                 let fresh = self.service.reader.subscriber_snapshot(self.trims).await?;
-                self.subagents = fresh.subagent_ids;
+                // Those that began meanwhile are known already.
+                self.queue.lock().subagents.extend(fresh.subagent_ids);
                 written.extend(self.view.write(Item::Snapshot(fresh.body), now));
             }
             written.extend(self.view.write(item, now));
@@ -195,34 +285,13 @@ impl Subscriber<'_> {
         Ok(())
     }
 
-    /// One row per thread and project that changed, in the order of their
-    /// latest change.
-    async fn items(&mut self, changes: Vec<Change>) -> Result<Vec<Item>, ReadError> {
-        let mut threads: BTreeMap<String, (i64, bool)> = BTreeMap::new();
-        let mut projects: BTreeMap<String, ProjectChange> = BTreeMap::new();
-        let mut identified: Vec<String> = Vec::new();
-        for change in changes {
-            match change {
-                Change::Thread(stored) => {
-                    if !publishes(&stored, &mut self.subagents) {
-                        continue;
-                    }
-                    let entry = threads
-                        .entry(stored.event.thread_id.as_str().to_owned())
-                        .or_default();
-                    entry.0 = entry.0.max(stored.sequence);
-                    entry.1 |= ACKNOWLEDGED.contains(&stored.event.body.kind());
-                }
-                Change::Project(change) => {
-                    projects.insert(change.project_id.clone(), *change);
-                }
-                Change::Identified(root) => {
-                    if !identified.contains(&root) {
-                        identified.push(root);
-                    }
-                }
-            }
-        }
+    /// The rows as they are now, in the order of their latest change.
+    async fn items(&mut self, batch: Batch) -> Result<Vec<Item>, ReadError> {
+        let Batch {
+            threads,
+            projects,
+            identified,
+        } = batch;
         let mut items: Vec<(i64, Item)> = Vec::new();
         for change in projects.into_values() {
             let sequence = change.sequence;
@@ -241,7 +310,11 @@ impl Subscriber<'_> {
         if !threads.is_empty() {
             let ids = threads.keys().cloned().collect();
             let mut shells = shells_of(&self.service.reader, ids).await?;
-            for (thread_id, (sequence, acknowledges)) in threads {
+            for (thread_id, change) in threads {
+                let ThreadChange {
+                    sequence,
+                    acknowledges,
+                } = change;
                 // An archived thread leaves the list as a deleted one does.
                 let shell = shells.remove(&thread_id).filter(|s| !s.is_archived());
                 let item = match shell {
@@ -273,70 +346,76 @@ impl Subscriber<'_> {
         Ok(items)
     }
 
-    fn subscribe(&self, after: i64, through: Option<i64>) -> BoxStream<'static, Feed> {
-        let subscription = Subscription {
-            after_sequence: after,
-            through_sequence: through,
-            filter: EventFilter::All,
-            bounded: true,
-            ..Subscription::default()
-        };
-        self.service
-            .events
-            .subscribe(subscription)
-            .map(|event| event.map(Change::Thread).map_err(ReadError::Events))
-            .boxed()
-    }
-
-    /// The changes in `(after, through]`, for a client that holds the rows of
-    /// `after`. `None` when some of them were deleted meanwhile.
-    async fn replay(&mut self, after: i64, through: i64) -> Result<Option<Vec<Item>>, ReadError> {
-        let index = self.service.reader.store.read(trim::index).await?;
-        self.subagents = trim::Facts::of(&index).subagent_ids;
-        let mut changes = Vec::new();
-        if after < through {
-            let mut events = self.subscribe(after, Some(through));
-            while let Some(change) = events.next().await {
-                changes.push(change?);
-            }
-            changes.extend(project_changes(&self.service.reader, after, through).await?);
-            // The log says how far it deletes before it does.
-            let store = &self.service.reader.store;
-            if after < store.read(read::pruned_through).await? {
-                return Ok(None);
+    /// The rows of what changed, for a client that holds those from before.
+    async fn missed(&mut self, missed: missed::Missed) -> Result<Vec<Item>, ReadError> {
+        self.queue.lock().subagents = missed.subagents;
+        let mut batch = Batch::default();
+        for (id, sequence) in missed.threads {
+            let change = ThreadChange {
+                sequence,
+                // A client that comes back has no row to compare with.
+                acknowledges: true,
+            };
+            batch.threads.insert(id, change);
+        }
+        if let (false, Some(projects)) = (missed.projects.is_empty(), &self.service.reader.projects)
+        {
+            let listed = projects.list().await.map_err(ReadError::Projects)?;
+            for (project_id, sequence) in missed.projects {
+                let project = listed.iter().find(|it| it.id.as_str() == project_id);
+                let change = ProjectChange {
+                    sequence,
+                    project: project.cloned(),
+                    project_id: project_id.clone(),
+                };
+                batch.projects.insert(project_id, change);
             }
         }
-        self.items(changes).await.map(Some)
+        self.items(batch).await
     }
 
-    /// Every change after `after`, a batch at a time.
-    async fn follow(&mut self, after: i64) -> Result<(), Ended> {
+    /// Every change after `after`.
+    fn changes(&mut self, after: i64) -> BoxStream<'static, Feed> {
+        let subscription = Subscription {
+            after_sequence: after,
+            filter: EventFilter::All,
+            // `Queue::fill` takes each event at once and keeps none.
+            bounded: false,
+            ..Subscription::default()
+        };
+        let threads = self.service.events.subscribe(subscription);
+        let threads = threads.map(|event| event.map(Change::Thread).map_err(ReadError::Events));
         let projects = match &self.service.reader.projects {
             Some(projects) => projects
                 .changes(after)
-                .map(|change| change.map(Change::project).map_err(ReadError::Projects))
+                .map(|change| {
+                    let change = change.map(|change| Change::Project(Box::new(change)));
+                    change.map_err(ReadError::Projects)
+                })
                 .boxed(),
             None => stream::pending().boxed(),
         };
         let resolutions = std::mem::replace(&mut self.resolutions, stream::pending().boxed());
         let resolutions = resolutions.map(|root| Ok(Change::Identified(root)));
-        let mut changes = stream::select(
-            stream::select(self.subscribe(after, None), projects),
-            resolutions,
-        );
-        while let Some(first) = changes.next().await {
-            let mut batch = vec![first?];
-            let deadline = Instant::now() + BATCH_WINDOW;
-            while batch.len() < BATCH_SIZE {
-                match tokio::time::timeout_at(deadline, changes.next()).await {
-                    Ok(Some(change)) => batch.push(change?),
-                    Ok(None) | Err(_) => break,
-                }
+        stream::select(stream::select(threads, projects), resolutions).boxed()
+    }
+
+    /// Sends the changes a batch at a time. While the client takes one, the next
+    /// gathers.
+    async fn follow(&mut self, after: i64) -> Result<(), Ended> {
+        let queue = Arc::clone(&self.queue);
+        let changes = self.changes(after);
+        let send = async {
+            while let Some(batch) = queue.next().await {
+                let items = self.items(batch).await?;
+                self.send(items).await?;
             }
-            let items = self.items(batch).await?;
-            self.send(items).await?;
+            Ok(())
+        };
+        tokio::select! {
+            error = queue.fill(changes) => Err(error.into()),
+            sent = send => sent,
         }
-        Ok(())
     }
 
     /// The first chunk, and where the live changes start. `None` once the
@@ -348,18 +427,10 @@ impl Subscriber<'_> {
         let marker = input.request_completion_marker == Some(true);
         if let Some(after) = input.after_sequence {
             let after = i64::try_from(after).unwrap_or(i64::MAX);
-            let head = self
-                .service
-                .reader
-                .store
-                .read(read::latest_sequence)
-                .await?;
-            let pruned = { &self.service.reader.store }.read(read::pruned_through);
-            let pruned = pruned.await?;
-            // At the head nothing was missed, also when all before it is gone.
-            let resumes = after == head
-                || (0..=RESUME_MAX_GAP).contains(&head.saturating_sub(after)) && after >= pruned;
-            if resumes {
+            let store = &self.service.reader.store;
+            let missed = store.read(move |conn| missed::since(conn, after)).await?;
+            if let Some(missed) = missed {
+                let head = missed.through;
                 let (listed, resolved) = self.service.reader.projects().await?;
                 let known = input.known_project_identities.as_deref();
                 let roots = identified::for_resume(&listed, resolved, known)?;
@@ -371,12 +442,10 @@ impl Subscriber<'_> {
                         roots,
                     });
                 }
-                if let Some(replayed) = self.replay(after, head).await? {
-                    items.extend(replayed);
-                    items.extend(marker.then_some(Item::Synchronized(Some(head))));
-                    self.send(items).await?;
-                    return Ok(Some(head));
-                }
+                items.extend(self.missed(missed).await?);
+                items.extend(marker.then_some(Item::Synchronized(Some(head))));
+                self.send(items).await?;
+                return Ok(Some(head));
             }
             if input.http_snapshot_fallback.is_some() {
                 self.send(vec![Item::SnapshotRequired]).await?;
@@ -385,7 +454,7 @@ impl Subscriber<'_> {
         }
         let snapshot = self.service.reader.subscriber_snapshot(self.trims).await?;
         let sequence = snapshot.sequence();
-        self.subagents = snapshot.subagent_ids;
+        self.queue.lock().subagents = snapshot.subagent_ids;
         let unsettled = identified::to_confirm(&snapshot.body, &snapshot.resolved_roots);
         let confirm = (!unsettled.is_empty()).then(|| Item::Identities {
             snapshot: identified::frame(&snapshot.body, &unsettled),
@@ -449,11 +518,54 @@ impl Streaming for SubscribeShell {
             sink,
             view: View::new(form, deltas, trims.any()),
             trims,
-            subagents: HashSet::new(),
+            queue: Arc::default(),
         };
         tokio::select! {
             () = request.cancelled.cancelled() => Ok(()),
             result = subscriber.run(input) => result,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_oldest_changes_go_first() {
+        let mut pending = Pending::default();
+        let change = |sequence| ThreadChange {
+            sequence,
+            acknowledges: false,
+        };
+        // Every second one is a project's.
+        for sequence in 1..=1_200 {
+            let id = sequence.to_string();
+            if sequence % 2 == 0 {
+                let project = ProjectChange {
+                    sequence,
+                    project_id: id.clone(),
+                    project: None,
+                };
+                pending.batch.projects.insert(id, project);
+            } else {
+                pending.batch.threads.insert(id, change(sequence));
+            }
+        }
+        // Changed again: it is among the newest now.
+        pending.batch.threads.insert("1".to_owned(), change(1_201));
+        let mut taken = Vec::new();
+        for expected in [512, 512, 176] {
+            let batch = pending.take();
+            let threads = batch.threads.values().map(|it| it.sequence);
+            let mut chunk: Vec<i64> = threads
+                .chain(batch.projects.values().map(|it| it.sequence))
+                .collect();
+            chunk.sort_unstable();
+            assert_eq!(chunk.len(), expected);
+            taken.extend(chunk);
+        }
+        assert_eq!(taken, (2..=1_201).collect::<Vec<i64>>());
+        assert!(pending.batch.is_empty());
     }
 }

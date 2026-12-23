@@ -71,6 +71,19 @@ pub(crate) const OPEN: &[&str] = &[
     "/api/voice/cloud/openrouter/callback",
     // Webhooks of a workflow, with the token in the address.
     "/api/hooks/{hook_id}/{token}",
+    // The guest of a link, who has no session. The first takes the invite of the
+    // link, 128 bits of signature, once; the others its cookie, and look each
+    // time whether the share still works.
+    "/api/guest/redeem",
+    "/api/guest/session",
+    "/api/guest/messages",
+    "/api/guest/stream",
+    "/api/guest/render",
+    "/api/guest/item",
+    "/api/guest/history",
+    "/api/guest/command-output",
+    "/api/guest/attachment",
+    "/api/guest/media",
 ];
 
 /// What Cloudflare puts on every request it hands on.
@@ -193,7 +206,9 @@ async fn needs_session(
     if request.extensions().get::<ViaTunnel>().is_none() {
         return next.run(request).await;
     }
-    let (parts, body) = request.into_parts();
+    let (mut parts, body) = request.into_parts();
+    // The route asks again, and a bound token's proof counts once.
+    talia_auth::checked_twice(&mut parts.extensions);
     if let Err(refusal) = sessions.authenticate(&parts).await {
         return refusal;
     }
