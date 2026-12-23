@@ -1,6 +1,6 @@
 //! The usage page: what is shown, and what its buttons ask of the server.
 
-use rune::Env;
+use rune::{Env, Key, KeyEvent};
 use serde_json::{Value, json};
 use talia_native::app::pages::Page;
 use talia_native::app::usage::Metric;
@@ -82,6 +82,42 @@ fn figures_periods_and_tables_follow_the_choices() {
     runtime.click("usage-refresh");
     runtime.frame(FRAME);
     assert_eq!(asked(&runtime, RATES), 0);
+}
+
+#[test]
+fn a_models_row_opens_its_details_until_escape() {
+    let mut runtime = scene("usage");
+    runtime.click("usage-model-row-claude-claude-opus-5-5");
+    settle(&mut runtime);
+    assert!(runtime.find("usage-model-chart").is_some());
+    let stats = runtime.elements().into_iter();
+    let names: Vec<String> = stats.filter_map(|one| one.accessible_name).collect();
+    assert!(
+        names.iter().any(|one| one.starts_with("Cache hit: ")),
+        "{names:?}"
+    );
+    // Escape closes the details, not the page.
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("usage-model").is_none());
+    assert_eq!(main_of(&runtime).page(), Some(Page::Usage));
+}
+
+#[test]
+fn a_provider_left_out_counts_nowhere() {
+    let mut runtime = scene("usage");
+    let all = figure(&runtime).expect("a figure");
+    runtime.click("usage-providers-trigger");
+    settle(&mut runtime);
+    runtime.click("usage-providers-claude");
+    settle(&mut runtime);
+    assert!(runtime.find("usage-provider-claude").is_none());
+    assert!(runtime.find("usage-provider-codex").is_some());
+    assert_ne!(figure(&runtime).expect("a figure"), all);
+    // The list stays open for the next choice, and the limits leave it out too.
+    runtime.click("usage-providers-claude");
+    settle(&mut runtime);
+    assert_eq!(figure(&runtime).expect("a figure"), all);
 }
 
 #[test]
@@ -712,4 +748,32 @@ fn the_figures_are_read_once_a_failed_question_is_gone() {
     elsewhere(&mut runtime, "codex", json!({"usageAccess": "denied"}));
     assert_eq!(asked(&runtime, SUMMARY), reads + 1);
     assert!(runtime.find("usage-access-problem").is_none());
+}
+
+#[test]
+fn a_login_removed_from_the_settings_first_is_not_written_anew() {
+    // The card: the removal's settings have come, its list of providers not yet.
+    let mut runtime = scene("settings-providers");
+    logins(&mut runtime, |all| all.push(spare_login()));
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_usage_access("claude_spare", "claudeAgent", true);
+    settle(&mut runtime);
+    assert_eq!(asked_to_write(&runtime), []);
+
+    // The question: the entry goes while the first answer is being saved.
+    let mut runtime = scene("usage-access");
+    logins(&mut runtime, |all| all.push(spare_login()));
+    elsewhere(
+        &mut runtime,
+        "claude_spare",
+        json!({"driver": "claudeAgent"}),
+    );
+    runtime.click("usage-grant");
+    settle(&mut runtime);
+    elsewhere(&mut runtime, "claude_spare", Value::Null);
+    let agents: Vec<String> = writes(&mut runtime, Ok(json!({})))
+        .into_iter()
+        .map(|(agent, _)| agent)
+        .collect();
+    assert_eq!(agents, ["claudeAgent", "codex"]);
 }

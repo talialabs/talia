@@ -875,12 +875,15 @@ pub fn login_email<'a>(config: &'a Value, instance: &str) -> Option<&'a str> {
         .filter(|email| !email.is_empty())
 }
 
-/// The login is one of the server's.
+/// The login is one of the server's: in the list of providers and, unless it is its driver's first,
+/// with an entry in the settings. A removal reaches the two apart, and a write for a login that
+/// has lost its entry would make a new one.
 #[must_use]
 pub fn has_login(config: &Value, instance: &str) -> bool {
+    let entry = config["settings"]["providerInstances"][instance].is_object();
     list(&config["providers"])
         .iter()
-        .any(|one| one["instanceId"] == instance)
+        .any(|one| one["instanceId"] == instance && (entry || one["driver"] == instance))
 }
 
 /// The requests of a summary that the server's configuration says are still open
@@ -916,6 +919,7 @@ pub fn asks(summary: &Value, config: &Value) -> Vec<Ask> {
 #[must_use]
 pub fn still_asked(config: &Value, instance: &str) -> bool {
     config["settings"]["providerInstances"][instance]["usageAccess"].is_null()
+        && has_login(config, instance)
         && list(&config["providers"])
             .iter()
             .any(|one| one["instanceId"] == instance && one["enabled"] == true)
