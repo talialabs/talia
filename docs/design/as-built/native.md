@@ -825,8 +825,30 @@ timeline and body previews are held against the web's code by
   collapsed, which it is by default.
 - When a timeline was last looked at is kept in `pull-timeline-seen.json`.
 - Not built in Code: previews of changed images, showing the unchanged lines
-  around a hunk, links to a line, conversations and comments on lines, "Add to
+  around a hunk, links to a line, "Add to
   agent"; the tree and "hide tests" are not kept across starts.
+- Comments on lines (`client/src/pull_code/comments.rs`, held against
+  `resolveDiffReviewAnchor` by `tests/upstream/pull_lines.mjs`;
+  `app/src/app/pull_lines.rs`, `pull_lines_view.rs`, scenes `pull-lines*`) are
+  only held for a review, as in the web app, in `pull-drafts.json` beside its
+  summary. The composer sends them with the review and takes them out when the
+  host has taken it; after a lost answer they stay. Conversations stand under
+  their lines, those without a line above the diff. A comment not yet added to
+  the review is lost at a quit.
+- Unlike the web app, a comment keeps the head of the diff it was written on.
+  It stands under a line only of that diff, and a review of another head (or of
+  a file without the field) needs "Send them as they are". The diff's head is
+  that of the page's read before it: a push between the two reads is not seen.
+  GitLab and Bitbucket post a review's parts one by one: what was sent there
+  is doubted (on disk, from the send on) until the host takes it. A doubted
+  comment goes again only after "Send them as they are"; one found in a new
+  conversation of one's own is taken out, and that is said. The diff is read
+  only after `pullRequests.invalidate`: the server keeps it for minutes.
+- Left out of this version: pictures in the diff.
+- Left out of this version: editing a held comment (remove it and write it again).
+- Left out of this version: completion of names in a comment's field.
+- Left out of this version: dictation in it.
+- Left out of this version: the diff settings changing a tab that is open.
 - Not built in Timeline: "Add to chat", avatars, where it was scrolled to.
 
 ## Project actions
