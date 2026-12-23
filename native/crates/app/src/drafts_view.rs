@@ -86,13 +86,13 @@ fn one(look: &Look, main: &Main, draft: &DraftRow) -> El {
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.open_row(&open);
-                composer::focus(tx);
+                composer::focus(main, tx);
             }
         })
         .on_middle_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.open_in_tab(&tab);
-                composer::focus(tx);
+                composer::focus(main, tx);
             }
         })
         .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
@@ -137,7 +137,7 @@ pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                 tx.copy(copied.clone());
                 if let Some(main) = app.main_mut() {
                     main.close_draft_row_menu();
-                    composer::focus(tx);
+                    composer::focus(main, tx);
                 }
             });
         copies.push(MenuEntry::item(item));
