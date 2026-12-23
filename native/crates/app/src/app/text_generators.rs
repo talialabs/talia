@@ -171,6 +171,9 @@ impl Main {
     }
 
     pub fn toggle_generator_menu(&mut self, id: &str) {
+        if self.providers_read_only() {
+            return;
+        }
         let menu = &mut self.generators.menu;
         *menu = (menu.as_deref() != Some(id)).then(|| id.to_owned());
     }
@@ -215,6 +218,9 @@ impl Main {
     }
 
     pub fn switch_generator(&mut self, id: &str, on: bool) {
+        if self.providers_read_only() {
+            return;
+        }
         let Some(one) = self.generator(id) else {
             return;
         };
@@ -225,6 +231,9 @@ impl Main {
     }
 
     pub fn ask_remove_generator(&mut self, id: &str) {
+        if self.providers_read_only() {
+            return;
+        }
         self.generators.menu = None;
         if let Some(one) = self.generator(id) {
             self.generators.removing = Some(Removing {
@@ -246,6 +255,9 @@ impl Main {
     }
 
     pub fn remove_generator(&mut self, clock: f64, double_click: f64) {
+        if self.providers_read_only() {
+            return;
+        }
         let shown = self.generators.removing.as_ref().and_then(|one| one.shown);
         if !shown.is_some_and(|shown| clock - shown >= double_click.max(DOUBLE_CLICK)) {
             return;
@@ -260,6 +272,9 @@ impl Main {
 
     /// Opens the form, for a new generator or for one that stands.
     pub fn open_generator_form(&mut self, id: Option<&str>) {
+        if self.providers_read_only() {
+            return;
+        }
         self.generators.menu = None;
         let opened = match id {
             Some(id) => match self.generator(id) {
@@ -438,6 +453,9 @@ impl Main {
 
     /// Checks the form by listing the service's models, and saves the generator when it answers.
     pub fn connect_generator(&mut self) {
+        if self.providers_read_only() {
+            return;
+        }
         // A path that is still being typed is taken as it stands.
         self.commit_reference(SourceAt::Generator);
         if !self.can_connect_generator() {
@@ -578,6 +596,9 @@ impl Main {
     }
 
     pub fn show_generator_models(&mut self, id: &str) {
+        if self.providers_read_only() {
+            return;
+        }
         self.generators.menu = None;
         if !self.generator(id).is_some_and(|one| one.enabled()) {
             return;

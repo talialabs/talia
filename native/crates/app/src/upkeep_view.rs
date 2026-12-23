@@ -1,25 +1,26 @@
-//! Cleaning up and finding faults: what is drawn of the pages Worktrees and Maintenance. The pages
-//! hold for the server this window is connected to; the web app's choice of other machines and of
-//! projects belongs above the first section.
+//! Cleaning up and finding faults: what is drawn of the pages Worktrees and Maintenance. They hold
+//! for the machine shown, and for all its projects or the one picked in the head (`picker.rs`). In a
+//! project, a setting that only all projects share says so instead of taking a change.
 
 use rune::{Color, El, Key, KeyEvent, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, SelectOption, TextArea, TextInput};
 use talia_native_client::time::Millis;
 use talia_native_client::tools;
-use talia_native_client::upkeep::{self, Age, Entry, Flag, Keep, Naming, Report};
+use talia_native_client::upkeep::{self, Age, Entry, Flag, Keep, Mode, Naming, Report};
 
 use crate::app::settings::{Choice, Page};
 use crate::app::upkeep::Field;
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
-use crate::preferences_view::marked;
-use crate::settings_page::{Pick, card, heading, pick, setting, switch};
+use crate::preferences_view::{marked, shared, source, way_back};
+use crate::settings_page::{Pick, card, heading, pick, setting, setting_noted, switch};
 use crate::tools_view::managed;
 
 mod background;
 mod database;
 mod diagnostics;
+pub(crate) mod picker;
 mod providers;
 
 pub(crate) use providers::rows as providers_advanced;
@@ -32,7 +33,31 @@ fn policy(main: &Main, paths: &[&str]) -> Option<String> {
 
 /// The same for a rule of the cleanup, which a lock on a project's rules covers too.
 fn rule_policy(main: &Main, key: &str) -> Option<String> {
+    // A project's rules are locked only by the lock on such rules.
+    if main.settings_scope().is_some() {
+        return policy(main, &["worktreeCleanup"]);
+    }
     policy(main, &["worktreeCleanup", &format!("storageCleanup.{key}")])
+}
+
+/// The control of a setting that only all projects share, which a project's page does not change.
+fn for_all(look: &Look, main: &Main, key: &str, controls: Vec<El>) -> Vec<El> {
+    match shared(look, main, key) {
+        Some(said) => vec![said],
+        None => controls,
+    }
+}
+
+/// The arrow of a setting a project can have its own value of.
+fn project_back(
+    look: &Look,
+    main: &Main,
+    id: &str,
+    (key, label): (&'static str, &'static str),
+    (changed, locked): (bool, bool),
+    reset: impl Fn(&mut Main) + Clone + 'static,
+) -> Option<El> {
+    way_back(look, main, id, (key, label), changed, reset).filter(|_| !locked)
 }
 
 /// A control of a locked row: it takes no press and no typing, and says who decides.
@@ -71,10 +96,14 @@ pub(crate) fn maintenance(look: &Look, app: &App, main: &Main, layer: &mut Vec<E
         return page.child(note(look, "loading", "Loading settings…"));
     }
     let worktrees = rules(look, main, layer, "Worktrees");
-    if !main.can_clean("storageCleanup") {
+    // Files, "Delete now" and the database are of the whole machine: a project's page has none of
+    // them, as in the web app.
+    let project = main.settings_scope().is_some();
+    if project || !main.can_clean("storageCleanup") {
+        let offer = (!project).then(|| database::offer(look, main, layer));
         return page
             .child(worktrees)
-            .children(database::offer(look, main, layer))
+            .children(offer.flatten())
             .child(updates(look, main))
             .child(background::rows(look, main, layer))
             .child(to_diagnostics(look, main));
@@ -110,34 +139,63 @@ fn updates(look: &Look, main: &Main) -> El {
     let settings = main.upkeep_settings();
     let checks = settings["enableProviderUpdateChecks"] != false;
     let goes_on = settings["continueThreadsAfterServerUpdate"] != false;
-    let checking = update_row(
+    let why = policy(main, &["enableProviderUpdateChecks"]);
+    let back = (!checks && why.is_none() && main.settings_scope().is_none()).then(|| {
+        back_to(
+            look,
+            "reset-provider-checks",
+            "Reset provider update checks to default",
+            |main| main.set_checks_providers(true),
+        )
+    });
+    let control = switch(look, checks)
+        .key("provider-checks")
+        .label("Check provider versions")
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.set_checks_providers(!checks);
+            }
+        });
+    let checking = setting(
         look,
-        "provider-checks",
-        (
-            "Provider update checks",
-            "Check installed provider CLIs for newer available versions and fetch model catalog \
-             updates. When off, new models may not appear.",
-        ),
-        (checks, "Check provider versions"),
-        "Reset provider update checks to default",
-        (
-            policy(main, &["enableProviderUpdateChecks"]),
-            Main::set_checks_providers,
+        "Provider update checks",
+        "Check installed provider CLIs for newer available versions and fetch model catalog \
+         updates. When off, new models may not appear.",
+        back,
+        for_all(
+            look,
+            main,
+            "enableProviderUpdateChecks",
+            vec![locked(control, why.as_deref())],
         ),
     );
-    let going_on = update_row(
+    let why = policy(main, &["continueThreadsAfterServerUpdate"]);
+    let back = project_back(
         look,
+        main,
         "continue-threads",
         (
-            "Continue threads after restarts",
-            "Resume interrupted threads after an update, crash, or restart.",
+            "continueThreadsAfterServerUpdate",
+            "Reset continue threads after restarts to default",
         ),
-        (goes_on, "Continue threads after restarts"),
-        "Reset continue threads after restarts to default",
-        (
-            policy(main, &["continueThreadsAfterServerUpdate"]),
-            Main::set_continues_threads,
-        ),
+        (!goes_on, why.is_some()),
+        |main| main.set_continues_threads(true),
+    );
+    let control = switch(look, goes_on)
+        .key("continue-threads")
+        .label("Continue threads after restarts")
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.set_continues_threads(!goes_on);
+            }
+        });
+    let going_on = setting_noted(
+        look,
+        "Continue threads after restarts",
+        "Resume interrupted threads after an update, crash, or restart.",
+        source(look, main, "continueThreadsAfterServerUpdate"),
+        back,
+        vec![locked(control, why.as_deref())],
     );
     section(
         look,
@@ -148,33 +206,6 @@ fn updates(look: &Look, main: &Main) -> El {
             marked(look, main, "continue-threads-after-server-update", going_on),
         ],
     )
-}
-
-/// A switch that is on unless somebody switched it off.
-fn update_row(
-    look: &Look,
-    key: &'static str,
-    (title, about): (&str, &str),
-    (on, label): (bool, &str),
-    reset: &'static str,
-    (why, set): (Option<String>, fn(&mut Main, bool)),
-) -> El {
-    let back = (!on && why.is_none()).then(|| {
-        back_to(look, &format!("reset-{key}"), reset, move |main| {
-            set(main, true);
-        })
-    });
-    let control =
-        switch(look, on)
-            .key(key)
-            .label(label.to_owned())
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    set(main, !on);
-                }
-            });
-    let control = locked(control, why.as_deref());
-    setting(look, title, about, back, vec![control])
 }
 
 fn to_diagnostics(look: &Look, main: &Main) -> El {
@@ -215,14 +246,17 @@ fn creation(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
     }
     let remote = settings["newWorktreesStartFromOrigin"] != false;
     let why = policy(main, &["newWorktreesStartFromOrigin"]);
-    let reset = (!remote && why.is_none()).then(|| {
-        back_to(
-            look,
-            "reset-start-from-remote",
+    let reset = project_back(
+        look,
+        main,
+        "start-from-remote",
+        (
+            "newWorktreesStartFromOrigin",
             "Reset new worktrees start from remote to default",
-            |main| main.set_start_from_remote(true),
-        )
-    });
+        ),
+        (!remote, why.is_some()),
+        |main| main.set_start_from_remote(true),
+    );
     let control = switch(look, remote)
         .key("start-from-remote")
         .label("Start new worktrees from remote by default")
@@ -231,12 +265,13 @@ fn creation(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
                 main.set_start_from_remote(!remote);
             }
         });
-    let from = setting(
+    let from = setting_noted(
         look,
         "Start from remote",
         "Uses the latest commit of the base branch’s tracked remote branch, even if its name \
          differs. Otherwise uses the same-named branch on origin. Uses your local branch if that \
          remote branch is missing.",
+        source(look, main, "newWorktreesStartFromOrigin"),
         reset,
         vec![locked(control, why.as_deref())],
     );
@@ -286,18 +321,19 @@ fn submodules(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         |main, id| main.set_submodules(id.into()),
     );
     let why = policy(main, &["worktreeSubmodules"]);
-    let reset = (set.is_some() && why.is_none()).then(|| {
-        back_to(
-            look,
-            "reset-submodules",
-            "Reset worktree submodules to default",
-            |main| main.set_submodules(serde_json::Value::Null),
-        )
-    });
-    let row = setting(
+    let reset = project_back(
+        look,
+        main,
+        "submodules",
+        ("worktreeSubmodules", "Reset worktree submodules to default"),
+        (set.is_some(), why.is_some()),
+        |main| main.set_submodules(serde_json::Value::Null),
+    );
+    let row = setting_noted(
         look,
         "Submodules",
         "How new worktrees populate git submodules.",
+        source(look, main, "worktreeSubmodules"),
         reset,
         vec![locked(select, why.as_deref())],
     );
@@ -338,19 +374,6 @@ fn back_to(look: &Look, key: &str, name: &'static str, to: impl Fn(&mut Main) + 
                 to(main);
             }
         })
-}
-
-/// [`back_to`] for a setting that is a text.
-fn back(
-    look: &Look,
-    key: &str,
-    name: &'static str,
-    setting: &'static str,
-    unset: &'static str,
-) -> El {
-    back_to(look, key, name, move |main| {
-        main.reset_setting_of_upkeep(setting, unset);
-    })
 }
 
 fn edited(app: &mut App, field: Field) -> &mut TextEdit {
@@ -428,12 +451,11 @@ fn location(look: &Look, main: &Main) -> El {
         .is_some_and(|folder| !folder.is_empty());
     let why = policy(main, &["worktreesDirectory"]);
     let reset = (set && why.is_none()).then(|| {
-        back(
+        back_to(
             look,
             "reset-worktree-location",
             "Reset worktree location to default",
-            "worktreesDirectory",
-            "",
+            |main| main.reset_setting_of_upkeep("worktreesDirectory", ""),
         )
     });
     let field = input(
@@ -453,8 +475,13 @@ fn location(look: &Look, main: &Main) -> El {
         "Folder where new worktrees are created, on any drive, such as D:\\worktrees or \
          ~/worktrees. Existing worktrees stay where they are. Leave empty to use the \
          server's data folder.",
-        reset,
-        vec![locked(field, why.as_deref())],
+        reset.filter(|_| main.settings_scope().is_none()),
+        for_all(
+            look,
+            main,
+            "worktreesDirectory",
+            vec![locked(field, why.as_deref())],
+        ),
     );
     marked(look, main, "storage-worktrees-location", row)
 }
@@ -486,15 +513,14 @@ fn branches(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
         },
     );
     let why = policy(main, &["branchNamingMode"]);
-    let reset = (mode != Naming::default() && why.is_none()).then(|| {
-        back(
-            look,
-            "reset-branch-naming",
-            "Reset branch naming to default",
-            "branchNamingMode",
-            "static",
-        )
-    });
+    let reset = project_back(
+        look,
+        main,
+        "branch-naming",
+        ("branchNamingMode", "Reset branch naming to default"),
+        (mode != Naming::default(), why.is_some()),
+        |main| main.reset_setting_of_upkeep("branchNamingMode", "static"),
+    );
     let about = if mode == Naming::Semantic {
         "Choose how new worktree branches are named from your first message. The model chooses a \
          prefix that describes the work, such as feat/add-search, fix/login-timeout, or \
@@ -503,7 +529,14 @@ fn branches(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
         "Choose how new worktree branches are named from your first message."
     };
     let select = locked(select, why.as_deref());
-    let naming = setting(look, "Worktree branch naming", about, reset, vec![select]);
+    let naming = setting_noted(
+        look,
+        "Worktree branch naming",
+        about,
+        source(look, main, "branchNamingMode"),
+        reset,
+        vec![select],
+    );
     let mut rows = vec![marked(look, main, "worktree-branch-naming", naming)];
     match mode {
         Naming::Static => {
@@ -511,15 +544,14 @@ fn branches(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
                 .as_str()
                 .is_some_and(|prefix| prefix != upkeep::PREFIX);
             let why = policy(main, &["branchNamePrefix"]);
-            let reset = (changed && why.is_none()).then(|| {
-                back(
-                    look,
-                    "reset-branch-prefix",
-                    "Reset branch prefix to default",
-                    "branchNamePrefix",
-                    upkeep::PREFIX,
-                )
-            });
+            let reset = project_back(
+                look,
+                main,
+                "branch-prefix",
+                ("branchNamePrefix", "Reset branch prefix to default"),
+                (changed, why.is_some()),
+                |main| main.reset_setting_of_upkeep("branchNamePrefix", upkeep::PREFIX),
+            );
             let field = input(
                 look,
                 main,
@@ -528,10 +560,11 @@ fn branches(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
                 200.0,
             );
             rows.push(
-                setting(
+                setting_noted(
                     look,
                     "Branch prefix",
                     "For example, t3 or t3/ produces t3/add-search. Leave empty for no prefix.",
+                    source(look, main, "branchNamePrefix"),
                     reset,
                     vec![locked(field, why.as_deref())],
                 )
@@ -549,15 +582,17 @@ fn instructions(look: &Look, main: &Main) -> El {
         .as_str()
         .is_some_and(|words| !words.is_empty());
     let why = policy(main, &["branchNameInstructions"]);
-    let reset = (set && why.is_none()).then(|| {
-        back(
-            look,
-            "reset-branch-instructions",
-            "Reset branch naming instructions to default",
+    let reset = project_back(
+        look,
+        main,
+        "branch-instructions",
+        (
             "branchNameInstructions",
-            "",
-        )
-    });
+            "Reset branch naming instructions to default",
+        ),
+        (set, why.is_some()),
+        |main| main.reset_setting_of_upkeep("branchNameInstructions", ""),
+    );
     let field = TextArea::new(main.upkeep_field(Field::Instructions))
         .label("Branch naming instructions")
         .placeholder("Use julius/ followed by the issue ID and a short description.")
@@ -577,11 +612,12 @@ fn instructions(look: &Look, main: &Main) -> El {
         });
     col()
         .key("row-branch-instructions")
-        .child(setting(
+        .child(setting_noted(
             look,
             "Branch naming instructions",
             "Appended to the naming prompt. The model returns the complete branch name; no prefix \
              or suffix is added.",
+            source(look, main, "branchNameInstructions"),
             reset,
             Vec::new(),
         ))
@@ -757,12 +793,28 @@ fn rules(look: &Look, main: &Main, layer: &mut Vec<El>, name: &str) -> El {
             .child(heading(look, name))
             .child(note(look, "no-cleanup", words));
     }
-    let mut rows = vec![
+    let mode = main.cleanup_mode();
+    if mode.is_some() && !main.can_clean("projectWorktreeCleanup") {
+        let words = "Update the selected machines to configure project worktree cleanup.";
+        return col()
+            .key("storage-worktrees")
+            .gap(10.0)
+            .child(heading(look, name))
+            .child(note(look, "no-project-cleanup", words));
+    }
+    let mut rows = Vec::new();
+    if let Some(mode) = mode {
+        rows.push(mode_row(look, main, layer, mode));
+        if mode != Mode::Custom {
+            return ruled(look, main, name, rows);
+        }
+    }
+    rows.extend([
         flag_row(look, main, Flag::Merged),
         flag_row(look, main, Flag::Unchanged),
         flag_row(look, main, Flag::Deleted),
         age_row(look, main, layer, Age::Inactive),
-    ];
+    ]);
     let open = main.advanced_open();
     rows.push(
         fold(look, "cleanup-advanced", "Advanced", open, String::new()).on_press(
@@ -781,6 +833,46 @@ fn rules(look: &Look, main: &Main, layer: &mut Vec<El>, name: &str) -> El {
             rows.push(keep_row(look, main, layer));
         }
     }
+    ruled(look, main, name, rows)
+}
+
+/// What a project does with its worktrees.
+fn mode_row(look: &Look, main: &Main, layer: &mut Vec<El>, mode: Mode) -> El {
+    let options = Mode::ALL
+        .iter()
+        .map(|one| SelectOption::new(one.word(), one.label()))
+        .collect();
+    let select = pick(
+        look,
+        main,
+        layer,
+        Pick {
+            choice: Choice::Setting("upkeep-mode"),
+            key: "worktree-cleanup-mode",
+            name: "Automatic worktree cleanup",
+            options,
+            current: Some(mode.word().to_owned()),
+            words: None,
+            sign: None,
+        },
+        |main, id| {
+            if let Some(mode) = Mode::ALL.into_iter().find(|one| one.word() == id) {
+                main.set_cleanup_mode(mode);
+            }
+        },
+    );
+    let why = policy(main, &["worktreeCleanup"]);
+    setting(
+        look,
+        "Automatic worktree cleanup",
+        mode.about(),
+        None,
+        vec![locked(select, why.as_deref())],
+    )
+}
+
+/// The card of the rules under its heading and the warning.
+fn ruled(look: &Look, main: &Main, name: &str, rows: Vec<El>) -> El {
     let warning = format!(
         "A rule deletes at once on {}, as soon as it is turned on or its age is chosen.",
         main.machine_name()
@@ -797,7 +889,7 @@ fn rules(look: &Look, main: &Main, layer: &mut Vec<El>, name: &str) -> El {
 fn run_section(look: &Look, main: &Main, now: Millis) -> El {
     let report = main.cleanup_report();
     let (loading, lost) = main.cleanup_report_state();
-    let about = if !upkeep::any_rule(&main.upkeep_settings()) {
+    let about = if !upkeep::any_rule(&main.machine_settings()) {
         "Turn on a cleanup rule to use this.".to_owned()
     } else if let Some(why) = main.why_not_delete() {
         why.to_owned()
@@ -937,7 +1029,7 @@ fn result(look: &Look, machine: &str, at: usize, entry: &Entry) -> El {
 /// What is asked before a run. The web app runs at once; this window asks, because what is deleted
 /// is gone.
 fn question(look: &Look, main: &Main) -> El {
-    let asked_of = upkeep::question(&main.upkeep_settings());
+    let asked_of = upkeep::question(&main.machine_settings());
     let changed = main.cleanup_question_changed().then(|| {
         let words = "The rules changed while you were asked. This is what goes by them now.";
         note(look, "delete-now-changed", words)

@@ -1506,5 +1506,182 @@
         ]
       }
     }
+  ],
+  "an undo of a repository project whose folder a command lays out": [
+    {
+      "answer": null,
+      "tree": {},
+      "branches": {
+        "{root}/shop": [
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "worktree": {
+          "path": "{worktrees}/shop/laid-{hash}",
+          "refName": "laid"
+        }
+      },
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/laid-{hash}": "worktree on laid",
+        "{worktrees}/shop/laid-{hash}/app.txt": "file",
+        "{worktrees}/shop/laid-{hash}/generated.txt": "file"
+      },
+      "branches": {
+        "{root}/shop": [
+          "laid",
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": "",
+      "tree": {
+        "{worktrees}/shop": "folder"
+      },
+      "branches": {
+        "{root}/shop": [
+          "laid",
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": null,
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/laid-{hash}": "worktree on laid",
+        "{worktrees}/shop/laid-{hash}/app.txt": "file",
+        "{worktrees}/shop/laid-{hash}/generated.txt": "file"
+      },
+      "branches": {
+        "{root}/shop": [
+          "laid",
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": "laid\nlaid\n",
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/laid-{hash}": "worktree on laid",
+        "{worktrees}/shop/laid-{hash}/app.txt": "file",
+        "{worktrees}/shop/laid-{hash}/generated.txt": "file"
+      },
+      "branches": {
+        "{root}/shop": [
+          "laid",
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": "",
+      "tree": {
+        "{worktrees}/shop": "folder"
+      },
+      "branches": {
+        "{root}/shop": [
+          "laid",
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": null,
+      "tree": {
+        "{worktrees}/shop": "folder"
+      },
+      "branches": {
+        "{root}/shop": [
+          "laid",
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": null,
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/laid-{hash}": "worktree on laid",
+        "{worktrees}/shop/laid-{hash}/app.txt": "file"
+      },
+      "branches": {
+        "{root}/shop": [
+          "laid",
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": "laid\nlaid\nfailed\n",
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/laid-{hash}": "worktree on laid",
+        "{worktrees}/shop/laid-{hash}/app.txt": "file"
+      },
+      "branches": {
+        "{root}/shop": [
+          "laid",
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": "",
+      "tree": {
+        "{worktrees}/shop": "folder"
+      },
+      "branches": {
+        "{root}/shop": [
+          "laid",
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": null,
+      "tree": {
+        "{worktrees}/shop": "folder"
+      },
+      "branches": {
+        "{root}/shop": [
+          "laid",
+          "main"
+        ]
+      }
+    },
+    {
+      "error": "failed",
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/laid-{hash}": "folder",
+        "{worktrees}/shop/laid-{hash}/half": "file"
+      },
+      "branches": {
+        "{root}/shop": [
+          "laid",
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": "laid\nlaid\nfailed\nhalf\n",
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/laid-{hash}": "folder",
+        "{worktrees}/shop/laid-{hash}/half": "file"
+      },
+      "branches": {
+        "{root}/shop": [
+          "laid",
+          "main"
+        ]
+      }
+    }
   ]
 }
