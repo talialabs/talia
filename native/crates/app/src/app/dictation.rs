@@ -210,6 +210,12 @@ struct Run {
 }
 
 impl Run {
+    /// Whether it records on when its thread is left, as the web app's stored drafts do: words
+    /// for the message field. A comment's popover and a file to attach end with their thread.
+    fn goes_on(&self) -> bool {
+        self.note.is_none() && self.audio.is_none()
+    }
+
     fn shown(&self) -> Dictating<'_> {
         Dictating {
             phase: &self.phase,
@@ -575,6 +581,72 @@ impl Main {
         let run = self.dictation.run.as_ref()?;
         let mine = run.note.is_none() && Some(run.thread.as_str()) == self.thread_id();
         mine.then(|| run.shown())
+    }
+
+    /// Whether the thread's conversation, with its message field, is on the screen.
+    fn shows_thread(&self, thread: &str) -> bool {
+        let shows = |main: &Self| {
+            main.thread_id() == Some(thread)
+                && main.page().is_none()
+                && main.held().is_none()
+                && !main.on_new_tab()
+                && main.new_draft().is_none()
+        };
+        let columns = self.pane_columns();
+        let mut panes = columns.iter().flat_map(|column| &column.panes);
+        self.settings_page().is_none()
+            && panes.any(|&(pane, _)| self.with_pane(pane, shows) == Some(true))
+    }
+
+    /// The recording whose message field is not on the screen, with its thread's name
+    /// (`GlobalVoiceInputIndicator`).
+    #[must_use]
+    pub fn dictating_away(&self) -> Option<(String, Dictating<'_>)> {
+        let run = self.dictation.run.as_ref()?;
+        if !run.goes_on() || self.shows_thread(&run.thread) {
+            return None;
+        }
+        let listed = self.view.shell.thread(&run.thread);
+        let row = listed.or_else(|| self.threads.row(&run.thread));
+        let title = row.map(|row| row.title.clone());
+        let title = title.filter(|title| !title.is_empty());
+        Some((
+            title.unwrap_or_else(|| "Untitled thread".to_owned()),
+            run.shown(),
+        ))
+    }
+
+    /// The pill's name: back to the thread the recording is for.
+    pub fn open_dictated_thread(&mut self) {
+        let Some(thread) = self.dictation.thread().map(str::to_owned) else {
+            return;
+        };
+        if self.settings_page().is_some() {
+            self.close_settings();
+        }
+        if self.has_thread(&thread) {
+            self.open_thread(&thread);
+        }
+    }
+
+    /// The pill's microphone: what the one in the thread would do, except that nothing new is
+    /// recorded from here.
+    pub fn press_dictation_away(&mut self) {
+        let Some(run) = &mut self.dictation.run else {
+            return;
+        };
+        match run.phase {
+            Phase::Preparing => self.cancel_dictation(),
+            Phase::Recording => self.finish_dictation(),
+            Phase::Transcribing if run.raw.is_some() => self.skip_cleanup(),
+            Phase::Failed { again: true, .. } => {
+                run.phase = Phase::Transcribing;
+                let number = run.number;
+                self.act(Action::Voice(Ask::Again { number }));
+            }
+            Phase::Failed { .. } => self.cancel_dictation(),
+            Phase::Transcribing | Phase::Silent { .. } => {}
+        }
     }
 
     /// Another thread or a comment is recorded, or its recording is still being written down.
@@ -1087,6 +1159,8 @@ impl Main {
             return false;
         }
         run.send = Some(queue);
+        // Asked for again, here: what was dropped when the thread was left is not told.
+        run.left = false;
         run.aim.approvals = seen;
         self.finish_dictation();
         true
@@ -1128,12 +1202,18 @@ impl Main {
             };
             self.notify(Notice::error(why));
         }
-        self.finish_dictation();
+        if !self.dictation.run.as_ref().is_some_and(Run::goes_on) {
+            self.finish_dictation();
+        }
     }
 
     /// The server is put aside: whichever pane records stops.
     pub(super) fn dictation_parks(&mut self) {
-        self.where_dictated(Self::dictation_leaves);
+        self.where_dictated(|main| {
+            main.dictation_leaves();
+            // Nothing of a server that is put aside is shown or ticked.
+            main.finish_dictation();
+        });
         self.wipe_key_form();
         self.wipe_words();
         self.dictation.test = None;
@@ -1426,6 +1506,13 @@ impl Main {
             return;
         }
         let here = self.thread_id() == Some(run.thread.as_str());
+        // The recording went on after its thread was left, and the thread may be gone since.
+        if !here && !self.has_thread(&run.thread) {
+            self.notify(Notice::error(
+                "Not added: the thread of this recording is gone.",
+            ));
+            return;
+        }
         let now = here.then(|| self.aim());
         // The field is for something else than when the recording began: an agent has asked in
         // between, or its question is gone. The words stay with what they were said for.
@@ -1535,7 +1622,9 @@ impl Main {
         let opening = opening.is_some_and(|run| run.permission.is_some());
         let shown = self.dictating().is_some() || self.dictating_comment().is_some();
         let unseen = self.settings_page().is_some() || self.page().is_some() || !shown;
-        if (self.is_recording() || opening) && unseen {
+        // One for a message field goes on: the pill at the top shows it (`dictating_away`).
+        let goes_on = self.dictation.run.as_ref().is_some_and(Run::goes_on);
+        if (self.is_recording() || opening) && unseen && !goes_on {
             self.finish_dictation();
             changed = true;
         }

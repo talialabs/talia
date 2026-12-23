@@ -289,31 +289,86 @@ fn return_while_recording_stops_and_sends_the_words_with_the_message() {
     assert_eq!(draft(&runtime), "");
 }
 
-#[test]
-fn another_thread_closes_the_microphone_and_the_words_stay_with_the_first() {
-    let (mut runtime, mic) = ready();
-    let main = runtime.state.main_mut().expect("the main screen");
+/// The open thread's id and another's.
+fn two_threads(runtime: &Runtime<App>) -> (String, String) {
+    let main = main_of(runtime);
     let first = main.thread_id().expect("a thread").to_owned();
     let second = main.view.shell.threads.iter().find(|one| one.id != first);
-    let second = second.expect("another").id.clone();
-    click(&mut runtime, "dictate");
+    (first, second.expect("another").id.clone())
+}
 
+fn open(runtime: &mut Runtime<App>, thread: &str) {
     let main = runtime.state.main_mut().expect("the main screen");
-    main.open_thread(&second);
-    settle(&mut runtime);
-    assert_eq!(mic.open.get(), 0);
-    assert_eq!(finished(&runtime), 1);
+    main.open_thread(thread);
+    settle(runtime);
+}
+
+#[test]
+fn a_recording_goes_on_when_its_thread_is_left_and_its_words_stay_with_it() {
+    let (mut runtime, mic) = ready();
+    let (first, second) = two_threads(&runtime);
+    let title = main_of(&runtime).view.shell.thread(&first).expect("listed");
+    let title = title.title.clone();
+    click(&mut runtime, "dictate");
+    assert!(runtime.find("dictation-away").is_none());
+
+    open(&mut runtime, &second);
+    woken(&mut runtime);
+    assert_eq!((mic.open.get(), finished(&runtime)), (1, 0));
+    let named = label(&runtime, "dictation-away-open");
+    assert_eq!(named.as_deref(), Some(title.as_str()));
+    assert_eq!(
+        label(&runtime, "dictation-away").as_deref(),
+        Some("Finish voice input")
+    );
     // One recording at a time.
     click(&mut runtime, "dictate");
     assert_eq!(mic.opened.get(), 1);
 
+    click(&mut runtime, "dictation-away");
+    assert_eq!((mic.open.get(), finished(&runtime)), (0, 1));
     written(&mut runtime, "For the first one.");
     assert_eq!(draft(&runtime), "");
     assert!(sent(&runtime).is_empty());
-    let main = runtime.state.main_mut().expect("the main screen");
-    main.open_thread(&first);
-    settle(&mut runtime);
+    assert!(runtime.find("dictation-away").is_none());
+    open(&mut runtime, &first);
     assert_eq!(draft(&runtime), "For the first one.");
+}
+
+#[test]
+fn the_pill_leads_back_to_its_thread_and_its_cross_drops_the_recording() {
+    let (mut runtime, mic) = ready();
+    let (first, second) = two_threads(&runtime);
+    click(&mut runtime, "dictate");
+    open(&mut runtime, &second);
+    click(&mut runtime, "dictation-away-open");
+    assert_eq!(main_of(&runtime).thread_id(), Some(first.as_str()));
+    assert!(runtime.find("dictation-away").is_none());
+    assert_eq!(button(&runtime).as_deref(), Some("Finish voice input"));
+    assert_eq!(mic.open.get(), 1);
+
+    open(&mut runtime, &second);
+    click(&mut runtime, "dictation-away-cancel");
+    assert_eq!((mic.open.get(), cancelled(&runtime)), (0, 1));
+    assert_eq!(finished(&runtime), 0);
+    assert!(runtime.find("dictation-away").is_none());
+}
+
+#[test]
+fn words_for_a_thread_that_is_gone_go_nowhere_and_are_said_to() {
+    let (mut runtime, mic) = ready();
+    let (first, second) = two_threads(&runtime);
+    click(&mut runtime, "dictate");
+    open(&mut runtime, &second);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.view.shell.threads.retain(|one| one.id != first);
+    settle(&mut runtime);
+    click(&mut runtime, "dictation-away");
+    assert_eq!(mic.open.get(), 0);
+    written(&mut runtime, "Too late");
+    assert_eq!(draft(&runtime), "");
+    let said = toasted(&runtime).expect("said").0;
+    assert_eq!(said, "Not added: the thread of this recording is gone.");
 }
 
 #[test]
@@ -347,12 +402,15 @@ fn a_recording_goes_on_beside_another_pane_and_its_words_go_where_it_was_made() 
 }
 
 #[test]
-fn the_microphone_closes_when_its_button_goes_out_of_sight_and_with_the_window() {
+fn the_microphone_stays_in_sight_over_a_page_and_closes_with_the_window() {
     let (mut runtime, mic) = ready();
     click(&mut runtime, "dictate");
     let main = runtime.state.main_mut().expect("the main screen");
     main.open_settings(Page::Appearance);
     woken(&mut runtime);
+    // It goes on, and the pill over the page is what stops it.
+    assert_eq!((mic.open.get(), finished(&runtime)), (1, 0));
+    click(&mut runtime, "dictation-away");
     assert_eq!(mic.open.get(), 0);
     assert_eq!(finished(&runtime), 1);
 

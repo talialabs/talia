@@ -802,6 +802,11 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                 .and_then(|main| themes_view::adding(app, main, dark)),
         )
         .children(notices_view::view(app, main, dark, width))
+        // Over every page: the microphone is never open without a way to see and stop it.
+        .children(
+            app.main()
+                .and_then(|main| dictation_view::away(app.look(dark), main)),
+        )
         .children(recent_view::overlay(app, main, dark))
         .children(ssh_view::question(app, look, cx.window_size()))
         // Last, so that it renames nothing when it comes and goes.

@@ -130,6 +130,94 @@ fn unavailable(look: &Look, why: String) -> El {
     row().key("dictation").child(button)
 }
 
+/// The recording whose thread is off the screen, at the top of the window: its thread's name leads
+/// back, its button does what the microphone in the thread does, the cross drops it.
+pub fn away(look: &Look, main: &Main) -> Option<El> {
+    let (title, shown) = main.dictating_away()?;
+    let (name, on) = match shown.phase {
+        Phase::Preparing => ("Cancel voice input", true),
+        Phase::Recording => ("Finish voice input", true),
+        Phase::Transcribing if shown.cleaning => ("Skip cleanup", true),
+        Phase::Transcribing => ("Transcribing", false),
+        Phase::Failed { again: true, .. } => ("Retry transcription", true),
+        Phase::Failed { .. } => ("Dismiss voice input error", true),
+        Phase::Silent { .. } => ("No speech heard", false),
+    };
+    let said = match shown.phase {
+        Phase::Failed { message, .. } => message.clone(),
+        _ => name.to_owned(),
+    };
+    let square = |key: &'static str, label: &'static str| {
+        el().key(key)
+            .role("button")
+            .focusable(true)
+            .label(label)
+            .help(label)
+            .size(28.0, 28.0)
+            .radius(14.0)
+            .center()
+    };
+    let open = el()
+        .key("dictation-away-open")
+        .role("button")
+        .focusable(true)
+        .label(title.clone())
+        .h(28.0)
+        .max_w(240.0)
+        .px(10.0)
+        .radius(14.0)
+        .center()
+        .hover_fill(look.hover)
+        .child(text(title).font(SMALL_MEDIUM).color(look.text).truncate())
+        .on_press(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.open_dictated_thread();
+            }
+        });
+    let mic = square("dictation-away", name)
+        .help(said.clone())
+        .aria_disabled(!on)
+        .child(sign(look, Some(&shown)));
+    let mic = if on {
+        mic.hover_fill(look.hover)
+            .on_press(|app: &mut App, _: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.press_dictation_away();
+                }
+            })
+    } else {
+        mic
+    };
+    let drop = square("dictation-away-cancel", "Cancel voice input")
+        .hover_fill(look.hover)
+        .child(icon(&icons::CLOSE, 14.0).color(look.muted))
+        .on_press(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.cancel_dictation();
+            }
+        });
+    let pill = row()
+        .key("pill")
+        .p(2.0)
+        .gap(2.0)
+        .items_center()
+        .radius(16.0)
+        .fill(look.raised)
+        .border(1.0, look.line)
+        .box_shadow(look.raised_shadow)
+        .child(open)
+        .child(mic)
+        .child(drop);
+    Some(
+        row()
+            .key("dictation-away-bar")
+            .pin(Some(8.0), Some(0.0), None, Some(0.0))
+            .justify_center()
+            .child(pill)
+            .child(status(&said).key("dictation-away-status")),
+    )
+}
+
 /// The microphone in the popover of a comment on a quote, and what is happening beside it.
 pub fn comment_button(look: &Look, main: &Main) -> Option<El> {
     let shown = main.dictating_comment();
