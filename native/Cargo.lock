@@ -2666,6 +2666,7 @@ dependencies = [
  "getrandom 0.4.4",
  "icu_collator",
  "jiff",
+ "rustix",
  "serde",
  "sha2",
  "talia-json",
