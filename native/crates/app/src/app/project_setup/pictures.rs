@@ -196,19 +196,23 @@ impl Main {
                 return;
             };
             let source = Source::Path(address.to_owned());
-            main.get_file(source, drawn, move |main, file| {
-                let decoded = file.as_ref().ok().and_then(|file| file.decoded.as_ref());
-                let Some(decoded) = decoded else {
-                    return;
-                };
-                let (width, height) = decoded.size;
-                let pixels = Pixels::from_rgba(width, height, decoded.rgba.clone());
-                if let Some(files) = &mut main.project_setup.files
-                    && files.cwd == cwd
-                {
-                    files.thumbnails.insert(path, Some(pixels));
-                }
-            });
+            main.get_file(
+                source,
+                |file| drawn(file, SIDE),
+                move |main, file| {
+                    let decoded = file.as_ref().ok().and_then(|file| file.decoded.as_ref());
+                    let Some(decoded) = decoded else {
+                        return;
+                    };
+                    let (width, height) = decoded.size;
+                    let pixels = Pixels::from_rgba(width, height, decoded.rgba.clone());
+                    if let Some(files) = &mut main.project_setup.files
+                        && files.cwd == cwd
+                    {
+                        files.thumbnails.insert(path, Some(pixels));
+                    }
+                },
+            );
         });
     }
 
