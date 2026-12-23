@@ -66,7 +66,7 @@ fn focused(runtime: &Runtime<App>) -> String {
     focused.map(|one| one.path.clone()).unwrap_or_default()
 }
 
-fn answer_last(runtime: &mut Runtime<App>) {
+pub(crate) fn answer_last(runtime: &mut Runtime<App>) {
     let number = { actions(runtime).iter().rev() }.find_map(|action| match action {
         Action::Call { number, .. } => Some(*number),
         _ => None,

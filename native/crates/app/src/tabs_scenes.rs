@@ -15,9 +15,21 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("tabs-dark", |app| tabs(app, true)),
     ("new-tab", |app| new_tab(app, false)),
     ("new-tab-dark", |app| new_tab(app, true)),
-    ("beside-approval", |app| beside(app, scenes::approval)),
-    ("beside-question", |app| beside(app, scenes::question)),
-    ("beside-streaming", |app| beside(app, scenes::streaming)),
+    ("beside-approval", |app| {
+        beside(app, false, scenes::approval, None);
+    }),
+    ("beside-question", |app| {
+        beside(app, false, scenes::question, None);
+    }),
+    ("beside-streaming", |app| {
+        beside(app, false, scenes::streaming, None);
+    }),
+    ("beside-streaming-dark", |app| {
+        beside(app, true, scenes::streaming, None);
+    }),
+    ("beside-two", |app| {
+        beside(app, false, scenes::approval, Some(scenes::streaming));
+    }),
     ("tab-menu", |app| {
         tabs(app, false);
         let now = app.now;
@@ -39,26 +51,36 @@ fn tabs(app: &mut App, dark: bool) {
     main.open_row("t1");
 }
 
-/// Thread t1, which has the keyboard, and right of it t3 with what `right` shows.
-fn beside(app: &mut App, right: fn(&mut App, bool)) {
-    right(app, false);
-    let thread = app.main().and_then(|main| main.view.thread.clone());
-    scenes::tools(app, false);
-    let (Some(main), Some(mut thread)) = (app.main_mut(), thread) else {
-        return;
-    };
-    Arc::make_mut(&mut thread).id = "t3".to_owned();
-    let beside = Beside {
-        thread,
-        changes: None,
-        details: Arc::default(),
-    };
+type Other = fn(&mut App, bool);
+
+/// Thread t1, which has the keyboard, right of it t3 with what one scene shows, and below that t4
+/// with what another does.
+fn beside(app: &mut App, dark: bool, right: Other, below: Option<Other>) {
+    let mut shown = HashMap::new();
+    for (id, scene) in [("t3", Some(right)), ("t4", below)] {
+        let Some(scene) = scene else { continue };
+        scene(app, dark);
+        let thread = app.main().and_then(|main| main.view.thread.clone());
+        let Some(mut thread) = thread else { return };
+        Arc::make_mut(&mut thread).id = id.to_owned();
+        let one = Beside {
+            thread,
+            changes: None,
+            details: Arc::default(),
+        };
+        shown.insert(id.to_owned(), one);
+    }
+    scenes::tools(app, dark);
+    let Some(main) = app.main_mut() else { return };
     main.open_in_tab("t1");
     let left = main.pane();
     main.open_beside("t3", Direction::Right);
+    if below.is_some() {
+        main.open_beside("t4", Direction::Down);
+    }
     main.focus_pane(left);
     let mut view = main.view.clone();
-    view.beside = Arc::new(HashMap::from([("t3".to_owned(), beside)]));
+    view.beside = Arc::new(shown);
     main.show_at_once(view);
 }
 

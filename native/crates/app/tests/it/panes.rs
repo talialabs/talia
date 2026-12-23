@@ -1,13 +1,18 @@
 //! Two threads side by side: what is asked, pressed and said in one leaves the other alone.
 
-use rune::{Key, KeyEvent, Runtime};
+use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::json;
 use talia_native::app::{App, Main, PaneId};
+use talia_native::{SIZE, host_with};
 use talia_native_client::tabs::Direction;
-use talia_native_client::{Action, Call, Event, Refusal};
+use talia_native_client::threads::actions::RowAction;
+use talia_native_client::{Action, Call, Event, Refusal, Store};
+use talia_native_testing::{Home, Server};
 
+use crate::server::{now, until};
+use crate::tabs::answer_last;
 use crate::window::{actions, main_of, toasted};
-use crate::{scene, settle};
+use crate::{FRAME, scene, settle};
 
 fn main_mut(runtime: &mut Runtime<App>) -> &mut Main {
     runtime.state.main_mut().expect("the main screen")
@@ -265,4 +270,106 @@ fn what_waits_for_a_second_press_ends_with_the_keyboard() {
     assert!(!main_of(&runtime).commits.menu);
     main_mut(&mut runtime).focus_pane(left);
     assert!(!main_of(&runtime).commits.menu);
+}
+
+#[test]
+fn a_thread_that_is_archived_or_gone_takes_its_pane_along() {
+    for archived in [true, false] {
+        let mut runtime = scene("beside-two");
+        let (left, right) = both(&runtime);
+        assert_eq!(main_of(&runtime).panes().len(), 3);
+        if archived {
+            // From the list, while the keyboard is on the left.
+            main_mut(&mut runtime).row_action("t3", RowAction::Archive);
+            answer_last(&mut runtime);
+        } else {
+            let main = main_mut(&mut runtime);
+            let mut view = main.view.clone();
+            let mut shell = (*view.shell).clone();
+            shell.threads.retain(|row| row.id != "t3");
+            view.shell = shell.into();
+            main.show_at_once(view);
+        }
+        settle(&mut runtime);
+        let main = main_of(&runtime);
+        assert_eq!(main.panes().len(), 2, "{archived}");
+        assert!(main.pane_ref(right).is_none(), "{archived}");
+        assert_eq!((main.pane(), main.thread_id()), (left, Some("t1")));
+        assert!(main.pane_of("t4").is_some());
+    }
+}
+
+#[test]
+fn archiving_the_thread_with_the_keyboard_gives_it_to_the_other() {
+    let mut runtime = scene("beside-streaming");
+    let (left, right) = both(&runtime);
+    main_mut(&mut runtime).row_action("t1", RowAction::Archive);
+    answer_last(&mut runtime);
+    let main = main_of(&runtime);
+    assert_eq!(main.panes(), [right]);
+    assert!(main.pane_ref(left).is_none());
+    assert_eq!(main.thread_id(), Some("t3"));
+}
+
+#[test]
+fn both_threads_and_what_is_written_in_each_are_there_after_a_restart() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, session) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        for (id, title) in [("one", "First"), ("two", "Second")] {
+            server.create_thread(&session, id, title).await;
+        }
+        (server, session)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    store.save(&session).expect("a session");
+    let start = || {
+        let host = host_with(store.clone(), now);
+        host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0))
+    };
+    // Loaded in both, so the client follows both.
+    let shows = |runtime: &Runtime<App>, thread: &str| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| {
+            let pane = main.pane_of(thread);
+            pane.is_some_and(|pane| {
+                main.with_pane(pane, |main| main.thread().is_some()) == Some(true)
+            })
+        })
+    };
+    let mut runtime = start();
+    until(&mut runtime, "a thread", |runtime| {
+        shows(runtime, "one") || shows(runtime, "two")
+    });
+    let main = main_mut(&mut runtime);
+    main.open_in_tab("one");
+    main.open_beside("two", Direction::Right);
+    main.draft.insert("for the second");
+    let left = main.pane_of("one").expect("a pane");
+    main.in_pane(left, |main| main.draft.insert("for the first"));
+    until(&mut runtime, "both threads", |runtime| {
+        shows(runtime, "one") && shows(runtime, "two")
+    });
+    runtime.frame(FRAME);
+    drop(runtime);
+
+    let mut runtime = start();
+    until(&mut runtime, "both threads again", |runtime| {
+        shows(runtime, "one") && shows(runtime, "two")
+    });
+    let main = main_of(&runtime);
+    assert_eq!(main.thread_id(), Some("two"));
+    let written = |thread: &str| {
+        let pane = main.pane_of(thread).and_then(|pane| main.pane_ref(pane));
+        pane.expect("a pane").draft.text.to_string()
+    };
+    assert_eq!(
+        (written("one"), written("two")),
+        ("for the first".to_owned(), "for the second".to_owned())
+    );
+    drop(runtime);
+    tokio.block_on(server.kill());
 }
