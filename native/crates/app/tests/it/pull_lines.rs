@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use talia_native::app::{App, Main};
 use talia_native::pull_code_scenes::{self, comment_on};
 use talia_native::{SIZE, issues_scenes, scenes};
+use talia_native_client::pull_code::DIFF;
 use talia_native_client::{NOT_REACHED, Refusal, Store};
 
 use crate::changes::a_stuck_header_covers_the_lines;
@@ -456,20 +457,12 @@ fn a_diff_is_read_past_what_the_server_keeps_and_loses_the_old_later_pages() {
     );
     settle(&mut runtime);
     // Not before the server has said that it dropped what it kept.
-    let before = asked(&runtime, "pullRequests.diff").len();
+    let before = asked(&runtime, DIFF).len();
     heard(&mut runtime, "pullRequests.invalidate", Value::Null);
-    assert_eq!(asked(&runtime, "pullRequests.diff").len(), before + 1);
-    heard(
-        &mut runtime,
-        "pullRequests.diff",
-        pull_code_scenes::page(Some("2")),
-    );
+    assert_eq!(asked(&runtime, DIFF).len(), before + 1);
+    heard(&mut runtime, DIFF, pull_code_scenes::page(Some("2")));
     press(&mut runtime, "pull-code-load");
-    heard(
-        &mut runtime,
-        "pullRequests.diff",
-        pull_code_scenes::page(None),
-    );
+    heard(&mut runtime, DIFF, pull_code_scenes::page(None));
     let withheld = |runtime: &Runtime<App>| {
         let code = main_of(runtime).pull_code().expect("the code tab");
         let mut files = code.files().iter();
@@ -481,7 +474,7 @@ fn a_diff_is_read_past_what_the_server_keeps_and_loses_the_old_later_pages() {
     main.load_withheld("pnpm-lock.yaml");
     heard(
         &mut runtime,
-        "pullRequests.diff",
+        DIFF,
         json!({"patch": "diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml\n--- a/pnpm-lock.yaml\n\
                 +++ b/pnpm-lock.yaml\n@@ -1 +1 @@\n-a\n+b\n",
             "truncated": false, "nextCursor": null}),
@@ -496,11 +489,7 @@ fn a_diff_is_read_past_what_the_server_keeps_and_loses_the_old_later_pages() {
     answer_page(main, &detail, &pull_code_scenes::lines_activity());
     settle(&mut runtime);
     heard(&mut runtime, "pullRequests.invalidate", Value::Null);
-    heard(
-        &mut runtime,
-        "pullRequests.diff",
-        pull_code_scenes::page(Some("2")),
-    );
+    heard(&mut runtime, DIFF, pull_code_scenes::page(Some("2")));
     let code = main_of(&runtime).pull_code().expect("the code tab");
     assert_eq!(code.next_cursor(), Some("2"));
     assert!(withheld(&runtime));
@@ -571,12 +560,12 @@ fn a_file_is_not_read_by_itself_before_the_server_dropped_what_it_kept() {
             text: "No.".to_owned(),
         }),
     );
-    let before = asked(&runtime, "pullRequests.diff").len();
+    let before = asked(&runtime, DIFF).len();
     let forgotten = asked(&runtime, "pullRequests.invalidate").len();
     let main = runtime.state.main_mut().expect("the main screen");
     main.load_withheld("pnpm-lock.yaml");
     settle(&mut runtime);
-    assert_eq!(asked(&runtime, "pullRequests.diff").len(), before);
+    assert_eq!(asked(&runtime, DIFF).len(), before);
     assert_eq!(
         asked(&runtime, "pullRequests.invalidate").len(),
         forgotten + 1

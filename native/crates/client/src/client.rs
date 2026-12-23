@@ -10,6 +10,7 @@ mod details;
 mod kept;
 mod opened;
 mod outbox;
+mod posted;
 mod receive;
 mod run;
 mod wake;
@@ -183,7 +184,8 @@ pub enum Action {
         thread: String,
         request: String,
     },
-    /// Any other request. Its answer is an [`Event::Answered`] with the same number.
+    /// Any other request, on the socket or to a route ([`Call::is_posted`]). Its answer is an
+    /// [`Event::Answered`] with the same number.
     Call {
         number: u64,
         call: Call,
