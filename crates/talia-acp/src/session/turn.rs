@@ -101,6 +101,9 @@ pub(crate) struct Turn {
     tool_started: HashMap<String, Timestamp>,
     skipped: HashMap<String, usize>,
     pub interrupted: bool,
+    /// It is over and did not complete, which counts where it is kept for its
+    /// children.
+    pub cut_short: bool,
     /// What holds the turn once its prompt is answered.
     pub held: Held,
     pub usage: Option<Object>,
@@ -216,6 +219,30 @@ impl Turn {
         }
     }
 
+    /// Drops what the turn showed itself: what is kept of it for children
+    /// writes on their cards alone, and is no larger than those.
+    pub(super) fn keep_cards_only(&mut self, cards: &HashSet<String>) {
+        self.subagents.retain(|task, _| cards.contains(task));
+        self.tools = IndexMap::new();
+        self.messages = Vec::new();
+        self.texts = Texts::default();
+        self.own_plan = None;
+        self.outgoing = None;
+        self.input.message.text = String::new();
+        self.input.message.attachments = Vec::new();
+        self.input.app_context = Vec::new();
+        self.input.agent_feedback = None;
+        self.terminal_commands = HashMap::new();
+        self.tool_started = HashMap::new();
+        self.skipped = HashMap::new();
+        self.subagent_calls = HashSet::new();
+        self.stopped_calls = HashSet::new();
+        self.offered = HashMap::new();
+        self.steers = Vec::new();
+        self.boundary = None;
+        self.completed_step = None;
+    }
+
     pub fn new(
         input: StartTurn,
         id: ProviderTurnId,
@@ -239,6 +266,7 @@ impl Turn {
             subagents: IndexMap::new(),
             subagents_outlive: false,
             inherited_subagents: false,
+            cut_short: false,
             subagent_calls: HashSet::new(),
             own_plan: None,
             cancel_check: None,

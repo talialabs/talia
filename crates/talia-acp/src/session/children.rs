@@ -64,7 +64,7 @@ impl Child {
 #[derive(Default)]
 pub(super) struct Children {
     known: IndexMap<String, Child>,
-    /// The completed turns that still show one.
+    /// The finished turns that still show one.
     kept: Vec<Turn>,
     /// The last turn left one at work, which the next one counts as its own
     /// (`carryoverSubagents`).
@@ -82,11 +82,24 @@ impl Children {
         child.is_some_and(|child| child.owner.as_ref() == Some(&turn.id))
     }
 
+    /// The cards `turn` shows of them, by their tasks.
+    pub fn cards(&self, turn: &Turn) -> HashSet<String> {
+        let own = self.known.values();
+        own.filter(|child| child.owner.as_ref() == Some(&turn.id))
+            .filter_map(|child| child.task.clone())
+            .collect()
+    }
+
+    /// Whether the turn `id` is one that completed and is kept.
+    fn completed(&self, id: &ProviderTurnId) -> bool {
+        self.kept.iter().any(|it| it.id == *id && !it.cut_short)
+    }
+
     pub fn keeps_turns(&self) -> bool {
         !self.kept.is_empty()
     }
 
-    /// Takes in what a call says of a child that a completed turn shows.
+    /// Takes in what a call says of a child that a finished turn shows.
     /// `false`: none does.
     pub fn report(&mut self, emit: &mut Emit<'_>, report: SubagentReport) -> bool {
         let mut kept = self.kept.iter_mut();
@@ -355,9 +368,9 @@ impl State {
                 continue;
             };
             let owner = children.known[&carded].owner.clone();
-            let shown = owner.as_ref().is_some_and(|owner| {
-                *owner == turn || children.kept.iter().any(|it| it.id == *owner)
-            });
+            let shown = owner
+                .as_ref()
+                .is_some_and(|owner| *owner == turn || children.completed(owner));
             if !shown {
                 continue;
             }
@@ -441,10 +454,11 @@ impl State {
         };
         let works = child.status == SubagentStatus::Running || children.work_below(session);
         let waits = !child.held.is_empty();
-        let kept = children.kept.iter().any(|it| it.id == owner);
-        // A completed turn keeps its child until it is given more to do.
+        let completed = children.completed(&owner);
+        // A completed turn keeps its child until it is given more to do; one
+        // that was cut short hands it to the next, whatever it has to say.
         let moves = (works && self.card_over(session) == Some(true))
-            || (owner != *turn && (!kept || more.is_some()) && (works || waits));
+            || (owner != *turn && (!completed || more.is_some()) && (works || waits));
         if moves {
             let known = if owner == *turn {
                 let turn = self.turn.as_ref();
@@ -497,8 +511,8 @@ impl State {
             Some((at.to_owned(), owner))
         });
         let shown = card.as_ref().filter(|(at, owner)| {
-            let held = self.turn.as_ref().is_some_and(|it| it.id == *owner)
-                || children.kept.iter().any(|it| it.id == *owner);
+            let held =
+                self.turn.as_ref().is_some_and(|it| it.id == *owner) || children.completed(owner);
             held && !(self.card_over(at) == Some(true) && working)
         });
         let Some((at, owner)) = shown else {
@@ -667,21 +681,26 @@ impl State {
         None
     }
 
-    /// A completed turn that shows a child at work is kept for it.
-    pub(super) fn keep_for_children(&mut self, turn: Turn) {
+    /// A finished turn keeps the cards of its children, over or not: a child
+    /// can always be given more (`child.subagent` and `child.owner`). Each is
+    /// in one turn, which goes once its children are another's or forgotten.
+    pub(super) fn keep_for_children(&mut self, mut turn: Turn, completed: bool) {
         let children = &mut self.work.children;
+        let cards = children.cards(&turn);
+        if cards.is_empty() {
+            return;
+        }
         // One that is over is shown at work as long as one below it works.
-        let shows = children.known.values().any(|child| {
+        children.left_working |= children.known.values().any(|child| {
             let task = child.task.as_ref();
             let card = task.and_then(|task| turn.subagents.get(task));
             child.owner.as_ref() == Some(&turn.id)
                 && (child.status == SubagentStatus::Running
                     || card.is_some_and(Subagent::is_working))
         });
-        if shows {
-            children.left_working = true;
-            children.kept.push(turn);
-        }
+        turn.cut_short = !completed;
+        turn.keep_cards_only(&cards);
+        children.kept.push(turn);
     }
 
     /// Ends the children that work, as their process ends or Stop ends them,

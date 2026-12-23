@@ -35,7 +35,10 @@ impl State {
             self.work.children.left_working |= !self.carried.is_empty();
             return;
         }
-        turn.settle_subagents(emit, ending);
+        // A child that is told of as a session is not its turn's to end: it
+        // works on until it says otherwise, or Stop or its process ends it.
+        let children = self.work.children.cards(turn);
+        turn.settle_subagents(emit, ending, &children);
         if ending != Ending::Completed {
             let status = match ending {
                 Ending::Interrupted => SubagentStatus::Interrupted,
