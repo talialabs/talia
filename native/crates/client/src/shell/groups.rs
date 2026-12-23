@@ -1,11 +1,88 @@
 //! The projects of every paired server, those of one repository as one, as the web app groups them
-//! (`buildProjectGroups`, `packages/client-runtime/src/state/projectGrouping.ts`), in its default
-//! mode, `repository`.
+//! (`buildProjectGroups`, `packages/client-runtime/src/state/projectGrouping.ts`), by the
+//! grouping rule of each checkout.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
+
+use serde_json::Value;
 
 use crate::thread_pulls::identity::Identity;
 use crate::wire::Project;
+
+/// The keys of this device's choices, as the web app's client settings have them.
+pub const MODE: &str = "sidebarProjectGroupingMode";
+pub const OVERRIDES: &str = "sidebarProjectGroupingOverrides";
+
+/// What a checkout joins by (`SidebarProjectGroupingMode`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Mode {
+    /// Every checkout of the repository.
+    #[default]
+    Repository,
+    /// Those at the same folder of the repository.
+    RepositoryPath,
+    /// None: it is a project of its own.
+    Separate,
+}
+
+impl Mode {
+    pub const ALL: [Mode; 3] = [Mode::Repository, Mode::RepositoryPath, Mode::Separate];
+
+    #[must_use]
+    pub fn id(self) -> &'static str {
+        match self {
+            Mode::Repository => "repository",
+            Mode::RepositoryPath => "repository_path",
+            Mode::Separate => "separate",
+        }
+    }
+
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Mode::Repository => "Group by repository",
+            Mode::RepositoryPath => "Group by repository path",
+            Mode::Separate => "Keep separate",
+        }
+    }
+
+    #[must_use]
+    pub fn of_id(id: &str) -> Option<Mode> {
+        Mode::ALL.into_iter().find(|mode| mode.id() == id)
+    }
+}
+
+/// This device's choice: the rule of every checkout, and of some by their [`checkout_key`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Rules {
+    pub mode: Mode,
+    pub overrides: BTreeMap<String, Mode>,
+}
+
+impl Rules {
+    /// From what is kept under [`MODE`] and [`OVERRIDES`].
+    #[must_use]
+    pub fn read(mode: &Value, overrides: &Value) -> Rules {
+        let own = overrides.as_object().into_iter().flatten();
+        Rules {
+            mode: mode.as_str().and_then(Mode::of_id).unwrap_or_default(),
+            overrides: own
+                .filter_map(|(key, one)| Some((key.clone(), Mode::of_id(one.as_str()?)?)))
+                .collect(),
+        }
+    }
+
+    fn of(&self, checkout: &str) -> Mode {
+        self.overrides.get(checkout).copied().unwrap_or(self.mode)
+    }
+}
+
+/// What a checkout's rule is kept under: its server and folder (`derivePhysicalProjectKey`).
+#[must_use]
+pub fn checkout_key(server: &str, workspace_root: &str) -> String {
+    format!("{server}:{}", normalized(workspace_root))
+}
 
 /// A project and the server it is of. Two servers may both have a project of one id.
 #[derive(Clone, Copy, Debug)]
@@ -43,12 +120,13 @@ impl Group<'_> {
 pub fn groups<'a>(
     lists: impl IntoIterator<Item = (&'a str, &'a [Arc<Project>])>,
     preferred: &str,
+    rules: &Rules,
 ) -> Vec<Group<'a>> {
     // The projects of one server at one folder are one place (`resolvePhysicalProjects`).
     let mut places: Vec<(String, Vec<Member<'a>>)> = Vec::new();
     for (server, projects) in lists {
         for project in projects {
-            let key = format!("{server}:{}", normalized(&project.workspace_root));
+            let key = checkout_key(server, &project.workspace_root);
             let member = Member { server, project };
             match places.iter_mut().find(|(known, _)| *known == key) {
                 Some((_, members)) => members.push(member),
@@ -68,10 +146,24 @@ pub fn groups<'a>(
                 .max_by_key(|one| freshness(*one))
                 .and_then(|one| one.project.repository_identity.as_ref())
         });
+        let mode = rules.of(&physical);
+        // A folder with a repository has its identity and its place in it (`selectProjectIdentitySource`).
         let key = identity
-            .map(grouping_key)
-            .filter(|key| !key.is_empty() && !key.contains('\0'))
-            .map_or(physical, str::to_owned);
+            .filter(|_| mode != Mode::Separate)
+            .and_then(|identity| {
+                let key = grouping_key(identity);
+                if key.is_empty() || key.contains('\0') {
+                    return None;
+                }
+                let folder = &winner.project.workspace_root;
+                Some(match relative(Some(identity), folder) {
+                    Some(path) if mode == Mode::RepositoryPath && !path.is_empty() => {
+                        format!("{key}::{path}")
+                    }
+                    _ => key.to_owned(),
+                })
+            })
+            .unwrap_or(physical);
         let place = Place {
             winner,
             identity,

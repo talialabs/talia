@@ -439,12 +439,23 @@ impl Main {
         }
     }
 
+    /// Starts those that the pane has drawn when they could not be started yet: the server's list
+    /// or the thread's folder was not known.
+    pub(super) fn start_drawn_terminals(&mut self) {
+        let parts = { self.held_terminal() }.map(|tab| self.terminal_parts(tab));
+        for part in parts.into_iter().flatten() {
+            if self.terminal(&part).is_none() {
+                self.fit_terminal(&part);
+            }
+        }
+    }
+
     fn start_terminal(&mut self, id: Id, size: Size) {
         let Some(place) = self.terminal_place() else {
             return;
         };
         self.follow_terminals();
-        // The view measures again when the list has come.
+        // `confirm_splits` comes back to it when the list has come.
         if self.terminal.unconfirmed.contains(&id) {
             return;
         }

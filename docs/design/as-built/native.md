@@ -507,8 +507,11 @@ task).
   threads hide what it hides, and a layout an agent set on a server is taken
   once. Settings, Appearance, "Sidebar thread rows": press an item for what can be
   done with it, where the web app drags. A title of two lines is measured, so a
-  card grows with it. Missing: the sample cards of the web app's editor, and
-  draft cards do not follow the layout.
+  card grows with it. The editor draws the card being arranged and the web app's
+  sample threads (`client/src/glance/preview.rs`, the same mixes by seed as
+  upstream, with talia's own name in them; `row_samples_view.rs`), with
+  "Multiple environments" and "Randomize". Missing: the samples' width cannot be
+  dragged, and draft cards do not follow the layout.
 - Drafts (`app/src/app/threads/drafts.rs`, `drafts_view.rs`; the upstream file is
   `sidebar/SidebarDraftBlock.tsx`): a row for each new thread that something is
   written in, above the threads and not while searching; the latest begun first,
@@ -767,14 +770,17 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   `projectSettingsOverrides` holds it with `hold_project_entry`, since the server
   replaces it whole. The Lucide drawings are generated
   (`client/tests/upstream/project_icons.mjs`).
-- Missing on that page: the grouping rule of a checkout (the Checkouts part; one
-  server's checkouts of a repository are separate projects) and the projects of
-  other servers than the shown one.
+- The list has the projects of every paired server, the shown one's first, with
+  the server's name where there are several; a press opens the page on the
+  project's server (`App::open_project_page_on`). Unlike the web app, the list has
+  a row per checkout, not per group, and a page writes to its own checkout.
+- "Checkouts" (`project_setup_view/checkouts.rs`) gives every checkout of the
+  project's group its grouping rule, kept on the device as the web app's
+  `sidebarProjectGroupingMode` and `…Overrides` (`shell::groups::Rules`, checked
+  against upstream in `tests/upstream/groups.mjs`). The device's own rule has no
+  control here; it stays "Group by repository".
 - The worktree commands are read when the page opens, after an approval and on a
   new connection; a read that failed has Retry.
-- Left of its review: `icon::of` takes the project of the server it is given: a
-  row of another server drawn with the shown one may carry the picture of a
-  project of the same id.
 - For tests: the folder of `Home::new()` is not a git repository until the test
   runs `git init`. A draft that holds an earlier worktree writes it into its row
   (`Draft::hold`), where the message field's lists read the folder.
@@ -897,10 +903,11 @@ From a pull request into a thread (`pull-ask`): `client/src/pull_ask.rs`,
   else into a new thread of the project; nothing is sent.
 - "Check out" opens a new thread's checkout dialog with the address in it, which
   asks for the folder or a worktree. The web app has the two in a menu.
-- "Add to chat" under a remark of the conversation, while a thread is beside:
-  the pull request's chip once, then the remark's.
-- Not built: "Add to chat" in the Timeline and Code tabs; a chosen part of a
-  description or comment.
+- "Add to chat" under a remark of the conversation, a review of the Timeline and
+  a conversation of the Code tab, while a thread is beside: the pull request's
+  chip once, then the remark's. A forge's words are used ("MR").
+- Not built: the web's "Add to agent" of lines chosen in the diff; in a GitHub
+  review's chip, its link and the line comments it posted.
 
 The Code and Timeline tabs (`pull-code`): `client/src/pull_code*`,
 `client/src/pull_timeline.rs` (order of files, test files, folds, rows of the
@@ -945,7 +952,7 @@ timeline and body previews are held against the web's code by
 - Left out of this version: completion of names in a comment's field.
 - Left out of this version: dictation in it.
 - Left out of this version: the diff settings changing a tab that is open.
-- Not built in Timeline: "Add to chat", avatars, where it was scrolled to.
+- Not built in Timeline: avatars, where it was scrolled to.
 
 ## Project actions
 
@@ -1236,7 +1243,7 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 - Own model prices and mappings (`app/src/app/usage_rest.rs`,
   `usage_rest_view.rs`): what a field takes, what the table says and what a
   save sends are in `client/src/usage/prices.rs`, held against the web's code
-  by `tests/upstream/usage-prices.mjs`. One write at a time; after a broken
+  by `tests/upstream/usage-prices.mjs`. One save at a time; after a broken
   connection the edits stay and nothing is sent again by itself.
 - Period, metric and left-out providers are kept in this device's preferences
   (`client/src/usage/kept.rs`).
@@ -1250,12 +1257,15 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   `pinnedEnvironmentIds`; removing the machine drops it). Pinned ones come first
   once the list is opened again. Missing: the web app's pin shortcut on the
   highlighted row, and its pins' effect on its other pickers of machines.
+- "Apply to" of the price dialog chooses the machines written to, starting from
+  the page's choice. Each is written over its own connection, answers for itself
+  and only a failed one is written again ("Retry failed saves"); after a lost
+  answer it says so, never "failed". A machine that is not connected is named as
+  offline. While such a machine is chosen its prices are unknown and the cells
+  say "Unavailable", as the web app's do.
 - The price fields offer the model names seen in the sessions of the chosen
   machines, behind a button beside the field (the web uses `datalist`s).
 - Not built yet (web files under `apps/web/src/components/usage/` unless said):
-  - One price for several machines, with a result and a retry for each:
-    `UsagePriceOverrides.tsx`, `usagePriceTargets.ts`. `prices.rs` already
-    decides over several targets; `app/src/app/usage_rest.rs` gives it one.
   - Redeeming a reset credit (they are only counted; it spends a credit, so ask
     first and send once): `UsageLimits.tsx` (`useResetCredit`, `OUTCOME_TEXT`),
     `UsageLimitsPooled.tsx`, and `consumeResetCredit` in
@@ -1456,7 +1466,13 @@ Page Voice also holds "Your dictionary" (this device; other spellings; at most 1
 switches translate (only where the server's model translates), silence filtering (off for OpenAI)
 and filler words; all go with each recording. Spellings are not brought to one Unicode form, as the
 web app does. The dictation shortcut's mode (Auto, Hold, Toggle) is chosen there too.
-Missing: cleanup, raw audio, the model test and the engine rows.
+"Clean up transcripts" (off until switched on, on this device) sends the transcript, at most 3 x 1024
+characters of the draft around the cursor, the dictionaries, the instructions (built in, or one's
+own) and the correction cue to the server's `post-process` route; "Skip cleanup" adds the words as
+heard. The draft is the one of when the recording began, as are the consent, instructions and
+cue. A dictated comment on a quote is cleaned the same way. No control for the cleanup model (a server
+setting).
+Missing: raw audio, the model test and the engine rows.
 
 Under it stands the "Shared dictionary" (the server's `speechProjectCustomWords`), and with a
 project picked in the page's head the "Project dictionary": it shows the server's list until the

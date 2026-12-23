@@ -15,6 +15,7 @@ const SECONDS = {
   "two threads at once": 14,
   "a queued message": 15,
   "a long thread": 36,
+  "a thread of finished work, folded": 120,
   "undo, with and without files": 56,
   "a thread deleted with its worktree": 63,
   "a terminal": 18,
