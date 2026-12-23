@@ -44,6 +44,7 @@ pub mod forges;
 pub mod forks;
 pub mod glance;
 pub mod handoff;
+pub mod handoff_link;
 pub mod handoff_request;
 pub mod html;
 pub mod http;

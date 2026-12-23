@@ -457,6 +457,11 @@ pub enum Ask {
         label: Option<String>,
         scopes: Vec<&'static str>,
     },
+    /// A one-use code with which another server links this one, for agents there to do at most
+    /// `access` here (`createPeerPairingCodeCommand`).
+    PeerCode {
+        access: String,
+    },
     RevokeLink {
         id: String,
     },
@@ -470,6 +475,9 @@ pub enum Ask {
         access: &'static str,
     },
 }
+
+/// As upstream labels such a code; the server's list of clients shows it.
+const PEER_CODE_LABEL: &str = "T3 Code link";
 
 /// The answer to an [`Ask`].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -505,7 +513,9 @@ impl Ask {
     fn path(&self) -> &'static str {
         match self {
             Self::Session => "/api/auth/session",
-            Self::Link { .. } | Self::ApprovalCode { .. } => "/api/auth/pairing-token",
+            Self::Link { .. } | Self::ApprovalCode { .. } | Self::PeerCode { .. } => {
+                "/api/auth/pairing-token"
+            }
             Self::RevokeLink { .. } => "/api/auth/pairing-links/revoke",
             Self::RevokeClient { .. } => "/api/auth/clients/revoke",
             Self::RevokeOthers => "/api/auth/clients/revoke-others",
@@ -523,6 +533,11 @@ impl Ask {
                 }
                 Some(body)
             }
+            Self::PeerCode { access } => Some(json!({
+                "label": PEER_CODE_LABEL,
+                "access": access,
+                "purpose": "peer-link",
+            })),
             Self::RevokeLink { id } => Some(json!({ "id": id })),
             Self::RevokeClient { session_id } => Some(json!({ "sessionId": session_id })),
             Self::RevokeOthers => Some(json!({})),
@@ -553,9 +568,19 @@ impl Ask {
             }
             Self::RevokeOthers => Reply::RevokedOthers(answer["revokedCount"].as_u64()?),
             Self::ApprovalCode { .. } => Reply::Code(Secret::new(words(answer, "credential")?)),
+            // A code for something else than what was asked for is not used.
+            Self::PeerCode { access } => {
+                if answer["purpose"] != "peer-link" || answer["access"] != access.as_str() {
+                    return None;
+                }
+                Reply::Code(Secret::new(words(answer, "credential")?))
+            }
         })
     }
 }
+
+/// The text of a refusal of [`Ask::PeerCode`] that the session's permissions caused.
+pub const NOT_ALLOWED: &str = "not_allowed";
 
 /// Asks the server. Its refusal has the tag [`REFUSED`] and no words; an answer that did not come has
 /// the client's `NOT_REACHED` and says why.
@@ -565,7 +590,13 @@ pub(crate) async fn ask(session: &Session, trust: &Trust, ask: &Ask) -> Result<R
         text: String::new(),
     };
     let answer = http::own_json(session, trust, ask.path(), ask.body()).await;
+    let peer_code = matches!(ask, Ask::PeerCode { .. });
     let bytes = answer.map_err(|error| match error {
+        // The hand-off card says another thing when the session may not make a code.
+        HttpError::SignInRefused if peer_code => Refusal {
+            tag: REFUSED.to_owned(),
+            text: NOT_ALLOWED.to_owned(),
+        },
         HttpError::SignInRefused | HttpError::Status(_) => refused(),
         other => Refusal {
             tag: NOT_REACHED.to_owned(),
