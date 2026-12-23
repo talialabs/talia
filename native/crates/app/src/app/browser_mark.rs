@@ -175,7 +175,7 @@ impl Main {
 
     /// The pointer on the page while a tool other than "Select" is in the hand. True when the page
     /// is not to hear of it.
-    pub(super) fn mark_pointer(&mut self, act: Act, at: (f64, f64), button: Button) -> bool {
+    pub(crate) fn mark_pointer(&mut self, act: Act, at: (f64, f64), button: Button) -> bool {
         let Some(on) = self.marking_mut() else {
             return false;
         };
