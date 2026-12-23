@@ -121,6 +121,7 @@ pub mod read_aloud;
 pub mod recent_threads;
 pub mod releases;
 pub mod requests;
+pub mod restore;
 pub mod retry;
 pub mod review;
 pub mod rewind;
