@@ -83,6 +83,7 @@ pub fn page_of(web: &str) -> Option<Page> {
         "tools" => Page::Tools,
         "threads" => Page::Threads,
         "browser" => Page::Browser,
+        "devices" => Page::Devices,
         "labs" => Page::Labs,
         "scheduled-tasks" => Page::Scheduled,
         "projects" => Page::Projects,

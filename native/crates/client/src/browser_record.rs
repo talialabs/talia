@@ -24,8 +24,15 @@ const WAITING: usize = 4;
 /// What time it is, for the pictures' places in the movie.
 pub type Clock = Arc<dyn Fn() -> Millis + Send + Sync>;
 
+/// A picture as it comes: the file a server sends, or pixels that are decoded already.
+#[derive(Clone)]
+enum Source {
+    File(Vec<u8>),
+    Pixels(Vec<u8>, (u32, u32)),
+}
+
 struct Picture {
-    file: Vec<u8>,
+    from: Source,
     at: u64,
 }
 
@@ -47,7 +54,7 @@ struct Take {
 
 #[derive(Default)]
 struct State {
-    last: Vec<u8>,
+    last: Option<Source>,
     take: Option<Take>,
 }
 
@@ -86,24 +93,23 @@ impl Tap {
     /// A picture arrived. Never waits for the encoder: what it cannot take is left out.
     pub fn seen(&self, file: &[u8]) {
         let mut state = self.state();
-        state.last.clear();
-        state.last.extend_from_slice(file);
-        let Some(take) = &mut state.take else {
-            return;
-        };
-        let now = (take.clock)();
-        let at = u64::try_from(now - take.began).unwrap_or(0);
-        let picture = Picture {
-            file: file.to_vec(),
-            at,
-        };
-        if now < take.next || take.waiting.load(Ordering::Acquire) >= WAITING {
-            take.held = Some(picture);
-            return;
+        state.last = Some(Source::File(file.to_vec()));
+        if let Some(take) = &mut state.take {
+            take.take_in(|| Source::File(file.to_vec()));
         }
-        take.next = now + take.every;
-        take.held = None;
-        take.send(picture);
+    }
+
+    /// The same for a picture that is decoded already, in RGBA. It costs nothing while nothing
+    /// is recorded; [`Tap::keep`] says what a recording starts with.
+    pub fn seen_pixels(&self, rgba: &[u8], size: (u32, u32)) {
+        if let Some(take) = &mut self.state().take {
+            take.take_in(|| Source::Pixels(rgba.to_vec(), size));
+        }
+    }
+
+    /// What is seen now, for a recording that begins.
+    pub fn keep(&self, rgba: Vec<u8>, size: (u32, u32)) {
+        self.state().last = Some(Source::Pixels(rgba, size));
     }
 
     /// Begins a recording into `path`, at most `frame_rate` pictures a second.
@@ -154,11 +160,8 @@ impl Tap {
             worker,
             path: path.to_owned(),
         };
-        if !state.last.is_empty() {
-            take.send(Picture {
-                file: state.last.clone(),
-                at: 0,
-            });
+        if let Some(from) = state.last.clone() {
+            take.send(Picture { from, at: 0 });
         }
         state.take = Some(take);
         Ok(())
@@ -187,6 +190,20 @@ impl Tap {
 }
 
 impl Take {
+    /// Sends a picture, or holds it as the newest where it came too soon.
+    fn take_in(&mut self, from: impl FnOnce() -> Source) {
+        let now = (self.clock)();
+        let at = u64::try_from(now - self.began).unwrap_or(0);
+        let picture = Picture { from: from(), at };
+        if now < self.next || self.waiting.load(Ordering::Acquire) >= WAITING {
+            self.held = Some(picture);
+            return;
+        }
+        self.next = now + self.every;
+        self.held = None;
+        self.send(picture);
+    }
+
     fn send(&mut self, picture: Picture) {
         self.waiting.fetch_add(1, Ordering::AcqRel);
         // A thread that has failed says so when the recording is ended.
@@ -205,7 +222,11 @@ fn write(
     let mut movie = None;
     for picture in pictures {
         waiting.fetch_sub(1, Ordering::AcqRel);
-        let Some((rgba, size)) = decode(&picture.file) else {
+        let picture_of = match picture.from {
+            Source::File(file) => decode(&file),
+            Source::Pixels(rgba, size) => Some((rgba, size)),
+        };
+        let Some((rgba, size)) = picture_of else {
             continue;
         };
         if movie.is_none()

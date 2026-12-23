@@ -34,6 +34,7 @@ mod conversation;
 mod covered;
 mod day;
 mod details_card;
+mod device_settings;
 mod devices;
 mod devices_tools;
 mod dictation;
