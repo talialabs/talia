@@ -138,7 +138,7 @@ impl<'a> Saved<'a> {
             // `.gitignore` back.
             let first = git.kept_ignored(&own.cwd, &self.attempt.ignored).await?;
             let states = [begun.as_str(), checkpoint];
-            let names = left_by_nobody(git, &first, before, &states).await?;
+            let names = changed_files(git, &first, before, &states).await?;
             since.extend(self.names(own, &names));
         }
         Ok((!since.is_empty()).then_some(since))
@@ -194,7 +194,7 @@ impl<'a> Saved<'a> {
             let checkpoint = self.attempt.target.checkpoint.r#ref.as_str();
             let (mut changed, mut is_as_before, mut failure) = (Vec::new(), true, None);
             for (at, own) in self.folders.iter().enumerate() {
-                let files = left_by_nobody(git, own, &now, &[before, checkpoint]).await?;
+                let files = changed_files(git, own, &now, &[before, checkpoint]).await?;
                 is_as_before &= git.has_same_files(&own.cwd, before, &now).await?;
                 let mut from = before;
                 if !files.is_empty() {
@@ -240,9 +240,9 @@ fn not_saved(error: talia_git::Error) -> RestoreFailure {
     }
 }
 
-/// The files of the snapshot `now` that a rewind to the checkpoint, the last of
-/// `states`, did not leave so, complete or in the middle.
-async fn left_by_nobody(
+/// The files of the snapshot `now` that somebody changed: none of `states` has them
+/// so, nor did git stop while it wrote one of those.
+async fn changed_files(
     git: &GitDriver,
     saved: &SavedFolder,
     now: &str,

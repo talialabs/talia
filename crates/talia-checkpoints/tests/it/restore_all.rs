@@ -545,6 +545,21 @@ async fn what_somebody_writes_in_a_folder_that_went_back_stays_when_the_undo_fai
     three.has_no_refs("two");
 }
 
+/// The checkpoint or the snapshot has it.
+#[tokio::test]
+async fn a_file_that_somebody_deletes_meanwhile_does_not_stop_the_undo() {
+    let gone = "rm -f {root}/three/a.txt {root}/three/mine.txt; touch {root}/deleted";
+    let three = Three::new(&while_cleaning("two", gone)).await;
+    assert!(three.undo().await.unwrap());
+    assert!(three.place.root.join("deleted").exists());
+    three.is_restored();
+
+    let three = cut_off().await;
+    three.place.sh("three", "rm a.txt mine.txt");
+    assert!(three.undo().await.unwrap());
+    three.is_restored();
+}
+
 /// Git can be stopped while it writes a file.
 #[tokio::test]
 async fn a_file_that_git_wrote_in_part_is_nobodys_work() {
