@@ -593,7 +593,7 @@ impl Launcher {
                     .filter(|server| server.created_by == Actor::Agent)
                     .map(|server| server.sender_thread_id.unwrap_or_else(|| thread_id.clone())),
                 message: None,
-                is_reused: false,
+                again: None,
                 project_check_started_at,
             };
             let scheduled = self
