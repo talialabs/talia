@@ -4460,6 +4460,10 @@ async function reviewGuide(walk) {
       .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
     assert.deepEqual(calls, [], "every call about the guide is answered");
     await enable(false);
+    // Back among the threads, where a step that follows starts: the settings
+    // cover the list of them.
+    await page.goto(origin);
+    await settle();
   } finally {
     fake.close();
     writeNoSsh(sandbox.bin);
