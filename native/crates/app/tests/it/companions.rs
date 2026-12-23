@@ -401,3 +401,60 @@ fn a_file_of_a_message_opens_beside_it_and_comes_back() {
     assert!(beside::tabs(&runtime).is_empty());
     assert!(main_of(&runtime).opened_attachment("f1").is_none());
 }
+
+/// How wide the column beside the conversation is, as a share of the window.
+fn beside_width(runtime: &Runtime<App>) -> f32 {
+    let columns = main_of(runtime).pane_columns();
+    assert_eq!(columns.len(), 2, "a column beside");
+    columns[1].width
+}
+
+/// Drags the edge between the conversation and what stands beside it to the left.
+fn widen_beside(runtime: &mut Runtime<App>, by: f32) {
+    let edge = main_of(runtime).pane_columns()[0].id.clone();
+    let face = format!("edge:{edge}/face");
+    let elements = runtime.elements();
+    let found = elements.iter().find(|one| one.path.ends_with(&face));
+    let [x, y, w, h] = found.expect("an edge").rect;
+    let from = [x + w / 2.0, y + h / 2.0];
+    crate::drag::drag(runtime, from, [from[0] - by, from[1]]);
+}
+
+fn share_widths(runtime: &mut Runtime<App>, on: bool) {
+    runtime.update(move |app, _| app.set_look("sharedPanelWidth", on.into()));
+    settle(runtime);
+}
+
+#[test]
+fn what_stands_beside_has_a_width_in_each_thread_or_one_for_all() {
+    let mut runtime = scene("tools");
+    let first = main_of(&runtime).thread_id().expect("a thread").to_owned();
+    surface(&mut runtime, Surface::Diff);
+    let start = beside_width(&runtime);
+    widen_beside(&mut runtime, 120.0);
+    let wide = beside_width(&runtime);
+    assert!(wide > start + 0.07, "{wide} {start}");
+    let same = |one: f32, other: f32| (one - other).abs() < 0.002;
+    // Each its own, as it starts: the next thread's is as wide as at first.
+    open(&mut runtime, "t2");
+    surface(&mut runtime, Surface::Diff);
+    assert!(same(beside_width(&runtime), start));
+    open(&mut runtime, &first);
+    assert!(same(beside_width(&runtime), wide));
+
+    // One for all: what one is given the other has.
+    share_widths(&mut runtime, true);
+    let points = 120.0 / (wide - start);
+    let by = 60.0 - (beside_width(&runtime) - start) * points;
+    widen_beside(&mut runtime, by);
+    let shared = beside_width(&runtime);
+    assert!((shared - wide).abs() > 0.03, "{shared} {wide}");
+    open(&mut runtime, "t2");
+    assert!(same(beside_width(&runtime), shared));
+
+    // Switched off again, each has what it had.
+    share_widths(&mut runtime, false);
+    assert!(same(beside_width(&runtime), start));
+    open(&mut runtime, &first);
+    assert!(same(beside_width(&runtime), wide));
+}

@@ -526,3 +526,42 @@ fn a_clone_is_told_over_the_window_and_answered_there() {
     assert_eq!(draft.row.project_id, project);
     assert!(labels(&runtime).is_empty());
 }
+
+/// Where the word "Undo" has no room its icon stands for it, and where that has none, nothing.
+#[test]
+fn undo_is_an_icon_where_its_word_has_no_room() {
+    let mut runtime = window();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("a window");
+        main.set_config(&json!({"settings": {"workflowsEnabled": true}}));
+    });
+    done(&mut runtime, "t4", RowAction::Settle);
+    // The width of the sidebar, then whether the word and the icon are seen.
+    for (width, word, sign) in [
+        (352.0, true, false),
+        (228.0, false, true),
+        (208.0, false, false),
+    ] {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("a window");
+            main.resize_list(width, SIZE.0);
+        });
+        pass(&mut runtime, 0);
+        let elements = runtime.elements();
+        for (key, seen) in [("undo-word", word), ("undo-icon", sign)] {
+            let found = elements.iter().find(|one| one.key.as_deref() == Some(key));
+            let one = found.unwrap_or_else(|| panic!("no {key}"));
+            let [.., seen_width, seen_height] = one.visible;
+            if seen {
+                assert_eq!(one.visible, one.rect, "{width} {key}");
+            } else {
+                // Edges fall between pixels, and the drawn arrow stands a pixel inside its box.
+                assert!(
+                    seen_width < 1.0 || seen_height == 0.0,
+                    "{width} {key}: {:?}",
+                    one.visible
+                );
+            }
+        }
+    }
+}

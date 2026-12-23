@@ -23,7 +23,7 @@ use talia_git_actions::GitActionsFeature;
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::{Env, ModelQuestion, SettingsReader, SourceControlModel};
 use talia_prims::SystemClock;
-use talia_pull_requests::PullRequestsFeature;
+use talia_pull_requests::{Http, PullRequestsFeature, Tools};
 use talia_reads::ReadsFeature;
 use talia_store::{Options, Query, StateDir, Store};
 use talia_vcs::VcsFeature;
@@ -177,11 +177,22 @@ impl Server {
         others: &[&dyn Feature],
         variables: &[(&str, &str)],
     ) -> Result<Self> {
-        Self::build_with(others, true, true, false, variables).await
+        Self::build_with(others, true, true, false, variables, None).await
+    }
+
+    /// The same as `with_github` with checkouts, and `GitCafe` answered by
+    /// `http` with the token `tools` give.
+    pub async fn with_hosted(
+        others: &[&dyn Feature],
+        http: Arc<dyn Http>,
+        tools: Arc<dyn Tools>,
+    ) -> Result<Self> {
+        let hosted = Some((http, tools));
+        Self::build_with(others, true, true, false, &[], hosted).await
     }
 
     async fn build(others: &[&dyn Feature], model: bool, has_gh: bool, vcs: bool) -> Result<Self> {
-        Self::build_with(others, model, has_gh, vcs, &[]).await
+        Self::build_with(others, model, has_gh, vcs, &[], None).await
     }
 
     async fn build_with(
@@ -190,6 +201,7 @@ impl Server {
         has_gh: bool,
         vcs: bool,
         variables: &[(&str, &str)],
+        hosted: Option<(Arc<dyn Http>, Arc<dyn Tools>)>,
     ) -> Result<Self> {
         let directory = tempfile::tempdir()?;
         let top = directory.path().canonicalize()?;
@@ -251,8 +263,11 @@ impl Server {
             model: model.then(|| root.clone()),
         };
         let actions = GitActionsFeature::new(environment.clone());
-        let requests =
+        let mut requests =
             PullRequestsFeature::new(environment.clone()).with_endpoints(github.endpoints());
+        if let Some((http, tools)) = hosted {
+            requests = requests.with_hosted_stand(http, tools);
+        }
         let mut features: Vec<&dyn Feature> = vec![&around, &actions, &ReadsFeature, &requests];
         features.extend(others);
         let checkouts = VcsFeature::new(environment.clone());

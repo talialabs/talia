@@ -29,6 +29,7 @@ mod delegated;
 mod force_stop;
 mod forks;
 mod guests;
+mod half_worktree;
 mod installed;
 mod launch_slots;
 mod limits;

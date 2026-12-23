@@ -49,6 +49,7 @@ pub const BUILT: &[&str] = &[
     "color-scheme",
     "theme",
     "setting-appearance-contrast",
+    "shared-panel-width",
     "chat-width",
     "html-preview-width",
     "interface-font",

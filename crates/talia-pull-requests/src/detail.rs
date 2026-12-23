@@ -11,7 +11,7 @@ use crate::activity::next_cursor;
 use crate::answers::About;
 use crate::bitbucket::waited_for;
 use crate::github::{Context, GitHubError, GraphQlRequest, Problem, RestRequest, carrying, rows};
-use crate::list::{Listing, Repository, lock};
+use crate::list::{Listing, Repository, lock, partition};
 use crate::summary::{ReadFailure, Reason};
 
 const DETAIL_TTL_MS: i64 = 60_000;
@@ -524,13 +524,17 @@ impl Listing {
             return Ok(held);
         }
         let mark = self.mark(&about);
+        let observed_at = self.clock.now_millis();
         let (core, viewer) = join(
             self.core(repository, number, true),
             self.viewer(&repository.host),
         )
         .await;
         let detail = match core {
-            Ok(core) => self.shape(repository, number, &core, viewer.ok()).await,
+            Ok(core) => {
+                self.shape(repository, number, &core, viewer.ok(), observed_at)
+                    .await
+            }
             Err(failure) => Err(failure),
         };
         let detail = detail.map_err(|failure| {
@@ -628,13 +632,17 @@ impl Listing {
             self.see(&key, about, mark, &detail, || ());
             return Ok(detail);
         }
+        let observed_at = self.clock.now_millis();
         let (core, viewer) = join(
             self.core(&repository, number, false),
             self.viewer(&repository.host),
         )
         .await;
         let core = core?;
-        let detail = self.shape(&repository, number, &core, viewer.ok()).await?;
+        let viewer = viewer.ok();
+        let detail = self
+            .shape(&repository, number, &core, viewer, observed_at)
+            .await?;
         self.see(&key, about.clone(), mark, &detail, || {
             self.hold_about(key.clone(), about, detail.clone());
             self.seed_checks(&repository, number, &detail);
@@ -658,9 +666,12 @@ impl Listing {
 
     /// The repository a reference made from a project names
     /// (`requireProject`).
-    async fn unread(&self, input: &Value) -> Result<Repository, Value> {
+    pub(crate) async fn unread(&self, input: &Value) -> Result<Repository, Value> {
         let of_project = json!({ "projectId": input["projectId"] });
-        let (supported, unimplemented) = self.repositories(&of_project).await?;
+        let found = self.found(&of_project).await?;
+        // The project as this machine knows it, on whatever forge it is.
+        let known = found.first().map(|(_, repository)| repository.clone());
+        let (supported, unimplemented) = partition(found);
         let wanted = talia_prims::js::trim(input["repository"].as_str().unwrap_or_default());
         let host = input["host"].as_str().map(str::to_lowercase);
         let own = supported.first();
@@ -689,26 +700,42 @@ impl Listing {
             "_tag": "PullRequestUnavailableError",
             "reason": "provider-unsupported",
         });
-        let (Some(own), None) = (own, unimplemented.first()) else {
-            return Err(unsupported);
-        };
         let Some(host) = host else {
+            let (Some(_), None) = (own, unimplemented.first()) else {
+                return Err(unsupported);
+            };
             return Err(json!({
                 "_tag": "PullRequestOperationError",
                 "operation": "resolveRepository",
                 "detail": "The change request does not belong to the selected project.",
             }));
         };
-        let readable = host == own.host || crate::remote::is_github_name(&host);
-        if readable && wanted.split('/').count() == 2 {
-            return Ok(Repository {
+        // The project asked about may be of another machine, whose ids mean
+        // nothing here (a shared pull request call), or another one than the
+        // pull request's: a checkout on the named host does, one of that
+        // repository first.
+        let everywhere = self.repositories(&json!({ "host": host })).await?.0;
+        let same = everywhere
+            .iter()
+            .find(|one| one.name.eq_ignore_ascii_case(wanted));
+        if let Some(same) = same {
+            return Ok(same.clone());
+        }
+        // Without one only github.com itself is read, and only for a project
+        // known here: a token goes to no host nothing is checked out from.
+        let lender = everywhere
+            .iter()
+            .find(|one| one.keyed.is_none())
+            .or(known.as_ref().filter(|_| host == "github.com"));
+        match lender.filter(|_| wanted.split('/').count() == 2) {
+            Some(lender) => Ok(Repository {
                 host,
                 name: wanted.to_owned(),
                 keyed: None,
-                ..own.clone()
-            });
+                ..lender.clone()
+            }),
+            None => Err(unsupported),
         }
-        Err(unsupported)
     }
 
     /// The pull request and what its repository allows, as GitHub has them:
@@ -1196,6 +1223,7 @@ impl Listing {
         number: u64,
         found: &Value,
         viewer: Option<String>,
+        observed_at: i64,
     ) -> Result<Value, ReadFailure> {
         let pr = &found["pullRequest"];
         let observed = self.observed(repository, number, found, true).await?;
@@ -1363,7 +1391,7 @@ impl Listing {
         put("baseBranch", pr["baseRefName"].clone());
         put("createdAt", pr["createdAt"].clone());
         put("updatedAt", pr["updatedAt"].clone());
-        put("observedAt", json!(self.clock.now_millis()));
+        put("observedAt", json!(observed_at));
         put("mergedAt", json!(trimmed(&pr["mergedAt"])));
         if let Some(sha) = trimmed(&pr["mergeCommit"]["oid"]) {
             put("mergeCommitSha", json!(sha));
