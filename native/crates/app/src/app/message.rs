@@ -222,14 +222,17 @@ impl Main {
         if typed.trim().is_empty() {
             return;
         }
-        let draft = self.draft_words();
-        let draft = draft.trim_end();
-        let words = if draft.is_empty() {
-            typed.to_owned()
-        } else {
-            format!("{draft}\n\n{typed}")
+        let under = |draft: &str| match draft.trim_end() {
+            "" => typed.to_owned(),
+            draft => format!("{draft}\n\n{typed}"),
         };
-        self.set_draft_words(&words);
+        if let Some(own) = self.kept_while_editing() {
+            // The field holds a queued message's words.
+            *own = under(own);
+        } else {
+            let words = under(&self.draft_words());
+            self.set_draft_words(&words);
+        }
     }
 
     pub fn stop(&mut self) {

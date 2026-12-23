@@ -10,7 +10,7 @@ use talia_native_client::thread::{Item, Queued, ThreadView};
 use talia_native_client::{Action, Event};
 
 use crate::requests::{change, resolve};
-use crate::window::main_of;
+use crate::window::{actions, main_of};
 use crate::{scene, settle};
 
 fn with_main(runtime: &mut Runtime<App>, with: impl FnOnce(&mut Main)) {
@@ -131,4 +131,50 @@ fn each_thread_keeps_its_own_edit_of_a_queued_message() {
     press(&mut runtime, "t4/card");
     queue(&mut runtime, "t4", &[("r2", "other")]);
     assert_eq!(written(&runtime), "other?");
+}
+
+#[test]
+fn an_edit_that_ends_under_a_question_leaves_the_answer_alone() {
+    let mut runtime = scene("cite");
+    typed(&mut runtime, "mine");
+    queue(&mut runtime, "t1", &[("r1", "first")]);
+    with_main(&mut runtime, |main| main.edit_queued("r1"));
+    ask(&mut runtime);
+    typed(&mut runtime, "800 m");
+    // The message starts from somewhere else.
+    queue(&mut runtime, "t1", &[]);
+    assert_eq!(main_of(&runtime).editing_queued(), None);
+    assert_eq!(written(&runtime), "800 m");
+    change(&mut runtime, "limit", resolve);
+    assert_eq!(written(&runtime), "mine\n\n800 m");
+}
+
+#[test]
+fn words_typed_while_an_edit_is_saved_stay() {
+    let mut runtime = scene("cite");
+    typed(&mut runtime, "mine");
+    queue(&mut runtime, "t1", &[("r1", "first")]);
+    with_main(&mut runtime, |main| main.edit_queued("r1"));
+    typed(&mut runtime, "!");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    let number = actions(&runtime).iter().rev().find_map(|one| match one {
+        Action::Call { number, .. } => Some(*number),
+        _ => None,
+    });
+    let number = number.expect("the edit is sent");
+    typed(&mut runtime, "?");
+    with_main(&mut runtime, |main| {
+        main.heard(Event::Answered {
+            number,
+            answer: Ok(json!({ "sequence": 1 })),
+        });
+    });
+    assert_eq!(written(&runtime), "first!?");
+    assert_eq!(main_of(&runtime).editing_queued(), Some("r1"));
+    let said = main_of(&runtime).notice.as_deref();
+    assert_eq!(
+        said,
+        Some("The earlier edit was saved. Review your newer changes and save again.")
+    );
 }

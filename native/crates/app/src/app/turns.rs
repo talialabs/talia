@@ -15,6 +15,7 @@ use talia_native_client::timeline::Row;
 use talia_native_client::turns::compact::{self, Asking};
 use talia_native_client::turns::plan;
 use talia_native_client::turns::queue;
+use talia_native_client::writing;
 
 use super::Main;
 
@@ -133,6 +134,22 @@ impl Main {
         self.queued_edit_mut().map(|edit| &mut edit.aside)
     }
 
+    /// What the field holds apart from a question's answer: while a question has the field,
+    /// what waits beside it.
+    fn message_words(&self) -> String {
+        match &self.asking {
+            Some(asking) => asking.kept.clone(),
+            None => self.draft_words(),
+        }
+    }
+
+    fn set_message_words(&mut self, words: String) {
+        match &mut self.asking {
+            Some(asking) => asking.kept = words,
+            None => self.set_draft_words(&words),
+        }
+    }
+
     /// Why queued messages cannot be edited now, in the web app's words.
     #[must_use]
     pub fn edit_blocked(&self) -> Option<&'static str> {
@@ -180,7 +197,7 @@ impl Main {
         }
         if let Some(edit) = self.take_queued_edit() {
             self.leave_quotes();
-            self.set_draft_words(&edit.aside);
+            self.set_message_words(edit.aside);
         }
     }
 
@@ -189,7 +206,7 @@ impl Main {
     pub(super) fn end_queued_edit(&mut self) {
         if let Some(edit) = self.take_queued_edit() {
             self.leave_quotes();
-            self.set_draft_words(&edit.aside);
+            self.set_message_words(edit.aside);
         }
     }
 
@@ -224,7 +241,26 @@ impl Main {
             edit.saving = false;
             if answer.is_err() {
                 main.notice = Some("Could not save the edited queued message.".to_owned());
-            } else if main.thread_id() == Some(thread.as_str()) {
+                return;
+            }
+            let shown = main.thread_id() == Some(thread.as_str());
+            // While another thread is open the edit's words are kept beside its field.
+            let words = if shown {
+                main.message_words()
+            } else {
+                main.turns.edits[&thread].aside.clone()
+            };
+            if writing::as_sent(&words).trim() != text {
+                // What was typed while it was saved stays, to be saved again.
+                if let Some(edit) = main.turns.edits.get_mut(&thread) {
+                    edit.original = text;
+                }
+                if shown {
+                    let said = "The earlier edit was saved. Review your newer changes and save \
+                                again.";
+                    main.notice = Some(said.to_owned());
+                }
+            } else if shown {
                 main.cancel_queued_edit();
             } else {
                 // Saved while another thread is open: its own words are still in the drafts.
@@ -266,12 +302,12 @@ impl Main {
         let Some(edit) = self.take_queued_edit() else {
             return;
         };
-        let changed = self.draft_words().trim() != edit.original.trim();
+        let changed = self.message_words().trim() != edit.original.trim();
         if changed && edit.aside.is_empty() {
             self.notice = Some("Your unsaved edit was kept in the composer.".to_owned());
             return;
         }
-        self.set_draft_words(&edit.aside);
+        self.set_message_words(edit.aside);
         if changed {
             self.notice = Some("Your unsaved edit was discarded.".to_owned());
         }
