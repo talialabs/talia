@@ -174,6 +174,10 @@ impl Worker {
                 self.put(number, path, mime, bytes);
                 Ok(())
             }
+            Action::Access { number, ask } => {
+                self.access(number, ask);
+                Ok(())
+            }
             action @ (Action::Watch { .. }
             | Action::Tell { .. }
             | Action::Unwatch { .. }
