@@ -67,7 +67,12 @@ impl Running {
 
 fn git(folder: &Path, args: &[&str]) -> String {
     let done = Command::new("git")
-        .args(["-c", "user.name=Keeper", "-c", "user.email=keeper@example.com"])
+        .args([
+            "-c",
+            "user.name=Keeper",
+            "-c",
+            "user.email=keeper@example.com",
+        ])
         .args(args)
         .current_dir(folder)
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
@@ -123,9 +128,21 @@ fn a_link_checks_a_request_out_and_what_was_sent_meanwhile_starts_there() {
     git(&project, &["init", "-q", "--bare", "-b", "main", &at]);
     git(&project, &["push", "-q", &at, "main"]);
     git(&project, &["checkout", "-q", "-b", "wick-trim"]);
-    git(&project, &["commit", "-q", "--allow-empty", "-m", "trimmed"]);
+    git(
+        &project,
+        &["commit", "-q", "--allow-empty", "-m", "trimmed"],
+    );
     let tip = git(&project, &["rev-parse", "HEAD"]);
-    git(&project, &["push", "-q", &at, "wick-trim:wick-trim", "wick-trim:refs/pull/42/head"]);
+    git(
+        &project,
+        &[
+            "push",
+            "-q",
+            &at,
+            "wick-trim:wick-trim",
+            "wick-trim:refs/pull/42/head",
+        ],
+    );
     git(&project, &["checkout", "-q", "main"]);
     git(&project, &["branch", "-q", "-D", "wick-trim"]);
     // While `gate` is there, a fetch waits for the test to write into it.
@@ -166,7 +183,9 @@ fn a_link_checks_a_request_out_and_what_was_sent_meanwhile_starts_there() {
 
     let pr = "talia://new?pr=Acme%2FApp%2342";
     running.start_again(&mut runtime, &["--link", pr]);
-    until(&mut runtime, "the question", |runtime| says(runtime, "#42?"));
+    until(&mut runtime, "the question", |runtime| {
+        says(runtime, "#42?")
+    });
     assert!(!ran.exists(), "nothing runs before a press");
     assert_eq!(git(&project, &["branch", "--list", "wick-trim"]), "");
 
@@ -181,7 +200,10 @@ fn a_link_checks_a_request_out_and_what_was_sent_meanwhile_starts_there() {
     assert!(main_of(&runtime).sending_is_held());
     assert!(main_of(&runtime).new_draft().is_some());
     assert_eq!(main_of(&runtime).view.shell.threads.len(), 1);
-    let thread = main_of(&runtime).thread_id().expect("a new thread").to_owned();
+    let thread = main_of(&runtime)
+        .thread_id()
+        .expect("a new thread")
+        .to_owned();
 
     std::fs::write(&gate, "go\n").expect("the fetch reads");
     std::fs::remove_file(&gate).expect("the gate goes");
@@ -204,18 +226,28 @@ fn a_link_checks_a_request_out_and_what_was_sent_meanwhile_starts_there() {
     let folders: Vec<_> = said.lines().map(std::fs::canonicalize).collect();
     assert_eq!(folders.len(), 1, "{said}");
     let worktree = std::fs::canonicalize(&cwd).expect("the worktree");
-    assert!(folders[0].as_ref().is_ok_and(|one| *one == worktree), "{said}");
+    assert!(
+        folders[0].as_ref().is_ok_and(|one| *one == worktree),
+        "{said}"
+    );
 
-    // The request's address, and the link again, lead to that thread, with no second question.
-    for words in [&["https://github.com/Acme/App/pull/42"][..], &["--link", pr]] {
-        runtime.update(|app, _| app.main_mut().expect("a server").open_thread("thread-a"));
-        rest(&mut runtime);
-        running.start_again(&mut runtime, words);
-        until(&mut runtime, "the request's thread", |runtime| {
-            main_of(runtime).thread_id() == Some(thread.as_str())
-        });
-        assert!(!says(&runtime, "#42?"), "{words:?}");
-    }
+    // The link again leads to that thread; the request's own address opens its page. Neither asks.
+    runtime.update(|app, _| app.main_mut().expect("a server").open_thread("thread-a"));
+    rest(&mut runtime);
+    running.start_again(&mut runtime, &["--link", pr]);
+    until(&mut runtime, "the request's thread", |runtime| {
+        main_of(runtime).thread_id() == Some(thread.as_str())
+    });
+    assert!(!says(&runtime, "#42?"));
+    rest(&mut runtime);
+    let address = "https://github.com/Acme/App/pull/42";
+    running.start_again(&mut runtime, &[address]);
+    until(&mut runtime, "the request's page", |runtime| {
+        let mut elements = runtime.elements().into_iter();
+        elements.any(|one| one.accessible_name.as_deref() == Some("Close pull request"))
+    });
+    assert!(!says(&runtime, "#42?"));
+    assert_eq!(main_of(&runtime).view.shell.threads.len(), 2);
     drop(runtime);
     tokio.block_on(server.kill());
 }
@@ -233,7 +265,7 @@ fn a_link_clones_a_repository_and_puts_its_task_in_the_new_projects_thread() {
     git(&source, &["commit", "-q", "-m", "first"]);
     let at = bare.display().to_string();
     git(&source, &["clone", "-q", "--bare", ".", &at]);
-    let url = "https://example.invalid/harbour/tower";
+    let url = "https://gitea.invalid/harbour/tower";
     let config = format!("[url \"file://{at}\"]\n\tinsteadOf = {url}\n");
     std::fs::write(home.path().join("home/.gitconfig"), config).expect("its git configuration");
     let (server, link) = tokio.block_on(async {
@@ -248,19 +280,23 @@ fn a_link_clones_a_repository_and_puts_its_task_in_the_new_projects_thread() {
     let running = Running::claim(&home);
     let mut runtime = paired(&home, &link);
 
-    let asked = "talia://new?repo=https%3A%2F%2Fexample.invalid%2Fharbour%2Ftower&prompt=Trim";
+    let asked = "talia://new?repo=https%3A%2F%2Fgitea.invalid%2Fharbour%2Ftower&prompt=Trim";
     running.start_again(&mut runtime, &["--link", asked]);
     until(&mut runtime, "the question", |runtime| {
-        says(runtime, "You don't have harbour/tower")
+        says(runtime, "You don't have gitea.invalid/harbour/tower")
     });
     assert!(says(&runtime, &format!("From {url}")));
     assert_eq!(main_of(&runtime).view.shell.projects.len(), 1);
     answer(&mut runtime);
     new_thread_of(&mut runtime, "tower");
-    until(&mut runtime, "the task", |runtime| draft_words(runtime) == "Trim");
+    until(&mut runtime, "the task", |runtime| {
+        draft_words(runtime) == "Trim"
+    });
     let main = main_of(&runtime);
     let mut projects = main.view.shell.projects.iter();
-    let tower = projects.find(|one| one.title == "tower").expect("the project");
+    let tower = projects
+        .find(|one| one.title == "tower")
+        .expect("the project");
     let folder = PathBuf::from(&tower.workspace_root);
     assert!(folder.starts_with(home.path()), "{}", folder.display());
     assert!(folder.join("lamp.txt").is_file());
