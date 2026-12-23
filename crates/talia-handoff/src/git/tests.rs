@@ -730,6 +730,51 @@ async fn two_arrivals_at_once_get_a_folder_each() {
     assert!(!listed.contains("locked"), "{listed}");
 }
 
+/// A worktree of a thread that is being made again at the arrival's folder,
+/// which was free when it was chosen, is not taken for one that was cut off.
+#[tokio::test]
+async fn what_comes_to_the_folder_after_it_is_chosen_is_named_without_a_command() {
+    let world = World::new();
+    world.work();
+    let package = world.pack(Vec::new()).await.unwrap();
+    let folder = world.worktree();
+    // Made there before the arrival adds its own: a half worktree with a lock
+    // of this server's, as a restore has it while git fills it.
+    let program = world.dir.path().join("restoring-git");
+    let script = format!(
+        "#!/bin/sh\nfor word in \"$@\"; do\n  if [ \"$word\" = update-ref ] && [ ! -e '{folder}' ]; then\n    git -C '{there}' worktree add --quiet --no-checkout --detach '{folder}'\n    git -C '{there}' worktree lock --reason t3-create-restore '{folder}'\n  fi\ndone\nexec git \"$@\"\n",
+        folder = folder.display(),
+        there = world.there.display(),
+    );
+    fs::write(&program, script).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    let mut settings = GitSettings::new(environment(world.dir.path()));
+    settings.program = program;
+    let ids = Arc::new(CountingUuids::default());
+    let restoring = Repo::new(GitDriver::new(settings, ids).without_hooks());
+    let file = world.dir.path().join("sent.bundle");
+    fs::write(&file, &package.bytes).unwrap();
+    let sent = (
+        HANDOFF,
+        file,
+        Bundle {
+            attachment_id: "pending-bundle".to_owned(),
+            branch: package.branch,
+            tip: package.tip,
+            snapshot: package.snapshot,
+        },
+    );
+    let stop = CancellationToken::new();
+    let request = sent_by(world.there.to_str().unwrap(), &sent, &stop);
+
+    let locks = KeyedLocks::default();
+    let refused = apply_in(&restoring, &locks, &request, |_| Ok(folder.clone())).await;
+    let why = refused.err().expect("it is not refused").message;
+    assert_eq!(why, "A checkout already sits where this one would go.");
+    // The other one's worktree is where it was.
+    assert!(folder.join(".git").is_file());
+}
+
 /// An arrival that fails takes off its own lock only: a worktree that somebody
 /// else locked is not removed.
 #[tokio::test]

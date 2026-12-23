@@ -13,7 +13,7 @@ use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
     DispatchOptions, Dispatched, Dispatcher, Env, EventSink, KeyedLocks, LinkedEnvironments,
     PendingUploads, ProjectFolders, ReadError, Reads, RecordFilter, ScratchFolders, SettingsReader,
-    ThreadShells,
+    ThreadShells, WorktreeRestore,
 };
 use talia_model::{
     Command, CommandId, InternalCommand, RecordField, Thread, ThreadId, ThreadRecords, TurnItem,
@@ -41,6 +41,7 @@ pub(crate) struct Services {
     pub scratch: Want<dyn ScratchFolders>,
     pub settings: Want<dyn SettingsReader>,
     pub linked: Want<dyn LinkedEnvironments>,
+    pub restores: Want<dyn WorktreeRestore>,
 }
 
 /// Cheap to clone. See the module.
