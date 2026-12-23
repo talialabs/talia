@@ -96,9 +96,13 @@ impl GitDriver {
         self.write_config(cwd, &key(branch), repository).await
     }
 
-    /// Gives the branch just made the note of what it was made from. A branch
-    /// that cannot have it goes again: git could publish it.
-    pub(crate) async fn keep_note(&self, cwd: &Path, branch: &str, note: &str) -> Result<()> {
+    /// Notes a branch that was just made. One that cannot have its note goes
+    /// again: git could publish it.
+    ///
+    /// # Errors
+    ///
+    /// When git cannot write the setting.
+    pub async fn keep_note(&self, cwd: &Path, branch: &str, note: &str) -> Result<()> {
         // A cancel must not leave the branch without its note.
         let kept = self.with_cancel(CancellationToken::new());
         let written = kept.write_private_note(cwd, branch, note).await;

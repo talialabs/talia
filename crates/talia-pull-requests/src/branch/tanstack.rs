@@ -352,6 +352,24 @@ impl BranchLookup {
             .map_err(failed_git)
     }
 
+    /// Notes the branch of a private pull request. One `made` for it goes
+    /// again when that fails; one that was there stays.
+    async fn tanstack_note(
+        &self,
+        folder: &Path,
+        branch: &str,
+        repository: &str,
+        made: bool,
+    ) -> talia_git::Result<()> {
+        match made {
+            true => self.git.keep_note(folder, branch, repository).await,
+            false => {
+                let git = &self.git;
+                git.write_private_note(folder, branch, repository).await
+            }
+        }
+    }
+
     /// Checks the pull request's branch out in the folder itself
     /// (`checkoutChangeRequest`). Its head is published as `refs/pull/<n>/head`;
     /// a private one has no such ref and is read from the companion.
@@ -377,6 +395,11 @@ impl BranchLookup {
         let companion = found.head_repository.as_deref();
         let companion = companion.filter(|head| head.eq_ignore_ascii_case(&private));
         let cross = found.is_cross_repository == Some(true);
+        // Its private repository may have no remote where the branch goes to,
+        // so the branch is noted as soon as it has the commits.
+        let noted = found.head_repository.as_deref();
+        let noted = noted.map(str::to_ascii_lowercase);
+        let noted = noted.filter(|head| head.ends_with(".private"));
         let branch = if !cross || companion.is_some() {
             let branch = found.head_ref.clone();
             if !plain(&branch) {
@@ -401,6 +424,12 @@ impl BranchLookup {
             } else {
                 self.git
                     .fetch_into_local_branch(folder, &from, &branch, &branch)
+                    .await
+                    .map_err(failed_git)?;
+            }
+            if let Some(noted) = &noted {
+                let made = !held.contains(&branch);
+                self.tanstack_note(folder, &branch, noted, made)
                     .await
                     .map_err(failed_git)?;
             }
@@ -449,6 +478,11 @@ impl BranchLookup {
                          Rename it, or check out with force to replace it."
                     )));
                 }
+                if let Some(noted) = &noted {
+                    self.tanstack_note(folder, &branch, noted, false)
+                        .await
+                        .map_err(failed_git)?;
+                }
                 let moved = ["checkout", "--no-track", "-B", &branch, &tracking, "--"];
                 self.checkout_git(cwd, GIT, &moved)
                     .await
@@ -458,20 +492,17 @@ impl BranchLookup {
                     .create_branch(folder, &branch, &tracking)
                     .await
                     .map_err(failed_git)?;
+                if let Some(noted) = &noted {
+                    self.tanstack_note(folder, &branch, noted, true)
+                        .await
+                        .map_err(failed_git)?;
+                }
             }
             self.checkout_git(cwd, GIT, &["config", &key, &owner])
                 .await
                 .map_err(failed_git)?;
             branch
         };
-        // Its private repository may have no remote where the branch goes to.
-        let private = found.head_repository.map(|head| head.to_ascii_lowercase());
-        if let Some(private) = private.filter(|head| head.ends_with(".private")) {
-            self.git
-                .write_private_note(folder, &branch, &private)
-                .await
-                .map_err(failed_git)?;
-        }
         let (Ok(folder_name), Ok(ref_name)) = (NonBlankString::new(cwd), GitRefName::new(&*branch))
         else {
             return Err(failed(NOT_CHECKED_OUT));
