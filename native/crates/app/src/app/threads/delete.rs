@@ -8,6 +8,7 @@
 
 use crate::app::notices::Notice;
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde_json::Value;
 use talia_native_client::shell::{Section, ThreadRow};
@@ -19,6 +20,9 @@ use crate::app::Main;
 /// Seconds after a question came up in which no button of it answers: the second press of a double
 /// click must not.
 const DOUBLE_CLICK: f64 = 0.5;
+
+/// How long a question before a removal waits for its answer.
+const ASKED_WITHIN: Duration = Duration::from_secs(15);
 
 /// A question that is on the screen.
 pub struct Asking {
@@ -46,6 +50,12 @@ impl Asking {
             shown: None,
         }
     }
+}
+
+/// A question whose answer goes on to remove something. It is asked once: asked again on a later
+/// connection, its answer would delete long after the button was pressed.
+fn asked_once(method: &'static str, payload: Value) -> Call {
+    Call::change(method, payload).within(ASKED_WITHIN)
 }
 
 fn kept(path: &str, why: &str) -> String {
@@ -130,8 +140,14 @@ impl Main {
         }
         // From here on the row says that it is going.
         self.threads.deleting.insert(row.id.clone());
-        let call = Call::read("orchestration.getThreadFamily", delete::family_of(&row.id));
+        let call = asked_once("orchestration.getThreadFamily", delete::family_of(&row.id));
         self.call(call, move |main, answer| {
+            if let Err(refusal) = &answer
+                && refusal.tag == NOT_REACHED
+            {
+                main.not_deleted(&row.id, &refusal.text);
+                return;
+            }
             // Not knowing them, those in the folder count as others and it stays.
             let along = main.goes_along(&answer, &row.id);
             main.ask_about_worktree(row, along);
@@ -147,12 +163,16 @@ impl Main {
     }
 
     fn ask_about_worktree(&mut self, row: Arc<ThreadRow>, along: Vec<String>) {
-        let call = Call::read(
+        let call = asked_once(
             "orchestration.getWorktreeThreadIds",
             delete::occupants(&row.cwd),
         );
         self.call(call, move |main, answer| match answer {
-            // Without an answer the folder stays.
+            // Only questions were sent: nothing is deleted on a connection that did not answer.
+            Err(refusal) if refusal.tag == NOT_REACHED => {
+                main.not_deleted(&row.id, &refusal.text);
+            }
+            // A server that will not say: the folder stays.
             Err(refusal) => {
                 let why = format!("it is not known who else uses it. {}", refusal.text);
                 let note = kept(&row.cwd, &why);
@@ -170,6 +190,11 @@ impl Main {
             }
             Ok(_) => main.threads.asking = Some(Asking::new(row, Step::Worktree { along })),
         });
+    }
+
+    fn not_deleted(&mut self, thread: &str, why: &str) {
+        self.threads.deleting.remove(thread);
+        self.notice = Some(format!("The thread was not deleted. {why}"));
     }
 
     /// The answer to the second question; leaving it is a no. The thread goes either way.
@@ -252,7 +277,7 @@ impl Main {
     /// while the question was open, and removes it only if still nobody does. The server is not
     /// told to force it, so it keeps a folder with changes.
     fn remove_worktree(&mut self, row: Arc<ThreadRow>, along: Vec<String>) {
-        let call = Call::read(
+        let call = asked_once(
             "orchestration.getWorktreeThreadIds",
             delete::occupants(&row.cwd),
         );
