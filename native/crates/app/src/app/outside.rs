@@ -4,6 +4,8 @@
 //! What may be opened at all is decided in [`talia_native_client::outside`].
 
 use std::collections::VecDeque;
+use std::ffi::OsStr;
+use std::path::Path;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -53,6 +55,20 @@ struct Pending {
     /// The server that was switched to for it, and every server it was tried with.
     switching: Option<String>,
     tried: Vec<String>,
+    /// A folder dropped on the list: it is named where it fails.
+    dropped: bool,
+}
+
+impl Pending {
+    fn could_not(&self) -> String {
+        if self.dropped {
+            let name = Path::new(&self.target).file_name();
+            let name = name.map_or(self.target.as_str().into(), OsStr::to_string_lossy);
+            format!("Could not add \"{name}\"")
+        } else {
+            format!("Could not open the {}", Target::noun(&self.target))
+        }
+    }
 }
 
 #[derive(Default)]
@@ -78,15 +94,25 @@ impl App {
         if self.outside.queue.len() >= MOST {
             return Err("The app has too much waiting to be opened already.".to_owned());
         }
+        self.queue_outside(target, false, tx);
+        Ok(())
+    }
+
+    /// A folder dropped on the list. However many were dropped together, each is taken.
+    pub(crate) fn open_dropped_folder(&mut self, path: String, tx: &mut Tx) {
+        self.queue_outside(path, true, tx);
+    }
+
+    fn queue_outside(&mut self, target: String, dropped: bool, tx: &mut Tx) {
         self.outside.queue.push_back(Pending {
             target,
             until: None,
             switching: None,
             tried: Vec::new(),
+            dropped,
         });
         let now = self.time();
         tick(self, now, tx);
-        Ok(())
     }
 
     /// How many targets are not opened yet.
@@ -103,7 +129,7 @@ impl App {
             .map(|machine| machine.origin.clone())
             .collect();
         origins.extend((!main.origin.is_empty()).then(|| main.origin.clone()));
-        let title = could_not(&pending.target);
+        let title = pending.could_not();
         let target = match outside::target(&pending.target, &origins) {
             Ok(target) => target,
             Err(why) => {
@@ -149,15 +175,18 @@ impl App {
             return;
         }
         match target {
-            Target::Folder(path) => main.open_folder_from_outside(&path),
+            Target::Folder(path) => {
+                let failed = if pending.dropped {
+                    title
+                } else {
+                    "Failed to add project".to_owned()
+                };
+                main.open_folder_from_outside(&path, failed);
+            }
             Target::Page(path) => main.open_page_file(&path),
             Target::Thread(link) => main.open_linked(&link),
         }
     }
-}
-
-fn could_not(target: &str) -> String {
-    format!("Could not open the {}", Target::noun(target))
 }
 
 /// Opens what waits, once it can be. True when something changed.
@@ -210,8 +239,7 @@ pub(super) fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
             "The server did not answer."
         };
         if let Some(main) = app.main_mut() {
-            let title = could_not(&pending.target);
-            main.notify(Notice::error(title).text(why));
+            main.notify(Notice::error(pending.could_not()).text(why));
             changed = true;
         }
     }
@@ -226,12 +254,6 @@ impl Main {
             && !self.server_config().value().is_null()
     }
 
-    /// A new thread has the panel beside it where a page was opened in it from outside.
-    #[must_use]
-    pub(crate) fn page_beside_draft(&self) -> bool {
-        self.new_draft().is_some() && matches!(self.surface(), Some(Surface::Browser(_)))
-    }
-
     fn busy_from_outside(&self) -> bool {
         self.outside.calling || self.outside.page.is_some() || self.places.added.is_some()
     }
@@ -242,7 +264,7 @@ impl Main {
     }
 
     /// The new thread of the folder's project, which is added if it is not there.
-    fn open_folder_from_outside(&mut self, path: &str) {
+    fn open_folder_from_outside(&mut self, path: &str, failed: String) {
         self.close_settings();
         self.close_page();
         if let Some(project) = self.project_at(path) {
@@ -261,7 +283,7 @@ impl Main {
                     main.open_added_project();
                 }
                 Err(refusal) => {
-                    main.notify(Notice::error("Failed to add project").text(refusal.text));
+                    main.notify(Notice::error(failed).text(refusal.text));
                 }
             }
         });
@@ -288,7 +310,7 @@ impl Main {
         }
         self.close_settings();
         self.close_page();
-        if matches!(self.surface(), Some(Surface::Browser(_)))
+        if self.shows_beside(|surface| matches!(surface, Surface::Browser(_)))
             && let Some(thread) = self.thread_id().map(str::to_owned)
         {
             self.show_page_file(thread, path);

@@ -66,6 +66,16 @@ fn said(runtime: &Runtime<App>) -> String {
     words.collect::<Vec<_>>().join("\n")
 }
 
+/// The settings, with nothing but their page to follow the list: the card of a thread follows it
+/// too, for its automations.
+fn settings() -> Runtime<App> {
+    let mut runtime = scene("settings");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.show_on_card("automations", false);
+    main.server = talia_native::app::Server::Scripted(Vec::new());
+    runtime
+}
+
 /// The scene's page with a stream the server has spoken on.
 fn shown() -> Runtime<App> {
     let mut runtime = scene("scheduled");
@@ -75,7 +85,7 @@ fn shown() -> Runtime<App> {
 
 #[test]
 fn the_list_is_followed_only_while_its_page_is_shown() {
-    let mut runtime = scene("settings");
+    let mut runtime = settings();
     assert!(follows(&runtime).is_empty());
     click(&mut runtime, "nav-scheduled");
     let [first] = follows(&runtime)[..] else {
@@ -102,7 +112,7 @@ fn the_page_says_when_there_is_nothing_or_no_list() {
     told(&mut runtime, json!({"tasks": [], "timeZone": "Etc/UTC"}));
     assert!(said(&runtime).contains("No scheduled tasks yet"));
 
-    let mut runtime = scene("settings");
+    let mut runtime = settings();
     click(&mut runtime, "nav-scheduled");
     let number = follows(&runtime)[0];
     let refusal = Refusal {

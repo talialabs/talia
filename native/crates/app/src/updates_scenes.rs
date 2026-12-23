@@ -1,13 +1,15 @@
 //! Updating a server and the agents' programs: made-up data for its pictures.
 
 use serde_json::{Value, json};
-use talia_native_client::attached::{File, Source};
+use talia_native_client::attached::File;
+use talia_native_client::updates::install;
 use talia_native_client::{Action, Event, News, Refusal};
 
 use crate::app::settings::Page;
 use crate::app::{App, Main, Server};
 use crate::scenes::{self, Scene};
 use crate::settings_scenes;
+use crate::usage_scenes;
 
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("update-server", |app| offered(app, false, "respawn")),
@@ -40,6 +42,20 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     }),
     ("update-providers", |app| providers(app, false, None)),
     ("update-providers-dark", |app| providers(app, true, None)),
+    ("update-install", |app| installable(app, false, "idle")),
+    ("update-install-dark", |app| installable(app, true, "idle")),
+    ("update-installing", |app| {
+        installable(app, false, "downloading")
+    }),
+    ("update-install-failed", |app| {
+        installable(app, false, "failed")
+    }),
+    ("update-remove-runtime", |app| {
+        installable(app, false, "succeeded");
+        if let Some(main) = app.main_mut() {
+            main.ask_remove_install("antigravity");
+        }
+    }),
     ("update-provider-failed", |app| {
         let state = json!({"status": "failed", "startedAt": "2026-12-21T12:00:00.000Z",
             "finishedAt": "2026-12-21T12:00:00.000Z",
@@ -75,18 +91,7 @@ pub fn config(method: &str) -> Value {
 
 /// Answers the question about the session: it may do both.
 fn session(main: &mut Main) {
-    let Server::Scripted(actions) = &main.server else {
-        return;
-    };
-    let asked = actions.iter().rev().find_map(|action| match action {
-        Action::Fetch {
-            number,
-            source: Source::Own(_),
-            ..
-        } => Some(*number),
-        _ => None,
-    });
-    if let Some(number) = asked {
+    for number in usage_scenes::sessions_asked(main) {
         let session = json!({"authenticated": true,
             "permissions": ["environment:maintain", "providers:manage"]});
         let file = Ok(File {
@@ -141,5 +146,46 @@ fn providers(app: &mut App, dark: bool, state: Option<Value>) {
         }
         main.open_settings(Page::Providers);
         main.show_provider("claudeAgent");
+    }
+}
+
+/// An installation's state as the server says it: of a program that is missing, or, once it has
+/// succeeded, of a downloaded runtime that can be removed.
+#[must_use]
+pub fn installation(phase: &str) -> Value {
+    let done = phase == "succeeded";
+    let version = done.then_some("1.4.0");
+    json!({"driver": "antigravity", "operationId": (phase != "idle").then_some("install-1"),
+        "phase": phase, "downloadedBytes": 18_400_000, "totalBytes": 46_100_000,
+        "version": version, "installedVersion": version, "canRemove": done,
+        "message": (phase == "failed").then_some("There is not enough space on the disk.")})
+}
+
+/// The settings' page of an Antigravity whose runtime is in this phase.
+fn installable(app: &mut App, dark: bool, phase: &str) {
+    offered(app, dark, "respawn");
+    let Some(main) = app.main_mut() else { return };
+    let mut config = config("respawn");
+    let done = phase == "succeeded";
+    let program = json!({"instanceId": "antigravity", "driver": "antigravity", "enabled": true,
+        "installed": done, "status": if done { "ready" } else { "error" },
+        "auth": {"status": "unknown"}, "models": [], "checkedAt": "2026-12-21T11:00:00.000Z",
+        "setup": {"canAuthenticate": true, "canInstall": true}});
+    if let Some(providers) = config["providers"].as_array_mut() {
+        providers.push(program);
+    }
+    main.set_config(&config);
+    main.open_settings(Page::Providers);
+    main.show_provider("antigravity");
+    let Server::Scripted(actions) = &main.server else {
+        return;
+    };
+    let asked = actions.iter().rev().find_map(|action| match action {
+        Action::Follow { number, follow } if follow.method == install::SUBSCRIBE => Some(*number),
+        _ => None,
+    });
+    if let Some(number) = asked {
+        let news = News::Values(vec![installation(phase)]);
+        main.heard(Event::Streamed { number, news });
     }
 }

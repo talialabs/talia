@@ -44,7 +44,9 @@ goes on that the other server still does. For users: `docs/running.md`.
   runs on it is refused, and none can start on it: the import holds its owner lock until the end. A failed import
   leaves the target as it was. Old and new change places in one step (`RENAME_EXCHANGE`), so an import that is killed
   leaves one of them there; only on a file system that cannot do that are there two steps, and between them
-  no `userdata`. Only `userdata` is replaced:
+  no `userdata`: a server that starts so warns and names the backup (`left_aside`). Between the steps the new
+  copy is `userdata.backup-<time>.swapping`; a kill after the swap leaves the old data under that name.
+  Only `userdata` is replaced:
   talia's own worktrees stay below its home.
 - **Copied**: the database, `attachments`, `themes`, `keybindings.json`, `settings.json`, the Usage page's saved
   reading and price list (`usage-*.json`, so that deleted transcripts still count). Files are never

@@ -45,7 +45,7 @@ pub(crate) fn appearance(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
 }
 
 /// The sections of the table's settings of one page.
-fn page(look: &Look, main: &Main, layer: &mut Vec<El>, web: &str) -> El {
+pub(crate) fn page(look: &Look, main: &Main, layer: &mut Vec<El>, web: &str) -> El {
     let entries: Vec<&Setting> = TABLE.iter().filter(|one| one.page == web).collect();
     let sections: Vec<El> = entries
         .chunk_by(|a, b| a.section == b.section)
