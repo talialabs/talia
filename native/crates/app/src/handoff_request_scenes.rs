@@ -8,17 +8,18 @@ use talia_native_client::{Action, Event};
 use crate::app::{App, Server};
 use crate::scenes::{item, show, thread_of, user};
 
-fn card(state: State) -> Kind {
+fn card(state: State, project: Option<&str>) -> Kind {
     Kind::Handoff(Box::new(Asked {
         thread: "t1".into(),
         state,
         machine: Some("studio".into()),
-        project: None,
+        project: project.map(str::to_owned),
+        message: Some("Pick up the tide tables where they were left.".into()),
     }))
 }
 
-fn scene(app: &mut App, dark: bool) {
-    let line = |id: &str, state| item(id, "r0", Status::Done, card(state));
+fn scene(app: &mut App, dark: bool, project: Option<&str>) {
+    let line = |id: &str, state| item(id, "r0", Status::Done, card(state, None));
     let items = vec![
         user(
             "ask",
@@ -29,7 +30,12 @@ fn scene(app: &mut App, dark: bool) {
         line("declined", State::Declined),
         line("closed", State::Closed),
         line("there", State::Elsewhere),
-        item("waits", "r0", Status::Running, card(State::Pending)),
+        item(
+            "waits",
+            "r0",
+            Status::Running,
+            card(State::Pending, project),
+        ),
     ];
     let runs = [("r0", RunStatus::Running)];
     show(app, dark, thread_of(items, &runs));
@@ -42,7 +48,7 @@ fn scene(app: &mut App, dark: bool) {
 }
 
 /// The server says which machines can take the thread.
-fn offer(app: &mut App) {
+fn offer(app: &mut App, more: bool) {
     let Some(main) = app.main_mut() else { return };
     let Server::Scripted(actions) = &main.server else {
         return;
@@ -52,12 +58,18 @@ fn offer(app: &mut App) {
         _ => None,
     });
     if let Some(number) = number {
+        let mut choices = vec![json!(
+            {"id": "tides", "title": "tides", "workspaceRoot": "/work/tides"}
+        )];
+        if more {
+            choices.push(json!(
+                {"id": "charts", "title": "charts", "workspaceRoot": "/work/charts"}
+            ));
+        }
         let answer = Ok(json!({ "options": [
             {"environmentId": "studio", "label": "Studio", "reason": null,
              "projectSelectionRequired": true,
-             "projectChoices": [
-                {"id": "tides", "title": "tides", "workspaceRoot": "/work/tides"},
-             ]},
+             "projectChoices": choices},
             {"environmentId": "laptop", "label": "Laptop", "reason": "It is offline."},
         ] }));
         main.heard(Event::Answered { number, answer });
@@ -65,8 +77,14 @@ fn offer(app: &mut App) {
 }
 
 pub(crate) fn asked(app: &mut App, dark: bool) {
-    scene(app, dark);
-    offer(app);
+    scene(app, dark, None);
+    offer(app, false);
+}
+
+/// The agent named a project on the machine.
+pub(crate) fn named(app: &mut App, dark: bool) {
+    scene(app, dark, Some("tides"));
+    offer(app, true);
 }
 
 /// With the project list of the suggested machine open.

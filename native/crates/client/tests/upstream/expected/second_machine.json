@@ -1,0 +1,334 @@
+{
+  "urls": [
+    {
+      "url": "git@github.com:owner/repo.git",
+      "clean": "git@github.com:owner/repo.git",
+      "protocol": "ssh",
+      "ssh": "git@github.com:owner/repo.git",
+      "https": "https://github.com/owner/repo.git",
+      "ghq": "github.com/owner/repo"
+    },
+    {
+      "url": "https://github.com/owner/repo.git",
+      "clean": "https://github.com/owner/repo.git",
+      "protocol": "https",
+      "ssh": "git@github.com:owner/repo.git",
+      "https": "https://github.com/owner/repo.git",
+      "ghq": "github.com/owner/repo"
+    },
+    {
+      "url": "https://user:secret@example.test/owner/repo?token=abc",
+      "clean": "https://example.test/owner/repo",
+      "protocol": "https",
+      "ssh": null,
+      "https": "https://user:secret@example.test/owner/repo?token=abc",
+      "ghq": "example.test/owner/repo"
+    },
+    {
+      "url": "ssh://git@example.test/owner/repo",
+      "clean": "ssh://git@example.test/owner/repo",
+      "protocol": "ssh",
+      "ssh": "ssh://git@example.test/owner/repo",
+      "https": "https://example.test/owner/repo",
+      "ghq": "example.test/owner/repo"
+    },
+    {
+      "url": "ssh://git:secret@example.test:2222/owner/repo.git",
+      "clean": "ssh://git@example.test:2222/owner/repo.git",
+      "protocol": "ssh",
+      "ssh": "ssh://git:secret@example.test:2222/owner/repo.git",
+      "https": null,
+      "ghq": "example.test/owner/repo"
+    },
+    {
+      "url": "git+ssh://someone:pw@example.test/a/b",
+      "clean": "git+ssh://someone@example.test/a/b",
+      "protocol": null,
+      "ssh": null,
+      "https": null,
+      "ghq": null
+    },
+    {
+      "url": "https://example.test:8443/owner/repo",
+      "clean": "https://example.test:8443/owner/repo",
+      "protocol": "https",
+      "ssh": null,
+      "https": "https://example.test:8443/owner/repo",
+      "ghq": "example.test/owner/repo"
+    },
+    {
+      "url": "http://token@example.test/group/sub/repo.git",
+      "clean": "http://example.test/group/sub/repo.git",
+      "protocol": "https",
+      "ssh": "git@example.test:group/sub/repo.git",
+      "https": "http://token@example.test/group/sub/repo.git",
+      "ghq": "example.test/group/sub/repo"
+    },
+    {
+      "url": "example.test:owner/repo",
+      "clean": "example.test:owner/repo",
+      "protocol": "ssh",
+      "ssh": "example.test:owner/repo",
+      "https": "https://example.test/owner/repo",
+      "ghq": "example.test/owner/repo"
+    },
+    {
+      "url": "git@example.test:/srv/git/repo.git",
+      "clean": "git@example.test:/srv/git/repo.git",
+      "protocol": "ssh",
+      "ssh": "git@example.test:/srv/git/repo.git",
+      "https": null,
+      "ghq": "example.test/srv/git/repo"
+    },
+    {
+      "url": "git@example.test:owner/a repo",
+      "clean": "git@example.test:owner/a repo",
+      "protocol": "ssh",
+      "ssh": "git@example.test:owner/a repo",
+      "https": "https://example.test/owner/a%20repo",
+      "ghq": "example.test/owner/a repo"
+    },
+    {
+      "url": "https://example.test/owner/a%20repo",
+      "clean": "https://example.test/owner/a%20repo",
+      "protocol": "https",
+      "ssh": "git@example.test:owner/a repo",
+      "https": "https://example.test/owner/a%20repo",
+      "ghq": "example.test/owner/a repo"
+    },
+    {
+      "url": "ssh://example.test/owner/100%",
+      "clean": "ssh://example.test/owner/100%",
+      "protocol": "ssh",
+      "ssh": "ssh://example.test/owner/100%",
+      "https": "https://example.test/owner/100%25",
+      "ghq": "example.test/owner/100%"
+    },
+    {
+      "url": "/srv/git/repo",
+      "clean": "/srv/git/repo",
+      "protocol": null,
+      "ssh": null,
+      "https": null,
+      "ghq": null
+    },
+    {
+      "url": "../repo",
+      "clean": "../repo",
+      "protocol": null,
+      "ssh": null,
+      "https": null,
+      "ghq": null
+    },
+    {
+      "url": "C:\\code\\repo",
+      "clean": "C:\\code\\repo",
+      "protocol": null,
+      "ssh": null,
+      "https": null,
+      "ghq": null
+    },
+    {
+      "url": "helper::https://user:pw@example.test/x",
+      "clean": "helper::https://example.test/x",
+      "protocol": "ssh",
+      "ssh": "helper::https://user:pw@example.test/x",
+      "https": "https://helper/%3Ahttps%3A//user%3Apw%40example.test/x",
+      "ghq": null
+    },
+    {
+      "url": "git@example.test:../repo",
+      "clean": "git@example.test:../repo",
+      "protocol": "ssh",
+      "ssh": "git@example.test:../repo",
+      "https": "https://example.test/../repo",
+      "ghq": null
+    },
+    {
+      "url": "https://[::1]/owner/repo",
+      "clean": "https://[::1]/owner/repo",
+      "protocol": "https",
+      "ssh": "git@[::1]:owner/repo",
+      "https": "https://[::1]/owner/repo",
+      "ghq": null
+    },
+    {
+      "url": "file:///srv/git/repo.git",
+      "clean": "file:///srv/git/repo.git",
+      "protocol": null,
+      "ssh": null,
+      "https": null,
+      "ghq": null
+    },
+    {
+      "url": "",
+      "clean": "",
+      "protocol": null,
+      "ssh": null,
+      "https": null,
+      "ghq": null
+    },
+    {
+      "url": "git@example.test:owner/repo.git?ref=main",
+      "clean": "git@example.test:owner/repo.git?ref=main",
+      "protocol": "ssh",
+      "ssh": "git@example.test:owner/repo.git?ref=main",
+      "https": "https://example.test/owner/repo.git%3Fref%3Dmain",
+      "ghq": "example.test/owner/repo"
+    },
+    {
+      "url": "git@example.test:owner/repo?branch=a.git",
+      "clean": "git@example.test:owner/repo?branch=a.git",
+      "protocol": "ssh",
+      "ssh": "git@example.test:owner/repo?branch=a.git",
+      "https": "https://example.test/owner/repo%3Fbranch%3Da.git",
+      "ghq": "example.test/owner/repo"
+    },
+    {
+      "url": "git@example.test:owner/repo/?tab=readme",
+      "clean": "git@example.test:owner/repo/?tab=readme",
+      "protocol": "ssh",
+      "ssh": "git@example.test:owner/repo/?tab=readme",
+      "https": "https://example.test/owner/repo/%3Ftab%3Dreadme",
+      "ghq": "example.test/owner/repo"
+    },
+    {
+      "url": "git@example.test:owner/re?po/x",
+      "clean": "git@example.test:owner/re?po/x",
+      "protocol": "ssh",
+      "ssh": "git@example.test:owner/re?po/x",
+      "https": "https://example.test/owner/re%3Fpo/x",
+      "ghq": null
+    },
+    {
+      "url": "git@example.test:owner/repo?plain",
+      "clean": "git@example.test:owner/repo?plain",
+      "protocol": "ssh",
+      "ssh": "git@example.test:owner/repo?plain",
+      "https": "https://example.test/owner/repo%3Fplain",
+      "ghq": "example.test/owner/repo"
+    },
+    {
+      "url": "https://example.test/owner/nul",
+      "clean": "https://example.test/owner/nul",
+      "protocol": "https",
+      "ssh": "git@example.test:owner/nul",
+      "https": "https://example.test/owner/nul",
+      "ghq": null
+    },
+    {
+      "url": "https://example.test/owner/com1.git",
+      "clean": "https://example.test/owner/com1.git",
+      "protocol": "https",
+      "ssh": "git@example.test:owner/com1.git",
+      "https": "https://example.test/owner/com1.git",
+      "ghq": null
+    },
+    {
+      "url": "https://example.test/owner/console",
+      "clean": "https://example.test/owner/console",
+      "protocol": "https",
+      "ssh": "git@example.test:owner/console",
+      "https": "https://example.test/owner/console",
+      "ghq": "example.test/owner/console"
+    },
+    {
+      "url": "ssh://example.test/owner/a#b?c",
+      "clean": "ssh://example.test/owner/a#b?c",
+      "protocol": "ssh",
+      "ssh": "ssh://example.test/owner/a#b?c",
+      "https": "https://example.test/owner/a%23b%3Fc",
+      "ghq": "example.test/owner/a#b"
+    },
+    {
+      "url": "https://example.test/owner/a%2Fb",
+      "clean": "https://example.test/owner/a%2Fb",
+      "protocol": "https",
+      "ssh": "git@example.test:owner/a/b",
+      "https": "https://example.test/owner/a%2Fb",
+      "ghq": "example.test/owner/a/b"
+    },
+    {
+      "url": "https://example.test/owner/%ZZ",
+      "clean": "https://example.test/owner/%ZZ",
+      "protocol": "https",
+      "ssh": null,
+      "https": "https://example.test/owner/%ZZ",
+      "ghq": null
+    },
+    {
+      "url": "https://dev.azure.com/org/project/_git/repo",
+      "clean": "https://dev.azure.com/org/project/_git/repo",
+      "protocol": "https",
+      "ssh": "git@ssh.dev.azure.com:v3/org/project/repo",
+      "https": "https://dev.azure.com/org/project/_git/repo",
+      "ghq": "dev.azure.com/org/project/_git/repo"
+    }
+  ],
+  "names": [
+    {
+      "path": ".env",
+      "copied": true
+    },
+    {
+      "path": ".env.local",
+      "copied": true
+    },
+    {
+      "path": "a/.envrc",
+      "copied": true
+    },
+    {
+      "path": ".dev.vars",
+      "copied": true
+    },
+    {
+      "path": ".environment",
+      "copied": false
+    },
+    {
+      "path": ".env.",
+      "copied": false
+    },
+    {
+      "path": "env",
+      "copied": false
+    },
+    {
+      "path": "x.env",
+      "copied": false
+    }
+  ],
+  "below": [
+    {
+      "root": "/srv/repo",
+      "workspace": "/srv/repo",
+      "is": ""
+    },
+    {
+      "root": "/srv/repo",
+      "workspace": "/srv/repo/apps/web",
+      "is": "apps/web"
+    },
+    {
+      "root": "/srv/repo/",
+      "workspace": "/srv/repo/apps",
+      "is": "apps"
+    },
+    {
+      "root": "/srv/repo",
+      "workspace": "/srv/repository",
+      "is": ""
+    },
+    {
+      "root": null,
+      "workspace": "/srv/repo",
+      "is": ""
+    },
+    {
+      "root": "C:\\repo",
+      "workspace": "C:\\repo\\a\\b",
+      "is": "a/b"
+    }
+  ]
+}

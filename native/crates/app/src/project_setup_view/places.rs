@@ -216,6 +216,23 @@ pub(super) fn worktree(look: &Look, main: &Main) -> Vec<El> {
     vec![heading(look, "Worktree layout"), card(look, all.collect())]
 }
 
+/// Nothing for a folder without a repository: another machine could not get it.
+pub(super) fn elsewhere(look: &Look, project: &wire::Project) -> Vec<El> {
+    if project.repository_identity.is_none() {
+        return Vec::new();
+    }
+    let id = project.id.clone();
+    // Where it can go is found at the press, which says when there is nowhere.
+    let add = rune_kit::Button::new("Add to another machine…")
+        .variant(ButtonVariant::Neutral)
+        .on_press(move |app: &mut App| app.ask_add_project(&id, None, None))
+        .build(&look.kit)
+        .key("project-add-elsewhere");
+    let said = "Clones its repository on a machine this app is connected to.";
+    let row = setting(look, "Add to another machine", said, None, vec![add]);
+    vec![heading(look, "Machines"), card(look, vec![row])]
+}
+
 pub(super) fn danger(look: &Look, main: &Main, project: &wire::Project) -> Vec<El> {
     let id = project.id.clone();
     let said = removal::described(

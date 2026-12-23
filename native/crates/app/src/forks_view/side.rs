@@ -12,7 +12,7 @@ use talia_native_client::timeline::Row;
 
 use crate::app::forks::{Chat, SideLine};
 use crate::app::pasted::Place;
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main, Screen, handoff_request};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
 use crate::{attachments, choose, composer, icons, pane_view, pasted_view, thread};
@@ -403,6 +403,13 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str, label: &str)
                     let source = chat.source(&item.id).unwrap_or(&of_row);
                     aside.call = Some(source.to_owned());
                 }
+                let around = match line {
+                    Row::Item(item) => match &item.kind {
+                        Kind::Handoff(asked) => handoff_request::around(app, main, &item.id, asked),
+                        _ => Default::default(),
+                    },
+                    _ => Default::default(),
+                };
                 let shown = Shown {
                     look: app.look(dark),
                     open: main.open.contains(line.key()),
@@ -419,6 +426,7 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str, label: &str)
                     pane: main.pane(),
                     secrets: &main.secrets,
                     handoffs: &main.handoff_cards,
+                    around: &around,
                     link_cards: &main.link_cards,
                     machines: &app.machines.known,
                     links: main,
@@ -433,6 +441,7 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str, label: &str)
                     // The pane's revision moves when something of a card does.
                     main.revision,
                     main.pane(),
+                    around.clone(),
                 );
                 let deps = (revision, dark, now, drawn);
                 // It is built when it is scrolled to, so the walk over the pane misses it.

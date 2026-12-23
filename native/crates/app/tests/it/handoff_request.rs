@@ -6,7 +6,7 @@ use talia_native::app::App;
 use talia_native::{SIZE, host_with};
 use talia_native_client::handoff_request::{CANCEL, State};
 use talia_native_client::thread::Kind;
-use talia_native_client::{NOT_REACHED, Refusal, Store};
+use talia_native_client::{NOT_CONNECTED, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, Server};
 
 use crate::mcp_sign_in::{heard, on_screen, press, sent};
@@ -46,12 +46,77 @@ fn a_move_names_the_machine_and_project_and_a_lost_answer_is_no_refusal() {
         text: "socket closed".to_owned(),
     };
     heard(&mut runtime, START, Err(lost));
-    assert!(on_screen(&runtime, UNANSWERED));
+    assert!(on_screen(&runtime, "It may have been done."));
+    assert!(!on_screen(&runtime, "Try again."));
     assert!(!on_screen(&runtime, "socket closed"));
+    // Only what was never sent is to be tried again.
+    press(&mut runtime, "Not now");
+    let unsent = Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: NOT_CONNECTED.to_owned(),
+    };
+    heard(&mut runtime, CANCEL, Err(unsent));
+    assert!(on_screen(&runtime, UNANSWERED));
     press(&mut runtime, "Not now");
     let calls = sent(&runtime, CANCEL);
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[1].1, json!({"threadId": "t1", "turnItemId": "waits"}));
+}
+
+fn refused(runtime: &mut Runtime<App>, words: &str) {
+    let refusal = Refusal {
+        tag: "ThreadHandoffError".to_owned(),
+        text: words.to_owned(),
+    };
+    heard(runtime, START, Err(refusal));
+}
+
+#[test]
+fn a_project_the_agent_named_is_shown_and_can_be_changed() {
+    let mut runtime = scene("handoff-card-named");
+    let named = "Into the project tides (/work/tides), chosen by the agent";
+    assert!(on_screen(&runtime, named));
+    assert!(on_screen(
+        &runtime,
+        "Pick up the tide tables where they were left."
+    ));
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            let list = talia_native::app::handoff_request::List::Project;
+            main.choose_handoff("waits", list, "charts");
+        }
+    });
+    settle(&mut runtime);
+    assert!(on_screen(
+        &runtime,
+        "Into the project charts (/work/charts)"
+    ));
+    assert!(!on_screen(&runtime, "chosen by the agent"));
+    press(&mut runtime, "Move");
+    let calls = sent(&runtime, START);
     assert_eq!(calls.len(), 1);
-    assert_eq!(calls[0].1, json!({"threadId": "t1", "turnItemId": "waits"}));
+    assert_eq!(calls[0].1["projectId"], "charts");
+    // A refusal is on the card and also stays as a notice.
+    refused(&mut runtime, "Studio has no room.");
+    assert!(on_screen(&runtime, "Studio has no room."));
+    assert!(on_screen(&runtime, "Could not move"));
+}
+
+#[test]
+fn a_card_that_is_come_back_to_waits_for_its_answer_and_hears_it() {
+    let mut runtime = scene("handoff-card-named");
+    press(&mut runtime, "Move");
+    assert_eq!(sent(&runtime, START).len(), 1);
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            // Again, as after a press that came twice.
+            main.move_thread("waits");
+            main.decline_handoff("waits");
+        }
+    });
+    settle(&mut runtime);
+    assert_eq!(sent(&runtime, START).len(), 1, "one answer only");
+    assert_eq!(sent(&runtime, CANCEL).len(), 0);
 }
 
 #[test]
