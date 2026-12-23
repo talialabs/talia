@@ -14,6 +14,8 @@ mod cloner;
 mod disk;
 mod git;
 mod index_stat;
+#[cfg(test)]
+mod tests;
 
 use std::collections::HashSet;
 use std::ffi::OsStr;
@@ -153,7 +155,8 @@ impl CheckoutCache {
         };
         // Registration and the rollback that undoes it are not cut short.
         let finishing = git.with_cancel(CancellationToken::new());
-        let own_reason = format!("t3-clone-{}", self.inner.ids.v4());
+        // The form of every creation's lock, which `worktrees/remove.rs` knows.
+        let own_reason = format!("t3-create-{}", self.inner.ids.v4());
         let reason = creation.lock_reason.unwrap_or(&own_reason);
         let register: [&OsStr; 9] = [
             "worktree".as_ref(),
@@ -173,15 +176,16 @@ impl CheckoutCache {
         if !registered.is_ok_and(|ran| ran.exit_code == 0) {
             return Ok(false);
         }
-        let mut filled = self.populate(git, &creation, &worktree, requested).await;
-        if let (Ok(Some(_)), None) = (&filled, creation.lock_reason) {
-            let unlock = finishing.unlock_worktree(cwd, &worktree).await;
-            if let Err(error) = unlock {
-                filled = Err(error.into());
-            }
-        }
+        let filled = self.populate(git, &creation, &worktree, requested).await;
         match filled {
             Ok(Some(target)) => {
+                // The worktree is whole, so a lock that stays is no reason to
+                // take it back.
+                if creation.lock_reason.is_none()
+                    && let Err(error) = finishing.unlock_worktree(cwd, &worktree).await
+                {
+                    tracing::warn!(%error, "could not unlock a created worktree");
+                }
                 self.run_post_checkout(git, cwd, &worktree, &target.commit)
                     .await?;
                 Ok(true)
@@ -215,8 +219,10 @@ impl CheckoutCache {
             commit,
             "1",
         ];
+        // A hook may print without bound.
         let hook = Exec::new("GitVcsDriver.createWorktree.postCheckout", worktree, args)
             .stable()
+            .truncate()
             .allow_failure()
             .no_timeout();
         let ran = git.run_git(hook).await?;
@@ -253,19 +259,25 @@ impl CheckoutCache {
         if self.entries(&requested.bucket).await.is_empty() {
             return Ok(None);
         }
-        // A clone only works within one volume.
+        // Only for a folder that is not there yet: the rollback removes the
+        // folder, which must then be one that this creation made. A clone
+        // also only works within one volume.
         let Some(parent) = worktree.parent().map(Path::to_owned) else {
             return Ok(None);
         };
-        let bucket = requested.bucket.clone();
-        let one_volume = blocking(move || {
+        let (bucket, folder) = (requested.bucket.clone(), worktree.to_owned());
+        let usable = blocking(move || {
             use std::os::unix::fs::MetadataExt;
+            match std::fs::symlink_metadata(folder) {
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                _ => return Ok(false),
+            }
             std::fs::create_dir_all(&parent).ok();
             Ok(std::fs::metadata(bucket)?.dev() == std::fs::metadata(parent)?.dev())
         })
         .await
         .unwrap_or(false);
-        Ok(one_volume.then_some(requested))
+        Ok(usable.then_some(requested))
     }
 
     /// Fills the registered, empty worktree. `None` when it cannot be done.

@@ -9,8 +9,9 @@ use tokio::task::JoinHandle;
 
 use super::disk::{self, Restated};
 use super::git::Described;
-use super::{CheckoutCache, Step, Stop, blocking, unchanged};
+use super::{CheckoutCache, Step, Stop, blocking, exists, unchanged};
 use crate::driver::GitDriver;
+use crate::naming::is_uuid_v4;
 
 const KEEP_PER_REPOSITORY: usize = 3;
 /// Moving a cached checkout costs about 0.1 ms per changed file when a
@@ -138,19 +139,19 @@ impl CheckoutCache {
     /// running is dropped.
     pub fn clear(&self) -> Option<JoinHandle<()>> {
         self.inner.generation.fetch_add(1, Ordering::SeqCst);
-        if !self.inner.cache_dir.exists() {
-            return None;
-        }
         let cache = self.clone();
         Some(tokio::spawn(async move {
             let _building = cache.inner.builds.lock().await;
-            cache.discard(cache.inner.cache_dir.clone()).await;
+            if exists(&cache.inner.cache_dir).await {
+                cache.discard(cache.inner.cache_dir.clone()).await;
+            }
+            cache.remove_left_by_clear().await;
         }))
     }
 
     /// Caches the tree checked out in `worktree`, unless a cached checkout is
     /// already close to it.
-    async fn build(
+    pub(super) async fn build(
         &self,
         git: &GitDriver,
         worktree: &Path,
@@ -208,11 +209,19 @@ impl CheckoutCache {
         let filled = self
             .fill(git, worktree, &target, &staging, base, workers)
             .await;
-        let published = match filled {
-            Ok(()) if self.generation() != generation => {
+        // Settings changed meanwhile wrote files that the name would not say.
+        let after = match filled {
+            Ok(()) => self.fingerprint(git, worktree, &target.common_dir).await,
+            Err(stop) => Err(stop),
+        };
+        let published = match after {
+            Ok(now) if now.as_deref() != Some(fingerprint.as_str()) => Err(Stop::Io(
+                io::Error::other("the checkout settings changed during the build"),
+            )),
+            Ok(_) if self.generation() != generation => {
                 Err(Stop::Io(io::Error::other("the cache was cleared")))
             }
-            Ok(()) => {
+            Ok(_) => {
                 let name = format!("{}-{fingerprint}", target.tree);
                 let (from, to) = (staging.clone(), target.bucket.join(name));
                 blocking(move || disk::publish(&from, &to))
@@ -331,6 +340,34 @@ impl CheckoutCache {
         Ok(wrote)
     }
 
+    /// What a clear that was killed left beside the cache: folders named
+    /// `<cache>.trash-<uuid>`, and no other.
+    async fn remove_left_by_clear(&self) {
+        let (cache_dir, now) = (self.inner.cache_dir.clone(), self.inner.clock.now_millis());
+        let done = blocking(move || {
+            let (Some(parent), Some(name)) = (cache_dir.parent(), cache_dir.file_name()) else {
+                return Ok(());
+            };
+            let Some(name) = name.to_str() else {
+                return Ok(());
+            };
+            let prefix = format!("{name}.trash-");
+            for found in disk::names(parent)? {
+                let id = found.to_str().and_then(|found| found.strip_prefix(&prefix));
+                if id.is_some_and(is_uuid_v4) {
+                    disk::remove_if_abandoned(&parent.join(&found), ABANDONED_TRASH_MS, now);
+                }
+            }
+            Ok(())
+        })
+        .await;
+        if let Err(error) = done
+            && error.kind() != io::ErrorKind::NotFound
+        {
+            tracing::warn!(%error, "could not look for what a clear left behind");
+        }
+    }
+
     async fn remove_leftovers(&self, bucket: &Path) -> io::Result<()> {
         let (bucket, now) = (bucket.to_owned(), self.inner.clock.now_millis());
         blocking(move || {
@@ -392,6 +429,7 @@ impl CheckoutCache {
         for bucket in unused {
             self.discard(bucket).await;
         }
+        self.remove_left_by_clear().await;
         Ok(())
     }
 }

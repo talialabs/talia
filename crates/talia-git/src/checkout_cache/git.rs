@@ -18,7 +18,7 @@ use crate::error::{Error, Result};
 const MINIMUM_GIT: (u32, u32) = (2, 42);
 /// Settings that change what a checkout writes. Read in the new worktree, so
 /// that conditional includes apply.
-const CHECKOUT_CONFIG: &str = "^(core\\.(autocrlf|eol|symlinks|safecrlf|checkroundtripencoding|precomposeunicode|ignorecase|filemode|attributesfile|sparsecheckout)|filter\\.|lfs\\.|extensions\\.)";
+const CHECKOUT_CONFIG: &str = "^(attr\\.tree$|core\\.(autocrlf|eol|symlinks|safecrlf|checkroundtripencoding|precomposeunicode|ignorecase|filemode|attributesfile|sparsecheckout)|filter\\.|lfs\\.|extensions\\.)";
 /// Keeps cache indexes in the one format the stat rewriter reads. Private
 /// builds do not run the repository's hooks.
 const CACHE_INDEX_CONFIG: [&str; 7] = [
@@ -217,6 +217,11 @@ impl CheckoutCache {
             let found = pairs.iter().rev().find(|(key, _)| *key == wanted);
             found.map(|(_, value)| *value)
         };
+        // Another source of attributes, or an object standing for another,
+        // changes what git writes without changing the settings' bytes.
+        if last("attr.tree").is_some() || self.has_replacements(git, cwd).await? {
+            return Ok(None);
+        }
         if let Some(sparse) = last("core.sparsecheckout")
             && !["false", "no", "off", "0"].contains(&sparse.to_lowercase().as_str())
         {
@@ -263,6 +268,12 @@ impl CheckoutCache {
             hash.update(String::from_utf8_lossy(&contents).as_bytes());
         }
         Ok(Some(hex(&hash.finalize())[..16].to_owned()))
+    }
+
+    async fn has_replacements(&self, git: &GitDriver, cwd: &Path) -> Result<bool> {
+        let args = ["for-each-ref", "--count=1", "refs/replace"];
+        let exec = long("WorktreeCheckoutCache.git.replacements", cwd, args);
+        Ok(ask(git, exec).await?.is_none_or(|found| !found.is_empty()))
     }
 
     pub(super) async fn changed_paths(
@@ -464,14 +475,14 @@ impl GitDriver {
         self.run_git(exec).await.map(drop)
     }
 
-    /// Takes back the worktree that `create` registered.
+    /// Takes back the worktree that `create` registered. It keeps its lock
+    /// until it is gone: unlocked first, a kill in between would leave part of
+    /// a tree that reads as whole.
     pub(super) async fn roll_back(&self, cwd: &Path, worktree: &Path) {
-        if let Err(error) = self.unlock_worktree(cwd, worktree).await {
-            tracing::warn!(%error, "could not unlock a partially created worktree");
-        }
-        let args: [&OsStr; 5] = [
+        let args: [&OsStr; 6] = [
             "worktree".as_ref(),
             "remove".as_ref(),
+            "--force".as_ref(),
             "--force".as_ref(),
             "--".as_ref(),
             worktree.as_os_str(),
