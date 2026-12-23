@@ -9,8 +9,9 @@ use talia_native_client::send::Outgoing;
 use talia_native_client::thread::{Kind, ThreadFold, ThreadView};
 use talia_native_client::timeline::{Row, rows};
 use talia_native_client::wire::ThreadItem;
-use talia_native_client::{Action, Follow, News};
+use talia_native_client::{Action, Call, Follow, News};
 
+use crate::app::quotes::{put, written};
 use crate::app::right::Surface;
 use crate::app::{Aside, Main};
 
@@ -22,6 +23,15 @@ pub struct State {
     following: Option<(u64, String)>,
     /// How often rows were made, for what keeps them.
     revision: u64,
+    /// The side chat that is being made, until the list has it.
+    making: Option<Making>,
+}
+
+struct Making {
+    parent: String,
+    child: String,
+    /// What its field starts with.
+    words: String,
 }
 
 pub struct Chat {
@@ -97,6 +107,90 @@ impl Main {
         self.open_surface(Surface::Side(thread.to_owned()));
     }
 
+    /// The server has side chats, and there is a thread to start one from.
+    #[must_use]
+    pub fn side_chats_offered(&self) -> bool {
+        let config = self.server_config();
+        config.value()["environment"]["capabilities"]["sideChats"] == true
+            && self.thread_id().is_some()
+    }
+
+    /// Why none can be started from the open thread just now.
+    #[must_use]
+    pub fn side_chat_unavailable(&self) -> Option<&'static str> {
+        let id = self.thread_id()?;
+        let Some(row) = self.view.shell.thread(id) else {
+            return Some("Side chats start after the first message.");
+        };
+        if row.kin.side_chat {
+            Some("Side chats cannot start side chats.")
+        } else if row.kin.agent {
+            Some("Subagent threads cannot start side chats.")
+        } else {
+            None
+        }
+    }
+
+    /// Makes a side chat of the open thread, with `words` in its field. It opens as a tab once the
+    /// list has it. Its id, unless none can be made.
+    pub fn new_side_chat(&mut self, words: String) -> Option<String> {
+        let parent = self.thread_id()?.to_owned();
+        let barred = !self.side_chats_offered() || self.side_chat_unavailable().is_some();
+        if barred || self.forks.side.making.is_some() {
+            return None;
+        }
+        let child = self.new_id("thread");
+        let payload = json!({
+            "type": "thread.fork", "createdBy": "user", "creationSource": "web",
+            "sourceThreadId": parent, "targetThreadId": child,
+            "sourcePoint": {"type": "latest_stable"}, "sideChat": true, "title": "Side chat",
+        });
+        self.notice = None;
+        self.forks.side.making = Some(Making {
+            parent,
+            child: child.clone(),
+            words,
+        });
+        self.call(Call::command(payload), |main, answer| {
+            if let Err(refusal) = answer {
+                main.forks.side.making = None;
+                main.notice = Some(format!("Could not start a side chat. {}", refusal.text));
+            }
+        });
+        Some(child)
+    }
+
+    /// "Ask in side chat" on a selection: a new side chat with the quote in its field, unsent. Its
+    /// id.
+    pub fn ask_in_side_chat(&mut self) -> Option<String> {
+        let quote = self.citable().filter(|quote| !quote.too_long())?;
+        let words = format!("{} ", quote.link());
+        self.new_side_chat(words)
+    }
+
+    /// The side chat that was made opens in its thread's panel, once the list has it.
+    fn open_made(&mut self) {
+        let made = self.forks.side.making.as_ref();
+        if !made.is_some_and(|made| self.view.shell.thread(&made.child).is_some()) {
+            return;
+        }
+        let Some(made) = self.forks.side.making.take() else {
+            return;
+        };
+        // Its first message goes with the model and access chosen for its thread's next one.
+        self.field.carry_choice(&made.parent, &made.child);
+        let mut chat = Chat::new(&made.child);
+        put(&mut chat.field, &made.words);
+        self.forks.side.chats.insert(made.child.clone(), chat);
+        let surface = Surface::Side(made.child);
+        if self.thread_id() == Some(made.parent.as_str()) {
+            self.open_surface(surface);
+        } else {
+            // As the web app: it waits in the panel of the thread it was asked for in.
+            self.put_surface(&made.parent, surface.clone(), &surface);
+        }
+    }
+
     /// The thread a side chat hangs on, if it is one and that thread is there.
     pub(crate) fn side_parent(&self, thread: &str) -> Option<String> {
         let row = self.view.shell.thread(thread)?;
@@ -122,18 +216,17 @@ impl Main {
     #[must_use]
     pub fn side_running(&self, thread: &str) -> bool {
         let listed = { self.view.shell.thread(thread) }.is_some_and(|row| row.state.is_running());
-        listed
-            || { self.side_chat(thread) }.is_some_and(|chat| {
-                let mut rows = chat.rows.iter().rev();
-                rows.any(|row| matches!(row, Row::Working { .. }))
-            })
+        listed || { self.side_chat(thread) }.is_some_and(|chat| {
+            let mut rows = chat.rows.iter().rev();
+            rows.any(|row| matches!(row, Row::Working { .. }))
+        })
     }
 
     pub fn send_side(&mut self, thread: &str) {
         let Some(chat) = self.forks.side.chats.get_mut(thread) else {
             return;
         };
-        let text = chat.field.text.trim().to_owned();
+        let text = written(&chat.field).trim().to_owned();
         if text.is_empty() {
             return;
         }
@@ -150,8 +243,13 @@ impl Main {
         for request in waiting {
             self.decide(&request, talia_native_client::requests::Decision::Decline);
         }
+        let row = self.view.shell.thread(thread).cloned();
+        let (model, access) = self.take_changes(row.as_deref());
         let message = Outgoing {
+            leave_plan: row.as_ref().is_some_and(|row| row.plan_mode),
             text,
+            model,
+            access,
             ..Outgoing::default()
         };
         let thread = thread.to_owned();
@@ -186,14 +284,15 @@ impl Main {
         let both = if field.text.is_empty() {
             text.to_owned()
         } else {
-            format!("{text}\n\n{}", field.text)
+            format!("{text}\n\n{}", written(field))
         };
-        field.replace_text(both);
+        put(field, &both);
         true
     }
 
     /// Follows the side chat that is shown, and makes its rows.
     pub(crate) fn refold_side(&mut self) {
+        self.open_made();
         let shown = match self.surface() {
             Some(Surface::Side(thread)) => Some(thread.clone()),
             _ => None,

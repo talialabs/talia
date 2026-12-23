@@ -1037,7 +1037,7 @@ fn what_was_not_done_or_may_not_have_been_is_said() {
 }
 
 #[test]
-fn a_side_chat_has_a_row_only_while_it_waits_and_goes_with_its_thread_on_the_real_server() {
+fn a_side_chat_has_no_row_and_the_thread_above_leads_to_its_question_on_the_real_server() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
     let home = Home::new();
     let (mut runtime, server, session) = on_a_real_server(&tokio, &home);
@@ -1078,7 +1078,7 @@ fn a_side_chat_has_a_row_only_while_it_waits_and_goes_with_its_thread_on_the_rea
     assert_eq!(aside(&runtime), Some(Section::Unlisted));
     assert!(!said(&runtime, "An aside"), "it is in no list");
 
-    // It waits for an approval: it is in the list, where it can be opened and answered.
+    // It waits for an approval: the thread it was made from says so and leads to it.
     let message = json!({
         "type": "message.dispatch", "commandId": "command-ask",
         "createdBy": "user", "creationSource": "web",
@@ -1091,21 +1091,32 @@ fn a_side_chat_has_a_row_only_while_it_waits_and_goes_with_its_thread_on_the_rea
         "orchestration.dispatchCommand",
         &message,
     ));
-    until(&mut runtime, "its row", |runtime| {
-        aside(runtime) == Some(Section::Active)
+    let marked = |runtime: &Runtime<App>| {
+        let mut elements = runtime.elements().into_iter();
+        elements.any(|one| one.label.as_deref() == Some("First thread, pending approval"))
+    };
+    until(&mut runtime, "the thread above marked", |runtime| {
+        marked(runtime)
     });
     settle(&mut runtime);
-    let [x, y, w, h] = row_of(&runtime, "thread-aside");
+    assert_eq!(aside(&runtime), Some(Section::Unlisted));
+    let open = runtime.elements().iter().find_map(|one| {
+        let it = one.label.as_deref() == Some("Open An aside");
+        it.then_some(one.rect)
+    });
+    let [x, y, w, h] = open.expect("the way to the side chat");
     press_at(&mut runtime, x + w / 2.0, y + h / 2.0);
     until(&mut runtime, "the card", |runtime| {
         runtime.find("approve").is_some()
     });
     runtime.click("approve");
     until(&mut runtime, "the answer to be heard", |runtime| {
-        aside(runtime) == Some(Section::Unlisted)
+        !marked(runtime)
     });
     settle(&mut runtime);
-    assert_eq!(main_of(&runtime).thread_id(), Some("thread-aside"));
+    // It opened beside its thread, as in the web app.
+    assert_eq!(main_of(&runtime).thread_id(), Some(id.as_str()));
+    assert!(runtime.find("side-field-thread-aside").is_some());
     assert!(runtime.find("thread-aside/card").is_none());
     let [x, y, w, h] = row_of(&runtime, &id);
     press_at(&mut runtime, x + w / 2.0, y + h / 2.0);

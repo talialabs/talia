@@ -1,14 +1,16 @@
 //! The issues linked to a thread: the details card's rows, and the picking of a thread.
 
+use std::cell::Cell;
 use std::sync::Arc;
 
 use rune::{Key, KeyEvent, Runtime};
-use talia_native::app::App;
+use talia_native::app::{App, poll};
+use talia_native::scenes;
 use talia_native_client::Action;
 use talia_native_client::issues::Link;
 
 use crate::window::{actions, main_of};
-use crate::{scene, settle};
+use crate::{scene, scene_timed, settle};
 
 fn press(runtime: &mut Runtime<App>, key: &str) {
     assert!(runtime.find(key).is_some(), "no {key}");
@@ -100,4 +102,59 @@ fn a_thread_that_has_the_issue_is_marked_and_not_picked_again() {
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
     assert!(main_of(&runtime).picking_for().is_none());
+}
+
+thread_local! {
+    static PASSED: Cell<i64> = const { Cell::new(0) };
+}
+
+/// Lets `wait` pass and wakes the window.
+fn pass(runtime: &mut Runtime<App>, wait: i64) {
+    PASSED.set(PASSED.get() + wait);
+    runtime.update(|app, tx| {
+        poll(app, 0.0, tx);
+    });
+    settle(runtime);
+}
+
+fn point(runtime: &mut Runtime<App>, (x, y): (f32, f32)) {
+    runtime.pointer_move(x, y);
+    settle(runtime);
+}
+
+#[test]
+fn a_resting_pointer_opens_the_card_of_an_issue_and_leaving_closes_it() {
+    let mut runtime = scene_timed("issue-cards", || scenes::NOW + PASSED.get());
+    let row = runtime.find(&card(41)).expect("the row");
+    let open = |runtime: &Runtime<App>| says(runtime, "Issue #41");
+    point(&mut runtime, row);
+    pass(&mut runtime, 599);
+    assert!(!open(&runtime));
+    pass(&mut runtime, 1);
+    assert!(open(&runtime));
+    point(&mut runtime, (1.0, 1.0));
+    pass(&mut runtime, 100);
+    assert!(!open(&runtime));
+    // Soon after one closed the next opens at once.
+    pass(&mut runtime, 200);
+    point(&mut runtime, row);
+    assert!(open(&runtime));
+    point(&mut runtime, (1.0, 1.0));
+    pass(&mut runtime, 100);
+    pass(&mut runtime, 400);
+    point(&mut runtime, row);
+    assert!(!open(&runtime));
+}
+
+#[test]
+fn the_card_of_an_issue_says_who_has_it_and_how_much_was_said() {
+    let runtime = scene("issue-hover");
+    assert!(says(&runtime, "Issue #41"));
+    let said: Vec<String> = names(&runtime);
+    assert!(
+        said.iter()
+            .filter(|name| name.starts_with("Assignees: "))
+            .count()
+            == 2
+    );
 }

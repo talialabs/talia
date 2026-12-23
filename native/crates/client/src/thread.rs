@@ -1,17 +1,21 @@
 //! One thread: upstream's `state/orchestrationV2Projection.ts`, reduced to what is drawn.
 
+pub mod agent;
+
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use serde::Deserialize;
 use serde_json::Value;
 
+use self::agent::Agent;
 use crate::changes::{self, Checkpoint};
 use crate::forks;
 use crate::forks::lineage;
 use crate::output::arguments;
 use crate::requests::{Approval, Asked, Decision, File, Reply, Waiting, given};
 use crate::time::{Millis, optional};
+use crate::turns::compact;
 use crate::wire::{
     Attempt, ContextUsage, DeltaTarget, HistoryPage, ProviderThread, ProviderTurn, Run,
     RuntimeRequest, Sent, TextDelta, ThreadItem, ThreadSnapshot, TurnItem, VisibleItem,
@@ -120,6 +124,8 @@ pub enum Kind {
         streaming: bool,
     },
     Tool(Tool),
+    /// A subagent the agent started.
+    Agent(Box<Agent>),
     Approval(Approval),
     Question(Asked),
     Todo(Vec<(String, Status)>),
@@ -127,6 +133,15 @@ pub enum Kind {
     Stopped(String),
     Error(String),
     Notice(String),
+    /// The context was compacted, or could not be.
+    Compaction {
+        /// What stands on its line.
+        words: String,
+        /// The provider's reason, when it failed and gave one.
+        failure: Option<String>,
+        /// It is under way: the working line says so, and no line of its own shows yet.
+        running: bool,
+    },
     /// Where a fork was made: the other thread, and whether this one comes from it.
     Fork {
         thread: String,
@@ -161,7 +176,6 @@ pub enum ToolKind {
     Edit,
     Search,
     Web,
-    Agent,
     Other,
 }
 
@@ -308,17 +322,23 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
             None,
             None,
         ),
-        "subagent" => {
-            let subject = item.title.take().or_else(|| item.prompt.take());
-            tool(
-                ToolKind::Agent,
-                "Subagent",
-                subject.unwrap_or_default(),
-                cut(text(&mut item.result)),
-                None,
-                None,
-            )
-        }
+        "subagent" => Some(Kind::Agent(Box::new(Agent {
+            id: text(&mut item.subagent_id),
+            thread: item.child_thread_id.take(),
+            title: agent::title(
+                item.title
+                    .as_deref()
+                    .filter(|one| !one.is_empty())
+                    .unwrap_or("Subagent"),
+            ),
+            result: agent::head(&text(&mut item.result)),
+            progress: agent::head(&text(&mut item.progress)),
+            instance: text(&mut item.provider_instance_id),
+            driver: text(&mut item.driver),
+            model: String::new(),
+            turn: item.provider_turn_id.clone(),
+            state: agent::State::read(&item.status),
+        }))),
         "dynamic_tool" => {
             let name = item.tool_name.take().or_else(|| item.title.take());
             Some(Kind::Tool(Tool {
@@ -369,7 +389,19 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
                 from,
             })
         }
-        "compaction" => Some(Kind::Notice("The context was compacted.".to_owned())),
+        "compaction" => {
+            let summary = item.summary.take().map(|words| words.trim().to_owned());
+            let failed = item.status == "failed";
+            Some(Kind::Compaction {
+                words: compact::words(
+                    &item.status,
+                    item.before_token_count,
+                    item.after_token_count,
+                ),
+                failure: summary.filter(|words| failed && !words.is_empty()),
+                running: compact::is_active(&item.status),
+            })
+        }
         "approval_request" => Some(Kind::Approval(Approval {
             request: text(&mut item.request_id),
             what: text(&mut item.request_kind),
@@ -532,6 +564,7 @@ pub struct ThreadFold {
     turns: Vec<ProviderTurn>,
     checkpoints: Vec<Checkpoint>,
     requests: HashMap<String, RuntimeRequest>,
+    subagents: HashMap<String, agent::Record>,
     /// The user's messages: their text and how many pictures, by id.
     said: HashMap<String, (String, usize)>,
     cursor: Option<String>,
@@ -555,6 +588,7 @@ impl ThreadFold {
             turns: Vec::new(),
             checkpoints: Vec::new(),
             requests: HashMap::new(),
+            subagents: HashMap::new(),
             cursor: None,
             older: Older::None,
             problem: None,
@@ -651,6 +685,8 @@ impl ThreadFold {
         self.transfers = projection.context_transfers;
         self.turns = projection.provider_turns;
         self.checkpoints = projection.checkpoints;
+        self.subagents.clear();
+        self.note(projection.subagents);
         self.requests = projection
             .runtime_requests
             .into_iter()
@@ -676,7 +712,14 @@ impl ThreadFold {
         self.join();
     }
 
-    /// Puts into each approval and question where its request stands.
+    fn note(&mut self, records: Vec<agent::Record>) {
+        let records = records.into_iter();
+        self.subagents
+            .extend(records.map(|record| (record.id.clone(), record)));
+    }
+
+    /// Puts into each approval and question where its request stands, and into each subagent's
+    /// row what its record says.
     fn join(&mut self) {
         for index in 0..self.entries.len() {
             let Some(item) = &self.entries[index].item else {
@@ -700,6 +743,11 @@ impl ThreadFold {
                         })
                     })
                 }
+                Kind::Agent(agent) => self.subagents.get(&agent.id).and_then(|record| {
+                    let mut new = agent.clone();
+                    new.told(record);
+                    (new != *agent).then_some(Kind::Agent(new))
+                }),
                 _ => None,
             };
             if let (Some(kind), Some(item)) = (kind, &mut self.entries[index].item) {
@@ -763,7 +811,7 @@ impl ThreadFold {
                 let item = read::<TurnItem>(payload)?;
                 let joins = matches!(
                     item.kind.as_str(),
-                    "approval_request" | "user_input_request" | "file_change"
+                    "approval_request" | "user_input_request" | "file_change" | "subagent"
                 );
                 let known = self
                     .entries
@@ -787,6 +835,12 @@ impl ThreadFold {
                 if joins {
                     self.join();
                 }
+                Ok(true)
+            }
+            "subagent.updated" => {
+                let record = read::<agent::Record>(payload)?;
+                self.note(vec![record]);
+                self.join();
                 Ok(true)
             }
             "runtime-request.updated" => {
@@ -939,6 +993,7 @@ impl ThreadFold {
         older.retain(|new| !self.entries.iter().any(|old| old.wire.id == new.wire.id));
         older.append(&mut self.entries);
         self.entries = older;
+        self.note(page.subagents);
         self.cursor = page.next_cursor.filter(|_| page.has_more_history);
         self.older = if self.cursor.is_some() {
             Older::More

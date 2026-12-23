@@ -60,9 +60,11 @@ fn a_side_chat_is_read_and_written_beside_its_thread_on_the_real_server() {
     });
     runtime.click("message");
     enter(&mut runtime, "Is the lamp on?");
-    until(&mut runtime, "the answer and the end of its turn", |runtime| {
-        runtime.find("fork-answer").is_some()
-    });
+    until(
+        &mut runtime,
+        "the answer and the end of its turn",
+        |runtime| runtime.find("fork-answer").is_some(),
+    );
 
     // Made as the web app makes one.
     let fork = json!({
@@ -126,6 +128,84 @@ fn a_side_chat_is_read_and_written_beside_its_thread_on_the_real_server() {
     runtime.click(&format!("tab:side:{ASIDE}/close"));
     settle(&mut runtime);
     assert!(runtime.find(&field).is_none());
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+#[test]
+fn a_side_chat_is_made_from_the_menu_and_from_a_selection_on_the_real_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let host = host_with(Store::in_home(&home.path().join("home")), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+    runtime.click("message");
+    enter(&mut runtime, "Is the lamp on?");
+    until(
+        &mut runtime,
+        "the answer and the end of its turn",
+        |runtime| runtime.find("fork-answer").is_some(),
+    );
+
+    // From the panel's list of what can be opened.
+    runtime.update(|app, _| app.main_mut().expect("the main screen").toggle_panel());
+    until(&mut runtime, "what can be opened", |runtime| {
+        runtime.find("open:side:").is_some()
+    });
+    runtime.click("open:side:");
+    until(&mut runtime, "the side chat", |runtime| {
+        main_of(runtime).side_chats().len() == 1 && main_of(runtime).surface().is_some()
+    });
+    let made = main_of(&runtime).side_chats()[0].thread.clone();
+    settle(&mut runtime);
+    enter(&mut runtime, "And the horn?");
+    until(&mut runtime, "its answer", |runtime| {
+        let chat = main_of(runtime).side_chat(&made);
+        chat.is_some_and(|chat| chat.rows.iter().any(|row| matches!(row, Row::Answer(_))))
+    });
+    assert_eq!(main_of(&runtime).notice, None);
+
+    // Of a selection, with the quote waiting in its field.
+    let answer = (main_of(&runtime).thread().expect("the thread").items.iter())
+        .find(|item| matches!(item.kind, Kind::Assistant { .. }))
+        .map(|item| format!("text:{}", item.id))
+        .expect("an answer");
+    runtime.update(|_, tx| tx.select_all_text(answer.as_str()));
+    // What listens for the selection hears of it a frame later.
+    for _ in 0..3 {
+        runtime.frame(FRAME);
+    }
+    until(&mut runtime, "the toolbar", |runtime| {
+        runtime.find("ask-side").is_some()
+    });
+    runtime.click("ask-side");
+    until(&mut runtime, "the second side chat", |runtime| {
+        main_of(runtime).side_chats().len() == 2
+    });
+    settle(&mut runtime);
+    let second = { main_of(&runtime).side_chats().into_iter() }
+        .map(|line| line.thread)
+        .find(|thread| *thread != made)
+        .expect("a second side chat");
+    let quoted = main_of(&runtime)
+        .side_chat(&second)
+        .map(|chat| chat.field.text.clone());
+    assert!(quoted.is_some_and(|words| !words.trim().is_empty()));
+    assert_eq!(main_of(&runtime).draft_words(), "");
     drop(runtime);
     tokio.block_on(server.kill());
 }

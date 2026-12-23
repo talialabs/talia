@@ -12,11 +12,11 @@ impl Main {
         if self.thread_id() != Some(thread) {
             self.drafts.insert(thread.to_owned(), text);
         } else if self.draft.text.is_empty() {
-            self.draft.replace_text(text);
+            self.set_draft_words(&text);
         } else {
             // What was typed since stays.
-            let both = format!("{text}\n\n{}", self.draft.text);
-            self.draft.replace_text(both);
+            let both = format!("{text}\n\n{}", self.draft_words());
+            self.set_draft_words(&both);
         }
     }
 
@@ -30,7 +30,7 @@ impl Main {
             self.advance();
             return;
         }
-        let text = self.draft.text.trim().to_owned();
+        let text = self.draft_words().trim().to_owned();
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
         };
@@ -47,6 +47,7 @@ impl Main {
             self.launch(tx);
             return;
         }
+        self.leave_quotes();
         // Another `TextEdit` would lose the keyboard's focus.
         self.draft.replace_text("");
         self.notice = None;
@@ -85,12 +86,14 @@ impl Main {
         if typed.trim().is_empty() {
             return;
         }
-        let draft = self.draft.text.trim_end().to_owned();
-        self.draft.replace_text(if draft.is_empty() {
+        let draft = self.draft_words();
+        let draft = draft.trim_end();
+        let words = if draft.is_empty() {
             typed.to_owned()
         } else {
             format!("{draft}\n\n{typed}")
-        });
+        };
+        self.set_draft_words(&words);
     }
 
     pub fn stop(&mut self) {

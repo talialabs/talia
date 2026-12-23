@@ -31,10 +31,11 @@ pub fn section(look: &Look, main: &Main) -> Option<El> {
                 .color(look.muted)
                 .grow(1.0),
         )
-        .children(
-            (running > 0)
-                .then(|| text(format!("{running} running")).font(TINY).color(look.muted)),
-        );
+        .children((running > 0).then(|| {
+            text(format!("{running} running"))
+                .font(TINY)
+                .color(look.muted)
+        }));
     let alpha = if look.kit.dark { 0.24 } else { 0.06 };
     let listed = col()
         .key("side-chats-list")
@@ -176,8 +177,8 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str) -> El {
                     pictures: main.sent_pictures(),
                     code: &main.code_blocks,
                 };
-                let now = matches!(line, Row::Working { paused: None, .. })
-                    .then_some(app.now / 1_000);
+                let now =
+                    matches!(line, Row::Working { paused: None, .. }).then_some(app.now / 1_000);
                 let deps = (revision, dark, now, main.code_blocks.version());
                 memo(line.key(), deps, || rows::view(line, &shown))
             },
@@ -203,6 +204,9 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         .plain()
         .width(None)
         .auto_grow(1, 8)
+        // A quoted answer is a chip in the field, as in the thread's.
+        .pill_icon(|_| Some(&icons::QUOTE))
+        .pill_colors(look.link.alpha(0.0), Some(look.link))
         .on_edit(move |app: &mut App| match &mut app.screen {
             Screen::Main(main) => match main.side_field(&edited) {
                 Some(field) => field,
