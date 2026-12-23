@@ -1600,6 +1600,7 @@ fn markdown(look: &Look, key: String, words: &str) -> El {
                 });
             }
         })
+        .on_link_hover(crate::links_view::hover)
         .on_link_secondary(crate::links_view::secondary)
         .wrap_code(true)
         .build(&look.kit)
