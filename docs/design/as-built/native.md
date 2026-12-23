@@ -13,6 +13,7 @@ What `native/` does with a thread. The layout of the workspace is in
 | "Paused at" | while a thread waits for an answer | `client/src/timeline.rs` |
 | Sending | the access mode first, pictures stored with `assets.persistChatAttachments`, then `message.dispatch` with the model | `client/src/send.rs` |
 | Steer, queue | Return steers, Ctrl or ⌘ with Return queues; a queued message is removed or sent now | `app/src/composer.rs`, `field.rs` |
+| Resume thread | the button beside an empty field, and Return in it, after a stop, a failure or with a held queue; not in the side chat's field | `client/src/thread/continuation.rs`, `app/src/app/continuation.rs` |
 | "vs main" | `review.getDiffPreview` when the status changes, else the status' counts | `client/src/vcs.rs` |
 | Project actions | the settings' list (`resolveProjectScripts`), saved with `server.updateSettings`; `t3.json` offers; run with `terminal.open`, `write`, `attach` | `client/src/places/actions.rs`, `client/run.rs`, `app/src/actions.rs` |
 | Under an answer and a table | copy, and the time | `app/src/rows.rs`, `tables.rs` |
@@ -209,7 +210,9 @@ A tab below its thread: Ctrl/⌘ J, or a new tab → Terminal. `alacritty_termin
   a Mac it stays the shell's); the tab's words say "Process running", "Last
   command failed" or "Idle". "Add to chat" leaves out concealed text (SGR 8),
   unlike a copy.
-- Not there: a blinking cursor; scrolling on while a drag rests past an edge.
+- The cursor of the terminal that has the keyboard blinks (500 ms) unless the program asked for a
+steady one (DECSCUSR, mode 12); it stands under reduced motion and in a window that is left. A selection
+held above or below the grid scrolls on every 80 ms, 1 to 15 lines the further out.
 - Not tried: a Mac, an input method, a screen reader over the grid.
 
 ## The preview browser
@@ -1021,6 +1024,11 @@ is said of a refusal; held against the web's code by
   web app.
 - Not built: comments on lines of the code from this page.
 
+Where it stands with its reviewers and the code under a remark: `client/src/pull_reviews.rs` (each
+person's newest verdict, held against the web's code by `tests/upstream/pull_reviews.mjs`), the
+folded reviews row under the checks (`app/src/pull_checks_view.rs`), and in the summary's conversation the thread's lines with "Unresolved". Scene
+`pull-standing`. Not built: the web app's "Fix in a thread" on a remark.
+
 Update branch and auto-merge (`pull-branch`): `client/src/pull_branch.rs` (held
 against the web's code by `tests/upstream/pull_branch.mjs`),
 `app/src/app/pull_branch.rs` and `pull_branch_view.rs`, in the page's merge card.
@@ -1639,6 +1647,12 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   over a new connection, another failure after 2, 4, 8, 16 and 32 s and then no
   more. Before (finding 284) a login that may only read sent it some sixty times
   a second.
+- The same elsewhere: the streams of terminals, preview events and devices are
+  `Follow::retrying` (a server's failure waits longer each time, up to 30 s), and
+  one that is refused is not followed again over this connection
+  (`Main::after_reconnect`). A refused list of preview tabs, machine load or
+  session check is not asked for again with every change of the view. What never reached the
+  server was not refused (`Main::ended_with`): it is asked for again as before.
 
 ## One list for all servers
 
@@ -1780,10 +1794,21 @@ refuses such a change and the refusal is shown.
   "recording-<ms>.wav" (`client/src/raw_audio.rs`, the web's bytes) and attaches
   it; no transcription service gets it. The first dictation to such a model says
   so once. The file is a draft's file: on disk here until sent or thrown away,
-  and uploaded to the thread's server like any other. Thrown away (its chip, a
+  and uploaded to the thread's server like any other. Its chip is a player
+  with the web's waveform and length (`recording_view.rs`; one plays at a time,
+  on this device). A voice message in a sent message is the same player in
+  place of a file card: its sound is fetched as it is shown when it is a minute
+  or less, else when played, and its time opens the file. Other audio files
+  stay cards (the web plays those in place too), and in a message being written
+  the time opens nothing.
+- Of every attached file, not only a recording: thrown away (its chip, a
   stashed or discarded draft once it cannot come back, a deleted thread, a move
-  to another machine), `attachments.delete` takes the server's unclaimed copy;
-  a delete the server does not confirm is said (`app/dictation/raw_audio.rs`).
+  to another machine), `attachments.delete` takes the server's unclaimed copy,
+  unless a draft, the stash, a waiting message or an undo still holds it; a
+  delete the server does not confirm is silent, as the web's is
+  (`app/dictation/raw_audio.rs`). A file of which only the server's id was kept
+  over a restart is not deleted by a move or an undo, and never goes up as an
+  empty one: it says to attach it again.
   A stashed file taken up again is sent anew only if the server no longer has
   it (`assets.createUrl`). While a queued message is edited the microphone
   writes words; a recording under way ends first. It also ends into its draft
@@ -2485,8 +2510,12 @@ and browser.
   one, as "New thread" does, so a new thread's words stay). It asks before it switches to
   another server, loads a web address, makes the folder for threads without a project,
   writes over a draft (the question names the thread; "Replace draft" takes its pictures
-  and files too), or leaves Settings with something being written there. It sends nothing.
-  One question stands at a time.
+  and files too), or takes typed words away. It sends nothing. One question stands at a time.
+- That last question is one rule for a folder, a second window, a link and a notification
+  (`Main::being_written`, `app/outside.rs`): Settings forms, the project action, the commit
+  dialog, "Add a secret", a card's environment dialog and secret request, a page's sign-in
+  and prompt. A new field that leaving would empty belongs there. Not asked: with a terminal
+  pane in front, the cards of its thread's conversation pane.
 - A link's prompt never answers an agent's question: while one has the field, it goes to
   the message beside it.
 - Beyond upstream, which gives the field the keyboard when a thread opens: after a link no
@@ -3578,7 +3607,6 @@ What is left, with the web files (`apps/web/src/components/settings/`, commit `6
 
 - Signing in with the GitHub app is not in this version, and the page has no button for it:
   `SourceControlAppSignInSettings.tsx`.
-- A project's own account on its page of defaults (`ProjectSourceControlAccountRow`).
 Math: `$…$`, `$$…$$`, `\(…\)`, `\[…\]` and ```` ```math ```` are typeset when the web app's setting "Render
 math" is on (off by default, kept on the device; Appearance). `Look::typeset` must wrap every `Markdown`:
 Rune typesets on its own since its `math` feature is on. The rows' memo keys on `rune_kit::math::version`.
@@ -3768,8 +3796,28 @@ talia's own (where the desktop lets the person choose, what they choose). The se
 - Upstream's default shortcut is both Shift keys, which this app's host cannot hear: ours is
   Control+Shift+2.
 
-Missing: app text and the app's icon, "Copy snapshot", bringing a picture back with its
-`source` when a sent message is rewound.
+- "Include app text in snapshots" (on unless switched off): with Accessibility allowed, `mac_text.rs`
+  reads the captured app's window through `osascript` (upstream uses `xa11y`) and `app_text.rs`
+  puts `accessibleText` and `accessibility` on the source by upstream's rules, checked against its
+  code (`tests/upstream/snapshot_text.mjs`). Without the leave the picture goes alone and a notice
+  says why. The text is printed nowhere. A mark on the tile (lines of text, or a picture where
+  none goes) shows whether it is there, and a press on it opens the data above the picture; there
+  is no hover tooltip. The picture and its tile wait for the reading, at most 5 s. Drawing on the
+  picture keeps what was read, as upstream does (its covered words go along), and the opened data
+  says so. A password field's value is not read, nor any value where the field cannot say what it
+  is. `editable` and `visible` are never sent. An element tree is cut at 40 levels (upstream 512):
+  talia reads no JSON deeper than 128.
+- The app's icon (64 px, from the lookup) is on the tile.
+- "Animate snapshots": the tile comes into the draft scaled and faded in, not when the system asks
+  for less motion. Upstream's desktop flies the picture from the captured window across the screen
+  to the tile: that overlay is not built.
+- A Mac's set-up has "Test capture and continue" (the picture is thrown away), and is opened again
+  when the main screen opens, if the app was ended during it. The text can be switched off there,
+  to go on without Accessibility.
+- "Play Whoosh" and "Play Click" beside the sounds play one without choosing it.
+
+Missing: the flight over the screen, "Copy snapshot", app text on Linux (it says it only has the
+picture), bringing a picture back with its `source` when a sent message is rewound.
 
 Not verified: nothing here has taken a picture of a real screen, and the lookup script has not run
 against a real window list. No real global shortcut was registered, no sound heard and no flash
@@ -3791,6 +3839,10 @@ What a person must try on a real Mac, in this order:
 8. ⌘C, F5 and ⌘K are refused in the recorder.
 9. Switch off, or quit talia: the chord reaches other apps again.
 10. On the pairing screen, and with Settings open, the press says where it went or why not.
+11. Allow Accessibility; take a picture of a text editor and of Chrome: the opened picture shows their
+    words and elements (the frames on the pixels). Which role names `xa11y` would give, and whether
+    Chrome and Electron apps show their pages without being asked to, could not be confirmed.
+12. The app's icon is on the tile. "Test capture and continue" with and without the leaves.
 
 ## SnapShots on Linux: which desktop, Niri, Hyprland
 
@@ -3878,7 +3930,11 @@ goes to the agent. The web app's popover has no such fold.
 
 Differs from upstream: a box's selection and the styles and selectors of an
 element are computed by the script and not by react-grab; the panel is not moved
-when only the page scrolls, and is not dragged. Missing: speaking the comment.
+when only the page scrolls, and is not dragged. The comment can be spoken, with
+the dictation of the other fields (`app/dictation/field.rs`): "Send" and "Add to
+message" pressed while it records wait for the words, Escape drops the words
+first. The dictation keys are the annotation's while its panel is shown and the
+keyboard is on the page or in the panel, as the web app's guest takes them.
 
 **Its looks** (`client/src/browser_draw/styles.rs`, `app/src/app/browser_style.rs`,
 `browser_style_view.rs`). The sliders button of the marking's panel unfolds
@@ -3897,7 +3953,9 @@ value the page refuses is still listed as a change. An untouched colour
 field follows the page (upstream's stays as read). After the first selected
 element is taken out, the colours show the next one while the other fields still
 show the old one. A typed value is cut at 200, and so is an earlier font name in
-the record. In a low pane the looks scroll and the buttons stay.
+the record. In a low pane the looks scroll and the buttons stay. The marking's
+panel is 400 wide, not upstream's 360: at 360 the count of elements ran under the
+button that unfolds the looks; in a narrower pane the count is cut with an ellipsis.
 
 
 ## The review guide of a pull request
@@ -4166,3 +4224,16 @@ a quit keeps is the field's and `unsent.rs`'s, as before.
   unanswered and has no row of the server's (`would_overtake`), the next waits as one waits for its files (`held-send`); a refusal changes the
   field, so the one that waits does not go. A side chat's field has no such wait: Return does
   nothing and the words stay.
+
+## The stack a screen needs
+
+Drawing a screen and doing what a press says is deep. "Connect" on the pairing screen needs between
+2.25 and 2.5 MB without optimisations. In a release build every control of every scene was pressed
+with 2 MB and none overflowed; with 1 MB "Connect" and the scene `html-page` do.
+
+The app draws and answers on its main thread, which has 8 MB on macOS (from Apple's documentation, not
+measured) and on Linux (`ulimit -s`, the usual setting). A test runs on a thread of its own, which Rust gives 2 MB: so
+`native/.cargo/config.toml` gives the threads of tests 8 MB (`RUST_MIN_STACK`), and the walk its own
+the same. That also gives 8 MB to the threads the app starts for itself, such as a connection's,
+while they have 2 MB in the released app: a test does not show an overflow there, and the measurement
+above says nothing about them, as a scene starts none that talk to a server.

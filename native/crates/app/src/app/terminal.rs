@@ -13,11 +13,12 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::terminal::{
     self as wire, Heard, Input, Listed, Mods, Place, Pointer, Screen, Select, Size, Status, Vt,
 };
-use talia_native_client::{Call, Follow, NOT_REACHED, News, Refusal};
+use talia_native_client::{Call, Follow, NOT_REACHED, News, Refusal, STALLED};
 
 use super::Main;
 use super::right::Surface;
 
+pub(crate) mod blink;
 pub mod links;
 pub mod scroll;
 pub mod select;
@@ -119,6 +120,11 @@ impl Hand {
             redraw: true,
             ..Did::default()
         }
+    }
+
+    /// The pointer is down and selects.
+    pub fn selects(&self) -> bool {
+        matches!(self.drag, Some(Gesture::Select { .. }))
     }
 
     /// The pointer moves while it is down. `past` is above the grid when positive, under it when
@@ -358,11 +364,26 @@ pub struct State {
     areas: HashMap<Id, (f32, f32, f32)>,
     /// How far under the thumb's top the pointer took a scrollbar.
     thumb_held: f32,
+    /// The terminal that has the keyboard, and its blinking cursor.
+    pub(crate) blink: blink::Blink,
+    /// A selection that is dragged past an edge, and scrolls on there.
+    scroll_on: Option<ScrollOn>,
     finds: HashMap<Id, select::Find>,
     menu: Option<select::Menu>,
     /// What "Add to chat" made, by its id: sent with the message that names it.
     records: HashMap<String, Value>,
     hover: Option<links::Hover>,
+}
+
+/// How often a selection held past an edge scrolls on, as upstream's does.
+const SCROLL_EVERY: i64 = 80;
+
+struct ScrollOn {
+    id: Id,
+    at: (u16, u16, bool),
+    /// Up when positive.
+    rows: i32,
+    due: i64,
 }
 
 /// The terminals whose closing is asked about.
@@ -554,7 +575,7 @@ impl Main {
         if self.terminal.metadata.is_some() {
             return;
         }
-        let follow = Follow::always("subscribeTerminalMetadata", json!({}));
+        let follow = Follow::retrying("subscribeTerminalMetadata", json!({}));
         let number = self.follow(follow, |main, news| match news {
             News::Values(values) => {
                 for value in values {
@@ -568,7 +589,10 @@ impl Main {
                 main.terminal.known = false;
                 main.forget_runs();
             }
-            News::Ended(_) => main.terminal.metadata = None,
+            // The server failed it: the client asks again by itself, after longer and longer.
+            News::Ended(Some(why)) if why.tag == STALLED => {}
+            // Refused: not followed again over this connection.
+            News::Ended(why) => main.ended_with(why.as_ref(), |main| main.terminal.metadata = None),
         });
         self.terminal.metadata = Some(number);
     }
@@ -1108,19 +1132,49 @@ impl Main {
     }
 
     /// The pointer moves while it is down, as [`Hand::drag`] has it.
-    pub fn terminal_drag(&mut self, terminal: &str, at: (u16, u16, bool), past: i32) {
+    /// The pointer moves while it is down; `past` is how many lines a tick scrolls a selection
+    /// that is held there, up when positive.
+    pub fn terminal_drag(&mut self, terminal: &str, at: (u16, u16, bool), past: i32, now: i64) {
         let Some(id) = self.term_id(terminal) else {
             return;
         };
         let Some(term) = self.term_mut(&id) else {
             return;
         };
-        let did = term.hand.drag(&mut term.vt, at, past);
+        let did = term.hand.drag(&mut term.vt, at, 0);
+        let scrolls = past != 0 && term.hand.selects();
         self.pointer_did(&id, did);
+        let due = self.terminal.scroll_on.take().map(|one| one.due);
+        self.terminal.scroll_on = scrolls.then(|| ScrollOn {
+            id,
+            at,
+            rows: past,
+            due: due.unwrap_or(now + SCROLL_EVERY),
+        });
+    }
+
+    /// Does what of the terminals goes by time, and says when it wants to be asked again.
+    pub(crate) fn terminal_tick(&mut self, now: i64, still: bool) -> (bool, Option<i64>) {
+        let (mut changed, blink) = self.blink_tick(now, still);
+        let mut scroll = None;
+        if let Some(mut one) = self.terminal.scroll_on.take()
+            && let Some(term) = self.term_mut(&one.id)
+        {
+            if one.due <= now {
+                let did = term.hand.drag(&mut term.vt, one.at, one.rows);
+                changed = true;
+                self.pointer_did(&one.id, did);
+                one.due = now + SCROLL_EVERY;
+            }
+            scroll = Some(one.due);
+            self.terminal.scroll_on = Some(one);
+        }
+        (changed, blink.into_iter().chain(scroll).min())
     }
 
     /// Returns the address the browser is to open, after a click on one.
     pub fn terminal_release(&mut self, terminal: &str, at: (u16, u16, bool)) -> Option<String> {
+        self.terminal.scroll_on = None;
         let id = self.term_id(terminal)?;
         let term = self.term_mut(&id)?;
         let did = term.hand.release(&mut term.vt, at);

@@ -9,9 +9,9 @@ use talia_native_client::pull_code::comments::{self, Held, Position};
 use talia_native_client::pull_talk::{self, Item, Thread};
 use talia_native_client::review::{self, Change, Excerpt, Hunk, Spot};
 
-use super::Main;
 use super::notices::Notice;
 use super::pull_code::Withheld;
+use super::{Main, PaneId};
 
 /// What the annotation of the comment being written is called.
 pub const WRITING: &str = "writing";
@@ -167,8 +167,8 @@ impl Main {
         self.pull_code.lines.writing.get(&self.pull_key()?)
     }
 
-    pub(crate) fn pull_writing_mut(&mut self) -> Option<&mut TextEdit> {
-        let key = self.pull_key()?;
+    pub(crate) fn pull_writing_mut(&mut self, pane: PaneId) -> Option<&mut TextEdit> {
+        let key = self.with_pane(pane, Self::pull_key)??;
         let writing = self.pull_code.lines.writing.get_mut(&key)?;
         Some(&mut writing.text)
     }
@@ -536,11 +536,13 @@ impl Main {
     /// Puts the conversations and the comments under their lines.
     pub(crate) fn mark_pull_lines(&mut self) {
         let mut marks = Vec::new();
+        let mut notes = std::collections::HashMap::new();
         for thread in self.pull_threads() {
             let path = thread.path.as_deref().unwrap_or_default();
             if let Some(at) = thread_spot(&thread)
                 && let Some(file) = self.placed(path, at)
             {
+                *notes.entry(file).or_insert(0) += 1;
                 marks.push(Annotation::new(
                     file,
                     line(at),
@@ -551,6 +553,7 @@ impl Main {
         for one in self.pull_held() {
             let at = one.position.spot();
             if let Some(file) = self.placed_of(one.head.as_deref(), &one.path, at) {
+                *notes.entry(file).or_insert(0) += 1;
                 marks.push(Annotation::new(file, line(at), one.id.clone()));
             }
         }
@@ -561,8 +564,12 @@ impl Main {
                 marks.push(Annotation::new(file, line(at), WRITING));
             }
         }
-        if let Some(diff) = self.pull_diff_mut() {
-            diff.set_annotations(marks);
+        if let Some(code) = self
+            .pull_key()
+            .and_then(|key| self.pull_code.code.get_mut(&key))
+        {
+            code.notes = notes;
+            code.diff.set_annotations(marks);
         }
         self.mark_guide_lines();
     }

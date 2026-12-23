@@ -2,6 +2,7 @@
 
 pub mod agent;
 pub mod agent_model;
+mod continuation;
 mod latest;
 mod limit;
 pub mod panel;
@@ -13,6 +14,8 @@ use std::sync::Arc;
 
 use serde::Deserialize;
 use serde_json::Value;
+
+pub use self::continuation::Continuation;
 
 use self::agent::Agent;
 use crate::background::{self, Piece, RunState, Wake, Work};
@@ -71,6 +74,8 @@ pub struct ThreadView {
     pub origins: Arc<forks::Origins>,
     /// The Stop the provider has not finished yet.
     pub stop: Option<RunStop>,
+    /// What "Resume" does, while the thread offers it.
+    pub continuation: Option<Continuation>,
     /// The steps of the agent's latest task list, where it wrote one.
     pub tasks: Option<Arc<[tasks::Step]>>,
     /// The line of the task list over the message field, when it has one.
@@ -1718,6 +1723,7 @@ impl ThreadFold {
             work: Arc::new(self.work()),
             origins: Arc::new(self.origins()),
             stop: self.run_stop(),
+            continuation: self.continuation(),
             tasks: self.tasks(),
             task_line: self.task_line(),
             resume: self.resume(),
@@ -1921,6 +1927,24 @@ impl ThreadFold {
                 (id, stamp)
             })
             .collect()
+    }
+
+    fn continuation(&self) -> Option<Continuation> {
+        let stopped = limit::stopped_short(
+            &self.runs,
+            &self.entries,
+            &self.sessions,
+            &self.record.provider_instance_id,
+        );
+        let source = continuation::Source {
+            runs: &self.runs,
+            attempts: &self.attempts,
+            turns: &self.turns,
+            agents: &self.agents,
+            sessions: &self.sessions,
+            asking: (self.requests.values()).any(|request| request.status == "pending"),
+        };
+        continuation::of(&source, stopped)
     }
 
     fn run_stop(&self) -> Option<RunStop> {

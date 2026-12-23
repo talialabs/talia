@@ -179,6 +179,15 @@ impl Main {
             removal.threads.iter().any(|thread| thread == open)
                 || self.thread_row().is_some_and(|row| row.project_id == *gone)
         });
+        // A recording for a thread that goes with the project has nowhere to go.
+        if let Some(thread) = self.dictation.thread().map(str::to_owned)
+            && (removal.threads.contains(&thread)
+                || (self.view.shell.thread(&thread).map(|row| &**row))
+                    .or_else(|| self.threads.row(&thread))
+                    .is_some_and(|row| row.project_id == *gone))
+        {
+            self.drop_recording_of(&thread);
+        }
         self.drop_drafts_of(gone);
         if !was_open {
             return;

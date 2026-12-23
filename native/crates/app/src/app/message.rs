@@ -105,6 +105,7 @@ impl Main {
 
     /// `queue` has the message wait for the running turn to end.
     pub fn send_as(&mut self, tx: &mut Tx, queue: bool) {
+        self.own_input();
         if self.dictation_takes_send(queue) {
             return;
         }
@@ -135,6 +136,11 @@ impl Main {
                 return;
             }
             self.save_queued_edit();
+            return;
+        }
+        // With nothing written, Return does what "Resume thread" does.
+        if self.resume_offer().is_some() {
+            self.resume_thread(tx);
             return;
         }
         self.send_then(tx, queue, None);

@@ -681,3 +681,23 @@ fn a_workspaces_preparation_has_no_row_and_keeps_what_it_says_of_its_run() {
         .unwrap();
     assert_eq!(ids(&fold), ["u"]);
 }
+
+#[test]
+fn resume_is_offered_where_upstream_offers_it() {
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("../../tests/upstream/expected/resume.json")).unwrap();
+    for case in &cases {
+        let mut projection = case["projection"].clone();
+        let items = projection["turnItems"].as_array().unwrap().clone();
+        projection["visibleTurnItems"] = items.iter().map(row).collect();
+        let mut fold = ThreadFold::new("t");
+        fold.apply(item(json!({"kind": "snapshot", "snapshotSequence": 10,
+            "projection": projection})))
+            .unwrap();
+        let offered = fold.view().continuation.map_or(
+            Value::Null,
+            |continuation| json!({"run": continuation.run, "held": continuation.held}),
+        );
+        assert_eq!(offered, case["resume"], "{}", case["name"]);
+    }
+}

@@ -17,6 +17,7 @@ macro_rules! icons {
 }
 
 icons! {
+    SCROLL_TEXT r#"<path d="M10 8H6.75M10 5.25H6.75M12.75 11.25v-8a1.25 1.25 0 0 0-1.25-1.25H2.75M5.25 14h8a1.25 1.25 0 0 0 1.25-1.25v-.75a.75.75 0 0 0-.75-.75h-6a.75.75 0 0 0-.75.75v.75a1.25 1.25 0 1 1-2.5 0v-9.5a1.25 1.25 0 1 0-2.5 0v1.5c0 .4.35.75.75.75H4.5"/>"#
     LIGHTBULB r#"<path d="M5.75 10.5a4.25 4.25 0 1 1 4.5 0c-.5.4-.75.9-.75 1.5h-3c0-.6-.25-1.1-.75-1.5zM6.5 14.25h3"/>"#
     MESSAGE_WARNING r#"<path d="M2.5 3.25h11v8h-6l-3 2.5v-2.5h-2zM8 5.25v2.25M8 9.25v.01"/>"#
     OCTAGON_ALERT r#"<path d="M5.4 2h5.2L14 5.4v5.2L10.600 14H5.400L2 10.6V5.400zM8 5v3.5M8 10.75v.01"/>"#
@@ -76,6 +77,7 @@ icons! {
     GRIP r#"<path d="M6 3.5h.01M6 8h.01M6 12.5h.01M10 3.5h.01M10 8h.01M10 12.5h.01" stroke-width="2"/>"#
     ATTACH r#"<path d="M13 7.5l-5 5a3 3 0 0 1-4.25-4.25l5.5-5.5a2 2 0 0 1 2.85 2.85L6.75 11a1 1 0 0 1-1.45-1.4l4.95-4.95"/>"#
     PICTURE r#"<rect x="2.25" y="3" width="11.5" height="10" rx="1.75"/><circle cx="6" cy="6.5" r="1"/><path d="M3 12l3.5-3.25L9 11l2-1.75 2.5 2.25"/>"#
+    TEXT_LINES r#"<path d="M2.5 4h11M2.5 8h11M2.5 12h7"/>"#
     STOP r#"<rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor"/>"#
     WRAP r#"<path d="M2 4h12M2 8h10a2 2 0 0 1 0 4H9.5M11 10.5L9.5 12l1.5 1.5M2 12h4.5"/>"#
     WORKFLOW r#"<rect x="2" y="2" width="5" height="5" rx="1"/><path d="M4.5 7v3a1.5 1.5 0 0 0 1.5 1.5h3"/><rect x="9" y="9" width="5" height="5" rx="1"/>"#
@@ -151,6 +153,7 @@ icons! {
     PAUSE r#"<rect x="4.5" y="3.5" width="2.5" height="9" rx=".5" fill="currentColor"/><rect x="9" y="3.5" width="2.5" height="9" rx=".5" fill="currentColor"/>"#
     VOLUME r#"<path d="M7.25 3.5L4.5 5.75H2.25v4.5H4.5l2.75 2.25zM10 5.75a3.25 3.25 0 0 1 0 4.5M11.75 3.75a5.75 5.75 0 0 1 0 8.5"/>"#
     PLAY r#"<path d="M5 3.5v9l7.25-4.5z"/>"#
+    RESUME r#"<path d="M5 3.5v9l7.25-4.5z" fill="currentColor"/>"#
     PLUS r#"<path d="M8 3.25v9.5M3.25 8h9.5"/>"#
     SCAN r#"<path d="M2.5 5.5v-3h3M10.5 2.5h3v3M13.5 10.5v3h-3M5.5 13.5h-3v-3"/>"#
     CLOSE r#"<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>"#

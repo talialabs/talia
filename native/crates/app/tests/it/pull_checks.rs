@@ -2,7 +2,7 @@
 
 use rune::{Key, KeyEvent, Runtime};
 use serde_json::json;
-use talia_native::app::App;
+use talia_native::app::{App, Main};
 use talia_native::issues_scenes;
 use talia_native::pull_checks_scenes::{activity, detail};
 use talia_native::pulls_scenes;
@@ -10,7 +10,9 @@ use talia_native::pulls_scenes;
 use crate::pull_review::reach;
 use crate::pulls::{asked, says};
 use crate::window::main_of;
-use crate::{scene, settle};
+use crate::{beside, scene, settle};
+
+const PREPARE: &str = "git.preparePullRequestThread";
 
 fn shut(runtime: &Runtime<App>) -> bool {
     runtime.find("check:0").is_none() && runtime.find("pull-reviewer:mira").is_none()
@@ -87,7 +89,19 @@ fn a_failing_run_is_handed_to_a_thread_with_the_web_apps_words() {
     // Only the failing one has the button.
     assert!(runtime.find("pull-fix:0").is_none());
     reach(&mut runtime, "pull-fix:1");
+    // A new thread on the project's folder would change the branch that is out there: the
+    // request gets a checkout of its own, and the words come after it.
+    let sent = asked(&runtime, PREPARE);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["mode"], "worktree");
+    assert_eq!(main_of(&runtime).draft_words(), "");
+    let prepared = json!({"branch": "work/1", "worktreePath": "/made/up/tree",
+        "pullRequest": {"url": sent[0]["reference"]}, "isOnPullRequestHead": true});
+    let main = runtime.state.main_mut().expect("the main screen");
+    issues_scenes::answer(main, PREPARE, Ok(prepared));
+    settle(&mut runtime);
     let words = main_of(&runtime).draft_words();
+    assert!(words.contains("Work in the prepared checkout"), "{words}");
     assert!(
         words.contains("Fix the failing check quoted below."),
         "{words}"
@@ -98,6 +112,29 @@ fn a_failing_run_is_handed_to_a_thread_with_the_web_apps_words() {
     );
     assert!(words.contains("> unit tests (linux"), "{words}");
     assert!(words.contains("pull-request-context"), "{words}");
+}
+
+#[test]
+fn beside_a_thread_a_failing_run_is_written_into_it_and_nothing_is_checked_out() {
+    let mut runtime = scene("pull-fix");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_pull();
+    main.refresh_pull();
+    let mut failing = detail();
+    failing["updatedAt"] = "2027-01-01T00:00:00Z".into();
+    for (method, answer) in [
+        ("pullRequests.invalidate", json!(null)),
+        ("pullRequests.detail", failing),
+        ("pullRequests.activity", activity()),
+    ] {
+        issues_scenes::answer(main, method, Ok(answer));
+    }
+    settle(&mut runtime);
+    reach(&mut runtime, "pull-checks");
+    reach(&mut runtime, "pull-fix:1");
+    assert!(asked(&runtime, PREPARE).is_empty());
+    let words = beside::talk(&runtime, Main::draft_words);
+    assert!(words.contains("switching to it"), "{words}");
 }
 
 #[test]

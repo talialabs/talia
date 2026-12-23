@@ -1,10 +1,13 @@
 //! Keys that no control takes: the shortcuts and the digits of a question. No key answers an
 //! approval (the web app has none).
 
-use rune::{Key, KeyEvent, Tx};
+use rune::{Key, KeyEvent, Mods, Tx};
 
 use crate::app::{App, Main, shortcuts};
-use crate::{ask, composer, dictation_view, git_actions, surfaces, tabs_view, workflows_view};
+use crate::{
+    ask, composer, dictation_view, git_actions, pull_guide_view, surfaces, tabs_view,
+    workflows_view,
+};
 
 /// What this machine's keyboard calls the key of the shortcuts, as words and a sign on a key.
 pub(crate) const MOD: &str = if cfg!(target_os = "macos") {
@@ -59,7 +62,31 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         || git_actions::key(app, event)
         || dictation_view::key(app, event, tx)
         || tabs_view::key(app, event, tx)
+        || pull_guide_view::key(app, event, tx)
         || crate::app::window_frame::key(app, event)
         || crate::tidy_view::key(app, event)
+        || event.key == Key::Escape && event.mods == Mods::default() && close(app, event, tx)
         || shortcuts::press(app, event, tx, false)
+        || dictation_view::escape_away(app, event)
+}
+
+/// Escape closes what is open before it stops the turn: the message field's list, its put-away
+/// messages, and in a narrow window the panel that lies over the conversation
+/// (`RightPanelSheet.tsx`).
+fn close(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    if crate::choose::key(app, event, tx) {
+        return true;
+    }
+    let Some(main) = app.main_mut() else {
+        return false;
+    };
+    if main.stash_menu().is_some() {
+        main.close_stash_menu();
+        return true;
+    }
+    if !main.panel_covers() || !main.toggle_side_tabs() {
+        return false;
+    }
+    tabs_view::focus(main, tx);
+    true
 }

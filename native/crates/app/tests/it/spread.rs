@@ -276,6 +276,82 @@ fn a_project_of_one_server_has_no_button_in_its_pane_beside_another() {
     }
 }
 
+/// Everything the window says.
+fn read(runtime: &Runtime<App>) -> String {
+    let elements = runtime.elements().into_iter().filter(|one| !one.exiting);
+    let words = elements.flat_map(|one| [one.label, one.text]);
+    words.flatten().collect::<Vec<_>>().join("\n")
+}
+
+fn fields(runtime: &Runtime<App>) -> usize {
+    let elements = runtime.elements();
+    { elements.iter() }
+        .filter(|one| one.path.ends_with("/composer"))
+        .count()
+}
+
+/// Its tab goes with it: a tab that nothing can be written in was left (finding 320).
+#[test]
+fn a_new_thread_that_moves_beside_another_server_leaves_no_tab_behind() {
+    for by_hand in [false, true] {
+        let mut runtime = scene("spread-beside");
+        type_words(&mut runtime, "sound the horn");
+        poll(&mut runtime);
+        if by_hand {
+            runtime.update(|app, tx| app.choose_machine("env-tower", tx));
+            settle(&mut runtime);
+            poll(&mut runtime);
+        } else {
+            loads(&mut runtime, 0.9, 0.1);
+        }
+        assert_eq!(shown(&runtime), "Tower", "by hand: {by_hand}");
+        assert_eq!(words(&runtime), "sound the horn");
+        let read = read(&runtime);
+        assert!(!read.contains("Choose a thread."), "{read}");
+        assert_eq!(fields(&runtime), 1, "{read}");
+    }
+}
+
+#[test]
+fn a_new_thread_that_moves_leaves_the_other_tabs_of_its_server() {
+    let mut runtime = scene("spread-beside");
+    let desk = main_of(&mut runtime.state, "env-desk");
+    let thread = desk.view.shell.threads[0].id.clone();
+    let other = thread.clone();
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let draft = main.thread_id().expect("a new thread").to_owned();
+        main.open_in_tab(&other);
+        main.open_thread(&draft);
+    });
+    settle(&mut runtime);
+    type_words(&mut runtime, "sound the horn");
+    poll(&mut runtime);
+    loads(&mut runtime, 0.9, 0.1);
+    assert_eq!(shown(&runtime), "Tower");
+    assert_eq!(words(&runtime), "sound the horn");
+    let read = read(&runtime);
+    assert!(!read.contains("Choose a thread."), "{read}");
+    assert_eq!(fields(&runtime), 2, "{read}");
+    let desk = main_of(&mut runtime.state, "env-desk");
+    assert_eq!(desk.thread_id(), Some(&*thread));
+}
+
+/// The project was removed from the other server after its load was asked.
+#[test]
+fn a_new_thread_stays_with_its_words_where_the_other_server_has_lost_the_project() {
+    let mut runtime = scene("spread-beside");
+    type_words(&mut runtime, "sound the horn");
+    poll(&mut runtime);
+    runtime.update(|app, _| {
+        let main = main_of(app, "env-tower");
+        Arc::make_mut(&mut main.view.shell).projects.clear();
+    });
+    loads(&mut runtime, 0.9, 0.1);
+    assert_eq!(shown(&runtime), "Desk");
+    assert_eq!(words(&runtime), "sound the horn");
+}
+
 #[test]
 fn a_send_that_waits_goes_out_when_the_other_servers_pane_is_pressed_meanwhile() {
     let mut runtime = scene("spread-beside");
@@ -534,4 +610,19 @@ fn a_new_thread_is_not_moved_while_something_is_being_said_for_it() {
     loads(&mut runtime, 0.9, 0.1);
     assert_eq!(shown(&runtime), "Desk");
     assert_eq!(mic.open.get(), 1);
+
+    // Send, pressed while speaking, waits for the choice and then goes through.
+    send(&mut runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    let words = talia_native_client::dictation::Heard::Transcript("sound it".to_owned());
+    talia_native::dictation_scenes::told(main, words);
+    settle(&mut runtime);
+    poll(&mut runtime);
+    loads(&mut runtime, 0.9, 0.1);
+    assert_eq!(shown(&runtime), "Tower");
+    assert!(
+        !said(&runtime).iter().any(|one| one.contains("machine")),
+        "{:?}",
+        said(&runtime)
+    );
 }

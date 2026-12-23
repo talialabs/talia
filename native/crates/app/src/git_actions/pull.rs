@@ -81,14 +81,8 @@ pub(crate) fn button(
         .key(key.to_owned())
 }
 
-/// The words of this pull request as they are drawn: on GitHub its `:emoji:` names are pictures.
-pub(crate) fn pulled(look: &Look, key: String, words: &str, provider: &str) -> El {
-    // The Markdown drops raw HTML with its words, which the web app draws.
-    let words = talia_native_client::pull_html::readable(words);
-    built(look, pulled_markdown(look, key, &words, provider))
-}
-
-/// The same before it is built, so that a text can be given its pictures.
+/// The words of this pull request as they are drawn, not yet built, so that a text can be given
+/// its pictures: on GitHub its `:emoji:` names are pictures.
 pub(crate) fn pulled_markdown(look: &Look, key: String, words: &str, provider: &str) -> Markdown {
     if provider == "github" {
         linked(look, key, &talia_native_client::emoji::markdown(words))
@@ -108,6 +102,11 @@ pub(crate) fn follow(app: &mut App, url: &str, tx: &mut Tx) {
         && main.reveal_pull_link(url)
     {
         main.answer_pull_reveal(tx);
+        return;
+    }
+    if let Some(main) = app.main_mut()
+        && main.reveal_pull_comment(url)
+    {
         return;
     }
     if !(web(url) && crate::links_view::open_web(app, url, tx))
@@ -190,6 +189,8 @@ pub fn view(app: &App, look: &Look, main: &Main) -> El {
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
+        // What is being read stays put when a comment arrives above it.
+        .scroll_anchor()
         .child(col().w_full().px(20.0).py(16.0).child(body));
     crate::pull_head_view::framed(app, look, main, scroller)
 }
@@ -202,7 +203,10 @@ fn loaded(app: &App, look: &Look, main: &Main, page: &Page, detail: &Detail) -> 
         .children(page.talk.as_ref().and_then(|talk| {
             let can = detail.capabilities.reactions == Some(true) && main.pull_may_write();
             crate::pull_talk_view::reactions(look, main, "", &talk.reactions, can)
-        }));
+        }))
+        .children(crate::pull_description_view::attachments(
+            look, main, detail,
+        ));
 
     // A read that failed leaves what was read before, which may no longer be so.
     let error = page.error.clone().map(|error| {
@@ -219,7 +223,6 @@ fn loaded(app: &App, look: &Look, main: &Main, page: &Page, detail: &Detail) -> 
         .children(error)
         .child(head.key("pull-head"))
         // By key: each of these appears above the ones below it.
-        .children(pushed(look, main, page))
         .children(merging(look, main, page, detail).map(|merging| merging.key("pull-merging")))
         .children(crate::pull_stack_view::card(look, main, page, detail))
         .children(crate::pull_edit_view::people(look, main, detail))
@@ -230,7 +233,11 @@ fn loaded(app: &App, look: &Look, main: &Main, page: &Page, detail: &Detail) -> 
                 .child(description.key("pull-description")),
         )
         .child(crate::pull_talk_view::conversation(
-            look, main, page, detail,
+            app.time(),
+            look,
+            main,
+            page,
+            detail,
         ))
         .children(crate::pull_talk_view::composer(look, main, detail))
 }
@@ -251,8 +258,10 @@ fn runs(app: &App, look: &Look, main: &Main, detail: &Detail) -> Option<El> {
     Some(section(app, main, look, item, (0.0, 14.0)))
 }
 
-/// Says that there are commits a merge or a review does not apply to, and takes them.
-fn pushed(look: &Look, main: &Main, page: &Page) -> Option<El> {
+/// Above the tabs, so that it is there whatever is shown below: says that there are commits a
+/// merge or a review does not apply to, and takes them.
+pub(crate) fn pushed(look: &Look, main: &Main) -> Option<El> {
+    let page = main.pull_page()?;
     let head = page.unseen_head()?.to_owned();
     let seen = page.seen_head()?;
     let short = seen.get(..7).unwrap_or(seen);
@@ -276,6 +285,9 @@ fn pushed(look: &Look, main: &Main, page: &Page) -> Option<El> {
     Some(
         col()
             .key("pull-pushed")
+            .w_full()
+            .px(20.0)
+            .py(10.0)
             .gap(6.0)
             .child(words)
             .child(row().child(load)),

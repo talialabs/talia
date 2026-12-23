@@ -16,6 +16,7 @@ use crate::app::settings::Page;
 use crate::app::threads::Draft;
 use crate::app::threads::drafts::Discarded;
 use crate::app::{App, Main};
+use talia_native_client::places::files::File;
 
 /// Numbers the entries of the whole window in the order in which they were offered: each server
 /// keeps its own, and the newest of all of them is the one to undo.
@@ -229,8 +230,15 @@ impl Main {
     /// These can be undone no more: what a thrown away draft held is thrown away for good.
     fn release_kept(&mut self, gone: &[Entry]) {
         for kept in gone.iter().filter_map(|entry| entry.kept.as_deref()) {
-            self.release_recordings(kept.files());
+            self.release_uploads(kept.files());
         }
+    }
+
+    /// The files of what was thrown away and can still come back.
+    pub(in crate::app) fn discarded_files(&self) -> impl Iterator<Item = &File> {
+        let list = self.notices.undos.list.iter();
+        list.filter_map(|entry| entry.kept.as_deref())
+            .flat_map(Discarded::files)
     }
 
     /// The new thread of that id that was thrown away and can still come back.

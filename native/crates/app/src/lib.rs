@@ -205,13 +205,19 @@ mod providers_scenes;
 mod providers_view;
 mod publish_scenes;
 mod publish_view;
+pub mod pull_artifacts_scenes;
+mod pull_artifacts_view;
 mod pull_ask_view;
 pub mod pull_branch_scenes;
 mod pull_branch_view;
 pub mod pull_checks_scenes;
 mod pull_checks_view;
+pub mod pull_code_rows_scenes;
 pub mod pull_code_scenes;
 mod pull_code_view;
+pub mod pull_comment_scenes;
+mod pull_comment_view;
+mod pull_description_view;
 mod pull_edit_view;
 mod pull_guide_lines_view;
 pub mod pull_guide_scenes;
@@ -228,6 +234,8 @@ pub mod pull_review_view;
 mod pull_sharing_view;
 pub mod pull_stack_scenes;
 mod pull_stack_view;
+pub mod pull_talk_list_scenes;
+mod pull_talk_list_view;
 mod pull_talk_view;
 pub mod pull_timeline_scenes;
 mod pull_timeline_view;
@@ -241,11 +249,13 @@ mod pullwork_view;
 mod queue_view;
 mod quotes_scenes;
 pub mod quotes_view;
+mod raw_audio_scenes;
 mod raw_audio_view;
 pub mod read_aloud_scenes;
 mod read_aloud_view;
 mod recent_scenes;
 mod recent_view;
+mod recording_view;
 mod release_scenes;
 mod release_view;
 mod rename_view;
@@ -447,6 +457,8 @@ fn host_in(
         app.microphone = notify.then(|| Rc::new(microphone::open) as app::dictation::Microphone);
         app.microphones = notify.then(|| Rc::new(microphone::list) as app::dictation::Microphones);
         app.speaker = notify.then(speaker::machine);
+        // Only the app itself: a test presses a row as soon as it is there.
+        app.shift_guard = notify;
         // Only the app itself installs the command; a test says its own computer.
         app.about.computer = here.as_ref().filter(|_| notify).and_then(|here| {
             Some(app::about::Computer {
@@ -484,6 +496,11 @@ fn host_in(
     .on_power(|app: &mut App, event, _| match event {
         PowerEvent::DidWake { .. } => app.woke(Wake::Slept),
         PowerEvent::ScreenUnlocked | PowerEvent::SessionActive => app.woke(Wake::Seen),
+        PowerEvent::ScreenLocked | PowerEvent::SessionInactive | PowerEvent::WillSleep => {
+            if let Some(main) = app.main_mut() {
+                main.close_microphones();
+            }
+        }
         _ => {}
     })
     // A wake is told this way where the above is not (Linux): the client's clocks know it.
@@ -548,6 +565,7 @@ fn host_in(
             }
             app.resume();
             app.sync_snapshot_shortcut();
+            app.resume_snapshot_setup();
         });
     })
 }
@@ -781,6 +799,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     cx.zoom(zoom);
     cx.titlebar_height(44.0 * zoom.max(1.0));
     let dark = app.dark.unwrap_or_else(|| cx.system_dark());
+    app.still.set(cx.is_reduced_motion());
     let look = app.look(dark);
     let main = match &app.screen {
         Screen::Pairing(form) => {
@@ -788,7 +807,10 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
             let quit = window_frame_view::quit_hint(app, dark);
             // Only the outermost element is told when the window loses the keyboard.
             return col()
-                .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))
+                .on_window_focus(|app: &mut App, focused, tx: &mut Tx| {
+                    app.window_focus(focused);
+                    tx.wake_at_unix_key(terminal_view::WAKE, app.time());
+                })
                 .w_full()
                 .h_full()
                 .child(page)
@@ -814,7 +836,12 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     {
         let page = first_run_view::welcome(app, main, welcome, dark, cx.window_size()).grow(1.0);
         return (col().w_full().h_full().child(page))
-            .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))
+            .on_window_focus(|app: &mut App, focused, tx: &mut Tx| {
+                app.window_focus(focused);
+                tx.wake_at_unix_key(terminal_view::WAKE, app.time());
+            })
+            // The microphone is as open here as anywhere.
+            .children(dictation_view::away(app.look(dark), main))
             .children(updater_view::question(app, dark))
             .children(file_tools_view::quit_dialog(app, dark))
             .children(workflows_view::parting(app, look, cx.window_size()))
@@ -835,6 +862,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     for (at, block) in blocks.iter().enumerate() {
         if let Block::Open(_, each) = block {
             each.drawn_in(width);
+            each.drawn_still(cx.is_reduced_motion());
             each.card_inline.set(inline);
             let corner = !one && talk.is_some() && at + 1 == blocks.len();
             each.card_corner.set(corner);
@@ -905,7 +933,16 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     questions.extend(updater_view::question(app, dark));
     questions.extend(file_tools_view::quit_dialog(app, dark));
     drag_view::takes_rows(row())
-        .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))
+        // A press anywhere is the person's own: what it moves in the list takes a press at once.
+        .on_any_press(|app: &mut App, _, _, _: &mut Tx| {
+            if let Some(main) = app.main() {
+                main.own_input();
+            }
+        })
+        .on_window_focus(|app: &mut App, focused, tx: &mut Tx| {
+            app.window_focus(focused);
+            tx.wake_at_unix_key(terminal_view::WAKE, app.time());
+        })
         .w_full()
         .h_full()
         .fill(app.look(app.chrome_dark(dark)).window)
@@ -939,6 +976,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(thread_pulls_view::dialog(app, main, dark))
         .children(pull_edit_view::overlay(look, main).into_iter().flatten())
         .children(pull_checks_view::overlay(look, main).into_iter().flatten())
+        .children(comment_help_view::overlay(look, main))
         .children(publish_view::dialog(app, main, dark))
         .children(pasted_view::dialog(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
@@ -971,6 +1009,11 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(notices_view::all(app, main, dark, width))
         .children(recent_view::overlay(app, main, dark))
         .children(ssh_view::question(app, look, cx.window_size()))
+        // Over every page: the microphone is never open without a way to see and stop it.
+        .children(
+            app.main()
+                .and_then(|main| dictation_view::away(app.look(dark), main)),
+        )
         // Last, so that it renames nothing when it comes and goes.
         .children(code_blocks_view::picture(look, main))
         .children(window_frame_view::quit_hint(app, dark))

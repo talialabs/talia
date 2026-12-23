@@ -2,6 +2,7 @@
 //! message (`terminalContext.ts`, `terminalContextRecord` and `terminalSelectionLineRange` of the web
 //! app). `tests/upstream/terminal.mjs` records what those make.
 
+use crate::outside::link::visible;
 use serde_json::{Value, json};
 
 use crate::quotes::space;
@@ -76,6 +77,8 @@ pub fn record(
 ) -> Option<(String, Value)> {
     let text = words(&selection.text)?;
     let (start, end) = lines(selection);
+    // A terminal can be named for what a program in it runs.
+    let name = &visible(name);
     let label = label(name, (start, end));
     let context = format!("terminal_{id}");
     let link = format!("[{label}](t3-context://v1/terminal/{context})");

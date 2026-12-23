@@ -384,6 +384,16 @@ impl Main {
         }
     }
 
+    /// Whether the dialog holds words that closing it would lose. A message kept from a failed
+    /// commit stays kept.
+    pub(super) fn writes_a_commit(&self) -> bool {
+        self.commits.dialog.as_ref().is_some_and(|dialog| {
+            let kept = self.commits.retained.get(&dialog.cwd);
+            let message = dialog.message.text.trim();
+            !message.is_empty() && message != kept.map_or("", |words| words.trim())
+        })
+    }
+
     pub fn close_commit_dialog(&mut self) {
         self.commits.dialog = None;
         self.commits.excluded.clear();

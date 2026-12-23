@@ -388,15 +388,51 @@ const EXPECTED: &[(&str, &str)] = &[
          the web app",
     ),
     (
+        "button \"Rename…\"",
+        "most scenes have no saved server whose name could be asked for",
+    ),
+    (
+        "button \"Rename…\" after button \"Sharing & access\"",
+        "the same",
+    ),
+    (
+        "button \"Open on Tower\"",
+        "the scene names Tower as a saved server, but there is none to go to",
+    ),
+    (
+        "button \"Add to chat\" after menuitem \"Fill the window\"",
+        "the file goes into the message, which is behind the file until every pane is shown again",
+    ),
+    (
+        "button \"Shortcut permissions\"",
+        "a thread of its own asks the desktop (`snapshot_linux.rs`), and no scene has one",
+    ),
+    ("button \"Install extension\"", "the same"),
+    (
+        "button \"Install helper\" after button \"Set up KDE Plasma capture\"",
+        "the same",
+    ),
+    (
+        "button \"Review changes\" after button \"Cancel\"",
+        "the same",
+    ),
+    ("button \"Save shortcut\"", "the same"),
+    (
         "button \"Reset zoom\"",
         "it shows the zoom, and a page that stands at 100 % already has nothing to reset, as in the \
          web app",
     ),
+    ("button \"Play Whoosh\"", "it is heard, not seen"),
+    ("button \"Play Click\"", "it is heard, not seen"),
     (
         "button \"SnapShot shortcut\"",
         "it waits for the keys already in the scene of it",
     ),
 ];
+
+/// As much as the main thread of the app has on macOS and Linux. The 2 MB of a thread are too few
+/// without optimisations: "Connect" on the pairing screen needed between 2.25 and 2.5 MB.
+const STACK: usize = 8 << 20;
 
 #[test]
 fn every_control_does_something_or_says_that_it_cannot() {
@@ -409,7 +445,11 @@ fn every_control_does_something_or_says_that_it_cannot() {
     let walked: Vec<_> = std::thread::scope(|scope| {
         let threads: Vec<_> = screens
             .map(|screen| {
-                scope.spawn(move || {
+                // Named after its screen: an overflow says nothing but the name of the thread.
+                let thread = std::thread::Builder::new()
+                    .name(screen.to_owned())
+                    .stack_size(STACK);
+                let walked = thread.spawn_scoped(scope, move || {
                     let start = Instant::now();
                     let (mut dead, mut off) = (BTreeSet::new(), BTreeSet::new());
                     let pressed = walk(screen, taken, &mut dead, &mut off);
@@ -418,7 +458,8 @@ fn every_control_does_something_or_says_that_it_cannot() {
                         start.elapsed().as_secs()
                     );
                     (screen, pressed, dead, off)
-                })
+                });
+                walked.expect("a thread")
             })
             .collect();
         { threads.into_iter() }

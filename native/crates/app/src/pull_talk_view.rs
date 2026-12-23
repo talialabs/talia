@@ -1,18 +1,21 @@
 //! The conversation of a pull request's page and the composer under it.
 
-use rune::{Color, El, Tx, col, el, icon, row, text};
+use rune::{Color, El, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, TextArea};
 use talia_native_client::commits::pulls::Detail;
-use talia_native_client::pull_talk::{self, Item, Remark, Thread};
+use talia_native_client::pull_talk::{self, Item, Remark};
 use talia_native_client::reactions::Reaction;
 
 use crate::app::comment_help::Field;
 use crate::app::commits::pulls::Page;
-use crate::app::{App, Main, Screen};
-use crate::git_actions::pull::{card, heading, quiet, waiting};
+use crate::app::dictation::Press;
+use crate::app::{App, Main};
+use crate::git_actions::pull::{card, quiet};
 use crate::issues_view::{Reacting, reaction_bar};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
 use crate::opened::opened_in_pane;
+use crate::pull_comment_view::remark;
+pub(crate) use crate::pull_comment_view::thread;
 use crate::{comment_help_view, icons};
 
 /// The key of the composer's field.
@@ -28,38 +31,8 @@ fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     }
 }
 
-fn draft_field(app: &mut App) -> &mut rune::TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => match main.pull_draft_mut() {
-            Some(field) => field,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
-}
-
-fn reply_field(app: &mut App) -> &mut rune::TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => match main.pull_reply_mut() {
-            Some(field) => field,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
-}
-
-fn rewrite_field(app: &mut App) -> &mut rune::TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => match main.pull_rewriting_mut() {
-            Some(field) => field,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
-}
-
 /// The open field of a comment, with what saves it and what drops it.
-fn rewriting(look: &Look, main: &Main, one: &Remark, field: &rune::TextEdit) -> El {
+pub(crate) fn rewriting(look: &Look, main: &Main, one: &Remark, field: &rune::TextEdit) -> El {
     let page = main.pull_key().unwrap_or_default();
     let busy = main.pull_thread_busy(&format!("edit:{}", one.id));
     let kind = pull_talk::comment_kind(one).to_owned();
@@ -73,13 +46,14 @@ fn rewriting(look: &Look, main: &Main, one: &Remark, field: &rune::TextEdit) -> 
             }
         }
     };
+    let pane = main.pane();
     let input = TextArea::new(field)
         .label("Edit comment")
         .width(None)
         .auto_grow(2, 12)
         .return_inserts_newline(true)
         .disabled(busy)
-        .on_edit(rewrite_field)
+        .on_edit(move |app: &mut App| app.field_of(pane, |main| main.pull_rewriting_mut(pane)))
         .on_submit({
             let save = save_with();
             // Over somebody else's words only by the button that says so.
@@ -135,26 +109,17 @@ fn rewriting(look: &Look, main: &Main, one: &Remark, field: &rune::TextEdit) -> 
         .child(buttons)
 }
 
-fn gone_field(app: &mut App) -> &mut rune::TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => match main.pull_gone_mut() {
-            Some(field) => field,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
-}
-
 /// The words written over a comment that has since been deleted, to be copied or discarded.
 fn gone(look: &Look, main: &Main) -> Option<El> {
     let (id, field) = main.pull_rewrite_gone()?;
     let (page, id) = (main.pull_key()?, id.to_owned());
+    let pane = main.pane();
     let input = TextArea::new(field)
         .label("Your words for the deleted comment")
         .width(None)
         .auto_grow(2, 12)
         .return_inserts_newline(true)
-        .on_edit(gone_field);
+        .on_edit(move |app: &mut App| app.field_of(pane, |main| main.pull_gone_mut(pane)));
     let input = comment_help_view::field(look, main, Field::Gone, "pull-comment-gone-field", input);
     let discard = Button::new("Discard")
         .variant(ButtonVariant::Ghost)
@@ -195,236 +160,28 @@ pub(crate) fn reactions(
     Some(reaction_bar(look, &how, subject, &shown, can))
 }
 
-fn remark(look: &Look, main: &Main, detail: &Detail, one: &Remark, key: &str) -> El {
-    let did = match one.review.as_deref().map(str::to_lowercase).as_deref() {
-        Some("approved") => " approved",
-        Some("changes_requested" | "changes-requested") => " requested changes",
-        _ => "",
-    };
-    let day = one.at.split('T').next().unwrap_or_default();
-    let kind = pull_talk::comment_kind(one);
-    let can = pull_talk::can_react(detail, kind) && !one.id.is_empty() && main.pull_may_write();
-    let open = main
-        .pull_rewriting()
-        .filter(|(id, _)| *id == one.id && !one.id.is_empty());
-    let editable = pull_talk::can_edit(detail, one) && !one.id.is_empty();
-    let offer = (editable && main.pull_may_write() && open.is_none()).then(|| {
-        let (id, body) = (one.id.clone(), one.body.clone());
-        small_button(look, format!("pull-edit:{}", one.id), "Edit", false)
-            .on_press(move |app: &mut App| act(app, |main| main.rewrite_pull_comment(&id, &body)))
-    });
-    col()
-        .key(format!("comment:{key}"))
-        .gap(4.0)
-        .child(
-            row()
-                .gap(6.0)
-                .items_center()
-                .child(
-                    text(format!("{}{did}", one.author))
-                        .font(TINY_MEDIUM)
-                        .color(look.title),
-                )
-                .child(text(day.to_owned()).font(TINY).color(look.faint))
-                .child(el().grow(1.0))
-                .children(offer),
-        )
-        .children(
-            one.path
-                .clone()
-                .map(|path| text(path).font(TINY.mono()).color(look.muted).truncate()),
-        )
-        .children(match open {
-            Some((_, field)) => Some(rewriting(look, main, one, field)),
-            None => (!one.body.trim().is_empty()).then(|| {
-                let key = format!("comment-body:{key}");
-                crate::pull_media_view::pulled(look, main, detail, key, &one.body)
-            }),
-        })
-        .children(reactions(look, main, &one.id, &one.reactions, can))
-}
-
-fn reply(page: String, thread: String) -> impl Fn(&mut App, &mut Tx) {
-    move |app: &mut App, _: &mut Tx| act(app, |main| main.send_pull_reply(&page, &thread))
-}
-
-fn small_button(look: &Look, key: String, words: &str, busy: bool) -> El {
-    Button::new(words)
-        .variant(ButtonVariant::Ghost)
-        .disabled(busy)
-        .build(&look.kit)
-        .key(key)
-}
-
-pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread) -> El {
-    let id = one.id.clone();
-    let place = match (&one.path, one.line) {
-        (Some(path), Some(line)) => format!("{path}:{line}"),
-        (Some(path), None) => path.clone(),
-        (None, _) => "Conversation".to_owned(),
-    };
-    let folded = one.resolved && !main.pull_unfolded(&id);
-    let mut marks = Vec::new();
-    if one.resolved {
-        marks.push("Resolved");
-    }
-    if one.outdated {
-        marks.push("Outdated");
-    }
-    let count = if one.count == 1 {
-        "1 comment".to_owned()
-    } else {
-        format!("{} comments", one.count)
-    };
-    let mut head = row()
-        .gap(8.0)
-        .items_center()
-        .child(
-            text(place.clone())
-                .font(TINY.mono())
-                .color(look.muted)
-                .truncate()
-                .min_w(0.0),
-        )
-        .children((!marks.is_empty()).then(|| text(marks.join(" · ")).font(TINY).color(look.faint)))
-        .child(el().grow(1.0));
-    if one.resolved {
-        let words = if folded {
-            format!("Show {count}")
-        } else {
-            "Hide".to_owned()
-        };
-        let toggled = id.clone();
-        head = head.child(
-            small_button(look, format!("pull-unfold:{id}"), &words, false).on_press(
-                move |app: &mut App| {
-                    act(app, |main| main.toggle_pull_unfolded(&toggled));
-                },
-            ),
-        );
-    }
-    let block = col()
-        .key(format!("pull-thread:{id}"))
-        .label(format!("Thread on {place}"))
-        .gap(8.0)
-        .radius(10.0)
-        .border(1.0, look.line)
-        .px(10.0)
-        .py(8.0)
-        .child(head);
-    if folded {
-        return block;
-    }
-    let comments = one
-        .comments
-        .iter()
-        .enumerate()
-        .map(|(index, comment)| remark(look, main, detail, comment, &format!("{id}:{index}")));
-    let left_out = one.count.saturating_sub(one.comments.len() as u64);
-    let busy = main.pull_thread_busy(&id);
-    let page = main.pull_key().unwrap_or_default();
-    let may = main.pull_may_write();
-    let replying = may && main.pull_replying() == Some(id.as_str());
-    // Keyed, so that its buttons stay the same ones when a reply comes in above them.
-    let mut actions = row().key("pull-thread-actions").gap(6.0).items_center();
-    if may && pull_talk::can_reply(detail) {
-        let toggled = id.clone();
-        let words = if replying { "Cancel reply" } else { "Reply" };
-        actions = actions.child(
-            small_button(look, format!("pull-reply:{id}"), words, false).on_press(
-                move |app: &mut App| {
-                    act(app, |main| main.toggle_pull_reply(&toggled));
-                },
-            ),
-        );
-    }
-    if may && pull_talk::can_resolve(detail, one) {
-        let words = if one.resolved { "Unresolve" } else { "Resolve" };
-        let resolved = !one.resolved;
-        let (asked, on) = (id.clone(), page.clone());
-        actions = actions.child(
-            small_button(look, format!("pull-resolve:{id}"), words, busy).on_press(
-                move |app: &mut App| {
-                    act(app, |main| main.resolve_pull_thread(&on, &asked, resolved));
-                },
-            ),
-        );
-    }
-    let field = replying.then(|| {
-        let field = TextArea::new(main.pull_reply())
-            .label("Reply")
-            .placeholder("Write a reply")
-            .width(None)
-            .auto_grow(2, 8)
-            // Return is a new line; with the command key it sends, as in the web app.
-            .return_inserts_newline(true)
-            .disabled(busy)
-            .on_edit(reply_field)
-            .on_submit(reply(page.clone(), id.clone()));
-        let field = comment_help_view::field(look, main, Field::Reply, REPLY, field);
-        let field = opened_in_pane(field, REPLY);
-        let send = Button::new(if busy { "Sending..." } else { "Send reply" })
-            .variant(ButtonVariant::Contrast)
-            .disabled(busy || main.pull_reply().text.trim().is_empty())
-            .on_press({
-                let (page, thread) = (page.clone(), id.clone());
-                move |app: &mut App| act(app, |main| main.send_pull_reply(&page, &thread))
-            })
-            .build(&look.kit)
-            .key("pull-reply-send");
-        col()
-            .key("pull-reply-box")
-            .gap(6.0)
-            .child(field)
-            .child(row().child(send))
-    });
-    block
-        .children(comments)
-        .children((left_out > 0).then(|| quiet(look, format!("{left_out} more on the host"))))
-        .child(actions)
-        .children(field)
-}
-
-pub(crate) fn conversation(look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
-    let title = heading(look, "Conversation");
-    // A read that failed leaves what was read before, with why above it.
-    let error = page.said_error.as_ref().map(|error| {
-        quiet(look, error.clone())
-            .color(look.failed)
-            .key("pull-said-error")
-    });
-    let body = match &page.talk {
-        None if error.is_some() => col(),
-        None => col().child(waiting(look, "Loading comments…")),
-        Some(talk) if talk.items.is_empty() => {
-            col().child(quiet(look, "No comments yet.".to_owned()))
-        }
-        Some(talk) => col()
-            .gap(10.0)
-            .children({ talk.items.iter().enumerate() }.map(|(index, item)| {
-                let said = match item {
-                    Item::Comment(one) => {
-                        let key = if one.id.is_empty() {
-                            index.to_string()
-                        } else {
-                            one.id.clone()
-                        };
-                        remark(look, main, detail, one, &key)
-                    }
-                    Item::Thread(one) => thread(look, main, detail, one),
-                };
-                match crate::pull_ask_view::chat(look, main, detail, item) {
-                    Some(chat) => col().gap(4.0).child(said).child(chat),
-                    None => said,
-                }
-            })),
-    };
-    card(look)
-        .key("pull-conversation")
-        .child(title)
-        .children(error)
-        .child(body.key("pull-said"))
+pub(crate) fn conversation(now: i64, look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
+    crate::pull_talk_list_view::conversation(now, look, main, page, detail)
         .children(gone(look, main))
+}
+
+/// One conversation of the list, with what hands it to the agent.
+pub(crate) fn item(look: &Look, main: &Main, detail: &Detail, item: &Item, index: usize) -> El {
+    let said = match item {
+        Item::Comment(one) => {
+            let key = if one.id.is_empty() {
+                index.to_string()
+            } else {
+                one.id.clone()
+            };
+            remark(look, main, detail, one, &key)
+        }
+        Item::Thread(one) => thread(look, main, detail, one, true),
+    };
+    match crate::pull_ask_view::chat(look, main, detail, item) {
+        Some(chat) => col().gap(4.0).child(said).child(chat),
+        None => said,
+    }
 }
 
 fn words(mode: &str) -> &'static str {
@@ -450,7 +207,14 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
         move |app: &mut App| {
             let Some(mode) = mode else { return };
             act(app, |main| {
-                main.send_pull_review(&page, mode, head.as_deref())
+                let press = Press::Review {
+                    page: page.clone(),
+                    mode,
+                    head: head.clone(),
+                };
+                if !main.field_send_waits(Field::Draft, press) {
+                    main.send_pull_review(&page, mode, head.as_deref())
+                }
             });
         }
     };
@@ -491,6 +255,7 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
         }
         _ => ("Review summary", "Summarize your review"),
     };
+    let pane = main.pane();
     let field = TextArea::new(main.pull_draft())
         .label(label)
         .placeholder(placeholder)
@@ -498,12 +263,11 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
         .auto_grow(3, 10)
         .return_inserts_newline(true)
         .disabled(busy)
-        .on_edit(draft_field)
-        .on_submit({
-            let send = send_with();
-            move |app: &mut App, _: &mut Tx| send(app)
-        });
-    let field = comment_help_view::field(look, main, Field::Draft, DRAFT, field);
+        .on_edit(move |app: &mut App| app.field_of(pane, |main| main.pull_draft_mut(pane)));
+    let field =
+        comment_help_view::sending_field(look, main, Field::Draft, DRAFT, field, send_with());
+    let dictated = main.field_is_held(Field::Draft);
+    let preparing = main.field_prepares(Field::Draft);
     let advisory = (mode == Some("approve")
         && detail.viewer_permissions.approval_advisory == Some(true))
     .then(|| {
@@ -524,10 +288,13 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
     })
     .variant(ButtonVariant::Contrast)
     .disabled(
-        busy || !mode.is_some_and(|mode| {
-            let body = &main.pull_draft().text;
-            pull_talk::can_send_review(mode, body, held, &detail.provider)
-        }) || (!plain && (main.pull_review_held_back() || main.pull_approving(&page))),
+        // While it records, the button sends what will have been said.
+        busy || preparing
+            || !mode.is_some_and(|mode| {
+                let body = &main.pull_draft().text;
+                dictated || pull_talk::can_send_review(mode, body, held, &detail.provider)
+            })
+            || (!plain && (main.pull_review_held_back() || main.pull_approving(&page))),
     )
     .on_press(send_with())
     .build(&look.kit)
@@ -545,7 +312,9 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
             Button::new(words)
                 .variant(ButtonVariant::Neutral)
                 .disabled(
-                    busy || main.pull_draft().text.trim().is_empty() || main.pull_stack_held(),
+                    busy || preparing
+                        || (!dictated && main.pull_draft().text.trim().is_empty())
+                        || main.pull_stack_held(),
                 )
                 .on_press(move |app: &mut App| {
                     let now = app.time();
@@ -599,7 +368,13 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
                     .flex_wrap()
                     .gap(8.0)
                     .child(send)
-                    .children(also),
+                    .children(also)
+                    .children(comment_help_view::microphone(
+                        look,
+                        main,
+                        Field::Draft,
+                        DRAFT,
+                    )),
             ),
     )
 }

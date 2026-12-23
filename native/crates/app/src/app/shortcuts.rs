@@ -27,9 +27,11 @@ use talia_native_client::tabs::Direction;
 use talia_native_client::time::Millis;
 
 use crate::app::browser::{ADDRESS, PAGE};
+use crate::app::comment_help::Field;
 use crate::app::notices::Notice;
 use crate::app::one_list::Go;
 use crate::app::pages::Page;
+use crate::app::pins;
 use crate::app::right::Surface;
 use crate::app::settings::Page as SettingsPage;
 use crate::app::usage::Metric;
@@ -37,8 +39,8 @@ use crate::app::ways::Then;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::{
-    browse_view, composer, model_picker_view, navigate_view, palette_view, pane_view, quotes_view,
-    sign_in_terminal_view, spread_view, surfaces, tabs_view, terminal_view,
+    browse_view, browser_mark_view, composer, model_picker_view, navigate_view, palette_view,
+    pane_view, quotes_view, sign_in_terminal_view, spread_view, surfaces, tabs_view, terminal_view,
 };
 
 #[derive(Default)]
@@ -732,13 +734,21 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     let Some(command) = command else {
         return false;
     };
+    // "Leave Escape to dictation while it runs": the recording that is off the screen is dropped
+    // by the key, and no turn is stopped by it.
+    if command == "thread.stop" && event.key == Key::Escape && main.escape_drops_dictation() {
+        return false;
+    }
     // While a terminal or a web page has the keyboard its keys are the program's, but for those
     // the web app takes there; what the program leaves comes back here. Escape is first for
     // whatever is open.
     let kept = tx.focused().is_some_and(|key| {
         let terminal = key.starts_with(&terminal_view::key(""));
         let program = terminal || key == PAGE || key == sign_in_terminal_view::KEY;
-        program && !taken_from_program(&command, terminal)
+        // While an annotation is up the dictation keys are its own, not the page's.
+        let annotation =
+            key == PAGE && command == "composer.dictation" && main.mark_field_at().is_some();
+        program && !annotation && !taken_from_program(&command, terminal)
     });
     if first && (kept || command == "thread.stop") {
         return false;
@@ -776,7 +786,7 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     if name == "composer.dictation" {
         // What the keys begin ends when they are let go, if they were held.
         let before = main.recordings_begun();
-        let taken = main.run_command(&command, now, tx);
+        let taken = main.dictate_into_annotation(tx) || main.run_command(&command, now, tx);
         if main.recordings_begun() != before {
             main.hold_dictation_keys(self::name(&event.key), event.mods, now);
         }
@@ -831,10 +841,13 @@ fn host_key(app: &mut App, name: &str, tx: &mut Tx) -> bool {
         app.spread_tick(tx);
         return true;
     }
-    let machines = &facts.machines;
-    let here = machines.iter().position(|one| one.current).unwrap_or(0);
-    let next = &machines[(here + 1) % machines.len()];
-    app.choose_machine(&next.environment, tx);
+    let pinned = app.main().map(Main::pinned_machines).unwrap_or_default();
+    let ids = { facts.machines.iter() }.map(|one| one.environment.as_str());
+    let current = { facts.machines.iter() }.find(|one| one.current);
+    let current = current.map(|one| one.environment.as_str());
+    if let Some(next) = pins::next_shown(ids.collect(), &pinned, current) {
+        app.choose_machine(next, tx);
+    }
     true
 }
 
@@ -852,6 +865,18 @@ fn taken_from_program(command: &str, terminal: bool) -> bool {
 }
 
 impl Main {
+    /// On the page or in the annotation's panel over it, the dictation keys are the annotation's,
+    /// as in the web app, and the keyboard goes to the comment. Asked of the pane that has the
+    /// keyboard: a command of a thread goes to the conversation's pane, which has no page.
+    fn dictate_into_annotation(&mut self, tx: &mut Tx) -> bool {
+        if !tx.focus_within(PAGE) || self.mark_field_at().is_none() {
+            return false;
+        }
+        tx.focus_in(self.pane_key(), browser_mark_view::FIELD, false);
+        self.press_field_dictation(Field::Mark);
+        true
+    }
+
     /// Whether the settings are waiting for the keys of a binding.
     fn records(&self, tx: &Tx) -> bool {
         self.settings_page() == Some(SettingsPage::Keybindings)
@@ -943,9 +968,11 @@ impl Main {
             Reach::Everywhere => true,
             Reach::List => list,
             Reach::Thread => {
+                // A field of a pull request's page is dictated into on its page.
+                let field = name == "composer.dictation" && self.speaking_field().is_some();
                 let beside =
                     || name == "thread.copyReference" && self.pull_beside_reference().is_some();
-                list && (self.page().is_none() || beside())
+                list && (field || self.page().is_none() || beside())
             }
         }
     }

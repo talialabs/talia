@@ -30,7 +30,7 @@ fn server_says(runtime: &mut Runtime<App>, say: impl FnOnce(&mut ThreadView)) {
 }
 
 /// The server shows `thread` with these messages waiting behind its turn.
-fn queue(runtime: &mut Runtime<App>, thread: &str, waiting: &[(&str, &str)]) {
+pub(crate) fn queue(runtime: &mut Runtime<App>, thread: &str, waiting: &[(&str, &str)]) {
     server_says(runtime, |view| {
         thread.clone_into(&mut view.id);
         let queued = waiting.iter().map(|(run, text)| Queued {

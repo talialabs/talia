@@ -6,16 +6,21 @@
 //! made; this app's player takes a whole recording, so a piece is fetched whole before it is heard.
 
 mod desk;
+mod emoji;
+mod mark;
 mod requests;
 mod text;
+mod timing;
 
 use std::sync::Arc;
 
 pub(crate) use desk::Desk;
+pub use mark::{Mark, mark};
 pub use requests::{
     Catalog, Model, Provider, SPEEDS, Settings, audio_path, catalog_path, refusal, start,
 };
-pub use text::{pieces, speech};
+pub use text::{Formula, Words, formulas, pieces, speech, spoken};
+pub use timing::{Level, Timings, Word, byte_at, estimate, level_at, smooth, word_at};
 
 /// The longest text a server takes at once (`SPEECH_SYNTHESIS_MAX_TEXT`).
 pub const SERVED_PIECE: usize = 32_000;
@@ -32,6 +37,12 @@ pub enum Ask {
         number: u64,
         settings: Settings,
         text: String,
+    },
+    /// The words for formulas, which the server says as screen readers do.
+    Formulas {
+        number: u64,
+        provider: Provider,
+        formulas: Vec<Formula>,
     },
     /// What was asked for is not wanted any more.
     Cancel { number: u64 },
@@ -71,4 +82,9 @@ impl Speed {
 pub enum Heard {
     Catalog(Result<Catalog, String>),
     Recording(Result<Recording, String>),
+    /// Of the recording with the same number, piece by piece as the server times it.
+    Timings(Timings),
+    /// One for each formula that was asked, in order; none for one to read as its TeX. Empty
+    /// when the server could not say them.
+    Formulas(Vec<Option<String>>),
 }

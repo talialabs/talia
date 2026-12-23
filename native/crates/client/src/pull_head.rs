@@ -2,12 +2,16 @@
 //! host, whether "Approve" is offered at its top (`resolvePullRequestViewerReview`), and whether
 //! maintainers may be let push to its branch.
 
+use std::collections::HashSet;
+
 use serde::Deserialize;
 use serde_json::Value;
 
 use crate::commits::pulls::Detail;
-use crate::lenient;
+use crate::pullwork::{self, Finding, Unresolved};
+use crate::starts::pull;
 use crate::time::millis;
+use crate::{lenient, pull_ask};
 
 /// The address of the repository, from the request's own (`link.repositoryUrl`): each forge's
 /// request is its repository's address with its own words and the number after it.
@@ -45,6 +49,21 @@ struct Comment {
     author: Option<Login>,
     created_at: String,
     review_state: Option<String>,
+    kind: String,
+    body: String,
+    path: Option<String>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Thread {
+    id: String,
+    path: String,
+    line: Option<u64>,
+    side: Option<String>,
+    is_resolved: bool,
+    #[serde(deserialize_with = "lenient::rows")]
+    comments: Vec<Comment>,
 }
 
 #[derive(Default, Deserialize)]
@@ -60,6 +79,8 @@ struct Activity {
     comments: Vec<Comment>,
     #[serde(deserialize_with = "lenient::rows")]
     commits: Vec<Commit>,
+    #[serde(deserialize_with = "lenient::rows")]
+    review_threads: Vec<Thread>,
     comments_truncated: bool,
 }
 
@@ -111,6 +132,63 @@ pub fn verdicts(activity: &Value) -> Verdicts {
             .collect(),
         truncated: activity.comments_truncated,
     }
+}
+
+fn login(author: Option<&Login>) -> &str {
+    author.map_or("ghost", |author| author.login.as_str())
+}
+
+/// What an answer of `pullRequests.activity` leaves open, as `buildFixFindingsHandoff` takes it:
+/// the unresolved threads with words a reader sees, and the review remarks that no thread holds.
+#[must_use]
+pub fn left_open(activity: &Value) -> Unresolved {
+    let activity = Activity::deserialize(activity).unwrap_or_default();
+    let threads = { activity.review_threads.iter() }
+        .filter(|thread| !thread.is_resolved)
+        .filter_map(|thread| {
+            let said: Vec<String> = { thread.comments.iter() }
+                .filter_map(|comment| {
+                    let body = pull_ask::readable_body(&comment.body)?;
+                    Some(format!("{}: {body}", login(comment.author.as_ref())))
+                })
+                .collect();
+            let text = said.join("\n").trim().to_owned();
+            (!text.is_empty()).then(|| Finding {
+                id: thread.id.clone(),
+                path: thread.path.clone(),
+                line: thread.line,
+                left: thread.side.as_deref() == Some("left"),
+                text,
+            })
+        })
+        .collect();
+    let held: HashSet<&str> = { activity.review_threads.iter() }
+        .flat_map(|thread| &thread.comments)
+        .map(|comment| comment.id.as_str())
+        .collect();
+    let remarks = { activity.comments.iter() }
+        .filter(|comment| matches!(comment.kind.as_str(), "review" | "review-comment"))
+        .filter(|comment| !held.contains(comment.id.as_str()))
+        .filter_map(|comment| {
+            let body = pull_ask::readable_body(&comment.body)?;
+            let on = comment.path.as_deref().map_or_else(String::new, |path| {
+                format!(" on `{}`", pullwork::field(path))
+            });
+            let who = pullwork::field(login(comment.author.as_ref()));
+            Some(format!("{who}{on}: {}", pullwork::field(&body)))
+        })
+        .collect();
+    Unresolved {
+        threads,
+        remarks,
+        truncated: activity.comments_truncated,
+    }
+}
+
+/// What the forge of this address is called (`hostLabelForChangeRequestUrl`).
+#[must_use]
+pub fn host_label(url: &str) -> &'static str {
+    pull::address(url).map_or("the host", |address| address.forge.name)
 }
 
 /// What the person's own review of it is.
@@ -170,7 +248,12 @@ pub fn may_switch_maintainer_edits(detail: &Detail) -> bool {
 mod tests {
     use serde_json::Value;
 
-    use super::{Own, may_switch_maintainer_edits, own_review, repository_url, verdicts};
+    use super::{
+        Own, host_label, left_open, may_switch_maintainer_edits, own_review, repository_url,
+        verdicts,
+    };
+    use crate::commits::pulls::Check;
+    use crate::pullwork::{self, Subject};
 
     #[test]
     fn who_may_approve_and_switch_is_as_the_web_app_says() {
@@ -188,6 +271,51 @@ mod tests {
                 one["switch"] == true,
                 "{one}"
             );
+        }
+    }
+
+    #[test]
+    fn fix_findings_writes_and_attaches_what_the_web_app_does() {
+        let recorded = include_str!("../tests/upstream/expected/pull_findings.json");
+        let cases: Vec<Value> = serde_json::from_str(recorded).expect("the recorded answers");
+        for one in &cases {
+            let input = &one["input"];
+            let text = |name: &str| input[name].as_str().expect("words");
+            let checks: Vec<Check> =
+                serde_json::from_value(input["checks"].clone()).expect("checks");
+            let pull = Subject {
+                number: 12,
+                title: text("title"),
+                url: text("url"),
+                head: text("headBranch"),
+                base: text("baseBranch"),
+                draft: false,
+                checks: &checks,
+            };
+            let here = one["inThisThread"] == true;
+            let host = host_label(pull.url);
+            let (prompt, records) = pullwork::fix_findings(&pull, &left_open(input), here, host);
+            assert_eq!(prompt, one["prompt"].as_str().expect("a prompt"));
+            let wanted = one["records"].as_array().expect("records");
+            // The first of ours is the pull request's own chip.
+            assert_eq!(records.len(), wanted.len() + 1, "{input}");
+            for (record, wanted) in records[1..].iter().zip(wanted) {
+                let id = wanted["id"].as_str().expect("an id");
+                assert_eq!(record.context_id, pullwork::scoped_id(id));
+                let record = serde_json::to_value(record).expect("a record");
+                for name in [
+                    "sectionId",
+                    "sectionTitle",
+                    "filePath",
+                    "startIndex",
+                    "endIndex",
+                    "rangeLabel",
+                    "text",
+                    "diff",
+                ] {
+                    assert_eq!(record[name], wanted[name], "{name}");
+                }
+            }
         }
     }
 

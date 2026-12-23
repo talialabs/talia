@@ -219,6 +219,7 @@ pub(crate) fn row_at(
         main.html.version,
         // What a row asks for is named by its pane.
         main.pane(),
+        main.sent_players_drawn(),
     );
     let lane = preview_lane(main, &entry.row, shown.look.column);
     let written = talia_native_client::time::hour12();

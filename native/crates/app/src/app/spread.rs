@@ -96,6 +96,9 @@ pub(super) struct Wanted {
     then: Option<Then>,
     /// What the field held when it was pressed.
     words: String,
+    /// Pressed while the words were still being said, which held the choice of a machine: it
+    /// waits for the choice and is not refused for want of one.
+    spoken: bool,
 }
 
 /// A machine that has the project of the new thread.
@@ -494,6 +497,7 @@ impl App {
         let id = draft.row.id.clone();
         let has_refs = draft.refs.is_some();
         let since = draft.route.wanted.as_ref().and_then(|wanted| wanted.at);
+        let spoken = draft.route.wanted.as_ref().is_some_and(|one| one.spoken);
         // Nothing is moved from under somebody who works in another pane.
         if away && since.is_none() {
             return false;
@@ -508,6 +512,7 @@ impl App {
         // A send before any machine was chosen is not held back: it is said why it did not go.
         if facts.needs
             && since.is_some()
+            && !spoken
             && let Some(main) = self.main_mut()
             && main.take_wanted().is_some()
         {
@@ -669,16 +674,25 @@ impl App {
 
     /// Takes the open new thread to the same project of another machine.
     fn move_draft(&mut self, id: &str, target: &Choice, by_hand: bool, tx: &mut Tx) {
-        if self.machines.parked(&target.environment).is_none() {
+        // Without the project there it stays here, with its words.
+        let there = self.machines.parked(&target.environment);
+        if there.is_none_or(|there| there.project(&target.project).is_none()) {
             return;
         }
+        let from = self.fronted().to_owned();
         let Some(main) = self.main_mut() else {
             return;
         };
+        let alone = main.is_only_tab_of(id);
         let Some(carried) = main.lift_draft(id, by_hand) else {
             return;
         };
         self.switch_machine(&target.environment, tx);
+        // One layout holds the tabs of all servers in the web app, and the draft's own tab goes on
+        // showing it. Here the server that has no other tab gives its place on the window.
+        if alone && self.fronted() != from {
+            self.take_off(&from, tx);
+        }
         let Some(main) = self.main_mut() else {
             return;
         };
@@ -733,8 +747,17 @@ impl Main {
             queue,
             then,
             words,
+            spoken: false,
         });
         false
+    }
+
+    /// The send that waits now was pressed while the words were being said.
+    pub(super) fn waits_for_spoken_words(&mut self) {
+        let draft = self.open_draft_mut();
+        if let Some(wanted) = draft.and_then(|draft| draft.route.wanted.as_mut()) {
+            wanted.spoken = true;
+        }
     }
 
     fn take_wanted(&mut self) -> Option<Wanted> {
@@ -793,16 +816,20 @@ impl Main {
         }
         self.leave_checkout(id);
         self.finish_recording_of(id);
+        // First of all that goes: without it nothing is taken from here.
+        let placed = self.remove_draft(id)?;
         let words = std::mem::take(&mut self.draft);
         let pictures = self.field.take(id);
         let files = self.take_files(id);
-        // The other machine is sent the recording anew: this one's copy goes.
-        self.release_recordings(&files);
+        // The other machine is sent each file anew: this one's copy goes.
+        self.release_sent_anew(&files);
         let chosen = self.field.chosen.remove(id);
-        let placed = self.remove_draft(id)?;
+        self.close_thread_tab(id, |main| {
+            main.new_tab();
+            main.leave_thread();
+        });
         self.drafts.remove(id);
         self.forget_unsent(id);
-        self.selected = None;
         let (model, access) = chosen.map_or((None, None), |one| (one.model, one.access));
         Some(Carried {
             id: id.to_owned(),

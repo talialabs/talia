@@ -445,8 +445,12 @@ impl Main {
                     self.devices_are(service);
                 }
             }
-            // Asked again when they are looked at next.
-            News::Ended(_) => self.devices.following = false,
+            // The server failed it: the client asks again by itself, after longer and longer.
+            News::Ended(Some(why)) if why.tag == talia_native_client::STALLED => {}
+            // Refused: not followed again over this connection.
+            News::Ended(why) => {
+                self.ended_with(why.as_ref(), |main| main.devices.following = false)
+            }
         }
     }
 

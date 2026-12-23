@@ -1,0 +1,1476 @@
+[
+ {
+  "name": "interrupted",
+  "projection": {
+   "runs": [
+    {
+     "id": "r1",
+     "ordinal": 1,
+     "status": "interrupted",
+     "rootNodeId": "root-r1",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:01:40.000Z",
+     "startedAt": "2026-12-21T09:01:40.000Z",
+     "completedAt": "2026-12-21T09:02:30.000Z"
+    }
+   ],
+   "turnItems": [],
+   "attempts": [],
+   "providerTurns": [],
+   "providerThreads": [],
+   "providerSessions": [],
+   "runtimeRequests": []
+  },
+  "resume": {
+   "run": "r1",
+   "held": false
+  }
+ },
+ {
+  "name": "completed",
+  "projection": {
+   "runs": [
+    {
+     "id": "r1",
+     "ordinal": 1,
+     "status": "completed",
+     "rootNodeId": "root-r1",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:01:40.000Z",
+     "startedAt": "2026-12-21T09:01:40.000Z",
+     "completedAt": "2026-12-21T09:02:30.000Z"
+    }
+   ],
+   "turnItems": [],
+   "attempts": [],
+   "providerTurns": [],
+   "providerThreads": [],
+   "providerSessions": [],
+   "runtimeRequests": []
+  },
+  "resume": null
+ },
+ {
+  "name": "running",
+  "projection": {
+   "runs": [
+    {
+     "id": "r1",
+     "ordinal": 1,
+     "status": "running",
+     "rootNodeId": "root-r1",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:01:40.000Z",
+     "startedAt": "2026-12-21T09:01:40.000Z",
+     "completedAt": null
+    }
+   ],
+   "turnItems": [],
+   "attempts": [],
+   "providerTurns": [],
+   "providerThreads": [],
+   "providerSessions": [],
+   "runtimeRequests": []
+  },
+  "resume": null
+ },
+ {
+  "name": "no runs",
+  "projection": {
+   "runs": [],
+   "turnItems": [],
+   "attempts": [],
+   "providerTurns": [],
+   "providerThreads": [],
+   "providerSessions": [],
+   "runtimeRequests": []
+  },
+  "resume": null
+ },
+ {
+  "name": "delivered, no native resume",
+  "projection": {
+   "runs": [
+    {
+     "id": "r1",
+     "ordinal": 1,
+     "status": "interrupted",
+     "rootNodeId": "root-r1",
+     "providerInstanceId": "claude",
+     "providerThreadId": "agent",
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:01:40.000Z",
+     "startedAt": "2026-12-21T09:01:40.000Z",
+     "completedAt": "2026-12-21T09:02:30.000Z"
+    }
+   ],
+   "turnItems": [],
+   "attempts": [
+    {
+     "id": "a1",
+     "runId": "r1",
+     "attemptOrdinal": 1,
+     "reason": "initial",
+     "rootNodeId": "root-r1",
+     "status": "completed",
+     "startedAt": "2026-12-21T09:00:01.000Z",
+     "completedAt": "2026-12-21T09:00:02.000Z"
+    }
+   ],
+   "providerTurns": [
+    {
+     "id": "turn-a1",
+     "runAttemptId": "a1"
+    }
+   ],
+   "providerThreads": [
+    {
+     "id": "agent",
+     "providerSessionId": "session"
+    }
+   ],
+   "providerSessions": [
+    {
+     "id": "session",
+     "providerInstanceId": "claude",
+     "lastError": null,
+     "capabilities": {
+      "turns": {
+       "supportsNativeResume": false
+      }
+     }
+    }
+   ],
+   "runtimeRequests": []
+  },
+  "resume": null
+ },
+ {
+  "name": "not delivered, no native resume",
+  "projection": {
+   "runs": [
+    {
+     "id": "r1",
+     "ordinal": 1,
+     "status": "interrupted",
+     "rootNodeId": "root-r1",
+     "providerInstanceId": "claude",
+     "providerThreadId": "agent",
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:01:40.000Z",
+     "startedAt": "2026-12-21T09:01:40.000Z",
+     "completedAt": "2026-12-21T09:02:30.000Z"
+    }
+   ],
+   "turnItems": [],
+   "attempts": [
+    {
+     "id": "a1",
+     "runId": "r1",
+     "attemptOrdinal": 1,
+     "reason": "initial",
+     "rootNodeId": "root-r1",
+     "status": "completed",
+     "startedAt": "2026-12-21T09:00:01.000Z",
+     "completedAt": "2026-12-21T09:00:02.000Z"
+    }
+   ],
+   "providerTurns": [],
+   "providerThreads": [
+    {
+     "id": "agent",
+     "providerSessionId": "session"
+    }
+   ],
+   "providerSessions": [
+    {
+     "id": "session",
+     "providerInstanceId": "claude",
+     "lastError": null,
+     "capabilities": {
+      "turns": {
+       "supportsNativeResume": false
+      }
+     }
+    }
+   ],
+   "runtimeRequests": []
+  },
+  "resume": {
+   "run": "r1",
+   "held": false
+  }
+ },
+ {
+  "name": "dropped prompt, no native resume",
+  "projection": {
+   "runs": [
+    {
+     "id": "r1",
+     "ordinal": 1,
+     "status": "interrupted",
+     "rootNodeId": "root-r1",
+     "providerInstanceId": "claude",
+     "providerThreadId": "agent",
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:01:40.000Z",
+     "startedAt": "2026-12-21T09:01:40.000Z",
+     "completedAt": "2026-12-21T09:02:30.000Z"
+    }
+   ],
+   "turnItems": [],
+   "attempts": [
+    {
+     "id": "a1",
+     "runId": "r1",
+     "attemptOrdinal": 1,
+     "reason": "initial",
+     "rootNodeId": "root-r1",
+     "status": "completed",
+     "startedAt": "2026-12-21T09:00:01.000Z",
+     "completedAt": "2026-12-21T09:00:02.000Z"
+    }
+   ],
+   "providerTurns": [
+    {
+     "id": "turn-a1",
+     "runAttemptId": "a1",
+     "promptDropped": true
+    }
+   ],
+   "providerThreads": [
+    {
+     "id": "agent",
+     "providerSessionId": "session"
+    }
+   ],
+   "providerSessions": [
+    {
+     "id": "session",
+     "providerInstanceId": "claude",
+     "lastError": null,
+     "capabilities": {
+      "turns": {
+       "supportsNativeResume": false
+      }
+     }
+    }
+   ],
+   "runtimeRequests": []
+  },
+  "resume": {
+   "run": "r1",
+   "held": false
+  }
+ },
+ {
+  "name": "native resume",
+  "projection": {
+   "runs": [
+    {
+     "id": "r1",
+     "ordinal": 1,
+     "status": "interrupted",
+     "rootNodeId": "root-r1",
+     "providerInstanceId": "claude",
+     "providerThreadId": "agent",
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:01:40.000Z",
+     "startedAt": "2026-12-21T09:01:40.000Z",
+     "completedAt": "2026-12-21T09:02:30.000Z"
+    }
+   ],
+   "turnItems": [],
+   "attempts": [
+    {
+     "id": "a1",
+     "runId": "r1",
+     "attemptOrdinal": 1,
+     "reason": "initial",
+     "rootNodeId": "root-r1",
+     "status": "completed",
+     "startedAt": "2026-12-21T09:00:01.000Z",
+     "completedAt": "2026-12-21T09:00:02.000Z"
+    }
+   ],
+   "providerTurns": [
+    {
+     "id": "turn-a1",
+     "runAttemptId": "a1"
+    }
+   ],
+   "providerThreads": [
+    {
+     "id": "agent",
+     "providerSessionId": "session"
+    }
+   ],
+   "providerSessions": [
+    {
+     "id": "session",
+     "providerInstanceId": "claude",
+     "lastError": null,
+     "capabilities": {
+      "turns": {
+       "supportsNativeResume": true
+      }
+     }
+    }
+   ],
+   "runtimeRequests": []
+  },
+  "resume": {
+   "run": "r1",
+   "held": false
+  }
+ },
+ {
+  "name": "a session from an older server",
+  "projection": {
+   "runs": [
+    {
+     "id": "r1",
+     "ordinal": 1,
+     "status": "interrupted",
+     "rootNodeId": "root-r1",
+     "providerInstanceId": "claude",
+     "providerThreadId": "agent",
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:01:40.000Z",
+     "startedAt": "2026-12-21T09:01:40.000Z",
+     "completedAt": "2026-12-21T09:02:30.000Z"
+    }
+   ],
+   "turnItems": [],
+   "attempts": [
+    {
+     "id": "a1",
+     "runId": "r1",
+     "attemptOrdinal": 1,
+     "reason": "initial",
+     "rootNodeId": "root-r1",
+     "status": "completed",
+     "startedAt": "2026-12-21T09:00:01.000Z",
+     "completedAt": "2026-12-21T09:00:02.000Z"
+    }
+   ],
+   "providerTurns": [
+    {
+     "id": "turn-a1",
+     "runAttemptId": "a1"
+    }
+   ],
+   "providerThreads": [
+    {
+     "id": "agent",
+     "providerSessionId": "session"
+    }
+   ],
+   "providerSessions": [
+    {
+     "id": "session",
+     "providerInstanceId": "claude",
+     "lastError": null,
+     "capabilities": {
+      "turns": {}
+     }
+    }
+   ],
+   "runtimeRequests": []
+  },
+  "resume": {
+   "run": "r1",
+   "held": false
+  }
+ },
+ {
+  "name": "the instance's last session, no native resume",
+  "projection": {
+   "runs": [
+    {
+     "id": "r1",
+     "ordinal": 1,
+     "status": "interrupted",
+     "rootNodeId": "root-r1",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:01:40.000Z",
+     "startedAt": "2026-12-21T09:01:40.000Z",
+     "completedAt": "2026-12-21T09:02:30.000Z"
+    }
+   ],
+   "turnItems": [],
+   "attempts": [
+    {
+     "id": "a1",
+     "runId": "r1",
+     "attemptOrdinal": 1,
+     "reason": "initial",
+     "rootNodeId": "root-r1",
+     "status": "completed",
+     "startedAt": "2026-12-21T09:00:01.000Z",
+     "completedAt": "2026-12-21T09:00:02.000Z"
+    }
+   ],
+   "providerTurns": [
+    {
+     "id": "turn-a1",
+     "runAttemptId": "a1"
+    }
+   ],
+   "providerThreads": [],
+   "providerSessions": [
+    {
+     "id": "old",
+     "providerInstanceId": "claude",
+     "lastError": null,
+     "capabilities": {
+      "turns": {
+       "supportsNativeResume": true
+      }
+     }
+    },
+    {
+     "id": "new",
+     "providerInstanceId": "claude",
+     "lastError": null,
+     "capabilities": {
+      "turns": {
+       "supportsNativeResume": false
+      }
+     }
+    }
+   ],
+   "runtimeRequests": []
+  },
+  "resume": null
+ },
+ {
+  "name": "another instance's session",
+  "projection": {
+   "runs": [
+    {
+     "id": "r1",
+     "ordinal": 1,
+     "status": "interrupted",
+     "rootNodeId": "root-r1",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:01:40.000Z",
+     "startedAt": "2026-12-21T09:01:40.000Z",
+     "completedAt": "2026-12-21T09:02:30.000Z"
+    }
+   ],
+   "turnItems": [],
+   "attempts": [
+    {
+     "id": "a1",
+     "runId": "r1",
+     "attemptOrdinal": 1,
+     "reason": "initial",
+     "rootNodeId": "root-r1",
+     "status": "completed",
+     "startedAt": "2026-12-21T09:00:01.000Z",
+     "completedAt": "2026-12-21T09:00:02.000Z"
+    }
+   ],
+   "providerTurns": [
+    {
+     "id": "turn-a1",
+     "runAttemptId": "a1"
+    }
+   ],
+   "providerThreads": [],
+   "providerSessions": [
+    {
+     "id": "session",
+     "providerInstanceId": "codex",
+     "lastError": null,
+     "capabilities": {
+      "turns": {
+       "supportsNativeResume": false
+      }
+     }
+    }
+   ],
+   "runtimeRequests": []
+  },
+  "resume": {
+   "run": "r1",
+   "held": false
+  }
+ },
+ {
+  "name": "a steering message that was not delivered",
+  "projection": {
+   "runs": [
+    {
+     "id": "r1",
+     "ordinal": 1,
+     "status": "interrupted",
+     "rootNodeId": "root-r1",
+     "providerInstanceId": "claude",
+     "providerThreadId": "agent",
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:01:40.000Z",
+     "startedAt": "2026-12-21T09:01:40.000Z",
+     "completedAt": "2026-12-21T09:02:30.000Z"
+    }
+   ],
+   "turnItems": [],
+   "attempts": [
+    {
+     "id": "a1",
+     "runId": "r1",
+     "attemptOrdinal": 1,
+     "reason": "initial",
+     "rootNodeId": "root-r1",
+     "status": "completed",
+     "startedAt": "2026-12-21T09:00:01.000Z",
+     "completedAt": "2026-12-21T09:00:02.000Z"
+    },
+    {
+     "id": "a2",
+     "runId": "r1",
+     "attemptOrdinal": 2,
+     "reason": "steering_restart",
+     "rootNodeId": "root-r1",
+     "status": "completed",
+     "startedAt": "2026-12-21T09:00:01.000Z",
+     "completedAt": "2026-12-21T09:00:02.000Z"
+    }
+   ],
+   "providerTurns": [
+    {
+     "id": "turn-a1",
+     "runAttemptId": "a1"
+    }
+   ],
+   "providerThreads": [
+    {
+     "id": "agent",
+     "providerSessionId": "session"
+    }
+   ],
+   "providerSessions": [
+    {
+     "id": "session",
+     "providerInstanceId": "claude",
+     "lastError": null,
+     "capabilities": {
+      "turns": {
+       "supportsNativeResume": false
+      }
+     }
+    }
+   ],
+   "runtimeRequests": []
+  },
+  "resume": {
+   "run": "r1",
+   "held": false
+  }
+ },
+ {
+  "name": "a continuation of a run that was not delivered",
+  "projection": {
+   "runs": [
+    {
+     "id": "r1",
+     "ordinal": 1,
+     "status": "interrupted",
+     "rootNodeId": "root-r1",
+     "providerInstanceId": "claude",
+     "providerThreadId": "agent",
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:01:40.000Z",
+     "startedAt": "2026-12-21T09:01:40.000Z",
+     "completedAt": "2026-12-21T09:02:30.000Z"
+    },
+    {
+     "id": "r2",
+     "ordinal": 2,
+     "status": "interrupted",
+     "rootNodeId": "root-r2",
+     "providerInstanceId": "claude",
+     "providerThreadId": "agent",
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:03:20.000Z",
+     "startedAt": "2026-12-21T09:03:20.000Z",
+     "completedAt": "2026-12-21T09:04:10.000Z",
+     "manualContinuationOfRunId": "r1"
+    }
+   ],
+   "turnItems": [],
+   "attempts": [],
+   "providerTurns": [],
+   "providerThreads": [
+    {
+     "id": "agent",
+     "providerSessionId": "session"
+    }
+   ],
+   "providerSessions": [
+    {
+     "id": "session",
+     "providerInstanceId": "claude",
+     "lastError": null,
+     "capabilities": {
+      "turns": {
+       "supportsNativeResume": false
+      }
+     }
+    }
+   ],
+   "runtimeRequests": []
+  },
+  "resume": {
+   "run": "r2",
+   "held": false
+  }
+ },
+ {
+  "name": "a continuation of a run that was delivered",
+  "projection": {
+   "runs": [
+    {
+     "id": "r1",
+     "ordinal": 1,
+     "status": "interrupted",
+     "rootNodeId": "root-r1",
+     "providerInstanceId": "claude",
+     "providerThreadId": "agent",
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:01:40.000Z",
+     "startedAt": "2026-12-21T09:01:40.000Z",
+     "completedAt": "2026-12-21T09:02:30.000Z"
+    },
+    {
+     "id": "r2",
+     "ordinal": 2,
+     "status": "interrupted",
+     "rootNodeId": "root-r2",
+     "providerInstanceId": "claude",
+     "providerThreadId": "agent",
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:03:20.000Z",
+     "startedAt": "2026-12-21T09:03:20.000Z",
+     "completedAt": "2026-12-21T09:04:10.000Z",
+     "manualContinuationOfRunId": "r1"
+    }
+   ],
+   "turnItems": [],
+   "attempts": [
+    {
+     "id": "a1",
+     "runId": "r1",
+     "attemptOrdinal": 1,
+     "reason": "initial",
+     "rootNodeId": "root-r1",
+     "status": "completed",
+     "startedAt": "2026-12-21T09:00:01.000Z",
+     "completedAt": "2026-12-21T09:00:02.000Z"
+    }
+   ],
+   "providerTurns": [
+    {
+     "id": "turn-a1",
+     "runAttemptId": "a1"
+    }
+   ],
+   "providerThreads": [
+    {
+     "id": "agent",
+     "providerSessionId": "session"
+    }
+   ],
+   "providerSessions": [
+    {
+     "id": "session",
+     "providerInstanceId": "claude",
+     "lastError": null,
+     "capabilities": {
+      "turns": {
+       "supportsNativeResume": false
+      }
+     }
+    }
+   ],
+   "runtimeRequests": []
+  },
+  "resume": null
+ },
+ {
+  "name": "usage limit",
+  "projection": {
+   "runs": [
+    {
+     "id": "r1",
+     "ordinal": 1,
+     "status": "failed",
+     "rootNodeId": "root-r1",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:01:40.000Z",
+     "startedAt": "2026-12-21T09:01:40.000Z",
+     "completedAt": "2026-12-21T09:02:30.000Z"
+    }
+   ],
+   "turnItems": [
+    {
+     "id": "error-r1",
+     "threadId": "t",
+     "type": "error",
+     "runId": "r1",
+     "nodeId": "root-r1",
+     "parentItemId": null,
+     "ordinal": 5,
+     "status": "failed",
+     "title": null,
+     "startedAt": "2026-12-21T09:02:20.000Z",
+     "completedAt": "2026-12-21T09:02:20.000Z",
+     "updatedAt": "2026-12-21T09:02:20.000Z",
+     "failure": {
+      "class": "usage_limit",
+      "message": "It failed.",
+      "code": "usageLimitExceeded",
+      "retryable": null
+     }
+    }
+   ],
+   "attempts": [],
+   "providerTurns": [],
+   "providerThreads": [],
+   "providerSessions": [],
+   "runtimeRequests": []
+  },
+  "resume": {
+   "run": "r1",
+   "held": false
+  }
+ },
+ {
+  "name": "missing workspace",
+  "projection": {
+   "runs": [
+    {
+     "id": "r1",
+     "ordinal": 1,
+     "status": "failed",
+     "rootNodeId": "root-r1",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:01:40.000Z",
+     "startedAt": "2026-12-21T09:01:40.000Z",
+     "completedAt": "2026-12-21T09:02:30.000Z"
+    }
+   ],
+   "turnItems": [
+    {
+     "id": "error-r1",
+     "threadId": "t",
+     "type": "error",
+     "runId": "r1",
+     "nodeId": "root-r1",
+     "parentItemId": null,
+     "ordinal": 5,
+     "status": "failed",
+     "title": null,
+     "startedAt": "2026-12-21T09:02:20.000Z",
+     "completedAt": "2026-12-21T09:02:20.000Z",
+     "updatedAt": "2026-12-21T09:02:20.000Z",
+     "failure": {
+      "class": "provider_error",
+      "message": "It failed.",
+      "code": "t3_workspace_missing",
+      "retryable": null
+     }
+    }
+   ],
+   "attempts": [],
+   "providerTurns": [],
+   "providerThreads": [],
+   "providerSessions": [],
+   "runtimeRequests": []
+  },
+  "resume": {
+   "run": "r1",
+   "held": false
+  }
+ },
+ {
+  "name": "another failure",
+  "projection": {
+   "runs": [
+    {
+     "id": "r1",
+     "ordinal": 1,
+     "status": "failed",
+     "rootNodeId": "root-r1",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:01:40.000Z",
+     "startedAt": "2026-12-21T09:01:40.000Z",
+     "completedAt": "2026-12-21T09:02:30.000Z"
+    }
+   ],
+   "turnItems": [
+    {
+     "id": "error-r1",
+     "threadId": "t",
+     "type": "error",
+     "runId": "r1",
+     "nodeId": "root-r1",
+     "parentItemId": null,
+     "ordinal": 5,
+     "status": "failed",
+     "title": null,
+     "startedAt": "2026-12-21T09:02:20.000Z",
+     "completedAt": "2026-12-21T09:02:20.000Z",
+     "updatedAt": "2026-12-21T09:02:20.000Z",
+     "failure": {
+      "class": "provider_error",
+      "message": "It failed.",
+      "code": null,
+      "retryable": null
+     }
+    }
+   ],
+   "attempts": [],
+   "providerTurns": [],
+   "providerThreads": [],
+   "providerSessions": [],
+   "runtimeRequests": []
+  },
+  "resume": null
+ },
+ {
+  "name": "a request that waits",
+  "projection": {
+   "runs": [
+    {
+     "id": "r1",
+     "ordinal": 1,
+     "status": "interrupted",
+     "rootNodeId": "root-r1",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:01:40.000Z",
+     "startedAt": "2026-12-21T09:01:40.000Z",
+     "completedAt": "2026-12-21T09:02:30.000Z"
+    }
+   ],
+   "turnItems": [],
+   "attempts": [],
+   "providerTurns": [],
+   "providerThreads": [],
+   "providerSessions": [],
+   "runtimeRequests": [
+    {
+     "id": "q-pending",
+     "status": "pending"
+    }
+   ]
+  },
+  "resume": null
+ },
+ {
+  "name": "a request that was resolved",
+  "projection": {
+   "runs": [
+    {
+     "id": "r1",
+     "ordinal": 1,
+     "status": "interrupted",
+     "rootNodeId": "root-r1",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:01:40.000Z",
+     "startedAt": "2026-12-21T09:01:40.000Z",
+     "completedAt": "2026-12-21T09:02:30.000Z"
+    }
+   ],
+   "turnItems": [],
+   "attempts": [],
+   "providerTurns": [],
+   "providerThreads": [],
+   "providerSessions": [],
+   "runtimeRequests": [
+    {
+     "id": "q-resolved",
+     "status": "resolved"
+    }
+   ]
+  },
+  "resume": {
+   "run": "r1",
+   "held": false
+  }
+ },
+ {
+  "name": "a held queue",
+  "projection": {
+   "runs": [
+    {
+     "id": "r1",
+     "ordinal": 1,
+     "status": "interrupted",
+     "rootNodeId": "root-r1",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:01:40.000Z",
+     "startedAt": "2026-12-21T09:01:40.000Z",
+     "completedAt": "2026-12-21T09:02:30.000Z"
+    },
+    {
+     "id": "r2",
+     "ordinal": 2,
+     "status": "queued",
+     "rootNodeId": "root-r2",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:03:20.000Z",
+     "startedAt": null,
+     "completedAt": null,
+     "queueHeld": true
+    }
+   ],
+   "turnItems": [],
+   "attempts": [],
+   "providerTurns": [],
+   "providerThreads": [],
+   "providerSessions": [],
+   "runtimeRequests": []
+  },
+  "resume": {
+   "run": "r1",
+   "held": true
+  }
+ },
+ {
+  "name": "a held queue after a finished run",
+  "projection": {
+   "runs": [
+    {
+     "id": "r1",
+     "ordinal": 1,
+     "status": "completed",
+     "rootNodeId": "root-r1",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:01:40.000Z",
+     "startedAt": "2026-12-21T09:01:40.000Z",
+     "completedAt": "2026-12-21T09:02:30.000Z"
+    },
+    {
+     "id": "r2",
+     "ordinal": 2,
+     "status": "queued",
+     "rootNodeId": "root-r2",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:03:20.000Z",
+     "startedAt": null,
+     "completedAt": null,
+     "queueHeld": true
+    }
+   ],
+   "turnItems": [],
+   "attempts": [],
+   "providerTurns": [],
+   "providerThreads": [],
+   "providerSessions": [],
+   "runtimeRequests": []
+  },
+  "resume": {
+   "run": null,
+   "held": true
+  }
+ },
+ {
+  "name": "a held queue after a finished run, a request waits",
+  "projection": {
+   "runs": [
+    {
+     "id": "r1",
+     "ordinal": 1,
+     "status": "completed",
+     "rootNodeId": "root-r1",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:01:40.000Z",
+     "startedAt": "2026-12-21T09:01:40.000Z",
+     "completedAt": "2026-12-21T09:02:30.000Z"
+    },
+    {
+     "id": "r2",
+     "ordinal": 2,
+     "status": "queued",
+     "rootNodeId": "root-r2",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:03:20.000Z",
+     "startedAt": null,
+     "completedAt": null,
+     "queueHeld": true
+    }
+   ],
+   "turnItems": [],
+   "attempts": [],
+   "providerTurns": [],
+   "providerThreads": [],
+   "providerSessions": [],
+   "runtimeRequests": [
+    {
+     "id": "q-pending",
+     "status": "pending"
+    }
+   ]
+  },
+  "resume": {
+   "run": null,
+   "held": true
+  }
+ },
+ {
+  "name": "a held queue after a stopped run, a request waits",
+  "projection": {
+   "runs": [
+    {
+     "id": "r1",
+     "ordinal": 1,
+     "status": "interrupted",
+     "rootNodeId": "root-r1",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:01:40.000Z",
+     "startedAt": "2026-12-21T09:01:40.000Z",
+     "completedAt": "2026-12-21T09:02:30.000Z"
+    },
+    {
+     "id": "r2",
+     "ordinal": 2,
+     "status": "queued",
+     "rootNodeId": "root-r2",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:03:20.000Z",
+     "startedAt": null,
+     "completedAt": null,
+     "queueHeld": true
+    }
+   ],
+   "turnItems": [],
+   "attempts": [],
+   "providerTurns": [],
+   "providerThreads": [],
+   "providerSessions": [],
+   "runtimeRequests": [
+    {
+     "id": "q-pending",
+     "status": "pending"
+    }
+   ]
+  },
+  "resume": null
+ },
+ {
+  "name": "a queue that is not held",
+  "projection": {
+   "runs": [
+    {
+     "id": "r1",
+     "ordinal": 1,
+     "status": "completed",
+     "rootNodeId": "root-r1",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:01:40.000Z",
+     "startedAt": "2026-12-21T09:01:40.000Z",
+     "completedAt": "2026-12-21T09:02:30.000Z"
+    },
+    {
+     "id": "r2",
+     "ordinal": 2,
+     "status": "queued",
+     "rootNodeId": "root-r2",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:03:20.000Z",
+     "startedAt": null,
+     "completedAt": null
+    }
+   ],
+   "turnItems": [],
+   "attempts": [],
+   "providerTurns": [],
+   "providerThreads": [],
+   "providerSessions": [],
+   "runtimeRequests": []
+  },
+  "resume": null
+ },
+ {
+  "name": "restarted, one waits, the turn goes on",
+  "projection": {
+   "runs": [
+    {
+     "id": "r1",
+     "ordinal": 1,
+     "status": "cancelled",
+     "rootNodeId": "root-r1",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:01:40.000Z",
+     "startedAt": "2026-12-21T09:01:40.000Z",
+     "completedAt": "2026-12-21T09:02:30.000Z"
+    },
+    {
+     "id": "r2",
+     "ordinal": 2,
+     "status": "queued",
+     "rootNodeId": "root-r2",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:03:20.000Z",
+     "startedAt": null,
+     "completedAt": null,
+     "queueHeld": true
+    },
+    {
+     "id": "r3",
+     "ordinal": 3,
+     "status": "running",
+     "rootNodeId": "root-r3",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:05:00.000Z",
+     "startedAt": "2026-12-21T09:05:00.000Z",
+     "completedAt": null,
+     "restartContinuationOfRunId": "r1"
+    }
+   ],
+   "turnItems": [],
+   "attempts": [],
+   "providerTurns": [],
+   "providerThreads": [],
+   "providerSessions": [],
+   "runtimeRequests": []
+  },
+  "resume": {
+   "run": null,
+   "held": true
+  }
+ },
+ {
+  "name": "restarted, one waits, the turn is over",
+  "projection": {
+   "runs": [
+    {
+     "id": "r1",
+     "ordinal": 1,
+     "status": "cancelled",
+     "rootNodeId": "root-r1",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:01:40.000Z",
+     "startedAt": "2026-12-21T09:01:40.000Z",
+     "completedAt": "2026-12-21T09:02:30.000Z"
+    },
+    {
+     "id": "r2",
+     "ordinal": 2,
+     "status": "queued",
+     "rootNodeId": "root-r2",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:03:20.000Z",
+     "startedAt": null,
+     "completedAt": null,
+     "queueHeld": true
+    },
+    {
+     "id": "r3",
+     "ordinal": 3,
+     "status": "completed",
+     "rootNodeId": "root-r3",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:05:00.000Z",
+     "startedAt": "2026-12-21T09:05:00.000Z",
+     "completedAt": "2026-12-21T09:05:50.000Z",
+     "restartContinuationOfRunId": "r1"
+    }
+   ],
+   "turnItems": [],
+   "attempts": [],
+   "providerTurns": [],
+   "providerThreads": [],
+   "providerSessions": [],
+   "runtimeRequests": []
+  },
+  "resume": {
+   "run": null,
+   "held": true
+  }
+ },
+ {
+  "name": "restarted, two wait, the turn is over",
+  "projection": {
+   "runs": [
+    {
+     "id": "r1",
+     "ordinal": 1,
+     "status": "cancelled",
+     "rootNodeId": "root-r1",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:01:40.000Z",
+     "startedAt": "2026-12-21T09:01:40.000Z",
+     "completedAt": "2026-12-21T09:02:30.000Z"
+    },
+    {
+     "id": "r2",
+     "ordinal": 2,
+     "status": "queued",
+     "rootNodeId": "root-r2",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:03:20.000Z",
+     "startedAt": null,
+     "completedAt": null,
+     "queueHeld": true
+    },
+    {
+     "id": "r3",
+     "ordinal": 3,
+     "status": "queued",
+     "rootNodeId": "root-r3",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:05:00.000Z",
+     "startedAt": null,
+     "completedAt": null,
+     "queueHeld": true
+    },
+    {
+     "id": "r4",
+     "ordinal": 4,
+     "status": "completed",
+     "rootNodeId": "root-r4",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:06:40.000Z",
+     "startedAt": "2026-12-21T09:06:40.000Z",
+     "completedAt": "2026-12-21T09:07:30.000Z",
+     "restartContinuationOfRunId": "r1"
+    }
+   ],
+   "turnItems": [],
+   "attempts": [],
+   "providerTurns": [],
+   "providerThreads": [],
+   "providerSessions": [],
+   "runtimeRequests": []
+  },
+  "resume": {
+   "run": null,
+   "held": true
+  }
+ },
+ {
+  "name": "restarted, two wait, the turn was stopped then",
+  "projection": {
+   "runs": [
+    {
+     "id": "r1",
+     "ordinal": 1,
+     "status": "cancelled",
+     "rootNodeId": "root-r1",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:01:40.000Z",
+     "startedAt": "2026-12-21T09:01:40.000Z",
+     "completedAt": "2026-12-21T09:02:30.000Z"
+    },
+    {
+     "id": "r2",
+     "ordinal": 2,
+     "status": "queued",
+     "rootNodeId": "root-r2",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:03:20.000Z",
+     "startedAt": null,
+     "completedAt": null,
+     "queueHeld": true
+    },
+    {
+     "id": "r3",
+     "ordinal": 3,
+     "status": "queued",
+     "rootNodeId": "root-r3",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:05:00.000Z",
+     "startedAt": null,
+     "completedAt": null,
+     "queueHeld": true
+    },
+    {
+     "id": "r4",
+     "ordinal": 4,
+     "status": "interrupted",
+     "rootNodeId": "root-r4",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:06:40.000Z",
+     "startedAt": "2026-12-21T09:06:40.000Z",
+     "completedAt": "2026-12-21T09:07:30.000Z",
+     "restartContinuationOfRunId": "r1"
+    }
+   ],
+   "turnItems": [],
+   "attempts": [],
+   "providerTurns": [],
+   "providerThreads": [],
+   "providerSessions": [],
+   "runtimeRequests": []
+  },
+  "resume": {
+   "run": "r4",
+   "held": true
+  }
+ },
+ {
+  "name": "restarted, two wait, no run goes on",
+  "projection": {
+   "runs": [
+    {
+     "id": "r1",
+     "ordinal": 1,
+     "status": "cancelled",
+     "rootNodeId": "root-r1",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:01:40.000Z",
+     "startedAt": "2026-12-21T09:01:40.000Z",
+     "completedAt": "2026-12-21T09:02:30.000Z"
+    },
+    {
+     "id": "r2",
+     "ordinal": 2,
+     "status": "queued",
+     "rootNodeId": "root-r2",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:03:20.000Z",
+     "startedAt": null,
+     "completedAt": null,
+     "queueHeld": true
+    },
+    {
+     "id": "r3",
+     "ordinal": 3,
+     "status": "queued",
+     "rootNodeId": "root-r3",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:05:00.000Z",
+     "startedAt": null,
+     "completedAt": null,
+     "queueHeld": true
+    }
+   ],
+   "turnItems": [],
+   "attempts": [],
+   "providerTurns": [],
+   "providerThreads": [],
+   "providerSessions": [],
+   "runtimeRequests": []
+  },
+  "resume": {
+   "run": null,
+   "held": true
+  }
+ },
+ {
+  "name": "restarted, nothing waits",
+  "projection": {
+   "runs": [
+    {
+     "id": "r1",
+     "ordinal": 1,
+     "status": "cancelled",
+     "rootNodeId": "root-r1",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:01:40.000Z",
+     "startedAt": "2026-12-21T09:01:40.000Z",
+     "completedAt": "2026-12-21T09:02:30.000Z"
+    },
+    {
+     "id": "r2",
+     "ordinal": 2,
+     "status": "completed",
+     "rootNodeId": "root-r2",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:03:20.000Z",
+     "startedAt": "2026-12-21T09:03:20.000Z",
+     "completedAt": "2026-12-21T09:04:10.000Z",
+     "restartContinuationOfRunId": "r1"
+    }
+   ],
+   "turnItems": [],
+   "attempts": [],
+   "providerTurns": [],
+   "providerThreads": [],
+   "providerSessions": [],
+   "runtimeRequests": []
+  },
+  "resume": null
+ }
+]

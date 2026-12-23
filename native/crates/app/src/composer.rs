@@ -2,10 +2,10 @@
 //! unless there is something to send.
 
 use rune::{
-    El, FileDialogOptions, Icon, Key, KeyEvent, PointerPress, TextDecoration, Tx, col, el, icon,
-    row, text,
+    El, EscapeBand, FileDialogOptions, Icon, Key, KeyEvent, Mods, PointerPress, TextDecoration, Tx,
+    col, el, icon, row, text,
 };
-use rune_kit::TextArea;
+use rune_kit::{Spinner, TextArea};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::places::clones::ProjectClone;
 use talia_native_client::preferences::Return;
@@ -15,6 +15,7 @@ use talia_native_client::ways::{self, Files};
 use talia_native_client::requests::Reply;
 use talia_native_client::turns::resume;
 
+use crate::app::continuation::Resume;
 use crate::app::pasted::Place;
 use crate::app::threads::Stage;
 use crate::app::{App, Main};
@@ -27,6 +28,9 @@ use crate::{
 };
 
 pub const FIELD: &str = "message";
+
+/// Escape in the field comes after every menu, card and dialog.
+const LAST: EscapeBand = EscapeBand::new("message", -100);
 
 /// Gives the message field the keyboard, as the web app does when a thread is opened
 /// (`useFocusComposerOnThreadOpen`), or what the pane shows instead of a conversation.
@@ -211,6 +215,41 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 ),
         )
         .children(choose::menu(look, main).filter(|_| !elsewhere && main.menu_of().is_none()));
+    let card = col()
+        .key("composer")
+        .w_full()
+        .max_w(look.column)
+        .radius(18.0)
+        .fill(look.strip)
+        .box_shadow(look.raised_shadow)
+        .on_drop_files(|app: &mut App, paths, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.attach_files(paths);
+            }
+        })
+        .on_payload_drop_as(move |app: &mut App, row: &ThreadDrag, _, _: &mut Tx| {
+            crate::pane_view::act_in(app, pane, |app| app.drop_on_message(row, pane));
+        })
+        .child(written)
+        .child(
+            choose::line(look, main, None, details, narrow)
+                .children(crate::ways_view::badge(look, main)),
+        )
+        // Keys that were pasted wait under the field.
+        .children(
+            main.thread_id()
+                .and_then(|thread| pasted_view::view(look, main, &Place::message(thread))),
+        )
+        .children(
+            main.suggestions()
+                .map(|shown| mentions::view(look, main, &shown, over)),
+        )
+        .on_key(choose::key);
+    let card = if main.draft.focused {
+        card.on_escape(escape).escape_band(LAST)
+    } else {
+        card
+    };
     // The web app's field stands 4 points left of the conversation's words.
     // By key: a subagent's question can appear between the conversation and this.
     col()
@@ -220,40 +259,8 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .pr(COLUMN_PAD + 8.0)
         .pb(18.0)
         .pt(6.0)
-        .child(drag_view::field(
-            look,
-            main,
-            col()
-                .key("composer")
-                .w_full()
-                .max_w(look.column)
-                .radius(18.0)
-                .fill(look.strip)
-                .box_shadow(look.raised_shadow)
-                .on_drop_files(|app: &mut App, paths, _: &mut Tx| {
-                    if let Some(main) = app.main_mut() {
-                        main.attach_files(paths);
-                    }
-                })
-                .on_payload_drop_as(move |app: &mut App, row: &ThreadDrag, _, _: &mut Tx| {
-                    crate::pane_view::act_in(app, pane, |app| app.drop_on_message(row, pane));
-                })
-                .child(written)
-                .child(
-                    choose::line(look, main, None, details, narrow)
-                        .children(crate::ways_view::badge(look, main)),
-                )
-                // Keys that were pasted wait under the field.
-                .children(
-                    main.thread_id()
-                        .and_then(|thread| pasted_view::view(look, main, &Place::message(thread))),
-                )
-                .children(
-                    main.suggestions()
-                        .map(|shown| mentions::view(look, main, &shown, over)),
-                )
-                .on_key(choose::key),
-        ))
+        .children(dictation_view::level(look, main).map(|line| line.max_w(look.column)))
+        .child(drag_view::field(look, main, card))
 }
 
 /// The field's text or caret changed.
@@ -289,16 +296,8 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if dictation_view::key(app, event, tx) {
         return true;
     }
-    if event.key == Key::Escape
-        && let Some(main) = app
-            .main_mut()
-            .filter(|main| main.editing_queued().is_some())
-    {
-        main.cancel_queued_edit();
-        return true;
-    }
-    // The field would only lose the keyboard: with nothing in it Escape stops the turn.
-    if event.key == Key::Escape && keys::key(app, event, tx) {
+    // Escape alone comes to `escape`, after whatever lies over the window.
+    if event.key == Key::Escape && event.mods != Mods::default() && keys::key(app, event, tx) {
         return true;
     }
     if event.key == Key::Enter {
@@ -306,6 +305,17 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
     let thread = app.main().and_then(Main::thread_id).map(str::to_owned);
     thread.is_some_and(|thread| paste(app, event, &thread))
+}
+
+/// Escape in the field, when nothing that lies over the window was there to be closed
+/// (`deferEscapeStop` in `useChatShortcuts.ts`). The field alone would only lose the keyboard:
+/// here Escape also stops the turn.
+fn escape(app: &mut App, tx: &mut Tx) {
+    if let Some(main) = { app.main_mut() }.filter(|main| main.editing_queued().is_some()) {
+        main.cancel_queued_edit();
+    } else if !keys::key(app, &KeyEvent::from(Key::Escape), tx) {
+        tx.blur();
+    }
 }
 
 /// ⌘V with a picture on the clipboard, and no text that goes before it, attaches it to the
@@ -450,6 +460,9 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
             }
         });
     }
+    if let Some(offer) = main.resume_offer() {
+        return resume(look, &offer);
+    }
     // A message waits until the project has its repository, and none goes into a thread that is
     // being rewound. While files are on their way it can be pressed all the same, and goes when
     // they are up.
@@ -506,10 +519,41 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
     }
 }
 
+/// "Resume thread", in the place of the button that sends.
+fn resume(look: &Look, offer: &Resume) -> El {
+    let on = offer.status.is_none();
+    let name = if offer.busy {
+        "Submitting message"
+    } else {
+        "Resume thread"
+    };
+    let button = if offer.busy {
+        let spinner = Spinner::new().size(14.0).color(look.muted);
+        el().key("resume")
+            .role("button")
+            .label(name)
+            .aria_disabled(true)
+            .size(32.0, 32.0)
+            .radius(10.0)
+            .center()
+            .fill(look.code)
+            .child(spinner.build(&look.kit))
+    } else {
+        round(look, "resume", name, &icons::RESUME, on)
+    };
+    let button = button.help(offer.status.unwrap_or(name));
+    if on {
+        button.on_press(|app: &mut App, tx: &mut Tx| sends(app, tx, Main::resume_thread))
+    } else {
+        button
+    }
+}
+
 /// The history whose prompt cache has run out: whether Send compacts it first.
 fn compaction(look: &Look, main: &Main) -> Option<El> {
     let offer = main.compaction_offer()?;
-    if main.editing_queued().is_some() {
+    // Nor beside "Resume thread", which compacts nothing.
+    if main.editing_queued().is_some() || main.resume_offer().is_some() {
         return None;
     }
     let tokens = resume::tokens(offer.tokens);
