@@ -55,10 +55,17 @@ fn arm(home: &Home, server: &Server) {
 
 /// Waits for the server that the filter kills.
 async fn died(server: Server) {
-    let state = format!("/proc/{}/stat", server.pid());
+    let pid = server.pid().to_string();
+    // Ended and not yet collected. A Mac has no `/proc`.
+    let zombie = || {
+        let ps = Command::new("ps")
+            .args(["-o", "stat=", "-p", &pid])
+            .output();
+        ps.expect("ps").stdout.trim_ascii_start().starts_with(b"Z")
+    };
     let ended = async {
         // What the server started may still hold its output.
-        while !std::fs::read_to_string(&state).is_ok_and(|it| it.contains(") Z ")) {
+        while !zombie() {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
     };

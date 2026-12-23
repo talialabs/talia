@@ -14,7 +14,7 @@ use talia_pull_requests::{Discovery, Repositories};
 
 use crate::branch::git;
 use crate::fake::{Answer, Fake};
-use crate::forgejo::program;
+use crate::forgejo::{link_tools, program};
 use crate::publish::{NoSettings, detail, driver, lines, to_push};
 
 /// Hands out the token of the line for its turn, notes its arguments, and says
@@ -396,9 +396,7 @@ async fn an_origin_account_is_named_by_its_namespace() -> anyhow::Result<()> {
         std::fs::write(origin.home.join("status"), case["status"].as_str().unwrap())?;
         queue(&fake, &case["answers"]);
         // Its own folder alone: this machine's tools must not run.
-        for tool in ["cat", "dirname"] {
-            std::os::unix::fs::symlink(format!("/usr/bin/{tool}"), origin.home.join(tool))?;
-        }
+        link_tools(&origin.home)?;
         let home = origin.home.as_os_str().to_owned();
         let env = vec![("PATH".into(), home.clone()), ("HOME".into(), home)];
         let discovery = Discovery::new(

@@ -211,7 +211,12 @@ mod tests {
             git(&["remote", "add", "origin", remote]);
         }
         if let Some(keys) = case.get("fj") {
-            let folder = home.join(".local/share/forgejo-cli");
+            // `fj` keeps its accounts elsewhere on a Mac.
+            let folder = home.join(if cfg!(target_os = "macos") {
+                "Library/Application Support/forgejo-cli.forgejo-cli"
+            } else {
+                ".local/share/forgejo-cli"
+            });
             std::fs::create_dir_all(&folder).unwrap();
             let text = keys
                 .as_str()
