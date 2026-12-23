@@ -81,7 +81,7 @@ fn host_row(look: &Look, main: &Main, kind: Kind, host: &Value) -> El {
             if waiting { "Retrying…" } else { "Retry" },
             ButtonVariant::Neutral,
             waiting || !main.changes_devices(),
-            move |main| main.retry_device_host(&id.clone(), &label),
+            move |main| main.retry_saved_host(&id.clone(), &label),
         )
     });
     let off = !editable_of(main, kind.setting());
