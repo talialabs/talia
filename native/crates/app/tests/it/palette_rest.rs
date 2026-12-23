@@ -736,3 +736,18 @@ fn a_thread_is_put_into_a_group_from_it() {
     press(&mut runtime, Key::Enter);
     assert!(runtime.find("thread-group-dialog").is_some());
 }
+
+#[test]
+fn a_sent_message_gives_a_link_that_asks_for_the_same_words() {
+    let mut runtime = scene("rewind");
+    runtime.update(|app, _| {
+        app.main_mut().expect("main").origin = "https://box.example".to_owned();
+    });
+    settle(&mut runtime);
+    runtime.click("again/sent/buttons/copy-message-link");
+    let link = copied(&mut runtime).expect("something copied");
+    assert!(
+        link.starts_with("https://box.example/new?prompt="),
+        "{link}"
+    );
+}

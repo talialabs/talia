@@ -275,6 +275,68 @@ impl<'a> Query<'a> {
     }
 }
 
+/// Why `row` is listed for what is typed, where its title shows nothing of it (`matchHint`):
+/// "Branch: …", "Project: …" or "Environment: …".
+#[must_use]
+pub fn hint(typed: &str, row: &ThreadRow) -> Option<String> {
+    let (_, normalized) = normalize(typed);
+    let subject = subject(row);
+    let asked = field::Query::new(&normalized);
+    let fields = thread::thread_fields(&subject);
+    // Listed though no field holds it: its id or a link was typed.
+    let Some(found) = field::match_fields(&asked, &fields, true) else {
+        return Some(format!("ID or link: {normalized}"));
+    };
+    if found.shows_first {
+        return None;
+    }
+    let branch = thread::searchable_branch(subject.branch.as_deref());
+    let places = [
+        ("Branch", branch.as_deref()),
+        ("Project", subject.project_title.as_deref()),
+        ("Environment", subject.environment_label.as_deref()),
+    ];
+    let holds = |text: Option<&str>, query: &field::Query| {
+        text.is_some_and(|text| {
+            let field = [field::Weighted::new(text, 1.0)];
+            !text.is_empty() && field::match_fields(query, &field, true).is_some()
+        })
+    };
+    let said = |query: &field::Query| {
+        let mut all = places.iter();
+        let (label, text) = all.find(|(_, text)| holds(*text, query))?;
+        Some(format!("{label}: {}", text.unwrap_or_default()))
+    };
+    if let Some(said) = said(&asked) {
+        return Some(said);
+    }
+    // Past the words the project or environment holds, the first that holds the rest.
+    let typed = normalized.split_whitespace();
+    let words: Vec<&str> = typed
+        .clone()
+        .filter(|word| !field::is_filler(word))
+        .collect();
+    let words = if words.is_empty() {
+        typed.collect()
+    } else {
+        words
+    };
+    let rest: Vec<&str> = { words.iter().copied() }
+        .filter(|word| {
+            let query = field::Query::new(word);
+            !holds(places[1].1, &query) && !holds(places[2].1, &query)
+        })
+        .collect();
+    if rest.len() == words.len() {
+        return None;
+    }
+    if !rest.is_empty() {
+        return said(&field::Query::new(&rest.join(" ")));
+    }
+    let project = subject.project_title.as_deref()?;
+    Some(format!("Project: {project}"))
+}
+
 fn subject(row: &ThreadRow) -> thread::Subject {
     thread::Subject {
         id: Some(row.id.clone()),
@@ -755,6 +817,21 @@ mod tests {
             automated: thread["automated"] == true,
         };
         row
+    }
+
+    #[test]
+    fn a_thread_says_why_it_is_listed_where_its_title_shows_nothing_of_it() {
+        let mut thread =
+            ThreadRow::sample("t1", "Rework the pier", "Harbour", ThreadState::Idle, 0);
+        thread.branch = Some("t3/fix-lantern".to_owned());
+        let why = |typed| hint(typed, &thread);
+        assert_eq!(why("lantern").as_deref(), Some("Branch: fix-lantern"));
+        assert_eq!(why("harbour").as_deref(), Some("Project: Harbour"));
+        assert_eq!(
+            why("harbour lantern").as_deref(),
+            Some("Branch: fix-lantern")
+        );
+        assert_eq!(why("pier"), None);
     }
 
     fn words<'a>(choices: &Value) -> Vec<Choice<'a>> {
