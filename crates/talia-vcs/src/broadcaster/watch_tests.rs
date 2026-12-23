@@ -168,9 +168,7 @@ async fn a_git_folder_replaced_at_once_is_still_watched() {
     checkout.sh("git switch -qc first");
     checkout.shows(Some("first")).await;
 
-    checkout.sh(
-        "git init -q -b other ../next && git -C ../next commit -q --allow-empty -m Again",
-    );
+    checkout.sh("git init -q -b other ../next && git -C ../next commit -q --allow-empty -m Again");
     rustix::fs::renameat_with(
         rustix::fs::CWD,
         checkout.folder.join("../next/.git"),
