@@ -7,7 +7,7 @@ use talia_native::app::App;
 
 use crate::appearance::click;
 use crate::window::{actions, main_of};
-use crate::{scene, settle};
+use crate::{SIZE, scene, scene_with, settle};
 
 const SPACE: PhysicalKeyCode = PhysicalKeyCode::Space;
 const ENTER: PhysicalKeyCode = PhysicalKeyCode::Enter;
@@ -62,9 +62,16 @@ fn sent(runtime: &Runtime<App>) -> usize {
     actions(runtime).iter().filter(used).count()
 }
 
+/// A credit that is sent is written down, so each of these has a folder of its own.
+fn usage(folder: &tempfile::TempDir) -> Runtime<App> {
+    let clock = || talia_native::scenes::NOW;
+    scene_with(folder.path().to_owned(), "usage-limits", SIZE, clock)
+}
+
 #[test]
 fn a_held_or_second_key_does_not_use_a_credit() {
-    let mut runtime = scene("usage-limits");
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = usage(&folder);
     tab_to(&mut runtime, "use-credit:0");
     stroke(&mut runtime, SPACE, false);
     assert!(asked(&runtime));
@@ -92,7 +99,8 @@ fn a_held_or_second_key_does_not_use_a_credit() {
 
 #[test]
 fn a_double_click_does_not_use_a_credit() {
-    let mut runtime = scene("usage-limits");
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = usage(&folder);
     let (x, y) = runtime.find("use-credit:0").expect("the button");
     for _ in 0..3 {
         runtime.pointer_down(x, y);
@@ -151,7 +159,8 @@ fn a_double_click_does_not_switch_the_branch() {
         runtime.pointer_up(x, y);
         settle(&mut runtime);
     }
-    assert!(runtime.find("confirm-switch").is_some() && !switched(&runtime));
+    assert!(!switched(&runtime), "a double click switched");
+    assert!(runtime.find("confirm-switch").is_some(), "no question left");
     // A press that is meant, a moment later, switches.
     runtime.frame(1.0);
     click(&mut runtime, "confirm-switch");
