@@ -1509,6 +1509,7 @@ impl Main {
             main.ask_pages();
             if !was {
                 main.voice_reconnected();
+                main.project_page_reconnected();
             }
             main.refold();
             main.follow_background();

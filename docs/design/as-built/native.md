@@ -661,7 +661,18 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
 - The settings page "Projects" (row 73, `project_setup` in client, app and view):
   the list, and a project's page with its name, icon (`project_setup_view::icon::of`
   draws it in every list), what new threads start with, its folders, the approval
-  of its worktree commands and its removal. The sidebar's gear and the palette's
+  of its worktree commands and its removal. The page pins and archives a project
+  (`project.update` through `places::projects::organize`; no question, as the web
+  app asks none), where the server says `projectOrganization`. An archived
+  project is left out of every list that picks a project, pinned ones come first
+  (`App::pickable_projects`), and adding its folder again brings it back. The
+  page's Actions part (`project_setup_view/actions.rs`) adds, edits and deletes
+  the project's actions and imports the scripts of its `t3.json`, with the code of
+  the thread's card (`actions.rs`, `Owner`: the open thread's project, or the
+  page's); the form has no keybinding field, as the card's has none. It says when
+  `t3.json` does not parse or its scripts do not decode (the web app checks the
+  whole file). The list of pictures for an icon draws its rows as they come into
+  view and asks for the thumbnails of those alone. The sidebar's gear and the palette's
   "Project settings" open it; the old dialog is only the question before a
   removal. The question and the Danger row say when the server's settings delete
   worktrees with their threads (the web app does not). A press on Approve or
@@ -671,13 +682,11 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   replaces it whole. The Lucide drawings are generated
   (`client/tests/upstream/project_icons.mjs`).
 - Missing on that page: the grouping rule of a checkout (the Checkouts part; one
-  server's checkouts of a repository are separate projects), the Pin switch (a
-  project is pinned from the project filter and the palette) and Archive, the
-  project's actions, thumbnails in the icon's file list, and the projects of
+  server's checkouts of a repository are separate projects) and the projects of
   other servers than the shown one.
-- Left of its review: the worktree commands are read only when the page opens
-  and after an approval, so one given elsewhere is not seen, and a read that
-  failed has no Retry. `icon::of` takes the project of the server it is given: a
+- The worktree commands are read when the page opens, after an approval and on a
+  new connection; a read that failed has Retry.
+- Left of its review: `icon::of` takes the project of the server it is given: a
   row of another server drawn with the shown one may carry the picture of a
   project of the same id.
 - For tests: the folder of `Home::new()` is not a git repository until the test
