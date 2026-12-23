@@ -209,12 +209,10 @@ impl Shared {
             return Arc::new(UserFacing(text));
         }
         match error {
-            // Not for an agent that uses the code otherwise (Kiro).
-            AcpError::Request { code, .. }
-                if code == AUTH_REQUIRED && self.adapter.flavor.requires_sign_in(&error) =>
-            {
-                Arc::new(SignInRequired(Arc::new(error)))
-            }
+            AcpError::Request {
+                code: AUTH_REQUIRED,
+                ..
+            } => Arc::new(SignInRequired(Arc::new(error))),
             AcpError::Exited { how, stderr } => Arc::new(exited(&how, stderr)),
             error => Arc::new(error),
         }
