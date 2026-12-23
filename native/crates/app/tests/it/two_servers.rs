@@ -1227,8 +1227,17 @@ fn what_goes_away_in_the_pane_of_a_server_leaves_no_key_to_the_other() {
         if way == "card" {
             enter(&mut two.runtime, "need a permission");
             two.until("the approval", |two| two.asks(A));
-            let path = two.find(A, "approve").expect("its button");
-            two.runtime.update(|_, tx| tx.focus(&path, true));
+            // As a person comes to it without a pointer.
+            let mut at = String::new();
+            let mut steps = 0;
+            while !at.ends_with("approve") {
+                steps += 1;
+                assert!(steps < 200, "Tab never comes to the approval");
+                two.runtime.key(KeyEvent::from(Key::Tab));
+                two.runtime.frame(FRAME);
+                two.runtime
+                    .update(|_, tx| at = tx.focused().unwrap_or_default().to_owned());
+            }
             settle(&mut two.runtime);
         }
         assert!(has_caret(&mut two, A), "{way}");
