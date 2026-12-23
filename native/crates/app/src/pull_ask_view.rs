@@ -75,7 +75,8 @@ pub(crate) fn chat(look: &Look, main: &Main, detail: &Detail, item: &Item) -> Op
     let number = main.shown_pull()?.number;
     match item {
         Item::Comment(said) => {
-            let record = pull_ask::comment(detail, number, said)?;
+            let talk = main.pull_page()?.talk.as_ref()?;
+            let record = pull_ask::comment(detail, number, said, talk)?;
             chat_button(look, main, &said.id, record)
         }
         Item::Thread(thread) => chat_thread(look, main, detail, thread),
@@ -104,6 +105,18 @@ pub(crate) fn chat_review(
     body: &str,
 ) -> Option<El> {
     let number = main.shown_pull()?.number;
-    let record = pull_ask::remark(detail, number, id, author, body, None)?;
+    // What the conversation holds of it has its link, which a review's line comments go by.
+    let talk = main.pull_page().and_then(|page| page.talk.as_ref());
+    let held = talk.and_then(|talk| {
+        let said = talk.items.iter().find_map(|item| match item {
+            Item::Comment(said) if said.id == id => Some(said),
+            _ => None,
+        })?;
+        Some((said, talk))
+    });
+    let record = match held {
+        Some((said, talk)) => pull_ask::comment(detail, number, said, talk)?,
+        None => pull_ask::remark(detail, number, id, author, body, None)?,
+    };
     chat_button(look, main, id, record)
 }
