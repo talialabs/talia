@@ -6,7 +6,7 @@ use rune::{El, ShortcutError, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ShortcutRecorder, shortcut_error_message};
 
 use crate::app::notices::Notice;
-use crate::app::snapshot_settings::{Bound, Choices, Sound, Step, unfit};
+use crate::app::snapshot_settings::{Bound, Choices, Sound, Step, lacks_text_leave, unfit};
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TITLE};
@@ -184,8 +184,7 @@ fn may_not_read(app: &App, choices: &Choices) -> bool {
         && app
             .snapshots
             .as_deref()
-            .is_some_and(|desktop| desktop.can_read_text())
-        && !privacy::status(Permission::Accessibility).is_granted()
+            .is_some_and(|desktop| desktop.can_read_text() && lacks_text_leave(desktop))
 }
 
 fn complete(app: &App) -> bool {

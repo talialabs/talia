@@ -12,26 +12,10 @@ use talia_native_client::shell::ThreadRow;
 use talia_native_client::time::Millis;
 
 use super::Main;
+use super::rest::Rest;
 
 /// The wake of the hover card's waits.
 pub(crate) const WAKE: WakeKey = WakeKey::new(33);
-
-/// The web's shared tooltip: how long the pointer rests before the card opens, how soon after one
-/// closed the next opens at once, and how long the pointer has to get from the row into the card.
-const OPEN_AFTER: Millis = 600;
-const REOPEN_WITHIN: Millis = 400;
-const CLOSE_AFTER: Millis = 100;
-
-/// The hover card of a linked issue.
-#[derive(Default)]
-struct Card {
-    /// The issue under the pointer, or whose card is open.
-    issue: Option<String>,
-    open: bool,
-    /// When a closed card opens, and an open one closes.
-    due: Option<Millis>,
-    closed: Option<Millis>,
-}
 
 #[derive(Default)]
 pub struct State {
@@ -43,7 +27,8 @@ pub struct State {
     pub query: TextEdit,
     /// The row Return takes, counted from the top.
     highlighted: usize,
-    card: Card,
+    /// The hover card of a linked issue.
+    card: Rest,
 }
 
 impl Main {
@@ -65,75 +50,36 @@ impl Main {
     /// The issue whose hover card is open.
     #[must_use]
     pub fn issue_card(&self) -> Option<&str> {
-        let card = &self.issue_links.card;
-        card.issue.as_deref().filter(|_| card.open)
+        self.issue_links.card.shown()
     }
 
     /// The pointer came onto the row of an issue. Returns when to look again.
     pub fn point_at_issue(&mut self, issue: &str, now: Millis) -> Option<Millis> {
-        let card = &mut self.issue_links.card;
-        let same = card.issue.as_deref() == Some(issue);
-        let at_once = card.open || card.closed.is_some_and(|at| now - at < REOPEN_WITHIN);
-        card.issue = Some(issue.to_owned());
-        card.open = (same && card.open) || at_once;
-        card.due = (!card.open).then(|| now + OPEN_AFTER);
-        card.due
+        self.issue_links.card.point(issue, now)
     }
 
     /// The pointer came into the open card, which stays.
     pub fn point_at_issue_card(&mut self) {
-        let card = &mut self.issue_links.card;
-        if card.open {
-            card.due = None;
-        }
+        self.issue_links.card.stay();
     }
 
     /// The pointer left the row of an issue, or its card. Returns when to look again.
     pub fn leave_issue(&mut self, issue: &str, now: Millis) -> Option<Millis> {
-        let card = &mut self.issue_links.card;
-        if card.issue.as_deref() != Some(issue) {
-            return None;
-        }
-        if card.open {
-            card.due = Some(now + CLOSE_AFTER);
-        } else {
-            card.issue = None;
-            card.due = None;
-        }
-        card.due
+        self.issue_links.card.leave(issue, now)
     }
 
     /// It goes as if none had been up.
     pub(super) fn drop_issue_card(&mut self) {
-        self.issue_links.card = Card::default();
+        self.issue_links.card = Rest::default();
     }
 
     pub fn close_issue_card(&mut self, now: Millis) {
-        let card = &mut self.issue_links.card;
-        if card.open {
-            card.closed = Some(now);
-        }
-        card.issue = None;
-        card.open = false;
-        card.due = None;
+        self.issue_links.card.close(now);
     }
 
     /// Opens or closes the card whose wait is over. Returns whether it did, and when to look again.
     pub fn issue_card_tick(&mut self, now: Millis) -> (bool, Option<Millis>) {
-        let card = &mut self.issue_links.card;
-        match card.due {
-            Some(due) if due > now => (false, Some(due)),
-            Some(_) if card.open => {
-                self.close_issue_card(now);
-                (true, None)
-            }
-            Some(_) => {
-                card.open = true;
-                card.due = None;
-                (true, None)
-            }
-            None => (false, None),
-        }
+        self.issue_links.card.tick(now)
     }
 
     /// Asks which thread the issue is to be linked to.

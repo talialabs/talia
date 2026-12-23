@@ -1641,6 +1641,11 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   person at it.
 - `client/src/activity.rs` sends what the web app's activity reporter sends, so
   the server fetches the open folder while the window is looked at.
+- The mark that says a thread was seen (`client/src/threads/visit.rs`): one
+  that is refused for want of a right is said again only after a newer answer or
+  over a new connection, another failure after 2, 4, 8, 16 and 32 s and then no
+  more. Before (finding 284) a login that may only read sent it some sixty times
+  a second.
 
 ## One list for all servers
 
@@ -1922,6 +1927,9 @@ is drawn for each pane, `top` says which of them has the window's corner.
   side, or in a narrower window, the button and its key open it over the window
   (`panel::floating`). Which pane it is about: `Main::card_pane`. In a pane narrower than 500
   (`NARROW`) the choices under the field are signs without words.
+- The message field keeps 140 points (`composer::FIELD_LEAST`, the side chat's too): where
+  its buttons leave it less, they go under it, at the right (287). The web puts them over the
+  field's top right corner and lets the words run around them; there is no such flow here.
 
 - "Fill the window" (menu, or `layout.fill`) is kept by what the tab shows, so each tab of a
   pane fills or not by itself; "Show every pane" ends it. The keys between panes do
@@ -2590,6 +2598,8 @@ and browser.
 The issues page (`issues_view.rs`, `app/issues.rs`, `client/issues.rs`) and one issue beside its list or beside a thread: list, search, filters, sort, comment, close and reopen, labels, assignees, reactions, title and description. In a narrow window the issue stands alone with "Back to issues". Saved views are one piece any list can use (`ViewsPage`, `saved_views_view.rs`); they and the last filter are two files in the app's folder.
 
 The panel beside the list of Issues and of Pull requests has a row of tabs (`app/pages/panel.rs`, `pages_view/panel.rs`): every issue and pull request opened there stays until it is closed by its cross, the middle button, the key that closes a tab or the tab's menu, and is dragged to another place. A pull request that the Issues page names (a linked row, a link in a text) opens in that page's panel. As in the web app the tabs are not kept over a restart; only what was chosen is.
+
+A session without the source-control write scope is offered no change to an issue (the composer says why), and one that may not operate is offered no link to a thread.
 
 Surprises: the web app has no "start a thread from an issue". A multi-line field of rune posts on Return unless `return_inserts_newline` is set. A refusal in `main.notice` is only drawn in the message field, so a page has to draw it itself.
 
@@ -4030,7 +4040,15 @@ Tried with the scripted server only.
 - A layer that stands alone in its group has the mark "1/3", under which `pullRequests.stack` is listed; an answer
   stays while it is asked again, and says so when it may be old.
 
-Not as in the web app: the size has no breakdown on hover, and a stack kept on a thread's link is not shown before the host answers.
+- Until the host answers, the stack comes from the links of this server's threads (`pull_list_stack::saved` and `shown`, held
+  against `savedPullRequestStack` and `pullRequestStackView`): the newest link that knows of the pull request decides,
+  also that there is no stack.
+- The card over a size (`pulls_stack_view::overlays`) says what the lines are of: `pullRequests.changeBreakdown`, asked
+  when the pointer comes onto a row's size, and for a folded stack's layers when its card opens. The waits of a card
+  over a resting pointer are `app/rest.rs`, shared with the card of a linked issue.
+
+The web app says what a size is made of in three more places, which do not yet: the page of a pull request, the panel
+of a thread's pull requests and the card over the one in the details.
 
 ## Menus of a right press on what had none
 

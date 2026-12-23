@@ -1,11 +1,18 @@
 //! When the server is told that the user has seen the open thread, so that "Done" and "Failed" go:
 //! `createThreadVisitTracker`.
+//!
+//! A visit that fails is not said again at once (finding 284: a login that may only read told the
+//! server some sixty times a second). One the login may not say waits for a newer answer or a new
+//! connection; any other failure waits longer each time, and ends.
 
+use crate::rpc::Refusal;
 use crate::shell::Watermarks;
 use crate::time::{Millis, millis};
 
 /// `VISIT_DISPATCH_THROTTLE_MS`: a running turn changes its thread several times a second.
 pub const THROTTLE: Millis = 60_000;
+/// How long a failed visit waits before it is said again. After the last it is left alone.
+pub const RETRIES: [Millis; 5] = [2_000, 4_000, 8_000, 16_000, 32_000];
 
 /// What was told of the thread on the screen.
 #[derive(Debug, Default)]
@@ -13,6 +20,20 @@ pub struct Visits {
     thread: String,
     told: Millis,
     sent_at: Millis,
+    /// When the last answer had ended as the last visit was sent.
+    completed: Option<Millis>,
+    failures: usize,
+    retry: Retry,
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+enum Retry {
+    #[default]
+    NotWaiting,
+    /// A visit failed: the wait starts with the next look.
+    Owed,
+    At(Millis),
+    Never,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -28,11 +49,40 @@ impl Visits {
         self.thread.clear();
     }
 
-    /// The visit did not arrive: it is said again with the next change.
-    pub fn lost(&mut self, thread: &str) {
-        if self.thread == thread {
-            self.told = 0;
+    /// The visit was not taken.
+    pub fn lost(&mut self, thread: &str, refusal: &Refusal) {
+        if self.thread != thread {
+            return;
         }
+        self.told = 0;
+        self.failures += 1;
+        let denied = refusal.tag == "EnvironmentAuthorizationError";
+        self.retry = if denied || self.failures > RETRIES.len() {
+            Retry::Never
+        } else {
+            Retry::Owed
+        };
+    }
+
+    /// The server took a visit.
+    pub fn arrived(&mut self, thread: &str) {
+        if self.thread == thread {
+            self.forget_failures();
+        }
+    }
+
+    /// The connection is gone: what was not taken over it is said once more over the next.
+    pub fn disconnected(&mut self) {
+        if self.failures > 0 {
+            self.forget_failures();
+            self.told = 0;
+            self.sent_at -= THROTTLE;
+        }
+    }
+
+    fn forget_failures(&mut self) {
+        self.failures = 0;
+        self.retry = Retry::NotWaiting;
     }
 
     /// What is to be told about `thread`, which the user can see now.
@@ -44,9 +94,11 @@ impl Visits {
             visited_at: marks.updated.clone(),
             opened,
         };
+        let completed = marks.completed.as_deref().and_then(millis);
         if self.thread != thread {
             thread.clone_into(&mut self.thread);
-            (self.told, self.sent_at) = (updated, now);
+            self.forget_failures();
+            (self.told, self.sent_at, self.completed) = (updated, now, completed);
             return send(true);
         }
         let visited = marks.visited.as_deref().and_then(millis);
@@ -57,10 +109,27 @@ impl Visits {
         if self.told >= updated {
             return Due::Nothing;
         }
-        let completed = marks.completed.as_deref().and_then(millis);
+        if completed > self.completed {
+            self.forget_failures();
+        }
+        match self.retry {
+            Retry::NotWaiting => {}
+            Retry::Never => return Due::Nothing,
+            Retry::Owed => {
+                let at = now + RETRIES[self.failures - 1];
+                self.retry = Retry::At(at);
+                return Due::At(at);
+            }
+            Retry::At(at) if now < at => return Due::At(at),
+            Retry::At(_) => {
+                self.retry = Retry::NotWaiting;
+                (self.told, self.sent_at, self.completed) = (updated, now, completed);
+                return send(false);
+            }
+        }
         let unseen = completed.is_some_and(|done| visited.is_none_or(|seen| seen < done));
         if unseen || now - self.sent_at >= THROTTLE {
-            (self.told, self.sent_at) = (updated, now);
+            (self.told, self.sent_at, self.completed) = (updated, now, completed);
             return send(false);
         }
         Due::At(self.sent_at + THROTTLE)
@@ -109,8 +178,14 @@ mod tests {
         assert_eq!(visits.due("one", &unread, 90_000), Due::Nothing);
         let later = visits.due("one", &marks("20", Some("09"), Some("09")), 90_000);
         assert_eq!(sent(later), ("20".into(), false));
-        visits.lost("one");
-        let again = visits.due("one", &marks("20", Some("09"), Some("09")), 160_000);
+        let failed = Refusal {
+            tag: "OrchestrationV2DispatchCommandError".into(),
+            text: String::new(),
+        };
+        visits.lost("one", &failed);
+        let waits = visits.due("one", &marks("20", Some("09"), Some("09")), 160_000);
+        assert_eq!(waits, Due::At(160_000 + RETRIES[0]));
+        let again = visits.due("one", &marks("20", Some("09"), Some("09")), 162_000);
         assert_eq!(sent(again), ("20".into(), false));
         visits.leave();
         let back = visits.due("one", &marks("20", Some("20"), Some("09")), 161_000);

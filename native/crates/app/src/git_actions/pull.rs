@@ -353,6 +353,7 @@ fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El>
     } else {
         ButtonVariant::Contrast
     };
+    let (pane, asked) = (main.keyboard_pane(), main.pull_key().unwrap_or_default());
     let merge = Button::new(words)
         .variant(variant)
         .disabled(page.merging || page.reading || main.pull_branch_running().is_some())
@@ -364,11 +365,12 @@ fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El>
         })
         .build(&look.kit)
         .key("pull-merge")
-        // The question ends with a press anywhere else.
-        .on_any_press(|app: &mut App, _, at, _| {
+        // The question ends with a press anywhere else. That of a page of another server beside
+        // this one is its own.
+        .on_any_press(move |app: &mut App, _, at, _| {
             let outside = at.x < 0.0 || at.y < 0.0 || at.x > at.w || at.y > at.h;
-            if let Some(main) = app.main_mut().filter(|_| outside) {
-                main.disarm_merge();
+            if let Some(main) = app.main_with_mut(pane).filter(|_| outside) {
+                main.disarm_merge_of(&asked);
             }
         });
     // With one way of merging nothing else on the page says which it is.

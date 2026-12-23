@@ -404,7 +404,8 @@ fn picker(
         .box_shadow(look.raised_shadow)
         // A press on a row leaves the caret in the search field.
         .preserve_focus_on_press(true)
-        .on_key(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
+        // Before the search field, which takes Escape to leave itself.
+        .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
             if event.key != Key::Escape {
                 return false;
             }

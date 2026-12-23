@@ -212,7 +212,11 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("composer.sendBackground", Reach::Thread, |main, tx| {
         send_on(main, tx, Then::New)
     }),
-    ("composer.stash", Reach::Thread, |main, _| main.stash_key()),
+    // In another field, such as a file's editor, ⌘S is that field's, and the message stays.
+    ("composer.stash", Reach::Thread, |main, tx| {
+        let elsewhere = tx.text_focused() && !tx.focus_within(composer::FIELD);
+        !elsewhere && main.stash_key()
+    }),
     ("commandPalette.toggle", Reach::Everywhere, |_, _| false),
     // Done in [`press`]: which machines have the project is the whole app's.
     ("composer.cycleHost", Reach::Thread, |_, _| false),

@@ -1,9 +1,11 @@
 //! Made-up pull requests, for pictures and tests.
 
 use serde_json::{Value, json};
+use talia_native_client::pull_breakdown::BREAKDOWN;
 use talia_native_client::{Action, Event};
 
 use crate::app::pages::Page;
+use crate::app::pull_stacks::Sized;
 use crate::app::pulls::{Dropdown, Sub};
 use crate::app::{App, Main, Server};
 use crate::scenes;
@@ -232,6 +234,73 @@ pub fn stack_layers(app: &mut App) {
     let anchor = format!("pull-stack:{}", one.key());
     main.toggle_pull_row_menu(Dropdown::Stack, &anchor, &one);
     crate::issues_scenes::answer(main, "pullRequests.stack", Ok(layers()));
+}
+
+/// What a pull request that adds and removes so many lines changes.
+#[must_use]
+pub fn breakdown(additions: u64, deletions: u64) -> Value {
+    let lines =
+        |additions: u64, deletions: u64| json!({"additions": additions, "deletions": deletions});
+    json!({"code": lines(additions - additions / 3, deletions), "tests": lines(additions / 3, 0),
+        "mocks": lines(0, 0), "generated": lines(0, 0), "docs": lines(0, 0)})
+}
+
+/// The page with the pointer resting on the size of a folded stack or of a row alone.
+pub fn sizes(app: &mut App, folded: bool, dark: bool) {
+    stack(app, false, dark);
+    let now = app.time();
+    let Some(main) = app.main_mut() else { return };
+    main.note_time(now);
+    let groups = main.pulls.groups();
+    let rows = groups.iter().flat_map(|group| &group.entries).cloned();
+    let of: Vec<_> = rows
+        .filter(|one| {
+            if folded {
+                matches!(one.number, 35 | 37)
+            } else {
+                one.number == 42
+            }
+        })
+        .collect();
+    let Some(first) = of.first() else { return };
+    let anchor = if folded {
+        "pull-size-stack:github.com:Harbour/Lighthouse#stack9".to_owned()
+    } else {
+        format!("pull-size:{}", first.key())
+    };
+    let sized = Sized {
+        anchor,
+        entries: of,
+        stack: folded,
+    };
+    if let Some(due) = main.point_at_pull_size(sized, now) {
+        main.pull_size_tick(due);
+    }
+    answer_breakdowns(main);
+}
+
+/// Answers what the sizes are made of, every one that was asked for.
+pub fn answer_breakdowns(main: &mut Main) {
+    let Server::Scripted(actions) = &main.server else {
+        return;
+    };
+    let asked: Vec<(_, u64)> = { actions.iter() }
+        .filter_map(|action| match action {
+            Action::Call { number, call } if call.method == BREAKDOWN => {
+                Some((*number, call.payload["number"].as_u64()?))
+            }
+            _ => None,
+        })
+        .collect();
+    for (number, of) in asked {
+        let size = { ROWS.iter() }
+            .find(|row| row.number == of)
+            .map_or((0, 0), |row| row.size);
+        main.heard(Event::Answered {
+            number,
+            answer: Ok(breakdown(size.0, size.1)),
+        });
+    }
 }
 
 /// The first of them as its page is answered.

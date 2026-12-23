@@ -13,6 +13,7 @@ pub const ALL: &[(&str, scenes::Scene)] = &[
     ("pull-media-dark", |app| pictured(app, true)),
     ("pull-media-coming", |app| open(app, false)),
     ("pull-media-two-servers", beside),
+    ("pull-media-two-servers-below", below),
 ];
 
 /// The commit the branch stands at.
@@ -140,13 +141,52 @@ fn known(id: &str, label: &str) -> Machine {
 
 /// Two servers side by side, each on a pull request with its pictures; "Desk" has the keyboard.
 fn beside(app: &mut App) {
-    pictured(app, false);
+    two(app, |app, _| pictured(app, false));
+}
+
+/// The picture that stands far down "Tower"'s conversation.
+pub const BELOW: &str = "https://pictures.invalid/below.png";
+
+/// The same, where only "Tower"'s pull request has a picture, and it is out of sight: at the end
+/// of a long conversation.
+fn below(app: &mut App) {
+    two(app, |app, tower| {
+        // The server sends the oldest first and the page shows the newest first: the first of
+        // ten is the last in sight.
+        let mut comments: Vec<Value> = (1..10)
+            .map(|number| {
+                comment(
+                    number,
+                    &"The lamp is lit again after the cut.\n\n".repeat(8),
+                )
+            })
+            .collect();
+        if tower {
+            comments.insert(0, comment(0, &format!("![The cut]({BELOW})")));
+        }
+        let mut activity = activity();
+        activity["comments"] = json!(comments);
+        activity["reviewThreads"] = json!([]);
+        let mut detail = detail();
+        detail["body"] = "Short.".into();
+        said(app, false, &detail, &activity);
+    });
+}
+
+fn comment(number: u32, body: &str) -> Value {
+    json!({"id": format!("c{number}"), "kind": "issue-comment", "author": {"login": "bea"},
+        "body": body, "createdAt": format!("2026-12-20T15:{number:02}:00.000Z")})
+}
+
+/// "Desk" and "Tower" side by side, each made by `make`, which is told whether it is "Tower".
+fn two(app: &mut App, make: impl Fn(&mut App, bool)) {
+    make(app, true);
     let screen = std::mem::replace(&mut app.screen, Screen::Pairing(Box::default()));
     let Screen::Main(mut tower) = screen else {
         return;
     };
     tower.environment = "Tower".into();
-    pictured(app, false);
+    make(app, false);
     if let Some(main) = app.main_mut() {
         main.environment = "Desk".into();
     }

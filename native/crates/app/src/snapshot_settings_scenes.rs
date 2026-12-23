@@ -3,7 +3,6 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use rune::privacy::{self, Permission, PermissionStatus};
 use serde_json::json;
 use talia_native_client::snapshot::linux::config::Preview;
 use talia_native_client::snapshot::linux::edit::Operation;
@@ -85,6 +84,11 @@ impl Desktop for Stood {
         self.linux.is_none()
     }
 
+    // The system's answers are one for the whole process, and are not written here.
+    fn text_needs_leave(&self) -> bool {
+        self.asks_leave
+    }
+
     fn linux(&self) -> Option<&Env> {
         self.linux.as_ref()
     }
@@ -92,9 +96,6 @@ impl Desktop for Stood {
 
 fn on(app: &mut App, dark: bool, asks_leave: bool) {
     scenes::tools(app, dark);
-    if !asks_leave {
-        privacy::set_headless_status(Permission::Accessibility, PermissionStatus::Granted);
-    }
     app.snapshots = Some(Arc::new(Stood {
         asks_leave,
         linux: None,

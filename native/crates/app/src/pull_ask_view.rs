@@ -1,4 +1,4 @@
-//! On a pull request's page: the buttons that take it, or a remark on it, into a thread.
+//! On a pull request's page: the buttons that take a remark on it into a thread.
 
 use rune::{El, row};
 use rune_kit::{Button, ButtonVariant};
@@ -7,7 +7,6 @@ use talia_native_client::pull_ask;
 use talia_native_client::pull_talk::{Item, Thread};
 use talia_native_client::review::Record;
 
-use crate::app::pull_ask::Ask;
 use crate::app::{App, Main};
 use crate::look::Look;
 
@@ -15,42 +14,6 @@ fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
         change(main);
     }
-}
-
-/// "Ask a question", "Explain this PR", "Check out".
-pub(crate) fn actions(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
-    let page = main.pull_key()?;
-    let button = |key: &'static str, words: String, press: fn(&mut Main, &str)| {
-        let page = page.clone();
-        Button::new(words)
-            .variant(ButtonVariant::Neutral)
-            .on_press(move |app: &mut App| act(app, |main| press(main, &page)))
-            .build(&look.kit)
-            .key(key)
-    };
-    let (short, _) = pull_ask::terms(&detail.url);
-    let question = |main: &mut Main, page: &str| main.ask_about_pull(page, Ask::Question);
-    let explain = |main: &mut Main, page: &str| main.ask_about_pull(page, Ask::Explain);
-    Some(
-        row()
-            .key("pull-ask")
-            .gap(8.0)
-            .child(button(
-                "pull-ask-question",
-                "Ask a question".to_owned(),
-                question,
-            ))
-            .child(button(
-                "pull-explain",
-                format!("Explain this {short}"),
-                explain,
-            ))
-            .child(button(
-                "pull-checkout",
-                "Check out".to_owned(),
-                Main::check_out_pull,
-            )),
-    )
 }
 
 /// "Add to chat" for one record, while a thread is beside the page.

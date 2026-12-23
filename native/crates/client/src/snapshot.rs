@@ -89,6 +89,12 @@ pub trait Desktop: std::fmt::Debug + Send + Sync {
         false
     }
 
+    /// Whether reading a window's text waits for the system's leave. It does unless a desktop says
+    /// otherwise: only a stand-in of a scene does, so that drawing it gives nobody else a leave.
+    fn text_needs_leave(&self) -> bool {
+        true
+    }
+
     /// Whether the system asks the person to allow looking at their screen first (macOS).
     fn needs_screen_recording(&self) -> bool {
         false
