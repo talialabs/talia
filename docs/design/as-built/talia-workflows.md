@@ -93,7 +93,8 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
   refused. Not tried against a second real server.
 - Runs: `step` (retries) and `step.try`, `title`, `tags`, `subject` (a URL, an issue, a pull request or a thread), `stop`, `skip`,
   `onEnd` (retried), a failed step pauses the run, resume by hand or after 5, 20, 80 minutes,
-  cancel, replay after a restart.
+  cancel, replay after a restart. The cancel of an agent step waits while a restart owes the step's
+  turn a continuation, also in the moment between a try that failed and the next one.
 - What a run touched (`src/references.rs`): the item that started it, its subject, and each issue
   and pull request a step or a wait read or acted on, under one key however it was named.
 - A run's start, pause, resume, end and questions go to the milestone hub once the write is in

@@ -35,7 +35,6 @@ use serde_json::value::RawValue;
 use serde_json::{Map, Value, json};
 use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
-use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
 use tokio_tungstenite::tungstenite::{Error as SocketError, Message as Frame};
 
 use crate::access;
@@ -47,23 +46,23 @@ use crate::connection::{self, Effect, State, step};
 use crate::details_card::forward::{self, Forward};
 use crate::devices::screen::{self, Screen};
 use crate::dictation;
-use crate::http::{self, HttpError, PROTOCOL};
+use crate::http::{self, HttpError};
+use crate::keys::{Gate, Keys, Socket, Unopened};
 use crate::offline::Keeper;
 use crate::output::Detail;
 use crate::read_aloud;
 use crate::requests::Decision;
-use crate::rpc::{Conversation, Message, Received, Refusal, RequestId, socket_url};
+use crate::rpc::{Conversation, Message, Received, Refusal, RequestId};
 use crate::send::{Outgoing, Sending};
 use crate::shell::{ShellFold, ShellView};
 use crate::store::{Session, Store};
 use crate::thread::{Gap, ThreadFold, ThreadView};
 use crate::time::Millis;
-use crate::transport::{self, Trust};
+use crate::transport::Trust;
 use crate::vcs::{self, Changes};
-use crate::wire::{Capabilities, HistoryPage, ShellItem, ThreadItem, VcsEvent};
+use crate::wire::{HistoryPage, ShellItem, ThreadItem, VcsEvent};
 use details::Details;
 
-const SOCKET_OPEN_TIMEOUT: Duration = Duration::from_secs(15);
 /// The web app's: a `Ping` after this long without a frame…
 const PING_AFTER: Duration = Duration::from_secs(10);
 /// …and no answer for this long is the end of the socket.
@@ -415,8 +414,7 @@ impl Client {
         });
         let (outbox, events) = mpsc::unbounded_channel();
         let worker = Worker {
-            session,
-            trust,
+            gate: Gate::new(session, trust),
             wake: Arc::new(wake),
             inbox,
             publisher,
@@ -488,8 +486,6 @@ impl Client {
     }
 }
 
-type Socket = tokio_tungstenite::WebSocketStream<Box<dyn transport::Stream>>;
-
 /// A request without an answer yet. It is sent once, unless it may be asked again.
 struct Command {
     method: &'static str,
@@ -556,8 +552,8 @@ enum Origin {
 }
 
 struct Worker {
-    session: Session,
-    trust: Trust,
+    /// The session, and who is given it.
+    gate: Gate,
     wake: Arc<dyn Fn() + Send + Sync>,
     inbox: mpsc::UnboundedReceiver<Action>,
     publisher: watch::Sender<View>,
@@ -726,7 +722,7 @@ impl Worker {
                     }
                     Action::CloseRun => self.drop_run(),
                     Action::Call { number, .. } => self.call_offline(number),
-                    Action::Access { number, ask } => self.access_offline(number, ask),
+                    Action::Access { number, ask } => self.access(number, ask),
                     Action::Fetch {
                         number,
                         source,
@@ -778,15 +774,13 @@ impl Worker {
             reason: reason.to_owned(),
             pair_again,
         };
-        let session = self.session.clone();
-        let trust = self.trust.clone();
-        let opened = connect(&session, &trust);
+        let opened = self.gate.connect();
         tokio::pin!(opened);
         let mut woken = false;
         let opened = loop {
             // An attempt that ran into a sleep is likely stuck.
             if self.wakes.slept() {
-                opened.set(connect(&session, &trust));
+                opened.set(self.gate.connect());
             }
             let settling = self.settling();
             tokio::select! {
@@ -812,7 +806,7 @@ impl Worker {
                     | Action::LoadOlderOf(_)
                     | Action::RetryNow => {}
                     Action::Wake(wake) => match self.wakes.take(wake) {
-                        Some(Wake::Slept) => opened.set(connect(&session, &trust)),
+                        Some(Wake::Slept) => opened.set(self.gate.connect()),
                         // A slow attempt is let finish; a failed one is soon tried again.
                         other => woken |= other.is_some(),
                     },
@@ -823,7 +817,7 @@ impl Worker {
                     Action::Keep(done) => self.keep_now(done),
                     Action::CloseRun => self.drop_run(),
                     Action::Call { number, .. } => self.call_offline(number),
-                    Action::Access { number, ask } => self.access_offline(number, ask),
+                    Action::Access { number, ask } => self.access(number, ask),
                     Action::Fetch {
                         number,
                         source,
@@ -876,20 +870,24 @@ impl Worker {
                 return Ok(refused(crate::offline::SIGN_IN, true));
             }
             Err(Unopened::OtherServer) => {
-                return Ok(refused("Another server answers at this address now.", true));
+                return Ok(refused(crate::keys::OTHER_SERVER, true));
             }
             Err(Unopened::OtherVersion) => {
                 return Ok(refused("This server speaks another version.", false));
             }
+            // Only a tunnel is told that; the client opens none.
+            Err(error @ Unopened::NothingThere) => return Ok(failed(error.words())),
         };
         let since = Instant::now();
         step(&mut self.state, connection::Event::Opened, 0.0);
+        self.gate.set(true);
         self.publish_connection(Duration::ZERO);
         let (pages, mut incoming) = mpsc::unbounded_channel();
         let conversation = Conversation::new(capabilities.ws_ack_window);
         let mut link = Link::new(socket, conversation, pages);
         link.follows_output = capabilities.command_output_streaming == Some(true);
         let ended = self.converse(&mut link, &mut incoming).await;
+        self.gate.set(false);
         if let Some(kept) = &mut self.kept {
             kept.flush();
         }
@@ -1064,11 +1062,10 @@ impl Worker {
 
     /// Gets a file beside the socket, which it does not need.
     fn get(&self, number: u64, source: Source, decode: Decoder) {
-        let (origin, trust) = (self.session.origin.clone(), self.trust.clone());
+        let keys = self.gate.keys();
         let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
-        let token = self.session.token.clone();
         tokio::spawn(async move {
-            let file = fetch(&origin, &trust, &token, source, decode).await;
+            let file = fetch(&keys, source, decode).await;
             // Nobody listens when the app is closing.
             let _ = events.send(Event::Fetched { number, file });
             wake();
@@ -1095,8 +1092,7 @@ impl Worker {
     /// Dictation, beside the socket.
     fn voice(&mut self, ask: dictation::Ask) {
         let wires = dictation::Wires {
-            session: self.session.clone(),
-            trust: self.trust.clone(),
+            keys: self.gate.keys(),
             events: self.events.clone(),
             wake: Arc::clone(&self.wake),
         };
@@ -1106,8 +1102,7 @@ impl Worker {
     /// Reading aloud, beside the socket.
     fn read_aloud(&mut self, ask: read_aloud::Ask) {
         let wires = dictation::Wires {
-            session: self.session.clone(),
-            trust: self.trust.clone(),
+            keys: self.gate.keys(),
             events: self.events.clone(),
             wake: Arc::clone(&self.wake),
         };
@@ -1116,10 +1111,11 @@ impl Worker {
 
     /// Sends a file beside the socket.
     fn put(&self, number: u64, path: String, mime: &'static str, bytes: Arc<[u8]>) {
-        let (origin, trust) = (self.session.origin.clone(), self.trust.clone());
+        let keys = self.gate.keys();
         let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
         tokio::spawn(async move {
-            let sent = http::send_file(&origin, &trust, &path, mime, &bytes).await;
+            // The path carries what allows the upload, and the bytes are the person's.
+            let sent = http::send_file(&keys, &path, mime, &bytes).await;
             let answer = sent.map_err(|error| calls::not_reached(&error.to_string()));
             let answer = answer.map(|()| Value::Null);
             // Nobody listens when the app is closing.
@@ -1128,26 +1124,17 @@ impl Worker {
         });
     }
 
-    /// A request about who has access, beside the socket. A change is not sent without one: what a
-    /// person pressed is not done later, nor when they were told that there is no connection.
+    /// A request about who has access, beside the socket. Without a connection it fails: what a
+    /// person pressed is not done later.
     fn access(&self, number: u64, ask: access::Ask) {
-        let (session, trust) = (self.session.clone(), self.trust.clone());
+        let keys = self.gate.keys();
         let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
         tokio::spawn(async move {
-            let answer = access::ask(&session, &trust, &ask).await;
+            let answer = access::ask(&keys, &ask).await;
             // Nobody listens when the app is closing.
             let _ = events.send(Event::Access { number, answer });
             wake();
         });
-    }
-
-    fn access_offline(&self, number: u64, ask: access::Ask) {
-        if ask.changes() {
-            let answer = Err(calls::not_reached(NOT_CONNECTED));
-            self.tell(Event::Access { number, answer });
-        } else {
-            self.access(number, ask);
-        }
     }
 
     /// The sockets of the preview browser are beside this one, which they do not need.
@@ -1155,38 +1142,38 @@ impl Worker {
         match action {
             Action::Watch { number, watch } => {
                 let tell = self.seen(number);
-                (self.watches).start(number, &self.session, &self.trust, watch, tell);
+                (self.watches).start(number, self.gate.keys(), watch, tell);
             }
             Action::Screen { number, screen } => {
                 let tell = Arc::new(self.seen(number));
                 let (outbox, inbox) = tokio::sync::mpsc::unbounded_channel();
                 self.watches.add(number, outbox);
-                let (session, trust) = (self.session.clone(), self.trust.clone());
-                tokio::spawn(screen::run(session, trust, screen, inbox, tell));
+                tokio::spawn(screen::run(self.gate.keys(), screen, inbox, tell));
             }
             Action::Forward { number, forward } => {
                 let tell = Arc::new(self.seen(number));
                 let (outbox, inbox) = tokio::sync::mpsc::unbounded_channel();
                 self.watches.add(number, outbox);
-                let (session, trust) = (self.session.clone(), self.trust.clone());
-                tokio::spawn(forward::run(session, trust, forward, inbox, tell));
+                tokio::spawn(forward::run(self.gate.keys(), forward, inbox, tell));
             }
             Action::DeviceHub { number, follow } => {
                 let tell = Arc::new(self.seen(number));
                 let (outbox, inbox) = tokio::sync::mpsc::unbounded_channel();
                 self.watches.add(number, outbox);
-                let (session, trust) = (self.session.clone(), self.trust.clone());
                 tokio::spawn(crate::devices::hub::run(
-                    session, trust, follow, inbox, tell,
+                    self.gate.keys(),
+                    follow,
+                    inbox,
+                    tell,
                 ));
             }
             Action::Tell { number, message } => self.watches.send(number, message.0),
             Action::Unwatch { number } => self.watches.stop(number),
             Action::BrowserFile { number, job } => {
                 let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
-                let (session, trust) = (self.session.clone(), self.trust.clone());
+                let keys = self.gate.keys();
                 tokio::spawn(async move {
-                    let answer = crate::browser_files::run(session, trust, job).await;
+                    let answer = crate::browser_files::run(keys, job).await;
                     // Nobody listens when the app is closing.
                     let _ = events.send(Event::Answered { number, answer });
                     wake();
@@ -1318,13 +1305,6 @@ async fn at(time: Option<Instant>) {
     }
 }
 
-enum Unopened {
-    Failed(String),
-    SignIn,
-    OtherServer,
-    OtherVersion,
-}
-
 /// The command of an answer to an approval or a question.
 fn answer_command(action: Action, id: &str) -> Option<(Value, Origin)> {
     let origin = |thread: String, request: String, feedback: Option<String>| Origin::Request {
@@ -1358,55 +1338,11 @@ fn answer_command(action: Action, id: &str) -> Option<(Value, Origin)> {
     })
 }
 
-async fn connect(session: &Session, trust: &Trust) -> Result<(Socket, Capabilities), Unopened> {
-    let environment = http::environment_trusting(&session.origin, trust).await;
-    let environment = environment.map_err(|error| Unopened::Failed(error.to_string()))?;
-    // Before the token is sent anywhere.
-    if environment.environment_id != session.environment_id {
-        return Err(Unopened::OtherServer);
-    }
-    if environment.orchestration_protocol_version != Some(PROTOCOL) {
-        return Err(Unopened::OtherVersion);
-    }
-    let failed = |error: &dyn std::fmt::Display| Unopened::Failed(error.to_string());
-    let mut request = socket_url(&session.origin)
-        .into_client_request()
-        .map_err(|error| failed(&error))?;
-    let bearer = format!("Bearer {}", session.token)
-        .parse()
-        .map_err(|error| failed(&error))?;
-    request.headers_mut().insert("authorization", bearer);
-    let url = url::Url::parse(&session.origin).map_err(|error| failed(&error))?;
-    let opened = async {
-        let stream = transport::open(&url, trust)
-            .await
-            .map_err(SocketError::Io)?;
-        tokio_tungstenite::client_async(request, stream).await
-    };
-    let opened = tokio::time::timeout(SOCKET_OPEN_TIMEOUT, opened).await;
-    match opened {
-        Ok(Ok((socket, _))) => Ok((socket, environment.capabilities)),
-        Ok(Err(SocketError::Http(answer))) if matches!(answer.status().as_u16(), 401 | 403) => {
-            Err(Unopened::SignIn)
-        }
-        // Without the library's "IO error:" before what `transport` says.
-        Ok(Err(SocketError::Io(error))) => Err(failed(&error)),
-        Ok(Err(error)) => Err(failed(&error)),
-        Err(_) => Err(Unopened::Failed("The server did not answer.".to_owned())),
-    }
-}
-
-async fn fetch(
-    origin: &str,
-    trust: &Trust,
-    token: &str,
-    source: Source,
-    decode: Decoder,
-) -> Result<File, Refusal> {
+async fn fetch(keys: &Keys, source: Source, decode: Decoder) -> Result<File, Refusal> {
     let bytes: Arc<[u8]> = match source {
         Source::File(bytes) => bytes,
         // As a browser's broken picture, whatever went wrong: it is not asked again by itself.
-        Source::Web(address) => match http::foreign(&address, trust).await {
+        Source::Web(address) => match http::foreign(&address, keys.trust()).await {
             Ok(bytes) => bytes.into(),
             Err(error) => {
                 return Err(Refusal {
@@ -1415,27 +1351,30 @@ async fn fetch(
                 });
             }
         },
-        Source::Own(path) => match http::own_file(origin, trust, &path, token).await {
+        Source::Own(path) => match http::own_file(keys, &path).await {
             Ok(bytes) => bytes.into(),
             Err(error) => return Err(calls::not_reached(&error.to_string())),
         },
-        Source::Path(path) => match http::file(origin, trust, &path).await {
-            Ok(bytes) => bytes.into(),
-            // Only the server's "no" is one; everything else can be tried again.
-            Err(error @ HttpError::SignInRefused) => {
-                return Err(Refusal {
-                    tag: String::new(),
-                    text: error.to_string(),
-                });
+        // The path was signed for this session.
+        Source::Path(path) => {
+            match http::file(keys, &path).await {
+                Ok(bytes) => bytes.into(),
+                // Only the server's "no" is one; everything else can be tried again.
+                Err(error @ HttpError::SignInRefused) => {
+                    return Err(Refusal {
+                        tag: String::new(),
+                        text: error.to_string(),
+                    });
+                }
+                Err(HttpError::Status(status)) if status.is_client_error() => {
+                    return Err(Refusal {
+                        tag: String::new(),
+                        text: status.to_string(),
+                    });
+                }
+                Err(error) => return Err(calls::not_reached(&error.to_string())),
             }
-            Err(HttpError::Status(status)) if status.is_client_error() => {
-                return Err(Refusal {
-                    tag: String::new(),
-                    text: status.to_string(),
-                });
-            }
-            Err(error) => return Err(calls::not_reached(&error.to_string())),
-        },
+        }
     };
     let given = Arc::clone(&bytes);
     // Takes a while for a large photo.

@@ -48,6 +48,7 @@ pub mod handoff;
 pub mod handoff_request;
 pub mod html;
 pub mod http;
+pub mod inline_scripts;
 pub mod issues;
 /// What the ranking of [`palette`] needs of JavaScript's strings: the server's file.
 #[path = "../../../../crates/talia-search/src/js.rs"]
@@ -118,6 +119,7 @@ pub mod sign_in;
 pub mod spread;
 pub mod starts;
 pub mod store;
+pub(crate) use store::keys;
 pub mod tabs;
 mod term;
 pub mod terminal;

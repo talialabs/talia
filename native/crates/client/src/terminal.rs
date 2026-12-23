@@ -1,6 +1,7 @@
 //! Terminals one can type in: the requests, and what their answers mean.
 
 pub mod context;
+pub mod kept;
 pub mod links;
 pub mod search;
 mod vt;

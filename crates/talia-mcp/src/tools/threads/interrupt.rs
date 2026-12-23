@@ -6,7 +6,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 use talia_app::Want;
-use talia_kernel::{DelegatedTasks, Dispatched, RecordFilter};
+use talia_kernel::{DelegatedTasks, DispatchError, Dispatched, RecordFilter};
 use talia_model::{CommandId, RecordField, Run, RunStatus, ThreadId};
 use talia_prims::ids;
 use talia_provider::McpCapability;
@@ -14,7 +14,9 @@ use talia_provider::McpCapability;
 use super::{Services, output};
 use crate::caller::Caller;
 use crate::tool::{Tool, ToolCall, ToolError, ToolOutput};
-use crate::tools::access::{Calling, DispatchFailure, id_argument, text, unavailable};
+use crate::tools::access::{
+    Calling, DispatchFailure, dispatch_failure, id_argument, text, unavailable,
+};
 use crate::tools::routed::refused as refused_call;
 
 pub(super) struct Interrupt {
@@ -69,6 +71,10 @@ fn not_interruptible(run: &str) -> ToolError {
     )
 }
 
+fn unable(message: String) -> ToolError {
+    ToolError::orchestrator("orchestration_error", message)
+}
+
 fn answer(thread: &str, run: &Value, status: &str) -> ToolOutput {
     let result = json!({ "threadId": thread, "runId": run, "status": status });
     output("t3_thread_interrupt", &result)
@@ -80,16 +86,13 @@ impl Interrupt {
         calling: &Calling,
         command: Value,
         thread: &str,
-        refused: impl Fn(String) -> String,
+        refused: impl Fn(&DispatchError) -> ToolError,
     ) -> Result<Dispatched, ToolError> {
         match self.services.dispatch(calling, command).await {
             Ok(dispatched) => Ok(dispatched),
             Err(DispatchFailure::Refused(error)) => {
                 tracing::warn!(%thread, %error, "an agent could not stop a thread");
-                Err(ToolError::orchestrator(
-                    "orchestration_error",
-                    refused(error.to_string()),
-                ))
+                Err(refused(&error))
             }
             Err(failure) => Err(failure.into()),
         }
@@ -141,7 +144,25 @@ impl Interrupt {
                 "reason": reason,
                 "stopDelegatedTasks": false,
             });
-            let refused = |_| format!("Unable to stop thread {named}.");
+            // Its user may raise it between the first check and the one under
+            // its lock (`OrchestratorMcpService.ts:4446-4461`).
+            let refused = |error: &DispatchError| match error {
+                DispatchError::AboveModeLimit {
+                    thread_id,
+                    mode,
+                    runtime_mode,
+                    interaction_mode,
+                    ..
+                } => ToolError::orchestrator(
+                    &format!("{mode}_mode_escalation_denied"),
+                    format!(
+                        "Thread {thread_id} now runs in {}/{} mode, above this caller's.",
+                        runtime_mode.as_str(),
+                        interaction_mode.as_str()
+                    ),
+                ),
+                _ => unable(format!("Unable to stop thread {named}.")),
+            };
             let dispatched = self.send(&calling, command, named, refused).await?;
             if let Some(delegated) = self.delegated.get() {
                 let command_id = CommandId::new(stop_id).map_err(unavailable)?;
@@ -172,7 +193,10 @@ impl Interrupt {
             }
             None => None,
         };
-        let refused = |error| format!("Unable to interrupt thread {named}: {error}");
+        let refused = |error: &DispatchError| match error {
+            DispatchError::AboveModeLimit { .. } => dispatch_failure(error),
+            _ => unable(format!("Unable to interrupt thread {named}: {error}")),
+        };
         if let Some(run) = explicit {
             if is_terminal(run.status) {
                 let status = json!(run.status);

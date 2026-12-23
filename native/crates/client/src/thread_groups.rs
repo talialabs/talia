@@ -63,6 +63,20 @@ impl Member {
     }
 }
 
+impl Member {
+    /// The group of a thread that is not there yet.
+    #[must_use]
+    pub fn drafted(group: Group) -> Self {
+        Self {
+            group,
+            created: 0,
+            anchor: 0,
+            run: 0,
+            stamped: None,
+        }
+    }
+}
+
 /// Whether a server has the switch on, by its config.
 #[must_use]
 pub fn enabled(config: &Value) -> bool {

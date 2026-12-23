@@ -90,6 +90,42 @@ async fn folders_are_scanned_when_asked_about() {
     }
 }
 
+/// A launch takes a model that the config of the folder it will work in adds.
+#[tokio::test]
+async fn a_launch_takes_a_model_of_its_folder() {
+    let mut answer = answer("tool-delegate-model-of-folder");
+    answer["onScan"] = answer["catalog"].clone();
+    for agent in answer["catalog"].as_array_mut().unwrap() {
+        agent.as_object_mut().unwrap().remove("workspaceSnapshots");
+    }
+    let world = World::of(&answer).await;
+    let wanted = json!({ "instanceId": "claudeAgent", "model": "claude-of-the-folder" });
+    let wanted: ModelSelection = serde_json::from_value(wanted).unwrap();
+    let tasks = &world.services.reactor;
+    let launch = |folder| {
+        let mode = RuntimeMode::FullAccess;
+        tasks.launch_selection(None, mode, wanted.clone(), folder)
+    };
+    let without = launch(None).await.unwrap_err();
+    assert_eq!(without.code, "model_unavailable");
+    assert_eq!(launch(Some("/work/tree")).await.unwrap(), wanted);
+}
+
+/// `refresh` looks again at an agent that was not installed, too.
+#[tokio::test]
+async fn a_refresh_finds_an_agent_that_has_been_installed() {
+    let mut answer = answer("tool-capabilities-of-folder");
+    answer["onRefresh"] = answer["catalog"].clone();
+    for agent in answer["catalog"].as_array_mut().unwrap() {
+        agent["installed"] = json!(false);
+    }
+    let world = World::of(&answer).await;
+    let arguments = json!({ "refresh": true });
+    let arguments = arguments.as_object().unwrap().clone();
+    let told = capabilities(&world, arguments).await.unwrap().to_string();
+    assert!(!told.contains("is not installed"), "{told}");
+}
+
 async fn call_gives(answer: Value) {
     let world = World::of(&answer).await;
     let from = world.last_sequence().await;
