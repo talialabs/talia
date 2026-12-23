@@ -51,7 +51,7 @@ fn content(
     layer: &mut Vec<El>,
 ) -> El {
     let Some(service) = &main.devices.service else {
-        return loading(look, "Devices", &[], "Finding devices…");
+        return loading_step(look, "Devices", &[], "Finding devices…", 1);
     };
     if !service.onboarded || service.status == Status::Disabled {
         return setup(look, main, service);
@@ -75,7 +75,7 @@ fn content(
         } else {
             "Starting device…"
         };
-        return loading(look, &device.name, &[host, &device.version], words);
+        return loading_step(look, &device.name, &[host, &device.version], words, 1);
     }
     let (_, busy) = service.readiness();
     if busy {
@@ -84,7 +84,7 @@ fn content(
             (Status::Installing, None) => "Installing device support…",
             _ => "Finding devices…",
         };
-        return loading(look, "Devices", &[], words);
+        return loading_step(look, "Devices", &[], words, 1);
     }
     list(look, main, service, layer)
 }
@@ -113,6 +113,41 @@ fn centred(children: Vec<El>) -> El {
 }
 
 pub(crate) fn loading(look: &Look, name: &str, lines: &[&str], words: &str) -> El {
+    centred(waiting(look, name, lines, words))
+        .key("device-loading")
+        .role("status")
+}
+
+/// [`loading`] with the two marks of how far it is: opening the device is step 1, connecting its
+/// video is step 2.
+fn loading_step(look: &Look, name: &str, lines: &[&str], words: &str, step: u8) -> El {
+    let mark = |done: bool| {
+        let color = if done {
+            look.text.alpha(0.6)
+        } else {
+            look.text.alpha(0.12)
+        };
+        el().grow(1.0).h(4.0).radius(2.0).fill(color)
+    };
+    let said = if step == 1 {
+        "Step 1 of 2: open device"
+    } else {
+        "Step 2 of 2: connect video"
+    };
+    let marks = row()
+        .key("device-step")
+        .role("status")
+        .label(said)
+        .w(96.0)
+        .gap(4.0)
+        .child(mark(true))
+        .child(mark(step > 1));
+    let mut children = waiting(look, name, lines, words);
+    children.push(marks);
+    centred(children).key("device-loading").role("status")
+}
+
+fn waiting(look: &Look, name: &str, lines: &[&str], words: &str) -> Vec<El> {
     let lines = lines.iter().map(|line| small(look, *line));
     let mut children = vec![
         icon(&icons::PHONE, 24.0).color(look.muted),
@@ -120,7 +155,7 @@ pub(crate) fn loading(look: &Look, name: &str, lines: &[&str], words: &str) -> E
     ];
     children.extend(lines);
     children.push(muted(look, words));
-    centred(children).key("device-loading").role("status")
+    children
 }
 
 fn button(
@@ -1050,8 +1085,11 @@ fn stage(look: &Look, main: &Main, device: &Device, host: &str, live: Option<&Li
         let failed = live.and_then(|live| live.error.as_deref());
         let words = failed.unwrap_or("Connecting video…");
         let again = failed.is_some().then(|| reconnect(look));
-        return room
-            .child(loading(look, &device.name, &[host, &device.version], words).children(again));
+        let lines = [host, &device.version];
+        return room.child(match failed {
+            Some(_) => loading(look, &device.name, &lines, words).children(again),
+            None => loading_step(look, &device.name, &lines, words, 2),
+        });
     };
     let (wide, high) = fitted(main.device.room, size);
     let screen = screen(main, device.platform, live, (wide, high))

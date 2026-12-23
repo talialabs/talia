@@ -8,7 +8,7 @@ use rune_kit::{Select, SelectOption};
 use talia_native_client::Machine;
 
 use crate::app::settings::{Choice, Page};
-use crate::app::{App, Main};
+use crate::app::{App, Main, pins};
 use crate::look::Look;
 
 /// The pages that are about one machine and say which.
@@ -37,7 +37,11 @@ pub(crate) fn machine_picker(
             option
         }
     };
-    let options: Vec<_> = known.iter().map(each).collect();
+    let mut listed: Vec<&Machine> = known.iter().collect();
+    pins::pinned_first(&mut listed, &main.pinned_machines(), |one| {
+        &one.environment_id
+    });
+    let options: Vec<_> = listed.into_iter().map(each).collect();
     let select = Select::options("settings-machine", options)
         .label("Machine")
         .current(Some(&current))

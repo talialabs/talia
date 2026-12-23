@@ -2,8 +2,8 @@
 //! the picture with the zoom of a file's picture, and tiles of the others.
 
 use rune::{
-    Color, CopyImageError, El, FileDialogOptions, Icon, Key, KeyEvent, SurfaceFit, Tx, col, el,
-    icon, row, text,
+    Color, CopyImageError, El, FileDialogOptions, Icon, Key, KeyEvent, ScrollSpec, SurfaceFit, Tx,
+    col, el, icon, row, text,
 };
 use talia_native_client::pictures::{self, Named};
 
@@ -71,7 +71,37 @@ fn snap_shot(look: &Look, main: &Main, open: &Open) -> Option<El> {
     let Origin::Draft(bytes) = &open.entry().origin else {
         return None;
     };
-    let (app, title) = attachments::named(main.draft_source(bytes)?);
+    let source = main.draft_source(bytes)?;
+    let (app, title) = attachments::named(source);
+    let data = match attachments::accessibility_data(source) {
+        Some(data) => col()
+            .gap(6.0)
+            .child(
+                col()
+                    .key("snap-shot-data")
+                    .role("group")
+                    .label("Accessibility data")
+                    .w_full()
+                    .max_h(160.0)
+                    .scroll(ScrollSpec::default())
+                    .focusable(true)
+                    .child(text(data).font(TINY).color(look.muted).wrap()),
+            )
+            // Upstream keeps what was read when the picture is drawn on; so does this, and says so.
+            .child(
+                text("Drawing on the picture does not remove anything from this text.")
+                    .font(TINY)
+                    .color(look.muted)
+                    .wrap(),
+            ),
+        None => col().child(
+            text("The app or capture backend did not provide verified accessibility data.")
+                .key("snap-shot-no-data")
+                .font(TINY)
+                .color(look.muted)
+                .wrap(),
+        ),
+    };
     Some(
         col()
             .key("snap-shot-source")
@@ -81,7 +111,8 @@ fn snap_shot(look: &Look, main: &Main, open: &Open) -> Option<El> {
             .fill(look.panel)
             .on_press(|_: &mut App| {})
             .child(text(app).font(SMALL).color(look.text))
-            .child(text(title).font(SMALL).color(look.muted).wrap()),
+            .child(text(title).font(SMALL).color(look.muted).wrap())
+            .child(data),
     )
 }
 
@@ -176,9 +207,10 @@ fn bar(look: &Look, main: &Main, open: &Open) -> El {
     let copy = match tile.full.as_ref() {
         Some(full) => {
             let image = full.image.clone();
-            copy.on_press(move |_: &mut App, tx: &mut Tx| {
-                tx.copy_image_then(&image, |app: &mut App, copied, _: &mut Tx| {
-                    if let Some(main) = app.main_mut() {
+            copy.on_press(move |app: &mut App, tx: &mut Tx| {
+                let server = app.shown_server().to_owned();
+                tx.copy_image_then(&image, move |app: &mut App, copied, _: &mut Tx| {
+                    if let Some(main) = app.server_mut(&server) {
                         tell_copied(main, copied);
                     }
                 });
@@ -245,7 +277,7 @@ fn drawing_bar(look: &Look, open: &Open, drawing: &Drawing) -> El {
         .children(draw_view::tools(look, drawing))
 }
 
-fn tell_copied(main: &mut Main, copied: Result<(), CopyImageError>) {
+pub(crate) fn tell_copied(main: &mut Main, copied: Result<(), CopyImageError>) {
     match copied {
         Ok(()) => {
             main.notify(Notice::success("Image copied"));
@@ -260,19 +292,16 @@ fn ask_where(app: &mut App, tx: &mut Tx) {
     let Some((name, bytes)) = app.main().and_then(Main::saved_picture) else {
         return;
     };
-    let asked_from = app.place();
+    // It was asked for on the server the picture is of, whichever has the keyboard by then.
+    let asked = pane_view::Asked::from(app.main());
     let options = FileDialogOptions {
         title: "Save image".to_owned(),
         file_name: Some(name),
         ..FileDialogOptions::default()
     };
     tx.save_file(options, move |app: &mut App, chosen, _: &mut Tx| {
-        // It was asked for on the server the picture is of.
-        if app.place() != asked_from {
-            return;
-        }
-        if let (Some(main), Ok(Some(path))) = (app.main_mut(), chosen) {
-            main.save_picture_to(&path, bytes);
+        if let Ok(Some(path)) = chosen {
+            asked.there(app, |main| main.save_picture_to(&path, bytes));
         }
     });
 }

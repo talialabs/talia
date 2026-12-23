@@ -332,6 +332,12 @@ fn connect_step(look: &Look, main: &Main, wizard: &Wizard, layer: &mut Vec<El>) 
             "Base URL",
             "http://localhost:11434/v1".to_owned(),
         );
+        // As the web app's `autoFocus`: the address of one's own service, else the key.
+        let address = if opened.is_none() && wizard.preset.id == "custom" {
+            crate::opened::opened(address, "generator-url")
+        } else {
+            address
+        };
         body.push(field(look, "Base URL", address));
     }
     let needs = main.generator_needs_key();
@@ -422,14 +428,21 @@ fn api_key(
             );
             reference_field(look, main, one, Some(path))
         }
-        None => input(
-            look,
-            &wizard.key,
-            Typed::Key,
-            "generator-key",
-            "API key",
-            placeholder,
-        ),
+        None => {
+            let typed = input(
+                look,
+                &wizard.key,
+                Typed::Key,
+                "generator-key",
+                "API key",
+                placeholder,
+            );
+            if wizard.opened.is_none() && wizard.preset.id != "custom" {
+                crate::opened::opened(typed, "generator-key")
+            } else {
+                typed
+            }
+        }
     };
     row()
         .key("generator-key-row")

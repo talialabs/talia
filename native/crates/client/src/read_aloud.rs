@@ -6,6 +6,8 @@
 //! made; this app's player takes a whole recording, so a piece is fetched whole before it is heard.
 
 mod desk;
+mod emoji;
+mod math;
 mod requests;
 mod text;
 
@@ -15,7 +17,7 @@ pub(crate) use desk::Desk;
 pub use requests::{
     Catalog, Model, Provider, SPEEDS, Settings, audio_path, catalog_path, refusal, start,
 };
-pub use text::{pieces, speech};
+pub use text::{pieces, speech, spoken};
 
 /// The longest text a server takes at once (`SPEECH_SYNTHESIS_MAX_TEXT`).
 pub const SERVED_PIECE: usize = 32_000;

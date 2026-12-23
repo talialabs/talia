@@ -34,6 +34,8 @@ pub enum Field {
     Gone,
     /// The description being rewritten.
     Body,
+    /// The comment of an annotation of a live page, which is only dictated into.
+    Mark,
     /// What is written under lines of the review guide, by the number of the draft.
     Guide(u32),
 }
@@ -45,6 +47,8 @@ type Asked = (String, char, Option<String>);
 pub struct State {
     /// The field the caret is in, and the page it is on.
     focused: Option<(Field, String)>,
+    /// What its open list hangs on.
+    hung: String,
     /// Its text when it was last looked at.
     seen: String,
     /// Escape closed the list of the trigger that starts here.
@@ -79,6 +83,7 @@ impl Main {
             Field::Rewrite => self.pull_rewriting().map(|(_, field)| field),
             Field::Gone => self.pull_rewrite_gone().map(|(_, field)| field),
             Field::Body => self.pull_field(Part::Body),
+            Field::Mark => self.mark_field(),
             Field::Guide(id) => self.guide_field(id),
         }
     }
@@ -91,6 +96,7 @@ impl Main {
             Field::Rewrite => self.pull_rewriting_mut(),
             Field::Gone => self.pull_gone_mut(),
             Field::Body => self.pull_field_mut(Part::Body),
+            Field::Mark => self.mark_field_mut(),
             Field::Guide(id) => self.guide_field_mut(id),
         }
     }
@@ -99,6 +105,22 @@ impl Main {
         let page = self.pull_key();
         (self.comment_help.focused.as_ref())
             .is_some_and(|(one, of)| *one == field && Some(of) == page.as_ref())
+    }
+
+    /// Keeps what the open list hangs on: the field that took the caret.
+    pub(crate) fn help_hang(&mut self, on: &str) {
+        on.clone_into(&mut self.comment_help.hung);
+    }
+
+    pub(crate) fn help_hung_on(&self) -> &str {
+        &self.comment_help.hung
+    }
+
+    /// The field the caret is in.
+    #[must_use]
+    pub fn help_focused_field(&self) -> Option<Field> {
+        let (field, _) = self.comment_help.focused.as_ref()?;
+        self.help_focused(*field).then_some(*field)
     }
 
     fn help_support(&self) -> Option<Support> {
@@ -118,7 +140,8 @@ impl Main {
     /// What is being typed at the caret of the field, where its list is open.
     #[must_use]
     pub fn help_trigger(&self, field: Field) -> Option<Trigger> {
-        if !self.help_focused(field) {
+        // While a field is dictated into it holds still, and lists nothing.
+        if !self.help_focused(field) || self.field_is_held(field) {
             return None;
         }
         let edit = self.help_edit(field)?;

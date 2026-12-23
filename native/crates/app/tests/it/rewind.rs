@@ -186,6 +186,7 @@ fn the_repositories_of_a_task_folder_go_back_where_its_own_snapshot_is_missing()
         facts.scopes.push(rewind::Scope {
             id: "lib".to_owned(),
             repository_path: Some("lib".to_owned()),
+            cwd: "/tasks/t1/lib".to_owned(),
             ..rewind::Scope::default()
         });
         facts.marks.push(lib);
@@ -199,7 +200,7 @@ fn the_repositories_of_a_task_folder_go_back_where_its_own_snapshot_is_missing()
         .pop()
         .expect("asked");
     assert!(asked["worktreePath"].is_string(), "{asked}");
-    let folder = json!({"taskFolder": {"projectIsWorktree": false}});
+    let folder = json!({"taskFolder": {"root": "/tasks/t1", "projectIsWorktree": false}});
     answer(&mut runtime, number, Ok(folder));
     let words = runtime.elements().into_iter();
     let words = words
@@ -252,7 +253,7 @@ fn a_failure_is_shown_and_the_field_stays_as_it_is() {
     let mut runtime = scene("rewind");
     let (number, _) = rewind_second(&mut runtime);
     let refusal = Refusal {
-        tag: "OrchestrationV2DispatchError".into(),
+        tag: "OrchestrationV2DispatchCommandError".into(),
         text: "File restore requires an isolated worktree.".into(),
     };
     answer(&mut runtime, number, Err(refusal));
@@ -389,6 +390,7 @@ fn carrying(runtime: &mut Runtime<App>, attachments: Vec<Value>, context: Value)
         let mut items: Vec<_> = thread.items.to_vec();
         let mut item: Item = (*items[2]).clone();
         item.kind = Kind::User {
+            steer: None,
             text: AGAIN.into(),
             attachments,
             context,
@@ -535,6 +537,7 @@ fn lines_of_a_terminal_and_of_a_diff_come_back_as_chips_and_are_sent_again() {
         let mut items: Vec<_> = thread.items.to_vec();
         let mut item: Item = (*items[2]).clone();
         item.kind = Kind::User {
+            steer: None,
             text: WORDS.into(),
             attachments: Vec::new(),
             context: sent,
@@ -617,7 +620,7 @@ fn a_try_that_was_given_up_still_gives_its_message_back() {
     let (number, _) = rewind_second(&mut runtime);
     assert_eq!(rollbacks(&runtime).len(), 2);
     let busy = Refusal {
-        tag: "OrchestrationV2DispatchError".into(),
+        tag: "OrchestrationV2DispatchCommandError".into(),
         text: "A rollback is under way.".into(),
     };
     answer(&mut runtime, number, Err(busy));
@@ -971,6 +974,7 @@ fn a_quote_in_the_message_comes_back_as_its_chip() {
         let mut items: Vec<_> = thread.items.to_vec();
         let mut item: Item = (*items[2]).clone();
         item.kind = Kind::User {
+            steer: None,
             text: words,
             attachments: Vec::new(),
             context: Value::Null,

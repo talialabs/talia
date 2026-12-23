@@ -7,7 +7,7 @@ use talia_native_client::threads::Mode;
 use crate::app::threads::{Draft, Menu, Stage};
 use crate::app::{App, Main};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::{composer, icons, pane_view, project_setup_view, starts_view, tabs_view};
+use crate::{choose, composer, icons, project_setup_view, starts_view, tabs_view};
 
 /// The widest the list of projects is.
 const PROJECTS: f32 = 440.0;
@@ -179,13 +179,8 @@ fn strip(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
                     main.open_draft_menu(menu);
-                    // Rune moves the focus to a new field by itself only in a modal.
-                    if main.threads.menu == Some(Menu::Base) {
-                        pane_view::focus_now(main, tx, "ref-search", false);
-                    } else if main.threads.menu == Some(Menu::Repositories) {
-                        // Only a long list has a filter.
-                        pane_view::focus_now(main, tx, "repository-filter", false);
-                    }
+                    // Rune moves the focus into a new list by itself only in a modal.
+                    choose::focus_list(main, tx, false);
                 }
             })
     };
@@ -243,10 +238,13 @@ fn strip(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
     });
     let branch = (own && draft.is_repo()).then(|| {
         let name = starts_view::branch_name(draft);
+        let chosen = draft.base().map(|base| base.name.as_str());
+        let copies = crate::small_menu_view::branch(chosen.unwrap_or_default());
         match mode {
             Mode::Worktree => button("base-branch", Menu::Base, name, draft.branch_words()),
             Mode::Checkout => button("branch", Menu::Base, name, draft.branch_words()),
         }
+        .on_secondary_press(copies)
     });
     let line = row()
         .key("strip-line")

@@ -14,7 +14,7 @@ use talia_native_client::background::{PullNews, Wake};
 use talia_native_client::events::{self, Author, Opens};
 use talia_native_client::file_link;
 use talia_native_client::sent;
-use talia_native_client::thread::{Item, Kind};
+use talia_native_client::thread::{Item, Kind, Status, Steer};
 
 use crate::app::conversation::Loaded;
 use crate::app::notices::Notice;
@@ -24,7 +24,7 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
 use crate::{
     annotation_card, code_blocks_view, diff_comments, file_icons, icons, links_view, media,
-    navigate_view, quotes_view,
+    navigate_view, quotes_view, recording_view,
 };
 
 /// What these rows draw that is not in their item.
@@ -242,15 +242,90 @@ fn moved(shown: &Shown, from: Option<&str>) -> El {
         .child(line(shown.look, &icons::MONITOR_UP, words, &detail))
 }
 
-/// How many lines of words stay in sight of a long message.
-const FOLDED_LINES: usize = 8;
+/// The mark of a message that was sent into a running turn (`UserMessageMeta`).
+pub(crate) fn steer_mark(look: &Look, item: &Item) -> Option<El> {
+    let Kind::User { steer, .. } = item.kind else {
+        return None;
+    };
+    let about = steer_about(steer?);
+    // Still pending: the agent has not come to it.
+    let unread = item.status == Status::Running;
+    let help = if unread {
+        "Waiting for the agent to read this. It reads steers between steps, after a running \
+         command finishes."
+    } else {
+        about
+    };
+    let word = |words: &str| text(words.to_owned()).font(TINY).color(look.faint);
+    Some(
+        row()
+            .key("steer")
+            .pr(4.0)
+            .gap(4.0)
+            .items_center()
+            .help(help)
+            .child(icon(&icons::REDO, 12.0).color(look.faint))
+            .child(word("steer"))
+            .children(unread.then(|| word("waiting to be read").ml(4.0))),
+    )
+}
 
-/// A message is long when it is at least twice as tall as what a fold leaves of it.
-fn is_long(words: &str) -> bool {
+/// What the time of a steer says where the mark is left out.
+pub(crate) fn steer_about(steer: Steer) -> &'static str {
+    match steer {
+        Steer::Sent => "Steered the active turn",
+        Steer::Promoted => "Originally queued, then promoted to steer the active turn",
+    }
+}
+
+/// Right under your own message a steer reads as its continuation: only its time says so.
+pub(crate) fn steer_joins(item: &Item, shown: &Shown) -> bool {
+    shown.joined
+        && matches!(
+            item.kind,
+            Kind::User {
+                author: Author::You,
+                ..
+            }
+        )
+}
+
+/// How much of a long message a fold leaves in sight (the web app's `max-h-44`). A message is
+/// folded when its words are at least twice as tall (`useTallEnoughToFold`).
+const FOLDED: f32 = 176.0;
+
+/// What a message is taken for before its words were laid out once, from its letters: the first
+/// frame of a long one is folded then.
+fn likely_long(words: &str) -> bool {
     // About as many letters as a line of the bubble holds.
     const WIDE: usize = 68;
     let lines = |line: &str| line.chars().count().div_ceil(WIDE).max(1);
-    words.lines().map(lines).sum::<usize>() >= 2 * FOLDED_LINES
+    words.lines().map(lines).sum::<usize>() >= 16
+}
+
+/// The words of a sent message, which say how tall they are, cut down while `folded`.
+fn measured(body: El, id: &str, long: bool, folded: bool) -> El {
+    let id = id.to_owned();
+    let words = col()
+        .key("words")
+        .on_layout_tx(
+            move |app: &mut App, [_, _, _, height]: [f32; 4], tx: &mut Tx| {
+                let tall = height >= 2.0 * FOLDED;
+                if let Some(main) = app.main_mut() {
+                    main.tall.insert(id.clone(), tall);
+                }
+                if tall == long {
+                    tx.live_only();
+                }
+            },
+        )
+        .child(body);
+    let held = col().child(words);
+    if folded {
+        held.max_h(FOLDED).clip_fade_linear(0.0, 0.0, 0.0, 28.0)
+    } else {
+        held
+    }
 }
 
 fn own(
@@ -268,21 +343,15 @@ fn own(
         _ => (None, "You".to_owned()),
     };
     let above = above.map(|above| text(above).font(TINY).color(look.muted));
-    let long = is_long(words);
+    let measure = shown.links.tall.get(&item.id).copied();
+    let long = measure.unwrap_or_else(|| likely_long(words));
     // What was sent without words shows alone, without a bubble around it; so do files whose
     // names are all the words there are.
     let cards = !matches!(author, Author::Guest(_)) && events::only_files(words, context, attached);
     let bubble = (!words.trim().is_empty() && !cards).then(|| {
         let body = body(item, shown, words, context);
         let body = navigate_view::found(look, body, &item.id, shown);
-        let body = if long && !shown.open {
-            col()
-                .max_h(FOLDED_LINES as f32 * 22.0)
-                .clip_fade_linear(0.0, 0.0, 0.0, 28.0)
-                .child(body)
-        } else {
-            body
-        };
+        let body = measured(body, &item.id, long, long && !shown.open);
         let toggles = item.id.clone();
         let more = long.then(|| {
             let words = if shown.open {
@@ -312,12 +381,15 @@ fn own(
             .children(more)
     });
     let (plain, _) = events::chips(words, context, attached);
+    let thread = shown.beside.or_else(|| shown.links.thread_id());
+    let thread = thread.unwrap_or_default();
     col()
         .hover_group()
         .pt(24.0)
         .gap(8.0)
         .items_end()
         .children(above)
+        .children(steer_mark(look, item).filter(|_| !steer_joins(item, shown)))
         .children(media::above(
             look,
             attached,
@@ -325,6 +397,7 @@ fn own(
             &item.id,
             shown.aside.events.files,
             shown.seen,
+            |file, total| recording_view::sent(look, shown.links, thread, file, total),
         ))
         .children(bubble)
         .children(held(shown, &item.id, context))
@@ -752,6 +825,7 @@ fn folded(item: &Item, shown: &Shown, words: &str, context: &Value, author: &Aut
         .gap(8.0)
         .items_end()
         .child(bubble)
+        .children(steer_mark(look, item))
         .children(held(shown, &item.id, context))
         .children(diff_comments::sent(look, context))
         .children(actions)
@@ -869,6 +943,7 @@ pub fn woken(item: &Item, wake: &Wake, shown: &Shown) -> El {
             "Open subagent",
             "Open subagent thread".to_owned(),
         )
+        .on_secondary_press(crate::small_menu_view::side(&thread))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.open_related(&thread);

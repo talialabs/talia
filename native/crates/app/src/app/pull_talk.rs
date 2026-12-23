@@ -14,7 +14,9 @@ use talia_native_client::time::Millis;
 use talia_native_client::{Call, Refusal, Store, pull_review};
 
 use super::Main;
+use super::comment_help::Field;
 use super::commits::pulls::Shown;
+use super::dictation::Press;
 use super::notices::Notice;
 
 /// How long "close with comment" waits for its second press, and how soon it takes one, as the
@@ -91,13 +93,14 @@ pub struct State {
     pressed: HashMap<(String, String), Vec<Pressed>>,
     /// The "add a reaction" menu that is open: its page and its button's key.
     reacting: Option<(String, String)>,
-    store: Option<Store>,
+    pub(super) store: Option<Store>,
     environment: String,
     /// The drafts as they were last written.
     kept: Drafts,
     /// The last write failed, and that was said.
     unwritten: bool,
     tries: u64,
+    pub(super) list: super::pull_talk_list::State,
 }
 
 impl State {
@@ -116,6 +119,7 @@ impl State {
         self.editing = old.editing;
         self.replying = old.replying;
         self.unfolded = old.unfolded;
+        self.list = old.list;
         on_its_way
     }
 
@@ -184,6 +188,7 @@ impl Main {
             }
         }
         self.pull_talk.environment = environment;
+        self.pull_talk.list.filter = store.pull_comment_filter();
         self.pull_talk.store = Some(store);
     }
 
@@ -274,6 +279,16 @@ impl Main {
         }
     }
 
+    /// Whether a review was begun: line comments are held, or a summary was typed.
+    #[must_use]
+    pub(crate) fn pull_review_started(&self) -> bool {
+        let summary = self
+            .talk_key()
+            .and_then(|key| self.pull_talk.summaries.get(&key));
+        summary.is_some_and(|summary| !summary.text.trim().is_empty())
+            || !self.pull_held().is_empty()
+    }
+
     /// Whether the composer holds a review's summary rather than a comment.
     #[must_use]
     pub fn pull_reviewing(&self) -> bool {
@@ -340,10 +355,11 @@ impl Main {
         let Some(detail) = self.pull_page().and_then(|page| page.detail.as_ref()) else {
             return;
         };
-        if body.trim().is_empty() || pull_talk::follow_up(detail) != Some(action) {
+        // While it records, the words are still to come.
+        let empty = body.trim().is_empty() && !self.field_is_held(Field::Draft);
+        if empty || pull_talk::follow_up(detail) != Some(action) {
             return;
         }
-        let kind = detail.provider.clone();
         if action == "close" {
             self.note_time(now);
             let asked = { self.pull_talk.closing.as_ref() }
@@ -358,6 +374,28 @@ impl Main {
             }
         }
         self.pull_talk.closing = None;
+        let press = Press::And {
+            page: page.to_owned(),
+            action,
+        };
+        if !self.field_send_waits(Field::Draft, press) {
+            self.post_comment_and(page, action);
+        }
+    }
+
+    /// Posts the comment and then does the action, which has been confirmed.
+    pub(super) fn post_comment_and(&mut self, page: &str, action: &'static str) {
+        if !self.talk_on(page) || self.pull_reviewing() || self.pull_stack_held() {
+            return;
+        }
+        let body = self.pull_draft().text.clone();
+        let Some(detail) = self.pull_page().and_then(|page| page.detail.as_ref()) else {
+            return;
+        };
+        if body.trim().is_empty() || pull_talk::follow_up(detail) != Some(action) {
+            return;
+        }
+        let kind = detail.provider.clone();
         let failed = "Could not post the comment";
         let Some(write) = self.talk_start(Slot::Composer, failed, "The host refused the comment.")
         else {
@@ -727,6 +765,11 @@ impl Main {
         })
     }
 
+    /// Grows with every send that starts, so that one that did not is told apart.
+    pub(super) fn pull_talk_tries(&self) -> u64 {
+        self.pull_talk.tries
+    }
+
     /// Takes the slot; none while it is taken.
     fn talk_start(
         &mut self,
@@ -836,6 +879,10 @@ impl Main {
         let body = self.pull_draft().text.clone();
         // A plain remark, or a review with its summary.
         let plain = !self.pull_reviewing();
+        // Not a second review beside the approval at the top of the page.
+        if !plain && self.pull_approving(page) {
+            return;
+        }
         // A plain remark takes no line comments with it.
         let held = if plain { &[][..] } else { self.pull_held() };
         let Some(detail) = self.pull_page().and_then(|page| page.detail.as_ref()) else {

@@ -1,6 +1,8 @@
 //! What a message can be run with: the providers of `server.getConfig` with their models and each
 //! model's options, the access modes, and a project's branches.
 
+use std::borrow::Cow;
+
 use serde_json::{Map, Value, json};
 
 use crate::model_list::ModelList;
@@ -20,7 +22,27 @@ pub struct Catalog {
     pub providers: Vec<Provider>,
     /// What the model list shows: every provider and model, older ones too.
     pub list: ModelList,
+    /// Those left out of `providers`, which a thread may still be on.
+    left_out: Vec<Provider>,
+    /// The instances that are turned off or unavailable.
+    locked: Vec<String>,
 }
+
+/// What the model button says of a selection, and the model whose options stand beside it.
+pub struct Shown<'a> {
+    pub words: Cow<'a, str>,
+    pub model: Option<&'a Model>,
+}
+
+/// The programs that find their models while they run (`RUNTIME_MODEL_CATALOG_DRIVERS`).
+const RUNTIME: [&str; 6] = [
+    "codex",
+    "opencode",
+    "antigravity",
+    "cursor",
+    "pi",
+    "acpRegistry",
+];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Provider {
@@ -95,8 +117,8 @@ impl Catalog {
     #[must_use]
     pub fn read(config: &Value) -> Self {
         let off = |one: &Value| one["enabled"] == json!(false) || one["installed"] == json!(false);
-        let listed = list(config, "providers").iter().filter(|one| !off(one));
-        let providers = listed.filter_map(|provider| {
+        let (mut providers, mut left_out, mut locked) = (Vec::new(), Vec::new(), Vec::new());
+        for provider in list(config, "providers") {
             let instance = text(provider, "instanceId");
             let driver = text(provider, "driver");
             let read = |legacy: bool| -> Vec<Model> {
@@ -118,7 +140,11 @@ impl Catalog {
                 name => name,
             };
             let legacy = read(true);
-            (!models.is_empty()).then(|| Provider {
+            if provider["enabled"] == json!(false) || provider["availability"] == "unavailable" {
+                locked.push(instance.clone());
+            }
+            let offered = !off(provider) && !models.is_empty();
+            let one = Provider {
                 badge: badge(config, provider),
                 legacy,
                 instance,
@@ -127,11 +153,19 @@ impl Catalog {
                 models,
                 modes: modes.collect(),
                 provided: crate::places::provided(provider),
-            })
-        });
+            };
+            let into = if offered {
+                &mut providers
+            } else {
+                &mut left_out
+            };
+            into.push(one);
+        }
         Self {
-            providers: providers.collect(),
+            providers,
             list: ModelList::read(config),
+            left_out,
+            locked,
         }
     }
 
@@ -148,10 +182,55 @@ impl Catalog {
             .iter()
             .find(|one| one.slug == selection.model)
     }
+
+    /// The model button's words (`ProviderModelPicker`), also for a provider that is not offered
+    /// and for a model in no list. Where the web app would put a list's default in the place of
+    /// such a model, this names the thread's, which is what gets sent.
+    #[must_use]
+    pub fn shown<'a>(&'a self, selection: &ModelSelection) -> Shown<'a> {
+        let (instance, slug) = (&selection.instance_id, selection.model.trim());
+        let mut every = self.providers.iter().chain(&self.left_out);
+        let provider = every.find(|one| one.instance == *instance);
+        if let Some(model) = provider.and_then(|one| one.called(slug)) {
+            return Shown {
+                words: Cow::Borrowed(&model.short),
+                model: Some(model),
+            };
+        }
+        let driver = provider.map_or("", |one| one.driver.as_str());
+        let locked = self.locked.contains(instance);
+        let words = if slug.is_empty() || (driver, slug) == ("antigravity", "antigravity-default") {
+            "Choose model".to_owned()
+        } else if (driver, slug) == ("acpRegistry", "default") {
+            let first = provider.filter(|_| !locked);
+            let first = first.and_then(|one| one.models.first());
+            first.map_or_else(|| slug.to_owned(), |model| model.short.clone())
+        } else if RUNTIME.contains(&driver) || locked {
+            model_names::button(driver, slug, "", "")
+        } else {
+            model_names::from_slug(slug)
+        };
+        Shown {
+            words: Cow::Owned(words),
+            model: None,
+        }
+    }
 }
 
 /// `shouldShowInstanceBadge`: an account with a colour, or one of several of the same program.
 fn badge(config: &Value, provider: &Value) -> Option<String> {
+    told_apart(config, provider).then(|| {
+        crate::usage::login_name(
+            &text(provider, "instanceId"),
+            &text(provider, "driver"),
+            &text(provider, "displayName"),
+        )
+    })
+}
+
+/// Whether a provider's sign needs its badge (`shouldShowInstanceBadge`): it has a colour, or
+/// another instance has the same logo.
+pub(crate) fn told_apart(config: &Value, provider: &Value) -> bool {
     let on = |one: &Value| one["enabled"] != json!(false);
     let kin = |one: &&Value| {
         one["driver"] == provider["driver"]
@@ -161,13 +240,7 @@ fn badge(config: &Value, provider: &Value) -> Option<String> {
     };
     let coloured = provider["accentColor"].as_str();
     let coloured = coloured.and_then(crate::providers::accent).is_some();
-    (coloured || list(config, "providers").iter().filter(kin).count() > 1).then(|| {
-        crate::usage::login_name(
-            &text(provider, "instanceId"),
-            &text(provider, "driver"),
-            &text(provider, "displayName"),
-        )
-    })
+    coloured || list(config, "providers").iter().filter(kin).count() > 1
 }
 
 fn model(driver: &str, model: &Value) -> Model {
@@ -228,6 +301,18 @@ impl Provider {
         self.models.iter().chain(&self.legacy)
     }
 
+    /// The model a thread means: by its slug, its name or another of its names
+    /// (`resolveSelectableModel`).
+    fn called(&self, slug: &str) -> Option<&Model> {
+        let same = |one: &str| one.eq_ignore_ascii_case(slug);
+        self.known(slug)
+            .or_else(|| self.every().find(|model| same(&model.name)))
+            .or_else(|| {
+                self.every()
+                    .find(|model| model.aliases.iter().any(|one| same(one)))
+            })
+    }
+
     /// The model with this slug.
     #[must_use]
     pub fn known(&self, slug: &str) -> Option<&Model> {
@@ -261,6 +346,39 @@ fn steps(descriptor: &Value, id: &str, choices: &[Choice]) -> Vec<Value> {
         .filter(|value| !injected.contains(value))
         .collect();
     if steps.len() < 2 { Vec::new() } else { steps }
+}
+
+/// Levels that keep their names beside bars: above the scale, or leaving the level to the agent
+/// (`NAMED_LEVELS` of `EffortGlyph.tsx`).
+const NAMED: &[&str] = &[
+    "ultracode",
+    "max",
+    "default",
+    "auto",
+    "t3:default",
+    "ultra",
+    "persistent",
+];
+
+/// How many bars a reasoning level is drawn as, and how many of them are filled
+/// (`resolveEffortGlyph`); none where its name is said instead.
+#[must_use]
+pub fn bars(one: &Trait, current: &Value) -> Option<(usize, usize)> {
+    let named = |value: &Value| value.as_str().is_some_and(|value| NAMED.contains(&value));
+    // `steps` already leaves out the levels put into the prompt.
+    let mut levels: Vec<&Value> = one.steps.iter().filter(|value| !named(value)).collect();
+    // More than seven no longer fit the height in whole pixels.
+    if !(2..=7).contains(&levels.len()) {
+        return None;
+    }
+    let off = |value: &Value| matches!(value.as_str(), Some("off" | "none"));
+    // An off level last says the list runs from high to low.
+    if levels.last().is_some_and(|value| off(value)) {
+        levels.reverse();
+    }
+    let none = usize::from(off(levels[0]));
+    let at = levels.iter().position(|value| *value == current)?;
+    Some((levels.len() - none, at + 1 - none))
 }
 
 /// The level above the chosen one, or below with `down`, going round (`getReasoningTraitStep`).
@@ -375,5 +493,26 @@ mod tests {
             json!({"instanceId": "claudeAgent", "model": "opus",
                    "options": [{"id": "effort", "value": "low"}]})
         );
+    }
+
+    #[test]
+    fn an_effort_is_drawn_as_the_web_app_draws_it() {
+        let cases: Value =
+            serde_json::from_str(include_str!("../tests/upstream/expected/effort_bars.json"))
+                .expect("the recorded answers");
+        for case in cases.as_array().expect("cases") {
+            let options: Vec<Value> = list(case, "ids")
+                .iter()
+                .map(|id| json!({"id": id, "label": id}))
+                .collect();
+            let read = model(
+                "codex",
+                &json!({"capabilities": {"optionDescriptors": [
+                    {"id": "effort", "label": "Effort", "type": "select", "options": options,
+                     "promptInjectedValues": case["injected"]}]}}),
+            );
+            let found = bars(&read.traits[0], &case["current"]).map(|(a, b)| json!([a, b]));
+            assert_eq!(found.unwrap_or(Value::Null), case["bars"], "{case}");
+        }
     }
 }

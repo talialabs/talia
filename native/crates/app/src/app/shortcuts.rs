@@ -27,9 +27,11 @@ use talia_native_client::tabs::Direction;
 use talia_native_client::time::Millis;
 
 use crate::app::browser::{ADDRESS, PAGE};
+use crate::app::comment_help::Field;
 use crate::app::notices::Notice;
 use crate::app::one_list::Go;
 use crate::app::pages::Page;
+use crate::app::pins;
 use crate::app::right::Surface;
 use crate::app::settings::Page as SettingsPage;
 use crate::app::usage::Metric;
@@ -37,8 +39,8 @@ use crate::app::ways::Then;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::{
-    browse_view, composer, model_picker_view, navigate_view, palette_view, pane_view, quotes_view,
-    sign_in_terminal_view, surfaces, tabs_view, terminal_view,
+    browse_view, browser_mark_view, composer, model_picker_view, navigate_view, palette_view,
+    pane_view, quotes_view, sign_in_terminal_view, spread_view, surfaces, tabs_view, terminal_view,
 };
 
 #[derive(Default)]
@@ -176,7 +178,8 @@ const DONE: &[(&str, Reach, Run)] = &[
         browse_view::find_in_file(main, tx) || navigate_view::find_in_thread(main, tx)
     }),
     ("thread.copyReference", Reach::Thread, |main, tx| {
-        let target = main.reference();
+        // The page of pull requests copies the one that stands beside its list.
+        let target = main.pull_beside_reference().or_else(|| main.reference());
         if let Some(target) = &target {
             tx.copy(target.value.clone());
             main.copied_reference(target.done, &target.value);
@@ -214,7 +217,11 @@ const DONE: &[(&str, Reach, Run)] = &[
     // Done in [`press`]: which machines have the project is the whole app's.
     ("composer.cycleHost", Reach::Thread, |_, _| false),
     ("composer.host", Reach::Thread, |_, _| false),
-    ("composer.dictation", Reach::Thread, |main, _| {
+    ("composer.dictation", Reach::Thread, |main, tx| {
+        // The web app takes the keyboard to the comment being dictated into.
+        if main.speaking_field() == Some(Field::Mark) {
+            tx.focus_in(main.pane_key(), browser_mark_view::FIELD, false);
+        }
         main.dictation_by_key()
     }),
     // Its own keys close it: [`press`].
@@ -261,20 +268,20 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("workspace.focusPrevious", Reach::List, |main, tx| {
         main.focus_area(true, tx)
     }),
-    ("composer.branch", Reach::Thread, |main, _| {
-        commands::branch_menu(main)
+    ("composer.branch", Reach::Thread, |main, tx| {
+        commands::keyboard_in(commands::branch_menu(main), main, tx)
     }),
     ("composer.decreaseEffort", Reach::Thread, |main, _| {
         commands::step_effort(main, true)
     }),
-    ("composer.effort", Reach::Thread, |main, _| {
-        commands::effort_menu(main)
+    ("composer.effort", Reach::Thread, |main, tx| {
+        commands::keyboard_in(commands::effort_menu(main), main, tx)
     }),
     ("composer.increaseEffort", Reach::Thread, |main, _| {
         commands::step_effort(main, false)
     }),
-    ("composer.mode", Reach::Thread, |main, _| {
-        commands::access_menu(main)
+    ("composer.mode", Reach::Thread, |main, tx| {
+        commands::keyboard_in(commands::access_menu(main), main, tx)
     }),
     ("composer.previousWorktree", Reach::Thread, |main, _| {
         commands::previous_worktree(main)
@@ -284,8 +291,8 @@ const DONE: &[(&str, Reach, Run)] = &[
         Reach::Thread,
         commands::send_alternate,
     ),
-    ("composer.workspace", Reach::Thread, |main, _| {
-        commands::workspace_menu(main)
+    ("composer.workspace", Reach::Thread, |main, tx| {
+        commands::keyboard_in(commands::workspace_menu(main), main, tx)
     }),
     ("diff.toggle", Reach::Thread, |main, tx| {
         surfaces::toggle_diff(main, tx);
@@ -787,12 +794,13 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     // With more than one server, or with groups, the list these go by is not the screen's rows as
     // they come.
     let Some(to) = to.filter(|_| by_list) else {
-        let taken = main.run_command(&command, now, tx);
+        let ran = main.run_command(&command, now, tx);
         // A send by a command of the field is looked at in the same press, as Return is.
         if name.starts_with("composer.") {
             app.spread_tick(tx);
         }
-        return taken;
+        app.window_asks(tx);
+        return ran;
     };
     if !main.reaches(name, Reach::List) {
         return false;
@@ -819,13 +827,17 @@ fn host_key(app: &mut App, name: &str, tx: &mut Tx) -> bool {
         if let Some(main) = app.main_mut() {
             main.open_machine_menu();
         }
+        spread_view::focus(app, tx, true);
         app.spread_tick(tx);
         return true;
     }
-    let machines = &facts.machines;
-    let here = machines.iter().position(|one| one.current).unwrap_or(0);
-    let next = &machines[(here + 1) % machines.len()];
-    app.choose_machine(&next.environment, tx);
+    let pinned = app.main().map(Main::pinned_machines).unwrap_or_default();
+    let ids = { facts.machines.iter() }.map(|one| one.environment.as_str());
+    let current = { facts.machines.iter() }.find(|one| one.current);
+    let current = current.map(|one| one.environment.as_str());
+    if let Some(next) = pins::next_shown(ids.collect(), &pinned, current) {
+        app.choose_machine(next, tx);
+    }
     true
 }
 
@@ -933,7 +945,13 @@ impl Main {
         match reach {
             Reach::Everywhere => true,
             Reach::List => list,
-            Reach::Thread => list && self.page().is_none(),
+            Reach::Thread => {
+                // A field of a pull request's page is dictated into on its page.
+                let field = name == "composer.dictation" && self.speaking_field().is_some();
+                let beside =
+                    || name == "thread.copyReference" && self.pull_beside_reference().is_some();
+                list && (field || self.page().is_none() || beside())
+            }
         }
     }
 

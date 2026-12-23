@@ -13,7 +13,7 @@ use crate::{scene, settle};
 
 fn refusal() -> Refusal {
     Refusal {
-        tag: "OrchestrationDispatchCommandError".into(),
+        tag: "OrchestrationV2DispatchCommandError".into(),
         text: "Thread t1 was deleted.".into(),
     }
 }
@@ -106,8 +106,8 @@ fn a_thread_lists_its_subagents_and_stops_one_of_them() {
         { all }.find(|one| one.key.as_deref() == Some(key))
     };
     let previous = row(&runtime, "lineage-previous").expect("the earlier ones");
-    assert_eq!(previous.label.as_deref(), Some("3 previous agents"));
-    // Those at work are there; the earlier ones, and one that a subagent started, are not.
+    assert_eq!(previous.label.as_deref(), Some("4 previous agents"));
+    // The one of a linked machine counts too. Those at work are there; the earlier ones, and one that a subagent started, are not.
     for (thread, shown) in [
         ("oil", true),
         ("wick", true),

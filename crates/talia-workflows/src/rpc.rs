@@ -51,11 +51,10 @@ macro_rules! unary {
 
 pub(crate) fn register(app: &mut Registry, service: &Arc<Service>) {
     let tasks = app.wants::<dyn TaskHooks>();
-    app.http(
-        Method::POST,
-        hooks::ROUTE,
-        hooks::route(service.clone(), tasks),
-    );
+    for path in [hooks::ROUTE, hooks::ROUTE_WITH_SLASH] {
+        let route = hooks::route(service.clone(), tasks.clone());
+        app.http(Method::POST, path, route);
+    }
     app.stream("workflows.subscribe", Subscribe(service.clone()));
     app.stream("workflows.counts", Counts(service.clone()));
     unary!(app, service, "workflows.get", |service, request| {

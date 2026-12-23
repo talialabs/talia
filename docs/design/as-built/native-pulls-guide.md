@@ -23,7 +23,7 @@ code and tried with a scripted server; not compared picture against picture.
 | Commenting: `inlineComment` and the viewer's `comment` | same |
 | A question of a stop and lines go to an agent, the guide kept beside | same |
 | "Finish review" opens the review composer; none without a verdict to give | differs: goes to the Summary, where the review is written |
-| Tells the page once the tour is on screen (`onTourShown`) | missing: nothing here waits for it |
+| Tells the page once the tour is on screen (`onTourShown`) | no use here |
 
 ## GuideTour
 
@@ -31,7 +31,7 @@ code and tried with a scripted server; not compared picture against picture.
 | --- | --- |
 | Rail 16rem beside from 56rem, else folded away | same |
 | Rail stays in sight while the stop is scrolled | same: it is a column of its own |
-| Content at most 100rem, centred | missing: stays at the left |
+| Content at most 100rem, centred | same |
 | Banner above the stop | same |
 | "The diff could not be loaded, so excerpts are missing: …" | same |
 | "This change has no files to tour." | same |
@@ -48,7 +48,7 @@ code and tried with a scripted server; not compared picture against picture.
 | "J" "K" caps, gone below 30rem | same |
 | Title and summary (markdown), at most 60rem | same |
 | Attention: eye, its kind, the note | same |
-| Excerpts, then notes; from 90rem the notes in a column of 20rem | same; differs: the column scrolls with the stop, it does not stay |
+| Excerpts, then notes; from 90rem the notes in a column of 20rem that stays in sight | same |
 | "Also in this stop" / "Files in this stop", rows that unfold | same |
 | Row: chevron, file sign, path, note, +/- ; unfolded the note goes under | same |
 | "Loading the diff..." / "This file is not in the loaded diff." | same; a file without text lines says "There is no text diff of this file." |

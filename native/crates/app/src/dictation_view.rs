@@ -1,7 +1,7 @@
 //! Dictation as it is seen: the microphone beside the message field, the words as they come, and
 //! the settings page where the user says where their sound may go.
 
-use rune::{El, Key, KeyEvent, ScrollSpec, Span, Tx, col, el, icon, row, text};
+use rune::{El, Key, KeyEvent, PointerPress, ScrollSpec, Span, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Dialog, Spinner};
 use talia_native_client::dictation::{Chosen, Way};
 
@@ -9,6 +9,7 @@ use crate::app::dictation::{Dictating, Phase};
 use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::palette_view::keys_of;
 use crate::settings_page::heading;
 use crate::speech_models_view;
 use crate::{
@@ -22,7 +23,11 @@ pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
     // "Raw audio" records a file, with no place for the sound to be written down.
     let audio = main.attaches_audio();
     if shown.is_none() && main.voice_way().is_none() && !audio {
-        return (main.voice_needs_model() && main.thread_id().is_some()).then(|| set_up(look));
+        main.thread_id()?;
+        if main.voice_needs_model() {
+            return Some(set_up(look));
+        }
+        return main.voice_unavailable().map(|why| unavailable(look, why));
     }
     main.thread_id()?;
     let phase = shown.as_ref().map(|shown| shown.phase);
@@ -64,10 +69,15 @@ pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
         .radius(10.0)
         .center()
         .child(sign);
-    let button = if said.is_empty() {
-        button.help(name)
-    } else {
-        button.help(said.to_owned())
+    // The shortcut is named where a press of it would do what the button does.
+    let keys = keys_of(main, "composer.dictation");
+    let button = match (phase, keys) {
+        (None, Some(keys)) if on && said.is_empty() => button.help(format!("{name} ({keys})")),
+        (Some(Phase::Recording), Some(keys)) => {
+            button.help(format!("{name} ({keys}). Cancel voice input (Esc)"))
+        }
+        _ if said.is_empty() => button.help(name),
+        _ => button.help(said.to_owned()),
     };
     let button = if matches!(phase, Some(Phase::Recording)) {
         button.fill(look.hover).border(1.0, look.line)
@@ -88,11 +98,12 @@ pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
     } else {
         button
     };
+    let button = button.on_secondary_press(voice_menu(false));
     // The button's name says what a click does; this says what is happening.
     Some(row().key("dictation").child(button).child(status(said)))
 }
 
-fn sign(look: &Look, shown: Option<&Dictating<'_>>) -> El {
+pub(crate) fn sign(look: &Look, shown: Option<&Dictating<'_>>) -> El {
     match shown.map(|shown| (shown.phase, shown.levels)) {
         Some((Phase::Recording, levels)) => bars(look, levels),
         Some((Phase::Preparing | Phase::Transcribing, _)) => {
@@ -102,6 +113,31 @@ fn sign(look: &Look, shown: Option<&Dictating<'_>>) -> El {
         Some((Phase::Silent { .. }, _)) => icon(&icons::ERROR, 16.0).color(look.muted),
         None => icon(&icons::MIC, 16.0).color(look.muted),
     }
+}
+
+/// The right press of the microphone, which finishes or gives up without a second button.
+fn voice_menu(comment: bool) -> impl Fn(&mut App, PointerPress, &mut Tx) + 'static {
+    move |app: &mut App, at, _: &mut Tx| {
+        if let Some(main) = app.main_mut() {
+            main.open_voice_menu(comment, at);
+        }
+    }
+}
+
+/// The button while nothing can be recorded from here: dimmed, and says why.
+fn unavailable(look: &Look, why: String) -> El {
+    let button = el()
+        .key("dictate")
+        .role("button")
+        .focusable(true)
+        .label(why.clone())
+        .help(why)
+        .aria_disabled(true)
+        .size(32.0, 32.0)
+        .radius(10.0)
+        .center()
+        .child(icon(&icons::MIC, 16.0).color(look.faint));
+    row().key("dictation").child(button)
 }
 
 /// The microphone in the popover of a comment on a quote, and what is happening beside it.
@@ -138,7 +174,8 @@ pub fn comment_button(look: &Look, main: &Main) -> Option<El> {
         .radius(8.0)
         .center()
         .hover_fill(look.hover)
-        .child(sign(look, shown.as_ref()));
+        .child(sign(look, shown.as_ref()))
+        .on_secondary_press(voice_menu(true));
     let button = if matches!(phase, Some(Phase::Transcribing)) && !cleaning {
         button.aria_disabled(true)
     } else {
@@ -222,7 +259,7 @@ pub fn preview(look: &Look, main: &Main) -> Option<El> {
     live(look, main.dictating()?).map(|words| words.mx(12.0).mt(10.0))
 }
 
-fn live(look: &Look, shown: Dictating<'_>) -> Option<El> {
+pub(crate) fn live(look: &Look, shown: Dictating<'_>) -> Option<El> {
     let Dictating { phase, partial, .. } = shown;
     if !matches!(phase, Phase::Recording | Phase::Transcribing) {
         return None;
@@ -282,7 +319,12 @@ pub fn page(look: &Look, main: &Main, layers: &mut Vec<El>) -> El {
     let ways = offer.map(|offer| offer.ways()).unwrap_or_default();
     let unset = chosen == Chosen::Nothing;
     let local = main.voice_is_local() && ways.contains(&Way::Server);
-    let about = if unset && local {
+    // The chosen server has no engine of its own (`chosenUnsupported`).
+    let cannot =
+        chosen == Chosen::Way(Way::Server) && offer.is_some_and(|offer| offer.engine.is_none());
+    let about = if cannot {
+        format!("{environment} can’t transcribe audio locally. Choose another destination.")
+    } else if unset && local {
         format!("Your first dictation uses {environment}, so audio stays on this computer.")
     } else {
         "Where your speech is turned into text.".to_owned()
