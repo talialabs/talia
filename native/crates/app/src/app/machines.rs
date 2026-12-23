@@ -107,7 +107,7 @@ impl State {
     }
 
     /// The same, to look at only.
-    pub(super) fn every_parked_by_id(&self) -> impl Iterator<Item = (&str, &Main)> {
+    pub(crate) fn every_parked_by_id(&self) -> impl Iterator<Item = (&str, &Main)> {
         self.parked.iter().map(|(id, main)| (id.as_str(), &**main))
     }
 
@@ -278,6 +278,14 @@ impl App {
                 self.sync_forwards();
             }
             screen @ Screen::Pairing(_) => self.screen = screen,
+        }
+    }
+
+    /// An event of a server that is not shown, for a test.
+    #[doc(hidden)]
+    pub fn parked_hears(&mut self, environment_id: &str, event: Event) {
+        if let Some(main) = self.machines.parked_main(environment_id) {
+            main.heard(event);
         }
     }
 

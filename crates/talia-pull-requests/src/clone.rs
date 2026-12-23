@@ -271,6 +271,15 @@ impl Repositories {
         self
     }
 
+    /// Asks `api` in the place of Cursor Origin's own, for a test to answer.
+    #[must_use]
+    pub fn with_origin_api(mut self, api: String) -> Self {
+        if let Some(hosted) = &mut self.hosted {
+            hosted.origin.set_api(api);
+        }
+        self
+    }
+
     #[must_use]
     pub fn with_clock(mut self, clock: Arc<dyn Clock>) -> Self {
         self.clock = clock;

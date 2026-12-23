@@ -404,7 +404,11 @@ impl Shared {
         selection: &ModelSelection,
         policy: &RuntimePolicy,
     ) -> Result<(), AcpError> {
+        // Of an agent that is not running nothing but its start is known, so
+        // it is asked again once it has greeted.
+        self.permitted(policy).await?;
         self.revive().await?;
+        self.permitted(policy).await?;
         let active = self.lock().active.as_deref() == Some(native);
         // A session that was just reopened and could not be set up, or whose
         // setting up was given up, is reopened again the next time.
@@ -634,9 +638,19 @@ impl Shared {
             )));
         };
         let (selection, policy) = (&input.model_selection, &input.runtime_policy);
-        self.prepare(&native, selection, policy)
-            .await
-            .map_err(|error| refused(self.cause(error)))?;
+        let prepared = self.prepare(&native, selection, policy).await;
+        prepared.map_err(|error| {
+            let unasked = matches!(error, AcpError::Refused(_));
+            let mut error = refused(self.cause(error));
+            if let AdapterError::TurnStart {
+                refused_before_prompt,
+                ..
+            } = &mut error
+            {
+                *refused_before_prompt = unasked;
+            }
+            error
+        })?;
         // The agent may have dropped the model since it was set.
         if let Some(runtime) = self.runtime() {
             let checked = self.adapter.flavor.check_model(&runtime, selection);
@@ -1472,6 +1486,10 @@ impl Shared {
         };
         let _transition = self.transitions.lock().await;
         self.lock().names.scoped = scoped(thread);
+        if let Some(policy) = &input.runtime_policy {
+            let allowed = self.permitted(policy).await;
+            allowed.map_err(|error| self.protocol_of(error))?;
+        }
         self.revive()
             .await
             .map_err(|error| self.protocol_of(error))?;
