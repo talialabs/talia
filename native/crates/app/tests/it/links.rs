@@ -267,11 +267,7 @@ fn a_collapsible_part_opens_and_closes() {
     assert!(says(&runtime, "That is all."));
     let title = "The log of the first try";
     let press = |runtime: &mut Runtime<App>, name: &str| {
-        let found = runtime.elements().into_iter().find(|one| {
-            one.accessible_name.as_deref() == Some(name) && one.role.as_deref() == Some("button")
-        });
-        let [x, y, w, h] = found.unwrap_or_else(|| panic!("no {name}")).rect;
-        runtime.click_at(x + w / 2.0, y + h / 2.0);
+        runtime.click_by_role("button", name);
         settle(runtime);
     };
     press(&mut runtime, title);

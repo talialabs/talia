@@ -18,8 +18,6 @@ pub const ISSUE: &str = "https://github.com/harbour/lighthouse/issues/41";
 pub const THREAD: &str = "t3-thread://v1/t4";
 pub const PAGE: &str = "https://example.com/tides";
 pub const CODE: &str = "src/lamp.rs:12";
-pub const PICTURE: &str = "notes/dusk.png";
-pub const CHART: &str = "notes/chart.html";
 
 const SAID: &str = "The lamp's state is written on every change in \
 https://github.com/harbour/lighthouse/pull/44, which closes \
