@@ -72,7 +72,7 @@ struct Input {
 /// Takes back what was typed into a field. True when there was something to take back.
 type Back = Box<dyn Fn(&mut Main) -> bool>;
 
-/// A field. It saves on Return, and, unless it holds a secret, when it is left.
+/// A field. It saves on Return and when it is left; a secret one only what was typed into it.
 fn input(look: &Look, main: &Main, one: Input) -> Option<El> {
     let Input {
         scope,
@@ -118,11 +118,9 @@ fn input(look: &Look, main: &Main, one: Input) -> Option<El> {
         }
     };
     field = field.on_submit(submit);
-    let left = matches!(
-        saves,
-        Saves::Name | Saves::Config(_) | Saves::Variables | Saves::Reference(_) | Saves::Arguments
-    );
-    if !secure && left {
+    // Not the wizard's fields: its values go when the provider is added.
+    let left = !matches!(saves, Saves::Nothing | Saves::Label | Saves::Id);
+    if left {
         field = field.on_blur(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 save(main, saves, false);

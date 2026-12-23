@@ -1,11 +1,13 @@
 //! Providers: several accounts, keys and variables, models, installing and updating.
 
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::providers::{Scope, Text};
+use talia_native::app::settings::Page;
 use talia_native::{host_with, scenes};
 use talia_native_client::{Action, Event, Refusal, Store};
 use talia_native_testing::{Home, PATIENCE, Server};
@@ -990,21 +992,31 @@ fn read(path: &std::path::Path) -> String {
     std::fs::read_to_string(path).unwrap_or_default()
 }
 
+/// The files under `folder` that have these words in them.
+fn holding(folder: &Path, words: &str) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return found;
+    };
+    for path in entries.filter_map(Result::ok).map(|entry| entry.path()) {
+        if path.is_dir() {
+            found.extend(holding(&path, words));
+        } else {
+            let bytes = std::fs::read(&path).unwrap_or_default();
+            if bytes
+                .windows(words.len())
+                .any(|part| part == words.as_bytes())
+            {
+                found.push(path);
+            }
+        }
+    }
+    found
+}
+
 /// Whether any file under `folder` holds these words.
 fn holds(folder: &std::path::Path, words: &str) -> bool {
-    let Ok(entries) = std::fs::read_dir(folder) else {
-        return false;
-    };
-    entries.filter_map(Result::ok).any(|entry| {
-        let path = entry.path();
-        if path.is_dir() {
-            return holds(&path, words);
-        }
-        let bytes = std::fs::read(path).unwrap_or_default();
-        bytes
-            .windows(words.len())
-            .any(|window| window == words.as_bytes())
-    })
+    !holding(folder, words).is_empty()
 }
 
 #[test]
@@ -1434,4 +1446,114 @@ fn favourites_need_only_the_right_to_write_settings() {
     told(&mut runtime, true);
     assert!(stars(&runtime).iter().all(|(_, off)| !off));
     assert!(runtime.find("models-add").is_some());
+}
+
+/// A value typed into a sensitive variable is kept however the field is left: for another field,
+/// another page or provider, with the settings closed or the app quit. One left as it was found
+/// keeps what is stored. The server's secrets are the only files that have a value.
+#[test]
+fn a_typed_secret_is_kept_however_its_field_is_left() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, talia_native::clock);
+    let mut runtime = host.headless_runtime_with_on_ready(TALL, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the providers", |runtime| {
+        let config = runtime.state.main().map(|main| main.server_config());
+        config.is_some_and(|config| config.value()["providers"].as_array().is_some())
+    });
+
+    let secrets = home.path().join("base/userdata/secrets");
+    let kept_only_by_the_server = |value: &str| {
+        let found = holding(home.path(), value);
+        !found.is_empty() && found.iter().all(|file| file.starts_with(&secrets))
+    };
+    let card = |runtime: &mut Runtime<App>| {
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.open_settings(Page::Providers);
+        main.show_provider("claudeAgent");
+        settle(runtime);
+    };
+    type Leave = fn(&mut Runtime<App>);
+    let ways: [(&str, Leave); 5] = [
+        ("FIELD", |runtime| {
+            runtime.key(KeyEvent::from(Key::Tab));
+        }),
+        ("PAGE", |runtime| {
+            let main = runtime.state.main_mut().expect("the main screen");
+            main.open_settings(Page::General);
+        }),
+        ("PROVIDER", |runtime| {
+            let main = runtime.state.main_mut().expect("the main screen");
+            main.show_provider("codex");
+        }),
+        ("CLOSE", |runtime| {
+            let main = runtime.state.main_mut().expect("the main screen");
+            main.close_settings();
+        }),
+        ("QUIT", |runtime| {
+            runtime.update(talia_native::app::quit);
+        }),
+    ];
+    let value = |way: usize| format!("zq-lantern-{way}{way}{way}");
+    for (way, (name, leave)) in ways.iter().enumerate() {
+        if *name == "QUIT" {
+            // A stored secret whose field is only visited is not written over.
+            card(&mut runtime);
+            let id = row_id(&runtime, "PASS_FIELD");
+            press(&mut runtime, &format!("provider-var-value-{id}"));
+            runtime.key(KeyEvent::from(Key::Tab));
+            let main = runtime.state.main_mut().expect("the main screen");
+            main.close_settings();
+            settle(&mut runtime);
+        }
+        card(&mut runtime);
+        press(&mut runtime, "provider-var-add");
+        let rows = &main_of(&runtime).provider_editor().expect("a card").rows;
+        let id = rows.last().expect("the new row").id;
+        let name_of_it = format!("PASS_{name}");
+        type_in(
+            &mut runtime,
+            &format!("provider-var-name-{id}"),
+            &name_of_it,
+        );
+        type_in(
+            &mut runtime,
+            &format!("provider-var-value-{id}"),
+            &value(way),
+        );
+        leave(&mut runtime);
+        settle(&mut runtime);
+        let start = Instant::now();
+        while !kept_only_by_the_server(&value(way)) {
+            assert!(start.elapsed() < PATIENCE, "not kept: {name}");
+            runtime.frame(FRAME);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        if *name != "QUIT" {
+            // Heard, so the next change does not wait behind this one.
+            until(&mut runtime, "the answer", |runtime| {
+                let config = main_of(runtime).server_config().value();
+                let entry = &config["settings"]["providerInstances"]["claudeAgent"];
+                entry["environment"].to_string().contains(&name_of_it)
+            });
+        }
+    }
+    for (way, (name, _)) in ways.iter().enumerate() {
+        assert!(
+            kept_only_by_the_server(&value(way)),
+            "no longer kept: {name}"
+        );
+    }
+    drop(runtime);
+    tokio.block_on(server.kill());
 }

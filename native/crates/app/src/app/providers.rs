@@ -660,6 +660,21 @@ const UPDATE_FAILED: &str = "Could not update provider instance";
 /// A press does not answer a question until a double click would be over, at the least this long.
 const DOUBLE_CLICK: f64 = 0.4;
 
+/// Writes the variables into the entry and empties the secret fields that went. False, with
+/// nothing written, when a row cannot be saved.
+fn send_rows(entry: &mut Entry, editor: &mut Editor) -> bool {
+    let rows: Vec<Row> = editor.rows.iter().map(RowDraft::row).collect();
+    let sent = providers::set_variables(entry, env_of(&editor.driver), &rows);
+    if sent {
+        for row in &mut editor.rows {
+            if row.sensitive && !row.value.text.is_empty() {
+                row.value.replace_text("");
+            }
+        }
+    }
+    sent
+}
+
 impl Main {
     #[must_use]
     pub fn provider_editor(&self) -> Option<&Editor> {
@@ -1287,6 +1302,35 @@ impl Main {
         });
     }
 
+    /// Sends what stands typed in the secret fields of the card, as one change. For the ways out
+    /// that do not leave the field first: another page or provider, the settings closed, the app
+    /// quit. A field with nothing in it keeps what is stored.
+    pub(super) fn commit_typed_secrets(&mut self) {
+        let mut blocked = false;
+        self.edit_shown(|entry, editor| {
+            let fields = fields_of(&editor.driver);
+            for (key, edit) in &mut editor.fields {
+                let secrets = fields.iter().filter(|one| one.control == Control::Secret);
+                let field = { secrets }.find(|one| one.key == *key);
+                if let Some(field) = field.filter(|_| !edit.text.trim().is_empty()) {
+                    providers::set_field(entry, field, &std::mem::replace(edit, secret()).text);
+                }
+            }
+            for (field, edit) in env_of(&editor.driver).iter().zip(&mut editor.env) {
+                if !edit.text.trim().is_empty() {
+                    providers::set_env(entry, field, &std::mem::replace(edit, secret()).text);
+                }
+            }
+            let typed = |row: &RowDraft| row.sensitive && !row.value.text.is_empty();
+            if editor.rows.iter().any(typed) {
+                blocked = !send_rows(entry, editor);
+            }
+        });
+        if blocked {
+            self.say_blocked();
+        }
+    }
+
     pub fn clear_env(&mut self, at: usize) {
         self.edit_shown(|entry, editor| {
             if let Some(field) = env_of(&editor.driver).get(at) {
@@ -1316,18 +1360,7 @@ impl Main {
     /// Saves the variables. False when a row that cannot be saved holds all of them back.
     pub fn commit_variables(&mut self) -> bool {
         let mut sent = true;
-        self.edit_shown(|entry, editor| {
-            let rows: Vec<Row> = editor.rows.iter().map(RowDraft::row).collect();
-            sent = providers::set_variables(entry, env_of(&editor.driver), &rows);
-            if !sent {
-                return;
-            }
-            for row in &mut editor.rows {
-                if row.sensitive && !row.value.text.is_empty() {
-                    row.value.replace_text("");
-                }
-            }
-        });
+        self.edit_shown(|entry, editor| sent = send_rows(entry, editor));
         sent
     }
 
@@ -1368,6 +1401,11 @@ impl Main {
         let Some(row) = editor.rows.iter_mut().find(|one| one.id == id) else {
             return;
         };
+        // One that is stored, or on its way, is not unmasked: its field is empty, and that would
+        // be sent in its place. The press that left the field has just sent it.
+        if row.saved.as_ref().is_some_and(|one| one.saved_secret) {
+            return;
+        }
         row.sensitive = !row.sensitive;
         row.source = SourceDraft::new(None);
         let value = if row.sensitive {
