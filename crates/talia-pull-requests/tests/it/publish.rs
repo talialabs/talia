@@ -644,7 +644,9 @@ async fn a_forgejo_publish_goes_to_the_server_shown() -> anyhow::Result<()> {
     let fake = Fake::start().await?;
     let under = "https://a.example.test:3000/forge";
     let full = "https://a.example.test:3000/forge/octo/made";
-    let cases: [(&str, &[&str], bool, &str, Option<&str>); 7] = [
+    // Name, `gt`'s servers, whether it is slow, what was asked, where it goes.
+    type Case<'a> = (&'a str, &'a [&'a str], bool, &'a str, Option<&'a str>);
+    let cases: [Case; 7] = [
         ("one", &[A], false, "made", Some(A)),
         ("default", &[A, B], false, "made", Some(B)),
         (
