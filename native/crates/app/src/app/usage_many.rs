@@ -8,7 +8,6 @@
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 
-use serde_json::{Value, json};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::time::Millis;
 use talia_native_client::usage::{self, Answer, Ask, Usage, Window};
@@ -18,25 +17,6 @@ use super::usage::Metric;
 use super::usage_rest::{Outcome, Place};
 use super::{App, Main};
 use talia_native_client::usage::prices::Target;
-
-/// The pinned machines, as the web app keeps them among its connections (`pinnedEnvironmentIds`).
-pub(super) const PINNED: &str = "pinnedEnvironmentIds";
-
-/// `ids` as they are kept, with `id` among them or not.
-pub(super) fn pinned_with(kept: &Value, id: &str, pinned: bool) -> Value {
-    let mut ids: Vec<&str> = (kept.as_array().into_iter().flatten())
-        .filter_map(Value::as_str)
-        .filter(|one| *one != id)
-        .collect();
-    if pinned {
-        ids.push(id);
-    }
-    if ids.is_empty() {
-        Value::Null
-    } else {
-        json!(ids)
-    }
-}
 
 /// What the page keeps about the machines.
 #[derive(Debug, Default)]
@@ -335,13 +315,6 @@ impl App {
         }
     }
 
-    /// Pins a machine, or unpins it.
-    pub fn pin_usage_machine(&mut self, id: &str, pinned: bool) {
-        if let Some(main) = self.main_mut() {
-            main.change_preference(PINNED, |kept| pinned_with(&kept, id, pinned));
-        }
-    }
-
     /// The chosen machines and their sums.
     #[must_use]
     pub fn usage_together(&self) -> Together {
@@ -384,7 +357,7 @@ impl App {
             } else {
                 Status::Connecting
             };
-            let pinned = main.usage_machine_pinned(&one.id);
+            let pinned = main.machine_pinned(&one.id);
             listed.push((
                 one.id.clone(),
                 one.label.clone(),
@@ -583,15 +556,6 @@ impl App {
                 main.answer_usage_asks(allow, &instances, when);
             }
         }
-    }
-}
-
-impl Main {
-    #[must_use]
-    pub fn usage_machine_pinned(&self, id: &str) -> bool {
-        let kept = self.device().value(PINNED);
-        kept.as_array()
-            .is_some_and(|ids| ids.iter().any(|one| one == id))
     }
 }
 
