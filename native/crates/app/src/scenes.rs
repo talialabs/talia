@@ -393,8 +393,18 @@ const FIRST: &[(&str, Scene)] = &[
     ("new-thread-dark", |app| new_thread(app, true)),
     ("row-menu", |app| threads_scenes::row_menu(app, false)),
     ("row-menu-dark", |app| threads_scenes::row_menu(app, true)),
+    ("row-buttons", |app| threads_scenes::row_buttons(app, false)),
+    ("row-buttons-dark", |app| {
+        threads_scenes::row_buttons(app, true)
+    }),
     ("snooze", |app| threads_scenes::snooze(app, false)),
     ("snooze-dark", |app| threads_scenes::snooze(app, true)),
+    ("snoozed-shelf", |app| {
+        threads_scenes::snoozed_shelf(app, false);
+    }),
+    ("snoozed-shelf-dark", |app| {
+        threads_scenes::snoozed_shelf(app, true);
+    }),
     ("custom-snooze", |app| {
         threads_scenes::custom_snooze(app, false)
     }),
