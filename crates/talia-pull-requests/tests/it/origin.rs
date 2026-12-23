@@ -227,7 +227,7 @@ fn comparable(method: &str, mut answer: Value) -> Value {
     offered(&mut answer);
     let listed = match method {
         "list" if answer["ok"].is_object() => Some(&mut answer["ok"]),
-        "list" => answer["error"].get_mut("listResult"),
+        "list" => answer.pointer_mut("/error/listResult"),
         _ => None,
     };
     if let Some(listed) = listed {
@@ -235,11 +235,14 @@ fn comparable(method: &str, mut answer: Value) -> Value {
             entry["observedAt"] = json!(0);
         }
     }
-    if let Some(error) = answer["error"].as_object_mut() {
+    if let Some(Value::Object(error)) = answer.get_mut("error") {
         error.shift_remove("cause");
     }
     if matches!(method, "checks" | "detail") && answer["ok"].is_object() {
         answer["ok"]["observedAt"] = json!(0);
+    }
+    if let Some(root) = answer.pointer_mut("/ok/workspaceRoot") {
+        *root = json!("/work/app");
     }
     answer
 }
@@ -339,10 +342,18 @@ async fn the_pages_of_an_origin_project_answer_as_upstream_does() -> anyhow::Res
             assert!(!ran.to_string().contains(TOKEN), "{name}");
             for run in ran.as_array().unwrap() {
                 let theirs = case["programs"].as_array().unwrap();
-                assert!(theirs.contains(run), "{name}: {run} {theirs:?}");
+                // Who reads is asked beside the reads that fail.
+                let beside = said["error"].is_object() && *run == json!(WHO);
+                assert!(beside || theirs.contains(run), "{name}: {run} {theirs:?}");
             }
             if method == "summary" {
-                crate::sync::same_summary(&said, &case["answer"]);
+                // Upstream answers from a detail it still holds; the read of a
+                // summary alone does not say how the pull request merges.
+                let mut theirs = case["answer"].clone();
+                if let Some(Value::Object(summary)) = theirs.get_mut("ok") {
+                    summary.shift_remove("mergeability");
+                }
+                crate::sync::same_summary(&said, &theirs);
                 continue;
             }
             assert_eq!(
@@ -354,6 +365,8 @@ async fn the_pages_of_an_origin_project_answer_as_upstream_does() -> anyhow::Res
     }
     Ok(())
 }
+
+const WHO: [&str; 3] = ["auth", "status", "--json"];
 
 const UNCLEAR: &str =
     " It may have been done all the same; look at the pull request before trying again.";

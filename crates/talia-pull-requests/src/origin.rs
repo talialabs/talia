@@ -311,7 +311,7 @@ impl Origin {
             timeout: TIMEOUT,
             max_bytes: MAX_BYTES,
         };
-        let output = tool.run(self.clock.as_ref()).await;
+        let output = Box::pin(tool.run(self.clock.as_ref())).await;
         let output = output.map_err(|unrun| match unrun {
             Unrun::Missing => OriginError::new(
                 Kind::MissingTool,
@@ -414,7 +414,7 @@ impl Origin {
         let sent = self
             .http
             .send_following(0, method, &url, headers, body, MAX_BYTES, None);
-        talia_prims::timeout(self.clock.as_ref(), TIMEOUT, sent)
+        Box::pin(talia_prims::timeout(self.clock.as_ref(), TIMEOUT, sent))
             .await
             .and_then(Result::ok)
             .ok_or_else(|| OriginError::new(Kind::Failed, "Could not reach Cursor Origin."))
@@ -550,7 +550,8 @@ impl Origin {
                 )
             }
         })?;
-        let done = work.await;
+        // A page is many requests: its state is kept off the stack.
+        let done = Box::pin(work).await;
         let now = self.clock.now_millis();
         match &done {
             Ok(_) => self.limits.record_success(HOST, "", lease, now),

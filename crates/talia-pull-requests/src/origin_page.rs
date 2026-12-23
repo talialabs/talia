@@ -25,7 +25,7 @@ use crate::origin::{
 };
 use crate::origin_json::{
     Actor, Avatars, CheckRuns, Comments, Commits, Files, GitRef, Mergeability, Paged, Pull, Pulls,
-    Repo, Reviews, UNKNOWN_TIME, avatars_in, patch_of, rollup, threads, token_key,
+    Repo, Reviews, UNKNOWN_TIME, avatars_in, patch_of, threads, token_key,
 };
 use crate::origin_write;
 use crate::summary::{ReadFailure, Reason};
@@ -508,7 +508,7 @@ impl Listing {
             return Ok(held);
         }
         let mark = about.as_ref().map(|about| self.mark(about));
-        let found = read.await?;
+        let found = Box::pin(read).await?;
         match about {
             _ if found.is_null() => {}
             None => self.hold(key, found.clone()),
@@ -546,24 +546,23 @@ impl Listing {
         pages: &OriginPages,
         repository: &Repository,
         sha: Option<&str>,
-    ) -> Result<(Vec<Value>, bool), OriginError> {
+    ) -> Result<Vec<Value>, OriginError> {
         let Some(sha) = sha else {
-            return Ok((Vec::new(), false));
+            return Ok(Vec::new());
         };
         let path = repository_path(&repository.name)?;
         let path = format!("{path}/commits/{}/check-runs", segment(sha)?);
         let read = async {
             let found = pages.pages::<CheckRuns>(&repository.root, &path).await?;
             let checks: Vec<Value> = found.items.iter().map(|run| run.shown()).collect();
-            Ok(json!({ "checks": checks, "truncated": found.truncated }))
+            Ok(json!(checks))
         };
         let key = format!("origin checks {path}");
-        let mut found = self.origin_shared(key, SHARED_MS, None, read).await?;
-        let checks = match found["checks"].take() {
+        let found = self.origin_shared(key, SHARED_MS, None, read).await?;
+        Ok(match found {
             Value::Array(checks) => checks,
             _ => Vec::new(),
-        };
-        Ok((checks, found["truncated"] == true))
+        })
     }
 
     /// Whether the pull request merges without conflicts (`mergeabilityOf`).
@@ -676,18 +675,13 @@ impl Listing {
             unwaited(pages.origin.viewer(cwd)),
         )
         .await;
-        let (pull, (checks, more), avatars, mergeability) = of_pull?;
+        let (pull, checks, avatars, mergeability) = of_pull?;
         let merges = merges?;
         let viewer = match viewer {
             Ok(viewer) => Some(viewer),
             Err(error) if error.kind == Kind::RateLimited => None,
             Err(error) => return Err(error),
         };
-        // Those not read may have failed: green ones are then no pass.
-        let state = rollup(&checks).map(|state| match state {
-            "passing" if more => "pending",
-            state => state,
-        });
         let mut detail = Value::Object(pull.fields(&avatars));
         let own = json!({
             "provider": PROVIDER,
@@ -707,7 +701,6 @@ impl Listing {
             "closedAt": pull.closed_at(),
             "reviewers": [],
             "checks": checks,
-            "checksState": state,
             "mergeCapabilities": merges,
             "viewerPermissions": origin_write::viewer_permissions(),
         });
@@ -729,7 +722,7 @@ impl Listing {
     ) -> Result<Value, Value> {
         let read = async {
             let pull = self.origin_pull(pages, repository, number).await?;
-            let (checks, _) = self.origin_runs(pages, repository, pull.head_sha()).await?;
+            let checks = self.origin_runs(pages, repository, pull.head_sha()).await?;
             Ok(json!({ "state": pull.state(), "checks": checks }))
         };
         let read = pages.origin.guarded(false, read).await;

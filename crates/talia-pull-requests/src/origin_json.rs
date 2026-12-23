@@ -646,23 +646,6 @@ impl CheckRun {
     }
 }
 
-/// `checksState`
-pub(crate) fn rollup(checks: &[Value]) -> Option<&'static str> {
-    let any = |wanted: &[&str]| {
-        let mut statuses = checks.iter().filter_map(|check| check["status"].as_str());
-        statuses.any(|status| wanted.contains(&status))
-    };
-    if checks.is_empty() {
-        None
-    } else if any(&["failure", "cancelled", "action-required"]) {
-        Some("failing")
-    } else if any(&["pending"]) {
-        Some("pending")
-    } else {
-        Some("passing")
-    }
-}
-
 #[derive(Debug, Deserialize)]
 struct Blocker {
     kind: Option<String>,
