@@ -412,6 +412,8 @@ pub(crate) fn section(look: &Look, main: &Main) -> El {
     let mut cards = vec![entry(look, main, "", &own, false, width)];
     let built = themes::built_in().iter();
     cards.extend(built.map(|theme| entry(look, main, &theme.id, theme, false, width)));
+    let published = themes::published(main.device());
+    cards.extend((published.iter()).map(|theme| entry(look, main, &theme.id, theme, false, width)));
     cards.extend((installed.iter()).map(|theme| entry(look, main, &theme.id, theme, true, width)));
     let mut rows = Vec::new();
     let mut cards = cards.into_iter();

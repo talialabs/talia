@@ -7,6 +7,7 @@ use talia_native_client::appearance::{Face, kept};
 
 use super::{App, Main};
 
+mod server_themes;
 mod themes;
 
 pub(crate) use themes::own_look;
@@ -26,6 +27,8 @@ pub struct State {
     /// "Advanced" of Typography is unfolded.
     advanced: bool,
     pub imports: Imports,
+    /// What the server last published, as it is kept; none until it says.
+    server_themes: Option<Value>,
     /// "Restore device defaults" was pressed and is asked about.
     pub(super) restore: Option<super::restore::Asked>,
 }
