@@ -181,6 +181,7 @@ fn header(look: &Look, main: &Main) -> El {
         .items_center()
         .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
         .child(at(main, "diff-scope", scope))
+        .children(repository_crumbs(look, main))
         .children(main.diff_commit().map(|sha| {
             let sha = commits::short(sha).to_owned();
             col()
@@ -192,6 +193,116 @@ fn header(look: &Look, main: &Main) -> El {
         .children(tree)
         .child(split)
         .child(at(main, "diff-more", more))
+}
+
+/// Which repository is read, and which of a turn's repositories is shown.
+fn repository_crumbs(look: &Look, main: &Main) -> Vec<El> {
+    let crumb = |key: &'static str, words: String, menu: Menu| {
+        let button = row()
+            .key(key)
+            .role("button")
+            .focusable(true)
+            .label(format!("Repository: {words}"))
+            .expanded(main.diff().menu == Some(menu))
+            .h(28.0)
+            .min_w(0.0)
+            .px(8.0)
+            .gap(6.0)
+            .radius(8.0)
+            .items_center()
+            .hover_fill(look.hover)
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.open_diff_menu(menu);
+                }
+            })
+            .child(
+                text(words)
+                    .font(SMALL)
+                    .color(look.muted)
+                    .truncate()
+                    .max_w(190.0)
+                    .min_w(0.0),
+            )
+            .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted));
+        at(main, key, button)
+    };
+    let mut crumbs = Vec::new();
+    let git = !matches!(main.diff_scope(), Scope::Turn(_) | Scope::Call);
+    if git && !main.diff_repositories().is_empty() {
+        let words = main.diff_repository().map(|one| one.name);
+        let words = words.unwrap_or_else(|| main.diff_folder_name());
+        crumbs.push(crumb("diff-repository", words, Menu::Repository));
+    }
+    if !main.diff_sections().is_empty() {
+        let words = main.diff_section().map(|one| one.name.clone());
+        let words = words.unwrap_or_else(|| ALL_REPOSITORIES.to_owned());
+        crumbs.push(crumb("diff-section", words, Menu::Sections));
+    }
+    crumbs
+}
+
+const ALL_REPOSITORIES: &str = "All repositories";
+
+/// The repositories the Git scopes can read; the thread's folder first, where it is one.
+fn repositories(look: &Look, main: &Main) -> Vec<El> {
+    let at = main.diff_repository().map(|one| one.path);
+    let folder = (!main.has_no_repository()).then(|| {
+        let words = main.diff_folder_name();
+        let on = at.is_none();
+        choice("repository:folder".to_owned(), words, on, look, |main| {
+            main.choose_repository(None);
+        })
+    });
+    let others = main.diff_repositories().into_iter().enumerate();
+    let others = others.map(|(index, one)| {
+        let on = at.as_deref() == Some(one.path.as_str());
+        let path = one.path;
+        choice(
+            format!("repository:{index}"),
+            one.name,
+            on,
+            look,
+            move |main| main.choose_repository(Some(path.clone())),
+        )
+    });
+    folder.into_iter().chain(others).collect()
+}
+
+/// The repositories the shown turn changed.
+fn sections(look: &Look, main: &Main) -> Vec<El> {
+    let at = main.diff_section().map(|one| one.key.clone());
+    let on = at.is_none();
+    let all = choice(
+        "section:all".to_owned(),
+        ALL_REPOSITORIES.to_owned(),
+        on,
+        look,
+        |main| main.choose_section(None),
+    );
+    let each = main.diff_sections().iter().enumerate();
+    let each = each.map(|(index, one)| {
+        let on = at.as_deref() == Some(one.key.as_str());
+        let key = one.key.clone();
+        let row = choice(
+            format!("section:{index}"),
+            one.name.clone(),
+            on,
+            look,
+            move |main| main.choose_section(Some(key.clone())),
+        );
+        // Where it lies is said when its name does not say it.
+        let inside = &one.relative_path;
+        let place = (!inside.is_empty() && *inside != one.name).then(|| {
+            text(inside.clone())
+                .font(TINY)
+                .color(look.muted)
+                .truncate()
+                .min_w(0.0)
+        });
+        row.children(place)
+    });
+    std::iter::once(all).chain(each).collect()
 }
 
 /// Where a list of the Diff tab opens. Another pane may show a diff too, and a list is placed by
@@ -219,7 +330,8 @@ fn content(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     let look = app.look(dark);
     let scope = main.diff_scope();
     let phase = main.diff_phase();
-    if phase.is_none() && main.has_no_repository() {
+    let none = scope != Scope::Call && !main.diff_is_git() && !main.diff_resolving();
+    if none {
         return says(
             look,
             "Not a git repository",
@@ -269,6 +381,32 @@ fn content(app: &App, main: &Main, dark: bool, wide: f32) -> El {
             says(look, "Couldn't load this diff", Some(reason.clone()))
                 .child(el().h(4.0))
                 .child(again)
+        }
+        Phase::Ready if main.diff_files().is_empty() && main.diff_tests() > 0 => {
+            let tests = main.diff_tests();
+            let words = if tests == 1 {
+                "1 test file hidden".to_owned()
+            } else {
+                format!("{tests} test files hidden")
+            };
+            let show = el()
+                .key("diff-show-tests")
+                .role("button")
+                .focusable(true)
+                .label("Show test files")
+                .h(28.0)
+                .px(12.0)
+                .radius(8.0)
+                .border(1.0, look.edge)
+                .center()
+                .hover_fill(look.hover)
+                .on_press(|app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.toggle_hide_tests();
+                    }
+                })
+                .child(text("Show test files").font(TINY_MEDIUM).color(look.text));
+            says(look, &words, None).child(el().h(4.0)).child(show)
         }
         Phase::Ready if main.diff_files().is_empty() => {
             let words = match scope {
@@ -801,6 +939,21 @@ fn more(look: &Look, main: &Main) -> Vec<El> {
         )
         .role("menuitemcheckbox"),
     );
+    let tests = main.diff_tests();
+    if tests > 0 {
+        rows.push(
+            act(
+                "diff-hide-tests",
+                &format!("Hide test files ({tests})"),
+                main.hides_test_files(),
+                |main| {
+                    main.diff_mut().menu = None;
+                    main.toggle_hide_tests();
+                },
+            )
+            .role("menuitemcheckbox"),
+        );
+    }
     rows
 }
 
@@ -828,6 +981,18 @@ pub fn menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
             "Commits",
             rune::Align::Start,
             commit_rows(look, main, app.now),
+        ),
+        Menu::Repository => (
+            "diff-repository",
+            "Repository",
+            rune::Align::Start,
+            repositories(look, main),
+        ),
+        Menu::Sections => (
+            "diff-section",
+            "Repository",
+            rune::Align::Start,
+            sections(look, main),
         ),
         Menu::Base => (
             "diff-base",
@@ -863,6 +1028,7 @@ pub fn menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
         .w(match menu {
             Menu::Commits => 384.0,
             Menu::Base => 290.0,
+            Menu::Repository | Menu::Sections => 288.0,
             Menu::Scope | Menu::Turns | Menu::More => 230.0,
         })
         .max_h(360.0)
