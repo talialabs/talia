@@ -113,7 +113,7 @@ with a real page in `app/tests/it/browser.rs`.
   control comes to you.
 - Missing: choosing files for the page, sound, input methods, the web app's
   floating small player, its zoom and device sizes, screenshots and picking an
-  element for the agent.
+  element for the agent, and the empty tab's list of pages used before.
 
 ## Devices
 
