@@ -1,0 +1,356 @@
+//! Whether talia has a newer release than this program, and the page to get it from. Nothing is
+//! downloaded and nothing is started from here: whoever uses the app does that in their browser.
+//! The request says nothing about them, and nothing of the answer is trusted.
+
+use std::io;
+
+use serde::Deserialize;
+use url::Url;
+
+use crate::http::HttpError;
+use crate::store::Store;
+use crate::transport::Trust;
+
+/// Where the releases are listed. Every one is published as a pre-release, which `releases/latest`
+/// leaves out, so the list is read.
+pub const LIST: &str = "https://api.github.com/repos/talialabs/talia/releases?per_page=30";
+/// The page of one release is this and its tag. It is made here from a version that was checked:
+/// no address out of an answer is ever opened.
+const PAGES: &str = "https://github.com/talialabs/talia/releases/tag/";
+
+/// The download of this app for this computer, by the name the release gives it.
+pub const DOWNLOAD: Option<&str> = if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+    Some("talia-mac-app-arm64.zip")
+} else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+    Some("talia-desktop-linux-x64.tar.gz")
+} else {
+    None
+};
+
+/// Thirty releases with their files are about half a megabyte.
+const LARGEST_LIST: usize = 4 * 1024 * 1024;
+const LARGEST_NOTES: usize = 16 * 1024;
+const LONGEST_VERSION: usize = 64;
+
+/// A release that is newer than this program.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Newer {
+    pub version: String,
+    pub page: String,
+    /// What its authors say of it, in Markdown. Cut where it is very long.
+    pub notes: String,
+}
+
+/// Why it could not be looked. Holds nothing that was answered.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum LookError {
+    #[error("GitHub cannot be reached.")]
+    Unreachable,
+    #[error("GitHub did not answer in time.")]
+    Silent,
+    #[error("GitHub answered with {0}.")]
+    Status(u16),
+    #[error("GitHub's answer cannot be read.")]
+    Unreadable,
+}
+
+#[derive(Deserialize)]
+struct Listed {
+    tag_name: String,
+    #[serde(default)]
+    draft: bool,
+    #[serde(default)]
+    body: Option<String>,
+    #[serde(default)]
+    assets: Vec<Asset>,
+}
+
+#[derive(Deserialize)]
+struct Asset {
+    name: String,
+}
+
+/// One dot-separated part of what follows a `-`. A number is before a word, as `SemVer` has it.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum Part<'a> {
+    Number(u64),
+    Word(&'a str),
+}
+
+/// What versions order by: the numbers, whether there is no suffix, and the suffix.
+type Version<'a> = ([u64; 3], bool, Vec<Part<'a>>);
+
+/// `X.Y.Z`, or with a `-suffix`, as something that orders: a version without suffix is after the
+/// same one with it.
+fn version(text: &str) -> Option<Version<'_>> {
+    if text.len() > LONGEST_VERSION {
+        return None;
+    }
+    let (numbers, suffix) = match text.split_once('-') {
+        Some((numbers, suffix)) => (numbers, Some(suffix)),
+        None => (text, None),
+    };
+    let number = |part: &str| {
+        let digits = !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
+        digits.then(|| part.parse::<u64>().ok()).flatten()
+    };
+    let mut numbers = numbers.split('.').map(number);
+    let core = [numbers.next()??, numbers.next()??, numbers.next()??];
+    if numbers.next().is_some() {
+        return None;
+    }
+    let parts = suffix.map_or(Some(Vec::new()), |suffix| {
+        let parts = suffix.split('.').map(|part| {
+            let word = !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_alphanumeric());
+            word.then(|| number(part).map_or(Part::Word(part), Part::Number))
+        });
+        parts.collect()
+    })?;
+    Some((core, suffix.is_none(), parts))
+}
+
+/// Whether `text` can be the version of a release.
+#[must_use]
+pub fn is_version(text: &str) -> bool {
+    version(text).is_some()
+}
+
+/// The newest release in `list` that is after `this` and has `download`. A version with a suffix is
+/// offered only to a program that has one itself.
+///
+/// # Errors
+/// When `list` is no list of releases.
+pub fn newer(this: &str, list: &[u8], download: &str) -> Result<Option<Newer>, LookError> {
+    let listed: Vec<Listed> = serde_json::from_slice(list).map_err(|_| LookError::Unreadable)?;
+    let Some(this) = version(this) else {
+        return Ok(None);
+    };
+    let found = listed
+        .iter()
+        .filter(|release| !release.draft)
+        .filter(|release| release.assets.iter().any(|asset| asset.name == download))
+        .filter_map(|release| {
+            let tag = release.tag_name.strip_prefix('v')?;
+            Some((version(tag)?, tag, release))
+        })
+        .filter(|((_, whole, _), _, _)| !this.1 || *whole)
+        .filter(|(found, _, _)| *found > this)
+        .max_by(|one, other| one.0.cmp(&other.0));
+    Ok(found.map(|(_, tag, release)| {
+        let notes = release.body.as_deref().unwrap_or_default();
+        Newer {
+            version: tag.to_owned(),
+            page: format!("{PAGES}v{tag}"),
+            notes: notes[..notes.floor_char_boundary(LARGEST_NOTES)].to_owned(),
+        }
+    }))
+}
+
+/// Asks `list` once and answers what is newer than `this`. Takes a while: for a thread that may
+/// wait.
+///
+/// # Errors
+/// When there is no answer that can be read.
+pub fn look(list: &str, this: &str, download: &str) -> Result<Option<Newer>, LookError> {
+    let url = Url::parse(list).map_err(|_| LookError::Unreachable)?;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|_| LookError::Unreachable)?;
+    let trust = Trust::default();
+    let answer = runtime.block_on(crate::http::public(&url, &trust, "talia", LARGEST_LIST));
+    // Dropping the runtime would wait for a name lookup that is still under way.
+    runtime.shutdown_background();
+    let (status, body) = answer.map_err(|error| match error {
+        HttpError::Silent => LookError::Silent,
+        HttpError::Unreadable(_) => LookError::Unreadable,
+        _ => LookError::Unreachable,
+    })?;
+    if !status.is_success() {
+        return Err(LookError::Status(status.as_u16()));
+    }
+    newer(this, &body, download)
+}
+
+const DISMISSED: &str = "dismissed-release";
+
+impl Store {
+    /// The version whose notice the user put away.
+    #[must_use]
+    pub fn dismissed_release(&self) -> Option<String> {
+        std::fs::read_to_string(self.folder().join(DISMISSED)).ok()
+    }
+
+    /// # Errors
+    /// When the file cannot be written.
+    pub fn dismiss_release(&self, version: &str) -> io::Result<()> {
+        std::fs::create_dir_all(self.folder())?;
+        std::fs::write(self.folder().join(DISMISSED), version)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{BufRead as _, BufReader, Write as _};
+
+    use super::*;
+
+    const ASSET: &str = "app.zip";
+
+    fn list(releases: &[(&str, bool, &str)]) -> Vec<u8> {
+        let releases: Vec<_> = releases
+            .iter()
+            .map(|(tag, draft, asset)| {
+                serde_json::json!({
+                    "tag_name": tag,
+                    "draft": draft,
+                    "prerelease": true,
+                    "html_url": "https://elsewhere.example/",
+                    "body": format!("Notes of {tag}"),
+                    "assets": [{ "name": asset }],
+                })
+            })
+            .collect();
+        serde_json::to_vec(&releases).unwrap()
+    }
+
+    fn found(this: &str, releases: &[(&str, bool, &str)]) -> Option<String> {
+        let found = newer(this, &list(releases), ASSET).unwrap();
+        found.map(|release| release.version)
+    }
+
+    /// A stand-in for the list: gives `answer` to one request and keeps what was asked.
+    fn serve(answer: Vec<u8>) -> (String, std::thread::JoinHandle<Vec<String>>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            let mut asked = Vec::new();
+            for line in BufReader::new(&socket).lines() {
+                let line = line.unwrap();
+                if line.is_empty() {
+                    break;
+                }
+                asked.push(line);
+            }
+            // Whoever reads may stop early.
+            let _ = socket.write_all(&answer);
+            asked
+        });
+        (format!("http://{address}/list?n=1"), server)
+    }
+
+    fn answer(status: &str, body: &[u8]) -> Vec<u8> {
+        let head = format!(
+            "HTTP/1.1 {status}\r\ncontent-length: {}\r\n\r\n",
+            body.len()
+        );
+        [head.as_bytes(), body].concat()
+    }
+
+    #[test]
+    fn the_newest_release_after_this_one_is_offered() {
+        let releases = [
+            ("v0.2.0", false, ASSET),
+            ("v0.10.0", false, ASSET),
+            ("v0.3.0", false, ASSET),
+        ];
+        assert_eq!(found("0.2.0", &releases).as_deref(), Some("0.10.0"));
+        assert_eq!(found("0.10.0", &releases), None);
+        assert_eq!(found("1.0.0", &releases), None);
+    }
+
+    #[test]
+    fn a_draft_a_release_without_this_download_and_other_tags_are_not_offered() {
+        let releases = [
+            ("v0.3.0", true, ASSET),
+            ("v0.4.0", false, "server.tar.gz"),
+            ("nightly", false, ASSET),
+            ("v0.5", false, ASSET),
+            ("v0.6.0.1", false, ASSET),
+            ("v0.7.0-", false, ASSET),
+            ("v+1.0.0", false, ASSET),
+            ("v1.0.0/../../x", false, ASSET),
+            ("v1.0.0-a?b", false, ASSET),
+        ];
+        assert_eq!(found("0.2.0", &releases), None);
+    }
+
+    #[test]
+    fn a_trial_version_is_offered_only_to_a_trial_version() {
+        let releases = [("v0.3.0-rc.2", false, ASSET)];
+        assert_eq!(found("0.2.0", &releases), None);
+        assert_eq!(
+            found("0.3.0-rc.1", &releases).as_deref(),
+            Some("0.3.0-rc.2")
+        );
+        assert_eq!(found("0.3.0-rc.10", &releases), None);
+        assert_eq!(found("0.3.0", &releases), None);
+        let whole = [("v0.3.0", false, ASSET)];
+        assert_eq!(found("0.3.0-rc.2", &whole).as_deref(), Some("0.3.0"));
+    }
+
+    #[test]
+    fn the_page_is_made_here_and_long_notes_are_cut() {
+        let releases = [serde_json::json!({
+            "tag_name": "v0.2.0",
+            "html_url": "https://elsewhere.example/",
+            "body": "é".repeat(LARGEST_NOTES),
+            "assets": [{ "name": ASSET }],
+        })];
+        let releases = serde_json::to_vec(&releases).unwrap();
+        let release = newer("0.1.0", &releases, ASSET).unwrap().unwrap();
+        assert_eq!(
+            release.page,
+            "https://github.com/talialabs/talia/releases/tag/v0.2.0"
+        );
+        assert_eq!(release.notes.len(), LARGEST_NOTES);
+    }
+
+    #[test]
+    fn what_is_no_list_is_said_to_be_unreadable() {
+        let answer = newer("0.1.0", b"{\"message\":\"rate limit\"}", ASSET);
+        assert_eq!(answer, Err(LookError::Unreadable));
+    }
+
+    #[test]
+    fn the_request_says_nothing_but_the_name_of_the_program() {
+        let body = list(&[("v0.2.0", false, ASSET)]);
+        let (at, server) = serve(answer("200 OK", &body));
+        let release = look(&at, "0.1.0", ASSET).unwrap().unwrap();
+        assert_eq!(release.version, "0.2.0");
+        assert_eq!(release.notes, "Notes of v0.2.0");
+        let address = Url::parse(&at).unwrap().authority().to_owned();
+        assert_eq!(
+            server.join().unwrap(),
+            [
+                "GET /list?n=1 HTTP/1.1".to_owned(),
+                format!("host: {address}"),
+                "user-agent: talia".to_owned(),
+                "accept: application/json".to_owned(),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_refusal_a_huge_answer_and_nobody_there_are_failures() {
+        let (at, _server) = serve(answer("403 Forbidden", b"[]"));
+        assert_eq!(look(&at, "0.1.0", ASSET), Err(LookError::Status(403)));
+        let (at, _server) = serve(answer("200 OK", &vec![b' '; LARGEST_LIST + 1]));
+        assert_eq!(look(&at, "0.1.0", ASSET), Err(LookError::Unreadable));
+        // A port that was just given back.
+        let gone = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = format!("http://{}/", gone.local_addr().unwrap());
+        drop(gone);
+        assert_eq!(look(&at, "0.1.0", ASSET), Err(LookError::Unreachable));
+    }
+
+    #[test]
+    fn a_dismissed_version_is_kept() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::in_home(home.path());
+        assert_eq!(store.dismissed_release(), None);
+        store.dismiss_release("0.2.0").unwrap();
+        assert_eq!(store.dismissed_release().as_deref(), Some("0.2.0"));
+    }
+}

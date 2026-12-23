@@ -257,6 +257,8 @@ fn a_turn_is_read_as_one_patch() {
             ready: true,
             totals: Totals::default(),
             completed: None,
+            files: Vec::new(),
+            cut: false,
         };
         thread.turns = vec![turn(1), turn(2)].into();
         main.show_at_once(view);
@@ -862,4 +864,25 @@ fn a_large_diff_is_read_whole() {
     assert_eq!(drawn(&runtime), (files, lines_drawn));
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+#[test]
+fn an_edit_opens_its_own_diff() {
+    // The scene's turn has its steps open, the edit among them.
+    let mut runtime = scene("tools");
+    assert!(says(&runtime, "9 additions, 4 deletions"));
+    runtime.click("open-diff");
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).diff_scope(), Scope::Call);
+    let payload = asked(&runtime, "orchestration.getTurnItem");
+    assert_eq!(payload["itemId"], "edit");
+    assert!(payload["threadId"].is_string(), "{payload}");
+
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        diff_scenes::answer_call(main);
+    });
+    settle(&mut runtime);
+    assert_eq!(paths(&runtime), ["src/signal.rs"]);
+    assert!(says(&runtime, "Collapse src/signal.rs"));
 }

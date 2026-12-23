@@ -8,7 +8,7 @@ use talia_native_client::limits::{self, Account, Card, Low, Reading};
 use talia_native_client::settings::{self, Appearance, Config};
 use talia_native_client::time::Millis;
 use talia_native_client::wire::ModelSelection;
-use talia_native_client::{Call, Follow, News};
+use talia_native_client::{Call, Follow, News, commits};
 
 use super::{App, Main};
 
@@ -42,8 +42,6 @@ pub enum Page {
 const NOT_BUILT: &[Page] = &[
     Page::Projects,
     Page::Worktrees,
-    Page::Access,
-    Page::Secrets,
     Page::Maintenance,
     Page::Diagnostics,
     Page::About,
@@ -217,8 +215,10 @@ impl Main {
         }
         self.sync_providers();
         self.sync_tools();
+        self.sync_secrets_page();
         self.sync_archive();
         self.sync_trackers();
+        self.sync_access();
     }
 
     pub fn close_settings(&mut self) {
@@ -231,8 +231,10 @@ impl Main {
         self.sync_scheduled();
         self.sync_providers();
         self.sync_tools();
+        self.sync_secrets_page();
         self.sync_archive();
         self.sync_trackers();
+        self.sync_access();
     }
 
     #[must_use]
@@ -298,8 +300,13 @@ impl Main {
     pub(crate) fn settings_saved(&mut self, settings: Value) {
         if self.settings.config.saved(settings) {
             self.settings.reread();
+            // The favourites of the model list are settings.
+            if self.settings.config.value()["providers"].is_array() {
+                self.view.catalog = Arc::new(self.settings.config.catalog());
+            }
             self.aim_drafts();
             self.sync_tools();
+            self.sync_secrets_page();
             self.follow_action_form();
         }
     }
@@ -311,6 +318,18 @@ impl Main {
         self.call(call, |main, answer| match answer {
             Ok(settings) => main.settings_saved(settings),
             Err(refusal) => main.settings.problem = Some(refusal.text),
+        });
+    }
+
+    /// As [`Self::change_settings`], for a press outside the settings page: why it was not made
+    /// stands over the message field.
+    pub(crate) fn change_settings_or_say(&mut self, payload: Value) {
+        let call = Call::change(settings::UPDATE, payload);
+        self.call(call, |main, answer| match answer {
+            Ok(settings) => main.settings_saved(settings),
+            Err(refusal) => {
+                main.notice = Some(format!("Not saved. {}", commits::refusal_words(&refusal)));
+            }
         });
     }
 
@@ -350,6 +369,7 @@ impl Main {
             self.sync_browser();
             self.usage_settings_arrived();
             self.sync_tools();
+            self.sync_secrets_page();
             if event["type"] == "snapshot" {
                 self.check_move_session();
                 // A new connection: an open page of links asks again.

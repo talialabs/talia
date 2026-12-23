@@ -324,8 +324,8 @@ impl Main {
         records
     }
 
-    /// The records of the screen this one takes the place of: its drafts still link to them.
-    pub(crate) fn take_records(&mut self, old: &mut Self) {
+    /// The records of the screen this one takes the place of, for the chips of its drafts.
+    pub(crate) fn take_over_records(&mut self, old: &mut Self) {
         let records = std::mem::take(&mut old.terminal.records);
         self.terminal.records.extend(records);
     }
