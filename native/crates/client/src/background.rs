@@ -624,9 +624,17 @@ fn pull_news(summary: &str) -> Vec<PullNews> {
 /// Several pull requests read as a count per fact.
 fn several(pulls: &[PullNews]) -> String {
     const COUNTS: [(&[&str], &str, &str); 10] = [
-        (&["checks failed", "checks still failing"], "failed", "failed"),
+        (
+            &["checks failed", "checks still failing"],
+            "failed",
+            "failed",
+        ),
         (&["merge conflict"], "with conflicts", "with conflicts"),
-        (&["removed from merge queue"], "out of the merge queue", "out of the merge queue"),
+        (
+            &["removed from merge queue"],
+            "out of the merge queue",
+            "out of the merge queue",
+        ),
         (&["rebase required"], "needs a rebase", "need a rebase"),
         (&["checks need approval"], "needs approval", "need approval"),
         (&["new comments"], "with new comments", "with new comments"),
@@ -1048,7 +1056,10 @@ mod tests {
             wake.words,
             "3 pull requests: 2 failed, 1 with new comments, 1 merged"
         );
-        assert_eq!(wake.pulls[2].facts, [("checks still failing".to_owned(), true)]);
+        assert_eq!(
+            wake.pulls[2].facts,
+            [("checks still failing".to_owned(), true)]
+        );
         let told = "Update on pull request #4 of acme:\n- unit: failed\n  - one test\n     deep\n\
                     more\nUpdate on pull request #5 of acme:\nIt was merged.";
         let listed = Some("- unit: failed\n  - one test".to_owned());

@@ -43,8 +43,8 @@ impl Main {
                 match author {
                     Author::Agent(sender) => {
                         let here = self.address.as_ref().map(|(_, id)| id.as_str());
-                        let local = sender.environment.is_none()
-                            || sender.environment.as_deref() == here;
+                        let local =
+                            sender.environment.is_none() || sender.environment.as_deref() == here;
                         let thread = sender.thread.as_deref().filter(|_| local);
                         let thread = thread.and_then(known);
                         told.opens = thread.is_some();
@@ -124,7 +124,15 @@ pub fn user(item: &Item, shown: &Shown) -> El {
         Author::Agent(_) | Author::Automation(_) => folded(item, shown, words, context, author),
         _ => {
             let attached = attached::attached(attachments);
-            own(item, shown, words, context, author, &attached, shown.pictures)
+            own(
+                item,
+                shown,
+                words,
+                context,
+                author,
+                &attached,
+                shown.pictures,
+            )
         }
     };
     match new {
@@ -566,13 +574,7 @@ pub fn woken(item: &Item, wake: &Wake, shown: &Shown) -> El {
         col().pl(24.0).pt(6.0).pb(14.0).child(detail)
     });
     col()
-        .child(
-            row()
-                .gap(8.0)
-                .items_center()
-                .child(head)
-                .children(child),
-        )
+        .child(row().gap(8.0).items_center().child(head).children(child))
         .children(detail)
 }
 
@@ -595,12 +597,6 @@ fn pull_news(look: &Look, pull: &PullNews) -> El {
     let detail = pull.detail.as_deref();
     col()
         .gap(4.0)
-        .child(
-            text(words)
-                .font(SMALL)
-                .color(look.text)
-                .wrap()
-                .spans(spans),
-        )
+        .child(text(words).font(SMALL).color(look.text).wrap().spans(spans))
         .children(detail.map(|detail| rows::prose(look, detail)))
 }

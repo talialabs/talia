@@ -33,8 +33,7 @@ fn a_woken_turn_opens_the_subagent_it_names() {
 
 /// What the button under a long message says.
 fn fold(runtime: &Runtime<App>) -> Option<String> {
-    let button =
-        { runtime.elements().into_iter() }.find(|one| one.key.as_deref() == Some("full"));
+    let button = { runtime.elements().into_iter() }.find(|one| one.key.as_deref() == Some("full"));
     button.and_then(|button| button.label)
 }
 

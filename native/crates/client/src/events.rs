@@ -98,7 +98,9 @@ fn old_automation<'a>(message: &str, text: &'a str) -> Option<(Option<String>, &
     let rest = text.strip_prefix("[Triggered by schedule task: ")?;
     let (head, rest) = rest.split_once('\n')?;
     head.trim_end_matches('\r').strip_suffix(']')?;
-    let rest = rest.strip_prefix("\r\n").or_else(|| rest.strip_prefix('\n'))?;
+    let rest = rest
+        .strip_prefix("\r\n")
+        .or_else(|| rest.strip_prefix('\n'))?;
     let task = (|| {
         let id = message.strip_prefix("scheduled-task-message:")?;
         let (id, how) = id.rsplit_once(':')?;
@@ -400,10 +402,7 @@ mod tests {
             "text": "[Triggered by schedule task: Nightly]\n\nTidy up",
         });
         let tidy = Some("Tidy up".to_owned());
-        assert_eq!(
-            of(old),
-            (Author::Automation(Some("nightly".into())), tidy)
-        );
+        assert_eq!(of(old), (Author::Automation(Some("nightly".into())), tidy));
         let guest = json!({"context": {"guest": {"name": "Ada", "text": "hello"}}});
         assert_eq!(
             of(guest),
@@ -445,7 +444,10 @@ mod tests {
     #[test]
     fn a_plugins_server_is_called_by_its_own_name() {
         assert_eq!(
-            notice_words("Failed to connect to plugin:acme:linear-mcp right now.", None),
+            notice_words(
+                "Failed to connect to plugin:acme:linear-mcp right now.",
+                None
+            ),
             "Failed to connect to linear-mcp right now."
         );
         assert_eq!(
@@ -472,7 +474,11 @@ mod tests {
         let opens: Vec<&Opens> = chips.iter().map(|chip| &chip.opens).collect();
         assert_eq!(
             opens,
-            [&Opens::File("src/tide.rs".into()), &Opens::Details, &Opens::Gone]
+            [
+                &Opens::File("src/tide.rs".into()),
+                &Opens::Details,
+                &Opens::Gone
+            ]
         );
         assert_eq!(&shown[chips[1].range.clone()], "shell");
         assert_eq!(held(&context)[0].title, "shell lines 2-3");

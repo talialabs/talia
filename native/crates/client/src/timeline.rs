@@ -465,16 +465,17 @@ fn segment_rows(
     let in_sight = agents_in_sight(segment, asking);
     // Under the answer stands a card for each thread the turn made.
     let cards = |rows: &mut Vec<Row>| {
-        let made = segment.iter().filter(|item| answer.is_some() && is_created(item));
+        let made = segment
+            .iter()
+            .filter(|item| answer.is_some() && is_created(item));
         rows.extend(made.map(|item| Row::Card {
             key: format!("card:{}", item.id),
             item: Arc::clone(item),
         }));
     };
     // What was made after the answer has only its card.
-    let after = |index: usize| {
-        is_created(&segment[index]) && answer.is_some_and(|answer| index > answer)
-    };
+    let after =
+        |index: usize| is_created(&segment[index]) && answer.is_some_and(|answer| index > answer);
     let hides = |index: usize| {
         let waits = match &segment[index].kind {
             Kind::Approval(approval) => approval.waiting.pending,
@@ -492,7 +493,10 @@ fn segment_rows(
         work && !kept && answer.is_none_or(|answer| index < answer)
     };
     if !(0..segment.len()).any(hides) {
-        let flat = segment.iter().enumerate().filter(|(index, _)| !after(*index));
+        let flat = segment
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| !after(*index));
         rows.extend(flat.map(|(_, item)| Row::Item(Arc::clone(item))));
         return cards(rows);
     }
