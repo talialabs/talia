@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use talia_kernel::Env;
+use talia_store::Store;
 use tokio_util::sync::CancellationToken;
 
 use crate::Log;
@@ -28,49 +29,108 @@ const RESTS: u32 = 1;
 /// How often a long job says how far it is.
 const SAYS: Duration = Duration::from_secs(5 * 60);
 
+/// How much of the write-ahead log may wait to be copied back before a long
+/// job waits for it, in frames: what makes the checkpoint thread act at once
+/// (`CheckpointPolicy::frames`). Left to grow, the log reaches the size at which
+/// the writer copies it inside a commit, and whoever writes waits for that.
+const BACKLOG: i64 = 4_000;
+/// How often it looks whether that is done, and how often at most: a reader
+/// that holds the log cannot stop the job for good.
+const LOOK: Duration = Duration::from_millis(20);
+const LOOKS: u32 = 250;
+
 /// Leaves the database to others between the steps of a long job.
 pub(crate) struct Pace {
     /// Without one it never rests.
-    env: Option<Env>,
-    /// What the writes since the last rest took.
+    slow: Option<(Env, Store)>,
+    /// What the writes since the last rest took, and whether there were any.
     wrote: Duration,
+    written: bool,
+    /// The backlog it waits at next, and the one it starts with.
+    wait_at: i64,
+    backlog: i64,
 }
 
 impl Pace {
     pub fn none() -> Self {
         Self {
-            env: None,
+            slow: None,
             wrote: Duration::ZERO,
+            written: false,
+            wait_at: 0,
+            backlog: 0,
         }
     }
 
-    fn slow(env: &Env) -> Self {
+    fn slow(env: &Env, store: &Store) -> Self {
         Self {
-            env: Some(env.clone()),
-            wrote: Duration::ZERO,
+            slow: Some((env.clone(), store.clone())),
+            wait_at: BACKLOG,
+            backlog: BACKLOG,
+            ..Self::none()
         }
     }
 
     /// Submits a write and notes how long it took, the wait for the writer
     /// with it: the busier that is, the longer the rest.
     pub async fn write<F: Future>(&mut self, submit: impl FnOnce() -> F) -> F::Output {
-        let Some(env) = &self.env else {
+        let Some((env, _)) = &self.slow else {
             return submit().await;
         };
         let began = env.clock.monotonic();
         let answer = submit().await;
         self.wrote += env.clock.monotonic().saturating_sub(began);
+        self.written = true;
         answer
     }
 
+    /// After a step.
     pub async fn rest(&mut self) {
-        let Some(env) = &self.env else { return };
-        if self.wrote < SLICE {
+        let Some((env, store)) = &self.slow else {
+            return;
+        };
+        if self.wrote >= SLICE {
+            env.clock.sleep(self.wrote * RESTS).await;
+            self.wrote = Duration::ZERO;
+        }
+        if !std::mem::take(&mut self.written) {
             return;
         }
-        env.clock.sleep(self.wrote * RESTS).await;
-        self.wrote = Duration::ZERO;
+        let Some((log, copied)) = write_ahead_log(store).await else {
+            return;
+        };
+        if log - copied < self.wait_at {
+            if log - copied < self.backlog {
+                self.wait_at = self.backlog;
+            }
+            return;
+        }
+        // What is there now has to be copied, or the log to begin again.
+        let mut now = (log, copied);
+        for _ in 0..LOOKS {
+            env.clock.sleep(LOOK).await;
+            now = match write_ahead_log(store).await {
+                Some(now) => now,
+                None => return,
+            };
+            if now.1 >= log || now.0 < log {
+                self.wait_at = self.backlog;
+                return;
+            }
+        }
+        // Held by a reader: go on until there is as much again.
+        self.wait_at = now.0 - now.1 + self.backlog;
     }
+}
+
+/// The frames in the write-ahead log, and how many of them are copied back.
+async fn write_ahead_log(store: &Store) -> Option<(i64, i64)> {
+    let look = store.exclusive(|conn| -> Result<(i64, i64), Failure> {
+        Ok(conn.query_row("PRAGMA wal_checkpoint(NOOP)", [], |row| {
+            Ok((row.get(1)?, row.get(2)?))
+        })?)
+    });
+    look.await.ok()
 }
 
 /// What a pass says at info level: that it begins to delete, how far it is
@@ -216,7 +276,7 @@ impl Log {
     }
 
     async fn pass(&self) -> Result<(), Failure> {
-        let mut pace = Pace::slow(self.0.env.get());
+        let mut pace = Pace::slow(self.0.env.get(), self.store());
         self.prune_with(&mut pace).await?;
         if let Some(file) = self.last_pass_file().await? {
             let at = self.0.now().epoch_millis().to_string();
@@ -242,7 +302,7 @@ impl Log {
         };
         let effects = async {
             loop {
-                let mut pace = Pace::slow(self.0.env.get());
+                let mut pace = Pace::slow(self.0.env.get(), self.store());
                 if let Err(error) = self.prune_effects(&mut pace).await {
                     tracing::warn!(%error, "could not delete effects that ended");
                 }
@@ -252,5 +312,130 @@ impl Log {
         let _: Option<((), ())> = stop
             .run_until_cancelled(async { tokio::join!(log, effects) })
             .await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use talia_kernel::testing::env;
+    use talia_prims::Clock;
+    use talia_prims::clock::Sleep;
+    use talia_store::rusqlite::Connection;
+    use talia_store::{CheckpointPolicy, Options, StateDir};
+
+    use super::*;
+
+    /// Every look at it is `SLICE` later. It notes what it is asked to wait
+    /// and never does; `meanwhile` is what happens during the next look at the
+    /// write-ahead log.
+    #[derive(Default)]
+    struct Noting {
+        looks: Mutex<u32>,
+        waits: Mutex<Vec<Duration>>,
+        meanwhile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    }
+
+    impl Clock for Noting {
+        fn now_millis(&self) -> i64 {
+            0
+        }
+
+        fn monotonic(&self) -> Duration {
+            let mut looks = self.looks.lock().unwrap();
+            *looks += 1;
+            SLICE * *looks
+        }
+
+        fn sleep(&self, duration: Duration) -> Sleep {
+            self.waits.lock().unwrap().push(duration);
+            if duration == LOOK {
+                let meanwhile = self.meanwhile.lock().unwrap().take();
+                if let Some(meanwhile) = meanwhile {
+                    meanwhile();
+                }
+            }
+            Box::pin(std::future::ready(()))
+        }
+    }
+
+    async fn write(pace: &mut Pace, store: &Store, bytes: i64) {
+        let write = pace.write(|| {
+            store.write(move |tx| -> Result<(), Failure> {
+                tx.execute("INSERT INTO paced VALUES (randomblob(?1))", [bytes])?;
+                Ok(())
+            })
+        });
+        write.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_job_waits_until_what_is_in_the_write_ahead_log_is_copied_back() {
+        let directory = tempfile::tempdir().unwrap();
+        let state = StateDir::new(directory.path());
+        let database = state.database();
+        // Nothing copies the log here unless the test does.
+        let mut options = Options::new(state);
+        options.checkpoint = CheckpointPolicy {
+            frames: i64::MAX,
+            max_age: Duration::from_secs(3600),
+            writer_backstop_frames: 1_000_000,
+            ..CheckpointPolicy::default()
+        };
+        let store = Store::open(options).await.unwrap();
+        let table = store.exclusive(|conn| -> Result<(), Failure> {
+            conn.execute_batch("CREATE TABLE paced (x)")?;
+            Ok(())
+        });
+        table.await.unwrap();
+        let copy = move || {
+            let other = Connection::open(&database).unwrap();
+            other
+                .query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |_| Ok(()))
+                .unwrap();
+        };
+        copy();
+
+        let clock = Arc::new(Noting::default());
+        let env = Env {
+            clock: clock.clone(),
+            uuids: env().uuids,
+        };
+        let mut pace = Pace::slow(&env, &store);
+        // More than the log holds by now, and less than the rows below take.
+        let (log, copied) = write_ahead_log(&store).await.unwrap();
+        (pace.backlog, pace.wait_at) = (log - copied + 20, log - copied + 20);
+        let waited = || std::mem::take(&mut *clock.waits.lock().unwrap());
+
+        // Little in the log: it rests for its write and goes on.
+        write(&mut pace, &store, 10).await;
+        pace.rest().await;
+        assert_eq!(waited(), [SLICE]);
+
+        // Much, and it is copied while the job looks.
+        write(&mut pace, &store, 200_000).await;
+        *clock.meanwhile.lock().unwrap() = Some(Box::new(copy.clone()));
+        pace.rest().await;
+        assert_eq!(waited(), [SLICE, LOOK]);
+
+        // Much, and nobody copies it: it gives up after a while.
+        write(&mut pace, &store, 200_000).await;
+        pace.rest().await;
+        let waits = waited();
+        assert_eq!(waits.len(), 1 + LOOKS as usize);
+        assert!(waits[1..].iter().all(|wait| *wait == LOOK));
+        // And does not wait again until there is as much again.
+        write(&mut pace, &store, 10).await;
+        pace.rest().await;
+        assert_eq!(waited(), [SLICE]);
+        write(&mut pace, &store, 200_000).await;
+        pace.rest().await;
+        assert_eq!(waited().len(), 1 + LOOKS as usize);
+
+        // Nothing written, nothing to look at.
+        pace.rest().await;
+        assert_eq!(waited(), []);
+        store.close().await;
     }
 }
