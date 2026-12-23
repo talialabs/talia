@@ -28,7 +28,7 @@ use talia_kernel::Env;
 use talia_model::{ThreadId, TurnItem};
 use talia_store::Store;
 use talia_store::rusqlite::Connection;
-use talia_timeline::history::{HistoryRequest, history_page};
+use talia_timeline::history::{HistoryCache, HistoryRequest, history_page_cached};
 use talia_timeline::paging::Cursor;
 use talia_timeline::{
     SnapshotOptions, WireOptions, bounded_snapshot, full_snapshot, policy, snapshot,
@@ -77,12 +77,15 @@ struct Services {
     /// Two exports at a time: more could hold every SQLite reader and stall
     /// the opening of threads.
     exports: Arc<Semaphore>,
+    /// The whole indexes of the threads whose history needed one.
+    history: Arc<HistoryCache>,
 }
 
 pub(crate) fn register(app: &mut Registry, output: Arc<CommandOutputHub>) {
     let services = Services {
         output,
         exports: Arc::new(Semaphore::new(2)),
+        history: Arc::default(),
         store: app.needs::<Store>(),
         env: app.needs::<Env>(),
         auth: app.needs::<dyn SessionCheck>(),
@@ -426,8 +429,10 @@ async fn history(services: Services, id: String, parts: Parts) -> Response {
         compact_item_bodies: flag("compactItemBodies"),
         ..WireOptions::default()
     };
+    let cache = Arc::clone(&services.history);
     let load = move |conn: &Connection, id: &ThreadId| {
-        Ok(Value::Object(history_page(conn, id, &request, wire)?))
+        let page = history_page_cached(conn, &cache, id, &request, wire)?;
+        Ok(Value::Object(page))
     };
     match services.body(id, load).await {
         Ok(body) => json_body(body),
