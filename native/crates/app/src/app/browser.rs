@@ -899,6 +899,7 @@ impl Main {
         if self.mark_pointer(act, at, button) {
             return;
         }
+        let picking = self.mark_sent(act);
         let Some(live) = &mut self.page.live else {
             return;
         };
@@ -923,6 +924,7 @@ impl Main {
             held,
             clicks,
             modifiers,
+            picking,
         }));
     }
 
@@ -937,6 +939,7 @@ impl Main {
 
     /// The page lost the keyboard: what is still held down is let go.
     pub fn leave_browser_page(&mut self) {
+        let picking = self.mark_sent(Act::Up);
         let Some(live) = &mut self.page.live else {
             return;
         };
@@ -962,6 +965,7 @@ impl Main {
                     held: 0,
                     clicks: 1,
                     modifiers: 0,
+                    picking,
                 }));
             }
         }

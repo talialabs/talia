@@ -571,3 +571,23 @@ fn a_file_is_not_read_by_itself_before_the_server_dropped_what_it_kept() {
         forgotten + 1
     );
 }
+
+#[test]
+fn what_is_written_beside_lines_is_added_for_the_agent_with_them() {
+    let mut runtime = scene("pull-lines");
+    runtime.click("pull-line-comment");
+    runtime.key(KeyEvent::from(Key::Text(" Déjà vu 🙂".to_owned())));
+    settle(&mut runtime);
+    let written = main_of(&runtime)
+        .pull_writing()
+        .map(|writing| writing.text.text.trim().to_owned())
+        .expect("a comment being written");
+    assert!(written.contains("Déjà vu 🙂"), "{written}");
+    press(&mut runtime, "pull-line-agent");
+    // A thread has the words and both chips; nothing is sent to the host.
+    assert!(asked(&runtime, "pullRequests.comment").is_empty());
+    assert!(asked(&runtime, "pullRequests.submitReview").is_empty());
+    let words = crate::beside::talk(&runtime, Main::draft_words);
+    assert!(words.starts_with(&written), "{words}");
+    assert_eq!(words.matches("](").count(), 2, "{words}");
+}

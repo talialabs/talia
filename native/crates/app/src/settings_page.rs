@@ -2,13 +2,14 @@
 //! the row at the sidebar's bottom that opens it.
 
 use rune::{Color, El, Icon, ScrollSpec, col, el, icon, row, text};
-use rune_kit::{Select, SelectOption};
+use rune_kit::{Menu, MenuItem, Select, SelectOption};
 use talia_native_client::catalog::Catalog;
 use talia_native_client::settings::{self, Appearance, Provider, Tone};
 use talia_native_client::wire::ModelSelection;
 
 use crate::access_view;
 use crate::agent_sign;
+use crate::app::appearance::Open;
 use crate::app::settings::{Choice, Page};
 use crate::app::{App, Main};
 use crate::appearance_view;
@@ -28,6 +29,7 @@ use crate::secrets_page_view;
 use crate::shortcuts_view;
 use crate::sign_in_view;
 use crate::text_generators_view;
+use crate::theme_previews::{self, Frame};
 use crate::threads_page;
 use crate::tools_view;
 use crate::trackers_view;
@@ -53,6 +55,7 @@ const GROUPS: &[(&str, &[(Page, &Icon)])] = &[
             (Page::Chat, &icons::THREADS),
             (Page::Diffs, &icons::FILE_CHANGED),
             (Page::Keybindings, &icons::KEYBOARD),
+            (Page::SnapShots, &icons::SCAN),
         ],
     ),
     (
@@ -149,16 +152,17 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
                 main.has_microphone()
                     .then(|| dictation_view::page(look, main, &mut layer)),
             )
-            .children(
-                main.has_speaker()
-                    .then(|| crate::read_aloud_view::settings(look, main, &mut layer)),
-            ),
+            .children(main.has_speaker().then(|| {
+                let part = crate::read_aloud_view::settings(look, main, &mut layer);
+                preferences_view::around(look, main, "read-aloud", part)
+            })),
         Page::Providers => providers(look, main, &mut layer),
         Page::Threads => threads_page::threads(look, app, main, &mut layer),
         Page::Scheduled => scheduled_view::page(look, main, &mut layer, app.now),
         Page::Chat => preferences_view::chat(look, app, main, &mut layer),
         Page::Diffs => preferences_view::diffs(look, app, main, &mut layer),
         Page::Keybindings => shortcuts_view::page(look, app, main, &mut layer),
+        Page::SnapShots => crate::snapshot_settings_view::page(look, app, main),
         Page::Browser => browser_settings_view::page(look, main, &mut layer),
         Page::Tools => tools_view::tools(look, app, main, &mut layer),
         Page::Projects => project_setup_view::page(look, app, main, &mut layer),
@@ -174,11 +178,20 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Archived => archive_view::page(look, app, main, &mut layer),
         Page::Links => col()
             .gap(12.0)
-            .child(crate::linking_view::page(look, main, app.now))
-            .children(crate::spread_view::settings(app, look))
-            .children(crate::pull_sharing_view::settings(
-                app, look, main, &mut layer,
-            )),
+            .child(preferences_view::around(
+                look,
+                main,
+                "linked-environments",
+                crate::linking_view::page(look, main, app.now),
+            ))
+            .children(
+                crate::spread_view::settings(app, look)
+                    .map(|part| preferences_view::around(look, main, "load-balancing", part)),
+            )
+            .children(
+                crate::pull_sharing_view::settings(app, look, main, &mut layer)
+                    .map(|part| preferences_view::around(look, main, "pull-request-routing", part)),
+            ),
     };
     let problem = main.settings_problem().map(|words| {
         col().key("settings-problem").px(24.0).pb(8.0).child(
@@ -209,7 +222,12 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
                 }
             }
         })
-        .child(nav(look, main, page))
+        .child(if app.black_chrome() {
+            let chrome = app.look(true);
+            nav(chrome, app, main, page, chrome.window)
+        } else {
+            nav(look, app, main, page, look.panel)
+        })
         .child(
             col()
                 .grow(1.0)
@@ -312,7 +330,7 @@ fn header(look: &Look, app: &App, main: &Main, page: Page, layer: &mut Vec<El>) 
         )
 }
 
-fn nav(look: &Look, main: &Main, page: Page) -> El {
+fn nav(look: &Look, app: &App, main: &Main, page: Page, ground: Color) -> El {
     let item = |one: Page, sign: &'static Icon| {
         let on = one == page;
         let entry = row()
@@ -354,6 +372,8 @@ fn nav(look: &Look, main: &Main, page: Page) -> El {
                 Page::Links => main.links_offered(),
                 Page::Voice => main.has_microphone() || main.has_speaker(),
                 Page::Secrets => one == page || main.offers_secrets(),
+                // A system that cannot take a picture has no row that leads nowhere.
+                Page::SnapShots => app.snapshots.is_some(),
                 _ => true,
             };
             let mut shown = pages
@@ -389,7 +409,7 @@ fn nav(look: &Look, main: &Main, page: Page) -> El {
         .h_full()
         .padding(12.0)
         .gap(2.0)
-        .fill(look.panel)
+        .fill(ground)
         .border_sides([0.0, 1.0, 0.0, 0.0], look.line)
         .child(preferences_view::search_field(look, main))
         .children(match preferences_view::results(look, main) {
@@ -533,72 +553,20 @@ pub(crate) fn reset(look: &Look, key: &str, name: &str, press: impl Fn(&mut Main
         })
 }
 
-/// The mock of the window on a card of the appearance's choice.
-fn sketch(look: &Look, width: f32) -> El {
-    let bar = |width: f32| el().w(width).h(4.0).radius(2.0).fill(look.line);
-    row()
-        .w(width)
-        .h(104.0)
-        .fill(look.window)
-        .child(
-            col()
-                .w(width * 0.3)
-                .padding(7.0)
-                .gap(6.0)
-                .child(bar(width * 0.18))
-                .child(bar(width * 0.14))
-                .child(bar(width * 0.16)),
-        )
-        .child(
-            col()
-                .grow(1.0)
-                .mt(10.0)
-                .padding(9.0)
-                .gap(7.0)
-                .corners([8.0, 0.0, 0.0, 0.0])
-                .fill(look.panel)
-                .child(bar(width * 0.42))
-                .child(bar(width * 0.34))
-                .child(bar(width * 0.38))
-                .child(el().grow(1.0))
-                .child(
-                    el().h(16.0)
-                        .radius(5.0)
-                        .fill(look.raised)
-                        .border(1.0, look.line),
-                ),
-        )
-}
-
 fn appearance(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     let current = app.appearance();
+    let black = app.black_chrome();
     let width = (CONTENT - 2.0 * 16.0) / 3.0;
     let choice = |one: Appearance, name: &'static str| {
         let on = current == one;
         let inner = width - 16.0;
-        let preview = match one {
-            Appearance::Light => sketch(app.look(false), inner),
-            Appearance::Dark => sketch(app.look(true), inner),
-            // Half of each, as the system may be either.
-            Appearance::System => row()
-                .w(inner)
-                .h(104.0)
-                .child(
-                    col()
-                        .w(inner / 2.0)
-                        .h(104.0)
-                        .clip_x()
-                        .child(sketch(app.look(false), inner)),
-                )
-                .child(
-                    col()
-                        .w(inner / 2.0)
-                        .h(104.0)
-                        .clip_x()
-                        .items_end()
-                        .child(sketch(app.look(true), inner)),
-                ),
+        let frame = match one {
+            Appearance::Light if black => Frame::BlackChrome,
+            Appearance::Light => Frame::Light,
+            Appearance::Dark => Frame::Dark,
+            Appearance::System => Frame::System,
         };
+        let preview = theme_previews::wireframe(frame, inner);
         col()
             .key(format!("theme-{}", name.to_lowercase()))
             .role("radio")
@@ -612,12 +580,7 @@ fn appearance(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
             .radius(12.0)
             .border(1.0, if on { look.muted } else { look.line })
             .fill(look.raised)
-            .child(
-                col()
-                    .clip_rounded(6.0)
-                    .border(1.0, look.line)
-                    .child(preview),
-            )
+            .child(preview)
             .child(text(name).font(SMALL_MEDIUM).color(look.text))
             .on_press(move |app: &mut App| app.set_appearance(one))
     };
@@ -636,7 +599,17 @@ fn appearance(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
                 .label("Appearance mode")
                 .gap(16.0)
                 .child(choice(Appearance::System, "System"))
-                .child(choice(Appearance::Light, "Light"))
+                .child(
+                    // The choice of its chrome lies on the card "Light", as in the web app.
+                    col()
+                        .key("theme-light-slot")
+                        .w(width)
+                        .child(choice(Appearance::Light, "Light"))
+                        .child(
+                            light_options(look, main, layer)
+                                .absolute(width - 30.0, (width - 16.0) * 120.0 / 188.0 + 14.0),
+                        ),
+                )
                 .child(choice(Appearance::Dark, "Dark")),
         );
     let modes = preferences_view::marked(look, main, "color-scheme", modes);
@@ -644,6 +617,57 @@ fn appearance(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
         .gap(16.0)
         .child(modes)
         .child(appearance_view::page(look, app, main, layer))
+}
+
+/// "Light mode options": what is around the conversation in the light.
+fn light_options(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
+    let trigger = el()
+        .key("light-options")
+        .size(22.0, 22.0)
+        .radius(5.0)
+        .center()
+        .role("button")
+        .focusable(true)
+        .label("Light mode options")
+        .hover_fill(look.hover)
+        .child(icon(&icons::DOTS, 12.0).color(look.muted));
+    Menu::new("light-options-menu")
+        .label("Light mode options")
+        .trigger(trigger)
+        .open(main.appearance_open() == Some(Open::LightChrome))
+        .on_toggle(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.toggle_appearance_list(Open::LightChrome);
+            }
+        })
+        .on_close(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.close_appearance_list();
+            }
+        })
+        .item(
+            MenuItem::new("Light chrome")
+                .key("light-chrome")
+                .on_select(|app: &mut App| {
+                    app.set_appearance(Appearance::Light);
+                    close_list(app);
+                }),
+        )
+        .item(
+            MenuItem::new("Black chrome")
+                .key("black-chrome")
+                .on_select(|app: &mut App| {
+                    app.set_black_chrome();
+                    close_list(app);
+                }),
+        )
+        .build(&look.kit, layer)
+}
+
+fn close_list(app: &mut App) {
+    if let Some(main) = app.main_mut() {
+        main.close_appearance_list();
+    }
 }
 
 fn sign(driver: &str) -> &'static Icon {
@@ -811,11 +835,10 @@ fn providers(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
                         )),
                 )
         }))
-        .children(
-            main.server_config()
-                .loaded()
-                .then(|| usage_sources_view::section(look, main)),
-        )
+        .children(main.server_config().loaded().then(|| {
+            let part = usage_sources_view::section(look, main);
+            preferences_view::around(look, main, "usage-providers", part)
+        }))
         .children(text_generators_view::section(look, main, layer))
         .children(
             main.server_config()

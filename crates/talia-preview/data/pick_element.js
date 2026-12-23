@@ -4,10 +4,13 @@
 // scripts cannot reach. What it reads is the page's text all the same, so every part of it is cut,
 // with room to spare: the app holds it to the record's limits (`picked.rs`) after it has taken the
 // tokens of files out.
+// It hears no press of the page: the server tells it where the viewer's pointer is, and the press
+// never reaches the page. So neither the page nor a frame of it sees the press or makes one.
 (op, arg) => {
   const KEY = "__taliaPick";
   const PRIMARY = "#2563eb";
   const MAX_IN_RECT = 20;
+  const MAX_SELECTED = 100;
   const EDITABLE = [
     "font-family", "font-size", "font-weight", "line-height", "color", "background-color",
     "opacity", "border-radius", "border-color", "border-style", "border-width", "width", "height",
@@ -20,7 +23,8 @@
   ];
 
   const cut = (text, most) => {
-    const value = String(text ?? "");
+    // Half a character alone is no JSON, and would leave the server waiting.
+    const value = String(text ?? "").toWellFormed();
     const last = value.charCodeAt(most - 1);
     return value.slice(0, value.length > most && last >= 0xd800 && last <= 0xdbff ? most - 1 : most);
   };
@@ -191,7 +195,7 @@
     dirty = true;
   };
   const add = (element) => {
-    if (selected.has(element)) return;
+    if (selected.has(element) || selected.size >= MAX_SELECTED) return;
     const target = {
       id: `element_${nonce}_${(++sequence).toString(36)}`,
       element,
@@ -274,6 +278,24 @@
   });
 
   const run = (op, arg) => {
+    if (op === "move") {
+      hoverPoint = { x: arg.x, y: arg.y };
+      paintHover();
+      return true;
+    }
+    // A press of the main button: it selects what is there, or takes it out again.
+    if (op === "press") {
+      const element = pickIn(document, arg.x, arg.y);
+      if (!element) return false;
+      const existing = selected.get(element);
+      if (existing) {
+        remove(existing);
+        return true;
+      }
+      if (!arg.shift) for (const target of Array.from(selected.values())) remove(target);
+      add(element);
+      return true;
+    }
     // What was selected since it was last told, or nothing.
     if (op === "state") {
       if (!dirty) return null;
@@ -363,34 +385,10 @@
     return null;
   };
 
-  const swallow = (event) => {
-    event.preventDefault();
-    event.stopImmediatePropagation();
-  };
   const listen = (type, listener) => {
     listeners.push([window, type, listener]);
     window.addEventListener(type, listener, true);
   };
-  listen("mousemove", (event) => {
-    hoverPoint = { x: event.clientX, y: event.clientY };
-    paintHover();
-  });
-  listen("pointerdown", (event) => {
-    swallow(event);
-    if (event.button !== 0) return;
-    const element = pickIn(document, event.clientX, event.clientY);
-    if (!element) return;
-    const existing = selected.get(element);
-    if (existing) {
-      remove(existing);
-      return;
-    }
-    if (!event.shiftKey) for (const target of Array.from(selected.values())) remove(target);
-    add(element);
-  });
-  for (const type of ["pointerup", "mousedown", "mouseup", "click", "dblclick", "auxclick", "contextmenu"]) {
-    listen(type, swallow);
-  }
   listen("scroll", repaint);
   listen("resize", repaint);
   const observer = new ResizeObserver(repaint);

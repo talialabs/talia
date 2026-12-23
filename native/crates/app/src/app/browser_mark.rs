@@ -27,6 +27,7 @@ pub const EDGE: f64 = 2.0;
 
 /// Why only boxes and lines can be marked.
 const NOT_YOURS: &str = "Take control of the page to select elements";
+const NO_ANSWER: &str = "The page did not answer, so no element can be selected";
 const TOO_OLD: &str = "This machine's server cannot pick elements. Update talia there.";
 
 /// What the pointer does on the page, upstream's four.
@@ -114,6 +115,8 @@ pub struct State {
     /// What was typed about the marked parts, by thread and tab: it outlives the picking.
     comments: HashMap<(String, String), TextEdit>,
     attempts: u64,
+    /// Whether the button held on the page went down while picking.
+    pressed: bool,
     /// The thread whose message is to go now that the chip is in it, and until when that holds.
     send: Option<(String, Millis)>,
     /// How tall the panel was last laid out.
@@ -344,6 +347,20 @@ impl Main {
             .is_some_and(|(live, (number, _))| live.number() == number)
     }
 
+    /// Whether a pointer message goes out marked as sent while picking. The release of a button
+    /// that went down so is marked too, whatever has become of the picking.
+    pub(super) fn mark_sent(&mut self, act: Act) -> bool {
+        let picking = self.mark_selects()
+            || self.asked_to_pick()
+            || (act != Act::Down && self.browser_mark.pressed);
+        match act {
+            Act::Down => self.browser_mark.pressed = picking,
+            Act::Up => self.browser_mark.pressed = false,
+            Act::Move => {}
+        }
+        picking
+    }
+
     /// The button: marking starts, or ends.
     pub fn toggle_element_pick(&mut self, now: Millis) {
         if self.picking_element() || self.asked_to_pick() {
@@ -412,6 +429,7 @@ impl Main {
     /// The page, the control of it or the connection went: the marking goes, and what was typed
     /// stays for the next one.
     pub(super) fn marking_lost(&mut self, why: &str) {
+        self.browser_mark.pressed = false;
         if !self.picking_element() && !self.asked_to_pick() {
             return;
         }
@@ -464,6 +482,10 @@ impl Main {
     /// The server has begun picking; false for one that picks a single element only.
     pub(super) fn element_picking(&mut self, many: bool) {
         if !self.asked_to_pick() {
+            // The server began one that is no longer wanted here: it would take no presses.
+            if !self.mark_selects() {
+                self.tell_browser(&Input::Pick(false));
+            }
             return;
         }
         if !many {
@@ -668,7 +690,8 @@ impl Main {
         let annotation = Annotation {
             id: self.new_id("annotation").replace(':', "-"),
             page_url: words("pageUrl")
-                .or_else(|| page.as_ref().map(|page| page.0.clone()))
+                // The tab's address may be that of an opened file, with its token.
+                .or_else(|| page.as_ref().map(|page| picked::page_url(&page.0)))
                 .unwrap_or_default(),
             page_title: words("pageTitle")
                 .or_else(|| page.map(|page| page.1))
@@ -718,7 +741,11 @@ impl Main {
         let asked = self.browser_mark.asked.and_then(|(_, at)| at);
         if self.asked_to_pick() && asked.is_some_and(|at| at <= now) {
             self.end_asking();
-            self.too_old_to_pick();
+            self.mark_without_picking(NO_ANSWER);
+            self.notify(Notice::error(
+                "The page did not answer: it may be busy. If it is not, talia on this \
+                 machine's server cannot pick elements yet: update it there.",
+            ));
         } else if let Some(on) = self.marking_mut() {
             on.submit = None;
             self.notify(Notice::error(

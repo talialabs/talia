@@ -34,7 +34,7 @@ impl App {
         let connected = matches!(there.view.connection, Connection::Connected { .. });
         Some(Elsewhere {
             title: Some(row.title.clone()),
-            working: connected && row.state.is_running() && !row.facts.blocked_on_wait(),
+            working: connected && row.is_running() && !row.facts.blocked_on_wait(),
         })
     }
 }

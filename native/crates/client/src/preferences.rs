@@ -40,6 +40,11 @@ pub const BUILT: &[&str] = &[
     "layout-side-pane-placement",
     "layout-side-pane-opens-on",
     "layout-new-tab-position",
+    // SnapShots
+    "snap-shot-enabled",
+    "snap-shot-shortcut",
+    "snap-shot-sound",
+    "snap-shot-flash",
     // Appearance
     "color-scheme",
     "theme",
@@ -50,6 +55,8 @@ pub const BUILT: &[&str] = &[
     "code-font",
     "terminal-font",
     "separate-fonts",
+    #[cfg(target_os = "macos")]
+    "font-smoothing",
     "math-rendering",
     "word-wrap",
     // General
@@ -163,6 +170,52 @@ pub const BUILT: &[&str] = &[
     "voice-transcription-destination",
     "app-version",
     "archive",
+    // Appearance
+    "sidebar-row-layout",
+    // Voice
+    "read-aloud",
+    "voice-microphone",
+    "microphone-test",
+    "dictation-shortcut-mode",
+    "speech-language",
+    "speech-dictionary",
+    "speech-project-dictionary",
+    "speech-silence-filtering",
+    "remove-filler-words",
+    "speech-post-processing",
+    "speech-post-processing-model",
+    "speech-correction-word",
+    // Providers and devices
+    "usage-providers",
+    "device-sources",
+    "device-hub",
+    "agent-device-access",
+    "device-platform-support",
+    // Sharing & access
+    "local-environment",
+    "connections-environment",
+    "environment-icon",
+    "network-access",
+    "tailscale-https",
+    "mcp-url",
+    "preview-tunnel",
+    // Environments
+    "linked-environments",
+    "load-balancing",
+    "pull-request-routing",
+    // Projects
+    "automatic-pull",
+    "project-actions",
+    "project-repositories",
+    // Source control's hosts
+    "source-control-host-github",
+    "source-control-host-gitcafe",
+    "source-control-host-tanstack-source",
+    "source-control-host-bitbucket",
+    // Maintenance, diagnostics, about
+    "git-fetch-interval",
+    "telemetry-export",
+    "open-source-licenses",
 ];
 
 /// A setting as the search knows it.
@@ -272,6 +325,13 @@ fn rank<'a>(query: &str, among: impl Iterator<Item = &'a Item>) -> Vec<&'a Item>
     found.into_iter().map(|(_, item)| item).collect()
 }
 
+/// Whether this system has the setting. SnapShots are the Mac's alone.
+#[must_use]
+pub fn fits(item: &Item) -> bool {
+    (!(item.mac || item.page == "snap-shot") || cfg!(target_os = "macos"))
+        && (!item.windows || cfg!(target_os = "windows"))
+}
+
 /// The settings this app has that fit `query`, the best first.
 #[must_use]
 pub fn search(query: &str) -> Vec<&'static Item> {
@@ -279,10 +339,7 @@ pub fn search(query: &str) -> Vec<&'static Item> {
         .items
         .iter()
         .filter(|item| BUILT.contains(&item.id.as_str()))
-        .filter(|item| {
-            (!item.mac || cfg!(target_os = "macos"))
-                && (!item.windows || cfg!(target_os = "windows"))
-        });
+        .filter(|item| fits(item));
     rank(query, built)
 }
 
@@ -1352,6 +1409,12 @@ impl Device {
     #[must_use]
     pub fn on(&self, key: &str) -> bool {
         self.value(key) == json!(true)
+    }
+
+    /// What was chosen for a key, without the table's default and without a copy of it.
+    #[must_use]
+    pub fn kept(&self, key: &str) -> Option<&Value> {
+        self.0.get(key)
     }
 
     /// Keeps `value`, or forgets the key when it is what it would be anyway.

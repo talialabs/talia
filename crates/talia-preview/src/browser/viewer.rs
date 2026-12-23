@@ -67,6 +67,8 @@ struct State {
     last: Vec<u8>,
     /// The context of the world in which an element is being picked, while one is.
     picking: Option<i64>,
+    /// How often picking was ended from outside. A start that waited while this grew is not kept.
+    offs: u64,
     /// The guarded `<select>` under a held left press.
     select_press: Option<String>,
     /// The `<select>` whose options were offered last; only that offer answers.
@@ -547,6 +549,7 @@ impl Viewer {
 
     /// Releases every held key and button, and takes back the menu offered.
     async fn let_go(&self, tab: &Tab) {
+        self.end_pick(tab);
         let (keys, buttons) = {
             let mut state = self.lock();
             (
@@ -667,7 +670,7 @@ impl Viewer {
 
     /// Takes the viewer off the tab: what it held is let go.
     pub(crate) async fn detach(&self, tab: &Tab) {
-        self.pick(tab, false).await;
+        self.end_pick(tab);
         if tab.control.viewer().as_deref() == Some(&self.id) {
             let held = tab.control.release(&self.id).await;
             if held {
@@ -706,6 +709,8 @@ impl Viewer {
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         match message["type"].as_str().unwrap_or_default() {
             "takeControl" => {
+                // Nothing picked for an earlier hold of the tab goes on.
+                self.end_pick(tab);
                 let taking = tab.control.take(&self.id);
                 tokio::pin!(taking);
                 // The change of hands is shown at once, before what runs ends.
@@ -724,7 +729,13 @@ impl Viewer {
                 tab.broadcast_control();
             }
             // Ending one's own picking puts the page back, whoever holds the tab by then.
-            "pick" if message["on"] == false => self.pick(tab, false).await,
+            "pick" if message["on"] == false => self.end_pick(tab),
+            "pick" if message["on"] == true && message["op"].is_null() => {
+                // Counted here, in the order of the messages: an "off" read after this one skips
+                // the queue, and ends it even before it has begun.
+                let offs = self.lock().offs;
+                tab.control.human(&self.id, self.pick(tab, offs)).await?;
+            }
             "dialog" => {
                 if tab.control.viewer().as_deref() == Some(&self.id)
                     && let Some(accept) = message["accept"].as_bool()
@@ -769,9 +780,14 @@ impl Viewer {
     ) -> Result<(), CdpError> {
         match message["type"].as_str().unwrap_or_default() {
             "mouse" => {
-                self.mouse(tab, message).await?;
-                if message["action"] == "up" {
-                    self.tell_selection(tab).await;
+                // While an element is picked the page gets nothing of the pointer.
+                let picking = self.lock().picking;
+                match picking {
+                    Some(context) => self.pick_mouse(tab, context, message).await,
+                    // Sent while the viewer was picking, and picking is over here: it is not
+                    // the page's.
+                    None if message["picking"] == true => {}
+                    None => self.mouse(tab, message).await?,
                 }
             }
             "pick" => self.pick_message(tab, message).await,
@@ -890,9 +906,7 @@ impl Viewer {
             if let Some(stale) = stale {
                 self.release_object(tab, &stale);
             }
-            // A press that picks an element opens no list, so a select needs no guard.
-            let picking = self.lock().picking.is_some();
-            if tab.dialog().is_none() && !picking {
+            if tab.dialog().is_none() {
                 guarded = self.guard_select(tab, x, y).await;
                 self.lock().select_press.clone_from(&guarded);
             }
@@ -1002,6 +1016,8 @@ impl Viewer {
 const EDITABLE_AT_POINT: &str = include_str!("../../data/editable_at_point.js");
 /// Upstream's `guardSelectAtPoint.raw.js`, `offerSelectMenu.raw.js` and
 /// `chooseSelectOption.raw.js`.
+/// talia's own `react-grab` hook, on every tab before the page's scripts.
+pub(crate) const REACT_GRAB: &str = include_str!("../../data/react_grab.js");
 pub(crate) const GUARD_SELECT: &str = include_str!("../../data/guard_select.js");
 pub(crate) const OFFER_SELECT_MENU: &str = include_str!("../../data/offer_select_menu.js");
 pub(crate) const CHOOSE_SELECT_OPTION: &str = include_str!("../../data/choose_select_option.js");
