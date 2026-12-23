@@ -661,9 +661,12 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `right`, `terminal`
   pull request. A row's menu watches and stops watching. Held against the web
   app's code (`tests/upstream/pullwork.mjs`). The page has no "Fix": the web's
   there also carries the review threads.
-- Not there yet: publishing a repository, linked issues in this tab, the dialog's
-  preview of the pull request's title and author, live state (the rows show what
-  the server last synced), and the sort is not remembered after a restart.
+- The dialog says title, author, base and state of what its link names once the
+  typing has settled (only for the host of the thread's project). Rows say what
+  a pull request's page has read since the row's last sync. The thread's linked
+  issues stand above the pull requests (no hover card there).
+- Not there yet: publishing a repository; the sort is not remembered after a
+  restart, and it orders by what the rows say.
 ## Messages
 
 `Main::notify` (`app/notices.rs`) puts a message over everything, settings

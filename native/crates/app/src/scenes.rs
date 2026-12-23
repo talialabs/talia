@@ -321,6 +321,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("pull-ready", |app| pullwork_scenes::ready(app, false)),
     ("pull-resolve", |app| pullwork_scenes::resolve(app, false)),
     ("pull-watch", |app| pullwork_scenes::watch(app, false)),
+    ("pull-preview", |app| pullwork_scenes::preview(app, false)),
+    ("pull-issues", |app| pullwork_scenes::issues(app, false)),
     ("link-pull", |app| thread_pulls_scenes::dialog(app, false)),
     ("link-pull-dark", |app| {
         thread_pulls_scenes::dialog(app, true)
