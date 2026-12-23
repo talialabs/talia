@@ -108,7 +108,8 @@ fn line(look: &Look, name: &'static str, control: El) -> El {
             el().w(82.0)
                 .child(text(name).font(TINY_MEDIUM).color(look.muted)),
         )
-        .child(el().grow(1.0).min_w(0.0).child(control))
+        // A column, so that a field takes the whole width.
+        .child(col().grow(1.0).min_w(0.0).child(control))
 }
 
 /// One choice out of a few (upstream's two selects).
@@ -236,7 +237,7 @@ fn colour(look: &Look, main: &Main, panel: &Panel, name: &'static str, field: Fi
         .gap(6.0)
         .items_center()
         .child(swatch)
-        .child(el().grow(1.0).min_w(0.0).child(words));
+        .child(col().grow(1.0).min_w(0.0).child(words));
     let picker = open.then(|| {
         let pick = move |app: &mut App, colour, _: &mut Tx| {
             if let Some(main) = app.main_mut() {

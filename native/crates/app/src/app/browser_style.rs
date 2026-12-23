@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use talia_native_client::browser_draw::styles::{self, Field, Shown};
 
 use crate::app::Main;
+use crate::app::notices::Notice;
 
 /// One place for each control, by `Field as usize`.
 const FIELDS: usize = 15;
@@ -185,6 +186,10 @@ impl Main {
     /// the message, which holds the changes as they were when it was asked for.
     pub fn set_style(&mut self, field: Field, value: &str) {
         if !self.picking_element() || self.mark_going() {
+            return;
+        }
+        if !(self.page.live.as_ref()).is_some_and(|live| live.connected) {
+            self.notify(Notice::error("The page is not connected. Try again."));
             return;
         }
         let locked = self.browser_style.locked;

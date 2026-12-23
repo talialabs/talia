@@ -76,6 +76,9 @@ fn the_panels_controls_set_looks_on_the_page() {
     let mut runtime = scene("browser-style");
     settle(&mut runtime);
     assert_eq!(sets(&runtime), []);
+    // A colour's words take the room beside their swatch.
+    let width = |key: &str| place(&runtime, key).expect("on the screen")[2];
+    assert!(width("browser-style-Text color") > width("browser-style-Font size") - 40.0);
     press(&mut runtime, "browser-style-Font weight-700");
     press(&mut runtime, "browser-style-Font-serif");
     assert_eq!(
