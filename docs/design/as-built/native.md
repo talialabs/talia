@@ -633,6 +633,8 @@ is `app/src/links_view.rs`, its state and requests `app/src/app/links.rs`.
   of the answer are rewritten for that before they are drawn. A thread the list
   does not hold (archived) is asked for once with
   `orchestration.getThreadLinkMetadata`; the last answer of a turn counts too.
+  A new title redraws only the rows that link to that thread.
+- A quote over a chip quotes what the answer was written with there.
 - A card opens after 350 ms under the pointer and closes 120 ms after it left.
   A pull request or an issue is read when its card opens, once, and kept.
 - As in the web app a pull request or issue link carries no state of its own:
@@ -645,5 +647,3 @@ Missing:
 - A card for a link to one comment or commit shows the pull request only.
 - Issues of a tracker that is not the repository's forge (Linear).
 - The settings that send these links to the browser or open pages inside the app.
-- Quoting a passage of an answer with a thread link may mark the wrong words:
-  positions are counted in the rewritten words.

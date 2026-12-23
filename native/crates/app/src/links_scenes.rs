@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use serde_json::json;
+use talia_native_client::thread::Item;
 use talia_native_client::thread::RunStatus;
 
 use crate::app::App;
@@ -20,12 +21,16 @@ https://github.com/harbour/lighthouse/pull/44, which closes \
 [old name](t3-thread://v1/t4), the tables are [on the harbour's page](https://example.com/tides) \
 and <t3-thread://v1/nowhere> is what is left of an earlier try.";
 
+/// The answer, with the message it is, so that it can be quoted.
+fn said() -> Arc<Item> {
+    let mut item = answer("said", "r0", SAID);
+    Arc::make_mut(&mut item).message = Some("message-said".to_owned());
+    item
+}
+
 /// An answer with a link of each kind.
 pub(crate) fn answered(app: &mut App, dark: bool) {
-    let items = vec![
-        user("ask", "r0", "Where does the lamp fix stand?"),
-        answer("said", "r0", SAID),
-    ];
+    let items = vec![user("ask", "r0", "Where does the lamp fix stand?"), said()];
     show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
     let Some(main) = app.main_mut() else { return };
     main.origin = "http://harbour.local:3773".into();
