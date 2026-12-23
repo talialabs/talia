@@ -2,6 +2,7 @@
 //! `list` groups the runs as the web app's page does, `feed` tells one run's steps
 //! (`client-runtime/src/workflows.ts`).
 
+pub mod about;
 pub mod definitions;
 pub mod feed;
 pub mod list;

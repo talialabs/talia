@@ -28,6 +28,8 @@ pub struct State {
     /// "Advanced" of Typography is unfolded.
     advanced: bool,
     pub imports: Imports,
+    /// The own look's card was turned to the classic colours.
+    pub(super) classic: bool,
     /// "Restore device defaults" was pressed and is asked about.
     pub(super) restore: Option<super::restore::Asked>,
 }

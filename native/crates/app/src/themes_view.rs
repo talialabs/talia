@@ -1,14 +1,18 @@
 //! The themes of the page Appearance (`ThemeSettings.tsx`, `ThemeImportDialog.tsx`) and the theme
 //! editor, which lies over the window so that what it changes is seen (`ThemeEditorPanel.tsx`).
 
-use rune::{Color, El, FileDialogOptions, ScrollSpec, TextEdit, Tx, col, el, row, text};
+use rune::{Color, El, FileDialogOptions, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, TextArea, TextInput};
+use talia_native_client::theme_preview::Colors;
 use talia_native_client::themes::{self, Mode, Theme};
 
 use crate::app::appearance::{Answer, Editor, GROUPS, SIMPLE, own_look};
+use crate::app::theme_previews::CLASSIC;
 use crate::app::{App, Main};
+use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE, painted};
 use crate::settings_page::{CONTENT, card, heading, switch};
+use crate::theme_previews::{self, Half};
 use crate::theme_search_view;
 
 /// Cards side by side.
@@ -29,23 +33,6 @@ fn act(look: &Look, key: String, words: &str, act: impl Fn(&mut App) + Clone + '
         .key(key)
 }
 
-/// The two colours a theme shows itself by: its ground with its accent on it.
-fn circle(theme: &Theme, mode: Mode) -> Option<El> {
-    let colors = theme.colors(mode)?;
-    Some(
-        el().size(22.0, 22.0)
-            .radius(11.0)
-            .border(1.0, painted(colors, "border"))
-            .fill(painted(colors, "canvas"))
-            .center()
-            .child(
-                el().size(10.0, 10.0)
-                    .radius(5.0)
-                    .fill(painted(colors, "accent")),
-            ),
-    )
-}
-
 fn save_file(id: String) -> impl Fn(&mut App, &mut Tx) + Clone {
     move |_: &mut App, tx: &mut Tx| {
         let id = id.clone();
@@ -62,9 +49,54 @@ fn save_file(id: String) -> impl Fn(&mut App, &mut Tx) + Clone {
     }
 }
 
+/// The circles of a theme's appearances; each chooses the theme for its own.
+fn halves(look: &Look, key: &str, id: &str, theme: &Theme, picked: [bool; 2]) -> El {
+    let circles = Mode::BOTH
+        .into_iter()
+        .zip(picked)
+        .filter_map(|(mode, picked)| {
+            let colors = if id.is_empty() {
+                Colors::standard(mode)
+            } else {
+                Colors::of(theme, mode)?
+            };
+            let one = Half {
+                key,
+                id,
+                label: &theme.label,
+                mode,
+                picked,
+                colors: &colors,
+            };
+            Some(theme_previews::half(look, &one))
+        });
+    row()
+        .key("halves")
+        .h(96.0)
+        .gap(6.0)
+        .items_center()
+        .justify_center()
+        .children(circles)
+}
+
 /// One theme: its colours, its name, and what can be done with it. `id` is "" for the app's own.
 fn entry(look: &Look, main: &Main, id: &str, theme: &Theme, installed: bool, width: f32) -> El {
     let key = if id.is_empty() { "t3-code" } else { id }.to_owned();
+    // The own look's card turns to the classic colours, and is then the classic theme's.
+    let classic = id.is_empty() && main.classic_shown();
+    let shown = classic
+        .then(|| themes::find(main.device(), CLASSIC))
+        .flatten();
+    let own = id.is_empty();
+    let (id, theme) = match &shown {
+        Some(classic) => (CLASSIC, classic),
+        None => (id, theme),
+    };
+    let label = if own {
+        own_look().label
+    } else {
+        theme.label.clone()
+    };
     let worn = Mode::BOTH.map(|mode| {
         let held = main.device().value(themes::half(mode));
         let held = held.as_str().unwrap_or_default();
@@ -76,35 +108,36 @@ fn entry(look: &Look, main: &Main, id: &str, theme: &Theme, installed: bool, wid
         [false, true] => Some("In use in dark mode"),
         [false, false] => None,
     };
-    let only = match (theme.colors(Mode::Light), theme.colors(Mode::Dark)) {
-        (Some(_), None) => Some("For light mode"),
-        (None, Some(_)) => Some("For dark mode"),
-        _ => None,
+    let (only, help) = match (theme.colors(Mode::Light), theme.colors(Mode::Dark)) {
+        (Some(_), None) => (Some("For light mode"), "Use for light mode only"),
+        (None, Some(_)) => (Some("For dark mode"), "Use for dark mode only"),
+        _ => (None, "Use for both light and dark"),
     };
     let chosen = id.to_owned();
+    let mut name = row().key("name").gap(6.0).items_center().child(
+        text(label.clone())
+            .font(SMALL_MEDIUM)
+            .color(look.text)
+            .truncate(),
+    );
+    if classic {
+        name = name.child(text("Classic").font(TINY).color(look.muted));
+    }
+    let mut shown_as = theme.clone();
+    shown_as.label.clone_from(&label);
     let face = col()
         .key(format!("theme-card-{key}"))
         .role("button")
         .focusable(true)
-        .label(theme.label.clone())
+        .label(label.clone())
+        .help(help)
         .checked(in_use.is_some())
         .gap(6.0)
         .padding(10.0)
         .radius(8.0)
         .hover_fill(look.hover)
-        .child(
-            row().gap(6.0).children(
-                Mode::BOTH
-                    .into_iter()
-                    .filter_map(|mode| circle(theme, mode)),
-            ),
-        )
-        .child(
-            text(theme.label.clone())
-                .font(SMALL_MEDIUM)
-                .color(look.text)
-                .truncate(),
-        )
+        .child(halves(look, &key, id, &shown_as, worn))
+        .child(name)
         .child(
             text(in_use.or(only).unwrap_or(" ").to_owned())
                 .font(TINY)
@@ -120,7 +153,7 @@ fn entry(look: &Look, main: &Main, id: &str, theme: &Theme, installed: bool, wid
                 .on_press(move |app: &mut App| app.remove_theme(&gone))
                 .build(&look.kit)
                 .key(format!("theme-remove-yes-{key}"))
-                .label(format!("Remove {}", theme.label)),
+                .label(format!("Remove {label}")),
             act(look, format!("theme-remove-no-{key}"), "Keep", |app| {
                 if let Some(main) = app.main_mut() {
                     main.ask_to_remove_theme(None);
@@ -143,7 +176,7 @@ fn entry(look: &Look, main: &Main, id: &str, theme: &Theme, installed: bool, wid
             act(look, format!("theme-duplicate-{key}"), "Copy", move |app| {
                 app.duplicate_theme(&copied);
             })
-            .label(format!("Duplicate {}", theme.label)),
+            .label(format!("Duplicate {label}")),
         );
         if !id.is_empty() {
             let export = save_file(id.to_owned());
@@ -152,7 +185,7 @@ fn entry(look: &Look, main: &Main, id: &str, theme: &Theme, installed: bool, wid
                     .on_press(export)
                     .build(&look.kit)
                     .key(format!("theme-export-{key}"))
-                    .label(format!("Export {}", theme.label)),
+                    .label(format!("Export {label}")),
             );
         }
         if installed {
@@ -181,6 +214,7 @@ fn entry(look: &Look, main: &Main, id: &str, theme: &Theme, installed: bool, wid
             },
         )
         .child(face)
+        .children(own.then(|| classic_button(look, classic)))
         .child(
             row()
                 .key("actions")
@@ -190,6 +224,33 @@ fn entry(look: &Look, main: &Main, id: &str, theme: &Theme, installed: bool, wid
                 .items_center()
                 .children(actions),
         )
+}
+
+/// The history button of the own look's card.
+fn classic_button(look: &Look, classic: bool) -> El {
+    let words = if classic {
+        "Use new colors"
+    } else {
+        "Use classic colors"
+    };
+    el().key("theme-classic")
+        .absolute(8.0, 8.0)
+        .size(24.0, 24.0)
+        .radius(6.0)
+        .center()
+        .role("button")
+        .focusable(true)
+        .label(words)
+        .help(words)
+        .checked(classic)
+        .fill(if classic {
+            look.hover
+        } else {
+            Color::TRANSPARENT
+        })
+        .hover_fill(look.hover)
+        .child(icon(&icons::HISTORY, 14.0).color(if classic { look.text } else { look.muted }))
+        .on_press(App::toggle_classic_theme)
 }
 
 fn paste_field(app: &mut App) -> &mut TextEdit {
@@ -257,6 +318,48 @@ fn drop_box(look: &Look, file: Option<&str>) -> El {
         ))
 }
 
+/// The theme of the dialog's field, as it will look (`StagedThemeRow`).
+fn staged(look: &Look, main: &Main, theme: &Theme, file: Option<&str>) -> El {
+    let installed = themes::installed(main.device())
+        .iter()
+        .any(|one| one.id == theme.id);
+    let badge = if installed {
+        "Already installed"
+    } else {
+        "Theme file"
+    };
+    let words = col()
+        .key("theme-staged-words")
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(2.0)
+        .child(
+            text(theme.label.clone())
+                .font(SMALL_MEDIUM)
+                .color(look.text)
+                .truncate(),
+        )
+        .children(file.map(|name| {
+            text(name.to_owned())
+                .font(TINY)
+                .color(look.muted)
+                .truncate()
+        }));
+    row()
+        .key("theme-staged")
+        .role("status")
+        .label(format!("{}, {badge}", theme.label))
+        .px(12.0)
+        .py(10.0)
+        .gap(10.0)
+        .items_center()
+        .radius(12.0)
+        .border(1.0, look.line)
+        .child(theme_previews::swatch(look, theme))
+        .child(words)
+        .child(text(badge).font(TINY).color(look.muted))
+}
+
 /// The dialog "Add a theme".
 pub(crate) fn adding(app: &App, main: &Main, dark: bool) -> Option<El> {
     let adding = main.theme_imports().adding.as_ref()?;
@@ -294,6 +397,13 @@ pub(crate) fn adding(app: &App, main: &Main, dark: bool) -> Option<El> {
             .key("theme-pasted")
             .autofocus();
         body.push(drop_box(look, adding.file.as_deref()));
+        let file = adding.file.as_deref();
+        body.extend(
+            adding
+                .read
+                .as_ref()
+                .map(|theme| staged(look, main, theme, file)),
+        );
         body.push(
             col()
                 .key("theme-json")
@@ -426,7 +536,10 @@ pub(crate) fn section(look: &Look, main: &Main) -> El {
     let width = (CONTENT - 2.0 * 16.0 - 2.0 - (ACROSS - 1) as f32 * 8.0) / ACROSS as f32;
     let own = own_look();
     let mut cards = vec![entry(look, main, "", &own, false, width)];
-    let built = themes::built_in().iter();
+    // The classic colours are not a card of their own: the own look's turns to them.
+    let built = themes::built_in()
+        .iter()
+        .filter(|theme| theme.id != CLASSIC);
     cards.extend(built.map(|theme| entry(look, main, &theme.id, theme, false, width)));
     cards.extend((installed.iter()).map(|theme| entry(look, main, &theme.id, theme, true, width)));
     let mut rows = Vec::new();

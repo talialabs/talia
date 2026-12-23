@@ -179,6 +179,12 @@ impl Main {
         })
     }
 
+    /// The titles that could not be read are asked for again.
+    pub(in crate::app) fn forget_unread_names(&mut self) {
+        let named = &mut self.forks.lineage.named;
+        named.retain(|_, named| !matches!(named, Named::Failed));
+    }
+
     /// Asks for the titles of the relatives that the list does not have.
     pub(crate) fn name_relatives(&mut self) {
         let unknown: Vec<String> = (self.relatives().into_iter())

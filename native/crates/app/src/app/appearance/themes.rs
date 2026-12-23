@@ -212,6 +212,8 @@ pub struct Adding {
     pub paste: TextEdit,
     /// The name of the file whose text is in the field.
     pub file: Option<String>,
+    /// What the field's text reads as, for the dialog to show how it looks.
+    pub read: Option<Theme>,
     /// Why the last attempt added nothing, or not everything.
     pub error: Option<String>,
     /// Themes whose ids are taken, until the person says which stays.
@@ -400,6 +402,7 @@ impl App {
                 adding.paste.replace_text(String::new());
                 adding.file = None;
             }
+            adding.read = themes::parse_import(&adding.paste.text).ok();
         }
     }
 
@@ -416,6 +419,7 @@ impl App {
             [] => {}
             [path] => match read(path) {
                 Ok(text) => {
+                    adding.read = themes::parse_import(&text).ok();
                     adding.paste.replace_text(text);
                     adding.file = Some(file_name(path));
                     adding.error = None;
@@ -740,7 +744,7 @@ pub enum Answer {
 pub(crate) fn own_look() -> Theme {
     Theme {
         id: "t3-code".to_owned(),
-        label: "T3 Code".to_owned(),
+        label: "talia".to_owned(),
         appearance: Mode::Light,
         colors: themes::stock(Mode::Light),
         variant: Some(themes::stock(Mode::Dark)),
