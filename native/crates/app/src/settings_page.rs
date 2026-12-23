@@ -385,7 +385,12 @@ pub(crate) fn setting(
 }
 
 /// The arrow that takes a setting back to what it is when never set.
-fn reset(look: &Look, key: &str, name: &str, press: fn(&mut Main)) -> El {
+pub(crate) fn reset(
+    look: &Look,
+    key: &str,
+    name: &str,
+    press: impl Fn(&mut Main) + 'static,
+) -> El {
     el().key(key)
         .size(20.0, 20.0)
         .radius(5.0)
@@ -867,7 +872,7 @@ pub(crate) fn picked(id: &str, current: Option<&ModelSelection>) -> Option<Model
     }))
 }
 
-fn mode_about(mode: &str) -> &'static str {
+pub(crate) fn mode_about(mode: &str) -> &'static str {
     match mode {
         "approval-required" => "Ask before commands and file changes.",
         "auto-accept-edits" => "Auto-approve edits, ask before other actions.",

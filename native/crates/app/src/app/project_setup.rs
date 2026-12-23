@@ -1,4 +1,219 @@
-//! Setting up a project: icon, defaults, checkouts, repositories, worktree layout: the state, and what changes it.
+//! Setting up a project, the settings page "Projects": which project's page is open, what was
+//! written in its name, and the changes to what it sets. The web app's `ProjectSettingsPanel` and
+//! the project scope of `useScopedSettings`.
+
+use std::collections::HashMap;
+
+use rune::TextEdit;
+use serde_json::Value;
+use talia_native_client::places::projects;
+use talia_native_client::project_setup::{self as rules, Defaults, Entry};
+use talia_native_client::{Call, settings, starts, wire};
+
+use super::Main;
+use crate::app::notices::Notice;
+use crate::app::settings::Page;
 
 #[derive(Default)]
-pub struct State {}
+pub struct State {
+    /// The project whose page is open; none shows the list.
+    open: Option<Open>,
+    /// Entries that were sent and not answered, with the number of the send: the page shows them
+    /// and builds the next change on them.
+    pending: HashMap<String, (Entry, u64)>,
+    sends: u64,
+    /// The folder without a project was asked for, to start a chat.
+    asking: bool,
+    /// The list has not shown that folder yet.
+    wanted: Option<String>,
+}
+
+pub struct Open {
+    pub project: String,
+    pub name: TextEdit,
+    /// The name the server has, or was last sent.
+    saved: String,
+}
+
+impl Main {
+    /// The project's page, from anywhere.
+    pub fn set_up_project(&mut self, id: &str) {
+        self.places.menu = false;
+        self.open_settings(Page::Projects);
+        self.open_project_page(id);
+    }
+
+    pub fn open_project_page(&mut self, id: &str) {
+        let found = self.view.shell.projects.iter().find(|one| one.id == id);
+        let Some(title) = found.map(|one| one.title.clone()) else {
+            return;
+        };
+        self.project_setup.open = Some(Open {
+            project: id.to_owned(),
+            name: TextEdit::new(&title),
+            saved: title,
+        });
+        self.close_choice();
+    }
+
+    pub fn leave_project_page(&mut self) {
+        self.save_project_title();
+        self.project_setup.open = None;
+        self.close_choice();
+    }
+
+    /// The open page and its project, while the list has it.
+    #[must_use]
+    pub fn project_page(&self) -> Option<(&Open, &wire::Project)> {
+        let open = self.project_setup.open.as_ref()?;
+        let mut projects = self.view.shell.projects.iter();
+        let project = projects.find(|one| one.id == open.project)?;
+        Some((open, project))
+    }
+
+    pub fn project_title_mut(&mut self) -> Option<&mut TextEdit> {
+        self.project_setup.open.as_mut().map(|one| &mut one.name)
+    }
+
+    /// Gives the project the written name, if that is another one.
+    pub fn save_project_title(&mut self) {
+        let Some(open) = &mut self.project_setup.open else {
+            return;
+        };
+        let title = open.name.text.trim().to_owned();
+        if title == open.saved {
+            return;
+        }
+        if title.is_empty() {
+            open.name.replace_text(open.saved.clone());
+            self.notify(Notice::warning("Project title cannot be empty"));
+            return;
+        }
+        open.saved.clone_from(&title);
+        let project = open.project.clone();
+        self.rename_project_to(&project, &title);
+    }
+
+    fn rename_project_to(&mut self, project: &str, title: &str) {
+        let command = self.new_id("command");
+        let call = projects::rename(&command, project, title);
+        self.call(call, |main, answer| {
+            if let Err(refusal) = answer {
+                main.notify(Notice::error("Failed to rename project").text(refusal.text));
+            }
+        });
+    }
+
+    /// Escape takes back what was written; false if there is nothing to take back.
+    pub fn revert_project_title(&mut self) -> bool {
+        let Some(open) = &mut self.project_setup.open else {
+            return false;
+        };
+        if *open.name.text == *open.saved {
+            return false;
+        }
+        open.name.replace_text(open.saved.clone());
+        true
+    }
+
+    /// The folder without a project gets its own name back.
+    pub fn reset_scratch_title(&mut self) {
+        let Some(open) = &mut self.project_setup.open else {
+            return;
+        };
+        open.name.replace_text(rules::NO_PROJECT.to_owned());
+        self.save_project_title();
+    }
+
+    /// What the project sets instead of the server's settings.
+    #[must_use]
+    pub fn project_entry(&self, project: &str) -> Entry {
+        match self.project_setup.pending.get(project) {
+            Some((entry, _)) => entry.clone(),
+            None => rules::entry(self.server_config().settings(), project),
+        }
+    }
+
+    #[must_use]
+    pub fn project_defaults(&self, project: &str) -> Defaults {
+        let config = self.server_config();
+        let server = settings::defaults(config);
+        rules::defaults(&server, config.settings(), &self.project_entry(project))
+    }
+
+    /// Sets `key` for the project, or, with no value, lets it follow the server again.
+    pub fn set_project(&mut self, project: &str, key: &str, value: Option<Value>) {
+        let next = rules::with(&self.project_entry(project), key, value);
+        self.project_setup.sends += 1;
+        let mine = self.project_setup.sends;
+        let call = rules::save(project, &next);
+        let pending = &mut self.project_setup.pending;
+        pending.insert(project.to_owned(), (next, mine));
+        let project = project.to_owned();
+        self.call(call, move |main, answer| {
+            let pending = &mut main.project_setup.pending;
+            if pending.get(&project).is_some_and(|(_, sent)| *sent == mine) {
+                pending.remove(&project);
+            }
+            match answer {
+                Ok(settings) => main.settings_saved(settings),
+                Err(refusal) => {
+                    main.notify(Notice::error("Setting not saved").text(refusal.text));
+                }
+            }
+        });
+    }
+
+    /// Makes the folder of threads without a project, and starts a thread in it.
+    pub fn chat_without_project(&mut self) {
+        if self.project_setup.asking {
+            return;
+        }
+        self.project_setup.asking = true;
+        let call = Call::change("projects.ensureScratch", starts::ensure_scratch());
+        self.call(call, |main, answer| {
+            main.project_setup.asking = false;
+            match answer {
+                Ok(answer) => {
+                    let project = answer["projectId"].as_str().map(str::to_owned);
+                    main.project_setup.wanted = project;
+                    main.sync_project_setup();
+                }
+                Err(refusal) => {
+                    let notice = Notice::error("Could not start without a project");
+                    main.notify(notice.text(refusal.text));
+                }
+            }
+        });
+    }
+
+    /// Follows the list of projects: a name that was not typed over follows the server, and the
+    /// thread that waits for its project begins.
+    pub(crate) fn sync_project_setup(&mut self) {
+        if let Some(open) = &mut self.project_setup.open {
+            let mut projects = self.view.shell.projects.iter();
+            let title = projects
+                .find(|one| one.id == open.project)
+                .map(|one| one.title.clone());
+            if let Some(title) = title
+                && *open.name.text == *open.saved
+                && title != open.saved
+            {
+                open.name.replace_text(title.clone());
+                open.saved = title;
+            }
+        }
+        let Some(wanted) = &self.project_setup.wanted else {
+            return;
+        };
+        let mut projects = self.view.shell.projects.iter();
+        if !projects.any(|one| one.id == *wanted) {
+            return;
+        }
+        let Some(wanted) = self.project_setup.wanted.take() else {
+            return;
+        };
+        self.close_settings();
+        self.new_thread_in(&wanted);
+    }
+}

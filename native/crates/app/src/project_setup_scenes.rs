@@ -1,5 +1,39 @@
-//! Setting up a project: icon, defaults, checkouts, repositories, worktree layout: made-up data for its pictures.
+//! Setting up a project: made-up data for its pictures.
 
+use serde_json::{Value, json};
+
+use crate::app::App;
+use crate::app::settings::Page;
 use crate::scenes::Scene;
+use crate::settings_scenes;
 
-pub(crate) const ALL: &[(&str, Scene)] = &[];
+/// A server's configuration in which the first project sets its own model and workspace.
+pub(crate) fn config() -> Value {
+    let mut config = settings_scenes::config(46);
+    config["settings"]["projectSettingsOverrides"] = json!({"p1": {
+        "defaultModelSelection": {"instanceId": "codex", "model": "gpt-6-sol"},
+        "defaultThreadEnvMode": "worktree",
+    }});
+    config
+}
+
+fn chooser(app: &mut App, dark: bool) {
+    settings_scenes::page(app, dark, Page::Projects);
+    if let Some(main) = app.main_mut() {
+        main.set_config(&config());
+    }
+}
+
+fn project(app: &mut App, dark: bool) {
+    chooser(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.open_project_page("p1");
+    }
+}
+
+pub(crate) const ALL: &[(&str, Scene)] = &[
+    ("projects", |app| chooser(app, false)),
+    ("projects-dark", |app| chooser(app, true)),
+    ("project-settings", |app| project(app, false)),
+    ("project-settings-dark", |app| project(app, true)),
+];
