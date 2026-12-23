@@ -1153,7 +1153,7 @@ mod tests {
             .collect();
         assert_eq!(
             shown(&next, &[]),
-            ["ask", "You stopped after 1.6s", "working"]
+            ["ask", "You stopped after 2s", "working"]
         );
     }
 
@@ -1197,7 +1197,7 @@ mod tests {
             })
             .collect();
         let rows = shown(&stopped, &[]);
-        assert_eq!(rows[1], "You stopped after 1.6s");
+        assert_eq!(rows[1], "You stopped after 2s");
         assert_eq!(rows[4], "Continued for 2s");
     }
 
