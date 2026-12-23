@@ -224,6 +224,7 @@ impl Main {
             return;
         }
         if waits {
+            self.finish_recording_before_edit(&id);
             let edit = QueueEdit {
                 run: kept.run,
                 original: kept.original,
@@ -256,6 +257,7 @@ impl Main {
             return;
         };
         let (thread, text) = (thread.id.clone(), one.text.clone());
+        self.finish_recording_before_edit(&thread);
         let edit = QueueEdit {
             run: run.to_owned(),
             original: text.clone(),

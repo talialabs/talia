@@ -190,13 +190,7 @@ pub(super) fn copy_pull_number(main: &mut Main, tx: &mut Tx) -> bool {
 
 /// `threadPanel.toggle`: the details card beside the conversation.
 pub(super) fn toggle_details(main: &mut Main) -> bool {
-    // Beside another pane the card has no place.
-    let there = main.panes().len() == 1 && main.thread_row().is_some();
-    if there {
-        main.details_hidden = !main.details_hidden;
-        main.sync_card();
-    }
-    there
+    main.toggle_card()
 }
 
 /// `terminal.next` and `terminal.previous`: the thread's terminal tabs.

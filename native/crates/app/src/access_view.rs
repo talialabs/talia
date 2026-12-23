@@ -30,9 +30,14 @@ const SCOPE_LIST: f32 = 232.0;
 pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     let now = app.now;
     let away = main.connection_banner().is_some();
+    // This app's own comes first, and is there whatever the server shown here says.
     let mut page = col()
         .key("access")
         .gap(12.0)
+        .children(
+            crate::access_extras_view::this_app(look, app)
+                .map(|part| around(look, main, "local-environment", part)),
+        )
         .child(heading(look, &main.environment))
         .children(crate::offline_view::banner(look, main).map(|banner| {
             col()
@@ -43,11 +48,6 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
                 .fill(look.raised)
                 .child(banner)
         }));
-    // This app's own, whatever the server shown here says.
-    page = page.children(
-        crate::access_extras_view::this_app(look, app)
-            .map(|part| around(look, main, "local-environment", part)),
-    );
     // Nothing of what was heard holds for a server that refuses this app.
     if main.access_refused() {
         return page;
