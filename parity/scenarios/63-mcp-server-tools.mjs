@@ -71,16 +71,20 @@ function addressOf(authorizationUrl) {
   const url = new URL(authorizationUrl);
   const params = Object.fromEntries(url.searchParams);
   for (const name of ["state", "code_challenge"]) if (params[name]) params[name] = `<${name}>`;
+  // The server takes a free port for the answer.
+  if (params.redirect_uri) params.redirect_uri = params.redirect_uri.replace(/:\d+\//, ":<port>/");
   return { at: `${url.origin}${url.pathname}`, params };
 }
 
 export default {
   title: "the tools for MCP servers and a sign-in",
   priority: 3,
+  uncounted: "upstream's writer keeps one of the two writes of a running tool call when they wait for it together",
   async run(t) {
     const origin = await startSite();
     asked.clear();
     await t.connect();
+    await t.call("turn the gateway on", "server.updateSettings", { patch: { mcpGatewayEnabled: true } });
     const projectId = await createProject(t);
     const threadId = await createThread(t, projectId);
     const thread = await watchThread(t, threadId);
@@ -118,11 +122,11 @@ export default {
     await t.call("the servers before", "mcpGateway.servers", {});
 
     const started = await t.call("start the sign-in", "mcpGateway.signIn.start", { server: "board" }, { recorded: false });
-    if (!started.ok) throw new Error("no sign-in started");
+    if (!started.ok) throw new Error(`no sign-in started: ${JSON.stringify(started.exit)}`);
     const address = addressOf(started.value.authorizationUrl);
     t.record("where the person is sent", address);
-    const state = new URL(started.value.authorizationUrl).searchParams.get("state");
-    const callbackUrl = `${address.params.redirect_uri}?code=approved&state=${encodeURIComponent(state)}`;
+    const sent = new URL(started.value.authorizationUrl).searchParams;
+    const callbackUrl = `${sent.get("redirect_uri")}?code=approved&state=${encodeURIComponent(sent.get("state"))}`;
     await t.call("finish the sign-in", "mcpGateway.signIn.complete", { server: "board", callbackUrl });
     await t.settle();
     await t.call("the servers after", "mcpGateway.servers", {});
