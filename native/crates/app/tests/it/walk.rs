@@ -358,6 +358,11 @@ fn walk(
 
 /// Controls that are right to do nothing here, each with why.
 const EXPECTED: &[(&str, &str)] = &[
+    // With "after": on the Summary this box has to do something.
+    (
+        "checkbox \"trim the wick\" after tab \"Timeline\"",
+        "in the Timeline the description is only read, as in the web app; the Summary ticks it",
+    ),
     (
         "tab \"Code\" after button \"Ask an agent: What if the write fails?\"",
         "the notice of what was done stands over the tabs until it is closed, as in the web app",

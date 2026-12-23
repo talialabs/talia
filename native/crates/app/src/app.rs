@@ -1450,6 +1450,8 @@ impl Main {
         self.note_ways_time(now);
         self.note_access_time(now);
         self.page_time(now);
+        // What a replaced connection said last is not said again by the new one for a while.
+        self.leave_gone_thread(tx);
         let mut changed = self.take_news(tx);
         changed |= self.hear_pictures();
         changed |= self.send_held(tx);
@@ -1828,9 +1830,10 @@ impl Main {
         let was_loaded = self.view.shell.loaded;
         let was_there = self.thread().is_some();
         self.show_at_once(view);
-        self.leave_gone_thread(tx);
         let chosen = self.selected.is_some();
-        if self.view.shell.loaded && self.resume_tabs() && !chosen {
+        let resumed = self.view.shell.loaded && self.resume_tabs();
+        self.leave_gone_thread(tx);
+        if resumed && !chosen && !self.meant_for_gone() {
             crate::composer::focus(self, tx);
         }
         self.open_run_preview(tx);
@@ -1849,10 +1852,13 @@ impl Main {
         if let Some(first) = self.thread_to_open() {
             // Nobody left a thread: what was just said stays.
             let said = self.notice.take();
+            let gone = self.meant_for_gone();
             self.switch(&first);
             self.notice = said.or(self.notice.take());
             // Not out of the hands of somebody who types elsewhere by now.
-            if !self.covered() && tx.focused().is_none() {
+            if gone {
+                self.stay_with_gone();
+            } else if !self.covered() && tx.focused().is_none() {
                 crate::composer::focus(self, tx);
             }
         }
