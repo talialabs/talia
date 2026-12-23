@@ -3,7 +3,6 @@
 //! `talia-telemetry`'s.
 
 use std::process::{Command, Stdio};
-use std::sync::Arc;
 use std::time::Duration;
 
 use serde::de::DeserializeOwned;
@@ -14,7 +13,7 @@ use talia_prims::ManualClock;
 use talia_store::rusqlite::Connection;
 use talia_store::{StateDir, Store};
 
-use crate::{NOW, app, app_at};
+use crate::{NOW, app, app_on};
 
 fn recorded(method: &str) -> Value {
     let all: Value =
@@ -67,8 +66,8 @@ fn fits<T: DeserializeOwned>(value: &Value) {
 #[tokio::test]
 async fn the_answers_upstream_gives_from_its_machine_have_its_form() {
     let folder = tempfile::tempdir().expect("a folder");
-    let clock = Arc::new(ManualClock::at(NOW));
-    let app = app_at(folder.path(), clock.clone()).await;
+    let clock = ManualClock::at(NOW);
+    let app = app_on(clock.clone(), folder.path(), json!({}), &[]).await;
 
     let method = "server.getTraceDiagnostics";
     let ours = answer(&app, method, json!({})).await;
@@ -76,15 +75,10 @@ async fn the_answers_upstream_gives_from_its_machine_have_its_form() {
     assert_eq!(keys(&ours), keys(&recorded(method)));
     assert_eq!(ours["error"]["value"]["kind"], "trace-file-not-found");
 
-    // It watches the processor for a moment, on the test's clock.
     let method = "server.getHostResources";
-    // Moved once: a Mac's programs have a limit on the same clock.
-    let (ours, ()) = tokio::join!(answer(&app, method, json!({})), async {
-        while clock.sleepers() == 0 {
-            tokio::task::yield_now().await;
-        }
-        clock.advance(Duration::from_millis(200)).await;
-    });
+    // The processor is watched for a while.
+    let watched = clock.advance(Duration::from_millis(200));
+    let (ours, ()) = tokio::join!(answer(&app, method, json!({})), watched);
     fits::<contract::HostResourcesSnapshot>(&ours);
     assert_eq!(keys(&ours), keys(&recorded(method)));
     assert_eq!(keys(&ours["disks"][0]), keys(&recorded(method)["disks"][0]));
