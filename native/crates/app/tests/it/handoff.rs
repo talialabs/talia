@@ -18,7 +18,7 @@ use talia_native_client::{Action, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, Server, call};
 
 use crate::server::{has_answer, now, until};
-use crate::threads::right_click;
+use crate::threads::{git, right_click};
 use crate::window::actions;
 use crate::{FRAME, enter, scene, settle};
 
@@ -766,6 +766,147 @@ fn a_thread_moves_to_a_linked_server_and_goes_on_there_with_its_changes() {
             })
         })
     });
+    drop(runtime);
+    tokio.block_on(async {
+        from.kill().await;
+        to.kill().await;
+    });
+}
+
+/// A project with an ignored file, whose remote looks like a hosted one and is, to `there`,
+/// a repository on this disk.
+fn cloneable(home: &Home, there: &Home, below: &str) {
+    let folder = home.path().join("project");
+    let inside = folder.join(below);
+    std::fs::create_dir_all(&inside).expect("the folder");
+    let at = home.path().join("lighthouse.git").display().to_string();
+    std::fs::write(folder.join(".gitignore"), ".env\n").expect("a file");
+    std::fs::write(inside.join("lamp.txt"), "off\n").expect("a file");
+    git(&folder, &["init", "--quiet", "--initial-branch=main"]);
+    git(&folder, &["add", "."]);
+    git(&folder, &["commit", "--quiet", "--message=Start"]);
+    git(&folder, &["clone", "--quiet", "--bare", ".", &at]);
+    let url = "https://example.invalid/harbour/lighthouse.git";
+    git(&folder, &["remote", "add", "origin", url]);
+    let config = format!("[url \"file://{at}\"]\n\tinsteadOf = {url}\n");
+    let own = there.path().join("home");
+    std::fs::create_dir_all(&own).expect("its home");
+    std::fs::write(own.join(".gitconfig"), config).expect("its git configuration");
+    std::fs::write(inside.join(".env"), "LAMP_KEY=not-a-real-key\n").expect("a file");
+}
+
+#[test]
+fn a_thread_moves_to_a_server_without_its_project_which_is_cloned_there_first() {
+    add_and_move("");
+}
+
+#[test]
+fn a_project_below_its_repositorys_top_gets_its_ignored_files_there() {
+    add_and_move("harbour");
+}
+
+/// A move from a project `below` the top of its repository to a machine that does not have it.
+fn add_and_move(below: &str) {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (here, there) = (Home::new(), Home::new());
+    for (home, name) in [(&here, "Desk"), (&there, "Tower")] {
+        named(home, name);
+    }
+    cloneable(&here, &there, below);
+    let (from, to, links) = tokio.block_on(async {
+        let from = Server::start(&here, 0).await;
+        let to = Server::start(&there, 0).await;
+        let mine = from.pair().await;
+        let theirs = to.pair().await;
+        from.create_project(&here, &mine).await;
+        if !below.is_empty() {
+            let root = here.path().join("project").join(below);
+            let update = json!({"type": "project.update", "commandId": "command-below",
+                "projectId": talia_native_testing::PROJECT, "workspaceRoot": root.display().to_string()});
+            call(&mine, "projects.mutate", &update).await;
+        }
+        from.create_thread(&mine, "one", "The lamp").await;
+        let code = to.new_pairing_url(&theirs).await;
+        let (_, code) = code.split_once("#token=").expect("a code");
+        let link = json!({"url": to.origin, "pairingCode": code, "access": "full-access"});
+        call(&mine, "peerLinks.link", &link).await;
+        let links = [
+            to.new_pairing_url(&theirs).await,
+            from.new_pairing_url(&mine).await,
+        ];
+        (from, to, links)
+    });
+    let store = Store::in_home(&here.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    let [tower, desk] = links;
+    paired(&mut runtime, &tower);
+    let tower = runtime.state.machines.current.clone().expect("Tower");
+    runtime.update(|app, _| app.add_machine());
+    settle(&mut runtime);
+    paired(&mut runtime, &desk);
+    until(&mut runtime, "opening the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some() && main.links_offered())
+    });
+    until(&mut runtime, "the project's repository", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| {
+            let projects = &main.view.shell.projects;
+            projects.iter().any(|one| one.repository_identity.is_some())
+        })
+    });
+
+    runtime.update(|app, _| app.main_mut().expect("the screen").ask_move("one"));
+    let machine = format!("handoff-machine:{tower}");
+    let add = format!("handoff-add:one:{tower}");
+    until(&mut runtime, "the other machine's answer", |runtime| {
+        runtime.find(&machine).is_some()
+    });
+    press(&mut runtime, &machine);
+    press(&mut runtime, &add);
+    let go = format!("add-go:{tower}:1");
+    until(&mut runtime, "the ignored files", |runtime| {
+        runtime.find("add-file:.env").is_some()
+    });
+    assert!(!says(&runtime, "not-a-real-key"));
+    press(&mut runtime, &go);
+    until(&mut runtime, "the clone and the move", |runtime| {
+        let said = notices(runtime);
+        assert!(
+            !said.iter().any(|one| one.starts_with("Could not")),
+            "{said:?}"
+        );
+        on_the_open_thread(runtime).is_some_and(|handoff| {
+            assert_ne!(handoff.state, "failed", "{:?}", handoff.last_error);
+            handoff.state == "departed"
+        })
+    });
+    let said = notices(&runtime);
+    assert!(
+        said.iter()
+            .any(|one| one.trim() == "Added “Lighthouse” to Tower"),
+        "{said:?}"
+    );
+    let handoff = on_the_open_thread(&runtime).expect("the move").clone();
+    press(
+        &mut runtime,
+        &format!("handoff-open:{}", handoff.handoff_id),
+    );
+    let moved = handoff.thread_id.clone().expect("its id there");
+    until(&mut runtime, "the thread over there", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread_id() == Some(moved.as_str()))
+    });
+    // The ignored file went into the clone, which is the project's folder there.
+    let main = runtime.state.main().expect("the screen");
+    let project = main.view.shell.projects.first().expect("the project");
+    let folder = std::path::PathBuf::from(&project.workspace_root);
+    assert!(folder.starts_with(there.path()), "{folder:?}");
+    assert!(folder.ends_with(below), "{folder:?}");
+    let env = std::fs::read_to_string(folder.join(".env")).expect("the ignored file");
+    assert_eq!(env, "LAMP_KEY=not-a-real-key\n");
     drop(runtime);
     tokio.block_on(async {
         from.kill().await;

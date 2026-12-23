@@ -507,6 +507,9 @@ const FIRST: &[(&str, Scene)] = &[
     ("handoff-card-projects", |app| {
         handoff_request_scenes::projects(app, false)
     }),
+    ("handoff-card-named", |app| {
+        handoff_request_scenes::named(app, false)
+    }),
     ("link", |app| link_scenes::asked(app, false)),
     ("link-dialog", |app| link_scenes::dialog(app, false)),
     ("link-dialog-dark", |app| link_scenes::dialog(app, true)),

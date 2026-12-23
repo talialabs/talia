@@ -189,6 +189,7 @@ pub mod scenes;
 mod schedule_form_view;
 pub mod scheduled_scenes;
 mod scheduled_view;
+mod second_machine_view;
 mod secret_card;
 pub mod secret_scenes;
 mod secret_source_view;

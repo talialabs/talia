@@ -668,6 +668,8 @@ pub struct TurnItem {
     // A thread the agent asks to move (`handoff_request`).
     pub handoff_status: Option<String>,
     pub accepted_label: Option<String>,
+    #[serde(default)]
+    pub continuation_prompt: Value,
     pub environment_id: Option<String>,
     pub project_id: Option<String>,
 

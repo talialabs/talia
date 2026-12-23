@@ -147,6 +147,7 @@ impl Main {
     pub fn cloned(&mut self, lists: &[serde_json::Value]) {
         if let Some(read) = clones::read(lists) {
             self.places.clones = read;
+            self.handoff.clones_heard = self.handoff.connections;
         }
     }
 

@@ -91,6 +91,7 @@ pub mod right;
 pub mod saved_views;
 pub mod schedule_form;
 pub mod scheduled;
+pub mod second_machine;
 pub mod secrets;
 pub mod secrets_page;
 pub mod settings;
@@ -231,6 +232,8 @@ pub struct App {
     math: rune_kit::math::Client,
     /// A row of the list on its way to another place.
     pub(crate) dragging: drag::State,
+    /// Projects being added to another machine, which spans two servers.
+    pub second: second_machine::State,
     /// New threads spread by load.
     spread: spread::State,
 }
@@ -569,6 +572,7 @@ impl App {
             away: false,
             network: None,
             dragging: drag::State::default(),
+            second: second_machine::State::default(),
         }
     }
 
@@ -1128,6 +1132,10 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.files_tick_all(now, tx);
     changed |= alerts::tick(app, now, tx);
     changed |= notices::poll(app, now, tx);
+    changed |= app.step_adding();
+    if let Some(due) = app.adding_due() {
+        tx.wake_at_unix_key(second_machine::WAKE, due);
+    }
     changed |= updates::tick(app, now, tx);
     changed |= outside::tick(app, now, tx);
     changed |= window_frame::tick(app, now, tx);
@@ -1390,6 +1398,7 @@ impl Main {
             self.forget_runs();
         } else if !was {
             self.trackers_reconnected();
+            self.handoff.connections += 1;
         }
         self.forget_started();
         self.bring_back_waiting();

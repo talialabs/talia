@@ -110,6 +110,7 @@ pub mod rpc;
 pub mod saved_views;
 pub mod schedule_form;
 pub mod scheduled;
+pub mod second_machine;
 pub mod secret;
 pub mod secrets_page;
 pub mod send;
