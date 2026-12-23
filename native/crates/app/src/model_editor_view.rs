@@ -9,6 +9,7 @@ use crate::app::model_editor::{CUSTOM, ChoiceRow, Editing, Open, OptionRow, Part
 use crate::app::providers::{Scope, Text};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY};
+use crate::opened::opened;
 use crate::providers_view::lens;
 use crate::settings_page::switch;
 use crate::sign_in_view::button;
@@ -262,8 +263,9 @@ pub(crate) fn editor(look: &Look, main: &Main, layer: &mut Vec<El>, slug: &str) 
     });
     let name = field(&editing.name, Part::Name, "Display name", &editing.slug)
         .build(&look.kit)
-        .key("model-edit-name")
-        .autofocus();
+        .key("model-edit-name");
+    // The settings are a dialog that is open already: Rune's `autofocus` says nothing there.
+    let name = opened(name, "model-edit-name");
     let none = editing.options.is_empty().then(|| {
         text("No custom options. The composer uses the provider's default options.")
             .key("model-options-none")

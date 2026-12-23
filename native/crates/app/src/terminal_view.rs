@@ -11,14 +11,18 @@ use rune_kit::{Button, ButtonVariant, Dialog, Menu, MenuItem, TextInput};
 use talia_native_client::terminal::{Color as Ink, Row, Screen, Shape};
 
 use crate::app::terminal::Pressed;
+use crate::app::terminal::scroll;
 use crate::app::terminal::select::Find;
-use crate::app::{App, Main, Screen as Page};
+use crate::app::{App, Main, PaneId};
 use crate::look::{Look, SMALL};
 use crate::{composer, icons, links_view, pane_view};
 
 /// Between the panel's edge and the letters.
 pub(crate) const PAD_X: f32 = 12.0;
 pub(crate) const PAD_Y: f32 = 8.0;
+/// The width of the scrollbar, and the room above and below it.
+const BAR_WIDE: f32 = 10.0;
+const BAR_GAP: f32 = 4.0;
 /// Letters of the line that is measured to know how wide one is.
 pub(crate) const PROBE: usize = 40;
 
@@ -101,19 +105,13 @@ fn find_button(
 }
 
 /// Where the field's words are.
-fn query_field(terminal: String) -> impl for<'a> Fn(&'a mut App) -> &'a mut TextEdit {
-    move |app| match &mut app.screen {
-        Page::Main(main) => match main.terminal_query(&terminal) {
-            Some(query) => query,
-            None => &mut app.nowhere,
-        },
-        Page::Pairing(_) => &mut app.nowhere,
-    }
+fn query_field(pane: PaneId, terminal: String) -> impl for<'a> Fn(&'a mut App) -> &'a mut TextEdit {
+    move |app| app.field_of(pane, |main| main.terminal_query(&terminal))
 }
 
 /// `FindBar.tsx`: over the grid, above and to the right.
-fn find_bar(look: &Look, find: &Find, terminal: &str) -> El {
-    let query = query_field(terminal.to_owned());
+fn find_bar(look: &Look, pane: PaneId, find: &Find, terminal: &str) -> El {
+    let query = query_field(pane, terminal.to_owned());
     let (edited, pressed) = (terminal.to_owned(), terminal.to_owned());
     let field = TextInput::new(&find.query)
         .label("Find in terminal")
@@ -276,13 +274,9 @@ fn menu(look: &Look, main: &Main, layers: &mut Vec<El>) {
 fn paste_from_clipboard(app: &App, tx: &mut Tx, terminal: String) {
     // Terminals are numbered in each thread: the same number is another shell of another thread
     // or server.
-    let from = app.place();
+    let asked = pane_view::Asked::from(app.main());
     tx.read_clipboard(move |app: &mut App, content, _| {
-        if app.place() == from
-            && let Some(main) = app.main_mut()
-        {
-            main.terminal_paste(&terminal, content.text());
-        }
+        asked.there(app, |main| main.terminal_paste(&terminal, content.text()));
     });
 }
 
@@ -554,6 +548,18 @@ fn part(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
                 }
             }
         })
+        .on_middle_press({
+            let of = terminal.to_owned();
+            move |app: &mut App, tx: &mut Tx| {
+                let shift = tx.mods().shift;
+                if let Some(main) = app.main_mut()
+                    && cfg!(target_os = "linux")
+                {
+                    pane_view::focus_now(main, tx, &key(&of), false);
+                    main.terminal_paste_selection(&of, shift);
+                }
+            }
+        })
         .on_wheel({
             let screen = screen.clone();
             move |app: &mut App, event: WheelEvent, _: &mut Tx| {
@@ -602,15 +608,20 @@ fn part(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
             );
         }
     }
+    let bar = screen
+        .as_deref()
+        .zip(main.terminal_room(terminal))
+        .and_then(|(screen, room)| scrollbar(look, terminal, screen, room));
+    grid = grid.children(bar);
     let problem = problem.map(|problem| {
-        row()
+        col()
             .px(PAD_X)
             .py(6.0)
             .child(text(problem).font(SMALL).color(look.failed).wrap())
     });
     let find = main
         .terminal_find(terminal)
-        .map(|find| find_bar(look, find, terminal));
+        .map(|find| find_bar(look, main.pane(), find, terminal));
     col()
         .grow(1.0)
         .min_h(0.0)
@@ -629,6 +640,52 @@ fn part(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
         .child(grid)
         .children(problem)
         .children(find)
+}
+
+/// The bar at the right edge, where there is something to scroll back to.
+fn scrollbar(look: &Look, terminal: &str, screen: &Screen, (wide, high): (f32, f32)) -> Option<El> {
+    let track = high + 2.0 * PAD_Y - 2.0 * BAR_GAP;
+    let (top, long) = scroll::thumb(track, screen.above, screen.history, screen.size.rows)?;
+    let (of, rows) = (terminal.to_owned(), i32::from(screen.size.rows.max(2) - 1));
+    let keyed = terminal.to_owned();
+    let bar = el()
+        .key(format!("scrollbar:{terminal}"))
+        .role("scrollbar")
+        .label("Terminal scrollback")
+        .absolute(wide + 2.0 * PAD_X - BAR_WIDE - 1.0, BAR_GAP)
+        .size(BAR_WIDE, track)
+        .cursor(Cursor::Default)
+        .focusable(true)
+        .on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
+            let Some(main) = app.main_mut() else { return };
+            match drag.phase {
+                Phase::Down => main.terminal_grab_scrollbar(&of, drag.y, drag.h),
+                Phase::Move => main.terminal_drag_scrollbar(&of, drag.y, drag.h),
+                Phase::Up => {}
+            }
+        })
+        .on_key(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
+            let lines = match event.key {
+                Key::Up => 1,
+                Key::Down => -1,
+                Key::PageUp => rows,
+                Key::PageDown => -rows,
+                Key::Home => i32::MAX / 2,
+                Key::End => i32::MIN / 2,
+                _ => return false,
+            };
+            if let Some(main) = app.main_mut() {
+                main.terminal_scroll(&keyed, lines);
+            }
+            true
+        })
+        .child(
+            el().absolute(1.0, top)
+                .size(BAR_WIDE - 2.0, long)
+                .radius(3.0)
+                .fill(look.faint),
+        );
+    Some(bar)
 }
 
 /// Shows a terminal and gives it the keyboard, or hides it. False where there is no panel to see.

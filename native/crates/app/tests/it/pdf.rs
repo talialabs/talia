@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use rune::{Env, Key, KeyEvent, Mods, Runtime, clipboard};
 use talia_native::app::pdf::{Open, Status};
 use talia_native::app::{App, PaneId};
+use talia_native::composer;
 use talia_native::pdf::host::{Heard, Lost, Patience, Worker};
 use talia_native::pdf::wire::{Ask, Said};
 use talia_native::pdf_scenes::{MANUAL, made, made_sized};
@@ -476,10 +477,15 @@ fn a_search_goes_to_a_hit_whose_text_arrives_after_the_words_were_typed() {
     let dark: &[&str] = &["Nothing here."];
     let mut served = served(&made(&[dark, dark, dark, dark, dark, &["The beacon."]]));
     let runtime = &mut served.runtime;
+    // Where the caret is when a thread has opened is a matter of timing: here it is in the
+    // message, where it is on a busy machine.
+    click(runtime, composer::FIELD);
     show(runtime, PROGRAM, patient(), "docs/manual.pdf");
     until(runtime, "the pages", drawn);
     assert!(document(runtime).is_some_and(|open| !open.texts.contains_key(&5)));
 
+    // ⌘F is for the pane with the caret, and a file opened by a call takes it from nobody.
+    click(runtime, "pdf-page:1");
     command(runtime, 'f');
     for letter in "beacon".chars() {
         press(runtime, Key::Text(letter.to_string()));
@@ -489,6 +495,30 @@ fn a_search_goes_to_a_hit_whose_text_arrives_after_the_words_were_typed() {
         shows(runtime, "6 / 6 pages")
     });
     assert!(shows(runtime, "1/1"), "{:?}", texts(runtime));
+    served.end();
+}
+
+#[test]
+fn a_file_gone_to_by_keys_has_the_keys_that_follow() {
+    let mut served = served(&made(MANUAL));
+    let runtime = &mut served.runtime;
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_pdf_program(PROGRAM.into(), patient());
+    });
+    click(runtime, composer::FIELD);
+    command(runtime, 'p');
+    for letter in "manual".chars() {
+        press(runtime, Key::Text(letter.to_string()));
+    }
+    until(runtime, "the file in the list", |runtime| {
+        let picker = runtime.state.main().and_then(|main| main.picker());
+        picker.is_some_and(|one| !one.pending && !one.found.is_empty())
+    });
+    press(runtime, Key::Enter);
+    until(runtime, "the pages", drawn);
+    command(runtime, 'f');
+    assert!(runtime.find("pdf-find").is_some(), "{:?}", texts(runtime));
     served.end();
 }
 

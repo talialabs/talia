@@ -78,6 +78,13 @@ impl Main {
         panel::overview(id, records, &rolled_back, workflows, &children, elsewhere)
     }
 
+    /// The thread has a tab beside the open one.
+    #[must_use]
+    pub fn subagent_is_beside(&self, thread: &str) -> bool {
+        let side = Surface::Side(thread.to_owned());
+        (self.thread_id()).is_some_and(|open| self.surfaces_of(open).contains(&side))
+    }
+
     /// The thread has one to show in the panel.
     #[must_use]
     pub fn has_subagents(&self) -> bool {
