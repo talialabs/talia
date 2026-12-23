@@ -109,41 +109,77 @@ impl Store {
         })
     }
 
-    /// The folder, which only its owner can look into.
+    /// The folder, which only its owner can look into, also where it was there before.
     pub(crate) fn make_folder(&self) -> io::Result<()> {
         let mut folder = std::fs::DirBuilder::new();
         folder.recursive(true);
         #[cfg(unix)]
         std::os::unix::fs::DirBuilderExt::mode(&mut folder, 0o700);
-        folder.create(&self.folder)
+        folder.create(&self.folder)?;
+        #[cfg(unix)]
+        std::fs::set_permissions(
+            &self.folder,
+            std::os::unix::fs::PermissionsExt::from_mode(0o700),
+        )?;
+        Ok(())
     }
 
-    fn write(&self, all: &Sessions) -> io::Result<()> {
+    /// Writes the new file whole before the old one goes. `set_aside` keeps a copy of a file of
+    /// which not all could be understood.
+    fn write(&self, all: &Sessions, set_aside: bool) -> io::Result<()> {
         // What an interrupted write of this or an older version left holds tokens.
         let new = beside(&self.file(), "new");
         remove(&new)?;
         remove(&beside(&self.old_file(), "new"))?;
-        // What cannot all be understood is kept beside, not written over.
-        if let Some(file) = self.kept()?.lossy {
-            std::fs::rename(&file, beside(&file, "bad"))?;
+        remove(&beside(&beside(&self.file(), "bad"), "new"))?;
+        let lossy = if set_aside { self.kept()?.lossy } else { None };
+        let empty = all.sessions.is_empty();
+        if !empty {
+            self.make_folder()?;
+            write_private(&new, &serde_json::to_value(all)?)?;
         }
-        if all.sessions.is_empty() {
+        // A copy: the file stays where it is until the new one takes its place.
+        if let Some(file) = lossy {
+            let bad = beside(&file, "bad");
+            remove(&bad)?;
+            copy_private(&file, &bad)?;
+        }
+        if empty {
             // The older file first: were it left alone, it would count again.
             remove(&self.old_file())?;
             return remove(&self.file());
         }
-        self.make_folder()?;
-        let mut options = std::fs::File::options();
-        options.write(true).create_new(true);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        let mut file = options.open(&new)?;
-        let value = serde_json::to_value(all)?;
-        file.write_all(talia_json::stringify(&value).as_bytes())?;
-        file.sync_all()?;
         std::fs::rename(new, self.file())?;
         // Its token is in the new file now, or the server was removed.
         remove(&self.old_file())
+    }
+
+    /// What could not be understood of other servers stays set aside; of this one, and of what
+    /// does not say whose it is, nothing.
+    fn set_aside_without(&self, environment_id: &str) -> io::Result<()> {
+        let bad = beside(&self.file(), "bad");
+        let old_bad = beside(&self.old_file(), "bad");
+        let mut others = Vec::new();
+        for file in [&bad, &old_bad, &self.file(), &self.old_file()] {
+            let Some(bytes) = bytes_of(file)? else {
+                continue;
+            };
+            others.extend(entries(&bytes).into_iter().filter(|entry| {
+                let of = entry["environmentId"].as_str();
+                of.is_some_and(|of| of != environment_id)
+                    && serde_json::from_value::<Session>(entry.clone()).is_err()
+            }));
+        }
+        others.dedup();
+        if others.is_empty() {
+            remove(&bad)?;
+        } else {
+            let new = beside(&bad, "new");
+            remove(&new)?;
+            write_private(&new, &serde_json::json!({ "sessions": others }))?;
+            std::fs::rename(new, &bad)?;
+        }
+        remove(&old_bad)
     }
 
     /// The session of the server that was shown last.
@@ -179,7 +215,7 @@ impl Store {
             None => all.sessions.push(session.clone()),
         }
         all.current.clone_from(&session.environment_id);
-        self.write(&all)
+        self.write(&all, true)
     }
 
     /// Makes a paired server the current one and gives its session.
@@ -194,7 +230,7 @@ impl Store {
         };
         let session = session.clone();
         all.current.clone_from(&session.environment_id);
-        self.write(&all)?;
+        self.write(&all, true)?;
         Ok(Some(session))
     }
 
@@ -218,10 +254,9 @@ impl Store {
             let first = all.sessions.first();
             all.current = first.map_or_else(String::new, |session| session.environment_id.clone());
         }
-        self.write(&all)?;
-        // A file that was set aside may hold the token too.
-        remove(&beside(&self.file(), "bad"))?;
-        remove(&beside(&self.old_file(), "bad"))
+        // First, so that no copy with the token outlives the server in the list.
+        self.set_aside_without(environment_id)?;
+        self.write(&all, false)
     }
 }
 
@@ -272,6 +307,37 @@ impl Kept {
             },
         }
     }
+}
+
+/// The entries of a file of either kind, as far as it can be taken apart.
+fn entries(bytes: &[u8]) -> Vec<serde_json::Value> {
+    let mut value = serde_json::from_slice::<serde_json::Value>(bytes).unwrap_or_default();
+    match value.get_mut("sessions").map(serde_json::Value::take) {
+        Some(serde_json::Value::Array(entries)) => entries,
+        _ => vec![value],
+    }
+}
+
+/// A new file that only its owner can read, on the disk when this returns.
+fn write_private(file: &Path, value: &serde_json::Value) -> io::Result<()> {
+    let mut to = private(file)?;
+    to.write_all(talia_json::stringify(value).as_bytes())?;
+    to.sync_all()
+}
+
+fn copy_private(file: &Path, copy: &Path) -> io::Result<()> {
+    let bytes = std::fs::read(file)?;
+    let mut to = private(copy)?;
+    to.write_all(&bytes)?;
+    to.sync_all()
+}
+
+fn private(file: &Path) -> io::Result<std::fs::File> {
+    let mut options = std::fs::File::options();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(file)
 }
 
 /// The file's content, or none when there is no file.
@@ -398,7 +464,11 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let store = Store::in_home(home.path());
         store.save(&session("a")).unwrap();
-        for left in ["sessions.json.new", "session.json.new"] {
+        for left in [
+            "sessions.json.new",
+            "session.json.new",
+            "sessions.json.bad.new",
+        ] {
             std::fs::write(store.folder.join(left), "made-up token of a").unwrap();
         }
         store.remove("environment-a").unwrap();
@@ -421,8 +491,48 @@ mod tests {
         assert_eq!(files(&store), ["sessions.json", "sessions.json.bad"]);
         let aside = std::fs::read_to_string(beside(&store.file(), "bad")).unwrap();
         assert_eq!(aside, kept);
+        // Removing another server keeps what was set aside of this one, and nothing of that one.
         store.remove("environment-b").unwrap();
+        assert_eq!(files(&store), ["sessions.json", "sessions.json.bad"]);
+        let aside = std::fs::read_to_string(beside(&store.file(), "bad")).unwrap();
+        assert!(aside.contains("token of a"), "{aside}");
+        assert!(!aside.contains("token of b"), "{aside}");
+        assert!(!aside.contains("token of c"), "{aside}");
+        store.remove("environment-a").unwrap();
         assert_eq!(files(&store), ["sessions.json"]);
+        let kept = std::fs::read_to_string(store.file()).unwrap();
+        assert!(!kept.contains("token of a"), "{kept}");
+    }
+
+    /// The test itself in a shell that lets no file grow, as on a full disk.
+    #[cfg(unix)]
+    #[test]
+    fn a_write_that_fails_leaves_the_file_as_it_was() {
+        const FOLDER: &str = "TALIA_TEST_FULL_DISK";
+        if let Some(folder) = std::env::var_os(FOLDER) {
+            assert!(Store::new(folder).save(&session("c")).is_err());
+            return;
+        }
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::in_home(home.path());
+        store.save(&session("a")).unwrap();
+        store.save(&session("b")).unwrap();
+        let kept = std::fs::read_to_string(store.file()).unwrap();
+        // With an entry that cannot be read, a copy is set aside too.
+        let kept = kept.replace("\"Machine a\"", "7");
+        std::fs::write(store.file(), &kept).unwrap();
+        let name = "store::tests::a_write_that_fails_leaves_the_file_as_it_was";
+        let run = std::process::Command::new("sh")
+            .args(["-c", "trap '' XFSZ; ulimit -f 0; exec \"$@\"", "sh"])
+            .arg(std::env::current_exe().unwrap())
+            .args(["--exact", name])
+            .env(FOLDER, &store.folder)
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&run.stdout);
+        assert!(run.status.success() && said.contains("1 passed"), "{said}");
+        assert_eq!(std::fs::read_to_string(store.file()).unwrap(), kept);
+        assert_eq!(store.load(), Some(session("b")));
     }
 
     #[test]
@@ -463,12 +573,20 @@ mod tests {
 
         let home = tempfile::tempdir().unwrap();
         let store = Store::in_home(home.path());
+        let mode = |path: &Path| {
+            let found = std::fs::metadata(path).unwrap();
+            found.permissions().mode() & 0o777
+        };
+        let open = std::fs::Permissions::from_mode(0o755);
         store.save(&session("a")).unwrap();
-        let mode = std::fs::metadata(&store.folder)
-            .unwrap()
-            .permissions()
-            .mode();
-        assert_eq!(mode & 0o777, 0o700);
+        assert_eq!(mode(&store.folder), 0o700);
+        // One that was there before is closed too, and the copy of a file that was open.
+        std::fs::set_permissions(&store.folder, open.clone()).unwrap();
+        std::fs::write(store.file(), "{").unwrap();
+        std::fs::set_permissions(store.file(), open).unwrap();
+        store.save(&session("a")).unwrap();
+        assert_eq!(mode(&store.folder), 0o700);
+        assert_eq!(mode(&beside(&store.file(), "bad")), 0o600);
     }
 
     #[test]

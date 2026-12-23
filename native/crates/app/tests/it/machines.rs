@@ -1,10 +1,14 @@
 //! The servers this app knows: adding one, switching, removing one, and one that cannot be reached.
 
+use std::cell::Cell;
+
 use rune::{Env, Key, KeyEvent, Runtime};
+use talia_native::app::threads::Stage;
 use talia_native::app::{App, Screen};
 use talia_native::{SIZE, host_with};
 use talia_native_client::Store;
 use talia_native_client::connection::State as Connection;
+use talia_native_client::time::Millis;
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
@@ -93,7 +97,10 @@ fn two_servers_are_switched_between_and_removed() {
     });
     runtime.click("environments");
     runtime.click(&format!("environment:{id_b}"));
-    assert!(runtime.find("retry").is_some() && runtime.find("pair-again").is_some());
+    // Shown again, it tries at once; then it says again that it cannot.
+    until(&mut runtime, "what to do about it", |runtime| {
+        runtime.find("retry").is_some() && runtime.find("pair-again").is_some()
+    });
     runtime.click("environments");
     runtime.click(&format!("environment:{id_a}"));
     assert_eq!(open(&runtime), Some("one"));
@@ -134,6 +141,20 @@ fn the_list_offers_every_server_and_asks_before_it_forgets_one() {
     assert!(runtime.find("remove-confirm").is_none());
     runtime.click("remove-environment:laptop");
     assert!(runtime.find("remove-confirm").is_some());
+}
+
+thread_local! {
+    static LATER: Cell<Millis> = const { Cell::new(0) };
+}
+
+/// A clock that stands until [`read`], so that how long a question stood is not up to the machine.
+fn standing() -> Millis {
+    1_800_000_000_000 + LATER.get()
+}
+
+/// Long enough to have read a question.
+fn read() {
+    LATER.set(LATER.get() + 600);
 }
 
 /// A real server with two threads, and what pairs with it.
@@ -178,7 +199,7 @@ fn pairing_again_loses_nothing_and_another_address_is_asked_about() {
     std::fs::write(&chosen, "the lamp").expect("a file");
 
     let store = Store::in_home(&own.path().join("home"));
-    let host = host_with(store.clone(), now);
+    let host = host_with(store.clone(), standing);
     let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
     runtime.frame(FRAME);
     runtime.click("link");
@@ -236,7 +257,16 @@ fn pairing_again_loses_nothing_and_another_address_is_asked_about() {
             runtime.find("replace-confirm").is_some()
         });
         assert!(runtime.find("connect").is_none());
+        assert!(runtime.find("cancel-pairing").is_none());
+        // Neither the second press of a double click nor Enter answers it or throws it away.
+        runtime.click("replace-confirm");
+        runtime.click("replace-cancel");
+        runtime.click("link");
+        runtime.key(KeyEvent::from(Key::Enter));
+        runtime.frame(FRAME);
+        assert!(runtime.find("replace-confirm").is_some());
         assert_eq!(store.load().expect("a session").origin, was);
+        read();
         runtime.click(answer);
     }
     let now = store.load().expect("a session").origin;
@@ -249,4 +279,87 @@ fn pairing_again_loses_nothing_and_another_address_is_asked_about() {
     assert_eq!(draft(&runtime), "half written");
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+#[test]
+fn a_new_thread_that_was_not_answered_is_not_sent_to_a_new_address() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (home, own) = (Home::new(), Home::new());
+    let (server, links) = serve_two(&tokio, &home);
+
+    let store = Store::in_home(&own.path().join("home"));
+    let host = host_with(store.clone(), standing);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &links[0]);
+    until(&mut runtime, "the server", |runtime| {
+        open(runtime).is_some()
+    });
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.new_thread();
+        }
+    });
+    until(&mut runtime, "the new thread's page", |runtime| {
+        let main = runtime.state.main();
+        let draft = main.and_then(|main| main.new_draft());
+        draft.is_some_and(|draft| draft.refs.is_some())
+    });
+    write(&mut runtime, "start this");
+    let thread = {
+        let main = runtime.state.main().expect("a server is shown");
+        main.new_draft().expect("a new thread").row.id.clone()
+    };
+
+    // Sent to a server that hangs and then goes: no answer comes, and it waits for a connection.
+    let was = server.origin.clone();
+    server.freeze();
+    runtime.update(|app, tx| {
+        if let Some(main) = app.main_mut() {
+            main.send(tx);
+        }
+    });
+    let said = runtime.state.main().and_then(|main| main.notice.clone());
+    assert_eq!(
+        stage(&runtime),
+        Some(Stage::Sending("start this".into())),
+        "{said:?}"
+    );
+    tokio.block_on(server.kill());
+    until(&mut runtime, "the server being gone", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| matches!(main.view.connection, Connection::Waiting { .. }))
+    });
+
+    // It comes back at another address and is given its place.
+    let server = tokio.block_on(Server::start(&home, 0));
+    assert_ne!(server.origin, was);
+    runtime.click("pair-again");
+    runtime.click("link");
+    enter(&mut runtime, &server.pairing_url);
+    until(&mut runtime, "the question", |runtime| {
+        runtime.find("replace-confirm").is_some()
+    });
+    read();
+    runtime.click("replace-confirm");
+    until(&mut runtime, "the server at its new address", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| {
+            matches!(main.view.connection, Connection::Connected { .. }) && main.view.shell.loaded
+        })
+    });
+    show(&mut runtime, &thread);
+    assert_eq!(stage(&runtime), Some(Stage::Writing));
+    assert_eq!(draft(&runtime), "start this");
+    let main = runtime.state.main().expect("a server is shown");
+    assert_eq!(main.view.shell.threads.len(), 2);
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+/// How far the new thread that is open is.
+fn stage(runtime: &Runtime<App>) -> Option<Stage> {
+    let main = runtime.state.main().expect("a server is shown");
+    main.new_draft().map(|draft| draft.stage.clone())
 }

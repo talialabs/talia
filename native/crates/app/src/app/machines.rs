@@ -4,10 +4,15 @@
 
 use rune::Tx;
 use talia_native_client::client::Action;
+use talia_native_client::time::Millis;
 use talia_native_client::{Machine, Session};
 
 use super::{App, Main, Pairing, Phase, Screen, Server};
 use crate::thread::SCROLL;
+
+/// An answer that comes sooner is the second press of a double click, which has not read the
+/// question.
+const READING: Millis = 500;
 
 #[derive(Default)]
 pub struct State {
@@ -131,6 +136,7 @@ impl App {
 
     /// Keeps a new session and shows its server, with what was written there before.
     pub(super) fn take_session(&mut self, session: Session) {
+        let origin = session.origin.clone();
         let kept = self.store.save(&session);
         // What was shown of it has a connection with the old token.
         let id = session.environment_id.clone();
@@ -142,7 +148,11 @@ impl App {
             return;
         };
         if let Some(old) = old {
+            let moved = old.origin != origin;
             main.take_over(*old);
+            if moved {
+                main.hold_launches();
+            }
         }
         if let Err(error) = kept {
             main.notice = Some(format!("You will have to pair again: {error}"));
@@ -151,9 +161,13 @@ impl App {
 
     /// The answer to whether a saved server may have the new address.
     pub fn answer_replace(&mut self, replace: bool) {
+        let now = self.time();
         let Screen::Pairing(pairing) = &mut self.screen else {
             return;
         };
+        if matches!(pairing.phase, Phase::Replace { asked, .. } if now - asked < READING) {
+            return;
+        }
         match std::mem::take(&mut pairing.phase) {
             Phase::Replace { session, .. } if replace => self.take_session(*session),
             Phase::Replace { .. } => **pairing = Pairing::default(),

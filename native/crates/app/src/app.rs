@@ -97,6 +97,8 @@ pub enum Phase {
     Replace {
         was: String,
         session: Box<Session>,
+        /// When the question was put.
+        asked: Millis,
     },
 }
 
@@ -130,6 +132,8 @@ pub struct Main {
     /// Of the threads that are not open.
     drafts: HashMap<String, String>,
     pub notice: Option<String>,
+    /// Where the server is, for one that is connected to.
+    origin: String,
     /// What the server calls its machine.
     pub environment: String,
     /// The user has put the details card away.
@@ -319,6 +323,7 @@ impl App {
             Ok(client) => {
                 let mut main = Main::new(Server::Live(client));
                 main.environment = environment;
+                main.origin.clone_from(&origin);
                 main.sign_in = sign_in::State::at(&origin);
                 main.watch_config();
                 Screen::Main(Box::new(main))
@@ -332,7 +337,8 @@ impl App {
         let Screen::Pairing(pairing) = &mut self.screen else {
             return;
         };
-        if pairing.phase == Phase::Asking {
+        // While the question stands the code is used up: asking again would throw it away.
+        if matches!(pairing.phase, Phase::Asking | Phase::Replace { .. }) {
             return;
         }
         pairing.phase = match talia_native_client::Pairing::parse(&pairing.link.text) {
@@ -382,7 +388,12 @@ impl App {
             Some(Ok(session)) => match self.store.elsewhere(&session) {
                 Some(was) => {
                     let session = Box::new(session);
-                    pairing.phase = Phase::Replace { was, session };
+                    let asked = (self.clock)();
+                    pairing.phase = Phase::Replace {
+                        was,
+                        session,
+                        asked,
+                    };
                 }
                 None => self.take_session(session),
             },
@@ -434,6 +445,7 @@ impl Main {
         Self {
             field: Field::default(),
             server,
+            origin: String::new(),
             view: View {
                 connection: Connection::START,
                 shell: Arc::default(),

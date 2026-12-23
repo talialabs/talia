@@ -47,7 +47,7 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
         Phase::Editing | Phase::Asking | Phase::Replace { .. } => None,
     };
     let question = match &pairing.phase {
-        Phase::Replace { was, session } => Some(replace(app, dark, was, &session.origin)),
+        Phase::Replace { was, session, .. } => Some(replace(app, dark, was, &session.origin)),
         _ => None,
     };
     let connect = question.is_none().then(|| {
@@ -58,6 +58,8 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
             .build(&look.kit)
             .key("connect")
     });
+    // The question has its own way out.
+    let connect_shown = connect.is_some();
     col()
         .w_full()
         .h_full()
@@ -80,7 +82,7 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
                 .children(problem)
                 .children(question)
                 .children(connect)
-                .children(more.then(|| {
+                .children((more && connect_shown).then(|| {
                     Button::new("Cancel")
                         .variant(ButtonVariant::Ghost)
                         .on_press(|app: &mut App, tx: &mut Tx| app.leave_pairing(tx))
@@ -107,17 +109,17 @@ fn replace(app: &App, dark: bool, was: &str, now: &str) -> El {
                 .wrap(),
         )
         .child(
-            Button::new("Replace the address")
-                .variant(ButtonVariant::Contrast)
-                .on_press(|app: &mut App| app.answer_replace(true))
-                .build(&look.kit)
-                .key("replace-confirm"),
-        )
-        .child(
             Button::new("Keep the old one")
-                .variant(ButtonVariant::Ghost)
+                .variant(ButtonVariant::Contrast)
                 .on_press(|app: &mut App| app.answer_replace(false))
                 .build(&look.kit)
                 .key("replace-cancel"),
+        )
+        .child(
+            Button::new("Replace the address")
+                .variant(ButtonVariant::Ghost)
+                .on_press(|app: &mut App| app.answer_replace(true))
+                .build(&look.kit)
+                .key("replace-confirm"),
         )
 }
