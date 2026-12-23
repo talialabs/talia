@@ -309,6 +309,11 @@ impl Server {
         assert!(sent.is_ok_and(|status| status.success()), "kill {signal}");
     }
 
+    /// Returns when it has ended, whoever ended it.
+    pub async fn ended(&mut self) {
+        self.child.wait().await.expect("it ran");
+    }
+
     /// Without a chance to put anything in order.
     pub async fn kill(mut self) {
         self.child.kill().await.expect("it ran");

@@ -53,7 +53,7 @@ fn main() -> std::process::ExitCode {
     if let Some(code) = updater::no_app(installed.as_ref()) {
         return code;
     }
-    let start = match outside::claim() {
+    let start = match outside::claim(installed.as_ref()) {
         Ok(start) => start,
         Err(code) => return code,
     };

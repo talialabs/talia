@@ -91,9 +91,13 @@ pub fn notice_layer(app: &App, main: &Main, look: &Look) -> Option<El> {
 
 fn open_page(app: &mut App, page: &str, tx: &mut Tx) {
     app.releases.open = false;
-    if tx.open_url(page).is_err()
-        && let Some(main) = app.main_mut()
-    {
+    if let Some(main) = app.main_mut() {
+        open_page_in(main, page, tx);
+    }
+}
+
+pub(crate) fn open_page_in(main: &mut Main, page: &str, tx: &mut Tx) {
+    if tx.open_url(page).is_err() {
         main.notify(Notice::error("Unable to open link").text(page.to_owned()));
     }
 }
@@ -208,7 +212,7 @@ pub(crate) fn version_row(look: &Look, app: &App) -> Option<El> {
         (None, Some(newer)) => format!("Update {} available. {}", newer.version, guidance(app)),
         (None, None) => "Current version of the application.".to_owned(),
     };
-    let open = by_hand.map(|newer| {
+    let open = by_hand.or_else(|| app.unfetched()).map(|newer| {
         let page = newer.page.clone();
         row().child(
             Button::new("Open downloads")

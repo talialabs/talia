@@ -51,9 +51,13 @@ jobs:
       app: ${{ steps.plan.outputs.app }}
       desktop: ${{ steps.plan.outputs.desktop }}
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: scripts/release
       - id: plan
         env:
           GH_TOKEN: ${{ github.token }}
+          TEAM: ${{ vars.APPLE_TEAM_ID }}
           VERSION: ${{ inputs.version }}
           COMMIT: ${{ inputs.commit }}
           PUBLISH: ${{ inputs.publish }}
@@ -113,6 +117,13 @@ jobs:
               esac
             done
           done
+          # Before the app is built that `sign-mac` signs. Without the variable nothing is signed.
+          if [ "$app" = true ] && [ -n "$TEAM" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/contents/native/crates/client/src/store.rs?ref=$sha" \
+              -H 'Accept: application/vnd.github.raw' > store.rs
+            scripts/release/mac-team "$TEAM" store.rs ||
+              { echo "::error::TEAM in the app's store.rs and APPLE_TEAM_ID differ: no Mac could update a signed app"; exit 1; }
+          fi
           [ ${#servers[@]} -gt 0 ] || [ "$app" = true ] || [ "$desktop" = true ] || { echo "::error::nothing to build"; exit 1; }
           {
             echo "version=$VERSION"
@@ -512,6 +523,9 @@ jobs:
             [ "$draft" = "talia-mac-app-arm64.dmg talia-mac-app-arm64.zip" ] ||
               fail "the draft v$VERSION is to hold the signed talia-mac-app-arm64.dmg and .zip and nothing else, not: $draft"
             [ -n "$TEAM" ] || fail "set the repository variable APPLE_TEAM_ID to the Team ID that signs talia"
+            gh api "repos/$GITHUB_REPOSITORY/contents/native/crates/client/src/store.rs?ref=$SHA" \
+              -H 'Accept: application/vnd.github.raw' > store.rs
+            scripts/release/mac-team "$TEAM" store.rs || fail "no Mac could update this signed app"
             gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --dir signed
             mkdir unpacked
             ditto -x -k signed/talia-mac-app-arm64.zip unpacked
@@ -535,19 +549,14 @@ jobs:
             spctl -a -vv -t exec "$app" >spctl.txt 2>&1 || { grep -v '^origin=' spctl.txt; fail "Gatekeeper refuses it"; }
             grep -qx 'source=Notarized Developer ID' spctl.txt || fail "Gatekeeper does not see it as notarized"
             python3 scripts/release/check-private unpacked
-            # The disk image: notarized by itself, and in it the same app and nothing else that runs.
+            # The disk image: notarized by itself, and in it the same app and papers and nothing else.
             image=signed/talia-mac-app-arm64.dmg
             xcrun stapler validate "$image"
             spctl -a -vv -t open --context context:primary-signature "$image" >spctl.txt 2>&1 ||
               { grep -v '^origin=' spctl.txt; fail "Gatekeeper refuses the disk image"; }
             grep -qx 'source=Notarized Developer ID' spctl.txt || fail "Gatekeeper does not see the disk image as notarized"
-            mkdir disk
-            hdiutil attach -quiet -nobrowse -readonly -mountpoint "$PWD/disk" "$image"
-            diff -r "$app" disk/talia.app || fail "the app in the disk image is not the one in the zip"
-            [ "$(cd disk && find . -mindepth 1 -maxdepth 1 ! -name '.*' | LC_ALL=C sort | xargs -I{} basename {} | paste -sd, -)" = \
-              "Applications,README and licences,talia.app" ] || fail "the disk image holds something else"
-            [ "$(readlink disk/Applications)" = /Applications ] || fail "Applications in the disk image leads elsewhere"
-            hdiutil detach -quiet disk
+            scripts/release/mac-dmg --check "$folder" "$image" ||
+              fail "the disk image holds something else than the app and the papers of the zip"
             cp signed/talia-mac-app-arm64.zip signed/talia-mac-app-arm64.dmg dist/
             (cd dist && shasum -a 256 talia-* > SHA256SUMS)
             mac="The Mac app is signed with a Developer ID and notarized by Apple."

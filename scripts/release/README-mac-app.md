@@ -15,9 +15,10 @@ a browser does more.
   there, `ssh -L 4773:127.0.0.1:4773 <machine>`, and paste the link after `Pairing URL:`.
 - **Data:** the app keeps its sign-in in `~/Library/Application Support/talia desktop`. Threads and
   projects are the server's.
-- **Update:** the app does not update itself, and `talia update` leaves it and the server inside it
-  as they are. Quit it and replace it with the newer one.
-- **Remove:** delete talia.app and that folder.
+- **Update:** signed by talia's developer, the app fetches a newer version and restarts into it when
+  you press; the server inside comes with it. Not signed, it only tells you: quit it and replace it.
+- **Remove:** delete talia.app, that folder and, if it is there, `.talia.app.update` beside the app
+  (hidden; it holds the version before).
 
 Licences: LICENSE (talia), LICENSE-upstream (T3 Code), THIRD-PARTY*.txt, and in the app
 (Contents/Resources) those of Rune, its fonts and grammars.

@@ -196,6 +196,16 @@ mod tests {
             Err(Failure::Signature(_))
         ));
         assert!(verify(&app, "0.2.0").is_err());
+        // So this copy is never updated either, signed for one computer or not at all.
+        let may = || super::super::may_update(&app, "0.2.0");
+        assert!(matches!(may(), Err(Failure::Place(_))));
+        assert!(
+            System
+                .run(CODESIGN, &["--remove-signature"], &app)
+                .unwrap()
+                .0
+        );
+        assert!(matches!(may(), Err(Failure::Place(_))));
         // Its version is read as the check reads it.
         let named = ["-extract", "CFBundleShortVersionString", "raw", "-o", "-"];
         let read = System.run(PLUTIL, &named, &app.join("Contents/Info.plist"));

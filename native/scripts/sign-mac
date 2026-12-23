@@ -44,6 +44,12 @@ sha=$(gh api "repos/$repository/actions/runs/$run" -q .head_sha)
 where=$(gh api "repos/$repository/compare/main...$sha" -q .status)
 [ "$where" = identical ] || [ "$where" = behind ] ||
   fail "run $run is of $sha, which is not a commit of main ($where)"
+# The team of the identity, as its name ends with it, is the one the app takes updates of.
+team=$(security find-identity -v -p codesigning | grep -F -- "$identity" | sed -n 's/.*(\([A-Z0-9]\{10\}\))"$/\1/p' | sort -u)
+[[ $team =~ ^[A-Z0-9]{10}$ ]] || fail "the keychain has no one identity '$identity'"
+gh api "repos/$repository/contents/native/crates/client/src/store.rs?ref=$sha" \
+  -H 'Accept: application/vnd.github.raw' >"$work/store.rs"
+"$tools/mac-team" "$team" "$work/store.rs" || fail "the app of run $run would not take updates of this identity"
 gh run download "$run" -R "$repository" -n talia-mac-app-arm64 -D "$work/app"
 gh run download "$run" -R "$repository" -n SHA256SUMS -D "$work/sums"
 # Found, not named: versions of `gh` differ in whether they add a folder of the artifact's name.

@@ -4,6 +4,7 @@
 use rune::Runtime;
 use talia_native::app::App;
 use talia_native::app::settings::Page;
+use talia_native_client::releases::Newer;
 use talia_native_client::updater::states::Update;
 
 use crate::{scene, settle};
@@ -94,6 +95,53 @@ fn a_copy_that_cannot_be_replaced_keeps_the_notice() {
     assert!(says(&runtime, "talia does not update itself."));
 }
 
+/// Such as where the network does not let the download through, however often it is tried.
+#[test]
+fn after_a_download_or_an_install_that_failed_there_is_the_releases_page() {
+    let page = "https://github.com/talialabs/talia/releases/tag/v0.2.0";
+    type Step = fn(&mut Update);
+    let steps: [(Step, bool); 5] = [
+        (|_| {}, false),
+        (|update| update.download_done("0.2.0"), false),
+        (|update| update.download_failed("no net"), true),
+        (
+            |update| {
+                update.download_done("0.2.0");
+                update.install_failed("busy");
+            },
+            true,
+        ),
+        (|update| update.not_applied = Some("0.2.0".to_owned()), true),
+    ];
+    for (step, is_offered) in steps {
+        let mut update = Update::new("0.1.0", true, true);
+        update.found("0.2.0");
+        step(&mut update);
+        let words = update.words();
+        let mut runtime = shown(update);
+        runtime.update(|app, _| {
+            app.releases.found(Newer {
+                version: "0.2.0".to_owned(),
+                page: page.to_owned(),
+                notes: String::new(),
+            });
+            app.main_mut().expect("a window").open_settings(Page::About);
+        });
+        settle(&mut runtime);
+        let found = runtime.find("release-downloads").is_some();
+        assert_eq!(found, is_offered, "{words}");
+        if is_offered {
+            runtime.click("release-downloads");
+            assert_eq!(runtime.take_url_requests(), [page]);
+        }
+    }
+}
+
+#[test]
+fn a_build_from_source_is_no_app_that_updates() {
+    assert!(talia_native::app::updater::installed().is_none());
+}
+
 #[test]
 fn turned_off_nothing_is_looked_for_and_the_about_page_says_why() {
     let mut runtime = scene("light");
@@ -117,12 +165,15 @@ mod restart {
     use std::time::{Duration, Instant};
 
     use rune::{Env, Key, Shell};
+    use talia_native::app::outside::{Claimed, claim_in};
     use talia_native::app::updater::Installed;
     use talia_native::{SIZE, host_with, scenes};
     use talia_native_client::Store;
     use talia_native_client::first_run::Local;
+    use talia_native_client::outside::Request;
+    use talia_native_client::outside::socket::{Claim, claim};
     use talia_native_client::updater::place::Folder;
-    use talia_native_client::updater::{LINUX, Ready, unpack};
+    use talia_native_client::updater::{LINUX, Ready, swap, unpack};
 
     use super::*;
     use crate::enter;
@@ -176,6 +227,24 @@ mod restart {
     }
 
     impl Copy {
+        /// This app, as `this` version of it.
+        fn installed(&self, this: &str) -> Installed {
+            Installed {
+                package: LINUX,
+                app: self.app.clone(),
+                this: this.to_owned(),
+            }
+        }
+
+        /// The files are swapped, and the new version has not shown itself yet.
+        fn is_tried(&self) -> PathBuf {
+            let folder = Folder::of(&self.app).expect("a name");
+            let trying = r#"{"from":"0.1.0","to":"0.2.0"}"#;
+            std::fs::write(folder.join("trying.json"), trying).expect("a file");
+            std::fs::write(folder.join("first-start"), "").expect("a file");
+            folder.join("left")
+        }
+
         fn told(&self) -> String {
             let start = Instant::now();
             loop {
@@ -243,11 +312,7 @@ mod restart {
         // An app of nobody yet, which looks after a server here.
         let host = host_with(Store::new(copy.home.path().join("own")), || scenes::NOW);
         let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
-        let installed = Installed {
-            package: LINUX,
-            app: copy.app.clone(),
-            this: "0.1.0".to_owned(),
-        };
+        let installed = copy.installed("0.1.0");
         let home = copy.home.path().to_owned();
         let app = &mut runtime.state;
         app.is_installed(installed, true);
@@ -263,6 +328,71 @@ mod restart {
         assert!(!app.here.looked_after());
         app.proven();
         assert!(app.here.looked_after());
+    }
+
+    /// The person clicks the icon while the app quits, or just after the files were swapped. That
+    /// start would be the running app that the new version hands over to, and ends.
+    #[test]
+    fn a_start_while_the_update_decides_waits_for_it() {
+        let (mut runtime, copy) = ready();
+        let decides = format!("{WATCHES}while [ ! -e \"$home/decided\" ]; do sleep 0.05; done\n");
+        program(&copy.app, "0.1.0", &decides);
+        let store = Store::new(copy.home.path().join("own"));
+        let starts = |this: &str, by_update| {
+            let installed = copy.installed(this);
+            claim_in(&store, Request::default(), Some(&installed), by_update)
+        };
+        assert!(matches!(starts("0.1.0", false), Claimed::Runs(_)));
+        runtime.click("release");
+        settle(&mut runtime);
+        runtime.click("update-restart");
+        prepared(&mut runtime);
+        // From before the app is gone: nobody holds the place of the app that runs here.
+        assert!(matches!(starts("0.1.0", false), Claimed::Waits));
+        runtime.update(talia_native::app::quit);
+        copy.told();
+        assert!(matches!(starts("0.1.0", false), Claimed::Waits));
+        let new = copy.home.path().join("new");
+        program(&new, "0.2.0", "");
+        std::fs::rename(new, &copy.app).expect("swapped");
+        assert!(matches!(starts("0.2.0", false), Claimed::Waits));
+        // It does not keep the one that the watcher starts from being the app.
+        assert!(matches!(starts("0.2.0", true), Claimed::Runs(_)));
+        std::fs::write(copy.home.path().join("decided"), "").expect("a file");
+        assert!(swap::wait_for_watcher(&copy.app, Duration::from_secs(20)));
+        assert!(matches!(starts("0.2.0", false), Claimed::Runs(_)));
+    }
+
+    #[test]
+    fn a_new_version_that_hands_over_says_that_it_ended_well() {
+        let (_, copy) = ready();
+        let store = Store::new(copy.home.path().join("own"));
+        // An app from another place runs.
+        let Ok(Claim::Run(other)) = claim(&store, &Request::default()) else {
+            panic!("another app runs");
+        };
+        std::thread::spawn(move || other.serve(|_, asked| asked.open(|| Ok(()))));
+        let left = copy.is_tried();
+        let starts = |by_update| {
+            let installed = copy.installed("0.2.0");
+            claim_in(&store, Request::default(), Some(&installed), by_update)
+        };
+        assert!(matches!(starts(false), Claimed::Ends(_)));
+        assert!(!left.exists());
+        assert!(matches!(starts(true), Claimed::Ends(_)));
+        assert!(left.exists());
+    }
+
+    #[test]
+    fn a_new_version_that_is_quit_at_once_says_that_it_ended_well() {
+        for proving in [false, true] {
+            let (mut runtime, copy) = ready();
+            let left = copy.is_tried();
+            let installed = copy.installed("0.2.0");
+            runtime.update(|app, _| app.is_installed(installed, proving));
+            runtime.update(talia_native::app::quit);
+            assert_eq!(left.exists(), proving);
+        }
     }
 
     #[test]

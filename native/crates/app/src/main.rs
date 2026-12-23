@@ -14,7 +14,7 @@ fn main() -> std::process::ExitCode {
         return code;
     }
     // A second start hands over to the running app before anything of a window is made.
-    let start = match talia_native::app::outside::claim() {
+    let start = match talia_native::app::outside::claim(installed.as_ref()) {
         Ok(start) => start,
         Err(code) => return code,
     };

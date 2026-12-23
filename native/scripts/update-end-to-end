@@ -5,7 +5,8 @@ that speaks HTTPS, and a screen that is none.
   scripts/update-end-to-end [folder for the builds]
 
 0.1.0 finds, fetches and checks 0.2.0 and restarts into it. Then 0.3.0 is released, a program that
-says its version and ends: 0.2.0 comes back by itself and does not fetch 0.3.0 again. The apps are
+says its version and ends: 0.2.0 comes back by itself and does not fetch 0.3.0 again. All the while a
+person who cannot wait starts the app again and again: none of these starts changes what comes out. The apps are
 `examples/updates_from.rs`, which is told where the releases are and presses the button; everything
 else is as in a release. Needs Xvfb, openssl and a Vulkan driver (Mesa's own will do).
 """
@@ -133,15 +134,39 @@ def main():
     def settled():
         return not (app.parent / ".talia-desktop.update" / "trying.json").exists()
 
+    impatient = []
+
+    def start():
+        """As a person who sees no window, up to twenty times for one update."""
+        if len([one for one in impatient if one.poll() is None]) < 20:
+            impatient.append(subprocess.Popen([app], env=env, cwd=home, stdin=subprocess.DEVNULL,
+                                              stdout=open(work / "output", "a"), stderr=subprocess.STDOUT,
+                                              start_new_session=True))
+
+    def after_starts(is_so):
+        def asked():
+            done = is_so()
+            if not done:
+                start()
+            return done
+        return asked
+
     try:
         first = subprocess.Popen([app], env=env, cwd=home, stdin=subprocess.DEVNULL,
                                  stdout=open(work / "output", "w"), stderr=subprocess.STDOUT, start_new_session=True)
         until("0.1.0 found and fetched 0.2.0", lambda: "/v0.2.0/SHA256SUMS" in releases.asked)
         until("0.1.0 quit for the update", lambda: first.poll() is not None)
         assert first.returncode == 0, first.returncode
-        until("0.2.0 lies under the app's name", lambda: says(app) == "talia 0.2.0")
-        until("0.2.0 said that it runs", settled)
+        start()
+        until("0.2.0 lies under the app's name", after_starts(lambda: says(app) == "talia 0.2.0"))
+        start()
+        until("0.2.0 said that it runs", after_starts(settled))
         until("only 0.2.0 runs", lambda: len(running(app)) == 1)
+        assert says(app) == "talia 0.2.0"
+        ended = [one.poll() for one in impatient]
+        assert len(ended) >= 2 and set(ended) == {0}, ended
+        print(f"ok: {len(ended)} other starts waited and handed over to it")
+        impatient.clear()
         folder = app.parent / ".talia-desktop.update"
         assert says(folder / "before" / "talia-desktop") == "talia 0.1.0"
         assert not (folder / "next").exists() and not (folder / "download").exists()
@@ -150,7 +175,8 @@ def main():
 
         releases.publish("0.3.0", BAD.encode())
         until("0.2.0 fetched 0.3.0, which ends at once", lambda: "/v0.3.0/SHA256SUMS" in releases.asked)
-        until("0.2.0 is back", lambda: (folder / "failed.json").exists() and settled())
+        until("0.2.0 quit for the update", lambda: second not in running(app))
+        until("0.2.0 is back", after_starts(lambda: (folder / "failed.json").exists() and settled()))
         assert says(app) == "talia 0.2.0"
         until("one app runs again", lambda: len(running(app)) == 1 and running(app)[0] != second)
         until("it says that 0.3.0 did not apply",

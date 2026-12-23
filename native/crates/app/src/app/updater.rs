@@ -3,8 +3,10 @@
 //! installed before a person presses. The work itself, with every check, is in
 //! [`talia_native_client::updater`].
 
+use std::ffi::OsString;
+use std::os::unix::process::CommandExt as _;
 use std::path::PathBuf;
-use std::process::ExitCode;
+use std::process::{Command, ExitCode};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -20,6 +22,7 @@ use talia_native_client::updater::{self, Failure, Package, Ready, attempts};
 use super::App;
 use super::notices::Notice;
 use super::releases::built_as;
+use crate::release_view::open_page_in;
 
 /// How long the window of a new version has to stay before that counts as running.
 const STAYS: Duration = Duration::from_secs(2);
@@ -82,8 +85,27 @@ pub fn no_app(installed: Option<&Installed>) -> Option<ExitCode> {
     let from = std::io::stdin().lock();
     match swap::finish(*package, app, this, from, &Here(*package)) {
         swap::Outcome::Before(_) => Some(ExitCode::FAILURE),
-        swap::Outcome::Left | swap::Outcome::Runs => Some(ExitCode::SUCCESS),
+        swap::Outcome::Left | swap::Outcome::Runs | swap::Outcome::Undecided => {
+            Some(ExitCode::SUCCESS)
+        },
     }
+}
+
+/// A start by the person while an update decides which version runs. It waits for that, and goes on in
+/// this process as the version under the app's name, with what it was given.
+///
+/// Answers only when that version cannot be started.
+#[must_use]
+pub fn after_the_update(installed: &Installed, given: Vec<OsString>) -> ExitCode {
+    let decided = swap::wait_for_watcher(&installed.app, swap::DECIDES);
+    // Not waited for a second time.
+    let by_update = (!decided).then_some(swap::STARTED);
+    let error = Command::new(installed.package.program(&installed.app))
+        .args(by_update)
+        .args(given)
+        .exec();
+    eprintln!("talia: the app could not be started after its update: {error}");
+    ExitCode::FAILURE
 }
 
 /// Before the window is made, by the only app that runs. True when this version was just installed
@@ -261,6 +283,10 @@ impl State {
 
     /// The app is about to be gone.
     pub(super) fn leaves(&mut self) {
+        // The person quits a new version before it has shown that it runs.
+        if let (true, Some(one)) = (self.proving, &self.installed) {
+            swap::leaves(&one.app, &one.this);
+        }
         if let (Some(watcher), Some(ready)) = (self.watcher.take(), &self.ready)
             && let Err(error) = watcher.go(ready)
         {
@@ -464,10 +490,27 @@ impl App {
         changed
     }
 
+    /// The release that the app could not fetch or install: the person can still get it from its page.
+    #[must_use]
+    pub fn unfetched(&self) -> Option<&Newer> {
+        let update = self.updater.update.as_ref()?;
+        let version = update.version().filter(|_| update.needs_its_page())?;
+        let known = [self.releases.newer(), self.updater.release()];
+        { known.into_iter().flatten() }.find(|release| release.version == version)
+    }
+
     fn update_error(&mut self, title: &str, words: String) {
-        if let Some(main) = self.main_mut() {
-            main.notify(Notice::error(title).text(words));
+        let page = self.unfetched().map(|release| release.page.clone());
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        let mut notice = Notice::error(title).text(words);
+        if let Some(page) = page {
+            notice = notice.action_tx("Open downloads", move |main, tx| {
+                open_page_in(main, &page, tx);
+            });
         }
+        main.notify(notice);
     }
 
     fn update_may(&mut self, may: Result<(), Failure>, failed: Option<NotApplied>) {

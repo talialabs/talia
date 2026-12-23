@@ -344,14 +344,17 @@ home and no file of your shell. `| sh -s -- --channel nightly` takes the newest 
 
 ## The Mac app
 
-The download `talia-mac-app-arm64.zip` is a window onto a talia server. It is not signed, unless the
-notes of its release say so. To open it the first time, in the folder with the zip:
+The download `talia-mac-app-arm64.dmg` is a window onto a talia server, with one inside. Open it and
+drag talia to Applications. The `.zip` of the release holds the same app, for the app's own updates.
 
-    ditto -x -k talia-mac-app-arm64.zip .
-    xattr -dr com.apple.quarantine talia-mac-app-arm64/talia.app
-    open talia-mac-app-arm64/talia.app
+It is not signed, unless the notes of its release say so. To open one that is not the first time:
 
-If Safari has unpacked the zip already, leave out the first line.
+    xattr -dr com.apple.quarantine /Applications/talia.app
+    open /Applications/talia.app
+
+A signed app fetches a newer version by itself and restarts into it when you press. The version before
+stays beside it, in the hidden `.talia.app.update`. An app that is not signed only says that there is a
+newer version. `TALIA_DISABLE_AUTO_UPDATE=1` in its environment turns both off.
 
 ## After an import
 

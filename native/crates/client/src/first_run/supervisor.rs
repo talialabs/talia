@@ -598,7 +598,6 @@ impl Watch {
         shown_lines(String::from_utf8_lossy(&output).lines())
     }
 
-    /// Ends the server that is this app's, and no other.
     /// The process of the server that ends with the app.
     fn ours(&self) -> Option<u32> {
         // Only one that answered at the last look: the number of one that is gone may be another
@@ -610,16 +609,27 @@ impl Watch {
         })
     }
 
+    /// Ends the server that is this app's, and no other, and waits until it is gone.
     async fn end(&mut self) {
-        if let Some(pid) = self.ours() {
+        let ours = self.ours();
+        if let Some(pid) = ours {
             signal("-TERM", pid);
         }
-        if let Some(mut child) = self.child.take()
-            && tokio::time::timeout(END_PATIENCE, child.wait())
-                .await
-                .is_err()
-        {
-            let _ = child.kill().await;
+        if let Some(mut child) = self.child.take() {
+            let ended = tokio::time::timeout(END_PATIENCE, child.wait()).await;
+            if ended.is_err() {
+                let _ = child.kill().await;
+            }
+        } else if let Some(pid) = ours {
+            // Left by an app before this one, so its end is not told to this process.
+            let gone = async {
+                while alive(pid) {
+                    tokio::time::sleep(LOOK / 4).await;
+                }
+            };
+            if tokio::time::timeout(END_PATIENCE, gone).await.is_err() {
+                signal("-KILL", pid);
+            }
         }
     }
 }

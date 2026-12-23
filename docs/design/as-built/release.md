@@ -39,11 +39,15 @@ a key or token; given words as well, on a developer's machine, it refuses those 
 build attestation.
 
 A person first installs the Mac app from the `.dmg` (`scripts/release/mac-dmg`: talia.app beside a link to Applications,
-as upstream's, without its picture and layout). The `.zip` is what the app's own update fetches.
+as upstream's, without its picture and layout). The `.zip` is what the app's own update fetches. Every image is opened
+again and refused when it holds anything but that app, the papers of the folder it was made from and the link, names with
+"." included, or a private path (`mac-dmg --check`, which the publishing job asks of a signed one too).
 
 **Signing the Mac app** is done by hand on the Mac that holds the key, never by GitHub. Once:
-`gh variable set APPLE_TEAM_ID` (the Team ID of the Developer ID), and a keychain profile for
-notarytool (the head of `native/scripts/sign-mac` says how).
+`gh variable set APPLE_TEAM_ID` (the Team ID of the Developer ID), the same in `TEAM` of
+`native/crates/client/src/store.rs`, and a keychain profile for notarytool (the head of `native/scripts/sign-mac` says
+how). `scripts/release/mac-team` compares the two before the app is built, before it is signed and before a signed one is
+published: no Mac could update an app that names another team or none.
 
 1. A dry run on `main` for the version and commit, and its run id.
 2. `native/scripts/sign-mac <run id> "Developer ID Application: …"`: it takes only a run of this
@@ -110,7 +114,7 @@ team in `TEAM` of `native/crates/client/src/store.rs`, which has to be the one o
 
 Otherwise talia never replaces itself: `server.updateServer` refuses as a server started by hand does
 (talia-host), and the web app offers no button. talia-maintenance's updates are of the agents' CLIs.
-A person downloads the newer one and puts it in the old one's place; the README says so. A copy of the native app that
+A person runs `talia update`. A copy of the native app that
 cannot replace itself says that there is a newer one and opens its page. `talia --version` prints the release from the VERSION file.
 
 ## What is missing
@@ -120,6 +124,8 @@ cannot replace itself says that there is a newer one and opens its page. `talia 
   the web app, and only VERSION says the release.
 - `publish=true` has not been run: the attestation, the release itself and the signed zip's way are
   untried. No Developer ID certificate exists yet, so `sign-mac` has never run.
+- `mac-dmg` has not run on a Mac: it was tried with stand-ins for `hdiutil` and `codesign`. Should macOS leave a file of its
+  own in the image (`.fseventsd`), the check refuses it in the first dry run.
 
 ## What surprised
 

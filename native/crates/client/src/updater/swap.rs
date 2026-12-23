@@ -4,8 +4,16 @@
 //! The app that quits leaves a second process of itself, the watcher ([`finish`]). It waits until
 //! the app is gone, looks once more at everything, writes down what it is about to do ([`Trying`]),
 //! and swaps the two versions in one step. From then on the new version has one start to show its
-//! window ([`runs`]); when it ends before, or does not within [`PATIENCE`], the two are swapped back
-//! and the version before starts.
+//! window ([`runs`]); when it breaks off before, or does not within [`PATIENCE`], the two are swapped
+//! back and the version before starts. One that ends well without a window, because the person quit
+//! it at once or another app runs already, has shown neither: everything stays as it is, and its next
+//! starts decide.
+//!
+//! The person may start the app at any time, also while the watcher is at work. Such a start must not
+//! become the app that runs: the new version would hand over to it and end, and its own files may
+//! still be swapped. So the watcher holds [`WATCHED`] from before the app quits until it has decided,
+//! and a start that is not the watcher's own waits for that ([`is_watched`], [`wait_for_watcher`])
+//! and goes on as the version that lies under the app's name then.
 //!
 //! At every point there is an app that starts under the app's name. If the watcher itself is gone
 //! (a power failure), the next start of the app finds that out ([`starting`]): it goes on from
@@ -14,8 +22,9 @@
 //!
 //! Removing [`FIRST`] is how the new version says that it runs. It needs no room on a full disk.
 
-use std::fs::{File, OpenOptions};
+use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{self, BufRead, Read as _, Write as _};
+use std::os::unix::fs::OpenOptionsExt as _;
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -36,6 +45,11 @@ pub const WATCHER: &str = "--finish-update";
 /// know it too: an update is asked with it whether it can be run here at all.
 pub const RELEASE: &str = "--release-version";
 
+/// The first argument of an app that the watcher starts. Every later version has to know it.
+pub const STARTED: &str = "--started-by-update";
+
+/// Locked by the watcher for as long as it runs.
+const WATCHED: &str = "watched";
 const TRYING: &str = "trying.json";
 const FAILED: &str = "failed.json";
 /// Lies there until the new version has shown its window, under the second name from its second
@@ -44,11 +58,15 @@ const FIRST: &str = "first-start";
 const SECOND: &str = "second-start";
 /// The process of the new version.
 const PROCESS: &str = "process";
+/// The new version ended by itself and well, without having shown its window.
+const LEFT: &str = "left";
 
 /// How long a new version may take to show its window.
 const PATIENCE: Duration = Duration::from_secs(60);
 /// How long the app may take to be gone, a program to say its version, and one that is told to end.
 const MOMENT: Duration = Duration::from_secs(15);
+/// How long another start waits for the watcher: longer than all that it waits for itself.
+pub const DECIDES: Duration = Duration::from_secs(180);
 const LOOK: Duration = Duration::from_millis(50);
 
 /// Written before the swap, removed when it is settled. As upstream's `desktop-update-install.json`
@@ -103,8 +121,16 @@ pub trait World {
     /// # Errors
     /// When it cannot be started.
     fn start(&self, app: &Path) -> io::Result<Child>;
+    /// Whether that process ends as the app does. Else only [`LEFT`] says that it ended well.
+    fn ends_as_the_app(&self) -> bool {
+        true
+    }
     fn patience(&self) -> Duration {
         PATIENCE
+    }
+    /// How long another updater may keep the folder.
+    fn moment(&self) -> Duration {
+        MOMENT
     }
     fn passed(&self, _step: Step) {}
 }
@@ -151,10 +177,16 @@ impl World for Here {
         if cfg!(target_os = "macos") {
             // Through the system, so that it is an app like any other. It waits for the app's end.
             let mut open = alone(Path::new("/usr/bin/open"));
-            open.args(["-n", "-W"]).arg(app).spawn()
+            open.args(["-n", "-W"]).arg(app).args(["--args", STARTED]);
+            open.spawn()
         } else {
-            spawn(&mut alone(&self.0.program(app)))
+            spawn(alone(&self.0.program(app)).arg(STARTED))
         }
+    }
+
+    /// `open -W` succeeds however the app ended.
+    fn ends_as_the_app(&self) -> bool {
+        !cfg!(target_os = "macos")
     }
 }
 
@@ -180,7 +212,7 @@ impl Notes<'_> {
     }
 
     fn begin(&self, trying: &Trying) -> io::Result<()> {
-        for old in [FIRST, SECOND, PROCESS] {
+        for old in [FIRST, SECOND, PROCESS, LEFT] {
             place::remove(&self.0.join(old))?;
         }
         write(&self.0.join(FIRST), b"")?;
@@ -194,7 +226,7 @@ impl Notes<'_> {
 
     fn settle(&self) -> io::Result<()> {
         // The note last: while it is there, somebody goes on from here.
-        for old in [FIRST, SECOND, PROCESS, TRYING] {
+        for old in [FIRST, SECOND, PROCESS, LEFT, TRYING] {
             place::remove(&self.0.join(old))?;
         }
         Ok(())
@@ -237,7 +269,7 @@ impl Folder {
 /// The version that did not hold, as long as `this` is the one from before it.
 #[must_use]
 pub fn not_applied(app: &Path, this: &str) -> Option<NotApplied> {
-    let failed: NotApplied = read(&Folder::of(app)?.join(FAILED))?;
+    let failed: NotApplied = read(&Folder::seen(app)?.join(FAILED))?;
     (failed.from == this && releases::offered(this, &failed.version)).then_some(failed)
 }
 
@@ -247,7 +279,7 @@ pub fn told(app: &Path, failed: &NotApplied) {
         told: true,
         ..failed.clone()
     };
-    if let (Some(folder), Ok(bytes)) = (Folder::of(app), serde_json::to_vec(&failed)) {
+    if let (Some(folder), Ok(bytes)) = (Folder::seen(app), serde_json::to_vec(&failed)) {
         let _ = write(&folder.join(FAILED), &bytes);
     }
 }
@@ -334,6 +366,48 @@ fn ends_within(child: &mut Child, patience: Duration) -> Option<bool> {
     }
 }
 
+/// The mark of the watcher in `folder`. The one before may still be about to end.
+fn watched(folder: &Path) -> Result<File, Failure> {
+    let mark = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .mode(0o600)
+        .open(folder.join(WATCHED))
+        .map_err(|error| failed(&error))?;
+    let until = Instant::now() + MOMENT;
+    loop {
+        match mark.try_lock() {
+            Ok(()) => return Ok(mark),
+            Err(TryLockError::WouldBlock) if Instant::now() < until => std::thread::sleep(LOOK),
+            Err(TryLockError::WouldBlock) => return Err(Failure::Busy),
+            Err(TryLockError::Error(error)) => return Err(failed(&error)),
+        }
+    }
+}
+
+/// Whether a watcher is there. While the app runs it only waits for its end; to be asked by a start
+/// that found no app running.
+#[must_use]
+pub fn is_watched(app: &Path) -> bool {
+    let mark = Folder::seen(app).and_then(|folder| File::open(folder.join(WATCHED)).ok());
+    // Shared: two starts that look at once are no watcher to each other.
+    mark.is_some_and(|mark| matches!(mark.try_lock_shared(), Err(TryLockError::WouldBlock)))
+}
+
+/// Returns when the watcher is gone, or after `patience` with false.
+#[must_use]
+pub fn wait_for_watcher(app: &Path, patience: Duration) -> bool {
+    let until = Instant::now() + patience;
+    while is_watched(app) {
+        if Instant::now() >= until {
+            return false;
+        }
+        std::thread::sleep(LOOK);
+    }
+    true
+}
+
 /// The watcher, once it was started and while the app has not quit yet. Dropped before
 /// [`Watcher::go`], it ends without having done anything.
 #[derive(Debug)]
@@ -352,11 +426,15 @@ pub fn prepare(
 ) -> Result<Watcher, Failure> {
     let folder = Folder::take_idle(app)?;
     check(package, app, &folder, (this, ready), world)?;
+    // It is handed over locked, as the watcher's output: so there is no moment without it, and the
+    // system lets go of it however the watcher ends. What the watcher starts does not get it.
+    let mark = watched(folder.path())?;
     drop(folder);
     let mut watcher = alone(&package.program(app));
     let mut child = watcher
         .arg(WATCHER)
         .stdin(Stdio::piped())
+        .stdout(mark)
         .spawn()
         .map_err(|error| failed(&error))?;
     let pipe = child.stdin.take();
@@ -389,6 +467,9 @@ pub enum Outcome {
     /// The app quit without one.
     Left,
     Runs,
+    /// The new version is in its place and ended well before it had shown its window. Its next start
+    /// goes on from there.
+    Undecided,
     /// The version before is in its place, and was started.
     Before(Failure),
 }
@@ -418,7 +499,8 @@ pub fn finish(
     };
     let outcome = install(package, app, (this, &ready), world);
     match outcome {
-        Ok(()) => Outcome::Runs,
+        Ok(true) => Outcome::Runs,
+        Ok(false) => Outcome::Undecided,
         Err(why) => {
             let _ = world.start(app);
             Outcome::Before(why)
@@ -426,24 +508,32 @@ pub fn finish(
     }
 }
 
+/// Whether the new version has shown that it runs.
 fn install(
     package: Package,
     app: &Path,
     (this, ready): (&str, &Ready),
     world: &dyn World,
-) -> Result<(), Failure> {
-    let until = Instant::now() + MOMENT;
-    let folder = loop {
-        match Folder::take_idle(app) {
-            Err(Failure::Busy) if Instant::now() < until => std::thread::sleep(LOOK),
-            taken => break taken?,
-        }
-    };
-    let notes = Notes(folder.path());
+) -> Result<bool, Failure> {
     let trying = Trying {
         from: this.to_owned(),
         to: ready.version.clone(),
     };
+    let until = Instant::now() + world.moment();
+    let folder = loop {
+        match Folder::take_idle(app) {
+            Err(Failure::Busy) if Instant::now() < until => std::thread::sleep(LOOK),
+            Ok(folder) => break folder,
+            Err(why) => {
+                // For the app that comes back to say. What else is in the folder is another's.
+                if let Some(path) = Folder::seen(app) {
+                    Notes(&path).fail(&trying, &why);
+                }
+                return Err(why);
+            }
+        }
+    };
+    let notes = Notes(folder.path());
     let staged = folder.staged(package);
     let ready_to_swap = check(package, app, &folder, (this, ready), world).and_then(|()| {
         world.passed(Step::Checked);
@@ -458,30 +548,49 @@ fn install(
         return Err(why);
     }
     world.passed(Step::Swapped);
-    if starts(app, &notes, world) {
-        world.passed(Step::Runs);
-        keep(package, app, &folder, world);
-        return Ok(());
+    match starts(app, &notes, world) {
+        Shown::Yes => {
+            world.passed(Step::Runs);
+            keep(package, app, &folder, (this, &ready.version), world);
+            return Ok(true);
+        }
+        Shown::NotYet => return Ok(false),
+        Shown::No => {}
     }
     let why = Failure::DoesNotStart(ready.version.clone());
     go_back(package, app, &folder, &trying, world)?;
     Err(why)
 }
 
+/// Whether a new version has shown itself.
+enum Shown {
+    Yes,
+    /// It ended well before it had.
+    NotYet,
+    No,
+}
+
 /// Starts the new version and waits until it has shown itself. When it does not, it is ended.
-fn starts(app: &Path, notes: &Notes<'_>, world: &dyn World) -> bool {
+fn starts(app: &Path, notes: &Notes<'_>, world: &dyn World) -> Shown {
     let Ok(mut child) = world.start(app) else {
-        return false;
+        return Shown::No;
     };
     world.passed(Step::Started);
     let until = Instant::now() + world.patience();
     loop {
+        let ended = child.try_wait();
+        // Looked at after its end: its last act may have been to say so.
         if notes.has_shown_itself() {
-            return true;
+            return Shown::Yes;
         }
-        if child.try_wait().map_or(true, |ended| ended.is_some()) {
-            // Its last act may have been to say so.
-            return notes.has_shown_itself();
+        match ended {
+            Ok(None) => {}
+            Ok(Some(how))
+                if how.success() && (world.ends_as_the_app() || notes.0.join(LEFT).exists()) =>
+            {
+                return Shown::NotYet;
+            }
+            Ok(Some(_)) | Err(_) => return Shown::No,
         }
         if Instant::now() >= until {
             break;
@@ -503,7 +612,7 @@ fn starts(app: &Path, notes: &Notes<'_>, world: &dyn World) -> bool {
     }
     let _ = child.kill();
     let _ = child.wait();
-    false
+    Shown::No
 }
 
 /// The version before stands again. The other one is deleted.
@@ -526,9 +635,9 @@ fn go_back(
 
 /// The new version runs: the one before is kept, and what else is in the download goes beside the
 /// app where the files of an earlier one are. Nothing here can undo the update.
-fn keep(package: Package, app: &Path, folder: &Folder, world: &dyn World) {
+fn keep(package: Package, app: &Path, folder: &Folder, versions: (&str, &str), world: &dyn World) {
     let staged = folder.staged(package);
-    let _ = beside(package, app, &folder.next().join(package.top));
+    let _ = beside(package, app, &folder.next().join(package.top), versions);
     if staged.exists() && place::remove(&folder.before()).is_ok() {
         let _ = std::fs::create_dir(folder.before())
             .and_then(|()| std::fs::rename(&staged, folder.before().join(package.app)));
@@ -539,14 +648,22 @@ fn keep(package: Package, app: &Path, folder: &Folder, world: &dyn World) {
     world.passed(Step::Settled);
 }
 
+/// The first line of a README, which names the download it is of, without its version.
+fn names(readme: &Path, version: &str) -> Option<String> {
+    let text = std::fs::read_to_string(readme).ok()?;
+    let line = text.lines().next()?;
+    line.contains(version).then(|| line.replace(version, ""))
+}
+
 /// The licences and the README of the version that runs now, if the app lies among those of the one
-/// before, as it was unpacked.
-fn beside(package: Package, app: &Path, top: &Path) -> io::Result<()> {
+/// before, as it was unpacked. Another download of talia may lie there too, and has files of the
+/// same names: only a README of this download and of the version before says that they are the app's.
+fn beside(package: Package, app: &Path, top: &Path, (from, to): (&str, &str)) -> io::Result<()> {
     let Some(folder) = app.parent() else {
         return Ok(());
     };
-    let theirs = std::fs::read_to_string(folder.join("VERSION")).unwrap_or_default();
-    if !theirs.starts_with("talia ") {
+    let theirs = names(&folder.join("README.md"), from);
+    if theirs.is_none() || theirs != names(&top.join("README.md"), to) {
         return Ok(());
     }
     for entry in std::fs::read_dir(top)? {
@@ -577,7 +694,7 @@ pub enum Start {
 /// To be asked by every start of the app that is the only one running, before its window is made.
 #[must_use]
 pub fn starting(package: Package, app: &Path, this: &str) -> Start {
-    let Some(path) = Folder::of(app) else {
+    let Some(path) = Folder::seen(app) else {
         return Start::GoOn;
     };
     let notes = Notes(&path);
@@ -605,7 +722,8 @@ pub fn starting(package: Package, app: &Path, this: &str) -> Start {
         return Start::GoOn;
     }
     if notes.has_shown_itself() {
-        keep(package, app, &folder, &Here(package));
+        let versions = (trying.from.as_str(), trying.to.as_str());
+        keep(package, app, &folder, versions, &Here(package));
         return Start::GoOn;
     }
     // The watcher is gone. This is the first start it did not see, or the second.
@@ -624,7 +742,7 @@ pub fn starting(package: Package, app: &Path, this: &str) -> Start {
 
 /// The window of the new version has been shown.
 pub fn runs(package: Package, app: &Path) {
-    let Some(path) = Folder::of(app) else {
+    let Some(path) = Folder::seen(app) else {
         return;
     };
     for sign in [FIRST, SECOND] {
@@ -632,9 +750,20 @@ pub fn runs(package: Package, app: &Path) {
     }
     // Without a watcher the rest is this app's to do.
     if let Ok(folder) = Folder::take(app)
-        && Notes(&path).trying().is_some()
+        && let Some(trying) = Notes(&path).trying()
     {
-        keep(package, app, &folder, &Here(package));
+        let versions = (trying.from.as_str(), trying.to.as_str());
+        keep(package, app, &folder, versions, &Here(package));
+    }
+}
+
+/// This version ends well: the person quit it, or another app runs already and was handed what this
+/// one was given. If it is a new one that has not shown its window yet, that says nothing about it.
+pub fn leaves(app: &Path, this: &str) {
+    if let Some(path) = Folder::seen(app)
+        && Notes(&path).trying().is_some_and(|one| one.to == this)
+    {
+        let _ = write(&path.join(LEFT), b"");
     }
 }
 
@@ -667,6 +796,10 @@ mod tests {
         )
     }
 
+    fn readme(version: &str) -> String {
+        format!("# talia {version} for the Linux desktop, x64\n\nWords.\n")
+    }
+
     fn put(path: &Path, text: &str) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
@@ -689,7 +822,7 @@ mod tests {
             put(&folder.staged(LINUX), new);
             let top = folder.next().join(LINUX.top);
             std::fs::write(top.join("VERSION"), format!("talia x\nrelease {NEW}\n")).unwrap();
-            std::fs::write(top.join("README.md"), "new words").unwrap();
+            std::fs::write(top.join("README.md"), readme(NEW)).unwrap();
             let ready = Ready {
                 version: NEW.to_owned(),
                 seal: seal(&folder.next()).unwrap(),
@@ -739,6 +872,8 @@ mod tests {
     struct Script {
         cut_at: Option<Step>,
         refuses: bool,
+        /// As on a Mac, where the process that is started does not end as the app does.
+        opens: bool,
     }
 
     impl World for Script {
@@ -758,8 +893,16 @@ mod tests {
             Ok(child)
         }
 
+        fn ends_as_the_app(&self) -> bool {
+            !self.opens
+        }
+
         fn patience(&self) -> Duration {
             Duration::from_secs(2)
+        }
+
+        fn moment(&self) -> Duration {
+            LOOK * 2
         }
 
         fn passed(&self, step: Step) {
@@ -770,9 +913,7 @@ mod tests {
     #[test]
     fn the_new_version_takes_the_place_and_the_one_before_is_kept() {
         let tried = Tried::new(&program(NEW, GOOD));
-        for name in ["README.md", "VERSION"] {
-            std::fs::write(tried.home.path().join(name), "talia old words\n").unwrap();
-        }
+        std::fs::write(tried.home.path().join("README.md"), readme(OLD)).unwrap();
         assert_eq!(tried.finish(&Script::default()), Outcome::Runs);
         assert_eq!(
             (tried.version().as_str(), tried.starts()),
@@ -783,20 +924,27 @@ mod tests {
         assert_eq!(before.as_deref(), Some("talia 0.1.0"));
         assert!(!folder.next().exists() && !folder.path().join(TRYING).exists());
         let words = std::fs::read_to_string(tried.home.path().join("README.md"));
-        assert_eq!(words.unwrap(), "new words");
+        assert_eq!(words.unwrap(), readme(NEW));
+        assert!(tried.home.path().join("VERSION").exists());
         drop(folder);
         assert_eq!(starting(LINUX, &tried.app, NEW), Start::GoOn);
         assert_eq!(not_applied(&tried.app, NEW), None);
     }
 
     #[test]
-    fn files_that_are_not_talias_are_left_alone_beside_it() {
-        let tried = Tried::new(&program(NEW, GOOD));
-        let readme = tried.home.path().join("README.md");
-        std::fs::write(&readme, "mine").unwrap();
-        assert_eq!(tried.finish(&Script::default()), Outcome::Runs);
-        assert_eq!(std::fs::read_to_string(readme).unwrap(), "mine");
-        assert!(!tried.home.path().join("VERSION").exists());
+    fn files_that_are_not_the_apps_are_left_alone_beside_it() {
+        let server = "# talia 0.1.0 for Linux, x64\n\nThe server.\n".to_owned();
+        for words in ["mine".to_owned(), server, readme("0.0.9")] {
+            let tried = Tried::new(&program(NEW, GOOD));
+            let [own_readme, own_version] =
+                ["README.md", "VERSION"].map(|name| tried.home.path().join(name));
+            std::fs::write(&own_readme, &words).unwrap();
+            std::fs::write(&own_version, "talia x\nrelease 0.1.0\n").unwrap();
+            assert_eq!(tried.finish(&Script::default()), Outcome::Runs);
+            assert_eq!(std::fs::read_to_string(own_readme).unwrap(), words);
+            let version = std::fs::read_to_string(own_version).unwrap();
+            assert_eq!(version, "talia x\nrelease 0.1.0\n");
+        }
     }
 
     #[test]
@@ -817,6 +965,105 @@ mod tests {
             assert!(!tried.folder().next().exists());
             assert_eq!(starting(LINUX, &tried.app, OLD), Start::GoOn);
         }
+    }
+
+    /// It was quit at once, or handed over to an app that runs.
+    #[test]
+    fn a_version_that_ends_well_without_a_window_stays_and_its_next_starts_decide() {
+        let leaves = "touch \"$folder/left\"; exit 0";
+        for (new, opens) in [("exit 0", false), (leaves, true)] {
+            let new = program(NEW, new);
+            for is_good in [true, false] {
+                let tried = Tried::new(&new);
+                let world = Script {
+                    opens,
+                    ..Script::default()
+                };
+                assert_eq!(tried.finish(&world), Outcome::Undecided);
+                assert_eq!(
+                    (tried.version().as_str(), tried.starts()),
+                    (NEW, vec![NEW.to_owned()])
+                );
+                // Nothing was deleted, and nothing is said of it.
+                let next = Folder::of(&tried.app).unwrap().join("next");
+                let before = says(&next.join(LINUX.top).join(LINUX.app));
+                assert_eq!(before.as_deref(), Some("talia 0.1.0"));
+                assert_eq!(not_applied(&tried.app, OLD), None);
+                let stays = if is_good { NEW } else { OLD };
+                let (version, starts) = settled(&tried, is_good);
+                assert_eq!(version, stays);
+                assert!(starts <= 3, "{starts}");
+                assert_eq!(settled(&tried, is_good), (stays.to_owned(), 1));
+            }
+        }
+        // Without its word nobody knows how it ended.
+        let tried = Tried::new(&program(NEW, "exit 0"));
+        let opens = Script {
+            opens: true,
+            ..Script::default()
+        };
+        let why = Failure::DoesNotStart(NEW.to_owned());
+        assert_eq!(tried.finish(&opens), Outcome::Before(why));
+    }
+
+    #[test]
+    fn only_a_new_version_leaves_word_that_it_ended_well() {
+        let tried = Tried::new(&program(NEW, GOOD));
+        let left = Folder::of(&tried.app).unwrap().join(LEFT);
+        leaves(&tried.app, NEW);
+        assert!(!left.exists());
+        let trying = Trying {
+            from: OLD.to_owned(),
+            to: NEW.to_owned(),
+        };
+        Notes(tried.folder().path()).begin(&trying).unwrap();
+        leaves(&tried.app, OLD);
+        assert!(!left.exists());
+        leaves(&tried.app, NEW);
+        assert!(left.exists());
+    }
+
+    #[test]
+    fn a_folder_that_stays_busy_is_said_by_the_app_that_comes_back() {
+        let tried = Tried::new(&program(NEW, GOOD));
+        let other = Folder::take(&tried.app).unwrap();
+        let done = tried.finish(&Script::default());
+        assert_eq!(done, Outcome::Before(Failure::Busy));
+        assert_eq!(tried.starts(), [OLD]);
+        let failed = not_applied(&tried.app, OLD).unwrap();
+        assert_eq!(failed.why, Failure::Busy.to_string());
+        // What the other one has there is left alone.
+        assert!(other.next().exists());
+    }
+
+    #[test]
+    fn what_others_could_have_written_down_is_not_believed() {
+        let tried = Tried::new(&program(NEW, BROKEN));
+        let _ = tried.finish(&Script::default());
+        let failed = not_applied(&tried.app, OLD).unwrap();
+        let folder = Folder::of(&tried.app).unwrap();
+        let rights = |mode| std::fs::Permissions::from_mode(mode);
+        std::fs::set_permissions(&folder, rights(0o777)).unwrap();
+        assert_eq!(not_applied(&tried.app, OLD), None);
+        told(&tried.app, &failed);
+        std::fs::set_permissions(&folder, rights(0o700)).unwrap();
+        assert!(!not_applied(&tried.app, OLD).unwrap().told);
+    }
+
+    #[test]
+    fn a_start_waits_for_the_watcher_and_not_for_ever() {
+        let tried = Tried::new(&program(NEW, GOOD));
+        assert!(!is_watched(&tried.app));
+        let mark = watched(Folder::take(&tried.app).unwrap().path()).unwrap();
+        assert!(is_watched(&tried.app));
+        assert!(!wait_for_watcher(&tried.app, LOOK * 2));
+        std::thread::scope(|scope| {
+            let waits = scope.spawn(|| wait_for_watcher(&tried.app, DECIDES));
+            std::thread::sleep(LOOK * 2);
+            assert!(!waits.is_finished());
+            drop(mark);
+            assert!(waits.join().unwrap());
+        });
     }
 
     #[test]
@@ -993,5 +1240,11 @@ mod tests {
         assert_eq!(super::super::MAC.app_of(Path::new("/x/talia-native")), None);
         let program = Path::new("/home/x/bin/talia-desktop");
         assert_eq!(LINUX.app_of(program).as_deref(), Some(program));
+        // The files were swapped between its start and its first look.
+        let moved = Path::new("/home/x/bin/.talia-desktop.update/next/top/talia-desktop");
+        assert_eq!(LINUX.app_of(moved).as_deref(), Some(program));
+        // Started by hand from there, the version before is an app of its own.
+        let before = Path::new("/home/x/bin/.talia-desktop.update/before/talia-desktop");
+        assert_eq!(LINUX.app_of(before).as_deref(), Some(before));
     }
 }

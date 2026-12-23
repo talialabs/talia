@@ -212,6 +212,15 @@ impl Update {
         self.downloaded.as_deref().or(self.available.as_deref())
     }
 
+    /// The offered version could not be fetched or installed, so its page is the other way to it.
+    #[must_use]
+    pub fn needs_its_page(&self) -> bool {
+        let version = self.version();
+        version.is_some()
+            && (matches!(self.failed, Some(Failed::Download | Failed::Install))
+                || self.not_applied.as_deref() == version)
+    }
+
     /// `getDesktopUpdateButtonTooltip`.
     #[must_use]
     pub fn words(&self) -> String {

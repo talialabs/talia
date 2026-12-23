@@ -43,6 +43,14 @@ impl Folder {
         Some(app.with_file_name(format!(".{name}.update")))
     }
 
+    /// Where it is, for whoever only reads what is written down there. None when it is not there,
+    /// or not this user's alone: then nothing in it is believed.
+    pub(super) fn seen(app: &Path) -> Option<PathBuf> {
+        let path = Self::of(app)?;
+        let about = std::fs::symlink_metadata(&path).ok()?;
+        is_private(&about).then_some(path)
+    }
+
     /// Makes it if it is not there, and takes it.
     ///
     /// # Errors
@@ -107,6 +115,17 @@ impl Folder {
     }
 }
 
+/// Linux names a program by where it lies now. One that was started just before a swap finds itself
+/// in the update's folder, where its version waits to be kept or to come back: its app is still the
+/// one beside that folder. None for every other place.
+pub(super) fn name_before_the_swap(app: &Path) -> Option<PathBuf> {
+    let next = app.parent()?.parent()?;
+    let folder = next.parent().filter(|_| next.ends_with(NEXT))?;
+    let name = folder.file_name()?.to_str()?;
+    let name = name.strip_prefix('.')?.strip_suffix(".update")?;
+    Some(folder.with_file_name(name))
+}
+
 /// Deletes a file or folder, or neither. What a link names is left alone.
 pub(super) fn remove(path: &Path) -> io::Result<()> {
     let done = match std::fs::symlink_metadata(path) {
@@ -131,7 +150,14 @@ const LOOKED_AFTER: [&str; 8] = [
 /// # Errors
 /// With the reason why not.
 pub fn may_replace(app: &Path) -> Result<(), Failure> {
-    use rustix::fs::{Access, StatVfsMountFlags};
+    may_replace_on(app, |folder| {
+        use rustix::fs::{StatVfsMountFlags, statvfs};
+        statvfs(folder).is_ok_and(|disk| disk.f_flag.contains(StatVfsMountFlags::RDONLY))
+    })
+}
+
+fn may_replace_on(app: &Path, is_read_only: impl Fn(&Path) -> bool) -> Result<(), Failure> {
+    use rustix::fs::Access;
 
     let no = |why| Err(Failure::Place(why));
     let user = rustix::process::geteuid();
@@ -159,8 +185,7 @@ pub fn may_replace(app: &Path) -> Result<(), Failure> {
     if app.uid() != user.as_raw() {
         return no("it belongs to another user");
     }
-    let mounted = rustix::fs::statvfs(folder);
-    if mounted.is_ok_and(|mount| mount.f_flag.contains(StatVfsMountFlags::RDONLY)) {
+    if is_read_only(folder) {
         return no("its disk cannot be written to; move it to your apps first");
     }
     let (theirs, sticky) = (about.uid() != user.as_raw() && about.uid() != 0, 0o1000);
@@ -186,6 +211,41 @@ pub(super) fn exchange(one: &Path, other: &Path) -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+/// Whether the disk the app lies on has [`exchange`], tried on two files of our own in the update's
+/// folder: else that would only come out after the download and the quit.
+///
+/// # Errors
+/// When it has not, and nothing of the try is left then.
+pub fn may_exchange(app: &Path) -> Result<(), Failure> {
+    may_exchange_by(app, exchange)
+}
+
+fn may_exchange_by(
+    app: &Path,
+    exchange: impl Fn(&Path, &Path) -> io::Result<()>,
+) -> Result<(), Failure> {
+    let folder = match Folder::take(app) {
+        // Somebody updates here, and has tried it.
+        Err(Failure::Busy) => return Ok(()),
+        taken => taken?,
+    };
+    let [one, other] = ["try-one", "try-other"].map(|name| folder.path.join(name));
+    let tried = remove(&one)
+        .and_then(|()| remove(&other))
+        .and_then(|()| std::fs::write(&one, "one"))
+        .and_then(|()| std::fs::write(&other, "other"))
+        .and_then(|()| exchange(&one, &other))
+        .and_then(|()| std::fs::read(&one));
+    let (_, _) = (remove(&one), remove(&other));
+    if tried.is_ok_and(|now| now == b"other") {
+        return Ok(());
+    }
+    // Where no update can ever be, the folder is of no use. What else is in it stays.
+    let _ = remove(&folder.path.join(LOCK));
+    let _ = std::fs::remove_dir(&folder.path);
+    Err(Failure::Place("its disk cannot swap two files in one step"))
 }
 
 #[cfg(test)]
@@ -238,6 +298,45 @@ mod tests {
     }
 
     #[test]
+    fn on_a_disk_that_cannot_be_written_to_nothing_is_replaced() {
+        let home = tempfile::tempdir().unwrap();
+        let app = home.path().join("talia-desktop");
+        std::fs::write(&app, "").unwrap();
+        assert_eq!(may_replace_on(&app, |_| false), Ok(()));
+        let refused = may_replace_on(&app, |folder| folder == home.path());
+        let Err(Failure::Place(why)) = refused else {
+            panic!("{refused:?}");
+        };
+        assert!(why.contains("cannot be written to"), "{why}");
+    }
+
+    #[test]
+    fn a_disk_that_cannot_swap_two_files_is_found_out_before_anything_is_fetched() {
+        let home = tempfile::tempdir().unwrap();
+        let app = home.path().join("talia-desktop");
+        std::fs::write(&app, "").unwrap();
+        let folder = Folder::of(&app).unwrap();
+        let left = || {
+            let left = std::fs::read_dir(&folder).unwrap();
+            left.map(|entry| entry.unwrap().file_name())
+                .collect::<Vec<_>>()
+        };
+        // What overlayfs, NFS and FUSE say, and one that says yes and does nothing.
+        let says_no = |_: &Path, _: &Path| Err(io::ErrorKind::InvalidInput.into());
+        for exchange in [says_no, |_: &Path, _: &Path| Ok(())] {
+            let refused = may_exchange_by(&app, exchange);
+            assert!(matches!(refused, Err(Failure::Place(_))), "{refused:?}");
+            assert!(!folder.exists());
+        }
+        assert_eq!(may_exchange(&app), Ok(()));
+        assert_eq!(left(), ["lock"]);
+        // What is kept there is not touched.
+        std::fs::create_dir(folder.join(BEFORE)).unwrap();
+        assert!(may_exchange_by(&app, says_no).is_err());
+        assert_eq!(left(), [BEFORE]);
+    }
+
+    #[test]
     fn a_folder_that_others_can_write_in_or_that_is_a_link_is_not_used() {
         let home = tempfile::tempdir().unwrap();
         let app = home.path().join("talia-desktop");
@@ -245,9 +344,11 @@ mod tests {
         std::fs::create_dir(&folder).unwrap();
         std::fs::set_permissions(&folder, PermissionsExt::from_mode(0o777)).unwrap();
         assert!(matches!(Folder::take(&app), Err(Failure::Folder(_))));
+        assert_eq!(Folder::seen(&app), None);
         std::fs::remove_dir(&folder).unwrap();
         let elsewhere = tempfile::tempdir().unwrap();
         symlink(elsewhere.path(), &folder).unwrap();
         assert!(matches!(Folder::take(&app), Err(Failure::Folder(_))));
+        assert_eq!(Folder::seen(&app), None);
     }
 }

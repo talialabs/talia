@@ -23,6 +23,7 @@ use talia_native_client::outside::socket::{self, Claim, Primary};
 use talia_native_client::outside::{self, Arguments, Link, Request, Target, ThreadLink};
 use talia_native_client::starts;
 use talia_native_client::time::Millis;
+use talia_native_client::updater::swap;
 use talia_native_client::{Call, Machine, Refusal, Store};
 
 use super::notices::Notice;
@@ -1153,25 +1154,42 @@ fn opened(app: &mut App, request: Request, tx: &mut Tx) {
 }
 
 /// How this process goes on: as the app, unless one runs already and took what it was given.
+#[derive(Debug)]
 pub struct Start {
     request: Request,
     #[cfg(unix)]
     primary: Option<Primary>,
 }
 
-/// Before anything of a window is made.
+/// What a start of the app is to do.
+#[derive(Debug)]
+pub enum Claimed {
+    /// It is the app that runs.
+    Runs(Start),
+    /// Another app runs, and was handed what this start was given, or could not be, which is printed.
+    Ends(ExitCode),
+    /// No app runs, and an update is about to decide which version is to: that one starts then.
+    Waits,
+}
+
+/// Before anything of a window is made. `installed`: where the app lies, when a release has it so.
 ///
 /// # Errors
-/// With the code to end with: another app runs, and was handed what this start was given (or could
-/// not be, which is printed).
-pub fn claim() -> Result<Start, ExitCode> {
+/// With the code to end with: another app runs, or an update has put another version in the place of
+/// this one, which could not be started.
+pub fn claim(installed: Option<&Installed>) -> Result<Start, ExitCode> {
     let folder = std::env::current_dir().ok();
     let tooling: Vec<&str> = { rune::tooling::flags().iter() }
         .flat_map(|flag| [Some(flag.name), flag.short])
         .flatten()
         .collect();
-    let given = std::env::args_os().skip(1);
-    let mut request = match outside::arguments(given, folder.as_deref(), &tooling) {
+    let mut given: Vec<_> = std::env::args_os().skip(1).collect();
+    let by_update = given.first().is_some_and(|first| first == swap::STARTED);
+    if by_update {
+        given.remove(0);
+    }
+    let parsed = outside::arguments(given.clone(), folder.as_deref(), &tooling);
+    let mut request = match parsed {
         Arguments::Ask(request) => request,
         // Pictures and scripts run by themselves.
         Arguments::Alone => return Ok(Start::alone(Request::default())),
@@ -1183,36 +1201,63 @@ pub fn claim() -> Result<Start, ExitCode> {
     request.activation = std::env::var("XDG_ACTIVATION_TOKEN")
         .or_else(|_| std::env::var("DESKTOP_STARTUP_ID"))
         .ok();
-    claim_in(&Store::in_home(&crate::home()), request)
+    let store = Store::in_home(&crate::home());
+    match (claim_in(&store, request, installed, by_update), installed) {
+        (Claimed::Runs(start), _) => Ok(start),
+        (Claimed::Waits, Some(installed)) => Err(updater::after_the_update(installed, given)),
+        (Claimed::Ends(code), _) => Err(code),
+        (Claimed::Waits, None) => Err(ExitCode::FAILURE),
+    }
 }
 
+/// The same for the app that keeps its things in `store`. `by_update`: the watcher of an update
+/// started this process, and waits for it.
 #[cfg(unix)]
-fn claim_in(store: &Store, request: Request) -> Result<Start, ExitCode> {
-    match socket::claim(store, &request) {
+#[must_use]
+pub fn claim_in(
+    store: &Store,
+    request: Request,
+    installed: Option<&Installed>,
+    by_update: bool,
+) -> Claimed {
+    let claim = socket::claim(store, &request);
+    if let (true, Ok(Claim::Handed(_)), Some(one)) = (by_update, &claim, installed) {
+        // Another app runs, from another place. That says nothing about this version.
+        swap::leaves(&one.app, &one.this);
+        return Claimed::Ends(ExitCode::SUCCESS);
+    }
+    // Asked once no app runs: a watcher that is there now was there when the app quit. What was
+    // claimed is let go of again, for the one that the watcher starts.
+    let runs = !matches!(claim, Ok(Claim::Handed(_)));
+    if runs && !by_update && installed.is_some_and(|one| swap::is_watched(&one.app)) {
+        return Claimed::Waits;
+    }
+    match claim {
         Ok(Claim::Run(primary)) => {
             if let Some(error) = primary.trouble() {
                 eprintln!("talia: a second start cannot reach this one: {error}");
             }
-            Ok(Start {
+            Claimed::Runs(Start {
                 request,
                 primary: Some(primary),
             })
         }
-        Ok(Claim::Handed(Ok(()))) => Err(ExitCode::SUCCESS),
+        Ok(Claim::Handed(Ok(()))) => Claimed::Ends(ExitCode::SUCCESS),
         Ok(Claim::Handed(Err(why))) => {
             eprintln!("talia: {why}");
-            Err(ExitCode::FAILURE)
+            Claimed::Ends(ExitCode::FAILURE)
         }
         Err(error) => {
             eprintln!("talia: a second start will not find this one: {error}");
-            Ok(Start::alone(request))
+            Claimed::Runs(Start::alone(request))
         }
     }
 }
 
 #[cfg(not(unix))]
-fn claim_in(_: &Store, request: Request) -> Result<Start, ExitCode> {
-    Ok(Start::alone(request))
+#[must_use]
+pub fn claim_in(_: &Store, request: Request, _: Option<&Installed>, _: bool) -> Claimed {
+    Claimed::Runs(Start::alone(request))
 }
 
 /// `talia app` asks on a socket of its own, which it works out from where the server of this

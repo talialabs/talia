@@ -63,7 +63,7 @@ impl Package {
         let app = program.ancestors().nth(above)?;
         let is_one = self.program(app) == program;
         // A program may have been given another name, a Mac's bundle too.
-        is_one.then(|| app.to_owned())
+        is_one.then(|| place::name_before_the_swap(app).unwrap_or_else(|| app.to_owned()))
     }
 }
 
@@ -130,9 +130,15 @@ pub enum Failure {
 /// # Errors
 /// With the reason why not.
 pub fn may_update(app: &Path, this: &str) -> Result<(), Failure> {
+    may_update_if(app, |app| signature::verify(app, this))
+}
+
+fn may_update_if(app: &Path, verify: impl Fn(&Path) -> Result<(), Failure>) -> Result<(), Failure> {
     place::may_replace(app)?;
-    signature::verify(app, this)
-        .map_err(|_| Failure::Place("it does not have the signature of talia's releases"))
+    verify(app)
+        .map_err(|_| Failure::Place("it does not have the signature of talia's releases"))?;
+    // Last, and only then: it writes beside the app.
+    place::may_exchange(app)
 }
 
 /// A checked version that lies ready beside the app.
@@ -141,4 +147,24 @@ pub struct Ready {
     pub version: String,
     /// What [`unpack`] wrote. Kept by the process that checked it, never in a file.
     pub seal: unpack::Seal,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_app_without_talias_signature_is_not_updated_and_nothing_is_made_beside_it() {
+        let home = tempfile::tempdir().unwrap();
+        let app = home.path().join("talia-desktop");
+        std::fs::write(&app, "").unwrap();
+        let unsigned = |_: &Path| Err(Failure::Signature("not signed".to_owned()));
+        let refused = may_update_if(&app, unsigned);
+        assert!(
+            matches!(refused, Err(Failure::Place(why)) if why.contains("signature")),
+            "{refused:?}"
+        );
+        assert_eq!(std::fs::read_dir(home.path()).unwrap().count(), 1);
+        assert_eq!(may_update_if(&app, |_| Ok(())), Ok(()));
+    }
 }
