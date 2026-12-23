@@ -484,7 +484,9 @@ function sessionRoute(method, path, body, query) {
   if (added) {
     // A body without its `config` is refused, as OpenCode refuses it.
     if (method === "PUT" && !body.config) return undefined;
-    if (method === "PUT") tools = { name: decodeURIComponent(added[1]), url: body.config.url, headers: body.config.headers };
+    // The user's own servers begin `t3u-`; only T3's is called.
+    const name = decodeURIComponent(added[1]);
+    if (method === "PUT" && name.startsWith("t3-code-")) tools = { name, url: body.config.url, headers: body.config.headers };
     return null;
   }
   const instructions = /^\/api\/experimental\/session\/[^/]+\/instructions\/entries\/[^/]+$/.exec(path);
