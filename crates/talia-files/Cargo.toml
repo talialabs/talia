@@ -36,6 +36,7 @@ url.workspace = true
 [dev-dependencies]
 base64.workspace = true
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
+talia-model = { path = "../talia-model" }
 tempfile.workspace = true
 
 [[test]]

@@ -238,6 +238,40 @@ fn a_device_screen_is_recorded_and_saved_when_it_is_no_longer_watched() {
     panic!("{:?}", saved(folder.path()));
 }
 
+#[test]
+fn a_server_taken_off_the_window_ends_its_movie_and_the_other_says_where_it_is() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = scene("two-servers-browser");
+    runtime.state.downloads = Some(folder.path().to_owned());
+    runtime.update(|_, _| ());
+    settle(&mut runtime);
+    picture(&runtime, 90);
+    runtime.click("browser-record");
+    settle(&mut runtime);
+    let mac = cfg!(target_os = "macos");
+    let mods = Mods {
+        cmd: true,
+        ctrl: !mac,
+        logo: mac,
+        ..Mods::default()
+    };
+    // Its tabs are closed one after another: with the last one it goes.
+    for _ in 0..6 {
+        if runtime.find("server-name").is_none() {
+            break;
+        }
+        runtime.key(KeyEvent {
+            key: Key::Command('w'),
+            mods,
+        });
+        settle(&mut runtime);
+    }
+    assert!(runtime.find("server-name").is_none());
+    assert_eq!(saved(folder.path()).len(), 1);
+    assert_eq!(runtime.state.main().expect("one").environment, "Tower");
+    assert!(shows(&runtime, "Recording saved"));
+}
+
 /// What is done on the page while it is recorded.
 #[derive(Clone, Copy)]
 enum Done {

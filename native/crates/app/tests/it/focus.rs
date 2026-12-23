@@ -23,7 +23,7 @@ use crate::server::now;
 use crate::terminal::{answer, calls};
 use crate::wake_keys::sources;
 use crate::window::{actions, main_of, stops_of};
-use crate::{scene, settle};
+use crate::{scene, scene_timed, settle};
 
 /// What takes the first of a key in the whole window.
 const WHOLE_WINDOW: [&str; 4] = [
@@ -178,6 +178,9 @@ fn write(runtime: &mut Runtime<App>, words: &str) {
 
 fn secondary(runtime: &mut Runtime<App>, path: &str) {
     let (x, y) = runtime.find(path).expect("its place");
+    // A press is for the pane under the pointer.
+    runtime.pointer_move(x, y);
+    settle(runtime);
     runtime.secondary_down(x, y);
     runtime.secondary_up(x, y);
     settle(runtime);
@@ -665,6 +668,89 @@ fn a_key_is_for_the_pane_with_the_caret_when_another_got_the_keyboard_without_a_
     settle(&mut runtime);
     second_choice(&mut runtime);
     assert_eq!(picked(&runtime, right), [""; 0]);
+}
+
+/// What waits for the caret to come back from a menu wakes nobody while the menu is open, nor once
+/// it is closed. After a while a menu gives its pane the keyboard together with the caret.
+#[test]
+fn nothing_wakes_for_a_caret_that_is_away() {
+    let wakes = |runtime: &mut Runtime<App>, when: &str| {
+        // Past the one look that a press asks for.
+        settle(runtime);
+        runtime.frame(0.1);
+        settle(runtime);
+        let soon = std::time::Duration::from_millis(60);
+        let mut next = runtime.next_wake();
+        // A clock on the page that is about to show its next second is far off after it. What
+        // looks again and again is not.
+        if let Some(due) = next.filter(|next| *next <= soon) {
+            std::thread::sleep(due);
+            runtime.frame(due.as_secs_f64());
+            settle(runtime);
+            next = runtime.next_wake();
+        }
+        assert!(next.is_none_or(|next| next > soon), "{when}: {next:?}");
+    };
+    for seconds in [1.0, 11.0] {
+        // What is to be done at a time of day is asked for by it: the scene's own is long past.
+        let mut runtime = scene_timed("beside-question", talia_native::clock);
+        wakes(&mut runtime, "before anything");
+        with_a_link(&mut runtime);
+        let (left, right) = both(&runtime);
+        press(&mut runtime, left, "message");
+        press_the_link(&mut runtime, Pressed::Link);
+        wakes(&mut runtime, "after a link");
+
+        press(&mut runtime, left, "message");
+        secondary(&mut runtime, LINK);
+        assert!(main_of(&runtime).link_menu().is_some());
+        wakes(&mut runtime, "with a menu");
+        runtime.frame(seconds);
+        wakes(&mut runtime, "with a menu, later");
+        assert_eq!(main_of(&runtime).keyboard_pane(), right);
+        key(&mut runtime, Key::Escape);
+        wakes(&mut runtime, "after the menu");
+        let late = seconds > 10.0;
+        assert_eq!(has_caret(&mut runtime, left), late, "{seconds}");
+        let keyboard = if late { left } else { right };
+        assert_eq!(main_of(&runtime).keyboard_pane(), keyboard, "{seconds}");
+    }
+}
+
+/// Plain words take the caret from the pane beside at once, and a note stays that a menu may give it
+/// back: who then walks into that pane with Tab stays in it.
+#[test]
+fn the_caret_stays_where_tab_took_it_after_words_were_pressed_beside_it() {
+    let mut runtime = scene("beside-streaming");
+    with_a_link(&mut runtime);
+    let (left, right) = both(&runtime);
+    press(&mut runtime, left, "message");
+    // Before the link: "It is in ".
+    let (x, y) = runtime.find(LINK).expect("the link");
+    let elements = runtime.elements();
+    let words = elements
+        .iter()
+        .filter(|one| one.rect[0] < x && one.path.contains("with-a-link"));
+    let start = words.map(|one| one.rect[0]).fold(0.0, f32::max);
+    let at = start + 6.0;
+    runtime.pointer_move(at, y);
+    settle(&mut runtime);
+    runtime.pointer_down(at, y);
+    runtime.pointer_up(at, y);
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).keyboard_pane(), right);
+    assert!(!has_caret(&mut runtime, left));
+    let mut steps = 0;
+    while !has_caret(&mut runtime, left) {
+        steps += 1;
+        assert!(steps < 200, "Tab never comes to the left pane");
+        runtime.key(KeyEvent::from(Key::Tab));
+        runtime.frame(crate::FRAME);
+    }
+    runtime.frame(0.1);
+    settle(&mut runtime);
+    assert!(has_caret(&mut runtime, left));
+    assert_eq!(main_of(&runtime).keyboard_pane(), left);
 }
 
 /// How what has the focus in the left pane goes away.

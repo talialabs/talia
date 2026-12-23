@@ -202,6 +202,7 @@ fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
 
 /// A list under the button of this key, and what closes it on a press beside it.
 pub(crate) fn dropdown(look: &Look, main: &Main, key: &str, label: &str, rows: Vec<El>) -> [El; 2] {
+    // Another server beside this one can show its own page.
     let scrim = el()
         .key("pull-scrim")
         .a11y_hidden()
