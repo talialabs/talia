@@ -6,10 +6,14 @@ use rune::{Key, KeyEvent, Mods, PhysicalInput, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native_client::{Action, Call, Event, NOT_REACHED, Refusal, Store};
+use talia_native_testing::Home;
 
+use crate::machines::open;
+use crate::one_list::{pair_both, serve, started};
+use crate::server::until;
 use crate::threads::{choose, right_click, wait_out_a_double_click};
 use crate::window::{actions, main_of};
-use crate::{scene, settle};
+use crate::{FRAME, scene, settle};
 
 const CTRL: Mods = Mods {
     cmd: true,
@@ -38,7 +42,8 @@ fn pick(runtime: &mut Runtime<App>, thread: &str) {
 }
 
 fn picked(runtime: &Runtime<App>) -> Vec<String> {
-    let mut all = main_of(runtime).picked().to_vec();
+    let all = main_of(runtime).picked().into_iter();
+    let mut all: Vec<String> = all.map(|one| one.thread).collect();
     all.sort();
     all
 }
@@ -130,6 +135,32 @@ fn three_selected_threads_are_settled_at_once() {
         answer_for(&mut runtime, thread, None);
     }
     assert_eq!(main_of(&runtime).thread_id(), Some("t5"));
+
+    // One "Undo" brings all three back.
+    let before = commands(&runtime).len();
+    undo_key(&mut runtime);
+    let undone = commands(&runtime).split_off(before);
+    let what: Vec<(&Value, &Value)> = { undone.iter() }
+        .map(|one| (&one["type"], &one["threadId"]))
+        .collect();
+    let back = json!("thread.unsettle");
+    let threads = ["t2", "t3", "t4"].map(Value::from);
+    assert_eq!(what, threads.each_ref().map(|thread| (&back, thread)));
+}
+
+/// ⌘Z on a Mac and Ctrl+Z elsewhere.
+fn undo_key(runtime: &mut Runtime<App>) {
+    let mac = cfg!(target_os = "macos");
+    runtime.key(KeyEvent {
+        key: Key::Command('z'),
+        mods: Mods {
+            cmd: true,
+            ctrl: !mac,
+            logo: mac,
+            ..Mods::default()
+        },
+    });
+    settle(runtime);
 }
 
 #[test]
@@ -171,7 +202,7 @@ fn several_are_snoozed_to_a_time_and_their_failures_told_together() {
             .all(|one| one["type"] == "thread.snooze")
     );
     answer_for(&mut runtime, "t2", Some("Not now."));
-    assert_eq!(toasts(&runtime)[0].0, "Failed to snooze 1 thread");
+    assert!(toasts(&runtime).is_empty(), "told when the last has ended");
     answer_for(&mut runtime, "t3", Some("No."));
     answer_for(&mut runtime, "t4", None);
     assert_eq!(
@@ -363,6 +394,77 @@ fn the_menu_of_a_selected_threads_tab_is_for_that_thread_alone() {
     settle(&mut runtime);
     choose(&mut runtime, "Settle");
     assert_eq!(commands(&runtime), [command("thread.settle", "t2")]);
+}
+
+#[test]
+fn a_dragged_row_leaves_the_selection_as_it_was() {
+    let mut runtime = scene("several");
+    pick(&mut runtime, "t3");
+    // A selected row, then one that is not.
+    for (thread, onto) in [("t3", "t2"), ("t5", "t4")] {
+        let before = commands(&runtime).len();
+        let (x, y) = row_at(&runtime, thread).expect("drawn");
+        let (_, to) = row_at(&runtime, onto).expect("drawn");
+        runtime.pointer_down(x, y);
+        runtime.frame(FRAME);
+        runtime.pointer_move(x, to - 16.0);
+        settle(&mut runtime);
+        runtime.pointer_up(x, to - 16.0);
+        settle(&mut runtime);
+        assert!(
+            commands(&runtime).len() > before,
+            "{thread} was not dragged"
+        );
+        assert_eq!(picked(&runtime), ["t2", "t3"]);
+        assert_eq!(main_of(&runtime).thread_id(), Some("t2"));
+    }
+}
+
+#[test]
+fn several_of_two_servers_are_deleted_each_on_its_own() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let (a, link_a) = serve(&tokio, &first, "one", "First thread");
+    let (b, link_b) = serve(&tokio, &second, "two", "Second thread");
+    let store = Store::in_home(&own.path().join("home"));
+    let (_, id_b) = pair_both(&store, &link_a, &link_b);
+    let mut runtime = started(&store);
+    let there =
+        |runtime: &Runtime<App>, thread: &str| runtime.find(&format!("{thread}/card")).is_some();
+    until(&mut runtime, "both servers' threads", |runtime| {
+        open(runtime) == Some("two") && there(runtime, "one")
+    });
+    // The open one is what the selection starts from: one of each server.
+    pick(&mut runtime, "one");
+    right_click(&mut runtime, "one");
+    choose(&mut runtime, "Delete (2)");
+    let asked = |runtime: &Runtime<App>| {
+        runtime.elements().into_iter().any(|one| {
+            let said = [one.text, one.label, one.accessible_name];
+            let mut said = said.into_iter().flatten();
+            said.any(|said| said.contains("1 on ") && said.contains(", 1 on "))
+        })
+    };
+    assert!(
+        asked(&runtime),
+        "the question says how many of which server"
+    );
+    wait_out_a_double_click(&mut runtime);
+    runtime.click("delete-confirm");
+    until(&mut runtime, "both are deleted", |runtime| {
+        !there(runtime, "one") && !there(runtime, "two")
+    });
+    settle(&mut runtime);
+    let main = runtime.state.main().expect("the screen");
+    assert!(main.picked().is_empty());
+    assert!(toasts(&runtime).is_empty(), "{:?}", toasts(&runtime));
+    assert_eq!(runtime.state.machines.current.as_ref(), Some(&id_b));
+
+    drop(runtime);
+    tokio.block_on(async {
+        a.kill().await;
+        b.kill().await;
+    });
 }
 
 /// Where the row of a thread is drawn.

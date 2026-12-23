@@ -16,7 +16,7 @@ use talia_store::rusqlite::{Connection, OptionalExtension as _, params};
 use talia_store::{Store, WriteTx};
 
 use crate::error::{Error, Result, park};
-use crate::park::{HOLDING_WORK, ROLLBACK_STOPPED, STOPPED, Stopped};
+use crate::park::{HOLDING_WORK, ROLLBACK_STOPPED, STOPPED, Stopped, move_stopped};
 
 /// A thread that is not as in the other app.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -259,7 +259,7 @@ fn delete(tx: &mut WriteTx<'_>, id: &str, now: &str) -> Result<(), talia_store::
 }
 
 /// The runs still open, but for the queued ones.
-const OPEN_RUN: &str = "status IN ('preparing', 'starting', 'running', 'waiting')";
+pub(crate) const OPEN_RUN: &str = "status IN ('preparing', 'starting', 'running', 'waiting')";
 const OPEN: &str = "status IN ('pending', 'starting', 'running', 'waiting')";
 
 /// How many turns are running, of all threads.
@@ -390,6 +390,7 @@ fn rest(
             stopped.guest_links = count;
         }
     }
+    stop_move(tx, id)?;
     if was_rolling_back {
         tx.execute(
             "UPDATE orchestration_v2_projection_threads
@@ -415,6 +416,50 @@ fn rest(
         )?;
     }
     Ok(stopped)
+}
+
+/// A move still under way ends as a failed one, as `park` ends it.
+fn stop_move(tx: &mut WriteTx<'_>, id: &str) -> Result<(), talia_store::Error> {
+    let under_way = tx
+        .query_row(
+            "SELECT handoff ->> '$.handoffId', handoff ->> '$.label' FROM (
+               SELECT CASE WHEN json_valid(payload_json)
+                 THEN payload_json -> '$.handoff' END AS handoff
+               FROM orchestration_v2_projection_threads WHERE thread_id = ?1)
+             WHERE handoff ->> '$.state' IN ('pending', 'departing')",
+            [id],
+            |row| {
+                let text = |column| row.get::<_, Option<String>>(column);
+                Ok((text(0)?, text(1)?))
+            },
+        )
+        .optional()?;
+    let Some((handoff_id, label)) = under_way else {
+        return Ok(());
+    };
+    let why = move_stopped(&label.unwrap_or_default());
+    tx.execute(
+        "UPDATE orchestration_v2_projection_turn_items
+         SET payload_json = json_set(payload_json, '$.failure', ?3)
+         WHERE thread_id = ?1 AND CASE WHEN json_valid(payload_json)
+           THEN payload_json ->> '$.type' = 'handoff_request'
+             AND payload_json ->> '$.handoffStatus' = 'accepted'
+             AND payload_json ->> '$.acceptedHandoffId' = ?2
+             AND payload_json ->> '$.failure' IS NULL ELSE 0 END",
+        params![id, handoff_id, why],
+    )?;
+    tx.execute(
+        "UPDATE orchestration_v2_projection_threads
+         SET payload_json = json_set(payload_json, '$.handoff', json_object(
+           'state', 'failed',
+           'handoffId', payload_json ->> '$.handoff.handoffId',
+           'environmentId', payload_json ->> '$.handoff.environmentId',
+           'label', payload_json ->> '$.handoff.label',
+           'lastError', ?2))
+         WHERE thread_id = ?1",
+        params![id, why],
+    )?;
+    Ok(())
 }
 
 /// The places of the pull requests that the thread watches.

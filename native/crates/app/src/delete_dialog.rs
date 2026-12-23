@@ -3,6 +3,8 @@
 //! No button answers until a double click would be over: the second press of one that opened a
 //! question, or answered the one before, must not answer this one.
 
+use std::sync::Arc;
+
 use rune::{Color, El, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant};
 use talia_native_client::threads::delete;
@@ -80,12 +82,16 @@ fn question(asking: &Asking) -> Question {
                 several: false,
             }
         }
-        Step::Several { count } => {
+        Step::Several { count, whose } => {
             let (title, said, yes) = tidy::delete_question(*count);
+            let said = match whose {
+                Some(whose) => format!("{said}\n{whose}"),
+                None => said.to_owned(),
+            };
             Question {
                 key: "delete-threads",
                 title,
-                said: said.to_owned(),
+                said,
                 keep: "Cancel",
                 yes,
                 no: Main::keep_thread,
@@ -98,17 +104,19 @@ fn question(asking: &Asking) -> Question {
 
 fn button(
     look: &Look,
+    server: &Arc<str>,
     key: &str,
     label: &str,
     variant: ButtonVariant,
     press: impl Fn(&mut App) + 'static,
 ) -> El {
+    let server = Arc::clone(server);
     Button::new(label)
         .variant(variant)
         .on_press(move |app: &mut App, tx: &mut Tx| {
             let (clock, double) = (tx.clock(), tx.double_click_interval());
-            let answers = |main: &Main| main.takes_an_answer(clock, double);
-            if app.main().is_some_and(answers) {
+            let answers = |main: &mut Main| main.takes_an_answer(clock, double);
+            if app.server_mut(&server).is_some_and(answers) {
                 press(app);
             }
         })
@@ -119,9 +127,21 @@ fn button(
 }
 
 pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
+    // The question is of the server whose thread it asks about, shown or not.
+    let Some((server, main)) = app.screen_with(main, |screen| screen.asking_delete().is_some())
+    else {
+        return;
+    };
     let Some(asking) = main.asking_delete() else {
         return;
     };
+    // Drawn anew for another server, so that its own card is said to have come up.
+    let name = if server.as_ref() == app.shown_server() {
+        "delete-question".to_owned()
+    } else {
+        format!("delete-question:{server}")
+    };
+    let (mounted, left) = (Arc::clone(&server), Arc::clone(&server));
     let look = &app.look(dark);
     let question = question(asking);
     let (no, confirm, several) = (question.no, question.confirm, question.several);
@@ -136,13 +156,13 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .fill(look.raised)
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
-        .on_mount(|app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
+        .on_mount(move |app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.server_mut(&mounted) {
                 main.question_shown(tx.clock());
             }
         })
         .modal(false, move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
+            if let Some(main) = app.server_mut(&left) {
                 no(main);
             }
         })
@@ -162,12 +182,16 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                 .child(
                     button(
                         look,
+                        &server,
                         "delete-cancel",
                         question.keep,
                         ButtonVariant::Neutral,
-                        move |app| {
-                            if let Some(main) = app.main_mut() {
-                                no(main);
+                        {
+                            let server = Arc::clone(&server);
+                            move |app| {
+                                if let Some(main) = app.server_mut(&server) {
+                                    no(main);
+                                }
                             }
                         },
                     )
@@ -175,14 +199,18 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                 )
                 .child(button(
                     look,
+                    &server,
                     "delete-confirm",
                     question.yes,
                     ButtonVariant::Danger,
-                    move |app| {
-                        if several {
-                            tidy_state::delete_confirmed(app);
-                        } else if let Some(main) = app.main_mut() {
-                            confirm(main);
+                    {
+                        let server = Arc::clone(&server);
+                        move |app| {
+                            if several {
+                                tidy_state::delete_confirmed(app, &server);
+                            } else if let Some(main) = app.server_mut(&server) {
+                                confirm(main);
+                            }
                         }
                     },
                 )),
@@ -190,7 +218,7 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     layer.push(
         col()
             // Without a name it is drawn anew when something comes or goes before it.
-            .key("delete-question")
+            .key(name)
             .absolute(0.0, 0.0)
             .w_full()
             .h_full()

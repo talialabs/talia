@@ -72,3 +72,20 @@ async fn a_missing_program_is_an_error() {
         "Failed to spawn Codex App Server process for command: /no/such/codex app-server"
     );
 }
+
+/// The watcher of the group is not company.
+#[tokio::test]
+async fn a_process_that_the_app_server_started_is_seen() {
+    let marker = format!("busy-{}", std::process::id());
+    let connection = talia_codex_client::spawn(&shell("read line", &marker)).unwrap();
+    assert!(!connection.control.busy().await);
+    connection.control.close().await;
+
+    let script = "sleep 30 & echo ready; read line";
+    let connection = talia_codex_client::spawn(&shell(script, &marker)).unwrap();
+    let mut lines = BufReader::new(connection.stdout).lines();
+    assert_eq!(lines.next_line().await.unwrap().unwrap(), "ready");
+    assert!(connection.control.busy().await);
+    connection.control.close().await;
+    assert!(!connection.control.busy().await);
+}

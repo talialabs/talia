@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::Value;
+use talia_native_client::notices::undo::Claim;
 use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::threads::delete;
 use talia_native_client::{Call, NOT_REACHED, Refusal};
@@ -41,7 +42,7 @@ pub enum Step {
     /// with it.
     Worktree { along: Vec<String> },
     /// "Delete 3 threads?"
-    Several { count: usize },
+    Several { count: usize, whose: Option<String> },
 }
 
 impl Asking {
@@ -72,6 +73,11 @@ impl Main {
         }
         let asked = Asking::new(Arc::clone(row), Step::Thread { also: None });
         self.threads.asking = Some(asked);
+        // Switched off, the thread goes at once; its worktree is asked about all the same.
+        if !self.device().on("confirmThreadDelete") {
+            self.delete_confirmed();
+            return;
+        }
         // The question says what else goes, as soon as the server has said.
         let thread = row.id.clone();
         let call = Call::read("orchestration.getThreadFamily", delete::family_of(&thread));
@@ -130,8 +136,13 @@ impl Main {
         self.delete_asked(row);
     }
 
-    pub(in crate::app) fn ask_about_several(&mut self, first: Arc<ThreadRow>, count: usize) {
-        self.threads.asking = Some(Asking::new(first, Step::Several { count }));
+    pub(in crate::app) fn ask_about_several(
+        &mut self,
+        first: Arc<ThreadRow>,
+        count: usize,
+        whose: Option<String>,
+    ) {
+        self.threads.asking = Some(Asking::new(first, Step::Several { count, whose }));
     }
 
     pub(in crate::app) fn take_question_about_several(&mut self) -> bool {
@@ -217,6 +228,11 @@ impl Main {
         if self.deletion_ended(thread, Some(why)) {
             return;
         }
+        // The line above the composer of a server that is not shown is not seen.
+        if self.aside {
+            self.notify(Notice::error("The thread was not deleted").text(why));
+            return;
+        }
         self.notice = Some(format!("The thread was not deleted. {why}"));
     }
 
@@ -254,6 +270,10 @@ impl Main {
         note: Option<String>,
     ) {
         self.threads.deleting.insert(row.id.clone());
+        self.forget_undo(
+            &row.id,
+            &[Claim::Settle, Claim::Snooze, Claim::Pin, Claim::Archive],
+        );
         let open = self.thread_id() == Some(row.id.as_str());
         // Where the user goes from the open thread: the next in the list, else the one above.
         let next = open.then(|| self.beside(&row.id)).flatten();

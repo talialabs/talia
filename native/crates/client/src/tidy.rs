@@ -1,13 +1,12 @@
 //! Tidying the thread list: selecting several threads and what is done with them at once
 //! (`threadSelectionStore.ts`, `handleMultiSelectContextMenu`), the list's width
-//! (`threadSidebarWidth.ts`), the pages of the Settled shelf and the pin of a project.
+//! (`threadSidebarWidth.ts`), and the pages of the Settled shelf.
 
 use std::io;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
 
-use crate::Call;
 use crate::shell::ThreadRow;
 use crate::store::Store;
 use crate::time::Millis;
@@ -68,15 +67,6 @@ impl Store {
         std::fs::create_dir_all(self.folder())?;
         std::fs::write(file, talia_json::stringify(&json!({"width": width})))
     }
-}
-
-/// Lists a project first, or no longer (`useProjectPin`).
-#[must_use]
-pub fn pin_project(command: &str, project: &str, pinned: bool) -> Call {
-    let payload = json!({
-        "type": "project.update", "commandId": command, "projectId": project, "pinned": pinned,
-    });
-    Call::change("projects.mutate", payload)
 }
 
 /// A thread of one of the paired servers: two of them can have a thread of one id.

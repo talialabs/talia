@@ -172,7 +172,10 @@ try:
     print(said.stdout, said.stderr, flush=True)
     check("status", "talia runs since " in said.stdout and "Version:  talia 1111111" in said.stdout, said)
     environ = run(["ps", "-Eww", "-o", "command=", "-p", str(pid())]).stdout
-    check("it has its variables and the PATH of a login shell", f"HOME={home}" in environ and f"PATH={top}/tools:" in environ, environ)
+    # Among names for folders that the shell says later: see path_reread.rs in talia-server.
+    folders = [f for f in re.search(" PATH=(.*)", environ)[1].split(":") if "/talia-login-path/" not in f]
+    check("it has its variables and the PATH of a login shell", f"HOME={home}" in environ
+          and folders[0] == f"{top}/tools", environ)
 
     before = pid()
     said = talia(*install, "--host", "192.0.2.1")
@@ -244,9 +247,37 @@ try:
     run(["launchctl", "disable", JOB])
     said = talia("service", "status").stdout
     check("status sees that somebody disabled it", "somebody has disabled it" in said, said)
+    # The session of the trial works only on a loopback address.
+    with open(f"{data}/service.env", "w") as file:
+        file.write(environment.replace(f"TALIA_TEST_SESSION='{SECRET}'\n", ""))
     said = talia("up", "--lan", "--yes", "--base-dir", data)
     print(said.stdout, said.stderr, flush=True)
     check("up starts it again and opens it", said.returncode == 0 and "Warning: talia serves your local networks" in said.stdout, said)
+
+    # The job is the user's: a talia with a home of its own must leave it alone.
+    before = pid()
+    other = f"{top}/other home"
+    os.makedirs(f"{other}/.local/share")
+    os.symlink(os.path.realpath(f"{home}/.local/share/talia-app"), f"{other}/.local/share/talia-app")
+    for words in (["install", "--port", str(PORT + 1)], ["restart"], ["stop"], ["uninstall"]):
+        said = run([f"{other}/.local/share/talia-app/talia", "service", *words], env={"HOME": other, "PATH": os.environ["PATH"]}, cwd=top)
+        check(f"{words[0]} from another home is refused", said.returncode == 1 and "belongs to another home" in said.stderr and pid() == before, said)
+    check("nothing was written there", not os.path.exists(f"{other}/Library"))
+    run(["launchctl", "disable", JOB])
+    said = talia("service", "restart")
+    check("a job that somebody disabled is restarted", said.returncode == 0 and pid() not in (0, before), said)
+    for seconds in (0.05, 0.2, 0.6):
+        asker = subprocess.Popen([app, "service", "restart"], env={"HOME": home, "PATH": os.environ["PATH"]}, cwd=top,
+                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(seconds)
+        asker.send_signal(signal.SIGINT)
+        asker.wait()
+        said = talia("service", "stop")
+        check(f"stop after a restart that was left after {seconds} s", said.returncode == 0 and job() is None, said)
+        time.sleep(5)
+        check("it does not come back", job() is None)
+        said = talia("service", "restart")
+        check("and starts when it is asked", said.returncode == 0 and pid() != 0, said)
 
     check("no secret in the file", SECRET not in text(plist))
     logged = text(f"{data}/userdata/logs/service.log")
@@ -255,6 +286,20 @@ try:
     print(said.stdout, flush=True)
     check("uninstall leaves nothing", said.returncode == 0 and not os.path.exists(plist) and job() is None, said)
     check("no process is left", not run(["pgrep", "-f", top]).stdout.replace(str(os.getpid()), "").strip(), run(["pgrep", "-lf", top]).stdout)
+
+    # The command `talia`, and then all of it.
+    said = talia("install")
+    made = f"{home}/.local/bin/talia"
+    ran = run([made, "--version"], env={"HOME": home, "PATH": os.environ["PATH"]})
+    check("the command starts the installed version", said.returncode == 0 and ran.stdout.startswith("talia "), (said, ran))
+    said = talia("uninstall")
+    check("nothing is removed without a yes", said.returncode == 1 and "nothing was removed" in said.stderr, said)
+    said = talia("service", "install", "--base-dir", data, "--port", str(PORT))
+    check("the service is there again", said.returncode == 0, said)
+    said = talia("uninstall", "--yes")
+    print(said.stdout, said.stderr, flush=True)
+    check("all of it is gone and the data is not", said.returncode == 0 and job() is None and not os.path.lexists(made)
+          and not os.listdir(f"{home}/.local/share") and os.path.exists(f"{data}/userdata/statev2.sqlite"), said)
     print("PASS")
 finally:
     if hand and hand.poll() is None:

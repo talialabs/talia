@@ -1,10 +1,12 @@
 //! Filtering the threads by project, and searching inside messages: the state, and what changes it.
 
 use crate::app::notices::Notice;
+use std::collections::HashMap;
 use std::sync::Arc;
 
-use rune::{TextEdit, WakeKey};
+use rune::{TextEdit, Tx, WakeKey};
 use serde_json::Value;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::find::{self, Match};
 use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::thread::{Kind, Older};
@@ -130,6 +132,19 @@ pub struct Found {
     pub hit: Option<Match>,
 }
 
+/// A row of the results of every server.
+pub(crate) struct FoundAt {
+    /// The environment of its server.
+    pub server: Arc<str>,
+    /// That server is not the one shown.
+    pub there: bool,
+    /// The thread's id; with its server where two servers have one of that id.
+    pub key: String,
+    pub found: Found,
+    /// The words its server found `hit` for.
+    pub hit_query: String,
+}
+
 /// What stands where there is no row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Empty {
@@ -180,6 +195,13 @@ impl Main {
         scoped.is_empty() || scoped.iter().any(|one| one.id == project)
     }
 
+    /// Whether they are in the list of all servers: with `narrowed` some server has a filter, and
+    /// this one's threads are listed only for a project chosen here.
+    #[must_use]
+    pub(crate) fn lists(&self, project: &str, narrowed: bool) -> bool {
+        self.in_scope(project) && !(narrowed && self.scoped_projects().is_empty())
+    }
+
     /// Filters by these projects. Returns when [`Main::search_tick`] is due, for a search that now
     /// reaches other projects.
     pub fn set_scope(&mut self, projects: Vec<String>, now: Millis) -> Option<Millis> {
@@ -194,21 +216,25 @@ impl Main {
         self.find.list.again(now)
     }
 
-    /// Adds `project` to the filter, or takes it out.
-    pub fn toggle_scope(&mut self, project: &str, now: Millis) -> Option<Millis> {
+    /// Adds `projects` to the filter, or takes them out.
+    pub(crate) fn toggle_scope(
+        &mut self,
+        projects: &[&str],
+        add: bool,
+        now: Millis,
+    ) -> Option<Millis> {
         let mut scope = self.find.scope.clone();
-        match scope.iter().position(|id| id == project) {
-            Some(at) => {
-                scope.remove(at);
-            }
-            None => scope.push(project.to_owned()),
+        scope.retain(|id| !projects.contains(&id.as_str()));
+        if add {
+            scope.extend(projects.iter().map(|&id| id.to_owned()));
         }
         self.set_scope(scope, now)
     }
 
     /// A thread that is opened from elsewhere, and that the filter hides, ends the filter.
     pub(super) fn reveal_thread(&mut self) {
-        if self.find.revealed.as_deref() == self.thread_id() {
+        // What a server that is not shown has open is not open in the window.
+        if self.aside || self.find.revealed.as_deref() == self.thread_id() {
             return;
         }
         let Some((id, project)) = self
@@ -339,22 +365,31 @@ impl Main {
             }
             return;
         };
+        let id = thread.items[at].id.clone();
+        let thread = target.thread.clone();
+        self.find.target = None;
+        self.open_to(at);
+        self.find.marked = Some((thread, id.clone()));
+        self.find.jump = Some(id);
+    }
+
+    /// Opens the fold the item at `at` of the open thread is in, so that its row is there.
+    pub(super) fn open_to(&mut self, at: usize) {
+        let Some(thread) = self.thread() else {
+            return;
+        };
         let item = &thread.items[at];
-        let id = item.id.clone();
+        if self.rows.iter().any(|entry| entry.row.key() == item.id) {
+            return;
+        }
         // The work of a turn that is over is folded under its first step.
         let first = thread.items[..at]
             .iter()
             .rposition(|one| one.run != item.run || matches!(one.kind, Kind::User { .. }))
             .map_or(0, |before| before + 1);
         let fold = format!("fold:{}", thread.items[first].id);
-        let thread = target.thread.clone();
-        self.find.target = None;
-        if !self.rows.iter().any(|entry| entry.row.key() == id) {
-            self.open.insert(fold);
-            self.refold();
-        }
-        self.find.marked = Some((thread, id.clone()));
-        self.find.jump = Some(id);
+        self.open.insert(fold);
+        self.refold();
     }
 
     /// The row that a result led to, in the open thread.
@@ -367,5 +402,142 @@ impl Main {
     /// The row to scroll to, once.
     pub fn take_found(&mut self) -> Option<String> {
         self.find.jump.take()
+    }
+}
+
+/// The search over every server: the titles of all their threads are ranked as one list, and each
+/// server searches its own messages.
+impl App {
+    /// The rows, with `main` the shown server's screen, and what stands where there is none.
+    pub(crate) fn search_results(&self, main: &Main) -> (Vec<FoundAt>, Empty) {
+        let query = main.thread_query();
+        let narrowed = self.narrowed(main);
+        let screens: Vec<(&str, &Main, Vec<Arc<ThreadRow>>)> = self
+            .every_screen(main)
+            .map(|(server, screen)| {
+                let threads = { screen.view.shell.threads.iter() }
+                    .filter(|thread| thread.section != Section::Unlisted)
+                    .filter(|thread| screen.lists(&thread.project_id, narrowed))
+                    .cloned()
+                    .collect();
+                (server, screen, threads)
+            })
+            .collect();
+        let all: Vec<Arc<ThreadRow>> = { screens.iter() }
+            .flat_map(|(.., threads)| threads.iter().cloned())
+            .collect();
+        let mut ids: HashMap<&str, usize> = HashMap::new();
+        for thread in &all {
+            *ids.entry(&thread.id).or_default() += 1;
+        }
+        let names = self.project_names(main);
+        let found = |at: usize, thread: &Arc<ThreadRow>, hit: Option<Match>, hit_query: &str| {
+            let server = screens[at].0;
+            FoundAt {
+                server: Arc::from(server),
+                there: at != 0,
+                key: if ids[thread.id.as_str()] > 1 {
+                    format!("{server}:{}", thread.id)
+                } else {
+                    thread.id.clone()
+                },
+                found: Found {
+                    thread: names.named(server, thread),
+                    hit,
+                },
+                hit_query: hit_query.to_owned(),
+            }
+        };
+        let mut rows: Vec<FoundAt> = find::titles(&all, &query)
+            .iter()
+            .filter_map(|thread| {
+                let at = screens
+                    .iter()
+                    .position(|(.., threads)| threads.iter().any(|one| Arc::ptr_eq(one, thread)))?;
+                Some(found(at, thread, None, ""))
+            })
+            .collect();
+        // The first of each server, then the second of each: each keeps its own order.
+        let hits: Vec<_> = { screens.iter() }
+            .map(|(_, screen, _)| screen.find.list.hits(&query))
+            .collect();
+        let most = hits.iter().map(|(_, hits)| hits.len()).max().unwrap_or(0);
+        for rank in 0..most {
+            for (at, (hit_query, hits)) in hits.iter().enumerate() {
+                let Some(hit) = hits.get(rank) else {
+                    continue;
+                };
+                let (server, _, threads) = &screens[at];
+                if rows
+                    .iter()
+                    .any(|row| *row.server == **server && row.found.thread.id == hit.thread_id)
+                {
+                    continue;
+                }
+                if let Some(thread) = threads.iter().find(|thread| thread.id == hit.thread_id) {
+                    rows.push(found(at, thread, Some(hit.clone()), hit_query));
+                }
+            }
+        }
+        // Of those that are asked: the shown one and every other that is connected.
+        let asked: Vec<Empty> = { screens.iter().enumerate() }
+            .filter(|(at, (_, screen, _))| {
+                *at == 0 || matches!(screen.view.connection, Connection::Connected { .. })
+            })
+            .map(|(_, (_, screen, _))| screen.find.list.status(&query))
+            .collect();
+        let empty = if asked.contains(&Empty::Searching) {
+            Empty::Searching
+        } else if asked.iter().all(|one| *one == Empty::Failed) {
+            Empty::Failed
+        } else {
+            Empty::Nothing
+        };
+        (rows, empty)
+    }
+
+    /// The result that Return opens.
+    #[must_use]
+    pub fn found_result(&self, main: &Main) -> Option<String> {
+        let words = main.thread_query();
+        if words.is_empty() {
+            return None;
+        }
+        let (rows, _) = self.search_results(main);
+        match main.highlight() {
+            Some((of, key)) if of == words && rows.iter().any(|row| row.key == key) => Some(key),
+            _ => rows.into_iter().next().map(|row| row.key),
+        }
+    }
+
+    /// The arrows in the search field: the next result, or the one before, going round. Returns it.
+    pub(crate) fn move_found(&mut self, back: bool) -> Option<String> {
+        let main = self.main()?;
+        let words = main.thread_query();
+        let (rows, _) = self.search_results(main);
+        let chosen = self.found_result(main)?;
+        let at = rows.iter().position(|row| row.key == chosen)?;
+        let step = if back { rows.len() - 1 } else { 1 };
+        let to = rows.get((at + step) % rows.len())?.key.clone();
+        self.main_mut()?.set_highlight(Some((words, to.clone())));
+        Some(to)
+    }
+
+    /// Return in the search field: the result is opened, and the search stays, as in the web app.
+    pub(crate) fn open_found(&mut self, tx: &mut Tx) -> bool {
+        let Some(main) = self.main() else {
+            return false;
+        };
+        let Some(chosen) = self.found_result(main) else {
+            return false;
+        };
+        let (rows, _) = self.search_results(main);
+        let Some(row) = rows.into_iter().find(|row| row.key == chosen) else {
+            return false;
+        };
+        self.open_there(&row.server, tx, |main| {
+            main.open_result(&row.found.thread.id)
+        });
+        true
     }
 }

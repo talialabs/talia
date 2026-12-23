@@ -9,6 +9,7 @@ use talia_native_client::attached::{self, Source};
 use talia_native_client::catalog::{Branch, Catalog};
 use talia_native_client::commits::pulls::{self, PullRef};
 use talia_native_client::connection::State as Connection;
+use talia_native_client::events::Failure;
 use talia_native_client::output::{Color as Ink, Detail, Fetch, Style, Styled};
 use talia_native_client::requests::{Approval, Asked, Decision, File, Reply, Waiting};
 use talia_native_client::send::Picture;
@@ -30,20 +31,30 @@ use crate::app::settings::Page;
 use crate::app::usage::{Breakdown, Metric};
 use crate::app::{App, Main, Pairing, Screen, Server};
 use crate::background_scenes;
+use crate::browser_draw_scenes;
+use crate::browser_extras_scenes;
 use crate::browser_scenes;
 use crate::code_blocks_scenes;
 use crate::devices_scenes;
+use crate::devices_tools_scenes;
+use crate::dictation_scenes;
 use crate::diff_scenes;
 use crate::environments;
+use crate::events_scenes;
 use crate::field::Menu;
 use crate::find_scenes;
 use crate::forks_scenes;
 use crate::handoff_scenes;
+use crate::html_scenes;
 use crate::issue_links_scenes;
 use crate::issues_scenes;
+use crate::links_scenes;
 use crate::palette_scenes;
 use crate::pulls_scenes;
+use crate::pullwork_scenes;
 use crate::quotes_scenes;
+use crate::release_scenes;
+use crate::rest_scenes;
 use crate::rewind_scenes;
 use crate::scheduled_scenes;
 use crate::settings_scenes;
@@ -52,11 +63,13 @@ use crate::subagent_scenes;
 use crate::terminal_scenes;
 use crate::thread_pulls_scenes;
 use crate::threads_scenes;
+use crate::trackers_scenes;
 use crate::turns_scenes;
 use crate::usage_scenes;
 use crate::waits_scenes;
 use crate::ways_scenes;
 use crate::workflows_scenes;
+use crate::writing_scenes;
 
 /// 2026-12-21 12:00 UTC.
 pub const NOW: Millis = 1_797_854_400_000;
@@ -83,14 +96,20 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::starts_scenes::ALL,
     crate::browse_scenes::ALL,
     crate::file_tools_scenes::ALL,
+    crate::viewer_scenes::ALL,
     crate::details_card_scenes::ALL,
     crate::preferences_scenes::ALL,
     crate::providers_scenes::ALL,
+    crate::model_picker_scenes::ALL,
+    crate::many_scenes::ALL,
     crate::project_setup_scenes::ALL,
     crate::forges_scenes::ALL,
     crate::access_scenes::ALL,
     crate::tools_scenes::ALL,
+    crate::secrets_page_scenes::ALL,
     crate::upkeep_scenes::ALL,
+    crate::pull_review_scenes::ALL,
+    crate::navigate_scenes::ALL,
 ];
 
 pub const ALL: &[(&str, Scene)] = &joined::<{ count() }>();
@@ -182,6 +201,24 @@ const FIRST: &[(&str, Scene)] = &[
     ("workflows-question-dark", |app| {
         workflows_scenes::question(app, true)
     }),
+    ("workflows-linked", |app| {
+        workflows_scenes::linked(app, false)
+    }),
+    ("workflows-linked-dark", |app| {
+        workflows_scenes::linked(app, true)
+    }),
+    ("workflows-problem", |app| {
+        workflows_scenes::problem(app, false)
+    }),
+    ("workflows-problem-dark", |app| {
+        workflows_scenes::problem(app, true)
+    }),
+    ("workflows-opening", |app| {
+        workflows_scenes::opening(app, false)
+    }),
+    ("workflows-opening-dark", |app| {
+        workflows_scenes::opening(app, true)
+    }),
     ("workflows-thread", |app| {
         workflows_scenes::in_thread(app, false)
     }),
@@ -210,6 +247,20 @@ const FIRST: &[(&str, Scene)] = &[
     ("settings-general", |app| {
         alerts_scenes::settings(app, false)
     }),
+    ("dictation", |app| dictation_scenes::recording(app, false)),
+    ("dictation-dark", |app| {
+        dictation_scenes::recording(app, true)
+    }),
+    ("dictation-failed", |app| {
+        dictation_scenes::failed(app, false)
+    }),
+    ("voice-settings", |app| {
+        dictation_scenes::settings(app, false)
+    }),
+    ("voice-settings-dark", |app| {
+        dictation_scenes::settings(app, true)
+    }),
+    ("voice-consent", |app| dictation_scenes::consent(app, false)),
     ("settings", |app| {
         settings_scenes::page(app, false, Page::Appearance)
     }),
@@ -257,6 +308,11 @@ const FIRST: &[(&str, Scene)] = &[
     ("issue-linked", |app| issues_scenes::linked(app, false)),
     ("issue-beside", |app| issues_scenes::beside(app, false)),
     ("issue-beside-dark", |app| issues_scenes::beside(app, true)),
+    ("links", |app| links_scenes::answered(app, false)),
+    ("links-dark", |app| links_scenes::answered(app, true)),
+    ("links-pull", |app| links_scenes::pull(app, false)),
+    ("links-issue", |app| links_scenes::issue(app, false)),
+    ("links-thread", |app| links_scenes::thread(app, true)),
     ("issue-cards", |app| issue_links_scenes::cards(app, false)),
     ("issue-cards-dark", |app| {
         issue_links_scenes::cards(app, true)
@@ -269,6 +325,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("issue-picker-dark", |app| {
         issue_links_scenes::picker(app, true)
     }),
+    ("html-page", |app| html_scenes::page(app, false)),
+    ("html-page-dark", |app| html_scenes::page(app, true)),
     ("pulls", |app| pulls_scenes::page(app, false)),
     ("pulls-dark", |app| pulls_scenes::page(app, true)),
     ("pulls-chosen", |app| pulls_scenes::chosen(app, false)),
@@ -285,6 +343,10 @@ const FIRST: &[(&str, Scene)] = &[
         handoff_scenes::moved(app, true, "failed")
     }),
     ("linked-machines", |app| handoff_scenes::linked(app, false)),
+    ("link-machine", |app| handoff_scenes::linking(app, false)),
+    ("forget-machine-dark", |app| {
+        handoff_scenes::forgetting(app, true)
+    }),
     ("linked-machines-dark", |app| {
         handoff_scenes::linked(app, true)
     }),
@@ -295,9 +357,25 @@ const FIRST: &[(&str, Scene)] = &[
     ("linked-pulls-card", |app| {
         thread_pulls_scenes::card(app, false)
     }),
+    ("pull-fix", |app| pullwork_scenes::fix(app, false)),
+    ("pull-ready", |app| pullwork_scenes::ready(app, false)),
+    ("pull-resolve", |app| pullwork_scenes::resolve(app, false)),
+    ("pull-watch", |app| pullwork_scenes::watch(app, false)),
+    ("pull-preview", |app| pullwork_scenes::preview(app, false)),
+    ("pull-issues", |app| pullwork_scenes::issues(app, false)),
     ("link-pull", |app| thread_pulls_scenes::dialog(app, false)),
     ("link-pull-dark", |app| {
         thread_pulls_scenes::dialog(app, true)
+    }),
+    ("source-control", |app| trackers_scenes::page(app, false)),
+    ("source-control-dark", |app| {
+        trackers_scenes::page(app, true)
+    }),
+    ("source-control-token", |app| {
+        trackers_scenes::host(app, false)
+    }),
+    ("source-control-remove", |app| {
+        trackers_scenes::removal(app, false)
     }),
     ("limits-low", |app| settings_scenes::limits(app, false, 86)),
     ("limits-low-dark", |app| {
@@ -366,25 +444,98 @@ const FIRST: &[(&str, Scene)] = &[
     ("lineage-unlisted", |app| {
         forks_scenes::lineage_unlisted(app, false)
     }),
+    ("events", |app| events_scenes::happened(app, false)),
+    ("events-dark", |app| events_scenes::happened(app, true)),
+    ("events-running", |app| events_scenes::running(app, false)),
+    ("events-running-dark", |app| {
+        events_scenes::running(app, true)
+    }),
+    ("events-senders", |app| events_scenes::senders(app, false)),
+    ("events-senders-dark", |app| {
+        events_scenes::senders(app, true)
+    }),
+    ("sent-comment", |app| rest_scenes::sent(app, false)),
+    ("sent-comment-dark", |app| rest_scenes::sent(app, true)),
+    ("comment-peek", |app| diff(app, false, rest_scenes::peek)),
+    ("comment-peek-dark", |app| {
+        diff(app, true, rest_scenes::peek)
+    }),
     ("cite", |app| quotes_scenes::cite(app, false)),
     ("cite-dark", |app| quotes_scenes::cite(app, true)),
     ("quoted", |app| quotes_scenes::quoted(app, false)),
     ("quoted-dark", |app| quotes_scenes::quoted(app, true)),
     ("cite-comment", |app| quotes_scenes::comment(app, false)),
     ("cite-comment-dark", |app| quotes_scenes::comment(app, true)),
+    ("code-language", |app| writing_scenes::language(app, false)),
+    ("code-language-dark", |app| {
+        writing_scenes::language(app, true)
+    }),
     ("panel", |app| panel(app, false)),
     ("panel-dark", |app| panel(app, true)),
     ("terminal", |app| terminal_scenes::terminal(app, false)),
     ("terminal-dark", |app| terminal_scenes::terminal(app, true)),
+    ("terminal-link", |app| terminal_scenes::link(app, false)),
+    ("terminal-link-dark", |app| terminal_scenes::link(app, true)),
+    ("terminal-find", |app| terminal_scenes::find(app, false)),
+    ("terminal-find-dark", |app| terminal_scenes::find(app, true)),
+    ("terminal-menu", |app| terminal_scenes::menu(app, false)),
+    ("terminal-menu-dark", |app| terminal_scenes::menu(app, true)),
+    ("terminal-chat", |app| terminal_scenes::chat(app, false)),
     ("browser", |app| browser_scenes::page(app, false)),
     ("browser-dark", |app| browser_scenes::page(app, true)),
     ("browser-empty", |app| browser_scenes::empty(app, false)),
+    ("browser-draw", |app| {
+        browser_draw_scenes::drawing(app, false)
+    }),
+    ("browser-draw-dark", |app| {
+        browser_draw_scenes::drawing(app, true)
+    }),
+    ("browser-files", |app| {
+        browser_extras_scenes::files(app, false)
+    }),
+    ("browser-files-dark", |app| {
+        browser_extras_scenes::files(app, true)
+    }),
+    ("browser-sign-in", |app| {
+        browser_extras_scenes::sign_in(app, false)
+    }),
+    ("browser-sign-in-dark", |app| {
+        browser_extras_scenes::sign_in(app, true)
+    }),
+    ("browser-devices", |app| {
+        browser_extras_scenes::devices(app, false)
+    }),
+    ("browser-devices-dark", |app| {
+        browser_extras_scenes::devices(app, true)
+    }),
+    ("browser-more", |app| {
+        browser_extras_scenes::more(app, false)
+    }),
+    ("browser-more-dark", |app| {
+        browser_extras_scenes::more(app, true)
+    }),
+    ("browser-file", |app| {
+        browser_extras_scenes::file(app, false)
+    }),
+    ("browser-file-dark", |app| {
+        browser_extras_scenes::file(app, true)
+    }),
     ("devices", |app| devices_scenes::list(app, false)),
     ("devices-dark", |app| devices_scenes::list(app, true)),
     ("devices-setup", |app| devices_scenes::setup(app, false)),
     ("devices-none", |app| devices_scenes::none(app, false)),
     ("device", |app| devices_scenes::screen(app, false)),
     ("device-dark", |app| devices_scenes::screen(app, true)),
+    ("device-tools", |app| {
+        devices_tools_scenes::tools(app, false)
+    }),
+    ("device-tools-dark", |app| {
+        devices_tools_scenes::tools(app, true)
+    }),
+    ("device-tools-phone", |app| {
+        devices_tools_scenes::phone(app, false)
+    }),
+    ("device-slow", |app| devices_scenes::slow(app, false)),
     ("diff", |app| diff(app, false, diff_scenes::opened)),
     ("diff-dark", |app| diff(app, true, diff_scenes::opened)),
     ("diff-split", |app| diff(app, false, diff_scenes::split)),
@@ -406,11 +557,23 @@ const FIRST: &[(&str, Scene)] = &[
     ("diff-commits-dark", |app| {
         diff(app, true, diff_scenes::commits)
     }),
+    ("diff-call", |app| diff(app, false, diff_scenes::call)),
+    ("diff-call-dark", |app| diff(app, true, diff_scenes::call)),
     ("diff-more", |app| diff(app, false, diff_scenes::more)),
     ("diff-more-dark", |app| diff(app, true, diff_scenes::more)),
     ("subagents", |app| subagent_scenes::rows(app, false)),
     ("subagents-dark", |app| subagent_scenes::rows(app, true)),
     ("subagent-asks", |app| subagent_scenes::asking(app, false)),
+    ("subagent-approvals", |app| {
+        subagent_scenes::approvals(app, false)
+    }),
+    ("subagent-approvals-dark", |app| {
+        subagent_scenes::approvals(app, true)
+    }),
+    ("subagent-beside", |app| subagent_scenes::beside(app, false)),
+    ("subagent-beside-dark", |app| {
+        subagent_scenes::beside(app, true)
+    }),
     ("subagent-thread", |app| subagent_scenes::child(app, false)),
     ("tools", |app| {
         let mut items = work("r1");
@@ -439,6 +602,9 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("palette", |app| palette_scenes::open(app, false, "")),
     ("palette-dark", |app| palette_scenes::open(app, true, "")),
+    ("palette-actions", |app| {
+        palette_scenes::open(app, false, ">")
+    }),
     ("palette-search", |app| {
         palette_scenes::open(app, false, "lamp")
     }),
@@ -452,6 +618,17 @@ const FIRST: &[(&str, Scene)] = &[
         find_scenes::projects(app, true)
     }),
     ("new-thread", |app| new_thread(app, false)),
+    ("release", |app| release_scenes::notice(app, false)),
+    ("release-dark", |app| release_scenes::notice(app, true)),
+    ("release-about", |app| {
+        release_scenes::about(app, false, false)
+    }),
+    ("release-about-newer", |app| {
+        release_scenes::about(app, false, true)
+    }),
+    ("release-about-newer-dark", |app| {
+        release_scenes::about(app, true, true)
+    }),
     ("clone", |app| cloning(app, false, "running")),
     ("clone-dark", |app| cloning(app, true, "running")),
     ("clone-failed", |app| cloning(app, false, "failed")),
@@ -748,9 +925,12 @@ fn shell(first: ThreadState) -> ShellView {
         Arc::new(wire::Project {
             id: id.into(),
             title: title.into(),
+            has_custom_title: false,
+            updated_at: String::new(),
             scripts: Vec::new(),
             repository_identity: None,
-            pinned_at: None,
+            tracks_folders: false,
+            pinned: false,
             workspace_root: format!("/work/{}", title.to_lowercase().replace(' ', "-")),
         })
     };
@@ -797,6 +977,7 @@ fn shell(first: ThreadState) -> ShellView {
         loaded: true,
         copied: false,
         removals: 0,
+        approving: Default::default(),
         sequence: Some(40),
     }
 }
@@ -817,6 +998,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
                 status: *status,
                 started: Some(NOW - 83_000),
                 completed: (*status != RunStatus::Running).then_some(NOW - 2_000),
+                retry_preparation: false,
             })
             .collect(),
         older: Older::None,
@@ -849,6 +1031,9 @@ pub(crate) fn user(id: &str, run: &str, text: &str) -> Arc<Item> {
         attachments: Vec::new(),
         context: serde_json::Value::Null,
         retried: false,
+        author: Default::default(),
+        fresh: false,
+        script: None,
     };
     item(id, run, Status::Done, kind)
 }
@@ -861,7 +1046,7 @@ pub(crate) fn answer(id: &str, run: &str, text: &str) -> Arc<Item> {
     item(id, run, Status::Done, kind)
 }
 
-fn tool(kind: ToolKind, title: &str, subject: &str) -> Tool {
+pub(crate) fn tool(kind: ToolKind, title: &str, subject: &str) -> Tool {
     Tool {
         kind,
         title: title.into(),
@@ -873,6 +1058,9 @@ fn tool(kind: ToolKind, title: &str, subject: &str) -> Tool {
         exit_code: None,
         args: Vec::new(),
         omitted: false,
+        pictures: 0,
+        viewed: None,
+        changes: Vec::new(),
     }
 }
 
@@ -1333,6 +1521,9 @@ fn sent_pictures(app: &mut App, dark: bool) {
             attachments,
             context: serde_json::Value::Null,
             retried: false,
+            author: Default::default(),
+            fresh: false,
+            script: None,
         };
         item(id, run, Status::Done, kind)
     };
@@ -1441,7 +1632,17 @@ fn run_failed(app: &mut App, dark: bool) {
     let items = vec![
         user("ask", "r1", "Import last year's tide log."),
         answer("first-words", "r1", "I'll read the log first."),
-        item("error", "r1", Status::Failed, Kind::Error(error.into())),
+        item(
+            "error",
+            "r1",
+            Status::Failed,
+            Kind::Error(Failure {
+                label: "Provider error".into(),
+                detail: error.into(),
+                failed: true,
+                ..Failure::default()
+            }),
+        ),
     ];
     show(app, dark, thread_of(items, &[("r1", RunStatus::Failed)]));
     if let Some(main) = app.main_mut() {
@@ -1677,22 +1878,26 @@ fn two_accounts(app: &mut App) {
     let Some(main) = app.main_mut() else {
         return;
     };
-    let mut other = main.view.catalog.providers.first().cloned();
-    if let Some(other) = &mut other {
-        "codex".clone_into(&mut other.instance);
-        "Codex".clone_into(&mut other.name);
-        for (model, name) in other.models.iter_mut().zip(["GPT-6", "GPT-6 Mini"]) {
-            name.clone_into(&mut model.name);
-        }
+    let mut config = providers();
+    let mut other = config["providers"][0].clone();
+    other["instanceId"] = "codex".into();
+    other["driver"] = "codex".into();
+    other["displayName"] = "Codex".into();
+    for (at, name) in ["GPT-6", "GPT-6 Mini"].into_iter().enumerate() {
+        other["models"][at]["name"] = name.into();
     }
-    let providers = main.view.catalog.providers.iter().cloned().chain(other);
-    main.view.catalog = Arc::new(Catalog {
-        providers: providers.collect(),
-    });
+    if let Some(all) = config["providers"].as_array_mut() {
+        all.push(other);
+    }
+    main.view.catalog = Arc::new(Catalog::read(&config));
     main.open_menu(Menu::Model);
 }
 
 fn catalog() -> Catalog {
+    Catalog::read(&providers())
+}
+
+fn providers() -> serde_json::Value {
     let model = |slug: &str, name: &str| {
         serde_json::json!({"slug": slug, "name": name, "capabilities": {"optionDescriptors": [
             {"id": "effort", "label": "Effort", "type": "select", "options": [
@@ -1708,7 +1913,7 @@ fn catalog() -> Catalog {
         serde_json::json!({"name": name, "scope": scope, "shortDescription": description,
             "path": format!("/work/skills/{name}/SKILL.md"), "enabled": true})
     };
-    Catalog::read(&serde_json::json!({"providers": [
+    serde_json::json!({"providers": [
         {"instanceId": "claudeAgent", "driver": "claudeAgent", "displayName": "Claude",
          "enabled": true, "models": models,
          "slashCommands": [
@@ -1718,7 +1923,7 @@ fn catalog() -> Catalog {
          "skills": [
             skill("release-notes", "project", "Write what changed since the last version"),
             skill("tide-tables", "user", "Read the harbour's tide tables")]}
-    ]}))
+    ]})
 }
 
 fn branches() -> Vec<Branch> {

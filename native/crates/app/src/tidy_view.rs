@@ -1,13 +1,13 @@
 //! Tidying the thread list: selecting several, ordering by hand, undo, its width, the filter by machine.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use rune::{
     Cursor, Drag, El, Key, KeyEvent, Mods, Phase, PointerPress, Tx, col, el, icon, row, text,
 };
 use rune_kit::{Menu, MenuEntry, MenuItem};
 use talia_native_client::tidy::{self, Pick, Several};
-use talia_native_client::wire::Project;
 
 use crate::app::notices::Notice;
 use crate::app::threads::menu::{RowMenu, Submenu};
@@ -58,16 +58,18 @@ pub fn dropped(app: &mut App, paths: &[PathBuf], tx: &mut Tx) {
 }
 
 /// On a thread's row, files go to its message (`SidebarThreadRow`); folders go the list's way.
-fn dropped_on_row(app: &mut App, thread: &str, paths: &[PathBuf], tx: &mut Tx) {
+fn dropped_on_row(app: &mut App, server: &str, thread: &str, paths: &[PathBuf], tx: &mut Tx) {
     let (folders, files): (Vec<_>, Vec<_>) = paths.iter().partition(|path| path.is_dir());
-    if let Some(main) = app.main_mut() {
+    if let Some(main) = app.server_mut(server) {
         main.let_files_go();
-        if !files.is_empty() {
+    }
+    if !files.is_empty() {
+        let files: Vec<PathBuf> = files.into_iter().cloned().collect();
+        app.open_there(server, tx, |main| {
             main.open_row(thread);
-            let files: Vec<PathBuf> = files.into_iter().cloned().collect();
             main.attach_files(&files);
-            composer::focus(main, tx);
-        }
+        });
+        composer::focus_shown(app, tx);
     }
     add_folders(app, &folders, tx);
 }
@@ -144,21 +146,34 @@ pub fn show_more(look: &Look, hidden: usize) -> Option<El> {
     Some(more)
 }
 
-/// The pin of a project in the filter's list. It shows under the pointer, and stays on a pinned one.
+/// The pin of a line of the filter's list, for the projects of it whose server keeps pins. It
+/// shows under the pointer, and stays on a pinned one.
 #[must_use]
-pub fn project_pin(look: &Look, main: &Main, project: &Project) -> Option<El> {
-    if !main.pins_projects() {
+pub fn project_pin(
+    app: &App,
+    look: &Look,
+    name: &str,
+    members: &[(Arc<str>, String)],
+) -> Option<El> {
+    let pins = |server: &str| {
+        app.server_screen(server).is_some_and(|screen| {
+            let capabilities = &screen.server_config().value()["environment"]["capabilities"];
+            capabilities["projectOrganization"].as_bool() == Some(true)
+        })
+    };
+    let mut kept = members.to_vec();
+    kept.retain(|(server, _)| pins(server));
+    if kept.is_empty() {
         return None;
     }
-    let pinned = project.pinned_at.is_some();
+    let pinned = pinned(app, &kept);
     let words = if pinned {
-        format!("Unpin {}", project.title)
+        format!("Unpin {name}")
     } else {
-        format!("Pin {}", project.title)
+        format!("Pin {name}")
     };
-    let id = project.id.clone();
     let button = el()
-        .key(format!("pin:{id}"))
+        .key(format!("pin:{}", kept[0].1))
         .size(22.0, 22.0)
         .radius(5.0)
         .center()
@@ -167,8 +182,10 @@ pub fn project_pin(look: &Look, main: &Main, project: &Project) -> Option<El> {
         .hover_fill(look.hover)
         .child(icon(&icons::PIN, 14.0).color(look.muted))
         .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.toggle_project_pin(&id);
+            for (server, project) in &kept {
+                if let Some(main) = app.server_mut(server) {
+                    main.pin_project(project, !pinned);
+                }
             }
         });
     Some(if pinned {
@@ -178,21 +195,34 @@ pub fn project_pin(look: &Look, main: &Main, project: &Project) -> Option<El> {
     })
 }
 
-/// What a thread's row has of this area: it looks and says that it is selected, and takes files.
+/// Whether one of these projects is pinned: its line stands first.
 #[must_use]
-pub fn marked(look: &Look, row: El, main: &Main, thread: &str) -> El {
-    let row = if main.is_picked(thread) {
+pub fn pinned(app: &App, members: &[(Arc<str>, String)]) -> bool {
+    members.iter().any(|(server, id)| {
+        app.server_screen(server).is_some_and(|screen| {
+            let mut projects = screen.view.shell.projects.iter();
+            projects.any(|project| project.id == *id && project.pinned)
+        })
+    })
+}
+
+/// What a thread's row has of this area: it looks and says that it is selected, and takes files.
+/// `main` is the screen of the row's server.
+#[must_use]
+pub fn marked(look: &Look, row: El, main: &Main, server: &Arc<str>, thread: &str) -> El {
+    let row = if main.is_picked(server, thread) {
         row.fill(look.card).hover_fill(look.card).checked(true)
     } else {
         row
     };
-    let (id, over) = (thread.to_owned(), thread.to_owned());
+    let (of, id) = (Arc::clone(server), thread.to_owned());
+    let (on, over) = (Arc::clone(server), thread.to_owned());
     let row = row
         .on_drop_files(move |app: &mut App, paths, tx: &mut Tx| {
-            dropped_on_row(app, &id, paths, tx);
+            dropped_on_row(app, &of, &id, paths, tx);
         })
         .on_drop_hover(move |app: &mut App, held, _: &mut Tx| {
-            if let Some(main) = app.main_mut() {
+            if let Some(main) = app.server_mut(&on) {
                 main.hold_files_over_row(&over, held);
             }
         });
@@ -204,10 +234,8 @@ pub fn marked(look: &Look, row: El, main: &Main, thread: &str) -> El {
 }
 
 /// A press on a row. True when it selected, and is nothing else.
-pub fn pressed(app: &mut App, thread: &str, mods: Mods) -> bool {
-    let Some(main) = app.main() else { return false };
-    let pick = Pick::new(main.server(), thread);
-    tidy_state::press(app, &pick, mods)
+pub fn pressed(app: &mut App, server: &str, thread: &str, mods: Mods) -> bool {
+    tidy_state::press(app, &Pick::new(server, thread), mods)
 }
 
 /// Escape ends the selection, where the list is.
@@ -219,16 +247,26 @@ pub fn key(app: &mut App, event: &KeyEvent) -> bool {
 }
 
 /// The menu of the selected threads, at the point that was right-clicked.
-pub fn menu(app: &App, at: PointerPress, open: &RowMenu, dark: bool, layer: &mut Vec<El>) {
+pub fn menu(
+    app: &App,
+    server: &Arc<str>,
+    at: PointerPress,
+    open: &RowMenu,
+    dark: bool,
+    layer: &mut Vec<El>,
+) {
     let (count, entries) = tidy_state::entries(app);
     let mut menu = Menu::new(row_menu::KEY)
         .label(format!("Actions for {count} threads"))
         .at(at.x, at.y)
         .open(true)
         .focus_return(composer::FIELD)
-        .on_close(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.close_row_menu();
+        .on_close({
+            let server = Arc::clone(server);
+            move |app: &mut App| {
+                if let Some(main) = app.server_mut(&server) {
+                    main.close_row_menu();
+                }
             }
         });
     for entry in entries {
@@ -268,10 +306,11 @@ pub fn menu(app: &App, at: PointerPress, open: &RowMenu, dark: bool, layer: &mut
                 },
             )));
             let shown = open.open == Some(Submenu::Snooze);
+            let server = Arc::clone(server);
             menu = menu.item(
                 item.submenu(times, shown)
-                    .on_submenu(|app: &mut App, open| {
-                        if let Some(main) = app.main_mut() {
+                    .on_submenu(move |app: &mut App, open| {
+                        if let Some(main) = app.server_mut(&server) {
                             main.show_submenu(Submenu::Snooze, open);
                         }
                     }),

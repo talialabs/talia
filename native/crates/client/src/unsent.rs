@@ -42,6 +42,8 @@ pub struct Unsent {
     pub asked: Option<Message>,
     /// Messages on their way, which the server has not taken yet.
     pub sending: Vec<Message>,
+    /// The records of what any of these words have a link to.
+    pub records: Vec<Value>,
     /// The comments on a diff that the words of these messages link to.
     pub comments: Vec<Record>,
     /// Put aside at this time, to be taken up in any thread: then `thread` is only its name.
@@ -69,6 +71,8 @@ pub struct New {
     pub checkout: Option<(String, String)>,
     /// The model of the thread that was open when it was begun.
     pub carried: Option<Value>,
+    /// Of the new threads, the later one has the greater number.
+    pub begun: u64,
 }
 
 impl Message {
@@ -323,6 +327,7 @@ impl Shelf {
                 "fromOrigin": new.from_origin,
                 "checkout": new.checkout,
                 "carried": new.carried,
+                "begun": new.begun,
             });
             value.insert("new".into(), new);
         }
@@ -336,6 +341,9 @@ impl Shelf {
                 sending.push(Value::from(self.message(message, referred, taken)?));
             }
             value.insert("sending".into(), sending.into());
+        }
+        if !draft.records.is_empty() {
+            value.insert("records".into(), draft.records.clone().into());
         }
         if !draft.comments.is_empty() {
             let comments = serde_json::to_value(&draft.comments)?;
@@ -398,6 +406,7 @@ impl Shelf {
                 from_origin: new["fromOrigin"].as_bool(),
                 checkout: serde_json::from_value(new["checkout"].clone()).unwrap_or_default(),
                 carried: some(&new["carried"]),
+                begun: new["begun"].as_u64().unwrap_or_default(),
             })
         });
         let asked = value.get("asked").map(|asked| self.read_message(asked));
@@ -413,6 +422,7 @@ impl Shelf {
             },
             asked,
             sending: sending.map(|one| self.read_message(one)).collect(),
+            records: value["records"].as_array().cloned().unwrap_or_default(),
             comments: { value["comments"].as_array().into_iter().flatten() }
                 .filter_map(|one| Record::deserialize(one).ok())
                 .collect(),
@@ -592,9 +602,11 @@ mod tests {
                 from_origin: Some(false),
                 checkout: Some(("https://github.com/a/b/pull/7".into(), "lamp".into())),
                 carried: None,
+                begun: 2,
             }),
             asked: Some(one.written.clone()),
             sending: vec![draft("", "on its way", Vec::new()).written],
+            records: vec![serde_json::json!({"contextId": "terminal_a", "text": "seen"})],
             ..Unsent::default()
         };
         // Put aside, in no thread.

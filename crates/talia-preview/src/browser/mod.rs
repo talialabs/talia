@@ -11,6 +11,7 @@ mod downloads;
 mod engine;
 mod keys;
 mod masking;
+mod motion;
 pub mod pdf;
 pub mod profiles;
 mod recording;
@@ -31,6 +32,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use talia_agent_scope::AgentScopes;
 use talia_prims::{Clock, DateTimeUtc, UuidSource, timeout};
 use tokio::sync::{OnceCell, mpsc};
 
@@ -56,6 +58,7 @@ pub struct Config {
     pub state_dir: PathBuf,
     /// The environment the browser starts with.
     pub environment: Vec<(OsString, OsString)>,
+    pub scopes: AgentScopes,
 }
 
 #[derive(Clone, Debug, thiserror::Error)]
@@ -137,6 +140,10 @@ struct Adopted {
 
 /// How long a browser just started has to answer.
 const ANSWER_LIMIT: Duration = Duration::from_secs(10);
+
+/// Upstream's `BADGE_STUB` (`preview/ServerBrowserContexts.ts`).
+const BADGE_STUB: &str = r#"if (typeof WorkerNavigator === "function") for (const name of ["setAppBadge", "clearAppBadge"]) WorkerNavigator.prototype[name] = () => Promise.resolve();"#;
+
 /// How many tabs one agent session, and the whole server, may have open
 /// before an agent's next one, or a pop-up, is refused.
 const AGENT_TAB_LIMIT: usize = 8;
@@ -698,6 +705,7 @@ impl ServerBrowser {
             sandbox: sandbox_wanted(&self.config.environment),
             environment: self.config.environment.clone(),
             user_agent: chrome::user_agent(),
+            scopes: self.config.scopes.clone(),
         };
         let browser = match launch(&asked).await {
             Ok(browser) => Arc::new(browser),
@@ -717,6 +725,22 @@ impl ServerBrowser {
         );
         // The lock is held: a browser that says nothing must not keep it.
         timeout(&*self.clock, ANSWER_LIMIT, discovering)
+            .await
+            .ok_or_else(|| failed("the browser does not answer"))?
+            .map_err(failed)?;
+        // Service workers wait until they are told to go on, to be made safe
+        // first: see `hear`.
+        let attaching = browser.connection.send(
+            BROWSER,
+            "Target.setAutoAttach",
+            json!({
+                "autoAttach": true,
+                "waitForDebuggerOnStart": true,
+                "flatten": true,
+                "filter": [{ "type": "service_worker" }, { "type": "page" }],
+            }),
+        );
+        timeout(&*self.clock, ANSWER_LIMIT, attaching)
             .await
             .ok_or_else(|| failed("the browser does not answer"))?
             .map_err(failed)?;
@@ -1056,12 +1080,51 @@ impl ServerBrowser {
 }
 
 /// Passes on what one browser says of its pages, until it ends.
+/// Lets go of a target the browser holds for us. Only service workers are
+/// wanted, but the browser holds new windows back whether or not the filter
+/// attaches them, so pages are attached too, to be let go.
+fn release(browser: &Running, params: &Value) {
+    let send = |session: &str, method: &str, params: Value| {
+        drop(browser.connection.send(session, method, params));
+    };
+    let session = params["sessionId"].as_str().unwrap_or_default();
+    match params["targetInfo"]["type"].as_str() {
+        Some("service_worker") => {
+            // The headless shell serves no badges to service workers and
+            // kills one that asks for one (upstream's `stubWorkerBadges`).
+            send(
+                session,
+                "Runtime.evaluate",
+                json!({ "expression": BADGE_STUB }),
+            );
+            send(session, "Runtime.runIfWaitingForDebugger", json!({}));
+        }
+        // Not held: one of the sessions we attach to pages ourselves.
+        Some("page") if params["waitingForDebugger"] == true => {
+            send(session, "Runtime.runIfWaitingForDebugger", json!({}));
+            send(
+                BROWSER,
+                "Target.detachFromTarget",
+                json!({ "sessionId": session }),
+            );
+        }
+        _ => {}
+    }
+}
+
 async fn forward(
     pages: mpsc::UnboundedSender<Heard>,
     browser: Weak<Running>,
     mut events: mpsc::UnboundedReceiver<cdp::Event>,
 ) {
     while let Some(event) = events.recv().await {
+        // Here and not in `hear`, which may itself be waiting on the page
+        // that is held.
+        if event.method == "Target.attachedToTarget"
+            && let Some(browser) = browser.upgrade()
+        {
+            release(&browser, &event.params);
+        }
         let _ = pages.send((browser.clone(), Some(event)));
     }
     let _ = pages.send((browser, None));

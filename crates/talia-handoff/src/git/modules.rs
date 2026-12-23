@@ -475,6 +475,13 @@ async fn verify_clean(
     ];
     let status = repo.var("GIT_OPTIONAL_LOCKS", "0").run(dir, &args).await?;
     if !status.stdout.is_empty() || status.stdout_truncated {
+        if let Some(file) = repo.as_stored(dir, &[]).await?.first() {
+            return Err(Refusal::refused(format!(
+                "Submodule {prefix} has changes, or only seems to: {} is still as Git stores it since the last move. Set up its Git filter {}, delete the file and check it out again, commit and push what else changed there, then move again.",
+                file.path.display(),
+                file.filter
+            )));
+        }
         return Err(Refusal::refused(format!(
             "Submodule {prefix} has uncommitted changes. Commit and push them in the submodule, then move again."
         )));

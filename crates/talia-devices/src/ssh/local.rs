@@ -2,7 +2,7 @@
 //! (`localSshDeviceHost.ts`), whose devices are already listed as local ones.
 
 use std::collections::HashMap;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -19,15 +19,31 @@ pub(crate) type LocalAddresses = Arc<dyn Fn(IpAddr) -> bool + Send + Sync>;
 
 /// An address is this machine's when a socket can be bound to it. Where any
 /// address can be bound (`ip_nonlocal_bind`) that says nothing, so none counts
-/// but the loopback ones.
+/// but the loopback ones. A link-local address can only be bound with its
+/// interface, which `ssh` does not name, so it is looked for among the
+/// interfaces' addresses, as upstream looks for every one.
 pub(crate) fn assigned_here(address: IpAddr) -> bool {
     let broadcast = matches!(address, IpAddr::V4(one) if one.is_broadcast());
     if address.is_unspecified() || address.is_multicast() || broadcast {
         return false;
     }
+    if let IpAddr::V6(six) = address
+        && six.is_unicast_link_local()
+    {
+        return listed(six);
+    }
     let binds = |address| UdpSocket::bind(SocketAddr::new(address, 0)).is_ok();
     // An address set aside for documentation, which no machine has.
     binds(address) && !binds(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1)))
+}
+
+/// Whether an interface of this machine has the address.
+fn listed(address: Ipv6Addr) -> bool {
+    nix::ifaddrs::getifaddrs().is_ok_and(|interfaces| {
+        interfaces
+            .filter_map(|one| Some(one.address?.as_sockaddr_in6()?.ip()))
+            .any(|one| one == address)
+    })
 }
 
 /// IPv4-mapped IPv6 as the IPv4 address it is.
@@ -81,7 +97,8 @@ pub(crate) async fn is_this_machine(
     };
     let hostname = hostname.strip_prefix('[').unwrap_or(hostname);
     let hostname = hostname.strip_suffix(']').unwrap_or(hostname);
-    if hostname.is_empty() {
+    // An address with a zone is another machine's to upstream.
+    if hostname.is_empty() || hostname.contains('%') {
         return false;
     }
     let found = addresses(hostname).await;

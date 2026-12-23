@@ -3,8 +3,7 @@
 //!
 //! A selected thread is a pair of its server and its id, and the selection is the window's: every
 //! server's screen holds the same one. What is done to several is done on each row's own screen,
-//! and what failed is told together. While one server is shown at a time, [`screen`],
-//! [`screen_mut`] and [`drawn`] know only that one.
+//! and what failed is told together. The list is the one of every server (`one_list.rs`).
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -12,14 +11,14 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use rune::Mods;
 use talia_native_client::Store;
 use talia_native_client::connection::State as Connection;
-use talia_native_client::shell::{Section, ThreadRow};
+use talia_native_client::shell::{self, Section, ThreadRow};
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::Preset;
 use talia_native_client::tidy::{self, End, Entry, Pick, Selection, Several, Tally};
 use talia_native_client::time::Millis;
-use talia_native_client::wire::Project;
 
 use crate::app::notices::Notice;
+use crate::app::one_list::Listed;
 use crate::app::{App, Main};
 
 /// What the window knows of the selection.
@@ -65,15 +64,53 @@ struct Deletion {
     rest: VecDeque<(String, Told)>,
     /// The id and title of the one under way.
     current: Option<(String, String, Told)>,
+    /// Some server's list was narrowed to projects when the question was answered.
+    narrowed: bool,
 }
 
-/// The screen of a server. One server is shown at a time until the lists are one.
-fn screen<'a>(app: &'a App, server: &str) -> Option<&'a Main> {
-    app.main().filter(|main| main.server() == server)
+/// Whether the working threads have a shelf of their own.
+pub(crate) fn working_shelf(main: &Main) -> bool {
+    main.device().on("sidebarWorkingShelfEnabled")
 }
 
-fn screen_mut<'a>(app: &'a mut App, server: &str) -> Option<&'a mut Main> {
-    app.main_mut().filter(|main| main.server() == server)
+/// The pinned and active rows of the one list, which stand above its shelves.
+#[must_use]
+pub(crate) fn top_rows(all: &[Listed], shelved: bool) -> Vec<Listed> {
+    let of = |section| all.iter().filter(move |it| it.row.section == section);
+    let mut rows: Vec<Listed> = of(Section::Active).cloned().collect();
+    if !shelved {
+        // Without its shelf the working ones are listed with the active ones.
+        rows.extend(of(Section::Working).cloned());
+        rows = shell::without_shelf(rows);
+    }
+    rows
+}
+
+/// Whether a shelf of these rows is open: as asked, or because the open thread is in it.
+#[must_use]
+pub(crate) fn shelf_open(main: &Main, rows: &[Listed], asked: Option<bool>) -> bool {
+    let open = |it: &Listed| !it.there && main.thread_id() == Some(it.row.id.as_str());
+    asked.unwrap_or_else(|| rows.iter().any(open))
+}
+
+/// What each shelf is asked to be, and whether it is open: Working, Snoozed, Settled.
+fn shelves(main: &Main, all: &[Listed]) -> [(Section, bool, Vec<Listed>); 3] {
+    [
+        (Section::Working, main.working_open),
+        (Section::Snoozed, main.snoozed_open),
+        (Section::Settled, main.settled_open),
+    ]
+    .map(|(section, asked)| {
+        let rows = all.iter().filter(|it| it.row.section == section);
+        let mut rows: Vec<Listed> = rows.cloned().collect();
+        // Without its shelf the working ones are above, and there is none to open.
+        let gone = section == Section::Working && !working_shelf(main);
+        let open = !gone && shelf_open(main, &rows, asked);
+        if section == Section::Settled {
+            rows = main.settled_listed(rows);
+        }
+        (section, open, rows)
+    })
 }
 
 /// The rows of the list from the top, as they are drawn; search results are not the list.
@@ -85,8 +122,18 @@ pub fn drawn(app: &App) -> Vec<Pick> {
     if !main.thread_query().is_empty() {
         return Vec::new();
     }
-    { main.shown_order().into_iter() }
-        .map(|id| Pick::new(main.server(), id))
+    let all = app.one_list(main);
+    let mut rows = top_rows(&all, working_shelf(main));
+    for (_, open, shelf) in shelves(main, &all) {
+        if open {
+            rows.extend(shelf);
+        }
+    }
+    { rows.into_iter() }
+        .map(|it| Pick {
+            server: it.server,
+            thread: it.row.id.clone(),
+        })
         .collect()
 }
 
@@ -104,8 +151,31 @@ pub fn picked_drawn(app: &App) -> Vec<Pick> {
 }
 
 fn row<'a>(app: &'a App, pick: &Pick) -> Option<&'a Arc<ThreadRow>> {
-    let shell = &screen(app, &pick.server)?.view.shell;
+    let shell = &app.server_screen(&pick.server)?.view.shell;
     shell.threads.iter().find(|row| row.id == pick.thread)
+}
+
+/// The shelves stay as they are, also when the thread that held one open is gone: on the screens
+/// of the servers of `picks` too.
+fn keep_shelves(app: &mut App, picks: &[Pick]) -> bool {
+    let Some(main) = app.main() else {
+        return false;
+    };
+    let all = app.one_list(main);
+    let [working, snoozed, settled] = shelves(main, &all).map(|(_, open, _)| Some(open));
+    let narrowed = app.narrowed(main);
+    let keep = |main: &mut Main| {
+        (main.working_open, main.snoozed_open, main.settled_open) = (working, snoozed, settled);
+    };
+    if let Some(main) = app.main_mut() {
+        keep(main);
+    }
+    for (server, _) in tidy::by_server(picks) {
+        if let Some(main) = app.server_mut(&server) {
+            keep(main);
+        }
+    }
+    narrowed
 }
 
 /// How many the menu of the selected threads is about, and its entries. What the web app cannot
@@ -116,7 +186,7 @@ pub fn entries(app: &App) -> (usize, Vec<Entry>) {
     let mut away = Vec::new();
     let mut titles = true;
     for pick in picked_drawn(app) {
-        let (Some(screen), Some(row)) = (screen(app, &pick.server), row(app, &pick)) else {
+        let (Some(screen), Some(row)) = (app.server_screen(&pick.server), row(app, &pick)) else {
             continue;
         };
         rows.push(row.as_ref());
@@ -146,7 +216,7 @@ pub fn press(app: &mut App, pick: &Pick, mods: Mods) -> bool {
     let Some(main) = app.main() else {
         return false;
     };
-    let open = main.thread_id().map(|id| Pick::new(main.server(), id));
+    let open = main.thread_id().map(|id| Pick::new(app.shown_server(), id));
     let open = open.filter(|open| order.contains(open));
     let mut window = locked(&main.tidy.window);
     if mods.cmd {
@@ -191,7 +261,7 @@ fn each(app: &mut App, picks: &[Pick], one: impl Fn(&mut Main, &str)) {
     }
     let told = Told::default();
     for (server, ids) in tidy::by_server(picks) {
-        if let Some(main) = screen_mut(app, &server) {
+        if let Some(main) = app.server_mut(&server) {
             main.send_together(ids, &told, &one);
         }
     }
@@ -219,7 +289,7 @@ pub fn snooze_custom(app: &mut App, now: Millis) {
     let Some(first) = picks.first().cloned() else {
         return;
     };
-    if let Some(main) = screen_mut(app, &first.server) {
+    if let Some(main) = app.server_mut(&first.server) {
         main.open_snooze_form(&first.thread, now);
         main.snooze_form_for_several();
         locked(&main.tidy.window).asked = picks;
@@ -243,29 +313,45 @@ fn ask_delete(app: &mut App, picks: Vec<Pick>) {
         .first()
         .and_then(|pick| row(app, pick))
         .map(Arc::clone);
-    let (Some(first), Some(main)) = (first, app.main_mut()) else {
+    let (Some(first), Some(main)) = (first, app.main()) else {
         return;
     };
+    // With several servers the question says whose they are.
+    let whose = app.several_servers().then(|| {
+        let mut whose = Vec::new();
+        for (server, ids) in tidy::by_server(&picks) {
+            let screen = app.server_screen(&server);
+            let name = screen.map_or("another server", |screen| screen.environment.as_str());
+            whose.push(format!("{} on {name}", ids.len()));
+        }
+        format!("{}.", whose.join(", "))
+    });
     let count = picks.len();
     locked(&main.tidy.window).asked = picks;
-    main.ask_about_several(first, count);
+    if let Some(main) = app.main_mut() {
+        main.ask_about_several(first, count, whose);
+    }
 }
 
-/// The button of "Delete 3 threads?": those it counted, each on its server.
-pub fn delete_confirmed(app: &mut App) {
-    let Some(main) = app.main_mut() else { return };
+/// The button of "Delete 3 threads?", on the screen of `server`: those it counted, each on its own
+/// server.
+pub fn delete_confirmed(app: &mut App, server: &str) {
+    let Some(main) = app.server_mut(server) else {
+        return;
+    };
     if !main.take_question_about_several() {
         return;
     }
     let picks = std::mem::take(&mut locked(&main.tidy.window).asked);
+    let narrowed = keep_shelves(app, &picks);
     let told = Told::default();
     // All are counted before the first can end.
     for _ in &picks {
         locked(&told).sent();
     }
     for (server, ids) in tidy::by_server(&picks) {
-        if let Some(main) = screen_mut(app, &server) {
-            main.delete_in_turn(ids, &told);
+        if let Some(main) = app.server_mut(&server) {
+            main.delete_in_turn(ids, narrowed, &told);
         } else {
             // Its server is not here any more: nothing of it can be deleted.
             for _ in &ids {
@@ -284,7 +370,7 @@ impl Main {
     }
 
     /// The environment of this screen's server.
-    pub(crate) fn server(&self) -> &str {
+    fn server(&self) -> &str {
         &self.quotes.environment
     }
 
@@ -363,65 +449,23 @@ impl Main {
     /// The settled threads the shelf lists: the first ones, and the open one if it is further
     /// down.
     #[must_use]
-    pub fn settled_listed<'a>(&self, all: &[&'a Arc<ThreadRow>]) -> Vec<&'a Arc<ThreadRow>> {
-        let open = |row: &&Arc<ThreadRow>| self.thread_id() == Some(row.id.as_str());
+    pub(crate) fn settled_listed(&self, all: Vec<Listed>) -> Vec<Listed> {
+        let open = |it: &Listed| !it.there && self.thread_id() == Some(it.row.id.as_str());
         let limit = tidy::SETTLED_FIRST + self.tidy.settled_more;
-        tidy::page(all, open, limit)
+        tidy::page(&all, open, limit)
     }
 
-    /// The projects, the pinned ones first (`pickable`).
+    /// The selected threads, of every server.
     #[must_use]
-    pub fn projects_in_order(&self) -> Vec<&Arc<Project>> {
-        let mut projects: Vec<&Arc<Project>> = self.view.shell.projects.iter().collect();
-        projects.sort_by_key(|project| project.pinned_at.is_none());
-        projects
-    }
-
-    /// The server can pin projects (`projectOrganization`).
-    #[must_use]
-    pub fn pins_projects(&self) -> bool {
-        let capabilities = &self.server_config().value()["environment"]["capabilities"];
-        capabilities["projectOrganization"].as_bool() == Some(true)
-    }
-
-    pub fn toggle_project_pin(&mut self, project: &str) {
-        let found = self
-            .view
-            .shell
-            .projects
-            .iter()
-            .find(|one| one.id == project);
-        let Some(pinned) = found.map(|one| one.pinned_at.is_some()) else {
-            return;
-        };
-        let command = self.new_id("command");
-        let call = tidy::pin_project(&command, project, !pinned);
-        self.call(call, move |main, answer| {
-            if let Err(refusal) = answer {
-                let said = if pinned {
-                    "Failed to unpin project"
-                } else {
-                    "Failed to pin project"
-                };
-                main.notify(Notice::error(said).text(refusal.text));
-            }
-        });
-    }
-
-    /// The selected threads of this screen's server.
-    #[must_use]
-    pub fn picked(&self) -> Vec<String> {
-        let window = locked(&self.tidy.window);
-        let here = window.picked.ids().iter();
-        let here = here.filter(|one| *one.server == *self.server());
-        here.map(|one| one.thread.clone()).collect()
+    pub fn picked(&self) -> Vec<Pick> {
+        locked(&self.tidy.window).picked.ids().to_vec()
     }
 
     #[must_use]
-    pub fn is_picked(&self, thread: &str) -> bool {
+    pub fn is_picked(&self, server: &str, thread: &str) -> bool {
         let window = locked(&self.tidy.window);
         let mut picked = window.picked.ids().iter();
-        picked.any(|one| one.thread == thread && *one.server == *self.server())
+        picked.any(|one| one.thread == thread && *one.server == *server)
     }
 
     /// False when nothing was selected.
@@ -439,41 +483,16 @@ impl Main {
         locked(&self.tidy.window).picked = kept;
     }
 
-    fn shelf_open(&self, section: Section, asked: Option<bool>) -> bool {
-        asked.unwrap_or_else(|| {
-            let open = self.thread_id().and_then(|id| self.listed(id));
-            open.is_some_and(|row| row.section == section && self.in_scope(&row.project_id))
-        })
-    }
-
-    /// The shelves stay as they are, also when the thread that held one open is gone.
-    fn keep_shelves(&mut self) {
-        self.working_open = Some(self.shelf_open(Section::Working, self.working_open));
-        self.snoozed_open = Some(self.shelf_open(Section::Snoozed, self.snoozed_open));
-        self.settled_open = Some(self.shelf_open(Section::Settled, self.settled_open));
-    }
-
-    /// The rows of the list from the top, a closed shelf's left out.
-    pub(crate) fn shown_order(&self) -> Vec<&str> {
-        let rows = |section| {
-            { self.view.shell.threads.iter() }
-                .filter(move |row| row.section == section && self.in_scope(&row.project_id))
-        };
-        let mut order: Vec<&str> = rows(Section::Active).map(|row| row.id.as_str()).collect();
-        for (section, asked) in [
-            (Section::Working, self.working_open),
-            (Section::Snoozed, self.snoozed_open),
-            (Section::Settled, self.settled_open),
-        ] {
-            if self.shelf_open(section, asked) {
-                let mut shelf: Vec<&Arc<ThreadRow>> = rows(section).collect();
-                if section == Section::Settled {
-                    shelf = self.settled_listed(&shelf);
-                }
-                order.extend(shelf.into_iter().map(|row| row.id.as_str()));
+    /// Whether the list still draws the row of this thread, as far as its screen knows.
+    fn draws(&self, row: &ThreadRow, narrowed: bool) -> bool {
+        self.lists(&row.project_id, narrowed)
+            && match row.section {
+                Section::Active => true,
+                Section::Working => self.working_open == Some(true) || !working_shelf(self),
+                Section::Snoozed => self.snoozed_open == Some(true),
+                Section::Settled => self.settled_open == Some(true),
+                Section::Unlisted => false,
             }
-        }
-        order
     }
 
     /// Whether this one leaves the list with those being moved or deleted.
@@ -555,16 +574,17 @@ impl Main {
     }
 
     /// Deletes this server's `ids` one after the other, after those already under way.
-    fn delete_in_turn(&mut self, ids: Vec<String>, told: &Told) {
-        self.keep_shelves();
+    fn delete_in_turn(&mut self, ids: Vec<String>, narrowed: bool, told: &Told) {
         let more = ids.into_iter().map(|id| (id, Arc::clone(told)));
         if let Some(deletion) = &mut self.tidy.deletion {
             deletion.rest.extend(more);
+            deletion.narrowed = narrowed;
             return;
         }
         self.tidy.deletion = Some(Deletion {
             rest: more.collect(),
             current: None,
+            narrowed,
         });
         self.delete_next();
     }
@@ -577,10 +597,11 @@ impl Main {
             let Some((id, told)) = deletion.rest.pop_front() else {
                 break;
             };
+            let narrowed = deletion.narrowed;
             // As the web app: one that has left the list's drawn rows meanwhile is not deleted.
-            let drawn = self.shown_order().contains(&id.as_str());
-            let row = drawn.then(|| self.view.shell.thread(&id)).flatten();
-            let Some(row) = row.filter(|row| !self.is_deleting(&row.id)).map(Arc::clone) else {
+            let row = self.view.shell.thread(&id);
+            let row = row.filter(|row| !self.is_deleting(&row.id) && self.draws(row, narrowed));
+            let Some(row) = row.map(Arc::clone) else {
                 self.ended(&told, Several::Delete, End::Done);
                 continue;
             };

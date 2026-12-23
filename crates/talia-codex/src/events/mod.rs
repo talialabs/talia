@@ -9,6 +9,7 @@ mod again;
 mod agent;
 mod apps;
 mod compaction;
+mod embeds;
 mod failure;
 mod finish;
 mod goals;

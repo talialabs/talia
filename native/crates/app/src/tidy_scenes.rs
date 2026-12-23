@@ -96,7 +96,8 @@ fn picked(app: &mut App, dark: bool) {
         shift: true,
         ..Mods::default()
     };
-    tidy_view::pressed(app, "t4", range);
+    let server = app.shown_server().to_owned();
+    tidy_view::pressed(app, &server, "t4", range);
     let Some(main) = app.main_mut() else { return };
     main.open_row_menu("t3", PointerPress { x: 180.0, y: 190.0 }, now);
 }

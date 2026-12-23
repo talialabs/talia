@@ -2,6 +2,7 @@
 
 use std::ffi::OsString;
 use std::sync::Arc;
+use std::time::Duration;
 
 use talia_agent_scope::{AgentScopes, Launched};
 use talia_prims::{SystemClock, SystemRandom, Uuids};
@@ -66,9 +67,17 @@ async fn without_systemd_agents_start_as_asked() {
         let uuids = Arc::new(Uuids::new(Arc::new(SystemRandom), clock.clone()));
         let mut host = world.systemd.host(clock, uuids);
         change(&world, &mut host.env);
+        // As `talia service protect` has it for the server.
+        let own = host.proc.join(host.pid.to_string());
+        std::fs::write(own.join("oom_score_adj"), "-900\n").unwrap();
         let scopes = AgentScopes::on(move || host.clone());
         assert_eq!(start(&scopes, &world).await, as_asked(), "{name}");
         assert_eq!(world.ends(), Vec::<Vec<String>>::new(), "{name}");
+        // The agent would have had it too.
+        let score = std::fs::read_to_string(own.join("oom_score_adj")).unwrap();
+        assert_eq!(score, "100", "{name}");
+        let on = world.systemd.state_dir().join("agent-scopes/on");
+        assert!(!on.exists(), "{name}");
     }
 }
 
@@ -80,11 +89,61 @@ async fn an_agent_starts_also_when_systemd_has_gone_meanwhile() {
     let first = world.agent("a").await.unit.unwrap();
     world.systemd.fail("run").unwrap();
     assert_eq!(start(&world.scopes, &world).await, as_asked());
+    // Protected, it would have the server's score.
+    let own = world.systemd.proc().join("4242/oom_score_adj");
+    std::fs::write(own, "-900\n").unwrap();
+    let raised = start(&world.scopes, &world).await;
+    let tells = "#!/bin/sh\nread -r score </proc/self/oom_score_adj\necho \"$score $*\"\n";
+    world.systemd.program("agent", tells).unwrap();
+    let ran = tokio::process::Command::new(&raised.command)
+        .args(&raised.args)
+        .output();
+    let said = String::from_utf8(ran.await.unwrap().stdout).unwrap();
+    assert_eq!(said, format!("300 {}\n", as_asked().args.join(" ")));
+    assert_eq!(raised.unit, None);
     // The thread's agent is no longer the one in the scope.
     assert!(!world.scopes.kill("a").await);
     world.systemd.works("run").unwrap();
     let again = world.agent("a").await.unit.unwrap();
     assert_ne!(first, again);
+}
+
+/// A server that `service protect` spares hands its score to `git` and to
+/// everything else that gets no scope.
+#[tokio::test]
+async fn what_runs_beside_a_protected_server_is_not_spared() {
+    for (group, raised) in [("talia.service", "300"), ("other.service", "-900\n")] {
+        let world = World::new();
+        let score = |pid: u32| world.systemd.proc().join(format!("{pid}/oom_score_adj"));
+        let folder = world.systemd.cgroups().join("user.slice").join(group);
+        std::fs::create_dir_all(&folder).unwrap();
+        let own = format!("0::/user.slice/{group}\n");
+        std::fs::write(world.systemd.proc().join("self/cgroup"), own).unwrap();
+        // 80 is the real server where a workflow of it started this one.
+        let all = [
+            (4242, "-900\n"),
+            (77, "-900\n"),
+            (78, "200\n"),
+            (80, "-900\n"),
+        ];
+        for (pid, value) in all {
+            let since = if pid == 80 { 99 } else { 100 };
+            world.systemd.process(pid, "S", since).unwrap();
+            std::fs::write(score(pid), value).unwrap();
+        }
+        // 79 has ended.
+        std::fs::write(folder.join("cgroup.procs"), "80\n77\n4242\n79\n78\n").unwrap();
+        world.scopes.start().await;
+        let read = |pid| std::fs::read_to_string(score(pid)).unwrap();
+        // One more each time.
+        for _ in 0..2 {
+            std::fs::write(score(77), "-900\n").unwrap();
+            world.clock.manual.advance(Duration::from_secs(2)).await;
+            assert_eq!(read(77), raised);
+        }
+        assert_eq!([4242, 78, 80].map(read), ["-900\n", "200\n", "-900\n"]);
+        world.scopes.close().await;
+    }
 }
 
 /// The whole chain with real processes: the agent has the id of the process that
