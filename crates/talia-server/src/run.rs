@@ -5,7 +5,9 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
-use talia_app::{App, Feature, Phase, Problems, PublicHost, Registry, ServerOptions, StartHook};
+use talia_app::{
+    App, Desktop, DevWeb, Feature, Phase, Problems, PublicHost, Registry, ServerOptions, StartHook,
+};
 use talia_auth::{SessionCheck, StartupPairing};
 use talia_host::Exports;
 use talia_kernel::Env;
@@ -221,6 +223,9 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
         service: options.service,
         private_network_only: private,
         publication,
+        log_requests: options.log_requests,
+        dev: options.dev,
+        desktop: options.desktop,
     };
     let result = running
         .serve(options.test_session, &origin, shutdown.as_mut())
@@ -387,6 +392,12 @@ struct Running {
     publication: Option<Publication>,
     /// The log's way into the trace file.
     recorder: Recorder,
+    /// `--log-websocket-events`.
+    log_requests: bool,
+    /// `--dev-url`.
+    dev: Option<Arc<DevWeb>>,
+    /// `--mode desktop`.
+    desktop: Option<Arc<Desktop>>,
 }
 
 type Start = (Phase, &'static str, StartHook);
@@ -400,6 +411,8 @@ impl Running {
     ) -> Result<(), Error> {
         let core = Core {
             options: Arc::clone(&self.server),
+            dev: self.dev.clone(),
+            desktop: self.desktop.clone(),
             store: self.store.clone(),
             env: self.env.clone(),
         };
@@ -441,7 +454,13 @@ impl Running {
             open: self.sockets.clone(),
             closed: std::mem::take(&mut app.socket_closed),
         };
-        let routes = front::routes(&mut app, ws::route(socket), &sessions, Arc::clone(&public));
+        let mut routes = front::routes(&mut app, ws::route(socket), &sessions, Arc::clone(&public));
+        if let Some(dev) = &self.dev {
+            routes = talia_web::dev_cors(routes, dev);
+        }
+        if self.log_requests {
+            routes = front::logged(routes);
+        }
         self.stage.send_replace(Stage::Starting);
 
         let clock = Arc::clone(&self.env.clock);
@@ -479,6 +498,7 @@ impl Running {
                 private,
                 serve_port,
                 is_test,
+                self.dev_url(),
                 started_at,
                 owner,
             );
@@ -524,6 +544,10 @@ impl Running {
         result
     }
 
+    fn dev_url(&self) -> Option<&str> {
+        self.dev.as_ref()?.url.as_deref()
+    }
+
     async fn serving(&self) -> Result<Option<Serving>, Error> {
         let Some(publication) = self.publication.clone() else {
             return Ok(None);
@@ -558,7 +582,19 @@ impl Running {
             };
             access::print_details(pairing, reach, self.server.port, served).await
         } else {
-            access::open(pairing, reach, origin, !self.server.no_browser).await
+            // With a development server the app is opened there.
+            let target = self.dev_url().unwrap_or(origin);
+            let browser = !self.server.no_browser;
+            match self.desktop {
+                // Its window signs itself in.
+                Some(_) => {
+                    if browser {
+                        access::browse(target);
+                    }
+                    Ok(())
+                }
+                None => access::open(pairing, reach, target, browser).await,
+            }
         };
         let shown = match (shown, public.configured()) {
             (Ok(()), Some(host)) => access::print_public(pairing, &host).await,
@@ -636,6 +672,8 @@ mod tests {
                 no_browser: true,
                 auto_bootstrap_project_from_cwd: false,
             }),
+            dev: None,
+            desktop: None,
             store: store.clone(),
             env: system_env(),
         };

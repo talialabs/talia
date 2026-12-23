@@ -30,10 +30,13 @@ const ADDRESSES = [
   ["127.0.0.1", "unknown"], ["127.0.0.1", ""], ["127.0.0.1", "0x7f.1"], ["127.0.0.1", "2001:db8::00001"], ["127.0.0.1", "fe80::1%"],
 ];
 
-export const recordFunctions = async ({ importFile }) => {
+export const recordFunctions = async ({ importFile, run }) => {
   const utils = await importFile("apps/server/src/auth/utils.ts");
   const policy = await importFile("apps/server/src/startupAccess.ts");
   const contracts = await importFile("packages/contracts/src/index.ts");
+  const authPolicy = await importFile("apps/server/src/auth/EnvironmentAuthPolicy.ts");
+  const bootstrapToken = await importFile("packages/shared/src/desktopBootstrapToken.ts");
+  const readiness = await importFile("packages/shared/src/desktopReadinessProof.ts");
   const request = (peer, headers) => ({
     source: peer === undefined ? {} : { socket: { remoteAddress: peer } },
     headers: Object.fromEntries(Object.entries(headers).filter(([, value]) => value !== undefined)),
@@ -53,6 +56,11 @@ export const recordFunctions = async ({ importFile }) => {
         remote: utils.isRemoteReachableHost(host),
         cookie: utils.resolveSessionCookieName(input),
         legacyCookie: utils.resolveLegacySessionCookieName(input) ?? null,
+        // `--dev-url`, and `--mode desktop`: neither has a legacy name.
+        devCookie: utils.resolveSessionCookieName({ ...input, development: true }),
+        desktopCookie: utils.resolveSessionCookieName({ ...input, mode: "desktop" }),
+        policy: authPolicy.resolveServerAuthPolicy({ mode: "web", host }),
+        desktopPolicy: authPolicy.resolveServerAuthPolicy({ mode: "desktop", host }),
         origin: policy.resolveLocalOrigin(host, 3773),
       };
     }),
@@ -66,6 +74,19 @@ export const recordFunctions = async ({ importFile }) => {
       address:
         utils.deriveAuthClientMetadata({ request: request(peer, { "x-forwarded-for": forwarded }) }).ipAddress ?? null,
     })),
+    // What a desktop app sends and asks, derived from the secrets it made.
+    bootstrapTokens: await Promise.all(
+      [0, 1, 43_199_999, 43_200_000, 1_767_323_045_678].map(async (now) => ({
+        now,
+        token: await run(bootstrapToken.currentDesktopBootstrapToken("a desktop secret", now)),
+      })),
+    ),
+    readinessProofs: await Promise.all(
+      ["0f", "a challenge", "é ✓"].map(async (challenge) => ({
+        challenge,
+        proof: await run(readiness.desktopReadinessProof("a readiness secret", challenge)),
+      })),
+    ),
     verificationCodes: ["phone-key", "", "abc", "ABCDEFGHIJKL", "09_-zZaA", "é!?*~€ab"].map((thumbprint) => [
       thumbprint,
       contracts.connectDeviceVerificationCode(thumbprint),

@@ -66,6 +66,7 @@ pub use rpc::{
     RpcSink, RpcTable, SinkClosed, Streaming, Unary,
 };
 pub use server::{
-    ConfigCompactor, ConfigPart, ConfigParts, Environment, EnvironmentCapabilities, FixedConfig,
-    LimitSources, PublicHost, Reason, ServedAddress, ServerOptions, ViaTunnel, WelcomeTargets,
+    ConfigCompactor, ConfigPart, ConfigParts, Desktop, DevWeb, Environment,
+    EnvironmentCapabilities, FixedConfig, LimitSources, PublicHost, Reason, ServedAddress,
+    ServerOptions, ViaTunnel, WelcomeTargets,
 };

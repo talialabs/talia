@@ -68,6 +68,10 @@ A signed address of the kind `github-media` is answered by `host_media.rs`
 file and passes its bytes on as they come, so the login never reaches the
 client. An address the host does not claim is refused as before.
 
+With `--dev-url` (`dev.rs`): loopback browsers are sent to the development
+server, the paths it proxies here are 404 when nothing answers them, and CORS
+lets its pages send their cookie.
+
 ## Missing
 
 - Pictures and films of a private GitLab merge request are not fetched with
