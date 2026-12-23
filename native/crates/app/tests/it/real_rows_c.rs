@@ -170,6 +170,10 @@ fn voice_page(runtime: &mut Runtime<App>) {
     let microphone = Some(Mic::default().microphone());
     main.dictation.set_up(microphone, false, way);
     main.open_settings(Page::Voice);
+    // The list of models makes the page longer: nothing is pressed before it is there.
+    until(runtime, "the speech models", |runtime| {
+        main_of(runtime).speech_models().is_some()
+    });
     settle(runtime);
     press(runtime, "voice-cleanup");
     until(runtime, "the switch of the cleanup model", |runtime| {
