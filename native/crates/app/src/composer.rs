@@ -135,8 +135,9 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
             .py(8.0)
             .child(text(notice.as_str()).font(TINY).color(look.failed).wrap())
     });
-    // The card has the branches' list while it is there.
-    let elsewhere = details && main.menu() == Some(Menu::Branch);
+    // The card has the branches' list while it is there, beside the conversation or over it.
+    let on_card = (details || main.card_floats()) && main.card_shows("branch");
+    let elsewhere = on_card && main.menu() == Some(Menu::Branch);
     // The list of `@` stands over this. By a key of the pane: the first of one key in the window is
     // the left pane's.
     let over = pane_view::way_back(main, "written");

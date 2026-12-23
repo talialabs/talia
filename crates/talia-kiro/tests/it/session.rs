@@ -4,11 +4,12 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use serde_json::{Value, json};
-use talia_acp::testing::{Agent, Reply, Session, open_input};
+use talia_acp::testing::{Agent, Reply, Session, open_input, usual};
 use talia_kiro::flavor::Kiro;
 use talia_kiro::settings::Instance;
 use talia_kiro::status::Defaults;
 use talia_prims::ManualClock;
+use talia_provider::AdapterEvent;
 use talia_provider::failure::known_message;
 
 fn select(id: &str, current: &str, values: &[&str]) -> Value {
@@ -167,4 +168,105 @@ async fn a_refused_session_does_not_show_what_kiro_wrote() {
     assert_eq!(shown(-32603).await, None);
     let signed_out = shown(-32000).await.expect("a text for the user");
     assert!(signed_out.starts_with("The provider needs you to sign in."));
+}
+
+/// The subagents and their words as they stand after `events`.
+#[derive(Default)]
+struct Shown {
+    subagents: Vec<(String, Value)>,
+    words: Vec<(String, Value)>,
+}
+
+impl Shown {
+    fn take(&mut self, events: &[AdapterEvent]) {
+        let set = |all: &mut Vec<(String, Value)>, id: &Value, value: Value| {
+            let id = id.to_string();
+            match all.iter_mut().find(|(known, _)| *known == id) {
+                Some((_, known)) => *known = value,
+                None => all.push((id, value)),
+            }
+        };
+        for event in events {
+            match event {
+                AdapterEvent::SubagentUpdated { subagent, .. } => {
+                    let task = serde_json::to_value(subagent).expect("a subagent");
+                    let value = json!([task["status"], task["result"]]);
+                    set(&mut self.subagents, &task["id"], value);
+                }
+                AdapterEvent::TurnItemUpdated { item, .. } => {
+                    let item = serde_json::to_value(item).expect("an item");
+                    if item["type"] == "assistant_message" {
+                        set(&mut self.words, &item["id"], item["text"].clone());
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn after(&self, ended: &str) -> Value {
+        let values =
+            |all: &[(String, Value)]| json!(all.iter().map(|(_, value)| value).collect::<Vec<_>>());
+        json!({"ended": ended, "subagents": values(&self.subagents), "words": values(&self.words)})
+    }
+}
+
+/// Upstream writes the words so far as the result of a subagent that works on
+/// when a message takes its turn's place; talia writes none until it ends.
+fn without_results_of_the_running(mut seen: Value) -> Value {
+    for turn in seen.as_array_mut().into_iter().flatten() {
+        for subagent in turn["subagents"].as_array_mut().into_iter().flatten() {
+            if subagent[0] == "running" {
+                subagent[1] = Value::Null;
+            }
+        }
+    }
+    seen
+}
+
+/// What upstream's adapter shows of a subagent that still works when its turn
+/// completes, when a message takes the turn's place, and after Stop
+/// (`tests/oracle/subagents.mjs`).
+#[tokio::test]
+async fn a_subagent_that_works_on_is_shown_as_upstream_shows_it() {
+    let cases: Value =
+        serde_json::from_str(include_str!("../fixtures/subagents.json")).expect("the cases");
+    for case in cases.as_array().expect("cases") {
+        let agent = Agent::new(usual());
+        let mut session = Session::open(&agent, flavor(), open_input("full-access", None))
+            .await
+            .expect("the session opens");
+        let mut shown = Shown::default();
+        let mut seen = Vec::new();
+        for turn in case["turns"].as_array().expect("turns") {
+            let next = session.next_turn("go");
+            let prompt = session.start(next).await;
+            for update in turn["updates"].as_array().expect("updates") {
+                agent.update(prompt.process, "native-1", update.clone());
+            }
+            shown.take(&session.rest().await);
+            let cut = turn["replaced"] == true || turn["stopped"] == true;
+            let interrupted = cut.then(|| match turn["stopped"] == true {
+                true => session.stop(),
+                false => session.replace(),
+            });
+            if cut {
+                agent.heard("session/cancel").await;
+            }
+            let reason = if cut { "cancelled" } else { "end_turn" };
+            agent.reply(&prompt, json!({"stopReason": reason}));
+            let over = |event: &AdapterEvent| matches!(event, AdapterEvent::TurnTerminal { .. });
+            shown.take(&session.until(over).await);
+            if let Some(interrupted) = interrupted {
+                interrupted
+                    .await
+                    .expect("the task")
+                    .expect("the turn is interrupted");
+            }
+            shown.take(&session.rest().await);
+            seen.push(shown.after(if cut { "interrupted" } else { "completed" }));
+        }
+        let upstream = without_results_of_the_running(case["seen"].clone());
+        assert_eq!(json!(seen), upstream, "{}", case["name"]);
+    }
 }
