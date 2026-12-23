@@ -1160,8 +1160,8 @@ fn a_real_servers_task_folder_gets_one_more_worktree() {
     let home = Home::new();
     let user = home.path().join("home");
     let folder = home.path().join("project");
-    // Outside the project's folder: what lies in it is in a task folder from the start.
-    let outside = home.path().join("quay");
+    // One that lies outside the project's folder, which the server refuses to add.
+    let outside = home.path().join("moor");
     std::fs::create_dir_all(&user).expect("the home");
     let identity = "[user]\n\tname = Keeper\n\temail = keeper@example.invalid\n";
     std::fs::write(user.join(".gitconfig"), identity).expect("who commits");
@@ -1175,12 +1175,15 @@ fn a_real_servers_task_folder_gets_one_more_worktree() {
         assert!(output.status.success(), "git {args:?}");
         String::from_utf8_lossy(&output.stdout).trim().to_owned()
     };
-    for repository in [folder.join("api"), folder.join("web"), outside.clone()] {
-        std::fs::create_dir_all(&repository).expect("a repository's folder");
-        git(&repository, &["init", "--quiet", "--initial-branch=main"]);
+    let start = |repository: &std::path::Path| {
+        std::fs::create_dir_all(repository).expect("a repository's folder");
+        git(repository, &["init", "--quiet", "--initial-branch=main"]);
         std::fs::write(repository.join("lamp.txt"), "off\n").expect("a file");
-        git(&repository, &["add", "-A"]);
-        git(&repository, &["commit", "--quiet", "--message=start"]);
+        git(repository, &["add", "-A"]);
+        git(repository, &["commit", "--quiet", "--message=start"]);
+    };
+    for repository in [folder.join("api"), folder.join("web"), outside.clone()] {
+        start(&repository);
     }
     let tracked = |path: &std::path::Path, name: &str| json!({"path": path.display().to_string(), "name": name});
     let inside = |name: &str| tracked(&folder.join(name), name);
@@ -1210,10 +1213,12 @@ fn a_real_servers_task_folder_gets_one_more_worktree() {
             "branch": "task-fog", "worktreePath": worktree,
         });
         call(&session, "orchestration.dispatchCommand", &thread).await;
-        // Tracked only after the task folder was made, so it has no worktree there.
+        // What lies in the project's folder when a task folder is made is in it from the start:
+        // this one comes afterwards.
+        start(&folder.join("quay"));
         let more = json!({
             "type": "project.update", "commandId": "command-more", "projectId": PROJECT,
-            "trackedFolders": [inside("api"), inside("web"), tracked(&outside, "quay")],
+            "trackedFolders": [inside("api"), inside("web"), inside("quay"), tracked(&outside, "moor")],
         });
         call(&session, "projects.mutate", &more).await;
         let link = server.new_pairing_url(&session).await;
@@ -1243,18 +1248,34 @@ fn a_real_servers_task_folder_gets_one_more_worktree() {
             && runtime.find("repositories-other").is_some()
     });
     assert!(!has(&runtime, "Repository quay"));
-    press(&mut runtime, "repositories-other");
-    until(&mut runtime, "what can be added", |runtime| {
-        offered(runtime) == ["quay"]
+    // Picks one of the list, and says whether it was in it.
+    let pick = |runtime: &mut Runtime<App>, name: &str, path: &std::path::Path| {
+        press(runtime, "repositories-other");
+        until(runtime, "what can be added", |runtime| {
+            offered(runtime).iter().any(|one| one == name)
+        });
+        // Drawn where it is pressed.
+        runtime.frame(FRAME);
+        let path = path.display().to_string().replace('/', "|");
+        press(
+            runtime,
+            &format!("repositories-picker/add-repository:{path}"),
+        );
+    };
+    // Refused in the server's words, and no worktree is made.
+    pick(&mut runtime, "moor", &outside);
+    until(&mut runtime, "the refusal", |runtime| {
+        has(runtime, "Could not add moor") && has(runtime, "Other repositories...")
     });
-    let quay = outside.display().to_string();
-    press(
-        &mut runtime,
-        &format!(
-            "repositories-picker/add-repository:{}",
-            quay.replace('/', "|")
-        ),
+    let shown = names(&runtime);
+    assert!(
+        shown
+            .iter()
+            .any(|one| one.contains("moor lies outside the folders")),
+        "{shown:?}"
     );
+    assert!(!has(&runtime, "Repository moor"));
+    pick(&mut runtime, "quay", &folder.join("quay"));
     until(&mut runtime, "the new worktree", |runtime| {
         has(runtime, "Repository quay")
     });
@@ -1276,7 +1297,7 @@ fn a_real_servers_task_folder_gets_one_more_worktree() {
     );
     // The repository itself stays where it was.
     assert_eq!(
-        git(&outside, &["rev-parse", "--abbrev-ref", "HEAD"]),
+        git(&folder.join("quay"), &["rev-parse", "--abbrev-ref", "HEAD"]),
         "main"
     );
 }
