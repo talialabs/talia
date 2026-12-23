@@ -307,6 +307,9 @@ impl Main {
 
     /// A button of a message was pressed: the second one when `other`.
     pub(crate) fn press_notice(&mut self, id: u64, other: bool, tx: &mut Tx) {
+        if self.just_asked(id) {
+            return;
+        }
         let run = self.notices.stack.remove(id).and_then(|notice| {
             let Notice {
                 button,
@@ -377,7 +380,7 @@ impl Main {
         shown
     }
 
-    fn any_notice_shown(&self) -> bool {
+    pub(super) fn any_notice_shown(&self) -> bool {
         { self.notices.stack.entries().iter() }.any(|entry| self.shows_notice(&entry.item))
     }
 

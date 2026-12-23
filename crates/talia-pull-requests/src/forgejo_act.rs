@@ -131,7 +131,7 @@ fn also(mut refusal: Refused, sentence: &str) -> Refused {
 }
 
 /// Whether the server said no, so that nothing was done.
-fn turned_down(error: &ForgejoError) -> bool {
+pub(crate) fn turned_down(error: &ForgejoError) -> bool {
     match error {
         ForgejoError::Failed(detail) => {
             let status = detail

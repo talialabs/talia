@@ -1,10 +1,12 @@
 //! Tidying the thread list: selecting several, ordering by hand, undo, its width, the filter by machine.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use rune::{Key, KeyEvent, Mods, PhysicalInput, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
+use talia_native_client::thread_menu::Retitled;
 use talia_native_client::{Action, Call, Event, NOT_REACHED, Refusal, Store};
 use talia_native_testing::Home;
 
@@ -164,6 +166,19 @@ fn undo_key(runtime: &mut Runtime<App>) {
 }
 
 #[test]
+fn a_paste_gives_the_fields_mod_z_back() {
+    let mut runtime = scene("several");
+    right_click(&mut runtime, "t4");
+    choose(&mut runtime, "Settle");
+    answer_for(&mut runtime, "t4", None);
+    runtime.click("message");
+    crate::pasted::paste(&mut runtime, "words");
+    let before = commands(&runtime).len();
+    undo_key(&mut runtime);
+    assert_eq!(commands(&runtime).len(), before);
+}
+
+#[test]
 fn a_part_that_is_refused_is_named() {
     let mut runtime = scene("several");
     pick(&mut runtime, "t3");
@@ -272,6 +287,118 @@ fn the_menu_of_several_is_the_web_apps_and_unpins_what_is_pinned() {
     pick(&mut runtime, "t3");
     right_click(&mut runtime, "t5");
     assert!(entries(&runtime).iter().any(|one| one == "Archive"));
+}
+
+#[test]
+fn unpinning_asks_first_where_that_is_switched_on() {
+    let mut runtime = scene("several");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.keep_preference("confirmThreadUnpin", true.into());
+    // One, from its menu: no is no.
+    right_click(&mut runtime, "t1");
+    choose(&mut runtime, "Unpin");
+    assert!(runtime.find("unpin-thread").is_some());
+    wait_out_a_double_click(&mut runtime);
+    runtime.click("delete-cancel");
+    settle(&mut runtime);
+    assert!(commands(&runtime).is_empty());
+    right_click(&mut runtime, "t1");
+    choose(&mut runtime, "Unpin");
+    wait_out_a_double_click(&mut runtime);
+    runtime.click("delete-confirm");
+    settle(&mut runtime);
+    assert_eq!(commands(&runtime), [command("thread.unpin", "t1")]);
+    answer_for(&mut runtime, "t1", None);
+
+    // Several are asked about once.
+    pick(&mut runtime, "t1");
+    pick(&mut runtime, "t3");
+    right_click(&mut runtime, "t3");
+    choose(&mut runtime, "Unpin (1)");
+    assert!(runtime.find("unpin-thread").is_some());
+    assert_eq!(commands(&runtime).len(), 1);
+    wait_out_a_double_click(&mut runtime);
+    runtime.click("delete-confirm");
+    settle(&mut runtime);
+    assert_eq!(
+        commands(&runtime),
+        ["t1", "t1"].map(|thread| command("thread.unpin", thread))
+    );
+    assert!(runtime.find("unpin-thread").is_none());
+    assert!(picked(&runtime).is_empty());
+}
+
+/// The list says how the title asked for last for `thread` ended.
+fn title_is(runtime: &mut Runtime<App>, thread: &'static str, status: &'static str) {
+    let all = calls(runtime, "orchestration.dispatchCommand");
+    let asked = all.iter().rev();
+    let request = { asked.filter(|call| call.payload["threadId"] == thread) }
+        .find_map(|call| call.payload["commandId"].as_str())
+        .expect(thread)
+        .to_owned();
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut shell = (*main.view.shell).clone();
+        for row in shell.threads.iter_mut().filter(|row| row.id == thread) {
+            let mut changed = (**row).clone();
+            changed.menu.retitled = Some(Retitled {
+                request: request.clone(),
+                status: status.into(),
+                message: None,
+            });
+            *row = Arc::new(changed);
+        }
+        let mut view = main.view.clone();
+        view.shell = Arc::new(shell);
+        main.show_at_once(view);
+    });
+    runtime.frame(FRAME);
+    settle(runtime);
+}
+
+#[test]
+fn how_the_new_titles_of_several_ended_is_said_once() {
+    let mut runtime = scene("several");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut config = main.server_config().value().clone();
+        config["environment"]["capabilities"]["threadTitleRegeneration"] = json!(true);
+        main.set_config(&config);
+    });
+    settle(&mut runtime);
+    let ask = |runtime: &mut Runtime<App>| {
+        pick(runtime, "t3");
+        pick(runtime, "t4");
+        right_click(runtime, "t4");
+        choose(runtime, "Regenerate titles (3)");
+    };
+
+    ask(&mut runtime);
+    answer_for(&mut runtime, "t2", Some("Busy."));
+    answer_for(&mut runtime, "t3", None);
+    answer_for(&mut runtime, "t4", None);
+    title_is(&mut runtime, "t3", "unchanged");
+    assert!(toasts(&runtime).is_empty(), "told when the last has ended");
+    title_is(&mut runtime, "t4", "renamed");
+    let failed = (
+        "Failed to regenerate 1 of 3 thread titles".to_owned(),
+        "\"Fog signal starts late\": Busy.".to_owned(),
+    );
+    assert_eq!(toasts(&runtime), std::slice::from_ref(&failed));
+
+    ask(&mut runtime);
+    for thread in ["t2", "t3", "t4"] {
+        answer_for(&mut runtime, thread, None);
+    }
+    title_is(&mut runtime, "t2", "unchanged");
+    title_is(&mut runtime, "t3", "unchanged");
+    title_is(&mut runtime, "t4", "renamed");
+    let kept = (
+        "Kept 2 of 3 titles".to_owned(),
+        "Those titles already fit their threads.".to_owned(),
+    );
+    // The newest is said first.
+    assert_eq!(toasts(&runtime), [kept, failed]);
 }
 
 #[test]
@@ -558,6 +685,56 @@ fn a_file_dropped_on_a_row_goes_to_that_threads_message() {
         .collect();
     assert_eq!(files, ["note.txt"]);
     assert!(toasts(&runtime).is_empty());
+}
+
+#[test]
+fn a_machine_is_filtered_out_of_the_list_and_stays_out_over_a_restart() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let (a, link_a) = serve(&tokio, &first, "one", "First thread");
+    let (b, link_b) = serve(&tokio, &second, "two", "Second thread");
+    let store = Store::in_home(&own.path().join("home"));
+    let (id_a, _) = pair_both(&store, &link_a, &link_b);
+    let there =
+        |runtime: &Runtime<App>, thread: &str| runtime.find(&format!("{thread}/card")).is_some();
+    let started_with = |both: bool| {
+        let mut runtime = started(&store);
+        until(&mut runtime, "the threads", |runtime| {
+            there(runtime, "two") && (!both || there(runtime, "one"))
+        });
+        runtime
+    };
+    let press = |runtime: &mut Runtime<App>, key: &str| {
+        runtime.click(key);
+        settle(runtime);
+    };
+
+    let mut runtime = started_with(true);
+    press(&mut runtime, "project-list");
+    assert!(runtime.find("machines-all").is_none(), "folded");
+    press(&mut runtime, "machines-filter");
+    press(&mut runtime, &format!("machine:{id_a}"));
+    assert!(!there(&runtime, "one") && there(&runtime, "two"));
+    drop(runtime);
+
+    let mut runtime = started_with(false);
+    assert!(!there(&runtime, "one"));
+    press(&mut runtime, "project-list");
+    // Unfolded, as something is filtered out. All of them, then none.
+    press(&mut runtime, "machines-all");
+    assert!(there(&runtime, "one") && there(&runtime, "two"));
+    press(&mut runtime, "machines-all");
+    assert!(!there(&runtime, "one") && !there(&runtime, "two"));
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    press(&mut runtime, "show-all-environments");
+    assert!(there(&runtime, "one") && there(&runtime, "two"));
+
+    drop(runtime);
+    tokio.block_on(async {
+        a.kill().await;
+        b.kill().await;
+    });
 }
 
 /// Where the element of this key is drawn.

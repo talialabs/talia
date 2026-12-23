@@ -44,8 +44,7 @@ user, with systemd or, on a Mac, with launchd; and `talia update`, which fetches
   fails, the service is stopped, `scripts/install` points the link at the version that ran before, and that
   one starts. When that fails too, the new one stays the installed one. Going back is the same command
   with the older version's folder.
-  Where `talia-app` is the version itself (older installations, and a download that was moved there as its
-  README says), the folder is first moved beside the versions, with the link in its place: what runs from it
+  Where `talia-app` is the version itself (older installations, and a download that somebody moved there), the folder is first moved beside the versions, with the link in its place: what runs from it
   finds the same files by the same path until the link is switched. Refused while something else than the
   service runs from it.
 - **The database around an update.** Before anything stops, the new version is asked for its last migration
@@ -80,6 +79,7 @@ user, with systemd or, on a Mac, with launchd; and `talia update`, which fetches
    Then whether talia is a service, and what would refuse the update later. The restart is asked about.
 3. **The files.** `SHA256SUMS`, then `talia-<platform>.tar.gz`, by their numbers in the list; the addresses
    in it are not used. At most the size in the list, and 1 GiB. A break is gone on from, three times.
+   Before them, the disk is asked for room for the archive and two packages as large as the installed one.
 4. **The digest** of what is on the disk: against `SHA256SUMS`, which has to name the file once, and against
    `digest` in the list, for both files. GitHub gives one for every file uploaded since June 2025, so a list
    without one refuses, before the download, and so does one of another kind than SHA-256.
@@ -89,8 +89,8 @@ user, with systemd or, on a Mac, with launchd; and `talia update`, which fetches
 6. **The database**: the new program is run for its last migration, see above. The first of its bytes to run.
    Room for the copy of the database is asked for with the installer's own copy of the package counted.
 7. With a service, `talia service update` with that folder. Without one, `scripts/install` alone: it is said
-   how to start it, which server that was started by hand still runs and what stopping that interrupts, where
-   the old version is, and the command to go back (`ln -sfn <old version> ~/.local/share/talia-app`).
+   how to start it, which server (started by hand, or inside the Mac app) still runs and what stopping that
+   interrupts, where the old version is, and the command to go back (`ln -sfn <old version> ~/.local/share/talia-app`).
 
 Ctrl+C after the first change: nothing goes back by itself. The text says so, with the command to go back.
 

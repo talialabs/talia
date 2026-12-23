@@ -1,6 +1,6 @@
 //! New threads spread by load: two made-up machines with the same projects.
 
-use rune::Runtime;
+use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::{App, Server};
 use talia_native_client::Action;
@@ -73,6 +73,13 @@ fn refs(runtime: &mut Runtime<App>, machine: &str) {
     poll(runtime);
 }
 
+/// The project's own worktree commands are read before a start; it has none.
+fn no_commands(runtime: &mut Runtime<App>, machine: &str) {
+    let none = json!({"commands": []});
+    answer(runtime, machine, "workspace.layoutCommands", none);
+    poll(runtime);
+}
+
 fn type_words(runtime: &mut Runtime<App>, words: &str) {
     let words = words.to_owned();
     runtime.update(move |app, _| {
@@ -128,8 +135,13 @@ fn what_only_this_machine_has_keeps_the_thread_here() {
         let png = vec![0x89, b'P', b'N', b'G', 13, 10, 26, 10];
         main.attach(Picture::new("buoy.png", png).expect("a picture"));
     });
+    // The loads were asked before there was a picture. Their answers move nothing now.
+    loads(&mut runtime, 0.9, 0.1);
+    assert_eq!(shown(&runtime), "Desk");
+    assert_eq!(label(&runtime), "Desk");
+    let count = asked(&mut runtime, "env-desk", RESOURCES).len();
     poll(&mut runtime);
-    assert!(asked(&mut runtime, "env-desk", RESOURCES).is_empty());
+    assert_eq!(asked(&mut runtime, "env-desk", RESOURCES).len(), count);
     runtime.update(|app, tx| app.choose_auto_machine(tx));
     assert!(
         said(&runtime)
@@ -159,6 +171,7 @@ fn a_machine_chosen_by_hand_keeps_the_thread_and_takes_its_attachments() {
     // Nothing moves it again, and its send does not wait.
     refs(&mut runtime, "env-tower");
     send(&mut runtime);
+    no_commands(&mut runtime, "env-tower");
     assert_eq!(shown(&runtime), "Tower");
     assert_eq!(
         asked(&mut runtime, "env-tower", "orchestration.launchThread").len()
@@ -186,6 +199,7 @@ fn a_send_asks_the_loads_again_and_starts_where_there_is_room() {
     assert_eq!(shown(&runtime), "Tower");
     assert_eq!(words(&runtime), "light the lamp");
     refs(&mut runtime, "env-tower");
+    no_commands(&mut runtime, "env-tower");
     let started = asked(&mut runtime, "env-tower", "orchestration.launchThread");
     assert_eq!(started.len(), 1, "{:?}", said(&runtime));
     assert!(
@@ -243,4 +257,41 @@ fn the_settings_keep_what_each_machine_is_preferred_by() {
     runtime.update(|app, _| app.set_load_preference("env-tower", 0));
     settle(&mut runtime);
     assert_eq!(runtime.state.balancing().preference("env-tower"), 0);
+}
+
+#[test]
+fn the_machine_of_a_new_thread_is_chosen_and_stepped_through_by_key() {
+    let mut runtime = scene("spread");
+    poll(&mut runtime);
+    loads(&mut runtime, 0.9, 0.1);
+    let rule = |command: &str, key: &str| {
+        json!({"command": command, "shortcut": {"key": key, "metaKey": false, "ctrlKey": false,
+            "shiftKey": false, "altKey": false, "modKey": false}})
+    };
+    let rules = json!([
+        rule("composer.host", "f7"),
+        rule("composer.cycleHost", "f8")
+    ]);
+    runtime.update(|app, _| {
+        for machine in ["env-desk", "env-tower"] {
+            main_of(app, machine).set_config(&json!({ "keybindings": rules.clone() }));
+        }
+    });
+    settle(&mut runtime);
+    let key = |runtime: &mut Runtime<App>, number| {
+        runtime.key(KeyEvent::from(Key::Function(number)));
+        settle(runtime);
+        poll(runtime);
+    };
+    let before = shown(&runtime).to_owned();
+    let open = |runtime: &Runtime<App>| runtime.find("run-on-head").is_some();
+    key(&mut runtime, 7);
+    assert!(open(&runtime));
+    key(&mut runtime, 7);
+    assert!(!open(&runtime));
+    key(&mut runtime, 8);
+    let next = shown(&runtime).to_owned();
+    assert_ne!(next, before);
+    key(&mut runtime, 8);
+    assert_eq!(shown(&runtime), before);
 }

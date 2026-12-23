@@ -47,6 +47,8 @@ pub struct State {
     rules: Option<(Value, Rc<[Rule]>)>,
     /// When the key that runs now went down.
     now: Millis,
+    /// The sheet of every shortcut is over the window.
+    sheet: bool,
     /// The Keybindings page of the settings.
     settings: settings::State,
     /// The rules whose keys the menu bar shows.
@@ -71,6 +73,13 @@ struct Hints {
 pub struct JumpKeys(Option<Hints>);
 
 impl App {
+    /// The sheet of every shortcut, for a picture.
+    pub(crate) fn sheet_for_picture(&mut self) {
+        if let Some(main) = self.main_mut() {
+            main.shortcuts.sheet = true;
+        }
+    }
+
     /// The modifiers held changed. Those of a `thread.jump` command, held unchanged for a
     /// moment, show on each row the keys that open it (`useThreadJumpHintsVisible`).
     pub fn hold_modifiers(&mut self, mods: Mods, tx: &mut Tx) {
@@ -202,6 +211,23 @@ const DONE: &[(&str, Reach, Run)] = &[
     }),
     ("composer.stash", Reach::Thread, |main, _| main.stash_key()),
     ("commandPalette.toggle", Reach::Everywhere, |_, _| false),
+    // Done in [`press`]: which machines have the project is the whole app's.
+    ("composer.cycleHost", Reach::Thread, |_, _| false),
+    ("composer.host", Reach::Thread, |_, _| false),
+    ("composer.dictation", Reach::Thread, |main, _| {
+        main.dictation_by_key()
+    }),
+    // Its own keys close it: [`press`].
+    ("layout.shortcutSheet", Reach::List, |main, _| {
+        main.shortcuts.sheet = true;
+        true
+    }),
+    ("theme.select", Reach::Everywhere, |main, tx| {
+        palette_view::open_themes(main, main.shortcuts.now, tx);
+        true
+    }),
+    // Done in [`press`]: the editor is the whole app's.
+    ("themeEditor.toggle", Reach::Everywhere, |_, _| false),
     ("layout.moveLeft", Reach::List, |main, _| {
         main.lay_out("layout.moveLeft")
     }),
@@ -371,6 +397,11 @@ const DONE: &[(&str, Reach, Run)] = &[
         surfaces::toggle(main, tx);
         true
     }),
+    (
+        "rightPanel.toggleMaximized",
+        Reach::Thread,
+        surfaces::toggle_fill,
+    ),
     ("sidebar.toggle", Reach::Everywhere, |main, _| {
         main.sidebar_hidden = !main.sidebar_hidden;
         true
@@ -504,14 +535,10 @@ const DONE: &[(&str, Reach, Run)] = &[
 
 /// The default commands whose function the app does not have. Their keys do nothing here.
 pub const WAITING: &[&str] = &[
-    // No composer for another machine.
-    "composer.cycleHost",
-    "composer.host",
     // A thread's own window is a Labs feature of the web app, off unless asked for.
     "thread.popout",
-    // Its key can also be held while one talks (`useDictationShortcut.ts`); only the button is built.
-    "composer.dictation",
-    // Centring a column, the other workspaces and the list of the keys are not built.
+    // The web app's scrolling workspaces are a Labs feature that this app does not have: the
+    // Keybindings page leaves their commands out, as the web app does with it off.
     "layout.centerColumn",
     "layout.focusWorkspaceDown",
     "layout.focusWorkspaceUp",
@@ -520,13 +547,16 @@ pub const WAITING: &[&str] = &[
     "layout.moveWorkspaceDown",
     "layout.moveWorkspaceUp",
     "layout.overview",
-    "layout.shortcutSheet",
-    // A pane beside the thread cannot be maximized.
-    "rightPanel.toggleMaximized",
-    // No themes beyond light and dark.
-    "theme.select",
-    "themeEditor.toggle",
 ];
+
+/// A key came up: what a command does while its keys are held ends.
+pub(crate) fn release(app: &mut App, event: &KeyEvent, _: &mut Tx) -> bool {
+    let now = app.time();
+    if let Some(main) = app.main_mut() {
+        main.dictation_key_up(name(&event.key).as_deref(), now);
+    }
+    false
+}
 
 /// The commands of what a pane shows instead of a conversation.
 fn of_surface(name: &str) -> bool {
@@ -590,6 +620,9 @@ fn step_models(main: &mut Main, next: bool) -> bool {
 
 /// Sends the message and goes where `then` says.
 fn send_on(main: &mut Main, tx: &mut Tx, then: Then) -> bool {
+    if main.holds_linked() {
+        return true;
+    }
     let queue = main.follow_up_queues(false);
     let taken = main.send_then(tx, queue, Some(then));
     if taken {
@@ -645,8 +678,7 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
                 return true;
             }
         } else {
-            main.release_undo_key();
-            app.machines.every_parked().for_each(Main::release_undo_key);
+            app.release_undo_keys();
         }
     }
     let by_list = several || app.lists_groups();
@@ -665,7 +697,18 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
         }
         return true;
     }
-    let Some(command) = main.shortcut(event, tx) else {
+    let command = main.shortcut(event, tx);
+    // The sheet of shortcuts is a dialog: its own keys close it, and no other command runs.
+    if main.shortcuts.sheet {
+        // Escape is the sheet's also where a binding has it, as `thread.stop` does.
+        let escape = event.key == Key::Escape;
+        let chord = command.as_deref() == Some("layout.shortcutSheet");
+        if (escape || chord) && !tx.key_repeat() {
+            main.close_shortcut_sheet();
+        }
+        return escape || command.is_some();
+    }
+    let Some(command) = command else {
         return false;
     };
     // While a terminal or a web page has the keyboard its keys are the program's, but for those
@@ -681,6 +724,12 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     if command == "appearance.cycle" {
         return tx.key_repeat() || cycle_appearance(app);
     }
+    if command == "themeEditor.toggle" {
+        if !tx.key_repeat() {
+            app.toggle_theme_editor();
+        }
+        return true;
+    }
     let (name, number) = numbered(&command);
     if matches!(name, "thread.recent.next" | "thread.recent.previous") {
         // Not over the palette or a dialog.
@@ -692,6 +741,18 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
             app.recent_threads(name == "thread.recent.previous", event, tx);
         }
         return !asked;
+    }
+    if matches!(name, "composer.host" | "composer.cycleHost") {
+        return host_key(app, name, tx);
+    }
+    if name == "composer.dictation" {
+        // What the keys begin ends when they are let go, if they were held.
+        let before = main.recordings_begun();
+        let taken = main.run_command(&command, now, tx);
+        if main.recordings_begun() != before {
+            main.hold_dictation_keys(self::name(&event.key), event.mods, now);
+        }
+        return taken;
     }
     if name == "thread.undo" && several {
         return main.reaches(name, Reach::List) && (tx.key_repeat() || app.undo_newest());
@@ -714,11 +775,41 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     tx.key_repeat() || app.go_in_list(to, tx)
 }
 
+/// `composer.host` opens the list of machines of a new thread, `composer.cycleHost` takes the next
+/// of them. Nothing where the project is on one machine only.
+fn host_key(app: &mut App, name: &str, tx: &mut Tx) -> bool {
+    let main = app.main();
+    if !main.is_some_and(|main| main.reaches(name, Reach::Thread)) {
+        return false;
+    }
+    let facts = app.spread_facts();
+    let Some(facts) = facts.filter(|facts| facts.machines.len() > 1) else {
+        return false;
+    };
+    if tx.key_repeat() {
+        return true;
+    }
+    if name == "composer.host" {
+        if let Some(main) = app.main_mut() {
+            main.open_machine_menu();
+        }
+        app.spread_tick(tx);
+        return true;
+    }
+    let machines = &facts.machines;
+    let here = machines.iter().position(|one| one.current).unwrap_or(0);
+    let next = &machines[(here + 1) % machines.len()];
+    app.choose_machine(&next.environment, tx);
+    true
+}
+
 /// The commands that work while a program has the keyboard: a web page, or a `terminal`, which
 /// gives up those of `handleBeforeKey` (`ThreadTerminalDrawer.tsx`).
 fn taken_from_program(command: &str, terminal: bool) -> bool {
-    matches!(command, "thread.previous" | "thread.next")
-        || command.starts_with("preview.")
+    matches!(
+        command,
+        "thread.previous" | "thread.next" | "rightPanel.toggleMaximized"
+    ) || command.starts_with("preview.")
         || terminal
             && (command == "diff.toggle"
                 || command.starts_with("terminal.")
@@ -731,6 +822,16 @@ impl Main {
         self.settings_page() == Some(SettingsPage::Keybindings)
             && self.binding_edit().is_some_and(|edit| edit.recording)
             && tx.focused() == Some(settings::CAPTURE)
+    }
+
+    /// The sheet of every shortcut is over the window.
+    #[must_use]
+    pub fn shows_shortcut_sheet(&self) -> bool {
+        self.shortcuts.sheet
+    }
+
+    pub fn close_shortcut_sheet(&mut self) {
+        self.shortcuts.sheet = false;
     }
 
     /// The command of a key press.
@@ -797,7 +898,8 @@ impl Main {
         // The palette has the keyboard to itself, and so have the dialogs.
         let asked = self.places.adding.is_some()
             || self.asking_delete().is_some()
-            || self.add_secret_dialog().is_some();
+            || self.add_secret_dialog().is_some()
+            || self.shortcuts.sheet;
         if self.palette().is_some() && !palette || palette && asked {
             return false;
         }
@@ -811,6 +913,10 @@ impl Main {
 
     /// Does what a command says. False when it has no function, or nothing to do here.
     pub fn run_command(&mut self, command: &str, now: Millis, tx: &mut Tx) -> bool {
+        let script = command.strip_prefix("script.");
+        if let Some(id) = script.and_then(|rest| rest.strip_suffix(".run")) {
+            return self.run_script_key(id, tx);
+        }
         let (name, number) = numbered(command);
         let Some(&(_, reach, run)) = DONE.iter().find(|(of, ..)| *of == name) else {
             return false;
@@ -858,6 +964,28 @@ impl Main {
             }
             _ => run(self, tx),
         }
+    }
+}
+
+impl Main {
+    /// `script.<id>.run`: the project's action with that id, in the thread's folder.
+    fn run_script_key(&mut self, id: &str, tx: &mut Tx) -> bool {
+        if !self.reaches("script", Reach::Thread) {
+            return false;
+        }
+        let pane = self.talk_pane();
+        let ran = self.in_pane(pane, |main| {
+            let listed = main.project_actions();
+            let action = listed.into_iter().find(|action| action.id() == id);
+            let found = action.filter(|_| main.thread_row().is_some());
+            if let Some(action) = &found
+                && !tx.key_repeat()
+            {
+                main.run_action(id, &action.command, action.opens());
+            }
+            found.is_some()
+        });
+        ran == Some(true)
     }
 }
 

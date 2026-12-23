@@ -30,7 +30,11 @@ a reactor on `run.updated`; `CmdQueue` is the feature.
   still queued is then for `talia-recovery` at the next start.
 - A message that tells of a delegated task's question is cancelled when the question has closed before
   its turn could start.
-- A start that would leave a conversation a rewind works on waits for the rewind.
+- A start that would leave a conversation a rewind works on waits for the rewind. If the wait itself
+  keeps failing (four reads of the outbox), the start goes ahead and looks there again, as upstream does.
+- What settles a child's work besides the end of its run (a task of its own that ends, a provider
+  thread that lets go of its last one) is handed to delegation from this queue, so that it comes
+  behind what the run's end does, such as the next try of a continuation.
 - A message sent into a turn that the agent did not confirm before the turn ended is sent again, as a
   `message.dispatch` of its own (`command:unread-steer:<run>:<message>`), in the queue place it would
   have had. This happens when a run ends, before each message, after a change of a pull request watch

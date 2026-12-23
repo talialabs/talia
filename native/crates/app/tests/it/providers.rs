@@ -327,6 +327,60 @@ fn a_key_a_driver_asks_for_is_read_from_a_provider_and_taken_away() {
 }
 
 #[test]
+fn a_server_password_is_read_from_a_provider_in_the_wizard_and_in_the_card() {
+    let mut runtime = tall("providers-field-source");
+    press(&mut runtime, "add-provider");
+    press(&mut runtime, "add-driver-opencode");
+    press(&mut runtime, "add-next");
+    type_in(&mut runtime, "add-label", "Work");
+    press(&mut runtime, "add-next");
+    type_in(&mut runtime, "add-config-serverPassword", TYPED);
+    pick(
+        &mut runtime,
+        "add-config-source-serverPassword",
+        "Team vault",
+    );
+    assert!(runtime.find("add-config-serverPassword").is_none());
+    let path = "add-config-serverPassword-reference";
+    type_in(&mut runtime, path, "op://Lighthouse/OpenCode/password");
+    // No Return: the press takes the path as it stands.
+    press(&mut runtime, "add-instance");
+    let (_, payload) = asked(&runtime);
+    let source = json!({"provider": "team", "reference": "op://Lighthouse/OpenCode/password"});
+    let made = &payload["providerInstanceMutation"];
+    assert_eq!(made["instance"]["config"]["serverPassword"], source);
+    assert!(!payload.to_string().contains(TYPED));
+
+    let id = made["instanceId"].as_str().expect("an id").to_owned();
+    take(&mut runtime, &id);
+    // The server's next snapshot lists the new account.
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut config = main.server_config().value().clone();
+    let listed = json!({"instanceId": id, "driver": "opencode", "enabled": true,
+        "installed": true, "status": "ready", "auth": {"status": "unknown"}, "models": []});
+    config["providers"]
+        .as_array_mut()
+        .expect("a list")
+        .push(listed);
+    main.set_config(&config);
+    main.show_provider(&id);
+    settle(&mut runtime);
+    let shown = Text::ConfigRef("serverPassword");
+    assert_eq!(
+        words_of(&runtime, Scope::Detail, shown),
+        "op://Lighthouse/OpenCode/password"
+    );
+    pick(
+        &mut runtime,
+        "provider-config-source-serverPassword",
+        "Value",
+    );
+    let (_, payload) = asked(&runtime);
+    let left = &payload["providerInstanceMutation"]["instance"];
+    assert_eq!(left["config"]["serverPassword"], Value::Null);
+}
+
+#[test]
 fn taking_the_mask_off_does_not_show_what_was_typed() {
     let mut runtime = tall("providers-second");
     press(&mut runtime, "provider-var-add");
@@ -344,6 +398,7 @@ fn a_password_of_the_wizard_is_masked_and_leaves_its_field() {
     press(&mut runtime, "add-provider");
     press(&mut runtime, "add-driver-opencode");
     press(&mut runtime, "add-next");
+    type_in(&mut runtime, "add-label", "Work");
     press(&mut runtime, "add-next");
     type_in(&mut runtime, "add-config-serverPassword", TYPED);
     assert!(!all_said(&runtime).contains(TYPED));
@@ -411,6 +466,29 @@ fn send_a_key(runtime: &mut Runtime<App>) -> u64 {
     assert_ne!(first, number);
     answer(runtime, first, Ok(as_it_is(runtime)));
     number
+}
+
+#[test]
+fn a_value_is_typed_while_the_answer_to_its_name_arrives() {
+    let mut runtime = tall("providers-second");
+    press(&mut runtime, "provider-var-add");
+    let rows = &main_of(&runtime).provider_editor().expect("a card").rows;
+    let id = rows.last().expect("the new row").id;
+    type_in(&mut runtime, &format!("provider-var-name-{id}"), "PASS");
+    // Leaving the name saves the row, and the answer comes before the first letter.
+    press(&mut runtime, &format!("provider-var-value-{id}"));
+    let (first, payload) = asked(&runtime);
+    let mut settings = as_it_is(&runtime);
+    settings["providerInstances"]["claude_work"]["environment"] = saved_variables(&payload).clone();
+    answer(&mut runtime, first, Ok(settings));
+    for letter in TYPED.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    return_key(&mut runtime);
+
+    let (number, payload) = asked(&runtime);
+    assert_ne!(first, number, "the value was not sent");
+    assert_eq!(saved_variables(&payload)[2]["value"], TYPED);
 }
 
 /// The settings the server has, as an answer says them.
@@ -870,4 +948,18 @@ fn a_second_claude_account_is_added_used_and_removed_on_a_real_server() {
 
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+#[test]
+fn a_session_without_the_right_is_told_it_cannot_check_a_secret() {
+    let mut runtime = tall("providers-sources");
+    let id = row_id(&runtime, "GITHUB_TOKEN");
+    let check = format!("provider-var-{id}-check");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_may_check_secrets(false);
+    settle(&mut runtime);
+    assert!(all_said(&runtime).contains("You cannot check secrets on this environment"));
+    let before = actions(&runtime).len();
+    press(&mut runtime, &check);
+    assert_eq!(actions(&runtime).len(), before);
 }

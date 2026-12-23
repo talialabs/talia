@@ -3,6 +3,8 @@
 use std::path::PathBuf;
 
 use talia_agent_scope::AgentScopes;
+use talia_app::Want;
+use talia_kernel::ProviderSnapshots;
 use talia_provider::{Continuations, McpSessions};
 
 use crate::process::Env;
@@ -23,4 +25,6 @@ pub struct Host {
     pub scopes: AgentScopes,
     /// `backgroundCompactionEnabled`, read each time it matters.
     pub background_compaction: std::sync::Arc<dyn Fn() -> bool + Send + Sync>,
+    /// Told of a list that changed by itself.
+    pub snapshots: Want<dyn ProviderSnapshots>,
 }

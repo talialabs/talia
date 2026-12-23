@@ -129,6 +129,20 @@ impl DelegationHooks for Delegation {
         Ok(())
     }
 
+    fn settles_child_work(&self, event: &StoredEvent) -> bool {
+        match &event.event.body {
+            // A child whose run ended before its background work has no result yet.
+            EventBody::SubagentUpdated(task) => !task.status.is_work_active(),
+            EventBody::ProviderThreadUpdated(thread) => self.lost_holding_task(thread),
+            _ => false,
+        }
+    }
+
+    async fn child_work_settled(&self, child: &ThreadId) -> Result<(), DispatchError> {
+        self.update_parent(child, None).await;
+        Ok(())
+    }
+
     async fn run_ended(&self, run: &Run) -> Result<(), DispatchError> {
         let dispatcher = self.services().dispatcher.get();
         let lock = dispatcher.lock_thread(&run.thread_id).await;
@@ -190,7 +204,8 @@ impl Reactor for Delegation {
         "delegation"
     }
 
-    /// The end of a run comes from the queue, which reacts to it first.
+    /// The end of a run comes from the queue, which reacts to it first; what
+    /// settles a child's other work comes from it too, behind that.
     fn wants(&self, event: &StoredEvent) -> bool {
         match &event.event.body {
             EventBody::RunUpdated(run) => match run.status {
@@ -203,9 +218,6 @@ impl Reactor for Delegation {
                 }
                 _ => false,
             },
-            // A child whose run ended before its background work has no result yet.
-            EventBody::SubagentUpdated(task) => !task.status.is_work_active(),
-            EventBody::ProviderThreadUpdated(thread) => self.lost_holding_task(thread),
             _ => false,
         }
     }

@@ -17,9 +17,9 @@ use talia_contracts::{
     OrchestrationV2SubagentOrigin,
 };
 use talia_kernel::{
-    Cause, Dispatcher, Env, EventFilter, EventSink, ImportedWork, ProjectFolders, Reactor, Reads,
-    SettingsReader, SettleScripts, SettlementPullRequests, TerminalActivity, ThreadShells, Write,
-    cause,
+    Cause, Dispatcher, Env, EventFilter, EventSink, FirstSweep, ImportedWork, ProjectFolders,
+    Reactor, Reads, SettingsReader, SettleScripts, SettlementPullRequests, TerminalActivity,
+    ThreadShells, Write, cause,
 };
 use talia_model::{
     Event, EventBody, EventDraft, RunStatus, StoredEvent, Subagent, ThreadId, TurnItem,
@@ -96,6 +96,8 @@ struct Inner {
     full_wanted: Notify,
     full_pending: AtomicBool,
     full_busy: watch::Sender<usize>,
+    /// Cancelled once the first sweep of every thread is over.
+    first_sweep: CancellationToken,
     threads: Mutex<HashMap<ThreadId, ThreadSweep>>,
     other_busy: watch::Sender<usize>,
     slots: Semaphore,
@@ -123,6 +125,7 @@ impl Settlement {
             full_wanted: Notify::new(),
             full_pending: AtomicBool::new(false),
             full_busy: watch::Sender::new(0),
+            first_sweep: CancellationToken::new(),
             threads: Mutex::default(),
             other_busy: watch::Sender::new(0),
             slots: Semaphore::new(THREAD_SWEEPS),
@@ -180,6 +183,7 @@ impl Settlement {
                 service.0.full_wanted.notified().await;
                 service.0.full_pending.store(false, Ordering::Release);
                 service.sweeper().sweep(None, None).await;
+                service.0.first_sweep.cancel();
                 service.0.full_busy.send_modify(|busy| *busy -= 1);
             }
         });
@@ -406,6 +410,13 @@ impl Settlement {
         };
         services.sink.get().write(write).await.map_err(cause)?;
         Ok(())
+    }
+}
+
+#[async_trait]
+impl FirstSweep for Settlement {
+    async fn swept(&self) {
+        self.0.first_sweep.cancelled().await;
     }
 }
 

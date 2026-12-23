@@ -135,6 +135,9 @@ impl Main {
 
     /// "Remove" of a server that failed: asks first.
     pub fn ask_remove_failed(&mut self, failure: &Failure) {
+        if self.mcp_managed(&failure.setting()).is_some() {
+            return;
+        }
         if let Some(held) = tools::held(self.server_config().settings(), failure) {
             self.ask_remove_held(&failure.name, held);
         }
@@ -142,6 +145,9 @@ impl Main {
 
     /// The bin of a row of a project's own list: asks first.
     pub fn ask_remove_project_server(&mut self, project: &str, name: &str) {
+        if self.mcp_managed(&format!("mcpServers.{name}")).is_some() {
+            return;
+        }
         let configs = tools::project_configs(self.server_config().settings(), project);
         let Some(config) = configs.get(name) else {
             return;

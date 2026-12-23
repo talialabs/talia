@@ -2,8 +2,8 @@
 //! with its own field (`SideThreadPane`), which also shows a subagent.
 
 use rune::{
-    ClipboardContent, Color, El, GrowthSpec, Icon, ScrollSpec, Shadow, Tx, col, el, icon, memo,
-    row, text,
+    ClipboardContent, Color, El, FileDialogOptions, GrowthSpec, Icon, KeyEvent, ScrollSpec, Shadow,
+    Tx, col, el, icon, memo, row, text,
 };
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
@@ -12,10 +12,10 @@ use talia_native_client::timeline::Row;
 
 use crate::app::forks::{Chat, SideLine};
 use crate::app::pasted::Place;
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main, Screen, handoff_request};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
-use crate::{icons, pane_view, pasted_view, thread};
+use crate::{attachments, choose, composer, icons, pane_view, pasted_view, thread};
 
 mod agent;
 mod ask;
@@ -208,7 +208,7 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
     };
     // A subagent of the agent's own program takes no messages.
     let under = match (row.filter(|row| row.runs_under.is_some()), &words.above) {
-        (None, _) | (_, Above::Side) => Some(field(look, main, chat, thread)),
+        (None, _) | (_, Above::Side) => Some(writing(look, main, chat, thread)),
         (Some(row), Above::Agent) => Some(agent::read_only(look, main, row)),
         (Some(_), Above::Nothing) => None,
     };
@@ -217,9 +217,22 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
         .child(read)
         .children((chat.problem().is_some() && chat.loaded()).then(|| thread::not_synced(look)))
         .children(ask::card(look, main, thread))
+        .children(attachments::view(look, main, thread).map(|strip| strip.mx(INSET)))
         // Keys that were pasted into the field wait above it.
         .children(pasted_view::view(look, main, &Place::side(thread)).map(|keys| keys.px(INSET)))
         .children(under)
+}
+
+/// The field, and under it what the next message goes with: the composer's own line and lists.
+fn writing(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
+    let list = choose::menu(look, main).filter(|_| main.menu_of() == Some(thread));
+    col()
+        .key("side-writing")
+        .pb(6.0)
+        .child(field(look, main, chat, thread))
+        .child(choose::line(look, main, Some(thread), true, false).mx(INSET))
+        .children(list)
+        .on_key(choose::key)
 }
 
 /// Whose side chat this is, above what was said in it.
@@ -390,6 +403,13 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str, label: &str)
                     let source = chat.source(&item.id).unwrap_or(&of_row);
                     aside.call = Some(source.to_owned());
                 }
+                let around = match line {
+                    Row::Item(item) => match &item.kind {
+                        Kind::Handoff(asked) => handoff_request::around(app, main, &item.id, asked),
+                        _ => Default::default(),
+                    },
+                    _ => Default::default(),
+                };
                 let shown = Shown {
                     look: app.look(dark),
                     open: main.open.contains(line.key()),
@@ -406,6 +426,7 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str, label: &str)
                     pane: main.pane(),
                     secrets: &main.secrets,
                     handoffs: &main.handoff_cards,
+                    around: &around,
                     link_cards: &main.link_cards,
                     machines: &app.machines.known,
                     links: main,
@@ -420,6 +441,7 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str, label: &str)
                     // The pane's revision moves when something of a card does.
                     main.revision,
                     main.pane(),
+                    around.clone(),
                 );
                 let deps = (revision, dark, now, drawn);
                 // It is built when it is scrolled to, so the walk over the pane misses it.
@@ -447,7 +469,9 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str, label: &str)
 
 fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
     let (edited, sent) = (thread.to_owned(), thread.to_owned());
-    let (typed, pasted) = (thread.to_owned(), thread.to_owned());
+    let typed = thread.to_owned();
+    let (pasted, dropped) = (thread.to_owned(), thread.to_owned());
+    let secret = thread.to_owned();
     let label = match main.side_is_agent(thread) {
         true => "Subagent message",
         false => "Side chat message",
@@ -468,6 +492,9 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
             },
             Screen::Pairing(_) => &mut app.nowhere,
         })
+        .on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
+            composer::paste(app, event, &pasted)
+        })
         .on_input_selection(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.side_typed(&typed);
@@ -476,8 +503,9 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         // A key is kept out of this field too.
         .on_input_paste(
             move |app: &mut App, content: &ClipboardContent, _: &mut Tx| {
+                app.release_undo_keys();
                 let main = app.main_mut();
-                main.is_some_and(|main| main.paste_side_keys(&pasted, content.text()))
+                main.is_some_and(|main| main.paste_side_keys(&secret, content.text()))
             },
         )
         .on_submit(move |app: &mut App, _: &mut Tx| {
@@ -491,7 +519,6 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
     row()
         .key("side-composer")
         .mx(INSET)
-        .mb(12.0)
         .mt(6.0)
         .pl(6.0)
         .pr(8.0)
@@ -501,15 +528,52 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         .radius(18.0)
         .fill(look.raised)
         .box_shadow(look.raised_shadow)
+        .on_drop_files(move |app: &mut App, paths, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.attach_files_to(&dropped, paths);
+            }
+        })
         .child(col().grow(1.0).min_w(0.0).child(input))
+        .child(attach(look, thread))
         .child(button)
+}
+
+fn attach(look: &Look, thread: &str) -> El {
+    let thread = thread.to_owned();
+    el().key("side-attach")
+        .role("button")
+        .focusable(true)
+        .label("Attach files")
+        .size(32.0, 32.0)
+        .radius(10.0)
+        .center()
+        .child(icon(&icons::ATTACH, 16.0).color(look.muted))
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            let asked_from = app.place();
+            let pane = app.main().map(Main::pane);
+            let thread = thread.clone();
+            let options = FileDialogOptions::default();
+            tx.open_files(options, move |app: &mut App, chosen, _: &mut Tx| {
+                let Some(entered) = pane.and_then(|pane| app.enter_pane(pane)) else {
+                    return;
+                };
+                // The files were chosen for the side chat the button was pressed on.
+                if app.place() == asked_from
+                    && let (Some(main), Ok(Some(paths))) = (app.main_mut(), chosen)
+                {
+                    main.attach_files_to(&thread, &paths);
+                }
+                app.leave_pane(entered);
+            });
+        })
 }
 
 /// Send, or stop while something runs and nothing is written.
 fn action(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
-    let written = !chat.field.text.trim().is_empty();
+    let attached = !main.pictures_for(thread).is_empty() || !main.files_for(thread).is_empty();
+    let written = !chat.field.text.trim().is_empty() || attached;
     let stops = !written && main.side_running(thread);
-    let open = !main.side_deleting(thread);
+    let open = !main.side_deleting(thread) && main.files_ready_of(thread);
     let blocked = main.keys_block_at(&Place::side(thread));
     let connected = matches!(main.view.connection, Connection::Connected { .. });
     let can = stops || open && written && connected && blocked.is_none();

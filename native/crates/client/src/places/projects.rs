@@ -4,6 +4,7 @@
 
 use serde_json::{Value, json};
 
+use super::clone_layout;
 use super::search::{Bases, score};
 use crate::client::Call;
 use crate::time::Millis;
@@ -23,25 +24,35 @@ pub fn initial(base: Option<&str>) -> String {
     if base.is_empty() {
         return "~/".into();
     }
-    let anchored = ["~/", "/", "./", "../"]
+    let anchored = ["~/", "/", "./", "../", ".\\", "..\\"]
         .iter()
         .any(|start| base.starts_with(start));
-    if anchored || base == "~" {
+    if anchored || ["~", ".", ".."].contains(&base) || windows(base) {
         ended(base)
     } else {
         ended(&format!("~/{base}"))
     }
 }
 
-/// With the `/` that says it is a folder.
+/// `isWindowsAbsolutePath`: of a drive or of a share.
+fn windows(path: &str) -> bool {
+    path.starts_with("\\\\")
+        || matches!(
+            path.as_bytes(),
+            [drive, b':'] | [drive, b':', b'/' | b'\\', ..] if drive.is_ascii_alphabetic()
+        )
+}
+
+/// With the separator that says it is a folder (`ensureBrowseDirectoryPath`).
 #[must_use]
 pub fn ended(path: &str) -> String {
     let path = path.trim();
-    if path.is_empty() || path.ends_with('/') {
-        path.into()
-    } else {
-        format!("{path}/")
+    let unix = path.starts_with('/');
+    if path.is_empty() || path.ends_with('/') || (!unix && path.ends_with('\\')) {
+        return path.into();
     }
+    let back = windows(path) || (!unix && path.contains('\\'));
+    format!("{path}{}", if back { '\\' } else { '/' })
 }
 
 /// Whether the field holds a path that can be listed.
@@ -179,10 +190,19 @@ pub fn clone_name(url: &str) -> &str {
     }
 }
 
-/// Where a clone of `url` goes at first.
+/// Where a clone of `url` goes at first (`getCloneDirectoryPath`). `repository` names it where
+/// there are no host folders: the address itself, or what the host calls the repository.
 #[must_use]
-pub fn destination(base: Option<&str>, url: &str) -> String {
-    format!("{}{}", initial(base), clone_name(url))
+pub fn destination(base: Option<&str>, url: &str, repository: &str, host_folders: bool) -> String {
+    let base = initial(base);
+    let folders = host_folders.then(|| clone_layout::repository_path(url));
+    let mut name = folders
+        .flatten()
+        .unwrap_or_else(|| clone_name(repository).to_owned());
+    if base.ends_with('\\') {
+        name = name.replace('/', "\\");
+    }
+    format!("{base}{name}")
 }
 
 /// `project.create` for a folder, which is made if it is not there.
@@ -277,7 +297,8 @@ mod tests {
         assert_eq!(clone_name("ssh://git@host/x/y/"), "y");
         assert_eq!(clone_name("file:///srv/repo.git"), "repo");
         assert_eq!(clone_name("https://github.com"), "");
-        assert_eq!(destination(Some("code"), "https://h/o/r.git"), "~/code/r");
+        let url = "https://h/o/r.git";
+        assert_eq!(destination(Some("code"), url, url, false), "~/code/r");
     }
 
     #[test]

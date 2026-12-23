@@ -3,6 +3,8 @@
 
   scripts/install <package folder> [--home <dir>]
 
+A download of a release has this file in it: `scripts/install .` installs that one.
+
   <home>/.local/share/talia-apps/<commit>/  one folder a version, never changed
   <home>/.local/share/talia-app             a link to the one that is used
 
@@ -21,7 +23,7 @@ import argparse, errno, fcntl, hashlib, os, re, shlex, shutil, subprocess, sys, 
 
 INSTALLING = ".installing"
 # What a version consists of. talia-service has the same list, in command.rs.
-PARTS = ("talia", "VERSION", "web", "web-redesign", "LICENSE", "LICENSE-upstream", "README.md", "THIRD-PARTY.txt")
+PARTS = ("talia", "VERSION", "web", "web-redesign", "LICENSE", "LICENSE-upstream", "README.md", "THIRD-PARTY.txt", "scripts")
 # Somebody may be about to use one that was installed just now.
 YOUNG = 60 * 60
 
@@ -65,12 +67,18 @@ def other_in(folder):
     """Something in the folder of a version that is no part of it, a database or a
     repository of somebody for example, or what cannot be read. None: there is nothing."""
     unread = []
+    scripts = os.path.join(folder, "scripts")
     for at, folders, files in os.walk(folder, onerror=lambda error: unread.append(error.filename)):
         if unread:
             break
         for name in sorted(folders + files):
+            if at == folder:
+                known = name in PARTS
+            else:
+                # Of `scripts` a version has the installer alone: the rest is somebody's.
+                known = at != scripts or name == "install" and name in files
             # Finder leaves one wherever somebody has looked.
-            known = at != folder or name in PARTS or name == ".DS_Store" and name in files
+            known = known or name == ".DS_Store" and name in files
             if not known or ".sqlite" in name or name.endswith(".db") or name == ".git":
                 return os.path.join(at, name)
     return unread[0] if unread else None
@@ -369,12 +377,17 @@ def remove(folder):
         print(f"Note: {folder} could not be removed: {error}")
 
 
+# Holds something once `talia-app` points to the new version.
+SWITCHED = []
+
+
 def switch(link, target):
     new = os.path.join(os.path.dirname(link), ".talia-app.new")
     if os.path.lexists(new):
         os.remove(new)
     os.symlink(os.path.relpath(target, os.path.dirname(link)), new)
     os.replace(new, link)
+    SWITCHED.append(target)
     sync(os.path.dirname(link))
 
 
@@ -484,7 +497,7 @@ def install(package, home, home_given, locked):
         try:
             switch(link, target)
         except OSError:
-            if is_folder:
+            if is_folder and not SWITCHED:
                 os.rename(previous, link)
             raise
 
@@ -556,10 +569,14 @@ def main():
     try:
         install(arguments.package, arguments.home or os.path.expanduser("~"),
                 arguments.home is not None, arguments.locked)
-    except Refused as refused:
-        sys.exit(f"Not installed: {refused}")
-    except OSError as error:
-        sys.exit(f"Not installed: {error}")
+    except Exception as error:
+        if SWITCHED:
+            print(f"Note: the new version is installed, in {SWITCHED[0]}, but what comes after that "
+                  f"failed: {error}")
+        elif isinstance(error, (Refused, OSError)):
+            sys.exit(f"Not installed: {error}")
+        else:
+            raise
 
 
 main()

@@ -4,7 +4,9 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use talia_app::Phase;
-use talia_kernel::{DispatchError, EffectHandler, MissedEnd, PendingEffect, Reactor};
+use talia_kernel::{
+    DelegationHooks, DispatchError, EffectHandler, MissedEnd, PendingEffect, Reactor,
+};
 use talia_model::*;
 use talia_provider::{CompactionSource, CompactionStart};
 
@@ -269,9 +271,10 @@ pub async fn reaction_matches(name: &str, reported: usize) -> World {
         hooks.run_ended(run).await.unwrap();
         hooks.child_run_ended(&run.thread_id, run).await.unwrap();
     }
-    let reactor = &world.services.reactor;
-    for event in settled.iter().filter(|event| reactor.wants(event)) {
-        reactor.handle(event).await.unwrap();
+    for event in &settled {
+        if !react(&world, event).await {
+            continue;
+        }
         // It has a queue of its own for wakes, which nothing sends.
         let dispatcher = world.services.dispatcher.get();
         let parent = ThreadId::new("thread:parent").unwrap();
@@ -486,6 +489,21 @@ pub fn pending(answer: &Value, kind: &str) -> PendingEffect {
     }
 }
 
+/// As the server's reactors do, of which the queue's hands on what settles a
+/// child's work. Whether the event was anybody's.
+async fn react(world: &World, event: &StoredEvent) -> bool {
+    let delegation = &world.services.reactor;
+    if delegation.settles_child_work(event) {
+        let child = &event.event.thread_id;
+        delegation.child_work_settled(child).await.unwrap();
+    } else if delegation.wants(event) {
+        delegation.handle(event).await.unwrap();
+    } else {
+        return false;
+    }
+    true
+}
+
 /// Goes on with a turn that was cut off and checks that this stores what upstream
 /// stored, once, however often it is done.
 pub async fn continuation_matches(name: &str) {
@@ -524,9 +542,7 @@ pub async fn stop_matches(name: &str) {
         done.unwrap();
     }
     for event in world.events_after(from).await.iter().map(stored) {
-        if reactor.wants(&event) {
-            reactor.handle(&event).await.unwrap();
-        }
+        react(&world, &event).await;
     }
     // The rest is what became of the parent's own turn.
     let is_ours = |row: &&Value| {

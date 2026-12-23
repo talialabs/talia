@@ -17,6 +17,9 @@ use super::commits::pulls::Shown;
 use super::notices::Notice;
 
 pub const WAKE: WakeKey = WakeKey::new(100);
+/// "Save over it" takes no press this soon after it appears: a press meant for "Save", such as
+/// the second of a slow double click, has not read the newer text.
+const TOO_SOON: Millis = 400;
 /// How long the typing rests before the host is asked.
 const REST: Millis = 250;
 const WITHIN: Duration = Duration::from_secs(120);
@@ -84,8 +87,9 @@ struct Field {
     typed: TextEdit,
     /// What the host had when the rewriting began, or when it was last found changed.
     from: String,
-    /// What the host was found to have instead, which is shown before anything goes over it.
-    changed: Option<String>,
+    /// What the host was found to have instead, which is shown before anything goes over it, and
+    /// when.
+    changed: Option<(String, Millis)>,
 }
 
 impl State {
@@ -366,7 +370,7 @@ impl Main {
     #[must_use]
     pub fn pull_field_changed(&self, part: Part) -> Option<&str> {
         let field = self.pull_edit.fields.get(&(self.edit_key()?, part))?;
-        field.changed.as_deref()
+        field.changed.as_ref().map(|(now, _)| now.as_str())
     }
 
     pub(crate) fn pull_field_mut(&mut self, part: Part) -> Option<&mut TextEdit> {
@@ -407,7 +411,7 @@ impl Main {
     /// Writes the field to the host, which is read first: what somebody else has written there
     /// since the rewriting began is shown, and goes only under a second press. The field stays
     /// open, with its words, until the host has them.
-    pub fn save_pull_edit(&mut self, page: &str, part: Part) {
+    pub fn save_pull_edit(&mut self, page: &str, part: Part, now: Millis) {
         let may = self.pull_may_write();
         let Some(shown) = self.shown_pull().filter(|shown| may && shown.key == page) else {
             return;
@@ -416,7 +420,11 @@ impl Main {
         let Some(field) = self.pull_edit.fields.get(&at) else {
             return;
         };
-        if self.pull_edit.saving.contains_key(&at) {
+        let too_soon = field
+            .changed
+            .as_ref()
+            .is_some_and(|(_, at)| now < at + TOO_SOON);
+        if self.pull_edit.saving.contains_key(&at) || too_soon {
             return;
         }
         let typed = field.typed.text.clone();
@@ -484,6 +492,8 @@ impl Main {
         if self.pull_edit.saving.get(&at) != Some(&number) {
             return;
         }
+        let seen = self.time_noted();
+        let away = self.edit_key().as_ref() != Some(&at.0);
         let Some(field) = self.pull_edit.fields.get_mut(&at) else {
             self.pull_edit.saving.remove(&at);
             return;
@@ -498,8 +508,15 @@ impl Main {
         }
         if now != field.from {
             field.from.clone_from(&now);
-            field.changed = Some(now);
+            field.changed = Some((now, seen));
             self.pull_edit.saving.remove(&at);
+            if away {
+                let failed = match at.1 {
+                    Part::Title => "The title could not be saved",
+                    Part::Body => "Could not save the description",
+                };
+                self.not_saved_over(failed, shown.number);
+            }
             self.reread_pull(shown);
             return;
         }
