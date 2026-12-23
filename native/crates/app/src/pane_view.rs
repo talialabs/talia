@@ -152,8 +152,6 @@ pub(crate) fn with_caret(main: &Main, tx: &Tx) -> Option<PaneId> {
 pub(crate) struct Left {
     pane: PaneId,
     frame: u64,
-    /// On Rune's clock: later than this a menu that closes gives the keyboard back with the caret.
-    until: f64,
 }
 
 /// A press gave another pane the keyboard than the one with the caret. One in an open menu says
@@ -162,19 +160,24 @@ pub(crate) fn pressed_beside(app: &mut App, tx: &Tx) {
     let Some(pane) = app.caret_pane(tx) else {
         return;
     };
-    let (frame, until) = (tx.frame_id(), tx.clock() + MENU);
-    app.caret_left = (Some(pane) != front(app)).then_some(Left { pane, frame, until });
+    let frame = tx.frame_id();
+    app.caret_left = (Some(pane) != front(app)).then_some(Left { pane, frame });
 }
 
-/// Before another server gets the keyboard without a press, such as from a notification. A dialog of
-/// the one that had it goes away and gives the caret back to its pane, which would take the keyboard
-/// along: that is looked at as after a menu. A caret that is in a pane stays with its owner.
-pub(crate) fn fronts(app: &mut App, tx: &Tx) {
-    let (frame, until) = (tx.frame_id(), tx.clock() + MENU);
-    if app.caret_pane(tx).is_none()
-        && let Some(pane) = front(app)
+/// Another pane got the keyboard without a press, such as from a notification, while the caret was
+/// over the panes. A dialog that goes away then gives the caret back to the pane that had the
+/// keyboard, which would take it along: that is looked at as after a menu. A caret that is in a pane
+/// stays with its owner. For every `poll`, before what is over the panes is drawn anew.
+pub(crate) fn note_front(app: &mut App, tx: &Tx) {
+    let now = front(app);
+    let was = std::mem::replace(&mut app.had_keyboard, now);
+    if let Some(pane) = was
+        && was != now
+        && app.caret_left.is_none()
+        && app.caret_pane(tx).is_none()
     {
-        app.caret_left = Some(Left { pane, frame, until });
+        let frame = tx.frame_id();
+        app.caret_left = Some(Left { pane, frame });
     }
 }
 
@@ -182,7 +185,7 @@ pub(crate) fn fronts(app: &mut App, tx: &Tx) {
 /// it is looked at again.
 pub(crate) fn comes_back(app: &App, pane: PaneId, tx: &mut Tx) -> bool {
     let left = app.caret_left.as_ref();
-    let back = left.is_some_and(|left| left.pane == pane && tx.clock() < left.until);
+    let back = left.is_some_and(|left| left.pane == pane);
     if back {
         tx.wake_after_key(SETTLE, SETTLES);
     }
@@ -212,8 +215,9 @@ pub(crate) fn settle_caret(app: &mut App, tx: &mut Tx) -> bool {
         return false;
     }
     // It is nowhere while a menu is open, and nowhere at once when plain words were pressed.
-    // Nothing wakes for that: [`comes_back`] does when the menu is closed.
-    if now.is_none() && !pressed_now && tx.clock() < left.until {
+    // Nothing wakes for that: [`comes_back`] does when the menu is closed. The note stays until
+    // then: a press or Tab ends it before.
+    if now.is_none() && !pressed_now {
         return false;
     }
     app.caret_left = None;
@@ -224,8 +228,6 @@ pub(crate) fn settle_caret(app: &mut App, tx: &mut Tx) -> bool {
     stays
 }
 
-/// For how many seconds a menu that was opened by a press may be open.
-const MENU: f64 = 10.0;
 /// Until Rune has done the press, or has given the caret back.
 const SETTLE: WakeKey = WakeKey::new(187);
 const SETTLES: std::time::Duration = std::time::Duration::from_millis(50);

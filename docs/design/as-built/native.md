@@ -1832,8 +1832,10 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   the right button), and before a key the pane with the caret becomes the front one
   (`follow_caret`). `tx.blur()` in `on_any_press` is wrong: it is done after the press has given
   a field the focus. A test of a right click moves the pointer there first. While a menu is open
-  nothing wakes for the caret: `comes_back` looks again when it returns. After ten seconds the
-  menu's end gives the caret's pane the keyboard instead.
+  nothing wakes for the caret: `comes_back` looks again when it returns. The same
+  is done when another pane got the keyboard without a press while a dialog was over them
+  (`note_front`, every `poll`): a caret that comes back from there does not take the keyboard
+  along. A press or Tab ends the note.
 - With panes beside each other what has the focus and goes away leaves it nowhere
   (`pane_view::loses_focus`, asked in every run of `view`). Rune's rescue gives it to the next
   control of the window, which was a button of the pane beside, and `follow_caret` then gave
@@ -2092,6 +2094,9 @@ server, that server's panes come to the window: `[all panes of A][all panes of B
   A commit dialog, the question before a push and the list of repositories stay: they are not
   drawn while another server has the keyboard, and are there again with what was written when
   theirs has it (`git_actions::layers` draws those of the front server only).
+- The drafts at the head of the list are those of every server, the latest begun first
+  (`App::every_draft`; a new thread's `begun` is a time of day for that). A row's press, menu and
+  "Discard draft" are done on its server, as those of a thread's row are.
 - The caret and the keyboard go together over all servers: after a press `settle_caret`
   takes the caret out of the pane of another server, and `follow_caret` gives the server of the
   pane with the caret the keyboard before a key.

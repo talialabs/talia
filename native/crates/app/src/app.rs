@@ -233,6 +233,8 @@ pub struct App {
     /// Takes what is typed into a field that has just gone.
     pub nowhere: TextEdit,
     pub(crate) caret_left: Option<crate::pane_view::Left>,
+    /// The pane that had the keyboard when it was last looked at.
+    pub(crate) had_keyboard: Option<pane::PaneId>,
     pub(crate) split: crate::pane_view::Split,
     /// Stands for the diff of a screen that has none.
     pub(crate) no_diff: rune_kit::diff::DiffState,
@@ -662,6 +664,7 @@ impl App {
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
             caret_left: None,
+            had_keyboard: None,
             split: crate::pane_view::Split::default(),
             no_diff: rune_kit::diff::DiffState::default(),
             now: clock(),
@@ -1242,6 +1245,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     });
     changed |= app.tell_keys();
     changed |= app.window_asks(tx);
+    crate::pane_view::note_front(app, tx);
     changed |= crate::pane_view::settle_caret(app, tx);
     crate::pane_view::note_split(app, tx);
     changed |= app.share_choices();

@@ -629,7 +629,7 @@ fn a_key_is_for_the_pane_with_the_caret_when_another_got_the_keyboard_without_a_
 }
 
 /// What waits for the caret to come back from a menu wakes nobody while the menu is open, nor once
-/// it is closed. After a while a menu gives its pane the keyboard together with the caret.
+/// it is closed, however long it was open.
 #[test]
 fn nothing_wakes_for_a_caret_that_is_away() {
     let wakes = |runtime: &mut Runtime<App>, when: &str| {
@@ -660,11 +660,33 @@ fn nothing_wakes_for_a_caret_that_is_away() {
         assert_eq!(main_of(&runtime).keyboard_pane(), right);
         key(&mut runtime, Key::Escape);
         wakes(&mut runtime, "after the menu");
-        let late = seconds > 10.0;
-        assert_eq!(has_caret(&mut runtime, left), late, "{seconds}");
-        let keyboard = if late { left } else { right };
-        assert_eq!(main_of(&runtime).keyboard_pane(), keyboard, "{seconds}");
+        assert!(!has_caret(&mut runtime, left), "{seconds}");
+        assert_eq!(main_of(&runtime).keyboard_pane(), right, "{seconds}");
+        // Who then goes there is there.
+        press(&mut runtime, left, "message");
+        assert!(has_caret(&mut runtime, left), "{seconds}");
+        assert_eq!(main_of(&runtime).keyboard_pane(), left, "{seconds}");
     }
+}
+
+/// A dialog over the panes gives the caret back to the pane it came from. The pane that got the
+/// keyboard meanwhile, as from a notification, keeps it.
+#[test]
+fn a_dialog_that_closes_takes_no_keyboard_from_the_pane_that_got_it_meanwhile() {
+    let mut runtime = scene("beside-streaming");
+    let (left, right) = both(&runtime);
+    press(&mut runtime, left, "message");
+    main_mut(&mut runtime).open_snooze_form("t1", now());
+    settle(&mut runtime);
+    assert!(!has_caret(&mut runtime, left), "it is in the dialog");
+    main_mut(&mut runtime).focus_pane(right);
+    settle(&mut runtime);
+    key(&mut runtime, Key::Escape);
+    runtime.frame(0.1);
+    settle(&mut runtime);
+    assert!(main_of(&runtime).snooze_form().is_none());
+    assert_eq!(main_of(&runtime).keyboard_pane(), right);
+    assert!(!has_caret(&mut runtime, left));
 }
 
 /// Plain words take the caret from the pane beside at once, and a note stays that a menu may give it
