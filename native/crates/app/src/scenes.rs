@@ -374,6 +374,17 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("handoff", |app| handoff_scenes::question(app, false)),
     ("handoff-dark", |app| handoff_scenes::question(app, true)),
+    ("handoff-asked", |app| handoff_scenes::asked(app, false)),
+    ("handoff-asked-named", |app| {
+        handoff_scenes::asked_named(app, false);
+    }),
+    ("handoff-asked-fork", |app| {
+        handoff_scenes::asked_elsewhere(app, false);
+    }),
+    ("handoff-asked-done", |app| {
+        handoff_scenes::asked_answered(app, false);
+    }),
+    ("handoff-adopt", |app| handoff_scenes::adoptable(app, false)),
     ("handoff-moved", |app| {
         handoff_scenes::moved(app, false, "departed")
     }),

@@ -694,6 +694,7 @@ impl Main {
                 old.drafts.insert(open, words);
             }
         });
+        let unanswered = old.handoffs_unanswered();
         self.take_over_files(&mut old);
         self.take_over_undos(&mut old);
         self.take_over_records(&mut old);
@@ -731,6 +732,9 @@ impl Main {
                     "It may have been done. Look at the pull request before sending it again.",
                 ),
             );
+        }
+        for notice in unanswered {
+            self.notify(notice);
         }
         self.trackers_taken_over(&old.trackers);
         self.return_launches();

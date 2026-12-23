@@ -585,6 +585,7 @@ fn segment_rows(
                 | Kind::Plan { .. }
                 | Kind::Compaction { .. }
                 | Kind::Wake(_)
+                | Kind::HandoffRequest(_)
                 | Kind::Page(_)
         );
         let work = !waits && !stays;
