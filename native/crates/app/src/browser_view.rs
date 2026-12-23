@@ -11,6 +11,7 @@ use talia_native_client::browser::{Act, Button as Mouse, Controller, Input, Tab,
 use crate::app::browser::{ADDRESS, Area, Live, PAGE, Pressed};
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
+use crate::browser_draw_view;
 use crate::browser_extras;
 use crate::browser_extras_more;
 use crate::icons;
@@ -29,6 +30,9 @@ pub fn view(look: &Look, main: &Main, tab: &str, can_save: bool) -> El {
             .center()
             .child(text("Opening the browser…").font(SMALL).color(look.muted));
     };
+    if let Some(drawing) = browser_draw_view::view(look, main, &tab.id) {
+        return drawing;
+    }
     let live = main.page.live.as_ref().filter(|live| live.tab == tab.id);
     col()
         .grow(1.0)
@@ -236,6 +240,7 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>) -> El {
                 .min_w(0.0)
                 .child(field),
         )
+        .children(browser_draw_view::button(look, main, &tab.id))
         .child(browser_extras_more::more(look, main, tab))
 }
 
@@ -404,10 +409,6 @@ fn key(app: &mut App, down: bool, event: &KeyEvent, tx: &mut Tx) -> bool {
     match main.browser_key(down, event) {
         Pressed::No => false,
         Pressed::Done => true,
-        Pressed::Address => {
-            tx.focus(ADDRESS, true);
-            true
-        }
         Pressed::Leave => {
             tx.blur();
             true

@@ -497,6 +497,116 @@ git switch -q topic && git rebase -q main"###,
     Ok(())
 }
 
+/// A checkout of `bitbucket.org:acme/app` with a new branch, served by a
+/// script in place of `ssh`.
+const ON_BITBUCKET: &str = r#"git init -q --bare app.git
+printf '#!/bin/sh\nfor last; do :; done\nexec ${last%%%% *} "%s"\n' "$PWD/app.git" > app.ssh
+chmod +x app.ssh
+git init -q app && cd app
+git config core.sshCommand "$PWD/../app.ssh"
+git config ssh.variant simple
+echo a > a && git add -A && git commit -qm Start
+git remote add origin git@bitbucket.org:acme/app.git
+git push -qu origin main
+git remote set-head origin main
+git switch -qc topic && echo b >> a && git commit -qam More"#;
+
+/// A Bitbucket that lists a pull request once one was posted, and notes every
+/// post.
+async fn bitbucket(posted: Arc<Mutex<Vec<Value>>>) -> Result<String> {
+    use axum::extract::Request;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let base = format!("http://{}/2.0", listener.local_addr()?);
+    let answer = move |request: Request| {
+        let posted = Arc::clone(&posted);
+        async move {
+            let (parts, body) = request.into_parts();
+            let body = axum::body::to_bytes(body, 1 << 20)
+                .await
+                .unwrap_or_default();
+            let mut posted = posted.lock().unwrap_or_else(PoisonError::into_inner);
+            let pull = json!({
+                "id": 4, "title": "More", "state": "OPEN",
+                "source": { "branch": { "name": "topic" },
+                            "repository": { "full_name": "acme/app" } },
+                "destination": { "branch": { "name": "main" },
+                                 "repository": { "full_name": "acme/app" } },
+                "created_on": "2026-01-01T00:00:00+00:00",
+                "updated_on": "2026-01-01T00:00:00+00:00",
+                "links": { "html": { "href": "https://bitbucket.org/acme/app/pull-requests/4" } },
+            });
+            let path = parts.uri.path();
+            let said = if parts.method == "POST" {
+                posted.push(serde_json::from_slice(&body).unwrap_or_default());
+                pull
+            } else if path.ends_with("/pullrequests") {
+                let listed: Vec<Value> = posted.iter().map(|_| pull.clone()).collect();
+                json!({ "values": listed })
+            } else if path.ends_with("/repositories/acme/app") {
+                json!({ "full_name": "acme/app", "mainbranch": { "name": "main" }, "links": {} })
+            } else {
+                json!({})
+            };
+            axum::Json(said)
+        }
+    };
+    let router = axum::Router::new().fallback(answer);
+    tokio::spawn(async move { axum::serve(listener, router).await });
+    Ok(base)
+}
+
+#[tokio::test]
+async fn a_pull_request_is_opened_on_bitbucket() -> Result<()> {
+    let heard = Arc::new(Heard::default());
+    let host = Host {
+        heard: Arc::clone(&heard),
+        writes: false,
+    };
+    let posted = Arc::new(Mutex::new(Vec::new()));
+    let api = bitbucket(Arc::clone(&posted)).await?;
+    let server = Server::with_environment(
+        &[&host],
+        &[
+            ("T3CODE_BITBUCKET_API_BASE_URL", api.as_str()),
+            ("T3CODE_BITBUCKET_ACCESS_TOKEN", "test-token"),
+        ],
+    )
+    .await?;
+    server.sh(ON_BITBUCKET)?;
+    server.project("app", "app", &json!([])).await?;
+    server.thread("talking", "app", None).await?;
+    let done = server
+        .run(json!({
+            "actionId": "a",
+            "cwd": format!("{}/app", server.root),
+            "action": "create_pr",
+            "threadId": "talking",
+        }))
+        .await;
+    ensure!(done["exit"]["_tag"] == "Success", "{done}");
+    let said = done["items"].to_string();
+    ensure!(said.contains("/pull-requests/4"), "{said}");
+    let posted = posted.lock().unwrap_or_else(PoisonError::into_inner);
+    let [new] = &posted[..] else {
+        anyhow::bail!("{posted:?}");
+    };
+    assert_eq!(new["source"]["branch"]["name"], "topic");
+    assert_eq!(new["destination"]["branch"]["name"], "main");
+
+    let commands = heard
+        .commands
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let [Command::Client(command)] = &commands[..] else {
+        anyhow::bail!("{commands:?}");
+    };
+    let command = serde_json::to_value::<&ClientCommand>(command)?;
+    assert_eq!(command["host"], "bitbucket.org");
+    assert_eq!(command["repository"], "acme/app");
+    assert_eq!(command["number"], 4);
+    Ok(())
+}
+
 /// `HOSTED`, and its new branch as pull request 3, gone from here.
 fn propose(server: &Server) -> Result<()> {
     server.sh(HOSTED)?;

@@ -11,13 +11,16 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use talia_app::Want;
 use talia_git::{GitDriver, GitSettings};
-use talia_kernel::{BranchHead, BranchPullRequests as _, PullRequestCheckout as _};
+use talia_kernel::{
+    BranchHead, BranchPullRequests as _, ForgeFailure, PublishedHead, PullRequestCheckout as _,
+    PullRequestCreation as _,
+};
 use talia_prims::{SystemClock, SystemRandom, Uuids};
 use talia_pull_requests::github::NoSettings;
 use talia_pull_requests::{BranchLookup, Listing};
 use talia_shell::ProjectShells;
 
-use crate::fake::{Answer, Fake};
+use crate::fake::{Answer, Fake, Seen};
 use crate::list::Projects;
 
 const TOKEN: &str = "test-token";
@@ -69,11 +72,47 @@ fn replay(fake: &Fake, api: &str, cases: &[Value]) {
         for one in asked {
             let mut reply = Answer::recorded(&one["reply"]);
             reply.body = reply.body.replace(api, &here);
-            replies.insert(path_of(api, one).to_owned(), reply);
+            replies.insert(asked_for(api, one), reply);
         }
     }
-    fake.server
-        .handle(move |seen| replies.get(&seen.path).cloned());
+    fake.server.handle(move |seen| {
+        replies
+            .get(&(seen.method.clone(), seen.path.clone()))
+            .cloned()
+    });
+}
+
+/// The method and path of a recorded request.
+fn asked_for(api: &str, asked: &Value) -> (String, String) {
+    let method = asked["method"].as_str().unwrap().to_owned();
+    (method, path_of(api, asked).to_owned())
+}
+
+/// The changes we asked for are upstream's, in its order, with the same token
+/// and body.
+fn same_writes(api: &str, seen: &[Seen], asked: &Value, name: &str) {
+    let ours = seen.iter().filter(|one| one.method != "GET");
+    let ours: Vec<_> = ours
+        .map(|one| {
+            let token = one.header("authorization");
+            let kind = one.header("content-type");
+            let sent = (one.method.clone(), one.path.clone(), one.body.clone());
+            (sent, token.map(str::to_owned), kind.map(str::to_owned))
+        })
+        .collect();
+    let theirs = asked.as_array().unwrap().iter();
+    let theirs: Vec<_> = theirs
+        .filter(|one| one["method"] != "GET")
+        .map(|one| {
+            let (method, path) = asked_for(api, one);
+            let body = one["sent"].as_str();
+            let body = body.map_or(Value::Null, |body| serde_json::from_str(body).unwrap());
+            let token = one["authorization"].as_str().map(str::to_owned);
+            let kind = one["contentType"].as_str().map(str::to_owned);
+            ((method, path, body), token, kind)
+        })
+        .collect();
+    assert_eq!(ours, theirs, "{name}");
 }
 
 fn listing(fake: &Fake, env: HashMap<String, String>) -> anyhow::Result<Arc<Listing>> {
@@ -109,7 +148,7 @@ fn listing(fake: &Fake, env: HashMap<String, String>) -> anyhow::Result<Arc<List
     Ok(Arc::new(listing))
 }
 
-/// What differs from one run to the next, or because these pages only read.
+/// What differs from one run to the next, or is not built.
 fn comparable(method: &str, mut answer: Value) -> Value {
     let listed = match method {
         "list" if answer["ok"].is_object() => Some(&mut answer["ok"]),
@@ -117,7 +156,6 @@ fn comparable(method: &str, mut answer: Value) -> Value {
         _ => None,
     };
     if let Some(listed) = listed {
-        listed["providers"][0]["actions"] = json!([]);
         for entry in listed["entries"].as_array_mut().into_iter().flatten() {
             entry["observedAt"] = json!(0);
         }
@@ -126,22 +164,24 @@ fn comparable(method: &str, mut answer: Value) -> Value {
     if let Some(error) = answer["error"].as_object_mut() {
         error.shift_remove("cause");
     }
+    if method == "checks" && answer["ok"].is_object() {
+        answer["ok"]["observedAt"] = json!(0);
+    }
     if method == "detail" && answer["ok"].is_object() {
         let ok = &mut answer["ok"];
-        for key in ["capabilities", "mergeCapabilities", "viewerPermissions"] {
-            ok[key] = Value::Null;
-        }
         ok["observedAt"] = json!(0);
+        // Files ticked as viewed are not built for Bitbucket.
+        let capabilities = ok["capabilities"].as_object_mut().unwrap();
+        capabilities.shift_remove("viewedFiles");
     }
     answer
 }
 
-/// What was asked. The pages only read, so nobody's permissions are asked
-/// for, nor who the viewer is where only those need it.
+/// What was asked, but for who the viewer is, which upstream asks elsewhere.
 fn asked_of<'a>(paths: impl IntoIterator<Item = &'a str>) -> BTreeSet<String> {
     paths
         .into_iter()
-        .filter(|path| !path.contains("/permissions/repositories") && *path != "/2.0/user")
+        .filter(|path| *path != "/2.0/user")
         .map(str::to_owned)
         .collect()
 }
@@ -173,6 +213,8 @@ async fn the_pages_of_a_bitbucket_project_answer_as_upstream_does() -> anyhow::R
                 "list" => listing.list(input).await,
                 "detail" => listing.detail(input).await,
                 "activity" => listing.activity(input).await,
+                "checks" => listing.checks(input).await,
+                "changeBreakdown" => listing.change_breakdown(input).await,
                 "summary" => {
                     let read = listing.linked_summary(input).await.unwrap();
                     read.map_err(|error| error.wire())
@@ -203,9 +245,6 @@ async fn the_pages_of_a_bitbucket_project_answer_as_upstream_does() -> anyhow::R
             if method == "summary" {
                 crate::sync::same_summary(&said, &case["answer"]);
                 continue;
-            }
-            if method == "detail" && said["ok"].is_object() {
-                assert_eq!(said["ok"]["capabilities"]["actions"], json!([]), "{name}");
             }
             assert_eq!(
                 comparable(method, said),
@@ -463,6 +502,174 @@ async fn a_pull_requests_branch_is_checked_out() -> anyhow::Result<()> {
             let url = git(folder, &["config", &format!("remote.{remote}.url")]);
             assert_eq!(json!(url), added["url"], "{name}");
         }
+    }
+    Ok(())
+}
+
+fn head_of(selector: &str) -> PublishedHead {
+    let (owner, branch) = match selector.split_once(':') {
+        Some((owner, branch)) => (Some(owner.to_owned()), branch),
+        None => (None, selector),
+    };
+    PublishedHead {
+        local_branch: branch.to_owned(),
+        head_branch: branch.to_owned(),
+        selectors: vec![selector.to_owned()],
+        remote_name: None,
+        repository: owner.as_ref().map(|owner| format!("{owner}/web")),
+        cross_repository: owner.is_some(),
+        owner,
+    }
+}
+
+fn same_failure(failed: &ForgeFailure, theirs: &Value, name: &str) {
+    assert_eq!(json!(failed.operation), theirs["operation"], "{name}");
+    assert_eq!(json!(failed.reference), theirs["reference"], "{name}");
+    assert_eq!(json!(failed.detail), theirs["detail"], "{name}");
+    let cause = failed.cause.as_ref().map(|(tag, _)| *tag);
+    assert_eq!(json!(cause), theirs["cause"], "{name}");
+    assert!(!format!("{failed:?}").contains(TOKEN), "{name}");
+}
+
+#[tokio::test]
+async fn a_pull_request_is_opened_as_upstream_opens_it() -> anyhow::Result<()> {
+    let recorded = recorded()?;
+    let api = recorded["api"].as_str().unwrap();
+    let body = recorded["body"].as_str().unwrap();
+    for case in recorded["creation"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        let checkout = checkout().await?;
+        replay(&checkout.fake, api, std::slice::from_ref(case));
+        let (lookup, cwd) = (&checkout.lookup, checkout.cwd.as_str());
+        let input = &case["input"];
+        let answer = &case["answer"];
+        let theirs = answer.get("error");
+        match case["method"].as_str().unwrap() {
+            "getDefaultBranch" => match lookup.default_branch(cwd).await {
+                Ok(found) => assert_eq!(json!(found), answer["ok"], "{name}"),
+                Err(failed) => same_failure(&failed, theirs.expect(name), name),
+            },
+            "createChangeRequest" => {
+                let head = head_of(input["headSelector"].as_str().unwrap());
+                let base = input["baseRefName"].as_str().unwrap();
+                let title = input["title"].as_str().unwrap();
+                let done = lookup
+                    .create_pull_request(cwd, &head, base, title, body)
+                    .await;
+                match done {
+                    Ok(()) => assert!(theirs.is_none(), "{name}"),
+                    Err(failed) => same_failure(&failed, theirs.expect(name), name),
+                }
+            }
+            _ => {
+                let head = head_of(input["headSelector"].as_str().unwrap());
+                let found = lookup.open_pull_request(cwd, &head, None).await;
+                same_failure(&found.expect_err(name), theirs.expect(name), name);
+                continue;
+            }
+        }
+        let seen = checkout.fake.server.seen();
+        same_writes(api, &seen, &case["asked"], name);
+        let mut ours: Vec<&str> = seen.iter().map(|one| one.path.as_str()).collect();
+        let asked = case["asked"].as_array().unwrap();
+        let mut theirs: Vec<&str> = asked.iter().map(|one| path_of(api, one)).collect();
+        ours.sort_unstable();
+        theirs.sort_unstable();
+        assert_eq!(ours, theirs, "{name}");
+    }
+    Ok(())
+}
+
+/// Whatever answers a change, it is asked for once, and no redirect of it is
+/// followed, neither to the API itself nor elsewhere.
+#[tokio::test]
+async fn a_change_is_sent_once() -> anyhow::Result<()> {
+    let elsewhere = Fake::start().await?;
+    let away = format!("{}/2.0/away", elsewhere.base);
+    for (status, location) in [
+        (307, Some("/2.0/again".to_owned())),
+        (302, Some("/2.0/again".to_owned())),
+        (307, Some(away.clone())),
+        (500, None),
+        (503, None),
+        (429, None),
+    ] {
+        let checkout = checkout().await?;
+        let headers: Vec<_> = location
+            .iter()
+            .map(|location| ("location".to_owned(), location.clone()))
+            .collect();
+        checkout.fake.server.handle(move |_| {
+            Some(Answer {
+                status,
+                headers: headers.clone(),
+                body: String::new(),
+            })
+        });
+        let head = head_of("feature/4");
+        let done = checkout
+            .lookup
+            .create_pull_request(&checkout.cwd, &head, "main", "Title", "Body")
+            .await;
+        done.expect_err("refused");
+        let seen = checkout.fake.server.seen();
+        assert_eq!(seen.len(), 1, "{status}: {seen:#?}");
+        assert_eq!(seen[0].method, "POST");
+    }
+    assert!(elsewhere.server.seen().is_empty());
+    Ok(())
+}
+
+/// What the client is told of a failed write, without why, which stays in the
+/// log.
+fn told(mut error: Value) -> Value {
+    if let Some(error) = error.as_object_mut() {
+        error.shift_remove("cause");
+    }
+    error
+}
+
+#[tokio::test]
+async fn the_pages_write_to_bitbucket_what_upstream_writes() -> anyhow::Result<()> {
+    let recorded = recorded()?;
+    let api = recorded["api"].as_str().unwrap();
+    for case in recorded["writes"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        let fake = Fake::start().await?;
+        replay(&fake, api, std::slice::from_ref(case));
+        let credentialed = case["credentialed"] != false;
+        let listing = listing(&fake, environment(&fake, credentialed))?;
+        let method = case["method"].as_str().unwrap();
+        let input = &case["input"];
+        let done = match method {
+            "reviewerCandidates" | "labelCandidates" => listing.choices(method, input).await,
+            _ => listing.act(method, input).await.map(|root| json!(root)),
+        };
+        match done {
+            // Upstream reads no body where there is none, and says that a
+            // conversation it reopened failed. Ours does not.
+            Ok(_) if name == "unresolve" => {
+                let theirs = &case["answer"]["error"]["detail"];
+                assert_eq!(theirs, "Bitbucket returned HTTP 204.");
+            }
+            Ok(found) => {
+                let theirs = case["answer"].get("ok").expect(name);
+                match method {
+                    "reviewerCandidates" => assert_eq!(&found, theirs, "{name}"),
+                    _ => assert_eq!(found, "/work/app", "{name}"),
+                }
+            }
+            Err(error) => {
+                assert!(!error.to_string().contains(TOKEN), "{name}");
+                assert_eq!(told(error), case["answer"]["error"], "{name}");
+            }
+        }
+        let seen = fake.server.seen();
+        same_writes(api, &seen, &case["asked"], name);
+        let ours = asked_of(seen.iter().map(|one| one.path.as_str()));
+        let theirs = case["asked"].as_array().unwrap();
+        let theirs = asked_of(theirs.iter().map(|one| path_of(api, one)));
+        assert!(ours.is_subset(&theirs), "{name}: {ours:#?}");
     }
     Ok(())
 }

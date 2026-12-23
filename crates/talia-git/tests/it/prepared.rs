@@ -7,7 +7,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
-use talia_git::{Capture, GitDriver, checkpoint_ref};
+use talia_git::{Capture, CommitOptions, GitDriver, Stage, checkpoint_ref};
 
 use crate::support::{driver, env};
 use crate::upstream::sh;
@@ -58,6 +58,14 @@ impl World {
         commands
             .lines()
             .any(|line| line.split(' ').any(|word| word == "read-tree"))
+    }
+
+    /// What git was asked since the last time this was asked, without options.
+    fn asked(&self) -> Vec<String> {
+        let log = self.temp.path().join("commands");
+        let commands = fs::read_to_string(&log).unwrap_or_default();
+        fs::write(&log, "").unwrap();
+        commands.lines().map(str::to_owned).collect()
     }
 
     async fn prepare(&self, cwd: &Path) -> bool {
@@ -151,4 +159,37 @@ async fn preparing_runs_no_hook_of_the_repository() {
     let _ = fs::remove_file(&ran);
     assert!(world.prepare(&world.repo).await);
     assert!(!ran.exists());
+}
+
+/// Only a moved thread has files that are as Git stores them. Everywhere else a
+/// commit asks for the list of them, once for each staging, and does the rest
+/// as upstream does.
+#[tokio::test]
+async fn a_commit_without_files_of_a_move_asks_one_thing_more() {
+    let world = World::new(BASE);
+    let chosen = ["new".to_owned()];
+    for files in [None, Some(&chosen[..])] {
+        fs::write(world.repo.join("new"), format!("{files:?}\n")).unwrap();
+        world.asked();
+        let stage = Some(Stage {
+            files,
+            unverified: false,
+        });
+        let options = CommitOptions {
+            stage,
+            ..CommitOptions::default()
+        };
+        let made = world.git.commit(&world.repo, "New", "", options).await;
+        made.unwrap().unwrap();
+        let asked = world.asked();
+        let count = |what: &str| asked.iter().filter(|it| it.contains(what)).count();
+        let list = "rev-parse --show-toplevel --absolute-git-dir";
+        assert_eq!(count(list), 1, "{asked:#?}");
+        for of_a_move in ["hash-object", "check-attr", "ls-files -t", "--refresh"] {
+            assert_eq!(count(of_a_move), 0, "{asked:#?}");
+        }
+        assert_eq!(count("add -A"), 1, "{asked:#?}");
+        let whole = asked.iter().any(|it| it.ends_with("add -A"));
+        assert_eq!(whole, files.is_none(), "{asked:#?}");
+    }
 }

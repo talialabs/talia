@@ -595,3 +595,44 @@ async fn submodules_that_take_too_long_are_given_up_on() {
         "Checking out submodule module took too long. Check network speed or repository access on this machine, then move again."
     );
 }
+
+#[tokio::test]
+async fn a_file_of_a_submodule_under_a_filter_is_named_from_the_top() {
+    let world = World::new();
+    world.allow_folders();
+    let (library, seed) = world.library("lib");
+    write(&seed, ".gitattributes", "*.key filter=git-crypt\n");
+    write(&seed, "a.key", "stored\n");
+    world.commit(&seed, "A secret");
+    world.git(&seed, &["push", "--quiet", "origin", "main"]);
+    world.add_module(&world.source, &library, "module");
+    let package = world.pack(Vec::new()).await.unwrap();
+    // Set up for the whole machine, so in the new clone too.
+    for variable in ["filter.git-crypt.clean", "filter.git-crypt.smudge"] {
+        let swap = "tr a-z n-za-m";
+        world.git(&world.there, &["config", "--global", variable, swap]);
+    }
+    let applied = world.apply_as(&package, None, false).await.unwrap();
+    let [found] = &applied.as_stored[..] else {
+        panic!("{:?}", applied.as_stored);
+    };
+    assert_eq!(found.path, "module/a.key");
+    assert!(found.in_submodule);
+    let module = PathBuf::from(&applied.worktree_path).join("module");
+    assert_eq!(
+        fs::read_to_string(module.join("a.key")).unwrap(),
+        "stored\n"
+    );
+    assert_eq!(world.status(&module), "");
+    // Git runs the filter on it once its time changed, and finds it changed.
+    let file = fs::File::open(module.join("a.key")).unwrap();
+    let other = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    file.set_modified(other).unwrap();
+    let back = world
+        .pack_back(std::path::Path::new(&applied.worktree_path))
+        .await;
+    assert_eq!(
+        back.err().unwrap().message,
+        "Submodule module has changes, or only seems to: a.key is still as Git stores it since the last move. Set up its Git filter git-crypt, delete the file and check it out again, commit and push what else changed there, then move again."
+    );
+}

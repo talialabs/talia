@@ -324,8 +324,9 @@ impl GitDriver {
         let ssh = self.fetch_ssh_env(cwd, common_dir).await?;
         // A background poll must not start the repository's hooks: no hook file
         // and none that Git's configuration defines. Upstream reads those
-        // before the fetch too.
-        let quiet = self.without_hooks_of(cwd).await?;
+        // before the fetch too, but without naming the repository, so it misses
+        // a bare one's own.
+        let quiet = self.without_hooks_of_git_dir(cwd, common_dir).await?;
         let mut args = git_dir_args(Some(common_dir));
         args.extend(
             [

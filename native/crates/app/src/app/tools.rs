@@ -3,18 +3,23 @@
 //! A sensitive value the user types is in a secure field of [`Editor`] and goes from there into one
 //! `server.updateSettings`, nowhere else. Nothing here that holds one is `Debug`.
 
-use std::collections::{BTreeSet, HashSet};
+mod attention;
+
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use rune::TextEdit;
 use serde_json::Value;
 use talia_native_client::sign_in::is_web_address;
 use talia_native_client::tools::{
-    self, Form, Found, Kind, Listed, Problem, SignIn as Held, Variable,
+    self, Form, Found, Held, Kind, Listed, Problem, Session, SignIn as SignInState, Variable,
 };
 use talia_native_client::{Call, NOT_REACHED, Refusal};
 
 use super::Main;
+use super::notices::Notice;
 use super::settings::Page;
+
+pub use attention::Own;
 
 const CHANGED: &str = "This server was changed elsewhere. Close this and open it again.";
 
@@ -273,8 +278,10 @@ impl Editor {
 /// The question before a server is removed.
 pub struct Removal {
     pub name: String,
-    /// It is reached over HTTP, so there may be a sign-in to end.
-    pub http: bool,
+    /// What it takes out: the environment's server, a project's, or an agent's for talia.
+    pub held: Held,
+    /// The folder of the project whose server it is.
+    pub folder: Option<String>,
     pub busy: bool,
 }
 
@@ -290,8 +297,18 @@ pub enum Step {
     },
 }
 
+/// Who a sign-in is made by.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Signer {
+    /// talia, for a server of the environment or of this project.
+    Gateway(Option<String>),
+    /// The agent of the session that found it needs one.
+    Session(Session),
+}
+
 pub struct SigningIn {
     pub server: String,
+    pub signer: Signer,
     pub step: Step,
     /// The address the browser ended on, to paste.
     pub callback: TextEdit,
@@ -327,7 +344,10 @@ pub struct State {
     editor: Option<Box<Editor>>,
     removal: Option<Removal>,
     signing_in: Option<SigningIn>,
-    signing_out: HashSet<String>,
+    /// The projects' own servers as last heard, by project.
+    projects: BTreeMap<String, Own>,
+    /// The servers being signed out of, each with its project when it is one's own.
+    signing_out: HashSet<(Option<String>, String)>,
     /// A server just added at an address: its sign-in starts once the list offers one.
     sign_in_next: Option<String>,
     /// Numbers dialogs, requests of the list and sign-in attempts.
@@ -369,6 +389,7 @@ impl Main {
             settings["mcpGatewayEnabled"].clone(),
         );
         let configs = tools::configs(settings);
+        let projects = attention::own_servers(settings);
         if let Some(editor) = &mut self.tools.editor
             && let Mode::Edit(name) = &editor.mode
             && !configs.contains_key(name)
@@ -379,6 +400,7 @@ impl Main {
             self.tools.asked_for = Some(now);
             self.check_servers();
         }
+        self.sync_project_servers(projects);
         if self.tools.found.is_none()
             && !self.tools.reading_found
             && self.tools.found_lost.is_none()
@@ -684,7 +706,7 @@ impl Main {
         let save = move |main: &mut Main| {
             let http = new_address.is_some();
             main.call(call, move |main, answer| {
-                main.mcp_saved(session, &saved, added && http, answer);
+                main.mcp_saved(session, &saved, added, added && http, answer);
             });
         };
         let old = match &editor.mode {
@@ -692,7 +714,7 @@ impl Main {
             _ => None,
         };
         if let Some(old) = old {
-            self.call(tools::sign_out(&old, false), move |main, answer| {
+            self.call(tools::sign_out(&old, None), move |main, answer| {
                 match answer {
                     Ok(_) if main.editor_of(session).is_some() => save(main),
                     Ok(_) => main.settings_failed(not_saved(&name)),
@@ -733,6 +755,7 @@ impl Main {
         &mut self,
         session: u64,
         name: &str,
+        added: bool,
         signs_in: bool,
         answer: Result<Value, Refusal>,
     ) {
@@ -744,6 +767,8 @@ impl Main {
                 if signs_in && self.on_tools_page() {
                     self.tools.sign_in_next = Some(name.to_owned());
                 }
+                let done = if added { "Added" } else { "Saved" };
+                self.notify(Notice::success(format!("{done} {name}")));
                 self.settings_saved(settings);
                 if signs_in {
                     self.check_servers();
@@ -791,9 +816,17 @@ impl Main {
         let Some(config) = configs.get(name) else {
             return;
         };
+        let held = Held::Environment {
+            http: tools::address(config).is_some(),
+        };
+        self.ask_mcp_removal(name, held, None);
+    }
+
+    fn ask_mcp_removal(&mut self, name: &str, held: Held, folder: Option<String>) {
         self.tools.removal = Some(Removal {
             name: name.to_owned(),
-            http: tools::address(config).is_some(),
+            held,
+            folder,
             busy: false,
         });
     }
@@ -809,28 +842,38 @@ impl Main {
             return;
         };
         removal.busy = true;
-        let (name, http) = (removal.name.clone(), removal.http);
+        let (name, held) = (removal.name.clone(), removal.held.clone());
         self.clear_settings_problem();
-        let remove = |main: &mut Main, name: String| {
-            main.call(tools::remove(&name), move |main, answer| match answer {
+        let (call, signs_out) = match &held {
+            Held::Environment { http } => (tools::remove(&name), http.then_some(None)),
+            Held::Project { project, http } => (
+                tools::remove_project(project, &name),
+                http.then_some(Some(project.as_str())),
+            ),
+            Held::Agent => (tools::switch_agent(&name, false), None),
+        };
+        let removed = name.clone();
+        let remove = move |main: &mut Main| {
+            main.call(call, move |main, answer| match answer {
                 Ok(settings) => {
-                    main.close_removal(&name);
+                    main.close_removal(&removed);
                     main.settings_saved(settings);
+                    main.notify(Notice::success(format!("Removed {removed}")));
                 }
-                Err(refusal) => main.removal_failed(&name, &refusal),
+                Err(refusal) => main.removal_failed(&removed, &refusal),
             });
         };
-        if http {
-            let signing_out = name.clone();
-            self.call(tools::sign_out(&signing_out, true), move |main, answer| {
+        if let Some(project) = signs_out {
+            let call = tools::sign_out_removing(&name, project);
+            self.call(call, move |main, answer| {
                 match answer {
                     // It was confirmed: it goes on, also when the page has closed.
-                    Ok(_) => remove(main, name),
+                    Ok(_) => remove(main),
                     Err(refusal) => main.removal_failed(&name, &refusal),
                 }
             });
         } else {
-            remove(self, name);
+            remove(self);
         }
     }
 
@@ -840,7 +883,8 @@ impl Main {
 
     fn removal_failed(&mut self, name: &str, refusal: &Refusal) {
         self.close_removal(name);
-        self.settings_failed(format!("Couldn't remove {name}: {}", refusal.text));
+        let said = Notice::error(format!("Couldn't remove {name}"));
+        self.notify(said.text(refusal.text.clone()));
     }
 
     // ---- signing in ----
@@ -856,25 +900,40 @@ impl Main {
     }
 
     #[must_use]
-    pub fn signing_out_of(&self, name: &str) -> bool {
-        self.tools.signing_out.contains(name)
+    pub fn signing_out_of(&self, project: Option<&str>, name: &str) -> bool {
+        let of = (project.map(str::to_owned), name.to_owned());
+        self.tools.signing_out.contains(&of)
     }
 
     /// Whether the server's row offers "Sign in": it asks for one and it can be started.
     #[must_use]
     pub fn offers_mcp_sign_in(server: &Listed) -> bool {
-        server.sign_in == Held::SignedOut && server.offers_sign_in()
+        server.sign_in == SignInState::SignedOut && server.offers_sign_in()
     }
 
     pub fn begin_sign_in(&mut self, server: &str) {
+        self.begin_sign_in_by(server, Signer::Gateway(None));
+    }
+
+    /// "Sign in" of a server one of whose sessions needs it: the agent signs in.
+    pub fn begin_session_sign_in(&mut self, session: &Session, server: &str) {
+        self.begin_sign_in_by(server, Signer::Session(session.clone()));
+    }
+
+    fn begin_sign_in_by(&mut self, server: &str, signer: Signer) {
+        let call = match &signer {
+            Signer::Gateway(project) => tools::sign_in_start(server, project.as_deref()),
+            Signer::Session(session) => tools::session_sign_in_start(session, server),
+        };
         self.tools.attempt += 1;
         let attempt = self.tools.attempt;
         self.tools.signing_in = Some(SigningIn {
             server: server.to_owned(),
+            signer,
             step: Step::Starting,
             callback: TextEdit::new(""),
         });
-        self.call(tools::sign_in_start(server), move |main, answer| {
+        self.call(call, move |main, answer| {
             if main.tools.attempt != attempt {
                 return;
             }
@@ -912,8 +971,12 @@ impl Main {
     }
 
     fn signed_in(&mut self) {
+        if let Some(signing_in) = &self.tools.signing_in {
+            let said = format!("Signed in to {}", signing_in.shown());
+            self.notify(Notice::success(said));
+        }
         self.close_mcp_sign_in();
-        self.check_servers();
+        self.check_every_list();
     }
 
     /// The page did not open in the system's browser.
@@ -945,7 +1008,13 @@ impl Main {
             return;
         }
         signing_in.step = Step::Finishing(page.clone());
-        let call = tools::sign_in_complete(&signing_in.server, &callback);
+        let server = &signing_in.server;
+        let call = match &signing_in.signer {
+            Signer::Gateway(project) => {
+                tools::sign_in_complete(server, project.as_deref(), &callback)
+            }
+            Signer::Session(session) => tools::session_sign_in_complete(session, server, &callback),
+        };
         self.call(call, move |main, answer| {
             if main.tools.attempt != attempt {
                 return;
@@ -973,20 +1042,38 @@ impl Main {
         self.tools.signing_in = None;
     }
 
-    pub fn sign_out_mcp_server(&mut self, name: &str) {
-        if !self.tools.signing_out.insert(name.to_owned()) {
+    /// "Sign out" of a server of the environment's list, or of this project's.
+    pub fn sign_out_mcp_server(&mut self, project: Option<&str>, name: &str) {
+        let of = (project.map(str::to_owned), name.to_owned());
+        if !self.tools.signing_out.insert(of.clone()) {
             return;
         }
         self.clear_settings_problem();
-        let server = name.to_owned();
-        self.call(tools::sign_out(name, false), move |main, answer| {
-            main.tools.signing_out.remove(&server);
+        let call = tools::sign_out(name, project);
+        self.call(call, move |main, answer| {
+            main.tools.signing_out.remove(&of);
+            let server = &of.1;
             match answer {
-                Ok(_) => main.check_servers(),
+                Ok(_) => {
+                    main.notify(Notice::success(format!("Signed out of {server}")));
+                    main.check_every_list();
+                }
                 Err(refusal) => {
-                    main.settings_failed(format!("Couldn't sign out of {server}: {}", refusal.text))
+                    let said = Notice::error(format!("Couldn't sign out of {server}"));
+                    main.notify(said.text(refusal.text));
                 }
             }
         });
+    }
+}
+
+impl SigningIn {
+    /// The server's name as the dialog says it.
+    #[must_use]
+    pub fn shown(&self) -> &str {
+        match self.signer {
+            Signer::Gateway(_) => &self.server,
+            Signer::Session(_) => tools::server_shown(&self.server),
+        }
     }
 }

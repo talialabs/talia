@@ -521,12 +521,20 @@ pub(crate) fn right_click(runtime: &mut Runtime<App>, thread: &str) {
 }
 
 /// Presses the entry of the open menu that says `words`.
+fn entries(runtime: &Runtime<App>) -> Vec<String> {
+    let elements = runtime.elements().into_iter();
+    let entries = elements.filter(|one| one.role == "menuitem");
+    entries
+        .filter_map(|one| Some(one.accessible_name?.to_string()))
+        .collect()
+}
+
 pub(crate) fn choose(runtime: &mut Runtime<App>, words: &str) {
     let found = runtime.elements().iter().find_map(|one| {
         let entry = one.role == "menuitem" && one.accessible_name.as_deref() == Some(words);
         entry.then(|| one.path.clone())
     });
-    runtime.click(&found.unwrap_or_else(|| panic!("no entry {words}")));
+    runtime.click(&found.unwrap_or_else(|| panic!("no entry {words} in {:?}", entries(runtime))));
     settle(runtime);
 }
 
@@ -652,11 +660,29 @@ fn a_thread_is_snoozed_from_its_menu_and_woken_from_its_shelf() {
     let mut runtime = scene("tools");
     row_is(&mut runtime, "t1", |mut row| {
         row.state = ThreadState::Idle;
+        // Later than the snooze's end: what is told as seen.
+        row.marks.updated = "2099-01-01T00:00:00.000Z".into();
         row.snoozed(scenes::NOW)
     });
     assert!(runtime.find("Snoozed").is_none());
     assert_eq!(row(&runtime).map(|row| row.state), Some(ThreadState::Woke));
     assert!(said(&runtime, "Woke"));
+
+    // The clock of its row says so too, and puts the word away.
+    press_on_row(&mut runtime, "t1", "Woke from snooze");
+    choose(&mut runtime, "Dismiss Woke notification");
+    let visit = actions(&runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Call { call, .. } if call.payload["type"] == "thread.visit" => {
+                Some(call.payload.clone())
+            }
+            _ => None,
+        });
+    let visit = visit.expect("the thread is told as seen");
+    assert_eq!(visit["threadId"], "t1");
+    assert_eq!(visit["visitedAt"], "2099-01-01T00:00:00.000Z");
 }
 
 /// Presses the button of `thread`'s row that is called `words`.

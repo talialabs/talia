@@ -2,9 +2,12 @@
 
 pub mod across;
 mod asking;
+pub mod groups;
 pub mod order;
+mod returns;
 
 pub use self::asking::Asking;
+use self::returns::Returns;
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -39,6 +42,8 @@ pub struct ShellView {
     /// Counts up whenever the archive may have changed: a thread left the list, archived or
     /// deleted, or the whole list came again.
     pub removals: u64,
+    /// By a thread: those under it whose approvals are answered in it too.
+    pub approving: Arc<HashMap<String, Vec<String>>>,
 }
 
 impl ShellView {
@@ -169,6 +174,8 @@ pub struct ThreadRow {
     pub moved_to: Option<(String, String)>,
     /// Its move to another machine.
     pub handoff: Option<Arc<crate::handoff::Handoff>>,
+    /// The name of its server, where a list is of more than one; the palette searches it.
+    pub server_name: Option<String>,
     /// What the thread's row says still runs. None while a run is live, when the row leaves it
     /// out: then [`crate::background::Work::derive`] says.
     pub background: Option<Arc<[Task]>>,
@@ -196,6 +203,8 @@ pub struct ThreadRow {
     order: Millis,
     /// Where the user put it among the active ones, as the server has it.
     active_key: Option<String>,
+    /// When the server last wrote that place.
+    active_at: Option<Millis>,
     /// What the Active list sorts it by (`order.rs`), smallest first.
     active_sort: String,
 }
@@ -240,6 +249,7 @@ impl ThreadRow {
             pull: None,
             pulls: Arc::default(),
             handoff: None,
+            server_name: None,
             pinned: false,
             moved_to: None,
             background: None,
@@ -255,6 +265,7 @@ impl ThreadRow {
             pin_key: None,
             order: at,
             active_key: None,
+            active_at: None,
             active_sort: order::implied(at),
         }
     }
@@ -489,6 +500,27 @@ fn state(thread: &Thread) -> ThreadState {
     }
 }
 
+/// When the server's dates say that the thread last returned to the list.
+fn returned(thread: &Thread) -> Millis {
+    let created = crate::time::millis(&thread.created_at);
+    let dates = [
+        &thread.unsettled_at,
+        &thread.latest_run_requested_at,
+        &thread.latest_run_completed_at,
+    ];
+    let dates = dates.into_iter().filter_map(|at| optional(at.as_ref()));
+    dates.chain(created).max().unwrap_or_default()
+}
+
+/// What the "Working" shelf is in order of: when the user last sent to the thread.
+fn sent(thread: &Thread) -> Millis {
+    let wrote = optional(thread.latest_user_authored_message_at.as_ref())
+        .or_else(|| optional(thread.latest_run_requested_at.as_ref()));
+    crate::time::millis(&thread.created_at)
+        .max(wrote)
+        .unwrap_or_default()
+}
+
 pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
     let project = projects
         .iter()
@@ -530,32 +562,18 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         .or_else(|| crate::time::millis(&thread.updated_at))
         .or(created)
         .unwrap_or_default();
-    let returned = [
-        created,
-        optional(thread.unsettled_at.as_ref()),
-        requested,
-        completed,
-    ]
-    .into_iter()
-    .flatten()
-    .max()
-    .unwrap_or_default();
+    let returned = returned(thread);
     let active_key = thread
         .active_order_key
         .clone()
         .filter(|key| !key.is_empty());
-    let active_sort = order::sort_key(
-        active_key.as_deref(),
-        optional(thread.active_order_at.as_ref()),
-        returned,
-    );
+    let active_at = optional(thread.active_order_at.as_ref());
+    let active_sort = order::sort_key(active_key.as_deref(), active_at, returned);
     // `sortInboxThreadsByReturn`, `sortWorkingThreadsBySend` and `sortSettledThreads`.
     let order = match awake {
         _ if pinned => created.unwrap_or_default(),
         Section::Active => returned,
-        Section::Working => created
-            .max(optional(thread.latest_user_authored_message_at.as_ref()).or(requested))
-            .unwrap_or_default(),
+        Section::Working => sent(thread),
         Section::Settled => optional(thread.settled_at.as_ref()).unwrap_or(at),
         // Never where one is awake.
         Section::Snoozed | Section::Unlisted => at,
@@ -597,6 +615,7 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         pull,
         pulls: Arc::new(thread.pull_requests.clone()),
         handoff: thread.handoff.clone().map(Arc::new),
+        server_name: None,
         id: thread.id.clone(),
         title: thread.title.clone(),
         project: project.map_or_else(String::new, |project| project.title.clone()),
@@ -660,6 +679,7 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         pin_key: thread.pin_order_key.clone().filter(|_| pinned),
         order,
         active_key,
+        active_at,
         active_sort,
         snooze,
         may_be_snoozed: snooze::may_be_snoozed(thread),
@@ -713,6 +733,7 @@ pub struct ShellFold {
     threads: HashMap<String, Thread>,
     rows: HashMap<String, Arc<ThreadRow>>,
     removals: u64,
+    returns: Returns,
 }
 
 impl ShellFold {
@@ -739,16 +760,14 @@ impl ShellFold {
                 self.is_new(sequence);
                 false
             }
-            ShellItem::ProjectUpdated {
-                sequence,
-                mut project,
-            } => {
+            ShellItem::ProjectUpdated { sequence, project } => {
                 self.is_new(sequence) && {
+                    let mut project = *project;
                     identity::retain(&self.projects, &mut project);
                     let known = self.projects.iter().position(|old| old.id == project.id);
                     match known {
-                        Some(index) => self.projects[index] = Arc::new(project),
-                        None => self.projects.push(Arc::new(project)),
+                        Some(index) => self.projects[index] = Arc::from(project),
+                        None => self.projects.push(Arc::from(project)),
                     }
                     self.rebuild();
                     true
@@ -789,8 +808,11 @@ impl ShellFold {
         // What came from the copy cannot be mended by what follows: a row of it would stay.
         if self.copied {
             let unread = self.unread;
+            // What was seen to return was seen, whatever is asked for anew.
+            let returns = std::mem::take(&mut self.returns);
             *self = Self {
                 unread,
+                returns,
                 ..Self::default()
             };
         }
@@ -882,18 +904,57 @@ impl ShellFold {
         self.rows.remove(id).is_some()
     }
 
+    /// Notes, at `now`, which threads have stopped working since it was last asked, for the list
+    /// to show them as returned. Whether the view changed by it. To be asked after what changes
+    /// the list, and again at [`Self::due`].
+    pub fn observe(&mut self, now: Millis) -> bool {
+        let asking = asking::rolled_up(&self.threads);
+        let rows = &self.rows;
+        let threads = self.threads.iter().filter_map(|(id, thread)| {
+            let row = rows.get(id)?;
+            Some((thread, row.as_ref(), asking.contains_key(id)))
+        });
+        self.returns.observe(threads, now)
+    }
+
+    /// When a thread that stopped working is no longer waited for.
+    #[must_use]
+    pub fn due(&self) -> Option<Millis> {
+        self.returns.due()
+    }
+
+    /// The row as the list has it: with what a subagent of it asks, and with what was seen of it.
+    fn shown(&self, row: &Arc<ThreadRow>, asking: Option<&Asking>) -> Arc<ThreadRow> {
+        let seen = self.returns.returned(&row.id);
+        // One that only just stopped stays among the working ones for a moment.
+        let held = self.returns.working(&row.id)
+            && row.section == Section::Active
+            && !row.pinned
+            && asking.is_none();
+        if asking.is_none() && seen.is_none() && !held {
+            return Arc::clone(row);
+        }
+        let mut row = ThreadRow::clone(row);
+        if let Some(thread) = self.threads.get(&row.id) {
+            if let Some(seen) = seen {
+                // It outranks the user's place for it, which was given before.
+                row.active_sort = order::implied(returned(thread).max(seen));
+            }
+            if held {
+                (row.section, row.order) = (Section::Working, sent(thread));
+            }
+        }
+        if let Some(asking) = asking {
+            row.ask(asking.clone());
+        }
+        Arc::new(row)
+    }
+
     #[must_use]
     pub fn view(&self) -> ShellView {
         let asking = asking::rolled_up(&self.threads);
-        let marked = |row: &Arc<ThreadRow>| {
-            let Some(one) = asking.get(&row.id) else {
-                return Arc::clone(row);
-            };
-            let mut row = ThreadRow::clone(row);
-            row.ask(one.clone());
-            Arc::new(row)
-        };
-        let mut threads: Vec<Arc<ThreadRow>> = self.rows.values().map(marked).collect();
+        let shown = |row: &Arc<ThreadRow>| self.shown(row, asking.get(&row.id));
+        let mut threads: Vec<Arc<ThreadRow>> = self.rows.values().map(shown).collect();
         sort(&mut threads);
         ShellView {
             projects: self.projects.clone(),
@@ -903,6 +964,7 @@ impl ShellFold {
             // As far as everything is known: the server then refuses to delete what was not.
             sequence: self.unread.or(self.sequence),
             removals: self.removals,
+            approving: Arc::new(asking::approving(&self.threads)),
         }
     }
 }
@@ -1000,6 +1062,24 @@ mod tests {
             // Its own thread is not at work, so nothing there is offered to be stopped.
             assert_eq!(row("a").state, ThreadState::Idle);
         }
+    }
+
+    /// `partitionThreadList` goes by `settledOverride` alone: a request takes no thread out.
+    #[test]
+    fn a_settled_parent_whose_subagent_asks_stays_settled_and_is_marked() {
+        let mut parent = thread("a", 2, "idle");
+        parent["settledOverride"] = json!("settled");
+        let mut child = thread("child", 1, "running");
+        child["lineage"] = json!({"parentThreadId": "a", "relationshipToParent": "subagent"});
+        child["pendingRuntimeRequest"] = json!({"kind": "command"});
+        let mut fold = ShellFold::default();
+        for one in [parent, child] {
+            fold.keep(serde_json::from_value(one).expect("a thread"));
+        }
+        let view = fold.view();
+        let parent = view.thread("a").expect("a row");
+        assert_eq!(parent.section, Section::Settled);
+        assert_eq!(parent.shown_state(), ThreadState::NeedsApproval);
     }
 
     #[test]

@@ -70,6 +70,7 @@ talia-feedback = { path = "../talia-feedback" }
 talia-files = { path = "../talia-files" }
 talia-fold = { path = "../talia-fold" }
 talia-fx = { path = "../talia-fx" }
+talia-git = { path = "../talia-git" }
 talia-git-actions = { path = "../talia-git-actions" }
 talia-guest = { path = "../talia-guest" }
 talia-handoff = { path = "../talia-handoff" }
@@ -85,6 +86,7 @@ talia-limit-sources = { path = "../talia-limit-sources" }
 talia-log = { path = "../talia-log" }
 talia-mcp = { path = "../talia-mcp" }
 talia-memory = { path = "../talia-memory" }
+talia-milestones = { path = "../talia-milestones" }
 talia-peers = { path = "../talia-peers" }
 talia-placeholders = { path = "../talia-placeholders" }
 talia-preview = { path = "../talia-preview" }

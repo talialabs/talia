@@ -4,6 +4,7 @@
 
 pub mod base;
 pub mod commits;
+pub mod tool;
 pub mod tree;
 
 use std::cmp::Ordering;

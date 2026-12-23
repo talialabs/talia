@@ -33,7 +33,9 @@ pub enum Failure {
     Exit {
         stderr: String,
     },
-    /// It ran too long, or could not be written to or read.
+    /// It ran too long.
+    TimedOut,
+    /// It could not be written to or read.
     Broken,
 }
 
@@ -103,7 +105,8 @@ impl Tools for Processes {
             Ok(Ok((_, _, errors))) => Err(Failure::Exit {
                 stderr: errors.stdout,
             }),
-            Ok(Err(_)) | Err(_) => Err(Failure::Broken),
+            Ok(Err(_)) => Err(Failure::Broken),
+            Err(_) => Err(Failure::TimedOut),
         }
     }
 

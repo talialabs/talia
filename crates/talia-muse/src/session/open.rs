@@ -331,6 +331,12 @@ impl Shared {
         .await
         .map_err(|error| self.protocol(error.to_string()))?;
         let mut state = self.state.lock().await;
+        // It was closed meanwhile, and nobody would end this Muse.
+        if state.closed {
+            drop(state);
+            connection.close().await;
+            return Err(self.protocol("Muse host is unavailable; reopen the session"));
+        }
         *self
             .connection
             .lock()

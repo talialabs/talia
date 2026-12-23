@@ -3,7 +3,7 @@
 //! without it.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -1016,6 +1016,16 @@ impl std::fmt::Debug for FolderLease {
     }
 }
 
+/// Who has something to do with a folder that the server made for itself and
+/// wants to delete. Always `wants`: without it the folder stays. `talia-vcs`.
+#[async_trait]
+pub trait FolderInUse: Send + Sync {
+    /// Why the folder stays: a project or a thread has it or one inside it, a
+    /// program works in it, it has a repository of its own or another disk in
+    /// it, or one of these cannot be told. `None` only when all was looked at.
+    async fn reason_to_keep(&self, folder: &Path) -> Option<String>;
+}
+
 /// Removes worktrees that nobody needs any more (the git part of
 /// `storageCleanup.ts`). Which are due is the caller's to say; whether one can
 /// go without losing anything is checked here, and more strictly than upstream.
@@ -1240,6 +1250,9 @@ pub struct WantedWorktree {
     /// The thread of the agent that asked for it, if one did. The project's own
     /// commands run for it only in full access.
     pub asked_by: Option<ThreadId>,
+    /// The worktree that a preparation which then failed had made. It is set up
+    /// again: nothing is checked out, and it is never removed.
+    pub reused: Option<MadeWorktree>,
 }
 
 /// A launch that cannot get its worktree. The message is shown to the user.
@@ -2160,6 +2173,12 @@ pub trait AgentDownloads: Send + Sync {
 /// adapter's `continuation_key`. Keys may come in any order.
 #[async_trait]
 pub trait ProviderStatus: Send + Sync {
+    /// For a driver that sees by itself that what a check would find has
+    /// changed, such as a sign-in in a terminal: each message asks for one.
+    /// Asked before each check; the first answer is the only one.
+    fn outside_changes(&self) -> Option<tokio::sync::mpsc::Receiver<()>> {
+        None
+    }
     /// The program that ran the last check, where the settings do not name it
     /// and only the driver knows which one is taken.
     fn program(&self) -> Option<RunningProgram> {
