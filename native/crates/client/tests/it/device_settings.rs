@@ -2,11 +2,12 @@
 //! finds is a script that notes how it was called and does nothing.
 
 use serde_json::{Value, json};
+use talia_native_client::connection::State;
 use talia_native_client::device_settings::{self as hosts, SshHost};
 use talia_native_client::{Action, Client, Event};
 use talia_native_testing::{Home, Server, server_path};
 
-use crate::{ONE_AT_A_TIME, event};
+use crate::{ONE_AT_A_TIME, event, until};
 
 fn answer(event: Event) -> Result<Value, talia_native_client::Refusal> {
     match event {
@@ -40,6 +41,12 @@ async fn a_new_host_is_saved_and_read_back_and_nothing_connects_to_it() {
     let session = server.pair().await;
     let mut client = Client::start(session, || {}).expect("a thread");
 
+    // Before there is a connection nothing is sent.
+    until(&mut client, "the connection", |view| {
+        matches!(view.connection, State::Connected { .. })
+    })
+    .await;
+
     let id = hosts::host_id(&talia_native_client::new_id("host")).to_owned();
     let host = hosts::written(&id, "Cellar", "me@cellar.invalid", "", "").expect("a host");
     let list = hosts::changed(&[], &host, false, None).expect("a list");
@@ -55,5 +62,8 @@ async fn a_new_host_is_saved_and_read_back_and_nothing_connects_to_it() {
 
     // At most `ssh -G`, which prints the configuration and connects nowhere.
     let asked = std::fs::read_to_string(asked).unwrap_or_default();
-    assert!(asked.lines().all(|line| line.starts_with("-G ")), "{asked}");
+    assert!(
+        asked.lines().all(|line| line.contains(" -G -- ")),
+        "{asked}"
+    );
 }

@@ -108,7 +108,7 @@ fn the_sources_say_how_they_stand_and_a_failed_one_is_tried_again() {
     assert_eq!(
         newest(&runtime),
         (
-            "Agent device was not updated".into(),
+            "Agent device: no answer".into(),
             "No answer came; it may have been done.".into()
         )
     );
