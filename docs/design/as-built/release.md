@@ -32,6 +32,7 @@ agent one message and stops the server. Each download holds talia's licence, ups
 and the crates' licence files, also of crates kept in a workspace's `vendor`; the licences of
 Playwright's page engine and of the workflow host's bundle; for the web app, upstream's own
 `third-party-licenses.json`).
+A server's download also holds `scripts/install`, so that it installs itself: `scripts/install .`.
 `check-private` refuses a path below `/home` or `/Users` that is not the runner's, and what looks like
 a key or token; given words as well, on a developer's machine, it refuses those too. SHA256SUMS goes with them, and published files that this workflow built have GitHub's
 build attestation.
@@ -50,6 +51,25 @@ notarytool (the head of `native/scripts/sign-mac` says how).
    runtime, notarized and stapled, publishes it in place of its own, and the notes say that it is
    signed. The log does not print the signer's name.
 
+## One line for a new computer
+
+`scripts/get` (POSIX sh) is fetched from `main` and piped into `sh`; nothing is published yet, so it has
+never met GitHub. It takes the release by the rule of `talia update` (talia-service.md, "An update from
+GitHub"), with `--version` for one by its name, and repeats that rule and those checks in sh and python:
+`curl` with https alone (`--proto` and `--proto-redir`), SHA256SUMS and GitHub's digest, an archive of
+files and folders below `talia-<platform>/` only, `release <version>` in VERSION. Then it runs the
+package's `scripts/install`. It works in `~/.talia-get.XXXXXX` (mode 0700), which goes on every end but
+`kill -9`. Its only tie to this repository that can break: the names of the files and the platforms,
+and `talialabs/talia`.
+
+It reads no variable of its own, for tests either. `crates/talia-server/tests/it/get.rs` runs the script
+as it is, over real https: the `curl` on the test's `PATH` adds a certificate made for the test and
+sends GitHub's names to a server on this machine (`get_server.py`). Not tried: a Mac (the macos workflow
+would run these tests), GitHub itself, a real full disk.
+
+Where it differs from `talia update`: no token, so it cannot fetch from a repository that is not public;
+and it never installs over a talia that is there.
+
 ## Updating a downloaded talia
 
 The native app is built with `TALIA_RELEASE_VERSION` set to the release's version
@@ -60,7 +80,7 @@ GitHub, so `releases/latest` does not name it: whoever looks for a newer one lis
 `talia update` (talia-service, `fetch.rs`) depends on this: the tag `v<version>`, the files
 `talia-<platform>.tar.gz` with the one folder `talia-<platform>`, `SHA256SUMS`, and the line
 `release <version>` in `VERSION`. A new file beside them in a server's folder has to be added to `PARTS`
-in talia-service's `command.rs`, or `talia uninstall` leaves that version.
+in talia-service's `command.rs` and in `scripts/install`, or `talia uninstall` leaves that version.
 
 Otherwise talia never replaces itself: `server.updateServer` refuses as a server started by hand does
 (talia-host), and the web app offers no button. talia-maintenance's updates are of the agents' CLIs.
