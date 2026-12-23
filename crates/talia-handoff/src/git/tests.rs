@@ -596,4 +596,59 @@ async fn what_a_killed_arrival_leaves_is_named_with_the_way_out() {
     assert_eq!(applied.branch.as_deref(), Some("feature/move"));
     let listed = world.git(&world.there, &["worktree", "list", "--porcelain"]);
     assert!(!listed.contains("locked"), "{listed}");
+
+    // Cut off later, when git had written the index: the lock is still there.
+    let lock = ["worktree", "lock", "--reason", "t3-create-handoff", folder];
+    world.git(Path::new(repository), &lock);
+    let why = world.apply(&package).await.err().unwrap().message;
+    let later = "A checkout already sits where this one would go. An earlier arrival was cut off";
+    assert!(why.starts_with(later), "{why}");
+    let command = format!("`git -C '{repository}' worktree remove -f -f '{folder}'`");
+    assert!(why.contains(&command), "{why}");
+}
+
+/// An arrival that fails takes off its own lock only: a worktree that somebody
+/// else locked is not removed.
+#[tokio::test]
+async fn what_somebody_else_locked_is_not_taken_back() {
+    let world = World::new();
+    world.work();
+    let package = world.pack(Vec::new()).await.unwrap();
+    let program = world.dir.path().join("locked-first");
+    let script = format!(
+        "#!/bin/sh\nfor word in \"$@\"; do\n  if [ \"$word\" = lock ]; then git -C '{}' worktree lock --reason theirs '{}'; fi\ndone\nexec git \"$@\"\n",
+        world.there.display(),
+        world.worktree().display(),
+    );
+    fs::write(&program, script).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    let mut settings = GitSettings::new(environment(world.dir.path()));
+    settings.program = program;
+    let ids = Arc::new(CountingUuids::default());
+    let theirs = Repo::new(GitDriver::new(settings, ids).without_hooks());
+    let file = world.dir.path().join("sent.bundle");
+    fs::write(&file, &package.bytes).unwrap();
+    let sent = Bundle {
+        attachment_id: "pending-bundle".to_owned(),
+        branch: package.branch.clone(),
+        tip: package.tip.clone(),
+        snapshot: package.snapshot.clone(),
+    };
+    let request = ApplyRequest {
+        repo_root: world.there.to_str().unwrap(),
+        handoff_id: HANDOFF,
+        bundle_path: &file,
+        bundle: &sent,
+        extras: &[],
+        submodules: None,
+        fenced: false,
+        stop: &CancellationToken::new(),
+    };
+    let folder = world.worktree();
+    let locks = KeyedLocks::default();
+    let refused = apply_in(&theirs, &locks, &request, |_| Ok(folder)).await;
+    assert!(refused.is_err());
+    let listed = world.git(&world.there, &["worktree", "list", "--porcelain"]);
+    assert!(listed.contains("locked theirs"), "{listed}");
+    assert!(world.worktree().join(".git").is_file());
 }
