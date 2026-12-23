@@ -235,6 +235,15 @@ pub(crate) fn file(look: &Look, main: &Main, tab: &Code, file: &File) -> Option<
                         act(app, |main| main.retry_pull_picture(&again));
                     })
             }
+            Some(Miss::NoRoom) => {
+                let again = key.clone();
+                said("This image is too large to load now. Try again", "button")
+                    .key("large")
+                    .focusable(true)
+                    .on_press(move |app: &mut App| {
+                        act(app, |main| main.retry_pull_picture(&again));
+                    })
+            }
             Some(Miss::TooMany) => {
                 said("This image is not loaded: the page has too many.", "status").key("many")
             }
