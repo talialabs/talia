@@ -130,6 +130,7 @@ mod ssh;
 mod starts;
 mod still;
 mod subagent;
+mod tab_strip;
 mod tabs;
 mod terminal;
 mod text;

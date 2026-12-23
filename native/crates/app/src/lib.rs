@@ -253,6 +253,7 @@ mod ssh_scenes;
 mod ssh_view;
 mod starts_scenes;
 mod starts_view;
+mod strip_view;
 pub mod subagent;
 mod subagent_scenes;
 pub mod surfaces;
