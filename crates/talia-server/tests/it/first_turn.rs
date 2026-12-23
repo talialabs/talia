@@ -584,6 +584,14 @@ async fn answer(client: &mut Client, method: &str, payload: Value) -> Value {
     answer["exit"]["value"].clone()
 }
 
+/// Waits until the start's check has said there is no `claude`: a refresh that
+/// comes while it runs takes its answer, which looked before the install.
+async fn claude_missed(client: &mut Client) {
+    let id = client.request("subscribeServerConfig", json!({})).await;
+    let missing = "Claude Agent CLI (`claude`) was not found on PATH.";
+    while !client.next(&id).await.to_string().contains(missing) {}
+}
+
 /// Installed while talia runs, into a folder that only the profile puts on
 /// `PATH`: a `claude` is found by "Refresh providers" and runs a turn, a `gh` by
 /// "Rescan", and a newer `git` is the one run afterwards.
@@ -630,6 +638,8 @@ async fn what_was_installed_since_the_start_is_found_and_runs() {
         home: &home,
         server: &server,
     };
+
+    claude_missed(&mut path.client).await;
 
     std::fs::create_dir(&added).expect("a folder");
     let fake = env!("CARGO_BIN_EXE_fake-claude");
