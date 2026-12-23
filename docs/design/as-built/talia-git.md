@@ -94,3 +94,9 @@ and, without a submodule, may use the repository's monitor and untracked cache
   it, so they hold on both.
 - Effect's `HostProcess` references are read once per process, so a recorder
   must provide them per case.
+
+## What the redesigned web app reads
+
+- A file of the working tree says how it changed (`status`), and a branch when
+  its last commit was made (`lastCommitAt`). The pin's decoder drops both; the
+  expected answers are recorded from the redesign tree.
