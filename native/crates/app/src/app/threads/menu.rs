@@ -1,12 +1,13 @@
 //! The menu of a thread's row and what its entries do (`useThreadActionMenu`,
 //! `useThreadActions`). Deleting is apart.
 
-use crate::app::notices::Notice;
+use crate::app::notices::{Notice, Undoable};
 use std::sync::Arc;
 
 use rune::{PointerPress, TextEdit};
 use serde_json::Value;
 use talia_native_client::Call;
+use talia_native_client::notices::undo::{Claim, Done};
 use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::threads::actions::{self, Offers, RowAction};
 use talia_native_client::threads::snooze::{self, Preset};
@@ -169,10 +170,18 @@ impl Main {
         ) && self.thread_id() == Some(row.id.as_str());
         let next = leaves.then(|| self.after(&row.id)).flatten();
         let (id, project) = (row.id.clone(), row.project_id.clone());
+        let undo = self.before_row_action(row, action, leaves);
         self.call(Call::command(payload), move |main, answer| {
             if let Err(refusal) = answer {
                 main.notify(Notice::error(action.failed()).text(refusal.text));
                 return;
+            }
+            // An archived thread has no place in the list whose change could be undone.
+            if action == RowAction::Archive {
+                main.forget_undo(&id, &[Claim::Settle, Claim::Snooze, Claim::Pin]);
+            }
+            if let Some(undo) = undo {
+                main.offer_undo(undo);
             }
             // Unless the user has gone elsewhere since.
             if !leaves || main.thread_id() != Some(&id) {
@@ -183,6 +192,34 @@ impl Main {
                 None => main.new_thread_in(&project),
             }
         });
+    }
+
+    /// What `action` ends of what could be undone (`useThreadActions`), and how to undo it.
+    fn before_row_action(
+        &mut self,
+        row: &ThreadRow,
+        action: RowAction,
+        open: bool,
+    ) -> Option<Undoable> {
+        let ends: &[Claim] = match action {
+            RowAction::Pin => &[Claim::Pin, Claim::Settle, Claim::Snooze],
+            RowAction::Unpin => &[Claim::Pin],
+            // Settling supersedes undos that would un-settle it.
+            RowAction::Settle => &[Claim::Settle, Claim::Pin, Claim::Snooze],
+            RowAction::Unsettle => &[Claim::Settle],
+            RowAction::Snooze | RowAction::Wake => &[Claim::Snooze],
+            RowAction::Archive => &[Claim::Archive],
+            _ => &[],
+        };
+        self.forget_undo(&row.id, ends);
+        let done = match action {
+            RowAction::Settle => Done::Settled,
+            RowAction::Snooze => Done::Snoozed,
+            RowAction::Unpin => Done::Unpinned,
+            RowAction::Archive => Done::Archived,
+            _ => return None,
+        };
+        Some(self.undoable(done, row, open && done == Done::Archived))
     }
 
     /// `mod+shift+s` and `mod+shift+p` on the open thread. True when the letter was one of them.

@@ -288,6 +288,7 @@ fn the_devices_choice_is_kept_and_off_until_made() {
     let chosen = Preferences {
         mode: Mode::WithSound,
         only_when_needed: true,
+        in_app: true,
     };
     store.keep_alerts(chosen).expect("kept");
     assert_eq!(store.alerts(), chosen);

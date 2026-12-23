@@ -161,6 +161,10 @@ pub struct ThreadRow {
     pub pulls: Arc<Vec<crate::thread_pulls::Link>>,
     /// Listed first, apart from how it is doing.
     pub pinned: bool,
+    /// When the user last took it out of the settled ones, as the server writes it.
+    pub unsettled_at: Option<String>,
+    /// Its place among the active ones, if the user gave it one.
+    pub active_order: Option<String>,
     /// What the thread's row says still runs. None while a run is live, when the row leaves it
     /// out: then [`crate::background::Work::derive`] says.
     pub background: Option<Arc<[Task]>>,
@@ -228,6 +232,8 @@ impl ThreadRow {
             pull: None,
             pulls: Arc::default(),
             pinned: false,
+            unsettled_at: None,
+            active_order: None,
             background: None,
             settled: false,
             retitling: false,
@@ -286,6 +292,18 @@ impl ThreadRow {
         self.section = Section::Snoozed;
         self.order = -until;
         self
+    }
+
+    /// Its place among the pinned ones, if it has one.
+    #[must_use]
+    pub fn pin_order(&self) -> Option<&str> {
+        self.pin_key.as_deref()
+    }
+
+    /// Until when it is snoozed, as the server writes it, while its snooze holds.
+    #[must_use]
+    pub fn snoozed_until(&self) -> Option<&str> {
+        self.snooze.as_ref().map(|snooze| snooze.written.as_str())
     }
 
     /// Whether it can be put away for a while (`canSnooze`).
@@ -594,6 +612,8 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         facts,
         glance,
         pinned,
+        unsettled_at: thread.unsettled_at.clone(),
+        active_order: thread.active_order_key.clone(),
         background: (thread.active_run_id.is_none() && thread.status != "queued")
             .then(|| background::roster(&thread.pending_background_tasks).into()),
         settled: thread.settled_override.as_deref() == Some("settled"),

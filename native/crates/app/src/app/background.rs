@@ -102,7 +102,8 @@ impl Main {
             Err(refusal) => {
                 main.background.stops.remove(&thread);
                 let said = Some(refusal.text).filter(|text| !text.is_empty());
-                main.notice = Some(said.unwrap_or_else(|| STOP_FAILED.to_owned()));
+                let words = said.unwrap_or_else(|| STOP_FAILED.to_owned());
+                main.say(Some(&thread), words);
             }
         });
     }

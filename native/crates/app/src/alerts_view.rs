@@ -1,5 +1,5 @@
 //! "Notifications" of the settings' General page, as the web app's, with what this app does of it.
-//! Its "Sound only" and in-app toasts are not here.
+//! Its "Sound only" is not here.
 
 use rune::{El, col, text};
 use rune_kit::SelectOption;
@@ -8,6 +8,7 @@ use talia_native_client::alerts::{Mode, Preferences};
 use crate::app::settings::Choice;
 use crate::app::{App, Main};
 use crate::look::{Look, TINY};
+use crate::preferences_view;
 use crate::settings_page::{Pick, card, heading, pick, setting, switch};
 
 pub fn settings(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
@@ -64,6 +65,28 @@ pub fn settings(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El 
             vec![only],
         ));
     }
+    let in_app = switch(look, chosen.in_app)
+        .key("in-app-notifications")
+        .label("In-app notifications")
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                let in_app = !chosen.in_app;
+                main.choose_alerts(Preferences { in_app, ..chosen });
+            }
+        });
+    let in_app = setting(
+        look,
+        "In-app notifications",
+        "Show a toast when another thread finishes, fails, or needs you.",
+        None,
+        vec![in_app],
+    );
+    rows.push(preferences_view::marked(
+        look,
+        main,
+        "in-app-notifications",
+        in_app,
+    ));
     let problem = app.notices.problem.clone().map(|words| {
         text(words)
             .role("alert")

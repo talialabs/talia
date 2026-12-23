@@ -110,7 +110,7 @@ fn outside(look: &Look, url: &str) -> El {
             if tx.open_url(&url).is_err()
                 && let Some(main) = app.main_mut()
             {
-                main.notice = Some(format!("This link cannot be opened here: {url}"));
+                main.say(None, format!("This link cannot be opened here: {url}"));
             }
         })
         .child(icon(&icons::EXTERNAL, 13.0).color(look.muted));

@@ -44,7 +44,7 @@ fn open(app: &mut App, tx: &mut Tx, which: &Which, url: &str) {
     if main.reads_pull_of(&which.host) {
         main.open_linked_pull(which);
     } else if tx.open_url(url).is_err() {
-        main.notice = Some(format!("This link cannot be opened here: {url}"));
+        main.say(None, format!("This link cannot be opened here: {url}"));
     }
 }
 
@@ -182,8 +182,7 @@ fn row_menu(look: &Look, main: &Main, link: &Link) -> Menu {
                     act(app, |main| {
                         main.close_linked_menu();
                         if refused {
-                            main.notice =
-                                Some(format!("This link cannot be opened here: {opened}"));
+                            main.say(None, format!("This link cannot be opened here: {opened}"));
                         }
                     });
                 }),

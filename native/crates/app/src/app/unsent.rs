@@ -237,7 +237,7 @@ impl Main {
         let thread = one.thread;
         self.restore_line_comments(&thread, one.comments);
         if !one.sending.is_empty() {
-            self.notice = Some(format!("Not sent. {CLOSED}"));
+            self.say(Some(&thread), format!("Not sent. {CLOSED}"));
         }
         // What was on its way when the app ended is taken as not arrived: it goes back into the
         // field, before what was written since.
@@ -337,17 +337,17 @@ impl Main {
         };
         let mut said = false;
         if let Some(why) = failure {
-            self.notice = Some(format!("Drafts could not be saved. {why}"));
+            self.say(None, format!("Drafts could not be saved. {why}"));
             said = true;
         }
         let now = self.unsent_now();
         if self.unsent.kept.as_ref() != Some(&now) {
             let too_much = over_limit(&now);
             if too_much && !self.unsent.warned {
-                self.notice = Some(
+                self.say(
+                    None,
                     "Draft attachment could not be saved locally and may be lost when the app \
-                     quits."
-                        .into(),
+                     quits.",
                 );
                 said = true;
             }

@@ -25,6 +25,7 @@ fn device(mode: Mode) -> (tempfile::TempDir, Runtime<App>) {
     let chosen = Preferences {
         mode,
         only_when_needed: false,
+        in_app: false,
     };
     store.keep_alerts(chosen).expect("kept");
     let host = host_with(store, || NOW);
@@ -213,6 +214,7 @@ fn a_real_servers_turns_and_approvals_are_posted() {
     let chosen = Preferences {
         mode: Mode::Notifications,
         only_when_needed: false,
+        in_app: false,
     };
     store.keep_alerts(chosen).expect("kept");
     let host = host_with(store, now);
@@ -251,4 +253,48 @@ fn a_real_servers_turns_and_approvals_are_posted() {
     until(&mut runtime, "the approval", told("Approval needed"));
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+/// The titles of the messages in the window.
+fn toasts(runtime: &Runtime<App>) -> Vec<String> {
+    let said = main_of(runtime).notices_said().into_iter();
+    said.map(|(_, title, _)| title).collect()
+}
+
+#[test]
+fn another_thread_that_ends_is_told_in_the_window_with_open_thread() {
+    let (folder, mut runtime) = device(Mode::Off);
+    let store = Store::new(folder.path().join("app"));
+    runtime.click("open-settings");
+    settle(&mut runtime);
+    runtime.click("nav-general");
+    settle(&mut runtime);
+    runtime.click("in-app-notifications");
+    settle(&mut runtime);
+    assert!(store.alerts().in_app);
+    runtime.click("close-settings");
+    settle(&mut runtime);
+
+    a_turn_ends(&mut runtime, "t4");
+    assert_eq!(toasts(&runtime), ["Thread completed"]);
+    assert_eq!(orders(&mut runtime), [], "no system notification besides");
+    runtime.click("notice-1/content/words/actions/action");
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).thread_id(), Some("t4"));
+    assert!(toasts(&runtime).is_empty());
+
+    // The open thread is seen; one that has been read elsewhere goes again.
+    a_turn_ends(&mut runtime, "t4");
+    assert!(toasts(&runtime).is_empty());
+    a_turn_ends(&mut runtime, "t2");
+    assert_eq!(toasts(&runtime), ["Thread completed"]);
+    let mut read = completed();
+    read["lastVisitedAt"] = "2026-12-20T10:00:05Z".into();
+    says(&mut runtime, "t2", read);
+    assert!(toasts(&runtime).is_empty());
+
+    // Behind the user's back there is nothing to see in the window.
+    away(&mut runtime, true);
+    a_turn_ends(&mut runtime, "t3");
+    assert!(toasts(&runtime).is_empty());
 }

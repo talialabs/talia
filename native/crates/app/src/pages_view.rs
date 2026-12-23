@@ -8,7 +8,7 @@ use crate::app::pages::Page;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM};
-use crate::{issues_view, pulls_view, settings_page, usage_view};
+use crate::{issues_view, notices_view, pulls_view, settings_page, usage_view};
 
 /// The pages that have an entry, in the web app's order.
 const ENTRIES: &[Page] = &[Page::Pulls, Page::Issues, Page::Usage];
@@ -34,9 +34,11 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
 pub fn footer(look: &Look, main: &Main) -> El {
     // A page that covers the whole window leaves the sidebar as it is.
     if main.page().is_some_and(|page| !matches!(page, Page::Usage)) {
-        return back(look);
+        return back(look).children(notices_view::undo(look, main));
     }
-    settings_page::footer(look).children(ENTRIES.iter().map(|&page| entry(look, page)))
+    settings_page::footer(look)
+        .children(ENTRIES.iter().map(|&page| entry(look, page)))
+        .children(notices_view::undo(look, main))
 }
 
 fn entry(look: &Look, page: Page) -> El {

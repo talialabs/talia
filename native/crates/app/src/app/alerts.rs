@@ -9,11 +9,12 @@ use std::sync::Arc;
 
 use rune::{AppHandle, Taskbar, Tx, WakeKey, WindowHandle};
 use rune_notify::{Notification, Permission, PermissionOptions};
-use talia_native_client::alerts::{Alert, Mode, Preferences, Watch};
+use talia_native_client::alerts::{Alert, Kind, Mode, Preferences, Status, Watch};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::shell::ShellView;
 use talia_native_client::time::Millis;
 
+use super::notices::Notice;
 use super::{App, Main};
 
 /// The end of a completion's grace.
@@ -44,9 +45,18 @@ pub struct State {
     listed: Option<Arc<ShellView>>,
     /// The notifications that are out, each with until when its thread had been seen then.
     pending: HashMap<String, Option<Millis>>,
+    /// The messages in the window that tell of a thread.
+    toasts: Vec<Toast>,
     /// A choice made on the settings page, for [`tick`] to take.
     asked: Option<Preferences>,
     pub orders: Vec<Order>,
+}
+
+/// A message in the window that tells of a thread.
+struct Toast {
+    thread: String,
+    notice: u64,
+    visited_at: Option<Millis>,
 }
 
 /// The settings of this device, and what the last try to change them came to.
@@ -126,6 +136,7 @@ impl Main {
             }
         }
         self.close_read(preferences);
+        self.close_toasts(preferences);
     }
 
     /// The settings page chose this.
@@ -134,8 +145,15 @@ impl Main {
     }
 
     fn tell(&mut self, alert: Alert, preferences: Preferences) {
-        // In a window the user is at, the list itself says it.
-        if !preferences.tells(alert.kind) || self.viewing() {
+        // In a window the user is at, a message says it, where one was asked for; no system
+        // notification comes then.
+        if self.viewing() {
+            if preferences.in_app && !self.shows_thread(&alert.thread) {
+                self.toast(alert);
+            }
+            return;
+        }
+        if !preferences.tells(alert.kind) {
             return;
         }
         self.alerts
@@ -147,6 +165,51 @@ impl Main {
             body: alert.body,
             thread: alert.thread,
         });
+    }
+
+    /// Whether the window shows this thread and nothing over it.
+    fn shows_thread(&self, thread: &str) -> bool {
+        self.settings_page().is_none() && self.page().is_none() && self.thread_id() == Some(thread)
+    }
+
+    /// The web app's toast of a thread (`ThreadNotificationCoordinator`), with "Open thread".
+    pub(crate) fn toast(&mut self, alert: Alert) {
+        let title = alert.title();
+        let notice = match (alert.kind, alert.status) {
+            (Kind::Completion, _) => Notice::success(title),
+            (_, Status::Failed) => Notice::error(title),
+            _ => Notice::warning(title),
+        };
+        let thread = alert.thread.clone();
+        let notice = notice
+            .text(alert.body)
+            .no_copy()
+            .action("Open thread", move |main| main.open_told(&thread));
+        let notice = self.notify(notice);
+        self.alerts.toasts.push(Toast {
+            thread: alert.thread,
+            notice,
+            visited_at: alert.visited_at,
+        });
+    }
+
+    /// The messages of a thread that has been read go: opened here, visited elsewhere, or gone.
+    fn close_toasts(&mut self, preferences: Preferences) {
+        let live = self.alerts.listed.is_some();
+        let off = preferences.mode == Mode::Off && !preferences.in_app;
+        let mut toasts = std::mem::take(&mut self.alerts.toasts);
+        toasts.retain(|toast| {
+            let watch = &self.alerts.watch;
+            let thread = &toast.thread;
+            let read = off
+                || self.shows_thread(thread)
+                || live && (!watch.lists(thread) || watch.visited_at(thread) > toast.visited_at);
+            if read {
+                self.dismiss_notice(toast.notice);
+            }
+            !read
+        });
+        self.alerts.toasts = toasts;
     }
 
     /// Takes away what has been read: everything once the user is here, one thread's when it was

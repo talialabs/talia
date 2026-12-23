@@ -979,7 +979,7 @@ impl Main {
                 reason,
             } => {
                 self.sending_ended(&thread, &message);
-                self.notice = Some(format!("Not sent. {reason}"));
+                self.say(Some(&thread), format!("Not sent. {reason}"));
                 self.field.give_back(&thread, message.pictures);
                 self.give_files_back(&thread, message.files);
                 self.put_back(&thread, message.text);
@@ -1009,7 +1009,7 @@ impl Main {
                     ask.error = Some(reason.clone());
                 }
                 if let Some(text) = feedback {
-                    self.notice = Some(format!("Not sent. {reason}"));
+                    self.say(Some(&thread), format!("Not sent. {reason}"));
                     self.put_back(&thread, text);
                 }
                 self.refold();

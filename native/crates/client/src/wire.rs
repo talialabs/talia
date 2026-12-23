@@ -135,6 +135,8 @@ pub struct Thread {
     /// The issues it is linked to.
     pub issues: Vec<crate::issues::Link>,
     pub unsettled_at: Option<String>,
+    /// Where the user put it among the active ones.
+    pub active_order_key: Option<String>,
     pub last_visited_at: Option<String>,
     /// When and how often it was opened.
     pub opens: Option<serde_json::Value>,

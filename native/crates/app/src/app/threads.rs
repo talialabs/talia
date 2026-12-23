@@ -28,6 +28,7 @@ use talia_native_client::wire::{ModelSelection, Project};
 use talia_native_client::{Action, Call, NOT_REACHED};
 
 use super::Main;
+use super::notices::Notice;
 use crate::thread::SCROLL;
 
 #[derive(Default)]
@@ -404,7 +405,7 @@ impl Main {
             }
             match answer {
                 Ok(answer) => draft.refs = Some(Refs::read(&answer)),
-                Err(refusal) => main.notice = Some(refusal.text),
+                Err(refusal) => main.say(None, refusal.text),
             }
         });
     }
@@ -598,7 +599,17 @@ impl Main {
         self.field.give_back(id, launching.pictures);
         self.give_files_back(id, launching.files);
         self.put_back(id, launching.text);
-        self.notice = Some(format!("Not sent. {reason}"));
+        if self.thread_id() == Some(id) {
+            self.say(Some(id), format!("Not sent. {reason}"));
+            return;
+        }
+        // The user has gone elsewhere since.
+        let draft = id.to_owned();
+        let notice = Notice::error("Could not start thread").text(reason);
+        self.notify(notice.action("Open draft", move |main| {
+            main.close_settings();
+            main.open_thread(&draft);
+        }));
     }
 
     /// The new threads that hold something, for the disk.

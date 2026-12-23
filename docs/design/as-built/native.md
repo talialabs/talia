@@ -470,7 +470,8 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   palette. The web's number badges on held ⌘ are not built.
 - When to tell of a thread (`client/src/alerts.rs`) is checked against the web
   coordinator's own code (`client/tests/upstream/alerts.mjs`). Off until chosen
-  under Settings, General, as there. Not built: "Sound only", in-app toasts.
+  under Settings, General, as there, the in-app toasts ("Open thread", while the
+  window is looked at) among them. Not built: "Sound only".
 - macOS posts only from the `talia.app` bundle (`scripts/mac-app`), after the
   user allows it; `cargo run` can post nothing. Not tried on a Mac with a
   person at it.
@@ -496,8 +497,22 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 
 `Main::notify` (`app/notices.rs`) puts a message over everything, settings
 dialog included; `notices_view.rs` draws it. An error that is about a thread
-(a send, a fork, a compaction) stays in the thread's own strip, as in the web
-app. `notices/spoken.rs` tells a screen reader of turns that change and names
+(a send, a fork, a compaction) is `Main::say`: the line in the message field,
+and a message over the window where nobody can see the field (settings, Usage,
+a subagent, another thread). Never both on one screen. `notices/undo.rs` is the
+web app's "Undo" at the foot of the sidebar (settle, snooze, unpin, archive;
+five seconds); `Main::undo_last_thread_action` is what `thread.undo` will call.
+
+The web app's toasts with a button that are not here, because what they are for
+is not: "Open" after a start in the background, "Restore prompt" and "Copy
+message" (this app puts a refused message back into its thread's field), "Open
+thread" after a retried first send, "Replace draft" (linked prompts), "Copy
+command" (triage), "Attach to chat", "Copy" and "Save" in the browser, "Install"
+(source control app), and those of T3 Connect, updates and the GitHub star. A
+thread made elsewhere has no toast in the web app either: it appears in the list.
+A draft cannot be discarded here, so there is no undo of that.
+
+`notices/spoken.rs` tells a screen reader of turns that change and names
 the window after the project and the thread. Missing: the settings for what is
 read out, and a key that reaches the messages (`focus_notices` is there for it).
 
@@ -507,11 +522,15 @@ read out, and a key that reaches the messages (`focus_notices` is there for it).
 ## The window
 
 `app/window_frame.rs` keeps the window's place and the zoom in `window.json`
-(rules in `client/src/window_frame.rs`) and holds ⌘Q. Spell check is on in the
-fields one writes prose in; the menus of text and links are Rune's own, and a
-picture of a message has "Copy Image". Missing: the choice of how ⌘Q asks (it
-is always "hold", the web's default), the Help menu (all the web has in it is
-the update check), "Copy Image" on a picture that waits in the message field.
+(rules in `client/src/window_frame.rs`) and asks about ⌘Q as chosen under
+Settings, General, "Confirmations" (direct, hold, double press). Spell check is
+on in the fields one writes prose in; the menus of text and links are Rune's
+own, and a picture of a message or of the message field has "Copy Image".
+Missing: the Help menu (all the web has in it is the update check).
+
+- The web app's words say that hold mode quits on two quick presses; its code
+  and its test say that it does not (`QuitHold.ts`). Words and behaviour are
+  both kept as there.
 
 - The app quits when ⌘Q is let go after the hold; the web app hides its window
   at once and quits on the release.

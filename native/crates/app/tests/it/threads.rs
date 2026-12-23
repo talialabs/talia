@@ -1418,3 +1418,29 @@ fn a_side_chat_has_no_row_and_the_thread_above_leads_to_its_question_on_the_real
     drop(runtime);
     tokio.block_on(server.kill());
 }
+
+#[test]
+fn a_launch_that_is_refused_after_the_user_left_offers_its_draft() {
+    let mut runtime = scene("tools");
+    let draft = write_and_send(&mut runtime, "Light the lamp");
+    runtime
+        .state
+        .main_mut()
+        .expect("the main screen")
+        .open_thread("t1");
+    settle(&mut runtime);
+    let refusal = Refusal {
+        tag: String::new(),
+        text: "The server is full.".into(),
+    };
+    answer(&mut runtime, "orchestration.launchThread", Err(refusal));
+    let main = main_of(&runtime);
+    assert_eq!(main.notice, None, "nothing under another thread's field");
+    let said = main.notices_said();
+    assert_eq!(said[0].1, "Could not start thread");
+    assert_eq!(said[0].2.as_deref(), Some("The server is full."));
+    runtime.click("notice-1/content/words/actions/action");
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).thread_id(), Some(draft.as_str()));
+    assert_eq!(&*main_of(&runtime).draft.text, "Light the lamp");
+}
