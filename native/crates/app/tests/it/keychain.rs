@@ -13,6 +13,7 @@ use talia_native_testing::Home;
 
 use crate::machines::{draft, open, serve_two, show, write};
 use crate::server::{now, until};
+use crate::window::toasted;
 use crate::{FRAME, enter};
 
 #[derive(Debug, Default)]
@@ -167,7 +168,7 @@ fn a_token_the_keychain_did_not_take_can_be_saved_again() {
     runtime.click("link");
     enter(&mut runtime, &links[0]);
     until(&mut runtime, "what is said", |runtime| {
-        said(runtime).is_some_and(|said| said.contains("was not saved: Denied"))
+        said(runtime).is_some_and(|(_, words)| words.starts_with("Denied. "))
     });
     assert_eq!(store.machines(), []);
     runtime.frame(FRAME);
@@ -176,8 +177,8 @@ fn a_token_the_keychain_did_not_take_can_be_saved_again() {
     let id = &listed.environment_id;
     assert!(runtime.find(&format!("environment:{id}")).is_some());
     // The notice names it.
-    let named = format!("“{}”", listed.label);
-    assert!(said(&runtime).is_some_and(|said| said.starts_with(&named)));
+    let named = format!("“{}” was not saved", listed.label);
+    assert_eq!(said(&runtime).map(|(title, _)| title), Some(named));
 
     // The pairing screen offers to save it, and leads back to it though the store has nothing.
     runtime.click("add-environment");
@@ -202,13 +203,17 @@ fn a_token_the_keychain_did_not_take_can_be_saved_again() {
     );
     runtime.frame(FRAME);
     assert!(runtime.find("save-again").is_none());
+    runtime.click("cancel-pairing");
+    assert_eq!(said(&runtime), None);
 
     drop(runtime);
     tokio.block_on(server.kill());
 }
 
-fn said(runtime: &Runtime<App>) -> Option<&str> {
-    runtime.state.main().and_then(|main| main.notice.as_deref())
+/// The newest message over the screen: its title and its words.
+fn said(runtime: &Runtime<App>) -> Option<(String, String)> {
+    runtime.state.main()?;
+    toasted(runtime)
 }
 
 /// Pairs the server with `link` from wherever the app is, and waits for its screen.
@@ -325,7 +330,7 @@ fn a_token_that_stayed_in_the_file_is_told_of() {
     let mut runtime = start(&plain.clone().kept_in(keychain));
     until(&mut runtime, "the server and what is said", |runtime| {
         open(runtime).is_some()
-            && said(runtime).is_some_and(|said| said.contains("did not take a token"))
+            && said(runtime).is_some_and(|(said, _)| said.contains("did not take a token"))
     });
 
     drop(runtime);

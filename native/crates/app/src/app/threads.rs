@@ -70,10 +70,13 @@ pub struct Draft {
     pub row: ThreadRow,
     /// The model of the thread that was open when this one was begun.
     carried: Option<ModelSelection>,
-    defaults: Defaults,
+    pub(super) defaults: Defaults,
     /// Where it will work and from what, where the user said; else the settings and git say.
-    mode: Option<Mode>,
-    base: Option<String>,
+    pub(super) mode: Option<Mode>,
+    pub(super) base: Option<Ref>,
+    /// The worktree of an earlier thread that it takes.
+    pub(super) worktree: Option<String>,
+    pub(super) from_origin: Option<bool>,
     /// Of the project's folder; none while the server is asked.
     pub refs: Option<Refs>,
     pub stage: Stage,
@@ -106,8 +109,8 @@ pub enum Stage {
 impl Draft {
     #[must_use]
     pub fn mode(&self) -> Mode {
-        // A folder without git can only work in itself.
-        if self.refs.as_ref().is_some_and(|refs| !refs.is_repo) {
+        // A folder without git can only work in itself, and so can a thread that took a worktree.
+        if self.worktree.is_some() || self.refs.as_ref().is_some_and(|refs| !refs.is_repo) {
             return Mode::Checkout;
         }
         self.mode.unwrap_or(self.defaults.mode)
@@ -121,19 +124,18 @@ impl Draft {
     /// The branch a new worktree starts from, or the one the folder has checked out.
     #[must_use]
     pub fn base(&self) -> Option<&Ref> {
-        let refs = self.refs.as_ref()?;
+        let current = self.refs.as_ref().and_then(Refs::current);
         match self.mode() {
-            Mode::Checkout => refs.current(),
-            Mode::Worktree => match &self.base {
-                Some(name) => refs.named(name),
-                None => refs.default_base(),
-            },
+            Mode::Checkout => current.or(self.base.as_ref()),
+            Mode::Worktree => {
+                { self.base.as_ref() }.or_else(|| self.refs.as_ref().and_then(Refs::default_base))
+            }
         }
     }
 
     #[must_use]
     pub fn branch_words(&self) -> String {
-        start::branch_words(self.mode(), self.base(), self.defaults.from_origin)
+        start::branch_words(self.mode(), self.base(), self.from_origin())
     }
 
     /// The row again, with what the project and the settings say.
@@ -144,6 +146,7 @@ impl Draft {
             .or_else(|| self.defaults.first_model.clone())
             .unwrap_or_default();
         self.row = start::draft_row(&self.row.id, project, model, &self.defaults.access);
+        self.hold(self.worktree.clone());
     }
 }
 
@@ -159,6 +162,10 @@ impl State {
     fn prepares(&self, id: &str) -> bool {
         self.find(id)
             .is_some_and(|draft| draft.prepares && draft.stage != Stage::Writing)
+    }
+
+    pub(super) fn draft_mut(&mut self, id: &str) -> Option<&mut Draft> {
+        self.find_mut(id)
     }
 
     /// The row of a thread the list does not have.
@@ -182,7 +189,9 @@ impl Main {
     /// Tells the server that the open thread has been seen. Returns when to be asked again.
     pub fn visit(&mut self, now: Millis) -> Option<Millis> {
         let connected = matches!(self.view.connection, Connection::Connected { .. });
-        if self.threads.away || !connected || self.page().is_some() {
+        // A thread chosen from the kept list may give way to another: it has not been looked at.
+        let kept = self.view.shell.copied;
+        if self.threads.away || !connected || kept || self.page().is_some() {
             return None;
         }
         let row = self.thread_id().and_then(|id| self.view.shell.thread(id));
@@ -273,6 +282,8 @@ impl Main {
                 defaults: Defaults::default(),
                 mode: None,
                 base: None,
+                worktree: None,
+                from_origin: None,
                 refs: None,
                 stage: Stage::Writing,
                 launching: None,
@@ -300,6 +311,7 @@ impl Main {
             return;
         }
         let id = draft.row.id.clone();
+        self.drop_picks();
         let taken = { self.threads.drafts.iter() }
             .any(|draft| draft.row.project_id == project && draft.stage == Stage::Writing);
         let Some(project) = self.project(project) else {
@@ -313,6 +325,7 @@ impl Main {
         let config = self.settings.config().value();
         if let Some(draft) = self.threads.drafts.iter_mut().find(|one| one.row.id == id) {
             (draft.base, draft.mode, draft.refs) = (None, None, None);
+            (draft.worktree, draft.from_origin) = (None, None);
             draft.aim(&project, config, has_threads);
         }
         self.threads.menu = None;
@@ -347,18 +360,25 @@ impl Main {
         }
     }
 
+    /// The refs of the folder of the open new thread, asked anew.
+    pub(super) fn reload_refs(&mut self) {
+        if let Some(id) = self.new_draft().map(|draft| draft.row.id.clone()) {
+            self.ask_refs(&id);
+        }
+    }
+
     fn ask_refs(&mut self, id: &str) {
         let Some(draft) = self.threads.find(id) else {
             return;
         };
-        let (id, cwd) = (id.to_owned(), draft.row.root.clone());
+        let (id, cwd) = (id.to_owned(), draft.folder().to_owned());
         let call = Call::read("vcs.listRefs", json!({"cwd": cwd}));
         self.call(call, move |main, answer| {
             let Some(draft) = main.threads.find_mut(&id) else {
                 return;
             };
-            // Another project can have been chosen since.
-            if draft.row.root != cwd {
+            // Another project or worktree can have been chosen since.
+            if draft.folder() != cwd {
                 return;
             }
             match answer {
@@ -371,24 +391,29 @@ impl Main {
     pub fn open_draft_menu(&mut self, menu: Menu) {
         self.threads.menu = (self.threads.menu != Some(menu)).then_some(menu);
         self.close_menu();
+        self.draft_menu_opened();
     }
 
+    /// `onEnvModeChange`: a new worktree leaves the taken one, and the switch of the remote is the
+    /// setting's again.
     pub fn choose_mode(&mut self, mode: Mode) {
-        if let Some(id) = self.new_draft().map(|draft| draft.row.id.clone())
-            && let Some(draft) = self.threads.find_mut(&id)
-        {
-            draft.mode = Some(mode);
+        self.drop_picks();
+        let mut left = false;
+        if let Some(draft) = self.open_draft_mut() {
+            // The base that stands on the button stays the thread's branch.
+            if draft.mode() == Mode::Worktree && draft.base.is_none() {
+                draft.base = draft.base().cloned();
+            }
+            (draft.mode, draft.from_origin) = (Some(mode), None);
+            left = mode == Mode::Worktree && draft.worktree.is_some();
+            if left {
+                draft.hold(None);
+            }
         }
         self.threads.menu = None;
-    }
-
-    pub fn choose_base(&mut self, name: &str) {
-        if let Some(id) = self.new_draft().map(|draft| draft.row.id.clone())
-            && let Some(draft) = self.threads.find_mut(&id)
-        {
-            draft.base = Some(name.to_owned());
+        if left {
+            self.reload_refs();
         }
-        self.threads.menu = None;
     }
 
     /// Starts the new thread with what is in the message field.
@@ -396,13 +421,15 @@ impl Main {
         let Some(draft) = self.new_draft().filter(|one| one.stage == Stage::Writing) else {
             return;
         };
-        let workspace = match draft.mode() {
-            Mode::Checkout => Some(Workspace::Checkout { branch: None }),
-            Mode::Worktree => draft.base().map(|base| Workspace::Worktree {
-                base: base.name.clone(),
-                from_origin: draft.defaults.from_origin,
-            }),
-        };
+        let worktree = draft.mode() == Mode::Worktree;
+        let chosen = { draft.base.as_ref() }.or_else(|| draft.base().filter(|_| worktree));
+        let workspace = talia_native_client::starts::strategy(
+            worktree,
+            draft.held(),
+            chosen.map(|one| one.name.as_str()),
+            draft.refs.as_ref().is_none_or(|refs| refs.is_repo),
+            draft.from_origin(),
+        );
         let (id, project) = (draft.row.id.clone(), draft.row.project_id.clone());
         if !matches!(self.view.connection, Connection::Connected { .. }) {
             self.notice = Some("Not sent. Not connected.".into());

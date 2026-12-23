@@ -14,7 +14,7 @@ use talia_prims::ids;
 use talia_provider::McpCapability;
 use talia_rules::is_compaction_command;
 
-use super::links::thread_link;
+use super::links::thread_link_for;
 use super::{Services, output};
 use crate::caller::Caller;
 use crate::tool::{ToolError, ToolOutput};
@@ -276,7 +276,7 @@ impl Services {
         let environment = self.environment_id().await?;
         let mut result = json!({
             "threadId": id,
-            "link": thread_link(environment, id.as_str(), &target.title),
+            "link": thread_link_for(caller, environment, id.as_str(), &target.title),
             "messageId": message_id,
             "runId": run.id,
             "status": run.status.as_str(),

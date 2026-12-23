@@ -3264,6 +3264,25 @@ pub struct CloneUrls {
     pub ssh: String,
 }
 
+/// What a linked pull request or issue says (`SourceControlLinkSubject`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LinkSubject {
+    pub title: String,
+    pub body: Option<String>,
+}
+
+/// Reads the pull request or issue a link in a message names (`resolveLink`).
+/// Implemented by `talia-pull-requests`.
+#[async_trait]
+pub trait LinkSubjects: Send + Sync {
+    /// Whether `url`, an `https:` address without query and fragment, is one
+    /// that [`subject`](Self::subject) reads.
+    fn reads(&self, url: &str) -> bool;
+
+    /// Read with the checkout `cwd`'s tools. `None` when it could not be.
+    async fn subject(&self, cwd: &str, url: &str) -> Option<LinkSubject>;
+}
+
 /// What opening an existing pull request as a thread needs of GitHub.
 /// Implemented by `talia-pull-requests`.
 #[async_trait]
@@ -3466,10 +3485,20 @@ pub enum ForceStopRefusal {
     Failed(String),
 }
 
+/// Whether agents are offered `t3_feedback`, and clients the capability
+/// `agentFeedback`. Off, because the web app's card asks whether to send the
+/// report to the T3 team and says it was sent, in words talia cannot change,
+/// and talia sends nothing to anybody. Switch it on once there is a place to
+/// send to.
+pub const AGENT_FEEDBACK_OFFERED: bool = false;
+
 /// Reports about the app that an agent writes (`FeedbackService.submit`), for
 /// `t3_feedback`. Implemented by `talia-feedback`.
 #[async_trait]
 pub trait AgentFeedback: Send + Sync {
+    /// [`AGENT_FEEDBACK_OFFERED`], unless a test switched it on.
+    fn offered(&self) -> bool;
+
     /// Upstream's answer: a stored report, or that a card waits for the user.
     async fn submit(&self, draft: FeedbackDraft) -> Result<serde_json::Value, FeedbackRefusal>;
 }

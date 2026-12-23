@@ -12,11 +12,9 @@ use talia_model::RunId;
 use super::access::{Services, text, unavailable};
 use super::output;
 use super::routed::{Check, add_routed};
+use crate::caller::FEEDBACK_COMMAND;
 use crate::catalogue::DEFINITIONS;
 use crate::tool::{Tool, ToolCall, ToolError, ToolOutput, Tools};
-
-/// The label `t3 feedback` signs in with (`FEEDBACK_CLI_CLIENT_LABEL`).
-const CLI: &str = "t3 feedback cli";
 
 struct Feedback {
     services: Arc<Services>,
@@ -49,7 +47,9 @@ impl Tool for Feedback {
                 None => None,
             },
             input: Value::Object(call.arguments.clone()),
-            from_cli: caller.outside().is_some_and(|client| client.label == CLI),
+            from_cli: caller
+                .outside()
+                .is_some_and(|client| client.label == FEEDBACK_COMMAND),
             tool_names: self.tool_names(),
         };
         let reports = self.reports.get();
