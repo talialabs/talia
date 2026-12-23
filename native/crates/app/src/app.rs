@@ -18,6 +18,7 @@ mod calls;
 pub mod changes;
 mod children;
 pub mod code_blocks;
+pub mod codex_setup;
 pub mod commits;
 pub mod companions;
 pub mod conversation;
@@ -308,6 +309,7 @@ pub struct Main {
     scheduled: scheduled::State,
     pub settings: settings::State,
     sign_in: sign_in::State,
+    codex_setup: codex_setup::State,
     pub terminal: terminal::State,
     pub threads: threads::State,
     pub many: many::State,
@@ -1076,6 +1078,7 @@ impl Main {
             scheduled: scheduled::State::default(),
             settings: settings::State::default(),
             sign_in: sign_in::State::default(),
+            codex_setup: codex_setup::State::default(),
             terminal: terminal::State::default(),
             threads: threads::State::default(),
             many: many::State::default(),

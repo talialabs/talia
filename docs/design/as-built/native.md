@@ -699,8 +699,15 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   Not built: an own model's name and options (the web app's pencil), moving a
   legacy browser's favourites into the settings.
 - Not built here: models for titles, install and update, the ACP Registry,
-  choosing a secret provider (a reference is shown and kept), managed Codex,
-  per-project overrides.
+  choosing a secret provider (a reference is shown and kept), per-project
+  overrides.
+- A Codex the server installs (`config.setupMode` `managed`, `client/src/codex_setup.rs`, compared with the web
+  app's code; `app/codex_setup.rs`, `codex_setup_view.rs`). Its "ChatGPT account" card installs before it signs in,
+  shows the download, cancels it, offers "Update Codex" and "Use existing CLI"; "Runtime" shows the three paths the
+  server chose, read-only as in the web app. "Connect a ChatGPT account instead" in the add wizard adds an account.
+  As in the web app, an instance on the existing CLI has no switch back: an account is added instead.
+  Not built: installing the CLI for the existing way (`ProviderSetupSection`, `provider.install` for other drivers),
+  and hiding the buttons from a session without `providers:manage` (the server refuses it).
 
 ## Keys, notifications, "looked at"
 
@@ -1062,7 +1069,8 @@ Only tried with scripted answers, not against a server with a fake GitHub: react
 - The web app's switch "Start from remote" (Worktrees, "Creation") is under "New threads" on the Threads page until
   this app has that page: `settings_page::start_from_remote_row`.
 - A Codex the server runs itself is told from the user's own by the way `chatgpt-change-account` in its sign-in
-  state: both have a way `chatgpt`. Its card lists the saved ChatGPT accounts. It cannot be installed from here.
+  state: both have a way `chatgpt`; one that is set up as `managed` is told by that too. Its card lists the saved
+  ChatGPT accounts.
 - The rows carry the web app's setting ids (`preferences_view::marked`); the search finds them once
   `preferences::BUILT` has `color-scheme`, `default-model`, `fallback-model`, `default-permissions`, `new-threads`.
 

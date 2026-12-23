@@ -23,6 +23,7 @@ pub mod catalog;
 pub mod changes;
 pub mod client;
 pub mod code_blocks;
+pub mod codex_setup;
 pub mod commands;
 pub mod commits;
 pub mod connection;

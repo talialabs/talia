@@ -18,6 +18,7 @@ mod browser_extras;
 mod calls;
 mod changes;
 mod code_blocks;
+mod codex_setup;
 mod commits;
 mod companions;
 mod conversation;
