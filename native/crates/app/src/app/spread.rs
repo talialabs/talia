@@ -194,7 +194,7 @@ impl App {
         shown.into_iter().chain(self.machines.every_parked_by_id())
     }
 
-    fn machine_name(&self, environment: &str, main: &Main) -> String {
+    pub(crate) fn machine_name(&self, environment: &str, main: &Main) -> String {
         let mut known = self.machines.known.iter();
         let known = known.find(|one| one.environment_id == environment);
         known.map_or_else(|| main.environment.clone(), |one| one.label.clone())

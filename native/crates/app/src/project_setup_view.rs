@@ -35,7 +35,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
         return detail(look, main, layer, open, project);
     }
     let list = if loaded {
-        chooser(look, main)
+        chooser(look, app, main)
     } else {
         text("Loading…").font(SMALL).color(look.muted)
     };
@@ -65,8 +65,17 @@ fn intro(look: &Look, title: &str, about: &str, controls: Vec<El>) -> El {
         .child(row().key("intro-buttons").gap(8.0).children(controls))
 }
 
-fn chooser(look: &Look, main: &Main) -> El {
-    let listed = rules::listed(main.view.shell.projects.iter().map(|one| &**one));
+/// The projects of every paired server, the shown one's first.
+fn chooser(look: &Look, app: &App, main: &Main) -> El {
+    let several = app.several_servers();
+    let mut listed = Vec::new();
+    for (server, screen) in app.every_screen(main) {
+        let projects = screen.view.shell.projects.iter();
+        let here = server == app.shown_server();
+        let label = several.then(|| app.machine_name(server, screen));
+        let found = rules::listed(projects.map(|one| &**one)).into_iter();
+        listed.extend(found.map(|one| (server, screen, here, label.clone(), one)));
+    }
     let add = |variant| {
         button(
             look,
@@ -100,20 +109,32 @@ fn chooser(look: &Look, main: &Main) -> El {
             controls,
         );
     }
-    let rows = listed.into_iter().map(|one| {
+    let rows = listed.into_iter().map(|(server, screen, here, label, one)| {
         let project = one.project.clone();
+        // Two servers may have a project of one id.
+        let (key, spoken) = match &label {
+            Some(label) if !here => (
+                format!("open-project-{server}:{}", one.project),
+                format!("Open {} settings on {label}", one.title),
+            ),
+            _ => (
+                format!("open-project-{}", one.project),
+                format!("Open {} settings", one.title),
+            ),
+        };
+        let server = server.to_owned();
         row()
-            .key(format!("open-project-{}", one.project))
+            .key(key)
             .role("button")
             .focusable(true)
-            .label(format!("Open {} settings", one.title))
+            .label(spoken)
             .help(one.path.clone())
             .h(36.0)
             .px(12.0)
             .gap(9.0)
             .items_center()
             .hover_fill(look.hover)
-            .child(icon::of(look, main, &one.project, 16.0))
+            .child(icon::of(look, screen, &one.project, 16.0))
             .child(text(one.title).font(SMALL_MEDIUM).color(look.text))
             .child(
                 col()
@@ -121,12 +142,11 @@ fn chooser(look: &Look, main: &Main) -> El {
                     .min_w(0.0)
                     .child(text(one.path).font(TINY).color(look.faint).truncate()),
             )
+            .children(label.map(|label| text(label).font(TINY).color(look.muted)))
             .children((one.archived).then(|| text("Archived").font(TINY).color(look.muted)))
             .child(icon(&icons::CHEVRON, 12.0).color(look.faint))
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.open_project_page(&project);
-                }
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                app.open_project_page_on(&server, &project, tx);
             })
     });
     col()

@@ -663,9 +663,11 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   `projectSettingsOverrides` holds it with `hold_project_entry`, since the server
   replaces it whole. The Lucide drawings are generated
   (`client/tests/upstream/project_icons.mjs`).
-- Missing on that page: the grouping rule of a checkout (the Checkouts part; one
-  server's checkouts of a repository are separate projects) and the projects of
-  other servers than the shown one.
+- The list has the projects of every paired server, the shown one's first, with
+  the server's name where there are several; a press opens the page on the
+  project's server (`App::open_project_page_on`). Unlike the web app, the list has
+  a row per checkout, not per group, and a page writes to its own checkout.
+- Missing on that page: the grouping rule of a checkout (the Checkouts part).
 - The worktree commands are read when the page opens, after an approval and on a
   new connection; a read that failed has Retry.
 - For tests: the folder of `Home::new()` is not a git repository until the test
