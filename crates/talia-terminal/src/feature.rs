@@ -116,7 +116,11 @@ impl Feature for TerminalFeature {
         let build: Box<dyn FnOnce() -> Services + Send> = Box::new(move || needs.build());
         let services = Shared(Arc::new(LazyLock::new(build)));
         rpc::register(app, &services);
-        app.effect("terminal.cleanup", Arc::new(Cleanup(services.clone())));
+        let cleanup = Cleanup {
+            services: services.clone(),
+            devices: app.wants(),
+        };
+        app.effect("terminal.cleanup", Arc::new(cleanup));
         app.reactor(Arc::new(Settlement(services.clone())));
         app.provides::<dyn ScriptTerminals>(Arc::new(Port(services.clone())));
         app.provides::<dyn TerminalActivity>(Arc::new(Port(services.clone())));

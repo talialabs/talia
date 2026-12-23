@@ -1,11 +1,13 @@
 //! Other ways to start a thread: without a project, from a pull request, in an earlier worktree:
 //! the state, and what changes it.
 
+pub(crate) mod create;
 pub(crate) mod pull;
 
 use std::collections::HashMap;
 
 use rune::TextEdit;
+use talia_native_client::commits::refusal_words;
 use talia_native_client::starts::{self, Folder, Previous};
 use talia_native_client::threads::{Mode, Ref, Refs, delete};
 use talia_native_client::wire::Project;
@@ -32,6 +34,8 @@ pub struct State {
     asking: bool,
     /// The pull requests a thread can start from.
     pub pulls: pull::Pulls,
+    /// A new project, or a repository looked up to clone it.
+    pub making: create::Making,
 }
 
 pub struct List {
@@ -71,7 +75,7 @@ impl Main {
 
     /// Says why a start was not made, as the web app's toast does.
     fn refused(&mut self, title: &str, refusal: &Refusal) {
-        self.notify(Notice::error(title).text(refusal.text.clone()));
+        self.notify(Notice::error(title).text(refusal_words(refusal)));
     }
 
     /// Puts the new thread that is open into the folder of threads without a project, which the

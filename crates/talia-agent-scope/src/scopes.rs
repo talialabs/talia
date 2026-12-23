@@ -15,7 +15,7 @@ use crate::command::{self, Scoped};
 use crate::end::Ender;
 use crate::limits::{Memory, PARENT_PROPERTIES, SCOPE_OPTIONS};
 use crate::names;
-use crate::owner::Owners;
+use crate::owner::{self, Owners};
 use crate::systemd::{self, ControlGroups, Env, Programs, ScopeState, Status};
 
 /// How long the server's start waits for all that is asked at the start. After
@@ -152,7 +152,10 @@ impl AgentScopes {
     /// How to start the program: in a scope, or just as it was asked.
     pub async fn wrap(&self, launch: Launch<'_>) -> Launched {
         let scoped = match self.scopes() {
-            Some(scopes) => scopes.wrap(&launch).await,
+            Some(scopes) => match scopes.wrap(&launch).await {
+                Some(scoped) => Some(scoped),
+                None => scopes.raised(&launch),
+            },
             None => None,
         };
         scoped.unwrap_or_else(|| Launched {
@@ -291,6 +294,7 @@ impl Scopes {
             Ok(systemd) => Some(systemd),
             Err(why) => {
                 tracing::warn!("Agent scopes are off: {why}");
+                owner::take_usual_score(&self.host.proc, self.host.pid);
                 None
             }
         }
@@ -344,6 +348,9 @@ impl Scopes {
             has_oom_policy,
             "Agent scopes are on"
         );
+        if let Err(error) = owners.say_on() {
+            tracing::warn!(%error, "`talia service protect` cannot see that agent scopes are on");
+        }
         Ok(Systemd {
             ender,
             runtime_dir,
@@ -387,6 +394,20 @@ impl Scopes {
             );
         }
         *set = Some(memory);
+    }
+
+    /// When systemd made no scope, which is likely while memory is short, and
+    /// the agent would have the score of a server that `service protect` spares.
+    fn raised(&self, launch: &Launch<'_>) -> Option<Launched> {
+        if owner::score(&self.host.proc, self.host.pid)? >= 0 {
+            return None;
+        }
+        let found = systemd::find(launch.command, launch.env)?;
+        Some(Launched {
+            command: command::SHELL.to_owned(),
+            args: command::raised(&systemd::anchored(&found)?, launch.args),
+            unit: None,
+        })
     }
 
     async fn wrap(self: &Arc<Self>, launch: &Launch<'_>) -> Option<Launched> {

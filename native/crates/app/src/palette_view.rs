@@ -27,7 +27,7 @@ pub fn toggle(main: &mut Main, now: Millis, tx: &mut Tx) {
 
 fn close(main: &mut Main, tx: &mut Tx) {
     main.close_palette();
-    composer::focus(tx);
+    composer::focus(main, tx);
 }
 
 fn input(app: &mut App) -> &mut TextEdit {
@@ -260,7 +260,7 @@ fn time(look: &Look, words: &str) -> El {
         .child(text(words.to_owned()).font(TINY).color(look.faint))
 }
 
-fn keycap(look: &Look, words: &str) -> El {
+pub(crate) fn keycap(look: &Look, words: &str) -> El {
     el().px(5.0)
         .h(18.0)
         .min_w(18.0)
@@ -366,7 +366,7 @@ fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit:
     if lit { line.fill(look.hover) } else { line }
 }
 
-fn hint(look: &Look, keys: &[&str], does: &str) -> El {
+pub(crate) fn hint(look: &Look, keys: &[&str], does: &str) -> El {
     row()
         .gap(4.0)
         .items_center()

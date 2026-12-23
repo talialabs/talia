@@ -371,7 +371,7 @@ fn document<'a>(contents: &'a [Value], uri: &str) -> Option<Option<(String, Opti
 }
 
 /// Where a captured app comes from, and the thread whose attachment it becomes.
-pub(crate) struct Source<'a> {
+pub struct Source<'a> {
     pub thread: &'a ThreadId,
     pub server: &'a str,
     pub tool: &'a str,
@@ -380,16 +380,21 @@ pub(crate) struct Source<'a> {
 
 /// A document [`snapshot`] wrote, removed again unless someone takes its
 /// reference: thread deletion finds only the files some item names.
-pub(crate) struct Stored(Option<(PathBuf, Value)>);
+pub struct Stored(Option<(PathBuf, Value)>);
 
 impl Stored {
-    pub(crate) fn new(attachments_dir: &Path, reference: Value) -> Self {
+    /// What a tool card shows the document by.
+    pub fn reference(&self) -> Option<Value> {
+        self.0.as_ref().map(|(_, reference)| reference.clone())
+    }
+
+    pub fn new(attachments_dir: &Path, reference: Value) -> Self {
         let id = reference["attachmentId"].as_str().unwrap_or_default();
         let path = attachments_dir.join(format!("{id}.html"));
         Self(Some((path, reference)))
     }
 
-    pub(crate) fn take(mut self) -> Option<Value> {
+    pub fn take(mut self) -> Option<Value> {
         self.0.take().map(|(_, reference)| reference)
     }
 }
@@ -404,7 +409,7 @@ impl Drop for Stored {
 
 /// `snapshotMcpApp`: the document becomes an attachment of the thread; returns
 /// the reference a tool card shows it by. Blocks.
-pub(crate) fn snapshot(
+pub fn snapshot(
     attachments_dir: &Path,
     uuid: &str,
     source: &Source<'_>,

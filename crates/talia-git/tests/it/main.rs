@@ -5,6 +5,7 @@ mod panel_ops;
 mod prepared;
 mod push_hooks;
 mod runner;
+mod status_git;
 mod status_scan;
 mod support;
 mod upstream;
