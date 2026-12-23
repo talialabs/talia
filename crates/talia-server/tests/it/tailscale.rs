@@ -64,6 +64,17 @@ impl Scripted {
     }
 }
 
+fn port_of(server: &Server) -> u16 {
+    let port = server.origin.rsplit(':').next();
+    port.and_then(|port| port.parse().ok()).expect("a port")
+}
+
+fn interrupt(child: &tokio::process::Child) {
+    let id = child.id().expect("it runs").try_into().expect("a pid");
+    let process = rustix::process::Pid::from_raw(id).expect("a process");
+    rustix::process::kill_process(process, rustix::process::Signal::INT).expect("sent");
+}
+
 /// The route of the https port `port` to what listens on `target`.
 fn route(port: u16, target: u16) -> String {
     format!(
@@ -113,10 +124,14 @@ async fn tailscale_serve_publishes_and_takes_down() {
         .await
         .expect("talia runs");
     let said = String::from_utf8_lossy(&paired.stdout).into_owned();
-    let failed = String::from_utf8_lossy(&paired.stderr);
-    let note = "takes the route down when it stops";
-    assert!(said.contains(note), "{said}{failed}");
-    assert!(!said.contains("persists across restarts"), "{said}");
+    let told = String::from_utf8_lossy(&paired.stderr);
+    for part in [
+        "which normally takes the route down when it stops",
+        "remove it with `tailscale serve --https=443 --set-path=/ off`",
+    ] {
+        assert!(told.contains(part), "{part}: {said}{told}");
+    }
+    assert!(!told.contains("persists across restarts"), "{told}");
     server.signal(rustix::process::Signal::TERM);
     assert_eq!(server.exit_code().await, Some(0), "{}", server.log.text());
     let off = "serve --https=443 --set-path=/ off\n";
@@ -128,12 +143,7 @@ async fn pair_gives_a_code_only_for_a_server_it_could_publish() {
     let home = Home::new();
     let tailscale = Scripted::new();
     let (server, _) = start(&home, "0").await;
-    let port: u16 = server
-        .origin
-        .rsplit(':')
-        .next()
-        .and_then(|port| port.parse().ok())
-        .expect("a port");
+    let port = port_of(&server);
     let links = "SELECT count(*) FROM auth_pairing_links";
     let made = commands::count(&home, links);
     let refused = async |args: &[&str], why: &str| {
@@ -186,13 +196,12 @@ async fn pair_gives_a_code_only_for_a_server_it_could_publish() {
     let publish = format!("serve --bg --https=8443 http://127.0.0.1:{port}");
     assert!(tailscale.read("calls").lines().any(|call| call == publish));
     let url = "Pairing URL: https://desktop.invalid:8443/pair#token=";
-    for part in [
-        url,
-        "persists across restarts. Remove it with `tailscale serve --https=8443 --set-path=/ off`",
-        "The HTTPS endpoint has not answered yet",
-    ] {
+    for part in [url, "The HTTPS endpoint has not answered yet"] {
         assert!(said.contains(part), "{part}: {said}");
     }
+    let note =
+        "persists across restarts. Remove it with `tailscale serve --https=8443 --set-path=/ off`";
+    assert!(failed.contains(note), "{failed}");
     let code = said.lines().find_map(|line| line.strip_prefix("Token: "));
     pair(&server, code.expect("a code")).await;
     server.stop().await;
@@ -219,17 +228,88 @@ async fn an_interrupted_pair_leaves_no_tailscale_behind() {
     let child = command.spawn().expect("talia runs");
     let started = || tailscale.read("real.pid").ends_with('\n');
     until("call", started).await;
-    let pid = |id: i32| rustix::process::Pid::from_raw(id).expect("a process");
-    let asking = pid(child.id().expect("it runs").try_into().expect("a pid"));
-    rustix::process::kill_process(asking, rustix::process::Signal::INT).expect("sent");
+    interrupt(&child);
     let ran = tokio::time::timeout(PATIENCE, child.wait_with_output()).await;
     let ran = ran.expect("it ends").expect("an output");
     assert_eq!(ran.status.code(), Some(130));
     assert!(ran.stdout.is_empty(), "a code was printed");
-    let real = pid(tailscale.read("real.pid").trim().parse().expect("a pid"));
+    // Whether it took effect cannot be known: the person is told how to undo it.
+    let told = String::from_utf8_lossy(&ran.stderr);
+    let note = "may have been set; remove it with `tailscale serve --https=443 --set-path=/ off`";
+    assert!(told.contains(note), "{told}");
+    let real = tailscale.read("real.pid").trim().parse().expect("a pid");
+    let real = rustix::process::Pid::from_raw(real).expect("a process");
     until("end of tailscale", || {
         rustix::process::test_kill_process(real).is_err()
     })
     .await;
+    server.stop().await;
+}
+
+/// The https name of the scripted `tailscale` resolves nowhere, so `pair` asks
+/// it for some seconds after publishing, and can be ended there.
+#[tokio::test]
+async fn a_pair_that_is_ended_after_publishing_has_named_the_route() {
+    let home = Home::new();
+    let tailscale = Scripted::new();
+    let (server, _) = start(&home, "0").await;
+    tailscale.write("after.json", &route(443, port_of(&server)));
+    let mut child = tailscale.pair(&home, &[]).spawn().expect("talia runs");
+    let mut lines = BufReader::new(child.stderr.take().expect("a pipe")).lines();
+    let told = async {
+        while let Some(line) = lines.next_line().await.expect("text") {
+            if line.contains("Remove it with `tailscale serve --https=443 --set-path=/ off`") {
+                return;
+            }
+        }
+        panic!("the route is not named");
+    };
+    tokio::time::timeout(PATIENCE, told).await.expect("in time");
+    interrupt(&child);
+    let ran = tokio::time::timeout(PATIENCE, child.wait_with_output()).await;
+    let ran = ran.expect("it ends").expect("an output");
+    assert_eq!(ran.status.code(), Some(130));
+    assert!(ran.stdout.is_empty(), "a code was printed");
+    server.stop().await;
+}
+
+/// The https address says nothing either way, so the server is asked again.
+#[tokio::test]
+async fn a_server_that_stops_while_it_is_published_gets_no_code() {
+    let home = Home::new();
+    let tailscale = Scripted::new();
+    let (server, _) = start(&home, "0").await;
+    tailscale.write("after.json", &route(443, port_of(&server)));
+    tailscale.write("bg.gate", "");
+    let links = "SELECT count(*) FROM auth_pairing_links";
+    let made = commands::count(&home, links);
+    let child = tailscale.pair(&home, &[]).spawn().expect("talia runs");
+    until("publish", || tailscale.published() == 1).await;
+    server.stop().await;
+    fs::remove_file(tailscale.0.path().join("bg.gate")).expect("removed");
+    let ran = tokio::time::timeout(PATIENCE, child.wait_with_output()).await;
+    let ran = ran.expect("it ends").expect("an output");
+    let told = String::from_utf8_lossy(&ran.stderr);
+    assert_eq!(ran.status.code(), Some(1), "{told}");
+    assert!(told.contains("no longer answers"), "{told}");
+    assert!(ran.stdout.is_empty(), "a code was printed");
+    assert_eq!(commands::count(&home, links), made, "a link was made");
+}
+
+/// The data has a signing key from an earlier start with sign-in, so only the
+/// record of the server says that this one has none.
+#[tokio::test]
+async fn a_server_with_a_test_session_is_not_published() {
+    let home = Home::new();
+    let tailscale = Scripted::new();
+    let (server, _) = start(&home, "0").await;
+    server.stop().await;
+    let server = Server::spawn(command(&home)).await;
+    let ran = tailscale.pair(&home, &[]).output().await;
+    let ran = ran.expect("talia runs");
+    let told = String::from_utf8_lossy(&ran.stderr);
+    assert_eq!(ran.status.code(), Some(1), "{told}");
+    assert!(told.contains("TALIA_TEST_SESSION"), "{told}");
+    assert_eq!(tailscale.read("calls"), "", "tailscale was called");
     server.stop().await;
 }

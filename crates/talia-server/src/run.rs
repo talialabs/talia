@@ -467,7 +467,15 @@ impl Running {
                 .as_ref()
                 .map(|publication| publication.serve_port);
             let private = self.private_network_only;
-            match Published::write(&self.server, private, serve_port, started_at, owner) {
+            let file = Published::write(
+                &self.server,
+                private,
+                serve_port,
+                is_test,
+                started_at,
+                owner,
+            );
+            match file {
                 Ok(file) => published = Some(file),
                 Err(error) => tracing::warn!(%error, "could not publish the runtime state"),
             }

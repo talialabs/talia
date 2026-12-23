@@ -13,9 +13,16 @@ on the way out.
 **Gives access:** `ensure_serve` makes the server reachable from the tailnet over
 https. Sign-in still applies.
 
-**Unlike upstream:** where a route of ours and a live one of somebody else hold a
-port (after the machine got a new name), the one under the current name decides.
-Upstream takes the port for ours and overwrites the other.
+**Unlike upstream:** where a route of ours and another, live or dead, hold a port
+(after the machine got a new name), ours counts only under the current name;
+upstream takes the port for ours and overwrites a live one. If `tailscale status`
+fails then, it says so (`Error::Unnamed`) and publishes nothing. On the way out
+without the name, the route is taken down if every root of the port is this
+server's. `funnel_on` reads `AllowFunnel` (Tailscale's `ipn.ServeConfig`), which
+upstream does not look at.
+
+With ours under one former name and a live one under another, nothing under the
+current one, talia still leaves the port alone, though it is free.
 
 **Known gaps, as upstream:**
 

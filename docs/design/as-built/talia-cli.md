@@ -41,8 +41,14 @@ Upstream's `apps/server/src/cli/`. `talia-server` gives it the clock, the data f
 - `pair`: a new pairing code for the running server, as QR code, address and app link.
   `--tailscale` first publishes the server with Tailscale Serve (`src/pair/tailscale.rs`, what
   it gives is in its head); no code is made when that fails. The data is opened before, so no
-  route is left for a code that cannot be made. No managed policy is read, which upstream asks
-  first. Tried only against a scripted `tailscale`.
+  route is left for a code that cannot be made. Unlike upstream: the route and the command that
+  removes it are named on standard error as soon as it is there; no code is made when something
+  else answers at the address afterwards, or when the server has stopped and the address says
+  nothing; a server with a test session is not published; a route that is on Funnel is said to
+  be public. Not proved: that the server that answers is the one of this data folder
+  (`userdata/environment-id` is not read). Its `origin` answering twice with the same id is
+  what counts, as upstream. No managed policy is read, which upstream asks first. Tried only
+  against a scripted `tailscale`.
   The link, the app link, the QR code and the durations of `--ttl` are compared with
   upstream's own code (`tests/upstream/record.sh`).
 - `auth pairing create, list, revoke` and `auth session issue, list, revoke`. A code or token is

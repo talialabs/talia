@@ -13,8 +13,9 @@ use std::time::Duration;
 
 use axum::http::Method;
 use serde::Deserialize;
-use talia_tailscale::{DEFAULT_SERVE_PORT, Tailscale};
+use talia_tailscale::{DEFAULT_SERVE_PORT, Tailscale, who_answers};
 
+use crate::access_text::plain;
 use crate::failure::Failure;
 use crate::spec::Line;
 use crate::{Around, auth, http, print, qr, server};
@@ -95,6 +96,13 @@ async fn pair(line: &Line, around: &Around) -> Result<(), Failure> {
     let running = server::running(&base_dir)
         .filter(|running| running.port != 0)
         .ok_or_else(none)?;
+    // One fixed secret with every right, and no session that could be revoked.
+    if line.switch("tailscale") && running.test_session {
+        return Err(Failure::new(
+            "The running server has a test session instead of sign-in (TALIA_TEST_SESSION), so it \
+             is not published to the tailnet. Restart it without that variable.",
+        ));
+    }
     let server = describe(around, &running.origin).await.ok_or_else(none)?;
     // Each protocol keeps sign-in in a database of its own.
     let protocol = server.orchestration_protocol_version.unwrap_or(1);
@@ -102,7 +110,7 @@ async fn pair(line: &Line, around: &Around) -> Result<(), Failure> {
         return Err(Failure::new(format!(
             "The running server ({}) speaks orchestration protocol {protocol}, but this talia \
              speaks {PROTOCOL}. Pair with the matching talia instead.",
-            server.server_version
+            plain(&server.server_version)
         )));
     }
     // Opened before anything is published: the route stays after this command,
@@ -112,8 +120,19 @@ async fn pair(line: &Line, around: &Around) -> Result<(), Failure> {
     let (address, notes) = if line.switch("tailscale") {
         let clock = &around.env.clock;
         let tailscale = Tailscale::new(Arc::clone(clock));
-        let environment = &server.environment_id;
-        tailscale::address(&tailscale, &**clock, &running, environment, serve_port).await?
+        let probe = async |url: &str| who_answers(&**clock, url).await;
+        let id = &server.environment_id;
+        let reached =
+            tailscale::address(&tailscale, &**clock, &probe, &running, id, serve_port).await?;
+        // A machine may not reach its own name, so silence there is no refusal;
+        // the code is made only while this server still answers here.
+        if !reached.answered {
+            let now = describe(around, &running.origin).await;
+            if now.is_none_or(|now| now.environment_id != server.environment_id) {
+                return Err(tailscale::gone(serve_port));
+            }
+        }
+        (reached.base, reached.notes)
     } else {
         let address = (around.address)(
             running.host.as_deref(),
@@ -139,7 +158,7 @@ async fn pair(line: &Line, around: &Around) -> Result<(), Failure> {
     print(&format!(
         "Pairing with {} ({}).\n\n{code}\n\nPairing URL: {url}\nApp link: {}\nToken: {}\n\
          Expires: {}\n{notes}",
-        server.label,
+        plain(&server.label),
         running.origin,
         qr::app_link(&url),
         link.credential,

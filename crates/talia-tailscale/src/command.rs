@@ -97,6 +97,10 @@ pub enum Error {
          https://login.tailscale.com/admin/dns."
     )]
     HttpsDisabled,
+    /// A route of this server's is among those of the port, but not which of
+    /// them sits under the machine's name.
+    #[error("Could not tell which route is under this machine's name: tailscale status failed.")]
+    Unnamed,
 }
 
 impl Error {
