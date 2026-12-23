@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
-use axum::extract::ConnectInfo;
+use axum::extract::{ConnectInfo, OriginalUri};
 use axum::http::request::Parts;
 use sha2::{Digest, Sha256};
 use talia_app::{DevWeb, ServerOptions};
@@ -108,9 +108,9 @@ pub(crate) fn bearer(parts: &Parts) -> Option<String> {
     authorization(parts, "bearer")
 }
 
-/// Whether there is a token in the `DPoP` scheme, used or not.
-pub(crate) fn has_dpop_token(parts: &Parts) -> bool {
-    authorization(parts, "dpop").is_some()
+/// The token of an `Authorization: DPoP` header, used or not.
+pub(crate) fn dpop_token(parts: &Parts) -> Option<String> {
+    authorization(parts, "dpop")
 }
 
 /// Whether the request uses the `DPoP` scheme, to answer a refusal in it.
@@ -164,6 +164,28 @@ fn host_of(url: &Url) -> Option<String> {
 fn has_url(parts: &Parts) -> bool {
     let host = header(parts, "host").unwrap_or_else(|| "localhost".to_owned());
     Url::parse(&format!("http://{host}/")).is_ok()
+}
+
+/// The address a request was made to, without query and fragment, as `new URL`
+/// writes it (`requestUrl.ts`): what a proof names.
+pub(crate) fn url_of(parts: &Parts) -> Option<String> {
+    let scheme = match header(parts, "x-forwarded-proto").as_deref() {
+        Some("https") => "https",
+        _ => "http",
+    };
+    let host = header(parts, "host").unwrap_or_else(|| "localhost".to_owned());
+    let base = Url::parse(&format!("{scheme}://{host}")).ok()?;
+    let original = parts.extensions.get::<OriginalUri>();
+    let uri = original.map_or(&parts.uri, |original| &original.0);
+    let path = uri.path_and_query()?.as_str();
+    let mut url = match path.starts_with('/') {
+        true => base.join(&format!(".{path}")),
+        false => base.join(path),
+    }
+    .ok()?;
+    url.set_query(None);
+    url.set_fragment(None);
+    Some(url.into())
 }
 
 /// Whether a proxy in front of this server spoke TLS with the client.

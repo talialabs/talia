@@ -2,6 +2,8 @@
 // `t` is made in record.mjs. A `note` ends up in the recording, so a failing
 // comparison says what the request was for.
 
+import { dpopCases } from "./cases-dpop.mjs";
+
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 
@@ -64,6 +66,7 @@ const webAppFlow = async (t) => {
 };
 
 export const cases = {
+  ...dpopCases,
   "web-app": { run: webAppFlow },
   "web-app-remote": { config: { host: "0.0.0.0" }, run: webAppFlow },
 

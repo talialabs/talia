@@ -8,8 +8,8 @@ use serde_json::{Map, Value};
 use talia_app::{Need, ServerOptions, Want};
 use talia_contracts::AuthMcpClientAccess as Access;
 use talia_kernel::{
-    AgentCaller, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, EventSink,
-    LinkedEnvironments, PageRenderer, Reads, SettingsReader, WorktreeRestore,
+    AgentCaller, AttachmentTexts, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env,
+    EventSink, LinkedEnvironments, PageRenderer, Reads, SettingsReader, WorktreeRestore,
 };
 use talia_model::{ClientCommand, Command, ProviderInteractionMode, RuntimeMode, Thread, ThreadId};
 use talia_prims::js;
@@ -36,6 +36,8 @@ pub(crate) struct Services {
     pub dispatcher: Want<dyn Dispatcher>,
     pub sink: Want<dyn EventSink>,
     pub restore: Want<dyn WorktreeRestore>,
+    /// Who makes the text of attached documents.
+    pub texts: Want<dyn AttachmentTexts>,
     pub settings: Want<dyn SettingsReader>,
     pub projects: Want<dyn ProjectShells>,
     /// The other machines of the user.

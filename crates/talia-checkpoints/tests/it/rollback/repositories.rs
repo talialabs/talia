@@ -14,7 +14,7 @@ use talia_kernel::testing::id;
 use talia_kernel::{
     BaselineInput, Cause, CheckpointScopes, EffectRequest, FolderLease, FolderUser,
     MissingWorktree, ReplacedFolder, ThreadRepositories, ThreadRepository, ThreadTaskFolder,
-    WorktreeRestore,
+    UndoAttempt, WorktreeRestore,
 };
 use talia_model::*;
 use tokio_util::sync::CancellationToken;
@@ -235,6 +235,7 @@ impl WorktreeRestore for OfTask {
         _: &Thread,
         _: MissingWorktree,
         _: Option<Arc<FolderLease>>,
+        _: UndoAttempt,
     ) -> Result<Option<Box<dyn ReplacedFolder>>, Cause> {
         let script = "[ -e api ] || { git -C api-source worktree prune
             git -C api-source worktree add -q ../api of-thread; }";

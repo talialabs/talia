@@ -43,6 +43,9 @@ pub(crate) struct SessionClaims {
     /// The key the token is bound to. Such a token is no use without a proof.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub jkt: Option<String>,
+    /// How far an agent's session may go. talia makes none and accepts none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rtc: Option<RuntimeMode>,
     /// 1 for a peer link, whose row holds the deadline.
     #[serde(
         default,
@@ -50,9 +53,13 @@ pub(crate) struct SessionClaims {
         skip_serializing_if = "Option::is_none"
     )]
     pub plk: Option<u8>,
-    /// How far an agent's session may go. talia makes none and accepts none.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rtc: Option<RuntimeMode>,
+    /// 1 for a session that renews. Signed, so no other can.
+    #[serde(
+        default,
+        deserialize_with = "one_if_present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub rnw: Option<u8>,
     pub iat: f64,
     pub exp: f64,
 }
