@@ -4026,3 +4026,16 @@ failed setup or a waiting request.
 Labs, under "Workflows" while that is on: how many skipped runs a workflow keeps
 (`workflowSkippedRunsKept`, the server's, 500 by default, at most 10,000). The web app's "Mixed"
 is for several environments chosen at once, which this app's settings do not do.
+
+## The stack a screen needs
+
+Drawing a screen and doing what a press says is deep. "Connect" on the pairing screen needs between
+2.25 and 2.5 MB without optimisations. In a release build every control of every scene was pressed
+with 2 MB and none overflowed; with 1 MB "Connect" and the scene `html-page` do.
+
+The app draws and answers on its main thread, which has 8 MB on macOS (from Apple's documentation, not
+measured) and on Linux (`ulimit -s`, the usual setting). A test runs on a thread of its own, which Rust gives 2 MB: so
+`native/.cargo/config.toml` gives the threads of tests 8 MB (`RUST_MIN_STACK`), and the walk its own
+the same. That also gives 8 MB to the threads the app starts for itself, such as a connection's,
+while they have 2 MB in the released app: a test does not show an overflow there, and the measurement
+above says nothing about them, as a scene starts none that talk to a server.

@@ -2,3 +2,9 @@
 # Run cargo from inside `native/`, or this file is not read.
 [build]
 jobs = 2
+
+# Without optimisation the views need more than the 2 MiB a test's thread has (2.25 to 2.5 MiB
+# measured for the pairing page): a test aborts with a stack overflow, and all others with it.
+# The app itself draws on the main thread, which has 8 MiB.
+[env]
+RUST_MIN_STACK = "8388608"
