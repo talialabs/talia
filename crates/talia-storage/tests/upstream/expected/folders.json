@@ -883,6 +883,91 @@
   ]
  },
  {
+  "name": "unused folders",
+  "settings": {
+   "worktreesDirectory": "~/now",
+   "previousWorktreesDirectories": [
+    "~/before"
+   ]
+  },
+  "setup": "mkdir -p $BASE/worktrees/around/deep/project $BASE/worktrees/repo/project",
+  "projects": [
+   "$BASE/worktrees/around/deep/project",
+   "$BASE/worktrees/repo/project"
+  ],
+  "threads": [
+   {
+    "id": "used",
+    "path": "$BASE/worktrees/repo/used",
+    "days": 1,
+    "branch": "used",
+    "setup": "git -C repo worktree add -q -b used $BASE/worktrees/repo/used"
+   },
+   {
+    "id": "used-inside",
+    "path": "$BASE/worktrees/repo/holds-used/one",
+    "days": 1,
+    "branch": "used-inside",
+    "setup": "git -C repo worktree add -q -b used-inside $BASE/worktrees/repo/holds-used/one"
+   },
+   {
+    "id": "used-flat",
+    "path": "$HOME/now/used-flat",
+    "days": 1,
+    "branch": "used-flat",
+    "setup": "git -C repo worktree add -q -b used-flat $HOME/now/used-flat"
+   },
+   {
+    "id": "gone-by-hand",
+    "path": "$BASE/worktrees/repo/gone-by-hand",
+    "days": 9,
+    "branch": null,
+    "setup": "git -C repo worktree add -q -b gone-by-hand $BASE/worktrees/repo/gone-by-hand",
+    "deleted": true
+   },
+   {
+    "id": "used-scratch",
+    "path": "$BASE/scratch/used-scratch",
+    "days": 1,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/used-scratch; cd $BASE/scratch/used-scratch; :"
+   }
+  ],
+  "late": "\n  tree() { git -C repo worktree add -q --detach \"$1\"; }\n  for it in $BASE/worktrees $HOME/now $HOME/before; do\n    tree $it/repo/free; mkdir -p $it/repo/plain $it/empty; echo x > $it/repo/plain/x\n  done\n  cd $BASE/worktrees; w=$PWD; cd $ROOT\n  tree $w/flat; tree \"$w/repo/two words\"; tree $w/repo/young-tree; mkdir $w/repo/young\n  mkdir -p $w/repo/.replaced-free-a1b2c3; echo x > $w/repo/.replaced-free-a1b2c3/x\n  git init -q $w/cloned; tree $w/cloned/inside; git init -q $w/repo/cloned; echo x > $w/a-file\n  tree $w/repo/nested/replay/1; tree $w/repo/nested/replay/2; mkdir $w/repo/nested/replay/3\n  tree $w/repo/holds-used/two\n  tree $w/repo/was-moved/one; git -C repo worktree lock $w/repo/was-moved/one; mv $w/repo/was-moved/one $w/repo/was-moved/other\n  tree $w/repo/by-link/one; git -C repo worktree lock $w/repo/by-link/one; mv $w/repo/by-link/one elsewhere; ln -s $ROOT/elsewhere $w/repo/by-link/one\n  ln -s $ROOT/elsewhere $w/repo/link; ln -s $ROOT/elsewhere $w/link\n  git init -q $w/repo/project; tree $w/repo/project/inside; mkdir -p $w/around/deep $w/around/other\n  mkdir -p $BASE/scratch/none/out $BASE/scratch/cloned; git init -q $BASE/scratch/cloned; tree $BASE/scratch/tree; echo x > $BASE/scratch/a-file\n  mkdir $BASE/scratch/young\n  find $BASE $HOME/now $HOME/before -depth -type d -not -name 'young*' -exec touch -d '2 days ago' {} +",
+  "outcomes": {
+   "$BASE/worktrees/around/other": "kept: No thread uses this folder, and it isn't a git worktree",
+   "$BASE/worktrees/flat": "kept: No thread uses this worktree",
+   "$BASE/worktrees/repo/.replaced-free-a1b2c3": "kept: No thread uses this folder, and it isn't a git worktree",
+   "$BASE/worktrees/repo/by-link": "kept: No thread uses this folder, and it isn't a git worktree",
+   "$BASE/worktrees/repo/cloned": "kept: No thread uses this folder, and it isn't a git worktree",
+   "$BASE/worktrees/repo/free": "kept: No thread uses this worktree",
+   "$BASE/worktrees/repo/holds-used/two": "kept: No thread uses this worktree",
+   "$BASE/worktrees/repo/nested/replay/1": "kept: No thread uses this worktree",
+   "$BASE/worktrees/repo/nested/replay/2": "kept: No thread uses this worktree",
+   "$BASE/worktrees/repo/plain": "kept: No thread uses this folder, and it isn't a git worktree",
+   "$BASE/worktrees/repo/two words": "kept: No thread uses this worktree",
+   "$BASE/worktrees/repo/was-moved": "kept: No thread uses this folder, and it isn't a git worktree",
+   "$HOME/now/repo/free": "kept: No thread uses this worktree",
+   "$HOME/now/repo/plain": "kept: No thread uses this folder, and it isn't a git worktree",
+   "$HOME/before/repo/free": "kept: No thread uses this worktree",
+   "$HOME/before/repo/plain": "kept: No thread uses this folder, and it isn't a git worktree",
+   "$BASE/scratch/cloned": "kept: No thread uses this folder",
+   "$BASE/scratch/none": "kept: No thread uses this folder",
+   "$BASE/scratch/tree": "kept: No thread uses this worktree",
+   "used": "kept: Inactive for 1 of 7 days",
+   "used-inside": "kept: Inactive for 1 of 7 days",
+   "used-flat": "kept: Inactive for 1 of 7 days",
+   "used-scratch": "kept: Inactive for 1 of 7 days"
+  },
+  "left": [
+   "used",
+   "used-inside",
+   "used-flat",
+   "gone-by-hand",
+   "used-scratch"
+  ]
+ },
+ {
   "name": "commits, both rules",
   "rules": {
    "worktreeAfterDays": null,

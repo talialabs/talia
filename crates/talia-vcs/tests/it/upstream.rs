@@ -36,6 +36,11 @@ fn folded(items: &[Value]) -> Value {
 fn comparable(value: &mut Value) {
     match value {
         Value::Object(fields) => {
+            // What the redesigned web app reads and the pin does not send yet.
+            fields.remove("lastCommitAt");
+            if fields.contains_key("insertions") && fields.contains_key("path") {
+                fields.remove("status");
+            }
             for (name, value) in fields.iter_mut() {
                 if ["refsRevision", "refsDigest", "stderrLength"].contains(&name.as_str())
                     && !value.is_null()

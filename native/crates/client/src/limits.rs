@@ -86,7 +86,7 @@ fn list<'a>(value: &'a Value, key: &str) -> &'a [Value] {
     value[key].as_array().map_or(&[], Vec::as_slice)
 }
 
-fn window(value: &Value) -> Option<Window> {
+pub(crate) fn window(value: &Value) -> Option<Window> {
     let kind = match value["kind"].as_str()? {
         "session" => Kind::Session,
         "weekly" => Kind::Weekly,
@@ -104,7 +104,7 @@ fn window(value: &Value) -> Option<Window> {
     })
 }
 
-fn limits(value: &Value) -> Option<Limits> {
+pub(crate) fn limits(value: &Value) -> Option<Limits> {
     let checked = value["checkedAt"].as_str()?;
     Some(Limits {
         checked_at: millis(checked)?,
@@ -201,7 +201,7 @@ pub fn left(window: &Window) -> u8 {
 
 /// How much of the window's time has gone, 0 to 1.
 #[expect(clippy::cast_precision_loss, reason = "times of this century")]
-fn elapsed(window: &Window, now: Millis) -> Option<f64> {
+pub(crate) fn elapsed(window: &Window, now: Millis) -> Option<f64> {
     let length = window.minutes? * MINUTE as f64;
     let left = (window.resets_at? - now) as f64;
     (length > 0.0).then(|| ((length - left) / length).clamp(0.0, 1.0))
@@ -214,7 +214,7 @@ pub enum Pace {
     Under,
 }
 
-fn pace_of(used: f64, elapsed: f64) -> Pace {
+pub(crate) fn pace_of(used: f64, elapsed: f64) -> Pace {
     let gap = used - elapsed * 100.0;
     if gap > 5.0 {
         Pace::Ahead

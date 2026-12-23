@@ -15,8 +15,8 @@ use talia_contracts_rpc::{
     StorageCleanupReportEntryOutcome as Outcome,
 };
 use talia_kernel::{
-    Cause, RemovedCheckout, UnneededWorktree, WorktreeCleanup, WorktreePlace, WorktreeRemoval,
-    cause,
+    Cause, FinishedRemoval, Finishing, RemovedCheckout, UnneededWorktree, WorktreeCleanup,
+    WorktreePlace, WorktreeRemoval, cause,
 };
 use talia_model::{ProjectId, ProviderSessionId, ThreadId, ThreadShell};
 use talia_store::rusqlite::{OptionalExtension as _, params};
@@ -131,6 +131,8 @@ pub(crate) async fn clean(
     let Some(cleanup) = ports.worktrees.clone() else {
         return Ok(swept);
     };
+    // Those were decided when their rules were on.
+    finish(ports, cleanup.as_ref(), &mut swept).await;
     if !rules::any(&ports.settings.current(), rules::is_on) {
         return Ok(swept);
     }
@@ -149,6 +151,41 @@ pub(crate) async fn clean(
         });
     }
     Ok(swept)
+}
+
+async fn finish(ports: &Ports, cleanup: &dyn WorktreeCleanup, swept: &mut Swept) {
+    let dry_run = ports.dry_run;
+    let finished = match cleanup.finish(dry_run).await {
+        Ok(finished) => finished,
+        Err(error) => {
+            tracing::warn!(%error, "could not finish earlier removals");
+            let reason = format!("could not read the record of leftover git metadata: {error}");
+            let entry = plain_entry(Outcome::Failed, Kind::Worktree, &reason);
+            swept.entries.push(entry);
+            return;
+        }
+    };
+    for FinishedRemoval {
+        entry,
+        outcome,
+        reason,
+    } in finished
+    {
+        tracing::info!(path = %entry["path"], ?outcome, reason, dry_run, "an earlier removal");
+        let entry = serde_json::from_value(entry);
+        let entry = entry.unwrap_or_else(|_| plain_entry(Outcome::Kept, Kind::Worktree, ""));
+        let (outcome, reason) = match outcome {
+            Finishing::Removed if dry_run => (Outcome::Kept, format!("Would be removed: {reason}")),
+            Finishing::Removed => (Outcome::Removed, sentence(&reason)),
+            Finishing::Kept => (Outcome::Kept, sentence(&reason)),
+            Finishing::Failed => (Outcome::Failed, sentence(&reason)),
+        };
+        swept.entries.push(Entry {
+            outcome,
+            reason,
+            ..entry
+        });
+    }
 }
 
 async fn candidates(ports: &Ports, cleanup: &dyn WorktreeCleanup) -> Result<Vec<Candidate>, Cause> {
@@ -280,6 +317,7 @@ async fn clean_one(
         finished_for: finished_for.clone(),
         sweep,
         dry_run: ports.dry_run,
+        entry: serde_json::to_value(&entry).map_err(cause)?,
         // Everything is judged anew, by the settings and the threads as they are then.
         kept_since: Arc::new(move || {
             let (ports, candidate) = (Arc::clone(&again), Arc::clone(&asked));
