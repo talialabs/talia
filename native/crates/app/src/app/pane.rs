@@ -52,6 +52,7 @@ pub struct Pane {
     pub conversation: conversation::State,
     pub quotes: quotes::State,
     pub turns: turns::State,
+    pub writing: writing::State,
     /// The browser tab its panel shows, and the device.
     pub page: browser::Shown,
     pub device: devices::Shown,
@@ -94,6 +95,7 @@ impl Pane {
             conversation: conversation::State::default(),
             quotes: quotes::State::default(),
             turns: turns::State::default(),
+            writing: writing::State::default(),
             page: browser::Shown::default(),
             device: devices::Shown::default(),
         }
