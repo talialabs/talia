@@ -113,6 +113,9 @@ struct Thread {
     unsettled: bool,
     /// Its start has been seen, so the next start is another execution.
     unsettled_started: bool,
+    /// What it runs beside its turns was read from OpenCode rather than seen,
+    /// until a turn begins (`sessionScopedBackground`).
+    session_scoped: bool,
 }
 
 struct State {
@@ -249,7 +252,7 @@ impl State {
         out.push(AdapterEvent::ThreadUpdated {
             thread: Box::new(thread.record.clone()),
             pending_background_work: Some(false),
-            session_scoped: false,
+            session_scoped: thread.session_scoped,
             retained_native_turn_ids: None,
         });
     }
@@ -410,6 +413,9 @@ impl Shared {
         }
         match kind {
             "permission.asked" => self.permission_asked(native, data),
+            "rpc.opencode.goal.changed" => {
+                self.update(|state, out| put_goal(state, out, native, &data["goal"]));
+            }
             "form.created" => self.form_created(native, &data["form"]),
             "permission.replied" | "form.replied" | "form.cancelled" => {
                 let asked = match kind {
@@ -717,6 +723,7 @@ impl Shared {
                 busy: false,
                 unsettled: false,
                 unsettled_started: false,
+                session_scoped: false,
             });
         thread.record = record.clone();
         thread.model = model;
@@ -876,6 +883,7 @@ impl Shared {
         let record = self.register(record, info, &directory, &policy)?;
         if !known {
             self.stop_leftovers(&native).await;
+            self.recover(&native).await;
         }
         let asked = |error: Failure| failed(error.to_string());
         self.write_rules(&native, &policy).await.map_err(asked)?;
@@ -892,7 +900,50 @@ impl Shared {
                 .await
                 .map_err(asked)?;
         }
-        Ok(record)
+        let loaded = self.lock().threads.get(&native).map(|it| it.record.clone());
+        Ok(loaded.unwrap_or(record))
+    }
+
+    /// What OpenCode keeps of a session that talia has to read when it loads
+    /// it: its goal, and that it runs nothing beside its turns.
+    async fn recover(&self, native: &str) {
+        let probed = self.instance.probed_version().unwrap_or_default();
+        if version::native_goals(&probed) {
+            self.read_goal(native).await;
+        }
+        if version::precomputes(&probed) {
+            self.update(|state, out| {
+                if let Some(thread) = state.threads.get_mut(native) {
+                    thread.session_scoped = thread.turn.is_none();
+                    let patch = json!({ "pendingBackgroundTasks": [], "updatedAt": out.now });
+                    state.thread(out, native, patch);
+                }
+            });
+        }
+    }
+
+    /// `readGoal`
+    async fn read_goal(&self, native: &str) {
+        let directory = {
+            let state = self.lock();
+            state.threads.get(native).map(|it| it.directory.clone())
+        };
+        let Some(directory) = directory else {
+            return;
+        };
+        let path = format!(
+            "/api/rpc/opencode.goal/get?location%5Bdirectory%5D={}",
+            encoded(&directory)
+        );
+        let body = json!({ "input": { "sessionID": native } });
+        let read = self.call(Method::POST, &path, Some(body));
+        match timeout(&*self.instance.host.env.clock, INVENTORY, read).await {
+            Some(Ok(answer)) => {
+                let goal = answer.get("output").cloned().unwrap_or_default();
+                self.update(|state, out| put_goal(state, out, native, &goal));
+            }
+            _ => tracing::warn!("could not read an OpenCode goal"),
+        }
     }
 
     fn default_policy(&self) -> RuntimePolicy {
@@ -1297,6 +1348,7 @@ impl Shared {
             turn.unsent = true;
             turn.awaiting_start = awaiting_start;
             turn.send(out, record);
+            thread.session_scoped = false;
             thread.turn = Some(turn);
             let value = serde_json::to_value(&thread.record).unwrap_or_default();
             let first = match value["firstRunOrdinal"].as_i64() {
@@ -1633,6 +1685,28 @@ impl Shared {
         self.ended.cancel();
         self.lock().out = None;
     }
+}
+
+/// `updateGoal`: what OpenCode says the thread's goal is, on the thread. What
+/// it cannot mean is left out.
+fn put_goal(state: &mut State, out: &mut Out, native: &str, goal: &Value) {
+    let goal = if goal.is_null() {
+        Value::Null
+    } else {
+        let (Some(objective), Some(status), Some(rounds)) = (
+            goal["objective"].as_str(),
+            goal["status"].as_str(),
+            goal["rounds"].as_u64(),
+        ) else {
+            return;
+        };
+        let mut shown = json!({ "objective": objective, "status": status, "checks": rounds });
+        if let Some(reason) = goal["reason"].as_str() {
+            shown["lastCheck"] = reason.into();
+        }
+        shown
+    };
+    state.thread(out, native, json!({ "goal": goal, "updatedAt": out.now }));
 }
 
 fn encoded(part: &str) -> String {
