@@ -12,6 +12,7 @@ use talia_store::WriteTx;
 
 use crate::engine::{Engine, RunError, Start};
 use crate::host::Answer;
+use crate::references;
 use crate::runs::tell;
 use crate::signals::{self, Address, Delivery, Sender, Signal, Touched};
 use crate::{store, view};
@@ -72,7 +73,7 @@ impl Engine {
             "store.get" => self.store_get(fields).await,
             "store.list" => self.store_list(fields).await,
             "store.write" => self.store_write(fields).await,
-            "forge" => self.forge_call(fields).await,
+            "forge" => self.forge_call(run_id, fields).await,
             _ => return None,
         })
     }
@@ -150,7 +151,10 @@ impl Engine {
             encoded: true,
             key: text(&take("key")),
             parent,
-            subject: take("subject").as_str().map(str::to_owned),
+            subject: match take("subject") {
+                Value::Null => None,
+                about => Some(references::subject("start's subject", &about)?),
+            },
         };
         let run_id = self.start_run(start).await.map_err(told)?;
         Ok(json!({ "runId": run_id }))
@@ -174,6 +178,13 @@ impl Engine {
             kind: given("kind"),
             tag: given("tag"),
             subject: given("subject"),
+            named: match &filter["subject"] {
+                Value::Object(_) => {
+                    let about = references::subject("runs' subject", &filter["subject"])?;
+                    Some(talia_json::stringify(&json!([about.kind, about.key])))
+                }
+                _ => None,
+            },
             before: given("before"),
             limit: filter["limit"].as_u64().unwrap_or(500),
         };

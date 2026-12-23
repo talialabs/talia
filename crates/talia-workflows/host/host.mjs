@@ -546,7 +546,7 @@ const startRun = (run, workflow, payload, key, parent, subject) =>
 const start = (workflow, payload, options) =>
   inStep((at) => {
     V.checkOptions("start", options, ["key", "subject"]);
-    if (options.subject !== undefined) checkWebSubject("start's subject", options.subject);
+    if (options.subject !== undefined) checkSubject("start's subject", options.subject);
     return startRun(at.run, workflow, payload, options.key, undefined, options.subject);
   });
 
@@ -588,7 +588,7 @@ const runs = (filter) =>
     if (limit !== undefined && !(Number.isInteger(limit) && limit >= 1 && limit <= 500)) {
       throw new Error(`runs' \`limit\` is a whole number from 1 to 500, not ${String(limit)}.`);
     }
-    if (filter?.subject !== undefined) checkWebSubject("runs' subject", filter.subject);
+    if (filter?.subject !== undefined) checkSubject("runs' subject", filter.subject);
     return ask(at.run, "runs", {
       filter: {
         ...filter,
@@ -609,7 +609,7 @@ class WorkflowForgeError extends Error {
 
 const forge = (name, args) =>
   inStep((at) =>
-    ask(at.run, "forge", { name, args }).pipe(
+    ask(at.run, "forge", { step: at.name, name, args }).pipe(
       Effect.flatMap((reply) =>
         reply.problem === undefined
           ? Effect.succeed(reply.value ?? undefined)
@@ -927,13 +927,13 @@ const tags = (values, ...rest) => {
 const SUBJECT_EXAMPLE =
   "an issue or pull request a trigger or listing gave, { threadId }, or a web address";
 
-/** Refuses what is not a web address, the one subject built here. */
-const checkWebSubject = (what, value) => {
+/** Refuses what cannot be a subject; the server reads the fields of an object. */
+const checkSubject = (what, value) => {
   if (typeof value !== "string") {
     if (typeof value !== "object" || value === null || Array.isArray(value)) {
       throw new Error(`${what} takes ${SUBJECT_EXAMPLE}.`);
     }
-    throw new Error(`${what} takes only a web address on this server yet.`);
+    return;
   }
   if (!URL.canParse(value) || !/^https?:$/.test(new URL(value).protocol)) {
     throw new Error(`${what} takes ${SUBJECT_EXAMPLE}; "${value}" is not a web address.`);
@@ -944,8 +944,8 @@ const subject = (value, ...rest) => {
   if (rest.length > 0) {
     throw new Error("subject takes only what the run is about, and no step name.");
   }
-  checkWebSubject("subject", value);
-  return numbered("subject", "subject", { url: value });
+  checkSubject("subject", value);
+  return numbered("subject", "subject", { subject: value });
 };
 
 const stop = (reason) => Effect.fail(new WorkflowStop(reason));
@@ -1185,6 +1185,7 @@ const agentAttempt = (name, options, onFailure) => {
         outputSchema,
         model: options.model,
         project: options.project,
+        issue: options.issue,
         environment: thread === undefined ? options.environment : thread.environment,
         thread: thread?.threadId,
         // Only the step's own `thread` is refused these; a correction on the thread it made is not.

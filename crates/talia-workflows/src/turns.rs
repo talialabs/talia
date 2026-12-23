@@ -17,7 +17,7 @@ use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
 use talia_kernel::{
     DispatchOptions, Dispatched, Dispatcher, ProviderSnapshots, Reads, RecordFilter,
-    ServerLaunches, WorkflowLaunch,
+    ServerLaunches, WorkflowLaunch, WorktreeRestore,
 };
 use talia_kernel::{Env, LinkedEnvironments};
 use talia_model::{ClientCommand, RecordField, Run, RunStatus, ThreadId, ThreadRecords, TurnItem};
@@ -28,6 +28,7 @@ use crate::definitions::END_STEP;
 use crate::engine::{Engine, RunError, locked};
 use crate::host::Answer;
 use crate::linked::There;
+use crate::references;
 use crate::runs::Open;
 use crate::store;
 use crate::waits::token;
@@ -40,6 +41,7 @@ pub(crate) struct Agents {
     pub(crate) reads: Arc<dyn Reads>,
     pub(crate) providers: Option<Arc<dyn ProviderSnapshots>>,
     pub(crate) projects: Arc<dyn ProjectShells>,
+    pub(crate) worktrees: Option<Arc<dyn WorktreeRestore>>,
     /// The user's other environments, for a step that names one.
     pub(crate) linked: Option<Arc<dyn LinkedEnvironments>>,
     /// This server's environment id.
@@ -67,6 +69,8 @@ impl Turns {
 
 /// How often a turn under way is looked at.
 const POLL: Duration = Duration::from_millis(200);
+/// How long the link from an agent's thread to its issue may take.
+const ISSUE_LINK_TIMEOUT: Duration = Duration::from_secs(30);
 /// How long a stop may take.
 const STOP_TIMEOUT: Duration = Duration::from_secs(30);
 /// How long the answer of a turn found over, past its step's time, is read.
@@ -301,8 +305,20 @@ impl Agents {
             .find_thread(&thread)
             .await
             .map_err(|error| format!("Could not read the thread to continue: {error}"))?;
-        if found.is_none_or(|thread| thread.deleted_at.is_some()) {
+        let Some(found) = found.filter(|thread| thread.deleted_at.is_none()) else {
             return Err(missing());
+        };
+        // Turn start would fail on its own after the send; a replay keeps its
+        // answer. A compaction needs no workspace.
+        let prompt = asked.fields["prompt"].as_str().unwrap_or_default();
+        if !talia_rules::is_compaction_command(prompt, &[])
+            && let Some(worktrees) = &self.worktrees
+            && let Err(error) = worktrees.restore(&found).await
+        {
+            let runs = self.runs(&thread).await?;
+            if !runs.iter().any(|run| run.user_message_id.as_str() == id) {
+                return Err(format!("Could not send to the thread: {error}"));
+            }
         }
         let mut command = json!({
             "type": "message.dispatch",
@@ -852,6 +868,13 @@ impl Engine {
             ),
             Err(reason) => return Ok(json!({ "failed": reason })),
         };
+        let issue = &asked.fields["issue"];
+        if let Some((thread, _)) = &thread
+            && elsewhere.is_none()
+            && !issue.is_null()
+        {
+            self.show_issue(run_id, &step, thread.clone(), issue.clone());
+        }
         let journaled = turn.clone();
         self.write(run_id, move |run| {
             if let Some((thread, turn)) = &thread {
@@ -1012,6 +1035,76 @@ impl Engine {
         Ok(())
     }
 
+    /// Shows on an agent's thread the issue its job is about (`showIssue`). A
+    /// slow or unreachable tracker must not hold the step up or cost it its
+    /// agent, so this goes beside it and only warns.
+    fn show_issue(self: &Arc<Self>, run_id: &str, step: &str, thread: String, issue: Value) {
+        let engine = Arc::clone(self);
+        let (run_id, step) = (run_id.to_owned(), step.to_owned());
+        tokio::spawn(async move {
+            let link = engine.link_issue(&run_id, &step, &thread, issue);
+            let limit = engine.env.clock.sleep(ISSUE_LINK_TIMEOUT);
+            let linked = tokio::select! {
+                linked = link => linked,
+                () = limit => Err("The tracker did not answer in time.".to_owned()),
+            };
+            if let Err(error) = linked {
+                tracing::warn!(thread, %error, "a workflow agent's thread was not linked to its issue");
+            }
+        });
+    }
+
+    async fn link_issue(
+        &self,
+        run_id: &str,
+        step: &str,
+        thread: &str,
+        issue: Value,
+    ) -> Result<(), String> {
+        let (Some(forge), Some(agents)) = (&self.forge, &self.agents) else {
+            return Ok(());
+        };
+        let mut touched = None;
+        let read = json!({ "address": issue });
+        let detail = forge.call("issues.read", &read, &mut touched).await?;
+        self.touched(run_id, step, touched).await;
+        let uuid = self.env.uuids.v4();
+        let mut command = json!({
+            "type": "thread.issue.link",
+            "commandId": format!("server:thread-issue-link:{thread}:{uuid}"),
+            "threadId": thread,
+            "source": "agent",
+        });
+        for field in [
+            "projectId",
+            "tracker",
+            "host",
+            "scope",
+            "key",
+            "url",
+            "displayKey",
+            "title",
+        ] {
+            if !detail[field].is_null() {
+                command[field] = detail[field].clone();
+            }
+        }
+        agents.dispatch(command).await.map(|_| ())
+    }
+
+    /// Keeps against the step the pull requests its agent's thread linked while
+    /// it worked (`noteLinked`).
+    async fn note_linked(&self, run_id: &str, agents: &Agents, watch: &Watch) {
+        let Ok(Some(thread)) = agents.reads.find_thread(&watch.thread).await else {
+            return;
+        };
+        let links = talia_fold::pull_request_links(&thread);
+        let project = thread.project_id.to_string();
+        for reference in references::linked(&project, &links, watch.started_at) {
+            self.touched(run_id, &watch.step, Some(reference)).await;
+        }
+    }
+
     /// The turn's result given to its wait, or its thread stopped when the
     /// step's time is up. Ends without one when the wait is gone.
     async fn settle(self: &Arc<Self>, run_id: &str, name: &str) -> talia_store::Result<()> {
@@ -1037,6 +1130,9 @@ impl Engine {
                 return Ok(());
             };
             if let Some(end) = self.settled(&agents, &watch, &mut quiet).await {
+                if watch.environment.is_none() {
+                    self.note_linked(run_id, &agents, &watch).await;
+                }
                 let woke = json!({ "expired": false, "value": end });
                 let name = name.to_owned();
                 self.write(run_id, move |run| run.wait_claimed(&name, &woke))

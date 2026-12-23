@@ -14,6 +14,7 @@ use talia_fold::change_request_key;
 use crate::engine::Engine;
 use crate::host::Answer;
 use crate::opened::{Forge, page};
+use crate::references::{self, Reference};
 use crate::store;
 
 /// The host is asked about a waited-on pull request this often.
@@ -101,6 +102,19 @@ impl Forge {
             .await
     }
 
+    /// A pull request as it now is, and as a run touches it.
+    async fn look_at(&self, address: &Value) -> Result<(Value, Option<Reference>), String> {
+        let named = Value::Object(self.pull_request_ref(address).await?);
+        let detail = self.read_pull_request(&named).await?;
+        let seen = references::pull_request(
+            &named,
+            detail["title"].as_str().unwrap_or_default(),
+            detail["url"].as_str(),
+            detail["state"].as_str(),
+        );
+        Ok((detail, seen))
+    }
+
     /// The listing's entries, open ones when no `state` is asked for.
     async fn listing(&self, query: &Value, names: &[&str]) -> Result<Value, String> {
         let project = query["project"].as_str().unwrap_or_default();
@@ -111,8 +125,17 @@ impl Forge {
     }
 
     /// One call of `T3.issues` or `T3.pullRequests`. `args` are the call's own.
-    pub(crate) async fn call(&self, call: &str, args: &Value) -> Result<Value, String> {
+    /// `touched` is set to what the step then has touched.
+    pub(crate) async fn call(
+        &self,
+        call: &str,
+        args: &Value,
+        touched: &mut Option<Reference>,
+    ) -> Result<Value, String> {
         let address = &args["address"];
+        // An address that is a whole listing row says what the item is called.
+        let title = address["title"].as_str().unwrap_or_default();
+        let url = address["url"].as_str();
         match call {
             "issues.list" => {
                 let input = self.listing(&args["query"], &ISSUE_QUERY).await?;
@@ -123,21 +146,34 @@ impl Forge {
             }
             "issues.read" => {
                 let input = Value::Object(self.issue_ref(address).await?);
-                self.issue("detail", input, "Could not read the issue")
-                    .await
+                let named = input.clone();
+                let detail = self
+                    .issue("detail", input, "Could not read the issue")
+                    .await?;
+                *touched = references::issue(
+                    &named,
+                    detail["title"].as_str().unwrap_or_default(),
+                    detail["url"].as_str(),
+                    detail["state"]["category"].as_str(),
+                );
+                Ok(detail)
             }
             "issues.comment" => {
                 let input = self.issue_ref(address).await?;
                 let input = with(input, "body", args["body"].clone());
+                let named = input.clone();
                 self.issue("comment", input, "Could not comment on the issue")
                     .await?;
+                *touched = references::issue(&named, title, url, None);
                 Ok(Value::Null)
             }
             "issues.setState" => {
                 let input = self.issue_ref(address).await?;
                 let input = with(input, "state", args["state"].clone());
                 let reason = "Could not change the issue's state";
+                let named = input.clone();
                 self.issue("setState", input, reason).await?;
+                *touched = references::issue(&named, title, url, None);
                 Ok(Value::Null)
             }
             "issues.create" => {
@@ -152,8 +188,15 @@ impl Forge {
                 input.insert("body".into(), given("body", "".into()));
                 input.insert("labels".into(), given("labels", json!([])));
                 input.insert("assignees".into(), given("assignees", json!([])));
-                self.issue("create", Value::Object(input), "Could not file the issue")
-                    .await
+                let mut named = scope.clone();
+                let title = new["title"].as_str().unwrap_or_default();
+                let created = self
+                    .issue("create", Value::Object(input), "Could not file the issue")
+                    .await?;
+                named["key"] = created["key"].clone();
+                let url = created["url"].as_str();
+                *touched = references::issue(&named, title, url, Some("open"));
+                Ok(created)
             }
             "pullRequests.list" => {
                 let input = self.listing(&args["query"], &PULL_REQUEST_QUERY).await?;
@@ -162,12 +205,18 @@ impl Forge {
                 let listed = page(listed).map_err(|_| reason.to_owned())?;
                 Ok(Value::Array(listed.entries))
             }
-            "pullRequests.read" => self.read_pull_request(address).await,
+            "pullRequests.read" => {
+                let (detail, seen) = self.look_at(address).await?;
+                *touched = seen;
+                Ok(detail)
+            }
             "pullRequests.comment" => {
                 let input = self.pull_request_ref(address).await?;
                 let input = with(input, "body", args["body"].clone());
                 let reason = "Could not comment on the pull request";
+                let named = input.clone();
                 self.pull_request("comment", input, reason).await?;
+                *touched = references::pull_request(&named, title, url, None);
                 Ok(Value::Null)
             }
             "pullRequests.act" => {
@@ -178,7 +227,9 @@ impl Forge {
                     return Err(reason);
                 };
                 let input = with(input, "mergeMethod", args["mergeMethod"].clone());
+                let named = input.clone();
                 self.pull_request("runAction", input, &reason).await?;
+                *touched = references::pull_request(&named, title, url, None);
                 Ok(Value::Null)
             }
             other => Err(format!("There is no call {other}.")),
@@ -263,9 +314,25 @@ fn is_settled(until: &str, standing: &Value, without_checks_ms: i64) -> bool {
 }
 
 impl Engine {
+    /// Keeps against `step` what it touched. It is only for a person to read:
+    /// a step never fails over it.
+    pub(crate) async fn touched(&self, run_id: &str, step: &str, reference: Option<Reference>) {
+        let Some(reference) = reference else {
+            return;
+        };
+        let step = step.to_owned();
+        let kept = self
+            .write(run_id, move |run| run.note(Some(&step), &reference))
+            .await;
+        if let Err(error) = kept {
+            tracing::warn!(run = run_id, %error, "what a step touched was not kept");
+        }
+    }
+
     /// The host's `forge` request. A refusal is the step's to catch, so it is
     /// an answer and not an error.
-    pub(crate) async fn forge_call(&self, fields: &mut Map<String, Value>) -> Answer {
+    pub(crate) async fn forge_call(&self, run_id: &str, fields: &mut Map<String, Value>) -> Answer {
+        let step = fields.remove("step").unwrap_or(Value::Null);
         let call = fields.remove("name").unwrap_or(Value::Null);
         let args = fields.remove("args").unwrap_or(Value::Null);
         let Some(forge) = &self.forge else {
@@ -273,12 +340,16 @@ impl Engine {
                 json!({ "problem": "Issues and pull requests are not available to workflows on this server." }),
             );
         };
-        Ok(
-            match forge.call(call.as_str().unwrap_or_default(), &args).await {
-                Ok(value) => json!({ "value": value }),
-                Err(problem) => json!({ "problem": problem }),
-            },
-        )
+        let mut touched = None;
+        let done = forge
+            .call(call.as_str().unwrap_or_default(), &args, &mut touched)
+            .await;
+        self.touched(run_id, step.as_str().unwrap_or_default(), touched)
+            .await;
+        Ok(match done {
+            Ok(value) => json!({ "value": value }),
+            Err(problem) => json!({ "problem": problem }),
+        })
     }
 
     /// Ends each wait on a pull request that has got where the wait wanted it
@@ -309,8 +380,8 @@ impl Engine {
                 }
                 looks.watched.insert(id.clone(), now);
             }
-            let detail = match forge.read_pull_request(&watch.pull_request).await {
-                Ok(detail) => detail,
+            let (detail, seen) = match forge.look_at(&watch.pull_request).await {
+                Ok(looked) => looked,
                 Err(error) => {
                     tracing::warn!(
                         wait = id,
@@ -320,6 +391,8 @@ impl Engine {
                     continue;
                 }
             };
+            // Each look keeps where the pull request stands on the wait's step.
+            self.touched(&run_id, &name, seen).await;
             let standing = standing_of(&detail);
             // How long the host has listed no checks, not how long the wait is
             // open: a push can clear the list for a moment in a long wait.

@@ -19,7 +19,7 @@ use talia_shell::ProjectShells;
 
 use crate::definitions::Trigger;
 use crate::engine::{Engine, RunError};
-use crate::runs::{Seen, cut};
+use crate::references;
 use crate::triggers::watched;
 use crate::turns::is_project_path;
 
@@ -27,7 +27,6 @@ use crate::turns::is_project_path;
 /// hurry.
 const LOOK_EVERY_MS: i64 = 60_000;
 const LOOK_AT_MOST: usize = 100;
-const REFERENCE_TITLE_KEPT: usize = 300;
 
 /// What the two listings are asked of.
 #[derive(Clone)]
@@ -177,56 +176,6 @@ impl Forge {
     }
 }
 
-/// What a run is noted to have touched: the item that started it, as
-/// `issueReference` and `pullRequestReferenceOf` name it.
-fn reference_of(entry: &Value) -> Option<Seen> {
-    let text = |name: &str| entry[name].as_str();
-    let project = text("projectId")?;
-    let title = cut(text("title").unwrap_or_default(), REFERENCE_TITLE_KEPT);
-    let url = text("url").map(str::to_owned);
-    if let Some(tracker) = text("tracker") {
-        let (scope, key) = (text("scope")?, text("key")?);
-        let host = text("host");
-        let mut address = Map::new();
-        address.insert("projectId".into(), project.into());
-        address.insert("tracker".into(), tracker.into());
-        if let Some(host) = host {
-            address.insert("host".into(), host.into());
-        }
-        address.insert("scope".into(), scope.into());
-        address.insert("key".into(), key.into());
-        let named = json!([tracker, host.unwrap_or(""), scope.to_lowercase(), key]);
-        return Some(Seen {
-            kind: "issue",
-            key: talia_json::stringify(&named),
-            address: Value::Object(address),
-            title,
-            url,
-            state: entry["state"]["category"].as_str().map(str::to_owned),
-        });
-    }
-    let number = entry["number"].as_u64()?;
-    let named = talia_fold::pull_request_key(
-        text("host").unwrap_or_default(),
-        text("repository")?,
-        number,
-        text("url"),
-    );
-    Some(Seen {
-        kind: "pullRequest",
-        key: talia_json::stringify(&json!([named.host, named.repository, number])),
-        address: json!({
-            "projectId": project,
-            "host": named.host,
-            "repository": named.repository,
-            "number": number,
-        }),
-        title,
-        url,
-        state: text("state").map(str::to_owned),
-    })
-}
-
 impl Engine {
     /// Starts a run for each issue or pull request opened since its trigger last
     /// looked.
@@ -295,12 +244,12 @@ impl Engine {
                 let url = entry["url"].as_str().unwrap_or_default().to_owned();
                 let key = format!("trigger:{id}:{url}");
                 if !looks.turned_down.contains(&key) && !self.seen(&definition.name, &key).await? {
-                    let noted = reference_of(&entry);
+                    let noted = references::item(&entry);
                     match self.start(&definition.name, entry, &key).await {
                         Ok(run_id) => {
                             if let Some(noted) = noted
                                 && let Err(error) =
-                                    self.write(&run_id, move |run| run.seen(&noted)).await
+                                    self.write(&run_id, move |run| run.note(None, &noted)).await
                             {
                                 tracing::warn!(run = run_id, %error, "what started a run was not kept");
                             }

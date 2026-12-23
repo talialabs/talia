@@ -22,6 +22,7 @@ use crate::definitions::{Definition, Definitions, END_STEP, END_TRIES, Registere
 use crate::hooks::{self, Rates};
 use crate::host::{Answer, Calls, Host, HostError, UNKNOWN_LOAD};
 use crate::opened::{Forge, Looks};
+use crate::references::{self, Reference};
 use crate::runs::{self, BEGUN, Begin, Pause, Writer};
 use crate::turns::{Agents, Turns};
 use crate::{store, view};
@@ -68,8 +69,8 @@ pub(crate) struct Start {
     pub(crate) key: String,
     /// The run that invokes it and the wait that hears how it ends.
     pub(crate) parent: Option<(String, String)>,
-    /// A web address the new run is about.
-    pub(crate) subject: Option<String>,
+    /// What the new run is about.
+    pub(crate) subject: Option<Reference>,
 }
 
 struct Driver {
@@ -405,9 +406,9 @@ impl Engine {
         let subject = subject.filter(|_| earlier.is_none());
         self.write(&run_id, move |run| {
             if run.begin(&begin)?
-                && let Some(url) = &subject
+                && let Some(subject) = &subject
             {
-                run.subject(url)?;
+                run.about(subject)?;
             }
             Ok(())
         })
@@ -969,9 +970,9 @@ impl Engine {
             }
             "subject" => {
                 let action = text(&take("action"));
-                let url = text(&take("url"));
+                let subject = references::subject("subject", &take("subject"))?;
                 self.write(run_id, move |run| {
-                    run.subject(&url)?;
+                    run.about(&subject)?;
                     run.journal(&action, &Value::Null)
                 })
                 .await

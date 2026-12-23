@@ -10,6 +10,8 @@ use talia_prims::DateTimeUtc;
 use talia_store::rusqlite::{Row, params};
 use talia_store::{FromRow, Query as _, Result, WriteTx};
 
+use crate::runs::{News, milestone};
+
 /// How long the id of a delivered signal is remembered.
 const SIGNAL_IDS_KEPT_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 /// How long a signal that found no wait is kept, unless it says.
@@ -213,11 +215,15 @@ fn seen(tx: &WriteTx<'_>, id: &str) -> Result<bool> {
 }
 
 fn claim(tx: &WriteTx<'_>, wait: &Wait, woke: &Value, at: &str) -> Result<bool> {
-    Ok(tx.run(
+    let claimed = tx.run(
         "UPDATE workflow_waits SET signalled_at = ?1, woke_json = ?2 \
          WHERE run_id = ?3 AND name = ?4 AND signalled_at IS NULL",
         params![at, talia_json::stringify(woke), wait.run_id, wait.name],
-    )? > 0)
+    )? > 0;
+    if claimed && wait.request_json.is_some() {
+        milestone(tx, &wait.run_id, News::InputResolved);
+    }
+    Ok(claimed)
 }
 
 fn receipt(tx: &WriteTx<'_>, id: &str, kept_until: &str) -> Result<()> {

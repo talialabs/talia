@@ -1,5 +1,6 @@
 // Records what upstream's `WorkflowForge` asks of its issue and pull request services for each
-// call a workflow file makes, for `src/forge.rs`. Nothing reaches a tracker or a host: both
+// call a workflow file makes, and what the step then has touched, for `src/forge.rs`; and what
+// each subject is kept as, for `src/references.rs`. Nothing reaches a tracker or a host: both
 // services are written here. See `record.sh`.
 import { it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -10,6 +11,7 @@ import * as NodeFS from "node:fs";
 import * as IssueService from "../issue/IssueService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
+import * as RunReferences from "./runReferences.ts";
 import * as WorkflowForge from "./WorkflowForge.ts";
 
 const found = {
@@ -132,14 +134,98 @@ it.effect("records what a workflow's forge calls ask", () =>
     const recorded = [];
     for (const [name, args] of cases) {
       calls.length = 0;
+      let touched: unknown;
       const problem = yield* run(name, args).pipe(
         Effect.as(undefined),
         Effect.catch((error) => Effect.succeed(error.message)),
+        Effect.provideService(RunReferences.StepReferences, {
+          note: (reference) => Effect.sync(() => void (touched = reference)),
+        }),
       );
-      recorded.push({ name, args, calls: [...calls], ...(problem === undefined ? {} : { problem }) });
+      recorded.push({
+        name,
+        args,
+        calls: [...calls],
+        ...(problem === undefined ? {} : { problem }),
+        ...(touched === undefined ? {} : { touched }),
+      });
     }
     NodeFS.writeFileSync(process.env.TALIA_DUMP!, `${JSON.stringify(recorded, null, 1)}\n`);
   }).pipe(
     Effect.provide(WorkflowForge.layer.pipe(Layer.provide(Layer.mergeAll(issues, pullRequests, projects)))),
   ),
+);
+
+const subjects: ReadonlyArray<unknown> = [
+  "https://github.com/acme/app/pull/7",
+  row,
+  { ...row, scope: " Acme/App ", key: " 1 ", title: " ", url: 5 },
+  { ...found, tracker: "linear", host: "linear.app", scope: "ENG", key: "ENG-4" },
+  { ...found, tracker: "GitHub" },
+  { projectId: "p", tracker: "github", scope: "acme/app", key: "1" },
+  change,
+  { ...change, host: "GitHub.com", repository: "Acme/App.git", title: "Fix" },
+  { ...change, host: "forge.test", url: "https://forge.test:8443/acme/app/pull/7" },
+  { ...change, number: 1.5 },
+  { ...change, number: "7" },
+  { ...change, number: 0 },
+  { ...change, host: " " },
+  { threadId: "t-1" },
+  { threadId: "" },
+  { threadId: 5 },
+  {},
+];
+
+it.effect("records what each subject is kept as", () =>
+  Effect.sync(() => {
+    const recorded = subjects.map((given) => {
+      try {
+        const kept = WorkflowForge.subjectReference("subject", given as never);
+        return { given, kept };
+      } catch (error) {
+        return { given, problem: (error as Error).message };
+      }
+    });
+    NodeFS.writeFileSync(process.env.TALIA_SUBJECTS!, `${JSON.stringify(recorded, null, 1)}\n`);
+  }),
+);
+
+const link = (number: number, more: Record<string, unknown>) => ({
+  host: "github.com",
+  repository: "acme/app",
+  number,
+  url: `https://github.com/acme/app/pull/${number}`,
+  source: "agent",
+  linkedAt: "2026-01-02T00:00:00.000Z",
+  snapshot: null,
+  ...more,
+});
+const snapshot = {
+  state: "merged",
+  title: "Fix it",
+  headBranch: "fix",
+  baseBranch: "main",
+  isDraft: false,
+  updatedAt: "2026-01-02T00:00:00.000Z",
+  syncedAt: "2026-01-02T00:00:00.000Z",
+};
+
+it.effect("records what an agent's linked pull requests are kept as", () =>
+  Effect.sync(() => {
+    const thread = {
+      projectId: "p",
+      pullRequests: [
+        link(1, {}),
+        link(2, { snapshot, source: "created" }),
+        link(3, { linkedAt: "2025-12-31T00:00:00.000Z" }),
+        link(4, { source: "stack-dismissed" }),
+      ],
+    };
+    const since = Date.parse("2026-01-01T00:00:00.000Z");
+    const kept = WorkflowForge.linkedPullRequestReferences(thread as never, since);
+    NodeFS.writeFileSync(
+      process.env.TALIA_LINKED!,
+      `${JSON.stringify({ thread, since, kept }, null, 1)}\n`,
+    );
+  }),
 );

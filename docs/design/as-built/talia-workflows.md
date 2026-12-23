@@ -86,9 +86,13 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
 - `agent` with `environment` (`src/linked.rs`): the same step on a linked machine by that machine's
   `t3_thread_*` tools, tried again through a dropped route, one thread across a restart
   (`clientRequestId`), stopped by a cancel. Not tried against a second real server.
-- Runs: `step` (retries) and `step.try`, `title`, `tags`, `subject` (a URL), `stop`, `skip`,
+- Runs: `step` (retries) and `step.try`, `title`, `tags`, `subject` (a URL, an issue, a pull request or a thread), `stop`, `skip`,
   `onEnd` (retried), a failed step pauses the run, resume by hand or after 5, 20, 80 minutes,
   cancel, replay after a restart.
+- What a run touched (`src/references.rs`): the item that started it, its subject, and each issue
+  and pull request a step or a wait read or acted on, under one key however it was named.
+- `runs::milestone` is where a milestone hub is to be told of a run's start, pause, resume, end
+  and questions; it does nothing until there is a hub.
 
 The host asks before anything that must happen once, and the server answers from the tables and
 `talia_workflow_journal` (upstream replays from Effect's `cluster_*` tables, which talia cannot
@@ -122,14 +126,11 @@ Agent steps have no events of their own: they are ordinary threads and turns.
 - `workflow start` with the session it would make, so only a webhook or `t3_workflow` starts
   a run.
 - The events upstream sends of a question (`workflow.needs_input`, `workflow.input_resolved`).
-- In a definition: subjects other than a URL; the Issue and PullRequest payload schemas.
-- An agent step's `issue` is not
-  linked to the thread; what the agent touched (pull requests it linked) is not noted on the
-  run; a continued thread whose worktree was removed is not given it back.
+- In a definition: the Issue and PullRequest payload schemas.
+- An agent step in a linked environment neither shows its issue there nor notes what its thread
+  linked.
 - A store transaction is a lock in the host, so a write made through `t3_workflow` meanwhile is
   not held back.
-- A daily trigger saved by upstream under an id that followed its spelling (`daily:9:00:all`)
-  is not matched to today's id, so it starts anew.
 - The `workflow` CLI.
 - No 403 for upstream's managed policy `webhookTasks`: talia has no managed policy.
 

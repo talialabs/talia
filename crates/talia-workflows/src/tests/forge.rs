@@ -13,10 +13,11 @@ use talia_shell::{ProjectChange, ProjectShells};
 
 use super::{World, world_of};
 use crate::opened::Forge;
+use crate::store;
 
 /// Records each call; `checks` is what the pull request's one check says.
 #[derive(Default)]
-struct Forged {
+pub(super) struct Forged {
     calls: Mutex<Vec<(String, Value)>>,
     checks: Mutex<&'static str>,
 }
@@ -50,7 +51,12 @@ impl IssueActions for Forged {
         Ok(match method {
             "list" => json!({ "entries": [found], "errors": [] }),
             "detail" if input["key"] == "404" => return Err(json!({ "no": true })),
-            "detail" => json!({ "title": "Broken" }),
+            "detail" => json!({
+                "projectId": "p", "tracker": "github", "host": "github.com",
+                "scope": "acme/app", "key": "1", "displayKey": "#1",
+                "title": "Broken", "url": "https://github.com/acme/app/issues/1",
+                "state": { "category": "open" },
+            }),
             "resolveUrl" => found,
             "projectScope" => json!({
                 "projectId": "p", "tracker": "github", "host": "github.com", "scope": "acme/app",
@@ -93,12 +99,14 @@ impl ProjectShells for Forged {
 }
 
 const SOURCE: &str = r#"import { appendFileSync } from "node:fs";
-const { workflow, step, issues, pullRequests } = T3;
+const { workflow, step, issues, pullRequests, subject, runs } = T3;
 const url = "https://github.com/acme/app/pull/7";
+const change = { projectId: "p", host: "github.com", repository: "acme/app", number: 7 };
 export default workflow(
   "t",
   { version: 1, payload: Schema.Struct({ dir: Schema.String }) },
   Effect.fn(function* ({ dir }) {
+    yield* subject(change);
     yield* step("report", { returns: Schema.String }, Effect.gen(function* () {
       const [issue] = yield* issues.list({ project: "p", labels: ["bug"] });
       const detail = yield* issues.read(issue);
@@ -110,16 +118,16 @@ export default workflow(
         Effect.catchTag("WorkflowForgeError", (error) => Effect.succeed(error.message)),
       );
       yield* pullRequests.comment({ project: "p", url }, filed.url);
-      yield* pullRequests.act(
-        { projectId: "p", host: "github.com", repository: "acme/app", number: 7 },
-        "ready",
-      );
+      yield* pullRequests.act(change, "ready");
       appendFileSync(dir + "/log", "r");
       return refused;
     }));
     const standing = yield* pullRequests.wait("checks", { project: "p", url }, { until: "checks" });
-    yield* step("after", { returns: Schema.Void }, Effect.sync(() =>
-      appendFileSync(dir + "/log", Option.map(standing, (s) => s.checks).pipe(Option.getOrElse(() => "gone")))));
+    yield* step("after", { returns: Schema.Void }, Effect.gen(function* () {
+      const about = yield* runs({ subject: change });
+      const checks = Option.map(standing, (s) => s.checks).pipe(Option.getOrElse(() => "gone"));
+      appendFileSync(dir + "/log", checks + about.length);
+    }));
   }),
 );
 "#;
@@ -164,7 +172,42 @@ async fn a_step_acts_once_and_a_wait_on_checks_goes_on_after_restarts() {
     *forge.checks.lock().unwrap() = "success";
     world.looked_after(61).await;
     world.reaches(&run, "completed").await;
-    assert_eq!(world.log(), "rpassing");
+    assert_eq!(world.log(), "rpassing1");
+    // What it touched, and from which step: the pull request the run is about
+    // learns its address from the first look at it.
+    let id = run.clone();
+    let touched = world
+        .store
+        .read(move |conn| store::references(conn, &id))
+        .await
+        .unwrap();
+    let touched: Vec<(&str, &str, &str)> = touched
+        .iter()
+        .map(|row| {
+            (
+                row.kind.as_str(),
+                row.steps_json.as_str(),
+                row.origin.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        touched,
+        [
+            ("pullRequest", r#"["report","checks"]"#, "trigger"),
+            ("issue", r#"["report"]"#, "step"),
+            ("issue", r#"["report"]"#, "step"),
+        ]
+    );
+    let id = run.clone();
+    let row = world
+        .store
+        .read(move |conn| store::run(conn, &id))
+        .await
+        .unwrap()
+        .unwrap();
+    let kept = talia_json::parse(&row.subject_json.unwrap()).unwrap();
+    assert_eq!(kept["url"], "https://github.com/acme/app/pull/7");
 
     for (method, times) in [
         ("comment", 2),
@@ -210,13 +253,20 @@ async fn each_call_asks_what_upstream_asks() {
             projects: forged.clone(),
         };
         let name = case["name"].as_str().unwrap();
-        let done = forge.call(name, &case["args"]).await;
+        let mut touched = None;
+        let done = forge.call(name, &case["args"], &mut touched).await;
         let calls = forged.calls.lock().unwrap().clone();
         let calls: Vec<Value> = calls
             .into_iter()
             .map(|(method, input)| json!([method, input]))
             .collect();
         assert_eq!(json!(calls), case["calls"], "{name} {}", case["args"]);
+        assert_eq!(
+            touched.map(|touched| touched.as_upstream()),
+            case.get("touched").cloned(),
+            "{name} {}",
+            case["args"]
+        );
         assert_eq!(
             done.err().map(Value::from),
             case.get("problem").cloned(),

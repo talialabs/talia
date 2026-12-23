@@ -23,6 +23,7 @@ use talia_shell::{ProjectChange, ProjectShells};
 use tokio::sync::watch;
 
 use super::{World, world_of};
+use crate::opened::Forge;
 use crate::store;
 use crate::turns::Agents;
 
@@ -187,6 +188,7 @@ impl Fake {
             reads: self.clone(),
             providers: None,
             projects: self.clone(),
+            worktrees: None,
             linked: None,
             environment: "here".to_owned(),
         }
@@ -236,7 +238,8 @@ impl Dispatcher for Fake {
         let command = serde_json::to_value(*command).unwrap();
         self.commands.lock().unwrap().push(command.clone());
         let thread = command["threadId"].as_str().unwrap();
-        if command["type"] == "message.dispatch" {
+        if command["type"] == "thread.issue.link" {
+        } else if command["type"] == "message.dispatch" {
             self.add_run(thread, command["messageId"].as_str().unwrap(), "running");
         } else {
             let run = command["runId"].as_str().unwrap();
@@ -704,4 +707,48 @@ async fn cancelling_a_run_stops_its_turn_in_the_linked_environment() {
         far.calls("t3_thread_interrupt")[0],
         json!({ "threadId": "far:1", "runId": "r1", "reason": "Its workflow run was cancelled" })
     );
+}
+
+#[tokio::test]
+async fn an_agents_thread_shows_the_issue_its_job_is_about() {
+    let fake = Fake::new();
+    let source = REVIEW.replace(
+        r#"brief: "Look","#,
+        r#"brief: "Look",
+      issue: { projectId: "p", tracker: "github", host: "github.com", scope: "acme/app", key: "1" },"#,
+    );
+    let Some(mut world) = with_agents(&source, &fake).await else {
+        return;
+    };
+    let forge = Arc::new(super::forge::Forged::default());
+    world.outside.forge = Some(Forge {
+        issues: forge.clone(),
+        pull_requests: forge.clone(),
+        projects: forge.clone(),
+    });
+    world.restart().await;
+    let run = world.start("k").await;
+    let linked = || {
+        let commands = fake.commands.lock().unwrap();
+        commands
+            .iter()
+            .find(|command| command["type"] == "thread.issue.link")
+            .cloned()
+    };
+    world.watched("the link", || linked().is_some()).await;
+    let command = linked().unwrap();
+    assert_eq!(command["threadId"], fake.made());
+    assert_eq!(command["displayKey"], "#1");
+    assert_eq!(command["source"], "agent");
+
+    world.ends(&run, "waiting").await;
+    fake.end(&fake.made(), 1, "completed", Some(json!({ "ok": true })));
+    world.ends(&run, "completed").await;
+    let touched = world
+        .store
+        .read(move |conn| store::references(conn, &run))
+        .await
+        .unwrap();
+    assert_eq!(touched[0].kind, "issue");
+    assert_eq!(touched[0].steps_json, r#"["review"]"#);
 }
