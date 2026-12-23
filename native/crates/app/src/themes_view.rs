@@ -226,7 +226,9 @@ fn drop_box(look: &Look, file: Option<&str>) -> El {
         })
         .build(&look.kit)
         .key("theme-import");
-    let words = file.unwrap_or("Drop theme .json files").to_owned();
+    let words = file
+        .unwrap_or("Drop talia or VS Code .json files")
+        .to_owned();
     row()
         .key("theme-drop")
         .px(12.0)
@@ -381,6 +383,11 @@ pub(crate) fn adding(app: &App, main: &Main, dark: bool) -> Option<El> {
         .box_shadow(look.raised_shadow)
         .modal(true, App::close_add_theme)
         .child(text("Add a theme").font(TITLE).color(look.text))
+        .child(
+            text("talia or VS Code color themes.")
+                .font(SMALL)
+                .color(look.muted),
+        )
         .child(
             col()
                 .key("add-theme-body")

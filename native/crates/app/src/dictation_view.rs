@@ -338,7 +338,7 @@ pub fn page(look: &Look, main: &Main, layers: &mut Vec<El>) -> El {
         .children(waiting.then(|| note("Loading…".to_owned())))
         .children(speech_models_view::section(look, main, layers))
         .children(voice_device_view::section(look, main, layers))
-        .children(voice_words_view::section(look, main))
+        .children(voice_words_view::section(look, main, layers))
         .children(main.voice_problem().map(|words| {
             text(words.to_owned())
                 .role("alert")

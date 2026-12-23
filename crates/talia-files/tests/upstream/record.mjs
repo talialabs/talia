@@ -23,7 +23,13 @@ const SECTIONS = [
   { name: "read", tree: "read", method: "projects.readFile", cases: readCases },
   { name: "browse", tree: "browse", method: "filesystem.browse", cases: browseCases },
   { name: "metadata", tree: "metadata", method: "filesystem.getMetadata", cases: metadataCases },
-  { name: "search", tree: "ranked", method: "projects.searchEntries", cases: searchCases },
+  {
+    name: "search",
+    tree: "ranked",
+    method: "projects.searchEntries",
+    cases: searchCases,
+    perCpu: true,
+  },
   { name: "walkers", tree: "find", method: "projects.searchEntries", cases: walkerCases },
   { name: "list", tree: "find", method: "projects.listEntries", cases: listCases },
   { name: "ignored", tree: "find", method: "projects.listIgnoredFiles", cases: ignoredCases },
@@ -142,11 +148,24 @@ for (const section of SECTIONS) {
       }
       answers.push(answer);
     }
+    let file = section.name;
+    let kept = answers;
+    // The engine's matcher scores some paths otherwise on ARM: what an ARM
+    // machine answers differently from the x86-64 recording gets a file of its
+    // own. Record on x86-64 first.
+    if (section.perCpu && process.arch === "arm64") {
+      const x86 = JSON.parse(readFileSync(new URL(`expected/${file}.json`, import.meta.url), "utf8"));
+      kept = answers.filter(
+        (answer) =>
+          JSON.stringify(answer) !== JSON.stringify(x86.find((other) => other.name === answer.name)),
+      );
+      file = `${file}.arm64`;
+    }
     // The content searches are large: one answer a line.
     const text = section.method.endsWith("searchContents")
-      ? `[\n${answers.map((answer) => JSON.stringify(answer)).join(",\n")}\n]`
-      : JSON.stringify(answers, null, 1);
-    writeFileSync(new URL(`expected/${section.name}.json`, import.meta.url), `${text}\n`);
+      ? `[\n${kept.map((answer) => JSON.stringify(answer)).join(",\n")}\n]`
+      : JSON.stringify(kept, null, 1);
+    writeFileSync(new URL(`expected/${file}.json`, import.meta.url), `${text}\n`);
     console.log(`${section.name}: ${answers.length} answers`);
     unlockTree(sandbox.root, tree);
   }, options);

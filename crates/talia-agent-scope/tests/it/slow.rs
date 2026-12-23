@@ -62,6 +62,7 @@ async fn the_start_of_the_server_waits_only_so_long() {
         ..Unit::default()
     };
     world.systemd.unit(&owned, &left).unwrap();
+    crate::leftovers::other_server(&world, 76, 5, |_| {});
     let (scopes, clock) = scopes(&world);
     let ((), took) = within(&world, &clock, &hangs, scopes.start()).await;
     assert_eq!(took, 15 * SECOND);

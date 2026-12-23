@@ -202,6 +202,8 @@ pub fn command_on(home: &Home, port: &str) -> Command {
         .env("TALIA_TEST_SESSION", SECRET)
         // No test downloads the model manifest.
         .env("TALIA_MODEL_MANIFEST_URL", "")
+        // Nor asks the machine's systemd for a scope.
+        .env(talia_agent_scope::SWITCH, "")
         .arg("serve")
         .arg(format!("--port={port}"))
         .arg("--base-dir")
