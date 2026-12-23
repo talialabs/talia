@@ -5,6 +5,7 @@ mod azure;
 mod bitbucket;
 mod checkout;
 mod creation;
+pub(crate) mod gitcafe;
 mod head;
 mod ids;
 mod origin;
@@ -310,6 +311,17 @@ impl BranchLookup {
                 }),
             });
         }
+        if forge.kind == gitcafe::KIND {
+            let listed = self.cafe_list(&forge.remote_url, selector, wanted, PAGE);
+            return listed.await.map_err(|error| Unlisted {
+                said: None,
+                error: Box::new(GitHubError::Request {
+                    host: gitcafe::KIND.to_owned(),
+                    operation: "listPullRequests".to_owned(),
+                    cause: error.detail,
+                }),
+            });
+        }
         if forge.kind == "azure-devops" {
             let listed = self.azure_list(repo, forge, selector, wanted, PAGE);
             return listed.await.map_err(|error| Unlisted {
@@ -463,7 +475,9 @@ impl BranchLookup {
             "azure-devops",
             "cursor-origin",
         ];
-        let hosted = |kind: &str| self.hosted.is_some() && kind == "tanstack-source";
+        let hosted = |kind: &str| {
+            self.hosted.is_some() && (kind == "tanstack-source" || kind == gitcafe::KIND)
+        };
         let Some(forge) =
             forge.filter(|forge| spoken.contains(&forge.kind.as_str()) || hosted(&forge.kind))
         else {

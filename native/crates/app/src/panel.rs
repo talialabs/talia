@@ -241,7 +241,7 @@ fn standing(look: &Look, main: &Main, now: Millis, block: &str) -> Vec<El> {
         }
         "relationships" => {
             if main.card_shows("lineage") {
-                drawn.extend(crate::forks_view::lineage(look, main));
+                drawn.extend(crate::forks_view::lineage(look, main, now));
             }
             if main.card_shows("sideChats") {
                 drawn.extend(crate::forks_view::side_chats(look, main));
