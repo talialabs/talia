@@ -5,6 +5,8 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
+use super::settings_chat;
+
 use rune::{Key, KeyEvent, Pixels, TextEdit, Tx};
 use serde_json::Value;
 use talia_native_client::attached::{Decoded, Source};
@@ -22,7 +24,8 @@ use talia_native_client::places::{
     Trigger, detect, trigger,
 };
 use talia_native_client::pull_list;
-use talia_native_client::send::{LARGEST_PICTURE, MOST_PICTURES, Picture};
+use talia_native_client::send::{MOST_PICTURES, Picture};
+use talia_native_client::shell::ThreadRow;
 use talia_native_client::thread::Kind as ItemKind;
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, Refusal};
@@ -116,6 +119,8 @@ pub(crate) struct Mentions {
     highlighted: Option<String>,
     /// The machines this device is paired with, and those the server links: ids and names.
     pub(crate) paired: Vec<(String, String)>,
+    /// The threads of the other servers this device is connected to, by environment.
+    pub(crate) elsewhere: Vec<(String, Vec<Arc<ThreadRow>>)>,
     linked: Vec<(String, String)>,
     linked_asked: Option<Millis>,
     /// What the last search found: of which folder, for which words.
@@ -211,7 +216,8 @@ impl Main {
         let Some(open) = &self.places.mentions.open else {
             return;
         };
-        if open.kind == Kind::Path {
+        // `@` offers the linked machines and their threads, `#` their threads.
+        if matches!(open.kind, Kind::Path | Kind::Pull) {
             self.fetch_linked(now);
         }
         if self
@@ -409,6 +415,7 @@ impl Main {
             .shell
             .projects
             .iter()
+            .filter(|project| !project.archived && !self.is_scratch(project))
             .map(|project| Project {
                 title: &project.title,
                 root: &project.workspace_root,
@@ -423,21 +430,28 @@ impl Main {
             .trim()
             .is_empty()
             && self.pictures().is_empty();
+        // Those of a linked machine are offered only while this server offers its links.
+        let offers = self.links_offered();
+        let linked: Vec<(&str, &[Arc<ThreadRow>])> = (mentions.linked.iter())
+            .filter(|_| offers)
+            .filter_map(|(id, _)| mentions.elsewhere.iter().find(|(there, _)| there == id))
+            .map(|(id, threads)| (id.as_str(), threads.as_slice()))
+            .collect();
+        // What this device calls a machine goes before what the link calls it.
+        let called = |environment: &str| {
+            let mut names = mentions.paired.iter().chain(&mentions.linked);
+            let found = names.find(|(id, _)| id == environment);
+            found.map_or("", |(_, name)| name.as_str())
+        };
         let others = match open.kind {
-            Kind::Path => palette::mentioned(
-                open.query.trim(),
-                mentions.now,
-                &self.view.shell.threads,
-                &thread.id,
-                false,
-            ),
             // A bare `#` shows the most recent ones.
-            Kind::Pull => palette::mentioned(
+            Kind::Path | Kind::Pull => palette::mentioned(
                 open.query.trim(),
                 mentions.now,
                 &self.view.shell.threads,
+                &linked,
                 &thread.id,
-                true,
+                open.kind == Kind::Pull,
             ),
             Kind::Slash | Kind::Skill => Vec::new(),
         };
@@ -469,13 +483,11 @@ impl Main {
             });
         let threads: Vec<Mention<'_>> = others
             .into_iter()
-            .map(|other| Mention {
+            .map(|(environment, other)| Mention {
                 id: &other.id,
                 title: &other.title,
-                description: if other.kin.side_chat && other.kin.parent.as_ref() == Some(&thread.id)
-                {
-                    "Side chat".to_owned()
-                } else if other.project.is_empty() {
+                machine: environment.map(|environment| (environment, called(environment))),
+                description: if other.project.is_empty() {
                     "Thread".to_owned()
                 } else {
                     other.project.clone()
@@ -495,6 +507,10 @@ impl Main {
             .collect(),
             _ => Vec::new(),
         };
+        let models = match open.kind {
+            Kind::Path => self.catalog().list.mentioned(&open.query),
+            _ => Vec::new(),
+        };
         let offer = Offer {
             abilities,
             driver: provided.map_or("", |one| one.driver.as_str()),
@@ -506,6 +522,7 @@ impl Main {
             side: self.side_commands(),
             skills_in_slash: self.device().on("showSkillsInSlashMenu"),
             secret: self.can_store_keys(),
+            models: &models,
             projects: &projects,
             // What another folder's search found is not offered.
             found: if found.0 == thread.cwd { &found.2 } else { &[] },
@@ -671,6 +688,15 @@ impl Main {
             // Its record is kept like a terminal's, so that it stays with the draft.
             self.keep_records(vec![aside::machine(id, label).1]);
         }
+        if let Pick::Thread {
+            id,
+            title,
+            environment: Some(environment),
+        } = &pick
+        {
+            // A thread of this server is found when the message is sent.
+            self.keep_records(vec![aside::thread(environment, id, title)]);
+        }
         if let Pick::Pull(pull) = &pick {
             self.keep_records(vec![pulls::chip(pull).1]);
         }
@@ -747,7 +773,8 @@ impl Main {
             return;
         }
         let most = match kind {
-            FileKind::Picture => LARGEST_PICTURE as u64,
+            // A larger picture is brought down before it is attached.
+            FileKind::Picture => settings_chat::LARGEST_SOURCE,
             _ => LARGEST_FILE,
         };
         // Its size first: what is too large is not read.
@@ -766,10 +793,8 @@ impl Main {
         };
         if kind == FileKind::File {
             self.attach_file_to(thread, name, bytes);
-        } else if let Some(picture) = Picture::new(name, bytes) {
-            self.attach_to(thread, picture);
         } else {
-            self.notice = Some(format!("'{name}' could not be read as an image."));
+            self.take_picture(thread, name, bytes);
         }
     }
 
@@ -781,7 +806,9 @@ impl Main {
 
     /// The same for the message of `thread`.
     pub(crate) fn room_for(&mut self, thread: &str) -> bool {
-        let room = self.pictures_for(thread).len() + self.files_for(thread).len() < MOST_PICTURES;
+        let pictures = self.pictures_for(thread).len() + self.pictures_coming(thread);
+        let files = self.files_for(thread).len() + self.files_coming(thread);
+        let room = pictures + files < MOST_PICTURES;
         if !room {
             self.notice = Some(TOO_MANY.to_owned());
         }
@@ -796,16 +823,30 @@ impl Main {
     }
 
     pub fn attach_file_to(&mut self, thread: &str, name: &str, bytes: Vec<u8>) {
+        self.attach_typed(thread, name, bytes, None);
+    }
+
+    /// `attach_file_to` of a file whose type may not be the one its name would give. Its number,
+    /// if there was room for it.
+    pub(super) fn attach_typed(
+        &mut self,
+        thread: &str,
+        name: &str,
+        bytes: Vec<u8>,
+        mime: Option<&'static str>,
+    ) -> Option<u64> {
         if !self.room_for(thread) {
-            return;
+            return None;
         }
         let attached = &mut self.places.attached;
         attached.tags += 1;
-        let file = File::new(attached.tags, name, bytes);
+        let mut file = File::new(attached.tags, name, bytes);
+        file.mime = mime.unwrap_or(file.mime);
         let tag = file.tag;
         let files = attached.files.entry(thread.to_owned()).or_default();
         files.push(file);
         self.upload_file(thread.to_owned(), tag);
+        Some(tag)
     }
 
     /// Takes a file back into the message of a thread, open or not.
@@ -901,7 +942,7 @@ impl Main {
     #[must_use]
     pub fn files_ready_of(&self, thread: &str) -> bool {
         let mut files = self.files_for(thread).iter();
-        files.all(|file| matches!(file.upload, Upload::Done(_)))
+        !self.is_awaited(thread) && files.all(|file| matches!(file.upload, Upload::Done(_)))
     }
 
     pub(super) fn attached_files(&self) -> &HashMap<String, Vec<File>> {

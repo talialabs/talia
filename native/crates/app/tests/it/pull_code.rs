@@ -11,6 +11,11 @@ use crate::pulls::{asked, heard, press, says};
 use crate::window::main_of;
 use crate::{scene, settle};
 
+/// The diff is asked for once the server has dropped what it kept of it.
+fn forgotten(runtime: &mut Runtime<App>) {
+    heard(runtime, "pullRequests.invalidate", Value::Null);
+}
+
 fn refused(runtime: &mut Runtime<App>, method: &str, tag: &str) {
     let main = runtime.state.main_mut().expect("the main screen");
     let refusal = Refusal {
@@ -151,6 +156,7 @@ fn the_next_page_is_read_when_it_is_asked_for_and_a_failure_can_be_tried_again()
     );
     settle(&mut runtime);
     press(&mut runtime, "pull-tab-code");
+    forgotten(&mut runtime);
     heard(
         &mut runtime,
         "pullRequests.diff",
@@ -169,6 +175,7 @@ fn one_commit_is_read_by_itself_and_its_marks_name_no_version() {
     let mut runtime = scene("pull-code");
     press(&mut runtime, "pull-code-scope");
     press(&mut runtime, "pull-scope:2222222bbbb");
+    forgotten(&mut runtime);
     assert_eq!(last(&runtime, "pullRequests.diff")["commit"], "2222222bbbb");
     heard(
         &mut runtime,

@@ -35,7 +35,10 @@ pub struct Host {
 impl Host {
     fn read() -> Self {
         let hostname = std::fs::read_to_string("/proc/sys/kernel/hostname")
-            .or_else(|_| std::fs::read_to_string("/etc/hostname"))
+            .or_else(|_| std::fs::read_to_string("/etc/hostname"));
+        #[cfg(target_os = "macos")]
+        let hostname = hostname.or_else(|_| talia_mac::host_name());
+        let hostname = hostname
             .ok()
             .map(|name| name.trim().to_owned())
             .filter(|name| !name.is_empty());

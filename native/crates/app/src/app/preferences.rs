@@ -11,7 +11,7 @@ use serde_json::Value;
 use talia_native_client::preferences::{self, Control, Device, Held, Item, Return, Setting};
 use talia_native_client::settings::Config;
 use talia_native_client::thread_pulls::Sort;
-use talia_native_client::{Store, settings};
+use talia_native_client::{Store, limits, settings, time};
 
 use super::settings::Page;
 use super::{App, Main};
@@ -297,6 +297,12 @@ impl Main {
         if setting.held == Held::Server && self.settings_scope().is_some() {
             self.inherit(setting.key);
         } else {
+            let own = &preferences::INSTRUCTIONS;
+            if setting.id == "source-control-writing-style"
+                && !preferences::is_default(own, &self.setting_value(own))
+            {
+                self.change_setting(own, own.default.json());
+            }
             self.change_setting(setting, setting.default.json());
         }
     }
@@ -414,6 +420,8 @@ impl Main {
     /// Gives the parts of the app what they keep of the choices.
     fn apply_preferences(&mut self) {
         let device = &self.preferences.device;
+        time::use_format(device.value("timestampFormat").as_str().unwrap_or_default());
+        limits::use_consumed(device.on("usageLimitsShowUsed"));
         let split = device.value("diffLayout") == "split";
         let spaces = !device.on("diffIgnoreWhitespace");
         let expanded = !device.on("diffFilesCollapsed");
@@ -426,6 +434,8 @@ impl Main {
             self.pull_code.tree_width = Some(width);
         }
         self.diff_defaults(split, spaces, expanded);
+        // What the rows are made of may have changed, in every pane.
+        self.each_pane(Self::refold);
     }
 
     /// Whether a message that is sent now waits for the running turn; `other` asks for the

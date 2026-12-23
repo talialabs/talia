@@ -26,7 +26,7 @@ const MAX_INHERIT_DEPTH: usize = 10;
 const CHUNK: usize = 1024;
 /// `ELOOP`: a link that leads back to itself resolves nowhere, like a link to
 /// nothing.
-const LOOP: i32 = 40;
+const LOOP: i32 = rustix::io::Errno::LOOP.raw_os_error();
 
 /// Where `agy` looks for a plugin's manifest. It reads the first one present.
 const MANIFESTS: [&[&str]; 3] = [

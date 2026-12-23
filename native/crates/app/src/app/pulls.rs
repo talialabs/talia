@@ -446,6 +446,8 @@ impl Main {
         });
         self.load_shown_pull();
         self.note_page(Page::Pulls);
+        // One read before is drawn and marked again, though no answer comes.
+        self.follow_pull_code();
     }
 
     /// The page of all pull requests, with this one beside the list.

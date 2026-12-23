@@ -15,7 +15,7 @@ async fn only_old_files_of_the_servers_own_go() -> Result<()> {
          echo x > old.png; echo x > new.png; echo x > folder/old; ln -s $PWD/../../../root/mine link; \
          cd ../logs; echo x > server.log; echo x > server.log.1; echo x > server.log.2; \
          echo x > terminals/t.ndjson.3; echo x > notes.1; ln -s $PWD/../../../root/mine.d linked; \
-         cd ../../..; find root/mine* base/userdata -exec touch -h -d '5 days ago' {} +; \
+         cd ../../..; find root/mine* base/userdata -exec touch -h -t $(date -v-5d +%Y%m%d%H%M 2>/dev/null || date -d '5 days ago' +%Y%m%d%H%M) {} +; \
          touch base/userdata/browser-artifacts/new.png base/userdata/logs/server.log.2",
     )?;
     let outcomes = server.outcomes().await?;
@@ -40,7 +40,7 @@ async fn a_folder_that_leads_elsewhere_is_left_alone() -> Result<()> {
     let old = rules(json!({ "browserArtifactsAfterDays": 3 }));
     let server = Server::new(old).await?;
     server.sh(
-        "mkdir pictures; echo x > pictures/old.png; touch -d '5 days ago' pictures/old.png; \
+        "mkdir pictures; echo x > pictures/old.png; touch -t $(date -v-5d +%Y%m%d%H%M 2>/dev/null || date -d '5 days ago' +%Y%m%d%H%M) pictures/old.png; \
          ln -s $PWD/pictures $STATE/browser-artifacts",
     )?;
     let outcomes = server.outcomes().await?;
@@ -54,7 +54,7 @@ async fn a_dry_run_says_what_would_go_and_deletes_nothing() -> Result<()> {
     let server = Server::with(old, true).await?;
     server.thread("old", 9, json!({})).await?;
     server.sh("mkdir $STATE/logs; echo x > $STATE/logs/server.log.1; \
-         touch -d '5 days ago' $STATE/logs/server.log.1")?;
+         touch -t $(date -v-5d +%Y%m%d%H%M 2>/dev/null || date -d '5 days ago' +%Y%m%d%H%M) $STATE/logs/server.log.1")?;
     let outcomes = server.outcomes().await?;
     assert_eq!(outcomes["logs"], "kept: Would remove 1 rotated log");
     assert_eq!(

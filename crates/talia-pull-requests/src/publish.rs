@@ -1,5 +1,6 @@
 //! `sourceControl.publishRepository`: a local project becomes a repository on
-//! GitHub, GitLab, Forgejo or Bitbucket, added as a remote and pushed (upstream
+//! GitHub, GitLab, Forgejo, Bitbucket, Azure DevOps or Cursor Origin, added as
+//! a remote and pushed (upstream
 //! `SourceControlRepositoryService.publishRepository` and those providers'
 //! `createRepository`).
 
@@ -64,6 +65,10 @@ impl Repositories {
             }
             "forgejo" => self.create_on_forge(cwd, text("repository"), private).await,
             "bitbucket" => self.create_on_bitbucket(text("repository"), private).await,
+            "azure-devops" | "cursor-origin" => {
+                self.create_told(provider, cwd, text("repository"), private)
+                    .await
+            }
             _ => return Err(failed(NOT_BUILT)),
         };
         let created = created.map_err(|detail| failed(&detail))?;
@@ -131,6 +136,7 @@ impl Repositories {
         if let Err(error) = &pushed
             && protocol != "ssh"
             && remote_url == created.ssh_url
+            && created.ssh_url != created.url
             && matches!(
                 reason(error),
                 Some(GitFailureReason::AuthenticationFailed | GitFailureReason::HostKeyUnverified)
@@ -259,6 +265,31 @@ impl Repositories {
         })
     }
 
+    /// The `createRepository` of a forge that says itself what the reader is
+    /// told.
+    async fn create_told(
+        &self,
+        provider: &str,
+        cwd: &Path,
+        asked: &str,
+        private: bool,
+    ) -> Result<Created, String> {
+        let hosted = self.hosted.as_ref().ok_or_else(|| UNFINISHED.to_owned())?;
+        let cwd = cwd.to_string_lossy();
+        // As JavaScript trims, which also takes a byte order mark away.
+        let asked = talia_prims::js::trim(asked);
+        let made = match provider {
+            "azure-devops" => hosted.create_on_azure(&cwd, asked, private).await,
+            _ => hosted.origin.create(&cwd, asked, private).await,
+        };
+        let urls = made.map_err(|why| why.told.unwrap_or_else(|| UNFINISHED.to_owned()))?;
+        Ok(Created {
+            name_with_owner: urls.name_with_owner,
+            url: urls.url,
+            ssh_url: urls.ssh_url,
+        })
+    }
+
     /// GitHub's `createRepository`. `None` for any failure: upstream tells none
     /// of them apart to the reader.
     async fn create_repository(&self, asked: &str, private: bool) -> Option<Created> {
@@ -336,10 +367,15 @@ fn push_failure(
     );
     let https = format!("git remote set-url {remote} {}", created.url);
     match reason {
-        Some(GitFailureReason::AuthenticationFailed) if remote_url == created.ssh_url => format!(
-            "{made} because SSH authentication was rejected. Add an SSH key to your account, or \
-             switch the remote to HTTPS with \"{https}\", then push again."
-        ),
+        // Cursor Origin has no SSH address: both of its are the same.
+        Some(GitFailureReason::AuthenticationFailed)
+            if remote_url == created.ssh_url && created.ssh_url != created.url =>
+        {
+            format!(
+                "{made} because SSH authentication was rejected. Add an SSH key to your account, or \
+                 switch the remote to HTTPS with \"{https}\", then push again."
+            )
+        }
         Some(GitFailureReason::AuthenticationFailed) => format!(
             "{made} because Git could not authenticate. Check your Git credentials, then push again."
         ),

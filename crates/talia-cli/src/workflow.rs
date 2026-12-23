@@ -202,10 +202,22 @@ pub(crate) async fn run(line: &Line, around: &Around) -> Result<(), Failure> {
     .await
     .map_err(|mut failure| {
         // A refusal can quote what the workflow wrote.
-        let lines: Vec<String> = failure.message.split('\n').map(plain).collect();
+        let message = with_our_folder(&failure.message);
+        let lines: Vec<String> = message.split('\n').map(plain).collect();
         failure.message = lines.join("\n");
         failure
     })
+}
+
+/// The server says upstream's words, whose folder is not talia's: who follows
+/// them here would edit the settings of T3 Code.
+fn with_our_folder(message: &str) -> String {
+    message
+        .replace(
+            "in its T3 home (~/.t3 by default)",
+            "in its data directory (~/.talia by default)",
+        )
+        .replace("of its T3 home", "of its data directory")
 }
 
 /// [`text`], safe for a terminal: workflows and agents write these.
@@ -451,6 +463,19 @@ fn print_runs(found: &Value, every: bool, json: bool) -> Result<(), Failure> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// With the server's own source, so that a sentence that changes there is
+    /// not printed with the wrong folder again.
+    #[test]
+    fn a_refusal_names_the_folder_of_talia() {
+        let sentences = include_str!("../../talia-workflows/src/error.rs");
+        let shown = with_our_folder(sentences);
+        assert!(
+            shown.contains("userdata/settings.json in its data directory (~/.talia by default).")
+        );
+        assert!(shown.contains("to the workflows folder of its data directory."));
+        assert!(!shown.contains("T3 home") && !shown.contains("~/.t3"));
+    }
 
     #[test]
     fn what_a_workflow_wrote_cannot_steer_the_terminal() {

@@ -15,6 +15,8 @@ use talia_native_client::first_run::{self, Local};
 use talia_native_client::time::Millis;
 use talia_native_client::{Store, Wake};
 
+mod about_view;
+mod access_extras_view;
 mod access_scenes;
 mod access_view;
 mod acp_registry_view;
@@ -95,6 +97,7 @@ mod forges_scenes;
 mod forks_scenes;
 mod forks_view;
 pub mod git_actions;
+mod glance_card_view;
 mod glance_scenes;
 mod glance_view;
 mod group_icon_view;
@@ -174,6 +177,7 @@ mod publish_view;
 pub mod pull_code_scenes;
 mod pull_code_view;
 mod pull_edit_view;
+mod pull_lines_view;
 pub mod pull_review_scenes;
 pub mod pull_review_view;
 mod pull_talk_view;
@@ -195,6 +199,7 @@ mod release_view;
 pub mod rest_scenes;
 pub mod rewind_scenes;
 mod rewind_view;
+mod row_layout_view;
 mod row_menu;
 pub mod rows;
 mod saved_views_view;
@@ -268,6 +273,7 @@ pub mod usage_view;
 pub mod viewer_scenes;
 mod viewer_view;
 mod voice_device_view;
+mod voice_keys_view;
 mod waits_scenes;
 mod warnings_view;
 mod ways_scenes;
@@ -354,6 +360,14 @@ fn host_in(
         app.microphone = notify.then(|| Rc::new(microphone::open) as app::dictation::Microphone);
         app.microphones = notify.then(|| Rc::new(microphone::list) as app::dictation::Microphones);
         app.speaker = notify.then(speaker::machine);
+        // Only the app itself installs the command; a test says its own computer.
+        app.about.computer = here.as_ref().filter(|_| notify).and_then(|here| {
+            Some(app::about::Computer {
+                home: here.home.clone(),
+                program: here.program.clone()?,
+                path: std::env::var("PATH").ok(),
+            })
+        });
         app.here.config = here;
         app
     })
@@ -622,6 +636,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     thread_pulls_view::menus(app, main, dark, &mut menus);
     code_blocks_view::layers(app, main, dark, cx.window_size(), &mut menus);
     links_view::card(app, main, dark, &mut menus);
+    glance_card_view::view(app, main, dark, &mut menus);
     link_menu_view::view(app, main, dark, &mut menus);
     browse_view::menu(app, main, dark, &mut menus);
     handoff_card::menu(app, main, dark, &mut menus);

@@ -57,10 +57,14 @@ pub struct Code {
     commit: Option<String>,
     /// The head and time of change that the diff was read for.
     stamp: Option<(Option<String>, Option<String>)>,
+    /// The head of the diff that is shown, which stays the old one until a new one is read.
+    read_head: Option<String>,
+    /// The server has dropped what it kept, so that what it reads is of the head it is asked for.
+    afresh: bool,
     /// Which load of the diff this is: answers to an earlier one are dropped.
     number: u64,
     /// The pages read, each with the cursor it was asked with.
-    slices: Vec<(Option<String>, code::Page)>,
+    pub(super) slices: Vec<(Option<String>, code::Page)>,
     /// The page asked for and not answered.
     asking: Option<Option<String>>,
     error: Option<String>,
@@ -86,6 +90,11 @@ impl Code {
     #[must_use]
     pub fn files(&self) -> &[File] {
         &self.files
+    }
+
+    #[must_use]
+    pub fn read_head(&self) -> Option<&str> {
+        self.read_head.as_deref()
     }
 
     #[must_use]
@@ -153,6 +162,7 @@ pub struct State {
     pub(crate) code: HashMap<String, Code>,
     /// What `pullRequests.activity` answered last, by page.
     pub(super) activity: HashMap<String, Value>,
+    pub lines: super::pull_lines::State,
     pub tree: bool,
     pub tree_width: Option<f32>,
     closed: HashSet<String>,
@@ -286,6 +296,14 @@ fn ordered(files: &[FileDiff]) -> Vec<usize> {
     order::review_order(&of)
 }
 
+impl State {
+    /// A comment that was being written goes with the person to the new screen.
+    pub(super) fn take_over(&mut self, old: Self) {
+        self.lines = old.lines;
+        self.activity.extend(old.activity);
+    }
+}
+
 impl Main {
     #[must_use]
     pub fn pull_tab(&self) -> Tab {
@@ -337,6 +355,8 @@ impl Main {
         self.pull_code
             .activity
             .insert(key.to_owned(), answer.clone());
+        self.drop_posted_pull_held(key);
+        self.mark_pull_lines();
     }
 
     /// Reads what the Code tab shows, unless it has been read for what the page shows. To be
@@ -373,6 +393,15 @@ impl Main {
                 code.withheld.clear();
                 code.version += 1;
             }
+            // Files read by themselves are of the old commits.
+            if code
+                .stamp
+                .as_ref()
+                .is_some_and(|(head, _)| *head != stamp.0)
+            {
+                code.withheld.clear();
+                code.version += 1;
+            }
             code.stamp = Some(stamp);
             // One that only the other pages hold is not read again for this.
             for (other, code) in &mut self.pull_code.code {
@@ -390,6 +419,7 @@ impl Main {
             }
         }
         self.draw_pull_code();
+        self.mark_pull_lines();
     }
 
     /// The first page, for a new load.
@@ -400,9 +430,34 @@ impl Main {
             return;
         };
         code.number = number;
-        code.asking = None;
+        code.asking = Some(None);
         code.error = None;
-        self.ask_pull_slice(shown, None);
+        code.afresh = false;
+        // Files read by themselves may be of older commits than what is read now.
+        code.withheld.clear();
+        code.version += 1;
+        // The server keeps a diff for minutes, whatever was pushed since.
+        let payload = serde_json::json!({ "reference": shown.payload });
+        let shown = shown.clone();
+        self.call(
+            Call::change(talia_native_client::commits::pulls::INVALIDATE, payload),
+            move |main, answer| {
+                let Some(code) = main.pull_code.code.get_mut(&shown.key) else {
+                    return;
+                };
+                if code.number != number {
+                    return;
+                }
+                code.asking = None;
+                match answer {
+                    Ok(_) => {
+                        code.afresh = true;
+                        main.ask_pull_slice(&shown, None);
+                    }
+                    Err(refusal) => code.error = Some(refusal_words(&refusal)),
+                }
+            },
+        );
     }
 
     fn ask_pull_slice(&mut self, shown: &Shown, cursor: Option<String>) {
@@ -438,6 +493,13 @@ impl Main {
                 });
             match read {
                 Ok(page) => {
+                    // A new head with the same patch still changes where comments stand.
+                    let mut moved = false;
+                    if cursor.is_none() {
+                        let head = code.stamp.as_ref().and_then(|stamp| stamp.0.clone());
+                        moved = code.read_head != head;
+                        code.read_head = head;
+                    }
                     let at = code.slices.iter().position(|(held, _)| *held == cursor);
                     match at {
                         // A page that has changed takes the later ones with it: their cursors
@@ -446,7 +508,9 @@ impl Main {
                             code.slices.truncate(at);
                             code.slices.push((cursor, page));
                         }
-                        Some(_) => return,
+                        Some(_) if !moved => return,
+                        // The later pages were of the old head.
+                        Some(at) => code.slices.truncate(at + 1),
                         None => code.slices.push((cursor, page)),
                     }
                     code.version += 1;
@@ -463,7 +527,11 @@ impl Main {
             return;
         };
         let cursor = code.next_cursor().map(str::to_owned);
-        if cursor.is_some() || code.slices.is_empty() {
+        if !code.afresh {
+            if code.asking.is_none() {
+                self.load_pull_diff(&shown);
+            }
+        } else if cursor.is_some() || code.slices.is_empty() {
             self.ask_pull_slice(&shown, cursor);
         }
     }
@@ -496,6 +564,13 @@ impl Main {
         let Some((shown, code)) = self.pull_code_mut() else {
             return;
         };
+        // Before the server has dropped what it kept, it would give the old file.
+        if !code.afresh {
+            if code.asking.is_none() {
+                self.load_pull_diff(&shown);
+            }
+            return;
+        }
         if matches!(code.withheld.get(path), Some(Withheld::Loading)) {
             return;
         }

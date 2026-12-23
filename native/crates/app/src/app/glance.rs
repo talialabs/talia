@@ -12,6 +12,8 @@ use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, NOT_REACHED};
 
+pub mod card;
+
 use super::right::Surface;
 use crate::app::Main;
 
@@ -26,6 +28,8 @@ pub struct State {
     issues: HashMap<String, Option<IssueState>>,
     /// The issues whose question got no answer: they are asked again on a new connection.
     unanswered: HashSet<String>,
+    card: card::Card,
+    pub(crate) editor: crate::app::row_layout::Editor,
 }
 
 /// The marks of one row.
