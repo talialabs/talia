@@ -80,6 +80,13 @@ runs the same scenarios with the same scripts, and only the names may differ. `t
 
 ## Missing
 
+- Terminals, the preview's browser and the resource view are written (`feat/agent-scope-rest`) and only half
+  checked: the tests of `talia-host`, `talia-terminal` and `talia-preview` pass. Not run: lint, the tests of
+  `talia-server`, the walk steps of a terminal, the preview and the memory warning. No review yet.
+- A test that Claude's compaction in the background leaves the thread's scope alone is written and was never
+  compiled: branch `feat/agent-scope-compaction-test`, on `next`.
+- Antigravity, once joined with `next`: its message about a release that is too old names `command.program`, which
+  in a scope is `systemd-run`. `talia-acp` has to hand `refusal` the command from before the wrap.
 - The raised OOM score of `git`. Cursor and the service of OpenCode 2, which upstream wraps too, talia does not have.
 - A `claude` that is a script of JavaScript, which `node` or `bun` runs, is not wrapped.
 - Keeping a session while a server that its agent started still listens.
