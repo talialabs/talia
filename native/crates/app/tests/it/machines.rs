@@ -296,17 +296,19 @@ fn a_new_thread_that_was_not_answered_is_not_sent_to_a_new_address() {
     until(&mut runtime, "the server", |runtime| {
         open(runtime).is_some()
     });
-    runtime.update(|app, _| {
-        if let Some(main) = app.main_mut() {
-            main.new_thread();
-        }
-    });
+    runtime.click("new-thread");
     until(&mut runtime, "the new thread's page", |runtime| {
         let main = runtime.state.main();
-        let draft = main.and_then(|main| main.new_draft());
-        draft.is_some_and(|draft| draft.refs.is_some())
+        main.is_some_and(|main| {
+            let branches = main.new_draft().is_some_and(|draft| draft.refs.is_some());
+            branches && main.selection().is_some_and(|one| !one.model.is_empty())
+        })
     });
-    write(&mut runtime, "start this");
+    // The field has the keyboard already.
+    for letter in "start this".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    runtime.frame(FRAME);
     let thread = {
         let main = runtime.state.main().expect("a server is shown");
         main.new_draft().expect("a new thread").row.id.clone()
@@ -315,6 +317,8 @@ fn a_new_thread_that_was_not_answered_is_not_sent_to_a_new_address() {
     // Sent to a server that hangs and then goes: no answer comes, and it waits for a connection.
     let was = server.origin.clone();
     server.freeze();
+    assert_eq!(draft(&runtime), "start this");
+    assert_eq!(stage(&runtime), Some(Stage::Writing));
     runtime.update(|app, tx| {
         if let Some(main) = app.main_mut() {
             main.send(tx);
@@ -349,7 +353,13 @@ fn a_new_thread_that_was_not_answered_is_not_sent_to_a_new_address() {
             matches!(main.view.connection, Connection::Connected { .. }) && main.view.shell.loaded
         })
     });
-    show(&mut runtime, &thread);
+    // The new thread is still the one that is open; the server has not got it.
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.open_thread(&thread);
+        }
+    });
+    runtime.frame(FRAME);
     assert_eq!(stage(&runtime), Some(Stage::Writing));
     assert_eq!(draft(&runtime), "start this");
     let main = runtime.state.main().expect("a server is shown");
