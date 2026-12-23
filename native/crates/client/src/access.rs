@@ -140,7 +140,11 @@ pub const SCOPES: &[ScopeOption] = &[
         "Write files",
         "Edit workspace files and save plans to disk.",
     ),
-    option(READ, "View access", "Inspect pairing links and authorized clients."),
+    option(
+        READ,
+        "View access",
+        "Inspect pairing links and authorized clients.",
+    ),
     option(
         WRITE,
         "Manage access",
@@ -434,8 +438,7 @@ impl Access {
             }
             _ => return,
         }
-        self.links
-            .sort_by_key(|one| std::cmp::Reverse(one.created));
+        self.links.sort_by_key(|one| std::cmp::Reverse(one.created));
         self.devices
             .sort_by_key(|one| std::cmp::Reverse((one.current, one.connected, one.issued)));
     }
@@ -539,11 +542,7 @@ impl Ask {
 
 /// Asks the server. Its refusal has the tag [`REFUSED`] and no words; an answer that did not come has
 /// the client's `NOT_REACHED` and says why.
-pub(crate) async fn ask(
-    session: &Session,
-    trust: &Trust,
-    ask: &Ask,
-) -> Result<Reply, Refusal> {
+pub(crate) async fn ask(session: &Session, trust: &Trust, ask: &Ask) -> Result<Reply, Refusal> {
     let refused = || Refusal {
         tag: REFUSED.to_owned(),
         text: String::new(),
@@ -581,7 +580,9 @@ pub fn loopback(base: &str) -> bool {
     };
     let v4 = |address: Ipv4Addr| address.is_loopback() || address.is_unspecified();
     let v6 = |address: Ipv6Addr| {
-        address.is_loopback() || address.is_unspecified() || address.to_ipv4_mapped().is_some_and(v4)
+        address.is_loopback()
+            || address.is_unspecified()
+            || address.to_ipv4_mapped().is_some_and(v4)
     };
     match url.host() {
         Some(Host::Domain(name)) => {

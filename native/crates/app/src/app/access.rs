@@ -1,4 +1,579 @@
-//! Letting other devices in: pairing links, the list of devices, revoking, network access: the state, and what changes it.
+//! Letting other devices in: pairing links, the list of devices, revoking: the state, and what
+//! changes it.
+//!
+//! The list is followed while the page is shown. The code of a link lasts only as long as the page
+//! and the link: closing the page forgets it, and so does its time being over.
+
+use std::collections::{HashMap, HashSet};
+
+use rune::TextEdit;
+use talia_native_client::access::{
+    self, Access, Ask, Device, Link, NewLink, Preset, Reply, Secret,
+};
+use talia_native_client::time::Millis;
+use talia_native_client::{Action, Follow, News, Refusal};
+
+use super::notices::Notice;
+use super::settings::Page;
+use super::{App, Main};
+
+/// How long a button says "Copied".
+const COPIED_FOR: Millis = 2_000;
+
+/// The dialog of a new link.
+pub struct Dialog {
+    pub label: TextEdit,
+    scopes: Vec<&'static str>,
+    /// The list of single permissions is shown.
+    pub customize: bool,
+    pub creating: bool,
+    /// So that the answer of a dialog that was closed does not close its successor.
+    number: u64,
+}
+
+impl Dialog {
+    #[must_use]
+    pub fn scopes(&self) -> &[&'static str] {
+        &self.scopes
+    }
+}
+
+/// The question before devices lose their access.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Confirm {
+    Device { session_id: String, name: String },
+    Others,
+}
+
+/// What an answer is for.
+enum Pending {
+    Session,
+    Create { dialog: u64 },
+    RevokeLink(String),
+    RevokeDevice(String),
+    RevokeOthers,
+}
 
 #[derive(Default)]
-pub struct State {}
+pub struct State {
+    /// The stream's number while the page is shown.
+    following: Option<u64>,
+    /// The scopes of this session, once the server has said them.
+    allowed: Option<Vec<String>>,
+    /// Why they are not known.
+    unverified: Option<String>,
+    access: Option<Access>,
+    /// Why the list cannot be had.
+    lost: Option<String>,
+    /// Why the last change was not made.
+    problem: Option<String>,
+    /// The codes of the links made here, by the link's id, with when each is over.
+    codes: HashMap<String, (Secret, Millis)>,
+    /// The links whose address and QR code are shown.
+    shared: HashSet<String>,
+    /// The address the links name, if the person chose one.
+    address: Option<String>,
+    dialog: Option<Dialog>,
+    confirm: Option<Confirm>,
+    revoking: HashSet<String>,
+    revoking_others: bool,
+    permissions_open: bool,
+    /// The button that says "Copied", and until when.
+    copied: Option<(String, Millis)>,
+    pending: HashMap<u64, Pending>,
+    /// Numbers requests and dialogs. It is kept when the page closes, so that no late answer finds
+    /// a later one.
+    last: u64,
+}
+
+impl App {
+    /// The button `what` copied: it says so for a moment.
+    pub(crate) fn note_access_copied(&mut self, what: &str) {
+        let now = (self.clock)();
+        self.now = now;
+        if let Some(main) = self.main_mut() {
+            main.note_copied(what, now);
+        }
+    }
+}
+
+impl Main {
+    /// Follows the list while its page is shown; what was made there goes when it closes.
+    pub(super) fn sync_access(&mut self) {
+        let shown = self.settings_page() == Some(Page::Access);
+        if shown == self.access.following.is_some() {
+            return;
+        }
+        if let Some(number) = self.access.following.take() {
+            self.unfollow(number);
+        }
+        let last = self.access.last;
+        self.access = State {
+            last,
+            ..State::default()
+        };
+        if !shown {
+            return;
+        }
+        self.ask_session();
+        let follow = Follow::always(access::SUBSCRIBE, serde_json::json!({}));
+        let number = self.follow(follow, |main, news| match news {
+            // What this session may do can be another after a new connection.
+            News::Again => {
+                main.access.lost = None;
+                main.ask_session();
+            }
+            News::Values(events) => {
+                if main.access.allowed.is_none() {
+                    main.ask_session();
+                }
+                for event in &events {
+                    main.access_event(event);
+                }
+            }
+            News::Ended(refusal) => {
+                main.access.lost = refusal.map(|refusal| refusal.text);
+            }
+        });
+        self.access.following = Some(number);
+    }
+
+    fn next_access(&mut self) -> u64 {
+        self.access.last += 1;
+        self.access.last
+    }
+
+    fn ask_access(&mut self, ask: Ask, pending: Pending) {
+        let number = self.next_access();
+        self.access.pending.insert(number, pending);
+        self.act(Action::Access { number, ask });
+    }
+
+    fn ask_session(&mut self) {
+        let waits = { self.access.pending.values() }.any(|one| matches!(one, Pending::Session));
+        if !waits {
+            self.ask_access(Ask::Session, Pending::Session);
+        }
+    }
+
+    /// One event of the stream. Scenes and tests give their own.
+    pub fn access_event(&mut self, event: &serde_json::Value) {
+        // A link that was used or revoked takes its code with it.
+        if event["type"] == "pairingLinkRemoved"
+            && let Some(id) = event["payload"]["id"].as_str()
+        {
+            self.access.codes.remove(id);
+            self.access.shared.remove(id);
+        }
+        let list = self.access.access.get_or_insert_default();
+        list.apply(event);
+        self.access.lost = None;
+        if let Some(Confirm::Device { session_id, .. }) = &self.access.confirm
+            && !list.devices.iter().any(|one| one.session_id == *session_id)
+        {
+            self.access.confirm = None;
+        }
+    }
+
+    pub(super) fn access_answered(&mut self, number: u64, answer: Result<Reply, Refusal>) {
+        let Some(pending) = self.access.pending.remove(&number) else {
+            return;
+        };
+        match pending {
+            Pending::Session => match answer {
+                Ok(Reply::Session(scopes)) => {
+                    self.access.allowed = Some(scopes);
+                    self.access.unverified = None;
+                }
+                Ok(_) => {}
+                Err(refusal) => {
+                    let why = said(refusal, "Could not verify your permissions.");
+                    self.access.unverified = Some(why);
+                }
+            },
+            Pending::Create { dialog } => self.link_answered(dialog, answer),
+            Pending::RevokeLink(id) => {
+                self.access.revoking.remove(&id);
+                match answer {
+                    Ok(_) => {
+                        self.access.codes.remove(&id);
+                        self.access.shared.remove(&id);
+                    }
+                    Err(refusal) => self.access_failed(
+                        "Could not revoke pairing link",
+                        said(refusal, "Failed to revoke pairing link."),
+                    ),
+                }
+            }
+            Pending::RevokeDevice(id) => {
+                self.access.revoking.remove(&id);
+                if let Err(refusal) = answer {
+                    self.access_failed(
+                        "Could not revoke client access",
+                        said(refusal, "Failed to revoke client access."),
+                    );
+                }
+            }
+            Pending::RevokeOthers => {
+                self.access.revoking_others = false;
+                match answer {
+                    Ok(Reply::RevokedOthers(count)) => {
+                        let title = if count == 1 {
+                            "Revoked 1 other client".to_owned()
+                        } else {
+                            format!("Revoked {count} clients")
+                        };
+                        self.notify(Notice::success(title).text(
+                            "Other paired clients will need a new pairing link before reconnecting.",
+                        ));
+                    }
+                    Ok(_) => {}
+                    Err(refusal) => self.access_failed(
+                        "Could not revoke other clients",
+                        said(refusal, "Failed to revoke other clients."),
+                    ),
+                }
+            }
+        }
+    }
+
+    fn access_failed(&mut self, title: &str, why: String) {
+        self.access.problem = Some(why.clone());
+        self.notify(Notice::error(title).text(why));
+    }
+
+    fn link_answered(&mut self, dialog: u64, answer: Result<Reply, Refusal>) {
+        let same = |open: &Option<Dialog>| open.as_ref().is_some_and(|open| open.number == dialog);
+        match answer {
+            Ok(Reply::Link(NewLink { id, code, expires })) => {
+                self.access.shared.insert(id.clone());
+                self.access.codes.insert(id, (code, expires));
+                if same(&self.access.dialog) {
+                    self.access.dialog = None;
+                }
+            }
+            Ok(_) => {}
+            Err(refusal) => {
+                let why = said(refusal, "Failed to create pairing URL.");
+                self.notify(Notice::error("Could not create pairing URL").text(why));
+                if same(&self.access.dialog)
+                    && let Some(open) = &mut self.access.dialog
+                {
+                    open.creating = false;
+                }
+            }
+        }
+    }
+
+    // What the page reads.
+
+    /// Whether this session has the scope; none until the server has said.
+    #[must_use]
+    pub fn may(&self, scope: &str) -> Option<bool> {
+        let allowed = self.access.allowed.as_ref()?;
+        Some(allowed.iter().any(|one| one == scope))
+    }
+
+    /// Why it is not known what this session may do.
+    #[must_use]
+    pub fn session_unverified(&self) -> Option<&str> {
+        let unknown = self.access.allowed.is_none();
+        self.access.unverified.as_deref().filter(|_| unknown)
+    }
+
+    #[must_use]
+    pub fn session_scopes(&self) -> Option<&[String]> {
+        self.access.allowed.as_deref()
+    }
+
+    /// Who has access; none until heard.
+    #[must_use]
+    pub fn devices(&self) -> Option<&[Device]> {
+        self.access
+            .access
+            .as_ref()
+            .map(|one| one.devices.as_slice())
+    }
+
+    /// The open links that are not over; none until heard.
+    #[must_use]
+    pub fn open_links(&self, now: Millis) -> Option<Vec<&Link>> {
+        let access = self.access.access.as_ref()?;
+        Some(
+            access
+                .links
+                .iter()
+                .filter(|one| one.expires > now)
+                .collect(),
+        )
+    }
+
+    #[must_use]
+    pub fn access_lost(&self) -> Option<&str> {
+        self.access.lost.as_deref()
+    }
+
+    #[must_use]
+    pub fn access_problem(&self) -> Option<&str> {
+        self.access.problem.as_deref()
+    }
+
+    /// The code of a link made here, while it holds.
+    #[must_use]
+    pub fn link_code(&self, id: &str, now: Millis) -> Option<&Secret> {
+        let (code, expires) = self.access.codes.get(id)?;
+        (*expires > now).then_some(code)
+    }
+
+    #[must_use]
+    pub fn link_is_shared(&self, id: &str) -> bool {
+        self.access.shared.contains(id)
+    }
+
+    /// The addresses a link can name.
+    #[must_use]
+    pub fn link_addresses(&self) -> Vec<String> {
+        access::addresses(&self.origin, self.server_config().value())
+    }
+
+    /// The one the links name: the chosen one, else the first.
+    #[must_use]
+    pub fn link_address(&self) -> Option<String> {
+        let all = self.link_addresses();
+        let chosen = self.access.address.as_ref();
+        { all.iter() }
+            .find(|one| Some(*one) == chosen)
+            .or_else(|| all.first())
+            .cloned()
+    }
+
+    #[must_use]
+    pub fn link_dialog(&self) -> Option<&Dialog> {
+        self.access.dialog.as_ref()
+    }
+
+    pub fn link_label_mut(&mut self) -> Option<&mut TextEdit> {
+        self.access.dialog.as_mut().map(|one| &mut one.label)
+    }
+
+    #[must_use]
+    pub fn access_question(&self) -> Option<&Confirm> {
+        self.access.confirm.as_ref()
+    }
+
+    /// Whether the revoking of this link or device is under way.
+    #[must_use]
+    pub fn revoking(&self, id: &str) -> bool {
+        self.access.revoking.contains(id)
+    }
+
+    #[must_use]
+    pub fn revoking_others(&self) -> bool {
+        self.access.revoking_others
+    }
+
+    #[must_use]
+    pub fn permissions_open(&self) -> bool {
+        self.access.permissions_open
+    }
+
+    #[must_use]
+    pub fn copied_access(&self, what: &str, now: Millis) -> bool {
+        matches!(&self.access.copied, Some((one, until)) if one == what && *until > now)
+    }
+
+    // What a person does.
+
+    pub fn toggle_permissions(&mut self) {
+        self.access.permissions_open = !self.access.permissions_open;
+    }
+
+    pub fn toggle_share(&mut self, id: &str) {
+        if !self.access.shared.remove(id) {
+            self.access.shared.insert(id.to_owned());
+        }
+    }
+
+    pub fn choose_address(&mut self, address: &str) {
+        self.access.address = Some(address.to_owned());
+    }
+
+    fn note_copied(&mut self, what: &str, now: Millis) {
+        self.access.copied = Some((what.to_owned(), now + COPIED_FOR));
+    }
+
+    pub fn new_link(&mut self) {
+        let Some(allowed) = &self.access.allowed else {
+            return;
+        };
+        let scopes = Preset::Standard.scopes(allowed);
+        let number = self.next_access();
+        self.access.dialog = Some(Dialog {
+            label: TextEdit::new(""),
+            scopes,
+            customize: false,
+            creating: false,
+            number,
+        });
+    }
+
+    pub fn close_link_dialog(&mut self) {
+        self.access.dialog = None;
+    }
+
+    pub fn choose_preset(&mut self, preset: Preset) {
+        let Some(allowed) = &self.access.allowed else {
+            return;
+        };
+        if let Some(dialog) = &mut self.access.dialog
+            && !dialog.creating
+        {
+            dialog.scopes = preset.scopes(allowed);
+        }
+    }
+
+    pub fn toggle_customize(&mut self) {
+        if let Some(dialog) = &mut self.access.dialog {
+            dialog.customize = !dialog.customize;
+        }
+    }
+
+    pub fn toggle_link_scope(&mut self, scope: &'static str) {
+        if let Some(dialog) = &mut self.access.dialog
+            && !dialog.creating
+        {
+            let on = !dialog.scopes.contains(&scope);
+            access::toggle(&mut dialog.scopes, scope, on);
+        }
+    }
+
+    pub fn create_link(&mut self) {
+        let Some(allowed) = &self.access.allowed else {
+            return;
+        };
+        let can = access::delegatable(allowed);
+        let Some(dialog) = &mut self.access.dialog else {
+            return;
+        };
+        let scopes: Vec<_> = { dialog.scopes.iter() }
+            .copied()
+            .filter(|scope| can.contains(scope))
+            .collect();
+        if dialog.creating || scopes.is_empty() || !can.contains(&access::WRITE) {
+            return;
+        }
+        dialog.creating = true;
+        let label = dialog.label.text.trim();
+        let label = (!label.is_empty()).then(|| label.to_owned());
+        let number = dialog.number;
+        self.access.problem = None;
+        self.ask_access(
+            Ask::Link { label, scopes },
+            Pending::Create { dialog: number },
+        );
+    }
+
+    pub fn revoke_link(&mut self, id: &str) {
+        if self.access.revoking.insert(id.to_owned()) {
+            self.access.problem = None;
+            let ask = Ask::RevokeLink { id: id.to_owned() };
+            self.ask_access(ask, Pending::RevokeLink(id.to_owned()));
+        }
+    }
+
+    /// Asks before a device loses its access.
+    pub fn ask_revoke(&mut self, session_id: &str) {
+        let device = { self.devices().into_iter().flatten() }
+            .find(|one| one.session_id == session_id && !one.current);
+        let Some(device) = device else { return };
+        self.access.confirm = Some(Confirm::Device {
+            session_id: session_id.to_owned(),
+            name: device.name.clone(),
+        });
+    }
+
+    pub fn ask_revoke_others(&mut self) {
+        self.access.confirm = Some(Confirm::Others);
+    }
+
+    pub fn answer_access_question(&mut self, yes: bool) {
+        let Some(confirm) = self.access.confirm.take() else {
+            return;
+        };
+        if !yes {
+            return;
+        }
+        self.access.problem = None;
+        match confirm {
+            Confirm::Device { session_id, .. } => {
+                if self.access.revoking.insert(session_id.clone()) {
+                    let ask = Ask::RevokeClient {
+                        session_id: session_id.clone(),
+                    };
+                    self.ask_access(ask, Pending::RevokeDevice(session_id));
+                }
+            }
+            Confirm::Others => {
+                if !self.access.revoking_others {
+                    self.access.revoking_others = true;
+                    self.ask_access(Ask::RevokeOthers, Pending::RevokeOthers);
+                }
+            }
+        }
+    }
+
+    // Time.
+
+    /// Forgets the codes whose time is over. True when there is something new to draw.
+    pub(super) fn access_tick(&mut self, now: Millis) -> bool {
+        let before = self.access.codes.len();
+        let access = &mut self.access;
+        access.codes.retain(|id, (_, expires)| {
+            let holds = *expires > now;
+            if !holds {
+                access.shared.remove(id);
+            }
+            holds
+        });
+        let done = matches!(access.copied, Some((_, until)) if until <= now);
+        if done {
+            access.copied = None;
+        }
+        done || before != access.codes.len()
+    }
+
+    /// When the page changes by itself: a link's time runs down, a device was seen longer ago.
+    pub(super) fn access_changes_at(&self, now: Millis) -> Option<Millis> {
+        self.access.following?;
+        let second = now - now.rem_euclid(1_000) + 1_000;
+        let links = self.open_links(now).filter(|links| !links.is_empty());
+        let seen = { self.devices().into_iter().flatten() }
+            .filter(|device| !device.live())
+            .filter_map(|device| device.last_connected)
+            .map(|then| {
+                let past = (now - then).max(0);
+                let unit = if past < 60_000 { 1_000 } else { 60_000 };
+                now + unit - past % unit
+            })
+            .min();
+        let copied = self.access.copied.as_ref().map(|(_, until)| *until);
+        { links.map(|_| second).into_iter() }
+            .chain(seen)
+            .chain(copied)
+            .min()
+    }
+
+    /// The address the app reaches its server at, for pictures.
+    pub(crate) fn show_origin(&mut self, origin: &str) {
+        origin.clone_into(&mut self.origin);
+    }
+}
+
+/// The words of a failure: those of an answer that did not come, else the web app's.
+fn said(refusal: Refusal, fallback: &str) -> String {
+    if refusal.text.is_empty() {
+        fallback.to_owned()
+    } else {
+        refusal.text
+    }
+}

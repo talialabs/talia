@@ -19,6 +19,8 @@ homepage = "https://talialabs.dev"
 alacritty_terminal = { version = "0.26", default-features = false }
 arboard = "3.6"
 png = "0.18"
+# The QR code of a pairing link (MIT, no dependencies); the server and the CLI make theirs with it.
+qrcodegen = "1.8.0"
 # Only the tests make certificates.
 rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"] }
 # Already there for TLS; the names of the offline copy's files are digests.

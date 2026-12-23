@@ -26,6 +26,7 @@ tooling = ["rune/devtools", "rune/tooling"]
 serde_json.workspace = true
 arboard.workspace = true
 png.workspace = true
+qrcodegen.workspace = true
 rune.workspace = true
 rune-kit.workspace = true
 rune-notify.workspace = true

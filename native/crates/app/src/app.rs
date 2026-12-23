@@ -530,6 +530,7 @@ impl App {
             .chain(background)
             .chain(main.offline_changes_at(self.now))
             .chain(main.browser_due())
+            .chain(main.access_changes_at(self.now))
             .min()
     }
 
@@ -624,6 +625,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= main.issues_tick(now);
         changed |= main.pulls_tick(now);
         changed |= main.tick_git(now);
+        changed |= main.access_tick(now);
     }
     changed |= alerts::tick(app, now, tx);
     changed |= notices::poll(app, now, tx);
@@ -866,6 +868,7 @@ impl Main {
                 self.notify(Notice::error(reason));
             }
             Event::Answered { number, answer } => self.answered(number, answer),
+            Event::Access { number, answer } => self.access_answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),
             Event::Fetched { number, file } => self.fetched(number, file),
             Event::Seen { number, seen } if number >= devices::WATCHES => {

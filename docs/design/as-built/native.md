@@ -442,6 +442,24 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   HTML such as `<img>`.
 - Not built yet: editing, CSV and TSV as a table, PDF, HTML as a page.
 
+## Letting other devices in
+
+Settings → Sharing & access: `client/src/access.rs` (the plain `/api/auth/…`
+requests with this session, the fold of `subscribeAuthAccess`, scopes and
+words), `app/src/app/access.rs`, `access_view.rs`.
+
+- A pairing code is a `Secret` (no `Debug` output), kept only while the page is
+  open and the link holds, and is in no element's name. Changes are not sent
+  without a connection; nothing is sent twice.
+- A link names where this app reaches the server, or an address the server
+  lists in `directEndpoints`; a loopback address gets no QR code, as the web
+  app. The code is made by `qrcodegen` (MIT), as the server's is.
+- Unlike the web app: revoking a device asks first. The web app has no button
+  for this app's own access and the server refuses it; so there is none here.
+  Neither has a way to rename a device.
+- Not built: network access and Tailscale, "Use in another app (MCP)",
+  approval of T3 Connect devices (talia has none).
+
 ## What is missing
 
 See "Against the web app" in [`../native.md`](../native.md).

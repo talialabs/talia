@@ -42,7 +42,6 @@ const NOT_BUILT: &[Page] = &[
     Page::Projects,
     Page::SourceControl,
     Page::Worktrees,
-    Page::Access,
     Page::Secrets,
     Page::Maintenance,
     Page::Diagnostics,
@@ -192,6 +191,7 @@ impl Main {
         self.sync_sign_in();
         self.sync_scheduled();
         self.sync_archive();
+        self.sync_access();
     }
 
     pub fn close_settings(&mut self) {
@@ -202,6 +202,7 @@ impl Main {
         self.close_sign_in();
         self.sync_scheduled();
         self.sync_archive();
+        self.sync_access();
     }
 
     #[must_use]

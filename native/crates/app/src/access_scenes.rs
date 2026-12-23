@@ -1,5 +1,128 @@
-//! Letting other devices in: pairing links, the list of devices, revoking, network access: made-up data for its pictures.
+//! Letting other devices in: pairing links, the list of devices, revoking: made-up data for its
+//! pictures. The codes are invented and pair with nothing.
 
+use serde_json::{Value, json};
+use talia_native_client::access::{NewLink, Reply, SCOPES, Secret};
+use talia_native_client::{Action, Event};
+
+use crate::app::settings::Page;
+use crate::app::{App, Main, Server};
 use crate::scenes::Scene;
+use crate::settings_scenes;
 
-pub(crate) const ALL: &[(&str, Scene)] = &[];
+pub(crate) const ALL: &[(&str, Scene)] = &[
+    ("access", |app| {
+        page(app, false, "https://box.example.ts.net")
+    }),
+    ("access-dark", |app| {
+        page(app, true, "https://box.example.ts.net");
+    }),
+    ("access-this-machine", |app| {
+        page(app, false, "http://127.0.0.1:4773");
+    }),
+    ("access-new-link", |app| dialog(app, false)),
+    ("access-new-link-dark", |app| dialog(app, true)),
+    ("access-revoke", |app| revoke(app, false)),
+    ("access-revoke-dark", |app| revoke(app, true)),
+];
+
+/// The number of the last request about access that was sent.
+fn asked(main: &Main) -> Option<u64> {
+    let Server::Scripted(actions) = &main.server else {
+        return None;
+    };
+    actions.iter().rev().find_map(|action| match action {
+        Action::Access { number, .. } => Some(*number),
+        _ => None,
+    })
+}
+
+fn answer(main: &mut Main, reply: Reply) {
+    if let Some(number) = asked(main) {
+        let answer = Ok(reply);
+        main.heard(Event::Access { number, answer });
+    }
+}
+
+/// The list as the server's stream sends it first.
+#[must_use]
+pub fn snapshot() -> Value {
+    let standard: Vec<&str> = SCOPES
+        .iter()
+        .map(|one| one.scope)
+        .filter(|scope| *scope != "relay:configure")
+        .collect();
+    // The scenes' time is 2026-12-21 12:00.
+    let device = |id: &str, client: Value, seen: Option<&str>, connected: bool, current: bool| {
+        json!({"sessionId": id, "subject": "one-time-token", "scopes": standard,
+            "permissions": standard, "method": "bearer-access-token", "client": client,
+            "issuedAt": "2026-12-20T12:00:00.000Z", "expiresAt": "2027-01-19T12:00:00.000Z",
+            "lastConnectedAt": seen, "connected": connected, "current": current})
+    };
+    json!({"version": 1, "revision": 1, "type": "snapshot", "payload": {
+        "pairingLinks": [
+            {"id": "elsewhere", "label": "Spare tablet", "scopes": standard,
+             "permissions": standard, "subject": "one-time-token",
+             "createdAt": "2026-12-21T11:59:00.000Z", "expiresAt": "2026-12-21T12:02:28.000Z"},
+        ],
+        "clientSessions": [
+            device("this", json!({"label": "talia desktop", "deviceType": "desktop",
+                "os": "Linux"}), Some("2026-12-21T11:59:50.000Z"), true, true),
+            device("phone", json!({"label": "Phone", "deviceType": "mobile", "os": "iOS",
+                "browser": "Safari", "ipAddress": "192.0.2.14"}),
+                Some("2026-12-21T10:00:00.000Z"), false, false),
+            device("browser", json!({"deviceType": "desktop", "os": "macOS",
+                "browser": "Chrome"}), None, false, false),
+        ],
+        "connectDevices": []}})
+}
+
+fn open(app: &mut App, dark: bool, origin: &str) {
+    settings_scenes::limits(app, dark, 46);
+    if let Some(main) = app.main_mut() {
+        main.show_origin(origin);
+        main.open_settings(Page::Access);
+        let allowed = SCOPES.iter().map(|one| one.scope.to_owned()).collect();
+        answer(main, Reply::Session(allowed));
+    }
+}
+
+/// The page with a link just made.
+fn page(app: &mut App, dark: bool, origin: &str) {
+    open(app, dark, origin);
+    if let Some(main) = app.main_mut() {
+        main.access_event(&snapshot());
+        main.new_link();
+        main.create_link();
+        answer(
+            main,
+            Reply::Link(NewLink {
+                id: "made".into(),
+                code: Secret::new("EXAMPLE2CODE"),
+                // Not by the clock: the pictures are drawn with today's, which would forget it.
+                expires: i64::MAX,
+            }),
+        );
+        main.access_event(&json!({"type": "pairingLinkUpserted", "payload": {
+            "id": "made", "label": "Living room iPad", "scopes": ["orchestration:read"],
+            "subject": "one-time-token", "createdAt": "2026-12-21T12:00:00.000Z",
+            "expiresAt": "2026-12-21T12:04:59.000Z"}}));
+    }
+}
+
+fn dialog(app: &mut App, dark: bool) {
+    open(app, dark, "https://box.example.ts.net");
+    if let Some(main) = app.main_mut() {
+        main.access_event(&snapshot());
+        main.new_link();
+        main.toggle_customize();
+    }
+}
+
+fn revoke(app: &mut App, dark: bool) {
+    open(app, dark, "https://box.example.ts.net");
+    if let Some(main) = app.main_mut() {
+        main.access_event(&snapshot());
+        main.ask_revoke("phone");
+    }
+}

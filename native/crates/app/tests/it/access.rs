@@ -1,1 +1,299 @@
 //! Letting other devices in: pairing links, the list of devices, revoking, network access.
+
+use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
+
+use rune::{Env, Runtime};
+use talia_native::app::access::Confirm;
+use talia_native::app::settings::Page;
+use talia_native::app::{App, Main, poll};
+use talia_native::{SIZE, host_with, scenes};
+use talia_native_client::access::{Ask, NewLink, Reply, Secret};
+use talia_native_client::client::Client;
+use talia_native_client::connection::State;
+use talia_native_client::pairing::Pairing;
+use talia_native_client::{Action, Event, NOT_CONNECTED, NOT_REACHED, Refusal, Store, http};
+use talia_native_testing::{Home, PATIENCE, Server};
+
+use crate::server::{now, until};
+use crate::window::{actions, main_of, toast, toasted};
+use crate::{FRAME, enter, scene, scene_timed, settle};
+
+const CODE: &str = "EXAMPLE2CODE";
+
+fn main_mut(runtime: &mut Runtime<App>) -> &mut Main {
+    runtime.state.main_mut().expect("the main screen")
+}
+
+/// The number and the request of the last one about access.
+fn asked(runtime: &Runtime<App>) -> (u64, Ask) {
+    let last = { actions(runtime).iter().rev() }.find_map(|action| match action {
+        Action::Access { number, ask } => Some((*number, ask.clone())),
+        _ => None,
+    });
+    last.expect("a request about access")
+}
+
+fn answer(runtime: &mut Runtime<App>, answer: Result<Reply, Refusal>) {
+    let (number, _) = asked(runtime);
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.heard(Event::Access { number, answer });
+    });
+    settle(runtime);
+}
+
+fn press(runtime: &mut Runtime<App>, key: &str) {
+    assert!(runtime.find(key).is_some(), "no {key}");
+    runtime.click(key);
+    settle(runtime);
+}
+
+/// Everything a dump of the screen says.
+fn said(runtime: &Runtime<App>) -> String {
+    format!("{:?}", runtime.elements())
+}
+
+#[test]
+fn a_link_is_on_the_screen_only_while_the_page_is_open() {
+    let mut runtime = scene("access");
+    assert!(runtime.find("qr").is_some());
+    let code = main_of(&runtime).link_code("made", scenes::NOW);
+    assert_eq!(code.map(Secret::reveal), Some(CODE));
+    // It is in no name, no label and no description of an element.
+    let names = { runtime.elements().into_iter() }
+        .filter_map(|element| element.accessible_name)
+        .collect::<Vec<_>>();
+    assert!(
+        !names.iter().any(|name| name.contains("token=")),
+        "{names:?}"
+    );
+
+    press(&mut runtime, "close-settings");
+    main_mut(&mut runtime).open_settings(Page::Access);
+    settle(&mut runtime);
+    assert!(main_of(&runtime).link_code("made", scenes::NOW).is_none());
+    assert!(runtime.find("share-made").is_none());
+    assert!(runtime.find("qr").is_none());
+    assert!(!said(&runtime).contains(CODE));
+}
+
+#[test]
+fn a_link_is_gone_when_its_time_is_over() {
+    static PASSED: AtomicI64 = AtomicI64::new(0);
+    let mut runtime = scene_timed("access", || scenes::NOW + PASSED.load(SeqCst));
+    // The scene's own link holds for ever; this one for five minutes.
+    press(&mut runtime, "create-link");
+    press(&mut runtime, "link-create");
+    let link = NewLink {
+        id: "short".into(),
+        code: Secret::new("SHORTLIVED23"),
+        expires: scenes::NOW + 300_000,
+    };
+    answer(&mut runtime, Ok(Reply::Link(link)));
+    main_mut(&mut runtime).access_event(&serde_json::json!({
+        "type": "pairingLinkUpserted", "payload": {"id": "short", "scopes": [],
+            "createdAt": "2026-12-21T12:00:00.000Z", "expiresAt": "2026-12-21T12:05:00.000Z"}}));
+    runtime.update(|_, _| ());
+    settle(&mut runtime);
+    assert!(runtime.find("share-short").is_some());
+
+    PASSED.store(301_000, SeqCst);
+    runtime.update(|app, tx| {
+        poll(app, 0.0, tx);
+    });
+    settle(&mut runtime);
+    assert!(main_of(&runtime).link_code("short", scenes::NOW).is_none());
+    assert!(runtime.find("link-short").is_none());
+    assert!(!said(&runtime).contains("SHORTLIVED"));
+}
+
+#[test]
+fn a_device_loses_access_only_after_the_question() {
+    let mut runtime = scene("access");
+    let before = actions(&runtime).len();
+    press(&mut runtime, "revoke-phone");
+    assert_eq!(actions(&runtime).len(), before);
+    press(&mut runtime, "revoke-no");
+    assert_eq!(actions(&runtime).len(), before);
+    assert!(main_of(&runtime).access_question().is_none());
+
+    press(&mut runtime, "revoke-phone");
+    let question = main_of(&runtime).access_question().cloned();
+    assert!(matches!(question, Some(Confirm::Device { name, .. }) if name == "Phone"));
+    press(&mut runtime, "revoke-yes");
+    let (_, ask) = asked(&runtime);
+    assert_eq!(
+        ask,
+        Ask::RevokeClient {
+            session_id: "phone".into()
+        }
+    );
+    // Pressed again while it is under way, it is not sent again.
+    let sent = actions(&runtime).len();
+    runtime.click("revoke-phone");
+    settle(&mut runtime);
+    assert_eq!(actions(&runtime).len(), sent);
+    // This app has no button to take its own access.
+    assert!(runtime.find("revoke-this").is_none());
+}
+
+#[test]
+fn what_could_not_be_sent_says_so() {
+    let mut runtime = scene("access");
+    press(&mut runtime, "revoke-others");
+    press(&mut runtime, "revoke-yes");
+    assert_eq!(asked(&runtime).1, Ask::RevokeOthers);
+    let refusal = Refusal {
+        tag: NOT_REACHED.into(),
+        text: NOT_CONNECTED.into(),
+    };
+    answer(&mut runtime, Err(refusal));
+    assert_eq!(
+        toasted(&runtime),
+        toast("Could not revoke other clients", NOT_CONNECTED)
+    );
+    assert_eq!(main_of(&runtime).access_problem(), Some(NOT_CONNECTED));
+
+    // A refusal of the server has the web app's words.
+    press(&mut runtime, "revoke-link-made");
+    let refusal = Refusal {
+        tag: "Refused".into(),
+        text: String::new(),
+    };
+    answer(&mut runtime, Err(refusal));
+    assert_eq!(
+        toasted(&runtime),
+        toast(
+            "Could not revoke pairing link",
+            "Failed to revoke pairing link."
+        )
+    );
+}
+
+#[test]
+fn the_dialog_makes_a_link_with_the_chosen_permissions() {
+    let mut runtime = scene("access");
+    press(&mut runtime, "create-link");
+    enter(&mut runtime, "Kitchen tablet");
+    settle(&mut runtime);
+    let (_, ask) = asked(&runtime);
+    let Ask::Link { label, scopes } = ask else {
+        panic!("{ask:?}")
+    };
+    assert_eq!(label.as_deref(), Some("Kitchen tablet"));
+    assert_eq!(scopes.len(), 16);
+    // While it is under way the dialog stays; a second press sends nothing.
+    let sent = actions(&runtime).len();
+    enter(&mut runtime, "");
+    settle(&mut runtime);
+    assert_eq!(actions(&runtime).len(), sent);
+    let link = NewLink {
+        id: "kitchen".into(),
+        code: Secret::new(CODE),
+        expires: i64::MAX,
+    };
+    answer(&mut runtime, Ok(Reply::Link(link)));
+    assert!(main_of(&runtime).link_dialog().is_none());
+    assert!(main_of(&runtime).link_is_shared("kitchen"));
+}
+
+#[test]
+fn pair_a_second_client_with_a_link_made_here_and_revoke_it() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let link = server.pairing_url.clone();
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "pairing", |runtime| {
+        runtime.state.main().is_some()
+    });
+
+    runtime.click("open-settings");
+    runtime.frame(FRAME);
+    runtime.click("nav-access");
+    until(&mut runtime, "the list", |runtime| {
+        let devices = runtime.state.main().and_then(|main| main.devices());
+        devices.is_some_and(|devices| devices.len() == 1) && runtime.find("create-link").is_some()
+    });
+
+    runtime.click("create-link");
+    until(&mut runtime, "the dialog", |runtime| {
+        runtime.find("link-create").is_some()
+    });
+    enter(&mut runtime, "Kitchen tablet");
+    until(&mut runtime, "the link", |runtime| {
+        let main = runtime.state.main().expect("the main screen");
+        let links = main.open_links(now()).unwrap_or_default();
+        let made = links
+            .iter()
+            .any(|one| main.link_code(&one.id, now()).is_some());
+        made && main.link_dialog().is_none() && runtime.find("url").is_some()
+    });
+    // The server is on this machine: there is nothing to scan.
+    assert!(runtime.find("qr").is_none());
+    assert!(runtime.find("no-qr").is_some());
+    let main = main_of(&runtime);
+    let links = main.open_links(now()).unwrap_or_default();
+    let id = links.first().expect("a link").id.clone();
+    let code = main.link_code(&id, now()).expect("its code");
+    let address = main.link_address().expect("an address");
+    let url = talia_native_client::access::pairing_url(&address, code).expect("a link");
+
+    let pairing = Pairing::parse(url.reveal()).expect("a pairing link");
+    let session = tokio.block_on(http::pair(&pairing)).expect("a session");
+    let mut second = Client::start(session, || {}).expect("a client");
+    let connected = tokio.block_on(async {
+        let until = second.until(|view| matches!(view.connection, State::Connected { .. }));
+        tokio::time::timeout(PATIENCE, until).await
+    });
+    assert!(
+        connected.is_ok_and(|view| view.is_some()),
+        "it did not connect"
+    );
+
+    let other = |runtime: &Runtime<App>| {
+        let devices = runtime.state.main().and_then(|main| main.devices());
+        let mut others = devices.into_iter().flatten().filter(|one| !one.current);
+        others.next().map(|one| one.session_id.clone())
+    };
+    until(&mut runtime, "the second device", |runtime| {
+        other(runtime).is_some() && runtime.find(&format!("link-{id}")).is_none()
+    });
+    let device = other(&runtime).expect("the second device");
+
+    runtime.click(&format!("revoke-{device}"));
+    until(&mut runtime, "the question", |runtime| {
+        runtime.find("revoke-yes").is_some()
+    });
+    runtime.click("revoke-yes");
+    until(&mut runtime, "the device to be gone", |runtime| {
+        other(runtime).is_none() && runtime.find(&format!("device-{device}")).is_none()
+    });
+    let refused = tokio.block_on(async {
+        let until = second.until(|view| {
+            matches!(
+                view.connection,
+                State::Blocked {
+                    pair_again: true,
+                    ..
+                }
+            )
+        });
+        tokio::time::timeout(PATIENCE, until).await
+    });
+    assert!(
+        refused.is_ok_and(|view| view.is_some()),
+        "it still has access"
+    );
+
+    drop((runtime, second));
+    tokio.block_on(server.kill());
+}

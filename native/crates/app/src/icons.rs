@@ -103,6 +103,7 @@ icons! {
     CHECK r#"<path d="M3.5 8.5l3 3 6-7"/>"#
     MINUS r#"<path d="M4 8h8"/>"#
     PLAY r#"<path d="M5 3.5v9l7.25-4.5z"/>"#
+    MONITOR r#"<rect x="2" y="2.75" width="12" height="8.5" rx="1.25"/><path d="M5.75 13.75h4.5M8 11.25v2.5"/>"#
     PLUS r#"<path d="M8 3.25v9.5M3.25 8h9.5"/>"#
     SCAN r#"<path d="M2.5 5.5v-3h3M10.5 2.5h3v3M13.5 10.5v3h-3M5.5 13.5h-3v-3"/>"#
     CLOSE r#"<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>"#
