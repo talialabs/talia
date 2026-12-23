@@ -14,7 +14,7 @@ What `native/` does with a thread. The layout of the workspace is in
 | Sending | the access mode first, pictures stored with `assets.persistChatAttachments`, then `message.dispatch` with the model | `client/src/send.rs` |
 | Steer, queue | Return steers, Ctrl or ⌘ with Return queues; a queued message is removed or sent now | `app/src/composer.rs`, `field.rs` |
 | "vs main" | `review.getDiffPreview` when the status changes, else the status' counts | `client/src/vcs.rs` |
-| Project actions | `terminal.open`, `write`, `attach`; a new one saved with `projects.mutate` | `client/src/client/run.rs`, `app/src/actions.rs` |
+| Project actions | the settings' list (`resolveProjectScripts`), saved with `server.updateSettings`; `t3.json` offers; run with `terminal.open`, `write`, `attach` | `client/src/places/actions.rs`, `client/run.rs`, `app/src/actions.rs` |
 | Under an answer and a table | copy, and the time | `app/src/rows.rs`, `tables.rs` |
 | A code block | its file or language, with the icon of either, a wrap switch, "Run in terminal" for one line of a shell (typed only if connection, thread and server stay as at the press; else the terminal says it was not run), copy | `client/src/code_blocks.rs`, `app/src/code_blocks_view.rs` |
 | A ```` ```diff ```` block | the same head, its lines in the colours of added and removed | `app/src/code_blocks_view.rs` |
@@ -25,7 +25,7 @@ What `native/` does with a thread. The layout of the workspace is in
 | A link to a page | no underline, a globe or the GitHub mark after it | `app/src/look.rs` |
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
 | `https` servers | the system's certificates, hosted pairing links | `client/src/transport.rs`, `pairing.rs` |
-| Several servers | a list at the foot of the sidebar: switch, "Add environment", remove | `client/src/store.rs` (all that keeps a token), `app/src/environments.rs`, `app/machines.rs` |
+| Several servers | a list at the foot of the sidebar: switch, "Add environment", remove | `client/src/store.rs` (all that keeps a token: a file for its owner, or the Keychain in an app signed with talia's Developer ID, of which there is none yet), `app/src/environments.rs`, `app/machines.rs`, `app/keeping.rs` |
 
 ## What surprised
 
@@ -336,6 +336,47 @@ app runs.
   editor across starts, commenting and reviewing on a pull request, its diff,
   auto-merge and stack merges.
 - Of several open links the web names the top of a stack; here the newest wins.
+- The merge question names failing or running checks, not ones that await an
+  approval or an action.
+- No test commits, pushes and pulls through a real server and a bare repository.
+
+Comments on lines of the diff: `client/src/review.rs` (the excerpt, its label,
+where the lines are after the patch is read again, and the context records,
+checked against upstream's answers from `tests/upstream/review.mjs`),
+`app/src/app/review.rs` and `app/src/diff_comments.rs`.
+
+- "+" beside a line, then a comment or a quote of the lines. It is a chip in the
+  message field, the same pill as a quoted answer's, and goes as a
+  `review-comment` record beside the words. A sent message shows it as a card.
+- The records are kept by thread (`Record`, which serde writes as the wire has
+  it). A thread's draft file holds those its words link to, so they outlive a
+  quit with the words.
+- The new-thread screen has no diff, so a comment needs a thread that exists.
+- Not built: pressing a comment's chip (the web shows the comment and its
+  lines), the lines' excerpt on a sent message's card.
+
+## Project actions
+
+Every row says the command a press would start, all of it, also for what
+`t3.json` offers: that file comes with the repository. The form saves only when
+the server has answered, and nothing else is saved while one is on its way (the
+web app queues). Deleting asks first, and no button of the question answers
+until a double click would be over.
+
+A press is bound to what its row showed: the key and the handler have the id and
+the command (an offer: name and command), so a list that changes under the
+pointer starts and imports nothing. The form and the delete question hold the
+action as it was; once it is changed or removed elsewhere they change nothing.
+Nothing is saved before the server's settings have arrived, and the entries the
+client cannot read stay in the list that is written. Characters that are not
+drawn, or that turn the order of others round, are shown as their numbers. The
+command field takes lines; Cmd or Ctrl with Return saves.
+
+Missing against the web app: the icon picker, the preview address and opening
+it, an action's keyboard shortcut (deleting an action leaves a shortcut the web
+app gave it), stopping the server an action started, and the action run last is
+forgotten when the app ends. The form keeps the icon and the preview fields of an
+action it changes.
 
 ## What is not sent
 
