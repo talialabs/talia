@@ -534,6 +534,7 @@ impl Main {
                 connection: Connection::START,
                 shell: Arc::default(),
                 thread: None,
+                beside: Arc::default(),
                 run: None,
                 changes: None,
                 details: Arc::default(),
