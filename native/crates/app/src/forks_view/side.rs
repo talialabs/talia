@@ -2,8 +2,8 @@
 //! with its own field (`SideThreadPane`), which also shows a subagent.
 
 use rune::{
-    ClipboardContent, Color, El, FileDialogOptions, GrowthSpec, Icon, KeyEvent, ScrollSpec, Shadow,
-    Tx, col, el, icon, memo, row, text,
+    ClipboardContent, Color, El, FileDialogOptions, GrowthSpec, Icon, KeyEvent, PointerPress,
+    ScrollSpec, Shadow, Tx, col, el, icon, memo, row, text,
 };
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
@@ -493,6 +493,9 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         .pill_icon(crate::composer::pill_sign)
         .pill_colors(look.link.alpha(0.0), Some(look.link))
         .pill_copy_text(|link| Some(link.to_owned()))
+        .on_pill_press(|app: &mut App, link, _: PointerPress, _: &mut Tx| {
+            app.main_mut().is_some_and(|main| main.open_mention(link))
+        })
         .on_edit(move |app: &mut App| match &mut app.screen {
             Screen::Main(main) => match main.side_field(&edited) {
                 Some(field) => field,

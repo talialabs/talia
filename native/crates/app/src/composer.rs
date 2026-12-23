@@ -106,6 +106,9 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
             let Some(main) = app.main_mut() else {
                 return false;
             };
+            if main.open_mention(link) {
+                return true;
+            }
             let opened = main.open_comment(link, [press.x, press.y]);
             // Escape closes a comment's card.
             if main.quotes.peek.is_some() {
