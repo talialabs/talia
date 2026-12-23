@@ -4049,6 +4049,7 @@ dependencies = [
  "talia-json",
  "talia-kernel",
  "talia-log",
+ "talia-milestones",
  "talia-model",
  "talia-net",
  "talia-prims",
@@ -4086,6 +4087,23 @@ name = "talia-memory"
 version = "0.1.0"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "talia-milestones"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -4751,6 +4769,7 @@ dependencies = [
  "talia-log",
  "talia-mcp",
  "talia-memory",
+ "talia-milestones",
  "talia-muse",
  "talia-net",
  "talia-opencode",
@@ -5492,6 +5511,7 @@ dependencies = [
  "talia-fold",
  "talia-json",
  "talia-kernel",
+ "talia-milestones",
  "talia-model",
  "talia-prims",
  "talia-rules",

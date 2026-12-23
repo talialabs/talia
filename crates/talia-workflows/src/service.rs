@@ -16,6 +16,7 @@ use talia_kernel::{
     Dispatcher, Env, IssueActions, ProviderSnapshots, PullRequestActions, Reads, ServerLaunches,
     SettingsReader, WorktreeRestore,
 };
+use talia_milestones::Hub;
 use talia_prims::Zone;
 use talia_shell::ProjectShells;
 use talia_store::Store;
@@ -37,6 +38,8 @@ use crate::{runs, store, view, watcher};
 pub(crate) struct Ports {
     pub(crate) store: Need<Store>,
     pub(crate) env: Need<Env>,
+    /// Told what the runs do, for those who follow events.
+    pub(crate) hub: Want<Hub>,
     pub(crate) options: Need<ServerOptions>,
     pub(crate) settings: Want<dyn SettingsReader>,
     /// Names the client that answered a question.
@@ -173,6 +176,7 @@ impl Service {
                         settings: self.ports.settings.get().cloned(),
                         agents: self.agents(),
                         forge: self.forge(),
+                        hub: self.ports.hub.get().cloned(),
                     },
                 );
                 definitions.reload().await;
