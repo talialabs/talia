@@ -8,7 +8,7 @@ use talia_native_client::writing::language_label;
 use crate::app::writing::Language;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
-use crate::{composer, icons, keys};
+use crate::{composer, icons, keys, pane_view};
 
 const SEARCH: &str = "code-language-search";
 
@@ -45,7 +45,7 @@ pub fn code(look: &Look, main: &Main) -> Option<El> {
                 if let Some(current) = main.open_languages() {
                     tx.scroll_into_view(row_key(&current));
                 }
-                tx.focus_when_shown(SEARCH, false);
+                pane_view::focus(main, tx, SEARCH);
             }
         });
     let list = open.map(|open| {

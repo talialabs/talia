@@ -12,6 +12,7 @@ use talia_native_client::offline::sweep_later as sweep_copies;
 use talia_native_client::time::Millis;
 use talia_native_client::{Locked, Machine, Session, Store};
 
+use super::usage_many::{PINNED, pinned_with};
 use super::{App, Main, Pairing, Phase, Screen, Server};
 
 /// An answer that comes sooner is the second press of a double click, which has not read the
@@ -677,6 +678,10 @@ impl App {
         let mut lost = parked.map_or_else(Vec::new, |mut main| main.tidy_let_go(why));
         self.ssh_drop(environment_id);
         sweep_copies(&self.store);
+        // Its pin goes with it. A pin that stays is of no machine, and hurts nothing.
+        let _ = self
+            .store
+            .change_device(PINNED, |kept| pinned_with(&kept, environment_id, false));
         let shown = self.machines.current.as_deref() == Some(environment_id);
         if shown {
             self.end_recordings();
@@ -819,6 +824,7 @@ impl Main {
         self.rewind.take_over(old.rewind);
         let talk_on_its_way = self.pull_talk.take_over(old.pull_talk);
         self.pull_edit.take_over(old.pull_edit);
+        self.pull_guide.take_over(old.pull_guide);
         let branch_on_its_way = self.pull_branch.take_over(&old.pull_branch);
         self.pull_code.take_over(old.pull_code);
         self.workflows.take_over(old.workflows);

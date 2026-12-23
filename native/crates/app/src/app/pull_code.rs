@@ -23,6 +23,7 @@ pub const COMMITS: usize = 10;
 pub enum Tab {
     #[default]
     Summary,
+    Guide,
     Timeline,
     Code,
 }
@@ -90,7 +91,7 @@ pub struct Code {
     /// What the view draws the files from. Two pull requests can be beside each other.
     pub diff: DiffState,
     /// Which version that holds, and whether diffs started open.
-    drawn: Option<(u64, bool)>,
+    drawn: Option<(u64, bool, bool)>,
 }
 
 impl Code {
@@ -331,6 +332,7 @@ impl Main {
         self.pull_code.more = false;
         self.pull_code.tabs.insert(shown.key, tab);
         self.follow_pull_code();
+        self.load_pull_guide();
     }
 
     /// The Code tab of the page that is shown.
@@ -379,7 +381,11 @@ impl Main {
             }
             return;
         };
-        if self.pull_code.tabs.get(&shown.key) != Some(&Tab::Code) {
+        // The guide quotes the same diff.
+        if !matches!(
+            self.pull_code.tabs.get(&shown.key),
+            Some(Tab::Code | Tab::Guide)
+        ) {
             return;
         }
         let Some(page) = self.pull_page_of(&shown.key) else {
@@ -431,6 +437,7 @@ impl Main {
         }
         self.draw_pull_code();
         self.mark_pull_lines();
+        self.want_guide_files();
     }
 
     /// The first page, for a new load.
@@ -906,7 +913,8 @@ impl Main {
         };
         let (spaces, hide, split, wrap, expanded) = (
             self.pull_code_shows_spaces(),
-            self.pull_code.hide_tests,
+            // The guide quotes tests too.
+            self.pull_code.hide_tests && self.pull_tab() != Tab::Guide,
             self.changes.split,
             self.pull_code_wraps(),
             self.changes.expanded_by_default(),
@@ -919,7 +927,7 @@ impl Main {
         } else {
             DiffMode::Unified
         };
-        let drawn = Some((code.version, expanded));
+        let drawn = Some((code.version, expanded, hide));
         if code.drawn == drawn {
             code.diff.set_mode(mode);
             code.diff.set_wrap(wrap);
