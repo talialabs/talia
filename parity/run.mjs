@@ -154,7 +154,9 @@ async function play(scenario) {
     // A scenario that does not work against upstream says nothing about the target.
     if (reference.error) return { error: `against upstream itself: ${reference.error.message}`, steps: [] };
     const compared = (side) => {
-      const settled = withoutRaces(withoutFeedback(side), scenario.racing);
+      const raced = withoutRaces(withoutFeedback(side), scenario.racing);
+      // The capabilities a scenario names are of what talia has not built yet.
+      const settled = scenario.unbuilt ? withoutAdded(raced, scenario.unbuilt) : raced;
       return scenario.uncounted ? uncounted(settled) : settled;
     };
     const steps = judge(compared(reference), withoutAdded(compared(target), { ...ADDED, ...scenario.adds }), ignored);

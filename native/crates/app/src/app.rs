@@ -20,6 +20,7 @@ pub mod commits;
 pub mod conversation;
 pub mod details_card;
 pub mod devices;
+pub mod devices_tools;
 pub mod dictation;
 pub mod file_tools;
 pub mod find;
@@ -272,6 +273,7 @@ pub struct Main {
     pub browser: browser::State,
     pub browser_extras: browser_extras::Kept,
     pub devices: devices::State,
+    pub devices_tools: devices_tools::State,
     pub dictation: dictation::State,
     pub changes: changes::State,
     pub(crate) review: review::State,
@@ -989,6 +991,7 @@ impl Main {
             browser: browser::State::default(),
             browser_extras: browser_extras::Kept::default(),
             devices: devices::State::default(),
+            devices_tools: devices_tools::State::default(),
             dictation: dictation::State::default(),
             changes: changes::State::default(),
             review: review::State::default(),

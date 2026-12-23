@@ -129,6 +129,11 @@ impl Decoding {
     /// dropped, and a key frame is to be asked for.
     pub(super) fn feed(&self, message: &[u8]) -> bool {
         let (key, data) = unit(message);
+        self.feed_unit(key, data.to_vec())
+    }
+
+    /// The same for one access unit in Annex B.
+    pub(super) fn feed_unit(&self, key: bool, data: Vec<u8>) -> bool {
         let behind = self.waiting.load(Ordering::Relaxed) >= BEHIND;
         if self.skipping.load(Ordering::Relaxed) {
             if !key || behind {
@@ -141,10 +146,7 @@ impl Decoding {
         }
         self.waiting.fetch_add(1, Ordering::Relaxed);
         // A thread that gave up takes nothing.
-        let _ = self.units.send(Unit {
-            key,
-            data: data.to_vec(),
-        });
+        let _ = self.units.send(Unit { key, data });
         true
     }
 }
