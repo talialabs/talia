@@ -5,6 +5,7 @@ use rune_kit::{Button, ButtonVariant};
 
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM};
+use crate::opened::opened;
 use crate::sign_in_view::{button, words};
 
 pub fn card(app: &App, look: &Look, main: &Main) -> Option<El> {
@@ -54,6 +55,17 @@ pub fn card(app: &App, look: &Look, main: &Main) -> Option<El> {
                 })),
         );
         line.children(asked.then(|| {
+            // As the web app's dialog: "Cancel" stands first and has the keyboard, so that a
+            // second press of the key that asked says no.
+            let cancel = button(
+                look,
+                "keep-credit",
+                "Cancel",
+                ButtonVariant::Ghost,
+                false,
+                Main::keep_credit,
+            )
+            .press_on_return();
             col()
                 .gap(6.0)
                 .child(
@@ -66,24 +78,15 @@ pub fn card(app: &App, look: &Look, main: &Main) -> Option<El> {
                     .wrap(),
                 )
                 .child(
-                    row()
-                        .gap(8.0)
-                        .child(
-                            Button::new("Use credit")
-                                .variant(ButtonVariant::Submit)
-                                .disabled(off)
-                                .on_press(App::use_credit)
-                                .build(&look.kit)
-                                .key(format!("confirm-credit:{id}")),
-                        )
-                        .child(button(
-                            look,
-                            "keep-credit",
-                            "Cancel",
-                            ButtonVariant::Ghost,
-                            false,
-                            Main::keep_credit,
-                        )),
+                    row().gap(8.0).child(opened(cancel, "keep-credit")).child(
+                        Button::new("Use credit")
+                            .variant(ButtonVariant::Submit)
+                            .disabled(off)
+                            .on_press(App::use_credit)
+                            .build(&look.kit)
+                            .key(format!("confirm-credit:{id}"))
+                            .press_on_return(),
+                    ),
                 )
         }))
     });
