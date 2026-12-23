@@ -13,7 +13,7 @@ use crate::{icons, pane_view};
 const FIELD: &str = "browser-mark-comment";
 /// How wide the panel is where the page has the room, and how tall it is taken to be before it
 /// was laid out.
-const PANEL_WIDTH: f32 = 360.0;
+const PANEL_WIDTH: f32 = 400.0;
 const PANEL_HEIGHT: f32 = 104.0;
 /// How much of the top of the room the row of tools takes: the panel stays below it.
 const TOOLS: f32 = 48.0;
@@ -325,9 +325,10 @@ fn said(look: &Look, main: &Main, thread: &str, tab: &str) -> Option<El> {
         .gap(6.0)
         .items_center()
         .child(
-            el().grow(1.0)
+            el().key("browser-mark-count")
+                .grow(1.0)
                 .min_w(0.0)
-                .child(text(elements).font(SMALL).color(look.muted)),
+                .child(text(elements).font(SMALL).color(look.muted).truncate()),
         )
         .children(crate::browser_style_view::toggle(look, main))
         .child(cancel)
