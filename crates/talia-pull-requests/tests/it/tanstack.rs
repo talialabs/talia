@@ -797,5 +797,11 @@ git switch -q main && git branch -qD feature/8",
     assert_eq!(head, "feature/8");
     let note = sh("git -C app config --get branch.feature/8.talia-private || true")?;
     assert_eq!(note, "acme/app.private");
+
+    // Again, while no setting can be written: the branch is not left without.
+    sh("cd app && git switch -q main && git branch -qD feature/8 && : > .git/config.lock")?;
+    assert!(lookup.check_out(&cwd, &reference).await.is_err());
+    let branches = sh("git -C app for-each-ref --format='%(refname:short)' refs/heads")?;
+    assert_eq!(branches, "main");
     Ok(())
 }

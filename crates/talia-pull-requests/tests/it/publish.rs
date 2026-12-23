@@ -600,8 +600,13 @@ version) echo 'gt 2.0.0';;
 config) echo {B};;
 auth) cat "$here/accounts";;
 api)
-  for url; do :; done
+  method=GET previous=
+  for url; do
+    [ "$previous" = --method ] && method=$url
+    previous=$url
+  done
   echo "$url" >> "$here/asked-api"
+  echo "$method $url" >> "$here/gt-calls"
   echo "HTTP/1.1 200" >&2
   case "$url" in */api/v1/user) echo '{{"login":"octo"}}';; *) cat "$here/made";; esac;;
 esac
