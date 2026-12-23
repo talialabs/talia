@@ -733,8 +733,6 @@ echo bye > ../bye
     session.rest().await;
 }
 
-/// A message that waits behind a turn is looked at with the skills the turn
-/// began with.
 /// A CLI that is still there may still write to its copy, so the copy is not
 /// used (`compaction.exited` upstream).
 #[tokio::test]
@@ -792,6 +790,42 @@ async fn a_copy_whose_cli_does_not_exit_is_not_used() {
     assert_eq!(left.count(), 1);
 }
 
+/// A copy is applied between turns only (`applyPreparedCompaction`).
+#[tokio::test]
+async fn a_copy_is_not_applied_while_a_turn_runs() {
+    let cases: Vec<Value> = serde_json::from_str(include_str!("../fixtures/turns.json")).unwrap();
+    let case = cases
+        .iter()
+        .find(|case| case["name"] == "a copy that is not used")
+        .unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().canonicalize().unwrap();
+    let scripts = Scripts::default();
+    // The session's CLI never answers the second prompt.
+    let session_cli = script(&case["runs"][0], &case["play"][0]);
+    scripts.push(session_cli.step(Step::Wait("never".to_owned())));
+    scripts.push(script(&case["runs"][1], &case["play"][1]));
+    let setup = Setup {
+        background_compaction: true,
+        ..Setup::default()
+    };
+    let mut session = Session::open(&dir, setup, scripts.clone()).await;
+    session.start(&json!({"text": "Hello"})).await;
+    session.terminal().await;
+    let saved = &case["steps"][1]["prepare"]["transcript"];
+    session.write_transcript(saved.as_array().unwrap());
+    let selection = crate::session::selection(&case["selection"]);
+    let preparing = session
+        .runtime
+        .prepare_compaction(&session.thread, &selection);
+    let copy = soon("the copy", preparing).await.unwrap().unwrap();
+    session.start(&json!({"text": "Again"})).await;
+    let applying = session
+        .runtime
+        .apply_prepared_compaction(&session.thread, &copy, &selection);
+    assert_eq!(soon("the apply", applying).await.unwrap(), None);
+}
+
 /// Off means off: with `backgroundCompactionEnabled` false, as it is unless a
 /// person turns it on, a turn starts one CLI and asks it nothing about
 /// compaction, however far the context has grown.
@@ -820,6 +854,8 @@ async fn with_compaction_in_the_background_off_nothing_more_happens() {
     assert_eq!(asked, ["initialize"]);
 }
 
+/// A message that waits behind a turn is looked at with the skills the turn
+/// began with.
 #[tokio::test]
 async fn a_message_with_a_skill_needs_a_turn_of_its_own() {
     let temp = tempfile::tempdir().unwrap();

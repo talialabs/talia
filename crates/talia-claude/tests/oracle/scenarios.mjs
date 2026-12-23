@@ -272,6 +272,58 @@ const summaryRows = [
   }),
 ];
 
+/** A turn that left a command running. */
+const backgroundTurn = [
+  copiedTurn[0],
+  savedLine("110", uuidOf("801"), "assistant", {
+    ...copiedTurn[1].message,
+    content: [{ type: "tool_use", id: "toolu_b", name: "Bash", input: {} }],
+    stop_reason: "tool_use",
+  }),
+  savedLine(
+    "803",
+    uuidOf("110"),
+    "user",
+    { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_b", content: "Running." }] },
+    { toolUseResult: { backgroundTaskId: "bk9", stdout: "" } },
+  ),
+  savedLine("112", uuidOf("803"), "assistant", {
+    ...copiedTurn[1].message,
+    id: "msg_12",
+    content: [{ type: "text", text: "Started." }],
+  }),
+];
+/** What a resumed CLI says first of a command of the session it came from. */
+const inherited = {
+  type: "system",
+  subtype: "task_notification",
+  uuid: "00000000-0000-4000-8000-000000000505",
+  task_id: "bk9",
+  tool_use_id: "toolu_b",
+  status: "stopped",
+  output_file: "",
+  summary: "Stopped",
+};
+/** And what it writes to the copy instead of compacting it. */
+const notice =
+  "<task-notification>\n<task-id>bk9</task-id>\n<status>stopped</status>\n</task-notification>";
+const queued = (operation, content) => ({
+  type: "queue-operation",
+  operation,
+  ...(content && { content }),
+});
+const notifiedRows = [
+  queued("enqueue", notice),
+  queued("dequeue"),
+  queued("enqueue", "/compact"),
+  savedLine("950", uuidOf("110"), "user", { role: "user", content: notice }, {
+    origin: { kind: "task-notification" },
+    promptSource: "system",
+    queueTranscriptOnly: true,
+  }),
+  queued("dequeue"),
+];
+
 const sonnet = { model: "claude-sonnet-4-6" };
 /** A turn and what follows it, on a CLI for the session and one for its copy. */
 const prepares = (name, steps, more) => ({
@@ -1844,5 +1896,41 @@ export const scenarios = [
   prepares("another model than the one that runs", [
     hello,
     { prepare: { transcript: copiedTurn, select: { model: "claude-opus-4-6" } } },
+  ]),
+  // The copy reports the command of the session, and ends that turn, before it
+  // reads `/compact`.
+  prepares(
+    "a copy of a session with a command that runs",
+    [hello, { prepare: { transcript: backgroundTurn } }, { apply: {} }],
+    { play: [[answer(10, "Hi.")], [[inherited, result(13, ""), { rows: summaryRows }, ...compactsWell]]] },
+  ),
+  prepares("a copy that only answered a notification", [hello, { prepare: { transcript: copiedTurn } }], {
+    play: [[answer(10, "Hi.")], [[{ rows: notifiedRows }, inherited, result(13, ""), result(14, "")]]],
+  }),
+  // Somebody opened the copy and went on in it: it is theirs now.
+  prepares(
+    "a copy that somebody went on with",
+    [hello, { prepare: { transcript: copiedTurn } }, { apply: {} }, { discard: true }],
+    {
+      play: [
+        [answer(10, "Hi.")],
+        [
+          [
+            { rows: [...summaryRows, savedLine("960", uuidOf("902"), "user", { role: "user", content: "Mine" })] },
+            ...compactsWell,
+          ],
+        ],
+      ],
+    },
+  ),
+  prepares("a copy of a session that went another way since", [
+    hello,
+    { prepare: { transcript: copiedTurn } },
+    {
+      apply: {
+        transcript: [copiedTurn[0], ...exchange("804", uuidOf("801"), 13, "Instead", "Another answer.")],
+      },
+    },
+    { discard: true },
   ]),
 ];

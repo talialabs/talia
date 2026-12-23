@@ -199,8 +199,8 @@ function read(input, options) {
 
 const uuids = (entries) => entries.map((entry) => entry.uuid ?? null);
 
-function record(name, source, copy, cut, cursor) {
-  const parsed = read(source, { live: true, keepAfter: cut ?? undefined, digest: true });
+function record(name, source, copy, cut, cursor, live = true) {
+  const parsed = read(source, { live, keepAfter: cut ?? undefined, digest: true });
   const copied = read(copy);
   let made = 0;
   const tail =
@@ -221,6 +221,7 @@ function record(name, source, copy, cut, cursor) {
     copy,
     cut,
     cursor,
+    live,
     expected: {
       entries: parsed.entries?.length ?? null,
       backgroundTasks: parsed.backgroundTasks,
@@ -240,11 +241,6 @@ function record(name, source, copy, cut, cursor) {
               retained: tail.retained === undefined ? null : uuids(tail.retained),
               budget: tail.retained === undefined ? null : claudeRetainedBudget(tail.retained),
             },
-      cursor: {
-        found: upstream.claudeCursorInTranscript(copied.entries, cursor ?? "none").uuid ?? null,
-        sources: upstream.claudeCursorInTranscript(copied.entries, cursor ?? "none").sources,
-      },
-      copyOf: upstream.claudeCopyOf(copied.entries, "src", cursor ?? "none") ?? null,
       detached: lines.map((line) => upstream.detachClaudeCompactionTask(line, "src")),
     },
   };
@@ -302,7 +298,167 @@ function named(odd, index) {
   return record(`copy ${odd}`, text(made.entries), text(copy), cut, cursor);
 }
 
+/**
+ * The rows of upstream's own two tests of these functions in
+ * ClaudeAdapter.test.ts: "only accepts enqueues accounted for by the copy's own
+ * /compact or task notification" and "cuts compaction only where every tool call
+ * has its result and copies a self-contained tail".
+ */
+function upstreams() {
+  const made = [];
+  const notification =
+    "<task-notification>\n<task-id>bg</task-id>\n<status>stopped</status>\n</task-notification>";
+  const enqueue = (content) => ({ type: "queue-operation", operation: "enqueue", content });
+  const system = {
+    type: "user",
+    uuid: "n1",
+    parentUuid: "c1",
+    isSidechain: false,
+    origin: { kind: "task-notification" },
+    promptSource: "system",
+    queueTranscriptOnly: true,
+    message: { role: "user", content: notification },
+  };
+  const unlabelled = { type: "queue-operation", operation: "enqueue", sessionId: "copy" };
+  const command = {
+    type: "user",
+    sessionId: "copy",
+    rowSource: "local",
+    message: { role: "user", content: "<command-name>/compact</command-name>\n" },
+  };
+  const prompt = `${notification}\nWhat causes this message?`;
+  const inherited = { ...system, uuid: "n0", forkedFrom: { messageUuid: "s0" } };
+  const enqueued = {
+    "stripped": [unlabelled, command],
+    "stripped alone": [unlabelled],
+    "stripped, the command copied": [unlabelled, { ...command, forkedFrom: {} }],
+    "stripped, the command elsewhere": [unlabelled, { ...command, sessionId: "other" }],
+    "stripped twice": [unlabelled, command, unlabelled],
+    "compact then stripped": [enqueue("/compact"), command, unlabelled],
+    "notified": [enqueue(notification), enqueue("/compact"), system],
+    "a prompt with a notification": [enqueue(prompt), enqueue("/compact")],
+    "notified once more": [enqueue(notification), enqueue("/compact"), system, enqueue(notification)],
+    "an inherited notification": [inherited, enqueue(notification), enqueue("/compact")],
+  };
+  for (const [name, rows] of Object.entries(enqueued)) {
+    const copy = [
+      { type: "custom-title", customTitle: upstream.CLAUDE_COMPACTION_TITLE, sessionId: "copy" },
+      { type: "user", uuid: "c1", parentUuid: null, forkedFrom: { messageUuid: "s1" } },
+      ...rows,
+    ];
+    made.push(record(`upstream enqueue ${name}`, "", text(copy), "s1", null));
+  }
+
+  const line = (uuid, parentUuid, type, content, stopReason) =>
+    JSON.stringify({
+      type,
+      uuid,
+      parentUuid,
+      sessionId: "src",
+      isSidechain: false,
+      message:
+        type === "user"
+          ? { role: "user", content }
+          : { role: "assistant", content, stop_reason: stopReason ?? null },
+    });
+  const use = (id) => ({ type: "tool_use", id, name: "Bash", input: {} });
+  const res = (id) => ({ type: "tool_result", tool_use_id: id, content: "ok" });
+  const parallel = [
+    line("u0", null, "user", "Hi"),
+    line("a0", "u0", "assistant", [{ type: "text", text: "Hello" }], "end_turn"),
+    line("u1", "a0", "user", "Run both"),
+    line("a1", "u1", "assistant", [use("tool-a"), use("tool-b")], "tool_use"),
+    line("r1", "a1", "user", [res("tool-a")]),
+  ];
+  const finished = [
+    ...parallel,
+    line("r2", "r1", "user", [res("tool-b")]),
+    line("a2", "r2", "assistant", [{ type: "text", text: "Both ran" }], "end_turn"),
+  ];
+  const steers = ["first", "second"].map((prompt) =>
+    JSON.stringify({
+      type: "attachment",
+      uuid: prompt,
+      parentUuid: "a2",
+      sessionId: "src",
+      attachment: { type: "queued_command", prompt },
+    }),
+  );
+  const withId = (raw, id) => {
+    const entry = JSON.parse(raw);
+    return JSON.stringify({ ...entry, message: { ...entry.message, id } });
+  };
+  const branched = [
+    ...parallel.slice(0, 3),
+    withId(line("b1", "u1", "assistant", [use("tool-c")], "tool_use"), "msg-b"),
+    withId(line("b2", "b1", "assistant", [use("tool-d")], "tool_use"), "msg-b"),
+    withId(line("b3", "b2", "assistant", [use("tool-e")], "tool_use"), "msg-b"),
+    line("rd", "b2", "user", [res("tool-d")]),
+    line("re", "b3", "user", [res("tool-e")]),
+    line("rc", "b1", "user", [res("tool-c")]),
+    line("a3", "rc", "assistant", [{ type: "text", text: "All ran" }], "end_turn"),
+  ];
+  const [rd, re, rc] = branched.slice(6, 9);
+  const done = (uuid, parent) =>
+    line(uuid, parent, "assistant", [{ type: "text", text: "Done" }], "end_turn");
+  const sibling = withId(line("x2", "x1", "assistant", [use("tool-x")], "tool_use"), "msg-x");
+  const sources = {
+    "parallel unfinished": [parallel],
+    "parallel finished": [finished],
+    "settled cursor missing": [finished.slice(0, 2), "a0", "a2"],
+    "steered": [[...finished, ...steers], "a0"],
+    "half a line, being written": [[...finished, '{"type":"user"'], "a0"],
+    "half a line": [[...finished, '{"type":"user"'], "a0", null, false],
+    "cut at a result": [finished, "r1"],
+    "tail unfinished": [parallel, "a0"],
+    "branched": [branched, "a0"],
+    "branched, one result": [[...branched.slice(0, 6), rc], "a0"],
+    "branched, results out of order": [[...branched.slice(0, 6), rc, rd, re], "a0"],
+    "a stale result": [
+      [
+        ...parallel.slice(0, 3),
+        withId(line("s1", "u1", "assistant", [use("tool-s")], "tool_use"), "msg-s"),
+        line("stale", "u1", "user", [res("tool-s")]),
+        line("rs", "s1", "user", [res("tool-s")]),
+        done("a4", "rs"),
+      ],
+      "a0",
+    ],
+    "a sibling written twice": [
+      [
+        ...parallel.slice(0, 3),
+        withId(line("x1", "u1", "assistant", [use("tool-w")], "tool_use"), "msg-x"),
+        sibling,
+        sibling,
+        line("rx", "x2", "user", [res("tool-x")]),
+        line("rw", "x1", "user", [res("tool-w")]),
+        done("a5", "rw"),
+      ],
+      "a0",
+    ],
+  };
+  const copyAt = (cut) => [
+    { type: "user", uuid: "c0", parentUuid: null, sessionId: "copy" },
+    {
+      type: "assistant",
+      uuid: "c1",
+      parentUuid: "c0",
+      sessionId: "copy",
+      forkedFrom: { sessionId: "src", messageUuid: cut },
+    },
+    { type: "system", subtype: "compact_boundary", uuid: "c2", parentUuid: null, sessionId: "copy" },
+    { type: "user", uuid: "c3", parentUuid: "c2", isCompactSummary: true, sessionId: "copy" },
+  ];
+  for (const [name, [rows, cut, cursor, live]] of Object.entries(sources)) {
+    // Without a cut of its own, a source is only asked where it can be cut.
+    const at = cut ?? "a0";
+    made.push(record(`upstream cut ${name}`, rows.join("\n"), text(copyAt(at)), at, cursor ?? null, live ?? true));
+  }
+  return made;
+}
+
 const cases = ["none", ...oddities].map(named);
+cases.push(...upstreams());
 for (let number = 0; number < 160; number += 1) cases.push(drawn(number));
 
 fs.writeFileSync(

@@ -27,7 +27,7 @@ fn answer(case: &Value) -> Value {
     let parsed = read(
         source,
         ReadOptions {
-            live: true,
+            live: case["live"].as_bool().unwrap(),
             keep_after: cut.map(str::to_owned),
             digest: true,
         },
@@ -63,8 +63,6 @@ fn answer(case: &Value) -> Value {
             "budget": budget,
         })
     });
-    let looked_for = cursor.unwrap_or("none");
-    let (found, sources) = transcript::cursor_in(copy_entries, looked_for);
     let detached: Vec<Value> = copy
         .split('\n')
         .filter(|line| line.contains("\"backgroundTaskId\""))
@@ -84,8 +82,6 @@ fn answer(case: &Value) -> Value {
             transcript::is_unused_copy(copy_entries, cut),
         ],
         "tail": tail,
-        "cursor": { "found": found, "sources": sources },
-        "copyOf": transcript::copy_of(copy_entries, "src", looked_for),
         "detached": detached,
     })
 }

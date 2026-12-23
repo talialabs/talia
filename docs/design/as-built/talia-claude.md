@@ -26,7 +26,10 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   session got since the cut is added to the copy and the thread moves to it. When
   Claude cannot be asked to leave its own precomputed compaction off, nothing is
   prepared. The transcripts are read as `claudePreparedCompaction.ts` reads them
-  (`compaction.rs`, 177 cases) and whole cases are compared in `turns.rs`.
+  (`compaction.rs`, 200 cases) and whole cases are compared in `turns.rs`.
+  Rollback and fork find a turn's cursor in a copy with `copied_cursor` of
+  `talia-claude-cli`. Upstream's cases 36–40 are in
+  `talia-claude-session-cases.md`.
   - What deletes or rewrites files is in `compaction/files.rs`. Only a copy that
     nothing but `/compact` ran on is appended to or removed.
   - When the server stops, ready copies are removed (at most 10 s) and copies
