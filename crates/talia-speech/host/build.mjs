@@ -4,8 +4,8 @@
 // LICENSE-vendor). Run after the upstream pin moves and commit the result:
 //
 //   . scripts/upstream-env.sh && node crates/talia-speech/host/build.mjs
-import { readFileSync, writeFileSync } from "node:fs";
-import { stripTypeScriptTypes } from "node:module";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { createRequire, stripTypeScriptTypes } from "node:module";
 import { join } from "node:path";
 
 const speech = join(process.env.TALIA_UPSTREAM, "apps/server/src/speech");
@@ -36,6 +36,20 @@ put("upstream-dictation.mjs", [
   read("loadSpeech.raw.mjs"),
   stripped("audio.ts").replace(/^export /m, ""),
   read("dictation.raw.mjs"),
+  // `discoverSpeech.raw.mjs`, which upstream runs in a process of its own: here
+  // a message asks for it, of a process that does nothing else.
+  `
+process.on("message", async (message) => {
+  if (message.kind !== "devices") return;
+  try {
+    const { getAvailableBackends } = await loadSpeechModule(message.moduleUrl);
+    const devices = ${between(read("discoverSpeech.raw.mjs"), "process.send(", "\n);").slice("process.send(".length).trim().replace(/,$/, "")};
+    process.send({ type: "t3-speech-reply", ok: true, devices });
+  } catch (error) {
+    process.send({ type: "t3-speech-reply", ok: false, error: String(error?.message ?? error) });
+  }
+});
+`,
 ]);
 put("upstream-words.mjs", [stripped("customWords.ts")]);
 
@@ -120,4 +134,90 @@ put("upstream-synthesis.mjs", [
   inline(between(aligner, "export function alignerSpelling", "const make = Effect.gen")),
   worker,
   asks,
+]);
+
+// The model that tidies English dictation (`cleanup/`): upstream's code as it
+// is, put into one file by the bundler it has, `effect`'s schema with it. One
+// thing differs, below: its worker loads the runtime from the folder the
+// server names, where upstream looks for the package.
+const store = join(process.env.TALIA_UPSTREAM, "node_modules/.pnpm");
+const esbuild = createRequire(import.meta.url)(
+  join(store, readdirSync(store).find((name) => name.startsWith("esbuild@")), "node_modules/esbuild"),
+);
+const inference = swap(
+  read("cleanup/inference.raw.cjs"),
+  `ort = createRequire(workerData.baseUrl)("onnxruntime-node");`,
+  `ort = createRequire(workerData.baseUrl)("./node_modules/onnxruntime-node");`,
+);
+const cleanup = esbuild.buildSync({
+  entryPoints: [join(speech, "cleanup/runtime.ts")],
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  write: false,
+  absWorkingDir: process.env.TALIA_UPSTREAM,
+  legalComments: "none",
+  define: {
+    __T3CODE_SERVER_ASSETS__: JSON.stringify({ "speech/cleanup/inference.raw.cjs": inference }),
+  },
+}).outputFiles[0].text;
+put("upstream-cleanup.mjs", [
+  cleanup,
+  `
+// The server's side: one model, loaded once, then asked.
+const { pathToFileURL } = await import("node:url");
+let tagger;
+process.on("message", async (message) => {
+  try {
+    if (message.kind === "load") {
+      tagger = await loadCleanupTagger(message.folder, pathToFileURL(message.runtime).href);
+      process.send({ type: "t3-speech-reply", ok: true });
+    } else if (message.kind === "clean") {
+      const { text, asr, terms, budget } = message;
+      const deadline = budget === null ? {} : { deadline: Date.now() + budget };
+      const cleaned = await tagger.clean(text, { asr, terms, ...deadline });
+      process.send({ type: "t3-speech-reply", ok: true, text: cleaned ?? null });
+    }
+  } catch (error) {
+    process.send({ type: "t3-speech-reply", ok: false, error: String(error?.message ?? error) });
+  }
+});
+`,
+]);
+
+// The words of formulas (`MathSpeech.ts`): upstream's `speakTex` and its
+// engine's loop, without the service around them. KaTeX and Speech Rule Engine
+// are loaded from the folder the server names.
+const shared = join(process.env.TALIA_UPSTREAM, "packages/shared/src/readAloud.ts");
+const speakTex = between(
+  readFileSync(shared, "utf8"),
+  "export function speakTex(",
+  "/** Words for an emoji",
+);
+const loop = between(
+  read("MathSpeech.ts"),
+  "          // Languages without rules are read in English",
+  "        }),\n      )\n      .pipe(",
+);
+put("upstream-math.mjs", [
+  inline(stripTypeScriptTypes(speakTex)),
+  `
+const { createRequire } = await import("node:module");
+let locale = "";
+const speak = async (sre, katex, formulas, language) => {
+${stripTypeScriptTypes(`async function body() {\n${loop}}`).replace(/^async function body\(\) \{\n/, "").replace(/\}\s*$/, "")}};
+process.on("message", async (message) => {
+  if (message.kind !== "math") return;
+  try {
+    // By their places below the folder, so that nothing else is looked at.
+    const load = createRequire(message.packages);
+    const sre = load("./node_modules/speech-rule-engine/lib/sre.js");
+    const katex = { default: load("./node_modules/katex/dist/katex.js") };
+    const words = await speak(sre, katex, message.formulas, message.language);
+    process.send({ type: "t3-speech-reply", ok: true, words });
+  } catch (error) {
+    process.send({ type: "t3-speech-reply", ok: false, error: String(error?.message ?? error) });
+  }
+});
+`,
 ]);

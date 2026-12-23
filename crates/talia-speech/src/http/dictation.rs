@@ -23,8 +23,9 @@ use super::{Answered, Call, Refusal, Speech, ok, require, route};
 use crate::catalog::{self, Model};
 use crate::dictation::Job;
 use crate::engine::install::{self, Engine};
+use crate::platform;
 use crate::post_process::{self, Failure, Request};
-use crate::recognizer::{self, Recording, Setup};
+use crate::recognizer::{self, Discovery, Recording, Setup};
 use crate::slot::Outcome;
 use crate::status::{self, Looked};
 use crate::store::Store;
@@ -91,17 +92,15 @@ impl Speech {
             return Err(missing());
         }
         let none = || Refusal::Internal("no speech engine is installed here".to_owned());
-        let root = self.engine_root().ok_or_else(none)?;
-        let packages = self.dictation_packages();
-        let library = packages.as_deref().and_then(install::dictation_library);
-        let library = root.join(library.ok_or_else(none)?);
-        let entry = root.join("node_modules/transcribe-cpp/dist/index.js");
-        let module_url = url::Url::from_file_path(entry).map_err(|()| none())?;
+        let (module_url, library) = self.engine_entry().ok_or_else(none)?;
         let node = self.node_program().await;
+        let node = node.map_err(|_| Refusal::Invalid("speech_unavailable"))?;
+        let supported = platform::unsupported_reason().is_none();
         Ok(Setup {
-            node: node.map_err(|_| Refusal::Invalid("speech_unavailable"))?,
+            tidier: self.tidier(node.clone()).filter(|_| supported),
+            node,
             host: self.options.get().state_dir.join("speech").join("host"),
-            module_url: module_url.into(),
+            module_url,
             library,
             model: model.id.clone(),
             path,
@@ -127,10 +126,42 @@ impl Speech {
         self.engine().is_some_and(|engine| !engine.installed())
     }
 
+    /// Where the engine to ask for graphics devices is, once it is installed.
+    async fn discovery(&self) -> Option<Discovery> {
+        if self.engine_missing() {
+            return None;
+        }
+        let (module_url, library) = self.engine_entry()?;
+        Some(Discovery {
+            node: self.node_program().await.ok()?,
+            host: self.options.get().state_dir.join("speech").join("host"),
+            module_url,
+            library,
+        })
+    }
+
+    /// The binding's entry, as a `file:` URL, and the library it loads.
+    fn engine_entry(&self) -> Option<(String, PathBuf)> {
+        let root = self.engine_root()?;
+        let packages = self.dictation_packages();
+        let library = packages.as_deref().and_then(install::dictation_library)?;
+        let entry = root.join("node_modules/transcribe-cpp/dist/index.js");
+        let module_url = url::Url::from_file_path(entry).ok()?;
+        Some((module_url.into(), root.join(library)))
+    }
+
     async fn status(&self) -> Answered {
         let unsupported = self.unsupported_reason().await;
+        let devices = match self.discovery().await.filter(|_| unsupported.is_none()) {
+            Some(engine) => {
+                let clock = &self.env.get().clock;
+                self.recognizer.graphics_devices(&engine, clock).await
+            }
+            None => Vec::new(),
+        };
         let (settings, store) = (self.current(), self.store());
-        let status = status::status(&self.looked(&settings, &store), unsupported);
+        let looked = self.looked(&settings, &store);
+        let status = status::status(&looked, unsupported, &devices);
         ok(&status.map_err(Refusal::internal)?)
     }
 
@@ -434,7 +465,16 @@ async fn transcribe(speech: Arc<Speech>, call: Call) -> Answered {
     let _claim = claim.ok_or_else(busy)?;
     speech.require_supported().await?;
     let setup = speech.setup(&settings, model).await?;
-    let samples = samples(upload.audio, upload.encoding).ok_or_else(unreadable)?;
+    let decoded;
+    let (audio, encoding) = if upload.encoding == Encoding::M4a {
+        let clock = Arc::clone(&speech.env.get().clock);
+        let made = speech.decoder.decode(upload.audio, clock.as_ref()).await;
+        decoded = made.ok_or_else(unreadable)?;
+        (&decoded[..], Encoding::Pcm16)
+    } else {
+        (upload.audio, upload.encoding)
+    };
+    let samples = samples(audio, encoding).ok_or_else(unreadable)?;
     let options = &upload.options;
     let language = effective(model, &options.speech_language);
     let translate =
@@ -462,7 +502,7 @@ async fn transcribe(speech: Arc<Speech>, call: Call) -> Answered {
 }
 
 /// The recording as 32-bit floats, if it is what its encoding says
-/// (`decodeSpeechPcm`). There is no decoder of M4A here.
+/// (`decodeSpeechPcm`). M4A is decoded before (`m4a.rs`).
 pub(crate) fn samples(audio: &[u8], encoding: Encoding) -> Option<Cow<'_, [u8]>> {
     match encoding {
         Encoding::Float32 => {
