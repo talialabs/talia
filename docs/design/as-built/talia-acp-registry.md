@@ -76,25 +76,25 @@ own (`source: "local"`). The protocol and the sessions are
   cannot switch, as upstream does, where `talia-acp` would start anew. A model the
   agent refuses fails the turn with upstream's words.
 
-## Devin works only with full access
+## Devin's commands are run for it
 
-Devin has no way to ask over ACP before it runs a command. Upstream runs its commands
-for it, behind the thread's approval (`clientTerminals`); talia does not yet, so
-`devin.rs` refuses a thread at any other level (also one held below full access by a
-managed ceiling) before the process starts, before each turn, and when a thread is
-reopened. A process that still runs then is ended. An import, whose thread begins
-supervised, is refused too.
+Devin has no way to ask over ACP before it runs a command itself, so talia runs them for
+it, behind the thread's approval (`talia-acp`'s notes have the rules). Only Devin is told of
+this.
 
-- Upstream knows Devin by its registry id alone. Here also a local command that names
-  it (program, link, or an argument of a runner or shell) and an agent that greets as
-  Devin: that one is ended after its greeting, before it has a session. A wrapper that
-  names it nowhere and greets as another agent is not known.
-- `supportedRuntimeModes` lists supervised beside full access although it is refused:
-  the web app shows a mode that is not listed as the first that is. With full access
-  alone, a supervised thread would look like it had full access and could not be given it.
-- Text generation offers Devin a terminal and refuses every command; upstream offers
-  none, so there its commands run unasked. The test session and the session list send no
-  prompt.
+- Upstream knows Devin by its registry id alone. Here also a local command that names it
+  (program, link, or an argument of a runner or shell).
+- **Still only with full access**: a Devin known only by its greeting (the capability was
+  told before that) and one that speaks version 2 of the protocol. It is ended after its
+  greeting, before it has a session, with a sentence that says why. A wrapper that names
+  Devin nowhere and greets as another agent is not known and runs its commands unasked.
+- `plan_bypass`, an answer to a plan that ends the asking, is never offered, from any agent
+  of the registry.
+- Text generation offers Devin a terminal and refuses every command; upstream offers none,
+  so there its commands run unasked. The test session and the session list send no prompt.
+- A file Devin edits itself is asked about only if Devin asks, as upstream.
+- Checked against upstream by the scenario `84-devin-commands` with `parity/fake-devin`; no
+  real Devin was started.
 
 ## Signing in
 
@@ -127,7 +127,7 @@ of one agent.
   Claude's subagents). Of Copilot only its subagents (`copilot.rs`) and the way
   its tool calls are named are read; see `talia-acp`'s notes for the rest.
 - Everything `talia-acp` lacks (see its notes), above all work after the end of a
-  turn and `terminal/*`.
+  turn.
 
 ## What surprised us
 

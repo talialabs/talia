@@ -15,7 +15,11 @@ use crate::restore::thread_at;
 /// A repository and, among the server's own worktrees, one of the branch
 /// `feature`.
 pub async fn server() -> Result<Server> {
-    let server = Server::new(json!({})).await?;
+    server_with(&[]).await
+}
+
+pub async fn server_with(variables: &[(&str, &str)]) -> Result<Server> {
+    let server = Server::with(json!({}), variables).await?;
     server.sh(&format!(
         "git init -q repo; cd repo; echo a > a; echo ignored > .gitignore; git add .; \
          git commit -q -m one; mkdir -p {0}/worktrees/repo; \

@@ -210,7 +210,7 @@ pub(crate) fn add(app: &mut App, dark: bool, step: usize) {
 }
 
 /// The wizard with the ACP Registry's list under "Show more", or with an agent picked from it.
-fn registry(app: &mut App, dark: bool, picked: bool) {
+pub(crate) fn registry(app: &mut App, dark: bool, picked: bool) {
     open(app, dark);
     let Some(main) = app.main_mut() else {
         return;

@@ -2,6 +2,7 @@
 
 use talia_native_client::side;
 use talia_native_client::thread::RunStatus;
+use talia_native_client::turns::resume;
 use talia_native_client::ways::{self, Files};
 use talia_native_client::{Call, background};
 
@@ -232,6 +233,10 @@ impl Main {
             self.notice = Some("The answer to the approval is still on its way.".into());
             return true;
         }
+        // Whether it goes behind a compaction is what the field showed.
+        let compact_first = self
+            .compaction_offer()
+            .is_some_and(|offer| resume::compacts_first(offer.keep, &text));
         self.leave_quotes();
         // Another `TextEdit` would lose the keyboard's focus.
         self.draft.replace_text("");
@@ -263,6 +268,7 @@ impl Main {
             files: self.take_files(&thread),
             model,
             access,
+            compact_first,
         };
         self.message_sent_off(&thread);
         self.sending(&thread, &message);

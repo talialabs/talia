@@ -150,6 +150,7 @@ pub const BUILT: &[&str] = &[
     "text-generators",
     "provider-auto-update",
     "provider-health-check-interval",
+    "compact-idle-threads",
     "mcp-servers",
     "scheduled-tasks",
     "source-control",

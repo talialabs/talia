@@ -171,6 +171,61 @@ const CASES = {
   ],
 };
 
+// Several environments: each its id, its name, its providers (null: no configuration yet) and its
+// sources.
+const quotaHub = (id, more) =>
+  hub({
+    id,
+    kind: "http",
+    label: "Proxy",
+    quotaAccounts: [{ id: "q", label: "Team", providerInstanceId: "claudeAgent", windows: [week(65)] }],
+    ...more,
+  });
+const external = { externalUsage: { label: "ChatGPT usage", url: "https://chatgpt.com/#settings/Usage" } };
+const TOGETHER = {
+  one_login_on_two: [
+    ["b", "Laptop", [claude([session(10)], { auth: { email: "one@example.com" }, limits: { checkedAt: at(-30) } })]],
+    ["a", "Desk", [claude([session(55)], { auth: { email: "one@example.com", label: "Max" }, limits: { resetCredits: { availableCount: 2 } } }), codex([primary(20)])]],
+  ],
+  same_instance_ids: [
+    ["a", "Desk", [provider("codex", "codex", [primary(10)], { auth: { email: undefined } })]],
+    ["b", "Laptop", [provider("codex", "codex", [primary(90)], { auth: { email: undefined } })]],
+    ["c", "Cold", null],
+  ],
+  only_one_answered: [
+    ["a", "Desk", [claude([session(10)])], [hub({ accounts: [hubAccount("x.json", "codex", [primary(40)])] })]],
+    ["b", "Laptop", null],
+  ],
+  workspaces_across: [
+    ["a", "Desk", [codex([primary(10)], { auth: { email: "one@example.com", workspaceId: "w" } })]],
+    ["b", "Laptop", [codex([primary(30)], { auth: { email: "one@example.com" } })]],
+  ],
+  local_hubs_are_apart: [
+    ["a", "Desk", [], [hub({ endpoint: "http://127.0.0.1:8317/", accounts: [hubAccount("x.json", "codex", [primary(40)])] })]],
+    ["b", "Laptop", [], [hub({ endpoint: "http://localhost:8317", accounts: [hubAccount("x.json", "codex", [primary(70)])] })]],
+    ["c", "Third", [], [hub({ endpoint: "http://[::1]:8317", accounts: [hubAccount("x.json", "codex", [primary(5)])] })]],
+    ["d", "Fourth", [], [hub({ endpoint: "http://api.localhost.", accounts: [hubAccount("x.json", "codex", [primary(6)])] })]],
+    ["e", "Fifth", [], [hub({ accounts: [hubAccount("x.json", "codex", [primary(8)])] })]],
+  ],
+  a_far_hub_is_one: [
+    ["a", "Desk", [], [hub({ endpoint: "https://hub.example.com/v0", accounts: [hubAccount("x.json", "codex", [primary(40)])] })]],
+    ["b", "Laptop", [], [hub({ endpoint: "https://hub.example.com/v0", accounts: [hubAccount("x.json", "codex", [primary(70)], { limits: { checkedAt: at(-0.5) } })] })]],
+  ],
+  quotas_shared_and_not: [
+    ["a", "Desk", [], [quotaHub("s", { endpoint: "https://p.example.com", checkedAt: at(-9) }), quotaHub("own")]],
+    ["b", "Laptop", [], [quotaHub("s", { endpoint: "https://p.example.com" })]],
+  ],
+  links_and_notices: [
+    ["a", "Desk", [codex([], { limits: { ...external, unavailable: { reason: "unsupported", message: "No limits here." } } }), provider("b", "claudeAgent", [], { limits: { unavailable: { reason: "probeFailed" } } })], [hub({ id: "bad", label: "Hub", error: "No answer." })]],
+    ["b", "Laptop", [codex([], { limits: external }), provider("b", "claudeAgent", [], { limits: { unavailable: { reason: "probeFailed" } } })], [hub({ id: "empty", label: "Empty" }), hub({ id: "s", label: "Skip", unreadProviders: ["gemini"] })]],
+  ],
+  a_failure_shown_elsewhere: [
+    ["a", "Desk", [], [hub({ accounts: [hubAccount("x.json", "codex", [], { account: { email: "one@example.com" }, limits: { unavailable: { reason: "probeFailed" } } })] })]],
+    ["b", "Laptop", [codex([primary(30)], { auth: { email: "one@example.com" } })]],
+    ["c", "Third", [], [hub({ accounts: [hubAccount("z.json", "codex", [], { account: { email: "two@example.com" }, limits: { unavailable: { reason: "probeFailed" } } })] })]],
+  ],
+};
+
 const dir = mkdtempSync(join(tmpdir(), "pools-"));
 try {
   const put = (name, text) => writeFileSync(join(dir, name), text);
@@ -234,10 +289,10 @@ export const part = () => "";
       .filter(Boolean)
       .join(", ");
   };
-  const say = (providers, sources = []) => {
-    const presentations = new Map([
-      ["env", { entry: { target: { label: "This machine" } }, serverConfig: { providers, usageLimitSources: sources } }],
-    ]);
+  const say = (places) => {
+    const presentations = new Map(
+      places.map(({ id, label, config }) => [id, { entry: { target: { label } }, serverConfig: config }]),
+    );
     const pools = shared.collectLimitPools(shared.collectLimitAccounts(presentations), NOW).map((pool) => ({
       driver: pool.driver,
       accounts: pool.accounts.length,
@@ -271,7 +326,10 @@ export const part = () => "";
               name: member.account.displayName,
               initials: member.account.email ? accountInitials(member.account.email) : null,
               signedIn: member.account.environments.length > 0,
-              via: member.account.environments.length > 0 ? "This machine" : member.account.sourceLabel,
+              via:
+                member.account.environments.length > 0
+                  ? member.account.environments.map((one) => one.label).join(", ")
+                  : member.account.sourceLabel,
               credits: member.account.limits.resetCredits?.availableCount ?? 0,
             };
           }),
@@ -304,11 +362,21 @@ export const part = () => "";
 
   const out = {};
   for (const [name, [providers, sources]] of Object.entries(CASES)) {
-    out[name] = { config: { providers, usageLimitSources: sources ?? [] }, said: say(providers, sources ?? []) };
+    const config = { providers, usageLimitSources: sources ?? [] };
+    out[name] = { config, said: say([{ id: "env", label: "This machine", config }]) };
+  }
+  const together = {};
+  for (const [name, machines] of Object.entries(TOGETHER)) {
+    const places = machines.map(([id, label, providers, sources]) => ({
+      id,
+      label,
+      config: providers === null ? null : { providers, usageLimitSources: sources ?? [] },
+    }));
+    together[name] = { places, said: say(places) };
   }
   writeFileSync(
     new URL("expected/pools.json", import.meta.url),
-    `${JSON.stringify({ now: NOW, cases: out }, null, 1)}\n`,
+    `${JSON.stringify({ now: NOW, cases: out, together }, null, 1)}\n`,
   );
 } finally {
   rmSync(dir, { recursive: true });
