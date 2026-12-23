@@ -270,7 +270,7 @@ fn a_link_to_a_line_of_the_diff_opens_the_code_tab_at_it() {
     let index = paths_of(main).iter().position(|path| path == "src/lamp.ts");
     let index = index.expect("the file");
     main.toggle_pull_file(index);
-    main.choose_pull_tab(Tab::Conversation);
+    main.choose_pull_tab(Tab::Summary);
     assert!(follow(&mut runtime, format!("{url}/files#diff-{lamp}R3")));
     let main = main_of(&runtime);
     assert_eq!(main.pull_tab(), Tab::Code);
