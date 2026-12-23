@@ -34,6 +34,7 @@ import { FORGEJO, gtRuns, writeGt } from "../../../talia-issues/tests/upstream/p
 import { PAGE, replies, servePage } from "../../../talia-pull-requests/tests/upstream/page-github.mjs";
 import { PUBLISH, publishing, writeSignedInGh } from "../../../talia-pull-requests/tests/upstream/page-publish.mjs";
 import { MERGE, mergeRuns, writeMergeGlab } from "../../../talia-pull-requests/tests/upstream/page-merge.mjs";
+import { BITBUCKET, serveBitbucket } from "../../../talia-pull-requests/tests/upstream/page-bitbucket.mjs";
 
 /** What the guard of the real `claude` lets through (`real-claude.mjs`). */
 export const REAL = {
@@ -136,6 +137,14 @@ const LOOKS = {
     settingsShown: (page) => page.locator("body"),
     /** An issue's page has the box for a comment at its end. */
     openIssueComment: async () => {},
+    /** A verdict of the review box, which the composer switches to. */
+    approve: async (page) => {
+      await page.getByRole("button", { name: "Comment on pull request" }).click();
+      await page.getByRole("button", { name: "Review", exact: true }).click();
+      await page.getByLabel("Review verdict").click();
+      await page.getByRole("option", { name: "Approve" }).click();
+      await page.getByRole("button", { name: "Submit review" }).click();
+    },
     /** The terminal is below the conversation, so both are in sight. */
     conversationTab: async () => {},
     showConversation: async () => {},
@@ -210,6 +219,11 @@ const LOOKS = {
     settingsShown: (page) => page.locator('[role="dialog"], [role="alertdialog"]'),
     /** The box for a comment on an issue opens from a button that floats over its page. */
     openIssueComment: (page) => page.getByRole("button", { name: "Add a comment" }).click(),
+    /** A button in the head of the pull request, which asks before it does. */
+    approve: async (page) => {
+      await page.getByRole("button", { name: "Approve", exact: true }).first().click();
+      await page.getByRole("button", { name: "Confirm approve?" }).first().click();
+    },
     /** In the headline, which only a screen reader hears. */
     draftOf: (page, project) => page.getByRole("heading", { name: `What should we build in ${project}?`, exact: true }),
     /** The process id is part of the name's cell. */
@@ -4256,6 +4270,64 @@ async function pullRequestsPage(walk) {
 }
 
 /**
+ * A pull request on Bitbucket: the list and the page read it from Bitbucket's
+ * API, and it is commented on, approved and merged there from the page.
+ */
+async function bitbucketPullRequest(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const git = (...args) => execFileSync("git", args, { cwd: sandbox.project, env: sandbox.env, encoding: "utf8" });
+  const fake = await serveBitbucket();
+  writeNoSsh(sandbox.bin);
+  if (git("remote").includes("origin")) git("remote", "remove", "origin");
+  git("remote", "add", "origin", BITBUCKET.remote);
+  // Read as the server starts, by upstream's too.
+  sandbox.env.T3CODE_BITBUCKET_API_BASE_URL = fake.url;
+  sandbox.env.T3CODE_BITBUCKET_ACCESS_TOKEN = BITBUCKET.token;
+  try {
+    await walk.restart();
+    const from = walk.calls.list.length;
+    await page.goto(`${origin}/pull-requests`);
+    await page.getByText(BITBUCKET.row, { exact: true }).first().click();
+    await page.getByText(BITBUCKET.body, { exact: true }).first().waitFor();
+    await page.getByText(BITBUCKET.remark, { exact: true }).first().waitFor();
+    await settle();
+    await shoot("bitbucket-pull-request");
+    await page.getByRole("button", { name: "Comment on pull request" }).click();
+    await page.getByPlaceholder("Leave a comment").fill(BITBUCKET.said);
+    // The other button of this name chooses what the box writes.
+    await page.getByRole("button", { name: "Comment", exact: true }).last().click();
+    await waitUntil(() => fake.writes.includes("POST /comments"), "the comment reaches Bitbucket");
+    await page.getByText(BITBUCKET.said, { exact: true }).first().waitFor();
+    await LOOKS[walk.look].approve(page);
+    await waitUntil(() => fake.writes.includes("POST /approve"), "the approval reaches Bitbucket");
+    await settle();
+    await shoot("bitbucket-approved");
+    // A merge is asked about before it is done.
+    await page.getByRole("button", { name: /^(Merge|Squash and merge)$/ }).first().click();
+    await page.getByRole("button", { name: "Confirm merge?" }).first().click();
+    await waitUntil(() => fake.writes.includes("POST /merge"), "the merge reaches Bitbucket");
+    await page.getByText("Merged", { exact: true }).first().waitFor();
+    await settle();
+    await shoot("bitbucket-merged");
+    assert.deepEqual(fake.writes, ["POST /comments", "POST /approve", "POST /merge"], "each change is sent once");
+    const refused = walk.calls.list
+      .slice(from)
+      .filter(({ method, status }) => method.startsWith("pullRequests.") && (status === "FAILS" || status === "missing"))
+      .filter(({ payload }) => payload.host === undefined || payload.host === "bitbucket.org")
+      .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
+    assert.deepEqual(refused, [], "every call of the page is answered");
+    // Back among the threads, where a step that follows starts.
+    await page.keyboard.press("Escape");
+    await newThread(walk);
+  } finally {
+    delete sandbox.env.T3CODE_BITBUCKET_API_BASE_URL;
+    delete sandbox.env.T3CODE_BITBUCKET_ACCESS_TOKEN;
+    git("remote", "remove", "origin");
+    fake.close();
+  }
+}
+
+/**
  * A review guide: asked for on the pull request's page, written by the agent
  * from a checkout of the pull request's head, and shown stop by stop.
  */
@@ -7081,6 +7153,7 @@ const STEPS = [
   { name: "the issues of Forgejo", run: forgejoIssues, needs: ["add a project"] },
   { name: "the issue trackers", run: issueTrackers, needs: ["add a project"] },
   { name: "the parts of a pull request page", run: pullRequestParts, needs: ["add a project"] },
+  { name: "a pull request on Bitbucket", run: bitbucketPullRequest, needs: ["add a project"] },
   { name: "a stack of pull requests rebased", run: stackRebase, needs: ["add a project"] },
   { name: "a secret kept in 1Password", run: secretProvider, ours: true },
   { name: "a review guide of a pull request", run: reviewGuide, needs: ["add a project"] },
