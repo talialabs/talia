@@ -22,7 +22,7 @@ What `native/` does with a thread. The layout of the workspace is in
 | A link to a page | no underline, a globe or the GitHub mark after it | `app/src/look.rs` |
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
 | `https` servers | the system's certificates, hosted pairing links | `client/src/transport.rs`, `pairing.rs` |
-| Several servers | a list at the foot of the sidebar: switch, "Add environment", remove | `client/src/store.rs` (all that keeps a token), `app/src/environments.rs`, `app/machines.rs` |
+| Several servers | a list at the foot of the sidebar: switch, "Add environment", remove | `client/src/store.rs` (all that keeps a token: a file for its owner, or the Keychain in an app signed with talia's Developer ID, of which there is none yet), `app/src/environments.rs`, `app/machines.rs`, `app/keeping.rs` |
 
 ## What surprised
 

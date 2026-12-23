@@ -2630,6 +2630,7 @@ dependencies = [
  "rune-markdown",
  "rustls",
  "rustls-platform-verifier",
+ "security-framework",
  "serde",
  "serde_json",
  "talia-contracts-rpc",

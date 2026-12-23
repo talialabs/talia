@@ -97,5 +97,5 @@ pub use client::{
 };
 pub use pairing::Pairing;
 pub use rpc::Refusal;
-pub use store::{Machine, Session, Store};
+pub use store::{Locked, Machine, Opened, Session, Store, Unopened, Vault};
 pub use transport::Trust;
