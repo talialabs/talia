@@ -214,10 +214,16 @@ fn walk(
 }
 
 /// Controls that are right to do nothing here, each with why.
-const EXPECTED: [(&str, &str); 1] = [(
-    "button \"Connect\"",
-    "the screen already says what is wrong with its link, and says it again",
-)];
+const EXPECTED: [(&str, &str); 2] = [
+    (
+        "button \"Connect\"",
+        "the screen already says what is wrong with its link, and says it again",
+    ),
+    (
+        "button \"Create task\"",
+        "the form already says what is missing, and says it again",
+    ),
+];
 
 #[test]
 fn every_control_does_something_or_says_that_it_cannot() {
