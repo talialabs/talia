@@ -25,10 +25,10 @@ use sha2::{Digest as _, Sha256};
 use tokio_util::sync::CancellationToken;
 
 use crate::driver::{GitDriver, non_empty_or, resolve_path, split_nul, strip_newline};
-use crate::error::{Error, Result};
+use crate::error::{Error, Invocation, Result};
 use crate::patch_path;
 use crate::process::Env;
-use crate::vcs::{CHECKPOINT_CAPTURE_OPERATION, Done, Invoke, git_config_entries};
+use crate::vcs::{CHECKPOINT_CAPTURE_OPERATION, DEFAULT_TIMEOUT, Done, Invoke, git_config_entries};
 
 pub(crate) use prepared::PreparedIndex;
 
@@ -46,6 +46,7 @@ const WORKSPACE_FILES_MAX_OUTPUT_BYTES: usize = 16 * 1024 * 1024;
 const FLAGGED_INDEX_ENTRIES_MAX_BYTES: usize = 1024 * 1024;
 const RECOVERY_MAX_CANDIDATES: usize = 64;
 const RECOVERY_TIMEOUT: Duration = Duration::from_secs(5);
+const PREPARATION_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 const HEAD_MOVES_SCAN_LIMIT: usize = 512;
 const HEAD_MARK_TRAILER: &str = "T3-Head-Moved-At";
 
@@ -155,6 +156,14 @@ pub struct Capture {
     pub turn_start_ref: Option<String>,
     /// Folders below `cwd` that other checkpoints own.
     pub exclude_paths: Vec<String>,
+}
+
+/// A folder that git could not stage in time.
+#[derive(Clone, Debug)]
+pub struct SlowStaging {
+    capture: Capture,
+    /// The repository then: another can be in its place later.
+    common_dir: PathBuf,
 }
 
 /// A turn's range as its capture found it: commits, not refs.
@@ -544,6 +553,28 @@ struct Staging<'a> {
     workspace_ignored: bool,
     /// Fail when git cannot read a file, instead of leaving it out.
     whole: bool,
+    /// How long `git add` may take.
+    limit: Duration,
+    /// How long a second try may take when git cannot add everything.
+    recovery_limit: Duration,
+}
+
+/// What a capture writes, which goes when this is dropped, and where it belongs.
+struct Store {
+    id: String,
+    index: PathBuf,
+    shared: PathBuf,
+    private: PathBuf,
+    private_lfs: PathBuf,
+    scratch: Scratch,
+}
+
+impl Store {
+    async fn publish(&self, cwd: &Path) -> Result<()> {
+        let (from, to) = (self.private.clone(), self.shared.clone());
+        let published = blocking(move || publish_objects(&from, &to)).await;
+        published.map_err(|source| storage(cwd, "publish", source))
+    }
 }
 
 /// For a snapshot from which a restore is taken back: everything that the restore
