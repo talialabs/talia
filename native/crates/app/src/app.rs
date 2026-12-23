@@ -25,6 +25,7 @@ pub mod commits;
 pub mod companions;
 pub mod conversation;
 pub mod details_card;
+mod device;
 pub mod devices;
 pub mod devices_tools;
 pub mod dictation;
@@ -181,6 +182,8 @@ pub struct App {
     /// What reading aloud is heard with. Tests give their own, or none.
     pub speaker: Option<Rc<dyn Speaker>>,
     store: Store,
+    /// [`Store::choices_kept`] when the screens last took up the choices.
+    choices_seen: u64,
     /// Where the store is called when it may wait for the user. None until it first is.
     keeper: Option<keeping::Keeper>,
     pub window_frame: window_frame::State,
@@ -513,6 +516,7 @@ impl App {
             releases: releases::State::new(store.dismissed_release()),
             math: rune_kit::math::Client::default(),
             store,
+            choices_seen: 0,
             keeper: None,
             waker: None,
             machines: machines::State::default(),
@@ -1049,6 +1053,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= main.tick_dictation(now, tx);
         changed |= main.tick_read_aloud();
     }
+    changed |= app.share_choices();
     changed |= app.next_change().is_some_and(|due| due <= now);
     // After whatever changed: it looks for itself whether there is something to write.
     if let Some(main) = app.main_mut() {

@@ -648,6 +648,12 @@ last is a device preference.
 Missing against the web app: an action's keyboard shortcut (deleting an action
 leaves a shortcut the web app gave it) and the Servers section of the card.
 
+## Choices of this device on several servers
+
+The disk is the one copy of the device's choices: a write reads, changes and writes under
+`choices.lock`, and every server's screen reads again after a write (`client/src/device.rs`,
+`app/src/app/device.rs`). The details card put away is still per screen and in memory only.
+
 ## What is not sent
 
 `client/src/unsent.rs` is all of the reading, writing and deleting;

@@ -119,6 +119,8 @@ pub struct Store {
     vault: Option<Arc<dyn Vault>>,
     /// Set in what [`Store::try_hold`] gave: the lock it holds, none where there are no locks.
     held: Option<Arc<std::fs::File>>,
+    /// See [`Store::choices_kept`].
+    kept: Arc<std::sync::atomic::AtomicU64>,
 }
 
 impl Store {
@@ -128,6 +130,7 @@ impl Store {
             folder: folder.into(),
             vault: None,
             held: None,
+            kept: Arc::default(),
         }
     }
 
@@ -295,6 +298,10 @@ impl Store {
             }
         }
         Ok(Some(named))
+    }
+
+    pub(crate) fn kept_count(&self) -> &std::sync::atomic::AtomicU64 {
+        &self.kept
     }
 
     /// Where this app keeps what is its own.

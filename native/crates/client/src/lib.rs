@@ -30,6 +30,7 @@ pub mod commits;
 pub mod connection;
 pub mod details;
 pub mod details_card;
+mod device;
 pub mod devices;
 pub mod dictation;
 pub mod events;
