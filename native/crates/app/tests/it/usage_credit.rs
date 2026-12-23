@@ -419,7 +419,7 @@ fn removing_the_machine_keeps_its_lock_until_a_late_refresh_elsewhere() {
     assert!(held(&mut runtime));
     // Paired again, it finds the lock.
     talia_native::usage_many_scenes::answered(&mut runtime.state, false);
-    settle(&mut runtime);
+    let mut runtime = set_up(runtime, [(EARLIER, SHARED), (LATER, SHARED)]);
     assert!(runtime.find("credit-held:0").is_some());
     runtime.update(|app, tx| app.remove_machine("env-tower", tx));
     settle(&mut runtime);
