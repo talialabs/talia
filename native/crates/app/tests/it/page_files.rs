@@ -121,6 +121,24 @@ fn a_page_that_asks_for_files_gets_the_chosen_ones() {
     until(&mut runtime, "the question to go", |runtime| {
         runtime.find("browser-files").is_none()
     });
+    // A folder dropped on the question is no file, and says so.
+    runtime.click("browser-page");
+    until(&mut runtime, "the third question", |runtime| {
+        runtime.find("browser-files").is_some()
+    });
+    let over = runtime.find("browser-files");
+    runtime.drag_files(vec![folder.clone()], over);
+    settle(&mut runtime);
+    runtime.drop_files(vec![folder], over);
+    until(&mut runtime, "why nothing was sent", |runtime| {
+        let elements = runtime.elements();
+        let why = "Could not send the files to the page. chosen is no file.";
+        { elements.iter() }.any(|one| {
+            let name = one.accessible_name.as_deref();
+            name.is_some_and(|name| name.contains(why))
+        })
+    });
+    assert!(runtime.find("browser-files").is_some(), "still asked");
     drop(runtime);
     tokio.block_on(server.kill());
 }

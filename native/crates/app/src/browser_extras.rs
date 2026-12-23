@@ -257,12 +257,14 @@ fn chooser(look: &Look, main: &Main, tab: &str) -> Option<El> {
             }))
             .children((!title.is_empty()).then(|| {
                 text(format!("“{title}”"))
+                    .key("browser-files:title")
                     .font(TINY)
                     .color(look.muted)
                     .truncate()
             }))
             .child(
                 row()
+                    .key("browser-files:answers")
                     .gap(8.0)
                     .justify_end()
                     .child(press(

@@ -589,9 +589,16 @@ fn the_dialogs_files_go_only_to_the_picker_it_was_opened_for() {
 fn files_dropped_on_the_picker_answer_it_and_one_file_means_one() {
     let mut runtime = scene("browser-files");
     let drop = |runtime: &mut Runtime<App>, files: &[&str]| {
-        let over = runtime.find("browser-files").expect("the picker");
-        let files = files.iter().map(Into::into).collect();
-        runtime.drop_files(files, Some(over));
+        let found = runtime.elements();
+        let found = found
+            .iter()
+            .find(|one| one.path.ends_with("/browser-files"));
+        let [x, y, w, _] = found.expect("the picker").rect;
+        let over = Some((x + w / 2.0, y + 12.0));
+        let files: Vec<std::path::PathBuf> = files.iter().map(Into::into).collect();
+        runtime.drag_files(files.clone(), over);
+        settle(runtime);
+        runtime.drop_files(files, over);
         settle(runtime);
     };
     say(
