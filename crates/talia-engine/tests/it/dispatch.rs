@@ -200,7 +200,8 @@ impl StopListener for Stops {
 async fn a_stop_listener_hears_every_accepted_stop_and_nothing_else() {
     let (log, told) = (Log::default(), Log::default());
     let stops = handler(|cx, command| {
-        let refused = (command.command_id().as_str() == "refused").then(|| cx.reject(command, "no"));
+        let refused =
+            (command.command_id().as_str() == "refused").then(|| cx.reject(command, "no"));
         if refused.is_none() {
             emit(cx, command);
         }
