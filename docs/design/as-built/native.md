@@ -2286,6 +2286,14 @@ and browser.
 - Row 25 so far (`app/src/app/settings.rs`, `settings_page.rs`, `client/src/settings.rs`): the page and the way back,
   the theme, defaults for new threads, providers with their state, on/off and signing in again (`app/sign_in.rs`,
   `sign_in_view.rs`), scheduled tasks. Pages are one table (`Page`, `NOT_BUILT`).
+- Scheduled tasks started by a webhook: "On webhook" in the editor with upstream's fields (`client/webhook.rs`,
+  `app/webhook.rs`, `webhook_view.rs`), the address with copy and "Rotate" (asks first), and "Deliveries" in the
+  row's menu (`client/deliveries.rs`, `app/deliveries.rs`, `deliveries_view.rs`). What the form saves, the address,
+  and an outcome's name and colour are compared with the web app's code (`tests/upstream/webhook.mjs`). The address
+  and a signing secret are in no log; a delivery is plain text and in no `Debug`. Left out: the hosted service's
+  address setting and its notes, and an administrator's ban of webhooks.
+- A session without `orchestration:operate` (or one not heard of yet) finds New, the switch, the row's menu, Save
+  and "Rotate" locked.
 - Open from row 25: adding, renaming and removing a provider's account. `app/providers.rs` and `providers_view.rs` are
   empty places for it; ask the lead whose they are. Code there that deletes an account or stores a key is reviewed first.
 - Rune names an element without a key by its place among its siblings. Give a key to whatever holds a button or a field
@@ -3500,6 +3508,12 @@ UTF-16 units. Unlike the web app: a waiting size still goes after a refused inpu
 sentences go when the attempt ends, so that they do not hide the attempt's own. No talia server offered
 such a sign-in when this was written: tried with the scripted server only.
 
+## A field that a press opens
+
+Every field a press opens in place takes the keyboard through `app/src/opened.rs`
+(Rune's `autofocus` speaks to dialogs alone). A new such field goes through it,
+and into `tests/it/opened_fields.rs`.
+
 ## What is asked before the server is reached
 
 After a start the list and the opened threads come from the copy on this computer, and every request
@@ -3520,3 +3534,11 @@ worktrees name no base and the server decides, as in the web app (`planComposerT
   says it of its primary server; here each server's notice is on that server's screen.
 
 Tried with the scripted server only.
+
+## The subagents in the card's "Lineage"
+
+As `ThreadRelationshipsControl.tsx`: those at work with their Stop, then "n previous agents", five at
+a time and twelve more (`app/forks/lineage/agents.rs`, `forks_view/lineage.rs`). The rows are those of
+the panel "Subagents" (`Main::subagent_lines`) plus the threads of the list whose parent is this one,
+so nothing is read a second time. Unlike the web app: an archived subagent's thread is not listed, a
+row has a tooltip and no hover card, and "Close right panel" closes the "Subagents" tab.

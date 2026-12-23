@@ -21,35 +21,35 @@ use crate::bitbucket::comparable;
 use crate::fake::Fake;
 use crate::list::Projects;
 
-const TOKEN: &str = "test-token";
+pub(crate) const TOKEN: &str = "test-token";
 
 /// The hosts, the CLI and Settings: every request is answered with what
 /// upstream was answered for it.
-struct Stand {
+pub(crate) struct Stand {
     replies: Mutex<HashMap<String, Value>>,
     asked: Mutex<Vec<Asked>>,
     token: bool,
 }
 
-struct Asked {
-    method: String,
-    url: String,
-    authorization: String,
-    body: Option<Value>,
+pub(crate) struct Asked {
+    pub(crate) method: String,
+    pub(crate) url: String,
+    pub(crate) authorization: String,
+    pub(crate) body: Option<Value>,
 }
 
 /// A request as one line. The order of the fields of a body does not matter.
-fn line(method: &str, url: &str, body: Option<&Value>) -> String {
+pub(crate) fn line(method: &str, url: &str, body: Option<&Value>) -> String {
     format!("{method} {url} {}", body.unwrap_or(&Value::Null))
 }
 
-fn sent(asked: &Value) -> Option<Value> {
+pub(crate) fn sent(asked: &Value) -> Option<Value> {
     let text = asked["sent"].as_str()?;
     Some(serde_json::from_str(text).unwrap())
 }
 
 impl Stand {
-    fn new(cases: &[Value]) -> Arc<Self> {
+    pub(crate) fn new(cases: &[Value]) -> Arc<Self> {
         let mut replies = HashMap::new();
         for asked in cases.iter().flat_map(|case| case["asked"].as_array()) {
             for one in asked {
@@ -68,7 +68,7 @@ impl Stand {
 
     /// Makes the host answer `GET /api{path}` with `status` and what `change`
     /// makes of the body it had.
-    fn answers(&self, path: &str, status: u16, change: impl Fn(Value) -> Value) {
+    pub(crate) fn answers(&self, path: &str, status: u16, change: impl Fn(Value) -> Value) {
         let key = line("GET", &format!("https://git.cafe/api{path}"), None);
         let mut replies = self.replies.lock().unwrap();
         let reply = replies.get_mut(&key).unwrap();
@@ -82,7 +82,7 @@ impl Stand {
         self.take().iter().any(|one| one.method != "GET")
     }
 
-    fn take(&self) -> Vec<Asked> {
+    pub(crate) fn take(&self) -> Vec<Asked> {
         std::mem::take(&mut *self.asked.lock().unwrap())
     }
 }
@@ -147,7 +147,7 @@ fn api(stand: &Arc<Stand>) -> Arc<Api> {
     })
 }
 
-fn listing(fake: &Fake, stand: &Arc<Stand>) -> anyhow::Result<Arc<Listing>> {
+pub(crate) fn listing(fake: &Fake, stand: &Arc<Stand>) -> anyhow::Result<Arc<Listing>> {
     listing_of(fake, stand, "web")
 }
 
@@ -184,11 +184,11 @@ fn listing_of(fake: &Fake, stand: &Arc<Stand>, name: &str) -> anyhow::Result<Arc
         Want::ready(shells),
         Arc::new(SystemClock::new()),
     )
-    .with_gitcafe(api(stand));
+    .with_gitcafe(api(stand), Arc::new(Ids));
     Ok(Arc::new(listing))
 }
 
-async fn call(listing: &Arc<Listing>, method: &str, input: &Value) -> Value {
+pub(crate) async fn call(listing: &Arc<Listing>, method: &str, input: &Value) -> Value {
     let said = match method {
         "list" => listing.list(input).await,
         "detail" => listing.detail(input).await,
@@ -207,37 +207,6 @@ async fn call(listing: &Arc<Listing>, method: &str, input: &Value) -> Value {
     match said {
         Ok(found) => json!({ "ok": found }),
         Err(error) => json!({ "error": error }),
-    }
-}
-
-/// Upstream says what it can do in slice two as well; those parts are ours.
-fn ours_of_capabilities(said: &Value, theirs: &mut Value) {
-    let listed = theirs["error"]["listResult"].is_object();
-    let (said, theirs) = match listed {
-        true => (
-            &said["error"]["listResult"],
-            theirs.pointer_mut("/error/listResult"),
-        ),
-        false => (&said["ok"], theirs.get_mut("ok")),
-    };
-    let Some(theirs) = theirs.and_then(Value::as_object_mut) else {
-        return;
-    };
-    for name in ["capabilities", "viewerPermissions"] {
-        if theirs.contains_key(name) {
-            theirs.insert(name.to_owned(), said[name].clone());
-        }
-    }
-    for provider in theirs
-        .get_mut("providers")
-        .and_then(Value::as_array_mut)
-        .into_iter()
-        .flatten()
-    {
-        if provider.get("actions").is_some() {
-            let ours = said["providers"][0]["actions"].clone();
-            provider["actions"] = ours;
-        }
     }
 }
 
@@ -293,7 +262,7 @@ async fn check(listing: &Arc<Listing>, stand: &Stand, case: &Value) {
         .collect();
     assert_eq!(written(ours), written(their_lines), "{name}");
 
-    let mut theirs = case["answer"].clone();
+    let theirs = case["answer"].clone();
     if method == "checks" && !theirs["ok"].is_object() {
         return;
     }
@@ -301,7 +270,6 @@ async fn check(listing: &Arc<Listing>, stand: &Stand, case: &Value) {
         crate::sync::same_summary(&said, &theirs);
         return;
     }
-    ours_of_capabilities(&said, &mut theirs);
     assert_eq!(
         comparable(method, said),
         comparable(method, theirs),
@@ -357,7 +325,7 @@ async fn each_failure_on_gitcafe_answers_as_upstream_does() -> anyhow::Result<()
 }
 
 /// The pages' recorded host, to be changed by a test.
-async fn host() -> anyhow::Result<(Fake, Arc<Stand>, Arc<Listing>)> {
+pub(crate) async fn host() -> anyhow::Result<(Fake, Arc<Stand>, Arc<Listing>)> {
     let recorded = recorded()?;
     let fake = Fake::start().await?;
     let stand = Stand::new(recorded["pages"].as_array().unwrap());
@@ -365,7 +333,7 @@ async fn host() -> anyhow::Result<(Fake, Arc<Stand>, Arc<Listing>)> {
     Ok((fake, stand, listing))
 }
 
-fn four(more: Value) -> Value {
+pub(crate) fn four(more: Value) -> Value {
     let mut input = json!({
         "provider": "gitcafe", "host": "git.cafe", "projectId": "app",
         "repository": "acme/web", "number": 4,
@@ -466,4 +434,17 @@ async fn only_the_root_of_a_thread_is_resolved_on_gitcafe() -> anyhow::Result<()
     assert_eq!(*detail, "GitCafe did not return the thread root.", "{said}");
     assert!(!stand.wrote());
     Ok(())
+}
+
+/// The same id for every request, so that what is sent can be compared.
+pub(crate) struct Ids;
+
+impl talia_prims::uuid::UuidSource for Ids {
+    fn v4(&self) -> String {
+        "00000000-0000-4000-8000-000000000001".to_owned()
+    }
+
+    fn v7(&self) -> String {
+        "00000000-0000-7000-8000-000000000001".to_owned()
+    }
 }

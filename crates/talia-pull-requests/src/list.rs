@@ -12,6 +12,7 @@ use serde_json::{Map, Value, json};
 use talia_app::Want;
 use talia_git::{GitDriver, Invoke};
 use talia_prims::Clock;
+use talia_prims::uuid::UuidSource;
 use talia_shell::ProjectShells;
 use tokio_util::task::TaskTracker;
 
@@ -166,7 +167,7 @@ pub struct Listing {
     bitbucket: Option<Bitbucket>,
     /// What reads those on Azure DevOps.
     azure: Option<AzurePages>,
-    gitcafe: Option<GitCafe>,
+    pub(crate) gitcafe: Option<GitCafe>,
     /// What reads those on TanStack Source.
     hosted: Option<Arc<Api>>,
     /// What reads those on Cursor Origin.
@@ -491,7 +492,9 @@ pub(crate) fn entry(repository: &Repository, row: &ListRow, viewer: &str, observ
 
 /// The repositories read over GitHub's API, and how many are on each host that
 /// is not.
-fn partition(found: Vec<(String, Repository)>) -> (Vec<Repository>, Vec<(String, String, usize)>) {
+pub(crate) fn partition(
+    found: Vec<(String, Repository)>,
+) -> (Vec<Repository>, Vec<(String, String, usize)>) {
     let mut supported = Vec::new();
     let mut unimplemented: Vec<(String, String, usize)> = Vec::new();
     for (kind, repository) in found {
@@ -642,8 +645,8 @@ impl Listing {
     }
 
     /// Also lists and shows the projects on GitCafe, over `api`.
-    pub fn with_gitcafe(mut self, api: Arc<Api>) -> Self {
-        self.gitcafe = Some(GitCafe::new(api));
+    pub fn with_gitcafe(mut self, api: Arc<Api>, ids: Arc<dyn UuidSource>) -> Self {
+        self.gitcafe = Some(GitCafe::new(api).with_ids(ids));
         self
     }
 
@@ -885,6 +888,12 @@ impl Listing {
     /// An answer given less than `ttl` ago, or `merged_ttl` for a merged pull
     /// request.
     pub(crate) fn held(&self, key: &str, ttl: i64, merged_ttl: i64) -> Option<Value> {
+        let held = self.held_since(key, ttl, merged_ttl)?;
+        Some(held.0)
+    }
+
+    /// [`Self::held`], with when the host was asked for it.
+    pub(crate) fn held_since(&self, key: &str, ttl: i64, merged_ttl: i64) -> Option<(Value, i64)> {
         let cache = lock(&self.cache);
         let held = cache.get(key)?;
         let ttl = if held.value["state"] == "merged" {
@@ -892,7 +901,14 @@ impl Listing {
         } else {
             ttl
         };
-        (self.clock.now_millis() - held.at < ttl).then(|| held.value.clone())
+        (self.clock.now_millis() - held.at < ttl).then(|| (held.value.clone(), held.read_at))
+    }
+
+    /// Notes that the answer just kept was asked for at `read_at`.
+    pub(crate) fn dated(&self, key: &str, read_at: i64) {
+        if let Some(held) = lock(&self.cache).get_mut(key) {
+            held.read_at = read_at;
+        }
     }
 
     /// Forgets one answer.
@@ -936,7 +952,13 @@ impl Listing {
         }
         let diff = key.starts_with("diff ");
         let at = self.clock.now_millis();
-        cache.insert(key, Answered { at, value, about });
+        let answered = Answered {
+            at,
+            read_at: at,
+            value,
+            about,
+        };
+        cache.insert(key, answered);
         if !diff {
             return;
         }
@@ -1927,6 +1949,8 @@ impl Listing {
         cursor: Option<&Cursor>,
         given: Option<&Value>,
     ) -> Batch {
+        // Before the host is asked, so that a slow answer keeps its true age.
+        let observed = self.clock.now_millis();
         match self.list_one(repository, input, viewer, cursor).await {
             Ok(mut page) => {
                 self.resolve_mergeability(&repository.host, &mut page.rows)
@@ -1934,7 +1958,6 @@ impl Listing {
                 if page.continues {
                     request_viewer(&mut page.rows, input, viewer);
                 }
-                let observed = self.clock.now_millis();
                 let items: Vec<&ListRow> =
                     page.rows.iter().filter(|row| unsent(row, cursor)).collect();
                 let entries = items
@@ -2048,6 +2071,7 @@ impl Listing {
                 })
                 .collect();
             let cursor = cursor_of(first);
+            let observed = self.clock.now_millis();
             let searched = self
                 .search_across(&first.host, &names, input, viewer, cursor, &seen)
                 .await;
@@ -2086,7 +2110,6 @@ impl Listing {
             }
             self.resolve_mergeability(&first.host, &mut page.rows).await;
             request_viewer(&mut page.rows, input, viewer);
-            let observed = self.clock.now_millis();
             let boundary = page.rows.iter().map(|row| row.updated_at.as_str()).min();
 
             join_all(chunk.iter().map(|&(repository, viewer)| {

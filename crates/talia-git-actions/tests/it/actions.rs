@@ -38,6 +38,16 @@ pub struct Heard {
     pub not_claude: bool,
 }
 
+impl Heard {
+    /// One that keeps new worktrees under `worktrees`.
+    pub fn in_worktrees(worktrees: PathBuf) -> Self {
+        Self {
+            worktrees,
+            ..Self::default()
+        }
+    }
+}
+
 #[async_trait]
 impl Dispatcher for Heard {
     async fn dispatch(
