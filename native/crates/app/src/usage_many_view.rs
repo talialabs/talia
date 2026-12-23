@@ -62,7 +62,7 @@ pub fn filter(look: &Look, main: &Main, together: &Together, layer: &mut Vec<El>
     for (id, label, on, state, pinned) in &together.machines {
         // A line between the pinned ones and the rest (`isPinnedSectionBoundary`).
         if before && !pinned {
-            menu = menu.separator_keyed("usage-machines-pinned");
+            menu = menu.separator_keyed(format!("usage-pins-before-{id}"));
         }
         before = *pinned;
         let id = id.clone();
