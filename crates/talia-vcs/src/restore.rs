@@ -525,6 +525,10 @@ impl WorktreeRestore for Shared {
         self.restore_with(thread, Some(lease)).await
     }
 
+    async fn kept_by_undos(&self, thread: &Thread) -> Vec<String> {
+        self.get().kept_by_undos(thread).await
+    }
+
     async fn missing_for_undo(
         &self,
         thread: &Thread,

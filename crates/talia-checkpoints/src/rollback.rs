@@ -632,6 +632,20 @@ impl RollbackEffect {
         Ok(Some(gone))
     }
 
+    /// Where files are that this undo or an earlier one moved out of the way. They
+    /// can be large, and nothing deletes them by itself.
+    async fn kept_aside(&self, thread_id: &ThreadId) -> Option<String> {
+        let worktrees = self.rollback.worktrees.get()?;
+        let found = self.services.reads.get().find_thread(thread_id).await;
+        let kept = worktrees.kept_by_undos(&found.ok()??).await;
+        (!kept.is_empty()).then(|| {
+            format!(
+                "Files that were in the way are kept in {}. Some may exist nowhere else, so look before you delete them.",
+                kept.join(" and ")
+            )
+        })
+    }
+
     /// What an earlier attempt did to the files, or left in git: it can have
     /// stopped with the server in the middle.
     async fn earlier_attempt(
@@ -670,6 +684,11 @@ impl RollbackEffect {
             && let Some(earlier) = self.earlier_attempt(effect, scope).await
         {
             message = format!("{message} {earlier}");
+        }
+        if restored.is_some()
+            && let Some(kept) = self.kept_aside(&effect.thread_id).await
+        {
+            message = format!("{message} {kept}");
         }
         let (Ok(command_id), Ok(message)) =
             (CommandId::new(id), TrimmedNonEmptyString::new(message))

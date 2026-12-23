@@ -28,6 +28,7 @@ use talia_git::{
 };
 use talia_kernel::{Cause, FolderLease, MissingWorktree, ReplacedFolder, cause};
 use talia_model::{Thread, ThreadId};
+use tokio::sync::RwLock;
 use tokio_util::sync::CancellationToken;
 
 use crate::feature::{Services, Shared};
@@ -87,6 +88,11 @@ pub(crate) fn set_aside(folder: &Path) -> Option<SetAside> {
 /// What earlier undos of this thread set aside and could not finish with, as
 /// when the server was killed. The newest first: its files are the latest.
 async fn earlier_asides(worktree: &Path, thread: &ThreadId) -> Vec<Aside> {
+    asides(worktree, thread, &[FOLDER, CHECKOUT]).await
+}
+
+/// Those of this thread that have one of `any`.
+async fn asides(worktree: &Path, thread: &ThreadId, any: &'static [&'static str]) -> Vec<Aside> {
     let its = SetAside {
         worktree: worktree.to_owned(),
         thread: thread.to_string(),
@@ -98,7 +104,7 @@ async fn earlier_asides(worktree: &Path, thread: &ThreadId) -> Vec<Aside> {
         };
         let beside = beside.flatten().map(|entry| Aside(entry.path()));
         let mut found: Vec<_> = beside
-            .filter(|aside| aside.has(FOLDER) || aside.has(CHECKOUT))
+            .filter(|aside| any.iter().any(|name| aside.has(name)))
             .filter(|aside| set_aside(&aside.0).as_ref() == Some(&its))
             .collect();
         let made = |aside: &Aside| fs::metadata(aside.0.join(THREAD))?.modified();
@@ -361,6 +367,7 @@ struct Place {
     git: GitDriver,
     /// Until every folder is where it belongs.
     _lease: Option<Arc<FolderLease>>,
+    giving_back: Arc<RwLock<()>>,
 }
 
 impl Place {
@@ -503,7 +510,13 @@ impl Drop for Replaced {
         // Cut off with the server, it goes on in the next undo.
         match tokio::runtime::Handle::try_current() {
             Ok(runtime) => {
-                runtime.spawn(Arc::clone(&self.place).put_back(own));
+                // Free but for the moment in which `kept_by_undos` asks.
+                let going_back = Arc::clone(&self.place.giving_back).try_read_owned();
+                let put_back = Arc::clone(&self.place).put_back(own);
+                runtime.spawn(async move {
+                    put_back.await;
+                    drop(going_back);
+                });
             }
             Err(_) => own.warn(None),
         }
@@ -547,6 +560,23 @@ impl Services {
         is_its.then_some(missing)
     }
 
+    /// The folders with files of this thread that undos moved out of the way and
+    /// nothing will delete by itself. Waits for one that goes back just now.
+    pub(crate) async fn kept_by_undos(&self, thread: &Thread) -> Vec<String> {
+        let Some(path) = &thread.worktree_path else {
+            return Vec::new();
+        };
+        drop(self.giving_back.write().await);
+        let kept = asides(
+            Path::new(path.as_str()),
+            &thread.id,
+            &[FOLDER, KEPT, CHANGED],
+        );
+        let kept = kept.await.into_iter();
+        kept.map(|aside| aside.0.to_string_lossy().into_owned())
+            .collect()
+    }
+
     async fn check_out_for_undo(
         &self,
         thread: &Thread,
@@ -576,6 +606,7 @@ impl Services {
                 // Without the stop of the caller: a folder goes back after that.
                 git: self.workflow.git.clone(),
                 _lease: lease,
+                giving_back: Arc::clone(&self.giving_back),
             }),
         };
         if missing != MissingWorktree::SetAside {

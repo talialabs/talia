@@ -14,6 +14,7 @@ use talia_kernel::{
     WorktreeCleanup, WorktreeLaunches, WorktreeRestore,
 };
 use talia_store::Store;
+use tokio::sync::RwLock;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
@@ -61,6 +62,8 @@ pub(crate) struct Services {
     pub fetches: Fetches,
     /// One rename of a task's branch in a repository at a time.
     pub branch_renames: Locks,
+    /// Read while a folder that an undo set aside goes back.
+    pub giving_back: Arc<RwLock<()>>,
     /// Cancelled when the server stops.
     pub stopping: CancellationToken,
 }
@@ -169,6 +172,7 @@ impl Needs {
             fetches: Fetches::default(),
             stopping: self.stopping,
             branch_renames: Locks::default(),
+            giving_back: Arc::default(),
         }
     }
 }

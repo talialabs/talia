@@ -136,7 +136,10 @@ What an undo cannot lose, stricter than upstream (`restore.rs`, `rollback.rs`,
   (an `.env` that a hook wrote anew), or all of it when `superseded` could not be
   written; and `changed`, a new checkout that had to give way with anything in it
   that git did not put there, such as what a hook made, ignored or not.
-- No page lists the folders that were set aside; only the log names them.
+- A `changed` can be large, with a `node_modules` in it. So when an undo that puts
+  files back fails for good, the message in the thread says where the folders are
+  that undos of this thread keep (`WorktreeRestore::kept_by_undos`). The list of
+  unused folders of the storage page names them with their size (`unused.rs`).
 - A folder that a build before 2026-12-23 set aside has no file `thread`, so no undo
   takes it up; it stays.
 - The files go back in a task of its own, which keeps the folder reserved. The

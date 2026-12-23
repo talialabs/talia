@@ -844,6 +844,11 @@ pub trait WorktreeRestore: Send + Sync {
     ) -> Result<Option<Box<dyn ReplacedFolder>>, Cause> {
         Ok(None)
     }
+    /// Folders with files that undos of this thread moved out of the way and that
+    /// did not go back. Once the last [`ReplacedFolder`] is dropped and done.
+    async fn kept_by_undos(&self, _thread: &Thread) -> Vec<String> {
+        Vec::new()
+    }
     /// Whether [`Self::set_up`] has something to do.
     async fn needs_set_up(&self, _thread: &Thread) -> bool {
         false

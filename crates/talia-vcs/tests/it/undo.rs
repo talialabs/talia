@@ -151,7 +151,9 @@ async fn it_goes_back_when_the_undo_ends_before_it_is_merged() -> Result<()> {
     let replaced = made(&server, MissingWorktree::Leftover).await?;
     assert_eq!(read(&server, "a.txt").as_deref(), Some("one\n"));
     drop(replaced);
-    until(|| aside(&server).is_ok_and(|left| left.is_empty())).await;
+    let kept = server.restores.kept_by_undos(&thread(&server)?).await;
+    assert_eq!(kept, [""; 0]);
+    assert!(aside(&server)?.is_empty());
 
     // Also when git cannot make the worktree.
     server.sh("cd repo; git worktree prune; git branch -q -D one")?;
@@ -523,9 +525,12 @@ async fn a_checkout_with_work_in_it_gives_way_but_stays() -> Result<()> {
     let replaced = made(&server, MissingWorktree::Leftover).await?;
     server.sh(&format!("echo work > {TREE}/a.txt"))?;
     drop(replaced);
-    until(|| read(&server, "a.txt").as_deref() == Some("changed\n")).await;
+    // Who asks where it is gets the answer for when all has moved.
+    let kept = server.restores.kept_by_undos(&thread(&server)?).await;
+    assert_eq!(read(&server, "a.txt").as_deref(), Some("changed\n"));
     let left = aside(&server)?;
     assert_eq!(left.len(), 1);
+    assert_eq!(kept, [left[0].to_string_lossy()]);
     let work = std::fs::read_to_string(left[0].join("changed/a.txt"))?;
     assert_eq!(work, "work\n");
     Ok(())

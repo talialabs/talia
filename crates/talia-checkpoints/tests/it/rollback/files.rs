@@ -442,6 +442,11 @@ impl WorktreeRestore for Missing {
         );
         Ok(has_left.then(left))
     }
+    async fn kept_by_undos(&self, _: &Thread) -> Vec<String> {
+        let notes = self.1.lock().unwrap();
+        let is_kept = notes.contains(&"dropped") && !notes.contains(&"discarded");
+        Vec::from_iter(is_kept.then(|| "/made/up/.replaced-one-1".to_owned()))
+    }
 }
 
 #[async_trait]
@@ -646,6 +651,11 @@ async fn a_folder_set_aside_for_an_undo_is_given_back_if_it_fails() {
     let (case, notes) = missing(MissingWorktree::Leftover, false, |_| {});
     case.run(false).await.unwrap_err();
     assert_eq!(*notes.lock().unwrap(), ["made", "opened", "dropped"]);
+    // Nothing deletes what is kept, so the person has to know of it.
+    let expected = format!(
+        "{FAILED} Files that were in the way are kept in /made/up/.replaced-one-1. Some may exist nowhere else, so look before you delete them."
+    );
+    assert_eq!(case.told().unwrap(), expected);
 
     let (case, notes) = missing(MissingWorktree::Leftover, true, |_| {});
     std::fs::write(case.place.repo().join(".git/index.lock"), "").unwrap();
