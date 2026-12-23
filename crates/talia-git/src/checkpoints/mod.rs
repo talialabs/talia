@@ -130,23 +130,13 @@ pub fn rewound_ref(name: &str, request: &str) -> String {
     format!("{}-done-{request}", pre_rewind_ref(name))
 }
 
-/// Whether `name` is of the scope of the checkpoint `of` and one that a rewind
-/// gives: [`pre_rewind_ref`], also a later one, or [`rewound_ref`].
-pub fn is_kept_by_rewind(of: &str, name: &str) -> bool {
-    let Some(rest) = name.strip_prefix(&pre_rewind_ref(of)) else {
-        return false;
-    };
-    let is_later = |number: &str| {
-        let is_digits = !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit());
-        is_digits && !number.starts_with('0') && number != "1"
-    };
-    let is_request = |request: &str| {
-        let is_hex = |byte: u8| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte);
-        request.len() == 16 && request.bytes().all(is_hex)
-    };
-    rest.is_empty()
-        || rest.strip_prefix("-done-").is_some_and(is_request)
-        || rest.strip_prefix('-').is_some_and(is_later)
+/// Whether `name` is a [`rewound_ref`] of the scope of the checkpoint `of`.
+pub fn is_rewound_ref(of: &str, name: &str) -> bool {
+    let request = name.strip_prefix(&pre_rewind_ref(of));
+    let is_hex = |byte: u8| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte);
+    request
+        .and_then(|rest| rest.strip_prefix("-done-"))
+        .is_some_and(|request| request.len() == 16 && request.bytes().all(is_hex))
 }
 
 /// Where a turn started, when that differs from the previous completion.
