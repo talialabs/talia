@@ -144,7 +144,8 @@ impl Syncer {
     /// An agent that opens a pull request from a shell gets it linked as
     /// `link_pull_request` would.
     async fn link_created(&self, id: &ThreadId, command: &CommandExecution) {
-        let output = command.output.as_deref().unwrap_or_default();
+        let output = command.output.iter().flatten().next();
+        let output = output.map_or("", String::as_str);
         for (key, url) in shell::created(&command.input, output) {
             let link = json!({
                 "type": "thread.pull-request.link",
