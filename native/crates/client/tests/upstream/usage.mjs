@@ -25,6 +25,38 @@ for (const name of ["usageFormat.ts", "usageMerge.ts"]) {
 }
 const format = await import(join(folder, "usageFormat.ts"));
 const { mergeUsage } = await import(join(folder, "usageMerge.ts"));
+
+// What the access question calls a login (`providerInstanceDisplay.ts`), with the names that
+// `model.ts` gives the drivers.
+const KINDS = {
+  CODEX: "codex",
+  CLAUDE: "claudeAgent",
+  CURSOR: "cursor",
+  GROK: "grok",
+  FX: "fx",
+  KIRO: "kiro",
+  MUSE: "muse",
+  ACP_REGISTRY: "acpRegistry",
+  PI: "pi",
+  OPENCODE: "opencode",
+};
+const table = read("packages/contracts/src/model.ts").match(/PROVIDER_DISPLAY_NAMES[^=]*= \{([\s\S]*?)\n\};/)[1];
+const NAMES = Object.fromEntries(
+  [...table.matchAll(/\[(?:(\w+)_DRIVER_KIND|ProviderDriverKind\.make\("(\w+)"\))\]: "([^"]+)"/g)].map(
+    ([, constant, made, name]) => [made ?? KINDS[constant], name],
+  ),
+);
+const display = read("packages/client-runtime/src/state/providerInstanceDisplay.ts");
+writeFileSync(
+  join(folder, "display.ts"),
+  [
+    `const PROVIDER_DISPLAY_NAMES = ${JSON.stringify(NAMES)};`,
+    "const defaultInstanceIdForDriver = (driver) => driver;",
+    display.match(/^function humanizeSlug\([\s\S]*?\n}\n/m)[0],
+    display.match(/^export function resolveProviderInstanceDisplayName\([\s\S]*?\n}\n/m)[0],
+  ].join("\n"),
+);
+const { resolveProviderInstanceDisplayName } = await import(join(folder, "display.ts"));
 rmSync(folder, { recursive: true });
 
 const print = (provider, path, more) => ({
@@ -181,8 +213,32 @@ const TOKENS = [
 const SHARES = [0, 0.0001, 0.001, 0.0025, 0.005, 0.12345, 0.5, 0.99949, 0.9995, 0.99999, 1];
 const NOWS = ["2026-12-21T12:34:56.789Z", "2026-10-25T01:30:00.000Z", "2026-03-30T00:10:00.000Z"];
 
+const LOGINS = [
+  ["claudeAgent", "claudeAgent", null],
+  ["claudeAgent", "claudeAgent", "Claude"],
+  ["claude_work", "claudeAgent", null],
+  ["claude_work", "claudeAgent", "Claude"],
+  ["claudeWorkAccount", "claudeAgent", ""],
+  ["claude-2", "claudeAgent", "  "],
+  ["spare", "claudeAgent", " My login "],
+  ["codex", "codex", null],
+  ["codex-2", "codex", "Codex"],
+  ["cursor", "cursor", null],
+  ["grok_b", "grok", null],
+  ["fx2", "fx", null],
+  ["someNewThing", "someNewThing", null],
+  ["a.b c'd__e", "claudeAgent", null],
+  ["__", "claudeAgent", null],
+];
+
 const out = {
   zone: ZONE,
+  logins: LOGINS.map(([instanceId, driver, displayName]) => [
+    instanceId,
+    driver,
+    displayName,
+    resolveProviderInstanceDisplayName({ instanceId, driver, ...(displayName === null ? {} : { displayName }) }),
+  ]),
   summaries: Object.fromEntries(
     Object.entries(SUMMARIES).map(([name, value]) => [name, { summary: value, usage: merged(value) }]),
   ),

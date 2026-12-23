@@ -16,7 +16,7 @@ use talia_native_testing::{Home, PATIENCE, Server, call};
 use crate::{FRAME, enter};
 
 /// One white point.
-const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x06\0\0\0\x1f\x15\xc4\x89\0\0\0\rIDATx\x9cc\xf8\xff\xff\xff\x7f\0\t\xfb\x03\xfd*\x86\xe3\x8a\0\0\0\0IEND\xaeB`\x82";
+pub(crate) const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x06\0\0\0\x1f\x15\xc4\x89\0\0\0\rIDATx\x9cc\xf8\xff\xff\xff\x7f\0\t\xfb\x03\xfd*\x86\xe3\x8a\0\0\0\0IEND\xaeB`\x82";
 
 pub(crate) fn now() -> Millis {
     talia_native::clock()
@@ -32,6 +32,7 @@ pub(crate) fn until(runtime: &mut Runtime<App>, what: &str, done: impl Fn(&Runti
             state_of(runtime)
         );
         runtime.frame(FRAME);
+        crate::still::watch(runtime);
         std::thread::sleep(Duration::from_millis(5));
     }
 }
@@ -57,7 +58,7 @@ fn state_of(runtime: &Runtime<App>) -> String {
     )
 }
 
-fn has_answer(runtime: &Runtime<App>, wanted: &str) -> bool {
+pub(crate) fn has_answer(runtime: &Runtime<App>, wanted: &str) -> bool {
     let thread = runtime.state.main().and_then(|main| main.thread());
     thread.is_some_and(|thread| {
         let mut texts = { thread.items.iter() }.filter_map(|item| match &item.kind {

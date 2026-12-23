@@ -10,10 +10,6 @@ use http_body_util::{BodyExt as _, Empty, Limited};
 use hyper::Request;
 use hyper::body::Bytes;
 use hyper::header::{ACCEPT, USER_AGENT};
-use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
-use hyper_util::client::legacy::Client;
-use hyper_util::client::legacy::connect::HttpConnector;
-use hyper_util::rt::TokioExecutor;
 use serde_json::{Value, json};
 use talia_contracts::TrimmedNonEmptyString;
 use talia_contracts_rpc::{UsagePricing, UsagePricingStatus};
@@ -38,26 +34,20 @@ pub trait PriceSource: Send + Sync {
     async fn fetch(&self, url: &str, accept: &str) -> Option<Value>;
 }
 
-type Pool = Client<HttpsConnector<HttpConnector>, Empty<Bytes>>;
+type Pool = talia_net::Client<Empty<Bytes>>;
 
 /// The public list on GitHub.
 #[derive(Default)]
 pub(crate) struct Online(OnceLock<Option<Pool>>);
 
-#[allow(
-    deprecated,
-    reason = "ring: aws-lc-rs is a C library that takes minutes to build"
-)]
 fn connect() -> Option<Pool> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let connector = HttpsConnectorBuilder::new()
-        .with_provider_and_native_roots(provider)
-        .map_err(|error| tracing::warn!(%error, "no TLS for the model prices"))
-        .ok()?
-        .https_only()
-        .enable_http1()
-        .build();
-    Some(Client::builder(TokioExecutor::new()).build(connector))
+    let mut connector = talia_net::connector(
+        talia_tls::client_config()
+            .map_err(|error| tracing::warn!(%error, "no TLS for the model prices"))
+            .ok()?,
+    );
+    connector.enforce_https();
+    Some(talia_net::client(connector))
 }
 
 #[async_trait]
@@ -86,6 +76,8 @@ struct State {
     failed_at: Option<i64>,
     status: UsagePricingStatus,
     loaded: bool,
+    /// A list was fetched by this run.
+    fetched_here: bool,
 }
 
 pub(crate) struct Prices {
@@ -116,6 +108,7 @@ impl Prices {
                 failed_at: None,
                 status: UsagePricingStatus::Unavailable,
                 loaded: false,
+                fetched_here: false,
             }),
             fetching: tokio::sync::Mutex::default(),
         }
@@ -140,6 +133,11 @@ impl Prices {
                 .map(DateTimeUtc::format_iso),
             known_models: state.table.len() as u64,
         })
+    }
+
+    /// Whether a list was fetched since the server started.
+    pub(crate) fn fetched_here(&self) -> bool {
+        self.state().fetched_here
     }
 
     /// The list of the last run.
@@ -221,6 +219,7 @@ impl Prices {
             state.fetched_at = Some(now);
             state.failed_at = None;
             state.status = UsagePricingStatus::Fresh;
+            state.fetched_here = true;
         }
         let file = self.file.clone();
         let save = tokio::task::spawn_blocking(move || {

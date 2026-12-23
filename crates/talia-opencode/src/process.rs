@@ -250,6 +250,7 @@ pub(crate) fn spawn(program: &str, args: &[String], env: &Env) -> Result<Startin
             spawn_error(program, &error)
         ))
     })?;
+    talia_prims::descriptors::give_back(child.id());
     let pid = child.id().unwrap_or_default();
     let group = Arc::new(Group::new(child.id()));
     let startup = Arc::new(Mutex::new(Startup::default()));
@@ -282,6 +283,15 @@ pub(crate) fn spawn(program: &str, args: &[String], env: &Env) -> Result<Startin
 }
 
 impl Starting {
+    /// Completes when the server has ended and what it left in its group is
+    /// killed.
+    pub fn gone(&self) -> impl Future<Output = ()> + Send + use<> {
+        let exit = wait_for(self.exit.clone());
+        async move {
+            exit.await;
+        }
+    }
+
     /// Waits until it says where it listens.
     pub async fn listening(
         mut self,

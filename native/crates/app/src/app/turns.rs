@@ -10,10 +10,11 @@ use serde_json::Value;
 use talia_native_client::Call;
 use talia_native_client::commands::{self, Delivery};
 use talia_native_client::connection::State as Connection;
-use talia_native_client::thread::Kind;
+use talia_native_client::thread::{Kind, RunStatus};
 use talia_native_client::timeline::Row;
 use talia_native_client::turns::compact::{self, Asking};
 use talia_native_client::turns::plan;
+use talia_native_client::turns::queue;
 
 use super::Main;
 
@@ -28,6 +29,25 @@ pub struct State {
     pub(super) plan_said: HashMap<String, (String, bool)>,
     /// A request to compact is on its way.
     compacting: bool,
+    /// The queued message whose words are in the message field.
+    edit: Option<QueueEdit>,
+    /// All of a long queue is shown.
+    pub queue_all: bool,
+    /// The queued message being dragged, and the place it would be dropped at.
+    queue_drag: Option<(String, usize)>,
+    pub banners: super::banners::State,
+}
+
+/// A queued message being written anew.
+struct QueueEdit {
+    thread: String,
+    run: String,
+    /// What it said when it was taken up.
+    original: String,
+    /// The text that is not in the field: the thread's own while the message is edited, and the
+    /// edit while another thread is open.
+    aside: String,
+    saving: bool,
 }
 
 /// The question where in the workspace to save a plan.
@@ -79,6 +99,238 @@ impl Main {
             main.turns.compacting = false;
             if answer.is_err() {
                 main.notice = Some("Failed to compact context.".to_owned());
+            }
+        });
+    }
+
+    /// The queued run whose words are in the message field.
+    #[must_use]
+    pub fn editing_queued(&self) -> Option<&str> {
+        let edit = self.turns.edit.as_ref()?;
+        (self.thread_id() == Some(edit.thread.as_str())).then_some(edit.run.as_str())
+    }
+
+    /// The thread's own words, while a queued message has the field.
+    pub(super) fn own_words_while_editing(&self) -> Option<&str> {
+        self.editing_queued()?;
+        self.turns.edit.as_ref().map(|edit| edit.aside.as_str())
+    }
+
+    /// [`Main::own_words_while_editing`], to be changed.
+    pub(super) fn kept_while_editing(&mut self) -> Option<&mut String> {
+        self.editing_queued()?;
+        self.turns.edit.as_mut().map(|edit| &mut edit.aside)
+    }
+
+    /// Why queued messages cannot be edited now, in the web app's words.
+    #[must_use]
+    pub fn edit_blocked(&self) -> Option<&'static str> {
+        let asked = self.question().is_some();
+        asked.then_some("Answer the question to edit queued messages")
+    }
+
+    /// Takes a queued message's words into the field; the thread's own are kept aside.
+    pub fn edit_queued(&mut self, run: &str) {
+        if self.edit_blocked().is_some() || self.turns.edit.as_ref().is_some_and(|e| e.saving) {
+            return;
+        }
+        self.cancel_queued_edit();
+        self.turns.edit = None;
+        self.leave_quotes();
+        let Some(thread) = self.thread() else {
+            return;
+        };
+        let Some(one) = thread
+            .queued
+            .iter()
+            .find(|one| one.run == run && one.editable)
+        else {
+            return;
+        };
+        let (thread, text) = (thread.id.clone(), one.text.clone());
+        self.turns.edit = Some(QueueEdit {
+            thread,
+            run: run.to_owned(),
+            original: text.clone(),
+            aside: self.draft_words(),
+            saving: false,
+        });
+        self.set_draft_words(&text);
+    }
+
+    /// Leaves the message as it was and puts the thread's own words back.
+    pub fn cancel_queued_edit(&mut self) {
+        if self.editing_queued().is_none() {
+            return;
+        }
+        if let Some(edit) = self.turns.edit.take_if(|edit| !edit.saving) {
+            self.leave_quotes();
+            self.set_draft_words(&edit.aside);
+        }
+    }
+
+    /// The thread's own words go back into the field, also while the edit is being saved: the
+    /// screen is replaced, and what the field holds goes with the thread.
+    pub(super) fn end_queued_edit(&mut self) {
+        if self.editing_queued().is_none() {
+            return;
+        }
+        if let Some(edit) = self.turns.edit.take() {
+            self.leave_quotes();
+            self.set_draft_words(&edit.aside);
+        }
+    }
+
+    /// What Send does while a queued message is edited.
+    pub(super) fn save_queued_edit(&mut self) {
+        let text = self.draft_words().trim().to_owned();
+        let Some(edit) = self.turns.edit.as_ref().filter(|edit| !edit.saving) else {
+            return;
+        };
+        if text.is_empty() {
+            return;
+        }
+        if text == edit.original.trim() {
+            self.cancel_queued_edit();
+            return;
+        }
+        let (thread, run) = (edit.thread.clone(), edit.run.clone());
+        let id = self.new_id("command");
+        let command = queue::edit(&id, &thread, &run, &text);
+        if let Some(edit) = &mut self.turns.edit {
+            edit.saving = true;
+        }
+        self.notice = None;
+        self.call(Call::command(command), move |main, answer| {
+            let Some(edit) = main.turns.edit.as_mut().filter(|edit| edit.run == run) else {
+                return;
+            };
+            edit.saving = false;
+            if answer.is_err() {
+                main.notice = Some("Could not save the edited queued message.".to_owned());
+            } else if main.editing_queued().is_some() {
+                main.cancel_queued_edit();
+            } else {
+                // Saved while another thread is open: its own words are still in the drafts.
+                main.turns.edit = None;
+            }
+        });
+    }
+
+    /// Puts the field's text aside and takes the other one, for the thread of the edit: when it
+    /// is left and when it is come back to.
+    pub(super) fn swap_queued_edit(&mut self) {
+        if self.editing_queued().is_none() {
+            return;
+        }
+        let shown = self.draft_words();
+        let kept = self.turns.edit.as_mut();
+        let Some(taken) = kept.map(|edit| std::mem::replace(&mut edit.aside, shown)) else {
+            return;
+        };
+        self.set_draft_words(&taken);
+    }
+
+    /// The message started or was taken away from elsewhere: what was written anew is kept if
+    /// the field has nothing of its own, and said to be lost if not.
+    pub(super) fn watch_queued_edit(&mut self) {
+        let gone = self.turns.edit.as_ref().is_some_and(|edit| {
+            let thread = self.thread().filter(|thread| thread.id == edit.thread);
+            !edit.saving
+                && thread.is_some_and(|thread| {
+                    thread.loaded && thread.queued.iter().all(|one| one.run != edit.run)
+                })
+        });
+        if !gone || self.editing_queued().is_none() {
+            return;
+        }
+        let Some(edit) = self.turns.edit.take() else {
+            return;
+        };
+        let changed = self.draft_words().trim() != edit.original.trim();
+        if changed && edit.aside.is_empty() {
+            self.notice = Some("Your unsaved edit was kept in the composer.".to_owned());
+            return;
+        }
+        self.set_draft_words(&edit.aside);
+        if changed {
+            self.notice = Some("Your unsaved edit was discarded.".to_owned());
+        }
+    }
+
+    /// "Send now": into the turn that runs, or with nothing running as a turn of its own.
+    pub fn send_queued(&mut self, run: &str) {
+        let Some(thread) = self.thread() else {
+            return;
+        };
+        let active = thread
+            .runs
+            .iter()
+            .any(|run| run.status == RunStatus::Running);
+        if active {
+            self.queued(run, true);
+            return;
+        }
+        let thread = thread.id.clone();
+        let id = self.new_id("command");
+        self.queue_command(
+            queue::start(&id, &thread, run),
+            "Could not send queued message",
+        );
+    }
+
+    /// One place up or down the queue.
+    pub fn move_queued(&mut self, run: &str, down: bool) {
+        let Some(thread) = self.thread() else {
+            return;
+        };
+        let runs: Vec<&str> = thread.queued.iter().map(|one| one.run.as_str()).collect();
+        let at = runs.iter().position(|one| *one == run);
+        let Some(before) = at.and_then(|at| queue::moved(&runs, at, down)) else {
+            return;
+        };
+        let (thread, before) = (thread.id.clone(), before.map(str::to_owned));
+        let id = self.new_id("command");
+        let command = queue::reorder(&id, &thread, run, before.as_deref());
+        self.queue_command(command, "Could not move the queued message");
+    }
+
+    /// The queued message being dragged and the place it would be dropped at.
+    #[must_use]
+    pub fn dragged_queued(&self) -> Option<(&str, usize)> {
+        let (run, to) = self.turns.queue_drag.as_ref()?;
+        Some((run, *to))
+    }
+
+    /// Shows the queued message at place `to` while it is dragged there.
+    pub fn drag_queued(&mut self, run: &str, to: usize) {
+        self.turns.queue_drag = Some((run.to_owned(), to));
+    }
+
+    /// Ends a drag: with `keep` the message is moved to where it was shown.
+    pub fn drop_queued(&mut self, keep: bool) {
+        let Some((run, to)) = self.turns.queue_drag.take().filter(|_| keep) else {
+            return;
+        };
+        let Some(thread) = self.thread() else {
+            return;
+        };
+        let runs: Vec<&str> = thread.queued.iter().map(|one| one.run.as_str()).collect();
+        let at = runs.iter().position(|one| *one == run);
+        let Some(before) = at.and_then(|at| queue::dropped(&runs, at, to)) else {
+            return;
+        };
+        let (thread, before) = (thread.id.clone(), before.map(str::to_owned));
+        let id = self.new_id("command");
+        let command = queue::reorder(&id, &thread, &run, before.as_deref());
+        self.queue_command(command, "Could not move the queued message");
+    }
+
+    fn queue_command(&mut self, command: Value, failed: &'static str) {
+        self.notice = None;
+        self.call(Call::command(command), move |main, answer| {
+            if let Err(refusal) = answer {
+                main.notice = Some(format!("{failed}. {}", refusal.text));
             }
         });
     }

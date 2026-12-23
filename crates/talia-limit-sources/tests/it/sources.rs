@@ -1,6 +1,7 @@
 //! The usage limit sources, against what upstream's server said of the same
 //! made-up hub and addresses (`tests/oracle/sources.mjs`).
 
+use std::io::Write as _;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -8,6 +9,8 @@ use anyhow::{Context as _, Result, anyhow, ensure};
 use axum::body::Bytes;
 use axum::http::{HeaderMap, Method, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
+use flate2::Compression;
+use flate2::write::GzEncoder;
 use futures_util::StreamExt as _;
 use serde_json::{Map, Value, json};
 use talia_app::{ConfigPart, RpcError, RpcRequest, assemble};
@@ -50,10 +53,15 @@ impl Played {
         let authorization = headers
             .get(header::AUTHORIZATION)
             .and_then(|value| value.to_str().ok());
+        let named = ["accept", "accept-encoding", "user-agent", "content-type"].map(|name| {
+            let value = headers.get(name).and_then(|value| value.to_str().ok());
+            (name.to_owned(), json!(value))
+        });
         lock(&self.requests).push(json!({
             "request": format!("{method} {path}"),
             "authorization": authorization,
             "body": sent,
+            "headers": named.into_iter().collect::<Map<_, _>>(),
         }));
         let Some(found) = lock(&self.answers).get(&key).cloned() else {
             return StatusCode::NOT_FOUND.into_response();
@@ -74,7 +82,26 @@ impl Played {
             }
             None => found["body"].as_str().unwrap_or_default().to_owned(),
         };
-        let mut response = (status.unwrap_or(StatusCode::OK), body).into_response();
+        // Compressed wherever the caller takes it, as the recording's hub does.
+        let takes = headers
+            .get(header::ACCEPT_ENCODING)
+            .and_then(|value| value.to_str().ok());
+        let gzip = takes.is_some_and(|takes| takes.contains("gzip"));
+        let mut response = if gzip {
+            let mut packed = GzEncoder::new(Vec::new(), Compression::default());
+            let body = packed
+                .write_all(body.as_bytes())
+                .and_then(|()| packed.finish());
+            let coding = [(header::CONTENT_ENCODING, "gzip")];
+            (
+                status.unwrap_or(StatusCode::OK),
+                coding,
+                body.unwrap_or_default(),
+            )
+                .into_response()
+        } else {
+            (status.unwrap_or(StatusCode::OK), body).into_response()
+        };
         let location = found["location"].as_str();
         if let Some(location) = location.and_then(|location| location.parse().ok()) {
             response.headers_mut().insert(header::LOCATION, location);
@@ -163,6 +190,7 @@ async fn the_usage_limit_sources_are_upstreams() -> Result<()> {
     });
     let clock = ManualClock::at(NOW);
     let around = Around {
+        vault: None,
         clock: clock.clone(),
         settings: Arc::new(Settings(Mutex::new(Arc::new(serde_json::from_value(
             settings,

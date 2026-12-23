@@ -19,7 +19,7 @@ use talia_prims::js;
 use talia_provider::McpCapability;
 
 use super::grouping::SpawnGroups;
-use super::links::thread_link;
+use super::links::thread_link_for;
 use super::notice::Launched;
 use super::{Services, output};
 use crate::caller::Caller;
@@ -589,7 +589,7 @@ impl Launch {
         let environment = services.environment_id().await?;
         let id = thread["id"].as_str().unwrap_or_default();
         let title = thread["title"].as_str().unwrap_or_default();
-        let link = thread_link(environment, id, title);
+        let link = thread_link_for(caller, environment, id, title);
         if let Some(delegated) = notify
             && let Some(own) = own
             && let Some(run) = run.and_then(|run| run["id"].as_str())

@@ -44,6 +44,11 @@ pub(crate) fn write_command(
     options: &ServerOptions,
     program: &Path,
 ) -> io::Result<Option<PathBuf>> {
+    // `talia browser` looks for a server in `userdata`: not for one that keeps
+    // its data in `dev` (`--dev-url` without `--base-dir`).
+    if options.state_dir != options.base_dir.join("userdata") {
+        return Ok(None);
+    }
     script(&options.state_dir, &options.base_dir, program)
 }
 

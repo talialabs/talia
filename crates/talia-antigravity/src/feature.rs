@@ -7,11 +7,12 @@ use async_trait::async_trait;
 use indexmap::IndexMap;
 use serde_json::Value;
 use talia_acp::session::{AcpAdapter, Host, Instance as Adapter};
+use talia_agent_scope::AgentScopes;
 use talia_app::{Feature, Need, Phase, Registry, ServerOptions, Want};
 use talia_claude::ClaudeModels;
 use talia_claude_cli::process_env;
 use talia_kernel::{
-    Cause, DriverFactory, DriverList, Env, ProviderSnapshots, ProviderStatus, TextGenerator,
+    Cause, DriverFactory, DriverList, Env, ProviderSnapshots, ProviderStatus, Reads, TextGenerator,
     TextQuestion,
 };
 use talia_model::ProviderInstanceId;
@@ -23,6 +24,7 @@ use crate::flavor::{Antigravity, DRIVER};
 use crate::launch::Instance;
 use crate::links::SignedIn;
 use crate::managed::{self, Runtimes};
+use crate::native_work;
 use crate::spawner::{Leasing, Marked};
 use crate::status::Status;
 use crate::storage::Diagnosed;
@@ -49,6 +51,7 @@ impl Feature for AntigravityFeature {
             options: app.needs::<ServerOptions>(),
             mcp: app.wants::<McpSessions>(),
             continuations: app.wants::<Continuations>(),
+            scopes: app.wants::<AgentScopes>(),
             snapshots: app.wants::<dyn ProviderSnapshots>(),
             host: OnceLock::new(),
             catalogs: Arc::clone(&catalogs),
@@ -71,6 +74,12 @@ impl Feature for AntigravityFeature {
         });
         // `talia-install` asks what of the managed runtime is in use.
         app.provides::<Runtimes>(Arc::clone(&driver.runtimes));
+        // What the helpers of a subagent did is in `agy`'s records only.
+        let (reads, options) = (app.wants::<dyn Reads>(), app.needs::<ServerOptions>());
+        app.unary("orchestration.getNativeChildWork", move |request| {
+            let (reads, options) = (reads.get().map(Arc::clone), Arc::clone(options.get()));
+            async move { native_work::answer(reads, &options.state_dir, request).await }
+        });
         let driver = Arc::new_cyclic(|me| {
             driver.me = me.clone();
             driver
@@ -88,6 +97,7 @@ struct Driver {
     options: Need<ServerOptions>,
     mcp: Want<McpSessions>,
     continuations: Want<Continuations>,
+    scopes: Want<AgentScopes>,
     snapshots: Want<dyn ProviderSnapshots>,
     host: OnceLock<Host>,
     catalogs: Arc<Catalogs>,
@@ -108,6 +118,7 @@ impl Driver {
             attachments_dir: self.options.get().state_dir.join("attachments"),
             mcp: self.mcp.get().cloned().unwrap_or_default(),
             continuations: self.continuations.get().cloned().unwrap_or_default(),
+            scopes: AgentScopes::of(&self.scopes),
         })
     }
 

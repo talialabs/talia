@@ -10,7 +10,7 @@ use talia_kernel::{ThreadHit, ThreadHitSource, ThreadSearch};
 use talia_model::ProjectId;
 use talia_prims::js;
 
-use super::links::thread_link;
+use super::links::thread_link_for;
 use super::{Services, output};
 use crate::caller::Caller;
 use crate::tool::{Tool, ToolCall, ToolError, ToolOutput};
@@ -32,8 +32,8 @@ impl Tool for Search {
     }
 }
 
-fn found(environment: &str, hit: ThreadHit) -> Value {
-    let link = thread_link(environment, hit.thread_id.as_str(), &hit.title);
+fn found(caller: &Caller, environment: &str, hit: ThreadHit) -> Value {
+    let link = thread_link_for(caller, environment, hit.thread_id.as_str(), &hit.title);
     let mut row = json!({
         "threadId": hit.thread_id,
         "projectId": hit.project_id,
@@ -79,7 +79,7 @@ impl Search {
         let environment = services.environment_id().await?;
         let matches: Vec<Value> = hits
             .into_iter()
-            .map(|hit| found(environment, hit))
+            .map(|hit| found(caller, environment, hit))
             .collect();
         let result = json!({
             "currentThreadId": caller.thread_id(),
