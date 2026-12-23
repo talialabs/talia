@@ -194,7 +194,7 @@ impl BranchLookup {
 
     /// Reads TanStack Source too.
     #[must_use]
-    pub(crate) fn with_hosted(mut self, api: Arc<Api>) -> Self {
+    pub fn with_hosted(mut self, api: Arc<Api>) -> Self {
         self.hosted = Some(api);
         self
     }

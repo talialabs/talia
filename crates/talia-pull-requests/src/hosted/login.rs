@@ -264,6 +264,11 @@ impl Logins {
         Ok(token.filter(|token| !token.is_empty()).map(Token::new))
     }
 
+    /// What Settings say of the hosts.
+    pub(crate) fn settings(&self) -> &dyn LoginSettings {
+        self.settings.as_ref()
+    }
+
     pub(crate) fn now(&self) -> i64 {
         self.clock.now_millis()
     }

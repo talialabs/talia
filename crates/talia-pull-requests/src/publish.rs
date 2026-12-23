@@ -1,7 +1,7 @@
 //! `sourceControl.publishRepository`: a local project becomes a repository on
-//! GitHub, GitLab, Forgejo or Bitbucket, added as a remote and pushed (upstream
-//! `SourceControlRepositoryService.publishRepository` and those providers'
-//! `createRepository`).
+//! GitHub, GitLab, Forgejo, Bitbucket or TanStack Source, added as a remote and
+//! pushed (upstream `SourceControlRepositoryService.publishRepository` and those
+//! providers' `createRepository`).
 
 use std::path::Path;
 
@@ -16,6 +16,7 @@ use crate::gitlab::Unmade;
 use crate::hosted::bitbucket_slug;
 use crate::remote;
 use crate::repository;
+use crate::tanstack_repository;
 
 /// Upstream's words where no provider explains itself, which none does here.
 const UNFINISHED: &str = "The source control operation could not be completed.";
@@ -64,6 +65,7 @@ impl Repositories {
             }
             "forgejo" => self.create_on_forge(cwd, text("repository"), private).await,
             "bitbucket" => self.create_on_bitbucket(text("repository"), private).await,
+            "tanstack-source" => self.create_on_tanstack(text("repository"), private).await,
             _ => return Err(failed(NOT_BUILT)),
         };
         let created = created.map_err(|detail| failed(&detail))?;
@@ -256,6 +258,24 @@ impl Repositories {
             name_with_owner: urls.name_with_owner,
             url: urls.url,
             ssh_url: urls.ssh_url,
+        })
+    }
+
+    /// TanStack Source's `createRepository`. An error is what the reader is
+    /// told.
+    async fn create_on_tanstack(&self, asked: &str, private: bool) -> Result<Created, String> {
+        let api = self.api.as_deref().ok_or_else(|| UNFINISHED.to_owned())?;
+        let made = tanstack_repository::publish(api, asked, private).await;
+        let found = made.map_err(|why| match why {
+            Unmade::Refused => UNFINISHED.to_owned(),
+            Unmade::Unsure => "TanStack Source gave no clear answer. The repository may already \
+                 have been made; look there before trying again."
+                .to_owned(),
+        })?;
+        Ok(Created {
+            name_with_owner: found.name,
+            url: found.url.clone(),
+            ssh_url: found.url,
         })
     }
 

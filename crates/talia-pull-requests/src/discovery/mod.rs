@@ -6,6 +6,7 @@ mod claim;
 mod forgejo;
 mod parse;
 mod probe;
+mod tanstack;
 
 pub use claim::Claims;
 pub(crate) use forgejo::forgejo_account_host;
@@ -23,7 +24,7 @@ use talia_prims::Clock;
 use self::probe::{Auth, Cli, Probed, Ran, Runner, TIMEOUT, describe, option};
 use crate::forgejo::ForgejoCli;
 use crate::github::{APP_NAME, Context, GitHub, GitHubError, HostSettings, RestRequest, Transport};
-use crate::hosted::{Asked, Configured, bitbucket_user};
+use crate::hosted::{Api, Asked, Configured, bitbucket_user};
 use talia_kernel::{SecretReader, read_secret, secret_reference};
 
 /// How long a provider with no program may take to say who it is.
@@ -62,6 +63,7 @@ pub struct Discovery {
     settings: Arc<dyn HostSettings>,
     runner: Runner,
     cwd: PathBuf,
+    hosted: Option<Arc<Api>>,
 }
 
 const AUTH: &str = "source-control.discovery.auth";
@@ -316,7 +318,15 @@ impl Discovery {
                 clock,
             },
             cwd,
+            hosted: None,
         }
+    }
+
+    /// Checks a token of TanStack Source over `api`.
+    #[must_use]
+    pub fn with_hosted(mut self, api: Arc<Api>) -> Self {
+        self.hosted = Some(api);
+        self
     }
 
     /// The answer of `server.discoverSourceControl`.
@@ -539,46 +549,6 @@ impl Discovery {
         });
         let forgejo = ForgejoCli::new(env.collect(), Arc::clone(&self.runner.clock));
         forgejo::item(&self.runner, &forgejo, &self.cwd).await
-    }
-
-    /// `src` has no version command: its sign-in status is the only question.
-    async fn tanstack(&self) -> Item {
-        let tool = cli("src", &[], TANSTACK_HINT);
-        let item = |available: bool, auth: Auth| Item {
-            kind: "tanstack-source",
-            label: "TanStack Source",
-            executable: Some(tool.executable),
-            probed: Probed {
-                available,
-                version: None,
-                install_hint: TANSTACK_HINT.to_owned(),
-                detail: None,
-            },
-            auth,
-            app_sign_in: false,
-        };
-        if !self.runner.found(tool.executable) {
-            return item(false, Auth::new("unknown").detail(TANSTACK_HINT));
-        }
-        let ran = self
-            .runner
-            .run(
-                tool.executable,
-                &["auth", "status"],
-                &self.cwd,
-                &[("SRC_NO_TELEMETRY", "1")],
-                TIMEOUT,
-            )
-            .await;
-        let status = if ran.is_ok() {
-            "unauthenticated"
-        } else {
-            "unknown"
-        };
-        let auth = Auth::new(status).host("source.tanstack.com").detail(
-            "Run `src auth login --web --hostname source.tanstack.com` to sign the src CLI in.",
-        );
-        item(true, auth)
     }
 
     /// Bitbucket has no tool: its API says who the token is for.

@@ -6,6 +6,7 @@
 use serde::Deserialize;
 use serde_json::json;
 
+use crate::gitlab::Unmade;
 use crate::hosted::{Api, ApiError, Forge};
 use crate::tanstack::{self, Client, HOST, decoded, failed};
 
@@ -67,4 +68,26 @@ pub(crate) async fn create(
     let new = json!({ "name": name, "owner": owner, "visibility": visibility });
     let sent = api.request(Forge::TanStackSource, HOST, "POST", "/repos", Some(&new));
     found(&sent.await?)
+}
+
+/// Where the repository somebody named is cloned from, for "Add project".
+/// Upstream tells the reader nothing of why it could not say.
+pub(crate) async fn looked_up(api: &Api, asked: &str) -> Option<Found> {
+    let repository = tanstack::named(asked)?;
+    read(api, &repository).await.ok()
+}
+
+/// Makes the repository the publish dialog asks for. Without a clear answer it
+/// may have been made, also when the answer to a success cannot be read.
+pub(crate) async fn publish(api: &Api, asked: &str, private: bool) -> Result<Found, Unmade> {
+    let repository = tanstack::named(asked).ok_or(Unmade::Refused)?;
+    let visibility = if private { "private" } else { "public" };
+    let made = create(api, &repository, visibility).await;
+    made.map_err(|error| {
+        let unread = error.detail == "TanStack Source returned an unreadable response.";
+        match unread || tanstack::unclear(&error).is_some() {
+            true => Unmade::Unsure,
+            false => Unmade::Refused,
+        }
+    })
 }

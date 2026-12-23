@@ -623,7 +623,7 @@ impl Listing {
 
     /// Also lists and shows the projects on TanStack Source, asked with `api`.
     #[must_use]
-    pub(crate) fn with_hosted(mut self, api: Arc<Api>) -> Self {
+    pub fn with_hosted(mut self, api: Arc<Api>) -> Self {
         self.hosted = Some(api);
         self
     }
