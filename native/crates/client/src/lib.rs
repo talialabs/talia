@@ -26,6 +26,7 @@ pub mod file_link;
 pub mod find;
 pub mod forks;
 pub mod http;
+pub mod handoff;
 pub mod issues;
 /// What the ranking of [`palette`] needs of JavaScript's strings: the server's file.
 #[path = "../../../../crates/talia-search/src/js.rs"]

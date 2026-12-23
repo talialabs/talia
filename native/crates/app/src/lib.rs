@@ -49,6 +49,8 @@ pub mod find_view;
 mod forks_scenes;
 mod forks_view;
 pub mod git_actions;
+mod handoff_scenes;
+mod handoff_view;
 pub mod icons;
 mod issue_links_scenes;
 pub mod issue_links_view;
@@ -285,6 +287,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         ))
         .children(issue_links_view::picker(app, main, dark))
         .children(thread_pulls_view::dialog(app, main, dark))
+        .children(handoff_view::dialog(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
         .children(pages_view::overlay(app, main, dark, cx.window_size()))
         .children(palette_view::overlay(app, main, dark))

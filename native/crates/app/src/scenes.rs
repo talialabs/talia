@@ -47,6 +47,7 @@ use crate::settings_scenes;
 use crate::sign_in_scenes;
 use crate::subagent_scenes;
 use crate::terminal_scenes;
+use crate::handoff_scenes;
 use crate::thread_pulls_scenes;
 use crate::threads_scenes;
 use crate::turns_scenes;
@@ -178,6 +179,18 @@ pub const ALL: &[(&str, Scene)] = &[
     ("pulls-chosen-dark", |app| pulls_scenes::chosen(app, true)),
     ("pulls-filter-labels", |app| {
         pulls_scenes::filter_labels(app, false)
+    }),
+    ("handoff", |app| handoff_scenes::question(app, false)),
+    ("handoff-dark", |app| handoff_scenes::question(app, true)),
+    ("handoff-moved", |app| {
+        handoff_scenes::moved(app, false, "departed")
+    }),
+    ("handoff-failed", |app| {
+        handoff_scenes::moved(app, true, "failed")
+    }),
+    ("linked-machines", |app| handoff_scenes::linked(app, false)),
+    ("linked-machines-dark", |app| {
+        handoff_scenes::linked(app, true)
     }),
     ("linked-pulls", |app| thread_pulls_scenes::panel(app, false)),
     ("linked-pulls-dark", |app| {

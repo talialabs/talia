@@ -60,6 +60,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Providers => providers(look, main),
         Page::Threads => threads(look, main, &mut layer),
         Page::Scheduled => scheduled_view::page(look, main, &mut layer, app.now),
+        Page::Links => crate::handoff_view::page(look, main, app.now),
     };
     let problem = main.settings_problem().map(|words| {
         text(words.to_owned())
@@ -83,7 +84,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
                 main.close_settings();
             }
         })
-        .child(nav(look, page))
+        .child(nav(look, page, main.links_offered()))
         .child(
             col()
                 .grow(1.0)
@@ -165,7 +166,7 @@ fn header(look: &Look, page: Page) -> El {
         )
 }
 
-fn nav(look: &Look, page: Page) -> El {
+fn nav(look: &Look, page: Page, links: bool) -> El {
     let item = |one: Page, sign: &'static Icon| {
         let on = one == page;
         let entry = row()
@@ -219,6 +220,7 @@ fn nav(look: &Look, page: Page) -> El {
         .child(item(Page::Providers, &icons::AGENT))
         .child(item(Page::Threads, &icons::THREADS))
         .child(item(Page::Scheduled, &icons::TIMER))
+        .children(links.then(|| item(Page::Links, &icons::SERVER)))
 }
 
 pub(crate) fn heading(look: &Look, words: &str) -> El {

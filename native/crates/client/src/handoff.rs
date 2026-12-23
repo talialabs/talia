@@ -1,0 +1,314 @@
+//! Moving a thread to a linked machine, and the machines this server is linked with: what is
+//! sent, and what the answers mean (`threadHandoff.*`, `peerLinks.list`; the web app's
+//! `state/peerLinks.ts`).
+
+use std::time::Duration;
+
+use serde::{Deserialize, Deserializer};
+use serde_json::{Value, json};
+
+use crate::Call;
+use crate::time::{Millis, millis};
+
+/// Asking the other machines what they have.
+const ASKING: Duration = Duration::from_secs(2 * 60);
+/// The move itself sends the thread's work over.
+const MOVING: Duration = Duration::from_secs(15 * 60);
+/// A link that ends within this is said to.
+const WARN_DAYS: i64 = 5;
+
+fn text<'de, D: Deserializer<'de>>(from: D) -> Result<String, D::Error> {
+    Ok(Option::<String>::deserialize(from)?.unwrap_or_default())
+}
+
+/// Where a thread's move stands, as its shell says it.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Handoff {
+    /// `pending`, `departing`, `departed` or `failed`.
+    pub state: String,
+    pub handoff_id: String,
+    pub environment_id: String,
+    /// What the server calls the other machine.
+    pub label: String,
+    /// The thread's id there, once it has arrived.
+    pub thread_id: Option<String>,
+    pub last_error: Option<String>,
+}
+
+impl Handoff {
+    /// The copy here takes no messages (`threadHandoffClosesComposer`).
+    #[must_use]
+    pub fn closes_composer(&self) -> bool {
+        matches!(self.state.as_str(), "departing" | "departed")
+    }
+
+    /// A move may be started (`threadCanStartHandoff`).
+    #[must_use]
+    pub fn may_start(handoff: Option<&Self>) -> bool {
+        handoff.is_none_or(|handoff| handoff.state == "failed")
+    }
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Project {
+    pub id: String,
+    #[serde(deserialize_with = "text")]
+    pub title: String,
+    #[serde(deserialize_with = "text")]
+    pub workspace_root: String,
+}
+
+/// A linked machine the thread could go to.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Target {
+    pub environment_id: String,
+    pub label: String,
+    /// Why it cannot go there, or what has to be chosen first.
+    pub reason: Option<String>,
+    pub project_selection_required: bool,
+    pub project_choices: Option<Vec<Project>>,
+}
+
+impl Target {
+    /// It can be chosen.
+    #[must_use]
+    pub fn open(&self) -> bool {
+        self.reason.is_none() || self.project_selection_required
+    }
+}
+
+/// The answer of [`options`].
+#[must_use]
+pub fn targets(answer: &Value) -> Vec<Target> {
+    Vec::<Target>::deserialize(&answer["options"]).unwrap_or_default()
+}
+
+/// The machine a move starts on (`defaultHandoffTarget`): the picked one while it can take the
+/// thread, else the only one that can.
+#[must_use]
+pub fn chosen<'a>(targets: &'a [Target], picked: Option<&str>) -> Option<&'a Target> {
+    let mut open = targets.iter().filter(|target| target.open());
+    let found = open
+        .clone()
+        .find(|target| Some(target.environment_id.as_str()) == picked);
+    found.or_else(|| {
+        let only = open.next();
+        only.filter(|_| open.next().is_none())
+    })
+}
+
+#[must_use]
+pub fn options(thread: &str) -> Call {
+    Call::read("threadHandoff.options", json!({ "threadId": thread })).within(ASKING)
+}
+
+/// Sent once: a move is never asked for again by itself.
+#[must_use]
+pub fn start(thread: &str, environment: &str, project: Option<&str>) -> Call {
+    let mut payload = json!({"threadId": thread, "environmentId": environment});
+    if let Some(project) = project {
+        payload["projectId"] = project.into();
+    }
+    Call::change("threadHandoff.start", payload).within(MOVING)
+}
+
+/// Keeps a waiting thread here, or clears a move that failed.
+#[must_use]
+pub fn cancel(thread: &str, handoff: &str) -> Call {
+    let payload = json!({"threadId": thread, "handoffId": handoff});
+    Call::change("threadHandoff.cancel", payload)
+}
+
+/// The state of the folder that goes along.
+#[must_use]
+pub fn status(cwd: &str) -> Call {
+    Call::read("vcs.refreshStatus", json!({ "cwd": cwd }))
+}
+
+/// The branch and what of it is not committed, in words.
+#[must_use]
+pub fn goes_along(status: &Value) -> Vec<String> {
+    if status["isRepo"] == json!(false) {
+        return Vec::new();
+    }
+    let mut said = Vec::new();
+    if let Some(branch) = status["refName"].as_str() {
+        said.push(format!("Branch {branch}"));
+    }
+    if let Some(changes) = status["hasWorkingTreeChanges"].as_bool() {
+        let files = status["workingTree"]["files"].as_array().map_or(0, Vec::len);
+        said.push(match (changes, files) {
+            (false, _) => "No uncommitted changes".to_owned(),
+            (true, 1) => "1 file with uncommitted changes".to_owned(),
+            (true, 0) => "Uncommitted changes".to_owned(),
+            (true, files) => format!("{files} files with uncommitted changes"),
+        });
+    }
+    said
+}
+
+/// A machine this server is linked with.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Link {
+    pub environment_id: String,
+    pub label: String,
+    pub urls: Vec<String>,
+    pub access: String,
+    pub expires_at: String,
+    pub last_error: Option<String>,
+    /// `reachable`, `unreachable` or `expired`.
+    pub status: String,
+}
+
+/// How a link is doing (`peerLinkHealth`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Health {
+    /// With the days left, when they are few.
+    Reachable(Option<i64>),
+    Unreachable(Option<String>),
+    /// It answers, but the last call over it failed.
+    Failing(String),
+    Expired,
+}
+
+impl Health {
+    /// In a sentence (`peerLinkStatusText`).
+    #[must_use]
+    pub fn words(&self) -> String {
+        match self {
+            Self::Expired => "Expired. Link it again with a new pairing code.".to_owned(),
+            Self::Unreachable(detail) => detail
+                .clone()
+                .unwrap_or_else(|| "Not answering right now.".to_owned()),
+            Self::Failing(detail) => detail.clone(),
+            Self::Reachable(Some(1)) => "Expires in 1 day. Link it again to renew.".to_owned(),
+            Self::Reachable(Some(days)) => {
+                format!("Expires in {days} days. Link it again to renew.")
+            }
+            Self::Reachable(None) => "Reachable".to_owned(),
+        }
+    }
+}
+
+impl Link {
+    #[must_use]
+    pub fn health(&self, now: Millis) -> Health {
+        const DAY: i64 = 24 * 60 * 60 * 1000;
+        let left = millis(&self.expires_at).map(|at| at - now);
+        if self.status == "expired" || left.is_some_and(|left| left <= 0) {
+            return Health::Expired;
+        }
+        if self.status == "unreachable" {
+            return Health::Unreachable(self.last_error.clone());
+        }
+        if let Some(error) = &self.last_error {
+            return Health::Failing(error.clone());
+        }
+        let days = left.map(|left| (left + DAY - 1) / DAY);
+        Health::Reachable(days.filter(|days| *days <= WARN_DAYS))
+    }
+
+    /// What the link may do there.
+    #[must_use]
+    pub fn access_words(&self) -> &'static str {
+        match self.access.as_str() {
+            "full-access" => "Full access",
+            "auto" => "Auto",
+            "auto-accept-edits" => "Auto-accept edits",
+            "approval-required" => "Supervised",
+            "read-only" => "Read only",
+            _ => "",
+        }
+    }
+}
+
+#[must_use]
+pub fn list() -> Call {
+    Call::read("peerLinks.list", json!({})).within(ASKING)
+}
+
+/// The answer of [`list`].
+#[must_use]
+pub fn links(answer: &Value) -> Vec<Link> {
+    Vec::<Link>::deserialize(&answer["links"]).unwrap_or_default()
+}
+
+/// Whether the server says it links to other machines (`offersLinkedEnvironments`).
+#[must_use]
+pub fn offered(config: &Value) -> bool {
+    config["environment"]["capabilities"]["peerLinks"] == json!(true)
+        && config["managedPolicy"]["limits"]["linkedEnvironments"] != json!(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn target(id: &str, reason: Option<&str>) -> Target {
+        Target {
+            environment_id: id.into(),
+            reason: reason.map(str::to_owned),
+            ..Target::default()
+        }
+    }
+
+    #[test]
+    fn only_a_sole_machine_is_chosen_for_the_user() {
+        let two = [target("a", None), target("b", None)];
+        assert_eq!(chosen(&two, None), None);
+        assert_eq!(chosen(&two, Some("b")), Some(&two[1]));
+        let one = [target("a", Some("off")), target("b", None)];
+        assert_eq!(chosen(&one, Some("a")), Some(&one[1]));
+    }
+
+    #[test]
+    fn a_move_is_sent_once() {
+        assert!(!start("t", "e", None).asks_again());
+        assert!(!cancel("t", "h").asks_again());
+        let with = start("t", "e", Some("p")).payload;
+        assert_eq!(
+            with,
+            json!({"threadId": "t", "environmentId": "e", "projectId": "p"})
+        );
+    }
+
+    #[test]
+    fn a_link_is_as_healthy_as_its_last_call() {
+        let link = |status: &str, error: Option<&str>, expires: &str| Link {
+            status: status.into(),
+            last_error: error.map(str::to_owned),
+            expires_at: expires.into(),
+            ..Link::default()
+        };
+        let now = millis("2026-12-20T00:00:00.000Z").expect("a time");
+        let far = "2027-03-01T00:00:00.000Z";
+        let health = |link: Link| link.health(now);
+        assert_eq!(health(link("reachable", None, far)), Health::Reachable(None));
+        assert_eq!(
+            health(link("reachable", Some("revoked"), far)),
+            Health::Failing("revoked".into())
+        );
+        assert_eq!(
+            health(link("reachable", None, "2026-12-22T00:00:00.000Z")),
+            Health::Reachable(Some(2))
+        );
+        assert_eq!(
+            health(link("reachable", None, "2026-12-19T00:00:00.000Z")),
+            Health::Expired
+        );
+    }
+
+    #[test]
+    fn the_folder_is_described() {
+        let status = json!({"isRepo": true, "refName": "horn", "hasWorkingTreeChanges": true,
+            "workingTree": {"files": [{}, {}]}});
+        assert_eq!(
+            goes_along(&status),
+            ["Branch horn", "2 files with uncommitted changes"]
+        );
+    }
+}

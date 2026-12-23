@@ -20,6 +20,8 @@ pub enum Page {
     Providers,
     Threads,
     Scheduled,
+    /// The machines the server is linked with.
+    Links,
 }
 
 impl Page {
@@ -32,6 +34,7 @@ impl Page {
             Self::Providers => "providers",
             Self::Threads => "threads",
             Self::Scheduled => "scheduled",
+            Self::Links => "links",
         }
     }
 
@@ -43,6 +46,7 @@ impl Page {
             Self::Providers => "Providers",
             Self::Threads => "Threads",
             Self::Scheduled => "Scheduled tasks",
+            Self::Links => "Linked machines",
         }
     }
 }
@@ -126,6 +130,7 @@ impl Main {
         self.settings.choosing = None;
         self.settings.problem = None;
         self.usage_settings_opened();
+        self.links_opened();
         self.close_menu();
         self.sync_sign_in();
         self.sync_scheduled();

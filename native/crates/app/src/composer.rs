@@ -71,6 +71,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .box_shadow(look.raised_shadow)
         .children(crate::failed::strip(look, main))
         .children(crate::clone_banner::view(look, main))
+        .children(crate::handoff_view::banner(app, look, main))
         .children(crate::sign_in_view::notice(look, main))
         .children(limits::notice(look, main, app.now))
         .children(crate::background_view::lines(look, main, app.now))

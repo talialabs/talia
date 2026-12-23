@@ -57,7 +57,7 @@ fn state_of(runtime: &Runtime<App>) -> String {
     )
 }
 
-fn has_answer(runtime: &Runtime<App>, wanted: &str) -> bool {
+pub(crate) fn has_answer(runtime: &Runtime<App>, wanted: &str) -> bool {
     let thread = runtime.state.main().and_then(|main| main.thread());
     thread.is_some_and(|thread| {
         let mut texts = { thread.items.iter() }.filter_map(|item| match &item.kind {
