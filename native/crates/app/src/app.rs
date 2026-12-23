@@ -9,6 +9,7 @@ pub mod appearance;
 pub mod archive;
 mod asked;
 pub mod background;
+pub mod banners;
 pub mod browse;
 pub mod browser;
 mod calls;
@@ -37,6 +38,7 @@ pub mod notices;
 pub mod offline;
 pub mod outside;
 pub mod pages;
+pub mod palette;
 pub mod places;
 pub mod preferences;
 pub mod project;
@@ -45,6 +47,7 @@ pub mod providers;
 pub mod pulls;
 pub mod quotes;
 pub mod read_aloud;
+pub mod review;
 pub mod rewind;
 pub mod right;
 pub mod saved_views;
@@ -57,6 +60,7 @@ pub mod starts;
 pub mod tabs;
 pub mod terminal;
 pub mod thread_menu;
+pub mod thread_pulls;
 pub mod threads;
 pub mod tidy;
 pub mod tools;
@@ -240,15 +244,18 @@ pub struct Main {
     pub code_blocks: code_blocks::State,
     pub read_aloud: read_aloud::State,
     pub pages: pages::State,
+    pub palette: palette::State,
     pub usage: usage::State,
     pub workflows: workflows::State,
     pub issues: issues::State,
     pub pulls: pulls::State,
     pub issue_links: issue_links::State,
+    pub thread_pulls: thread_pulls::State,
     pub browser: browser::State,
     pub devices: devices::State,
     pub dictation: dictation::State,
     pub changes: changes::State,
+    pub(crate) review: review::State,
     pub commits: commits::State,
     pub conversation: conversation::State,
     pub places: places::State,
@@ -534,6 +541,7 @@ impl App {
                 main.load_file_views(self.store.clone());
                 main.set_file_waker(self.waker.clone());
                 main.load_preferences(self.store.clone());
+                main.apply_word_wrap(self.store.word_wrap());
                 main.load_issue_views(self.store.clone());
                 main.load_pull_views(self.store.clone());
                 main.keep_unsent_of(&self.store, &environment_id, restore);
@@ -601,10 +609,13 @@ impl App {
         }
         let next = |then: Millis| self.now + age_changes_in(then, self.now);
         let ages = { main.view.shell.threads.iter() }
-            .map(|row| match (&row.snooze, row.since) {
-                (Some(snooze), _) => self.now + wake_label_changes_in(snooze.until, self.now),
-                (None, Some(since)) => self.now + working_changes_in(self.now - since),
-                (None, None) => next(row.at),
+            .map(|row| {
+                let since = talia_native_client::glance::shown(row, None).since;
+                match (&row.snooze, since) {
+                    (Some(snooze), _) => self.now + wake_label_changes_in(snooze.until, self.now),
+                    (None, Some(since)) => self.now + working_changes_in(self.now - since),
+                    (None, None) => next(row.at),
+                }
             })
             .min();
         let counts = main.works_since().is_some() || main.setup_since().is_some();
@@ -613,9 +624,11 @@ impl App {
         let git = main.git_changes_at(self.now);
         let tasks = main.scheduled_changes_at(self.now);
         let background = main.background_due(self.now);
+        let banners = main.banners_due(self.now);
         { ages.into_iter().chain(second).chain(git).chain(tasks) }
             .chain(main.advance_at)
             .chain(background)
+            .chain(banners)
             .chain(main.offline_changes_at(self.now))
             .chain(main.browser_due())
             .min()
@@ -703,6 +716,11 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         tx.wake_at_unix_key(find::WAKE, due);
     }
     if let Some(main) = app.main_mut()
+        && let Some(due) = main.palette_tick(now)
+    {
+        tx.wake_at_unix_key(palette::WAKE, due);
+    }
+    if let Some(main) = app.main_mut()
         && let Some(due) = main.visit(now)
     {
         tx.wake_at_unix_key(VISIT, due);
@@ -720,6 +738,9 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= main.issues_tick(now);
         changed |= main.pulls_tick(now);
         changed |= main.tick_git(now);
+        if let Some(due) = main.browse_tick(now) {
+            tx.wake_at_unix_key(browse::WAKE, due);
+        }
     }
     changed |= alerts::tick(app, now, tx);
     changed |= notices::poll(app, now, tx);
@@ -793,15 +814,18 @@ impl Main {
             code_blocks: code_blocks::State::default(),
             read_aloud: read_aloud::State::default(),
             pages: pages::State::default(),
+            palette: palette::State::default(),
             usage: usage::State::default(),
             workflows: workflows::State::default(),
             issues: issues::State::default(),
             pulls: pulls::State::default(),
             issue_links: issue_links::State::default(),
+            thread_pulls: thread_pulls::State::default(),
             browser: browser::State::default(),
             devices: devices::State::default(),
             dictation: dictation::State::default(),
             changes: changes::State::default(),
+            review: review::State::default(),
             commits: commits::State::default(),
             conversation: conversation::State::default(),
             places: places::State::default(),
@@ -917,6 +941,9 @@ impl Main {
             view.catalog = Arc::clone(&self.view.catalog);
         }
         self.view = view;
+        if !matches!(self.view.connection, Connection::Connected { .. }) {
+            self.forget_runs();
+        }
         self.forget_started();
         self.bring_back_waiting();
         self.launch_again();
@@ -937,8 +964,10 @@ impl Main {
         self.name_relatives();
         self.follow_checkout();
         self.sync_archive();
+        self.watch_workspace();
         self.sync_browser();
         self.sync_devices();
+        self.follow_action_form();
     }
 
     /// The chosen thread, once it is loaded or known to be unreadable.

@@ -10,6 +10,7 @@ use talia_native_client::time;
 use crate::app::changes::{File, Menu, Phase, Scope};
 use crate::app::{App, Main};
 use crate::diff_base;
+use crate::diff_comments;
 use crate::diff_stat::grouped;
 use crate::diff_tree;
 use crate::icons;
@@ -298,6 +299,21 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
             let file = app.main().and_then(|main| main.diff_files().get(index));
             file.map_or_else(el, |file| name(look, index, file, narrow))
         })
+        // "+" beside a line, while no comment is being written.
+        .comment_filter({
+            let free = main.writing_line_comment().is_none();
+            move |_, _| free
+        })
+        .on_comment(|app: &mut App, lines, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.start_line_comment(lines);
+                tx.focus_when_shown(diff_comments::FIELD, false);
+            }
+        })
+        .annotation(move |app: &App, mark| {
+            let card = diff_comments::card(app, mark, dark);
+            DiffView::<App>::sticky_annotation(state(app), card)
+        })
         .file_note(move |app: &App, index| {
             let look = app.look(dark);
             let file = app.main().and_then(|main| main.diff_files().get(index));
@@ -315,14 +331,18 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         .changes
         .tree
         .then(|| diff_tree::view(app, main, dark, wide));
-    col().grow(1.0).min_h(0.0).children(cut).child(
-        row()
-            .key("diff-body")
-            .grow(1.0)
-            .min_h(0.0)
-            .child(diff)
-            .children(tree.into_iter().flatten()),
-    )
+    let body = row()
+        .key("diff-body")
+        .grow(1.0)
+        .min_h(0.0)
+        .child(diff)
+        .children(tree.into_iter().flatten());
+    col()
+        .grow(1.0)
+        .min_h(0.0)
+        .children(cut)
+        .child(body)
+        .children(diff_comments::tray(look, main))
 }
 
 /// The menu of a press with the other button on selected lines. Selected words have the menu that

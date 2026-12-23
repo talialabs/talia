@@ -145,7 +145,10 @@ impl App {
             main.keep_unsent();
         }
         match std::mem::replace(&mut self.screen, Screen::Pairing(Box::default())) {
-            Screen::Main(main) => self.machines.parked.push((id, main)),
+            Screen::Main(mut main) => {
+                main.forget_runs();
+                self.machines.parked.push((id, main));
+            }
             screen @ Screen::Pairing(_) => self.screen = screen,
         }
     }
@@ -552,6 +555,8 @@ impl Main {
         self.drafts = old.drafts;
         // What happened in between is told against what was seen.
         self.alerts = old.alerts;
+        // What the chips of those drafts point at.
+        self.review = old.review;
         self.field = old.field;
         self.places.take_over(old.places);
         self.threads.take_over(old.threads);
