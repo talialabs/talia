@@ -514,12 +514,11 @@ fn unchanged_lines_around_an_excerpt_are_read_and_shown() {
     assert!(!says(&runtime, BELOW));
     let press_show = |runtime: &mut Runtime<App>| {
         let below = { runtime.elements().into_iter() }
-            .filter(|one| {
+            .rfind(|one| {
                 one.accessible_name
                     .as_deref()
                     .is_some_and(|name| name.starts_with("Show "))
             })
-            .next_back()
             .expect("a button that shows lines");
         let (x, y) = (
             below.rect[0] + below.rect[2] / 2.0,
