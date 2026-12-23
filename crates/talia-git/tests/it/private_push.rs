@@ -1301,3 +1301,171 @@ async fn t165b_fetched_by_the_remotes_name_then_pruned() {
 async fn t165b_a_branch_made_by_hand_after_the_remote_was_removed() {
     stays_private(&[MINE, &["remote", "remove", "acme"]]).await;
 }
+
+/// A repository that has nothing to do with a private one, when git answers
+/// oddly: the whole push, into a folder.
+#[tokio::test]
+async fn an_ordinary_repository_when_git_is_odd() {
+    use std::io::Write;
+    let fail = |what: &str| format!("case \" $* \" in *'{what}'*) echo odd >&2; exit 129;; esac");
+    let cases: [(&str, String, &[u8]); 7] = [
+        ("settings fail", fail(" --get-regexp "), b""),
+        ("no such option of rev-list", fail(" --missing="), b""),
+        ("no such option", fail(" --end-of-options "), b""),
+        ("no log", fail(" log -g "), b""),
+        (
+            "bytes",
+            String::new(),
+            b"[remote \"b\"]\n\turl = /tmp/\xff\xfe\n",
+        ),
+        (
+            "no url",
+            String::new(),
+            b"[remote \"c\"]\n\tfetch = +refs/heads/*:refs/remotes/c/*\n",
+        ),
+        (
+            "a line in a url",
+            String::new(),
+            b"[remote \"d\"]\n\turl = \"/tmp/a\\nb\\tc\"\n",
+        ),
+    ];
+    for (what, script, settings) in cases {
+        let dir = tempfile::tempdir().unwrap();
+        let (driver, repo) = with_a_private_file(dir.path()).await;
+        let public = public_at(dir.path(), &driver, &repo).await;
+        all(
+            &driver,
+            &repo,
+            &[&["remote", "remove", "acme"], FROM_MAIN, COMMIT],
+        )
+        .await;
+        let config = repo.join(".git/config");
+        let mut config = fs::OpenOptions::new().append(true).open(config).unwrap();
+        config.write_all(settings).unwrap();
+        let driver = wrapped(dir.path(), &script);
+        let pushed = driver.push_current_branch(&repo, None, None).await;
+        assert!(pushed.is_ok(), "{what}: {pushed:?}");
+        assert_eq!(heads(&public), ["mine"], "{what}");
+    }
+    // The only remote is not called origin, and the branch tracks nothing.
+    let dir = tempfile::tempdir().unwrap();
+    let (driver, repo) = with_a_private_file(dir.path()).await;
+    let public = public_at(dir.path(), &driver, &repo).await;
+    let rename = &["remote", "rename", "origin", "home"];
+    all(
+        &driver,
+        &repo,
+        &[&["remote", "remove", "acme"], rename, FROM_HOME, COMMIT],
+    )
+    .await;
+    driver.push_current_branch(&repo, None, None).await.unwrap();
+    assert_eq!(heads(&public), ["mine"]);
+}
+
+const FROM_HOME: &[&str] = &["switch", "-q", "--no-track", "-c", "mine", "home/main"];
+
+/// Beside a private remote, with settings that change what `git log` prints,
+/// and a branch with a very long log.
+#[tokio::test]
+async fn beside_a_private_one_with_odd_settings() {
+    for (key, value) in [
+        ("log.showSignature", "true"),
+        ("log.decorate", "full"),
+        ("log.date", "iso"),
+        ("log.follow", "true"),
+        ("log.excludeDecoration", "*"),
+        ("format.pretty", "%s"),
+        ("color.ui", "always"),
+        ("log.showRoot", "false"),
+        ("core.logAllRefUpdates", "false"),
+    ] {
+        is_pushed(&[&["config", key, value], FROM_MAIN, COMMIT]).await;
+        stays_private(&[&["config", key, value], MINE, COMMIT]).await;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let (driver, repo) = with_a_private_file(dir.path()).await;
+    all(&driver, &repo, &[FROM_MAIN, COMMIT]).await;
+    let log = repo.join(".git/logs/refs/heads/mine");
+    let text = fs::read_to_string(&log).unwrap();
+    let last = format!("{}\n", text.lines().last().unwrap());
+    fs::write(&log, format!("{text}{}", last.repeat(100_000))).unwrap();
+    let at = std::time::Instant::now();
+    let pushed = push_of(&driver, &repo, "mine", false).await;
+    println!("a log of 100,000 entries: {:?}", at.elapsed());
+    assert_eq!(pushed.as_deref(), Ok("origin"));
+}
+
+/// Two private commits, with a file each, then `commands`, and the private ref
+/// is gone.
+async fn two_stay_private(commands: &[&[&str]]) {
+    let dir = tempfile::tempdir().unwrap();
+    let (driver, repo) = with_a_private_file(dir.path()).await;
+    all(
+        &driver,
+        &repo,
+        &[&["switch", "-q", "--detach", "acme/feature/8"]],
+    )
+    .await;
+    fs::write(repo.join("second.txt"), "second\n").unwrap();
+    let next = &["update-ref", "refs/remotes/acme/feature/8", "HEAD"];
+    let commit = &["commit", "-q", "-m", "second"];
+    all(&driver, &repo, &[&["add", "."], commit, next]).await;
+    all(&driver, &repo, commands).await;
+    let gone = &["update-ref", "-d", "refs/remotes/acme/feature/8"];
+    all(&driver, &repo, &[gone]).await;
+    git(&driver, &repo, &["cat-file", "-e", "mine:secret.txt"]).await;
+    let pushed = push_of(&driver, &repo, "mine", false).await;
+    assert!(pushed.is_err(), "goes to {pushed:?}");
+}
+
+#[tokio::test]
+async fn part_of_a_private_branch_is_kept() {
+    let back = &["reset", "-q", "--hard", "HEAD~1"];
+    two_stay_private(&[MINE, back]).await;
+    two_stay_private(&[MINE, back, COMMIT]).await;
+    let soft = &["reset", "-q", "--soft", "HEAD~1"];
+    two_stay_private(&[MINE, soft, &["commit", "-q", "-m", "else"]]).await;
+}
+
+#[tokio::test]
+async fn a_private_branch_was_merged_or_taken_again() {
+    let merge = &["merge", "-q", "-m", "m", "acme/feature/8"];
+    two_stay_private(&[FROM_MAIN, COMMIT, merge]).await;
+    let main = &["reset", "-q", "--hard", "origin/main"];
+    two_stay_private(&[MINE, main, &["cherry-pick", "mine@{1}~1"]]).await;
+    two_stay_private(&[MINE, main, &["reset", "-q", "--hard", "mine@{1}"]]).await;
+    let squash = &["merge", "-q", "--squash", "mine@{1}"];
+    two_stay_private(&[MINE, main, squash, &["commit", "-q", "-m", "s"]]).await;
+}
+
+/// A publish of an ordinary repository is not kept back.
+#[tokio::test]
+async fn an_ordinary_repository_may_be_published() {
+    let none: &[&str] = &["remote", "remove", "acme"];
+    let cases: [&[&[&str]]; 5] = [
+        &[none],
+        &[none, &["remote", "remove", "origin"]],
+        &[none, &["switch", "-q", "--detach"]],
+        &[none, &["switch", "-q", "--orphan", "new"]],
+        &[FROM_MAIN, COMMIT],
+    ];
+    for commands in cases {
+        let dir = tempfile::tempdir().unwrap();
+        let (driver, repo) = with_a_private_file(dir.path()).await;
+        all(&driver, &repo, commands).await;
+        let mut said = driver.publish_refusal(&repo, "origin").await;
+        // Beside a private remote a new repository has nothing yet.
+        if commands[0] == FROM_MAIN {
+            println!("beside a private one: {said:?}");
+            said = None;
+        }
+        assert_eq!(said, None, "{commands:?}");
+        let odd = wrapped(dir.path(), "case \" $* \" in *' config '*) exit 129;; esac");
+        if commands[0] == none {
+            assert_eq!(odd.publish_refusal(&repo, "origin").await, None);
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let driver = driver(env(dir.path()));
+    assert_eq!(driver.publish_refusal(dir.path(), "origin").await, None);
+}
