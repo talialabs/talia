@@ -10,6 +10,7 @@ mod apps;
 mod arguments;
 mod caller;
 mod catalogue;
+mod client_input;
 mod credentials;
 mod exposure;
 mod feature;

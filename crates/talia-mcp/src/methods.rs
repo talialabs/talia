@@ -357,6 +357,22 @@ impl Methods<'_> {
                 }
             },
         };
+        // A tool that asked a client without a session for input is answered
+        // with the request in place of its result.
+        let asked = self
+            .caller
+            .input
+            .as_ref()
+            .and_then(|input| input.take_asked());
+        if let Some((requests, state)) = asked {
+            let rest = json!({ "inputRequests": requests, "requestState": state });
+            let rest = talia_json::stringify(&rest);
+            let info = talia_json::stringify(&server_info(self.server_version));
+            return Ok(format!(
+                r#"{{"_meta":{{"io.modelcontextprotocol/serverInfo":{info}}},"resultType":"input_required",{}"#,
+                &rest[1..]
+            ));
+        }
         if self.protocol == Protocol::Stateless {
             let mut meta = Map::new();
             meta.insert(

@@ -85,6 +85,9 @@ pub struct DispatchOptions {
     /// `CanRememberProjectApproval`: the caller may change settings, so an
     /// answer of theirs may allow a tool for the whole project.
     pub can_remember_project_approval: bool,
+    /// What the caller waited to send was called off meanwhile: refuse it with
+    /// this as the cause, and record it as refused (`WorkspaceRetryStopped`).
+    pub called_off: Option<&'static str>,
 }
 
 #[derive(Clone, Debug)]
@@ -823,6 +826,15 @@ pub trait RunPreparations: Send + Sync {
     /// with the reason. `command_id` committed the run and names the commands of
     /// the preparation; a second call with it does nothing.
     async fn prepare_run(&self, command_id: &CommandId, thread_id: &ThreadId, run_id: &RunId);
+}
+
+/// What waits to act on a thread and gives up when the thread is stopped
+/// (`stopWorkspaceRetries`). The engine tells it of every `thread.stop` it
+/// accepts, whoever sent it, while it still holds the thread's lock: so what
+/// takes that lock and then looks cannot miss a Stop. Always `wants`.
+/// `talia-web`, for the retries of a preparation.
+pub trait StopListener: Send + Sync {
+    fn stopped(&self, thread_id: &ThreadId);
 }
 
 /// Brings back the worktree of a thread whose folder is gone, say after a cleanup
@@ -3170,14 +3182,35 @@ pub struct AgentPullRequest {
 
 /// What a push for an agent may do with the repository's push hooks, which are
 /// its owner's code.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PushHooks {
     Run,
-    /// They need a person's yes, which the caller's client can be asked for.
-    /// Nothing asks yet, so a push that would run one is refused.
-    NeedApproval,
-    /// They need a yes and nobody can be asked: they are left out.
+    /// Only what a person approved runs: the hooks this digest was taken of,
+    /// none yet for `None`. A push that finds others is refused and names them.
+    Approved(Option<String>),
+    /// Nobody can be asked: they are left out.
     Off,
+}
+
+/// Hooks a push would run and nobody has approved
+/// (`GitPushHooksUnapprovedError`). Nothing was pushed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnapprovedPushHooks {
+    pub branch: String,
+    /// The files the digest covers, by their full paths.
+    pub files: Vec<String>,
+    /// The hooks of git's configuration, by name and command.
+    pub commands: Vec<(String, String)>,
+    pub digest: String,
+}
+
+/// Why no pull request was opened.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AgentPullRequestError {
+    /// What the agent is told.
+    Failed(String),
+    /// A person has to be asked first.
+    Unapproved(Box<UnapprovedPushHooks>),
 }
 
 #[derive(Clone, Debug)]
@@ -3199,9 +3232,11 @@ pub struct OpenedForAgent {
 /// Implemented by `talia-git-actions`.
 #[async_trait]
 pub trait AgentPullRequests: Send + Sync {
-    /// Pushes the branch where it needs it and opens its pull request. `Err`
-    /// is what the agent is told.
-    async fn open_for_agent(&self, input: AgentPullRequest) -> Result<OpenedForAgent, String>;
+    /// Pushes the branch where it needs it and opens its pull request.
+    async fn open_for_agent(
+        &self,
+        input: AgentPullRequest,
+    ) -> Result<OpenedForAgent, AgentPullRequestError>;
 }
 
 /// A pull request that somebody named by its number, URL or branch.

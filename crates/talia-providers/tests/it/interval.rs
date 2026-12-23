@@ -351,6 +351,7 @@ async fn the_periodic_check_runs_when_the_background_policy_asks_for_it() {
         Arc::new(move || Arc::clone(&settings.lock().unwrap())),
         Arc::new(move || drivers.clone()),
         move || Arc::clone(&time) as Arc<dyn Clock>,
+        Want::absent(),
     );
     let policy = Arc::new(Asks(AtomicBool::new(false)));
     providers.follow_policy(Arc::clone(&policy) as _);

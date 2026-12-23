@@ -75,6 +75,7 @@ async fn the_timer_reads_when_the_policy_asks_whether_or_not_a_client_reads() ->
     });
     let clock = ManualClock::at(NOW);
     let around = Around {
+        vault: None,
         clock: clock.clone(),
         settings: Arc::new(Settings(Mutex::new(Arc::new(serde_json::from_value(
             settings,
