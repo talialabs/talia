@@ -370,6 +370,8 @@ fn cards(
         .key(key)
         .role("list")
         .growth(GrowthSpec::default())
+        // As in a browser: a list that stands at its top shows what arrives above its first row.
+        .scroll_anchor_off_top()
         .virtual_rows(
             count + usize::from(hidden > 0),
             pitch,
