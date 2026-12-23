@@ -24,6 +24,7 @@ pub mod browser_mark;
 pub mod browser_record;
 pub mod browser_settings;
 pub mod browser_settings_profiles;
+pub mod browser_style;
 mod calls;
 pub mod carry;
 pub mod changes;
@@ -105,10 +106,12 @@ pub mod providers;
 pub mod publish;
 pub mod pull_ask;
 pub mod pull_branch;
+pub mod pull_checks;
 pub mod pull_code;
 pub mod pull_edit;
 pub mod pull_guide;
 pub mod pull_guide_lines;
+pub mod pull_head;
 pub mod pull_lines;
 pub mod pull_media;
 pub mod pull_review;
@@ -141,6 +144,7 @@ pub mod shortcuts;
 pub use shortcuts::MenuBar;
 pub mod group_icon;
 pub mod sign_in;
+pub mod small_menu;
 pub mod snapshot;
 pub(crate) mod snapshot_keys;
 pub mod snapshot_settings;
@@ -251,6 +255,8 @@ pub struct App {
     /// Takes what is typed into a field that has just gone.
     pub nowhere: TextEdit,
     pub(crate) caret_left: Option<crate::pane_view::Left>,
+    /// The pane that had the keyboard when it was last looked at.
+    pub(crate) had_keyboard: Option<pane::PaneId>,
     pub(crate) split: crate::pane_view::Split,
     /// Stands for the diff of a screen that has none.
     pub(crate) no_diff: rune_kit::diff::DiffState,
@@ -410,7 +416,7 @@ pub struct Main {
     /// them.
     doubts: HashMap<String, String>,
     /// "Save again" was pressed in a message over this screen.
-    pub(crate) save_again: bool,
+    pub save_again: bool,
     /// Where the server is, for one that is connected to.
     pub origin: String,
     /// The connection this screen took the place of, which may still give back what it had not
@@ -467,12 +473,15 @@ pub struct Main {
     pub pull_review: pull_review::State,
     pub pull_talk: pull_talk::State,
     pub pull_branch: pull_branch::State,
+    pub pull_head: pull_head::State,
+    pub pull_checks: pull_checks::State,
     pub pull_stack: pull_stack::State,
     pub pull_guide: pull_guide::State,
     pub pull_edit: pull_edit::State,
     pub comment_help: comment_help::State,
     pub issue_links: issue_links::State,
     pub links: links::State,
+    pub(crate) small_menu: Option<small_menu::Open>,
     pub thread_pulls: thread_pulls::State,
     pub handoff: handoff::State,
     families: families::State,
@@ -480,8 +489,8 @@ pub struct Main {
     pub handoff_link: handoff_link::State,
     pub(crate) thread_drop: thread_drop::State,
     pub browser: browser::State,
-    pub browser_draw: browser_draw::State,
     pub browser_mark: browser_mark::State,
+    pub browser_style: browser_style::State,
     pub browser_extras: browser_extras::Kept,
     /// Each thread's floating browser.
     pub floats: HashMap<String, browser_float::Float>,
@@ -699,6 +708,7 @@ impl App {
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
             caret_left: None,
+            had_keyboard: None,
             split: crate::pane_view::Split::default(),
             no_diff: rune_kit::diff::DiffState::default(),
             now: clock(),
@@ -750,7 +760,7 @@ impl App {
         let looks = match &self.theme_editor {
             Some(editor) => {
                 let (colors, only) = editor.preview();
-                Look::preview(device, colors, only)
+                Look::preview(device, colors, only, editor.syntax())
             }
             None => Look::both(device),
         };
@@ -926,6 +936,7 @@ impl App {
         main.set_file_waker(self.waker.clone());
         main.set_pdf_waker(self.waker.clone());
         main.set_picture_waker(self.waker.clone());
+        main.set_pull_media_waker(self.waker.clone());
         main.load_preferences(self.store.clone());
         main.apply_word_wrap(self.store.word_wrap());
         main.load_issue_views(self.store.clone());
@@ -1246,13 +1257,15 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         tx.set_font_smoothing(mode);
     }
     let mut changed = app.hear_keeper(tx);
-    if app
-        .main_mut()
-        .is_some_and(|main| std::mem::take(&mut main.save_again))
-    {
-        app.save_again();
-        changed = true;
-    }
+    // The message may stand on a server without the keyboard.
+    changed |= app.each_on_window(|app| {
+        let main = app.main_mut();
+        let asked = main.is_some_and(|main| std::mem::take(&mut main.save_again));
+        if asked {
+            app.save_again();
+        }
+        asked
+    });
     changed |= app.take_pairing();
     let (again, told) = app.releases_tick(app.time());
     changed |= told;
@@ -1288,7 +1301,10 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.usage_tick(now);
     changed |= app.ssh_tick(tx);
     let now = (app.clock)();
-    changed |= app.each_on_window(|app| app.follow_pull_timeline(now));
+    changed |= app.each_on_window(|app| {
+        app.follow_pull_media();
+        app.follow_pull_timeline(now)
+    });
     changed |= app.machines.wake_parked(now);
     app.follow_agent_rows();
     if let Some(due) = app.glance_tick(now) {
@@ -1339,6 +1355,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     });
     changed |= app.tell_keys();
     changed |= app.window_asks(tx);
+    crate::pane_view::note_front(app, tx);
     changed |= crate::pane_view::settle_caret(app, tx);
     crate::pane_view::note_split(app, tx);
     changed |= app.share_choices();
@@ -1553,20 +1570,23 @@ impl Main {
             pull_review: pull_review::State::default(),
             pull_talk: pull_talk::State::default(),
             pull_branch: pull_branch::State::default(),
+            pull_head: pull_head::State::default(),
+            pull_checks: pull_checks::State::default(),
             pull_stack: pull_stack::State::default(),
             pull_guide: pull_guide::State::default(),
             pull_edit: pull_edit::State::default(),
             comment_help: comment_help::State::default(),
             issue_links: issue_links::State::default(),
             links: links::State::default(),
+            small_menu: None,
             thread_pulls: thread_pulls::State::default(),
             handoff: handoff::State::default(),
             families: families::State::default(),
             handoff_link: handoff_link::State::default(),
             thread_drop: thread_drop::State::default(),
             browser: browser::State::default(),
-            browser_draw: browser_draw::State::default(),
             browser_mark: browser_mark::State::default(),
+            browser_style: browser_style::State::default(),
             browser_extras: browser_extras::Kept::default(),
             floats: HashMap::new(),
             devices: devices::State::default(),

@@ -11,6 +11,7 @@ use crate::app::theme_previews::CLASSIC;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE, painted};
+use crate::opened::opened;
 use crate::settings_page::{CONTENT, card, heading, switch};
 use crate::theme_previews::{self, Half};
 use crate::theme_search_view;
@@ -154,11 +155,16 @@ fn entry(look: &Look, main: &Main, id: &str, theme: &Theme, installed: bool, wid
                 .build(&look.kit)
                 .key(format!("theme-remove-yes-{key}"))
                 .label(format!("Remove {label}")),
-            act(look, format!("theme-remove-no-{key}"), "Keep", |app| {
-                if let Some(main) = app.main_mut() {
-                    main.ask_to_remove_theme(None);
-                }
-            }),
+            // It has the keyboard, so that a second press of the key that asked says no.
+            opened(
+                act(look, format!("theme-remove-no-{key}"), "Keep", |app| {
+                    if let Some(main) = app.main_mut() {
+                        main.ask_to_remove_theme(None);
+                    }
+                })
+                .press_on_return(),
+                format!("theme-remove-no-{key}"),
+            ),
         ]
     } else {
         let mut actions = Vec::new();

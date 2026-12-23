@@ -52,6 +52,27 @@ fn selected_elements_and_their_changes_are_said_as_the_web_app_says_them() {
 }
 
 #[test]
+fn a_long_font_name_leaves_room_for_what_it_became() {
+    let change = json!({"targetId": "element_a", "property": "font-family",
+        "previousValue": "a".repeat(5_000), "value": "serif"});
+    let sent = picked::submitted(&json!({"elements": [], "styleChanges": [change]}));
+    let made = record(&Annotation {
+        id: "a1".into(),
+        page_url: "http://localhost/".into(),
+        page_title: None,
+        comment: String::new(),
+        regions: 0,
+        strokes: 0,
+        elements: Vec::new(),
+        selected: 0,
+        changes: sent.changes,
+    });
+    let line = made["styleChanges"][0].as_str().expect("a line");
+    assert!(line.ends_with("…\" → serif"), "{line}");
+    assert!(line.len() < 300, "{line}");
+}
+
+#[test]
 fn the_pictures_record_is_named_once_the_server_has_it() {
     let drawing = record(&Annotation {
         id: "a1".into(),

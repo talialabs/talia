@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 
 use crate::appearance::{self, Face, Width};
 use crate::details_card::items;
+use crate::layout_prefs;
 use crate::preferences::{self, Device};
 use crate::row_layout::{self, Layout};
 use crate::upkeep::background;
@@ -112,6 +113,7 @@ pub fn changed(now: &Now) -> Vec<(&'static str, Put)> {
         "Chat width",
         Put::Forget(vec![appearance::CHAT_WIDTH]),
     );
+    list.device("Effort display", "effortDisplay");
     list.device("Render math", "mathRenderingEnabled");
     let start = alerts::Preferences::default();
     list.add(
@@ -145,6 +147,11 @@ pub fn changed(now: &Now) -> Vec<(&'static str, Put)> {
         Put::Server(snooze_options::KEY, snooze_options::written(&offered)),
     );
     list.add(!now.word_wrap, "Word wrap", Put::WordWrap);
+    list.add(
+        device.on(layout_prefs::SHARED_WIDTH),
+        "Shared panel width",
+        Put::Forget(vec![layout_prefs::SHARED_WIDTH]),
+    );
     list.font("Interface font", Face::Interface);
     list.font("Prompt font", Face::Prompt);
     list.font("Code font", Face::Code);

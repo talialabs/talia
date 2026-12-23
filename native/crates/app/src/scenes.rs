@@ -33,12 +33,12 @@ use crate::app::settings::Page;
 use crate::app::usage::{Breakdown, Metric};
 use crate::app::{App, Main, Pairing, Screen, Server};
 use crate::background_scenes;
-use crate::browser_draw_scenes;
 use crate::browser_extras_scenes;
 use crate::browser_float_scenes;
 use crate::browser_mark_scenes;
 use crate::browser_record_scenes;
 use crate::browser_scenes;
+use crate::browser_style_scenes;
 use crate::code_blocks_scenes;
 use crate::devices_scenes;
 use crate::devices_tools_scenes;
@@ -144,9 +144,13 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::pull_review_scenes::ALL,
     crate::comment_help_scenes::ALL,
     crate::pull_branch_scenes::ALL,
+    crate::pull_checks_scenes::ALL,
     crate::pull_stack_scenes::ALL,
     crate::pull_guide_scenes::ALL,
+    crate::pull_head_scenes::ALL,
     crate::pull_media_scenes::ALL,
+    crate::pulls_empty_scenes::ALL,
+    crate::pull_list_rest_scenes::ALL,
     crate::navigate_scenes::ALL,
 ];
 
@@ -553,6 +557,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("footnotes-dark", |app| {
         code_blocks_scenes::footnotes(app, true)
     }),
+    ("callouts", |app| code_blocks_scenes::callouts(app, false)),
+    ("callouts-dark", |app| {
+        code_blocks_scenes::callouts(app, true)
+    }),
     ("diagram", |app| {
         code_blocks_scenes::diagram(app, false, false)
     }),
@@ -646,6 +654,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("events-running-dark", |app| {
         events_scenes::running(app, true)
     }),
+    ("events-steer", |app| events_scenes::steer(app, false)),
+    ("events-steer-dark", |app| events_scenes::steer(app, true)),
     ("events-senders", |app| events_scenes::senders(app, false)),
     ("events-tall", |app| events_scenes::tall(app, false)),
     ("events-senders-dark", |app| {
@@ -692,11 +702,11 @@ const FIRST: &[(&str, Scene)] = &[
     ("browser", |app| browser_scenes::page(app, false)),
     ("browser-dark", |app| browser_scenes::page(app, true)),
     ("browser-empty", |app| browser_scenes::empty(app, false)),
-    ("browser-draw", |app| {
-        browser_draw_scenes::drawing(app, false)
+    ("browser-style", |app| {
+        browser_style_scenes::styling(app, false)
     }),
-    ("browser-draw-dark", |app| {
-        browser_draw_scenes::drawing(app, true)
+    ("browser-style-dark", |app| {
+        browser_style_scenes::styling(app, true)
     }),
     ("browser-mark", |app| {
         browser_mark_scenes::marking(app, false)
@@ -1030,6 +1040,7 @@ const FIRST: &[(&str, Scene)] = &[
     ("output-dark", |app| output(app, true)),
     ("approval", |app| approval(app, false)),
     ("approval-dark", |app| approval(app, true)),
+    ("approval-long", approval_of_a_long_command),
     ("approval-change", approval_of_a_change),
     ("question", |app| question(app, false)),
     ("question-dark", |app| question(app, true)),
@@ -1175,6 +1186,7 @@ fn pull(app: &mut App, dark: bool) {
     main.open_pull();
     let check = |name: &str, status: &str, description: &str| serde_json::json!({"name": name, "status": status, "description": description, "url": null});
     let detail = serde_json::json!({
+        "provider": "github",
         "title": "Start the fog signal at once",
         "body": "The signal waited for **two** readings. It now starts with the first one.",
         "url": "https://github.com/keeper/lighthouse/pull/12",
@@ -1363,6 +1375,7 @@ pub(crate) fn item(id: &str, run: &str, status: Status, kind: Kind) -> Arc<Item>
 
 pub(crate) fn user(id: &str, run: &str, text: &str) -> Arc<Item> {
     let kind = Kind::User {
+        steer: None,
         text: text.into(),
         attachments: Vec::new(),
         context: serde_json::Value::Null,
@@ -1490,7 +1503,7 @@ pub(crate) fn tools(app: &mut App, dark: bool) {
 }
 
 /// The panel beside the thread, at the changes.
-fn diff(app: &mut App, dark: bool, then: fn(&mut App)) {
+pub(crate) fn diff(app: &mut App, dark: bool, then: fn(&mut App)) {
     tools(app, dark);
     then(app);
 }
@@ -1895,6 +1908,7 @@ fn sent_pictures(app: &mut App, dark: bool) {
     };
     let sent = |id: &str, run: &str, words: &str, attachments: Vec<serde_json::Value>| {
         let kind = Kind::User {
+            steer: None,
             text: words.into(),
             attachments,
             context: serde_json::Value::Null,
@@ -2093,6 +2107,23 @@ pub(crate) fn approval(app: &mut App, dark: bool) {
         ),
     ];
     show(app, dark, thread_of(items, &[("r1", RunStatus::Running)]));
+}
+
+/// A long script that waits, with characters in it that a screen would not draw.
+fn approval_of_a_long_command(app: &mut App) {
+    let lines = "echo \"a line of the script\" >> run.log\n".repeat(3_000);
+    let command = format!(
+        "cat > run.sh <<'EOF'\n# tides \u{202e}only\u{2066}\u{200b}\n{lines}EOF\nrm -rf data/tides-2019"
+    );
+    let mut kind = asks_to("delete", "command", &command, waiting(Reply::LiveFeedback));
+    if let Kind::Approval(approval) = &mut kind {
+        approval.reason = "Removes the tables of 2019.".into();
+    }
+    let items = vec![
+        user("ask", "r1", "Write the script and run it."),
+        item("delete", "r1", Status::Running, kind),
+    ];
+    show(app, false, thread_of(items, &[("r1", RunStatus::Running)]));
 }
 
 /// A change to two files that waits, with its diff shown.

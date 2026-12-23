@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use serde_json::{Value, json};
 
-use crate::thread::ThreadFold;
+use crate::thread::{Kind, Steer, ThreadFold};
 use crate::timeline::{Row, rows};
 
 const RECORDED: &str = include_str!("../../../tests/upstream/expected/turn_times.json");
@@ -49,5 +49,41 @@ fn a_fold_says_how_long_as_the_web_app_does_also_after_an_older_page() {
             .collect();
         let expected: Vec<String> = serde_json::from_value(scenario["folds"].clone()).unwrap();
         assert_eq!(folds, expected, "{}", scenario["name"]);
+    }
+}
+
+/// A message sent while the agent works says so, and waits below the work until the agent has read it.
+#[test]
+fn a_steer_not_read_yet_stands_where_the_web_app_puts_it() {
+    let recorded: Value = serde_json::from_str(RECORDED).unwrap();
+    let times = &recorded["runningRun"];
+    for scenario in recorded["steers"].as_array().unwrap() {
+        let snapshot = json!({"kind": "snapshot", "snapshotSequence": 1,
+            "projection": {"runs": [{"id": "r2", "status": "running",
+                "startedAt": times["startedAt"]}],
+            "turnItems": scenario["items"], "visibleTurnItems": rows_of(&scenario["items"])}});
+        let mut fold = ThreadFold::new("t");
+        fold.apply(serde_json::from_value(snapshot).unwrap())
+            .unwrap();
+        let rows = rows(&fold.view(), &HashSet::new(), false);
+
+        let messages: Vec<&str> = (rows.iter())
+            .filter_map(|row| match row {
+                Row::Item(item) | Row::Answer(item) => {
+                    matches!(item.kind, Kind::User { .. } | Kind::Assistant { .. })
+                        .then_some(item.id.as_str())
+                }
+                _ => None,
+            })
+            .collect();
+        let expected: Vec<String> = serde_json::from_value(scenario["messages"].clone()).unwrap();
+        assert_eq!(messages, expected, "{}", scenario["steer"]);
+
+        let steer = (rows.iter()).find_map(|row| match row {
+            Row::Item(item) if item.id == "r2-steer" => Some(&item.kind),
+            _ => None,
+        });
+        let sent = Some(Steer::Sent);
+        assert!(matches!(steer, Some(Kind::User { steer, .. }) if *steer == sent));
     }
 }
