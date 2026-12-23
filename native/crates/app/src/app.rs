@@ -34,6 +34,7 @@ pub mod companions;
 pub mod conversation;
 pub mod details_card;
 mod device;
+pub mod device_settings;
 pub mod devices;
 pub mod devices_fold;
 pub mod devices_tools;
@@ -469,6 +470,7 @@ pub struct Main {
     pub tools: tools::State,
     pub trackers: trackers::State,
     pub secrets_page: secrets_page::State,
+    pub device_settings: device_settings::State,
     pub upkeep: upkeep::State,
     pub resume: resume::State,
     access_extras: access_extras::State,
@@ -1449,6 +1451,7 @@ impl Main {
             tools: tools::State::default(),
             trackers: trackers::State::default(),
             secrets_page: secrets_page::State::default(),
+            device_settings: device_settings::State::default(),
             upkeep: upkeep::State::default(),
             resume: resume::State::default(),
             access_extras: access_extras::State::default(),
@@ -1594,6 +1597,7 @@ impl Main {
             self.forget_runs();
         } else if !was {
             self.trackers_reconnected();
+            self.device_settings_reconnected();
             self.handoff.connections += 1;
         }
         self.report_browser_settings();
@@ -1641,6 +1645,7 @@ impl Main {
         self.sync_details_card();
         self.follow_repositories();
         self.sync_devices();
+        self.sync_device_settings();
         self.each_pane(Self::follow_links);
         self.follow_action_form();
         self.settle_moves();
