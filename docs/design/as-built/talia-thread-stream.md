@@ -11,6 +11,10 @@ One thread for a client. Upstream: `ws.ts` (the subscription and
   after `afterSequence`, with `synchronized` in the first chunk, then the
   thread's events from the `EventSink`, coalesced over 50 ms. Text deltas,
   body dedupe and body compaction per subscription.
+- What a slow client was not sent yet is held at most to 1,000 events and 8 MiB,
+  counted at the size that is sent, with the chunk on its way. Updates go on
+  replacing each other while it waits (`backlog.rs`). Beyond that the stream fails
+  and the client resumes; one event larger than that passes alone.
 - `orchestration.getThreadProjection`: the named lists of a thread, or without
   `turnItems` and `messages` named, its bounded window. Never the whole of a
   long thread.
@@ -51,7 +55,6 @@ One thread for a client. Upstream: `ws.ts` (the subscription and
   orchestrator and store errors; what SQLite said is only logged. The command
   output's errors have no `cause`.
 - Preloading the thread's provider adapter.
-- A live stream budget: the bound is the `EventSink`'s.
 
 ## Notes
 

@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use talia_app::{App, RpcError, RpcRequest, RpcSink, SinkClosed};
 use talia_contracts::OrchestrationProjectShell;
 use talia_kernel::testing::FakeSink;
-use talia_kernel::{Cause, EventSink as _, Write, cause};
+use talia_kernel::{Cause, EventSink as _, Write};
 use talia_model::Event;
 use talia_shell::{ProjectChange, ProjectShells};
 use tokio::sync::mpsc;
@@ -84,7 +84,9 @@ impl Client {
     ) -> Result<Self> {
         let filled = Filled::new(&shell["tables"]).await?;
         let sql = sql.to_owned();
-        let change = filled.store.write(move |tx| tx.execute_batch(&sql));
+        let change = filled
+            .store
+            .write(move |tx| tx.execute_batch(&sql).map_err(talia_store::Error::from));
         change.await?;
         let sink = FakeSink::default();
         let any: Event = serde_json::from_value(any.clone())?;
