@@ -97,6 +97,13 @@ impl Main {
             .is_some_and(|(one, of)| *one == field && Some(of) == page.as_ref())
     }
 
+    /// The field the caret is in.
+    #[must_use]
+    pub fn help_focused_field(&self) -> Option<Field> {
+        let (field, _) = self.comment_help.focused.as_ref()?;
+        self.help_focused(*field).then_some(*field)
+    }
+
     fn help_support(&self) -> Option<Support> {
         let abilities = &self.pull_page()?.detail.as_ref()?.capabilities;
         let support = Support {
@@ -114,7 +121,8 @@ impl Main {
     /// What is being typed at the caret of the field, where its list is open.
     #[must_use]
     pub fn help_trigger(&self, field: Field) -> Option<Trigger> {
-        if !self.help_focused(field) {
+        // While a field is dictated into it holds still, and lists nothing.
+        if !self.help_focused(field) || self.field_is_held(field) {
             return None;
         }
         let edit = self.help_edit(field)?;

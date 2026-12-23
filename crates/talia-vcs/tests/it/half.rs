@@ -299,10 +299,71 @@ async fn a_half_worktree_that_lost_its_git_file_is_refused() -> Result<()> {
         said.contains("Move that folder away, then `git -C"),
         "{said}"
     );
+    // A terminal there, and a file saved there.
+    let at = Path::new(&server.root).join(folder("one"));
+    server.sh(&format!("mkdir {}/sub", folder("one")))?;
+    for inside in [at.clone(), at.join("sub")] {
+        assert_eq!(
+            server.restores.unfinished(&inside).await,
+            Some(said.clone())
+        );
+    }
+    server.sh(&format!("rmdir {}/sub", folder("one")))?;
     assert_eq!(files(&server, &folder("one"))?, kept);
 
     server.sh(&format!("mv {} moved", folder("one")))?;
     run_the_command(&server, &said)?;
     restore(&server, &thread).await?;
     is_whole(&server, "one")
+}
+
+/// As this server's checkout cache leaves one that it was killed in, and a sparse
+/// worktree between `worktree add` and `checkout`: our lock and no index.
+#[tokio::test]
+async fn our_lock_without_an_index_is_refused() -> Result<()> {
+    let server = server().await?;
+    for (name, then) in [
+        ("cloned", "cp ../../../../repo/a.txt ."),
+        (
+            "sparse",
+            "echo '/a.txt' | git sparse-checkout set --no-cone --stdin",
+        ),
+    ] {
+        server.sh(&format!(
+            "git -C repo worktree add -q --no-checkout --lock --reason t3-create-x -b {name} \
+             ../{0}; cd {0}; {then}",
+            folder(name)
+        ))?;
+        let at = Path::new(&server.root).join(folder(name));
+        let said = refusal(&server, &thread(&server, name)?).await?;
+        assert!(said.starts_with(UNFINISHED), "{name}: {said}");
+        assert!(server.restores.unfinished(&at).await.is_some(), "{name}");
+    }
+    Ok(())
+}
+
+/// The lock that says so is on a sparse worktree of a branch that was there too,
+/// from before git fills it.
+#[tokio::test]
+async fn a_sparse_worktree_made_again_is_locked_while_git_fills_it() -> Result<()> {
+    let server = Server::new(json!({})).await?;
+    server.sh(
+        "git init -q repo; cd repo; echo 'z.txt filter=slow' > .gitattributes; \
+         echo first > a.txt; echo last > z.txt; printf '/*\\n' > patterns; \
+         echo '{\"worktreeSparsePatternsPath\":\"patterns\"}' > t3.json; \
+         git add .; git commit -qm one; git branch one",
+    )?;
+    server.project("project", "repo", &json!([])).await?;
+    let see = format!(
+        "cat \"$(git rev-parse --git-dir)/locked\" >> {0}/seen; cat",
+        server.root
+    );
+    server.sh(&format!("git -C repo config filter.slow.smudge '{see}'"))?;
+    restore(&server, &thread(&server, "one")?).await?;
+    let seen = server.output("cat seen")?;
+    assert!(seen.starts_with("t3-create-"), "{seen}");
+    // And it is taken off again.
+    let list = server.output("git -C repo worktree list --porcelain")?;
+    assert!(!list.contains("locked"), "{list}");
+    Ok(())
 }
