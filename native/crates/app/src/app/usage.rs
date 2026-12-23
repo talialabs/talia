@@ -446,7 +446,6 @@ impl Main {
 
     /// Has the server read the limits again: `fresh` when the user asked.
     pub fn refresh_limits(&mut self, now: Millis, automatic: bool) {
-
         // The look at the session that failed: the Limits tab reads nothing else that would
         // make it again.
         self.check_session();
