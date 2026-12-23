@@ -1,5 +1,7 @@
 //! Made-up pages an agent showed, for pictures and tests.
 
+use std::sync::Arc;
+
 use serde_json::json;
 use talia_native_client::html;
 use talia_native_client::thread::RunStatus;
@@ -28,4 +30,29 @@ pub fn page(app: &mut App, dark: bool) {
     ];
     let thread = scenes::thread_of(items, &[("r1", RunStatus::Completed)]);
     scenes::show(app, dark, thread);
+}
+
+/// The page open large over the window.
+pub fn large(app: &mut App, dark: bool) {
+    page(app, dark);
+    if let Some(main) = app.main_mut() {
+        let pane = main.pane();
+        main.enlarge_page(pane, shown());
+    }
+}
+
+/// The same thread with the page's row taken out of it, as a rewind or a fold does: the screen
+/// stays, only what the thread holds changes.
+pub fn without_page(app: &mut App) {
+    let items = vec![scenes::user(
+        "ask",
+        "r1",
+        "How long was each lamp on this week?",
+    )];
+    let thread = scenes::thread_of(items, &[("r1", RunStatus::Completed)]);
+    if let Some(main) = app.main_mut() {
+        let mut view = main.view.clone();
+        view.thread = Some(Arc::new(thread));
+        main.show_at_once(view);
+    }
 }

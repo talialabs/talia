@@ -9,8 +9,8 @@ use talia_native_client::workflows::tool::{Member, State, Workflow};
 
 use super::WORKFLOW;
 use crate::app::{App, Main};
-use crate::{icons, subagent};
 use crate::look::{Look, SMALL, TINY};
+use crate::{icons, subagent};
 
 /// Nothing for a thread that runs no workflow.
 pub(crate) fn section(look: &Look, main: &Main, now: Millis) -> Option<El> {
@@ -176,9 +176,9 @@ fn plan(look: &Look, main: &Main, workflow: &Workflow, now: Millis) -> El {
             )
             .children((word == "failed").then(|| text("Failed").font(TINY).color(look.failed)))
             .child(text(tally).font(TINY).color(look.muted))
-            .children((phase.elapsed(now)).map(|took| {
-                text(elapsed(took)).font(TINY).color(look.muted)
-            }));
+            .children(
+                (phase.elapsed(now)).map(|took| text(elapsed(took)).font(TINY).color(look.muted)),
+            );
         lines.push(pressed(
             head,
             look,

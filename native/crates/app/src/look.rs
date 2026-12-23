@@ -13,6 +13,8 @@ use talia_native_client::themes::{self, Colors, Mode, color as theme_color};
 use crate::forge_signs;
 
 pub struct Look {
+    /// What stands for the projects (`app/favicons.rs`).
+    pub(crate) icons: crate::app::favicons::Icons,
     pub kit: Kit,
     /// Behind everything: the sidebar and the tabs lie on it.
     pub window: Color,
@@ -360,9 +362,14 @@ impl Look {
     pub fn typeset(&self, mut markdown: Markdown, words: &str) -> Markdown {
         if words.contains("://") {
             let (dark, link) = (self.kit.dark, self.link);
+            let icons = self.icons.clone();
+            let arrived = icons.sites_arrived();
             markdown = markdown
-                .link_favicon(move |url| forge_signs::sign(url, dark, link))
-                .link_favicon_key(dark);
+                // A source-control host has its mark; another public site its own icon.
+                .link_favicon(move |url| {
+                    forge_signs::sign(url, dark, link).or_else(|| icons.site(url))
+                })
+                .link_favicon_key((dark, arrived));
         }
         // A renderer of its own keeps Rune from remembering a document, so only where it matters.
         if !["$", "\\(", "\\[", "latex", "math"]
@@ -381,6 +388,12 @@ impl Look {
                 .math_renderer(|_, _| None)
                 .inline_math_renderer(|_, _| None)
         }
+    }
+
+    /// With what the app knows of the projects' icons.
+    pub(crate) fn with_icons(mut self, icons: &crate::app::favicons::Icons) -> Self {
+        self.icons = icons.clone();
+        self
     }
 
     /// As it is when this device chose nothing.
@@ -479,6 +492,7 @@ impl Look {
             padding: TextAreaMetrics::kit(&kit).padding,
         });
         Self {
+            icons: crate::app::favicons::Icons::default(),
             scale: typography.scale,
             code_font,
             terminal_font,
