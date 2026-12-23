@@ -1,0 +1,250 @@
+//! The messages over the window, as the web app's toasts: what is drawn. The newest is on top; two
+//! more peek under it, and all of them are spread out while the pointer is over them. The state is
+//! in `app/notices.rs`.
+
+use rune::{Edge, El, Icon, ScrollSpec, Transition, Tx, col, el, icon, row, text};
+use talia_native_client::notices::{Hold, VISIBLE, is_long};
+
+use crate::app::notices::{Kind, Notice};
+use crate::app::{App, Main};
+use crate::icons;
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY_MEDIUM};
+
+/// Below the title bar.
+const TOP: f32 = 52.0;
+const INSET: f32 = 16.0;
+const WIDTH: f32 = 360.0;
+/// How far one behind the front peeks out below it, and how much narrower it is on each side.
+const PEEK: f32 = 12.0;
+const NARROWER: f32 = 18.0;
+/// A long text that was opened scrolls from this height.
+const OPEN: f32 = 192.0;
+
+pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> Option<El> {
+    let shown: Vec<(u64, &Notice)> = { main.notices.stack.entries().iter() }
+        .filter(|entry| main.shows_notice(&entry.item))
+        .take(VISIBLE)
+        .map(|entry| (entry.id, &entry.item))
+        .collect();
+    if shown.is_empty() {
+        return None;
+    }
+    let look = app.look(dark);
+    let spread = main.notices.stack.is_under_pointer();
+    let cards = shown.into_iter().enumerate().map(|(place, (id, notice))| {
+        let card = card(
+            look,
+            id,
+            notice,
+            main.notices.is_copied(id),
+            place == 0 || spread,
+        );
+        if spread || place == 0 {
+            // Over the ones that peek from under it.
+            return card.paint_order(VISIBLE_ORDER);
+        }
+        let down = PEEK * depth(place);
+        let narrower = NARROWER * depth(place);
+        card.pin(Some(narrower), Some(down), Some(narrower), Some(-down))
+            .paint_order(VISIBLE_ORDER - i16::try_from(place).unwrap_or(VISIBLE_ORDER))
+    });
+    Some(
+        col()
+            .key("notices")
+            .role("region")
+            .label("Notifications")
+            .pin(None, Some(TOP), Some(INSET), None)
+            .w(WIDTH.min(window - 2.0 * INSET))
+            .gap(PEEK)
+            // Over Settings and every dialog, and pressable there.
+            .raise()
+            .modal_exempt(true)
+            .on_hover_change(|app: &mut App, over: bool, _: &mut Tx| {
+                let now = app.time();
+                if let Some(main) = app.main_mut() {
+                    main.hold_notices(Hold::Pointer, over, now);
+                }
+            })
+            .children(cards),
+    )
+}
+
+const VISIBLE_ORDER: i16 = 8;
+
+/// How far behind the front one.
+fn depth(place: usize) -> f32 {
+    f32::from(u8::try_from(place).unwrap_or(u8::MAX))
+}
+
+fn sign(look: &Look, kind: Kind) -> (&'static Icon, rune::Color) {
+    match kind {
+        Kind::Error => (&icons::ERROR, look.failed),
+        Kind::Warning => (&icons::WARNING, look.waiting),
+        Kind::Success => (&icons::CIRCLE_CHECK, look.done),
+        Kind::Info => (&icons::INFO, look.working),
+        Kind::Loading => (&icons::RUNNING, look.muted),
+    }
+}
+
+/// One message; `whole` is false for one that only peeks out from under another.
+fn card(look: &Look, id: u64, notice: &Notice, copied: bool, whole: bool) -> El {
+    let card = col()
+        .key(format!("notice-{id}"))
+        .radius(12.0)
+        .fill(look.raised)
+        .border(1.0, look.line)
+        .box_shadow(look.raised_shadow)
+        .hit()
+        .transition(Transition::move_edge(Edge::Trailing));
+    // One that peeks has no width of its own: the pins that hold it make it narrower.
+    if !whole {
+        return card.a11y_hidden();
+    }
+    let card = card.w_full();
+    let role = if notice.kind == Kind::Error {
+        "alert"
+    } else {
+        "status"
+    };
+    let (mark, ink) = sign(look, notice.kind);
+    // The spinner stands still, as the list's does: a turning one draws the window without end.
+    let mark = icon(mark, 15.0).color(ink);
+    card.role(role)
+        .label(notice.title.clone())
+        .child(
+            row()
+                .key("content")
+                .pl(12.0)
+                .pr(10.0)
+                .py(10.0)
+                .gap(10.0)
+                .items_start()
+                .child(el().key("icon").h(18.0).center().child(mark))
+                .child(words(look, id, notice))
+                .children(notice.copy.then(|| copy(look, id, copied))),
+        )
+        .child(close(look, id))
+}
+
+fn words(look: &Look, id: u64, notice: &Notice) -> El {
+    let title = text(notice.title.clone())
+        .key("title")
+        .font(SMALL_MEDIUM)
+        .color(look.text)
+        .wrap()
+        .selectable(true);
+    let mut words = col()
+        .key("words")
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(2.0)
+        // Clear of the close button.
+        .pr(8.0)
+        .child(title);
+    if let Some(said) = &notice.text {
+        let long = is_long(notice.kind, said);
+        let said = text(said.clone())
+            .key("text")
+            .font(SMALL)
+            .color(look.muted)
+            .wrap()
+            .selectable(true);
+        words = words.child(if long && notice.open {
+            col()
+                .key("long")
+                .max_h(OPEN)
+                .scroll(ScrollSpec {
+                    stick_bottom: false,
+                })
+                .child(said)
+        } else if long {
+            said.max_lines(4)
+        } else {
+            said
+        });
+        if long {
+            let label = if notice.open {
+                "Show less"
+            } else {
+                "Show more"
+            };
+            words = words.child(
+                row()
+                    .key("more")
+                    .role("button")
+                    .focusable(true)
+                    .label(label)
+                    .py(2.0)
+                    .radius(5.0)
+                    .hover_fill(look.hover)
+                    .child(text(label).font(TINY_MEDIUM).color(look.muted))
+                    .on_press(move |app: &mut App| {
+                        if let Some(main) = app.main_mut() {
+                            main.open_notice(id);
+                        }
+                    }),
+            );
+        }
+    }
+    if let Some((label, _)) = &notice.button {
+        let button = row()
+            .key("action")
+            .role("button")
+            .focusable(true)
+            .label(label.clone())
+            .h(26.0)
+            .px(10.0)
+            .radius(7.0)
+            .items_center()
+            .fill(look.text)
+            .child(text(label.clone()).font(TINY_MEDIUM).color(look.raised))
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.press_notice(id, tx);
+                }
+            });
+        words = words.child(row().key("actions").pt(6.0).child(button));
+    }
+    words
+}
+
+fn small_button(look: &Look, key: &str, label: &str, sign: &'static Icon) -> El {
+    el().key(key)
+        .size(20.0, 20.0)
+        .radius(6.0)
+        .center()
+        .role("button")
+        .focusable(true)
+        .label(label)
+        .help(label)
+        .hover_fill(look.hover)
+        .child(icon(sign, 12.0).color(look.muted))
+}
+
+fn copy(look: &Look, id: u64, copied: bool) -> El {
+    let (label, mark) = if copied {
+        ("Copied error", &icons::CHECK)
+    } else {
+        ("Copy error", &icons::COPY)
+    };
+    small_button(look, "copy", label, mark).on_press(move |app: &mut App, tx: &mut Tx| {
+        if let Some(main) = app.main_mut() {
+            main.copy_notice(id, tx);
+        }
+    })
+}
+
+/// The round button over the card's corner.
+fn close(look: &Look, id: u64) -> El {
+    small_button(look, "close", "Dismiss notification", &icons::CLOSE)
+        .size(22.0, 22.0)
+        .radius(11.0)
+        .fill(look.raised)
+        .border(1.0, look.line)
+        .pin(None, Some(-7.0), Some(-7.0), None)
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.dismiss_notice(id);
+            }
+        })
+}
