@@ -32,6 +32,8 @@ pub struct State {
     adding: Option<folders::Adding>,
     /// An icon was sent and not answered.
     giving: bool,
+    /// A pin or an archive was sent and not answered.
+    organizing: bool,
 }
 
 pub struct Open {
@@ -90,6 +92,44 @@ impl Main {
 
     pub fn project_title_mut(&mut self) -> Option<&mut TextEdit> {
         self.project_setup.open.as_mut().map(|one| &mut one.name)
+    }
+
+    /// The server keeps pins and the archive of projects; older ones drop both.
+    #[must_use]
+    pub fn organizes_projects(&self) -> bool {
+        let capabilities = &self.server_config().value()["environment"]["capabilities"];
+        capabilities["projectOrganization"] == true
+    }
+
+    #[must_use]
+    pub fn organizing_project(&self) -> bool {
+        self.project_setup.organizing
+    }
+
+    /// Pins the project or puts it away, or takes that back; `what` is `pinned` or `archived`.
+    pub fn organize_project(&mut self, project: &str, what: &'static str, on: bool) {
+        self.project_setup.organizing = true;
+        let call = projects::organize(&self.new_id("command"), project, what, on);
+        self.call(call, move |main, answer| {
+            main.project_setup.organizing = false;
+            if let Err(refusal) = answer {
+                let title = match (what, on) {
+                    ("pinned", true) => "Failed to pin project",
+                    ("pinned", false) => "Failed to unpin project",
+                    (_, true) => "Failed to archive project",
+                    (_, false) => "Failed to unarchive project",
+                };
+                main.notify(Notice::error(title).text(refusal.text));
+            }
+        });
+    }
+
+    /// Adding an archived project's folder again brings the project back.
+    pub(super) fn bring_project_back(&mut self, project: &str) {
+        let mut projects = self.view.shell.projects.iter();
+        if projects.any(|one| one.id == project && one.archived) {
+            self.organize_project(project, "archived", false);
+        }
     }
 
     /// Gives the project the written name, if that is another one.

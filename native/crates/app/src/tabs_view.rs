@@ -327,7 +327,7 @@ pub fn held(app: &App, main: &Main, dark: bool, held: &Held, wide: f32) -> El {
 pub fn new_tab(app: &App, main: &Main, dark: bool) -> El {
     let look = app.look(dark);
     let here = main.thread_row().map(|row| row.project_id.clone());
-    let projects = main.view.shell.projects.iter().map(|project| {
+    let projects = main.pickable_projects().into_iter().map(|project| {
         let id = project.id.clone();
         let button = line(look, format!("start:{}", project.id), &project.title);
         let button = if here.as_ref() == Some(&project.id) {

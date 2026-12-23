@@ -1318,6 +1318,7 @@ impl Main {
         }
         if let Some(existing) = self.project_at(path) {
             self.places.adding = None;
+            self.bring_project_back(&existing);
             self.new_thread_in(&existing);
             return;
         }

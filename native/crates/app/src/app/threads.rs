@@ -329,7 +329,10 @@ impl Main {
             .or_else(|| self.thread_row().map(|row| row.project_id.clone()))
             .or_else(|| shell.threads.first().map(|row| row.project_id.clone()))
             .filter(|id| shell.projects.iter().any(|project| project.id == *id))
-            .or_else(|| shell.projects.first().map(|project| project.id.clone()));
+            .or_else(|| {
+                let first = self.pickable_projects().first().copied();
+                first.map(|project| project.id.clone())
+            });
         match project {
             Some(project) => self.new_thread_in(&project),
             None => self.open_add_project(),

@@ -627,7 +627,12 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
 - The settings page "Projects" (row 73, `project_setup` in client, app and view):
   the list, and a project's page with its name, icon (`project_setup_view::icon::of`
   draws it in every list), what new threads start with, its folders, the approval
-  of its worktree commands and its removal. The sidebar's gear and the palette's
+  of its worktree commands and its removal. The page pins and archives a project
+  (`project.update` through `places::projects::organize`; no question, as the web
+  app asks none), where the server says `projectOrganization`. An archived
+  project is left out of every list that picks a project, pinned ones come first
+  (`App::pickable_projects`), and adding its folder again brings it back. The
+  sidebar's gear and the palette's
   "Project settings" open it; the old dialog is only the question before a
   removal. The question and the Danger row say when the server's settings delete
   worktrees with their threads (the web app does not). A press on Approve or
@@ -637,8 +642,7 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   replaces it whole. The Lucide drawings are generated
   (`client/tests/upstream/project_icons.mjs`).
 - Missing on that page: the grouping rule of a checkout (the Checkouts part; one
-  server's checkouts of a repository are separate projects), the Pin switch (a
-  project is pinned from the project filter and the palette) and Archive, the
+  server's checkouts of a repository are separate projects), the
   project's actions, thumbnails in the icon's file list, and the projects of
   other servers than the shown one.
 - Left of its review: the worktree commands are read only when the page opens

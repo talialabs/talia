@@ -120,6 +120,7 @@ fn chooser(look: &Look, main: &Main) -> El {
                     .min_w(0.0)
                     .child(text(one.path).font(TINY).color(look.faint).truncate()),
             )
+            .children((one.archived).then(|| text("Archived").font(TINY).color(look.muted)))
             .child(icon(&icons::CHEVRON, 12.0).color(look.faint))
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
@@ -180,18 +181,19 @@ fn detail(
         below.extend(part("project-worktree", places::worktree(look, main)));
     }
     below.extend(part("project-danger", places::danger(look, main, project)));
+    let mut first = vec![
+        name_row(look, main, open, project),
+        icon_row(look, main, project),
+    ];
+    if main.organizes_projects() {
+        first.extend(organize_rows(look, main, project));
+    }
     col()
         .key(format!("project-{id}"))
         .gap(10.0)
         .child(back)
         .child(heading(look, "Project"))
-        .child(card(
-            look,
-            vec![
-                name_row(look, main, open, project),
-                icon_row(look, main, project),
-            ],
-        ))
+        .child(card(look, first))
         .child(heading(look, "Defaults"))
         .child(defaults(look, main, layer, &id))
         .children(below)
@@ -301,6 +303,52 @@ fn icon_row(look: &Look, main: &Main, project: &wire::Project) -> El {
             ),
         ],
     )
+}
+
+/// The Pin switch and the Archive button (`organize`).
+fn organize_rows(look: &Look, main: &Main, project: &wire::Project) -> [El; 2] {
+    let busy = main.organizing_project();
+    let (id, pinned) = (project.id.clone(), project.pinned);
+    let pin = switch(look, pinned)
+        .key("pin-project")
+        .label("Pin project")
+        .help("Pin");
+    let pin = if busy {
+        pin.aria_disabled(true).opacity(0.5)
+    } else {
+        pin.on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.organize_project(&id, "pinned", !pinned);
+            }
+        })
+    };
+    let (id, archived) = (project.id.clone(), project.archived);
+    let (words, about) = if archived {
+        (
+            "Unarchive",
+            "Hidden from project pickers. Threads and files are kept.",
+        )
+    } else {
+        (
+            "Archive",
+            "Hides the project from project pickers. Threads and files are kept.",
+        )
+    };
+    let archive = rune_kit::Button::new(words)
+        .variant(ButtonVariant::Neutral)
+        .disabled(busy)
+        .on_press(move |app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.organize_project(&id, "archived", !archived);
+            }
+        })
+        .build(&look.kit)
+        .key("archive-project");
+    let pin_about = "Pinned projects come first in project pickers.";
+    [
+        setting(look, "Pin", pin_about, None, vec![pin]),
+        setting(look, "Archive", about, None, vec![archive]),
+    ]
 }
 
 /// The dialogs over the settings page.

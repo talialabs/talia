@@ -1,6 +1,7 @@
 //! Setting up a project, the settings page "Projects".
 
 use std::cell::Cell;
+use std::sync::Arc;
 
 use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
@@ -208,6 +209,61 @@ fn answer(runtime: &mut Runtime<App>, number: u64, answer: Value) {
         answer: Ok(answer),
     });
     settle(runtime);
+}
+
+/// The server's list says that the first project is archived, or not.
+fn put_away(runtime: &mut Runtime<App>, archived: bool) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    let projects = &mut main.view.shell.projects;
+    Arc::make_mut(&mut projects[0]).archived = archived;
+    settle(runtime);
+}
+
+fn offered(runtime: &Runtime<App>, project: &str) -> bool {
+    let all = main_of(runtime).pickable_projects();
+    all.iter().any(|one| one.id == project)
+}
+
+#[test]
+fn a_project_is_pinned_archived_and_brought_back() {
+    let mut runtime = page_of_p1();
+    runtime.click("pin-project");
+    settle(&mut runtime);
+    let (first, payload) = asked(&runtime, "projects.mutate");
+    assert_eq!(payload["type"], "project.update");
+    assert_eq!(payload["projectId"], "p1");
+    assert_eq!(payload["pinned"], true);
+    assert!(payload.get("archived").is_none());
+    // Nothing else is sent while the pin is not answered.
+    runtime.click("archive-project");
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime, "projects.mutate").0, first);
+    answer(&mut runtime, first, json!({}));
+
+    runtime.click("archive-project");
+    settle(&mut runtime);
+    let (second, payload) = asked(&runtime, "projects.mutate");
+    assert_eq!(payload["archived"], true);
+    assert!(payload.get("pinned").is_none());
+    answer(&mut runtime, second, json!({}));
+    assert!(offered(&runtime, "p1"));
+    put_away(&mut runtime, true);
+    assert!(!offered(&runtime, "p1"), "no picker offers it");
+
+    runtime.click("archive-project");
+    settle(&mut runtime);
+    let (third, payload) = asked(&runtime, "projects.mutate");
+    assert_eq!(payload["archived"], false);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(Event::Answered {
+        number: third,
+        answer: Err(Refusal {
+            tag: "Refused".to_owned(),
+            text: "The list is read only.".to_owned(),
+        }),
+    });
+    settle(&mut runtime);
+    assert!(says(&runtime, "Failed to unarchive project"));
 }
 
 #[test]

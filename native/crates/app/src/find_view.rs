@@ -307,9 +307,15 @@ pub fn scope_menu(app: &App, main: &Main, dark: bool) -> Option<El> {
         );
     }
     let mut listed = project_lines(app, main);
-    // Those of a machine that is filtered out are not offered.
+    // Those of a machine that is filtered out are not offered, nor are archived ones.
     for line in &mut listed {
-        line.members.retain(|(server, _)| !main.hides(server));
+        line.members.retain(|(server, id)| {
+            !main.hides(server)
+                && app.server_screen(server).is_some_and(|screen| {
+                    let mut projects = screen.view.shell.projects.iter();
+                    projects.any(|one| one.id == *id && !one.archived)
+                })
+        });
     }
     listed.retain(|line| !line.members.is_empty());
     listed.sort_by_key(|line| !tidy_view::pinned(app, &line.members));

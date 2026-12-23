@@ -303,7 +303,7 @@ pub fn destinations<'a>(
 ) -> Vec<&'a Arc<Project>> {
     let query = fold(query);
     { projects.iter() }
-        .filter(|project| !scratch(project))
+        .filter(|project| !project.archived && !scratch(project))
         .filter(|project| project.id != row.project_id || row.worktree)
         .filter(|project| {
             query.is_empty()

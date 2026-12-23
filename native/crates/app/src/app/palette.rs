@@ -13,13 +13,12 @@ use talia_native_client::palette::{self as rank, By, Choice, Groups, Hit, Kind};
 use talia_native_client::palette_rest::Target;
 use talia_native_client::preferences;
 use talia_native_client::settings::Appearance;
-use talia_native_client::shell::groups::Group as Repository;
+use talia_native_client::shell::groups::{Group as Repository, Member};
 use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::thread_pulls;
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::{self, Preset};
 use talia_native_client::time::{Millis, age, millis};
-use talia_native_client::wire::Project;
 
 use super::find::{Empty, Searcher};
 use super::forwards::PortAct;
@@ -491,7 +490,7 @@ impl Main {
         let open = self.thread_row().map(|row| row.project_id.as_str());
         let project = open
             .and_then(|id| projects.iter().find(|project| project.id == id))
-            .or_else(|| projects.first())?;
+            .or_else(|| self.pickable_projects().first().copied())?;
         Some((project.id.clone(), project.title.clone()))
     }
 
@@ -666,8 +665,7 @@ impl Main {
 
     /// Pinning the project in use, where the server keeps pins.
     fn pin_offer(&self, project: &str, title: &str) -> Option<Offer> {
-        let capabilities = &self.server_config().value()["environment"]["capabilities"];
-        if capabilities["projectOrganization"].as_bool() != Some(true) {
+        if !self.organizes_projects() {
             return None;
         }
         let mut projects = self.view.shell.projects.iter();
@@ -999,7 +997,7 @@ impl Main {
         };
         // The one in use leads, then the pinned ones (`buildSidebarProjectPickerEntries`).
         let here = self.thread_row().map(|row| row.project_id.as_str());
-        let mut projects: Vec<&Arc<Project>> = self.view.shell.projects.iter().collect();
+        let mut projects = self.pickable_projects();
         projects.sort_by_key(|one| (Some(one.id.as_str()) != here, !one.pinned));
         projects
             .into_iter()
@@ -1025,7 +1023,14 @@ impl Main {
                 let id = here.as_ref().map(|(id, _)| id);
                 member.server == shown && id == Some(&member.project.id)
             });
-            let target = here.copied().unwrap_or(group.representative);
+            // A new thread goes to a checkout that is not archived.
+            let open = |member: &&Member| !member.project.archived;
+            let target = here
+                .filter(open)
+                .or_else(|| Some(&group.representative).filter(open))
+                .or_else(|| group.members.iter().find(open))
+                .copied()
+                .unwrap_or(group.representative);
             let newest = threads.iter().flatten().filter(|one| {
                 let server = one.there.as_deref().unwrap_or(shown);
                 let mut members = group.members.iter();
@@ -1050,7 +1055,9 @@ impl Main {
             project_offer(command, &group.label, &target.project.workspace_root, terms)
         };
         // As in the list of one server: the one in use leads, then the pinned ones.
-        let mut groups: Vec<&Repository> = over.groups.iter().collect();
+        let mut groups: Vec<&Repository> = { over.groups.iter() }
+            .filter(|group| group.members.iter().any(|member| !member.project.archived))
+            .collect();
         groups.sort_by_key(|group| {
             let used = group.members.iter().any(|member| {
                 let id = self.thread_row().map(|row| &row.project_id);
