@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use rune::{Env, Runtime};
 use talia_native::app::App;
+use talia_native::app::right::Surface;
 use talia_native::{SIZE, host_with};
 use talia_native_client::Store;
 use talia_native_client::preferences::setting;
@@ -16,7 +17,7 @@ use talia_native_testing::{Home, Server};
 
 use crate::beside;
 use crate::server::{now, until};
-use crate::{FRAME, enter};
+use crate::{FRAME, enter, scene};
 
 /// The only subagent of the open thread.
 fn agent(runtime: &Runtime<App>) -> Option<Agent> {
@@ -275,6 +276,37 @@ fn a_subagents_approval_is_answered_from_the_thread_above_it() {
     assert_eq!(open_thread(&runtime), Some("one"));
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+fn words(runtime: &Runtime<App>, key: &str) -> String {
+    let all = runtime.elements();
+    let line = all.iter().find(|one| one.path.ends_with(key));
+    let line = line.expect(key).path.clone();
+    let inside = all.into_iter();
+    let inside = inside.filter(|one| one.path.starts_with(&line));
+    inside
+        .filter_map(|one| one.text)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[test]
+fn a_row_of_the_panel_says_which_server_has_a_subagent_and_whether_it_is_beside() {
+    let mut runtime = scene("subagent-panel");
+    let far = words(&runtime, "subagent-line:remote:e2:far");
+    assert!(far.contains("on harbour-box"), "{far}");
+
+    // The dot of a thread that has a tab beside this one.
+    let dot = "Open beside this thread";
+    assert!(labelled(&runtime, dot).is_none());
+    runtime.click("subagent-open:thread:lamp-thread");
+    runtime.frame(FRAME);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_surface(Surface::Subagents);
+    });
+    runtime.frame(FRAME);
+    assert!(labelled(&runtime, dot).is_some());
 }
 
 #[test]

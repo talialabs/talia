@@ -111,7 +111,8 @@ pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
                     .font(SMALL)
                     .color(look.muted),
             )
-            .on_press(move |_: &mut App, tx: &mut Tx| {
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                let server = app.shown_server().to_owned();
                 let extensions = IMAGE_EXTENSIONS.iter().map(|one| (*one).to_owned());
                 let options = FileDialogOptions {
                     directory: Some(folder.clone()),
@@ -124,7 +125,7 @@ pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
                         .ok()
                         .flatten()
                         .and_then(|paths| paths.into_iter().next());
-                    let (Some(main), Some(path)) = (app.main_mut(), path) else {
+                    let (Some(main), Some(path)) = (app.server_mut(&server), path) else {
                         return;
                     };
                     // Not if the dialog was left while the system's was open.
