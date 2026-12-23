@@ -1,6 +1,7 @@
 //! Requests that the caller makes up itself: a call with one answer, and a stream that is followed.
 //! The worker knows only their numbers, so that a new request of the app needs nothing new here.
 
+use std::fmt;
 use std::time::Duration;
 
 use serde_json::value::RawValue;
@@ -28,13 +29,28 @@ impl Refusal {
 }
 
 /// One request with one answer.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct Call {
     pub method: &'static str,
     pub payload: Value,
     /// Sent again when the connection broke before the answer.
     pub(super) again: bool,
     pub(super) timeout: Duration,
+    /// Its payload holds a secret and is not written out.
+    secret: bool,
+}
+
+impl fmt::Debug for Call {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut shown = f.debug_struct("Call");
+        shown.field("method", &self.method);
+        if self.secret {
+            shown.field("payload", &"[redacted]");
+        } else {
+            shown.field("payload", &self.payload);
+        }
+        shown.finish_non_exhaustive()
+    }
 }
 
 impl Call {
@@ -46,6 +62,7 @@ impl Call {
             payload,
             again: true,
             timeout: COMMAND_TIMEOUT,
+            secret: false,
         }
     }
 
@@ -67,6 +84,13 @@ impl Call {
             payload["commandId"] = json!(null);
         }
         Self::read(DISPATCH, payload)
+    }
+
+    /// Keeps the payload out of `Debug`.
+    #[must_use]
+    pub fn secret(mut self) -> Self {
+        self.secret = true;
+        self
     }
 
     /// Whether it is sent again after a broken connection.
