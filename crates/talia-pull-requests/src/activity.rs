@@ -462,7 +462,8 @@ impl Threads {
         for raw in requested.iter().chain(&latest) {
             self.meet(raw);
         }
-        for node in nodes(&pr["reviewRequestEvents"]).filter(|node| node.get("createdAt").is_some()) {
+        for node in nodes(&pr["reviewRequestEvents"]).filter(|node| node.get("createdAt").is_some())
+        {
             self.meet(&node["actor"]);
             self.meet(&node["requestedReviewer"]);
         }
@@ -559,7 +560,6 @@ pub(crate) fn actor(raw: &Value) -> Option<Value> {
     Some(actor)
 }
 
-/// `org/slug`, which no user's login can be.
 /// `toReviewRequestEvents`: who was asked for a review and when, oldest
 /// first. A request for a deleted team names nobody.
 fn review_requests(connection: &Value) -> Vec<Value> {
@@ -651,6 +651,7 @@ fn hunk_starts(header: &str) -> Option<(u64, u64)> {
     Some((range(old)?, range(new)?))
 }
 
+/// `org/slug`, which no user's login can be.
 fn team(raw: &Value) -> Option<Value> {
     let login = trimmed(&raw["combinedSlug"])?;
     Some(json!({

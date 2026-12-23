@@ -2,7 +2,7 @@
 //! (`claudeUsageLimits.ts`), how what turns report is laid over the last check
 //! (`provider-core/server/usageLimits.ts`), and the command that shows it.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{Value, json};
@@ -545,8 +545,10 @@ const COMMAND: &str = "usage-limits";
 
 /// `withUsageLimitsCommands`: offered for every instance of a driver of which
 /// one that works has limits.
-pub fn add_command(providers: &mut [Value]) {
-    let supported: HashSet<String> = providers
+///
+/// `sources` are the drivers the usage limit sources read, `*` for any.
+pub fn add_command(providers: &mut [Value], sources: &BTreeSet<String>) {
+    let mut supported: HashSet<String> = providers
         .iter()
         .filter(|provider| {
             provider["enabled"] == true
@@ -556,6 +558,8 @@ pub fn add_command(providers: &mut [Value]) {
         })
         .filter_map(|provider| provider["driver"].as_str().map(str::to_owned))
         .collect();
+    supported.extend(sources.iter().cloned());
+    let any = sources.contains("*");
     // `get_mut`, as an index would write `null` where there was nothing.
     let add = |holder: &mut Value| {
         let Some(commands) = holder
@@ -571,9 +575,10 @@ pub fn add_command(providers: &mut [Value]) {
         }));
     };
     for provider in providers {
-        if !provider["driver"]
-            .as_str()
-            .is_some_and(|driver| supported.contains(driver))
+        if !any
+            && !provider["driver"]
+                .as_str()
+                .is_some_and(|driver| supported.contains(driver))
         {
             continue;
         }

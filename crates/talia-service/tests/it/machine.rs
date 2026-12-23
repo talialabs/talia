@@ -27,6 +27,9 @@ case "$2 $3" in
     if [ -e "$here/bad" ] && grep -q -f "$here/bad" "$here/systemd/user/talia.service"; then
       echo "SubState=auto-restart" > "$here/state"; exit 0
     fi
+    if [ -e "$here/bad-version" ] && grep -q -f "$here/bad-version" "$(cat "$here/app")/VERSION"; then
+      echo "SubState=auto-restart" > "$here/state"; exit 0
+    fi
     if [ -s "$here/record" ]; then
       unit="$here/systemd/user/talia.service"
       host=$(sed -n 's/.*"--host" "\([^"]*\)".*/\1/p' "$unit")
@@ -120,7 +123,7 @@ impl Machine {
             std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
         // The scripts need a few programs, and no real `systemctl` may be found.
-        for name in ["dirname", "cat", "cp", "grep", "sed"] {
+        for name in ["dirname", "cat", "cp", "grep", "sed", "python3"] {
             let real = [Path::new("/usr/bin"), Path::new("/bin")]
                 .map(|folder| folder.join(name))
                 .into_iter()
@@ -152,6 +155,7 @@ impl Machine {
             port: free_port(),
             dir,
         };
+        machine.set("app", &app.display().to_string());
         machine.set("linger", "yes");
         machine.set("state", "ActiveState=inactive\n");
         let own = std::process::id();

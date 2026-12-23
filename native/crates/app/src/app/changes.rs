@@ -426,11 +426,18 @@ impl Main {
     /// Whether nothing more is on its way: the list is there, and the patch of every open file.
     #[must_use]
     pub fn diff_is_settled(&self) -> bool {
-        let shown = self.changes.shown.as_ref();
-        let waits = |file: &File| {
+        self.diff_waits() == 0
+    }
+
+    /// How many answers the diff still waits for: the list, and the patch of each open file.
+    #[must_use]
+    pub fn diff_waits(&self) -> usize {
+        let waits = |file: &&File| {
             file.open && file.failed.is_none() && (file.stale || file.patch.is_none())
         };
-        shown.is_none_or(|shown| !shown.asking && !shown.files.iter().any(waits))
+        self.changes.shown.as_ref().map_or(0, |shown| {
+            usize::from(shown.asking) + shown.files.iter().filter(waits).count()
+        })
     }
 
     #[must_use]
