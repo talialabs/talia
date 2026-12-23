@@ -11,6 +11,7 @@ use talia_native_client::tabs::{
 };
 
 use super::*;
+use crate::sidebar::ThreadDrag;
 
 /// How high the row with the tabs is, at the top of a pane that is the first of its column, and of
 /// one below another, with the half of the gap that is its own.
@@ -49,6 +50,8 @@ pub struct Carried {
     pub at: [f64; 2],
     /// Where a drop would do something.
     pub over: Option<Drop>,
+    /// The pane whose message field takes it instead.
+    pub field: Option<PaneId>,
 }
 
 /// What stands between two panes: right of this column, or below this pane.
@@ -239,6 +242,7 @@ impl Main {
             load,
             at: [f64::NEG_INFINITY; 2],
             over: None,
+            field: None,
         });
     }
 
@@ -270,6 +274,15 @@ impl Main {
         }
     }
 
+    /// Over a message field nothing else is offered.
+    fn carry_to_field(&mut self, at: [f32; 2], pane: PaneId) {
+        if let Some(carried) = &mut self.drag.carried {
+            carried.at = at.map(f64::from);
+            carried.over = None;
+            carried.field = Some(pane);
+        }
+    }
+
     /// Another thread is open, beside which this one can stand.
     #[must_use]
     pub fn has_side_for(&self, thread: &str) -> bool {
@@ -289,6 +302,7 @@ impl Main {
             .filter(|over| { self.layout() }.is_some_and(|layout| layout.is_useful(dragged, over)));
         if let Some(carried) = &mut self.drag.carried {
             carried.at = [x, y];
+            carried.field = None;
             carried.over = over;
         }
     }
@@ -363,6 +377,31 @@ impl Main {
     pub fn is_filled_by_drop(&self) -> bool {
         let is_blank = { self.layout() }.is_some_and(|layout| layout.workspace().is_blank());
         is_blank && { self.carried_tab() }.is_some_and(|tab| !tab.content.is_launcher())
+    }
+}
+
+impl App {
+    /// A row of the list is over the panes, over the message field of one, or has left them (no
+    /// `at`). One of another server stays out: the panes show one server.
+    pub(crate) fn carry_row(
+        &mut self,
+        row: &ThreadDrag,
+        at: Option<[f32; 2]>,
+        field: Option<PaneId>,
+    ) {
+        let there = *row.server == *self.shown_server();
+        let Some(main) = self.main_mut() else { return };
+        let Some(at) = at.filter(|_| there && !main.covers_panes()) else {
+            main.give_up_drag();
+            return;
+        };
+        if main.carried().is_none() {
+            main.carry_thread(&row.thread);
+        }
+        match field {
+            Some(pane) => main.carry_to_field(at, pane),
+            None => main.carry_to(at),
+        }
     }
 }
 

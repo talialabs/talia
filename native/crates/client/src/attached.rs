@@ -14,6 +14,36 @@ pub struct Attached {
     pub picture: bool,
     /// In bytes.
     pub size: u64,
+    /// The words were pasted and went as a file, which is not called by its name.
+    pub pasted: bool,
+}
+
+impl Attached {
+    /// What it is called (`userMessageFileLabel`).
+    #[must_use]
+    pub fn label(&self) -> &str {
+        if self.pasted {
+            "Pasted text"
+        } else {
+            &self.name
+        }
+    }
+
+    /// The line under its name on a card: the ending of its name and its size.
+    #[must_use]
+    pub fn facts(&self) -> String {
+        let size = bytes(self.size);
+        if self.pasted {
+            return size;
+        }
+        let ending = self.name.rsplit_once('.').map(|(_, ending)| ending);
+        let ending = ending.filter(|ending| {
+            (1..=8).contains(&ending.len())
+                && ending.bytes().all(|byte| byte.is_ascii_alphanumeric())
+        });
+        let kind = ending.map_or_else(|| "File".to_owned(), str::to_ascii_uppercase);
+        format!("{kind} \u{b7} {size}")
+    }
 }
 
 /// A picture's pixels, four bytes to each.
@@ -66,6 +96,7 @@ pub fn attached(stored: &[Value]) -> Vec<Attached> {
                 name: one["name"].as_str().unwrap_or_default().to_owned(),
                 picture: one["type"] == "image",
                 size: one["sizeBytes"].as_u64().unwrap_or_default(),
+                pasted: one["source"]["_tag"] == "pasted-text",
             })
         })
         .collect()

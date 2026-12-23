@@ -350,6 +350,27 @@ pub enum Sort {
 impl Sort {
     pub const ALL: [Self; 4] = [Self::Ready, Self::Blocked, Self::Updated, Self::Number];
 
+    /// Where the web app keeps the choice.
+    pub const KEPT: &'static str = "t3code.linkedPullRequestsSort";
+
+    /// As the web app keeps it.
+    #[must_use]
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Ready => "ready",
+            Self::Blocked => "blocked",
+            Self::Updated => "updated",
+            Self::Number => "number",
+        }
+    }
+
+    /// The default for what was never chosen or is not one of them.
+    #[must_use]
+    pub fn of_id(id: Option<&str>) -> Self {
+        let found = Self::ALL.into_iter().find(|sort| Some(sort.id()) == id);
+        found.unwrap_or_default()
+    }
+
     /// As the web app's menu names it.
     #[must_use]
     pub fn words(self) -> &'static str {

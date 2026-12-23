@@ -45,18 +45,31 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, _layer: &mut Vec<El>) ->
     if main.access_refused() {
         return page;
     }
-    page = page.child(permissions(look, main));
+    page = page
+        .children(crate::network_view::card_of(look, main).map(|one| one.key("network")))
+        .child(permissions(look, main));
     let (read, write) = (main.may(access::READ), main.may(access::WRITE));
     if read == Some(true) || write == Some(true) {
         let create = (write == Some(true)).then(|| {
-            button(
-                look,
-                "create-link",
-                "Create pairing link",
-                ButtonVariant::Contrast,
-                away,
-                Main::new_pairing_link,
-            )
+            row()
+                .key("pairing-actions")
+                .gap(8.0)
+                .child(button(
+                    look,
+                    "use-in-another-app",
+                    "Use in another app (MCP)",
+                    ButtonVariant::Neutral,
+                    false,
+                    Main::open_mcp_wizard,
+                ))
+                .child(button(
+                    look,
+                    "create-link",
+                    "Create pairing link",
+                    ButtonVariant::Contrast,
+                    away,
+                    Main::new_pairing_link,
+                ))
         });
         let others = (write == Some(true)).then(|| {
             // Only when the list says there is nobody else is there nothing to do.
@@ -442,7 +455,14 @@ fn share_panel(look: &Look, main: &Main, id: &str, code: &Secret) -> El {
         .child(row().gap(14.0).child(left).child(right))
 }
 
-fn copy(look: &Look, main: &Main, key: &str, label: &str, what: &str, secret: Secret) -> El {
+pub(crate) fn copy(
+    look: &Look,
+    main: &Main,
+    key: &str,
+    label: &str,
+    what: &str,
+    secret: Secret,
+) -> El {
     let done = main.copied_access(what);
     let what = what.to_owned();
     Button::new(if done { "Copied" } else { label })
@@ -601,6 +621,9 @@ fn device_row(look: &Look, main: &Main, device: &Device, now: Millis) -> El {
 // The dialogs, over the settings.
 
 pub(crate) fn dialogs(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
+    if let Some(dialog) = crate::mcp_apps_view::dialog(look, main, window) {
+        return Some(dialog);
+    }
     if let Some(dialog) = main.pairing_dialog() {
         return Some(create(look, main, dialog, window));
     }

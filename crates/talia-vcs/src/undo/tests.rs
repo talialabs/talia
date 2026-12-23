@@ -34,6 +34,68 @@ fn write(folder: &Path, name: &str, contents: &str) {
     fs::write(file, contents).unwrap();
 }
 
+/// Earlier versions did not say in the lock which one made it.
+#[test]
+fn a_lock_goes_only_with_the_one_that_made_it() {
+    let it = beside(&[("a.txt", "mine")]);
+    let record = it.worktree.with_file_name("record of git");
+    let lock = record.join("locked");
+    let other = it.aside.0.with_file_name(".replaced-one-efgh");
+    fs::create_dir_all(&other).unwrap();
+    for (says, has_other, goes) in [
+        (format!("{LOCK} abcd"), true, true),
+        (format!("{LOCK} efgh"), false, false),
+        (LOCK.to_owned(), false, true),
+        (LOCK.to_owned(), true, false),
+        ("mine".to_owned(), false, false),
+    ] {
+        write(&record, "locked", &says);
+        symlink(&record, it.aside.0.join(RECORD)).unwrap();
+        if has_other {
+            symlink(&record, other.join(RECORD)).unwrap();
+        }
+        it.aside.unlock().unwrap();
+        assert_eq!(!lock.exists(), goes, "{says} {has_other}");
+        // It can be in a clone, in the place of a repository that is away.
+        assert_eq!(it.aside.has(RECORD), says.ends_with("efgh"));
+        unless_gone(fs::remove_file(it.aside.0.join(RECORD))).unwrap();
+        unless_gone(fs::remove_file(other.join(RECORD))).unwrap();
+    }
+}
+
+#[test]
+fn an_older_git_repeats_the_option_that_it_does_not_know() {
+    let repository = Path::new("/a/repo/sub");
+    for (said, folder) in [
+        ("/real/repo/.git\n", "/real/repo/.git"),
+        ("--path-format=absolute\n../.git\n", "/a/repo/.git"),
+        ("--path-format=absolute\n/a/repo/.git\n", "/a/repo/.git"),
+    ] {
+        assert_eq!(common_dir_in(said, repository), Path::new(folder), "{said}");
+    }
+}
+
+#[test]
+fn a_path_is_one_word_for_a_shell() {
+    let path = "/it's $HOME `x`/a b";
+    let command = format!("printf %s {}", quoted(Path::new(path)));
+    let ran = std::process::Command::new("sh")
+        .args(["-c", &command])
+        .output();
+    assert_eq!(ran.unwrap().stdout, path.as_bytes());
+}
+
+/// The time of a file has steps. What is written from now on is a step later.
+fn next_step(it: &Beside) {
+    let probe = it.worktree.with_file_name("probe");
+    let now = || {
+        fs::write(&probe, "").unwrap();
+        fs::metadata(&probe).unwrap().modified().unwrap()
+    };
+    let before = now();
+    while now() == before {}
+}
+
 /// Killed in the middle of the moves, the next merge would bring back what the undo
 /// deleted since.
 #[test]
@@ -51,6 +113,50 @@ fn what_must_not_come_back_is_on_disk_before_anything_moves() {
     it.aside.merge(&it.worktree).unwrap();
     assert!(!it.worktree.join("a.txt").exists());
     assert_eq!(fs::read(it.worktree.join("b.txt")).unwrap(), b"mine");
+}
+
+/// The first merge was cut off, and the list of the next one is newer than the write.
+#[test]
+fn what_is_written_between_two_merges_is_kept() {
+    for written in ["a.txt", "new"] {
+        let it = beside(&[("a.txt", "mine"), ("new", "new")]);
+        let folder = it.aside.0.join("folder");
+        write(&it.worktree, "a.txt", "theirs");
+        it.aside.note_superseded(&it.worktree).unwrap();
+        assert!(!it.aside.has(UNSURE));
+        fs::rename(folder.join("new"), it.worktree.join("new")).unwrap();
+        write(&folder, written, "since");
+        it.aside.merge(&it.worktree).unwrap();
+        let others = it.aside.others(&it.worktree).unwrap();
+        assert!(others.is_none(), "{written}");
+        // One that was not there before says so itself.
+        assert_eq!(it.aside.is_spared(), written == "new");
+        assert_eq!(fs::read(folder.join(written)).unwrap(), b"since");
+    }
+}
+
+/// Only the folder itself is in the list, which says nothing of what is written below.
+#[test]
+fn what_is_written_into_a_folder_that_became_a_file_is_kept() {
+    for (how, is_kept) in [("", false), ("write", true), ("move", true)] {
+        let it = beside(&[("sub/x", "mine"), ("new", "new")]);
+        let sub = it.aside.0.join("folder/sub");
+        // Older than everything here, as a rename leaves it.
+        write(&it.worktree, "../old/y", "since");
+        write(&it.worktree, "sub", "theirs");
+        next_step(&it);
+        it.aside.note_superseded(&it.worktree).unwrap();
+        assert_eq!(fs::read(it.aside.0.join(SUPERSEDED)).unwrap(), b"sub\0");
+        match how {
+            "write" => fs::write(sub.join("x"), "since").unwrap(),
+            "move" => fs::rename(it.worktree.with_file_name("old"), sub.join("old")).unwrap(),
+            _ => {}
+        }
+        next_step(&it);
+        it.aside.merge(&it.worktree).unwrap();
+        let others = it.aside.others(&it.worktree).unwrap();
+        assert_eq!(others.is_none(), is_kept, "{how}");
+    }
 }
 
 /// The mark that keeps the rest comes no later than the list that leaves it out.
@@ -184,6 +290,27 @@ fn a_checkout_worked_in_since_it_was_looked_at_stays() {
     }
 }
 
+/// As when git deletes one of the files while they are copied: the rest is still there.
+#[test]
+fn only_modules_that_are_gone_are_nothing_to_save() {
+    let it = beside(&[]);
+    let from = it.worktree.with_file_name("from");
+    let save = || {
+        let attached = Attached {
+            git: None,
+            named: None,
+            was_at: it.worktree.clone(),
+            record: Some(from.clone()),
+        };
+        it.aside.detach(attached)
+    };
+    save().unwrap();
+    write(&from, "modules/sub/HEAD", "x");
+    fs::remove_dir_all(&it.aside.0).unwrap();
+    assert_eq!(save().unwrap_err().kind(), ErrorKind::NotFound);
+    assert!(from.join("modules/sub/HEAD").exists());
+}
+
 /// Of a repository on another disk.
 #[test]
 fn a_copy_has_its_name_once_it_is_whole() {
@@ -199,18 +326,33 @@ fn a_copy_has_its_name_once_it_is_whole() {
     assert_eq!(all_in(root.path()).unwrap().len(), 1);
 }
 
-/// The server ended while it removed the source. What is there is whole.
+/// The server ended while it removed the source. What is there is whole, unless it is of
+/// another record: that one has something else, or something more.
 #[test]
 fn a_copy_that_is_there_is_not_made_again() {
-    let root = tempfile::tempdir().unwrap();
-    let (from, to) = (root.path().join("from"), root.path().join("modules"));
+    let it = beside(&[]);
+    let from = it.worktree.with_file_name("from");
+    let to = it.aside.0.join(MODULES);
     write(&from, "sub/HEAD", "x");
     write(&from, "other/HEAD", "x");
     // What git's file monitor leaves has nothing to copy.
     let _socket = std::os::unix::net::UnixListener::bind(from.join("socket")).unwrap();
     copy_folder(&from, &to).unwrap();
     fs::remove_dir_all(from.join("sub")).unwrap();
-    copy_whole(&from, &to).unwrap();
+    it.aside.save_modules(&from).unwrap();
     assert!(to.join("sub/HEAD").exists() && !to.join("socket").exists());
-    assert!(!from.exists());
+    assert!(!from.exists() && !it.aside.0.join("modules-2").exists());
+
+    for (name, contents, saved) in [
+        ("sub/HEAD", "y", "modules-2"),
+        ("sub/new", "x", "modules-3"),
+    ] {
+        write(&from, "other/HEAD", "x");
+        write(&from, name, contents);
+        it.aside.save_modules(&from).unwrap();
+        assert!(!from.exists());
+        let saved = it.aside.0.join(saved).join(name);
+        assert_eq!(fs::read(saved).unwrap(), contents.as_bytes());
+    }
+    assert_eq!(fs::read(to.join("sub/HEAD")).unwrap(), b"x");
 }

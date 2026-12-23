@@ -3,7 +3,8 @@
 
 use serde_json::{Map, Value, json};
 
-use crate::detail::{Pull, allowed_actions, can_write};
+use crate::bitbucket::waited_for;
+use crate::detail::{Pull, Run, allowed_actions, can_write, missing_pull_ref};
 use crate::github::{Context, GitHubError, GraphQlRequest, Method, RestRequest};
 use crate::list::{Listing, Repository};
 use crate::merge_message::without_agent_credits;
@@ -212,7 +213,7 @@ impl Listing {
         blank(method, input).map_err(|refused| refused.0)?;
         if let Some((api, repository)) = self.on_bitbucket(input).await {
             let root = repository.root.clone();
-            self.bitbucket_act(method, api, &repository, input).await?;
+            waited_for(self.bitbucket_act(method, api, &repository, input)).await?;
             return Ok(root);
         }
         if method == "setLabels"
@@ -220,6 +221,15 @@ impl Listing {
         {
             let root = repository.root.clone();
             self.forgejo_set_labels(gt, &repository, input).await?;
+            return Ok(root);
+        }
+        if let Some((pages, repository)) = self.on_azure(input).await {
+            self.azure_act(pages, method, &repository, input).await?;
+            return Ok(repository.root);
+        }
+        if let Some((glab, repository)) = self.on_gitlab(input).await {
+            let root = repository.root.clone();
+            self.gitlab_act(glab, &repository, method, input).await?;
             return Ok(root);
         }
         let repository = self.addressed(input).await?;
@@ -257,12 +267,21 @@ impl Listing {
         {
             return self.forgejo_label_choices(gt, &repository, input).await;
         }
+        if let Some((glab, repository)) = self.on_gitlab(input).await {
+            return self.gitlab_choices(glab, &repository, method, input).await;
+        }
         if let Some((api, repository)) = self.on_bitbucket(input).await {
             if method == "labelCandidates" {
                 let detail = "This host cannot change the labels on a change request.";
                 return Err(Refused::say(method, detail).0);
             }
-            return self.bitbucket_candidates(api, &repository, input).await;
+            return waited_for(self.bitbucket_candidates(api, &repository, input)).await;
+        }
+        if let Some((pages, repository)) = self.on_azure(input).await {
+            // Azure DevOps names nobody and no label to choose from: both are
+            // refused.
+            let refused = self.azure_act(pages, method, &repository, input).await;
+            return refused.map(|()| Value::Null);
         }
         let repository = self.addressed(input).await?;
         let listed = match Target::new(method, repository, input) {
@@ -300,8 +319,17 @@ impl Listing {
         };
         let context = target.context(target.operation);
         let answer = self.github.graphql(&context, request).await;
+        // Without the pull request's ref only the comparison against it fails:
+        // the rest of the state stands, and how far behind it is stays unknown.
         answer
-            .and_then(|answer| answer.strict())
+            .and_then(|answer| {
+                if name == "PullRequestActionState" && answer.problems.iter().all(missing_pull_ref)
+                {
+                    Ok(answer.data)
+                } else {
+                    answer.strict()
+                }
+            })
             .map_err(refused(target.operation))
     }
 
@@ -605,15 +633,9 @@ impl Listing {
                 .map(drop);
         }
 
-        let base = &state["baseRef"];
-        let linear = base["refUpdateRule"]["requiresLinearHistory"] == true;
-        let applied = base["rules"]["nodes"].as_array();
-        let applied = applied.map_or(&[][..], Vec::as_slice);
-        let allowed = allowed_methods(&found, linear, applied);
         // A queue merges its own way.
         let wanted = wanted.filter(|_| !queued);
-        let branch = state["baseRefName"].as_str().unwrap_or_default();
-        let method = chosen_method(&allowed, wanted, branch)?;
+        let method = self.landing_method(target, &found, wanted).await?;
         // The message without agents' credits, and the head it was written of.
         let mut body = None;
         let mut written_of = None;
@@ -649,6 +671,31 @@ impl Listing {
         self.send(target, name, json!({ "input": merge }))
             .await
             .map(drop)
+    }
+
+    /// The method `found`'s merge is made with, by every rule of the branch it
+    /// lands on: for a layer of a stack the one under the whole stack.
+    pub(crate) async fn landing_method(
+        &self,
+        target: &Target<'_>,
+        found: &Value,
+        wanted: Option<&str>,
+    ) -> Result<&'static str, Refused> {
+        let rules = self.merge_rules(&target.repository, found, true).await;
+        let rules = rules.map_err(|failure| {
+            let mut wire = failure.wire();
+            if wire["_tag"] == "PullRequestOperationError" {
+                wire["operation"] = json!(target.operation);
+            }
+            Refused(wire)
+        })?;
+        let applied = rules["rules"].as_array().map_or(&[][..], Vec::as_slice);
+        let linear = rules["requiresLinearHistory"] == true;
+        let allowed = allowed_methods(&rules, linear, applied);
+        let pr = &found["pullRequest"];
+        let base = pr["baseRefName"].as_str().unwrap_or_default();
+        let branch = pr["stack"]["baseRefName"].as_str().unwrap_or(base);
+        chosen_method(&allowed, wanted, branch)
     }
 
     async fn delete_branch(&self, target: &Target<'_>) -> Result<(), Refused> {
@@ -709,35 +756,28 @@ impl Listing {
             .map(drop)
     }
 
+    /// Approves the runs waiting on the head as it is now. Before each
+    /// approval the head and the waiting runs are read again: it stops once
+    /// the head has changed, and leaves a run that no longer waits.
     async fn approve_workflows(&self, target: &Target<'_>) -> Result<(), Refused> {
-        let found = self.current(target).await?;
-        let pr = &found["pullRequest"];
-        let (Some(head_sha), Some(head_owner)) = (
-            pr["headRefOid"].as_str(),
-            pr["headRepositoryOwner"]["login"].as_str(),
-        ) else {
-            return Err(Refused::say(
-                "runAction",
-                "The head revision of the pull request could not be read.",
-            ));
-        };
-        let pull = Pull {
-            repository: &target.repository,
-            number: target.number,
-            head_sha,
-            head_branch: pr["headRefName"].as_str().unwrap_or_default(),
-            head_owner: Some(head_owner),
-            cross_repository: pr["isCrossRepository"] == true,
-            interactive: true,
-        };
-        let waiting = self.waiting(&pull).await.map_err(refused("runAction"))?;
-        let Some(waiting) = waiting else {
-            return Err(Refused::say(
-                "runAction",
-                "GitHub could not determine which workflows are awaiting approval.",
-            ));
-        };
-        for run in waiting {
+        let first = self.head_to_approve(target).await?;
+        for run in self.waiting_on(target, &first, &first).await? {
+            let current = self.head_to_approve(target).await?;
+            if current.cross_repository != first.cross_repository
+                || current.sha != first.sha
+                || current.branch != first.branch
+                || current.owner.to_lowercase() != first.owner.to_lowercase()
+            {
+                let detail = format!(
+                    "The head revision of #{} changed before its workflows could be approved.",
+                    target.number
+                );
+                return Err(Refused::say("runAction", detail));
+            }
+            let still = self.waiting_on(target, &current, &first).await?;
+            if !still.iter().any(|other| other.id == run.id) {
+                continue;
+            }
             let path = format!(
                 "repos/{}/actions/runs/{}/approve",
                 target.repository.name, run.id
@@ -746,6 +786,60 @@ impl Listing {
         }
         Ok(())
     }
+
+    async fn head_to_approve(&self, target: &Target<'_>) -> Result<Head, Refused> {
+        let found = self.current(target).await?;
+        let pr = &found["pullRequest"];
+        let (Some(sha), Some(owner)) = (
+            pr["headRefOid"].as_str(),
+            pr["headRepositoryOwner"]["login"].as_str(),
+        ) else {
+            let detail = format!(
+                "GitHub did not report a complete head revision for #{}.",
+                target.number
+            );
+            return Err(Refused::say("runAction", detail));
+        };
+        Ok(Head {
+            sha: sha.to_owned(),
+            owner: owner.to_owned(),
+            branch: pr["headRefName"].as_str().unwrap_or_default().to_owned(),
+            cross_repository: pr["isCrossRepository"] == true,
+        })
+    }
+
+    /// The runs waiting on `head`, of the kind of repository `first` had.
+    async fn waiting_on(
+        &self,
+        target: &Target<'_>,
+        head: &Head,
+        first: &Head,
+    ) -> Result<Vec<Run>, Refused> {
+        let pull = Pull {
+            repository: &target.repository,
+            number: target.number,
+            head_sha: &head.sha,
+            head_branch: &head.branch,
+            head_owner: Some(&head.owner),
+            cross_repository: first.cross_repository,
+            interactive: true,
+        };
+        let waiting = self.waiting(&pull).await.map_err(refused("runAction"))?;
+        waiting.ok_or_else(|| {
+            Refused::say(
+                "runAction",
+                "GitHub could not determine which workflows are awaiting approval.",
+            )
+        })
+    }
+}
+
+/// The head an approval was asked for.
+struct Head {
+    sha: String,
+    owner: String,
+    branch: String,
+    cross_repository: bool,
 }
 
 /// `buildReviewSubmission`: comments at one position are sent as one, which

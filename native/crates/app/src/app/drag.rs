@@ -8,7 +8,6 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use rune::{Drag, Phase};
 use talia_native_client::Call;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::shell::across::Placed;
@@ -18,7 +17,15 @@ use talia_native_client::shell::{self, Section, ThreadRow};
 use super::notices::Notice;
 use super::one_list::Listed;
 use super::{App, Main, Screen};
-use crate::sidebar::{CARD_TOP, PITCH};
+use crate::sidebar::{PITCH, ThreadDrag};
+
+/// The row of the list the pointer is over, and how far below its top.
+#[derive(Clone, Copy)]
+pub(crate) struct Over<'a> {
+    pub server: &'a str,
+    pub thread: &'a str,
+    pub y: f32,
+}
 
 /// How far the pointer goes before a press is a drag (`SIDEBAR_DRAG_DISTANCE`).
 pub(crate) const DISTANCE: f32 = 6.0;
@@ -164,38 +171,77 @@ impl App {
         (lifted, moving.line.filter(|line| line.row == row))
     }
 
-    /// The pointer drags the card of a thread.
-    pub(crate) fn drag_row(&mut self, server: &Arc<str>, thread: &str, drag: &mut Drag) {
-        match drag.phase {
-            // Whether it has gone far enough to be a drag.
-            Phase::Down => drag.data = 0.0,
-            Phase::Move => {
-                if drag.data == 0.0 && drag.dx.hypot(drag.dy) < DISTANCE {
-                    return;
-                }
-                drag.data = 1.0;
-                let line = self.aim(server, thread, drag).map(|aim| aim.line);
-                self.dragging.moving = Some(Moving {
-                    server: Arc::clone(server),
-                    thread: thread.to_owned(),
-                    line,
-                });
-            }
-            Phase::Up => {
-                if self.dragging.moving.take().is_none() || drag.cancelled() || !self.can_drag() {
-                    return;
-                }
-                if let Some(aim) = self.aim(server, thread, drag) {
-                    self.dragging.drops += 1;
-                    self.dragging.held = Some((self.dragging.drops, aim.held));
-                    self.tell(self.dragging.drops, aim.steps.into());
-                }
-            }
+    /// Whether the row of this thread can be taken to another place now.
+    fn may_move(&self, server: &str, thread: &str) -> bool {
+        self.can_drag()
+            && self.server_screen(server).is_some_and(|main| {
+                main.can_arrange() && main.renaming().is_none_or(|it| it.thread != thread)
+            })
+    }
+
+    /// A row is being dragged. One that can be arranged is fainter in the list meanwhile; any
+    /// row can be let go over a message field.
+    pub(crate) fn lift_row(&mut self, row: &ThreadDrag) {
+        if self.may_move(&row.server, &row.thread) {
+            self.dragging.moving = Some(Moving {
+                server: Arc::clone(&row.server),
+                thread: row.thread.clone(),
+                line: None,
+            });
+        }
+    }
+
+    /// The lifted row is over another one, or over none: the line shows where it would go.
+    pub(crate) fn aim_row(&mut self, over: Option<Over<'_>>) {
+        let Some(moving) = &self.dragging.moving else {
+            return;
+        };
+        let aim = over.and_then(|over| self.aim(&moving.server, &moving.thread, over));
+        let line = aim.map(|aim| aim.line);
+        if let Some(moving) = &mut self.dragging.moving {
+            moving.line = line;
+        }
+    }
+
+    /// The lifted row was let go over one of the list.
+    pub(crate) fn drop_row(&mut self, over: Over<'_>) {
+        let Some(moving) = self.dragging.moving.take() else {
+            return;
+        };
+        if !self.can_drag() {
+            return;
+        }
+        if let Some(aim) = self.aim(&moving.server, &moving.thread, over) {
+            self.dragging.drops += 1;
+            self.dragging.held = Some((self.dragging.drops, aim.held));
+            self.tell(self.dragging.drops, aim.steps.into());
+        }
+    }
+
+    /// The drag ended, wherever it was let go.
+    pub(crate) fn end_drag(&mut self) {
+        self.dragging.moving = None;
+        if let Some(main) = self.main_mut() {
+            main.give_up_drag();
+        }
+    }
+
+    /// A row was let go over a message field, `into` being the thread of that pane.
+    pub(crate) fn drop_on_message(&mut self, row: &ThreadDrag, into: Option<&str>) {
+        let elsewhere = *row.server != *self.shown_server();
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        if elsewhere {
+            let words = "A thread of another server cannot be added yet.";
+            main.notify(Notice::error("Failed to add the thread").text(words.to_owned()));
+        } else {
+            main.drop_thread(into, &row.thread);
         }
     }
 
     /// What letting go here would do. None outside the list, and where it would change nothing.
-    fn aim(&self, server: &str, thread: &str, drag: &Drag) -> Option<Aim> {
+    fn aim(&self, server: &str, thread: &str, over: Over<'_>) -> Option<Aim> {
         let Screen::Main(main) = &self.screen else {
             return None;
         };
@@ -203,20 +249,10 @@ impl App {
         let at = rows
             .iter()
             .position(|it| *it.server == *server && it.row.id == thread)?;
-        #[expect(clippy::cast_precision_loss, reason = "a height in points")]
-        let (top, end) = (at as f32 * PITCH + CARD_TOP, rows.len() as f32 * PITCH);
-        let y = top + drag.y;
-        if drag.x < 0.0 || drag.x > drag.w || y < -PITCH || y > end + PITCH {
-            return None;
-        }
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "a row of the list"
-        )]
-        let row = ((y / PITCH).max(0.0) as usize).min(rows.len() - 1);
-        #[expect(clippy::cast_precision_loss, reason = "a height in points")]
-        let after = y - row as f32 * PITCH > PITCH / 2.0;
+        let row = rows
+            .iter()
+            .position(|it| *it.server == *over.server && it.row.id == over.thread)?;
+        let after = over.y > PITCH / 2.0;
         // The half of a row says which side of it, and the row which block.
         let pinned = rows[row].row.pinned;
         let to = rows[..row + usize::from(after)]

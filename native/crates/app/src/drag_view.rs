@@ -8,7 +8,8 @@
 //!   app's `DropZones.tsx`).
 
 use rune::{
-    Color, Cursor, Drag, El, Icon, Key, KeyEvent, Mods, Phase, Tx, col, el, icon, row as line, text,
+    Color, Cursor, Drag, El, Icon, Key, KeyEvent, Mods, PayloadHover, Phase, PointerEvent, Tx, col,
+    el, icon, row as line, text,
 };
 use rune_kit::MenuItem;
 use talia_native_client::tabs::{self, Direction, Drop, Frame, PaneFrame};
@@ -16,6 +17,7 @@ use talia_native_client::tabs::{self, Direction, Drop, Frame, PaneFrame};
 use crate::app::carry::{Edge, Guide, Load};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::sidebar::ThreadDrag;
 use crate::{icons, tabs_view};
 
 /// So far a press may go before it is a drag.
@@ -148,33 +150,47 @@ pub fn pane(main: &Main, drawn: El) -> El {
     })
 }
 
-/// The pointer drags a thread's row of the list. Beside the list the thread is on its way into a
-/// pane or between tabs; over it, only the list's own places count.
-pub fn row(app: &mut App, thread: &str, drag: &mut Drag, tx: &mut Tx) {
-    let Some(main) = app.main_mut() else {
-        return;
-    };
-    if drag.phase == Phase::Down {
-        return;
-    }
-    if drag.data == 0.0 {
-        if drag.dx.hypot(drag.dy) < SLOP {
-            return;
+/// The window: a row of the list that is let go anywhere but over the list or a message field goes
+/// into the pane or between the tabs that are there.
+pub fn takes_rows(window: El) -> El {
+    let to = |point: PointerEvent| [point.window_x, point.window_y];
+    window
+        .on_payload_hover(move |app: &mut App, hover: &PayloadHover, _: &mut Tx| {
+            let Some(row) = hover.payload().downcast_ref::<ThreadDrag>() else {
+                return;
+            };
+            app.carry_row(row, hover.point().map(to), None);
+        })
+        .on_payload_drop_as(
+            move |app: &mut App, row: &ThreadDrag, point: PointerEvent, tx: &mut Tx| {
+                app.carry_row(row, Some(to(point)), None);
+                if let Some(main) = app.main_mut()
+                    && main.drop_carried()
+                {
+                    tabs_view::focus(main, tx);
+                }
+            },
+        )
+}
+
+/// The message field of a pane, which takes a row before the pane does
+/// (`moveLayoutDrag`'s `composer`): it is lit, and no place in the panes is offered.
+pub fn field(look: &Look, main: &Main, drawn: El) -> El {
+    let pane = main.pane();
+    let drawn = drawn.on_payload_hover(move |app: &mut App, hover: &PayloadHover, _: &mut Tx| {
+        if let Some(row) = hover.payload().downcast_ref::<ThreadDrag>() {
+            let at = hover.point().map(|point| [point.window_x, point.window_y]);
+            app.carry_row(row, at, Some(pane));
         }
-        drag.data = 1.0;
-    }
-    let beside = drag.x > drag.w && drag.press_mods() == Mods::NONE;
-    if drag.cancelled() || !beside {
-        main.give_up_drag();
-        return;
-    }
-    if main.carried().is_none() {
-        main.carry_thread(thread);
-    }
-    main.carry_to(drag.window_point());
-    if drag.phase == Phase::Up && main.drop_carried() {
-        tabs_view::focus(main, tx);
-    }
+    });
+    let lit = main.carried().is_some_and(|one| one.field == Some(pane));
+    drawn.children(lit.then(|| {
+        el().key("takes")
+            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+            .radius(18.0)
+            .border(2.0, look.link)
+            .inert()
+    }))
 }
 
 /// What a thread's menu begins with: what dragging it to the right of the open one does.
@@ -378,7 +394,10 @@ fn zones(look: &Look, main: &Main, drawn: &mut Vec<El>) -> Option<()> {
             drawn.push(pill(look, middle, sign, words.to_owned(), "drop-pill"));
         }
     }
-    drawn.extend(ghost(look, main, [x, y]));
+    // The row of a thread hangs on the pointer itself.
+    if !matches!(carried.load, Load::Thread(_)) {
+        drawn.extend(ghost(look, main, [x, y]));
+    }
     Some(())
 }
 

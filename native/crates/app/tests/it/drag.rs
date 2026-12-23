@@ -98,6 +98,15 @@ fn on(runtime: &Runtime<App>, path: &str) -> Point {
     [x + w / 2.0, y + h / 2.0]
 }
 
+/// The middle of what stands inside something else.
+fn on_in(runtime: &Runtime<App>, inside: &str, path: &str) -> Point {
+    let elements = runtime.elements();
+    let mut found = { elements.iter() }.filter(|one| one.path.contains(inside));
+    let found = found.find(|one| one.path.ends_with(path));
+    let [x, y, w, h] = found.unwrap_or_else(|| panic!("no {path}")).rect;
+    [x + w / 2.0, y + h / 2.0]
+}
+
 fn hold(runtime: &mut Runtime<App>, from: Point, to: Point) {
     runtime.pointer_move(from[0], from[1]);
     runtime.pointer_down(from[0], from[1]);
@@ -457,6 +466,52 @@ fn a_thread_of_the_list_is_dragged_beside_the_open_one() {
     let to = within(tab(&runtime, "t1").2, 0.9, 0.5);
     drag(&mut runtime, from, to);
     assert_eq!(order(&runtime), "t1 t3*!");
+}
+
+#[test]
+fn a_thread_let_go_over_a_message_field_is_added_to_the_message() {
+    let mut runtime = scene("beside-two");
+    let before = order(&runtime);
+    let [here, there] = {
+        let main = main_of(&runtime);
+        main.panes().try_into().expect("two panes")
+    };
+    let field = |runtime: &Runtime<App>, pane| {
+        let place = main_of(runtime).pane_ref(pane).expect("a pane").place();
+        on_in(runtime, &format!("pane:{place}/"), "/composer")
+    };
+    let open = [here, there].map(|pane| {
+        let main = main_of(&runtime);
+        let open = main.with_pane(pane, |main| main.thread_id().map(str::to_owned));
+        open.flatten().expect("a thread")
+    });
+    let from = on(&runtime, "t5/card");
+    for (pane, open) in [here, there].into_iter().zip(&open) {
+        let to = field(&runtime, pane);
+        hold(&mut runtime, from, to);
+        // The field takes it: no place in the panes is offered.
+        assert_eq!(pill(&runtime), None);
+        assert!(runtime.find("takes").is_some());
+        runtime.pointer_up(to[0], to[1]);
+        settle(&mut runtime);
+        assert!(runtime.find("takes").is_none());
+        assert!(main_of(&runtime).carried().is_none());
+        assert_eq!(order(&runtime), before);
+        let words = written(&runtime, open);
+        assert!(words.contains("t5"), "{words}");
+    }
+    // Past the field it is a pane's again.
+    let to = within(frames(&runtime)[0].frame, 0.5, 0.3);
+    let over = field(&runtime, here);
+    hold(&mut runtime, from, over);
+    runtime.pointer_move(to[0], to[1]);
+    settle(&mut runtime);
+    assert!(pill(&runtime).is_some());
+    assert!(runtime.find("takes").is_none());
+    escape(&mut runtime);
+    runtime.pointer_up(to[0], to[1]);
+    settle(&mut runtime);
+    assert_eq!(order(&runtime), before);
 }
 
 #[test]

@@ -246,7 +246,10 @@ pub fn permissions(policy: &RuntimePolicy) -> Permissions {
     };
     let sandbox = json!({ "type": sandbox });
     let mut sandbox = policy.sandbox_policy.clone().unwrap_or(sandbox);
-    let extra = policy.workspace.iter().flat_map(|it| &it.extra_roots);
+    // Codex lets nothing write `.git`, `.codex`, `.agents` or `.aws` at the top
+    // of a root without asking, so a repository inside another root is named too.
+    let extra = policy.workspace.iter();
+    let extra = extra.flat_map(|it| it.extra_roots.iter().chain(&it.nested_roots));
     let mut extra = extra.peekable();
     if sandbox["type"] == "workspaceWrite" && extra.peek().is_some() {
         let mut roots = match sandbox["writableRoots"].take() {

@@ -16,7 +16,7 @@ use talia_kernel::testing::{FakeSession, id};
 use talia_kernel::{
     Cause, Dispatcher, EffectRequest, Env, EventSink, FolderLease, FolderLeases, FolderUser,
     KeptByUndos, MissingWorktree, ProjectFolders, Reads, ReplacedFolder, SessionError, UndoAttempt,
-    WorktreeRestore,
+    WorktreeLocked, WorktreeRestore,
 };
 use talia_model::*;
 use talia_vcs::Leases;
@@ -502,6 +502,42 @@ fn missing(
     let mut case = Accepted::with("restores-files", change, None);
     case.rollback.worktrees = Want::ready(Arc::new(Missing(missing, notes.clone(), 0)) as _);
     (case, notes)
+}
+
+struct Locked;
+
+#[async_trait]
+impl WorktreeRestore for Locked {
+    async fn removed(&self, _: &Thread) -> Option<String> {
+        None
+    }
+    async fn restore(&self, _: &Thread) -> Result<(), Cause> {
+        panic!("not for an undo")
+    }
+    async fn set_up(&self, _: &Thread) -> Result<bool, Cause> {
+        panic!("not for an undo")
+    }
+    async fn missing_for_undo(&self, _: &Thread, _: bool) -> Option<MissingWorktree> {
+        Some(MissingWorktree::Gone)
+    }
+    async fn make_again_for_undo(
+        &self,
+        _: &Thread,
+        _: MissingWorktree,
+        _: Option<Arc<FolderLease>>,
+        _: UndoAttempt,
+    ) -> Result<Option<Box<dyn ReplacedFolder>>, Cause> {
+        Err(Arc::new(WorktreeLocked("what to do".to_owned())))
+    }
+}
+
+#[tokio::test]
+async fn a_lock_that_only_a_person_can_remove_is_explained() {
+    let mut case = Accepted::new("restores-files");
+    case.rollback.worktrees = Want::ready(Arc::new(Locked) as _);
+    case.run(false).await.unwrap_err();
+    assert_eq!(case.told().unwrap(), "what to do");
+    case.is_untouched();
 }
 
 #[tokio::test]

@@ -16,8 +16,9 @@ use crate::app::threads::Stage;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::look::{COLUMN, COLUMN_PAD, Look, TINY};
+use crate::sidebar::ThreadDrag;
 use crate::{
-    ask, attachments, choose, dictation_view, icons, keys, limits, mentions, queue_view,
+    ask, attachments, choose, dictation_view, drag_view, icons, keys, limits, mentions, queue_view,
     terminal_view,
 };
 
@@ -44,6 +45,8 @@ pub(crate) fn pill_sign(link: &str) -> Option<&'static Icon> {
         Some(&icons::QUOTE)
     } else if link.contains("](t3-context://v1/thread/") {
         Some(&icons::MESSAGES)
+    } else if link.contains("](t3-context://v1/environment/") {
+        Some(&icons::SERVER)
     } else if link.contains("](t3-context://v1/terminal/") {
         Some(&icons::TERMINAL)
     } else {
@@ -102,6 +105,8 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
     });
     // The card has the branches' list while it is there.
     let elsewhere = details && main.menu() == Some(Menu::Branch);
+    // Whose field a dropped thread goes into.
+    let into = main.thread_id().map(str::to_owned);
     let written = col()
         .radius(18.0)
         .fill(look.raised)
@@ -119,6 +124,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .children(ask::panel(look, main))
         .children(notice)
         .children(dictation_view::preview(look, main))
+        .children(crate::read_aloud_view::bar(look, main))
         .children(crate::ways_view::held(look, main))
         .children(crate::ways_view::menu(look, main, app.now))
         .children(crate::writing_view::code(look, main))
@@ -155,7 +161,9 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .pr(COLUMN_PAD + 8.0)
         .pb(18.0)
         .pt(6.0)
-        .child(
+        .child(drag_view::field(
+            look,
+            main,
             col()
                 .key("composer")
                 .w_full()
@@ -168,6 +176,9 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                         main.attach_files(paths);
                     }
                 })
+                .on_payload_drop_as(move |app: &mut App, row: &ThreadDrag, _, _: &mut Tx| {
+                    app.drop_on_message(row, into.as_deref());
+                })
                 .child(written)
                 .child(
                     choose::line(look, main, details, narrow)
@@ -175,13 +186,17 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 )
                 .children(main.suggestions().map(|shown| mentions::view(look, &shown)))
                 .on_key(choose::key),
-        )
+        ))
 }
 
 /// The field's text or caret changed.
 fn typed(app: &mut App, _: &mut Tx) {
     let now = app.time();
+    let paired: Vec<(String, String)> = (app.machines.known.iter())
+        .map(|one| (one.environment_id.clone(), one.label.clone()))
+        .collect();
     if let Some(main) = app.main_mut() {
+        main.places.mentions.paired = paired;
         main.chips_for_links();
         main.typed(now);
     }
