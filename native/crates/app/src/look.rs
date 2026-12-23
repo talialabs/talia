@@ -48,6 +48,8 @@ pub struct Look {
     pub added: Color,
     pub removed: Color,
     pub markdown: MarkdownStyle,
+    /// Links, and the chips of quotes in the message field.
+    pub link: Color,
 }
 
 pub const BODY: TextStyle = TextStyle::new(14.0, 400.0);
@@ -206,6 +208,7 @@ impl Look {
             added: c("#006a0f", "#5ed56b"),
             removed: c("#ab0000", "#ff786c"),
             markdown,
+            link,
         }
     }
 

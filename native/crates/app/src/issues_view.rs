@@ -92,7 +92,7 @@ pub(crate) fn avatar(look: &Look, actor: &Actor) -> El {
         .child(text(letter.to_string()).font(TINY).color(look.muted))
 }
 
-fn person(look: &Look, actor: Option<&Actor>) -> El {
+pub(crate) fn person(look: &Look, actor: Option<&Actor>) -> El {
     let ghost = Actor {
         login: "ghost".to_owned(),
         name: None,
