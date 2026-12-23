@@ -829,3 +829,54 @@ fn a_merge_on_its_way_through_a_new_pairing_is_unknown_and_stays_so_after_a_quit
         assert_eq!(UNANSWERED.load(Ordering::SeqCst), 1);
     });
 }
+
+#[test]
+fn a_stack_is_rebased_from_the_bottom_after_its_question() {
+    let mut runtime = scene();
+    runtime.state.main_mut().expect("main").refresh_pull();
+    read(&mut runtime, detail(), merged(1));
+    reach(&mut runtime, "pull-stack-rebase");
+    for words in [
+        "Rebase 2 pull requests?",
+        "Rebase the remote branches from bottom to top onto main.",
+        "If a layer fails, earlier updates remain.",
+        "Already merged, not rebased: #43 Read the lamp's state from disk.",
+    ] {
+        assert!(says(&runtime, words), "{words}");
+    }
+    wait_out_a_double_click(&mut runtime);
+    press(&mut runtime, "stack-confirm");
+    assert!(says(&runtime, "Rebasing stack..."));
+    read(&mut runtime, detail(), merged(1));
+    let heads = [HERE, (45, "9d8e7f6")];
+    assert_eq!(sent(&runtime), [wanted("update-branch", 45, &heads)]);
+    let stopped = "Stack rebase stopped at PR #45 after 1 layers. Earlier updates remain on \
+                   GitHub; resolve the failing layer before retrying.";
+    let answer = refusal("PullRequestOperationError", stopped);
+    answered(&mut runtime, "pullRequests.runAction", Err(answer));
+    assert_eq!(newest(&runtime).0, "Could not rebase the stack");
+    assert!(newest(&runtime).1.contains("stopped at PR #45"));
+    let mut after = merged(1);
+    after["layers"][1]["headSha"] = "5555555".into();
+    let mut moved = detail();
+    moved["headSha"] = "5555555".into();
+    read(&mut runtime, moved, after);
+    assert!(says(
+        &runtime,
+        "#44 Keep the lamp lit across restarts: has a new head, 5555555"
+    ));
+    assert!(says(&runtime, "#45 Show since when it is lit: not rebased"));
+}
+
+#[test]
+fn a_stack_with_a_closed_layer_is_not_rebased() {
+    let mut runtime = scene();
+    let mut closed = stack();
+    closed["layers"][2]["state"] = "closed".into();
+    runtime.state.main_mut().expect("main").refresh_pull();
+    read(&mut runtime, detail(), closed);
+    assert!(dimmed(&runtime, "pull-stack-rebase"));
+    assert!(!dimmed(&runtime, "pull-stack-merge"));
+    reach(&mut runtime, "pull-stack-rebase");
+    assert!(runtime.find("stack-question").is_none());
+}

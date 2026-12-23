@@ -185,6 +185,7 @@ fn actions(look: &Look, main: &Main, stack: &Stack, number: u64) -> Option<El> {
             "pull-stack-arm",
             format!("Auto-merge stack ({count})"),
         ),
+        (Act::Rebase, "pull-stack-rebase", "Rebase stack".to_owned()),
     ];
     let mut buttons: Vec<El> = { offered.into_iter() }
         .filter_map(|(kind, key, words)| {
