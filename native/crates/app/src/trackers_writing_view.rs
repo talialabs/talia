@@ -15,6 +15,7 @@ use crate::look::Look;
 use crate::preferences_view::{control, entry, way_back};
 use crate::settings_page::{card, heading, switch};
 use crate::threads_page::{Picks, model_picks, row_of};
+use crate::tools_view::managed;
 
 const WRITER: &str = "sourceControlWriterModelSelection";
 const GUIDE: &str = "reviewGuideModelSelection";
@@ -66,7 +67,7 @@ fn section(look: &Look, name: &str, rows: Vec<El>) -> El {
 
 /// The models that can do a job: every one writes text but those that say they do not, and only a
 /// coding agent reads a checkout.
-fn able(config: &Config, investigates: bool) -> Catalog {
+pub(crate) fn able(config: &Config, investigates: bool) -> Catalog {
     let cannot: Vec<&str> = config.value()["providers"]
         .as_array()
         .into_iter()
@@ -86,7 +87,7 @@ fn able(config: &Config, investigates: bool) -> Catalog {
 
 /// What switching a model of its own on starts with: the first of `wanted` that can do the job,
 /// else the first model that can.
-fn seed(catalog: &Catalog, wanted: &[&Value]) -> Option<ModelSelection> {
+pub(crate) fn seed(catalog: &Catalog, wanted: &[&Value]) -> Option<ModelSelection> {
     wanted
         .iter()
         .filter_map(|one| settings::selection(one))
@@ -109,16 +110,18 @@ fn seed(catalog: &Catalog, wanted: &[&Value]) -> Option<ModelSelection> {
         })
 }
 
-/// One of the two models: a switch, and while it is on the model and its effort.
-struct Own {
-    id: &'static str,
-    key: &'static str,
-    title: &'static str,
-    about: &'static str,
-    reset: &'static str,
-    label: &'static str,
-    model: (Choice, &'static str, &'static str),
-    effort: (Choice, &'static str),
+/// One of the models with a switch of its own: the switch, and while it is on the model and its effort.
+pub(crate) struct Own {
+    pub(crate) id: &'static str,
+    pub(crate) key: &'static str,
+    pub(crate) title: &'static str,
+    pub(crate) about: &'static str,
+    pub(crate) reset: &'static str,
+    pub(crate) label: &'static str,
+    pub(crate) model: (Choice, &'static str, &'static str),
+    pub(crate) effort: (Choice, &'static str),
+    /// Why nothing of it can be changed from here.
+    pub(crate) locked: Option<String>,
 }
 
 fn writer_row(look: &Look, main: &Main, layer: &mut Vec<El>, config: &Config) -> El {
@@ -139,6 +142,7 @@ fn writer_row(look: &Look, main: &Main, layer: &mut Vec<El>, config: &Config) ->
             "Source control writer model",
         ),
         effort: (Choice::WriterEffort, "writer-effort"),
+        locked: None,
     };
     model_row(look, main, layer, config, &catalog, start, own)
 }
@@ -160,11 +164,12 @@ fn guide_row(look: &Look, main: &Main, layer: &mut Vec<El>, config: &Config) -> 
         label: "Use a separate review guide model",
         model: (Choice::GuideModel, "guide-model", "Review guide model"),
         effort: (Choice::GuideEffort, "guide-effort"),
+        locked: None,
     };
     model_row(look, main, layer, config, &catalog, start, own)
 }
 
-fn model_row(
+pub(crate) fn model_row(
     look: &Look,
     main: &Main,
     layer: &mut Vec<El>,
@@ -177,7 +182,8 @@ fn model_row(
     let stored = &config.settings()[key];
     let current = settings::selection(stored);
     let on = !stored.is_null();
-    let back = way_back(look, main, own.id, (key, own.reset), on, move |main| {
+    let changed = on && own.locked.is_none();
+    let back = way_back(look, main, own.id, (key, own.reset), changed, move |main| {
         main.change_scoped(key, Value::Null);
     });
     let mut controls = Vec::new();
@@ -217,6 +223,12 @@ fn model_row(
             }
         }),
     });
+    if let Some(why) = own.locked.as_deref() {
+        controls = controls
+            .into_iter()
+            .map(|one| managed(one, Some(why)).read_only(true))
+            .collect();
+    }
     row_of(
         look,
         main,

@@ -1,0 +1,467 @@
+//! What the list by project folders draws (`SidebarProjectFolderHeader`, the folder rows of
+//! `SidebarThreadRow`): the folders' headings, their threads' rows, "Show more", and a folder's
+//! menu. What a press does is in `app/folders.rs`.
+
+use std::sync::Arc;
+
+use rune::{El, Key, KeyEvent, PayloadHover, PointerPress, Tx, col, el, icon, row, text};
+use rune_kit::{Menu, MenuItem};
+use talia_native_client::folders::Dot;
+use talia_native_client::row_layout::Layout;
+use talia_native_client::time::Millis;
+
+use crate::app::drag::DISTANCE;
+use crate::app::folders::{Folder, Tree};
+use crate::app::glance::Marks;
+use crate::app::one_list::Listed;
+use crate::app::thread_groups::Entry;
+use crate::app::{App, Main};
+use crate::look::{BODY, Look, SMALL_MEDIUM, TINY, TITLE};
+use crate::project_setup_view::icon as project_icon;
+use crate::sidebar::{self, ThreadDrag};
+use crate::{glance_view, icons};
+
+/// A folder's heading with the room above it.
+pub(crate) const HEADING: f32 = 40.0;
+/// A row of one line, and of two, with the room under it.
+pub(crate) const ROW: f32 = 37.0;
+pub(crate) const TWO: f32 = 54.0;
+/// "Show more" and "Show less".
+pub(crate) const MORE: f32 = 23.0;
+
+/// A folder that is being put somewhere else.
+struct FolderDrag {
+    key: String,
+    pinned: bool,
+    archived: bool,
+}
+
+/// The list the folders make of `all`: its rows in the order they are drawn, and the lines. The
+/// pinned ones stand above, with their groups' headings.
+pub(crate) fn lines(
+    app: &App,
+    main: &Main,
+    all: &[Listed],
+    tree: Tree,
+) -> (Arc<[Listed]>, Arc<[Entry]>) {
+    let pinned: Vec<Listed> = { tree.pinned.iter() }
+        .filter_map(|&at| all.get(at).cloned())
+        .collect();
+    let mut lines: Vec<Entry> =
+        match app.group_lines(main, &pinned, talia_native_client::shell::Section::Active) {
+            Some(lines) => lines.to_vec(),
+            None => (0..pinned.len()).map(Entry::Row).collect(),
+        };
+    let mut rows = pinned;
+    for folder in tree.folders {
+        let more = folder.open && folder.hidden > 0 || folder.can_show_less;
+        let folder = Arc::new(folder);
+        lines.push(Entry::Folder(Arc::clone(&folder)));
+        for &at in &folder.rows {
+            if let Some(it) = all.get(at) {
+                lines.push(Entry::Folded(rows.len()));
+                rows.push(it.clone());
+            }
+        }
+        if more {
+            lines.push(Entry::More(folder));
+        }
+    }
+    (rows.into(), lines.into())
+}
+
+/// How high a line is.
+pub(crate) fn height(entry: &Entry, two: bool) -> Option<f32> {
+    match entry {
+        Entry::Folder(_) => Some(HEADING),
+        Entry::Folded(_) => Some(if two { TWO } else { ROW }),
+        Entry::More(_) => Some(MORE),
+        Entry::Head(_) | Entry::Row(_) => None,
+    }
+}
+
+/// The folder's name and picture, how much is in it, and the button for a new thread.
+pub(crate) fn heading(app: &App, folder: &Arc<Folder>, dark: bool) -> El {
+    let look = &app.look(dark);
+    let key = &folder.key;
+    let name = &folder.name;
+    let said = match folder.dot {
+        Some(dot) => format!("{name}, {}", dot.words()),
+        None => name.clone(),
+    };
+    let count = (!folder.open && folder.hidden > 0).then(|| folder.hidden);
+    let dot = folder.dot.map(|dot| {
+        let color = match dot {
+            Dot::Attention => look.waiting,
+            Dot::Failed => look.failed,
+            Dot::Working => look.working,
+            Dot::Unread => look.done,
+        };
+        el().key("folder-dot")
+            .size(6.0, 6.0)
+            .radius(3.0)
+            .fill(color)
+    });
+    let chevron = if folder.open {
+        &icons::CHEVRON_DOWN
+    } else {
+        &icons::CHEVRON
+    };
+    let picture = app
+        .server_screen(&folder.server)
+        .map(|main| project_icon::of(look, main, &folder.project, 16.0));
+    let toggled = key.clone();
+    let menu = key.clone();
+    let turned = key.clone();
+    let line = row()
+        .key("folder")
+        .w_full()
+        .h(32.0)
+        .px(8.0)
+        .gap(10.0)
+        .items_center()
+        .radius(8.0)
+        .role("button")
+        .focusable(true)
+        .label(said)
+        .expanded(folder.open)
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App| app.toggle_folder(&toggled))
+        .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
+            app.open_folder_menu(&menu, at);
+        })
+        .on_key(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
+            // Right opens a closed folder, Left closes an open one (`sidebarTree.ts`).
+            let mods = event.mods;
+            let plain = !(mods.alt || mods.ctrl || mods.cmd || mods.logo || mods.shift);
+            match event.key {
+                Key::Right if plain => app.set_folder(&turned, true),
+                Key::Left if plain => app.set_folder(&turned, false),
+                _ => false,
+            }
+        })
+        .children(picture)
+        .child(
+            text(name.clone())
+                .font(SMALL_MEDIUM)
+                .color(look.text.alpha(0.9))
+                .truncate()
+                .grow(1.0)
+                .min_w(0.0),
+        )
+        .children(folder.pinned.then(|| {
+            el().key("folder-pinned")
+                .role("img")
+                .label("Pinned")
+                .child(icon(&icons::PIN, 12.0).color(look.faint))
+        }))
+        .children(dot)
+        .children(count.map(|count| {
+            text(count.to_string())
+                .key("folder-count")
+                .font(TINY)
+                .color(look.faint)
+                .group_opacity(1.0, 0.0)
+        }))
+        .child(icon(chevron, 12.0).color(look.faint));
+    let new = {
+        let folder = Arc::clone(folder);
+        el().key("folder-new")
+            .size(24.0, 24.0)
+            .radius(6.0)
+            .center()
+            .role("button")
+            .focusable(true)
+            .label(format!("New thread in {name}"))
+            .hover_fill(look.hover)
+            .child(icon(&icons::PLUS, 14.0).color(look.muted))
+            .on_press(move |app: &mut App, tx: &mut Tx| app.new_in_folder(&folder, tx))
+    };
+    // Over the count, left of the chevron.
+    let over = row()
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h(32.0)
+        .pr(24.0)
+        .items_center()
+        .justify_end()
+        .child(new.group_opacity(0.0, 1.0));
+    let moves = app.main().is_some_and(|main| app.folders_move(main));
+    let line = if moves { movable(line, folder) } else { line };
+    let line = if folder.lifted {
+        line.opacity(0.5)
+    } else if folder.over {
+        line.fill(look.hover).border(1.0, look.link)
+    } else {
+        line
+    };
+    let place = el().w_full().h(32.0).hover_group().child(line).child(over);
+    col()
+        .key(format!("folder:{key}"))
+        .h(HEADING)
+        .pt(HEADING - 32.0)
+        .child(takes(place, folder))
+}
+
+/// The heading can be taken to another place among its like.
+fn movable(line: El, folder: &Arc<Folder>) -> El {
+    let carried = FolderDrag {
+        key: folder.key.clone(),
+        pinned: folder.pinned,
+        archived: folder.archived,
+    };
+    let key = folder.key.clone();
+    line.drag_payload(carried)
+        .drag_threshold(DISTANCE)
+        .click_slop(DISTANCE)
+        .on_payload_drag_start(move |app: &mut App, _, _: &mut Tx| app.lift_folder(&key))
+        .on_payload_drag_end(|app: &mut App, _, _: &mut Tx| app.end_folder_drag())
+}
+
+/// A folder takes another of its section, which goes to its place, and a thread of its server,
+/// which the dialog then moves to its project.
+fn takes(place: El, folder: &Arc<Folder>) -> El {
+    let hovered = Arc::clone(folder);
+    let onto = Arc::clone(folder);
+    let into = Arc::clone(folder);
+    place
+        .on_payload_hover(move |app: &mut App, hover: &PayloadHover, _: &mut Tx| {
+            if hover.left() {
+                app.folder_over(None);
+            } else if would_take(app, &hovered, hover) {
+                app.folder_over(Some(&hovered.key));
+            }
+        })
+        .on_payload_drop_as(move |app: &mut App, dragged: &FolderDrag, _, _: &mut Tx| {
+            app.end_folder_drag();
+            if same_section(dragged, &onto) {
+                app.drop_folder(&dragged.key, &onto.key);
+            }
+        })
+        .on_payload_drop_as(move |app: &mut App, row: &ThreadDrag, _, _: &mut Tx| {
+            app.end_folder_drag();
+            app.end_drag();
+            if row.heading.is_none() {
+                app.move_to_folder(&row.server, &row.thread, &into);
+            }
+        })
+}
+
+fn same_section(dragged: &FolderDrag, target: &Folder) -> bool {
+    dragged.key != target.key
+        && dragged.archived == target.archived
+        && (dragged.archived || dragged.pinned == target.pinned)
+}
+
+/// Whether what is dragged over the folder can be let go here.
+fn would_take(app: &App, folder: &Folder, hover: &PayloadHover) -> bool {
+    if let Some(dragged) = hover.downcast_ref::<FolderDrag>() {
+        return same_section(dragged, folder);
+    }
+    hover.downcast_ref::<ThreadDrag>().is_some_and(|row| {
+        row.heading.is_none()
+            && app
+                .folder_target(&row.server, &row.thread, folder)
+                .is_some()
+    })
+}
+
+/// "Show N more" or "Show less" under a folder.
+pub(crate) fn more(look: &Look, folder: &Arc<Folder>) -> El {
+    let words = if folder.open && folder.hidden > 0 {
+        format!("Show {} more", folder.hidden)
+    } else {
+        "Show less".to_owned()
+    };
+    let key = folder.key.clone();
+    col().key(format!("more:{}", folder.key)).h(MORE).child(
+        row()
+            .key("folder-more")
+            .mx(2.0)
+            .h(22.0)
+            .px(8.0)
+            .items_center()
+            .radius(8.0)
+            .role("button")
+            .focusable(true)
+            .label(words.clone())
+            .hover_fill(look.hover)
+            .on_press(move |app: &mut App| app.toggle_folder_all(&key))
+            .child(text(words).font(TINY).color(look.faint)),
+    )
+}
+
+/// What a folder's row shows besides its title.
+pub(crate) struct Folded<'a> {
+    pub when: &'a str,
+    pub marks: &'a Marks,
+    pub now: Millis,
+    /// The field, while the thread is being renamed.
+    pub title: Option<El>,
+    pub snoozable: bool,
+    /// The buttons stay without the pointer.
+    pub held: bool,
+    /// With two lines, what stands beside the title and on the line under it.
+    pub second: Option<(Vec<El>, Vec<El>)>,
+    pub layout: &'a Layout,
+}
+
+/// A thread's row in a folder: the title, lined up with the folder's name, and how it is doing;
+/// with two lines, what a card has under them.
+pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
+    let Folded {
+        when,
+        marks,
+        now,
+        title,
+        snoozable,
+        held,
+        second,
+        layout,
+    } = line;
+    let sidebar::Row {
+        thread,
+        server,
+        shown,
+        chosen,
+        hint,
+        draft,
+    } = it;
+    let (font, ink) = if chosen {
+        (TITLE, look.title)
+    } else if shown.recedes {
+        (BODY, look.muted)
+    } else {
+        (BODY, look.title)
+    };
+    let ink = if thread.retitling { look.faint } else { ink };
+    let corner = if thread.pending {
+        sidebar::waits_to_sync(look)
+    } else {
+        glance_view::corner(look, shown, when, now)
+    };
+    let corner = match hint {
+        Some(keys) => sidebar::jump_hint(look, corner, keys),
+        None if held => corner.opacity(0.0),
+        None => corner.group_opacity(1.0, 0.0),
+    };
+    let buttons = row()
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h(20.0)
+        .justify_end()
+        .child(sidebar::actions(look, server, thread, snoozable, draft));
+    let buttons = if hint.is_some() {
+        buttons.opacity(0.0)
+    } else if held {
+        buttons
+    } else {
+        buttons.group_opacity(0.0, 1.0)
+    };
+    let one = second.is_none();
+    let (beside, under) = second.unwrap_or_default();
+    // One line has the terminals, the issues and the pull request, those the layout does not hide.
+    let beside = if one {
+        let signs = glance_view::marks(look, (server, &thread.id), marks, 0);
+        signs.shown(layout).collect()
+    } else {
+        beside
+    };
+    // Keyed: a card of the same thread, outside the folders, has other things in the same places.
+    let top = row()
+        .key("folded")
+        .h(20.0)
+        .gap(10.0)
+        .items_center()
+        // Past the folder's picture.
+        .child(el().w(16.0))
+        .children(draft.then(|| sidebar::unsent(look)))
+        .child(match title {
+            Some(field) => field,
+            None => text(thread.title.as_str())
+                .font(font)
+                .color(ink)
+                .truncate()
+                .grow(1.0)
+                .min_w(0.0),
+        })
+        .children(beside)
+        .children(
+            thread
+                .pinned
+                .then(|| icon(&icons::PIN, 12.0).color(look.faint)),
+        );
+    // Keyed: what comes and goes before it would else move its buttons.
+    let top = top.child(
+        el().key("corner")
+            .min_w(32.0)
+            .child(row().h(20.0).items_center().justify_end().child(corner))
+            .child(buttons),
+    );
+    let body = col()
+        .h(if one { ROW - 1.0 } else { TWO - 1.0 })
+        .px(10.0)
+        .justify_center()
+        .child(top)
+        // In the title's column.
+        .children((!one).then(|| {
+            row()
+                .mt(2.0)
+                .h(16.0)
+                .gap(6.0)
+                .items_center()
+                .child(el().w(20.0))
+                .children(under)
+        }));
+    sidebar::surface(look, body, it)
+}
+
+/// The open menu of a folder, over the window.
+pub(crate) fn menus(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
+    let Some((folder, at)) = app.folder_menu(main) else {
+        return;
+    };
+    let look = app.look(dark);
+    let folder = Arc::new(folder);
+    let name = &folder.name;
+    let mut menu = Menu::new("folder-menu")
+        .label(format!("Actions for {name}"))
+        .at(at.x, at.y)
+        .open(true)
+        .on_close(|app: &mut App| app.close_folder_menu());
+    let entry = |id: &str, label: &str, act: fn(&mut App, &Folder, &mut Tx)| {
+        let folder = Arc::clone(&folder);
+        MenuItem::new(label.to_owned())
+            .key(format!("folder-{id}"))
+            .on_select_tx(move |app: &mut App, tx: &mut Tx| {
+                app.close_folder_menu();
+                act(app, &folder, tx);
+            })
+    };
+    menu = menu
+        .item(entry("new", "New thread", |app, folder, tx| {
+            app.new_in_folder(folder, tx);
+        }))
+        .item(entry("copy", "Copy path", |app, folder, tx| {
+            tx.copy(folder.root.clone());
+            if let Some(main) = app.main_mut() {
+                main.copied_reference("Path copied", &folder.root);
+            }
+        }));
+    if app.can_pin_folder(&folder) {
+        menu = menu.item(if folder.pinned {
+            entry("unpin", "Unpin project", |app, folder, _| {
+                app.pin_folder(folder, false);
+            })
+        } else {
+            entry("pin", "Pin project", |app, folder, _| {
+                app.pin_folder(folder, true);
+            })
+        });
+    }
+    menu = menu.item(entry("settings", "Project settings", |app, folder, tx| {
+        let project = folder.project.clone();
+        app.open_there(&folder.server, tx, |main| main.open_project_page(&project));
+    }));
+    menu.build_overlay(&look.kit, layer);
+}
