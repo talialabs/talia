@@ -172,7 +172,9 @@ try:
     check("status", "talia runs since " in said.stdout and "Version:  talia 1111111" in said.stdout, said)
     with open(f"/proc/{show('MainPID')}/environ") as file:
         environ = dict(line.split("=", 1) for line in file.read().split("\0") if "=" in line)
-    check("the PATH of an interactive login shell", environ["PATH"].startswith(f"{top}/tools:"), environ["PATH"])
+    # Among names for folders that the shell says later: see path_reread.rs in talia-server.
+    folders = [f for f in environ["PATH"].split(":") if "/talia-login-path/" not in f]
+    check("the PATH of an interactive login shell", folders[0] == f"{top}/tools", environ["PATH"])
     check("not in systemd's own", f"{top}/tools" not in systemctl("show-environment"))
 
     pid = show("MainPID")

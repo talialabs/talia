@@ -172,7 +172,10 @@ try:
     print(said.stdout, said.stderr, flush=True)
     check("status", "talia runs since " in said.stdout and "Version:  talia 1111111" in said.stdout, said)
     environ = run(["ps", "-Eww", "-o", "command=", "-p", str(pid())]).stdout
-    check("it has its variables and the PATH of a login shell", f"HOME={home}" in environ and f"PATH={top}/tools:" in environ, environ)
+    # Among names for folders that the shell says later: see path_reread.rs in talia-server.
+    folders = [f for f in re.search(" PATH=(.*)", environ)[1].split(":") if "/talia-login-path/" not in f]
+    check("it has its variables and the PATH of a login shell", f"HOME={home}" in environ
+          and folders[0] == f"{top}/tools", environ)
 
     before = pid()
     said = talia(*install, "--host", "192.0.2.1")
