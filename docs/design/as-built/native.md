@@ -1100,8 +1100,20 @@ words), `app/src/app/access.rs`, `access_view.rs`.
 - Unlike the web app: revoking a device asks first. The web app has no button
   for this app's own access and the server refuses it; so there is none here.
   Neither has a way to rename a device.
-- Not built: network access and Tailscale, "Use in another app (MCP)",
-  approval of T3 Connect devices (talia has none).
+- Network access and Tailscale are shown, not switched (`client/src/network.rs`,
+  `network_view.rs`): the web app has the switches only in its desktop app,
+  which starts the server, and no call changes what a server listens on. The
+  app says where the server is changed (`--host`, `--tailscale-serve`), as the
+  web app does in a browser. Who reaches the server is read from the session's
+  `auth.policy` and `directEndpoints`; talia's own tunnel is in neither.
+- "Use in another app (MCP)" (`client/src/mcp_apps.rs`, `app/access/mcp_apps.rs`,
+  `mcp_apps_view.rs`): the web app's apps, steps and approval code, without the
+  brands' logos and with talia's name. The web app opens it only over T3
+  Connect. Here the URL is the one this app reaches the server at, offered when
+  it is HTTPS or loopback; for a private address only the apps run by commands
+  and "Something else…" are offered. App links of their own schemes are not
+  opened. The line of linked machines and managed-policy refusals are not built.
+- Not built: approval of T3 Connect devices (talia has none).
 
 ## Settings, Tools: MCP servers
 
