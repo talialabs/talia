@@ -4,7 +4,7 @@
 use crate::callouts::{self, Callout};
 
 /// A stretch of the text and, if it ends with a table, that table's source. A callout is a stretch
-/// of its own: a quote with its marker, or what stands between an insight's two lines.
+/// of its own: a quote without its marker's line, or what stands between an insight's two lines.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Part<'a> {
     pub words: &'a str,
@@ -108,7 +108,8 @@ fn callout<'a>(
             }
             end += 1;
         }
-        return Some((alert, &text[at(index)..at(end)], end));
+        // The marker's own line is the box's title.
+        return Some((alert, &text[at(index + 1)..at(end)], end));
     }
     let opened = callouts::insight(line)?;
     let (mut end, mut fence) = (index + 1, None);
@@ -206,7 +207,7 @@ mod tests {
             shown("Done.\n\n> [!warning]\n> Cold.\nStill.\n\nAfter."),
             [
                 ("Done.\n\n", None),
-                ("> [!warning]\n> Cold.\nStill.\n", Some(Callout::Warning)),
+                ("> Cold.\nStill.\n", Some(Callout::Warning)),
                 ("\nAfter.", None),
             ]
         );
