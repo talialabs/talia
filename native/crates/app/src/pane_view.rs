@@ -1,0 +1,242 @@
+//! What is pressed, typed or scrolled in a pane is done in that pane, whichever has the keyboard,
+//! and also when it is heard a frame later. Nobody has to think of it where a handler is written:
+//! one walk over what a pane has drawn gives its id to all of them.
+//!
+//! Two things a walk does not reach, and which say their pane themselves: a field's text
+//! (`on_edit`, which hands out the text itself), and rows that are drawn later, whose function
+//! calls [`own`] on each. What a handler puts off, such as a file dialog's answer, has to go back
+//! to the pane too.
+
+use rune::el::{
+    DragEndFn, DragFn, InputCopyFn, InputKeyFn, InputPasteFn, InputPressFn, LayoutTxFn, LinkFn,
+    LinkHandlerFn, LinkHoverFn, LinkHoverHandlerFn, LinkSecondaryFn, LinkSecondaryHandlerFn,
+    PillPressFn, PointerFn, PressFn, SelectionChangeFn, SetValueFn, StepFn, VisibleRowsFn,
+    WindowFocusFn,
+};
+use rune::{
+    BoolHandler, DragEndHandler, DragHandler, DropFilesHandler, El, InputCopyHandler,
+    InputPasteHandler, InputPressHandler, KeyHandler, LayoutHandler, LinkHandler, LinkHoverHandler,
+    LinkSecondaryHandler, MagnifyHandler, PillPressHandler, PointerHandler, SelectionChangeHandler,
+    StateAccess, StepHandler, TxHandler, ValueHandler, VisibleRowsHandler, WheelHandler,
+};
+
+use crate::app::{App, PaneId};
+
+/// Runs a handler in its pane, and not at all when that is gone.
+fn run_in<T: Default>(
+    mut state: StateAccess<'_>,
+    pane: PaneId,
+    run: impl FnOnce(StateAccess<'_>) -> T,
+) -> T {
+    let app = state.reborrow().cast::<App>();
+    let Some(entered) = app.and_then(|app| app.enter_pane(pane)) else {
+        return T::default();
+    };
+    let result = run(state.reborrow());
+    if let Some(app) = state.cast::<App>() {
+        app.leave_pane(entered);
+    }
+    result
+}
+
+/// A handler that runs in a pane.
+trait Owned {
+    fn owned(self, pane: PaneId) -> Self;
+}
+
+macro_rules! handle_owned {
+    ($($Handler:ident($($arg:ident),*);)*) => {$(
+        impl Owned for $Handler {
+            fn owned(self, pane: PaneId) -> Self {
+                $Handler::from_erased(move |state, $($arg),*| {
+                    run_in(state, pane, |state| self.call(state, $($arg),*))
+                })
+            }
+        }
+    )*};
+}
+
+macro_rules! owned {
+    ($($Fn:ty, $Handler:ident($($arg:ident),*);)*) => {
+        handle_owned! { $($Handler($($arg),*);)* }
+        $(impl Owned for $Fn {
+            fn owned(self, pane: PaneId) -> Self {
+                $Handler(self).owned(pane).0
+            }
+        })*
+    };
+}
+
+owned! {
+    PressFn, TxHandler(tx);
+    WindowFocusFn, BoolHandler(value, tx);
+    PointerFn, PointerHandler(event, tx);
+    LayoutTxFn, LayoutHandler(rect, tx);
+    InputKeyFn, KeyHandler(event, tx);
+    InputPasteFn, InputPasteHandler(content, tx);
+    InputCopyFn, InputCopyHandler(cut, tx);
+    InputPressFn, InputPressHandler(press, tx);
+    PillPressFn, PillPressHandler(id, press, tx);
+    LinkHandlerFn, LinkHandler(id, tx);
+    LinkSecondaryHandlerFn, LinkSecondaryHandler(id, press, tx);
+    LinkHoverHandlerFn, LinkHoverHandler(id, rect, tx);
+    SelectionChangeFn, SelectionChangeHandler(change, tx);
+    VisibleRowsFn, VisibleRowsHandler(rows);
+    DragFn, DragHandler(drag, tx);
+    DragEndFn, DragEndHandler(outcome, tx);
+    SetValueFn, ValueHandler(value, tx);
+    StepFn, StepHandler(steps, tx);
+}
+
+// What these hold has no name outside Rune.
+handle_owned! {
+    DropFilesHandler(files, tx);
+    WheelHandler(event, tx);
+    MagnifyHandler(event, tx);
+}
+
+macro_rules! owned_link {
+    ($($Fn:ident),*) => {$(
+        impl Owned for $Fn {
+            fn owned(self, pane: PaneId) -> Self {
+                Self(self.0.owned(pane))
+            }
+        }
+    )*};
+}
+
+owned_link!(LinkFn, LinkSecondaryFn, LinkHoverFn);
+
+macro_rules! own_all {
+    ($pane:expr, $of:expr, $($slot:ident),* $(,)?) => {$(
+        if let Some(run) = $of.$slot.take() {
+            $of.$slot = Some(run.owned($pane));
+        }
+    )*};
+}
+
+macro_rules! own_as {
+    ($pane:expr, $of:expr, $($slot:ident: $Handler:ident),* $(,)?) => {$(
+        if let Some(run) = $of.$slot.take() {
+            $of.$slot = Some($Handler(run).owned($pane).0);
+        }
+    )*};
+}
+
+/// Gives every handler in `drawn` its pane.
+pub fn own(pane: PaneId, mut drawn: El) -> El {
+    own_in(pane, &mut drawn);
+    drawn
+}
+
+fn own_in(pane: PaneId, el: &mut El) {
+    if let Some(hot) = el.handlers.get_mut_if_some() {
+        own_all!(
+            pane,
+            hot,
+            on_press,
+            on_secondary_press,
+            on_hover,
+            on_hover_change
+        );
+        if let Some(mid) = hot.mid.get_mut_if_some() {
+            own_all!(
+                pane,
+                mid,
+                on_double_press,
+                on_middle_press,
+                on_focus_change,
+                on_focus_within_change,
+                on_pressing_change,
+                on_pointer_move,
+                on_escape,
+                on_layout,
+                on_visible,
+            );
+            if let Some(rare) = mid.rare.get_mut_if_some() {
+                own_all!(
+                    pane,
+                    rare,
+                    on_window_focus,
+                    key_layer,
+                    key_layer_up,
+                    menu_bar_key,
+                    menu_shortcut,
+                    menu_shortcut_fallback,
+                    on_drag,
+                    on_drag_start,
+                    on_drag_end,
+                    on_growth_settled,
+                    on_visible_rows,
+                    on_fully_visible_rows,
+                    on_screen_layout,
+                    on_drawn_layout,
+                    on_mount,
+                    on_unmount,
+                    on_selection_change,
+                );
+                if let Some(modal) = &mut rare.modal {
+                    own_all!(pane, modal, dismiss);
+                }
+                if let Some(drop) = &mut rare.drop {
+                    own_as!(pane, drop, on_drop: DropFilesHandler, on_reject: DropFilesHandler);
+                    own_all!(pane, drop, on_hover, on_hover_within);
+                }
+                if let Some(canvas) = &mut rare.gestures {
+                    own_as!(pane, canvas, wheel: WheelHandler, magnify: MagnifyHandler);
+                }
+                for action in rare
+                    .custom_a11y_actions
+                    .iter_mut()
+                    .flat_map(|all| all.iter_mut())
+                {
+                    action.handler = action.handler.clone().owned(pane);
+                }
+                for press in rare
+                    .modified_presses
+                    .iter_mut()
+                    .flat_map(|all| all.iter_mut())
+                {
+                    press.handler = press.handler.clone().owned(pane);
+                }
+            }
+        }
+    }
+    let typed = { el.cold.get_cold_only() }
+        .is_some_and(|cold| cold.input.is_some() || !cold.focus.is_empty());
+    if typed {
+        let cold = &mut *el.cold;
+        if let Some(focus) = cold.focus.get_mut_if_some() {
+            own_all!(pane, focus, set_value, step, key_up, key, key_preview);
+        }
+        if let Some(input) = &mut cold.input {
+            own_all!(
+                pane,
+                input,
+                on_pill_press,
+                on_input_press,
+                submit,
+                key,
+                change,
+                selection_change,
+                paste,
+                copy,
+            );
+        }
+    }
+    let links = el.text.as_ref().is_some_and(|text| {
+        text.cold.on_link.is_some()
+            || text.cold.on_link_secondary.is_some()
+            || text.cold.on_link_hover.is_some()
+    });
+    if links && let Some(text) = &mut el.text {
+        let rare = &mut *text.cold.rare;
+        own_all!(pane, rare, on_link, on_link_secondary);
+        if let Some(extra) = rare.extra.get_mut_if_some() {
+            own_all!(pane, extra, on_link_hover);
+        }
+    }
+    for child in &mut el.children {
+        own_in(pane, child);
+    }
+}

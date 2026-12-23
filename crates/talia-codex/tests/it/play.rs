@@ -13,7 +13,7 @@ use talia_provider::*;
 use tokio::sync::mpsc::{Receiver, UnboundedReceiver};
 use tokio::task::JoinHandle;
 
-use crate::codex::{Codex, ensure, factory_with, from, native, opened, policy, selection};
+use crate::codex::{Codex, ensure, factory_with, from, native, opened_as, policy, selection};
 
 pub type Done = JoinHandle<Result<(), AdapterError>>;
 
@@ -46,18 +46,24 @@ impl Play {
     }
 
     pub async fn with(home: &Path, change: impl FnOnce(&mut Host)) -> Self {
-        Self::open(home, change, Arc::default()).await
+        Self::open(home, change, Arc::default(), "Codex/0.177.0 (x)").await
+    }
+
+    /// One with another version of Codex.
+    pub async fn with_codex(agent: &str, change: impl FnOnce(&mut Host)) -> Self {
+        Self::open(Path::new("/nowhere"), change, Arc::default(), agent).await
     }
 
     /// One that is told of stopped commands through `stopped`.
     pub async fn told_of(stopped: Arc<StoppedCommands>) -> Self {
-        Self::open(Path::new("/nowhere"), |_| {}, stopped).await
+        Self::open(Path::new("/nowhere"), |_| {}, stopped, "Codex/0.177.0 (x)").await
     }
 
     async fn open(
         home: &Path,
         change: impl FnOnce(&mut Host),
         stopped: Arc<StoppedCommands>,
+        agent: &str,
     ) -> Self {
         let clock = Arc::new(ManualClock::at(0));
         let continuations = Arc::<Continuations>::default();
@@ -70,7 +76,7 @@ impl Play {
         });
         let factory = factory.with_stopped_commands(stopped);
         let mut codex = codexes.remove(0);
-        let session = opened(&factory, "codex", &json!({}), &mut codex).await;
+        let session = opened_as(agent, &factory, "codex", &json!({}), &mut codex).await;
         let (thread, ()) = tokio::join!(
             session.runtime.ensure_thread(ensure()),
             codex.answers("thread/start", native()),
@@ -226,11 +232,20 @@ impl Play {
     }
 
     pub fn stops(&self, turn: &ProviderTurnId) -> Done {
+        self.stops_with(turn, false)
+    }
+
+    /// The same for a turn that is over, which stops what it left.
+    pub fn stops_rest(&self, turn: &ProviderTurnId) -> Done {
+        self.stops_with(turn, true)
+    }
+
+    fn stops_with(&self, turn: &ProviderTurnId, request_runtime_restart: bool) -> Done {
         let runtime = Arc::clone(&self.runtime);
         let input = InterruptTurn {
             provider_thread: self.thread.clone(),
             provider_turn_id: turn.clone(),
-            request_runtime_restart: false,
+            request_runtime_restart,
         };
         tokio::spawn(async move { runtime.interrupt_turn(input).await })
     }
@@ -259,6 +274,151 @@ impl Play {
             self.seen.push(event.unwrap());
         }
         &self.seen
+    }
+
+    /// Whether the stream of events ended with an error.
+    pub async fn is_lost(&mut self) -> bool {
+        loop {
+            match soon(self.events.recv()).await {
+                Some(Ok(event)) => self.seen.push(event),
+                Some(Err(_)) => return true,
+                None => return false,
+            }
+        }
+    }
+
+    pub async fn begins_item(&mut self, thread: &str, turn: &str, item: Value) {
+        let params = json!({
+            "threadId": thread, "turnId": turn, "item": item, "startedAtMs": 0,
+        });
+        self.says("item/started", params).await;
+    }
+
+    /// A command as it is now: in progress, or ended with this output.
+    pub async fn command(&mut self, of: (&str, &str), id: &str, process: &str, status: &str) {
+        let done = status != "inProgress";
+        let item = json!({
+            "type": "commandExecution", "id": id, "command": format!("run {id}"),
+            "cwd": "/", "processId": process, "status": status, "commandActions": [],
+            "aggregatedOutput": done.then(|| format!("{id} is done\n")),
+            "exitCode": done.then_some(0), "durationMs": null,
+        });
+        match done {
+            true => self.item(of.0, of.1, item).await,
+            false => self.begins_item(of.0, of.1, item).await,
+        }
+    }
+
+    /// Codex asks something.
+    pub async fn asks(&mut self, id: &str, method: &str, params: Value) {
+        let request = json!({ "id": id, "method": method, "params": params });
+        self.codex.say(request).await;
+        settle().await;
+    }
+
+    pub async fn decides(&self, request: &Value, decision: &str) {
+        let answer = RequestResponse {
+            request_id: from(request["id"].clone()),
+            decision: Some(from(json!(decision))),
+            feedback: None,
+            answers: None,
+        };
+        self.runtime.respond_to_request(answer).await.unwrap();
+    }
+
+    /// What was shown of one kind so far, in order.
+    async fn shown<T: serde::Serialize>(
+        &mut self,
+        of: impl Fn(&AdapterEvent) -> Option<&T>,
+    ) -> Vec<Value> {
+        let seen = self.seen().await.iter();
+        seen.filter_map(of)
+            .map(|it| serde_json::to_value(it).unwrap())
+            .collect()
+    }
+
+    /// Every state of the rows of this type.
+    pub async fn rows(&mut self, kind: &str) -> Vec<Value> {
+        let mut rows = {
+            self.shown(|event| match event {
+                AdapterEvent::TurnItemUpdated { item, .. } => Some(&**item),
+                _ => None,
+            })
+        }
+        .await;
+        rows.retain(|row| row["type"] == kind);
+        rows
+    }
+
+    /// The rows of this type as they are now.
+    pub async fn latest(&mut self, kind: &str) -> Vec<Value> {
+        let mut rows = indexmap::IndexMap::new();
+        for row in self.rows(kind).await {
+            rows.insert(row["id"].to_string(), row);
+        }
+        rows.into_values().collect()
+    }
+
+    pub async fn nodes(&mut self) -> Vec<Value> {
+        {
+            self.shown(|event| match event {
+                AdapterEvent::NodeUpdated(node) => Some(&**node),
+                _ => None,
+            })
+        }
+        .await
+    }
+
+    pub async fn messages(&mut self) -> Vec<Value> {
+        {
+            self.shown(|event| match event {
+                AdapterEvent::MessageUpdated(message) => Some(&**message),
+                _ => None,
+            })
+        }
+        .await
+    }
+
+    pub async fn turns(&mut self) -> Vec<Value> {
+        {
+            self.shown(|event| match event {
+                AdapterEvent::TurnUpdated { turn, .. } => Some(&**turn),
+                _ => None,
+            })
+        }
+        .await
+    }
+
+    pub async fn subagents(&mut self) -> Vec<Value> {
+        {
+            self.shown(|event| match event {
+                AdapterEvent::SubagentUpdated { subagent, .. } => Some(&**subagent),
+                _ => None,
+            })
+        }
+        .await
+    }
+
+    pub async fn requests(&mut self) -> Vec<Value> {
+        {
+            self.shown(|event| match event {
+                AdapterEvent::RuntimeRequestUpdated { request, .. } => Some(&**request),
+                _ => None,
+            })
+        }
+        .await
+    }
+
+    /// What became of the steers: message and status.
+    pub async fn steers(&mut self) -> Vec<(String, String)> {
+        let seen = self.seen().await.iter();
+        seen.filter_map(|event| match event {
+            AdapterEvent::SteerUpdated {
+                message, status, ..
+            } => Some((message.to_string(), format!("{status:?}").to_lowercase())),
+            _ => None,
+        })
+        .collect()
     }
 
     /// How the runs ended.
