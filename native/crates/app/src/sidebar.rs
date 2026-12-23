@@ -18,6 +18,7 @@ use talia_native_client::time::{Millis, age, working};
 use crate::app::glance::Marks;
 use crate::app::{App, Main, Screen};
 use crate::composer;
+use crate::drag_view;
 use crate::environments;
 use crate::find_view;
 use crate::glance_view;
@@ -483,6 +484,7 @@ fn surface(look: &Look, row: El, thread: &ThreadRow, shown: Shown, chosen: bool)
                 composer::focus(main, tx);
             }
         });
+    let row = drag_view::row(&thread.id, row);
     if chosen {
         row.box_shadow(look.raised_shadow)
     } else {

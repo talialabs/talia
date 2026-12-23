@@ -53,6 +53,8 @@ mod diff_panel;
 pub mod diff_scenes;
 mod diff_stat;
 mod diff_tree;
+mod drag_scenes;
+mod drag_view;
 pub mod environments;
 pub mod failed;
 pub mod field;
@@ -285,16 +287,17 @@ fn panes(app: &App, main: &Main, dark: bool, beside: bool, room: f32) -> El {
     let columns = main.pane_columns();
     let shares: f32 = columns.iter().map(|column| column.width).sum();
     let (last, split) = (columns.len() - 1, main.panes().len() > 1);
-    let columns = columns.iter().enumerate().map(|(index, column)| {
+    let look = app.look(dark);
+    let columns = columns.iter().enumerate().flat_map(|(index, column)| {
         let below = column.panes.len() - 1;
         let narrow = room * column.width / shares.max(f32::EPSILON) < NARROW;
         let panes = column
             .panes
             .iter()
             .enumerate()
-            .filter_map(|(row, (id, height))| {
+            .flat_map(|(row, (id, height))| {
                 let (id, height) = (*id, *height);
-                main.with_pane(id, |main| {
+                let drawn = main.with_pane(id, |main| {
                     let shown = if main.on_new_tab() {
                         tabs_view::new_tab(app, main, dark)
                     } else if let Some(draft) = main.new_draft() {
@@ -311,10 +314,15 @@ fn panes(app: &App, main: &Main, dark: bool, beside: bool, room: f32) -> El {
                         .pt(if row > 0 { HALF_GAP } else { 0.0 })
                         .pb(if row < below { HALF_GAP } else { 0.0 })
                         .child(pane_view::own(id, shown.pr(0.0).pb(0.0)));
-                    if split { claims(pane, id) } else { pane }
-                })
+                    let pane = drag_view::pane(main, pane);
+                    let pane = if split { claims(pane, id) } else { pane };
+                    let edge = (row < below).then(|| drag_view::below(look, main, main.place()));
+                    [Some(pane), edge]
+                });
+                drawn.into_iter().flatten().flatten()
             });
-        col()
+        let edge = (index < last).then(|| drag_view::beside(look, main, &column.id));
+        let drawn = col()
             .key(column.key.clone())
             .grow(column.width)
             .flex_basis(0.0)
@@ -322,7 +330,8 @@ fn panes(app: &App, main: &Main, dark: bool, beside: bool, room: f32) -> El {
             .h_full()
             .pl(if index > 0 { HALF_GAP } else { 0.0 })
             .pr(if index < last { HALF_GAP } else { 0.0 })
-            .children(panes.collect::<Vec<_>>())
+            .children(panes.collect::<Vec<_>>());
+        [Some(drawn), edge].into_iter().flatten()
     });
     row()
         .key("main-column")
@@ -453,6 +462,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(terminal_view::layers(app, main, dark))
         .children(git_actions::layers(app, main, dark))
         .children(questions)
+        .children(drag_view::overlay(app, main, dark))
         .children(notices_view::view(app, main, dark, width))
         // Last, so that it renames nothing when it comes and goes.
         .children(code_blocks_view::picture(look, main))

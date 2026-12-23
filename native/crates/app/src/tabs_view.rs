@@ -7,7 +7,7 @@ use talia_native_client::tabs::{Direction, Tab};
 use crate::app::right::Surface;
 use crate::app::{App, Main};
 use crate::look::{COLUMN_PAD, Look, SMALL_MEDIUM, TINY};
-use crate::{composer, icons, sidebar};
+use crate::{composer, drag_view, icons, sidebar};
 
 /// The list of a new tab, which has the keyboard when it opens.
 const NEW_TAB: &str = "new-tab-list";
@@ -30,7 +30,7 @@ fn act_there(app: &mut App, tx: &mut Tx, change: impl FnOnce(&mut Main)) {
 }
 
 /// The keyboard goes where the shown tab wants it.
-fn focus(main: &Main, tx: &mut Tx) {
+pub fn focus(main: &Main, tx: &mut Tx) {
     if main.on_new_tab() {
         tx.focus_when_shown_in(main.keyboard_key(), NEW_TAB, false);
     } else {
@@ -51,10 +51,10 @@ pub fn top(app: &App, main: &Main, dark: bool) -> El {
 fn strip(app: &App, main: &Main, dark: bool) -> Option<El> {
     let look = app.look(dark);
     let pane = main.tab_pane()?;
-    let tabs = pane
-        .tabs
-        .iter()
-        .map(|one| tab(look, main, one, pane.active.as_ref() == Some(&one.id)));
+    let tabs = pane.tabs.iter().map(|one| {
+        let shown = pane.active.as_ref() == Some(&one.id);
+        drag_view::tab(look, main, &one.id, tab(look, main, one, shown))
+    });
     let add = el()
         .key("new-tab")
         .role("button")
@@ -85,8 +85,8 @@ fn strip(app: &App, main: &Main, dark: bool) -> Option<El> {
             .grow(1.0)
             .min_w(0.0)
             .items_end()
-            .child(tabs)
-            .child(add),
+            .child(drag_view::strip(main, tabs))
+            .child(drag_view::plus(main, add)),
     )
 }
 
@@ -114,7 +114,7 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
             .group_opacity(0.0, 1.0)
             .hover_fill(look.hover)
             .on_press(move |app: &mut App, tx: &mut Tx| {
-                act_there(app, tx, |main| main.close_tab(&id));
+                act_there(app, tx, |main| main.close_tab_or_picked(&id));
             })
             .child(icon(&icons::CLOSE, 12.0).color(look.muted))
     });
@@ -223,6 +223,15 @@ pub fn entries(main: &Main, menu: Menu) -> Menu {
                 act_there(app, tx, |main| main.close_tab(&close));
             }),
         );
+    }
+    if main.is_picked(&tab.id) {
+        menu = menu.item(MenuItem::new("Close selected tabs").on_select_tx(
+            |app: &mut App, tx: &mut Tx| {
+                act_there(app, tx, |main| {
+                    main.close_picked();
+                });
+            },
+        ));
     }
     if siblings {
         menu = menu.item(MenuItem::new("Close others").on_select_tx(

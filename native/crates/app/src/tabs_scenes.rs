@@ -56,11 +56,11 @@ fn tabs(app: &mut App, dark: bool) {
     main.open_row("t1");
 }
 
-type Other = fn(&mut App, bool);
+pub(crate) type Other = fn(&mut App, bool);
 
 /// Thread t1, which has the keyboard, right of it t3 with what one scene shows, and below that t4
 /// with what another does.
-fn beside(app: &mut App, dark: bool, right: Other, below: Option<Other>) {
+pub(crate) fn beside(app: &mut App, dark: bool, right: Other, below: Option<Other>) {
     let mut shown = HashMap::new();
     for (id, scene) in [("t3", Some(right)), ("t4", below)] {
         let Some(scene) = scene else { continue };

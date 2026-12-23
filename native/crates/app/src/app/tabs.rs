@@ -7,8 +7,8 @@
 use rune::PointerPress;
 use talia_native_client::shell::ShellView;
 use talia_native_client::tabs::{
-    Closed, ClosedTabs, Content, Destination, Direction, Ids, Layout, NewTabAt, Open, Pane, Tab,
-    Target, ThreadRef,
+    Closed, ClosedTabs, Content, Destination, Direction, Ids, Layout, NewTabAt, NoRoom, Open, Pane,
+    Tab, Target, ThreadRef,
 };
 
 use super::notices::Notice;
@@ -32,9 +32,16 @@ pub struct State {
     ids: u64,
 }
 
+impl State {
+    pub(super) fn layout(&self) -> Option<&Layout> {
+        self.layout.as_ref()
+    }
+}
+
 /// A column of the shown panes. Widths and heights are shares.
 pub struct PaneColumn {
     pub key: String,
+    pub id: String,
     pub width: f32,
     pub panes: Vec<(PaneId, f32)>,
 }
@@ -61,7 +68,7 @@ impl Main {
         self.tabs.store = Some(store);
     }
 
-    fn with_ids<T>(&mut self, run: impl FnOnce(&mut Self, Ids) -> T) -> T {
+    pub(super) fn with_ids<T>(&mut self, run: impl FnOnce(&mut Self, Ids) -> T) -> T {
         let live = matches!(self.server, Server::Live(_));
         let mut count = self.tabs.ids;
         let result = run(self, &mut |kind| {
@@ -79,6 +86,7 @@ impl Main {
     fn arrange(&mut self, change: impl FnOnce(&mut Layout, Ids)) {
         let before = self.tabs.layout.take();
         let (here, keeps) = (self.place.clone(), self.keeps_keyboard());
+        let room = self.columns_room();
         let layout = self.with_ids(|_, ids| {
             let mut layout = before.clone().unwrap_or_else(|| Layout::new(ids));
             // Where the change is made is the pane that is worked for.
@@ -87,11 +95,17 @@ impl Main {
             if let Some(pane) = keeps {
                 focus(&mut layout, &pane, ids);
             }
+            if let Some(before) = &before {
+                layout.arrange(before, room, NoRoom::Shrink);
+            }
             layout
         });
         let changed = before.as_ref() != Some(&layout);
         self.tabs.layout = Some(layout);
         if changed {
+            if let Some(before) = &before {
+                self.follow_drag(before);
+            }
             self.keep_tabs();
         }
         self.sync_panes();
@@ -104,10 +118,15 @@ impl Main {
         Some((places.collect(), layout.pane()?.id.clone()))
     }
 
+    /// What is open, once it is shown.
+    pub(super) fn layout(&self) -> Option<&Layout> {
+        self.tabs.layout.as_ref().filter(|_| !self.tabs.kept)
+    }
+
     /// The panes as they stand on the screen.
     #[must_use]
     pub fn pane_columns(&self) -> Vec<PaneColumn> {
-        let layout = self.tabs.layout.as_ref().filter(|_| !self.tabs.kept);
+        let layout = self.drawn_layout();
         let shown: HashMap<String, PaneId> =
             { self.of_panes(|main| (main.place.clone(), main.pane())) }
                 .into_iter()
@@ -117,6 +136,7 @@ impl Main {
             .flat_map(|layout| &layout.workspace().columns);
         let columns = columns.map(|column| PaneColumn {
             key: format!("column:{}", column.id),
+            id: column.id.clone(),
             width: column.width as f32,
             panes: { column.panes.iter() }
                 .filter_map(|pane| Some((*shown.get(&pane.id)?, pane.size as f32)))
@@ -126,6 +146,7 @@ impl Main {
         if columns.is_empty() {
             let only = PaneColumn {
                 key: "column:".to_owned(),
+                id: String::new(),
                 width: 1.0,
                 panes: vec![(self.pane(), 1.0)],
             };
@@ -210,7 +231,7 @@ impl Main {
     }
 
     /// [`Main::arrange`], after which the thread of the tab with the keyboard is shown.
-    fn rearrange(&mut self, change: impl FnOnce(&mut Layout, Ids)) {
+    pub(super) fn rearrange(&mut self, change: impl FnOnce(&mut Layout, Ids)) {
         self.tabs.menu = None;
         self.close_page();
         self.arrange(change);
@@ -251,11 +272,11 @@ impl Main {
         self.tell_followed();
     }
 
-    fn chat(&self, thread: &str) -> Content {
+    pub(super) fn chat(&self, thread: &str) -> Content {
         Content::Chat(self.target(thread))
     }
 
-    fn target(&self, thread: &str) -> Target {
+    pub(super) fn target(&self, thread: &str) -> Target {
         Target::Thread(ThreadRef {
             environment: self.tabs.environment.clone(),
             thread: thread.to_owned(),
@@ -565,6 +586,9 @@ impl Main {
         if self.pages.open.take().is_some() {
             return true;
         }
+        if self.close_picked() {
+            return true;
+        }
         let tab = self.shown_tab().map(|tab| tab.id.clone());
         let tab = tab.filter(|tab| self.can_close_tab(tab));
         tab.map(|tab| self.close_tab(&tab)).is_some()
@@ -585,7 +609,7 @@ impl Main {
         });
     }
 
-    fn remember_tab(&mut self, tab: &str) {
+    pub(super) fn remember_tab(&mut self, tab: &str) {
         let Some(layout) = &self.tabs.layout else {
             return;
         };

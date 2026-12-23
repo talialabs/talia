@@ -134,7 +134,67 @@ impl Workspace {
     }
 }
 
+/// How far an edge between two panes or columns goes, in shares.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Room {
+    pub least: f64,
+    pub most: f64,
+}
+
+/// The lowest a pane is made by hand, in points.
+const LOWEST_PANE: f64 = 240.0;
+/// A key moves an edge at least this far, in points.
+const STEP: f64 = 12.0;
+
+impl Room {
+    /// For a column in a window of this width (`columnBounds`).
+    #[must_use]
+    pub fn of_column(window: f64) -> Self {
+        Self {
+            least: NARROWEST.max(READABLE / window),
+            most: 1.0,
+        }
+    }
+
+    #[must_use]
+    pub fn hold(self, share: f64) -> f64 {
+        self.least.max(self.most.min(share))
+    }
+
+    /// The next of a third, a half, two thirds and all that an arrow key goes to (`stepPreset`).
+    /// `extent` is how many points a share of 1 is.
+    #[must_use]
+    pub fn step(self, share: f64, grows: bool, extent: f64) -> f64 {
+        let way = if grows { 1.0 } else { -1.0 };
+        let goes_to = |preset: &f64| {
+            let next = self.hold(*preset);
+            let there = (preset - share) * way > 0.0 && (next - share) * way * extent >= STEP;
+            there.then_some(next)
+        };
+        let next = if grows {
+            PRESETS.iter().find_map(goes_to)
+        } else {
+            PRESETS.iter().rev().find_map(goes_to)
+        };
+        next.unwrap_or(share)
+    }
+}
+
 impl Layout {
+    /// How far the edge between a pane and the one below goes, in a column of this height
+    /// (`paneBounds`). None for the last one.
+    #[must_use]
+    pub fn room_of_pane(&self, pane: &str, height: f64) -> Option<Room> {
+        let at = self.find_pane(pane)?;
+        let panes = &self.column_at(at).panes;
+        let pair = panes[at.pane].size + panes.get(at.pane + 1)?.size;
+        let least = LOWEST.max(LOWEST_PANE / height).min(pair / 2.0);
+        Some(Room {
+            least,
+            most: pair - least,
+        })
+    }
+
     /// What follows every change: columns that came share the room, those that stay take back what
     /// one that went had, and what changed is remembered at this width of the window
     /// (`arrangeLayoutChange`).

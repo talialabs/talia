@@ -20,6 +20,7 @@ pub mod conversation;
 pub mod details_card;
 pub mod devices;
 pub mod dictation;
+pub mod drag;
 pub mod file_tools;
 pub mod find;
 pub mod first_run;
@@ -266,6 +267,7 @@ pub struct Main {
     pub thread_menu: thread_menu::State,
     pub archive: archive::State,
     pub tabs: tabs::State,
+    drag: drag::State,
     pub appearance: appearance::State,
     pub shortcuts: shortcuts::State,
     pub notices: notices::State,
@@ -852,6 +854,7 @@ impl Main {
             thread_menu: thread_menu::State::default(),
             archive: archive::State::default(),
             tabs: tabs::State::default(),
+            drag: drag::State::default(),
             appearance: appearance::State::default(),
             shortcuts: shortcuts::State::default(),
             notices: notices::State::default(),

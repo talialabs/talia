@@ -8,14 +8,18 @@
 //! Every change goes by ids and does nothing for one that is not there. New ids come from [`Ids`].
 
 mod change;
+mod drop;
 mod kept;
+mod picked;
 mod place;
 mod saved;
 mod size;
 
+pub use drop::{Dragged, Drop, Edge, Frame, PaneFrame, under};
 pub use kept::{Closed, ClosedTabs};
+pub use picked::Picked;
 pub use place::{Destination, NewTabAt, Open, Placement, Position};
-pub use size::{Companion, NoRoom, READABLE, Rect, Slot, Slots, companion_share};
+pub use size::{Companion, NoRoom, READABLE, Rect, Room, Slot, Slots, companion_share};
 
 /// The surface of a thread's terminal.
 pub const TERMINAL: &str = "thread-terminal";

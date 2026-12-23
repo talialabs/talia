@@ -27,7 +27,8 @@ use crate::app::right::Surface;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::{
-    browse_view, composer, palette_view, quotes_view, right_panel, tabs_view, terminal_view,
+    browse_view, composer, drag_view, palette_view, quotes_view, right_panel, tabs_view,
+    terminal_view,
 };
 
 #[derive(Default)]
@@ -122,6 +123,33 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("layout.focusUp", Reach::List, |main, tx| {
         tabs_view::go(main, tx, Direction::Up)
     }),
+    ("layout.cycleColumnWidth", Reach::List, |main, tx| {
+        drag_view::run(main, tx, Main::cycle_column)
+    }),
+    ("layout.focusFirstColumn", Reach::List, |main, tx| {
+        drag_view::run(main, tx, |main| main.go_to_edge(false))
+    }),
+    ("layout.focusLastColumn", Reach::List, |main, tx| {
+        drag_view::run(main, tx, |main| main.go_to_edge(true))
+    }),
+    ("layout.moveDown", Reach::List, |main, tx| {
+        drag_view::run(main, tx, |main| main.move_pane(Direction::Down))
+    }),
+    ("layout.moveLeft", Reach::List, |main, tx| {
+        drag_view::run(main, tx, |main| main.move_pane(Direction::Left))
+    }),
+    ("layout.moveRight", Reach::List, |main, tx| {
+        drag_view::run(main, tx, |main| main.move_pane(Direction::Right))
+    }),
+    ("layout.moveUp", Reach::List, |main, tx| {
+        drag_view::run(main, tx, |main| main.move_pane(Direction::Up))
+    }),
+    ("layout.pullLeft", Reach::List, |main, tx| {
+        drag_view::run(main, tx, |main| main.pull_pane(false))
+    }),
+    ("layout.pullRight", Reach::List, |main, tx| {
+        drag_view::run(main, tx, |main| main.pull_pane(true))
+    }),
     ("layout.splitDown", Reach::List, |main, tx| {
         tabs_view::split(main, tx, Direction::Down)
     }),
@@ -190,23 +218,14 @@ pub const WAITING: &[&str] = &[
     "composer.stash",
     "composer.workspace",
     "layout.centerColumn",
-    "layout.cycleColumnWidth",
     "layout.fill",
-    "layout.focusFirstColumn",
-    "layout.focusLastColumn",
     "layout.focusWorkspaceDown",
     "layout.focusWorkspaceUp",
-    "layout.moveDown",
-    "layout.moveLeft",
-    "layout.moveRight",
     "layout.moveToWorkspaceDown",
     "layout.moveToWorkspaceUp",
-    "layout.moveUp",
     "layout.moveWorkspaceDown",
     "layout.moveWorkspaceUp",
     "layout.overview",
-    "layout.pullLeft",
-    "layout.pullRight",
     "layout.shortcutSheet",
     "modelPicker.jump",
     "modelPicker.nextProvider",

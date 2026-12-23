@@ -1,0 +1,539 @@
+//! Arranging tabs and panes with the mouse, and what the keys do for the same: the state, and what
+//! changes it (the web app's `layoutDrag.ts`, `ColumnResizeHandle.tsx` and `layoutCommands.ts`).
+//!
+//! What is dragged is only looked at until it is dropped: a drag that is given up leaves nothing
+//! behind. Where the tabs and panes are drawn is told by [`crate::drag_view`]; everything else
+//! follows from the layout, which changes only through [`Main::rearrange`]. When it changes under
+//! a drag, [`Main::follow_drag`] ends what no longer has something to drag.
+
+use talia_native_client::tabs::{
+    Content, Direction, Dragged, Drop, Frame, Layout, NoRoom, PaneFrame, Picked, Room, Tab, under,
+};
+
+use super::*;
+
+/// How high the row with the tabs is, at the top of a pane that is the first of its column, and of
+/// one below another, with the half of the gap that is its own.
+const HEADS: [f64; 2] = [44.0, 40.0];
+/// A column's room before anything is drawn.
+const ROOM: f64 = 1000.0;
+
+#[derive(Default)]
+pub struct State {
+    picked: Picked,
+    carried: Option<Carried>,
+    sized: Option<Sized>,
+    /// An arrow key has moved this edge, which still has the keyboard.
+    stepped: Option<Edge>,
+    /// Where they are drawn, by id. Some may be gone.
+    panes: HashMap<String, Frame>,
+    strips: HashMap<String, Frame>,
+    tabs: HashMap<String, Frame>,
+}
+
+/// What hangs on the pointer.
+pub enum Load {
+    /// The tab that was grabbed, and all that move with it.
+    Tabs(String, Vec<String>),
+    /// A new tab, from the "+" of this pane.
+    New(Content, String),
+    /// A thread of the list.
+    Thread(Content),
+}
+
+pub struct Carried {
+    pub load: Load,
+    /// The pointer.
+    pub at: [f64; 2],
+    /// Where a drop would do something.
+    pub over: Option<Drop>,
+}
+
+/// What stands between two panes: right of this column, or below this pane.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Edge {
+    Column(String),
+    Pane(String),
+}
+
+struct Sized {
+    edge: Edge,
+    start: f64,
+    share: f64,
+    room: Room,
+    /// How many points a share of 1 is.
+    extent: f64,
+    /// As it would be.
+    preview: Layout,
+}
+
+/// An edge that is being moved, for the line that is drawn on it.
+pub struct Guide {
+    pub upright: bool,
+    /// The middle of the line, and how much of the window lies along it.
+    pub at: [f64; 2],
+    pub across: f64,
+    /// The share of what is before the edge.
+    pub share: f64,
+    /// It was a key, which goes from one simple fraction to the next.
+    pub stepped: bool,
+}
+
+impl Load {
+    fn dragged(&self) -> Dragged<'_> {
+        match self {
+            Self::Tabs(_, all) => Dragged::Tabs(all),
+            Self::New(content, _) | Self::Thread(content) => Dragged::Content(content),
+        }
+    }
+}
+
+fn frame([x, y, w, h]: [f32; 4]) -> Frame {
+    let [left, top, wide, high] = [x, y, w, h].map(f64::from);
+    Frame {
+        left,
+        top,
+        right: left + wide,
+        bottom: top + high,
+    }
+}
+
+/// Where things are drawn.
+impl Main {
+    pub(crate) fn place_pane(&mut self, place: &str, rect: [f32; 4]) {
+        self.drag.panes.insert(place.to_owned(), frame(rect));
+    }
+
+    pub(crate) fn place_strip(&mut self, place: &str, rect: [f32; 4]) {
+        self.drag.strips.insert(place.to_owned(), frame(rect));
+    }
+
+    pub(crate) fn place_tab(&mut self, tab: &str, rect: [f32; 4]) {
+        self.drag.tabs.insert(tab.to_owned(), frame(rect));
+    }
+
+    /// The panes on the screen, as they are drawn. None while a page covers them.
+    #[must_use]
+    pub fn pane_frames(&self) -> Vec<PaneFrame> {
+        let layout = { self.layout() }.filter(|_| self.pages.open.is_none());
+        let columns = { layout.into_iter() }.flat_map(|layout| &layout.workspace().columns);
+        let panes = columns.flat_map(|column| column.panes.iter().enumerate());
+        panes
+            .filter_map(|(row, pane)| {
+                let tabs = { pane.tabs.iter() }
+                    .filter_map(|tab| Some((tab.id.clone(), *self.drag.tabs.get(&tab.id)?)));
+                Some(PaneFrame {
+                    pane: pane.id.clone(),
+                    frame: *self.drag.panes.get(&pane.id)?,
+                    head: HEADS[row.min(1)],
+                    tabs: tabs.collect(),
+                })
+            })
+            .collect()
+    }
+
+    /// Around all of them.
+    #[must_use]
+    pub fn panes_frame(&self) -> Option<Frame> {
+        let frames = self.pane_frames().into_iter().map(|pane| pane.frame);
+        frames.reduce(Frame::around)
+    }
+
+    /// What a pane's tabs are seen through.
+    #[must_use]
+    pub fn strip_frame(&self, place: &str) -> Option<Frame> {
+        self.drag.strips.get(place).copied()
+    }
+
+    /// The room all columns have, for [`Layout::arrange`].
+    pub(super) fn columns_room(&self) -> f64 {
+        self.panes_frame()
+            .map(|all| all.right - all.left)
+            .filter(|wide| *wide > 0.0)
+            .unwrap_or(ROOM)
+    }
+}
+
+/// Several tabs at once.
+impl Main {
+    #[must_use]
+    pub fn is_picked(&self, tab: &str) -> bool {
+        self.drag.picked.has(tab)
+    }
+
+    /// Some tabs of the pane are chosen.
+    #[must_use]
+    pub fn has_picked(&self) -> bool {
+        let tabs = self.tab_pane().map(|pane| &pane.tabs);
+        tabs.is_some_and(|tabs| tabs.iter().any(|tab| self.is_picked(&tab.id)))
+    }
+
+    /// ⌘ and a click on a tab: this one too, or no longer. With ⇧, all from the last one to it.
+    pub fn pick_tab(&mut self, tab: &str, range: bool) {
+        if !self.is_front() {
+            let place = self.place.clone();
+            self.focus_place(&place);
+        }
+        let Some(layout) = self.tabs.layout() else {
+            return;
+        };
+        if range {
+            self.drag.picked.range(layout, tab);
+        } else {
+            self.drag.picked.toggle(layout, tab);
+        }
+    }
+
+    pub fn unpick_tabs(&mut self) {
+        self.drag.picked.clear();
+    }
+
+    /// Closes the chosen tabs. False when there are none.
+    pub fn close_picked(&mut self) -> bool {
+        let picked = { self.tabs.layout() }.map(|layout| self.drag.picked.tabs(layout));
+        let picked = picked.unwrap_or_default();
+        if picked.is_empty() {
+            return false;
+        }
+        for tab in &picked {
+            self.remember_tab(tab);
+        }
+        self.rearrange(|layout, ids| layout.close_all(&picked, ids));
+        true
+    }
+
+    /// The cross of a tab closes with it what was chosen with it.
+    pub fn close_tab_or_picked(&mut self, tab: &str) {
+        if !(self.is_picked(tab) && self.close_picked()) {
+            self.close_tab(tab);
+        }
+    }
+}
+
+/// Dragging.
+impl Main {
+    #[must_use]
+    pub fn carried(&self) -> Option<&Carried> {
+        self.drag.carried.as_ref()
+    }
+
+    /// The tab is on its way.
+    #[must_use]
+    pub fn is_carried(&self, tab: &str) -> bool {
+        { self.carried() }.is_some_and(
+            |one| matches!(&one.load, Load::Tabs(_, all) if all.iter().any(|id| id == tab)),
+        )
+    }
+
+    fn carry(&mut self, load: Load) {
+        if !matches!(&load, Load::Tabs(_, all) if all.len() > 1) {
+            self.unpick_tabs();
+        }
+        self.close_tab_menu();
+        self.drag.carried = Some(Carried {
+            load,
+            at: [f64::NEG_INFINITY; 2],
+            over: None,
+        });
+    }
+
+    /// A tab leaves its place, with the others if several are chosen. The only one stays.
+    pub fn carry_tab(&mut self, tab: &str) {
+        let Some(layout) = self.layout() else { return };
+        if layout.workspace().tabs().count() < 2 {
+            return;
+        }
+        let all = if self.is_picked(tab) {
+            self.drag.picked.tabs(layout)
+        } else {
+            vec![tab.to_owned()]
+        };
+        self.carry(Load::Tabs(tab.to_owned(), all));
+    }
+
+    /// The "+" of the pane.
+    pub fn carry_new_tab(&mut self) {
+        let context = self.thread_id().map(|id| self.target(id));
+        let content = self.with_ids(|_, ids| Content::launcher(context, ids));
+        self.carry(Load::New(content, self.place.clone()));
+    }
+
+    pub fn carry_thread(&mut self, thread: &str) {
+        // A side chat is a tab of its thread's panel.
+        if self.side_parent(thread).is_none() {
+            self.carry(Load::Thread(self.chat(thread)));
+        }
+    }
+
+    /// Another thread is open, beside which this one can stand.
+    #[must_use]
+    pub fn has_side_for(&self, thread: &str) -> bool {
+        let open = self.thread_id().filter(|_| !self.on_new_tab());
+        open.is_some_and(|open| open != thread) && self.side_parent(thread).is_none()
+    }
+
+    /// The pointer has moved.
+    pub fn carry_to(&mut self, at: [f32; 2]) {
+        let [x, y] = at.map(f64::from);
+        let Some(carried) = self.carried() else {
+            return;
+        };
+        let dragged = carried.load.dragged();
+        let over = { self.panes_frame() }
+            .and_then(|all| under(x, y, &self.pane_frames(), all, dragged))
+            .filter(|over| { self.layout() }.is_some_and(|layout| layout.is_useful(dragged, over)));
+        if let Some(carried) = &mut self.drag.carried {
+            carried.at = [x, y];
+            carried.over = over;
+        }
+    }
+
+    /// For a picture: held there, whatever is under it.
+    pub(crate) fn hold_over(&mut self, at: [f64; 2], over: Drop) {
+        if let Some(carried) = &mut self.drag.carried {
+            carried.at = at;
+            carried.over = Some(over);
+        }
+    }
+
+    /// Lets go. False when nothing changes there.
+    pub fn drop_carried(&mut self) -> bool {
+        let Some(carried) = self.drag.carried.take() else {
+            return false;
+        };
+        let Some(over) = carried.over else {
+            return false;
+        };
+        self.rearrange(|layout, ids| layout.drop(carried.load.dragged(), &over, ids));
+        true
+    }
+
+    /// As if it had not been dragged.
+    pub fn give_up_drag(&mut self) {
+        self.drag.carried = None;
+        self.drag.sized = None;
+    }
+
+    /// The layout has changed: what is chosen or dragged may be gone.
+    pub(super) fn follow_drag(&mut self, before: &Layout) {
+        let drag = &mut self.drag;
+        let Some(now) = self.tabs.layout() else {
+            *drag = State::default();
+            return;
+        };
+        drag.picked.follow(before, now);
+        drag.sized = None;
+        drag.stepped = None;
+        let place = |layout: &Layout, tab: &String| {
+            let at = layout.find_tab(tab)?;
+            Some(layout.pane_at(at).id.clone())
+        };
+        let stays = |carried: &mut Carried| match &carried.load {
+            Load::Tabs(_, all) => { all.iter() }
+                .all(|tab| place(now, tab).is_some_and(|here| Some(here) == place(before, tab))),
+            Load::New(_, pane) => now.find_pane(pane).is_some(),
+            Load::Thread(_) => true,
+        };
+        drag.carried = drag.carried.take_if(stays);
+        drag.panes.retain(|pane, _| now.find_pane(pane).is_some());
+        drag.strips.retain(|pane, _| now.find_pane(pane).is_some());
+        drag.tabs.retain(|tab, _| now.find_tab(tab).is_some());
+    }
+
+    /// The tab that is drawn at the pointer.
+    #[must_use]
+    pub fn carried_tab(&self) -> Option<Tab> {
+        let content = match &self.carried()?.load {
+            Load::Tabs(tab, _) => {
+                let layout = self.layout()?;
+                return Some(layout.tab_at(layout.find_tab(tab)?).clone());
+            }
+            Load::New(content, _) | Load::Thread(content) => content.clone(),
+        };
+        Some(Tab::new(content, &mut |_| "carried".to_owned()))
+    }
+
+    /// The pane is all there is, and empty: what is dropped into it fills it.
+    #[must_use]
+    pub fn is_filled_by_drop(&self) -> bool {
+        let is_blank = { self.layout() }.is_some_and(|layout| layout.workspace().is_blank());
+        is_blank && { self.carried_tab() }.is_some_and(|tab| !tab.content.is_launcher())
+    }
+}
+
+/// Sizes.
+impl Main {
+    /// The layout as it is drawn: while an edge is dragged, as it would be.
+    pub(super) fn drawn_layout(&self) -> Option<&Layout> {
+        let preview = self.drag.sized.as_ref().map(|sized| &sized.preview);
+        preview.or_else(|| self.layout())
+    }
+
+    fn sizing(&self, edge: &Edge) -> Option<Sized> {
+        let layout = self.layout()?;
+        let all = self.panes_frame()?;
+        let (start, room, extent) = match edge {
+            Edge::Column(id) => {
+                let wide = all.right - all.left;
+                let share = share_of_column(layout, id)?;
+                (share, Room::of_column(wide), wide)
+            }
+            Edge::Pane(id) => {
+                let high = all.bottom - all.top;
+                let size = layout.pane_at(layout.find_pane(id)?).size;
+                (size, layout.room_of_pane(id, high)?, high)
+            }
+        };
+        Some(Sized {
+            edge: edge.clone(),
+            start,
+            share: start,
+            room,
+            extent,
+            preview: layout.clone(),
+        })
+    }
+
+    pub fn grab_edge(&mut self, edge: &Edge) {
+        self.drag.stepped = None;
+        self.drag.sized = self.sizing(edge);
+    }
+
+    /// The pointer is this far from where it took the edge.
+    pub fn drag_edge(&mut self, moved: f32) {
+        let Some(layout) = self.layout().cloned() else {
+            return;
+        };
+        let Some(sized) = &mut self.drag.sized else {
+            return;
+        };
+        if moved != 0.0 || sized.share != sized.start {
+            let share = sized.start + f64::from(moved) / sized.extent;
+            sized.share = sized.room.hold(share);
+            sized.preview = layout;
+            resize(&mut sized.preview, &sized.edge, sized.share, sized.extent);
+        }
+    }
+
+    pub fn drop_edge(&mut self) {
+        let Some(sized) = self.drag.sized.take() else {
+            return;
+        };
+        if (sized.share - sized.start).abs() * sized.extent >= 0.5 {
+            self.rearrange(|layout, _| {
+                resize(layout, &sized.edge, sized.share, sized.extent);
+            });
+        }
+    }
+
+    /// An arrow key on an edge: to the next third or half.
+    pub fn step_edge(&mut self, edge: &Edge, grows: bool) {
+        let Some(sized) = self.sizing(edge) else {
+            return;
+        };
+        let share = sized.room.step(sized.start, grows, sized.extent);
+        if share != sized.start {
+            self.rearrange(|layout, _| resize(layout, edge, share, sized.extent));
+        }
+        self.drag.stepped = Some(edge.clone());
+    }
+
+    /// An edge no longer has the keyboard.
+    pub fn leave_edge(&mut self) {
+        self.drag.stepped = None;
+    }
+
+    #[must_use]
+    pub fn is_grabbed(&self, edge: &Edge) -> bool {
+        { self.drag.sized.as_ref() }.is_some_and(|sized| sized.edge == *edge)
+    }
+
+    /// The line on the edge that is being moved.
+    #[must_use]
+    pub fn edge_guide(&self) -> Option<Guide> {
+        let grabbed = self.drag.sized.as_ref().map(|sized| &sized.edge);
+        let edge = grabbed.or(self.drag.stepped.as_ref())?;
+        let layout = self.drawn_layout()?;
+        let all = self.panes_frame()?;
+        let (wide, high) = (all.right - all.left, all.bottom - all.top);
+        let columns = &layout.workspace().columns;
+        let share = |index: usize| share_of_column(layout, &columns[index].id).unwrap_or_default();
+        let before = |index: usize| all.left + (0..index).map(share).sum::<f64>() * wide;
+        let stepped = grabbed.is_none();
+        match edge {
+            Edge::Column(id) => {
+                let index = columns.iter().position(|column| column.id == *id)?;
+                Some(Guide {
+                    upright: true,
+                    at: [before(index + 1), all.top + high / 2.0],
+                    across: high,
+                    share: share(index),
+                    stepped,
+                })
+            }
+            Edge::Pane(id) => {
+                let at = layout.find_pane(id)?;
+                let above = &columns.get(at.column)?.panes[..=at.pane];
+                let down: f64 = above.iter().map(|pane| pane.size).sum();
+                let across = share(at.column) * wide;
+                Some(Guide {
+                    upright: false,
+                    at: [before(at.column) + across / 2.0, all.top + down * high],
+                    across,
+                    share: above.last()?.size,
+                    stepped,
+                })
+            }
+        }
+    }
+}
+
+/// Without the mouse.
+impl Main {
+    /// The pane with the keyboard goes past the one beside, above or below it.
+    pub fn move_pane(&mut self, direction: Direction) {
+        self.rearrange(|layout, ids| layout.move_focused(direction, ids));
+    }
+
+    /// It leaves its column, or joins the one beside it.
+    pub fn pull_pane(&mut self, right: bool) {
+        self.rearrange(|layout, ids| layout.pull(right, ids));
+    }
+
+    /// Its column gets a third, a half, two thirds of the window, or all.
+    pub fn cycle_column(&mut self) {
+        let place = self.place.clone();
+        self.rearrange(|layout, _| {
+            let column = { layout.find_pane(&place) }.map(|at| layout.column_at(at).id.clone());
+            if let Some(column) = column {
+                layout.cycle_width(&column);
+            }
+        });
+    }
+
+    /// The keyboard goes to the first column, or the last.
+    pub fn go_to_edge(&mut self, last: bool) {
+        self.rearrange(|layout, ids| layout.focus_edge(last, ids));
+    }
+}
+
+/// Of the window: the columns' widths need not add up to 1.
+fn share_of_column(layout: &Layout, id: &str) -> Option<f64> {
+    let columns = &layout.workspace().columns;
+    let total: f64 = columns.iter().map(|column| column.width).sum();
+    let column = columns.iter().find(|column| column.id == id)?;
+    Some(column.width / total.max(f64::EPSILON))
+}
+
+fn resize(layout: &mut Layout, edge: &Edge, share: f64, extent: f64) {
+    match edge {
+        Edge::Column(id) => {
+            let total: f64 = { layout.workspace().columns.iter() }
+                .map(|column| column.width)
+                .sum();
+            let unit = extent / total.max(f64::EPSILON);
+            layout.drag_edge(id, share, NoRoom::Shrink, extent, unit);
+        }
+        Edge::Pane(id) => layout.resize_pane(id, share),
+    }
+}
