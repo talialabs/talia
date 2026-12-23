@@ -207,7 +207,7 @@ const snapshot = {
   baseBranch: "main",
   isDraft: false,
   updatedAt: "2026-01-02T00:00:00.000Z",
-  refreshedAt: "2026-01-02T00:00:00.000Z",
+  syncedAt: "2026-01-02T00:00:00.000Z",
 };
 
 it.effect("records what an agent's linked pull requests are kept as", () =>
