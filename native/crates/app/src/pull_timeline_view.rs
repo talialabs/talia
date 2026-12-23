@@ -1,0 +1,541 @@
+//! The Timeline tab of a pull request's page.
+
+use rune::{El, Icon, ScrollSpec, Tx, col, el, icon, row, text};
+use talia_native_client::commits::pulls::Detail;
+use talia_native_client::pull_review::{host_label, term};
+use talia_native_client::pull_timeline::{self as timeline, Entry, Kind, Outcome, Thread};
+use talia_native_client::time::{Millis, age, millis};
+
+use crate::app::pull_code::Code;
+use crate::app::{App, Main};
+use crate::icons;
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+
+/// With this many rows or fewer, their text is open from the start.
+const OPEN_UP_TO: usize = 3;
+
+fn act(app: &mut App, run: impl FnOnce(&mut Main)) {
+    if let Some(main) = app.main_mut() {
+        run(main);
+    }
+}
+
+pub fn tab(app: &App, main: &Main, dark: bool, detail: &Detail) -> El {
+    let look = app.look(dark);
+    let body = col().key("pull-timeline-rows").w_full().px(16.0).py(10.0);
+    let body = match main.pull_timeline_rows() {
+        Some(rows) => body.children(drawn(look, main, detail, &rows, app.now)),
+        None => body.child(unread(look, main)),
+    };
+    let failed = main.pull_page().and_then(|page| {
+        let old = main.pull_timeline_rows().is_some();
+        page.said_error.as_deref().filter(|_| old)
+    });
+    let words = if main.pull_timeline.oldest_first {
+        "Oldest first"
+    } else {
+        "Newest first"
+    };
+    col()
+        .key("pull-timeline")
+        .grow(1.0)
+        .min_h(0.0)
+        .child(
+            row()
+                .key("pull-timeline-bar")
+                .h(34.0)
+                .px(12.0)
+                .items_center()
+                .gap(8.0)
+                .child(el().key("pull-timeline-room").grow(1.0))
+                .child(link(look, "pull-timeline-order", words, |main| {
+                    main.toggle_pull_timeline_order();
+                })),
+        )
+        .children(failed.map(|error| failure(look, error)))
+        .child(
+            col()
+                .key("pull-timeline-scroll")
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(ScrollSpec {
+                    stick_bottom: false,
+                })
+                .child(body),
+        )
+}
+
+fn failure(look: &Look, error: &str) -> El {
+    row()
+        .key("pull-timeline-failed")
+        .px(16.0)
+        .gap(8.0)
+        .items_center()
+        .child(
+            text(error.to_owned())
+                .font(TINY)
+                .color(look.failed)
+                .wrap()
+                .role("alert"),
+        )
+        .child(link(
+            look,
+            "pull-timeline-again",
+            "Retry",
+            Main::refresh_pull,
+        ))
+}
+
+/// What stands there until the activity has been read.
+fn unread(look: &Look, main: &Main) -> El {
+    let error = main.pull_page().and_then(|page| page.said_error.as_deref());
+    match error {
+        Some(error) => failure(look, error),
+        None => text("Loading timeline…").font(SMALL).color(look.muted),
+    }
+}
+
+fn link(look: &Look, key: &str, words: &str, run: impl Fn(&mut Main) + 'static) -> El {
+    row()
+        .key(key.to_owned())
+        .role("button")
+        .focusable(true)
+        .label(words.to_owned())
+        .h(24.0)
+        .px(6.0)
+        .radius(6.0)
+        .items_center()
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App| act(app, &run))
+        .child(text(words.to_owned()).font(TINY_MEDIUM).color(look.link))
+}
+
+fn drawn(look: &Look, main: &Main, detail: &Detail, rows: &[Entry], now: Millis) -> Vec<El> {
+    let newest = timeline::newest_commit(rows);
+    let by_default = rows.len() <= OPEN_UP_TO;
+    let oldest_first = main.pull_timeline.oldest_first;
+    let seen = main.pull_timeline_seen();
+    let divider = timeline::divider(rows, !oldest_first, seen);
+    let mut drawn = Vec::new();
+    for (index, entry) in rows.iter().enumerate() {
+        if divider == Some(index)
+            && let Some(seen) = seen
+        {
+            drawn.push(new_since(look, &ago(seen, now)));
+        }
+        let at = millis(&entry.at).map_or_else(String::new, |at| ago(at, now));
+        let stale = timeline::stale(&entry.at, newest);
+        drawn.push(one(look, main, detail, entry, &at, stale, by_default));
+    }
+    drawn
+}
+
+fn ago(then: Millis, now: Millis) -> String {
+    match age(then, now).as_str() {
+        "now" => "just now".to_owned(),
+        age => format!("{age} ago"),
+    }
+}
+
+fn new_since(look: &Look, when: &str) -> El {
+    let rule = |key: &'static str| el().key(key).grow(1.0).h(1.0).fill(look.link.alpha(0.4));
+    row()
+        .key("pull-timeline-new")
+        .w_full()
+        .py(6.0)
+        .gap(8.0)
+        .items_center()
+        .label(format!("New since you looked {when}"))
+        .child(rule("pull-timeline-new-before"))
+        .child(
+            text("New since you looked")
+                .font(TINY_MEDIUM)
+                .color(look.link),
+        )
+        .child(text(when.to_owned()).font(TINY).color(look.muted))
+        .child(rule("pull-timeline-new-after"))
+}
+
+fn name(login: Option<&str>) -> &str {
+    login.unwrap_or("ghost")
+}
+
+/// The line of a row: its sign, its words and how long ago it was.
+fn line(look: &Look, sign: &'static Icon, color: rune::Color, words: Vec<El>, at: &str) -> El {
+    row()
+        .key("pull-timeline-line")
+        .w_full()
+        .min_h(26.0)
+        .gap(8.0)
+        .items_center()
+        .child(icon(sign, 14.0).color(color))
+        .child(
+            row()
+                .key("pull-timeline-words")
+                .grow(1.0)
+                .min_w(0.0)
+                .flex_wrap()
+                .gap(5.0)
+                .items_center()
+                .children(words),
+        )
+        .child(text(at.to_owned()).font(TINY).color(look.faint))
+}
+
+fn strong(look: &Look, key: &str, words: &str) -> El {
+    text(words.to_owned())
+        .key(key.to_owned())
+        .font(SMALL_MEDIUM)
+        .color(look.title)
+}
+
+fn quiet(look: &Look, key: &str, words: &str) -> El {
+    text(words.to_owned())
+        .key(key.to_owned())
+        .font(SMALL)
+        .color(look.muted)
+}
+
+/// A text under a row: one quiet line until opened.
+fn body(look: &Look, row_key: &str, body: &str, open: bool, what: &str) -> El {
+    let label = if open {
+        format!("Hide {what}")
+    } else {
+        format!("Show {what}")
+    };
+    let peek = if open {
+        String::new()
+    } else {
+        timeline::preview(body)
+    };
+    let row_key = row_key.to_owned();
+    row()
+        .key(format!("pull-timeline-toggle:{row_key}"))
+        .role("button")
+        .focusable(true)
+        .expanded(open)
+        .label(label)
+        .w_full()
+        .min_h(22.0)
+        .gap(4.0)
+        .items_center()
+        .radius(6.0)
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App| {
+            act(app, |main| main.set_pull_timeline_open(&row_key, !open));
+        })
+        .child(
+            text(peek)
+                .key("pull-timeline-peek")
+                .font(TINY)
+                .color(look.muted)
+                .grow(1.0)
+                .min_w(0.0)
+                .truncate(),
+        )
+        .child(
+            icon(
+                if open {
+                    &icons::CHEVRON_DOWN
+                } else {
+                    &icons::CHEVRON
+                },
+                12.0,
+            )
+            .color(look.muted),
+        )
+}
+
+fn under(row: El, children: Vec<El>) -> El {
+    if children.is_empty() {
+        return row;
+    }
+    row.child(
+        col()
+            .key("pull-timeline-under")
+            .w_full()
+            .pl(22.0)
+            .gap(4.0)
+            .children(children),
+    )
+}
+
+fn one(
+    look: &Look,
+    main: &Main,
+    detail: &Detail,
+    entry: &Entry,
+    at: &str,
+    stale: bool,
+    by_default: bool,
+) -> El {
+    let key = entry.key();
+    let frame = col().key(key.clone()).w_full().pb(8.0).gap(2.0);
+    let term = term(&detail.provider);
+    let capitalized = || {
+        let mut letters = term.chars();
+        let first = letters.next().map(|first| first.to_uppercase().collect());
+        first.map_or_else(String::new, |first: String| first + letters.as_str())
+    };
+    match &entry.kind {
+        Kind::Opened { actor } => {
+            let row = frame.child(line(
+                look,
+                &icons::PULL_REQUEST,
+                look.muted,
+                vec![
+                    strong(look, "who", name(actor.as_deref())),
+                    quiet(look, "did", &format!("opened this {term}")),
+                ],
+                at,
+            ));
+            // With more rows the description is not offered here: the Summary tab has it.
+            let words = by_default
+                .then(|| timeline::visible_body(&detail.body))
+                .flatten();
+            let Some(words) = words else { return row };
+            let open = main.pull_timeline_open(&key, true);
+            let mut below = vec![body(look, &key, &words, open, "description")];
+            if open {
+                below.push(markdown(look, "pull-timeline-description", &words));
+            }
+            under(row, below)
+        }
+        Kind::Merged => frame.child(line(
+            look,
+            &icons::MERGE,
+            look.claude,
+            vec![strong(look, "did", &format!("{} merged", capitalized()))],
+            at,
+        )),
+        Kind::Closed => frame.child(line(
+            look,
+            &icons::CIRCLE_SLASH,
+            look.failed,
+            vec![strong(look, "did", &format!("{} closed", capitalized()))],
+            at,
+        )),
+        Kind::Requested {
+            actor,
+            reviewers,
+            again,
+        } => {
+            let did = if *again {
+                "re-requested review from"
+            } else {
+                "requested review from"
+            };
+            frame.child(line(
+                look,
+                &icons::USER_PLUS,
+                look.muted,
+                vec![
+                    strong(look, "who", name(actor.as_deref())),
+                    quiet(look, "did", did),
+                    strong(look, "whom", &reviewers.join(", ")),
+                ],
+                at,
+            ))
+        }
+        Kind::Commit {
+            headline,
+            author,
+            checks,
+        } => commit(
+            look,
+            detail,
+            frame,
+            entry,
+            at,
+            headline,
+            author.as_deref(),
+            checks.as_ref(),
+        ),
+        Kind::Review {
+            author,
+            body: said,
+            url,
+            outcome,
+            threads,
+        } => {
+            let (sign, color) = match outcome {
+                Outcome::Approved => (&icons::CIRCLE_CHECK, look.done),
+                Outcome::ChangesRequested => (&icons::ERROR, look.failed),
+                Outcome::Dismissed => (&icons::CIRCLE_DOT, look.muted),
+            };
+            let mut words = vec![
+                strong(look, "who", name(author.as_deref())),
+                quiet(look, "did", outcome.verb()),
+            ];
+            if stale {
+                // The web app says this on hover.
+                words.push(
+                    text(outcome.stale_words())
+                        .key("stale")
+                        .font(TINY)
+                        .color(look.faint),
+                );
+            }
+            let color = if stale { look.faint } else { color };
+            let row = frame.child(line(look, sign, color, words, at));
+            let mut below = Vec::new();
+            if let Some(said) = timeline::visible_body(said) {
+                let open = main.pull_timeline_open(&key, by_default);
+                below.push(body(look, &key, &said, open, "review text"));
+                if open {
+                    let name = format!("pull-timeline-said:{}", entry.id);
+                    below.push(markdown(look, &name, &said));
+                }
+            }
+            if let Some(first) = threads.first() {
+                below.push(lines(look, detail, &entry.id, first, threads));
+            }
+            if let Some(url) = url.as_ref().filter(|url| url.starts_with("https://")) {
+                below.push(on_host(look, detail, &entry.id, url.clone()));
+            }
+            under(row, below)
+        }
+    }
+}
+
+fn markdown(look: &Look, key: &str, words: &str) -> El {
+    crate::git_actions::pull::markdown(look, key.to_owned(), words)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn commit(
+    look: &Look,
+    detail: &Detail,
+    frame: El,
+    entry: &Entry,
+    at: &str,
+    headline: &str,
+    author: Option<&str>,
+    checks: Option<&timeline::Checks>,
+) -> El {
+    let headline = if headline.is_empty() {
+        "Untitled commit"
+    } else {
+        headline
+    };
+    let short: String = entry.id.chars().take(7).collect();
+    let mut words = Vec::new();
+    words.extend(author.map(|author| strong(look, "who", author)));
+    words.push(
+        text(headline.to_owned())
+            .key("headline")
+            .font(SMALL)
+            .color(look.text)
+            .wrap(),
+    );
+    words.push(text(short).key("sha").font(TINY).color(look.muted));
+    words.extend(checks.map(|checks| {
+        let (color, how) = match checks.state.as_str() {
+            "passing" => (look.done, "checks passed"),
+            "failing" => (look.failed, "checks, some failing"),
+            _ => (look.waiting, "checks, some still running"),
+        };
+        let count = format!("{}/{}", checks.passed, checks.total);
+        text(count.clone())
+            .key("checks")
+            .font(TINY_MEDIUM)
+            .color(color)
+            .label(format!("{count} {how}"))
+    }));
+    let line = line(look, &icons::COMMIT, look.muted, words, at);
+    if !detail.capabilities.diff {
+        return frame.child(line);
+    }
+    let oid = entry.id.clone();
+    frame.child(
+        line.role("button")
+            .focusable(true)
+            .label(format!("View commit {oid}"))
+            .radius(6.0)
+            .hover_fill(look.hover)
+            .on_press(move |app: &mut App| {
+                let oid = oid.clone();
+                act(app, |main| main.open_pull_commit(oid));
+            }),
+    )
+}
+
+/// The line threads a review opened: the first one's place, how many and whether any waits.
+fn lines(look: &Look, detail: &Detail, id: &str, first: &Thread, threads: &[Thread]) -> El {
+    let place = match first.line {
+        Some(line) => format!("{}:{line}", first.path),
+        None => first.path.clone(),
+    };
+    let count = threads.len();
+    let count = if count == 1 {
+        "1 thread".to_owned()
+    } else {
+        format!("{count} threads")
+    };
+    let (state, color) = if threads.iter().any(|thread| !thread.resolved) {
+        ("Unresolved", look.waiting)
+    } else {
+        ("Resolved", look.done)
+    };
+    let row = row()
+        .key(format!("pull-timeline-lines:{id}"))
+        .w_full()
+        .min_h(24.0)
+        .gap(8.0)
+        .items_center()
+        .radius(6.0)
+        .child(
+            text(place.clone())
+                .key("place")
+                .font(TINY)
+                .color(look.text)
+                .min_w(0.0)
+                .truncate(),
+        )
+        .child(text(count).key("count").font(TINY).color(look.muted))
+        .child(el().key("room").grow(1.0))
+        .child(text(state).key("state").font(TINY_MEDIUM).color(color));
+    if !detail.capabilities.diff {
+        return row;
+    }
+    let path = first.path.clone();
+    row.role("button")
+        .focusable(true)
+        .label(format!("Open {place} in Code"))
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            act(app, |main| {
+                main.open_pull_path(&path);
+                let files = main.pull_code().map_or(&[][..], Code::files);
+                if let Some(at) = files.iter().position(|file| file.path == path) {
+                    main.pick_pull_file(at, tx);
+                }
+            });
+        })
+}
+
+fn on_host(look: &Look, detail: &Detail, id: &str, url: String) -> El {
+    let words = format!("Open review on {}", host_label(&[], "", &detail.provider));
+    row()
+        .key(format!("pull-timeline-host:{id}"))
+        .role("button")
+        .focusable(true)
+        .label(words.clone())
+        .h(22.0)
+        .gap(4.0)
+        .items_center()
+        .radius(6.0)
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            if tx.open_url(&url).is_err() {
+                act(app, |main| {
+                    main.notify(
+                        crate::app::notices::Notice::error("Unable to open link")
+                            .text(url.to_string()),
+                    );
+                });
+            }
+        })
+        .child(icon(&icons::EXTERNAL, 12.0).color(look.muted))
+        .child(text(words).font(TINY).color(look.link))
+}

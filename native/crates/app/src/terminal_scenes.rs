@@ -41,7 +41,12 @@ pub fn open(app: &mut App, dark: bool, history: &str) {
     scenes::tools(app, dark);
     let Some(main) = app.main_mut() else { return };
     main.open_surface(Surface::Terminal("term-1".to_owned()));
-    main.terminal_measured("term-1", 60, 30);
+    shell(main, "term-1", history);
+}
+
+/// The server answers for a shell and tells what it has printed.
+fn shell(main: &mut Main, terminal: &str, history: &str) {
+    main.terminal_measured(terminal, 60, 30);
     if let Some(number) = last(main, false) {
         let answer = Ok(json!({}));
         main.heard(Event::Answered { number, answer });
@@ -94,4 +99,23 @@ pub fn chat(app: &mut App, dark: bool) {
     let Some(main) = app.main_mut() else { return };
     main.terminal_select_all("term-1");
     main.terminal_add_to_chat("term-1");
+}
+
+/// Two parts beside each other, or one under the other, the first with its letters selected.
+pub fn split(app: &mut App, dark: bool, stacked: bool) {
+    terminal(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.terminal_select_all("term-1");
+    if let Some(new) = main.split_terminal(stacked) {
+        shell(
+            main,
+            &new,
+            "keeper@lighthouse:~/beacon$ tail -f beacon.log\r\nlit\r\n",
+        );
+    }
+    // A picture is of the first frame: the grids have the size of their part before it.
+    let (cols, rows) = if stacked { (136, 6) } else { (66, 13) };
+    for part in main.terminal_parts("term-1") {
+        main.terminal_measured(&part, cols, rows);
+    }
 }

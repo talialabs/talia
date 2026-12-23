@@ -1,0 +1,112 @@
+//! A new thread of a project that two machines have, for pictures and tests.
+
+use std::sync::Arc;
+
+use serde_json::{Value, json};
+use talia_native_client::Machine;
+use talia_native_client::connection::State as Connection;
+use talia_native_client::spread::Balancing;
+use talia_native_client::thread_pulls::identity::Identity;
+
+use crate::app::settings::Page;
+use crate::app::{App, Main, Server};
+use crate::scenes::{self, Scene};
+use crate::settings_scenes;
+
+pub(crate) const ALL: &[(&str, Scene)] = &[
+    ("spread", |app| spread(app, false)),
+    ("spread-dark", |app| spread(app, true)),
+    ("spread-menu", |app| menu(app, false)),
+    ("spread-menu-dark", |app| menu(app, true)),
+    ("spread-settings", |app| settings(app, false)),
+    ("spread-settings-dark", |app| settings(app, true)),
+];
+
+fn config(name: &str) -> Value {
+    let mut config = settings_scenes::config(20);
+    config["environment"] = json!({"label": name});
+    config["settings"]["defaultThreadEnvMode"] = json!("worktree");
+    config
+}
+
+/// Its projects are copies of the same repositories as the other machine's.
+fn same_repositories(main: &mut Main, prefix: &str) {
+    let shell = Arc::make_mut(&mut main.view.shell);
+    for project in &mut shell.projects {
+        let project = Arc::make_mut(project);
+        let name = project.title.to_lowercase().replace(' ', "-");
+        project.repository_identity = Some(Identity {
+            canonical_key: format!("example.test/keeper/{name}"),
+            ..Identity::default()
+        });
+        project.id = format!("{prefix}{}", project.id);
+    }
+}
+
+fn known(id: &str, label: &str) -> Machine {
+    Machine {
+        environment_id: id.to_owned(),
+        label: label.to_owned(),
+        origin: format!("https://{id}.example.test"),
+        current: id == "env-desk",
+    }
+}
+
+/// The other machine: connected, with the same projects and no threads.
+fn tower(app: &mut App, dark: bool) -> Box<Main> {
+    scenes::tools(app, dark);
+    let screen = std::mem::replace(&mut app.screen, crate::app::Screen::Pairing(Box::default()));
+    let crate::app::Screen::Main(mut main) = screen else {
+        unreachable!("a scene has a main screen");
+    };
+    main.environment = "Tower".into();
+    let mut shell = (*main.view.shell).clone();
+    shell.threads.clear();
+    main.view.shell = Arc::new(shell);
+    main.view.thread = None;
+    main.view.connection = Connection::Connected { failures: 0 };
+    same_repositories(&mut main, "tower-");
+    main.open_thread("");
+    main.set_config(&config("Tower"));
+    main.server = Server::Scripted(Vec::new());
+    main
+}
+
+/// A new thread on "Desk", with "Tower" beside it, and new threads spread by load.
+pub(crate) fn spread(app: &mut App, dark: bool) {
+    let other = tower(app, dark);
+    scenes::new_thread(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.environment = "Desk".into();
+        same_repositories(main, "");
+        let project = main.new_draft().map(|draft| draft.row.project_id.clone());
+        main.set_config(&config("Desk"));
+        if let Some(project) = project {
+            main.new_thread_in(&project);
+        }
+    }
+    app.machines.known = vec![known("env-desk", "Desk"), known("env-tower", "Tower")];
+    app.machines.current = Some("env-desk".to_owned());
+    app.machines.hold_screen("env-tower", other);
+    app.assume_balancing(Balancing {
+        enabled: true,
+        ..Balancing::default()
+    });
+}
+
+/// The list of machines open, while their load is asked.
+pub(crate) fn menu(app: &mut App, dark: bool) {
+    spread(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.open_machine_menu();
+    }
+}
+
+/// The page of linked machines with "Load balancing" on it.
+pub(crate) fn settings(app: &mut App, dark: bool) {
+    spread(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.open_settings(Page::Links);
+        scenes::answer_call(main, "peerLinks.list", json!({"links": []}));
+    }
+}

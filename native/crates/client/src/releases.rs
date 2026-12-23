@@ -184,8 +184,8 @@ impl Store {
     /// # Errors
     /// When the file cannot be written.
     pub fn dismiss_release(&self, version: &str) -> io::Result<()> {
-        std::fs::create_dir_all(self.folder())?;
-        std::fs::write(self.folder().join(DISMISSED), version)
+        let _lock = self.hold_choices()?;
+        self.put_file(DISMISSED, version.as_bytes())
     }
 }
 

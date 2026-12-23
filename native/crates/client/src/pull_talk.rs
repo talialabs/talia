@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::Store;
 use crate::commits::pulls::Detail;
+use crate::pull_review;
 use crate::reactions::Reaction;
 use crate::time::millis;
 use crate::unsent::write_private;
@@ -183,10 +184,14 @@ pub fn read(activity: &Value) -> Talk {
 
 const DRAFTS: &str = "pull-drafts.json";
 
-/// A comment or a review written and not sent.
+/// A comment and a review written and not sent; the two are kept apart.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Draft {
+    /// The comment's words.
     pub text: String,
+    /// The review's summary; none in a file written before the two were kept apart.
+    #[serde(default)]
+    pub summary: Option<String>,
     /// The verdict chosen for it, so that it does not come back as another one.
     #[serde(default)]
     pub mode: Option<String>,
@@ -211,9 +216,20 @@ impl Store {
     /// The drafts of this server's pull requests.
     #[must_use]
     pub fn pull_drafts(&self, environment: &str) -> Drafts {
-        self.all_pull_drafts()
+        let mut drafts = self
+            .all_pull_drafts()
             .remove(environment)
-            .unwrap_or_default()
+            .unwrap_or_default();
+        for draft in drafts.values_mut() {
+            // There the one text was the summary wherever a verdict had been chosen: as a
+            // comment it would leave the verdict to go without its words.
+            let verdict = matches!(draft.mode.as_deref(), Some("approve" | "request-changes"));
+            if draft.summary.is_none() {
+                let summary = verdict.then(|| std::mem::take(&mut draft.text));
+                draft.summary = Some(summary.unwrap_or_default());
+            }
+        }
+        drafts
     }
 
     /// # Errors
@@ -261,6 +277,24 @@ fn verdicts(detail: &Detail) -> Vec<&str> {
         .filter(|one| detail.viewer_permissions.verdicts.contains(one))
         .map(String::as_str)
         .collect()
+}
+
+/// Whether the composer's words are a review's summary and go as a review: under a verdict,
+/// where no plain comment can be made, and once a summary has been started
+/// (`PullRequestComposer`'s `sendsReview`).
+#[must_use]
+pub fn sends_review(detail: &Detail, mode: Option<&str>, summary_started: bool) -> bool {
+    mode != Some("comment")
+        || !can_comment(detail)
+        || (summary_started && verdicts(detail).contains(&"comment"))
+}
+
+/// What "with comment" also does to the pull request: close it, or open it again.
+#[must_use]
+pub fn follow_up(detail: &Detail) -> Option<&'static str> {
+    ["close", "reopen"]
+        .into_iter()
+        .find(|action| pull_review::can_perform(detail, action))
 }
 
 /// An approval takes no words; the others do. (Line comments that would do instead are not
