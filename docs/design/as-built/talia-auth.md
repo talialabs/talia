@@ -60,8 +60,9 @@ bound sessions (the startup address) last an hour. Sessions that are not bound
 are as before: thirty days, no renewal. A browser that opens the server's own
 `/pair` page gets such a cookie, as upstream.
 
-- A proof counts once: a marker file in `secrets/` under upstream's name,
-  removed after a day, so a restart forgets none.
+- A proof counts once: a marker file in `secrets/` under upstream's name, so a
+  restart forgets none. Markers older than a day are removed when a proof is
+  taken, at most hourly (upstream has a task for it).
 - A gate that asks for a session before a route that asks again (the tunnel's)
   must call `checked_twice` on the request, or the second look is a replay.
 - The address a proof names is the request's `Host` with `https` only when

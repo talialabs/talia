@@ -6,7 +6,7 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 
 use axum::http::request::Parts;
 use rusqlite::Connection;
@@ -35,6 +35,8 @@ const SESSION_TTL: i64 = 30 * DAY;
 /// from each renewal (`RENEWABLE_ACCESS_TOKEN_TTL`, `RENEWABLE_SESSION_WINDOW`).
 const BOUND_TTL: i64 = 60 * MINUTE;
 const RENEWAL_WINDOW: i64 = 30 * DAY;
+/// How often the markers of old proofs are removed.
+const PRUNE_EVERY: i64 = 60 * MINUTE;
 const TICKET_TTL: i64 = 5 * MINUTE;
 const CODE_TTL: i64 = 5 * MINUTE;
 
@@ -84,6 +86,8 @@ pub(crate) struct Core {
     pub changes: Changes,
     /// Where the proofs used are written down.
     pub secrets: PathBuf,
+    /// When the old ones were last removed, in millis.
+    pub pruned: AtomicI64,
     /// How often "revoke all others" ran: a sign-in approved before it fails.
     pub revocations: AtomicU64,
 }
@@ -635,8 +639,26 @@ impl Core {
 
     /// False if the proof was recorded before. Writes a file.
     fn record_proof(&self, proof: &dpop::Proof) -> Result<bool> {
+        let now = self.now();
         let uuids = self.env.uuids.as_ref();
-        Ok(dpop::record(&self.secrets, proof, self.now(), uuids)?)
+        let fresh = dpop::record(&self.secrets, proof, now, uuids)?;
+        self.prune_proofs(now);
+        Ok(fresh)
+    }
+
+    /// Markers only pile up where proofs are taken, so that is where the old
+    /// ones go: at the first proof after a start, then at most hourly.
+    fn prune_proofs(&self, now: DateTimeUtc) {
+        let last = self.pruned.load(Ordering::Relaxed);
+        let due = now.millis() - last >= PRUNE_EVERY;
+        let mine = due
+            && self
+                .pruned
+                .compare_exchange(last, now.millis(), Ordering::Relaxed, Ordering::Relaxed)
+                .is_ok();
+        if mine && let Err(error) = dpop::prune(&self.secrets, now) {
+            tracing::warn!(%error, "could not remove old proof markers");
+        }
     }
 
     /// Takes a proof that counts once. Writes a file.

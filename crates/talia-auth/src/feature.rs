@@ -62,7 +62,6 @@ impl Feature for AuthFeature {
         let store = app.needs::<Store>();
         let env = app.needs::<Env>();
         let options = app.needs::<ServerOptions>();
-        let started = Arc::clone(&service);
         app.on_start(Phase::Configure, move |_| {
             let service = Arc::clone(&service);
             let store = Store::clone(store.get());
@@ -74,16 +73,6 @@ impl Feature for AuthFeature {
                     tokio::task::spawn_blocking(move || open(env, random, &options)).await??;
                 let core = Arc::new(core);
                 let _ = service.auth.set(Auth { store, core });
-                Ok(())
-            }
-        });
-        app.on_start(Phase::Background, move |stop| {
-            let service = Arc::clone(&started);
-            async move {
-                let auth = service.auth()?.clone();
-                tokio::spawn(async move {
-                    stop.run_until_cancelled(auth.prune_proofs()).await;
-                });
                 Ok(())
             }
         });
@@ -151,6 +140,7 @@ pub(crate) fn core(
         descriptor,
         changes: Changes::default(),
         secrets: options.state_dir.join("secrets"),
+        pruned: Default::default(),
         revocations: Default::default(),
     })
 }

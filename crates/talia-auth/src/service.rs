@@ -17,7 +17,7 @@ use url::Url;
 use crate::changes::Change;
 use crate::check::{Connection as Socket, SessionCheck, TicketUse};
 use crate::core::{Core, Verified};
-use crate::dpop::{self, Failure, Looks};
+use crate::dpop::{Failure, Looks};
 use crate::error::{AuthError, Result};
 use crate::{answer, request, rows, scopes};
 
@@ -144,20 +144,6 @@ impl Auth {
                 .map_err(rejected)?;
         }
         Ok(session)
-    }
-
-    /// Removes the markers of proofs too old to be replayed, every hour.
-    pub(crate) async fn prune_proofs(self) {
-        loop {
-            let core = Arc::clone(&self.core);
-            let pruned =
-                tokio::task::spawn_blocking(move || dpop::prune(&core.secrets, core.now())).await;
-            if let Err(error) = pruned.map_err(std::io::Error::from).and_then(|result| result) {
-                tracing::warn!(%error, "could not remove old proof markers");
-            }
-            let hour = std::time::Duration::from_hours(1);
-            self.core.env.clock.sleep(hour).await;
-        }
     }
 
     /// Completes when the session is revoked or expires. `changes` was

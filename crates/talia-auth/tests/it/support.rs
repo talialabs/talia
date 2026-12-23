@@ -114,8 +114,6 @@ pub struct Server {
     pub app: App,
     router: Router,
     host: Option<String>,
-    /// Ends what the start hooks left running.
-    stop: CancellationToken,
     dir: TempDir,
 }
 
@@ -140,14 +138,14 @@ impl Server {
 
     async fn run_hooks(&self) {
         for (_, _, hook) in &self.app.start {
-            hook(self.stop.clone()).await.unwrap();
+            hook(CancellationToken::new()).await.unwrap();
         }
     }
 
     /// Stops the server and starts it again on the same files, with the same
     /// clock and script.
     pub async fn restart(self) -> Self {
-        self.stop.cancel();
+        self.store.close().await;
         let Self {
             host,
             clock,
@@ -242,7 +240,6 @@ impl Server {
             app,
             router,
             host: host.map(str::to_owned),
-            stop: CancellationToken::new(),
             dir,
         }
     }

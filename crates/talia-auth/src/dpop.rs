@@ -13,6 +13,7 @@ use std::time::{Duration, SystemTime};
 use axum::http::Extensions;
 use base64::Engine;
 use base64::alphabet;
+use base64::engine::DecodePaddingMode;
 use base64::engine::general_purpose::{GeneralPurpose, GeneralPurposeConfig, URL_SAFE_NO_PAD};
 use p256::ecdsa::signature::hazmat::PrehashVerifier;
 use p256::ecdsa::{Signature, VerifyingKey};
@@ -31,11 +32,12 @@ const MARKER_AGE: Duration = Duration::from_hours(24);
 const MARKER_PREFIX: &str = "dpop-proof-";
 /// The largest whole number JavaScript counts to.
 const SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
-/// Stray bits in the last character are let be, as Effect lets them.
+/// For text whose padding was cut off. Stray bits in the last character are let
+/// be, as Effect lets them.
 const LENIENT: GeneralPurpose = GeneralPurpose::new(
     &alphabet::URL_SAFE,
     GeneralPurposeConfig::new()
-        .with_encode_padding(false)
+        .with_decode_padding_mode(DecodePaddingMode::RequireNone)
         .with_decode_allow_trailing_bits(true),
 );
 
