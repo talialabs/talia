@@ -67,7 +67,6 @@ upstream. What covers a target is never told: it can be a password field with it
 
 Less than upstream:
 
-- A frame in a process of its own: its console and network entries are not recorded.
 - An `aria-ref` must be the whole locator; upstream's refs cannot be chained either.
 
 ## Frames in a process of their own
@@ -78,7 +77,8 @@ when its answer asks for that (`Origin-Agent-Cluster: ?1`, as sign-in pages send
 also how the tests get one. `browser/frames.rs` has the browser attach a session to each, nested
 ones too, holds it until it is set up, and forgets it when the frame leaves that process.
 Its file picker, the person's and the agent's, and copy and cut in it work as in the page, and so
-do the agent's `upload` with a locator and a drag inside it, the mouse's and HTML's own.
+do the agent's `upload` with a locator and a drag inside it, the mouse's and HTML's own. Its
+console and network entries are recorded with the page's, as upstream's Playwright records them.
 
 - A snapshot reads each frame's tree and its hidden values in one world, so both are of the same
   document. A frame whose content would be in the tree without its hidden values having been read

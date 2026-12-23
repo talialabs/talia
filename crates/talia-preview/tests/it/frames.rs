@@ -448,12 +448,12 @@ async fn a_password_filled_while_the_picture_is_taken_is_not_shown() -> anyhow::
             "/apart",
             "<label>Word <input type=password id=word></label>\
              <script>onmessage = () => { word.value = 'hunter2';\
-               setTimeout(() => { word.value = ''; }, 500); };</script>",
+               setTimeout(() => { word.value = ''; }, 1500); };</script>",
         ),
         (
             "/apart-busy",
             "<p>slow</p><script>onmessage = () => {\
-               const until = Date.now() + 800; while (Date.now() < until); };</script>",
+               const until = Date.now() + 2000; while (Date.now() < until); };</script>",
         ),
     ])
     .await?;
@@ -641,6 +641,153 @@ async fn an_agent_drags_and_gives_files_in_a_frame_apart() -> anyhow::Result<()>
     let upload = json!({ "locator": at("text=Pick"), "paths": [one, two] });
     act(Operation::Upload, upload).await?;
     assert_eq!(said().await?, "files 2");
+    world.server.shutdown().await;
+    Ok(())
+}
+
+/// What a frame apart logs and asks for is in the snapshot, once, as
+/// upstream's Playwright records it.
+#[tokio::test]
+async fn a_frame_apart_is_in_the_console_and_network_entries() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("no headless shell of Playwright's: skipped");
+        return Ok(());
+    };
+    let world = World::start(&browser).await?;
+    let address = serve(&[
+        (
+            "/",
+            "<link rel=icon href=data:,>\
+             <iframe src='http://b.localhost:{port}/apart'></iframe>",
+        ),
+        (
+            "/apart",
+            "<link rel=icon href=data:,><script>\
+               console.log('in the frame', 5); console.warn('careful');\
+               const read = (answer) => answer.text();\
+               fetch('/data').then(read).then(() => fetch('/missing')).then(read)\
+                 .then(() => fetch('http://b.localhost:1/refused'))\
+                 .catch(() => console.error('refused'));\
+               setTimeout(() => { throw new Error('thrown in the frame') }, 0);</script>",
+        ),
+        ("/data", "ok"),
+    ])
+    .await?;
+    let open = json!({ "url": address, "show": false });
+    let opened = world.agents.call("one", Operation::Open, open, None).await;
+    assert!(opened.is_ok(), "{opened:?}");
+    until_apart(&world, 1).await?;
+    let port = address.trim_end_matches('/').rsplit(':').next();
+    let port = port.unwrap_or_default();
+    let mut page = serde_json::Value::Null;
+    for _ in 0..50 {
+        let taken = world
+            .agents
+            .call("one", Operation::Snapshot, json!({}), None)
+            .await;
+        page = taken.map_err(|failure| anyhow::anyhow!(failure.message))?;
+        if page["consoleEntries"].to_string().contains("\"refused\"") {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    let told = |entries: &str, fields: &[&str]| -> Vec<String> {
+        let entries = page[entries].as_array().cloned().unwrap_or_default();
+        let line = |entry: &serde_json::Value| {
+            let words = fields.iter().map(|field| match &entry[*field] {
+                serde_json::Value::String(text) => text.replace(port, "PORT"),
+                other => other.to_string(),
+            });
+            words.collect::<Vec<_>>().join(" ")
+        };
+        entries.iter().map(line).collect()
+    };
+    // Upstream's Playwright lists these for the same pages, and no thrown error.
+    assert_eq!(
+        told("consoleEntries", &["level", "text"]),
+        [
+            "log in the frame 5",
+            "warn careful",
+            "error Failed to load resource: the server responded with a status of 404 (Not Found)",
+            "error Failed to load resource: net::ERR_UNSAFE_PORT",
+            "error refused",
+        ]
+    );
+    assert_eq!(
+        told("networkEntries", &["method", "status", "url"]),
+        [
+            "GET 200 http://a.localhost:PORT/",
+            "GET 200 http://b.localhost:PORT/apart",
+            "GET 200 http://b.localhost:PORT/data",
+            "GET 404 http://b.localhost:PORT/missing",
+            "GET null http://b.localhost:1/refused",
+        ]
+    );
+    world.server.shutdown().await;
+    Ok(())
+}
+
+/// A request that fails after its answer began is told twice, both times
+/// with its method and address, as upstream's Playwright tells it.
+#[tokio::test]
+async fn a_request_given_up_after_its_answer_began_is_recorded_as_failed() -> anyhow::Result<()> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let Some(browser) = installed_browser() else {
+        eprintln!("no headless shell of Playwright's: skipped");
+        return Ok(());
+    };
+    let world = World::start(&browser).await?;
+    // Half of an answer, and then nothing.
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let port = listener.local_addr()?.port();
+    tokio::spawn(async move {
+        let mut held = Vec::new();
+        while let Ok((mut socket, _)) = listener.accept().await {
+            let mut asked = [0; 4096];
+            let _ = socket.read(&mut asked).await;
+            let answer = "HTTP/1.1 200 OK\r\naccess-control-allow-origin: *\r\n\
+                          content-length: 10\r\n\r\nhalf ";
+            let _ = socket.write_all(answer.as_bytes()).await;
+            held.push(socket);
+        }
+    });
+    let address = serve(&[(
+        "/",
+        "<link rel=icon href=data:,><script>const given = new AbortController();\
+         fetch(location.hash.slice(1), { signal: given.signal })\
+           .then(() => given.abort());</script>",
+    )])
+    .await?;
+    let half = format!("http://127.0.0.1:{port}/half");
+    let open = json!({ "url": format!("{address}#{half}"), "show": false });
+    let opened = world.agents.call("one", Operation::Open, open, None).await;
+    assert!(opened.is_ok(), "{opened:?}");
+    let mut told = Vec::new();
+    for _ in 0..50 {
+        let taken = world
+            .agents
+            .call("one", Operation::Snapshot, json!({}), None)
+            .await;
+        let page = taken.map_err(|failure| anyhow::anyhow!(failure.message))?;
+        let entries = page["networkEntries"].as_array().cloned();
+        told = entries
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|entry| entry["url"] == half.as_str())
+            .map(|entry| {
+                let (method, status) = (&entry["method"], &entry["status"]);
+                format!("{method} {status} {}", entry["errorText"])
+            })
+            .collect();
+        if told.len() >= 2 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert_eq!(
+        told,
+        ["\"GET\" 200 null", "\"GET\" null \"net::ERR_ABORTED\""]
+    );
     world.server.shutdown().await;
     Ok(())
 }
