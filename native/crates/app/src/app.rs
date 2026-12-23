@@ -1311,6 +1311,8 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.about_tick();
     changed |= app.files_tick_all(now, tx);
     changed |= alerts::tick(app, now, tx);
+    // Once, with the server that has the keyboard in front: never from one on the window to the next.
+    app.bring_notices();
     changed |= app.each_on_window(|app| notices::poll(app, now, tx));
     changed |= app.step_adding();
     changed |= app.step_sharing();

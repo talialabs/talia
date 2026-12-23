@@ -533,14 +533,15 @@ impl App {
         due
     }
 
-    /// Brings what a server that is not shown has to say of a press to the screen that is shown.
+    /// Brings what a server that has no pane on the window has to say of a press to the one with the
+    /// keyboard. One beside it says its own over its panes.
     pub(super) fn bring_notices(&mut self) {
         // Behind the pairing screen they wait where they are.
         if self.main().is_none() {
             return;
         }
         let mut said = Vec::new();
-        for (_, main) in self.machines.parked_mut() {
+        for (_, main) in self.machines.parked_mut().filter(|(_, main)| main.aside) {
             let server = main.environment.clone();
             let notices = main.take_plain_notices().into_iter();
             said.extend(notices.map(|notice| notice.said_of(&server)));

@@ -5,6 +5,7 @@ use std::path::Path;
 
 use rune::{ClipboardContent, Key, KeyEvent, Mods, Runtime};
 use talia_native::app::beside::SEVERAL;
+use talia_native::app::notices::Notice;
 use talia_native::app::pages::Page;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main};
@@ -1317,5 +1318,39 @@ fn what_goes_away_in_the_pane_of_a_server_leaves_no_key_to_the_other() {
         assert!(other.is_running(), "{way}");
         assert_eq!(two.draft(B), "half", "{way}");
     }
+    two.end();
+}
+
+/// Each server on the window says its own: a message stays with it, as it was said, and is not
+/// said again at every look.
+#[test]
+fn a_message_stays_with_the_server_that_said_it() {
+    let mut two = Two::side_by_side();
+    let said = [A, B].map(|at| {
+        two.change(at, |main| {
+            main.notify(Notice::error(format!("No {}", THREADS[at])).text("Not possible."))
+        })
+    });
+    let front = two.front();
+    let other = format!("/notices:{}/", two.ids[1 - front]);
+    for _ in 0..5 {
+        two.runtime.update(|_, _| ());
+        two.runtime.frame(FRAME);
+        let elements = two.runtime.elements();
+        let cards = elements.iter().filter(|one| one.role == "alert");
+        let mut paths: Vec<&str> = cards.map(|one| &*one.path).collect();
+        paths.sort_unstable();
+        assert_eq!(paths.len(), 2, "{paths:?}");
+        for (at, region) in [(front, "/notices/"), (1 - front, other.as_str())] {
+            let card = format!("{region}notice-{}", said[at]);
+            assert!(paths.iter().any(|one| one.ends_with(&card)), "{paths:?}");
+        }
+    }
+    let shown = two.said();
+    for thread in THREADS {
+        assert_eq!(shown.matches(&format!("No {thread}")).count(), 1, "{shown}");
+    }
+    // Neither has the name of a server before its words.
+    assert!(!shown.contains(": Not possible."), "{shown}");
     two.end();
 }
