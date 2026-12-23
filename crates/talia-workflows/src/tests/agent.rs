@@ -16,9 +16,12 @@ use talia_kernel::testing::FakeReads;
 use talia_kernel::{
     AgentCaller, AgentToolFailure, Cause, DispatchError, DispatchOptions, Dispatched, Dispatcher,
     LinkedCall, LinkedEnvironment, LinkedEnvironments, ReadError, Reads, RecordFilter,
-    ServerLaunch, ServerLaunches, SettingsReader, ThreadGuard, WorkflowLaunch,
+    ServerLaunch, ServerLaunches, SettingsReader, StoredEffect, ThreadGuard, WorkflowLaunch,
 };
-use talia_model::{Command, RecordField, Thread, ThreadId, ThreadRecords, TurnItem, TurnItemId};
+use talia_model::{
+    Command, RecordField, Thread, ThreadId, ThreadRecords, Timestamp, TurnItem, TurnItemId,
+};
+use talia_prims::Clock as _;
 use talia_shell::{ProjectChange, ProjectShells};
 use tokio::sync::watch;
 
@@ -148,6 +151,20 @@ impl Fake {
         if let Some(output) = output {
             run["output"] = json!({ "value": output, "submittedAt": "2026-01-01T00:00:01.000Z" });
         }
+        records.runs[index] = serde_json::from_value(run).unwrap();
+    }
+
+    /// The run `ordinal` goes on with the turn of `source`, and ended at `at`.
+    fn continues(&self, thread: &str, ordinal: u64, source: u64, at: i64) {
+        let mut reads = self.threads.lock().unwrap();
+        let records = reads
+            .threads
+            .get_mut(&ThreadId::new(thread).unwrap())
+            .unwrap();
+        let index = usize::try_from(ordinal).unwrap() - 1;
+        let mut run = serde_json::to_value(&records.runs[index]).unwrap();
+        run["restartContinuationOfRunId"] = json!(format!("run:{thread}:{source}"));
+        run["completedAt"] = serde_json::to_value(Timestamp::from_epoch_millis(at)).unwrap();
         records.runs[index] = serde_json::from_value(run).unwrap();
     }
 
@@ -285,6 +302,10 @@ impl Reads for Fake {
 
     async fn effect_is_unsettled(&self, effect_id: &str) -> Result<bool, ReadError> {
         Ok(self.restarting.lock().unwrap().contains(effect_id))
+    }
+
+    async fn stored_effect(&self, _effect_id: &str) -> Result<Option<StoredEffect>, ReadError> {
+        Ok(None)
     }
 }
 
@@ -465,6 +486,35 @@ async fn a_cancel_between_the_launch_and_its_record_still_stops_the_turn() {
     }
     let cancelled = ("failed".to_owned(), Some("cancelled".to_owned()));
     assert_eq!(world.step(&run).await, cancelled);
+}
+
+/// A restart cut the turn, and the try to go on with it failed before it
+/// reached the agent. Another follows, which a cancel has to stop too.
+#[tokio::test]
+async fn a_cancel_waits_for_the_next_try_of_a_continuation() {
+    let fake = Fake::new();
+    let Some(world) = with_agents(REVIEW, &fake).await else {
+        return;
+    };
+    let run = world.start("k").await;
+    world.reaches(&run, "waiting").await;
+    let thread = fake.made();
+    fake.end(&thread, 1, "interrupted", None);
+    fake.add_run(&thread, "message:continued", "failed");
+    fake.continues(&thread, 2, 1, world.clock.now_millis());
+
+    // The next try is not stored yet.
+    world.engine.cancel(&run, None).await.unwrap();
+    assert!(fake.sent("run.interrupt").is_empty());
+    assert_eq!(world.step(&run).await.0, "running");
+
+    fake.add_run(&thread, "message:again", "running");
+    fake.continues(&thread, 3, 2, world.clock.now_millis());
+    world.engine.recover_cancels().await.unwrap();
+    assert_eq!(
+        fake.statuses(&thread),
+        ["interrupted", "failed", "interrupted"]
+    );
 }
 
 #[tokio::test]

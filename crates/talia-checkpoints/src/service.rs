@@ -463,11 +463,14 @@ impl Checkpoints {
             return record(status, no_files());
         }
         // Threads that share a folder wait for each other. One that waited out
-        // the timeout of another would only time out again.
+        // the timeout of another would only time out again, and so would one of
+        // a folder that git still stages (`skipRepeatedCapture`).
         let state = self.state(scope.cwd.as_str());
-        if input.clean_head.is_none() && state.last_timed_out && state.ended > input.captures_before
+        let just_timed_out = state.last_timed_out && state.ended > input.captures_before;
+        if input.clean_head.is_none()
+            && (just_timed_out || self.preparations().runs_in(scope.cwd.as_str()))
         {
-            tracing::warn!(scope = %scope.id, checkpoint_ref, "no checkpoint: a capture of this folder just timed out");
+            tracing::warn!(scope = %scope.id, checkpoint_ref, "no checkpoint: capturing this folder takes too long");
             return record(Status::Error, no_files());
         }
         let previous = place.ordinal.checked_sub(1);
