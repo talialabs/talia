@@ -8,7 +8,7 @@ use talia_native_client::many;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::look::{Look, TINY, TINY_MEDIUM};
-use crate::{agent_sign, icons, model_picker_view, pane_view};
+use crate::{agent_sign, composer, icons, model_picker_view, pane_view, starts_view};
 
 /// The words of an access mode.
 fn access_words(mode: &str) -> &'static str {
@@ -72,12 +72,47 @@ fn opens(
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.open_menu_of(side.as_deref(), menu);
-                // The list of models is searched at once.
-                if main.menu() == Some(Menu::Model) {
-                    pane_view::focus(main, tx, model_picker_view::SEARCH);
-                }
+                focus_list(main, tx, false);
             }
         })
+}
+
+/// Gives the keyboard to the open list, of the field's line or of a new thread's strip: to its
+/// search, else to the line that is chosen in it, where the arrows, Home, End, the first letters
+/// and Return work (the web app's `Menu`). `ring`: the keyboard opened it.
+pub(crate) fn focus_list(main: &Main, tx: &mut Tx, ring: bool) {
+    let Some(menu) = main.menu() else {
+        let strip = main.threads.menu;
+        if let Some(key) = strip.and_then(|menu| starts_view::first_line(main, menu)) {
+            pane_view::focus_now(main, tx, &key, ring);
+        }
+        return;
+    };
+    match menu {
+        Menu::Model => pane_view::focus(main, tx, model_picker_view::SEARCH),
+        Menu::Options => {
+            let key = main.menu_selection().and_then(|selection| {
+                let one = main.catalog().shown(selection).model?.traits.first()?;
+                let set = chosen(selection, one).or_else(|| one.choices.first())?;
+                Some(format!("option:{}:{}", one.id, set.label))
+            });
+            if let Some(key) = key {
+                pane_view::focus_now(main, tx, &key, ring);
+            }
+        }
+        Menu::Access => {
+            if let Some(row) = main.menu_row() {
+                let key = format!("access:{}", main.access_of(row));
+                pane_view::focus_now(main, tx, &key, ring);
+            }
+        }
+        // The branches may still be on their way.
+        Menu::Branch => {
+            if let Some(branch) = main.menu_row().and_then(|row| main.branch_of(row)) {
+                pane_view::focus(main, tx, &format!("branch:{branch}"));
+            }
+        }
+    }
 }
 
 /// A part with its sign alone, which the names of the branch and the model are cut down to.
@@ -202,9 +237,14 @@ fn item(
                 .grow(1.0),
         )
         .children(on.then(|| icon(&icons::CHECK, 14.0).color(look.text)))
-        .on_press(move |app: &mut App| {
+        .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
+                let own = main.menu_of().is_none();
                 choose(main);
+                // The list is gone; the keyboard goes back to the message field.
+                if own && main.menu().is_none() {
+                    composer::focus(main, tx);
+                }
             }
         })
 }
@@ -303,6 +343,7 @@ pub fn menu(look: &Look, main: &Main) -> Option<El> {
             .key("menu")
             .role("menu")
             .label(name)
+            .focus_group()
             .max_h(232.0)
             .scroll(ScrollSpec {
                 stick_bottom: false,
@@ -315,13 +356,17 @@ pub fn menu(look: &Look, main: &Main) -> Option<El> {
 }
 
 /// Escape closes the open list.
-pub fn key(app: &mut App, event: &KeyEvent, _: &mut Tx) -> bool {
+pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let open = app.main().is_some_and(|main| main.menu().is_some());
     if !open || event.key != Key::Escape {
         return false;
     }
     if let Some(main) = app.main_mut() {
+        let own = main.menu_of().is_none();
         main.close_menu();
+        if own {
+            composer::focus(main, tx);
+        }
     }
     true
 }
