@@ -178,6 +178,10 @@ impl Worker {
                 self.voice(ask);
                 Ok(())
             }
+            Action::ReadAloud(ask) => {
+                self.read_aloud(ask);
+                Ok(())
+            }
             action @ (Action::Watch { .. }
             | Action::Tell { .. }
             | Action::Unwatch { .. }

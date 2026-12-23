@@ -1,0 +1,125 @@
+{
+ "upstream": "6deba9acf37ba113e87354f4cf8d6aadf0370c1e",
+ "speech": [
+  [
+   "The harbour lamp is wired. It now turns every **ten** seconds",
+   "The harbour lamp is wired. It now turns every ten seconds.",
+   "The harbour lamp is wired. It now turns every ten seconds."
+  ],
+  [
+   "# Done\n\nI changed `src/lamp.rs:12` and `./docs/tide table.md`.\n\n- the tide clock\n- the fog horn!\n",
+   "Done.\nI changed lamp.rs line 12 and ./docs/tide table.md.\nthe tide clock.\nthe fog horn!",
+   "Done.\nI changed lamp.rs line 12 and ./docs/tide table.md.\nthe tide clock.\nthe fog horn!"
+  ],
+  [
+   "Run this:\n\n```sh\ncargo run\n```\n\nThen press ⌘K, or ⌥⇧↓ to move → there.",
+   "Run this:\nThen press Command K, or Option Shift Down to move → there.",
+   "Run this:\ncargo run.\nThen press Command K, or Option Shift Down to move → there."
+  ],
+  [
+   "A wrapped paragraph\nover two lines\nand a third.",
+   "A wrapped paragraph.\nover two lines.\nand a third.",
+   "A wrapped paragraph.\nover two lines.\nand a third."
+  ],
+  [
+   "| Lamp | State |\n| --- | --- |\n| North | lit |\n| South |  |\n",
+   "Lamp, State.\nNorth, lit.\nSouth.",
+   "Lamp, State.\nNorth, lit.\nSouth."
+  ],
+  [
+   "See https://github.com/anyone/harbour/pull/12 and https://example.com/a/very/long/path?x=1 , or <https://example.com/docs>.",
+   "See harbour pull request 12 and example.com , or example.com/docs.",
+   "See harbour pull request 12 and example.com , or example.com/docs."
+  ],
+  [
+   "It is in https://github.com/anyone/harbour/blob/main/src/tide%20table.rs and https://gitlab.com/group/sub/harbour/-/issues/4",
+   "It is in tide table.rs in harbour and harbour issue 4.",
+   "It is in tide table.rs in harbour and harbour issue 4."
+  ],
+  [
+   "Read [the guide](https://example.com/guide) and [lamp.rs](src/lamp.rs#L3-L9), then [this part](src/lamp.rs:7).",
+   "Read the guide and lamp.rs lines 3 to 9, then this part.",
+   "Read the guide and lamp.rs lines 3 to 9, then this part."
+  ],
+  [
+   "![a chart](chart.png)\n\n> [!WARNING]\n> Do not remove the fuse.\n\n> quoted words\n",
+   "Do not remove the fuse.\nquoted words.",
+   "Do not remove the fuse.\nquoted words."
+  ],
+  [
+   "One<br>two<br/>three <span>four</span>.\n\n<div>hidden</div>\n\nfive",
+   "One.\ntwo.\nthree four.\nfive.",
+   "One.\ntwo.\nthree four.\nfive."
+  ],
+  [
+   "- [x] first\n- [ ] second:\n  - nested `a/b.ts`\n\n1. one\n2. two\n\n---\n",
+   "first.\nsecond:\nnested b.ts.\none.\ntwo.",
+   "first.\nsecond:\nnested b.ts.\none.\ntwo."
+  ],
+  [
+   "A note.[^1]\n\n[^1]: Kept here.\n[^2]: Never referred to.\n",
+   "A note.\nKept here.",
+   "A note.\nKept here."
+  ],
+  [
+   "Keep `make && ./run.sh`, `example.com/index.html`, `v1.2/notes`, `Makefile:3` and `lib/...` as written.",
+   "Keep make && ./run.sh, example.com/index.html, v1.2/notes, Makefile line 3 and lib/... as written.",
+   "Keep make && ./run.sh, example.com/index.html, v1.2/notes, Makefile line 3 and lib/... as written."
+  ],
+  [
+   "Really ?  Yes : it is so — &amp; more &lt;here&gt; *and* ~~not~~ there",
+   "Really ? Yes : it is so — & more <here> and not there.",
+   "Really ? Yes : it is so — & more <here> and not there."
+  ],
+  [
+   "```mermaid\ngraph TD; A-->B\n```\n\nAfter the picture",
+   "After the picture.",
+   "After the picture."
+  ],
+  [
+   "",
+   "",
+   ""
+  ]
+ ],
+ "pieces": [
+  [
+   "First sentence. Second one is here! And a third? Then a much longer tail without any mark at all to cut",
+   [
+    "First sentence. Second one is here!",
+    "And a third?",
+    "Then a much longer tail without any",
+    "mark at all to cut"
+   ]
+  ],
+  [
+   "灯は点いています。潮の時計も動きます。霧笛はまだです。",
+   [
+    "灯は点いています。潮の時計も動きます。霧笛はまだです。"
+   ]
+  ],
+  [
+   "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word ",
+   [
+    "word word word word word word word word",
+    "word word word word word word word word",
+    "word word word word word word word word",
+    "word word word word word word"
+   ]
+  ],
+  [
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ]
+  ],
+  [
+   "🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊",
+   [
+    "🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊",
+    "🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊"
+   ]
+  ]
+ ]
+}
