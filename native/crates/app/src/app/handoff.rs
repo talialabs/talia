@@ -4,11 +4,10 @@
 use std::collections::{HashMap, HashSet};
 
 use rune::Tx;
-use talia_native_client::attached::Source;
 use talia_native_client::commits::refusal_words;
 use talia_native_client::handoff::{self, Asked, Handoff, Link, Target};
 use talia_native_client::shell::ThreadRow;
-use talia_native_client::{Call, NOT_REACHED, Refusal, usage};
+use talia_native_client::{Call, NOT_REACHED, Refusal};
 
 use super::notices::Notice;
 use super::settings::Page;
@@ -542,18 +541,11 @@ impl Main {
         if !self.links_offered() {
             return;
         }
-        self.get_file(
-            Source::Own(usage::SESSION.to_owned()),
-            |_| None,
-            |main, file| {
-                // A check that failed says nothing, and the server refuses what may not be done.
-                let session = file
-                    .ok()
-                    .and_then(|file| serde_json::from_slice::<serde_json::Value>(&file.bytes).ok());
-                main.handoff.may_move = session.as_ref().map(handoff::may_move);
-                main.handoff.may_link = session.as_ref().map(handoff::may_link);
-            },
-        );
+        self.with_session(|main, session| {
+            // A check that failed says nothing, and the server refuses what may not be done.
+            main.handoff.may_move = session.as_ref().map(handoff::may_move);
+            main.handoff.may_link = session.as_ref().map(handoff::may_link);
+        });
     }
 
     /// The move of the open thread that has something to say.
