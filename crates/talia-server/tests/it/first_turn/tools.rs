@@ -4,6 +4,7 @@
 use talia_contracts_rpc::{AssetsCreateUrlRpc, SecretsAnswerRequestRpc};
 
 use super::delegated::said;
+use super::worktree::{git, make_repository};
 use super::*;
 
 /// What a call of a tool returned, as the agent repeats it.
@@ -168,4 +169,61 @@ async fn a_thread_the_agent_launches_runs_its_first_turn() {
     assert_eq!(thread["creationSource"], "mcp");
     let problems = stored.problems(&log.text());
     assert_eq!(problems, Vec::<String>::new(), "{}", log.text());
+}
+
+/// The tool reads the status once more, whatever came of the request, and the
+/// project's branch is behind and pulls by itself. That pull waits for the
+/// checkout, which the tool must have given back.
+#[tokio::test]
+async fn a_checkout_that_pulls_does_not_hold_up_an_agents_pull_request() {
+    let home = Home::new();
+    use_fake_claude(&home);
+    let file = home.state_dir().join("settings.json");
+    let settings = std::fs::read_to_string(&file).expect("the settings");
+    let mut settings = talia_json::parse(&settings).expect("JSON");
+    settings["defaultAutoPull"] = json!(true);
+    std::fs::write(&file, talia_json::stringify(&settings)).expect("the settings");
+    make_repository(&home);
+    let (project, remote) = (home.project(), home.path().join("remote.git"));
+    let remote = remote.display().to_string();
+    git(
+        home.path(),
+        &["init", "-q", "--bare", "-b", "main", &remote],
+    );
+    git(&project, &["remote", "add", "origin", &remote]);
+    git(&project, &["push", "-q", "-u", "origin", "main"]);
+    git(&project, &["remote", "set-head", "origin", "main"]);
+    // Somebody else's commit, which the project does not know of yet.
+    let other = home.path().join("other").display().to_string();
+    git(home.path(), &["clone", "-q", &remote, &other]);
+    let commit = ["commit", "-q", "--allow-empty", "-m", "Theirs"];
+    let by = ["-c", "user.name=Test", "-c", "user.email=test@localhost"];
+    git(Path::new(&other), &[&by[..], &commit[..]].concat());
+    git(Path::new(&other), &["push", "-q"]);
+
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    path.create_project_and_thread().await;
+    let mut watch = Watch::open(&home, &mut path.client).await;
+    let call = r#"call pull_request_create {"title":"Mine","body":"Why."}"#;
+    let run = path.send("first", call).await;
+    let end = watch.ended(&mut path.client, &run).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+    // This remote has no pull requests.
+    let answers = said(&watch.items);
+    let answer = answers.first().expect("an answer");
+    assert!(!answer.contains("\"url\""), "{answer}");
+    let theirs = git(Path::new(&other), &["rev-parse", "HEAD"]);
+    assert_eq!(git(&project, &["rev-parse", "HEAD"]), theirs, "{answer}");
+
+    // The checkout is free for the next turn too.
+    let run = path.send("second", "hello").await;
+    let end = watch.ended(&mut path.client, &run).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+    drop(path);
+    server.stop().await;
 }
