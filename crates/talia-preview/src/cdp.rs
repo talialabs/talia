@@ -99,6 +99,8 @@ struct State {
     next_id: u64,
     pending: HashMap<u64, (String, oneshot::Sender<Reply>)>,
     listeners: HashMap<String, mpsc::UnboundedSender<Event>>,
+    /// The calls whose answer is read only up to a length.
+    capped: HashMap<u64, usize>,
     closed: bool,
 }
 
@@ -127,9 +129,41 @@ impl Shared {
         self.closed.cancel();
     }
 
+    /// Fails the call of an answer that is longer than the call allows, before it is read.
+    fn too_long(&self, message: &[u8]) -> bool {
+        let Some(id) = answered(message) else {
+            return false;
+        };
+        let waiting = {
+            let mut state = self.lock();
+            match state.capped.remove(&id) {
+                Some(most) if message.len() > most => state.pending.remove(&id),
+                _ => return false,
+            }
+        };
+        if let Some((method, reply)) = waiting {
+            let _ = reply.send(Err(CdpError::Refused {
+                method,
+                message: "an answer that is too long".to_owned(),
+            }));
+        }
+        true
+    }
+
     fn receive(&self, message: &[u8]) {
+        if self.too_long(message) {
+            return;
+        }
         let Ok(mut message) = serde_json::from_slice::<Value>(message) else {
             tracing::warn!("the browser sent a message that is no JSON");
+            // Half a character in a page's text is one: who waits for the answer must hear.
+            let waiting = answered(message).and_then(|id| self.lock().pending.remove(&id));
+            if let Some((method, reply)) = waiting {
+                let _ = reply.send(Err(CdpError::Refused {
+                    method,
+                    message: "an answer that cannot be read".to_owned(),
+                }));
+            }
             return;
         };
         if let Some(id) = message["id"].as_u64() {
@@ -162,6 +196,13 @@ impl Shared {
             let _ = listener.send(Event { method, params });
         }
     }
+}
+
+/// The call a message answers, read from its start, where Chrome writes it.
+fn answered(message: &[u8]) -> Option<u64> {
+    let digits = message.strip_prefix(b"{\"id\":")?;
+    let end = digits.iter().position(|byte| !byte.is_ascii_digit())?;
+    std::str::from_utf8(&digits[..end]).ok()?.parse().ok()
 }
 
 /// One browser. Cloning shares it.
@@ -267,6 +308,22 @@ impl Connection {
         }))
     }
 
+    /// [`Connection::send`], for an answer whose length a page decides: one longer than `most`
+    /// bytes is not read, and the call fails.
+    pub fn send_capped(
+        &self,
+        session: &str,
+        method: &str,
+        params: Value,
+        most: usize,
+    ) -> impl Future<Output = Reply> + Send + use<> {
+        reply(self.queue_capped(method, Some(most), |id| {
+            let mut bytes = envelope(id, session, method, params).into_bytes();
+            bytes.push(0);
+            Outgoing::Whole(bytes)
+        }))
+    }
+
     /// [`Connection::send`] with one more parameter, `key`, which holds `body`.
     /// The body is not copied for the message, however many of them wait.
     pub fn send_sharing(
@@ -300,6 +357,15 @@ impl Connection {
         method: &str,
         message: impl FnOnce(u64) -> Outgoing,
     ) -> Option<oneshot::Receiver<Reply>> {
+        self.queue_capped(method, None, message)
+    }
+
+    fn queue_capped(
+        &self,
+        method: &str,
+        most: Option<usize>,
+        message: impl FnOnce(u64) -> Outgoing,
+    ) -> Option<oneshot::Receiver<Reply>> {
         let (reply, answer) = oneshot::channel();
         let mut state = self.0.lock();
         if state.closed {
@@ -308,6 +374,7 @@ impl Connection {
         state.next_id += 1;
         let id = state.next_id;
         state.pending.insert(id, (method.to_owned(), reply));
+        state.capped.extend(most.map(|most| (id, most)));
         // Under the lock, so messages leave in the order of their ids.
         self.0.outbox.send(message(id)).ok()?;
         Some(answer)
@@ -406,6 +473,23 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_answer_longer_than_its_call_allows_is_not_read() -> std::io::Result<()> {
+        let (ours, mut theirs) = tokio::io::duplex(4096);
+        let (reader, writer) = tokio::io::split(ours);
+        let connection = Connection::start(reader, writer);
+        let capped = connection.send_capped("s", "M", json!({}), 64);
+        let free = connection.send("s", "M", json!({}));
+        let long = "x".repeat(100);
+        for id in [1, 2] {
+            let answer = format!("{{\"id\":{id},\"result\":\"{long}\"}}\0");
+            tokio::io::AsyncWriteExt::write_all(&mut theirs, answer.as_bytes()).await?;
+        }
+        assert!(matches!(capped.await, Err(CdpError::Refused { .. })));
+        assert!(free.await.is_ok_and(|result| result == long.as_str()));
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn a_message_over_the_limit_ends_the_connection() -> std::io::Result<()> {
         let (ours, mut theirs) = tokio::io::duplex(4096);
         let (reader, writer) = tokio::io::split(ours);
@@ -423,5 +507,19 @@ mod tests {
         connection.closed().cancelled().await;
         assert!(events.recv().await.is_none());
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod unreadable_tests {
+    use super::answered;
+
+    #[test]
+    fn an_answer_that_is_no_json_still_names_its_call() {
+        assert_eq!(
+            answered(br#"{"id":42,"result":{"value":"\ud800"}}"#),
+            Some(42)
+        );
+        assert_eq!(answered(br#"{"method":"Page.frameAttached"}"#), None);
     }
 }

@@ -36,6 +36,7 @@ use crate::background_scenes;
 use crate::browser_draw_scenes;
 use crate::browser_extras_scenes;
 use crate::browser_float_scenes;
+use crate::browser_mark_scenes;
 use crate::browser_record_scenes;
 use crate::browser_scenes;
 use crate::code_blocks_scenes;
@@ -678,6 +679,12 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("browser-draw-dark", |app| {
         browser_draw_scenes::drawing(app, true)
+    }),
+    ("browser-mark", |app| {
+        browser_mark_scenes::marking(app, false)
+    }),
+    ("browser-mark-dark", |app| {
+        browser_mark_scenes::marking(app, true)
     }),
     ("browser-float", |app| {
         browser_float_scenes::floating(app, false)
