@@ -2510,3 +2510,20 @@ pin; no other group command has been tried there.
   retransmitting, or when its own time is over.
 - Cancelling a dictation still forgets the recording, also while it is being
   written down. Keeping it needs a place and a button for it: not built.
+
+## Settings: Browser
+
+The page has the web client's rows that this app can act on: the search engine
+and custom URL of the address bar, the link target, and a new tab's size, zoom,
+colors and recording frame rate, plus the browser's profiles (make, rename,
+default, clear data, remove). The values are kept on this device
+(`client/src/browser_settings.rs`); the server learns the profiles, the default
+and the frame rate by `preview.reportProfiles`.
+
+- A profile is dropped only after the server said its data is gone.
+- Clear and remove act on the current server only; the web client does every
+  environment.
+- Import from another browser is not offered: upstream does it in its desktop
+  shell, and no server has a call for it.
+- "Show the browser by itself" and the recording of key and mouse presses stay
+  hidden until `PREVIEW_FLOATS` and `PRESSES_RECORDED` are set.
