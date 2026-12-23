@@ -13,7 +13,7 @@ use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL_MEDIUM, TINY, TITLE};
 use crate::opened::opened;
 use crate::settings_page::{model_id, model_sign, models, picked, switch};
-use crate::sign_in_view::{alert, button, over_window};
+use crate::sign_in_view::{alert, button, form_over_window};
 use crate::webhook_view;
 
 const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -72,7 +72,7 @@ pub fn dialog(look: &Look, main: &Main, window: (f32, f32), now: Millis) -> Vec<
         .child(fields)
         .children(problem.map(|problem| alert(look, problem)))
         .child(footer(look, editor, gone || !main.may_operate()).key("task-form-foot"));
-    let mut all = vec![over_window(
+    let mut all = vec![form_over_window(
         look,
         "task-form",
         560.0_f32.min(window.0 - 32.0),
