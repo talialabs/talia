@@ -12,6 +12,7 @@ use crate::app::dictation::Press;
 use crate::app::pull_lines::{WRITING, Writing};
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
+use crate::opened::opened_in_pane;
 use crate::{comment_help_view, icons};
 
 /// The key of the field a comment is written in.
@@ -235,6 +236,7 @@ fn field(look: &Look, main: &Main, writing: &Writing) -> El {
     let area = comment_help_view::sending_field(look, main, Field::Line, FIELD, area, |app| {
         act(app, add_to_review)
     });
+    let area = opened_in_pane(area, FIELD);
     let off = empty || main.field_prepares(Field::Line);
     let add = button("Add to review", ButtonVariant::Contrast, off)
         .on_press(|app: &mut App| act(app, add_to_review))

@@ -10,6 +10,7 @@ use crate::app::comment_help::{Field, List};
 use crate::app::dictation::Phase;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::pane_view;
 use crate::{dictation_view, icons};
 
 /// What a field's Send button does.
@@ -68,7 +69,7 @@ pub fn microphone(look: &Look, main: &Main, field: Field, key: &'static str) -> 
         button.on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.press_field_dictation(field);
-                tx.focus(key, false);
+                pane_view::focus(main, tx, key);
             }
         })
     };
@@ -95,7 +96,7 @@ pub fn microphone(look: &Look, main: &Main, field: Field, key: &'static str) -> 
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
                     main.cancel_field_dictation(field);
-                    tx.focus(key, false);
+                    pane_view::focus(main, tx, key);
                 }
             })
     });
@@ -151,7 +152,8 @@ fn helped(
         .key(key);
     let over = format!("comment-help:{key}");
     col()
-        .key(over.clone())
+        // With the pane: two pull requests side by side have the same field.
+        .key(pane_view::way_back(main, &over))
         .w_full()
         .on_focus_within_change(move |app: &mut App, on: bool, _: &mut Tx| {
             let now = app.time();
@@ -180,7 +182,7 @@ fn helped(
         )
         .children(
             main.help_list(field)
-                .map(|list| suggestions(look, field, &list, over)),
+                .map(|list| suggestions(look, main, field, &list, &over)),
         )
 }
 
@@ -213,7 +215,7 @@ fn sign(look: &Look, completion: &Completion) -> (El, Option<&'static str>) {
     }
 }
 
-fn suggestions(look: &Look, field: Field, list: &List, over: String) -> El {
+fn suggestions(look: &Look, main: &Main, field: Field, list: &List, over: &str) -> El {
     let name = if list.trigger.mention() {
         "Mention a user"
     } else {
@@ -284,7 +286,12 @@ fn suggestions(look: &Look, field: Field, list: &List, over: String) -> El {
     let width = if list.trigger.mention() { 280.0 } else { 380.0 };
     col()
         .key("comment-suggestions")
-        .anchored_fit(over, rune::Side::Bottom, rune::Align::Start, 4.0)
+        .anchored_fit(
+            pane_view::way_back(main, over),
+            rune::Side::Bottom,
+            rune::Align::Start,
+            4.0,
+        )
         .w(width)
         .padding(4.0)
         .radius(12.0)
