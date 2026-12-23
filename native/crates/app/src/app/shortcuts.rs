@@ -342,7 +342,8 @@ impl Main {
             mac,
             terminal_focus: focused.is_some_and(|key| key.starts_with(&terminal)),
             editable_focus: tx.text_focused(),
-            composer_focus: focused == Some("message"),
+            // The key of the element with the focus is the one inside the field.
+            composer_focus: tx.focus_within(composer::FIELD),
             // The "Send shortcut" then moves the other ways of sending to Shift and Return.
             composer_requires_modifier: matches!(self.return_does(false, false), Return::Line),
             composer_empty: self.draft.text.is_empty()
