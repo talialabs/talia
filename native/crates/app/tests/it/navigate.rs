@@ -87,6 +87,8 @@ fn there(runtime: &Runtime<App>, key: &str) -> bool {
 /// A press of the pointer. `Runtime::click` first lands every motion there is, which takes a
 /// conversation that was scrolled up back to its end.
 fn press(runtime: &mut Runtime<App>, key: &str) {
+    // What the last layout told of the rows is drawn first.
+    settle(runtime);
     let found =
         (runtime.elements().into_iter()).find(|element| element.key.as_deref() == Some(key));
     let Some(element) = found else {
@@ -95,6 +97,7 @@ fn press(runtime: &mut Runtime<App>, key: &str) {
     let [x, y, width, height] = element.rect;
     let (x, y) = (x + width / 2.0, y + height / 2.0);
     runtime.pointer_move(x, y);
+    settle(runtime);
     runtime.pointer_down(x, y);
     runtime.pointer_up(x, y);
     settle(runtime);
