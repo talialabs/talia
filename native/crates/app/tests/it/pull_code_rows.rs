@@ -39,10 +39,13 @@ fn a_read_of_more_comments_that_fails_says_so_and_can_be_asked_again() {
     let mut runtime = scene("pull-code-long");
     settle(&mut runtime);
     press(&mut runtime, "pull-more:t1");
-    answered(&mut runtime, Err(Refusal {
-        tag: "PullRequestOperationError".to_owned(),
-        text: "no".to_owned(),
-    }));
+    answered(
+        &mut runtime,
+        Err(Refusal {
+            tag: "PullRequestOperationError".to_owned(),
+            text: "no".to_owned(),
+        }),
+    );
     let said = toasted(&runtime).expect("a notice").0;
     assert_eq!(said, "More comments could not be loaded");
     assert!(says(&runtime, "Load more comments"));

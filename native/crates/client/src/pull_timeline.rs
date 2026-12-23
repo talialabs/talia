@@ -28,7 +28,10 @@ fn full_date_in(at: &str, zone: &jiff::tz::TimeZone, hour12: bool) -> String {
     } else {
         "%d/%m/%Y, %H:%M:%S"
     };
-    instant.to_zoned_datetime(zone.clone()).strftime(format).to_string()
+    instant
+        .to_zoned_datetime(zone.clone())
+        .strftime(format)
+        .to_string()
 }
 
 /// Line comments are drafted before the review is submitted, so they may predate it a little.

@@ -82,7 +82,11 @@ pub fn page(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         .key("pull-tabbed")
         .grow(1.0)
         .min_h(0.0)
-        .child(tabs(look, tab, (guides, detail.capabilities.diff, artifacts)))
+        .child(tabs(
+            look,
+            tab,
+            (guides, detail.capabilities.diff, artifacts),
+        ))
         .child(body)
 }
 
