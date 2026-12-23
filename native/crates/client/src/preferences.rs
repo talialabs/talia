@@ -40,6 +40,11 @@ pub const BUILT: &[&str] = &[
     "layout-side-pane-placement",
     "layout-side-pane-opens-on",
     "layout-new-tab-position",
+    // SnapShots
+    "snap-shot-enabled",
+    "snap-shot-shortcut",
+    "snap-shot-sound",
+    "snap-shot-flash",
     // Appearance
     "color-scheme",
     "theme",
@@ -318,6 +323,13 @@ fn rank<'a>(query: &str, among: impl Iterator<Item = &'a Item>) -> Vec<&'a Item>
     found.into_iter().map(|(_, item)| item).collect()
 }
 
+/// Whether this system has the setting. SnapShots are the Mac's alone.
+#[must_use]
+pub fn fits(item: &Item) -> bool {
+    (!(item.mac || item.page == "snap-shot") || cfg!(target_os = "macos"))
+        && (!item.windows || cfg!(target_os = "windows"))
+}
+
 /// The settings this app has that fit `query`, the best first.
 #[must_use]
 pub fn search(query: &str) -> Vec<&'static Item> {
@@ -325,10 +337,7 @@ pub fn search(query: &str) -> Vec<&'static Item> {
         .items
         .iter()
         .filter(|item| BUILT.contains(&item.id.as_str()))
-        .filter(|item| {
-            (!item.mac || cfg!(target_os = "macos"))
-                && (!item.windows || cfg!(target_os = "windows"))
-        });
+        .filter(|item| fits(item));
     rank(query, built)
 }
 

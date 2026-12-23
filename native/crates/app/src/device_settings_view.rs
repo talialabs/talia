@@ -730,6 +730,7 @@ fn editor_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
         .children(more)
         .child(
             row()
+                .key("device-check-line")
                 .gap(10.0)
                 .items_center()
                 .child(small(look, summary).grow(1.0))

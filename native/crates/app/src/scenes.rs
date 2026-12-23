@@ -105,6 +105,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::appearance_scenes::ALL,
     crate::window_frame_scenes::ALL,
     crate::shortcuts_scenes::ALL,
+    crate::snapshot_settings_scenes::ALL,
     crate::notices_scenes::ALL,
     crate::recent_scenes::ALL,
     crate::offline_scenes::ALL,
@@ -274,6 +275,9 @@ const FIRST: &[(&str, Scene)] = &[
         scheduled_scenes::new_task(app, false)
     }),
     ("scheduled-edit", |app| scheduled_scenes::edit(app, true)),
+    ("scheduled-webhook", |app| {
+        scheduled_scenes::webhook(app, false)
+    }),
     ("settings-general", |app| {
         alerts_scenes::settings(app, false)
     }),
@@ -418,6 +422,7 @@ const FIRST: &[(&str, Scene)] = &[
     ("html-page", |app| html_scenes::page(app, false)),
     ("html-page-dark", |app| html_scenes::page(app, true)),
     ("html-page-large", |app| html_scenes::large(app, true)),
+    ("home-widget", |app| html_scenes::home_widget(app, false)),
     ("mcp-app", |app| mcp_frame_scenes::app(app, false)),
     ("mcp-app-copier", mcp_frame_scenes::copier),
     ("mcp-app-dark", |app| mcp_frame_scenes::app(app, true)),
@@ -491,6 +496,18 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("source-control-remove", |app| {
         trackers_scenes::removal(app, false)
+    }),
+    ("source-control-sign-in", |app| {
+        trackers_scenes::sign_in(app, false)
+    }),
+    ("source-control-sign-in-waiting", |app| {
+        trackers_scenes::sign_in_waiting(app, false)
+    }),
+    ("source-control-signed-in", |app| {
+        trackers_scenes::signed_in(app, false)
+    }),
+    ("source-control-sign-in-failed", |app| {
+        trackers_scenes::sign_in_failed(app, true)
     }),
     ("limits-low", |app| settings_scenes::limits(app, false, 86)),
     ("limits-low-dark", |app| {
@@ -1189,6 +1206,8 @@ fn shell(first: ThreadState) -> ShellView {
         })
     };
     ShellView {
+        lists: 1,
+        settled: std::sync::Arc::default(),
         projects: vec![project("p1", "Lighthouse"), project("p2", "Harbour map")],
         threads: vec![
             row("t1", "Fog signal starts too late", "Lighthouse", first, 0),

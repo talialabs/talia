@@ -4,6 +4,8 @@
 //! A typed token lives in the form's hidden field. It leaves it for the server's call and nowhere
 //! else, and goes with the form.
 
+use std::collections::BTreeSet;
+
 use rune::TextEdit;
 use serde_json::Value;
 use talia_native_client::providers::{self, Reference};
@@ -16,6 +18,7 @@ use super::notices::Notice;
 use super::providers::{SourceAt, SourceDraft};
 use super::settings::Page;
 
+pub mod app_sign_in;
 mod rules;
 
 const UNREADABLE: &str = "The server's answer could not be read.";
@@ -148,10 +151,14 @@ pub struct State {
     stale: bool,
     /// The list of the account rules or of a project's scopes that is open.
     chooser: Option<String>,
+    /// Which hidden logins were asked for; forgotten with the page.
+    revealed: BTreeSet<String>,
     /// The settings may miss a change: the account rules wait for them.
     unread: bool,
     /// The newest asking for them.
     reading: u64,
+    /// The GitHub App's sign-in card.
+    sign_in: app_sign_in::State,
 }
 
 impl Main {
@@ -164,10 +171,12 @@ impl Main {
         self.trackers.shown = shown;
         // What was typed or asked goes with the page.
         self.trackers.chooser = None;
+        self.trackers.revealed.clear();
         self.trackers.form = None;
         self.trackers.asked = None;
         self.trackers.may_write = None;
         self.trackers.checking = false;
+        self.trackers.sign_in.leave();
         if shown {
             self.check_may_write_trackers();
             self.scan_tools();
@@ -175,6 +184,18 @@ impl Main {
             if self.trackers.unread {
                 self.read_settings_again();
             }
+        }
+    }
+
+    /// Whether the logins hidden behind `what` are shown.
+    #[must_use]
+    pub fn login_shown(&self, what: &str) -> bool {
+        self.trackers.revealed.contains(what)
+    }
+
+    pub fn toggle_login(&mut self, what: &str) {
+        if !self.trackers.revealed.remove(what) {
+            self.trackers.revealed.insert(what.to_owned());
         }
     }
 

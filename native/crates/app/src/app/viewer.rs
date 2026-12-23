@@ -269,7 +269,7 @@ impl Main {
     }
 
     /// The folder from which its paths are told.
-    fn folder_of(&self, beside: Option<&str>) -> Option<String> {
+    pub(crate) fn folder_of(&self, beside: Option<&str>) -> Option<String> {
         let row = match beside {
             None => self.thread_row()?,
             Some(thread) => self.view.shell.thread(thread)?,
