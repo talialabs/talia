@@ -39,6 +39,8 @@ use crate::tidy_view;
 use crate::updates_view;
 
 /// The key of the field that renames a thread.
+/// The head of the list, to go back to.
+pub(crate) const LIST_TOP: &str = "thread-list-top";
 pub const RENAME: &str = "rename";
 /// What is left of a hidden sidebar: room for the window's buttons, and the one that brings it back.
 pub const RAIL: f32 = 80.0;
@@ -133,6 +135,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
                 .scroll(ScrollSpec {
                     stick_bottom: false,
                 })
+                .child(el().key(LIST_TOP).h(0.0))
                 .children(drafts_view::rows(look, main, &drafts, |thread| {
                     app.row_hint(app.shown_server(), thread)
                 }))

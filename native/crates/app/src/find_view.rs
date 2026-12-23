@@ -171,6 +171,8 @@ fn project_lines(app: &App, main: &Main) -> Vec<Line> {
 
 /// Picks a line's projects, or with Shift adds them to the ones picked or takes them out.
 fn pick(app: &mut App, tx: &mut Tx, members: &[ProjectOf], on: bool) {
+    // Another list is read from its start.
+    tx.scroll_into_view(sidebar::LIST_TOP);
     let now = app.time();
     let due = if tx.mods().shift {
         let mut due = None;

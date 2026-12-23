@@ -354,3 +354,15 @@ impl Main {
         }
     }
 }
+
+impl App {
+    /// Another key, or a paste: `mod+z` is the text field's again, on every server's screen.
+    pub(crate) fn release_undo_keys(&mut self) {
+        if let Some(main) = self.main_mut() {
+            main.release_undo_key();
+        }
+        self.machines
+            .every_parked()
+            .for_each(Main::release_undo_key);
+    }
+}

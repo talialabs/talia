@@ -8,6 +8,7 @@ use rune::{PointerPress, TextEdit};
 use talia_native_client::Call;
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::tabs::{Content, Target};
+use talia_native_client::thread_groups;
 use talia_native_client::thread_menu::{self as rules, Item, Support, Title};
 use talia_native_client::threads::Mode;
 use talia_native_client::threads::Ref;
@@ -49,6 +50,7 @@ pub enum Submenu {
     Snooze,
     AutoSettle,
     Copy,
+    Group,
 }
 
 /// The title of the open thread while it is being written over.
@@ -95,6 +97,9 @@ impl Main {
         support.side_chats = self.pane_of(&row.id).is_some()
             && config["environment"]["capabilities"]["sideChats"] == true;
         support.elsewhere = self.continue_elsewhere(row);
+        support.find = self.pane_of(&row.id).is_some() && config["threadFind"] == true;
+        support.groups = thread_groups::enabled(config);
+        support.read_only = self.session_denies_operate();
         support
     }
 
@@ -117,6 +122,8 @@ impl Main {
         }
         self.close_row_menu();
         self.close_menu();
+        // Whether this session may change anything.
+        self.ask_what_is_allowed();
         self.thread_menu.menu = Some(TitleMenu {
             thread: thread.to_owned(),
             at,
@@ -219,6 +226,10 @@ impl Main {
                 }
                 return;
             }
+            // The view opens its field, which takes the keyboard.
+            Item::Find => return self.go_to(thread),
+            // Both are the app's to do: a group is of no one server.
+            Item::Group | Item::Ungroup => return,
             Item::Snooze | Item::AutoSettle | Item::CopyLink | Item::CopyOther => return,
         };
         self.row_action(thread, action);

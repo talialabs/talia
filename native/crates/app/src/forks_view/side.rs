@@ -476,6 +476,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         // A key is kept out of this field too.
         .on_input_paste(
             move |app: &mut App, content: &ClipboardContent, _: &mut Tx| {
+                app.release_undo_keys();
                 let main = app.main_mut();
                 main.is_some_and(|main| main.paste_side_keys(&pasted, content.text()))
             },
