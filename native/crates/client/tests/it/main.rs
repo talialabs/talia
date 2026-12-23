@@ -1,5 +1,6 @@
 //! The client against the real server with a scripted `claude`.
 
+mod device_settings;
 mod dictation;
 mod first_run;
 mod folders;
@@ -14,6 +15,8 @@ mod merged;
 mod order;
 mod pull_sharing;
 mod returns;
+#[cfg(unix)]
+mod snapshot;
 mod spread;
 mod ssh;
 mod thread_groups;

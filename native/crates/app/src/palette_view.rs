@@ -13,7 +13,9 @@ use crate::app::threads::Menu;
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::project_setup_view::icon;
-use crate::{browse_view, composer, find_view, icons, navigate_view, surfaces, tabs_view};
+use crate::{
+    agent_sign, browse_view, composer, find_view, icons, navigate_view, surfaces, tabs_view,
+};
 
 pub(crate) const FIELD: &str = "palette-input";
 const WIDTH: f32 = 576.0;
@@ -97,6 +99,7 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         return crate::app::forwards::run(app, tx, act);
     }
     let now = app.now;
+    let snapshot = command == Command::TakeSnapShot;
     let Some(main) = app.main_mut() else { return };
     match command {
         Command::ChooseProject => return main.palette_enter(Page::NewThreadIn),
@@ -189,7 +192,9 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         Command::PinProject(project, pinned) => main.pin_project(&project, pinned),
         Command::Folders(on) => main.keep_preference(crate::app::folders::ON, on.into()),
         Command::Setting(id) => main.open_setting(id, tx),
-        Command::There(..)
+        // Taken below: it needs the system's way, which the app holds.
+        Command::TakeSnapShot
+        | Command::There(..)
         | Command::ChooseProject
         | Command::ChooseAppearance
         | Command::ChooseBeside
@@ -201,6 +206,9 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         | Command::ChooseTheme
         | Command::Theme(_)
         | Command::ThemeEditor => {}
+    }
+    if snapshot {
+        app.take_snapshot();
     }
 }
 
@@ -314,6 +322,7 @@ fn sign_of(command: &Command) -> &'static Icon {
         Command::Issues => &icons::CIRCLE_DOT,
         Command::Usage => &icons::CHART,
         Command::ChooseAppearance => &icons::MONITOR,
+        Command::TakeSnapShot => &icons::CAMERA,
         Command::ChooseTheme | Command::Theme(_) | Command::ThemeEditor => &icons::MONITOR,
         Command::Appearance(appearance) => match appearance.dark() {
             None => &icons::MONITOR,
@@ -363,15 +372,17 @@ fn drawn(look: &Look, sign: &'static Icon) -> El {
 }
 
 /// The provider's mark, as on the sidebar's rows.
-pub(crate) fn mark(look: &Look, provider: &str) -> El {
+pub(crate) fn mark(look: &Look, main: &Main, provider: &str) -> El {
+    let drawn = el().size(16.0, 16.0).center();
+    if let Some(own) = agent_sign::of(look, main, provider, 14.0, look.muted) {
+        return drawn.child(own);
+    }
     let (sign, ink) = if provider == "claudeAgent" {
         (&icons::CLAUDE, look.claude)
     } else {
         (&icons::AGENT, look.muted)
     };
-    el().size(16.0, 16.0)
-        .center()
-        .child(icon(sign, 14.0).color(ink))
+    drawn.child(icon(sign, 14.0).color(ink))
 }
 
 fn title(look: &Look, entry: &Entry) -> El {
@@ -462,7 +473,7 @@ fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit:
             branch,
             time: when,
         } => line
-            .child(mark(look, provider))
+            .child(mark(look, main, provider))
             .child(
                 grow()
                     .child(title(look, entry))

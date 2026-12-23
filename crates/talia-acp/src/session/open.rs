@@ -103,6 +103,7 @@ pub(super) async fn open(
         waited: Default::default(),
         elicitations: 0,
         offered_terminals: false,
+        terminal_commands: IndexMap::new(),
         owners: HashMap::new(),
     };
     let shared = Arc::new(Shared {
