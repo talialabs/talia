@@ -153,23 +153,33 @@ impl Main {
             return;
         };
         let (model, access) = self.take_changes(Some(&row));
-        if let Some(access) = access {
-            let id = self.new_id("command");
-            let set = commands::access(&id, &row.id, access);
-            self.call(Call::command(set), |main, answer| {
-                if let Err(refusal) = answer {
-                    main.notice = Some(refusal.text);
-                }
-            });
-        }
         let id = self.new_id("command");
         let message = retry::payload(&id, &row.id, &failed, model.as_ref());
         self.notice = None;
         self.conversation.retrying = Some(failed.run);
-        self.call(Call::command(message), |main, answer| {
+        let thread = row.id.clone();
+        let Some(access) = access else {
+            self.send_again(thread, message);
+            return;
+        };
+        // The message goes only once the thread has the access: never with more than was chosen.
+        let id = self.new_id("command");
+        let set = commands::access(&id, &row.id, access);
+        self.call(Call::command(set), |main, answer| match answer {
+            Ok(_) => main.send_again(thread, message),
+            Err(refusal) => {
+                main.conversation.retrying = None;
+                main.say_not_sent(&thread, &refusal.text, false);
+            }
+        });
+    }
+
+    fn send_again(&mut self, thread: String, message: Value) {
+        self.call(Call::command(message), move |main, answer| {
             if let Err(refusal) = answer {
                 main.conversation.retrying = None;
-                main.notice = Some(format!("Not sent. {}", refusal.text));
+                let maybe = refusal.tag == NOT_REACHED && !refusal.never_sent();
+                main.say_not_sent(&thread, &refusal.text, maybe);
             }
         });
     }
