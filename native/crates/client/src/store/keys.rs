@@ -429,8 +429,9 @@ mod tests {
     use std::path::Path;
 
     /// Who opens a connection itself. Nothing of the session goes over one of these: what is sent
-    /// with the token, or to the session's server, asks [`Keys`](super::Keys).
-    const OPENS: [&str; 2] = ["http.rs", "store/keys.rs"];
+    /// with the token, or to the session's server, asks [`Keys`](super::Keys). The updater's goes to
+    /// GitHub alone and says nothing of whoever asks.
+    const OPENS: [&str; 3] = ["http.rs", "store/keys.rs", "updater/fetch.rs"];
 
     #[test]
     fn who_opens_a_connection_is_known() {

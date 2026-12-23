@@ -35,6 +35,7 @@ impl Main {
             return;
         };
         self.take_up_preferences(&store);
+        self.take_up_voice_device(&store);
         let wraps = store.word_wrap();
         if self.code_blocks.wraps_by_default() != wraps {
             self.apply_word_wrap(wraps);

@@ -215,15 +215,20 @@ async fn a_checkout_that_pulls_does_not_hold_up_an_agents_pull_request() {
     assert_eq!(end, "completed", "{}", path.trouble());
     // This remote has no pull requests.
     let answers = said(&watch.items);
-    let answer = answers.first().expect("an answer");
-    assert!(!answer.contains("\"url\""), "{answer}");
-    let theirs = git(Path::new(&other), &["rev-parse", "HEAD"]);
-    assert_eq!(git(&project, &["rev-parse", "HEAD"]), theirs, "{answer}");
+    let made = answers.first().expect("an answer");
+    assert!(!made.contains("\"url\""), "{made}");
 
     // The checkout is free for the next turn too.
     let run = path.send("second", "hello").await;
     let end = watch.ended(&mut path.client, &run).await;
     assert_eq!(end, "completed", "{}", path.trouble());
+    // No pull is made while a run works here. The one the server makes as it
+    // starts may come before the project does, and the next one is half a
+    // minute later, so this asks as the person's refresh does.
+    let cwd = json!({"cwd": project.display().to_string()});
+    answer(&mut path.client, "vcs.refreshStatus", cwd).await;
+    let theirs = git(Path::new(&other), &["rev-parse", "HEAD"]);
+    assert_eq!(git(&project, &["rev-parse", "HEAD"]), theirs);
     drop(path);
     server.stop().await;
 }
