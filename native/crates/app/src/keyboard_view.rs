@@ -4,10 +4,7 @@ use rune::{Key, KeyEvent, Tx};
 use talia_native_client::keyboard::{Context, Pressed, command, rules};
 
 use crate::app::{App, Main};
-use crate::{composer, field, find_view, keys, quotes_view, terminal_view};
-
-/// The key of the sidebar's search field.
-const SEARCH: &str = "search";
+use crate::{composer, field, find_view, keys, palette_view, quotes_view, terminal_view};
 
 /// Before whatever has the keyboard: the next thread and the one before, which the web app takes
 /// before a field can (`Sidebar`, the capturing listener).
@@ -44,10 +41,10 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         }
         // Bound while a part of an answer is selected.
         "chat.citeSelection" => quotes_view::cite(main, tx),
-        // There is no command palette here; its key goes to what searches threads.
         "commandPalette.toggle" => {
-            main.sidebar_hidden = false;
-            tx.focus_when_shown(SEARCH, false);
+            if !repeat {
+                palette_view::toggle(app, tx);
+            }
         }
         // Not while a page covers the thread.
         "thread.settle" if main.page().is_none() => return main.thread_key("s"),
@@ -66,11 +63,11 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-/// The command of a press, where the thread keys are at all: the settings page and the dialog for
-/// a new project have the keyboard to themselves.
-fn resolve(app: &App, event: &KeyEvent, tx: &Tx) -> Option<String> {
+/// The command of a press, where the thread keys are at all: the dialog for a new project has the
+/// keyboard to itself, and so have the settings page and the palette, but for the palette's key.
+pub(crate) fn resolve(app: &App, event: &KeyEvent, tx: &Tx) -> Option<String> {
     let main = app.main()?;
-    if main.settings_page().is_some() || main.places.adding.is_some() {
+    if main.places.adding.is_some() {
         return None;
     }
     let name = name(&event.key)?;
@@ -91,7 +88,9 @@ fn resolve(app: &App, event: &KeyEvent, tx: &Tx) -> Option<String> {
     }
     let context = context(main, tx, mac);
     let rules = rules(&main.server_config().value()["keybindings"]);
-    command(&rules, pressed, context).map(str::to_owned)
+    let command = command(&rules, pressed, context)?;
+    let covered = main.settings_page().is_some() || main.palette().is_some();
+    (!covered || command == "commandPalette.toggle").then(|| command.to_owned())
 }
 
 fn context(main: &Main, tx: &Tx, mac: bool) -> Context {

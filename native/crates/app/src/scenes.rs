@@ -39,6 +39,7 @@ use crate::find_scenes;
 use crate::forks_scenes;
 use crate::issue_links_scenes;
 use crate::issues_scenes;
+use crate::palette_scenes;
 use crate::pulls_scenes;
 use crate::quotes_scenes;
 use crate::scheduled_scenes;
@@ -291,6 +292,14 @@ pub const ALL: &[(&str, Scene)] = &[
             app,
             &["fold:first-words", "group:thought", "run-tests", "edit"],
         );
+    }),
+    ("palette", |app| palette_scenes::open(app, false, "")),
+    ("palette-dark", |app| palette_scenes::open(app, true, "")),
+    ("palette-search", |app| {
+        palette_scenes::open(app, false, "lamp")
+    }),
+    ("palette-search-dark", |app| {
+        palette_scenes::open(app, true, "lamp")
     }),
     ("search", |app| find_scenes::search(app, false)),
     ("search-dark", |app| find_scenes::search(app, true)),

@@ -7,11 +7,13 @@ pub use self::asking::Asking;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::alerts::Facts;
 use crate::background::{self, Task};
 use crate::forks::lineage::Kin;
+use crate::palette::{Opens, Used};
 use crate::thread_pulls::identity;
 use crate::threads::snooze;
 use crate::time::{Millis, optional};
@@ -141,6 +143,8 @@ pub struct ThreadRow {
     /// When the running turn began.
     pub since: Option<Millis>,
     pub marks: Watermarks,
+    /// What it has been used for, for the command palette's order.
+    pub used: Used,
     /// What decides whether it is worth telling (`alerts.rs`).
     pub facts: Facts,
     /// The pull request its card names.
@@ -206,6 +210,7 @@ impl ThreadRow {
             at,
             since: (state == ThreadState::Working).then_some(at),
             marks: Watermarks::default(),
+            used: Used::default(),
             facts: Facts::default(),
             pull: None,
             pulls: Arc::default(),
@@ -547,6 +552,7 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             visited: thread.last_visited_at.clone(),
             completed: thread.latest_run_completed_at.clone(),
         },
+        used: used(thread),
         facts,
         pinned,
         background: (thread.active_run_id.is_none() && thread.status != "queued")
@@ -568,6 +574,23 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         snooze,
         may_be_snoozed: snooze::may_be_snoozed(thread),
         unadopted: snooze::unadopted(thread),
+    }
+}
+
+fn used(thread: &Thread) -> Used {
+    // A record this client cannot read ranks nothing.
+    let opens = thread.opens.as_ref();
+    let opens = opens.and_then(|one| Opens::deserialize(one).ok());
+    let wrote = optional(thread.latest_user_authored_message_at.as_ref());
+    Used {
+        // Agents write in the user's role too; only what the user wrote counts.
+        activity_at: wrote
+            .or_else(|| crate::time::millis(&thread.created_at))
+            .or_else(|| crate::time::millis(&thread.updated_at)),
+        automated: opens.is_none()
+            && thread.latest_user_message_at.is_some()
+            && thread.latest_user_authored_message_at.is_none(),
+        opens,
     }
 }
 

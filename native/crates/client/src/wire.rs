@@ -131,6 +131,8 @@ pub struct Thread {
     pub issues: Vec<crate::issues::Link>,
     pub unsettled_at: Option<String>,
     pub last_visited_at: Option<String>,
+    /// When and how often it was opened.
+    pub opens: Option<serde_json::Value>,
     pub created_at: String,
     pub updated_at: String,
     pub settled_override: Option<String>,
