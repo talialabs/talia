@@ -37,6 +37,7 @@ talia-model = { path = "../talia-model" }
 talia-net = { path = "../talia-net" }
 talia-prims = { path = "../talia-prims" }
 talia-provider = { path = "../talia-provider" }
+talia-timeline = { path = "../talia-timeline" }
 talia-rules = { path = "../talia-rules" }
 talia-tls = { path = "../talia-tls" }
 thiserror.workspace = true

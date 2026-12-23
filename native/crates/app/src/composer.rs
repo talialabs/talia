@@ -8,17 +8,20 @@ use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::places::clones::ProjectClone;
 use talia_native_client::preferences::Return;
+use talia_native_client::time::Millis;
 use talia_native_client::ways::{self, Files};
 
 use talia_native_client::requests::Reply;
 
+use crate::app::pasted::Place;
 use crate::app::threads::Stage;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::look::{COLUMN, COLUMN_PAD, Look, TINY};
+use crate::sidebar::ThreadDrag;
 use crate::{
-    ask, attachments, choose, dictation_view, icons, keys, limits, mentions, queue_view,
-    terminal_view,
+    ask, attachments, choose, dictation_view, icons, keys, limits, mentions, pasted_view,
+    queue_view, terminal_view,
 };
 
 pub const FIELD: &str = "message";
@@ -44,6 +47,11 @@ pub(crate) fn pill_sign(link: &str) -> Option<&'static Icon> {
         Some(&icons::QUOTE)
     } else if link.contains("](t3-context://v1/thread/") {
         Some(&icons::MESSAGES)
+    } else if link.contains("](t3-context://v1/environment/") {
+        Some(&icons::SERVER)
+    } else if link.ends_with("never print it)") {
+        // A saved key.
+        Some(&icons::KEY)
     } else if link.contains("](t3-context://v1/terminal/") {
         Some(&icons::TERMINAL)
     } else {
@@ -102,6 +110,8 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
     });
     // The card has the branches' list while it is there.
     let elsewhere = details && main.menu() == Some(Menu::Branch);
+    // Whose field a dropped thread goes into.
+    let into = main.thread_id().map(str::to_owned);
     let written = col()
         .radius(18.0)
         .fill(look.raised)
@@ -119,6 +129,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .children(ask::panel(look, main))
         .children(notice)
         .children(dictation_view::preview(look, main))
+        .children(crate::read_aloud_view::bar(look, main))
         .children(crate::ways_view::held(look, main))
         .children(crate::ways_view::menu(look, main, app.now))
         .children(crate::writing_view::code(look, main))
@@ -136,14 +147,14 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 .children(
                     main.editing_queued()
                         .is_none()
-                        .then(|| attach(look, is_there)),
+                        .then(|| attach(look, main, is_there)),
                 )
                 .children(dictation_view::button(
                     look,
                     main,
                     is_there && takes_text(main),
                 ))
-                .child(action(look, main)),
+                .child(action(look, main, app.now)),
         )
         .children(choose::menu(look, main).filter(|_| !elsewhere));
     // The web app's field stands 4 points left of the conversation's words.
@@ -168,10 +179,18 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                         main.attach_files(paths);
                     }
                 })
+                .on_payload_drop_as(move |app: &mut App, row: &ThreadDrag, _, _: &mut Tx| {
+                    app.drop_on_message(row, into.as_deref());
+                })
                 .child(written)
                 .child(
                     choose::line(look, main, details, narrow)
                         .children(crate::ways_view::badge(look, main)),
+                )
+                // Keys that were pasted wait under the field.
+                .children(
+                    main.thread_id()
+                        .and_then(|thread| pasted_view::view(look, main, &Place::message(thread))),
                 )
                 .children(main.suggestions().map(|shown| mentions::view(look, &shown)))
                 .on_key(choose::key),
@@ -181,7 +200,11 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
 /// The field's text or caret changed.
 fn typed(app: &mut App, _: &mut Tx) {
     let now = app.time();
+    let paired: Vec<(String, String)> = (app.machines.known.iter())
+        .map(|one| (one.environment_id.clone(), one.label.clone()))
+        .collect();
     if let Some(main) = app.main_mut() {
+        main.places.mentions.paired = paired;
         main.chips_for_links();
         main.typed(now);
     }
@@ -255,7 +278,7 @@ fn enter(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
 }
 
-fn attach(look: &Look, on: bool) -> El {
+fn attach(look: &Look, main: &Main, on: bool) -> El {
     let button = el()
         .key("attach")
         .role("button")
@@ -268,25 +291,31 @@ fn attach(look: &Look, on: bool) -> El {
     if !on {
         return button;
     }
-    button.on_press(|app: &mut App, tx: &mut Tx| {
-        let asked_from = app.place();
-        let pane = app.main().map(Main::pane);
-        tx.open_files(
-            FileDialogOptions::default(),
-            move |app: &mut App, chosen, _: &mut Tx| {
-                let Some(entered) = pane.and_then(|pane| app.enter_pane(pane)) else {
-                    return;
-                };
-                // The files were chosen for the thread the button was pressed on.
-                if app.place() == asked_from
-                    && let (Some(main), Ok(Some(paths))) = (app.main_mut(), chosen)
-                {
-                    main.attach_files(&paths);
-                }
-                app.leave_pane(entered);
-            },
-        );
-    })
+    if main.can_store_keys() {
+        return pasted_view::attach(look, main, button);
+    }
+    button.on_press(pick_files)
+}
+
+/// Opens the system's dialog for files that go with the message.
+pub(crate) fn pick_files(app: &mut App, tx: &mut Tx) {
+    let asked_from = app.place();
+    let pane = app.main().map(Main::pane);
+    tx.open_files(
+        FileDialogOptions::default(),
+        move |app: &mut App, chosen, _: &mut Tx| {
+            let Some(entered) = pane.and_then(|pane| app.enter_pane(pane)) else {
+                return;
+            };
+            // The files were chosen for the thread the button was pressed on.
+            if app.place() == asked_from
+                && let (Some(main), Ok(Some(paths))) = (app.main_mut(), chosen)
+            {
+                main.attach_files(&paths);
+            }
+            app.leave_pane(entered);
+        },
+    );
 }
 
 /// What the empty field says.
@@ -316,16 +345,20 @@ fn takes_text(main: &Main) -> bool {
     question.is_none_or(|question| question.allow_custom_answer != Some(false))
 }
 
-fn action(look: &Look, main: &Main) -> El {
+fn action(look: &Look, main: &Main, now: Millis) -> El {
     // While a question is asked, its own buttons answer; the round one still stops the turn.
     let editing = main.editing_queued().is_some();
     let attached = !editing && (!main.pictures().is_empty() || !main.files().is_empty());
     let has_text = !main.draft.text.trim().is_empty() || attached;
     let connected = matches!(main.view.connection, Connection::Connected { .. });
     if main.is_running() && connected && !has_text && !editing {
+        if main.turn_stopping(now) {
+            return round(look, "stop", "Stopping", &icons::STOP, false).help("Stopping…");
+        }
         return round(look, "stop", "Stop", &icons::STOP, true).on_press(|app: &mut App| {
+            let now = app.time();
             if let Some(main) = app.main_mut() {
-                main.stop();
+                main.stop(now);
             }
         });
     }
@@ -339,7 +372,8 @@ fn action(look: &Look, main: &Main) -> El {
     let asked = matches!(asked, Some(Stage::Asked(_)));
     let moved = main.handoff_closes_composer();
     let can = has_text && connected && !failed && held.is_none() && !asked && !moved;
-    let can = can && !main.sending_is_held() && !main.rewinding();
+    let blocked = main.keys_block();
+    let can = can && !main.sending_is_held() && !main.rewinding() && blocked.is_none();
     // Into the turn that runs, or behind it: the "Follow-up behavior".
     let queues = main.follow_up_queues(false);
     let (name, sign) = if editing {
@@ -352,15 +386,17 @@ fn action(look: &Look, main: &Main) -> El {
         ("Send", &icons::SEND)
     };
     let send = round(look, "send", name, sign, can);
-    let send = match held {
+    let send = match blocked.or(held) {
         Some(why) => send.help(why),
         None if moved => send.help("This thread moves to another machine, or has moved there."),
         None if !connected => {
             send.help("Reconnecting to the environment. Try again once it is connected.")
         }
         None if editing => send,
-        None if queues => send.help("Ctrl or ⌘ with Return steers instead"),
-        None if main.is_running() => send.help("Ctrl or ⌘ with Return queues it instead"),
+        None if queues => send.help(format!("{} with Return steers instead", keys::MOD)),
+        None if main.is_running() => {
+            send.help(format!("{} with Return queues it instead", keys::MOD))
+        }
         None => send,
     };
     if can {

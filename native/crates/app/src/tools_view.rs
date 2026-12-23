@@ -1,5 +1,6 @@
 //! What agents are given: MCP servers: what is drawn.
 
+mod approvals;
 mod attention;
 
 use rune::{El, Icon, ScrollSpec, Tx, col, el, icon, row, text};
@@ -47,6 +48,7 @@ pub(crate) fn tools(look: &Look, _app: &App, main: &Main, layer: &mut Vec<El>) -
         )
         .child(servers(look, main).key("mcp-servers"))
         .child(agents(look, main, layer).key("mcp-agents"))
+        .children(approvals::remembered(look, main))
 }
 
 /// A row that says one thing, with a control at the right.
@@ -661,9 +663,10 @@ fn removal_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
         .gap(10.0)
         .child(title(look, format!("Remove {}?", removal.name)))
         .children(folder)
-        .child(words(look, said))
+        .child(words(look, said).key("mcp-remove-said"))
         .child(
             row()
+                .key("mcp-remove-buttons")
                 .gap(8.0)
                 .justify_end()
                 .child(

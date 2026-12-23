@@ -18,15 +18,18 @@ pub mod attached;
 pub mod background;
 pub mod browse;
 pub mod browser;
+pub mod browser_draw;
 pub mod browser_extras;
 pub mod browser_files;
 pub mod catalog;
 pub mod changes;
 pub mod client;
 pub mod code_blocks;
+pub mod codex_setup;
 pub mod commands;
 pub mod commits;
 pub mod connection;
+pub mod details;
 pub mod details_card;
 pub mod devices;
 pub mod dictation;
@@ -41,6 +44,8 @@ pub mod forges;
 pub mod forks;
 pub mod glance;
 pub mod handoff;
+pub mod handoff_request;
+pub mod html;
 pub mod http;
 pub mod issues;
 /// What the ranking of [`palette`] needs of JavaScript's strings: the server's file.
@@ -52,14 +57,18 @@ pub mod issues;
 mod js;
 pub mod keyboard;
 pub mod limits;
+pub mod link_request;
 pub mod linking;
 pub mod links;
 pub mod machines;
 pub mod many;
+pub mod mcp_apps;
+pub mod mcp_sign_in;
 pub mod model_list;
 pub mod model_names;
 mod model_search;
 pub mod navigate;
+pub mod network;
 pub mod notices;
 pub mod offline;
 pub mod output;
@@ -68,15 +77,18 @@ pub mod pages;
 pub mod pairing;
 pub mod palette;
 pub mod palette_rest;
+pub mod pasted;
 pub mod pictures;
 pub mod places;
 pub mod preferences;
 pub mod project_setup;
 pub mod provider_models;
 pub mod providers;
+pub mod publish;
 pub mod pull_list;
 pub mod pull_query;
 pub mod pull_review;
+pub mod pull_talk;
 pub mod pullwork;
 pub mod quotes;
 pub mod reactions;
@@ -90,6 +102,7 @@ pub mod rpc;
 pub mod saved_views;
 pub mod schedule_form;
 pub mod scheduled;
+pub mod secret;
 pub mod secrets_page;
 pub mod send;
 pub mod settings;
@@ -103,6 +116,7 @@ mod term;
 pub mod terminal;
 pub mod text_generators;
 pub mod thread;
+pub mod thread_groups;
 pub mod thread_menu;
 pub mod thread_pulls;
 pub mod threads;
@@ -127,10 +141,15 @@ pub mod workflows;
 pub mod writing;
 
 pub use client::{
-    Action, Beside, Call, Client, Event, Follow, NOT_CONNECTED, NOT_REACHED, News, RunView, Script,
-    View, new_id,
+    Action, Beside, Call, Client, Event, Follow, NOT_CONNECTED, NOT_REACHED, News, RunView,
+    STALLED, Script, View, Wake, new_id,
 };
 pub use pairing::Pairing;
 pub use rpc::Refusal;
 pub use store::{Locked, Machine, Opened, Session, Store, Unopened, Vault};
 pub use transport::Trust;
+
+/// `text` with each run of white space as one space, as a web page draws it.
+pub(crate) fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}

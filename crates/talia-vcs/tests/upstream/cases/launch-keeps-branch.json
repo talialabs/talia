@@ -1,0 +1,61 @@
+{
+ "setup": [
+  "git init -q -b main repo; echo one > repo/a.txt; git -C repo add -A; git -C repo commit -qm first"
+ ],
+ "steps": [
+  {
+   "project": "p",
+   "folder": "repo"
+  },
+  {
+   "set": {
+    "branchNamingMode": "semantic"
+   }
+  },
+  {
+   "call": "vcs.createWorktree",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "refName": "main",
+    "newRefName": "t3/0123abcd",
+    "path": null
+   },
+   "worktree": "$SHARED"
+  },
+  {
+   "call": "orchestration.launchThread",
+   "payload": {
+    "commandId": "one:",
+    "creationSource": "web",
+    "threadId": "t1",
+    "projectId": "p",
+    "title": "t1",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-4-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "workspaceStrategy": {
+     "type": "existing_worktree",
+     "worktreePath": "$SHARED"
+    },
+    "initialMessage": {
+     "messageId": "m-t1",
+     "text": "hello",
+     "attachments": []
+    }
+   }
+  },
+  {
+   "stored": "one::release"
+  },
+  {
+   "events": "one:",
+   "sorted": true
+  },
+  {
+   "out": "cd repo; git branch --format='%(refname:short)'"
+  }
+ ]
+}

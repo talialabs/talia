@@ -10,6 +10,7 @@ use serde_json::Value;
 use talia_native_client::attached::{self, Attached};
 use talia_native_client::background::{PullNews, Wake};
 use talia_native_client::events::{self, Author, Opens};
+use talia_native_client::pasted;
 use talia_native_client::thread::{Item, Kind};
 
 use crate::app::conversation::Loaded;
@@ -31,6 +32,8 @@ pub struct Told {
     pub opens: bool,
     /// What a message took along is shown under it.
     pub held: bool,
+    /// All of a message's files are shown, not only the first of them.
+    pub files: bool,
     /// Of the skills shown there: their name, what they are for, and their file.
     pub skills: Vec<(String, Option<String>, Option<String>)>,
     /// This server's name, for a move.
@@ -46,6 +49,7 @@ impl Main {
         match &item.kind {
             Kind::User { author, .. } => {
                 told.held = self.open.contains(&held_key(&item.id));
+                told.files = self.open.contains(&media::files_key(&item.id));
                 if let (true, Kind::User { context, .. }) = (told.held, &item.kind) {
                     let held = events::held(context).into_iter();
                     told.skills = held
@@ -237,8 +241,10 @@ fn own(
     };
     let above = above.map(|above| text(above).font(TINY).color(look.muted));
     let long = is_long(words);
-    // What was sent without words shows alone, without a bubble around it.
-    let bubble = (!words.trim().is_empty()).then(|| {
+    // What was sent without words shows alone, without a bubble around it; so do files whose
+    // names are all the words there are.
+    let cards = !matches!(author, Author::Guest(_)) && events::only_files(words, context, attached);
+    let bubble = (!words.trim().is_empty() && !cards).then(|| {
         let body = body(look, item, words, context, shown.pictures);
         let body = if long && !shown.open {
             col()
@@ -264,6 +270,8 @@ fn own(
             )
         });
         col()
+            // Files that are folded or not come before it, and it stays the same bubble.
+            .key("bubble")
             .role("article")
             .label(name)
             .max_w_frac(0.8)
@@ -274,14 +282,21 @@ fn own(
             .child(body)
             .children(more)
     });
-    let (plain, _) = events::chips(words, context);
+    let (plain, _) = events::chips(words, context, attached);
     col()
         .hover_group()
         .pt(24.0)
         .gap(8.0)
         .items_end()
         .children(above)
-        .children(media::above(look, attached, shown.pictures, shown.seen))
+        .children(media::above(
+            look,
+            attached,
+            shown.pictures,
+            &item.id,
+            shown.aside.events.files,
+            shown.seen,
+        ))
         .children(bubble)
         .children(held(shown, context))
         .children(diff_comments::sent(look, context))
@@ -300,6 +315,14 @@ fn body(
     quotes_view::sent(look, words, &part).unwrap_or_else(|| part(words))
 }
 
+/// The pictures and files the message of this row has.
+fn carried(item: &Item) -> Vec<Attached> {
+    match &item.kind {
+        Kind::User { attachments, .. } => attached::attached(attachments),
+        _ => Vec::new(),
+    }
+}
+
 fn chipped(
     look: &Look,
     item: &Item,
@@ -307,27 +330,27 @@ fn chipped(
     context: &Value,
     pictures: &HashMap<String, Loaded>,
 ) -> El {
-    let (words, chips) = events::chips(words, context);
-    let attached = match &item.kind {
-        Kind::User { attachments, .. } => attached::attached(attachments),
-        _ => Vec::new(),
-    };
-    let gone = |opens: &Opens| match opens {
-        Opens::Gone => true,
-        Opens::Picture(id) => !attached.iter().any(|one| one.id == *id),
-        _ => false,
-    };
+    let attached = carried(item);
+    let (linked, mut chips) = events::chips(words, context, &attached);
+    // A saved key shows by its name; copying the message keeps the reference.
+    let (words, keys) = pasted::named(&linked, chips.iter_mut().map(|chip| &mut chip.range));
     let spans = chips.iter().map(|chip| {
         let span = Span::new(chip.range.start, chip.range.end)
             .weight(500.0)
             .bg(look.hover, 2.0);
-        match gone(&chip.opens) {
-            true => span.color(look.muted),
-            false => span,
+        match chip.opens {
+            Opens::Gone => span.color(look.muted),
+            _ => span,
         }
     });
-    let spans: Vec<Span> = spans.collect();
-    let mut words = text(words)
+    let keys = keys.into_iter().map(|key| {
+        Span::new(key.start, key.end)
+            .weight(500.0)
+            .bg(look.hover, 2.0)
+    });
+    let mut spans: Vec<Span> = spans.chain(keys).collect();
+    spans.sort_by_key(|span| span.start);
+    let mut words = text(words.into_owned())
         .font(BODY.lh(22.0))
         .color(look.text)
         .wrap_anywhere()
@@ -346,6 +369,11 @@ fn chipped(
                 _ => continue,
             },
             Opens::Details => format!("held {}", item.id),
+            Opens::Attachment(id) => match attached.iter().find(|one| one.id == id) {
+                // The name is the tab's; an id has no space.
+                Some(one) => format!("attachment {id} {}", one.name),
+                None => continue,
+            },
         };
         words = words.link(Link::new(chip.range, target));
         pressable = true;
@@ -374,6 +402,11 @@ fn chipped(
             }
             Some(("picture", id)) => main.open_picture(&Origin::Attachment(id.to_owned())),
             Some(("held", item)) => main.toggle(&held_key(item)),
+            Some(("attachment", which)) => {
+                if let Some((id, name)) = which.split_once(' ') {
+                    main.open_attachment(id, name);
+                }
+            }
             _ => {}
         }
     })
@@ -451,7 +484,7 @@ fn folded(item: &Item, shown: &Shown, words: &str, context: &Value, author: &Aut
             )
         }
     };
-    let (plain, _) = events::chips(words, context);
+    let (plain, _) = events::chips(words, context, &carried(item));
     let first = plain.lines().map(str::trim).find(|line| !line.is_empty());
     let named = shown.aside.events.task.as_deref();
     let summary = named.or(first).unwrap_or_default().to_owned();
@@ -539,6 +572,8 @@ fn folded(item: &Item, shown: &Shown, words: &str, context: &Value, author: &Aut
     let actions = (shown.open || !matches!(author, Author::Automation(_)))
         .then(|| rows::sent_actions(item, &copied, shown, origin));
     let bubble = col()
+        // Files that are folded or not come before it, and it stays the same bubble.
+        .key("bubble")
         .role("article")
         .label(name)
         // A truncated line has no width of its own: the bubble takes what it may.

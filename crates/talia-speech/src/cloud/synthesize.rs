@@ -54,13 +54,31 @@ pub(crate) struct Level {
     pub level: f64,
 }
 
+/// Mono PCM16 that the audio was encoded from, for its loudness and for
+/// timing words it lacks.
+pub(crate) struct Pcm {
+    pub samples: Vec<i16>,
+    pub rate: u32,
+    /// Where it starts in the reply's audio, without the encoder's delay.
+    pub start_seconds: f64,
+    /// The text it speaks, in UTF-16 units of the request's.
+    pub span: (usize, usize),
+}
+
+impl Pcm {
+    pub(crate) fn copy(&self) -> Self {
+        Self {
+            samples: self.samples.clone(),
+            ..*self
+        }
+    }
+}
+
 /// What comes of a text, in the order it plays.
 pub(crate) enum Part {
     Audio(Bytes),
     Words(Vec<Word>),
-    Levels(Vec<Level>),
-    /// The audio comes with no words, so none will.
-    Untimed,
+    Pcm(Pcm),
 }
 
 /// Why the reading ends early, as upstream names it.
@@ -72,7 +90,7 @@ pub(crate) fn thousandths(seconds: f64) -> f64 {
 }
 
 /// The meter's level of each interval of PCM starting at `start`.
-fn levels(pcm: &[i16], rate: u32, start: f64) -> Vec<Level> {
+pub(crate) fn levels(pcm: &[i16], rate: u32, start: f64) -> Vec<Level> {
     let window = usize::try_from((rate * LEVEL_MILLIS + 500) / 1000).unwrap_or(1);
     let window = window.max(1);
     let count = |samples: usize| f64::from(u32::try_from(samples).unwrap_or(u32::MAX));
@@ -330,12 +348,17 @@ impl Out {
             if pcm.is_empty() {
                 continue;
             }
-            let start = piece.after + f64::from(samples) / f64::from(rate);
-            let start = start + mp3::ENCODER_DELAY / f64::from(rate);
+            let start_seconds = piece.after + f64::from(samples) / f64::from(rate);
             samples = samples.saturating_add(u32::try_from(pcm.len()).unwrap_or(u32::MAX));
-            self.send(Part::Untimed).await?;
-            self.send(Part::Levels(levels(&pcm, rate, start))).await?;
             let audio = encoder.push(&pcm).ok_or("unavailable")?;
+            let start = piece.span.start;
+            self.send(Part::Pcm(Pcm {
+                samples: pcm,
+                rate,
+                start_seconds,
+                span: (start, start + js::utf16_len(&piece.span.text)),
+            }))
+            .await?;
             self.audio(piece, audio).await?;
         }
         let rest = encoder.finish();

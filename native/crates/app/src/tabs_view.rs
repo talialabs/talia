@@ -150,13 +150,16 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
                 )
                 .children(cross),
         )
-        .child(
+        .child(crate::thread_menu_view::tab_title(
+            look,
+            main,
+            &tab.id,
             text(name.title.clone().into_owned())
                 .font(font)
                 .color(ink)
                 .max_w(if shown { TITLES.1 } else { TITLES.0 })
                 .truncate(),
-        );
+        ));
     let [show, keep, close, menu] = std::array::from_fn(|_| tab.id.clone());
     let ghost = tab.is_ghost();
     row()
@@ -167,7 +170,9 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
         .a11y_selected(shown)
         .hover_group()
         .on_press(move |app: &mut App, tx: &mut Tx| {
-            act_there(app, tx, |main| main.show_tab(&show));
+            if !(shown && crate::thread_menu_view::press_title(app, tx, &show)) {
+                act_there(app, tx, |main| main.show_tab(&show));
+            }
         })
         .on_double_press(move |app: &mut App| act(app, |main| main.keep_tab(&keep)))
         .on_middle_press(move |app: &mut App, tx: &mut Tx| {
@@ -257,7 +262,8 @@ pub fn entries(main: &Main, menu: Menu) -> Menu {
 
 /// The menu of a tab that is no thread of the list; that of a thread is `row_menu`'s.
 pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
-    let Some((tab, at)) = main.tab_menu().filter(|_| main.row_menu().is_none()) else {
+    let other = main.row_menu().is_none() && main.title_menu().is_none();
+    let Some((tab, at)) = main.tab_menu().filter(|_| other) else {
         return;
     };
     let menu = Menu::new(MENU)

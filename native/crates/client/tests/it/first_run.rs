@@ -6,15 +6,14 @@ use std::time::Duration;
 
 use talia_native_client::first_run::{Local, Marker, Status, Supervisor, record};
 use talia_native_client::{Session, Store, http};
-use talia_native_testing::{Home, PATIENCE, Server, server_program};
+use talia_native_testing::{Home, PATIENCE, Server, server_path, server_program};
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
 use crate::ONE_AT_A_TIME;
 
 fn local(home: &Home) -> Local {
     let user = home.path().join("home");
-    // Not the machine's: the server would start the agents installed on it.
-    let path = std::ffi::OsString::from("/usr/bin:/bin");
+    let path = server_path(home);
     Local {
         program: Some(server_program()),
         base_dir: home.path().join("base"),

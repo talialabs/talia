@@ -1,17 +1,21 @@
 //! Side chats: the card's list of those the open thread has, and one of them in the right panel
 //! with its own field (`SideThreadPane`), which also shows a subagent.
 
-use rune::{Color, El, GrowthSpec, Icon, ScrollSpec, Shadow, Tx, col, el, icon, memo, row, text};
+use rune::{
+    ClipboardContent, Color, El, GrowthSpec, Icon, ScrollSpec, Shadow, Tx, col, el, icon, memo,
+    row, text,
+};
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::thread::Kind;
 use talia_native_client::timeline::Row;
 
 use crate::app::forks::{Chat, SideLine};
+use crate::app::pasted::Place;
 use crate::app::{App, Main, Screen};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
-use crate::{icons, thread};
+use crate::{icons, pane_view, pasted_view, thread};
 
 mod agent;
 mod ask;
@@ -85,7 +89,7 @@ fn entry(look: &Look, line: SideLine) -> El {
         .hover_fill(look.hover)
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.open_side_chat(&thread);
+                main.open_related(&thread);
             }
         })
         .child(icon(&icons::MESSAGES, 14.0).color(look.muted))
@@ -188,7 +192,7 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
     let Some(chat) = main.side_chat(thread) else {
         return frame.children(words.loading.map(|loading| hint(look, loading)));
     };
-    let read = if let Some(problem) = chat.problem() {
+    let read = if let Some(problem) = chat.problem().filter(|_| !chat.loaded()) {
         hint(look, problem)
     } else {
         conversation(main, dark, chat, thread, words.log)
@@ -211,7 +215,10 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
     frame
         .children(above.map(|above| above.key("side-above")))
         .child(read)
+        .children((chat.problem().is_some() && chat.loaded()).then(|| thread::not_synced(look)))
         .children(ask::card(look, main, thread))
+        // Keys that were pasted into the field wait above it.
+        .children(pasted_view::view(look, main, &Place::side(thread)).map(|keys| keys.px(INSET)))
         .children(under)
 }
 
@@ -307,7 +314,7 @@ pub fn actions(look: &Look, main: &Main, thread: &str) -> El {
 }
 
 /// A button of a sign alone.
-fn sign(look: &Look, key: &str, name: &str, icon_of: &'static Icon) -> El {
+pub(super) fn sign(look: &Look, key: &str, name: &str, icon_of: &'static Icon) -> El {
     el().key(key)
         .role("button")
         .focusable(true)
@@ -393,16 +400,39 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str, label: &str)
                     pictures: main.sent_pictures(),
                     seen: main.seen(),
                     code: &main.code_blocks,
+                    html: &main.html,
+                    dark,
+                    place: crate::app::html::Place::Side,
+                    pane: main.pane(),
+                    secrets: &main.secrets,
+                    handoffs: &main.handoff_cards,
+                    link_cards: &main.link_cards,
                     machines: &app.machines.known,
                     links: main,
+                    beside: Some(&of_row),
                 };
                 let now =
                     matches!(line, Row::Working { paused: None, .. }).then_some(app.now / 1_000);
-                let deps = (revision, dark, now, main.code_blocks.version());
-                memo(line.key(), deps, || rows::view(line, &shown))
+                let drawn = (
+                    main.code_blocks.version(),
+                    main.viewer_version(),
+                    main.html.version,
+                    // The pane's revision moves when something of a card does.
+                    main.revision,
+                    main.pane(),
+                );
+                let deps = (revision, dark, now, drawn);
+                // It is built when it is scrolled to, so the walk over the pane misses it.
+                memo(line.key(), deps, || {
+                    pane_view::own(main.pane(), rows::view(line, &shown))
+                })
             },
         )
-        .virtual_rows_version(revision)
+        .virtual_rows_version(
+            revision
+                .wrapping_mul(1_000_003)
+                .wrapping_add(main.viewer_version()),
+        )
         .virtual_row_estimates(move |app: &App, index| {
             let chat = app.main()?.side_chat(&of_height)?;
             Some(thread::estimate(chat.rows.get(index)?))
@@ -417,7 +447,7 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str, label: &str)
 
 fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
     let (edited, sent) = (thread.to_owned(), thread.to_owned());
-    let typed = thread.to_owned();
+    let (typed, pasted) = (thread.to_owned(), thread.to_owned());
     let label = match main.side_is_agent(thread) {
         true => "Subagent message",
         false => "Side chat message",
@@ -443,6 +473,13 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
                 main.side_typed(&typed);
             }
         })
+        // A key is kept out of this field too.
+        .on_input_paste(
+            move |app: &mut App, content: &ClipboardContent, _: &mut Tx| {
+                let main = app.main_mut();
+                main.is_some_and(|main| main.paste_side_keys(&pasted, content.text()))
+            },
+        )
         .on_submit(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.send_side(&sent);
@@ -473,8 +510,9 @@ fn action(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
     let written = !chat.field.text.trim().is_empty();
     let stops = !written && main.side_running(thread);
     let open = !main.side_deleting(thread);
-    let can =
-        stops || open && written && matches!(main.view.connection, Connection::Connected { .. });
+    let blocked = main.keys_block_at(&Place::side(thread));
+    let connected = matches!(main.view.connection, Connection::Connected { .. });
+    let can = stops || open && written && connected && blocked.is_none();
     let (stop_words, send_words) = match main.side_is_agent(thread) {
         true => ("Stop generation", "Send to subagent"),
         false => ("Stop side chat", "Send to side chat"),
@@ -499,6 +537,10 @@ fn action(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         .center()
         .fill(fill)
         .child(icon(sign, 16.0).color(ink));
+    let button = match blocked.filter(|_| !stops) {
+        Some(why) => button.help(why),
+        None => button,
+    };
     if !can {
         return button;
     }

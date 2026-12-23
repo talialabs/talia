@@ -7,6 +7,7 @@ use serde_json::json;
 use talia_kernel::{ForgeFailure, OpenPullRequest, PublishedHead, PullRequestCreation};
 use talia_prims::DateTimeUtc;
 
+use super::azure::{NewPull as AzurePull, refused as of_azure};
 use super::head::{self, Forge, HeadContext, Query};
 use super::repo::Repo;
 use super::{BranchLookup, PAGE};
@@ -133,7 +134,7 @@ pub(super) fn of_gitlab(
             GlabError::Missing => Some("missing-tool"),
             GlabError::SignedOut => Some("unauthenticated"),
             GlabError::NotFound => Some("not-found"),
-            GlabError::Failed | GlabError::Unreadable => None,
+            GlabError::Failed | GlabError::Unreadable | GlabError::RateLimited => None,
         },
         cause: Some((error.tag(), detail)),
     }
@@ -198,6 +199,11 @@ impl BranchLookup {
         forge.is_some_and(|forge| forge.kind == "gitlab")
     }
 
+    async fn on_bitbucket(&self, cwd: &str, repo: &Repo<'_>, remote: Option<&str>) -> bool {
+        let forge = self.forge(cwd, repo, remote).await;
+        forge.is_some_and(|forge| forge.kind == "bitbucket")
+    }
+
     /// The remote's address, when requests about the folder go to Forgejo.
     pub(super) async fn on_forgejo(
         &self,
@@ -207,6 +213,12 @@ impl BranchLookup {
     ) -> Option<String> {
         let forge = self.forge(cwd, repo, remote).await?;
         (forge.kind == "forgejo").then_some(forge.remote_url)
+    }
+
+    /// The forge, when requests about the folder go to Azure DevOps.
+    async fn azure_forge(&self, cwd: &str, repo: &Repo<'_>, remote: Option<&str>) -> Option<Forge> {
+        let forge = self.forge(cwd, repo, remote).await?;
+        (forge.kind == "azure-devops").then_some(forge)
     }
 
     /// The forge and repository requests about `head` go to.
@@ -283,7 +295,39 @@ impl PullRequestCreation for BranchLookup {
         let forgejo = self
             .on_forgejo(cwd, &repo, head.remote_name.as_deref())
             .await;
+        let bitbucket = self
+            .on_bitbucket(cwd, &repo, head.remote_name.as_deref())
+            .await;
+        let azure = self
+            .azure_forge(cwd, &repo, head.remote_name.as_deref())
+            .await;
         for selector in super::selectors(&context, None) {
+            if bitbucket {
+                let listed = self
+                    .bitbucket_list(&repo, &selector, Wanted::Open, PAGE)
+                    .await
+                    .map_err(|error| super::bitbucket::not_listed(&selector, &error))?;
+                let found = listed.into_iter().find(|pr| {
+                    head::matches(pr, &context) && base.is_none_or(|base| pr.base_ref == base)
+                });
+                if let Some(found) = found {
+                    return Ok(Some(opened(found)));
+                }
+                continue;
+            }
+            if let Some(forge) = &azure {
+                let listed = self
+                    .azure_list(&repo, forge, &selector, Wanted::Open, PAGE)
+                    .await
+                    .map_err(|error| of_azure(OPERATION, Some(&selector), error))?;
+                let found = listed.into_iter().find(|pr| {
+                    head::matches(pr, &context) && base.is_none_or(|base| pr.base_ref == base)
+                });
+                if let Some(found) = found {
+                    return Ok(Some(opened(found)));
+                }
+                continue;
+            }
             if let Some(remote) = &forgejo {
                 let listed = self
                     .gt
@@ -338,9 +382,15 @@ impl PullRequestCreation for BranchLookup {
     async fn default_branch(&self, cwd: &str) -> Result<Option<String>, ForgeFailure> {
         const OPERATION: &str = "getDefaultBranch";
         let repo = Repo::new(&self.git, cwd, &self.environment, &self.ids);
+        if self.azure_forge(cwd, &repo, None).await.is_some() {
+            return self.azure_default_branch(cwd, &repo).await;
+        }
         if self.on_gitlab(cwd, &repo, None).await {
             let found = self.glab.default_branch(cwd).await;
             return found.map_err(|error| of_gitlab(OPERATION, None, error));
+        }
+        if self.on_bitbucket(cwd, &repo, None).await {
+            return self.bitbucket_default_branch(cwd, &repo).await;
         }
         if let Some(remote) = self.on_forgejo(cwd, &repo, None).await {
             let found = self.gt.default_branch(cwd, &remote).await;
@@ -407,9 +457,24 @@ impl BranchLookup {
             _ => head.head_branch.clone(),
         };
         let repo = Repo::new(&self.git, cwd, &self.environment, &self.ids);
+        if self.azure_forge(cwd, &repo, None).await.is_some() {
+            let new = AzurePull {
+                head: &selector,
+                base,
+                title,
+                body,
+                draft,
+            };
+            return self.azure_create(cwd, &repo, new).await;
+        }
         if self.on_gitlab(cwd, &repo, None).await {
             let done = self.glab.create(cwd, head, base, title, body, draft).await;
             return done.map_err(|error| of_gitlab(OPERATION, Some(&selector), error));
+        }
+        if self.on_bitbucket(cwd, &repo, None).await {
+            return self
+                .bitbucket_create(cwd, &repo, &selector, base, title, body)
+                .await;
         }
         if let Some(remote) = self.on_forgejo(cwd, &repo, None).await {
             let new = NewPull {

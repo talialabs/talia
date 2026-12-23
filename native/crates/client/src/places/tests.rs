@@ -25,6 +25,7 @@ fn the_caret_finds_the_same_triggers() {
         let found = detect(text, usize::try_from(cursor).expect("small")).map(|found| {
             let kind = match found.kind {
                 Kind::Path => "path",
+                Kind::Pull => "pull-request",
                 Kind::Slash => "slash-command",
                 Kind::Skill => "skill",
             };
@@ -119,9 +120,14 @@ fn offer<'a>(abilities: &'a Abilities, found: &'a [Found], at_start: bool) -> Of
         compact: false,
         skills_in_slash: true,
         hide_clear: true,
+        secret: false,
         fork: false,
         projects: &[],
         found,
+        threads: &[],
+        machines: &[],
+        pulls: &[],
+        repository: "",
     }
 }
 
@@ -238,4 +244,67 @@ fn fork_is_offered_only_where_the_last_answer_can_be_forked_from() {
         labels(&rows(&slash("/fork"), &offered)),
         Vec::<String>::new()
     );
+}
+
+fn pull_expected() -> Value {
+    let text = include_str!("../../tests/upstream/expected/pull-mentions.json");
+    serde_json::from_str(text).expect("the answers of the web app")
+}
+
+fn read<T: serde::de::DeserializeOwned>(value: &Value) -> T {
+    serde_json::from_value(value.clone()).expect("as the server sends it")
+}
+
+#[test]
+fn a_reference_lists_the_pull_requests_the_web_app_does() {
+    use crate::pull_list::{Entry, Listing, Provider};
+
+    let expected = pull_expected();
+    let entries: Vec<Entry> = read(&expected["entries"]);
+    let links: Vec<crate::thread_pulls::Link> = read(&expected["links"]);
+    let exact: Entry = read(&expected["exact"]);
+    let linked = pulls::linked(&links, "p1");
+    let mut wrong = Vec::new();
+    for case in expected["cases"].as_array().expect("cases") {
+        let query = case["query"].as_str().expect("words");
+        let listing = Listing {
+            entries: entries.clone(),
+            providers: vec![Provider {
+                host: "github.com".to_owned(),
+                searches_on_host: case["searchesOnHost"] == json!(true),
+                ..Provider::default()
+            }],
+            ..Listing::default()
+        };
+        let of = pulls::Of {
+            project: "p1",
+            repository: "harbour/lighthouse",
+            query,
+        };
+        let exact = (query == "9000").then_some(&exact);
+        let found = pulls::matching(Some(&listing), exact, &linked, of);
+        let keys: Vec<String> = found
+            .iter()
+            .map(|one| {
+                let repository = one.repository.trim().to_lowercase();
+                format!("{}/{repository}#{}", one.host, one.number)
+            })
+            .collect();
+        if keys != words(&case["keys"]) {
+            wrong.push(format!("{case}\n  {keys:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn a_referenced_pull_request_is_the_web_apps_chip() {
+    for case in pull_expected()["chips"].as_array().expect("cases") {
+        let (link, record) = pulls::chip(&read(&case["entry"]));
+        assert_eq!(link, case["link"].as_str().expect("a link"));
+        for (key, value) in case["record"].as_object().expect("a record") {
+            assert_eq!(&record[key], value, "{key} of {link}");
+        }
+        assert_eq!(record["kind"], "review-comment");
+    }
 }

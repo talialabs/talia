@@ -336,7 +336,14 @@ fn a_link_made_without_the_list_is_shown() {
     main_mut(&mut runtime).open_settings(Page::Access);
     settle(&mut runtime);
     let may = vec!["access:write".to_owned()];
-    answer(&mut runtime, Ok(Reply::Session(may)));
+    let policy = None;
+    answer(
+        &mut runtime,
+        Ok(Reply::Session {
+            scopes: may,
+            policy,
+        }),
+    );
     assert!(!said(&runtime).contains("Loading pairing links"));
     assert!(said(&runtime).contains("cannot view pairing links"));
 
@@ -497,6 +504,169 @@ fn pair_a_second_client_with_a_link_made_here_and_revoke_it() {
         "it still has access"
     );
 
+    // The same server says who reaches it, and gives a code for an agent.
+    assert!(said(&runtime).contains("Only this machine can connect."));
+    main_mut(&mut runtime).open_mcp_wizard();
+    runtime.frame(FRAME);
+    runtime.click("app-openclaw");
+    runtime.frame(FRAME);
+    runtime.click("mcp-next");
+    runtime.frame(FRAME);
+    runtime.click("mcp-next");
+    runtime.frame(FRAME);
+    runtime.click("get-code");
+    until(&mut runtime, "the approval code", |runtime| {
+        let main = runtime.state.main().expect("the main screen");
+        main.approval_code().is_some()
+    });
+
     drop((runtime, second));
     tokio.block_on(server.kill());
+}
+
+#[test]
+fn the_server_s_addresses_are_said_and_one_is_chosen() {
+    let mut runtime = scene("access-network");
+    assert!(said(&runtime).contains("Remote access is already configured."));
+    assert!(said(&runtime).contains("http://192.0.2.10:4773"));
+    assert!(said(&runtime).contains("Devices on your private network"));
+    // Tailscale HTTPS has its own row and is not one of the others.
+    assert!(runtime.find("tailscale").is_some());
+    assert!(runtime.find("endpoint-1").is_some());
+    assert!(runtime.find("endpoint-2").is_none());
+    // The app is reached over https.
+    assert!(said(&runtime).contains("https://box.example.ts.net/mcp"));
+
+    press(&mut runtime, "endpoint-1/set-default");
+    let reachable = main_of(&runtime).reachable().expect("an address");
+    assert_eq!(reachable.url, "http://198.51.100.7:4773");
+    assert!(runtime.find("endpoint-1/default").is_some());
+    assert!(runtime.find("endpoint-0/set-default").is_some());
+    press(&mut runtime, "more-addresses");
+    assert!(runtime.find("endpoint-0").is_none());
+
+    // The choice stays when the page is opened again.
+    press(&mut runtime, "close-settings");
+    main_mut(&mut runtime).open_settings(Page::Access);
+    settle(&mut runtime);
+    let may = vec!["environment:maintain".to_owned()];
+    let policy = Some("remote-reachable".to_owned());
+    answer(
+        &mut runtime,
+        Ok(Reply::Session {
+            scopes: may,
+            policy,
+        }),
+    );
+    let reachable = main_of(&runtime).reachable().expect("an address");
+    assert_eq!(reachable.url, "http://198.51.100.7:4773");
+}
+
+#[test]
+fn without_the_maintain_scope_nothing_is_said_of_the_network() {
+    let mut runtime = scene("access-network");
+    press(&mut runtime, "close-settings");
+    main_mut(&mut runtime).open_settings(Page::Access);
+    settle(&mut runtime);
+    let may = vec!["access:read".to_owned()];
+    let policy = Some("remote-reachable".to_owned());
+    answer(
+        &mut runtime,
+        Ok(Reply::Session {
+            scopes: may,
+            policy,
+        }),
+    );
+    assert!(runtime.find("network-access").is_none());
+    assert!(runtime.find("reachable").is_none());
+    // The address for an agent is for everybody who is let in.
+    assert!(runtime.find("copy-mcp").is_some());
+}
+
+/// The dialog that gives an agent the server's URL: the level, and the code asked for on a press.
+#[test]
+fn an_agent_is_given_a_level_and_a_code_for_it() {
+    let mut runtime = scene("access-mcp");
+    assert!(said(&runtime).contains("Which app?"));
+    press(&mut runtime, "app-claude");
+    press(&mut runtime, "mcp-next");
+    assert!(said(&runtime).contains("What can Claude do?"));
+    assert_eq!(main_of(&runtime).mcp_level(), Some("auto"));
+    press(&mut runtime, "level-full-access");
+    press(&mut runtime, "mcp-next");
+    assert!(said(&runtime).contains("Open in Claude"));
+    assert!(said(&runtime).contains("https://talia.example.com/mcp"));
+    assert!(said(&runtime).contains("Code to approve Full access"));
+
+    press(&mut runtime, "get-code");
+    let want = Ask::ApprovalCode {
+        access: "full-access",
+    };
+    assert_eq!(asked(&runtime).1, want);
+    answer(&mut runtime, Ok(Reply::Code(Secret::new(CODE))));
+    assert!(runtime.find("code-expires").is_some());
+    assert!(!said(&runtime).contains(CODE));
+    let tree = format!("{:?}", runtime.accessibility_tree());
+    assert!(!tree.contains(CODE), "{tree}");
+
+    // Another level takes the code away.
+    press(&mut runtime, "mcp-back");
+    press(&mut runtime, "level-read-only");
+    press(&mut runtime, "mcp-next");
+    assert!(main_of(&runtime).approval_code().is_none());
+    assert!(runtime.find("get-code").is_some());
+
+    press(&mut runtime, "mcp-done");
+    assert!(main_of(&runtime).mcp_wizard().is_none());
+}
+
+#[test]
+fn a_code_that_does_not_come_is_said_and_a_late_one_is_not_kept() {
+    let mut runtime = scene("access-mcp-level");
+    press(&mut runtime, "mcp-next");
+    press(&mut runtime, "get-code");
+    let refused = Refusal {
+        tag: "Refused".to_owned(),
+        text: String::new(),
+    };
+    answer(&mut runtime, Err(refused));
+    assert!(said(&runtime).contains("Could not get a code from"));
+    press(&mut runtime, "get-code");
+    press(&mut runtime, "mcp-done");
+    answer(&mut runtime, Ok(Reply::Code(Secret::new(CODE))));
+    assert!(main_of(&runtime).mcp_wizard().is_none());
+    main_mut(&mut runtime).open_mcp_wizard();
+    assert!(main_of(&runtime).approval_code().is_none());
+}
+
+#[test]
+fn an_address_no_cloud_reaches_offers_the_apps_that_run_beside_it() {
+    let runtime = scene("access-mcp-private");
+    assert!(runtime.find("app-openclaw").is_some());
+    assert!(runtime.find("app-hermes-agent").is_some());
+    assert!(runtime.find("app-claude").is_none());
+    assert!(said(&runtime).contains("need a public address"));
+}
+
+#[test]
+fn a_session_gives_an_agent_no_more_than_it_has() {
+    let mut runtime = scene("access-mcp");
+    press(&mut runtime, "mcp-close");
+    press(&mut runtime, "close-settings");
+    main_mut(&mut runtime).open_settings(Page::Access);
+    settle(&mut runtime);
+    let may = vec!["access:write".to_owned(), "orchestration:read".to_owned()];
+    let policy = None;
+    answer(
+        &mut runtime,
+        Ok(Reply::Session {
+            scopes: may,
+            policy,
+        }),
+    );
+    press(&mut runtime, "use-in-another-app");
+    assert_eq!(main_of(&runtime).mcp_level(), Some("read-only"));
+    assert!(main_of(&runtime).level_refusal("auto").is_some());
+    main_mut(&mut runtime).choose_level("full-access");
+    assert_eq!(main_of(&runtime).mcp_level(), Some("read-only"));
 }

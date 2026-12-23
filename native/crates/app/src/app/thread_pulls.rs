@@ -12,6 +12,7 @@ use talia_native_client::thread_pulls::input::{self, Resolved};
 use talia_native_client::thread_pulls::{self, Link, Sort, url};
 
 use super::Main;
+use super::notices::Notice;
 use super::right::Surface;
 
 #[derive(Default)]
@@ -64,7 +65,7 @@ impl Which {
         }
     }
 
-    fn means(&self, link: &Link) -> bool {
+    pub(super) fn means(&self, link: &Link) -> bool {
         link.number == self.number && link.repository == self.repository && link.host == self.host
     }
 
@@ -141,8 +142,8 @@ impl Main {
     }
 
     pub fn sort_pulls(&mut self, sort: Sort) {
-        self.thread_pulls.sort = sort;
         self.thread_pulls.sorting = false;
+        self.keep_preference(Sort::KEPT, sort.id().into());
     }
 
     /// The repository of the open thread's project.
@@ -238,9 +239,25 @@ impl Main {
                 None => {
                     if let Err(refusal) = answer {
                         let why = refusal_words(&refusal);
-                        main.notice = Some(format!("Could not link #{named}: {why}"));
+                        main.say(None, format!("Could not link #{named}: {why}"));
                     }
                 }
+            }
+        });
+    }
+
+    /// Links the change request at `address` to the open thread, from a link's menu.
+    pub(super) fn link_pull_at(&mut self, address: &str) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let Some(command) = thread_pulls::link_command(&thread, address) else {
+            return;
+        };
+        self.call(Call::command(command), move |main, answer| {
+            if let Err(refusal) = answer {
+                let why = refusal_words(&refusal);
+                main.notify(Notice::error("Unable to link pull request").text(why));
             }
         });
     }
@@ -260,7 +277,7 @@ impl Main {
         self.call(Call::command(command), move |main, answer| {
             if let Err(refusal) = answer {
                 let why = refusal_words(&refusal);
-                main.notice = Some(format!("Could not unlink #{number}: {why}"));
+                main.say(None, format!("Could not unlink #{number}: {why}"));
             }
         });
     }

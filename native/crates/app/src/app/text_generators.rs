@@ -124,7 +124,7 @@ impl Main {
     }
 
     #[must_use]
-    pub fn server_label(&self) -> String {
+    pub fn generators_server(&self) -> String {
         let label = &self.server_config().value()["environment"]["label"];
         label.as_str().unwrap_or("this server").to_owned()
     }
@@ -204,7 +204,7 @@ impl Main {
     }
 
     fn not_saved(&self, refusal: &Refusal) -> String {
-        let label = self.server_label();
+        let label = self.generators_server();
         format!("Could not save on {label}: {}", refusal_words(refusal))
     }
 

@@ -42,7 +42,7 @@ pub(super) fn new_without_project(main: &mut Main, tx: &mut Tx) -> bool {
 pub(super) fn stop(main: &mut Main) -> bool {
     let running = main.is_running() && main.new_draft().is_none();
     if running {
-        main.stop();
+        main.stop(main.time_noted());
     }
     running
 }

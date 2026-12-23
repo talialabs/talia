@@ -27,7 +27,8 @@ use crate::fetch::{Digest, FetchError, Fetcher, Progress, Remote};
 
 /// The most a package may unpack to.
 const UNPACKED_LIMIT: u64 = 512 << 20;
-/// Written last: a folder without it is not whole.
+/// Written last: a folder without it is not whole. It names the folder, and
+/// then every file in it.
 const COMPLETE: &str = ".talia-complete";
 
 /// What an archive may hold, and where its files go.
@@ -35,6 +36,9 @@ const COMPLETE: &str = ".talia-complete";
 pub(crate) enum Layout {
     /// A package of the registry: one top folder, which is left out.
     Package,
+    /// A package that carries its programs for every machine below `bin`: only
+    /// the ones below this folder are unpacked.
+    Only(&'static str),
     /// The library: folders from the top, and links between files beside each
     /// other.
     Library,
@@ -123,65 +127,35 @@ const KOFFI: Package = package!(
 
 /// What dictation needs on this machine, or nothing where it has no engine.
 pub(crate) fn dictation() -> Option<Vec<Archive>> {
-    let (library, koffi) = match (crate::platform::os(), crate::platform::arch()) {
-        ("linux", "x64") => (
-            package!(
-                "@transcribe-cpp/linux-x64-cpu-vulkan",
-                "linux-x64-cpu-vulkan-0.6.0",
-                22_884_209,
-                "e263U+LEvahKQS907B+/gKymIQf0Znl8VzkD2VpJlkzYCj1W6dIkzr7qZcoy/EmKgmEg2g0xqapTZ0OrudIbUA=="
-            ),
-            package!(
-                "@koromix/koffi-linux-x64",
-                "koffi-linux-x64-3.3.6",
-                608_658,
-                "RTRbVTZ1rf1GFowSsbuU2acYoRq66ZwJGh+rTgau1Cat3muv2884p0FRH6UKfwlgWkpjIHJ7N8N0liM7Oe2eAQ=="
-            ),
+    let (os, arch) = (crate::platform::os(), crate::platform::arch());
+    let library = match (os, arch) {
+        ("linux", "x64") => package!(
+            "@transcribe-cpp/linux-x64-cpu-vulkan",
+            "linux-x64-cpu-vulkan-0.6.0",
+            22_884_209,
+            "e263U+LEvahKQS907B+/gKymIQf0Znl8VzkD2VpJlkzYCj1W6dIkzr7qZcoy/EmKgmEg2g0xqapTZ0OrudIbUA=="
         ),
-        ("linux", "arm64") => (
-            package!(
-                "@transcribe-cpp/linux-arm64-cpu-vulkan",
-                "linux-arm64-cpu-vulkan-0.6.0",
-                18_556_425,
-                "e5enhwuzJ9EdO9U/JrLCYunZ8cQm1065GCpI2g4LJ6zz7mSdTfSUegDpLlUX+ScKYUOtjNVT22boWkR8XOITdw=="
-            ),
-            package!(
-                "@koromix/koffi-linux-arm64",
-                "koffi-linux-arm64-3.3.6",
-                605_117,
-                "8LuJcdH74wTg7JcZjnRnb3z+qWPKcEDSv8HRPkWTVD56TFm0CXZXgl/WJ4maDbWem6ZoXxc87a8nQEA+wABzNA=="
-            ),
+        ("linux", "arm64") => package!(
+            "@transcribe-cpp/linux-arm64-cpu-vulkan",
+            "linux-arm64-cpu-vulkan-0.6.0",
+            18_556_425,
+            "e5enhwuzJ9EdO9U/JrLCYunZ8cQm1065GCpI2g4LJ6zz7mSdTfSUegDpLlUX+ScKYUOtjNVT22boWkR8XOITdw=="
         ),
-        ("darwin", "arm64") => (
-            package!(
-                "@transcribe-cpp/darwin-arm64-metal",
-                "darwin-arm64-metal-0.6.0",
-                2_907_098,
-                "T0hXEe/osxe6WVkWGEwyQbCvWy78rJrvEa+iKuvPldSvuWocBFb97kfs7BB+h888kSLovL+ElW/lKuC5UIm6Uw=="
-            ),
-            package!(
-                "@koromix/koffi-darwin-arm64",
-                "koffi-darwin-arm64-3.3.6",
-                411_208,
-                "++V4qscXff/Ya5cE6vOPOomcxk3T5JQu81Uc0fvoso3VVELcoHt2/dz9E0FY0EPyQNIRcWOVg7CgvsPCKId9lg=="
-            ),
+        ("darwin", "arm64") => package!(
+            "@transcribe-cpp/darwin-arm64-metal",
+            "darwin-arm64-metal-0.6.0",
+            2_907_098,
+            "T0hXEe/osxe6WVkWGEwyQbCvWy78rJrvEa+iKuvPldSvuWocBFb97kfs7BB+h888kSLovL+ElW/lKuC5UIm6Uw=="
         ),
-        ("darwin", "x64") => (
-            package!(
-                "@transcribe-cpp/darwin-x64-cpu",
-                "darwin-x64-cpu-0.6.0",
-                1_948_842,
-                "iv/oGJZbllafV7P9FI6q06WHlABl9Ut3B1q1+qGOLytaD6bQSdBqQTzxv0gDhsFxDh7PMh5+JL5pKPRH0tPM5w=="
-            ),
-            package!(
-                "@koromix/koffi-darwin-x64",
-                "koffi-darwin-x64-3.3.6",
-                455_879,
-                "eOyit0eyfkmdXCNlOkG8cNtpQUx+dikr1QsozJdwm7/zH1u7KP5dRtmsaGUMLSUY7cVYSRTUStkwHBrHjBtuzw=="
-            ),
+        ("darwin", "x64") => package!(
+            "@transcribe-cpp/darwin-x64-cpu",
+            "darwin-x64-cpu-0.6.0",
+            1_948_842,
+            "iv/oGJZbllafV7P9FI6q06WHlABl9Ut3B1q1+qGOLytaD6bQSdBqQTzxv0gDhsFxDh7PMh5+JL5pKPRH0tPM5w=="
         ),
         _ => return None,
     };
+    let koffi = koffi_binary(os, arch)?;
     Some([BINDING, KOFFI, library, koffi].map(Archive::from).to_vec())
 }
 
@@ -214,18 +188,125 @@ pub(crate) fn named(name: &str, archives: &[Archive]) -> String {
     named
 }
 
+/// `onnxruntime-common` 1.31.1, MIT.
+const ONNX_COMMON: Package = package!(
+    "onnxruntime-common",
+    "onnxruntime-common-1.31.1",
+    72_322,
+    "F+nnYNiQtmNJ95V6R/isBJqiVpdANCrsMEg1OaF+Bkbl3GAtzWLR7Ng17Ld0QtYtYJyotOHPJzOQn1Y6PLZjpg=="
+);
+/// `onnxruntime-node` 1.31.1, MIT: its programs for every machine.
+const ONNX: Package = package!(
+    "onnxruntime-node",
+    "onnxruntime-node-1.31.1",
+    115_391_311,
+    "ijnSghbDHVWaQ2nDPmVccPlCHI8kH1Mx1aJ4a/qzRP16bBcVs4E3EqZQKZCkhWnbqN1tuQWxagimFtDpbPYYQw=="
+);
+
+/// What runs the model that tidies English dictation, on the machines the
+/// package has programs for: upstream ships it with its server.
+pub(crate) fn onnx(os: &str, arch: &str) -> Option<Vec<Archive>> {
+    let kept = match (os, arch) {
+        ("linux", "x64") => "bin/napi-v6/linux/x64",
+        ("linux", "arm64") => "bin/napi-v6/linux/arm64",
+        ("darwin", "arm64") => "bin/napi-v6/darwin/arm64",
+        _ => return None,
+    };
+    let runtime = Archive {
+        layout: Layout::Only(kept),
+        ..Archive::from(ONNX)
+    };
+    Some(vec![ONNX_COMMON.into(), runtime])
+}
+
+/// What says formulas in words: KaTeX, Speech Rule Engine and what that
+/// loads. Upstream ships them with its server.
+pub(crate) fn math() -> Vec<Archive> {
+    [
+        package!(
+            "katex",
+            "katex-0.18.10",
+            1_499_173,
+            "/B6p9eY9DX7aHBfpkHdpirDTZ5QH9xTwL9y837PWuzuv41O5jFdqNQwVQEQsimY0/iVNkwBY4+4hMfhQ7d4Dbw=="
+        ),
+        package!(
+            "speech-rule-engine",
+            "speech-rule-engine-4.1.5",
+            848_076,
+            "Nx4d44Ca0FQ4ve9WS8Ja6w2zkI9q7JvH1+3nI9zh4aU/vICXTZWzzYR4MyYRkk/5vcF7OMkwjYkX3qrfahfOgg=="
+        ),
+        package!(
+            "commander",
+            "commander-13.1.0",
+            51_398,
+            "/rFeCpNJQbhSZjGVwO9RFV3xPqbnERS8MmIQzCtD/zl6gpJuV/bMLuN92oG3F7d8oDEHHRrujSXNUr8fpjntKw=="
+        ),
+        package!(
+            "@xmldom/xmldom",
+            "xmldom-0.9.12",
+            109_708,
+            "5AXjrcMClTryPe9LgZrygpB1lj7s0S9E0+W+AHaVKAVyHanafK86iPSvG5xHVSp/jC+VH1UXu0TAEmY279xH7A=="
+        ),
+        package!(
+            "wicked-good-xpath",
+            "wicked-good-xpath-1.3.0",
+            12_594,
+            "Gd9+TUn5nXdwj/hFsPVx5cuHHiF5Bwuc30jZ4+ronF1qHK5O7HD0sgmXWSEgwKquT3ClLoKPVbO6qGwVwLzvAw=="
+        ),
+    ]
+    .map(Archive::from)
+    .to_vec()
+}
+
 /// The release of `github.com/pingdotgg/audio.cpp` upstream pins.
 pub(crate) const AUDIO_VERSION: &str = "t3-2026.11.30";
 
-/// The audio.cpp library of this machine, for reading aloud.
+/// What reading aloud needs on a machine: the audio.cpp library, and `koffi`
+/// to call it.
 pub(crate) struct Library {
-    pub archive: Archive,
-    /// The library in it.
+    pub archives: Vec<Archive>,
+    /// The library below the engine's folder.
     pub path: &'static str,
+    /// The backend this build speeds up; every build also runs on the CPU.
+    pub backend: &'static str,
+    /// The oldest glibc it loads on.
+    pub minimum_glibc: Option<&'static str>,
+}
+
+/// `koffi`'s binary for this machine.
+fn koffi_binary(os: &str, arch: &str) -> Option<Package> {
+    Some(match (os, arch) {
+        ("linux", "x64") => package!(
+            "@koromix/koffi-linux-x64",
+            "koffi-linux-x64-3.3.6",
+            608_658,
+            "RTRbVTZ1rf1GFowSsbuU2acYoRq66ZwJGh+rTgau1Cat3muv2884p0FRH6UKfwlgWkpjIHJ7N8N0liM7Oe2eAQ=="
+        ),
+        ("linux", "arm64") => package!(
+            "@koromix/koffi-linux-arm64",
+            "koffi-linux-arm64-3.3.6",
+            605_117,
+            "8LuJcdH74wTg7JcZjnRnb3z+qWPKcEDSv8HRPkWTVD56TFm0CXZXgl/WJ4maDbWem6ZoXxc87a8nQEA+wABzNA=="
+        ),
+        ("darwin", "arm64") => package!(
+            "@koromix/koffi-darwin-arm64",
+            "koffi-darwin-arm64-3.3.6",
+            411_208,
+            "++V4qscXff/Ya5cE6vOPOomcxk3T5JQu81Uc0fvoso3VVELcoHt2/dz9E0FY0EPyQNIRcWOVg7CgvsPCKId9lg=="
+        ),
+        ("darwin", "x64") => package!(
+            "@koromix/koffi-darwin-x64",
+            "koffi-darwin-x64-3.3.6",
+            455_879,
+            "eOyit0eyfkmdXCNlOkG8cNtpQUx+dikr1QsozJdwm7/zH1u7KP5dRtmsaGUMLSUY7cVYSRTUStkwHBrHjBtuzw=="
+        ),
+        _ => return None,
+    })
 }
 
 /// The library built for `os` and `arch`, in Node's names for them.
 pub(crate) fn library(os: &str, arch: &str) -> Option<Library> {
+    let koffi = [KOFFI, koffi_binary(os, arch)?].map(Archive::from);
     let (name, size, sha256, path) = match (os, arch) {
         ("darwin", "arm64") => (
             "macos-arm64-metal",
@@ -257,21 +338,30 @@ pub(crate) fn library(os: &str, arch: &str) -> Option<Library> {
         "https://github.com/pingdotgg/audio.cpp/releases/download/{AUDIO_VERSION}/\
          audio-{AUDIO_VERSION}-lib-{name}.tar.gz"
     );
-    Some(Library {
-        archive: Archive {
-            into: String::new(),
-            remote: Remote {
-                url,
-                size,
-                digest: Digest::Sha256(sha256.to_owned()),
-            },
-            layout: Layout::Library,
+    let library = Archive {
+        into: String::new(),
+        remote: Remote {
+            url,
+            size,
+            digest: Digest::Sha256(sha256.to_owned()),
         },
+        layout: Layout::Library,
+    };
+    let (backend, minimum_glibc) = match (os, arch) {
+        ("darwin", "arm64") => ("metal", None),
+        ("darwin", _) => ("cpu", None),
+        _ => ("vulkan", Some("2.28")),
+    };
+    Some(Library {
+        archives: std::iter::once(library).chain(koffi).collect(),
         path,
+        backend,
+        minimum_glibc,
     })
 }
 
-/// Sees that one engine is installed at a time.
+/// Sees that what goes by it is installed one at a time. An engine goes by the
+/// same one always; others may be installed beside it.
 #[derive(Default)]
 pub(crate) struct Installer(tokio::sync::Mutex<()>);
 
@@ -319,8 +409,16 @@ impl Engine {
         self.directory.join(&self.name)
     }
 
+    /// Whether all of it is there. One file that has gone since has the folder
+    /// built again: `require` would look for a missing package in the folders
+    /// above this one, and run what it finds there.
     pub(crate) fn installed(&self) -> bool {
-        self.root().join(COMPLETE).is_file()
+        let root = self.root();
+        let Ok(mark) = std::fs::read_to_string(root.join(COMPLETE)) else {
+            return false;
+        };
+        let mut files = mark.lines().skip(1).peekable();
+        files.peek().is_some() && files.all(|file| root.join(file).symlink_metadata().is_ok())
     }
 
     /// The bytes of all its archives.
@@ -359,7 +457,7 @@ impl Engine {
         fetcher: &Fetcher,
         progress: &Progress,
     ) -> Result<(), FetchError> {
-        let mut before = 0;
+        let (mut before, mut placed) = (0, 0);
         let start = progress.before.load(Ordering::Relaxed);
         for (index, archive) in self.archives.iter().enumerate() {
             progress.before.store(start + before, Ordering::Relaxed);
@@ -381,15 +479,24 @@ impl Engine {
             });
             let unpacked = unpacked.await.map_err(io::Error::other)?;
             let _ = std::fs::remove_file(&file);
-            unpacked?;
+            placed += unpacked?;
             before += archive.remote.size;
         }
         // The mark says that all is there, so all is on disk before it.
         let folder = staged.folder.clone();
-        let synced = tokio::task::spawn_blocking(move || sync_tree(&folder));
-        synced.await.map_err(io::Error::other)??;
+        let synced = tokio::task::spawn_blocking(move || {
+            let mut files = String::new();
+            sync_tree(&folder, "", &mut files).map(|()| files)
+        });
+        let files = synced.await.map_err(io::Error::other)??;
+        // Without one of them the folder would count as whole for good.
+        if files.lines().count() != placed {
+            return Err(
+                io::Error::other("files of an engine went away while it was unpacked").into(),
+            );
+        }
         let mark = staged.folder.join(COMPLETE);
-        std::fs::write(&mark, &self.name)?;
+        std::fs::write(&mark, format!("{}\n{files}", self.name))?;
         std::fs::File::open(&mark)?.sync_all()?;
         std::fs::File::open(&staged.folder)?.sync_all()?;
         self.remove()?;
@@ -415,10 +522,12 @@ impl Engine {
         }
     }
 
-    /// Removes folders an unpacking or a removal that did not finish left.
-    /// What was downloaded of an archive stays, to go on from.
+    /// Removes folders an unpacking or a removal of this engine that did not
+    /// finish left: another engine may be unpacked at this moment. What was
+    /// downloaded of an archive stays, to go on from.
     fn sweep(&self) {
-        self.remove_others(|name| name.ends_with(".part") && !name.contains(".tgz"));
+        let own = format!("{}.", self.name);
+        self.remove_others(|name| name.starts_with(&own) && name.ends_with(".part"));
     }
 
     /// Removes the engines of earlier versions, and what was downloaded of
@@ -472,16 +581,22 @@ impl Drop for Staged {
     }
 }
 
-/// Writes every file and folder below `folder` to disk.
-fn sync_tree(folder: &Path) -> io::Result<()> {
+/// Writes every file and folder below `folder` to disk, and adds to `files`
+/// a line with the path of each file and link, which is `below` in the engine's.
+fn sync_tree(folder: &Path, below: &str, files: &mut String) -> io::Result<()> {
     for entry in std::fs::read_dir(folder)? {
         let entry = entry?;
         let kind = entry.file_type()?;
+        let name = entry.file_name().into_string();
+        let name = name.map_err(|_| refused("a name that is not text"))?;
         if kind.is_dir() {
-            sync_tree(&entry.path())?;
-        } else if kind.is_file() {
+            sync_tree(&entry.path(), &format!("{below}{name}/"), files)?;
+            continue;
+        }
+        if kind.is_file() {
             std::fs::File::open(entry.path())?.sync_all()?;
         }
+        let _ = writeln!(files, "{below}{name}");
     }
     std::fs::File::open(folder)?.sync_all()
 }
@@ -498,7 +613,7 @@ fn refused(what: &str) -> io::Error {
 fn place(path: &Path, into: &Path, layout: Layout) -> io::Result<PathBuf> {
     let mut parts = path.components().peekable();
     while parts.next_if_eq(&Component::CurDir).is_some() {}
-    if layout == Layout::Package && !matches!(parts.next(), Some(Component::Normal(_))) {
+    if layout != Layout::Library && !matches!(parts.next(), Some(Component::Normal(_))) {
         return Err(refused("a path that starts elsewhere"));
     }
     let mut placed = into.to_owned();
@@ -511,19 +626,25 @@ fn place(path: &Path, into: &Path, layout: Layout) -> io::Result<PathBuf> {
     Ok(placed)
 }
 
+/// Whether `path` is a folder on the way to `kept`.
+fn kept_above(path: &Path, kept: &str) -> bool {
+    Path::new(kept).starts_with(path)
+}
+
 /// Whether a link to `target` stays in the folder it is in: one plain name.
 fn beside(target: &Path) -> bool {
     let mut parts = target.components();
     matches!(parts.next(), Some(Component::Normal(_))) && parts.next().is_none()
 }
 
-/// Unpacks a `.tar.gz` into `into`, which it makes.
-fn unpack(archive: &Path, into: &Path, layout: Layout, given_up: &AtomicBool) -> io::Result<()> {
+/// Unpacks a `.tar.gz` into `into`, which it makes, and says how many files
+/// and links that were.
+fn unpack(archive: &Path, into: &Path, layout: Layout, given_up: &AtomicBool) -> io::Result<usize> {
     let mut archive = tar::Archive::new(GzDecoder::new(std::fs::File::open(archive)?));
     let mut folders = std::fs::DirBuilder::new();
     folders.recursive(true).mode(0o700);
     folders.create(into)?;
-    let mut total = 0_u64;
+    let (mut total, mut placed) = (0_u64, 0);
     for entry in archive.entries()? {
         if given_up.load(Ordering::SeqCst) {
             return Err(io::Error::from(io::ErrorKind::Interrupted));
@@ -531,6 +652,12 @@ fn unpack(archive: &Path, into: &Path, layout: Layout, given_up: &AtomicBool) ->
         let mut entry = entry?;
         let kind = entry.header().entry_type();
         let path = place(&entry.path()?, into, layout)?;
+        if let Layout::Only(kept) = layout {
+            let within = path.strip_prefix(into).unwrap_or(&path);
+            if within.starts_with("bin") && !within.starts_with(kept) && !kept_above(within, kept) {
+                continue;
+            }
+        }
         if kind.is_dir() {
             folders.create(&path)?;
             continue;
@@ -542,6 +669,7 @@ fn unpack(archive: &Path, into: &Path, layout: Layout, given_up: &AtomicBool) ->
             let target = entry.link_name()?.filter(|target| beside(target));
             let target = target.ok_or_else(|| refused("a link that leaves its folder"))?;
             std::os::unix::fs::symlink(target, &path)?;
+            placed += 1;
             continue;
         }
         if !kind.is_file() {
@@ -558,6 +686,35 @@ fn unpack(archive: &Path, into: &Path, layout: Layout, given_up: &AtomicBool) ->
         if total > UNPACKED_LIMIT {
             return Err(refused("more than a package may"));
         }
+        placed += 1;
     }
-    Ok(())
+    Ok(placed)
+}
+
+#[cfg(test)]
+mod reading_pins {
+    use super::*;
+
+    /// The library is pinned as upstream's `runtime.ts` pins it.
+    #[test]
+    fn the_library_is_upstreams() -> anyhow::Result<()> {
+        let recorded = include_str!("../../tests/upstream/reading.json");
+        let recorded: serde_json::Value = serde_json::from_str(recorded)?;
+        let pins = recorded["pins"].as_array().map_or(&[][..], Vec::as_slice);
+        assert_eq!(pins.len(), 4);
+        for pin in pins {
+            let text = |name: &str| pin[name].as_str().unwrap_or_default();
+            let ours = library(text("platform"), text("arch"));
+            let ours = ours.ok_or_else(|| anyhow::anyhow!("no library"))?;
+            let remote = ours.archives.first().map(|archive| &archive.remote);
+            let remote = remote.ok_or_else(|| anyhow::anyhow!("no archive"))?;
+            assert_eq!(remote.url, text("url"));
+            assert_eq!(Some(remote.size), pin["size"].as_u64());
+            assert!(matches!(&remote.digest, Digest::Sha256(d) if d == text("sha256")));
+            assert_eq!(ours.path, text("library"));
+            assert_eq!(ours.backend, text("backend"));
+            assert_eq!(ours.minimum_glibc, pin["minimumGlibc"].as_str());
+        }
+        Ok(())
+    }
 }

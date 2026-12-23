@@ -21,6 +21,7 @@ fn place(row: &ThreadRow) -> Place<'_> {
 impl Main {
     pub(super) fn refold(&mut self) {
         self.follow_opening();
+        self.keep_cards();
         let asks = { self.thread_row() }.is_some_and(|row| row.state == ThreadState::NeedsInput);
         let thread = self.thread().filter(|_| self.held.is_none());
         let mut rows = thread.map_or_else(Vec::new, |thread| {
@@ -69,10 +70,19 @@ impl Main {
         self.navigate_refold();
     }
 
+    /// Makes and drops what the cards that wait for an answer need.
+    pub(super) fn keep_cards(&mut self) {
+        self.keep_secret_forms();
+        self.keep_mcp_sign_ins();
+        self.keep_handoffs();
+        self.keep_links();
+    }
+
     pub(super) fn aside(&self, row: &Row) -> Aside {
         let mut aside = Aside::default();
         if let Row::Answer(item) = row {
             aside.fork = self.fork_button(item);
+            aside.reading = self.reads_aloud().then(|| self.reading_of(&item.id));
         }
         let (Row::Item(item) | Row::Member(item) | Row::Card { item, .. }) = row else {
             return aside;
@@ -80,6 +90,10 @@ impl Main {
         aside.events = self.told_events(item);
         let detail = |item: &str| self.own_detail(item).cloned();
         match &item.kind {
+            Kind::Secret(_) => aside.secret = self.secrets.revision(&item.id),
+            Kind::McpSignIn(asked) => aside.mcp = Some(self.mcp_card(asked)),
+            Kind::Handoff(_) => aside.handoff = self.handoff_cards.revision(&item.id),
+            Kind::Link(_) => aside.link = self.link_cards.revision(&item.id),
             Kind::User { .. } => {
                 aside.rewind = self.rewind_button(&item.id);
                 aside.opening = self.opening_of(item);

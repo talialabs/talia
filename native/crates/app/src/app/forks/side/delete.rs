@@ -59,7 +59,7 @@ impl Main {
                     } else {
                         "Could not delete the side chat."
                     };
-                    main.notice = Some(format!("{said} {}", refusal.text));
+                    main.say_here(format!("{said} {}", refusal.text));
                 }
             }
         });

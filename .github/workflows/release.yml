@@ -237,7 +237,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.app == 'true'
     runs-on: macos-15
-    timeout-minutes: 60
+    # It builds the server as well, which alone takes 45 minutes on these machines.
+    timeout-minutes: 120
     env:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
     steps:
@@ -307,15 +308,19 @@ jobs:
           record="$HOME/.talia/userdata/server-runtime.json"
           [ ! -f "$record" ] || kill "$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["pid"])' "$record")" || true
           echo "PASS"
-      # What native/scripts/sign-mac will ask of it: the hardened runtime, with no entitlement. Signed
-      # for this machine only, here, to see that the app still draws and starts so.
+      # What native/scripts/sign-mac will ask of it: the hardened runtime, with the microphone
+      # as its one entitlement. Signed for this machine only, here, to see that the app still draws and
+      # starts so.
       - name: The same with the hardened runtime
         timeout-minutes: 5
         run: |
           set -euo pipefail
           app="$RUNNER_TEMP/unpacked/talia-mac-app-arm64/talia.app"
           codesign --force --options runtime --sign - "$app/Contents/MacOS/talia"
-          codesign --force --options runtime --sign - "$app"
+          codesign --force --options runtime --entitlements src/native/scripts/mac-app.entitlements \
+            --sign - "$app"
+          codesign --display --entitlements - --xml "$app" >"$RUNNER_TEMP/entitlements.txt"
+          grep -q com.apple.security.device.audio-input "$RUNNER_TEMP/entitlements.txt"
           codesign --display --verbose=2 "$app" 2>&1 | tee "$RUNNER_TEMP/signed.txt"
           grep -q 'flags=.*runtime' "$RUNNER_TEMP/signed.txt"
           program="$app/Contents/MacOS/talia-native"
@@ -510,6 +515,9 @@ jobs:
             codesign --verify --strict "$app"
             codesign --display --verbose=2 "$app" >signature.txt 2>&1
             grep -q 'flags=.*runtime' signature.txt || fail "not signed with the hardened runtime"
+            codesign --display --entitlements - --xml "$app" >entitlements.txt 2>/dev/null
+            grep -q com.apple.security.device.audio-input entitlements.txt ||
+              fail "signed without the microphone's entitlement: macOS would refuse dictation"
             grep -qxF "Identifier=dev.talialabs.talia.native" signature.txt || fail "another bundle id than talia's"
             grep -qxF "TeamIdentifier=$TEAM" signature.txt || fail "not signed by the team in APPLE_TEAM_ID"
             # Sealed by the signature, unlike the VERSION file beside the app.

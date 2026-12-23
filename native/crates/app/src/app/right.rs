@@ -22,6 +22,8 @@ pub enum Surface {
     Terminal(String),
     /// A file, by its path in the thread's folder.
     File(String),
+    /// A file that came with a message, by its attachment.
+    Attachment { id: String, name: String },
     /// The tree of the thread's folder.
     Files,
     /// A pull request of the thread's project.
@@ -41,6 +43,8 @@ pub enum Surface {
     Device(Option<DeviceTab>),
     /// The pull requests the thread is linked to.
     PullRequests,
+    /// Every subagent the thread has started.
+    Subagents,
 }
 
 impl Surface {
@@ -52,6 +56,7 @@ impl Surface {
             Self::Diff => "diff".to_owned(),
             Self::Terminal(terminal) => format!("terminal:{terminal}"),
             Self::File(path) => format!("file:{path}"),
+            Self::Attachment { id, .. } => format!("attachment:{id}"),
             Self::Files => "files".to_owned(),
             Self::PullRequest {
                 project: _,
@@ -70,6 +75,7 @@ impl Surface {
             }
             Self::Issue { id, .. } => format!("issue:{id}"),
             Self::PullRequests => "pull-requests".to_owned(),
+            Self::Subagents => "subagents".to_owned(),
         }
     }
 
@@ -81,6 +87,7 @@ impl Surface {
             Self::Diff => "Diff".to_owned(),
             Self::Terminal(_) => "Terminal".to_owned(),
             Self::File(path) => path.rsplit(['/', '\\']).next().unwrap_or(path).to_owned(),
+            Self::Attachment { name, .. } => name.clone(),
             Self::Files => "Files".to_owned(),
             Self::PullRequest { number, .. } => format!("#{number}"),
             Self::Browser(_) => "Browser".to_owned(),
@@ -88,6 +95,7 @@ impl Surface {
             Self::Device(Some(tab)) => tab.name.clone(),
             Self::Issue { key, .. } => key.clone(),
             Self::PullRequests => "Linked items".to_owned(),
+            Self::Subagents => "Subagents".to_owned(),
         }
     }
 }
@@ -337,6 +345,9 @@ impl Main {
     fn closed_surface(&mut self, thread: &str, surface: &Surface) {
         if let Surface::File(path) = surface {
             self.forget_file(path);
+        }
+        if let Surface::Attachment { id, .. } = surface {
+            self.forget_attachment(id);
         }
         if let Surface::Side(side) = surface {
             self.delete_unused_side(thread, side);

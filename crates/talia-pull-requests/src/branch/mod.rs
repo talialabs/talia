@@ -1,12 +1,14 @@
 //! The pull request of the branch a checkout is on, as its status shows it
 //! (`lookupStatusPr` and `findLatestPrForHeadContext`, `GitManager.ts`).
 
+mod azure;
 mod bitbucket;
 mod checkout;
 mod creation;
 mod head;
 mod ids;
 mod repo;
+mod words;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -24,6 +26,7 @@ use talia_prims::DateTimeUtc;
 use self::head::{Forge, HeadContext, Query, forge_of};
 use self::ids::RepositoryIds;
 use self::repo::Repo;
+use crate::azure::Az;
 use crate::bitbucket::Bitbucket;
 use crate::forgejo::ForgejoCli;
 use crate::github::{GitHub, GitHubError, HeadPullRequest, HostSettings, State, Wanted};
@@ -58,9 +61,15 @@ struct Found {
 
 #[derive(Debug)]
 struct Cached {
-    /// `None` for a lookup that failed.
-    found: Option<Found>,
+    /// `Err` for a lookup that failed, with why if upstream has words for it.
+    found: Result<Found, Option<String>>,
     expires: i64,
+}
+
+/// A listing that failed, and why in upstream's words.
+struct Unlisted {
+    error: Box<GitHubError>,
+    said: Option<String>,
 }
 
 /// Held while it is read, so that one reads for all who ask.
@@ -72,6 +81,7 @@ struct Status {
     pr: Option<Value>,
     head_sha: Option<String>,
     failed: bool,
+    failure: Option<String>,
 }
 
 /// The last answer for a branch, to show while it cannot be read.
@@ -91,6 +101,8 @@ struct Memory {
     failures: IndexMap<Key, u32>,
     epochs: HashMap<String, u64>,
     last_known: IndexMap<(String, String), LastKnown>,
+    /// Counts the changes of the account choices.
+    accounts: u64,
 }
 
 /// Reads and remembers the pull request of each branch a status is shown for.
@@ -100,6 +112,7 @@ pub struct BranchLookup {
     glab: Glab,
     gt: ForgejoCli,
     bitbucket: Option<Bitbucket>,
+    az: Option<Az>,
     ids: RepositoryIds,
     environment: HashMap<String, String>,
     memory: Mutex<Memory>,
@@ -145,6 +158,7 @@ impl BranchLookup {
             glab: Glab::new(environment.clone(), git.clone(), clock),
             git,
             bitbucket: None,
+            az: None,
             ids: RepositoryIds::new(github.clone()),
             github,
             environment,
@@ -165,6 +179,14 @@ impl BranchLookup {
         self
     }
 
+    /// Reads Azure DevOps too, over an `az` run with `environment`.
+    #[must_use]
+    pub fn with_azure(mut self, environment: HashMap<String, String>) -> Self {
+        let clock = Arc::clone(self.github.clock());
+        self.az = Some(Az::new(environment, self.git.clone(), clock));
+        self
+    }
+
     /// Tells the sync of linked pull requests of new states.
     #[must_use]
     pub(crate) fn with_notices(mut self, notices: Arc<Notices>) -> Self {
@@ -178,6 +200,16 @@ impl BranchLookup {
 
     fn now(&self) -> i64 {
         self.github.clock().now_millis()
+    }
+
+    /// Drops every answer, which a change of the account choices makes the
+    /// previous account's.
+    pub fn forget_accounts(&self) {
+        let mut memory = self.memory();
+        memory.slots.clear();
+        memory.failures.clear();
+        memory.last_known.clear();
+        memory.accounts += 1;
     }
 
     /// The forge requests about the folder go to: of the branch's remote if it
@@ -220,22 +252,39 @@ impl BranchLookup {
         forge: &Forge,
         selector: &str,
         wanted: Wanted,
-    ) -> Result<Vec<HeadPullRequest>, GitHubError> {
+    ) -> Result<Vec<HeadPullRequest>, Unlisted> {
         if forge.kind == "gitlab" {
             let cwd = repo.folder().to_string_lossy();
             let listed = self.glab.merge_requests(&cwd, selector, wanted, PAGE);
-            return listed.await.map_err(|error| GitHubError::Request {
-                host: "gitlab".to_owned(),
-                operation: "listMergeRequests".to_owned(),
-                cause: error.to_string(),
+            return listed.await.map_err(|error| Unlisted {
+                said: Some(words::gitlab(error)),
+                error: Box::new(GitHubError::Request {
+                    host: "gitlab".to_owned(),
+                    operation: "listMergeRequests".to_owned(),
+                    cause: error.to_string(),
+                }),
             });
         }
         if forge.kind == "bitbucket" {
             let listed = self.bitbucket_list(repo, selector, wanted, PAGE);
-            return listed.await.map_err(|error| GitHubError::Request {
-                host: "bitbucket".to_owned(),
-                operation: "listPullRequests".to_owned(),
-                cause: error.to_string(),
+            return listed.await.map_err(|error| Unlisted {
+                said: None,
+                error: Box::new(GitHubError::Request {
+                    host: "bitbucket".to_owned(),
+                    operation: "listPullRequests".to_owned(),
+                    cause: error.to_string(),
+                }),
+            });
+        }
+        if forge.kind == "azure-devops" {
+            let listed = self.azure_list(repo, forge, selector, wanted, PAGE);
+            return listed.await.map_err(|error| Unlisted {
+                said: None,
+                error: Box::new(GitHubError::Request {
+                    host: "azure-devops".to_owned(),
+                    operation: "listPullRequests".to_owned(),
+                    cause: error.to_string(),
+                }),
             });
         }
         if forge.kind == "forgejo" {
@@ -244,25 +293,34 @@ impl BranchLookup {
             let listed =
                 self.gt
                     .pull_requests(&cwd, &forge.remote_url, selector, open_only, PAGE as usize);
-            return listed.await.map_err(|error| GitHubError::Request {
-                host: "forgejo".to_owned(),
-                operation: "listPullRequests".to_owned(),
-                cause: error.to_string(),
+            return listed.await.map_err(|error| Unlisted {
+                said: None,
+                error: Box::new(GitHubError::Request {
+                    host: "forgejo".to_owned(),
+                    operation: "listPullRequests".to_owned(),
+                    cause: error.to_string(),
+                }),
             });
         }
         let Some(repository) = head::listing_repository(repo, forge).await else {
-            return Err(GitHubError::NotFound {
+            let error = GitHubError::NotFound {
                 host: "github.com".to_owned(),
                 operation: "listPullRequestsByHead".to_owned(),
                 errors: Vec::new(),
                 credential: None,
                 account: None,
                 repository_visible: false,
-            });
+            };
+            let error = Box::new(error);
+            return Err(Unlisted { error, said: None });
         };
-        self.github
-            .pull_requests_by_head(&repository, selector, wanted, PAGE, false)
-            .await
+        let listed = self
+            .github
+            .pull_requests_by_head(&repository, selector, wanted, PAGE, false);
+        listed.await.map_err(|error| Unlisted {
+            said: Some(words::github(&error, &repository)),
+            error: Box::new(error),
+        })
     }
 
     /// The first open one of the branch.
@@ -272,7 +330,7 @@ impl BranchLookup {
         forge: &Forge,
         context: &HeadContext,
         owner_selector: Option<String>,
-    ) -> Result<Option<HeadPullRequest>, GitHubError> {
+    ) -> Result<Option<HeadPullRequest>, Unlisted> {
         for selector in selectors(context, owner_selector) {
             let listed = self.list(repo, forge, &selector, Wanted::Open).await?;
             if let Some(mut found) = listed.into_iter().find(|pr| head::matches(pr, context)) {
@@ -291,7 +349,7 @@ impl BranchLookup {
         forge: &Forge,
         context: &HeadContext,
         default_branch: Option<&str>,
-    ) -> Result<Option<HeadPullRequest>, GitHubError> {
+    ) -> Result<Option<HeadPullRequest>, Unlisted> {
         let owned = |branch: &str| {
             context
                 .head_owner
@@ -329,7 +387,7 @@ impl BranchLookup {
         Ok(found.into_iter().next())
     }
 
-    async fn read(&self, repo: &Repo<'_>, key: &Key) -> Result<Found, GitHubError> {
+    async fn read(&self, repo: &Repo<'_>, key: &Key) -> Result<Found, Unlisted> {
         let query = Query {
             branch: &key.branch,
             upstream_ref: key.upstream_ref.as_deref(),
@@ -352,7 +410,7 @@ impl BranchLookup {
             .forge(&key.cwd, repo, context.remote_name.as_deref())
             .await;
         // Other forges have no login here, so they have nothing to say.
-        let spoken = ["github", "gitlab", "forgejo", "bitbucket"];
+        let spoken = ["github", "gitlab", "forgejo", "bitbucket", "azure-devops"];
         let Some(forge) = forge.filter(|forge| spoken.contains(&forge.kind.as_str())) else {
             return Ok(none(context));
         };
@@ -363,7 +421,12 @@ impl BranchLookup {
     }
 
     /// The cached lookup of `key`, read if it is old.
-    async fn cached(&self, repo: &Repo<'_>, key: &Key, refresh_missing: bool) -> Option<Found> {
+    async fn cached(
+        &self,
+        repo: &Repo<'_>,
+        key: &Key,
+        refresh_missing: bool,
+    ) -> Result<Found, Option<String>> {
         let slot = {
             let mut memory = self.memory();
             keep_within(&mut memory.slots, key);
@@ -374,7 +437,11 @@ impl BranchLookup {
             && cached.expires > self.now()
         {
             // A read that failed is tried again too.
-            let missing = cached.found.as_ref().is_none_or(|f| f.latest.is_none());
+            let missing = cached
+                .found
+                .as_ref()
+                .ok()
+                .is_none_or(|f| f.latest.is_none());
             if !(refresh_missing && missing) {
                 return cached.found.clone();
             }
@@ -391,7 +458,7 @@ impl BranchLookup {
                     _ => SETTLED_TTL,
                 }
             }
-            Err(error) => {
+            Err(Unlisted { error, .. }) => {
                 tracing::warn!(branch = %key.branch, %error, "pull request lookup failed");
                 let mut memory = self.memory();
                 keep_within(&mut memory.failures, key);
@@ -401,7 +468,7 @@ impl BranchLookup {
                 (FAILURE_BASE_TTL * doubled).min(FAILURE_MAX_TTL)
             }
         };
-        let found = found.ok();
+        let found = found.map_err(|unlisted| unlisted.said);
         *slot = Some(Cached {
             found: found.clone(),
             expires: self.now().saturating_add(ttl),
@@ -412,23 +479,28 @@ impl BranchLookup {
     /// The `pr` of the status and the head it was read at.
     async fn status(&self, repo: &Repo<'_>, head: BranchHead<'_>, refresh_missing: bool) -> Status {
         let branch_key = (head.cwd.to_owned(), head.branch.to_owned());
-        let key = {
+        let (accounts, key) = {
             let memory = self.memory();
-            Key {
+            let key = Key {
                 cwd: head.cwd.to_owned(),
                 branch: head.branch.to_owned(),
                 upstream_ref: head.upstream_ref.map(str::to_owned),
                 default_branch: head.default_branch.map(str::to_owned),
                 epoch: memory.epochs.get(head.cwd).copied().unwrap_or_default(),
-            }
-        };
-        let Some(Found { latest, context }) = self.cached(repo, &key, refresh_missing).await else {
-            let (pr, head_sha) = self.fallback(repo, &branch_key, head).await;
-            return Status {
-                pr,
-                head_sha,
-                failed: true,
             };
+            (memory.accounts, key)
+        };
+        let Found { latest, context } = match self.cached(repo, &key, refresh_missing).await {
+            Ok(found) => found,
+            Err(failure) => {
+                let (pr, head_sha) = self.fallback(repo, &branch_key, head).await;
+                return Status {
+                    pr,
+                    head_sha,
+                    failed: true,
+                    failure,
+                };
+            }
         };
         // On the default branch a merged or closed match is usually history of
         // a merge the other way, not what the branch is about.
@@ -444,12 +516,16 @@ impl BranchLookup {
             head_remote_key: context.head_remote_key,
         };
         let mut memory = self.memory();
-        keep_within(&mut memory.last_known, &branch_key);
-        memory.last_known.insert(branch_key, known);
+        // Not what was read while the accounts changed.
+        if memory.accounts == accounts {
+            keep_within(&mut memory.last_known, &branch_key);
+            memory.last_known.insert(branch_key, known);
+        }
         Status {
             pr,
             head_sha,
             failed: false,
+            failure: None,
         }
     }
 
@@ -540,6 +616,7 @@ fn repository_key_of(url: &str) -> Option<String> {
     let split = url.rsplit_once("/-/merge_requests/");
     let split = split.or_else(|| url.rsplit_once("/pulls/"));
     let split = split.or_else(|| url.rsplit_once("/pull-requests/"));
+    let split = split.or_else(|| url.rsplit_once("/pullrequest/"));
     let (repository, number) = split.or_else(|| url.rsplit_once("/pull/"))?;
     number.parse::<u64>().ok()?;
     Some(crate::remote::normalize_url(repository))
@@ -574,7 +651,7 @@ impl BranchLookup {
         if refresh {
             self.memory().slots.shift_remove(&key);
         }
-        let Some(found) = self.cached(&repo, &key, false).await else {
+        let Ok(found) = self.cached(&repo, &key, false).await else {
             return Err(cause(format!(
                 "The pull request of {branch} could not be read."
             )));
@@ -678,6 +755,7 @@ impl BranchPullRequests for BranchLookup {
             pr,
             head_sha,
             failed,
+            failure,
         } = self.status(&repo, head, refresh_missing).await;
         let shipped = self
             .shipped(&repo, head, pr.as_ref(), head_sha.as_deref())
@@ -687,6 +765,7 @@ impl BranchPullRequests for BranchLookup {
             shipped,
             head_sha,
             failed,
+            failure,
         }
     }
 

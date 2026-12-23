@@ -16,6 +16,7 @@ use talia_kernel::testing::CountingUuids;
 use talia_kernel::*;
 use talia_model::*;
 use talia_prims::{Clock, ManualClock};
+use talia_provider::failure::HANDOFF_BUDGET;
 use talia_provider::*;
 use tokio::sync::{Notify, mpsc};
 
@@ -35,6 +36,8 @@ pub enum Prompt {
     #[default]
     Accepted,
     Refused,
+    /// Refused because no room is left for the history of another agent.
+    TooLong,
     /// Refused when the test says so.
     Held,
 }
@@ -148,6 +151,16 @@ impl World {
 
     pub fn fail_writes(&self, count: usize) {
         self.state().fail_writes = count;
+    }
+
+    /// What the failure rows say.
+    pub fn failures(&self) -> Vec<String> {
+        let state = self.state();
+        let items = state.rows.get("turn-item").into_iter().flatten();
+        items
+            .filter_map(|(_, item)| item["failure"]["message"].as_str())
+            .map(str::to_owned)
+            .collect()
     }
 
     pub fn ends(&self) -> usize {
@@ -687,14 +700,17 @@ impl SessionRuntime for World {
             provider_thread: input.provider_thread.id,
             run: input.run_id,
             refused_before_prompt: false,
-            cause: Some(broken("the agent")),
+            cause: Some(match self.prompt {
+                Prompt::TooLong => cause(KnownFailure(HANDOFF_BUDGET.to_owned())),
+                _ => broken("the agent"),
+            }),
         };
         if self.reach("start_turn") {
             return Err(refused);
         }
         match self.prompt {
             Prompt::Accepted => Ok(()),
-            Prompt::Refused => Err(refused),
+            Prompt::Refused | Prompt::TooLong => Err(refused),
             Prompt::Held => {
                 self.refuse.notified().await;
                 Err(refused)

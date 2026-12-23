@@ -3,10 +3,11 @@
 //!
 //! A failure's text is shown to the user and synced to other clients, so it
 //! never repeats an arbitrary error. The cause chain is searched for an error
-//! whose text was written for the user ([`UserFacing`], [`ProcessExited`] and
-//! two of [`AdapterError`]); otherwise the innermost adapter error names what
-//! went wrong in general words. Whatever text is used, credentials are cut out
-//! of it.
+//! whose text was written for the user ([`UserFacing`], [`ProcessExited`],
+//! [`SignInRequired`], [`HandoffDeliveryUncertain`] and two of
+//! [`AdapterError`]); otherwise the innermost adapter error names what went
+//! wrong in general words. Whatever text is used, credentials are cut out of
+//! it.
 //!
 //! Upstream recognises the errors of each agent by name. Here an adapter wraps
 //! such an error in [`UserFacing`] itself.
@@ -45,9 +46,27 @@ const CREDENTIAL: &str =
     "(?:access[_-]?token|api[_-]?key|authorization|credential|password|secret|token)";
 
 /// An error whose text was written for the user.
+pub use crate::error::KnownFailure as UserFacing;
+
+/// The agent answered that it needs a sign-in (`auth_required`, which ACP
+/// numbers -32000). Its own text is not shown.
 #[derive(Clone, Debug, thiserror::Error)]
-#[error("{0}")]
-pub struct UserFacing(pub String);
+#[error("The agent asked for a sign-in.")]
+pub struct SignInRequired(#[source] pub Cause);
+
+/// Nobody knows whether the conversation's history reached the agent
+/// (`ContextHandoffDeliveryUncertainError`).
+#[derive(Clone, Copy, Debug, thiserror::Error)]
+#[error("Historical context delivery is uncertain; replace the native thread before retrying.")]
+pub struct HandoffDeliveryUncertain;
+
+/// `ContextHandoffBudgetError`: no room is left for the history.
+pub const HANDOFF_BUDGET: &str = "The request leaves too little context for a provider handoff. Shorten the request or use a larger-context model; the current request has not been truncated.";
+/// `ContextHandoffBackgroundWorkError`.
+pub const HANDOFF_BACKGROUND_WORK: &str = "The target provider still has background work running. Wait for it to finish or stop it before retrying the handoff.";
+
+const SIGN_IN: &str = "The provider needs you to sign in. Sign in from its provider settings or with its own CLI or app, then retry the turn.";
+const UNCERTAIN: &str = "T3 could not confirm whether conversation history reached the provider. Retry the turn to recover the session.";
 
 /// The agent's process ended on its own.
 #[derive(Clone, Debug, Default, thiserror::Error)]
@@ -120,6 +139,14 @@ fn curated(cause: Option<&(dyn Error + 'static)>) -> Curated {
         }
         if let Some(text) = error.downcast_ref::<UserFacing>() {
             known = Some(text.0.clone());
+            break;
+        }
+        if error.is::<SignInRequired>() {
+            known = Some(SIGN_IN.to_owned());
+            break;
+        }
+        if error.is::<HandoffDeliveryUncertain>() {
+            known = Some(UNCERTAIN.to_owned());
             break;
         }
         if let Some(exited) = error.downcast_ref::<ProcessExited>() {

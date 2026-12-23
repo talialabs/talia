@@ -159,6 +159,35 @@ fn cue_end(source: &Text<'_>, at: usize, cue: &[&str]) -> Option<usize> {
     (end > at).then_some(end)
 }
 
+/// How often the correction cue's words stand in `text` (`countCue`).
+pub(crate) fn count_cue(text: &str, cue: &str) -> usize {
+    let cue = cue
+        .split(js::is_js_whitespace)
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>();
+    if cue.is_empty() {
+        return 0;
+    }
+    // Unlike a filler's, a cue's neighbour is a letter, a digit or `_`.
+    let goes_on = |c: char| c.is_alphanumeric() || c == '_';
+    let source = Text { source: text };
+    let (mut count, mut at) = (0, 0);
+    while let Some(next) = source.after(at) {
+        let found = (!source.before(at).is_some_and(goes_on))
+            .then(|| cue_end(&source, at, &cue))
+            .flatten()
+            .filter(|&end| !source.after(end).is_some_and(goes_on));
+        match found {
+            Some(end) => {
+                count += 1;
+                at = end;
+            }
+            None => at += next.len_utf8(),
+        }
+    }
+    count
+}
+
 /// Removes filler words, but never the words that correct what was said
 /// (`removeSpeechFillerWords`).
 pub(crate) fn remove_filler_words(text: &str, language: &str, cue: Option<&str>) -> String {

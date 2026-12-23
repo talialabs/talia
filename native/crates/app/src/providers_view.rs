@@ -5,10 +5,12 @@
 
 use rune::{Color, El, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{ButtonVariant, ColorPicker, Select, SelectOption, TextInput};
-use talia_native_client::providers::{self as rules, Control, DRIVERS, Driver, Field};
+use talia_native_client::providers::{
+    self as rules, Control, DRIVERS, Driver, Field, Reference, Source,
+};
 use talia_native_client::settings::Provider;
 
-use crate::app::providers::{Editor, RowDraft, Scope, Text};
+use crate::app::providers::{Check, Editor, RowDraft, Scope, SourceAt, SourceDraft, Text};
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
@@ -32,6 +34,8 @@ enum Saves {
     Name,
     Config(&'static str),
     Env(usize),
+    /// The path of a secret provider.
+    Reference(SourceAt),
     Variables,
     /// The wizard's label: the id follows it.
     Label,
@@ -45,6 +49,7 @@ fn save(main: &mut Main, saves: Saves, asked: bool) {
         Saves::Name => main.commit_provider_name(),
         Saves::Config(key) => main.commit_config(key),
         Saves::Env(at) => main.commit_env(at),
+        Saves::Reference(at) => main.commit_reference(at),
         Saves::Variables if asked => main.save_variables(),
         Saves::Variables => {
             main.commit_variables();
@@ -109,7 +114,11 @@ fn input(look: &Look, main: &Main, one: Input) -> Option<El> {
         }
     };
     field = field.on_submit(submit);
-    if !secure && matches!(saves, Saves::Name | Saves::Config(_) | Saves::Variables) {
+    let left = matches!(
+        saves,
+        Saves::Name | Saves::Config(_) | Saves::Variables | Saves::Reference(_)
+    );
+    if !secure && left {
         field = field.on_blur(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 save(main, saves, false);
@@ -154,7 +163,7 @@ fn sign(
 }
 
 /// A row of a card: what it is and means, and its control below.
-fn line(look: &Look, title: &str, about: &str, control: El) -> El {
+pub(crate) fn line(look: &Look, title: &str, about: &str, control: El) -> El {
     let about = (!about.is_empty()).then(|| {
         text(about.to_owned())
             .font(SMALL.lh(18.0))
@@ -525,19 +534,181 @@ pub(crate) fn actions(look: &Look, main: &Main, one: &Provider) -> Option<El> {
     ))
 }
 
-fn variable_row(look: &Look, main: &Main, row_draft: &RowDraft, number: usize) -> El {
+/// What a select shows for a value typed here: no provider's id starts so.
+const TYPED: &str = "__stored__";
+
+/// "Value" or a secret provider, beside a variable; nothing where there is nothing to pick. A
+/// provider that is no longer offered stays listed by its id.
+fn source_select(
+    look: &Look,
+    main: &Main,
+    layer: &mut Vec<El>,
+    sources: &[Source],
+    at: SourceAt,
+    // Its key, and what the variable is called.
+    (key, label): (String, &str),
+    provider: Option<&str>,
+) -> Option<El> {
+    if sources.is_empty() && provider.is_none() {
+        return None;
+    }
+    let mut entries = vec![SelectOption::new(TYPED, "Value")];
+    entries.extend(
+        sources
+            .iter()
+            .map(|one| SelectOption::new(one.id.clone(), one.label.clone())),
+    );
+    if let Some(gone) = provider.filter(|id| sources.iter().all(|one| one.id != *id)) {
+        entries.push(SelectOption::new(gone, gone));
+    }
+    let select = Select::options(key, entries)
+        .label(format!("{label} source"))
+        .current(Some(provider.unwrap_or(TYPED)))
+        .open(main.open_source() == Some(at))
+        .on_toggle(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.toggle_source(at);
+            }
+        })
+        .on_close(move |app: &mut App| {
+            if let Some(main) = app.main_mut()
+                && main.open_source() == Some(at)
+            {
+                main.toggle_source(at);
+            }
+        })
+        .on_choose(move |app: &mut App, value, _| {
+            let provider = (value != TYPED).then(|| value.to_owned());
+            if let Some(main) = app.main_mut() {
+                main.choose_variable_source(at, provider);
+            }
+        })
+        .build(&look.kit, layer);
+    Some(col().h(30.0).center().child(select))
+}
+
+/// One variable that is read from a provider, as it is drawn.
+struct Referenced<'a> {
+    at: SourceAt,
+    which: Text,
+    key: String,
+    label: String,
+    /// The provider is one that can be picked.
+    known: bool,
+    committed: Option<&'a Reference>,
+    draft: &'a SourceDraft,
+}
+
+/// The field of a path, with the check of it and what is wrong with it.
+fn reference_field(look: &Look, main: &Main, one: Referenced) -> El {
+    let label = one.label;
+    let field = input(
+        look,
+        main,
+        Input {
+            scope: Scope::Detail,
+            which: one.which,
+            key: format!("{}-reference", one.key),
+            label: format!("{label} reference"),
+            placeholder: rules::placeholder(one.known).to_owned(),
+            saves: Saves::Reference(one.at),
+            secure: false,
+        },
+    )
+    .map(|field| field.invalid(one.draft.invalid));
+    // Only a path that is saved, and is what the field shows, can be checked.
+    let check = one
+        .committed
+        .filter(|_| one.draft.picked.is_none() && !one.draft.invalid)
+        .filter(|_| rules::can_check(main.server_config().value()))
+        .map(|reference| check_button(look, main, format!("{}-check", one.key), &label, reference));
+    let wrong = one.draft.invalid.then(|| {
+        text(rules::invalid_words(one.known))
+            .key(format!("{}-wrong", one.key))
+            .role("alert")
+            .font(TINY)
+            .color(look.failed)
+            .wrap()
+    });
+    col()
+        .gap(4.0)
+        .child(
+            row()
+                .gap(6.0)
+                .items_center()
+                .child(col().grow(1.0).min_w(0.0).children(field))
+                .children(check),
+        )
+        .children(wrong)
+}
+
+fn check_button(look: &Look, main: &Main, key: String, label: &str, reference: &Reference) -> El {
+    let name = format!("Check {label}");
+    let (sign, color, words, name) = match main.secret_check(reference) {
+        None => (
+            &icons::SYNC,
+            look.muted,
+            "Check that the secret resolves",
+            name,
+        ),
+        Some(Check::Checking) => (&icons::SYNC, look.faint, "Checking the secret", name),
+        Some(Check::Resolved) => (
+            &icons::CHECK,
+            look.done,
+            "Secret resolved",
+            format!("{name} resolved"),
+        ),
+        Some(Check::Failed(detail)) => (
+            &icons::WARNING,
+            look.failed,
+            detail.as_str(),
+            format!("{name} failed: {detail}"),
+        ),
+    };
+    let button = el()
+        .key(key)
+        .size(24.0, 24.0)
+        .radius(6.0)
+        .center()
+        .role("button")
+        .focusable(true)
+        .label(name)
+        .help(words.to_owned())
+        .child(icon(sign, 13.0).color(color));
+    if matches!(main.secret_check(reference), Some(Check::Checking)) {
+        return button.disabled(true);
+    }
+    let reference = reference.clone();
+    button
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.check_secret(&reference);
+            }
+        })
+}
+
+fn variable_row(
+    look: &Look,
+    main: &Main,
+    layer: &mut Vec<El>,
+    sources: &[Source],
+    row_draft: &RowDraft,
+    number: usize,
+) -> El {
     let id = row_draft.id;
     let saved = row_draft.saved.as_ref();
     // Also one that is on its way: it can be neither renamed nor unmasked.
     let saved_secret = saved.is_some_and(|one| one.saved_secret);
-    let from = saved.and_then(|one| one.from.as_deref());
+    let committed = row_draft.from.as_ref();
+    let provider = row_draft.source.provider(committed);
     let name = row_draft.name.text.trim();
     let called = if name.is_empty() {
         number.to_string()
     } else {
         name.to_owned()
     };
-    let name_field = if saved_secret || from.is_some() {
+    let name_field = if saved_secret {
         Some(
             text(name.to_owned())
                 .key(format!("provider-var-name-{id}"))
@@ -562,19 +733,38 @@ fn variable_row(look: &Look, main: &Main, row_draft: &RowDraft, number: usize) -
         )
         .map(|field| field.invalid(!saved_secret && row_draft.blocks()))
     };
+    let called_value = format!("Environment variable value {number}");
+    let source = row_draft.sensitive.then(|| {
+        source_select(
+            look,
+            main,
+            layer,
+            sources,
+            SourceAt::Row(id),
+            (format!("provider-var-source-{id}"), &called_value),
+            provider,
+        )
+    });
     let value = Input {
         scope: Scope::Detail,
         which: Text::RowValue(id),
         key: format!("provider-var-value-{id}"),
-        label: format!("Environment variable value {number}"),
+        label: called_value.clone(),
         placeholder: "value".to_owned(),
         saves: Saves::Variables,
         secure: false,
     };
-    let value = if let Some(provider) = from {
-        text(format!("Read from {provider}"))
-            .font(SMALL)
-            .color(look.muted)
+    let value = if let Some(provider) = provider {
+        let referenced = Referenced {
+            at: SourceAt::Row(id),
+            which: Text::RowRef(id),
+            key: format!("provider-var-{id}"),
+            label: called_value,
+            known: sources.iter().any(|one| one.id == provider),
+            committed,
+            draft: &row_draft.source,
+        };
+        reference_field(look, main, referenced)
     } else if row_draft.sensitive {
         secret_field(look, main, value, row_draft.stored, None)
     } else {
@@ -587,7 +777,7 @@ fn variable_row(look: &Look, main: &Main, row_draft: &RowDraft, number: usize) -
         )
     };
     let sensitive = row_draft.sensitive;
-    let lock = from.is_none().then(|| {
+    let lock = committed.is_none().then(|| {
         let words = if sensitive {
             "Sensitive, stored separately"
         } else {
@@ -637,23 +827,30 @@ fn variable_row(look: &Look, main: &Main, row_draft: &RowDraft, number: usize) -
                 .gap(6.0)
                 .items_center()
                 .child(col().grow(1.0).min_w(0.0).children(name_field))
+                .children(source.flatten())
                 .child(remove),
         )
         .child(
             row()
                 .gap(6.0)
-                .items_center()
+                .items_start()
                 .child(col().grow(1.0).min_w(0.0).child(value))
                 .children(lock),
         )
 }
 
-fn variables(look: &Look, main: &Main, editor: &Editor) -> El {
+fn variables(
+    look: &Look,
+    main: &Main,
+    layer: &mut Vec<El>,
+    sources: &[Source],
+    editor: &Editor,
+) -> El {
     let rows: Vec<El> = editor
         .rows
         .iter()
         .enumerate()
-        .map(|(index, one)| variable_row(look, main, one, index + 1))
+        .map(|(index, one)| variable_row(look, main, layer, sources, one, index + 1))
         .collect();
     let add = button(
         look,
@@ -717,30 +914,77 @@ pub(crate) fn sections(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Prov
     };
     let mut sections = Vec::new();
     let env = driver.map_or(&[] as &[rules::EnvField], |one| one.env);
+    let sources = rules::sources(main.server_config().value());
     let setup: Vec<El> = env
         .iter()
         .enumerate()
         .map(|(at, field)| {
             let saved = rules::variable(&entry, field.name);
             let clear: Box<dyn Fn(&mut Main)> = Box::new(move |main| main.clear_env(at));
-            let control = secret_field(
+            let clear = Clear {
+                key: format!("provider-env-clear-{}", field.name),
+                name: format!("Clear {}", field.label),
+                press: clear,
+            };
+            let committed = saved.as_ref().and_then(|one| one.from.as_ref());
+            let draft = editor.env_sources.get(at);
+            let provider = draft.and_then(|one| one.provider(committed));
+            let source = source_select(
                 look,
                 main,
-                Input {
-                    scope: Scope::Detail,
-                    which: Text::Env(at),
-                    key: format!("provider-env-{}", field.name),
-                    label: field.label.to_owned(),
-                    placeholder: field.placeholder.to_owned(),
-                    saves: Saves::Env(at),
-                    secure: true,
-                },
-                saved.as_ref().is_some_and(|one| one.saved_secret),
-                Some(Clear {
-                    key: format!("provider-env-clear-{}", field.name),
-                    name: format!("Clear {}", field.label),
-                    press: clear,
-                }),
+                layer,
+                &sources,
+                SourceAt::Env(at),
+                (format!("provider-env-source-{}", field.name), field.label),
+                provider,
+            );
+            let value = match (provider, draft) {
+                (Some(provider), Some(draft)) => {
+                    let referenced = Referenced {
+                        at: SourceAt::Env(at),
+                        which: Text::EnvRef(at),
+                        key: format!("provider-env-{}", field.name),
+                        label: field.label.to_owned(),
+                        known: sources.iter().any(|one| one.id == provider),
+                        committed,
+                        draft,
+                    };
+                    let taken = saved
+                        .is_some()
+                        .then(|| sign(look, &icons::CLOSE, clear.key, clear.name, clear.press));
+                    row()
+                        .gap(8.0)
+                        .items_center()
+                        .child(
+                            col()
+                                .grow(1.0)
+                                .min_w(0.0)
+                                .child(reference_field(look, main, referenced)),
+                        )
+                        .children(taken)
+                }
+                _ => secret_field(
+                    look,
+                    main,
+                    Input {
+                        scope: Scope::Detail,
+                        which: Text::Env(at),
+                        key: format!("provider-env-{}", field.name),
+                        label: field.label.to_owned(),
+                        placeholder: field.placeholder.to_owned(),
+                        saves: Saves::Env(at),
+                        secure: true,
+                    },
+                    saved.as_ref().is_some_and(|one| one.saved_secret),
+                    Some(clear),
+                ),
+            };
+            let control = row().gap(6.0).items_start().children(source).child(
+                col()
+                    .key(format!("provider-env-value-{}", field.name))
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .child(value),
             );
             line(look, field.label, field.about, control)
         })
@@ -749,7 +993,12 @@ pub(crate) fn sections(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Prov
         sections.push(section("provider-setup", "Setup", setup));
     }
     if let Some(driver) = driver {
-        let rows = config_rows(look, main, layer, Scope::Detail, driver, &entry);
+        // A Codex the server runs has nothing to set up here, only to be read.
+        let rows = if driver.kind == "codex" && main.codex_is_managed(&one.instance) {
+            crate::codex_setup_view::runtime(look, main, &one.instance)
+        } else {
+            config_rows(look, main, layer, Scope::Detail, driver, &entry)
+        };
         if !rows.is_empty() {
             sections.push(section("provider-runtime", "Runtime", rows));
         }
@@ -757,7 +1006,7 @@ pub(crate) fn sections(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Prov
     sections.push(section(
         "provider-environment",
         "Environment",
-        vec![variables(look, main, editor)],
+        vec![variables(look, main, layer, &sources, editor)],
     ));
     sections.extend(crate::provider_models_view::section(look, main, one));
     sections
@@ -841,7 +1090,7 @@ fn grid(look: &Look, featured: bool, chosen: &str) -> El {
 }
 
 /// Shown while adding a Claude or Codex account when one is signed in already.
-fn several_accounts(look: &Look, main: &Main, driver: &str) -> Option<El> {
+pub(crate) fn several_accounts(look: &Look, main: &Main, driver: &str) -> Option<El> {
     let name = match driver {
         "codex" => "Codex",
         "claudeAgent" => "Claude",
@@ -947,6 +1196,17 @@ fn provider_step(look: &Look, main: &Main) -> Vec<El> {
         rows.push(text("More providers").font(SMALL).color(look.muted));
         rows.push(grid(look, false, chosen).key("add-more-drivers"));
         rows.extend(crate::acp_registry_view::search(look, main));
+    }
+    if chosen == "codex" {
+        let other = button(
+            look,
+            "add-chatgpt-account",
+            "Connect a ChatGPT account instead",
+            ButtonVariant::Ghost,
+            false,
+            Main::open_codex_account,
+        );
+        rows.push(row().key("add-chatgpt-row").child(other));
     }
     rows
 }
