@@ -2,12 +2,12 @@
 //! out to be a file (`PreviewMoreMenu.tsx`, `BrowserDeviceToolbar.tsx`, `PreviewFileNotShown`).
 
 use crate::app::notices::Notice;
-use rune::{El, Icon, TextEdit, Tx, col, el, icon, row, text};
+use rune::{El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Menu, MenuEntry, MenuItem, TextInput};
 use talia_native_client::browser::{Tab, host};
 use talia_native_client::browser_extras::{Adjust, PRESETS, Scheme, Viewport};
 
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
 
@@ -232,7 +232,14 @@ pub fn badge(look: &Look, tab: &Tab) -> Option<El> {
 }
 
 /// One of the two fields of the size.
-fn side(look: &Look, edit: &TextEdit, width: bool, tab: &str, valid: bool, off: bool) -> El {
+fn side(look: &Look, main: &Main, width: bool, tab: &str, off: bool) -> El {
+    let devices = main.browser_devices();
+    let edit = if width {
+        &devices.width
+    } else {
+        &devices.height
+    };
+    let (valid, pane) = (main.browser_size_valid(), main.pane());
     let (label, key) = if width {
         ("Viewport width", "browser-width")
     } else {
@@ -246,9 +253,8 @@ fn side(look: &Look, edit: &TextEdit, width: bool, tab: &str, valid: bool, off: 
         .text_style(SMALL)
         .invalid(!valid)
         .read_only(off)
-        .on_edit(move |app: &mut App| match &mut app.screen {
-            Screen::Main(main) => main.browser_device_field(width),
-            Screen::Pairing(_) => &mut app.nowhere,
+        .on_edit(move |app: &mut App| {
+            app.text_in(pane, |pane| Some(pane.extras.device_field(width)))
         })
         .on_submit(move |app: &mut App, _: &mut Tx| {
             with(app, |main| main.browser_apply_size(&tab));
@@ -264,8 +270,7 @@ pub fn toolbar(look: &Look, main: &Main, tab: &Tab) -> Option<El> {
     now.size()?;
     let devices = main.browser_devices();
     let off = devices.pending();
-    let valid = main.browser_size_valid();
-    let wide = main.browser.area.is_some_and(|area| area.width >= NAMED);
+    let wide = main.page.area.is_some_and(|area| area.width >= NAMED);
     let named = wide.then(|| text("Dimensions").font(TINY).color(look.muted).pr(4.0));
     let trigger = row()
         .role("button")
@@ -328,9 +333,9 @@ pub fn toolbar(look: &Look, main: &Main, tab: &Tab) -> Option<El> {
             .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
             .children(named)
             .child(preset)
-            .child(side(look, &devices.width, true, &tab.id, valid, off))
+            .child(side(look, main, true, &tab.id, off))
             .child(text("×").font(TINY).color(look.muted))
-            .child(side(look, &devices.height, false, &tab.id, valid, off))
+            .child(side(look, main, false, &tab.id, off))
             .child(lock)
             .child(sign(
                 look,
@@ -353,7 +358,7 @@ pub fn toolbar(look: &Look, main: &Main, tab: &Tab) -> Option<El> {
 /// The menus of the panel's browser, over everything.
 pub fn menus(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let Some(tab) = main
-        .browser
+        .page
         .live
         .as_ref()
         .and_then(|live| main.browser_tab(&live.tab))

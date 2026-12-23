@@ -10,7 +10,7 @@ use talia_native_client::browser_extras::{Chooser, endings};
 
 use crate::app::browser_extras::{Asked, MOST_OFFERED, Offered, Saving};
 use crate::app::notices::Notice;
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main, PaneId};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY};
 
@@ -61,6 +61,7 @@ fn field(
     key: &'static str,
     of: fn(&mut Asked) -> &mut TextEdit,
     challenge: String,
+    pane: PaneId,
 ) -> El {
     TextInput::new(edit)
         .label(name)
@@ -69,14 +70,7 @@ fn field(
         .height(28.0)
         .text_style(SMALL)
         .on_edit(move |app: &mut App| {
-            let asked = match &mut app.screen {
-                Screen::Main(main) => main.browser_sign_in_mut(),
-                Screen::Pairing(_) => None,
-            };
-            match asked {
-                Some(asked) => of(asked),
-                None => &mut app.nowhere,
-            }
+            app.text_in(pane, |pane| Some(of(pane.extras.sign_in_mut()?)))
         })
         .on_submit(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
@@ -106,6 +100,7 @@ pub fn sign_in(look: &Look, main: &Main, yours: bool) -> Option<El> {
             "browser-password",
             |asked| &mut asked.password,
             challenge.clone(),
+            main.pane(),
         );
         dialog = dialog
             .child(field(
@@ -115,6 +110,7 @@ pub fn sign_in(look: &Look, main: &Main, yours: bool) -> Option<El> {
                 "browser-username",
                 |asked| &mut asked.username,
                 challenge,
+                main.pane(),
             ))
             .child(password)
             .child(
@@ -178,9 +174,21 @@ fn choose(look: &Look, chooser: &Chooser, asked: (u64, String), off: bool) -> El
         };
         // The files are chosen for this picker of this machine's thread.
         let (from, asked) = (app.place(), asked.clone());
+        let pane = app.main().map(Main::pane);
         let give = move |app: &mut App, chosen: Result<Vec<PathBuf>, FileDialogError>| {
+            let Some(entered) = pane.and_then(|pane| app.enter_pane(pane)) else {
+                if chosen.is_ok_and(|files| !files.is_empty())
+                    && let Some(main) = app.main_mut()
+                {
+                    main.browser_files_chosen(&(0, String::new()), Vec::new());
+                }
+                return;
+            };
             let elsewhere = app.place() != from;
-            let Some(main) = app.main_mut() else { return };
+            let Some(main) = app.main_mut() else {
+                app.leave_pane(entered);
+                return;
+            };
             match chosen {
                 Err(error) => {
                     let title = "Unable to open the file dialog";
@@ -191,6 +199,7 @@ fn choose(look: &Look, chooser: &Chooser, asked: (u64, String), off: bool) -> El
                 Ok(files) if elsewhere => main.browser_files_chosen(&(0, String::new()), files),
                 Ok(files) => main.browser_files_chosen(&asked, files),
             }
+            app.leave_pane(entered);
         };
         if multiple {
             tx.open_files(options, move |app: &mut App, chosen, _: &mut Tx| {

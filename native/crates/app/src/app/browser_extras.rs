@@ -86,6 +86,13 @@ pub struct Pointer {
     since: Option<Millis>,
 }
 
+/// The downloads of all tabs.
+#[derive(Default)]
+pub struct Kept {
+    pub offered: Vec<Offered>,
+}
+
+/// What is one pane's: what its tab asks, and its menus.
 #[derive(Default)]
 pub struct State {
     /// The watched socket that the picker, the sign-in and the pointer are of.
@@ -95,7 +102,6 @@ pub struct State {
     sending: Option<String>,
     sign_in: Option<Asked>,
     pointer: Option<Pointer>,
-    pub offered: Vec<Offered>,
     /// The tab whose "more" menu is open, and whether its "Appearance" is.
     menu: Option<String>,
     appearance: bool,
@@ -179,44 +185,49 @@ impl Devices {
     }
 }
 
+impl State {
+    /// The fields of the sign-in, for their editing.
+    pub fn sign_in_mut(&mut self) -> Option<&mut Asked> {
+        self.sign_in.as_mut()
+    }
+
+    /// A field of the size, for its editing.
+    pub fn device_field(&mut self, width: bool) -> &mut TextEdit {
+        if width {
+            &mut self.devices.width
+        } else {
+            &mut self.devices.height
+        }
+    }
+}
+
 impl Main {
     /// The number of the watched socket, if what is kept here belongs to it.
     fn extras_live(&self) -> bool {
         self.browser_watched()
-            .is_some_and(|(number, ..)| number == self.browser_extras.watch)
+            .is_some_and(|(number, ..)| number == self.extras.watch)
     }
 
     #[must_use]
     pub fn browser_chooser(&self) -> Option<&Chooser> {
-        self.browser_extras
-            .chooser
-            .as_ref()
-            .filter(|_| self.extras_live())
+        self.extras.chooser.as_ref().filter(|_| self.extras_live())
     }
 
     /// The files of the picker are on their way.
     #[must_use]
     pub fn browser_sending(&self) -> bool {
         self.browser_chooser()
-            .is_some_and(|chooser| self.browser_extras.sending.as_ref() == Some(&chooser.id))
+            .is_some_and(|chooser| self.extras.sending.as_ref() == Some(&chooser.id))
     }
 
     #[must_use]
     pub fn browser_sign_in(&self) -> Option<&Asked> {
-        self.browser_extras
-            .sign_in
-            .as_ref()
-            .filter(|_| self.extras_live())
-    }
-
-    /// The fields of the sign-in, for their editing.
-    pub fn browser_sign_in_mut(&mut self) -> Option<&mut Asked> {
-        self.browser_extras.sign_in.as_mut()
+        self.extras.sign_in.as_ref().filter(|_| self.extras_live())
     }
 
     #[must_use]
     pub fn browser_pointer(&self) -> Option<Pointer> {
-        self.browser_extras.pointer.filter(|_| self.extras_live())
+        self.extras.pointer.filter(|_| self.extras_live())
     }
 
     /// A text message of the watched socket, before the panel reads it.
@@ -225,7 +236,7 @@ impl Main {
             return;
         };
         let (thread, tab) = (thread.to_owned(), tab.to_owned());
-        let state = &mut self.browser_extras;
+        let state = &mut self.extras;
         if state.watch != number {
             state.watch = number;
             state.chooser = None;
@@ -275,19 +286,16 @@ impl Main {
             }
             Some(Said::Download(download)) => {
                 // Every viewer of the tab is told, and a socket that reconnects may be again.
-                if !state
-                    .offered
-                    .iter()
-                    .any(|one| one.download.id == download.id)
-                {
-                    state.offered.push(Offered {
+                let offered = &mut self.browser_extras.offered;
+                if !offered.iter().any(|one| one.download.id == download.id) {
+                    offered.push(Offered {
                         thread,
                         tab,
                         download,
                         state: Saving::Offered,
                         seen: false,
                     });
-                    trim(&mut state.offered);
+                    trim(offered);
                 }
             }
             None => {}
@@ -296,7 +304,7 @@ impl Main {
 
     /// The socket broke or is over: the server offers a picker that is still open again.
     pub(super) fn browser_extras_lost(&mut self) {
-        let state = &mut self.browser_extras;
+        let state = &mut self.extras;
         state.chooser = None;
         state.sign_in = None;
         state.pointer = None;
@@ -304,12 +312,12 @@ impl Main {
 
     /// When the pointer is to fade.
     pub(super) fn browser_extras_due(&self) -> Option<Millis> {
-        let pointer = self.browser_extras.pointer.filter(|one| one.active)?;
+        let pointer = self.extras.pointer.filter(|one| one.active)?;
         Some(pointer.since? + POINTER_ACTIVE)
     }
 
     pub(super) fn fade_browser_pointer(&mut self, now: Millis) {
-        if let Some(pointer) = &mut self.browser_extras.pointer
+        if let Some(pointer) = &mut self.extras.pointer
             && now >= *pointer.since.get_or_insert(now) + POINTER_ACTIVE
         {
             pointer.active = false;
@@ -320,7 +328,7 @@ impl Main {
     #[must_use]
     pub fn browser_picker(&self) -> Option<(u64, String)> {
         let chooser = self.browser_chooser()?;
-        Some((self.browser_extras.watch, chooser.id.clone()))
+        Some((self.extras.watch, chooser.id.clone()))
     }
 
     /// The files that the dialog gave. It was opened for the picker `asked`: no other gets them.
@@ -345,10 +353,10 @@ impl Main {
         }
         let id = chooser.id.clone();
         let path = upload_path(thread, tab, &id);
-        self.browser_extras.sending = Some(id.clone());
+        self.extras.sending = Some(id.clone());
         let cancel = files.is_empty();
         self.browser_file(Job::Upload { path, files }, move |main, answer| {
-            let state = &mut main.browser_extras;
+            let state = &mut main.extras;
             if state.sending.as_ref() == Some(&id) {
                 state.sending = None;
             }
@@ -382,7 +390,7 @@ impl Main {
             accept.then_some((username.as_str(), password.as_str())),
         );
         if self.tell_browser_raw(message)
-            && let Some(asked) = &mut self.browser_extras.sign_in
+            && let Some(asked) = &mut self.extras.sign_in
         {
             asked.password = secret();
         }
@@ -443,50 +451,40 @@ impl Main {
 
     #[must_use]
     pub fn browser_menu_open(&self, tab: &str) -> bool {
-        self.browser_extras.menu.as_deref() == Some(tab)
+        self.extras.menu.as_deref() == Some(tab)
     }
 
     pub fn show_browser_menu(&mut self, tab: Option<&str>) {
-        self.browser_extras.menu = tab.map(str::to_owned);
-        self.browser_extras.appearance = false;
+        self.extras.menu = tab.map(str::to_owned);
+        self.extras.appearance = false;
     }
 
     #[must_use]
     pub fn browser_appearance(&self) -> bool {
-        self.browser_extras.appearance
+        self.extras.appearance
     }
 
     pub fn show_browser_appearance(&mut self, open: bool) {
-        self.browser_extras.appearance = open;
+        self.extras.appearance = open;
     }
 
     #[must_use]
     pub fn browser_presets_open(&self, tab: &str) -> bool {
-        self.browser_extras.presets.as_deref() == Some(tab)
+        self.extras.presets.as_deref() == Some(tab)
     }
 
     pub fn show_browser_presets(&mut self, tab: Option<&str>) {
-        self.browser_extras.presets = tab.map(str::to_owned);
+        self.extras.presets = tab.map(str::to_owned);
     }
 
     #[must_use]
     pub fn browser_devices(&self) -> &Devices {
-        &self.browser_extras.devices
-    }
-
-    /// A field of the size, for its editing.
-    pub fn browser_device_field(&mut self, width: bool) -> &mut TextEdit {
-        let devices = &mut self.browser_extras.devices;
-        if width {
-            &mut devices.width
-        } else {
-            &mut devices.height
-        }
+        &self.extras.devices
     }
 
     #[must_use]
     pub fn browser_size_valid(&self) -> bool {
-        self.browser_extras.devices.typed().is_some()
+        self.extras.devices.typed().is_some()
     }
 
     /// Fills the toolbar's fields from the tab that is shown.
@@ -500,10 +498,10 @@ impl Main {
             .browser_tab(&tab)
             .and_then(|tab| tab.shown.viewport.size());
         match size {
-            Some((width, height)) => self.browser_extras.devices.fill(&tab, width, height),
+            Some((width, height)) => self.extras.devices.fill(&tab, width, height),
             None => {
-                self.browser_extras.devices.of = None;
-                self.browser_extras.devices.lock = None;
+                self.extras.devices.of = None;
+                self.extras.devices.lock = None;
             }
         }
     }
@@ -537,18 +535,18 @@ impl Main {
 
     /// Gives the tab's page a size, and keeps the lock once the server has taken it.
     fn resize_browser_page(&mut self, tab: &str, viewport: &Viewport, lock: Option<f64>) {
-        if self.browser_extras.devices.pending {
+        if self.extras.devices.pending {
             return;
         }
         let Some(thread) = self.thread_id() else {
             return;
         };
         let call = browser_extras::resize(thread, tab, viewport);
-        self.browser_extras.devices.pending = true;
+        self.extras.devices.pending = true;
         self.call(call, move |main, answer| {
-            main.browser_extras.devices.pending = false;
+            main.extras.devices.pending = false;
             match answer {
-                Ok(_) => main.browser_extras.devices.lock = lock,
+                Ok(_) => main.extras.devices.lock = lock,
                 Err(refusal) => {
                     let what = if unknown(&refusal) {
                         "It is not known whether the browser viewport was resized."
@@ -578,7 +576,7 @@ impl Main {
         }
         let zoom = self.browser_tab(tab).map_or(1.0, |tab| tab.shown.zoom());
         let next = self
-            .browser
+            .page
             .area
             .map_or(Viewport::Freeform(1024, 768), |area| {
                 browser_extras::fitted(
@@ -598,7 +596,7 @@ impl Main {
         let Some(now) = self.browser_viewport(tab) else {
             return;
         };
-        let lock = self.browser_extras.devices.lock;
+        let lock = self.extras.devices.lock;
         match preset {
             None => {
                 if let Viewport::Preset(_, width, height) = now {
@@ -619,20 +617,20 @@ impl Main {
             return;
         };
         // What is typed and not yet applied is what is turned.
-        let typed = self.browser_extras.devices.typed();
+        let typed = self.extras.devices.typed();
         let source = match typed {
             Some((width, height)) if Some((width, height)) != now.size() => {
                 Viewport::Freeform(width, height)
             }
             _ => now,
         };
-        let lock = self.browser_extras.devices.lock.map(f64::recip);
+        let lock = self.extras.devices.lock.map(f64::recip);
         self.resize_browser_page(tab, &source.turned(), lock);
     }
 
     pub fn lock_browser_shape(&mut self, tab: &str) {
         let _ = tab;
-        let devices = &mut self.browser_extras.devices;
+        let devices = &mut self.extras.devices;
         devices.lock = match devices.lock {
             Some(_) => None,
             None => devices.typed().map(|(w, h)| f64::from(w) / f64::from(h)),
@@ -647,12 +645,12 @@ impl Main {
         else {
             return;
         };
-        match self.browser_extras.devices.typed() {
+        match self.extras.devices.typed() {
             Some(size) if size != now => {
-                let lock = self.browser_extras.devices.lock;
+                let lock = self.extras.devices.lock;
                 self.resize_browser_page(tab, &Viewport::Freeform(size.0, size.1), lock);
             }
-            _ => self.browser_extras.devices.reset(),
+            _ => self.extras.devices.reset(),
         }
     }
 

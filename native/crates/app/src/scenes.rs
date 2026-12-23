@@ -34,15 +34,19 @@ use crate::browser_extras_scenes;
 use crate::browser_scenes;
 use crate::code_blocks_scenes;
 use crate::devices_scenes;
+use crate::dictation_scenes;
 use crate::diff_scenes;
 use crate::environments;
 use crate::field::Menu;
 use crate::find_scenes;
 use crate::forks_scenes;
+use crate::handoff_scenes;
 use crate::issue_links_scenes;
 use crate::issues_scenes;
+use crate::links_scenes;
 use crate::palette_scenes;
 use crate::pulls_scenes;
+use crate::pullwork_scenes;
 use crate::quotes_scenes;
 use crate::rewind_scenes;
 use crate::scheduled_scenes;
@@ -90,6 +94,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::access_scenes::ALL,
     crate::tools_scenes::ALL,
     crate::upkeep_scenes::ALL,
+    crate::pull_review_scenes::ALL,
 ];
 
 pub const ALL: &[(&str, Scene)] = &joined::<{ count() }>();
@@ -209,6 +214,20 @@ const FIRST: &[(&str, Scene)] = &[
     ("settings-general", |app| {
         alerts_scenes::settings(app, false)
     }),
+    ("dictation", |app| dictation_scenes::recording(app, false)),
+    ("dictation-dark", |app| {
+        dictation_scenes::recording(app, true)
+    }),
+    ("dictation-failed", |app| {
+        dictation_scenes::failed(app, false)
+    }),
+    ("voice-settings", |app| {
+        dictation_scenes::settings(app, false)
+    }),
+    ("voice-settings-dark", |app| {
+        dictation_scenes::settings(app, true)
+    }),
+    ("voice-consent", |app| dictation_scenes::consent(app, false)),
     ("settings", |app| {
         settings_scenes::page(app, false, Page::Appearance)
     }),
@@ -256,6 +275,11 @@ const FIRST: &[(&str, Scene)] = &[
     ("issue-linked", |app| issues_scenes::linked(app, false)),
     ("issue-beside", |app| issues_scenes::beside(app, false)),
     ("issue-beside-dark", |app| issues_scenes::beside(app, true)),
+    ("links", |app| links_scenes::answered(app, false)),
+    ("links-dark", |app| links_scenes::answered(app, true)),
+    ("links-pull", |app| links_scenes::pull(app, false)),
+    ("links-issue", |app| links_scenes::issue(app, false)),
+    ("links-thread", |app| links_scenes::thread(app, true)),
     ("issue-cards", |app| issue_links_scenes::cards(app, false)),
     ("issue-cards-dark", |app| {
         issue_links_scenes::cards(app, true)
@@ -275,6 +299,18 @@ const FIRST: &[(&str, Scene)] = &[
     ("pulls-filter-labels", |app| {
         pulls_scenes::filter_labels(app, false)
     }),
+    ("handoff", |app| handoff_scenes::question(app, false)),
+    ("handoff-dark", |app| handoff_scenes::question(app, true)),
+    ("handoff-moved", |app| {
+        handoff_scenes::moved(app, false, "departed")
+    }),
+    ("handoff-failed", |app| {
+        handoff_scenes::moved(app, true, "failed")
+    }),
+    ("linked-machines", |app| handoff_scenes::linked(app, false)),
+    ("linked-machines-dark", |app| {
+        handoff_scenes::linked(app, true)
+    }),
     ("linked-pulls", |app| thread_pulls_scenes::panel(app, false)),
     ("linked-pulls-dark", |app| {
         thread_pulls_scenes::panel(app, true)
@@ -282,6 +318,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("linked-pulls-card", |app| {
         thread_pulls_scenes::card(app, false)
     }),
+    ("pull-fix", |app| pullwork_scenes::fix(app, false)),
+    ("pull-ready", |app| pullwork_scenes::ready(app, false)),
+    ("pull-resolve", |app| pullwork_scenes::resolve(app, false)),
+    ("pull-watch", |app| pullwork_scenes::watch(app, false)),
     ("link-pull", |app| thread_pulls_scenes::dialog(app, false)),
     ("link-pull-dark", |app| {
         thread_pulls_scenes::dialog(app, true)
@@ -620,6 +660,7 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
         connection: Connection::Connected { failures: 0 },
         shell: Arc::new(shell(first)),
         thread: Some(Arc::new(thread)),
+        beside: Arc::default(),
         catalog: Arc::new(catalog()),
         branches: Arc::new(("/work/lighthouse".into(), branches())),
         run: None,
@@ -1212,7 +1253,7 @@ pub(crate) fn actions(app: &mut App, dark: bool) {
     }));
 }
 
-fn streaming(app: &mut App, dark: bool) {
+pub(crate) fn streaming(app: &mut App, dark: bool) {
     let mut items = work("r1");
     items.truncate(9);
     let half = FIXED.find("        _ => Signal").unwrap_or(FIXED.len());
@@ -1480,7 +1521,7 @@ fn asks_to(request: &str, what: &str, prompt: &str, waiting: Waiting) -> Kind {
 }
 
 /// A command that waits to be let through, after two that were answered.
-fn approval(app: &mut App, dark: bool) {
+pub(crate) fn approval(app: &mut App, dark: bool) {
     let answered = |request: &str, prompt: &str, decision| {
         let waiting = Waiting {
             decision: Some(decision),
@@ -1561,7 +1602,7 @@ fn approval_of_a_change(app: &mut App) {
     }
 }
 
-fn question(app: &mut App, dark: bool) {
+pub(crate) fn question(app: &mut App, dark: bool) {
     let choice = |label: &str, description: &str| wire::Choice {
         label: label.into(),
         description: description.into(),

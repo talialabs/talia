@@ -275,9 +275,8 @@ fn go(runtime: &mut Runtime<App>, address: &str, title: &str) {
     enter(runtime, address);
     until(runtime, "the page", |runtime| {
         let main = runtime.state.main();
-        let seen = main.is_some_and(|main| {
-            (main.browser.live.as_ref()).is_some_and(|live| live.size.is_some())
-        });
+        let seen = main
+            .is_some_and(|main| (main.page.live.as_ref()).is_some_and(|live| live.size.is_some()));
         seen && named(runtime, title)
     });
 }
@@ -386,7 +385,7 @@ fn a_file_is_given_one_is_saved_and_a_password_lets_in() {
     until(&mut runtime, "the zoom", |runtime| {
         named(runtime, "Preview menu") && runtime.find("browser-zoom:in").is_some() && {
             let tab = runtime.state.main().and_then(|main| {
-                let live = main.browser.live.as_ref()?;
+                let live = main.page.live.as_ref()?;
                 main.browser_tab(&live.tab)
             });
             tab.is_some_and(|tab| (tab.shown.zoom() - 1.1).abs() < 1e-9)

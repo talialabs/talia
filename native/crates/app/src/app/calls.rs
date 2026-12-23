@@ -19,7 +19,8 @@ use talia_native_client::attached::{Decoder, File, Source};
 use talia_native_client::browser_files::Job;
 use talia_native_client::{Action, Call, Follow, News, Refusal};
 
-use super::{Main, Server};
+use super::pane::Asker;
+use super::{Main, PaneId, Server};
 
 type Then = Box<dyn FnOnce(&mut Main, Result<Value, Refusal>)>;
 type Hear = Box<dyn FnMut(&mut Main, News)>;
@@ -28,10 +29,10 @@ type Got = Box<dyn FnOnce(&mut Main, Result<File, Refusal>)>;
 #[derive(Default)]
 pub(super) struct Waiting {
     last: u64,
-    calls: HashMap<u64, Then>,
+    calls: HashMap<u64, (Asker, Then)>,
     /// None while its own news are being heard.
-    streams: HashMap<u64, Option<Hear>>,
-    files: HashMap<u64, Got>,
+    streams: HashMap<u64, (PaneId, Option<Hear>)>,
+    files: HashMap<u64, (Asker, Got)>,
     ids: u64,
 }
 
@@ -43,15 +44,17 @@ impl Waiting {
 }
 
 impl Main {
-    /// Asks the server. `then` runs once, on this thread, also when there is no connection; the
-    /// thread that is open can be another one by then.
+    /// Asks the server. `then` runs once, on this thread, also when there is no connection, and in
+    /// the pane that asks now ([`Main::answer_in`]); the thread that is open there can be another
+    /// one by then.
     pub fn call(
         &mut self,
         call: Call,
         then: impl FnOnce(&mut Self, Result<Value, Refusal>) + 'static,
     ) {
         let number = self.waiting.next();
-        self.waiting.calls.insert(number, Box::new(then));
+        let asker = self.asker();
+        self.waiting.calls.insert(number, (asker, Box::new(then)));
         self.act(Action::Call { number, call });
     }
 
@@ -63,7 +66,8 @@ impl Main {
         then: impl FnOnce(&mut Self, Result<File, Refusal>) + 'static,
     ) {
         let number = self.waiting.next();
-        self.waiting.files.insert(number, Box::new(then));
+        let asker = self.asker();
+        self.waiting.files.insert(number, (asker, Box::new(then)));
         self.act(Action::Fetch {
             number,
             source,
@@ -80,7 +84,8 @@ impl Main {
         then: impl FnOnce(&mut Self, Result<Value, Refusal>) + 'static,
     ) {
         let number = self.waiting.next();
-        self.waiting.calls.insert(number, Box::new(then));
+        let asker = self.asker();
+        self.waiting.calls.insert(number, (asker, Box::new(then)));
         self.act(Action::Upload {
             number,
             path,
@@ -98,7 +103,8 @@ impl Main {
         then: impl FnOnce(&mut Self, Result<Value, Refusal>) + 'static,
     ) {
         let number = self.waiting.next();
-        self.waiting.calls.insert(number, Box::new(then));
+        let asker = self.asker();
+        self.waiting.calls.insert(number, (asker, Box::new(then)));
         self.act(Action::Save {
             number,
             folder,
@@ -114,14 +120,16 @@ impl Main {
         then: impl FnOnce(&mut Self, Result<Value, Refusal>) + 'static,
     ) {
         let number = self.waiting.next();
-        self.waiting.calls.insert(number, Box::new(then));
+        let asker = self.asker();
+        self.waiting.calls.insert(number, (asker, Box::new(then)));
         self.act(Action::BrowserFile { number, job });
     }
 
     /// Follows a stream until [`Main::unfollow`] or its end. The number is for [`Main::unfollow`].
     pub fn follow(&mut self, follow: Follow, hear: impl FnMut(&mut Self, News) + 'static) -> u64 {
         let number = self.waiting.next();
-        self.waiting.streams.insert(number, Some(Box::new(hear)));
+        let heard = (self.pane(), Some(Box::new(hear) as Hear));
+        self.waiting.streams.insert(number, heard);
         self.act(Action::Follow { number, follow });
         number
     }
@@ -143,27 +151,29 @@ impl Main {
     }
 
     pub(super) fn answered(&mut self, number: u64, answer: Result<Value, Refusal>) {
-        if let Some(then) = self.waiting.calls.remove(&number) {
-            then(self, answer);
+        if let Some((asker, then)) = self.waiting.calls.remove(&number) {
+            self.answer_in(asker, |main| then(main, answer));
         }
     }
 
     pub(super) fn fetched(&mut self, number: u64, file: Result<File, Refusal>) {
-        if let Some(then) = self.waiting.files.remove(&number) {
-            then(self, file);
+        if let Some((asker, then)) = self.waiting.files.remove(&number) {
+            self.answer_in(asker, |main| then(main, file));
         }
     }
 
     pub(super) fn streamed(&mut self, number: u64, news: News) {
-        let Some(hear) = self.waiting.streams.get_mut(&number) else {
+        let Some((pane, hear)) = self.waiting.streams.get_mut(&number) else {
             return;
         };
-        let Some(mut hear) = hear.take() else { return };
+        let (pane, Some(mut hear)) = (*pane, hear.take()) else {
+            return;
+        };
         let ended = matches!(news, News::Ended(_));
-        hear(self, news);
+        self.hear_in(pane, |main| hear(main, news));
         if ended {
             self.waiting.streams.remove(&number);
-        } else if let Some(place) = self.waiting.streams.get_mut(&number) {
+        } else if let Some((_, place)) = self.waiting.streams.get_mut(&number) {
             // Still wanted.
             *place = Some(hear);
         }

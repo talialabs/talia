@@ -77,6 +77,7 @@ pub fn column(app: &App, main: &Main, dark: bool, wide: f32) -> El {
             !listing && Some(surface) == shown,
             preview,
         )
+        .children(crate::file_tools_view::mark(look, main, surface))
     });
     let adds = el()
         .key("add-surface")
@@ -107,6 +108,12 @@ pub fn column(app: &App, main: &Main, dark: bool, wide: f32) -> El {
             None => el(),
         }
     };
+    let actions = match shown {
+        Some(Surface::Side(thread)) if !listing && main.side_chat(thread).is_some() => {
+            Some(crate::forks_view::side_actions(look, main, thread))
+        }
+        _ => None,
+    };
     col()
         .w(wide + GAP)
         .h_full()
@@ -118,7 +125,8 @@ pub fn column(app: &App, main: &Main, dark: bool, wide: f32) -> El {
                 .items_end()
                 .window_drag()
                 .children(tabs)
-                .child(adds),
+                .child(adds)
+                .children(actions),
         )
         .child(
             col()
@@ -327,7 +335,7 @@ fn launcher_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         Some('f') if main.project_folder().is_some() => Surface::Files,
         Some('b') if main.browser_supported() => Surface::Browser(String::new()),
         Some('t') if main.terminal_place().is_some() => Surface::Terminal(String::new()),
-        Some('d') if main.view.changes.is_some() => Surface::Diff,
+        Some('d') if main.own_changes().is_some() => Surface::Diff,
         Some('m') => Surface::Device(None),
         Some('s') if main.side_chats_offered() && main.side_chat_unavailable().is_none() => {
             Surface::Side(String::new())
@@ -345,7 +353,7 @@ fn launcher_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
 
 /// "Open a surface": what can be opened here.
 fn launcher(look: &Look, main: &Main) -> El {
-    let repository = main.view.changes.is_some();
+    let repository = main.own_changes().is_some();
     // Its id is chosen when it is opened.
     let terminal = main.terminal_place().map(|_| Opens {
         surface: Surface::Terminal(String::new()),
@@ -364,6 +372,7 @@ fn launcher(look: &Look, main: &Main) -> El {
     });
     let pull = main.thread_pull().map(|pull| Opens {
         surface: Surface::PullRequest {
+            project: None,
             host: pull.host,
             repository: pull.repository,
             number: pull.number,

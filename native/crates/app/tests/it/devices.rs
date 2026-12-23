@@ -379,7 +379,7 @@ fn an_emulator_is_listed_seen_and_pressed_through_the_server() {
     runtime.click("device-name:emulator-5554");
     until(&mut runtime, "the screen's picture and input", |runtime| {
         let main = runtime.state.main();
-        let live = main.and_then(|main| main.devices.live.as_ref());
+        let live = main.and_then(|main| main.device.live.as_ref());
         live.is_some_and(|live| live.size == Some((90, 200)) && live.input)
     });
     assert!(runtime.find("tab:device:local:emulator-5554").is_some());

@@ -227,7 +227,7 @@ fn a_local_page_is_opened_seen_and_pressed() {
     until(&mut runtime, "the page's picture and title", |runtime| {
         let main = runtime.state.main();
         let seen = main.is_some_and(|main| {
-            main.browser
+            main.page
                 .live
                 .as_ref()
                 .is_some_and(|live| live.size.is_some())

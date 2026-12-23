@@ -2,7 +2,7 @@
 //! Upstream says nothing of one that a run checked out and left without
 //! uncommitted work (`undo_with_a_repository_nobody_had_seen` has the other).
 
-use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
@@ -26,6 +26,9 @@ struct Late {
     answers: Value,
     scopes: Vec<CheckpointScope>,
     captured: Vec<Checkpoint>,
+    /// Then an undo takes the repositories back too.
+    in_task_folder: bool,
+    undos: AtomicU64,
 }
 
 impl Late {
@@ -51,6 +54,8 @@ impl Late {
             answers: case["answers"].clone(),
             scopes: Vec::new(),
             captured: Vec::new(),
+            in_task_folder: false,
+            undos: AtomicU64::new(0),
         };
         late.reach(&["api"]);
         late
@@ -144,12 +149,14 @@ impl Late {
     }
 
     /// The snapshots of a repository, by their ordinals, with its `file.txt`.
+    /// Without the marks of undos.
     fn snapshots(&self, name: &str) -> Vec<(String, String)> {
         let list = "for ref in $(git for-each-ref --format='%(refname)' refs/t3); do
             echo \"${ref##*/} $(git show $ref:file.txt | tr '\\n' ' ')\"; done > ../refs";
         self.place.sh(name, list);
         let refs = self.file("refs");
         let refs = refs.lines().map(|line| line.split_once(' ').unwrap());
+        let refs = refs.filter(|(name, _)| !name.contains("-done-"));
         refs.map(|(name, file)| (name.to_owned(), file.trim().to_owned()))
             .collect()
     }
@@ -162,18 +169,20 @@ impl Late {
         let mut own = records.checkpoints.iter();
         let own = own.find(|it| it.scope_id == root.id && it.ordinal_within_scope == to);
         let own = own.unwrap().clone();
-        let task = ThreadTaskFolder {
+        let task = self.in_task_folder.then(|| ThreadTaskFolder {
             project_is_worktree: true,
             worktrees: Vec::new(),
-        };
+        });
         let reads = Stored(Arc::new(Mutex::new(records)));
         let own = (&root, &own);
-        let folders = Folders::choose(&self.checkpoints, &reads, &thread, own, to, Some(&task));
+        let folders = Folders::choose(&self.checkpoints, &reads, &thread, own, to, task.as_ref());
         let folders = folders.await?;
-        let left = folders.restore(&self.checkpoints, &id(UNDO)).await?;
-        let repository = Path::new(root.cwd.as_str());
-        let forgotten = self.checkpoints.forget_restore(UNDO, &root, repository);
-        forgotten.await.unwrap();
+        // Each is a request of its own.
+        let request = id(&format!(
+            "{UNDO}:{}",
+            self.undos.fetch_add(1, Ordering::Relaxed)
+        ));
+        let left = folders.restore(&self.checkpoints, &request).await?;
         let left = left.into_iter().flat_map(|it| it.repositories);
         Ok(left.map(|name| name.to_string()).collect())
     }
@@ -299,6 +308,50 @@ async fn an_undo_keeps_no_snapshot_with_the_work_of_a_run_in_it() {
     thread.turn(3, "echo 3 > late/file.txt").await;
     assert_eq!(thread.rewind(1, 3).await, ["late"]);
     assert!(thread.snapshots("late").is_empty());
+}
+
+/// In a task folder the one that came later goes back to how it came, and the one
+/// that came during a run cannot.
+#[tokio::test]
+async fn in_a_task_folder_one_from_later_goes_back_to_how_it_came() {
+    let mut thread = Late::new();
+    thread.in_task_folder = true;
+    thread.turn(1, "echo 1 >> api/file.txt").await;
+    thread.turn(2, "echo 2 >> api/file.txt").await;
+    thread.check_out();
+    thread.place.sh(".", "echo mine > late/file.txt");
+    let work = "echo 3 | tee -a api/file.txt > late/file.txt; echo > late/new.txt";
+    thread.turn(3, work).await;
+    assert!(thread.rewind(1, 3).await.is_empty());
+    assert_eq!(thread.file("late/file.txt"), "mine\n");
+    assert!(!thread.place.root.join("late/new.txt").exists());
+    assert_eq!(thread.file("api/file.txt"), "one\n1\n");
+
+    // Only its own work is that of the next run, and what follows can go back too.
+    thread.turn(4, "echo 4 >> late/file.txt").await;
+    let diffs = thread.diffs(3, 4, 4).await;
+    assert_eq!(diffs.len(), 1);
+    assert!(diffs[0].1.contains("+4") && !diffs[0].1.contains("+mine"));
+    thread.place.sh("api", "echo hand >> file.txt");
+    assert!(thread.rewind(1, 4).await.is_empty());
+    assert_eq!(thread.file("late/file.txt"), "mine\n");
+    // No discarded run changed it.
+    assert_eq!(thread.file("api/file.txt"), "one\n1\nhand\n");
+    assert!(thread.rewind(0, 4).await.is_empty());
+    assert_eq!(thread.file("api/file.txt"), "one\n");
+
+    let mut thread = Late::new();
+    thread.in_task_folder = true;
+    thread.turn(1, "echo 1 >> api/file.txt").await;
+    thread.start(2).await;
+    thread.check_out();
+    thread
+        .place
+        .sh(".", "echo 2 | tee -a api/file.txt >> late/file.txt");
+    thread.end(2).await;
+    assert_eq!(thread.rewind(1, 2).await, ["late"]);
+    assert_eq!(thread.file("late/file.txt"), "one\n2\n");
+    assert_eq!(thread.file("api/file.txt"), "one\n1\n");
 }
 
 #[tokio::test]
