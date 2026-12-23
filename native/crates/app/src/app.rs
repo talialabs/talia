@@ -9,6 +9,7 @@ pub mod appearance;
 pub mod archive;
 mod asked;
 pub mod background;
+pub mod banners;
 pub mod browse;
 pub mod browser;
 mod calls;
@@ -29,6 +30,7 @@ pub mod glance;
 mod going;
 pub mod issue_links;
 pub mod issues;
+mod keeping;
 pub mod keyboard;
 pub mod machines;
 mod message;
@@ -45,6 +47,7 @@ pub mod providers;
 pub mod pulls;
 pub mod quotes;
 pub mod read_aloud;
+pub mod review;
 pub mod rewind;
 pub mod right;
 pub mod saved_views;
@@ -89,7 +92,7 @@ use talia_native_client::thread::{Kind, Older, ThreadView};
 use talia_native_client::threads::snooze::wake_label_changes_in;
 use talia_native_client::time::{Millis, age_changes_in, working_changes_in};
 use talia_native_client::timeline::Row;
-use talia_native_client::{Action, Client, Event, Session, Store, View};
+use talia_native_client::{Action, Client, Event, Opened, Session, Store, View};
 
 use crate::field::Field;
 use crate::look::Look;
@@ -123,6 +126,8 @@ pub struct App {
     /// Told whether there is a server whenever the screen changes: the menu bar of a Mac.
     pub menu_bar: Option<Box<dyn Fn(bool)>>,
     store: Store,
+    /// Where the store is called when it may wait for the user. None until it first is.
+    keeper: Option<keeping::Keeper>,
     waker: Option<Waker>,
     /// The paired servers. Here and not in [`Main`]: it stays when another one is shown.
     pub machines: machines::State,
@@ -149,6 +154,14 @@ pub enum Phase {
     Editing,
     /// The server is asked.
     Asking,
+    /// The token of a saved server is being fetched.
+    Opening,
+    /// A paired server that cannot be opened now, and why.
+    Unopened {
+        environment_id: String,
+        label: String,
+        words: String,
+    },
     Refused(String),
     /// The server says it is one that is saved with the address `was`.
     Replace {
@@ -190,6 +203,8 @@ pub struct Main {
     /// Of the threads that are not open.
     drafts: HashMap<String, String>,
     pub notice: Option<String>,
+    /// "Save again" was pressed in a message over this screen.
+    pub(crate) save_again: bool,
     /// Where the server is, for one that is connected to.
     origin: String,
     /// The connection this screen took the place of, which may still give back what it had not
@@ -238,6 +253,7 @@ pub struct Main {
     pub devices: devices::State,
     pub dictation: dictation::State,
     pub changes: changes::State,
+    pub(crate) review: review::State,
     pub commits: commits::State,
     pub conversation: conversation::State,
     pub places: places::State,
@@ -385,6 +401,7 @@ impl App {
             now: clock(),
             clock,
             store,
+            keeper: None,
             waker: None,
             machines: machines::State::default(),
             notices: alerts::Device::default(),
@@ -434,10 +451,63 @@ impl App {
     /// After the first frame: goes on with the session of the last time.
     pub fn resume(&mut self) {
         sweep_copies(&self.store);
-        if let Some(session) = self.store.load() {
-            self.enter(session, true);
-        }
         self.read_machines();
+        if self.store.asks()
+            && !self.machines.known.is_empty()
+            && let Screen::Pairing(pairing) = &mut self.screen
+        {
+            pairing.phase = Phase::Opening;
+        }
+        let turn = self.machines.turn;
+        self.keep(None, Store::current, move |app, opened, tx| {
+            if app.machines.turn != turn {
+                return;
+            }
+            if let Some(opened) = opened {
+                app.show_opened(opened, tx);
+            } else if let Screen::Pairing(pairing) = &mut app.screen
+                && pairing.phase == Phase::Opening
+            {
+                pairing.phase = Phase::default();
+            }
+        });
+        // One that cannot be moved now is tried again at the next start.
+        self.keep(None, Store::settle, |app, left, _| {
+            if matches!(left, Ok(true)) {
+                app.say_token_stayed();
+            }
+            app.read_machines();
+        });
+    }
+
+    fn say_token_stayed(&mut self) {
+        let title = "The Keychain did not take a token";
+        let words =
+            "It stays in a file that only you can read, and is tried again at the next start.";
+        if let Some(main) = self.main_mut() {
+            main.notify(notices::Notice::warning(title).text(words).stays());
+        } else {
+            self.say(format!("{title}. {words}"));
+        }
+    }
+
+    /// Shows a paired server, or why it cannot be opened.
+    fn show_opened(&mut self, opened: Opened, tx: Option<&mut Tx>) {
+        match opened {
+            Ok(session) => self.show_machine(session, tx),
+            Err(unopened) => {
+                self.machines.current = None;
+                self.screen = Screen::Pairing(Box::new(Pairing {
+                    phase: Phase::Unopened {
+                        environment_id: unopened.environment_id,
+                        label: unopened.label,
+                        words: unopened.why.to_string(),
+                    },
+                    ..Pairing::default()
+                }));
+                self.tell_menu_bar();
+            }
+        }
     }
 
     /// `restore` is false where a screen of this server goes over to the new one: what it holds
@@ -492,6 +562,9 @@ impl App {
         let Screen::Pairing(pairing) = &mut self.screen else {
             return;
         };
+        // A server that was being opened does not take the screen from this.
+        self.machines.turn += 1;
+        self.machines.said = None;
         // While the question stands the code is used up: asking again would throw it away.
         if matches!(pairing.phase, Phase::Asking | Phase::Replace { .. }) {
             return;
@@ -533,9 +606,11 @@ impl App {
         let git = main.git_changes_at(self.now);
         let tasks = main.scheduled_changes_at(self.now);
         let background = main.background_due(self.now);
+        let banners = main.banners_due(self.now);
         { ages.into_iter().chain(second).chain(git).chain(tasks) }
             .chain(main.advance_at)
             .chain(background)
+            .chain(banners)
             .chain(main.offline_changes_at(self.now))
             .chain(main.browser_due())
             .min()
@@ -581,7 +656,15 @@ pub fn setup(app: &mut App, waker: Waker) {
 
 /// Runs when something woke the window. True when there is something new to draw.
 pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
-    let mut changed = app.take_pairing();
+    let mut changed = app.hear_keeper(tx);
+    if app
+        .main_mut()
+        .is_some_and(|main| std::mem::take(&mut main.save_again))
+    {
+        app.save_again();
+        changed = true;
+    }
+    changed |= app.take_pairing();
     changed |= app.hear_parked();
     let heard = app.time();
     if let Some(main) = app.main_mut() {
@@ -637,6 +720,9 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= main.issues_tick(now);
         changed |= main.pulls_tick(now);
         changed |= main.tick_git(now);
+        if let Some(due) = main.browse_tick(now) {
+            tx.wake_at_unix_key(browse::WAKE, due);
+        }
     }
     changed |= alerts::tick(app, now, tx);
     changed |= notices::poll(app, now, tx);
@@ -688,6 +774,7 @@ impl Main {
             ahead: Vec::new(),
             drafts: HashMap::new(),
             notice: None,
+            save_again: false,
             environment: String::new(),
             address: None,
             details_hidden: false,
@@ -720,6 +807,7 @@ impl Main {
             devices: devices::State::default(),
             dictation: dictation::State::default(),
             changes: changes::State::default(),
+            review: review::State::default(),
             commits: commits::State::default(),
             conversation: conversation::State::default(),
             places: places::State::default(),
@@ -793,8 +881,17 @@ impl Main {
         changed || back
     }
 
+    /// Something lies over the thread, or in its place: the settings, a page or a dialog. A
+    /// dialog that has the keyboard need not be named here.
+    fn covered(&self) -> bool {
+        self.settings_page().is_some()
+            || self.page().is_some()
+            || self.palette().is_some()
+            || self.places.adding.is_some()
+    }
+
     /// Draws another view from now on.
-    fn show(&mut self, view: View, tx: &mut Tx) {
+    pub fn show(&mut self, view: View, tx: &mut Tx) {
         let was_loaded = self.view.shell.loaded;
         let was_there = self.thread().is_some();
         self.show_at_once(view);
@@ -808,7 +905,10 @@ impl Main {
             let said = self.notice.take();
             self.switch(&first);
             self.notice = said.or(self.notice.take());
-            crate::composer::focus(tx);
+            // Not out of the hands of somebody who types elsewhere by now.
+            if !self.covered() && tx.focused().is_none() {
+                crate::composer::focus(tx);
+            }
         }
         self.tell_trial(was_loaded, was_there);
     }
@@ -853,8 +953,10 @@ impl Main {
         self.name_relatives();
         self.follow_checkout();
         self.sync_archive();
+        self.watch_workspace();
         self.sync_browser();
         self.sync_devices();
+        self.follow_action_form();
     }
 
     /// The chosen thread, once it is loaded or known to be unreadable.

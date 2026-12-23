@@ -1,6 +1,7 @@
 //! What the message field suggests for `@`, `/` and `$`, and what choosing one writes into it
 //! (`useComposerMenuItems.ts` and `onSelectComposerItem` of the web app).
 
+pub mod actions;
 pub mod clones;
 pub mod files;
 pub mod link;

@@ -21,8 +21,8 @@ use crate::app::{App, Aside};
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::media;
 use crate::{
-    approval, ask, code_blocks_view, compaction, diff_stat, forks_view, icons, plan, printed,
-    quotes_view, subagent, tables,
+    approval, ask, code_blocks_view, compaction, diff_comments, diff_stat, forks_view, icons, plan,
+    printed, quotes_view, subagent, tables,
 };
 
 /// What a row needs besides itself.
@@ -190,8 +190,16 @@ fn item_row(item: &Item, shown: &Shown) -> El {
     let look = shown.look;
     match &item.kind {
         Kind::User {
-            text, attachments, ..
-        } => user(look, text, &attached::attached(attachments), shown.pictures),
+            text,
+            attachments,
+            context,
+            ..
+        } => {
+            let words = diff_comments::labelled(text);
+            let attached = attached::attached(attachments);
+            user(look, &words, &attached, shown.pictures)
+                .children(diff_comments::sent(look, context))
+        }
         Kind::Assistant { text, streaming } => {
             said(look, &item.id, text, *streaming, shown.code).pb(10.0)
         }

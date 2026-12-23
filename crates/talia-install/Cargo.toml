@@ -16,10 +16,7 @@ path = "tests/it/main.rs"
 async-trait.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true
-hyper-rustls.workspace = true
-hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
 rustix = { workspace = true, features = ["fs"] }
-rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -33,8 +30,10 @@ talia-contracts = { path = "../talia-contracts" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }
+talia-net = { path = "../talia-net" }
 talia-prims = { path = "../talia-prims" }
 talia-providers = { path = "../talia-providers" }
+talia-tls = { path = "../talia-tls" }
 thiserror.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true

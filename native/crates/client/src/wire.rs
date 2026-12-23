@@ -113,6 +113,11 @@ pub struct Thread {
     pub activity_run_status: Option<Option<String>>,
     pub blocked_on_thread_wait: bool,
     pub last_error_class: Option<String>,
+    pub last_error_code: Option<String>,
+    /// When a usage limit that ended the latest run resets.
+    pub usage_limit_reset_at: Option<String>,
+    pub limit_recovery: Option<crate::turns::banners::Recovery>,
+    pub goal: Option<crate::turns::banners::Goal>,
     pub pending_guest_message_count: u64,
     /// What still runs after its runs; left out while a run is live.
     pub pending_background_tasks: Vec<BackgroundTask>,
@@ -148,19 +153,11 @@ pub struct Thread {
     /// Where the user put it among the pinned ones.
     pub pin_order_key: Option<String>,
     // What a row of the list says (`glance.rs`).
-    pub goal: Option<Goal>,
     pub has_actionable_proposed_plan: bool,
     pub running_subagent_count: Option<u64>,
     /// When the work that goes on began; absent from a server that does not say.
     #[serde(deserialize_with = "said")]
     pub activity_run_started_at: Option<Option<String>>,
-}
-
-/// The goal a thread's agent works on.
-#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
-#[serde(default)]
-pub struct Goal {
-    pub status: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -267,6 +264,8 @@ pub struct VcsEvent {
 #[serde(rename_all = "camelCase")]
 pub struct VcsLocal {
     pub is_repo: bool,
+    #[serde(default)]
+    pub has_working_tree_changes: bool,
     /// The branch that is checked out, none for a detached head.
     #[serde(default)]
     pub ref_name: Option<String>,
@@ -496,6 +495,9 @@ pub struct Attempt {
 #[serde(rename_all = "camelCase", default)]
 pub struct TurnItem {
     pub id: String,
+    pub updated_at: Option<String>,
+    /// Of a Stop that the provider did not confirm in time.
+    pub unresponsive_at: Option<String>,
     #[serde(rename = "type")]
     pub kind: String,
     pub run_id: Option<String>,
@@ -565,10 +567,6 @@ pub struct TurnItem {
     // use the names too.
     pub outcome: Value,
     pub detail: Value,
-
-    // A Stop of a turn (`run_interrupt_request`).
-    pub unresponsive_at: Option<String>,
-    pub updated_at: Option<String>,
 
     // A compaction of the context.
     pub before_token_count: Option<u64>,
