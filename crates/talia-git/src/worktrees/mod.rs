@@ -39,7 +39,10 @@ pub use base::WorktreeStart;
 pub(crate) use index_refresh::IndexRefreshes;
 pub use inspect::{ShippedRef, WorktreeState};
 pub use remote::{BaseCommit, RemoteBranch};
-pub use remove::{RemoveWorktree, Unasked};
+pub use remove::{
+    Aside, RemoveWorktree, Removing, Unasked, drop_aside, empty_aside, is_aside, look_aside,
+    put_back, written_since,
+};
 pub use submodule_work::{CountToo, SubmoduleWork};
 pub use unsaved::UnsavedWork;
 

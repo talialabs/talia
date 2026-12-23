@@ -35,6 +35,7 @@ mod scheduled;
 mod server;
 mod settings;
 mod sign_in;
+mod subagent;
 mod terminal;
 mod text;
 mod threads;

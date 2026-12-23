@@ -16,21 +16,28 @@
 //! - stricter: the thread was imported. The server it came from has the same
 //!   refs in the same repository; only what this server named itself goes;
 //! - its name is not one a capture gives (2832-2840). Stricter: then the rows
-//!   stay too, as the only record of where it is;
+//!   stay too, as the only record of where it is. So do the files that an undo
+//!   keeps until one has worked ([`pre_rewind_ref`]): they may be nowhere else,
+//!   and an undo can still work when its thread is deleted. Its mark that it is
+//!   done ([`is_rewound_ref`]) goes, which upstream leaves for good;
 //! - the thread was brought back or deleted anew since the look (2701-2709, 2826-2829).
 //!
 //! Rows go only after all refs they name (2711-2714): the listing was complete
 //! (2857-2858), and either refs were found there (2862-2866) or the repository
 //! is the checkout at the scope's own folder, or the project's when the
 //! thread's worktree is gone (2736-2751, 2794-2807). Stricter: every repository of
-//! the thread was listed and cleaned without an error.
+//! the thread was listed and cleaned without an error, and listed again then: a
+//! ref that came meanwhile keeps the rows of its scope.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use base64::Engine as _;
-use talia_git::{CHECKPOINT_REFS_PREFIX, GitDriver, Invoke, checkpoint_ref, resolve_path};
+use talia_git::{
+    CHECKPOINT_REFS_PREFIX, GitDriver, Invoke, checkpoint_ref, is_rewound_ref, pre_rewind_ref,
+    resolve_path,
+};
 use talia_kernel::{Cause, Dispatcher, ImportedWork, cause};
 use talia_model::ThreadId;
 use talia_store::Store;
@@ -148,6 +155,8 @@ struct Prefix {
 
 enum Named {
     Snapshot,
+    /// What an undo that failed, or has not ended, keeps.
+    OfUndo,
     /// Below the prefix, but no capture names it so.
     Strange,
     Other,
@@ -187,8 +196,12 @@ impl Prefix {
             && number
                 .strip_suffix("-start")
                 .is_some_and(|number| is_number(number) && number != "0");
-        if is_number(number) || is_start {
+        let any = format!("{}ordinal/0", self.base);
+        let is_mark = self.scope.is_some() && is_rewound_ref(&any, name);
+        if is_number(number) || is_start || is_mark {
             Named::Snapshot
+        } else if self.scope.is_some() && name.starts_with(&pre_rewind_ref(&any)) {
+            Named::OfUndo
         } else {
             Named::Strange
         }
@@ -220,6 +233,11 @@ struct Listing {
     names: Vec<String>,
     is_complete: bool,
 }
+
+/// By folder, with what is wrong with one.
+type Places = HashMap<PathBuf, Result<Option<Place>, String>>;
+/// By repository.
+type Listings = BTreeMap<PathBuf, Result<Listing, String>>;
 
 fn folder(path: Option<&String>) -> Option<PathBuf> {
     let path = Path::new(path?);
@@ -366,9 +384,21 @@ impl Snapshots {
     /// Deletes nothing.
     pub async fn plan(&self) -> Result<Vec<Doomed>, Cause> {
         let threads = self.threads(self.candidates(None).await?);
-        let mut places: HashMap<PathBuf, Result<Option<Place>, String>> = HashMap::new();
+        let (places, listings) = self.look(&threads).await;
+        let plan = threads.iter();
+        let plan = plan.map(|thread| judge(thread, &places, &listings));
+        Ok(plan
+            .filter(|it| {
+                !(it.repositories.is_empty() && it.scopes.is_empty() && it.kept.is_empty())
+            })
+            .collect())
+    }
+
+    /// The repositories of these threads, and their refs in each.
+    async fn look(&self, threads: &[Thread]) -> (Places, Listings) {
+        let mut places = Places::new();
         let mut wanted: BTreeMap<PathBuf, (PathBuf, BTreeSet<Prefix>)> = BTreeMap::new();
-        for thread in &threads {
+        for thread in threads {
             for folder in &thread.folders {
                 if !places.contains_key(folder) {
                     let place = self.place(folder).await;
@@ -382,18 +412,32 @@ impl Snapshots {
                 }
             }
         }
-        let mut listings: BTreeMap<PathBuf, Result<Listing, String>> = BTreeMap::new();
+        let mut listings = Listings::new();
         for (common, (folder, prefixes)) in wanted {
             let listing = self.list(folder, &prefixes).await;
             listings.insert(common, listing.map_err(|error| error.to_string()));
         }
-        let plan = threads.iter();
-        let plan = plan.map(|thread| judge(thread, &places, &listings));
-        Ok(plan
-            .filter(|it| {
-                !(it.repositories.is_empty() && it.scopes.is_empty() && it.kept.is_empty())
-            })
-            .collect())
+        (places, listings)
+    }
+
+    /// The scopes that still have a ref. `None` if that cannot be told.
+    async fn scopes_with_refs(&self, thread: Thread) -> Option<BTreeSet<String>> {
+        let threads = [thread];
+        let (places, listings) = self.look(&threads).await;
+        if places.values().any(Result::is_err) {
+            return None;
+        }
+        let mut found = BTreeSet::new();
+        for listing in listings.into_values() {
+            let listing = listing.ok().filter(|listing| listing.is_complete)?;
+            for prefix in &threads[0].prefixes {
+                let is_its = |name: &String| !matches!(prefix.names(name), Named::Other);
+                if listing.names.iter().any(is_its) {
+                    found.extend(prefix.scope.clone());
+                }
+            }
+        }
+        Some(found)
     }
 
     /// Deletes what the plan names. Each thread is asked for again under its
@@ -432,7 +476,21 @@ impl Snapshots {
             done.map_err(cause)?;
             cleaned.refs += names.len();
         }
-        for scopes in doomed.scopes.chunks(ROWS) {
+        if doomed.scopes.is_empty() {
+            return Ok(());
+        }
+        // An undo from before the thread was deleted can still work and keep files
+        // that the plan does not know of.
+        let mut left = BTreeSet::new();
+        for thread in self.threads(now) {
+            match self.scopes_with_refs(thread).await {
+                Some(scopes) => left.extend(scopes),
+                None => return Ok(()),
+            }
+        }
+        let scopes = doomed.scopes.iter().filter(|scope| !left.contains(*scope));
+        let scopes: Vec<&String> = scopes.collect();
+        for scopes in scopes.chunks(ROWS) {
             let scopes = talia_json::to_string(scopes).map_err(cause)?;
             let thread = doomed.thread.clone();
             let write = self.store.write(move |tx| {
@@ -457,11 +515,7 @@ impl Snapshots {
     }
 }
 
-fn judge(
-    thread: &Thread,
-    places: &HashMap<PathBuf, Result<Option<Place>, String>>,
-    listings: &BTreeMap<PathBuf, Result<Listing, String>>,
-) -> Doomed {
+fn judge(thread: &Thread, places: &Places, listings: &Listings) -> Doomed {
     let mut kept = Vec::new();
     let mut commons = BTreeSet::new();
     let mut is_known = true;
@@ -508,8 +562,12 @@ fn judge(
                         names.push(name.clone());
                         found.extend(scope);
                     }
-                    Named::Strange => {
-                        kept.push(format!("{name}: not the name of a snapshot"));
+                    other => {
+                        let why = match other {
+                            Named::OfUndo => "files that an undo kept, maybe the only copy",
+                            _ => "not the name of a snapshot",
+                        };
+                        kept.push(format!("{name}: {why}"));
                         strange.extend(scope);
                     }
                 }

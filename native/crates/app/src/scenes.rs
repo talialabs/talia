@@ -39,6 +39,7 @@ use crate::quotes_scenes;
 use crate::scheduled_scenes;
 use crate::settings_scenes;
 use crate::sign_in_scenes;
+use crate::subagent_scenes;
 use crate::terminal_scenes;
 use crate::threads_scenes;
 use crate::turns_scenes;
@@ -220,6 +221,10 @@ pub const ALL: &[(&str, Scene)] = &[
     }),
     ("diff-more", |app| diff(app, false, diff_scenes::more)),
     ("diff-more-dark", |app| diff(app, true, diff_scenes::more)),
+    ("subagents", |app| subagent_scenes::rows(app, false)),
+    ("subagents-dark", |app| subagent_scenes::rows(app, true)),
+    ("subagent-asks", |app| subagent_scenes::asking(app, false)),
+    ("subagent-thread", |app| subagent_scenes::child(app, false)),
     ("tools", |app| {
         let mut items = work("r1");
         items.push(answer(
