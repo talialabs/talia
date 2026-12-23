@@ -20,6 +20,7 @@ use talia_native_client::time::{Millis, age, millis};
 use talia_native_client::wire::Project;
 
 use super::find::{Empty, Searcher};
+use super::forwards::PortAct;
 use super::palette_rest::LAYOUT;
 use super::preferences::page_of;
 use super::settings::Page as Settings;
@@ -57,6 +58,9 @@ pub enum Page {
     Layout,
     Snooze,
     CopyOther,
+    /// "Forwarded ports", and one forward of it, by its port of this machine.
+    Forwards,
+    Forwarded(u16),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -106,6 +110,8 @@ pub enum Command {
     Thread(String, Option<String>),
     /// The newest thread of a project, or a new one.
     Project(String),
+    /// A row of "Forwarded ports".
+    Ports(PortAct),
 }
 
 /// What a row is, and what stands in it beside its title.
@@ -299,6 +305,9 @@ impl Main {
             page: Page::Root,
             opened: now,
         });
+        // For "Forwarded ports".
+        self.check_again();
+        self.ask_what_is_allowed();
     }
 
     pub fn close_palette(&mut self) {
@@ -347,7 +356,11 @@ impl Main {
     pub fn palette_back(&mut self) -> bool {
         let deeper = self.palette().is_some_and(|one| one.page != Page::Root);
         if deeper {
-            self.palette_enter(Page::Root);
+            let one = self.palette().map(|one| one.page);
+            self.palette_enter(match one {
+                Some(Page::Forwarded(_)) => Page::Forwards,
+                _ => Page::Root,
+            });
         }
         deeper
     }
@@ -525,6 +538,11 @@ impl Main {
                 self.beside_offers(),
             ),
             (Page::Layout, "Layout\u{2026}", self.layout_offers()),
+            (
+                Page::Forwards,
+                "Forwarded ports",
+                self.port_offers(None, ""),
+            ),
         ]
     }
 
@@ -561,6 +579,16 @@ impl Main {
         let command = Command::PinProject(project.id.clone(), !pinned);
         let terms = ["pin", "unpin", "project", "favorite"];
         Some(action(command, words, &terms).under(title))
+    }
+
+    /// The rows of "Forwarded ports" ([`super::forwards`]).
+    fn port_offers(&self, of: Option<u16>, typed: &str) -> Vec<Offer> {
+        let offer = |row: super::forwards::PortRow| {
+            let terms: Vec<&str> = row.terms.iter().map(String::as_str).collect();
+            let offer = action(Command::Ports(row.act), &row.title, &terms).under(&row.under);
+            if row.more { offer.more() } else { offer }
+        };
+        self.port_rows(of, typed).into_iter().map(offer).collect()
     }
 
     /// The commands of the first page.
@@ -607,6 +635,17 @@ impl Main {
         offers.extend(self.open_thread_offers());
         offers.extend(self.thread_offers(now));
         offers.extend(self.file_offers());
+        if self.has_port_list() {
+            let terms = [
+                "forward port",
+                "port forwarding",
+                "forwarded ports",
+                "ports",
+                "tunnel",
+            ];
+            let list = Command::Ports(PortAct::List);
+            offers.push(action(list, "Forwarded ports", &terms).more());
+        }
         if !self.beside_offers().is_empty() {
             let terms = [
                 "open beside",
@@ -1014,6 +1053,11 @@ impl Main {
                 Page::CopyOther => ("Copy other", self.copy_offers()),
                 Page::OpenBeside => ("Open beside", self.beside_offers()),
                 Page::Layout => ("Layout", self.layout_offers()),
+                Page::Forwards => (
+                    "Forwarded ports",
+                    self.port_offers(None, &palette.input.text),
+                ),
+                Page::Forwarded(local) => ("Forwarded ports", self.port_offers(Some(local), "")),
                 Page::NewThreadIn | Page::Root => {
                     ("Projects", self.project_offers(Command::NewThread))
                 }

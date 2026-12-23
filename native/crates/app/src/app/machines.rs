@@ -158,12 +158,14 @@ impl App {
             main.keep_unsent();
             main.drop_link_forms();
             main.write_all_files();
+            main.drop_opens();
         }
         match std::mem::replace(&mut self.screen, Screen::Pairing(Box::default())) {
             Screen::Main(mut main) => {
                 main.forget_runs();
                 main.drop_tracker_form();
                 self.machines.parked.push((id, main));
+                self.sync_forwards();
             }
             screen @ Screen::Pairing(_) => self.screen = screen,
         }
@@ -195,6 +197,7 @@ impl App {
         self.screen = Screen::Main(main);
         self.tell_menu_bar();
         self.machines.current = Some(environment_id.to_owned());
+        self.sync_forwards();
         // What came in meanwhile is at the end.
         if let Some(tx) = tx
             && let Some(main) = self.main()
@@ -542,6 +545,7 @@ impl App {
         self.read_machines();
         self.removed_here(environment_id);
         self.start_here();
+        self.sync_forwards();
     }
 
     /// Where something went wrong: a message over the server's screen, or words on the pairing

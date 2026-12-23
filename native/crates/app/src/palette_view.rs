@@ -66,6 +66,9 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
     if let Command::Appearance(appearance) = command {
         app.set_appearance(appearance);
     }
+    if let Command::Ports(act) = command {
+        return crate::app::forwards::run(app, tx, act);
+    }
     let now = app.now;
     let Some(main) = app.main_mut() else { return };
     match command {
@@ -146,6 +149,7 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         | Command::ChooseLayout
         | Command::ChooseSnooze
         | Command::ChooseCopy
+        | Command::Ports(_)
         | Command::Appearance(_) => {}
     }
 }
@@ -245,6 +249,7 @@ fn sign_of(command: &Command) -> &'static Icon {
             Some(true) => &icons::MOON,
         },
         Command::Settings(_) => &icons::SETTINGS,
+        Command::Ports(_) => &icons::PLUG,
         Command::ProjectSettings(_) | Command::Project(_) => &icons::FOLDER,
         Command::Copy { .. } => &icons::LINK,
         Command::LinkPull | Command::LinkedItems => &icons::PULL_REQUEST,

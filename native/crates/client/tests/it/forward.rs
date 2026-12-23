@@ -118,5 +118,19 @@ async fn a_port_of_the_servers_machine_is_forwarded() {
     tokio::time::timeout(PATIENCE, gone)
         .await
         .expect("nothing listens any more");
+    // The client goes with the app, and with a server that is removed: so does its forward.
+    forward(&client, 5, Forward::Unprobed(port));
+    let Told::Listening(local) = told(&mut client, &mut woke, 5).await else {
+        panic!("not listening");
+    };
+    drop(client);
+    let gone = async {
+        while TcpStream::connect(("127.0.0.1", local)).await.is_ok() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::time::timeout(PATIENCE, gone)
+        .await
+        .expect("nothing listens any more");
     server.kill().await;
 }

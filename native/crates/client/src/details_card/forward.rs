@@ -4,7 +4,8 @@
 //! This opens a way to another machine, so all of it is here. The listener is on `127.0.0.1` only
 //! and, on Linux and macOS, serves only processes of this user; it takes at most
 //! [`MOST_CONNECTIONS`] at once. The token goes to the server that gave it and to no other. It ends
-//! when the caller drops its sender: when it is stopped, and with the connection to the server.
+//! when the caller drops its sender: when it is stopped, when the session is over, and with the
+//! client. A dropped connection does not end it: it serves again once the server is back.
 
 use std::io;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};

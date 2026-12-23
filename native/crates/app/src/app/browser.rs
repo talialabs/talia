@@ -523,6 +523,7 @@ impl Main {
                         News::Values(items) => {
                             if let Some(last) = items.last() {
                                 main.browser.servers = browser::local_servers(last);
+                                main.check_again();
                                 main.sync_details_card();
                             }
                         }

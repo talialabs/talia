@@ -42,7 +42,8 @@ pub fn may(session: &Value, scope: &str) -> bool {
 /// Whether the server lets another machine reach its ports (`allowsPreviewTunnel`).
 #[must_use]
 pub fn may_forward(config: &Value) -> bool {
-    config["settings"]["enablePreviewTunnel"] == true
+    // On unless switched off, as the server's schema has it.
+    config["settings"]["enablePreviewTunnel"] != false
         && config["managedPolicy"]["limits"]["previewTunnel"] != false
 }
 
@@ -114,7 +115,10 @@ pub fn segments(usage: &ContextUsage) -> Vec<(&'static str, u64)> {
         return said;
     }
     // Cached input is part of the input, and reasoning part of the output.
-    let input = usage.input_tokens.or(usage.cached_input_tokens).unwrap_or(0);
+    let input = usage
+        .input_tokens
+        .or(usage.cached_input_tokens)
+        .unwrap_or(0);
     let cached = input.min(usage.cached_input_tokens.unwrap_or(0));
     let output = (usage.output_tokens)
         .or(usage.reasoning_output_tokens)
@@ -197,6 +201,7 @@ mod tests {
         assert!(!may_forward(
             &json!({"settings": {"enablePreviewTunnel": false}})
         ));
+        assert!(may_forward(&json!({"settings": {}})));
         let limited = json!({"settings": {"enablePreviewTunnel": true},
             "managedPolicy": {"limits": {"previewTunnel": false}}});
         assert!(!may_forward(&limited));
@@ -212,7 +217,9 @@ mod tests {
             let rows: Vec<Value> = segments(&usage)
                 .into_iter()
                 // Only the name differs: talia's own.
-                .map(|(label, tokens)| json!([label.replace("talia tools", "T3 Code tools"), tokens]))
+                .map(|(label, tokens)| {
+                    json!([label.replace("talia tools", "T3 Code tools"), tokens])
+                })
                 .collect();
             assert_eq!(Value::from(rows), case["rows"], "{usage:?}");
         }

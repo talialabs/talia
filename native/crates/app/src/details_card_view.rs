@@ -70,12 +70,35 @@ pub fn servers(look: &Look, main: &Main) -> Option<El> {
         .take(shown)
         .map(|server| server_row(look, main, server))
         .collect();
+    if main.check_failed() {
+        rows.push(check_again(look));
+    }
     if listed.len() > PAGE {
         let hidden = listed.len().saturating_sub(shown);
         rows.push(more(look, hidden.min(PAGE), hidden == 0));
     }
     let summary = format!("{} running", listed.len());
     Some(section(look, main, SERVERS, summary, rows))
+}
+
+/// Nothing can be opened or stopped while it is not known what this device may do.
+fn check_again(look: &Look) -> El {
+    let words = "Could not check what this device may do here. Try again";
+    row()
+        .key("servers-check")
+        .role("button")
+        .focusable(true)
+        .label(words)
+        .px(10.0)
+        .py(5.0)
+        .radius(7.0)
+        .hover_fill(look.hover)
+        .child(text(words).font(TINY).color(look.muted).grow(1.0))
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.check_again();
+            }
+        })
 }
 
 fn more(look: &Look, remaining: usize, expanded: bool) -> El {
@@ -162,6 +185,9 @@ fn server_row(look: &Look, main: &Main, server: &LocalServer) -> El {
         } else {
             "Open in the browser panel. Ctrl-click for your browser."
         }
+    } else if main.can_forward() {
+        // The press opens a port of this machine that stays open: it says so.
+        "Open in your browser. The port is forwarded to this machine until you stop it."
     } else {
         "Open in your browser."
     };
@@ -195,7 +221,8 @@ fn server_row(look: &Look, main: &Main, server: &LocalServer) -> El {
         .pr(4.0)
         .child(press)
         .children(
-            main.can_forward()
+            // A forward that stands can be stopped, whether another can be made or not.
+            (main.can_forward() || main.forwarded_to(port).is_some())
                 .then(|| forward_button(look, main, port, &address)),
         )
         .children(
@@ -323,7 +350,9 @@ pub fn context(look: &Look, main: &Main, usage: Option<ContextUsage>) -> El {
         let pieces = parts.iter().enumerate().map(|(index, (name, count))| {
             let width = (BAR * share(*count, max)).max(2.0).min(left);
             left -= width;
-            el().w(width).h(4.0).fill(look.text.alpha(tone(name, index)))
+            el().w(width)
+                .h(4.0)
+                .fill(look.text.alpha(tone(name, index)))
         });
         row()
             .w(BAR)

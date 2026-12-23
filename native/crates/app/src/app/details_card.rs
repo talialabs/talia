@@ -7,7 +7,7 @@ use talia_native_client::attached::Source;
 use talia_native_client::browser::stream::Seen;
 use talia_native_client::browser::{self, LocalServer};
 use talia_native_client::connection::State as Connection;
-use talia_native_client::details_card::forward::{self, Forward, Told};
+use talia_native_client::details_card::forward::{self, Forward, Told, Why};
 use talia_native_client::details_card::{self, PREVIEW, TERMINAL, forwarded_url};
 use talia_native_client::places::actions::address;
 use talia_native_client::{Action, Refusal, usage};
@@ -30,8 +30,11 @@ struct Forwarding {
     number: u64,
     /// The port of this machine, once it is listened on.
     local: Option<u16>,
-    /// The address to open in the system's browser once it is.
+    /// The address to open in the system's browser once it is. Only while the press that asked
+    /// for it is in front: see [`Main::drop_opens`].
     then_open: Option<String>,
+    /// Say so when it is listened on: it was asked for where nothing shows it.
+    tell: bool,
 }
 
 #[derive(Default)]
@@ -39,6 +42,8 @@ pub struct State {
     /// What `/api/auth/session` answered.
     session: Option<Value>,
     session_asked: bool,
+    /// The last answer was none: asked again with the next list of servers, or when pressed.
+    session_failed: bool,
     watches: u64,
     /// The watch that asks whose machine the server is.
     probe: Option<u64>,
@@ -50,8 +55,10 @@ pub struct State {
     stopping: Option<(u32, u16)>,
     /// How many servers are listed, of which thread.
     shown: Option<(String, usize)>,
-    /// An address for the system's browser, taken by whoever has the window at hand.
-    to_open: Option<String>,
+    /// Addresses for the system's browser, taken by whoever has the window at hand.
+    to_open: Vec<String>,
+    /// The forwards of the servers that are not shown.
+    pub(super) elsewhere: Vec<super::forwards::Elsewhere>,
 }
 
 impl Main {
@@ -73,6 +80,13 @@ impl Main {
 
     /// Asks what the servers' buttons take, once there are servers to show them for.
     pub(super) fn sync_details_card(&mut self) {
+        // Signed out there: the forwards were given by that session.
+        if let Connection::Blocked {
+            pair_again: true, ..
+        } = self.view.connection
+        {
+            self.end_forwards();
+        }
         if !matches!(self.view.connection, Connection::Connected { .. }) {
             // Another connection answers these again.
             self.details_card.session_asked = false;
@@ -82,7 +96,15 @@ impl Main {
             }
             return;
         }
-        if self.thread_servers().is_empty() {
+        if !self.thread_servers().is_empty() {
+            self.ask_what_is_allowed();
+        }
+    }
+
+    /// Asks the server what this session may do and, where it may reach ports, whose machine the
+    /// server is.
+    pub(super) fn ask_what_is_allowed(&mut self) {
+        if !matches!(self.view.connection, Connection::Connected { .. }) {
             return;
         }
         if !self.details_card.session_asked {
@@ -91,11 +113,15 @@ impl Main {
                 Source::Own(usage::SESSION.to_owned()),
                 |_| None,
                 |main, file| {
-                    // A check that failed grants nothing until the next connection.
                     main.details_card.session = file
                         .ok()
                         .and_then(|file| serde_json::from_slice(&file.bytes).ok());
-                    main.sync_details_card();
+                    // A check that failed grants nothing. Not asked again at once: that would
+                    // ask without end of a server that cannot say.
+                    main.details_card.session_failed = main.details_card.session.is_none();
+                    if !main.details_card.session_failed {
+                        main.sync_details_card();
+                    }
                 },
             );
         }
@@ -106,6 +132,20 @@ impl Main {
                 number,
                 forward: Forward::Probe,
             });
+        }
+    }
+
+    /// The check of what this session may do failed.
+    #[must_use]
+    pub fn check_failed(&self) -> bool {
+        self.details_card.session_failed
+    }
+
+    /// Asks once more, after a check that failed.
+    pub fn check_again(&mut self) {
+        if std::mem::take(&mut self.details_card.session_failed) {
+            self.details_card.session_asked = false;
+            self.sync_details_card();
         }
     }
 
@@ -222,11 +262,14 @@ impl Main {
             }
             return None;
         }
+        // This computer's own server: its address reaches it as it is, however it was paired.
+        if self.details_card.shares == Some(true) {
+            return Some(url.to_owned());
+        }
         // Another machine's loopback is reached through a forward. Making one asks first whose
         // machine it is.
-        if self.may_forward_ports() && self.details_card.shares != Some(true) {
-            self.forward_port(port, Some(url.to_owned()));
-            return self.details_card.to_open.take();
+        if self.may_forward_ports() {
+            return self.forward_port(port, Some(url.to_owned()));
         }
         if let Some(address) = address::outside(url, &self.origin) {
             return Some(address);
@@ -239,35 +282,66 @@ impl Main {
         None
     }
 
-    /// Forwards `port` of the server's machine, and then opens `then_open` through it.
-    pub fn forward_port(&mut self, port: u16, then_open: Option<String>) {
+    /// Forwards `port` of the server's machine, and then opens `then_open` through it. What is
+    /// returned can be opened at once: the port was forwarded already.
+    pub fn forward_port(&mut self, port: u16, then_open: Option<String>) -> Option<String> {
         if let Some(one) = self.details_card.forwards.get_mut(&port) {
             match one.local {
-                Some(local) => {
-                    let url = then_open.and_then(|url| forwarded_url(local, &url));
-                    self.details_card.to_open = url;
-                }
+                Some(local) => return then_open.and_then(|url| forwarded_url(local, &url)),
                 None => one.then_open = then_open.or_else(|| one.then_open.take()),
             }
-            return;
+            return None;
         }
         let number = self.next_watch();
         let one = Forwarding {
             number,
             local: None,
             then_open,
+            tell: false,
         };
         self.details_card.forwards.insert(port, one);
         self.act(Action::Forward {
             number,
             forward: Forward::Port(port),
         });
+        None
+    }
+
+    /// [`Main::forward_port`] from the palette, which says when it is done.
+    pub(super) fn forward_and_tell(&mut self, port: u16) {
+        self.forward_port(port, None);
+        if let Some(one) = self.details_card.forwards.get_mut(&port) {
+            one.tell = true;
+        }
     }
 
     pub fn stop_forwarding(&mut self, port: u16) {
         if let Some(one) = self.details_card.forwards.remove(&port) {
             self.act(Action::Unwatch { number: one.number });
         }
+    }
+
+    fn end_forwards(&mut self) {
+        let ports: Vec<u16> = self.details_card.forwards.keys().copied().collect();
+        for port in ports {
+            self.stop_forwarding(port);
+        }
+    }
+
+    /// Each port that is listened on: the server's, and this machine's.
+    pub(super) fn forwards_listed(&self) -> Vec<(u16, u16)> {
+        let forwards = self.details_card.forwards.iter();
+        forwards
+            .filter_map(|(port, one)| Some((*port, one.local?)))
+            .collect()
+    }
+
+    /// This server is put aside: a browser must not open for it later than the press.
+    pub(super) fn drop_opens(&mut self) {
+        for one in self.details_card.forwards.values_mut() {
+            one.then_open = None;
+        }
+        self.details_card.to_open.clear();
     }
 
     pub(super) fn forward_seen(&mut self, number: u64, seen: &Seen) {
@@ -289,12 +363,26 @@ impl Main {
         match told {
             Told::Listening(local) => {
                 one.local = Some(local);
+                let tell = std::mem::take(&mut one.tell);
                 let url = one.then_open.take();
                 let url = url.and_then(|url| forwarded_url(local, &url));
-                self.details_card.to_open = url;
+                self.details_card.to_open.extend(url);
+                if tell {
+                    let title = format!("Forwarded port {port}");
+                    let words = format!("Apps on this machine reach it at localhost:{local}.");
+                    self.notify(Notice::success(title).text(words));
+                }
             }
             Told::Failed(why) => {
+                let url = one.then_open.take();
                 self.stop_forwarding(port);
+                // The server turns out to be on this computer: what was to be opened is there.
+                if why == Why::SameMachine
+                    && let Some(url) = url
+                {
+                    self.details_card.to_open.push(url);
+                    return;
+                }
                 let words = forward::why(&why, port);
                 let title = format!("Could not forward port {port}");
                 self.notify(Notice::error(title).text(words));
@@ -304,8 +392,8 @@ impl Main {
     }
 
     /// What is to be opened in the system's browser now.
-    pub(super) fn take_forwarded_url(&mut self) -> Option<String> {
-        self.details_card.to_open.take()
+    pub(super) fn take_forwarded_urls(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.details_card.to_open)
     }
 
     /// Stops the server that the process `pid` runs on `port`. It is the server's to check that
@@ -327,4 +415,107 @@ impl Main {
 
 fn collapsed(title: &str) -> String {
     format!("thread-details:collapsed:{title}")
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+    use talia_native_client::attached::File;
+    use talia_native_client::{Action, Event};
+
+    use super::*;
+    use crate::app::Server;
+
+    fn main() -> Main {
+        let mut main = Main::new(Server::Scripted(Vec::new()));
+        main.view.connection = Connection::Connected { failures: 0 };
+        main
+    }
+
+    fn actions(main: &Main) -> &[Action] {
+        let Server::Scripted(actions) = &main.server else {
+            panic!("a scripted server");
+        };
+        actions
+    }
+
+    /// Asks for `port` and returns the watch's number.
+    fn forward(main: &mut Main, port: u16) -> u64 {
+        let url = format!("http://localhost:{port}/");
+        assert_eq!(main.forward_port(port, Some(url)), None);
+        WATCHES + main.details_card.watches
+    }
+
+    fn told(main: &mut Main, number: u64, value: Value) {
+        main.forward_seen(number, &Seen::Said(value));
+    }
+
+    #[test]
+    fn each_press_opens_its_page_and_none_after_the_server_is_put_aside() {
+        let mut main = main();
+        let first = forward(&mut main, 3000);
+        let second = forward(&mut main, 4000);
+        told(&mut main, first, json!({"listening": 3000}));
+        told(&mut main, second, json!({"listening": 4001}));
+        let opened = main.take_forwarded_urls();
+        assert_eq!(opened, ["http://localhost:3000/", "http://localhost:4001/"]);
+
+        let late = forward(&mut main, 5000);
+        main.drop_opens();
+        told(&mut main, late, json!({"listening": 5000}));
+        assert!(main.take_forwarded_urls().is_empty());
+        assert_eq!(main.forwarded_to(5000), Some(5000));
+    }
+
+    #[test]
+    fn a_server_that_turns_out_to_be_this_computer_is_opened_as_it_is() {
+        let mut main = main();
+        let number = forward(&mut main, 3000);
+        told(&mut main, number, json!({"failed": "same-machine"}));
+        assert_eq!(main.take_forwarded_urls(), ["http://localhost:3000/"]);
+        assert!(main.notices_said().is_empty());
+        assert_eq!(main.forwarding(), None);
+    }
+
+    #[test]
+    fn being_signed_out_ends_the_forwards() {
+        let mut main = main();
+        let number = forward(&mut main, 3000);
+        told(&mut main, number, json!({"listening": 3000}));
+        main.view.connection = Connection::Blocked {
+            reason: "Signed out".to_owned(),
+            pair_again: true,
+        };
+        main.sync_details_card();
+        let ended = actions(&main)
+            .iter()
+            .any(|action| matches!(action, Action::Unwatch { number: of } if *of == number));
+        assert!(ended);
+        assert_eq!(main.forwarded_to(3000), None);
+    }
+
+    #[test]
+    fn a_check_that_failed_is_made_again_when_asked() {
+        let asks = |main: &Main| {
+            let fetches = actions(main).iter().filter_map(|action| match action {
+                Action::Fetch { number, .. } => Some(*number),
+                _ => None,
+            });
+            fetches.collect::<Vec<_>>()
+        };
+        let mut main = main();
+        main.ask_what_is_allowed();
+        let number = asks(&main)[0];
+        let file = Ok(File {
+            bytes: b"no".to_vec().into(),
+            decoded: None,
+        });
+        main.heard(Event::Fetched { number, file });
+        assert!(main.check_failed());
+        main.ask_what_is_allowed();
+        assert_eq!(asks(&main).len(), 1, "not without being asked to");
+        main.check_again();
+        main.ask_what_is_allowed();
+        assert_eq!(asks(&main).len(), 2);
+    }
 }

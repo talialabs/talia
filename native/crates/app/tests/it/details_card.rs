@@ -1,17 +1,21 @@
 //! The parts of the details card: dev servers, automations, tasks, repositories, load, context.
 
 use std::io::{BufRead as _, BufReader};
+use std::net::{TcpListener, TcpStream};
 use std::os::unix::process::CommandExt as _;
 use std::process::{Child, Command, Stdio};
 
 use rune::{Env, Runtime};
 use serde_json::{Value, json};
+use talia_native::app::details_card::WATCHES;
 use talia_native::app::{App, Server};
 use talia_native::{SIZE, host_with};
 use talia_native_client::browser::stream::Seen;
+use talia_native_client::connection::State;
 use talia_native_client::details_card::forward::Forward;
-use talia_native_client::{Action, Event, Refusal, Store};
-use talia_native_testing::{Home, Server as Talia};
+use talia_native_client::settings::Appearance;
+use talia_native_client::{Action, Event, News, Refusal, Store};
+use talia_native_testing::{Home, PATIENCE, Server as Talia};
 
 use crate::server::{now, until};
 use crate::{FRAME, enter, scene, settle};
@@ -306,5 +310,127 @@ fn an_agents_server_is_opened_and_stopped_from_the_card() {
     let said = runtime.state.main().expect("a screen").notices_said();
     assert!(said.is_empty(), "{said:?}");
     drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+/// The row of the palette named so.
+fn pick(runtime: &mut Runtime<App>, title: &str) {
+    let app = &runtime.state;
+    let main = app.main().expect("the main screen");
+    let listed = main.palette_listed(Appearance::Light, app.now);
+    let entries = listed.groups.iter().flat_map(|group| &group.entries);
+    let names: Vec<String> = entries
+        .map(talia_native::app::palette::Entry::name)
+        .collect();
+    let index = names.iter().position(|name| name == title);
+    let index = index.unwrap_or_else(|| panic!("no {title}: {names:?}"));
+    press(runtime, &format!("palette-{index}"));
+}
+
+#[test]
+fn a_forward_whose_server_has_ended_is_stopped_from_the_palette() {
+    let mut runtime = scene("details-servers-forwarded");
+    let made = forwards(&runtime).into_iter();
+    let (number, _) = { made.into_iter() }
+        .find(|(_, forward)| *forward == Forward::Port(3000))
+        .expect("a forward");
+    let followed = actions(&runtime).iter().find_map(|action| match action {
+        Action::Follow { number, follow } if follow.method == "subscribeDiscoveredLocalServers" => {
+            Some(*number)
+        }
+        _ => None,
+    });
+    let news = News::Values(vec![json!({"servers": []})]);
+    let stream = followed.expect("the servers followed");
+    hear(
+        &mut runtime,
+        Event::Streamed {
+            number: stream,
+            news,
+        },
+    );
+    assert!(!has(&runtime, "localhost:3000 Forwarded to :3001"));
+
+    runtime.update(|app, _| {
+        let now = app.now;
+        app.main_mut().expect("the main screen").open_palette(now);
+    });
+    settle(&mut runtime);
+    pick(&mut runtime, "Forwarded ports");
+    pick(&mut runtime, "localhost:3001");
+    pick(&mut runtime, "Stop forwarding");
+    let stopped = actions(&runtime)
+        .iter()
+        .any(|action| matches!(action, Action::Unwatch { number: of } if *of == number));
+    assert!(stopped);
+    let main = runtime.state.main().expect("the main screen");
+    assert_eq!(main.forwarded_to(3000), None);
+}
+
+/// Until nothing, or something, listens on a port of this machine.
+fn until_listening(runtime: &mut Runtime<App>, port: u16, wanted: bool) {
+    until(runtime, "the listener", |_| {
+        TcpStream::connect(("127.0.0.1", port)).is_ok() == wanted
+    });
+}
+
+/// A forward of the app's own, without the question whose machine the test's server is on.
+fn forwarded_port(runtime: &mut Runtime<App>) -> u16 {
+    let port = TcpListener::bind("127.0.0.1:0")
+        .and_then(|free| free.local_addr())
+        .expect("a port")
+        .port();
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .act(Action::Forward {
+                number: WATCHES + 999,
+                forward: Forward::Unprobed(port),
+            });
+    });
+    until_listening(runtime, port, true);
+    port
+}
+
+#[test]
+fn a_forward_ends_when_its_server_is_removed_and_when_the_app_quits() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, session, first, second) = tokio.block_on(async {
+        let server = Talia::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        let first = server.new_pairing_url(&session).await;
+        let second = server.new_pairing_url(&session).await;
+        (server, session, first, second)
+    });
+    let paired = |link: &str| {
+        let store = Store::in_home(&home.path().join("home"));
+        let host = host_with(store, now);
+        let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+        runtime.frame(FRAME);
+        runtime.click("link");
+        enter(&mut runtime, link);
+        until(&mut runtime, "the server", |runtime| {
+            let main = runtime.state.main();
+            main.is_some_and(|main| matches!(main.view.connection, State::Connected { .. }))
+        });
+        runtime
+    };
+
+    let mut runtime = paired(&first);
+    let port = forwarded_port(&mut runtime);
+    runtime.update(|app, tx| app.remove_machine(&session.environment_id, tx));
+    until_listening(&mut runtime, port, false);
+    drop(runtime);
+
+    let mut runtime = paired(&second);
+    let port = forwarded_port(&mut runtime);
+    drop(runtime);
+    let start = std::time::Instant::now();
+    while TcpStream::connect(("127.0.0.1", port)).is_ok() {
+        assert!(start.elapsed() < PATIENCE, "it still listens");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
     tokio.block_on(server.kill());
 }
