@@ -317,6 +317,62 @@ fn a_project_of_another_server_is_set_up_from_the_list() {
     });
 }
 
+/// The page lists the checkouts of the project; one kept separate leaves it, and comes back when it
+/// follows the device again.
+#[test]
+fn a_checkout_has_its_own_grouping_rule() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    checkout(&first);
+    checkout(&second);
+    let (a, link_a) = serve(&tokio, &first, "one", "First thread");
+    let (b, link_b) = serve(&tokio, &second, "two", "Second thread");
+    let store = Store::in_home(&own.path().join("home"));
+    let (_, id_b) = pair_both(&store, &link_a, &link_b);
+    let mut runtime = started(&store);
+    until(&mut runtime, "both servers' threads", |runtime| {
+        open(runtime) == Some("two") && runtime.find("one/card").is_some()
+    });
+    let main = runtime.state.main_mut().expect("the screen");
+    main.open_settings(Page::Projects);
+    main.open_project_page(PROJECT);
+    until(&mut runtime, "both checkouts of the project", |runtime| {
+        runtime.find("checkout-grouping-1-trigger").is_some()
+    });
+    let rules = |store: &Store| store.device().value("sidebarProjectGroupingOverrides");
+
+    // The first is the shown server's.
+    // The checkouts are near the end of the page.
+    runtime.wheel(800.0, 450.0, -2000.0);
+    settle(&mut runtime);
+    runtime.click("checkout-grouping-0-trigger");
+    settle(&mut runtime);
+    runtime.click("checkout-grouping-0-option-separate");
+    settle(&mut runtime);
+    let kept = rules(&store);
+    let kept = kept.as_object().expect("overrides");
+    assert_eq!(kept.values().collect::<Vec<_>>(), ["separate"]);
+    assert!(kept.keys().all(|key| key.starts_with(&format!("{id_b}:"))));
+    // It is a project of its own, so its page no longer lists the other checkout.
+    assert!(runtime.find("checkout-grouping-0-trigger").is_some());
+    assert!(runtime.find("checkout-grouping-1-trigger").is_none());
+
+    runtime.wheel(800.0, 450.0, -2000.0);
+    settle(&mut runtime);
+    runtime.click("checkout-grouping-0-trigger");
+    settle(&mut runtime);
+    runtime.click("checkout-grouping-0-option-inherit");
+    settle(&mut runtime);
+    assert!(runtime.find("checkout-grouping-1-trigger").is_some());
+    assert!(rules(&store).as_object().is_none_or(|kept| kept.is_empty()));
+
+    drop(runtime);
+    tokio.block_on(async {
+        a.kill().await;
+        b.kill().await;
+    });
+}
+
 /// Makes the project's folder a checkout of one repository, the same on every server.
 fn checkout(home: &Home) {
     let folder = home.path().join("project");

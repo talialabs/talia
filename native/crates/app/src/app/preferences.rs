@@ -7,11 +7,12 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 
 use rune::{TextEdit, Tx};
-use serde_json::Value;
+use serde_json::{Map, Value};
 use talia_native_client::preferences::{
     self, Control, Device, Held, Item, Return, SCOPED, Setting, TABLE,
 };
 use talia_native_client::settings::Config;
+use talia_native_client::shell::groups::{self, Mode, Rules};
 use talia_native_client::thread_pulls::Sort;
 use talia_native_client::{Store, settings};
 
@@ -124,6 +125,31 @@ impl Main {
     #[must_use]
     pub fn device(&self) -> &Device {
         &self.preferences.device
+    }
+
+    /// How this device joins checkouts into projects.
+    #[must_use]
+    pub fn grouping_rules(&self) -> Rules {
+        let device = &self.preferences.device;
+        Rules::read(
+            &device.value(groups::MODE),
+            &device.value(groups::OVERRIDES),
+        )
+    }
+
+    /// Gives a checkout its own rule; with none it follows the device's.
+    pub fn set_grouping_rule(&mut self, checkout: &str, mode: Option<Mode>) {
+        self.change_preference(groups::OVERRIDES, |kept| {
+            let mut all = match kept {
+                Value::Object(all) => all,
+                _ => Map::new(),
+            };
+            match mode {
+                Some(mode) => all.insert(checkout.to_owned(), Value::from(mode.id())),
+                None => all.remove(checkout),
+            };
+            Value::Object(all)
+        });
     }
 
     /// The project the page that is shown is about; none: all of them, or the page has no picker.

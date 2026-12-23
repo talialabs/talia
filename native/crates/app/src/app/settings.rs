@@ -112,6 +112,8 @@ impl Page {
 /// A list of the settings page that can be open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Choice {
+    /// The grouping rule of one of a project's checkouts, by its place in the page's list.
+    Checkout(usize),
     Notifications,
     Model,
     Effort,

@@ -222,7 +222,7 @@ impl App {
         let lists = self
             .every_screen(main)
             .map(|(server, screen)| (server, &screen.view.shell.projects[..]));
-        groups(lists, self.shown_server())
+        groups(lists, self.shown_server(), &main.grouping_rules())
     }
 
     /// With one server each project keeps its own title.

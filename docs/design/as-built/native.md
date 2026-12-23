@@ -667,7 +667,11 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   the server's name where there are several; a press opens the page on the
   project's server (`App::open_project_page_on`). Unlike the web app, the list has
   a row per checkout, not per group, and a page writes to its own checkout.
-- Missing on that page: the grouping rule of a checkout (the Checkouts part).
+- "Checkouts" (`project_setup_view/checkouts.rs`) gives every checkout of the
+  project's group its grouping rule, kept on the device as the web app's
+  `sidebarProjectGroupingMode` and `…Overrides` (`shell::groups::Rules`, checked
+  against upstream in `tests/upstream/groups.mjs`). The device's own rule has no
+  control here; it stays "Group by repository".
 - The worktree commands are read when the page opens, after an approval and on a
   new connection; a read that failed has Retry.
 - For tests: the folder of `Home::new()` is not a git repository until the test
