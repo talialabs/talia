@@ -69,6 +69,8 @@ pub struct State {
     listed: Vec<Listed>,
     /// The server has sent its list.
     known: bool,
+    /// Ids given to actions whose terminals the server has not listed yet.
+    given: HashSet<Id>,
     metadata: Option<u64>,
     /// What closing is asked about, in one question for all.
     pub closing: Vec<Closing>,
@@ -241,6 +243,10 @@ impl Main {
     /// Takes one event of the server's list of terminals.
     pub fn hear_terminals(&mut self, event: &serde_json::Value) {
         wire::list(&mut self.terminal.listed, event);
+        let listed = &self.terminal.listed;
+        self.terminal.given.retain(|(thread, id)| {
+            !{ listed.iter() }.any(|one| one.thread_id == *thread && one.terminal_id == *id)
+        });
         self.terminal.known = true;
         if event["type"] == "snapshot" {
             self.confirm_splits();
@@ -301,8 +307,20 @@ impl Main {
             .filter(|((of, _), _)| *of == thread)
             .flat_map(|((_, tab), group)| group.parts.iter().chain([tab]))
             .map(String::as_str);
-        let taken = open.chain(listed).chain(held).chain(split);
+        let given = { self.terminal.given.iter() }
+            .filter(|(of, _)| *of == thread)
+            .map(|(_, id)| id.as_str());
+        let taken = open.chain(listed).chain(held).chain(split).chain(given);
         Some(wire::next_id(taken, suffix.as_deref()))
+    }
+
+    /// The id of the terminal that a project action of the open thread runs in. It has no tab
+    /// yet, so it is kept until the server lists it: a second action must not take it too.
+    pub(crate) fn terminal_for_an_action(&mut self) -> Option<String> {
+        let thread = self.thread_id().map(str::to_owned)?;
+        let id = self.free_terminal_id()?;
+        self.terminal.given.insert((thread, id.clone()));
+        Some(id)
     }
 
     /// Runs a line of a code block in a new terminal, as the web app's "Run in terminal". The
