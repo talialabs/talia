@@ -1199,6 +1199,35 @@ async fn a_request_the_agent_makes_again_is_shown_until_its_output_comes() {
 
 /// What a subagent says and calls in its own session is read in its thread, and
 /// not in the one that started it.
+/// Its call has returned, it speaks on, and the turn ends before the words
+/// that were held back are written.
+#[tokio::test]
+async fn the_last_words_of_a_subagent_that_is_over_are_written() {
+    let agent = Agent::new(usual());
+    let (mut session, prompt) = running(&agent, Plain::default(), "full-access").await;
+    let task = json!({"sessionUpdate": "tool_call", "toolCallId": "task-1", "title": "Task",
+        "status": "completed", "rawInput": {"subagentSession": "child-1"}});
+    agent.update(0, "native-1", task);
+    for text in ["The answer ", "is 42."] {
+        let content = json!({"type": "text", "text": text});
+        let said = json!({"sessionUpdate": "agent_message_chunk", "content": content});
+        agent.update(0, "child-1", said);
+    }
+    agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+    let over = |event: &AdapterEvent| matches!(event, AdapterEvent::TurnTerminal { .. });
+    let mut events = session.until(over).await;
+    session.clock.advance(Duration::from_secs(10)).await;
+    events.extend(session.rest().await);
+    let said = events.iter().rev().find_map(|event| match event {
+        AdapterEvent::TurnItemUpdated { item, .. } => {
+            let item = serde_json::to_value(item).unwrap();
+            (item["type"] == "assistant_message").then(|| item["text"].clone())
+        }
+        _ => None,
+    });
+    assert_eq!(said, Some(json!("The answer is 42.")));
+}
+
 #[tokio::test]
 async fn a_subagent_is_heard_in_its_own_thread() {
     let agent = Agent::new(usual());
