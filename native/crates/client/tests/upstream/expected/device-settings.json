@@ -1847,5 +1847,47 @@
    "url": "HTTPS://gateway.test",
    "taken": false
   }
+ ],
+ "gateways": [
+  {
+   "one": "https://gateway.test",
+   "other": "https://gateway.test/",
+   "same": true
+  },
+  {
+   "one": "https://gateway.test",
+   "other": "HTTPS://Gateway.Test",
+   "same": true
+  },
+  {
+   "one": "https://gateway.test:443",
+   "other": "https://gateway.test",
+   "same": true
+  },
+  {
+   "one": "http://gateway.test:80/",
+   "other": "http://gateway.test",
+   "same": true
+  },
+  {
+   "one": "https://gateway.test:80",
+   "other": "https://gateway.test",
+   "same": false
+  },
+  {
+   "one": "https://gateway.test:4700",
+   "other": "https://gateway.test",
+   "same": false
+  },
+  {
+   "one": "http://gateway.test",
+   "other": "https://gateway.test",
+   "same": false
+  },
+  {
+   "one": "https://gateway.test",
+   "other": "https://other.test",
+   "same": false
+  }
  ]
 }

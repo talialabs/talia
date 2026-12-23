@@ -624,3 +624,42 @@ fn a_key_from_a_secret_provider_is_sent_as_its_reference() {
         json!({"provider": "team", "reference": "op://Lighthouse/Expo/token"})
     );
 }
+
+#[test]
+fn a_saved_token_is_not_taken_to_another_gateway() {
+    for reference in [false, true] {
+        let mut runtime = scene("settings-devices");
+        let held = if reference {
+            json!({"provider": "team", "reference": "op://Lighthouse/Pool/token"})
+        } else {
+            SAVED.into()
+        };
+        let main = runtime.state.main_mut().expect("the main screen");
+        let mut config = main.server_config().value().clone();
+        config["settings"]["simlockDeviceHosts"][0]["agentToken"] = held.clone();
+        main.set_config(&config);
+        settle(&mut runtime);
+        click(&mut runtime, "device-edit-pool");
+        assert!(!said(&runtime).contains("Saving removes it"));
+        // One more digit of the port: another gateway.
+        write(&mut runtime, "device-url", "1");
+        assert!(said(&runtime).contains("The saved token is for another gateway."));
+        assert!(!said(&runtime).contains("Type to replace it."));
+        click(&mut runtime, "device-key-check");
+        let (_, payload) = sent(&runtime, "device.simlockIdentity")
+            .pop()
+            .expect("a check");
+        assert_eq!(
+            payload,
+            json!({"gatewayUrl": "https://gateway.example.test:47001", "hostId": "pool"})
+        );
+        click(&mut runtime, "device-cloud-save");
+        let (_, payload) = sent(&runtime, "server.updateSettings")
+            .pop()
+            .expect("saved");
+        assert_eq!(
+            payload["patch"]["simlockDeviceHosts"][0]["agentToken"],
+            held
+        );
+    }
+}

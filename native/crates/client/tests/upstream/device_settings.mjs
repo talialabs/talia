@@ -251,9 +251,26 @@ const origins = [
   "HTTPS://gateway.test",
 ].map((url) => ({ url, taken: new RegExp(pattern).test(url) }));
 
+// Whether the server takes two addresses of a gateway as one.
+const secrets = show("apps/server/src/settingsSecrets.ts");
+const { destination } = await module(
+  "destination.ts",
+  `export ${between(secrets, "const destination", "/** Per provider driver")}`,
+);
+const gateways = [
+  ["https://gateway.test", "https://gateway.test/"],
+  ["https://gateway.test", "HTTPS://Gateway.Test"],
+  ["https://gateway.test:443", "https://gateway.test"],
+  ["http://gateway.test:80/", "http://gateway.test"],
+  ["https://gateway.test:80", "https://gateway.test"],
+  ["https://gateway.test:4700", "https://gateway.test"],
+  ["http://gateway.test", "https://gateway.test"],
+  ["https://gateway.test", "https://other.test"],
+].map(([one, other]) => ({ one, other, same: destination(one) === destination(other) }));
+
 rmSync(temp, { recursive: true, force: true });
 mkdirSync(new URL("./expected", import.meta.url), { recursive: true });
 writeFileSync(
   new URL("./expected/device-settings.json", import.meta.url),
-  `${JSON.stringify({ updates, removed, parsed, statuses, shown, cloud, limits, origins }, null, 1)}\n`,
+  `${JSON.stringify({ updates, removed, parsed, statuses, shown, cloud, limits, origins, gateways }, null, 1)}\n`,
 );

@@ -8,7 +8,7 @@ use serde_json::Value;
 use talia_native_client::Refusal;
 use talia_native_client::device_settings as hosts;
 use talia_native_client::device_settings_clouds::{self as clouds, Account, Kind};
-use talia_native_client::providers::{self, Reference};
+use talia_native_client::providers::Reference;
 
 use super::Main;
 use super::device_settings::{MAYBE_DONE, title_of, unknown};
@@ -63,6 +63,16 @@ impl CloudEditor {
     pub fn kept(&self) -> Option<&Value> {
         let saved = &self.edited.as_ref()?[self.kind.key_field()];
         (!self.cleared && saved.is_string() && clouds::has_key(saved)).then_some(saved)
+    }
+
+    /// Whether `key` is the one the host had when the dialog opened, marker or reference.
+    #[must_use]
+    pub fn unchanged(&self, key: &Value) -> bool {
+        let saved = self
+            .edited
+            .as_ref()
+            .map(|host| &host[self.kind.key_field()]);
+        !self.cleared && clouds::has_key(key) && saved == Some(key)
     }
 
     /// Whether there is a key that "Clear" would take away.
@@ -136,15 +146,24 @@ impl CloudEditor {
     }
 }
 
-fn words_of(refusal: &Refusal, secrets: &[String]) -> String {
-    let words = talia_native_client::commits::refusal_words(refusal);
-    providers::refusal_words(&words, secrets)
+fn repeated(words: &str, secrets: &[String]) -> bool {
+    secrets.iter().any(|one| clouds::repeats(words, one))
 }
 
-/// The words of a refused check. Words that repeat the key are not shown.
+/// The words of a refused change. Words that repeat the key are not shown.
+fn words_of(refusal: &Refusal, secrets: &[String]) -> String {
+    let words = talia_native_client::commits::refusal_words(refusal);
+    if repeated(&words, secrets) {
+        "The settings update failed.".to_owned()
+    } else {
+        words
+    }
+}
+
+/// The words of a refused check.
 fn check_words(refusal: &Refusal, secrets: &[String]) -> String {
     let words = talia_native_client::commits::refusal_words(refusal);
-    if secrets.iter().any(|one| words.contains(one.as_str())) {
+    if repeated(&words, secrets) {
         "The key was refused.".to_owned()
     } else {
         words
@@ -303,7 +322,7 @@ impl Main {
         }
         let asked = editor.asked();
         // The saved key stays on the server: it is asked for by the host's id.
-        let saved = editor.kept() == Some(&asked.key);
+        let saved = editor.unchanged(&asked.key);
         let id = saved.then(|| editor.id.clone());
         let key = (!saved).then(|| asked.key.clone());
         let call = match editor.kind {
@@ -348,6 +367,22 @@ impl Main {
         })
     }
 
+    /// Whether saving would remove the saved token: the server keeps it only for the gateway it
+    /// was saved for.
+    #[must_use]
+    pub fn cloud_token_moves(&self) -> bool {
+        self.cloud_editor().is_some_and(|editor| {
+            let listed = self.cloud_hosts(editor.kind).into_iter();
+            let listed = { listed }.find(|one| one["id"] == editor.id.as_str());
+            editor.kind == Kind::Simlock
+                && editor.unchanged(&editor.key_value())
+                && listed.is_some_and(|host| {
+                    let saved = host["gatewayUrl"].as_str().unwrap_or_default();
+                    !clouds::same_gateway(saved, &editor.url.text)
+                })
+        })
+    }
+
     #[must_use]
     pub fn can_save_cloud_host(&self) -> bool {
         self.cloud_editor().is_some_and(|editor| {
@@ -368,7 +403,7 @@ impl Main {
         let Ok(host) = editor.host() else { return };
         let (kind, number, secrets) = (editor.kind, editor.number, editor.secrets());
         // Nothing typed and nothing cleared: the key the list holds now stays.
-        let keep = editor.kept() == Some(&host[kind.key_field()]);
+        let keep = editor.unchanged(&host[kind.key_field()]);
         let next = clouds::changed(&self.cloud_hosts(kind), kind, &host, keep);
         let label = host["label"].as_str().unwrap_or_default();
         let label = label.to_owned();

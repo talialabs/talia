@@ -25,8 +25,11 @@ A typed key lives in the dialog's masked field (and in memory with a check or sa
 its answer). It goes to the connected server in private calls (`device.easAccount`,
 `device.simlockIdentity`, `server.updateSettings`), which keeps it in its secret store. Nothing of
 it is written on this device. The dialog and what was typed go when the page is left or the server
-is switched. A saved key comes back as a marker, and sending the marker keeps it. A server's words
-that repeat a typed key are not shown.
+is switched. A saved key comes back as a marker, and sending the marker keeps it, unless the
+gateway of a Simlock host changed: then the server removes the saved token or reference, and the
+dialog says so. "Check token" makes the server send a token to the gateway that is typed: a typed or
+newly picked one, else the saved one (by the host's id, only to its own gateway), else the server
+machine's own. A server's words that repeat a typed key, whole, in part or escaped, are not shown.
 
 The app itself starts nothing on a host: the server does, for a saved host, a check and a retry.
 

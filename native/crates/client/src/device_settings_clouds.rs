@@ -137,6 +137,38 @@ pub fn is_origin(url: &str) -> bool {
     !host.is_empty() && !host.chars().any(|one| one == '/' || one.is_whitespace())
 }
 
+/// Whether two written addresses of a gateway are one to the server: it compares them as `URL`
+/// writes them, without a trailing slash.
+#[must_use]
+pub fn same_gateway(one: &str, other: &str) -> bool {
+    fn written(url: &str) -> String {
+        let url = url.trim().to_lowercase();
+        let url = url.strip_suffix('/').unwrap_or(&url);
+        let port = if url.starts_with("https:") {
+            ":443"
+        } else {
+            ":80"
+        };
+        url.strip_suffix(port).unwrap_or(url).to_owned()
+    }
+    written(one) == written(other)
+}
+
+/// Whether `words` say `secret` again: whole, escaped as JSON writes it, or eight characters in a
+/// row of it, as a shortened repeat does.
+#[must_use]
+pub fn repeats(words: &str, secret: &str) -> bool {
+    let escaped = Value::from(secret).to_string();
+    let escaped = escaped.trim_matches('"');
+    if words.contains(secret) || words.contains(escaped) {
+        return true;
+    }
+    let letters: Vec<char> = secret.chars().collect();
+    letters
+        .windows(8)
+        .any(|part| words.contains(&part.iter().collect::<String>()))
+}
+
 /// The host that the form says, or why it cannot be saved.
 pub fn written(kind: Kind, draft: &Draft<'_>) -> Result<Value, &'static str> {
     let label = draft.label.trim();
@@ -334,6 +366,25 @@ mod tests {
             let url = one["url"].as_str().expect("a url");
             assert_eq!(one["taken"], is_origin(url), "{url}");
         }
+    }
+
+    #[test]
+    fn a_gateway_is_the_same_as_the_server_compares_it() {
+        for one in web("gateways") {
+            let (left, right) = (one["one"].as_str(), one["other"].as_str());
+            let found = same_gateway(left.expect("a url"), right.expect("a url"));
+            assert_eq!(one["same"], found, "{one}");
+        }
+    }
+
+    #[test]
+    fn a_shortened_or_escaped_repeat_of_a_key_is_seen() {
+        let key = "made\\up-key-7301";
+        assert!(repeats("no: made\\up-key-7301", key));
+        assert!(repeats(r#"no: "made\\up-key-7301""#, key));
+        assert!(repeats("no: made\\up-...", key));
+        assert!(!repeats("no such key", key));
+        assert!(repeats("no abc", "abc"));
     }
 
     #[test]

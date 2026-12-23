@@ -214,7 +214,7 @@ fn key_field(look: &Look, main: &Main, layer: &mut Vec<El>, editor: &CloudEditor
             reference_field(look, main, one, Some(path))
         }
         None => {
-            let placeholder = if editor.kept().is_some() {
+            let placeholder = if editor.kept().is_some() && !main.cloud_token_moves() {
                 "Saved. Type to replace it."
             } else {
                 "Optional"
@@ -378,6 +378,7 @@ fn dialog(look: &Look, main: &Main, layer: &mut Vec<El>, window: (f32, f32)) -> 
     let gone = main
         .cloud_editor_gone()
         .then(|| alert(look, "This device host no longer exists."));
+    let moves = main.cloud_token_moves().then(|| alert(look, MOVES));
     let save = button(
         look,
         "device-cloud-save",
@@ -411,6 +412,7 @@ fn dialog(look: &Look, main: &Main, layer: &mut Vec<El>, window: (f32, f32)) -> 
         .children(restarts)
         .children(problem)
         .children(gone)
+        .children(moves)
         .child(
             row()
                 .key("buttons")
@@ -431,7 +433,10 @@ fn dialog(look: &Look, main: &Main, layer: &mut Vec<El>, window: (f32, f32)) -> 
 const EAS_ABOUT: &str = "The environment's server signs in to Expo and starts the sessions, which \
     bill the Expo account. Without a token here it uses EXPO_TOKEN, then its eas login.";
 const SIMLOCK_ABOUT: &str = "The environment's server leases devices from your Simlock gateway and \
-    releases them when they close.";
+    releases them when they close. A blank token uses the machine's \
+    AGENT_DEVICE_DAEMON_AUTH_TOKEN when its AGENT_DEVICE_DAEMON_BASE_URL is this gateway.";
+const MOVES: &str = "The saved token is for another gateway. Saving removes it; enter one for this \
+    gateway.";
 
 /// The dialog, and over it the list that is open in it.
 pub(crate) fn dialogs(look: &Look, main: &Main, window: (f32, f32)) -> Vec<El> {
