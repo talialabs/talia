@@ -11,7 +11,7 @@ use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::settings_page::heading;
 use crate::speech_models_view;
-use crate::{composer, icons, quotes_view};
+use crate::{composer, icons, quotes_view, voice_device_view};
 
 /// The microphone's button; none when this app cannot record or has nowhere to send the sound.
 pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
@@ -328,6 +328,7 @@ pub fn page(look: &Look, main: &Main, layers: &mut Vec<El>) -> El {
         )
         .children(waiting.then(|| note("Loading…".to_owned())))
         .children(speech_models_view::section(look, main, layers))
+        .children(voice_device_view::section(look, main, layers))
         .children(main.voice_problem().map(|words| {
             text(words.to_owned())
                 .role("alert")

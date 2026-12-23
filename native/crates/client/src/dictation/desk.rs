@@ -19,8 +19,8 @@ use url::form_urlencoded::byte_serialize;
 
 use super::models;
 use super::{
-    Ask, Capabilities, Engine, Failure, Heard, OPENROUTER_MODEL, Offer, Options, Provider, Way,
-    request_body, s16le,
+    Ask, Capabilities, Engine, Failure, Heard, OPENROUTER_MODEL, Offer, Options, Provider, Spoken,
+    Way, request_body, s16le,
 };
 use crate::client::Event;
 use crate::http;
@@ -187,6 +187,7 @@ async fn offer(wires: &Wires, capabilities: Capabilities) -> Result<Offer, Strin
         let status = status.ok_or_else(unreachable)?;
         offer.engine = ready(&status).then(|| engine(&status));
         offer.no_model = status["supported"] == true && status["state"] == "missing-model";
+        offer.spoken = ready(&status).then(|| spoken(&status));
     }
     if capabilities.cloud {
         let keys = wires.get("/api/voice/cloud/keys").await;
@@ -207,6 +208,18 @@ fn engine(status: &Value) -> Engine {
     Engine {
         live: status["supportsStreaming"] == true || status["supportsBufferedStreaming"] == true,
         live_pcm16: status["supportsStreamPcm16"] == true,
+    }
+}
+
+fn spoken(status: &Value) -> Spoken {
+    let languages = status["languages"].as_array().map(Vec::as_slice);
+    Spoken {
+        model: status["model"].as_str().unwrap_or_default().to_owned(),
+        languages: { languages.unwrap_or_default().iter() }
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect(),
+        detects: status["supportsLanguageDetection"] == true,
     }
 }
 

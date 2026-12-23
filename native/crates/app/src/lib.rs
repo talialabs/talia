@@ -221,6 +221,7 @@ pub mod usage_scenes;
 pub mod usage_view;
 pub mod viewer_scenes;
 mod viewer_view;
+mod voice_device_view;
 mod waits_scenes;
 mod warnings_view;
 mod ways_scenes;
@@ -301,6 +302,7 @@ fn host_in(
         // Only the app itself, the one that also notifies, records: a picture or a test is
         // given no microphone.
         app.microphone = notify.then(|| Rc::new(microphone::open) as app::dictation::Microphone);
+        app.microphones = notify.then(|| Rc::new(microphone::list) as app::dictation::Microphones);
         app.speaker = notify.then(speaker::machine);
         app.here.config = here;
         app

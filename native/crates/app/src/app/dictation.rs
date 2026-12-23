@@ -10,8 +10,8 @@ use rune::{Tx, Waker};
 use serde_json::Value;
 use talia_native_client::client::Client;
 use talia_native_client::dictation::{
-    Ask, Capabilities, Capture, Chosen, Draft, Heard, ModelChange, Models, Offer, Options, Way,
-    change, hints, project_words,
+    Ask, Capabilities, Capture, Chosen, ChosenMicrophone, Draft, Heard, ModelChange, Models, Offer,
+    Options, VoiceDevice, Way, change, hints, project_words,
 };
 use talia_native_client::time::Millis;
 use talia_native_client::{Action, Event, Session, sign_in};
@@ -26,9 +26,19 @@ mod comment;
 
 use comment::{Note, Then};
 
-/// Opens this machine's microphone. The app is given one; tests give their own, and nothing else
-/// records.
-pub type Microphone = Rc<dyn Fn(Hear, Option<Waker>) -> Result<Opened, String>>;
+/// Opens the microphone of this id, or the system's. The app is given one; tests give their own,
+/// and nothing else records.
+pub type Microphone = Rc<dyn Fn(Option<&str>, Hear, Option<Waker>) -> Result<Opened, String>>;
+
+/// The microphones of this machine. Only the app itself asks the system.
+pub type Microphones = Rc<dyn Fn() -> Vec<ChosenMicrophone>>;
+
+/// Which of the two lists of this device is open on the settings page.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Pick {
+    Language,
+    Microphone,
+}
 
 const LEFT: &str = "Not sent: you left the thread. The words are in its message field.";
 const ASKED: &str = "Not sent: something new waits for your answer. The words were kept.";
@@ -40,6 +50,11 @@ const QUIET: Millis = 2_500;
 pub struct State {
     /// None: this app cannot record, and shows nothing of it.
     source: Option<Microphone>,
+    list: Option<Microphones>,
+    /// What [`Self::list`] said when the settings were last looked at.
+    found: Vec<ChosenMicrophone>,
+    device: VoiceDevice,
+    picking: Option<Pick>,
     waker: Option<Waker>,
     environment: String,
     /// The server runs on this machine.
@@ -164,15 +179,25 @@ impl State {
         source: Option<Microphone>,
         waker: Option<Waker>,
         chosen: Chosen,
+        list: Option<Microphones>,
+        device: VoiceDevice,
     ) -> Self {
         Self {
             source,
+            list,
+            device,
             waker,
             environment: session.environment_id.clone(),
             local: sign_in::is_local(&session.origin),
             chosen,
             ..Self::default()
         }
+    }
+
+    /// The microphones there are to choose from, for scenes and tests.
+    pub fn set_microphones(&mut self, list: Microphones, device: VoiceDevice) {
+        self.list = Some(list);
+        self.device = device;
     }
 
     /// The thread of the recording, or of the message its words are about to go in.
@@ -213,7 +238,48 @@ impl App {
     }
 }
 
+impl App {
+    /// The language and microphone of this device, for every server.
+    pub fn choose_voice_device(&mut self, change: impl FnOnce(&mut VoiceDevice)) {
+        let mut device = self.store.voice_device();
+        change(&mut device);
+        let kept = self.store.keep_voice_device(&device);
+        for main in self.machines.every_parked() {
+            main.dictation.device = device.clone();
+        }
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        main.dictation.picking = None;
+        // What could not be kept holds until the app is closed.
+        main.dictation.device = device;
+        if let Err(error) = kept {
+            main.notify(Notice::error(format!("Voice choice not saved: {error}")));
+        }
+    }
+}
+
 impl Main {
+    #[must_use]
+    pub fn voice_device(&self) -> &VoiceDevice {
+        &self.dictation.device
+    }
+
+    /// The microphones to choose from.
+    #[must_use]
+    pub fn microphones(&self) -> &[ChosenMicrophone] {
+        &self.dictation.found
+    }
+
+    #[must_use]
+    pub fn voice_picking(&self) -> Option<Pick> {
+        self.dictation.picking
+    }
+
+    pub fn pick_voice(&mut self, pick: Option<Pick>) {
+        self.dictation.picking = pick;
+    }
+
     /// The app can record.
     #[must_use]
     pub fn has_microphone(&self) -> bool {
@@ -309,6 +375,12 @@ impl Main {
         self.dictation.confirming = None;
         self.dictation.deleting = None;
         self.dictation.asked = None;
+        self.dictation.picking = None;
+        if self.settings_page() == Some(Page::Voice)
+            && let Some(list) = &self.dictation.list
+        {
+            self.dictation.found = list();
+        }
         if self.settings.config().loaded() {
             self.watch_voice();
             self.ask_models();
@@ -469,7 +541,9 @@ impl Main {
             let mut sound = heard.lock().unwrap_or_else(PoisonError::into_inner);
             sound.extend_from_slice(more);
         });
-        let opened = source(hear, self.dictation.waker.clone());
+        let device = self.dictation.device.microphone.as_ref();
+        let device = device.map(|chosen| chosen.id.as_str());
+        let opened = source(device, hear, self.dictation.waker.clone());
         let Some(run) = &mut self.dictation.run else {
             return;
         };
@@ -500,10 +574,15 @@ impl Main {
         let words = project_words(config, project);
         let hints = hints(&words, row.map_or("", |row| row.project.as_str()));
         let pcm16 = Capabilities::read(config).pcm16;
+        let language = self.dictation.device.language.clone();
         self.act(Action::Voice(Ask::Start {
             number,
             way,
-            options: Options { words, hints },
+            options: Options {
+                language,
+                words,
+                hints,
+            },
             pcm16,
         }));
     }

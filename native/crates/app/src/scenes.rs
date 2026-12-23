@@ -270,6 +270,7 @@ const FIRST: &[(&str, Scene)] = &[
     ("dictate-comment", |app| {
         dictation_scenes::comment(app, false)
     }),
+    ("voice-device", |app| dictation_scenes::devices(app, false)),
     ("read-aloud", |app| read_aloud_scenes::reading(app, false)),
     ("read-aloud-dark", |app| {
         read_aloud_scenes::reading(app, true)
