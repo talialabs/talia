@@ -20,6 +20,7 @@ fn submit(server: &Arc<str>) -> impl Fn(&mut App, &mut Tx) + 'static {
             && main.submit_snooze_form(now)
         {
             composer::focus_shown(app, tx);
+            crate::app::tidy::snooze_asked(app, now);
         }
     }
 }

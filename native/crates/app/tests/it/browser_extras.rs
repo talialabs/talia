@@ -17,7 +17,7 @@ use talia_native_client::{Action, Event, Store};
 use talia_native_testing::{Home, Server as Talia};
 
 use crate::server::{now, until};
-use crate::{FRAME, enter, scene, settle};
+use crate::{FRAME, beside, enter, scene, settle};
 
 fn actions(runtime: &Runtime<App>) -> &[Action] {
     let main = runtime.state.main().expect("the main screen");
@@ -314,11 +314,10 @@ fn a_file_is_given_one_is_saved_and_a_password_lets_in() {
     });
     runtime.update(|app, _| {
         app.downloads = Some(folder.clone());
-        let main = app.main_mut().expect("the main screen");
-        main.toggle_panel();
     });
-    runtime.frame(FRAME);
-    runtime.click("open:browser:");
+    settle(&mut runtime);
+    beside::new_tab(&mut runtime);
+    runtime.click("open:b");
     until(&mut runtime, "a new tab", |runtime| {
         runtime.find("browser-address").is_some()
     });

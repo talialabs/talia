@@ -14,6 +14,7 @@ use crate::{scene, settle};
 
 const LAUNCH: &str = "orchestration.launchThread";
 const PERSIST: &str = "assets.persistChatAttachments";
+const READ_COMMANDS: &str = "workspace.layoutCommands";
 
 fn main_mut(runtime: &mut Runtime<App>) -> &mut Main {
     runtime.state.main_mut().expect("the main screen")
@@ -69,6 +70,16 @@ fn press(runtime: &mut Runtime<App>, key: &str) {
     assert!(runtime.find(key).is_some(), "no {key}");
     runtime.click(key);
     settle(runtime);
+    if key == "send" {
+        no_commands(runtime);
+    }
+}
+
+/// A send into new worktrees first reads the project's commands: it has none here.
+fn no_commands(runtime: &mut Runtime<App>) {
+    if let Some((number, _)) = calls(runtime, READ_COMMANDS).pop() {
+        answer(runtime, number, Ok(json!({"commands": []})));
+    }
 }
 
 /// The button of this name in the message with this title.
@@ -147,6 +158,27 @@ fn one_press_sends_the_same_message_once_to_each_model() {
 }
 
 #[test]
+fn several_models_wait_for_the_project_s_commands_too() {
+    let mut runtime = writing();
+    type_in(&mut runtime, "Trim the wick");
+    runtime.click("send");
+    settle(&mut runtime);
+    let (number, _) = calls(&runtime, READ_COMMANDS).pop().expect("a read");
+    let command = json!({"kind": "create", "command": "make trees", "approved": false});
+    answer(&mut runtime, number, Ok(json!({"commands": [command]})));
+    crate::starts::session(&mut runtime, "terminal:operate");
+    assert!(calls(&runtime, LAUNCH).is_empty());
+    assert_eq!(main_of(&runtime).draft.text, "Trim the wick");
+
+    press(&mut runtime, "layout-approve:1");
+    let (number, _) = calls(&runtime, "workspace.approveLayoutCommands")
+        .pop()
+        .expect("the yes");
+    answer(&mut runtime, number, Ok(json!({})));
+    assert_eq!(calls(&runtime, LAUNCH).len(), 2);
+}
+
+#[test]
 fn files_and_pictures_go_to_every_model() {
     let mut runtime = writing();
     let main = main_mut(&mut runtime);
@@ -168,6 +200,7 @@ fn files_and_pictures_go_to_every_model() {
         })
         .expect("the bytes go");
     answer(&mut runtime, number, Ok(Value::Null));
+    no_commands(&mut runtime);
 
     let persists = calls(&runtime, PERSIST);
     assert_eq!(persists.len(), 2);
@@ -269,6 +302,7 @@ fn the_words_come_back_in_the_pane_they_were_sent_from() {
     main_mut(&mut runtime).draft.replace_text("Trim the wick");
     runtime.update(|app, tx| app.main_mut().expect("the main screen").send(tx));
     settle(&mut runtime);
+    no_commands(&mut runtime);
     let launches = calls(&runtime, LAUNCH);
     assert_eq!(launches.len(), 2);
 

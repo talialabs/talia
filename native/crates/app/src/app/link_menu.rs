@@ -248,8 +248,8 @@ impl Main {
         match entry {
             Entry::OpenDiff => {
                 if let Some((ordinal, path)) = self.changed_in(target) {
-                    self.open_surface(Surface::Diff);
                     self.choose_scope(Scope::Turn(Some(ordinal)));
+                    self.open_surface(Surface::Diff);
                     self.show_in_diff(path, tx);
                 }
             }

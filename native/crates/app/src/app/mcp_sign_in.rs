@@ -126,7 +126,7 @@ impl Main {
         let latest = notices.map(|asked| asked.at).max();
         let gone = (self.mcp.dialog.as_ref())
             .is_some_and(|open| !items.iter().any(|item| item.id == open.item));
-        let read_for = latest.zip(self.selected.clone());
+        let read_for = latest.zip(self.thread_id().map(str::to_owned));
         if gone {
             self.mcp.close();
         }

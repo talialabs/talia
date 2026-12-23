@@ -143,7 +143,7 @@ fn a_folder_a_link_and_a_page_from_outside_on_the_real_server() {
                     return false;
                 };
                 main.new_draft().is_some()
-                    && main.browser_title(tab) == "Lamp room"
+                    && main.browser_title(main.thread_id().unwrap_or_default(), tab) == "Lamp room"
                     && runtime.find("browser-address").is_some()
             },
         );
