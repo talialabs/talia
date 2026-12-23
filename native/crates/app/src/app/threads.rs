@@ -53,6 +53,8 @@ pub struct State {
     asking: Option<delete::Asking>,
     /// The threads whose deletion is under way.
     deleting: HashSet<String>,
+    /// And those whose archiving is.
+    archiving: HashSet<String>,
     /// The drafts of the list, and what was thrown away of them.
     listed: drafts::State,
 }
