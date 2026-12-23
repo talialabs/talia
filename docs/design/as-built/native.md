@@ -71,7 +71,7 @@ What `native/` does with a thread. The layout of the workspace is in
 Row 57 (every default key): the commands whose function the app has are in `DONE`; those that only do what a command
 says are in `app/src/app/shortcuts/commands.rs`. `WAITING` gives the reason for each of the others: moving and sizing
 columns, the other workspaces, dictation, another machine's composer, themes, undoing a thread action, a rail of providers in
-the model list, search and zoom in the browser, a maximized right panel, a split terminal.
+the model list, search and zoom in the browser, a maximized right panel.
 
 The settings page "Keybindings": `client/src/shortcuts/page.rs` has what its lines say (recorded by
 `tests/upstream/keys_page.mjs`), `app/src/app/shortcuts/settings.rs` the edit and the two calls
@@ -131,6 +131,10 @@ A tab below its thread: Ctrl/⌘ J, or "+" → Terminal in the panel. `alacritty
   Acks for it (`client/src/rpc.rs`).
 - `terminal.open` comes before the attach with `resume`: a server that was away
   starts the shell again, but a closed terminal stays closed.
+- A tab splits right or down into up to four parts (`app/terminal/split.rs`), each
+  with its own shell and keyboard focus. The split tabs are kept on the device for
+  each server and thread (`client/src/terminal/kept.rs`); a part whose shell the
+  server no longer has is left out when the app starts again.
 - Not tried: a Mac, an input method, a screen reader over the grid.
 
 ## The preview browser
