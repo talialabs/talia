@@ -82,7 +82,7 @@ impl World {
         let mut threads = self.threads.lock().unwrap();
         MemoryOverlay.apply(threads.get_mut(id.as_str()).unwrap(), &events);
         for event in events {
-            let _ = self.events.send((id.clone(), event.body));
+            let _ = self.events.send((id.clone(), event.body.clone()));
         }
         Ok(())
     }
