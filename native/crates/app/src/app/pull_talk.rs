@@ -101,6 +101,10 @@ pub struct State {
     unwritten: bool,
     tries: u64,
     pub(super) list: super::pull_talk_list::State,
+    /// The pane and the field a press has just opened: it takes the keyboard as it is first drawn.
+    /// The diff and the timeline make their fields anew as they are scrolled to, and one made anew
+    /// must not take the words from wherever they are being typed by then.
+    appearing: Option<(String, Field)>,
 }
 
 impl State {
@@ -531,6 +535,7 @@ impl Main {
                 from: body.to_owned(),
                 changed: None,
             });
+        self.pull_field_appears(Field::Rewrite);
     }
 
     /// Words being written over a comment that the host no longer has, and its id. They are
@@ -703,6 +708,18 @@ impl Main {
         self.notify(Notice::error(failed).text(said));
     }
 
+    /// A press has opened this field of a comment in the pane that has the keyboard.
+    pub(super) fn pull_field_appears(&mut self, field: Field) {
+        self.pull_talk.appearing = Some((self.pane_key(), field));
+    }
+
+    /// Whether this is the first time that the field a press opened in this pane is drawn.
+    pub(crate) fn pull_field_appeared(&mut self, field: Field) -> bool {
+        let here = self.pane_key();
+        let first = |one: &mut (String, Field)| one.0 == here && one.1 == field;
+        self.pull_talk.appearing.take_if(first).is_some()
+    }
+
     /// Opens the reply field of this thread; a second press closes it, keeping the words.
     pub fn toggle_pull_reply(&mut self, thread: &str) {
         let Some(key) = self.talk_key() else { return };
@@ -715,6 +732,7 @@ impl Main {
             self.pull_talk.replying.remove(&key);
         } else {
             self.pull_talk.replying.insert(key, thread.to_owned());
+            self.pull_field_appears(Field::Reply);
         }
     }
 
