@@ -198,5 +198,213 @@
     "body": "{\"resourceSpans\":[]}"
    }
   ]
+ },
+ {
+  "signal": "traces",
+  "url": "http://127.0.0.1:{port}/ok",
+  "saved": {},
+  "running": {
+   "urls": {
+    "traces": "http://127.0.0.1:{port}/ok"
+   },
+   "headers": {
+    "authorization": "Bearer made-up"
+   }
+  },
+  "answer": {
+   "_tag": "Accepted",
+   "latencyMs": 0
+  },
+  "received": [
+   {
+    "method": "POST",
+    "path": "/ok",
+    "type": "application/json",
+    "authorization": "Bearer made-up",
+    "body": "{\"resourceSpans\":[]}"
+   }
+  ]
+ },
+ {
+  "signal": "traces",
+  "url": "http://127.0.0.1:{port}/ok?key=REDACTED",
+  "saved": {},
+  "running": {
+   "urls": {
+    "traces": "http://127.0.0.1:{port}/ok?key=secret"
+   },
+   "headers": {
+    "authorization": "Bearer made-up"
+   }
+  },
+  "answer": {
+   "_tag": "Accepted",
+   "latencyMs": 0
+  },
+  "received": [
+   {
+    "method": "POST",
+    "path": "/ok?key=secret",
+    "type": "application/json",
+    "authorization": "Bearer made-up",
+    "body": "{\"resourceSpans\":[]}"
+   }
+  ]
+ },
+ {
+  "signal": "traces",
+  "url": "http://127.0.0.1:{port}/ok?key=REDACTED",
+  "saved": {
+   "traces": "http://127.0.0.1:{port}/ok?key=new"
+  },
+  "running": {
+   "urls": {
+    "traces": "http://127.0.0.1:{port}/ok?key=old"
+   },
+   "headers": {
+    "authorization": "Bearer made-up"
+   }
+  },
+  "answer": {
+   "_tag": "Accepted",
+   "latencyMs": 0
+  },
+  "received": [
+   {
+    "method": "POST",
+    "path": "/ok?key=new",
+    "type": "application/json",
+    "authorization": null,
+    "body": "{\"resourceSpans\":[]}"
+   }
+  ]
+ },
+ {
+  "signal": "traces",
+  "url": "http://127.0.0.1:{port}/ok?key=REDACTED",
+  "saved": {
+   "traces": "http://127.0.0.1:{port}/ok?key=secret"
+  },
+  "running": {
+   "urls": {
+    "traces": "http://127.0.0.1:{port}/ok?key=secret"
+   },
+   "headers": {
+    "authorization": "Bearer made-up"
+   }
+  },
+  "answer": {
+   "_tag": "Accepted",
+   "latencyMs": 0
+  },
+  "received": [
+   {
+    "method": "POST",
+    "path": "/ok?key=secret",
+    "type": "application/json",
+    "authorization": "Bearer made-up",
+    "body": "{\"resourceSpans\":[]}"
+   }
+  ]
+ },
+ {
+  "signal": "traces",
+  "url": "http://127.0.0.1:{port}/other",
+  "saved": {},
+  "running": {
+   "urls": {
+    "traces": "http://127.0.0.1:{port}/ok"
+   },
+   "headers": {
+    "authorization": "Bearer made-up"
+   }
+  },
+  "answer": {
+   "_tag": "Accepted",
+   "latencyMs": 0
+  },
+  "received": [
+   {
+    "method": "POST",
+    "path": "/other",
+    "type": "application/json",
+    "authorization": null,
+    "body": "{\"resourceSpans\":[]}"
+   }
+  ]
+ },
+ {
+  "signal": "logs",
+  "url": "http://127.0.0.1:{port}/ok",
+  "saved": {},
+  "running": {
+   "urls": {
+    "traces": "http://127.0.0.1:{port}/ok"
+   },
+   "headers": {
+    "authorization": "Bearer made-up"
+   }
+  },
+  "answer": {
+   "_tag": "Accepted",
+   "latencyMs": 0
+  },
+  "received": [
+   {
+    "method": "POST",
+    "path": "/ok",
+    "type": "application/json",
+    "authorization": null,
+    "body": "{\"resourceLogs\":[]}"
+   }
+  ]
+ },
+ {
+  "signal": "metrics",
+  "url": "http://127.0.0.1:{port}/ok",
+  "saved": {},
+  "running": {
+   "urls": {
+    "metrics": "http://127.0.0.1:{port}/ok"
+   },
+   "headers": {
+    "authorization": "Bearer made-up"
+   },
+   "protocol": "http/protobuf"
+  },
+  "answer": {
+   "_tag": "Accepted",
+   "latencyMs": 0
+  },
+  "received": [
+   {
+    "method": "POST",
+    "path": "/ok",
+    "type": "application/x-protobuf",
+    "authorization": "Bearer made-up",
+    "body": ""
+   }
+  ]
+ },
+ {
+  "signal": "logs",
+  "url": "http://127.0.0.1:{port}/ok",
+  "saved": {},
+  "running": {
+   "protocol": "http/protobuf"
+  },
+  "answer": {
+   "_tag": "Accepted",
+   "latencyMs": 0
+  },
+  "received": [
+   {
+    "method": "POST",
+    "path": "/ok",
+    "type": "application/x-protobuf",
+    "authorization": null,
+    "body": ""
+   }
+  ]
  }
 ]

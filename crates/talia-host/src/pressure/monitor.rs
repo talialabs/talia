@@ -138,8 +138,13 @@ mod tests {
         }
     }
 
+    #[async_trait::async_trait]
     impl Agents for Nothing {
-        fn read(&self) -> Vec<Agent> {
+        async fn groups(&self) -> Option<talia_agent_scope::AgentGroups> {
+            None
+        }
+
+        fn read(&self, _: Option<&str>) -> Vec<Agent> {
             Vec::new()
         }
     }

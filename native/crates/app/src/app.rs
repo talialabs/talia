@@ -38,6 +38,7 @@ pub mod keyboard;
 pub mod linking;
 pub mod links;
 pub mod machines;
+pub mod many;
 mod message;
 pub mod model_picker;
 pub mod notices;
@@ -292,6 +293,7 @@ pub struct Main {
     sign_in: sign_in::State,
     pub terminal: terminal::State,
     pub threads: threads::State,
+    pub many: many::State,
     pub unsent: unsent::State,
     pub ways: ways::State,
     pub glance: glance::State,
@@ -847,7 +849,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         main.note_access_time(heard);
         changed |= main.take_news(tx);
         changed |= main.send_held(tx);
-        changed |= main.follow_suggestion();
+        main.each_pane(|main| changed |= main.follow_suggestion());
     }
     changed |= crate::sign_in_view::open_waiting(app, tx);
     let now = (app.clock)();
@@ -1029,6 +1031,7 @@ impl Main {
             sign_in: sign_in::State::default(),
             terminal: terminal::State::default(),
             threads: threads::State::default(),
+            many: many::State::default(),
             unsent: unsent::State::default(),
             ways: ways::State::default(),
             glance: glance::State::default(),

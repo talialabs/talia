@@ -5,6 +5,7 @@
 use async_trait::async_trait;
 use serde_json::json;
 use talia_kernel::{HookAnswer, HookRequest, TaskHooks};
+use talia_prims::meter;
 
 use super::trigger::Outcome;
 use crate::service::Schedules;
@@ -23,8 +24,10 @@ impl TaskHooks for Schedules {
         let this = self.clone();
         let hook_id = request.hook_id.clone();
         // A sender that hangs up must not leave a delivery half taken in.
-        let taken = self.spawn(async move { this.trigger(request).await });
-        match taken.await {
+        let taken = self.spawn(async move {
+            meter::timed(&meter::WEBHOOK_DELIVERY_DURATION, this.trigger(request)).await
+        });
+        let told = match taken.await {
             Ok(Some(Ok(Outcome::Accepted {
                 delivery_id,
                 outcome,
@@ -49,7 +52,13 @@ impl TaskHooks for Schedules {
                 }
                 answer(500, json!({ "error": "internal_error" }), "error")
             }
-        }
+        };
+        // There is no relay, so every request came here itself.
+        meter::count(
+            &meter::WEBHOOK_DELIVERIES,
+            &[("outcome", told.outcome), ("source", "direct")],
+        );
+        told
     }
 
     async fn refused(&self, hook_id: &str, token: &str) -> Option<HookAnswer> {

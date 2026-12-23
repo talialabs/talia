@@ -39,12 +39,14 @@ impl Levels {
     }
 }
 
-/// `PressureSample`, without macOS and the slice of the agents: talia has none.
+/// `PressureSample`, without macOS.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Sample {
     /// PSI `avg10` percentages for memory.
     pub memory_some: Option<f64>,
     pub memory_full: Option<f64>,
+    /// Of the agents' own slice, where they have one.
+    pub agents_memory_full: Option<f64>,
     pub memory_available_share: Option<f64>,
     /// PSI `avg60` percentages.
     pub cpu_some: Option<f64>,
@@ -127,15 +129,23 @@ pub(crate) fn disk_level(previous: Level, free: u64, total: u64) -> Level {
 /// its own limit, so it counts only while memory is short. An unreadable kind
 /// keeps its level.
 pub(crate) fn next_levels(previous: Levels, sample: &Sample) -> Levels {
-    let memory_read = sample.memory_some.is_some() || sample.memory_full.is_some();
+    let memory_read = sample.memory_some.is_some()
+        || sample.memory_full.is_some()
+        || sample.agents_memory_full.is_some();
     // No hysteresis: a raised memory level must not hold this gate open.
     let counts = sample
         .memory_available_share
         .is_none_or(|share| share < SHORT_MEMORY_SHARE);
     let memory = match memory_read {
-        true if counts => grade(previous.memory, sample.memory_some, 10.0, f64::INFINITY)
-            .max(grade(previous.memory, sample.memory_full, 2.0, 10.0)),
-        true => Level::None,
+        true => {
+            let of_host =
+                match counts {
+                    true => grade(previous.memory, sample.memory_some, 10.0, f64::INFINITY)
+                        .max(grade(previous.memory, sample.memory_full, 2.0, 10.0)),
+                    false => Level::None,
+                };
+            of_host.max(grade(previous.memory, sample.agents_memory_full, 5.0, 20.0))
+        }
         false => previous.memory,
     };
     let cpu = match (sample.cpu_some, sample.load_per_cpu, sample.cpu_idle) {

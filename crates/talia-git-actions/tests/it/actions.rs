@@ -32,6 +32,8 @@ pub struct Heard {
     pulls: bool,
     worktrees: PathBuf,
     set_up: Mutex<Vec<String>>,
+    /// Another agent than Claude is the writer.
+    pub not_claude: bool,
 }
 
 impl Heard {
@@ -71,6 +73,10 @@ fn push<T>(list: &Mutex<Vec<T>>, item: T) {
 
 #[async_trait]
 impl SourceControlModel for Heard {
+    fn claude_writes(&self, _: Option<&str>) -> bool {
+        !self.not_claude
+    }
+
     async fn ask(&self, question: ModelQuestion) -> Result<Value, String> {
         push(&self.questions, question);
         Ok(json!({
@@ -208,6 +214,38 @@ async fn a_model_names_the_commit_and_the_branch() -> Result<()> {
     ensure!(question.prompt.contains("+b"), "{question:?}");
     let held = heard.held.lock().unwrap_or_else(PoisonError::into_inner);
     ensure!(*held == [format!("{}/repo", server.root)], "{held:?}");
+    Ok(())
+}
+
+/// The repository's instructions for Claude go to no other provider.
+#[tokio::test]
+async fn claudes_instructions_go_to_claude_alone() -> Result<()> {
+    for not_claude in [true, false] {
+        let heard = Arc::new(Heard {
+            not_claude,
+            ..Heard::default()
+        });
+        let host = Host {
+            heard: Arc::clone(&heard),
+            writes: true,
+        };
+        let server = Server::with(&[&host]).await?;
+        server.sh(SETUP)?;
+        server.sh("cd repo && echo for-every-agent > AGENTS.md && echo for-claude > CLAUDE.md")?;
+        let run = server.run(payload(&server, json!({}))).await;
+        ensure!(run["exit"]["_tag"] == "Success", "{run}");
+        let questions = heard
+            .questions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let asked = &questions.first().context("asked")?.prompt;
+        ensure!(
+            asked.contains("Local AGENTS.md:\nfor-every-agent"),
+            "{asked}"
+        );
+        let named = asked.contains("Local CLAUDE.md:\nfor-claude");
+        ensure!(named != not_claude, "{asked}");
+    }
     Ok(())
 }
 
@@ -426,6 +464,36 @@ async fn a_merge_request_is_opened_on_gitlab() -> Result<()> {
     assert_eq!(command["host"], "gitlab.com");
     assert_eq!(command["repository"], "acme/group/app");
     assert_eq!(command["number"], 4);
+    Ok(())
+}
+
+/// GitLab's template, not the one that lies there for GitHub.
+#[tokio::test]
+async fn a_merge_request_follows_gitlabs_template() -> Result<()> {
+    let server = Server::with_github(&[&Host {
+        heard: Arc::default(),
+        writes: false,
+    }])
+    .await?;
+    server.sh(ON_GITLAB)?;
+    server.sh(
+        r###"cd app && git switch -q main && mkdir -p .gitlab/merge_request_templates .github
+echo "## Of the merge request" > .gitlab/merge_request_templates/Default.md
+echo "## Of the pull request" > .github/pull_request_template.md
+git add -A && git commit -qm Templates && git push -q origin main
+git switch -q topic && git rebase -q main"###,
+    )?;
+    let done = server
+        .run(json!({
+            "actionId": "a",
+            "cwd": format!("{}/app", server.root),
+            "action": "create_pr",
+        }))
+        .await;
+    ensure!(done["exit"]["_tag"] == "Success", "{done}");
+    let asked = server.sh("cat asked")?;
+    ensure!(asked.contains("## Of the merge request"), "{asked}");
+    ensure!(!asked.contains("## Of the pull request"), "{asked}");
     Ok(())
 }
 
