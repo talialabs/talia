@@ -324,7 +324,7 @@ pub(crate) fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .children(shown.found.map(|found| found_card(look, found)))
         .children(resolving)
         .children(complaint.map(|words| {
-            row()
+            col()
                 .key("pull-error")
                 .role("alert")
                 .label(words.clone())

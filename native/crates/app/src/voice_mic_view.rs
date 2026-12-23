@@ -436,7 +436,7 @@ pub fn section(look: &Look, main: &Main) -> El {
             head("Microphone", about, refresh)(look),
         ))
         .children(said.map(|said| {
-            row()
+            col()
                 .key("microphone-looked")
                 .role("status")
                 .label(said.clone())

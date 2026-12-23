@@ -117,7 +117,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .build(&look.field)
         .key(FIELD);
     let notice = main.notice.as_ref().map(|notice| {
-        row()
+        col()
             .key("notice")
             .role("alert")
             .px(14.0)

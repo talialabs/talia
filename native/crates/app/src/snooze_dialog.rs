@@ -167,7 +167,7 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .child(fields)
         .children(returns)
         .children(form.error.map(|error| {
-            row()
+            col()
                 .key("snooze-error")
                 .role("alert")
                 .child(text(error).font(SMALL_MEDIUM).color(look.failed).wrap())

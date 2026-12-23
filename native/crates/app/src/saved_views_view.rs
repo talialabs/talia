@@ -255,10 +255,10 @@ pub fn dialog<V: ViewsPage>(look: &Look, main: &Main) -> Option<El> {
                 .child(field)
                 // Nothing is said of a field that is still empty.
                 .children(error.filter(|_| !name.is_empty()).map(|error| {
-                    row()
+                    col()
                         .key("view-error")
                         .role("alert")
-                        .child(text(error).font(TINY).color(look.failed))
+                        .child(text(error).font(TINY).color(look.failed).wrap())
                 })),
         )
         .child(

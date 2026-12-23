@@ -39,7 +39,7 @@ pub fn rows(look: &Look, main: &Main, now: Millis) -> Vec<El> {
             "Repositories appear here once this thread changes them."
         };
         rows.push(
-            row()
+            col()
                 .key("repositories-none")
                 .px(10.0)
                 .py(6.0)
@@ -112,7 +112,7 @@ pub(super) fn picker(look: &Look, main: &Main, layers: &mut Vec<El>) {
         .anchored_backdrop(OTHER)
         .on_press(close);
     let said = |words: &str| {
-        row()
+        col()
             .key("repositories-said")
             .role("menuitem")
             .label(words.to_owned())

@@ -307,7 +307,7 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
                  Totals include all changes."
             }
         };
-        row()
+        col()
             .key("diff-cut")
             .px(12.0)
             .py(8.0)
@@ -506,7 +506,7 @@ fn note(look: &Look, file: Option<&File>) -> El {
         },
         None => String::new(),
     };
-    row()
+    col()
         .w_full()
         .px(12.0)
         .py(8.0)

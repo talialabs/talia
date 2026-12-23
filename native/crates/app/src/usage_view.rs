@@ -589,7 +589,7 @@ fn access(app: &App, look: &Look, asks: &[(Machine<'_>, usage::Ask)]) -> El {
         .collect();
     said.dedup();
     let problem = said.iter().enumerate().map(|(at, (_, words))| {
-        row()
+        col()
             .key(if at == 0 {
                 "usage-access-problem".to_owned()
             } else {
@@ -718,7 +718,7 @@ pub(crate) fn access_setting(
         .child(text("Usage access").font(TITLE).color(look.text))
         .child(text(reads).font(SMALL.lh(18.0)).color(look.muted).wrap());
     let problem = main.usage.card_problem(instance).map(|words| {
-        row()
+        col()
             .key("provider-usage-access-problem")
             .role("alert")
             .label(words)

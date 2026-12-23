@@ -603,7 +603,7 @@ fn part(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
         }
     }
     let problem = problem.map(|problem| {
-        row()
+        col()
             .px(PAD_X)
             .py(6.0)
             .child(text(problem).font(SMALL).color(look.failed).wrap())

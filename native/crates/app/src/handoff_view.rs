@@ -349,7 +349,7 @@ pub fn banner(app: &App, look: &Look, main: &Main) -> Option<El> {
     if let Some(machine) = main.asking_to_move() {
         let words = format!("Asking {machine}…");
         return Some(
-            row()
+            col()
                 .key("handoff-banner")
                 .role("status")
                 .label(words.clone())

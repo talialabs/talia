@@ -349,7 +349,7 @@ fn section(look: &Look, key: &str, name: &str, rows: Vec<El>) -> El {
 }
 
 fn note(look: &Look, key: &str, words: &str) -> El {
-    row().key(key.to_owned()).role("status").child(
+    col().key(key.to_owned()).role("status").child(
         text(words.to_owned())
             .font(SMALL.lh(18.0))
             .color(look.muted)

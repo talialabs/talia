@@ -328,7 +328,7 @@ fn asked(look: &Look, main: &Main, path: &str, editing: &Editing, below: El) -> 
 /// Both texts where they differ: the file's lines with "\u{2212}", the person's with "+".
 fn difference(look: &Look, between: &Difference) -> El {
     let note = |key: String, words: String| {
-        row()
+        col()
             .key(key)
             .px(6.0)
             .child(text(words).font(TINY).color(look.muted).wrap())

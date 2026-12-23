@@ -701,7 +701,7 @@ pub(crate) fn editor(app: &App, dark: bool, height: f32) -> Option<El> {
         body.extend(rows.filter_map(|(role, name)| color(look, editor, mode, role, name)));
     }
     let problem = editor.problem.as_ref().map(|words| {
-        row()
+        col()
             .key("theme-problem")
             .role("alert")
             .label(words.clone())
