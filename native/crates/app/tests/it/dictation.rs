@@ -585,7 +585,7 @@ fn a_waiting_send_does_not_decline_what_came_after_it() {
     assert!(sent(&runtime).is_empty());
     assert_eq!(decided(&runtime), Vec::<String>::new());
     assert_eq!(draft(&runtime), "Go on.");
-    let (_, said) = toasted(&runtime).expect("a notice");
+    let (said, _) = toasted(&runtime).expect("a notice");
     assert!(said.starts_with("Not sent:"), "{said}");
 }
 
@@ -599,7 +599,9 @@ fn what_the_person_saw_when_they_pressed_return_does_not_stop_the_send() {
     settle(&mut runtime);
     written(&mut runtime, "Go on.");
     woken(&mut runtime);
-    assert_eq!(sent(&runtime), ["Go on."]);
+    // It goes, and as a message does, it declines what waits.
+    assert_eq!(draft(&runtime), "");
+    assert_eq!(toasted(&runtime), None);
 }
 
 #[test]
@@ -610,7 +612,7 @@ fn a_send_that_waited_for_silence_says_it_was_not_sent() {
     runtime.key(KeyEvent::from(Key::Enter));
     settle(&mut runtime);
     written(&mut runtime, "  ");
-    let (_, said) = toasted(&runtime).expect("a notice");
+    let (said, _) = toasted(&runtime).expect("a notice");
     assert_eq!(said, "Not sent: no speech was heard.");
 }
 

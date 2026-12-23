@@ -91,7 +91,7 @@ fn an_answer_is_read_paused_resumed_and_stopped() {
     assert_eq!(button(&runtime).as_deref(), Some("Read aloud"));
     assert_eq!(label(&runtime, "read-bar"), None);
     click(&mut runtime, "read-answer");
-    assert_eq!(made(&runtime), ["It works now.\nSee lamp.rs line 12."]);
+    assert_eq!(made(&runtime), ["It works now. See lamp.rs line 12."]);
     assert_eq!(button(&runtime).as_deref(), Some("Stop reading"));
     assert_eq!(log(&told), Vec::<String>::new());
     came(&mut runtime, Ok("one"));
@@ -141,7 +141,7 @@ fn a_refusal_is_said_and_a_late_answer_is_not_heard() {
         &mut runtime,
         Err("Add your Grok TTS API key in Settings → Voice."),
     );
-    let (_, words) = toasted(&runtime).expect("a notice");
+    let (words, _) = toasted(&runtime).expect("a notice");
     assert!(words.contains("Add your Grok TTS API key"), "{words}");
     assert_eq!(button(&runtime).as_deref(), Some("Read aloud"));
 }
@@ -166,7 +166,7 @@ fn a_system_voice_starts_again_from_its_word_at_another_speed() {
     assert!(made(&runtime).is_empty());
     assert_eq!(
         log(&told),
-        ["say It works now.\nSee lamp.rs line 12. at 1", "play"]
+        ["say It works now. See lamp.rs line 12. at 1", "play"]
     );
     told.word.set(Some(3));
     click(&mut runtime, "speed-1.25");
@@ -174,7 +174,7 @@ fn a_system_voice_starts_again_from_its_word_at_another_speed() {
         log(&told),
         [
             "silent",
-            "say works now.\nSee lamp.rs line 12. at 1.25",
+            "say works now. See lamp.rs line 12. at 1.25",
             "play"
         ]
     );
