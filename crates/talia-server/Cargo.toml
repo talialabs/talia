@@ -31,8 +31,9 @@ async-trait.workspace = true
 axum.workspace = true
 hyper = { workspace = true, features = ["server"] }
 hyper-util = { workspace = true, features = ["service"] }
+nix.workspace = true
 regex.workspace = true
-rustix = { workspace = true, features = ["process", "system", "time"] }
+rustix = { workspace = true, features = ["event", "process", "system", "time"] }
 serde.workspace = true
 serde_json.workspace = true
 socket2 = { workspace = true, features = ["all"] }

@@ -491,7 +491,37 @@ fn appearance(look: &Look, app: &App, main: &Main) -> El {
                 .child(choice(Appearance::Light, "Light"))
                 .child(choice(Appearance::Dark, "Dark")),
         );
-    preferences_view::marked(look, main, "color-scheme", modes)
+    let modes = preferences_view::marked(look, main, "color-scheme", modes);
+    col()
+        .gap(10.0)
+        .child(modes)
+        .child(word_wrap(look, app.word_wrap()))
+}
+
+fn word_wrap(look: &Look, on: bool) -> El {
+    let words = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(2.0)
+        .child(text("Word wrap").font(SMALL_MEDIUM).color(look.text))
+        .child(
+            text("Wrap long lines in code blocks and diffs by default.")
+                .font(TINY)
+                .color(look.muted)
+                .wrap(),
+        );
+    let switch = switch(look, on)
+        .key("word-wrap")
+        .focusable(true)
+        .label("Wrap code and diffs by default")
+        .on_press(move |app: &mut App| app.set_word_wrap(!on));
+    row()
+        .mt(14.0)
+        .gap(16.0)
+        .items_center()
+        .justify_between()
+        .child(words)
+        .child(switch)
 }
 
 fn sign(driver: &str) -> &'static Icon {

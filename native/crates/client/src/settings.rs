@@ -41,6 +41,7 @@ impl Appearance {
 }
 
 const APPEARANCE: &str = "appearance";
+const WORD_WRAP: &str = "word-wrap";
 
 impl Store {
     /// What was last chosen on this device.
@@ -64,6 +65,23 @@ impl Store {
             Appearance::Dark => "dark",
         };
         std::fs::write(self.folder().join(APPEARANCE), word)
+    }
+}
+
+impl Store {
+    /// Whether long lines of code and diffs wrap, unless a block's own switch says otherwise:
+    /// the web app's "Word wrap", which it also keeps on its device. It starts on.
+    #[must_use]
+    pub fn word_wrap(&self) -> bool {
+        let kept = std::fs::read_to_string(self.folder().join(WORD_WRAP));
+        !kept.is_ok_and(|word| word.trim() == "off")
+    }
+
+    /// # Errors
+    /// When the file cannot be written.
+    pub fn keep_word_wrap(&self, on: bool) -> io::Result<()> {
+        std::fs::create_dir_all(self.folder())?;
+        std::fs::write(self.folder().join(WORD_WRAP), if on { "on" } else { "off" })
     }
 }
 

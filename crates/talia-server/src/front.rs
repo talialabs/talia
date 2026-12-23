@@ -200,6 +200,50 @@ async fn who_asks(
     next.run(Request::from_parts(parts, body)).await
 }
 
+/// Upstream's request logger (`HttpMiddleware.logger`), which
+/// `--log-websocket-events` turns on: a line for each request, without its
+/// query.
+pub fn logged(app: MethodRouter) -> MethodRouter {
+    app.layer(axum::middleware::from_fn(
+        async |request: Request, next: axum::middleware::Next| {
+            let method = request.method().clone();
+            let path = logged_path(request.uri().path());
+            let response = next.run(request).await;
+            tracing::info!(
+                http.method = %method,
+                http.url = %path,
+                http.status = response.status().as_u16(),
+                "Sent HTTP response"
+            );
+            response
+        },
+    ))
+}
+
+/// A path as the log may have it: what lets its reader in is left out, by the
+/// routes that carry such a thing (upstream redacts the same: a webhook's
+/// `token`, and all of a signed address), and any other long part besides.
+fn logged_path(path: &str) -> String {
+    const LEFT_OUT: &str = "<redacted>";
+    for signed in ["/api/assets/", "/api/attachments/upload/"] {
+        if path
+            .strip_prefix(signed)
+            .is_some_and(|rest| !rest.is_empty())
+        {
+            return format!("{signed}{LEFT_OUT}");
+        }
+    }
+    let hook = path.strip_prefix("/api/hooks/");
+    if let Some((id, _token)) = hook.and_then(|rest| rest.split_once('/')) {
+        return logged_path(&format!("/api/hooks/{id}")) + "/" + LEFT_OUT;
+    }
+    let parts: Vec<&str> = path
+        .split('/')
+        .map(|part| if part.len() > 48 { LEFT_OUT } else { part })
+        .collect();
+    parts.join("/")
+}
+
 /// The address a client on this machine uses, for a listener on `host`.
 pub fn origin(host: Option<&str>, port: u16) -> String {
     match host {
@@ -233,6 +277,37 @@ mod tests {
     use tokio::task::JoinHandle;
 
     use super::*;
+
+    #[test]
+    fn what_lets_one_in_is_not_logged() {
+        let task = "t".repeat(43);
+        let workflow = "0b7e6a52-3c1f-4d8a-9a61-5f2f6c1d9e40";
+        for token in [task.as_str(), workflow] {
+            assert_eq!(
+                logged_path(&format!("/api/hooks/hook-1/{token}")),
+                "/api/hooks/hook-1/<redacted>"
+            );
+            assert_eq!(
+                logged_path(&format!("/api/hooks/hook-1/{token}/more")),
+                "/api/hooks/hook-1/<redacted>"
+            );
+        }
+        assert_eq!(
+            logged_path("/api/assets/signed/notes.md"),
+            "/api/assets/<redacted>"
+        );
+        assert_eq!(
+            logged_path("/api/attachments/upload/signed"),
+            "/api/attachments/upload/<redacted>"
+        );
+        // Any other long part, whatever route it is on.
+        let long = "a".repeat(49);
+        assert_eq!(
+            logged_path(&format!("/other/{long}/x")),
+            "/other/<redacted>/x"
+        );
+        assert_eq!(logged_path("/"), "/");
+    }
 
     async fn ask(stage: &watch::Receiver<Stage>, name: &str, value: &str) -> (Response, String) {
         let request = Request::builder()

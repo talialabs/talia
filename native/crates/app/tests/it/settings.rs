@@ -318,6 +318,13 @@ fn a_new_thread_takes_the_model_that_was_set_here() {
     until(&mut runtime, "the models", |runtime| {
         claude_is_on(runtime) == Some(true)
     });
+    // The server looks at its providers after the app is connected.
+    until(&mut runtime, "two models", |runtime| {
+        let config = main_of(runtime).server_config();
+        let catalog = config.catalog();
+        let claude = catalog.provider("claudeAgent");
+        defaults(config).effective.is_some() && claude.is_some_and(|one| one.models.len() > 1)
+    });
     // A model the server would not pick by itself.
     let other = {
         let config = main_of(&runtime).server_config();
