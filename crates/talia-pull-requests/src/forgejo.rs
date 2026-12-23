@@ -236,7 +236,7 @@ impl ForgejoCli {
             Unrun::TooMuch => {
                 ForgejoError::failed("Forgejo API response exceeded the output size limit.")
             }
-            Unrun::Failed => failed(),
+            Unrun::Unstarted | Unrun::Failed => failed(),
         })?;
         Ok(Ran {
             status: output.code,

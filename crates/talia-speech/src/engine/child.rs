@@ -423,7 +423,7 @@ mod tests {
         // It is up, and waits for the next message.
         let message = json!({ "kind": "words", "text": "", "dictionary": [] });
         child.request(message, None).await?;
-        let other = Command::new("/bin/true").stdin(Stdio::piped()).spawn()?;
+        let other = Command::new("true").stdin(Stdio::piped()).spawn()?;
         let other = other.stdin.ok_or_else(|| anyhow::anyhow!("no pipe"))?;
         drop(std::mem::replace(&mut child.input, other));
         let status = child.process.wait().await?;

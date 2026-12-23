@@ -6,14 +6,17 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, Runtime};
+use serde_json::json;
 use talia_native::app::App;
 use talia_native::app::dictation::Microphone;
 use talia_native::app::settings::Page;
 use talia_native::dictation_scenes::{self, asked, offered, told};
 use talia_native::microphone::{Opened, Recording};
+use talia_native::usage_scenes;
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::dictation::{
-    Ask, Chosen, ChosenMicrophone, Failure, Heard, ModelChange, Offer, Provider, VoiceDevice, Way,
+    Ask, Chosen, ChosenMicrophone, Failure, Heard, KeyFailure, ModelChange, Offer, Provider,
+    VoiceDevice, Way,
 };
 use talia_native_client::thread::{Item, Kind, ThreadView};
 use talia_native_client::{Action, Event, Session, Store};
@@ -976,6 +979,278 @@ fn the_language_and_microphone_of_this_device_are_used() {
         .collect();
     assert_eq!(languages, ["bg"]);
     let _ = std::fs::remove_dir_all(folder);
+}
+
+fn key_asks(runtime: &Runtime<App>) -> Vec<(u64, Provider, bool)> {
+    asked(main_of(runtime))
+        .iter()
+        .filter_map(|ask| match ask {
+            Ask::Key {
+                number,
+                provider,
+                key,
+            } => Some((*number, *provider, key.is_some())),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Settings, Voice of a server with keys for `OpenAI` and xAI.
+fn key_settings() -> (Runtime<App>, Mic) {
+    let (mut runtime, mic) = ready();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Voice);
+    usage_scenes::session(main);
+    offered(main, false, vec![Provider::Openai, Provider::Xai]);
+    settle(&mut runtime);
+    (runtime, mic)
+}
+
+fn saved(runtime: &mut Runtime<App>, number: u64, done: Result<(), KeyFailure>) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    let heard = Heard::Keyed(done);
+    main.heard(Event::Voice { number, heard });
+    settle(runtime);
+    woken(runtime);
+}
+
+/// Everything the window says of itself.
+fn shown(runtime: &Runtime<App>) -> String {
+    format!("{:?}", runtime.elements())
+}
+
+#[test]
+fn a_first_key_is_typed_saved_and_enables_its_provider() {
+    let (mut runtime, _mic) = key_settings();
+    click(&mut runtime, "key-add-openrouter");
+    assert!(shown(&runtime).contains("sends the recording to OpenRouter"));
+    for letter in "sk-not-real".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
+    assert!(!shown(&runtime).contains("sk-not-real"), "it is not shown");
+    click(&mut runtime, "voice-key-save");
+    click(&mut runtime, "voice-key-save");
+    let asks = key_asks(&runtime);
+    assert_eq!(asks.len(), 1, "sent once: {asks:?}");
+    assert_eq!((asks[0].1, asks[0].2), (Provider::Openrouter, true));
+    let printed = format!("{:?}", actions(&runtime));
+    assert!(!printed.contains("sk-not-real"), "{printed}");
+    saved(&mut runtime, asks[0].0, Ok(()));
+    assert!(runtime.find("voice-key-save").is_none());
+    let chosen = Chosen::Way(Way::Cloud(Provider::Openrouter));
+    assert_eq!(main_of(&runtime).voice_choice(), chosen);
+}
+
+#[test]
+fn a_key_with_no_answer_stays_to_be_tried_again_and_is_not_sent_by_itself() {
+    let (mut runtime, _mic) = key_settings();
+    click(&mut runtime, "key-change-xai");
+    for letter in "xai-not-real".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    let number = key_asks(&runtime)[0].0;
+    let form = main_of(&runtime).key_form().expect("the dialog");
+    assert_eq!(&*form.field.text, "", "gone once it is sent");
+    saved(&mut runtime, number, Err(KeyFailure::Lost));
+    assert!(shown(&runtime).contains("No answer came from atlas: the xAI key may have been"));
+    assert_eq!(key_asks(&runtime).len(), 1);
+    // "Cancel" forgets what was typed.
+    click(&mut runtime, "voice-key-cancel");
+    click(&mut runtime, "key-change-xai");
+    let form = main_of(&runtime).key_form().expect("the dialog");
+    assert_eq!(&*form.field.text, "");
+    // A changed key does not change where sound goes.
+    let openai = Chosen::Way(Way::Cloud(Provider::Openai));
+    assert_eq!(main_of(&runtime).voice_choice(), openai);
+}
+
+#[test]
+fn a_key_is_removed_only_after_the_question_and_leaving_forgets_what_was_typed() {
+    let (mut runtime, _mic) = key_settings();
+    click(&mut runtime, "key-remove-openai");
+    assert!(shown(&runtime).contains("will lose access"));
+    assert!(key_asks(&runtime).is_empty());
+    click(&mut runtime, "voice-key-save");
+    let asks = key_asks(&runtime);
+    assert_eq!((asks[0].1, asks[0].2), (Provider::Openai, false));
+    saved(&mut runtime, asks[0].0, Ok(()));
+
+    click(&mut runtime, "key-add-elevenlabs");
+    runtime.key(KeyEvent::from(Key::Text("s".to_owned())));
+    settle(&mut runtime);
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").close_settings();
+    });
+    settle(&mut runtime);
+    woken(&mut runtime);
+    assert!(main_of(&runtime).key_form().is_none());
+}
+
+fn typed(runtime: &mut Runtime<App>, words: &str) {
+    for letter in words.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(runtime);
+}
+
+#[test]
+fn no_key_is_changed_without_the_right_or_against_the_policy() {
+    for locked in [false, true] {
+        let (mut runtime, _mic) = ready();
+        let main = runtime.state.main_mut().expect("the main screen");
+        if locked {
+            let mut config = dictation_scenes::config();
+            config["managedPolicy"] = json!({"organization": "Acme",
+                "lockedSettings": ["cloudSpeechCredentials"]});
+            main.set_config(&config);
+        }
+        main.open_settings(Page::Voice);
+        let scopes: &[&str] = if locked { &["settings:write"] } else { &[] };
+        usage_scenes::session_with(main, scopes);
+        offered(main, false, vec![Provider::Openai]);
+        settle(&mut runtime);
+        let why = if locked {
+            "Managed by Acme."
+        } else {
+            "not allowed to change settings"
+        };
+        assert!(shown(&runtime).contains(why), "{why}");
+        for key in ["key-change-openai", "key-remove-openai", "key-add-xai"] {
+            click(&mut runtime, key);
+            assert!(main_of(&runtime).key_form().is_none(), "{key}");
+        }
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.open_key_form(Provider::Openai, true);
+        main.save_key();
+        assert!(key_asks(&runtime).is_empty());
+    }
+}
+
+#[test]
+fn a_refusal_is_said_as_one() {
+    for (why, words) in [
+        (KeyFailure::NotAllowed, "does not allow this device"),
+        (KeyFailure::Refused, "atlas refused the change"),
+        (KeyFailure::NotSent, "No connection to atlas"),
+    ] {
+        let (mut runtime, _mic) = key_settings();
+        click(&mut runtime, "key-remove-openai");
+        assert!(shown(&runtime).contains("dictation or read aloud"));
+        click(&mut runtime, "voice-key-save");
+        let number = key_asks(&runtime)[0].0;
+        saved(&mut runtime, number, Err(why));
+        assert!(shown(&runtime).contains(words), "{words}");
+        assert!(!shown(&runtime).contains("No answer"));
+    }
+}
+
+#[test]
+fn a_switch_during_a_save_still_says_what_came_of_it() {
+    for done in [Ok(()), Err(KeyFailure::Lost)] {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path().to_owned());
+        for id in ["beacon", "atlas"] {
+            let session = Session {
+                origin: "http://127.0.0.1:1".to_owned(),
+                environment_id: id.to_owned(),
+                label: id.to_owned(),
+                token: "none".into(),
+            };
+            store.save(&session).expect("kept");
+        }
+        let (mut runtime, _mic) = ready_in(store);
+        runtime.state.machines.current = Some("atlas".to_owned());
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.open_settings(Page::Voice);
+        usage_scenes::session(main);
+        offered(main, false, vec![Provider::Openai]);
+        settle(&mut runtime);
+        click(&mut runtime, "key-add-xai");
+        typed(&mut runtime, "xai-not-real");
+        click(&mut runtime, "voice-key-save");
+        let number = key_asks(&runtime)[0].0;
+        runtime.update(|app, tx| app.switch_machine("beacon", tx));
+        settle(&mut runtime);
+        let lost = done.is_err();
+        let heard = Heard::Keyed(done);
+        runtime.update(|app, _| app.parked_hears("atlas", Event::Voice { number, heard }));
+        woken(&mut runtime);
+        let (title, _) = toasted(&runtime).expect("said on the screen that is shown");
+        let words = if lost {
+            "No answer came from atlas: the xAI key may have been saved."
+        } else {
+            "xAI key saved on atlas."
+        };
+        assert_eq!(title, words);
+    }
+}
+
+#[test]
+fn what_came_of_a_key_waits_while_another_server_is_paired() {
+    let (mut runtime, _mic) = key_settings();
+    runtime.state.machines.current = Some("atlas".to_owned());
+    click(&mut runtime, "key-remove-openai");
+    click(&mut runtime, "voice-key-save");
+    let number = key_asks(&runtime)[0].0;
+    runtime.update(|app, _| app.add_machine());
+    let heard = Heard::Keyed(Err(KeyFailure::Refused));
+    runtime.update(|app, _| app.parked_hears("atlas", Event::Voice { number, heard }));
+    woken(&mut runtime);
+    runtime.update(App::leave_pairing);
+    woken(&mut runtime);
+    let (title, _) = toasted(&runtime).expect("said once a server is shown");
+    assert!(
+        title.starts_with("atlas refused the change. The OpenAI key"),
+        "{title}"
+    );
+}
+
+#[test]
+fn a_lock_on_one_provider_leaves_the_other_keys() {
+    let (mut runtime, _mic) = ready();
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut config = dictation_scenes::config();
+    config["managedPolicy"] = json!({"organization": "Acme",
+        "lockedSettings": ["cloudSpeechCredentials.openai"]});
+    main.set_config(&config);
+    main.open_settings(Page::Voice);
+    usage_scenes::session(main);
+    offered(main, false, vec![Provider::Openai]);
+    settle(&mut runtime);
+    assert!(shown(&runtime).contains("Managed by Acme."));
+    click(&mut runtime, "key-change-openai");
+    assert!(main_of(&runtime).key_form().is_none());
+    click(&mut runtime, "key-add-xai");
+    assert!(main_of(&runtime).key_form().is_some());
+}
+
+#[test]
+fn a_late_yes_does_not_undo_a_newer_choice_or_end_a_recording() {
+    for recording in [false, true] {
+        let (mut runtime, mic) = key_settings();
+        click(&mut runtime, "key-add-openrouter");
+        typed(&mut runtime, "sk-not-real");
+        click(&mut runtime, "voice-key-save");
+        let number = key_asks(&runtime)[0].0;
+        runtime.update(|app, _| {
+            app.main_mut().expect("the main screen").close_settings();
+        });
+        settle(&mut runtime);
+        if recording {
+            runtime.click("message");
+            click(&mut runtime, "dictate");
+        } else {
+            runtime.update(|app, _| app.choose_voice(Chosen::Off));
+        }
+        let before = main_of(&runtime).voice_choice();
+        saved(&mut runtime, number, Ok(()));
+        assert_eq!(main_of(&runtime).voice_choice(), before);
+        assert_eq!(mic.open.get(), u32::from(recording));
+    }
 }
 
 thread_local! {
