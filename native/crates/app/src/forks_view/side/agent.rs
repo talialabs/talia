@@ -36,7 +36,7 @@ pub fn header(app: &App, main: &Main, dark: bool, thread: &str) -> El {
         let took = took.map(|(from, to)| elapsed(to - from));
         (Some(told.state.label().to_owned()), took)
     });
-    let stop = stop(look, main, thread, told.map(|(_, told)| told));
+    let stop = stop(look, main, thread, told.map(|(_, told)| &**told));
     let shown = thread.to_owned();
     let open = row_of.is_some().then(|| {
         let name = "Open in main view";
