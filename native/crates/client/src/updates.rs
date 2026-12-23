@@ -3,6 +3,8 @@
 //! `ProviderUpdateLaunchNotification.logic.ts`, `providerStatus.ts`); what they answer is recorded
 //! from upstream's own code in `tests/upstream/updates.mjs`.
 
+pub mod install;
+
 use std::cmp::Ordering;
 use std::collections::HashSet;
 
@@ -256,7 +258,7 @@ pub fn offer(config: &Value, app: &str) -> Option<Offer> {
     let policy = &config["managedPolicy"];
     let denial = (policy["limits"]["updates"]["mode"] == "off").then(|| {
         let organization = policy["organization"].as_str().unwrap_or_default();
-        format!("{organization} manages T3 Code updates.")
+        format!("{organization} manages talia updates.")
     });
     let way = match method {
         Some(Method::Desktop) if capabilities["desktopAppUpdate"] != true => {
@@ -439,6 +441,14 @@ pub fn interrupted(refusal: &Refusal) -> bool {
     refusal.tag.is_empty() && refusal.text == INTERRUPTED
 }
 
+/// The connection holds and the server has not answered within the time the client waits.
+#[must_use]
+pub fn timed_out(refusal: &Refusal) -> bool {
+    refusal.tag == NOT_REACHED && refusal.text == TIMED_OUT
+}
+
+const TIMED_OUT: &str = "The server did not confirm it in time.";
+
 /// What is said of an installer whose end was not heard.
 pub const MAY_STILL_RUN: &str = "Connection lost; the update may still be running.";
 
@@ -448,6 +458,10 @@ pub fn words(refusal: &Refusal) -> String {
     let value: Value = serde_json::from_str(&refusal.text).unwrap_or(Value::Null);
     let reason = value["reason"].as_str();
     match (refusal.tag.as_str(), reason) {
+        ("ProviderSetupError", _) => {
+            let detail = value["detail"].as_str();
+            detail.unwrap_or("Provider setup failed.").to_owned()
+        }
         ("ServerSelfUpdateError", Some(reason)) => format!("Server update failed: {reason}"),
         ("ServerProviderUpdateError", Some(reason)) => {
             let provider = value["provider"].as_str().unwrap_or_default();
@@ -1291,10 +1305,7 @@ mod tests {
             json!({"organization": "Acme", "limits": {"updates": {"mode": "off"}}});
         old["environment"]["capabilities"]["serverInstallation"] = json!({"kind": "npx"});
         let copy = offer(&old, "0.1.17").expect("behind");
-        assert_eq!(
-            copy.denial.as_deref(),
-            Some("Acme manages T3 Code updates.")
-        );
+        assert_eq!(copy.denial.as_deref(), Some("Acme manages talia updates."));
         assert_eq!(
             copy.way,
             Way::Copy {
@@ -1362,6 +1373,11 @@ mod tests {
     }
 
     #[test]
+    fn a_time_out_is_told_from_a_lost_connection_by_the_clients_words() {
+        assert!(include_str!("client/act.rs").contains(TIMED_OUT));
+    }
+
+    #[test]
     fn a_refusal_is_said_as_upstream_says_it() {
         let refusal = |tag: &str, text: &str| Refusal {
             tag: tag.into(),
@@ -1377,6 +1393,11 @@ mod tests {
             r#"{"provider":"codex","reason":"No."}"#,
         );
         assert_eq!(words(&provider), "Provider update failed for codex: No.");
+        let setup = refusal(
+            "ProviderSetupError",
+            r#"{"instanceId":"codex","operation":"install","detail":"Busy."}"#,
+        );
+        assert_eq!(words(&setup), "Busy.");
         assert_eq!(
             words(&refusal(NOT_REACHED, "Not connected.")),
             "Not connected."

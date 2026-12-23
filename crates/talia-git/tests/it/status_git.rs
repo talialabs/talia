@@ -98,10 +98,7 @@ async fn the_background_fetch_is_given_no_hook_of_either_kind() {
         .unwrap();
 
     let arguments = std::fs::read_to_string(arguments).unwrap();
-    assert!(
-        arguments.contains("-c core.hooksPath=/dev/null "),
-        "{arguments}"
-    );
+    assert!(arguments.contains("/hooks --git-dir "), "{arguments}");
     let seen = std::fs::read_to_string(seen).unwrap();
     for hook in ["loud", "far"] {
         let key = format!("hook.{hook}.enabled");
@@ -238,4 +235,85 @@ async fn a_read_leaves_the_index_copy_of_another_driver_alone() {
         .unwrap();
 
     assert_eq!(copies(&repository.folder), copy);
+}
+
+/// The names in the repository's object folders that a fetch can leave.
+fn downloads(repository: &Repository) -> Vec<String> {
+    let objects = repository.folder.join(".git/objects");
+    let mut names = Vec::new();
+    for folder in [objects.clone(), objects.join("pack")] {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let name = entry.unwrap().file_name().into_string().unwrap();
+            if name.starts_with("tmp_") {
+                names.push(name);
+            }
+        }
+    }
+    names.sort();
+    names
+}
+
+/// A fetch that is cut off leaves what it had half downloaded only in a folder
+/// of its own, which goes. A half download that was there before is another
+/// git's and stays.
+#[tokio::test]
+async fn a_fetch_that_is_cut_off_leaves_nothing_half_downloaded() {
+    let repository = Repository::new();
+    std::fs::write(
+        repository.folder.join(".git/objects/pack/tmp_pack_theirs"),
+        "half",
+    )
+    .unwrap();
+    // What a killed `index-pack` leaves, written where git would write it.
+    let git = repository.driver(
+        "case \" $* \" in *' fetch '*) \
+         d=${GIT_OBJECT_DIRECTORY:-.git/objects}; mkdir -p \"$d/pack\"; \
+         echo half > \"$d/pack/tmp_pack_ours\"; exit 1;; esac",
+    );
+
+    git.status_details(&repository.folder, LocalStatusOptions::default())
+        .await
+        .unwrap();
+
+    assert_eq!(downloads(&repository), ["tmp_pack_theirs"]);
+}
+
+/// What another pushed is there after the fetch, in the repository itself.
+#[tokio::test]
+async fn the_objects_of_a_background_fetch_are_taken_over() {
+    // With and without the hook that takes them over: git before 2.28 has none.
+    for version in [
+        "",
+        "case \" $* \" in *' version '*) echo 'git version 2.27.0'; exit;; esac",
+    ] {
+        for unpack in ["1", "100"] {
+            let repository = Repository::new();
+            repository.shell(&format!(
+                "git config fetch.unpackLimit {unpack}
+                 git clone -q ../origin.git ../other -b main
+                 cd ../other
+                 echo two > b.txt && git add -A
+                 git -c user.name=T -c user.email=t@example.com commit -qm two
+                 git push -q"
+            ));
+
+            repository
+                .driver(version)
+                .status_details(&repository.folder, LocalStatusOptions::default())
+                .await
+                .unwrap();
+
+            // Read by a git that knows of no other object folder.
+            repository.shell(
+                "test \"$(git log -1 --format=%s origin/main)\" = two
+                 git cat-file -p origin/main:b.txt
+                 git fsck --connectivity-only",
+            );
+            assert_eq!(
+                downloads(&repository),
+                Vec::<String>::new(),
+                "{version} {unpack}"
+            );
+        }
+    }
 }

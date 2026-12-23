@@ -6,7 +6,7 @@ use talia_native_client::threads::Mode;
 
 use crate::app::threads::{Draft, Menu, Stage};
 use crate::app::{App, Main};
-use crate::look::{COLUMN, COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::{composer, icons, sidebar, starts_view, tabs_view};
 
 /// The widest the list of projects is.
@@ -58,7 +58,7 @@ fn sending(look: &Look, words: &str, status: &'static str) -> El {
     let message = row().justify_end().child(
         col()
             .key("sent-message")
-            .max_w(COLUMN * 0.8)
+            .max_w(look.column * 0.8)
             .px(14.0)
             .py(9.0)
             .radius(14.0)
@@ -69,7 +69,7 @@ fn sending(look: &Look, words: &str, status: &'static str) -> El {
     col().items_center().px(COLUMN_PAD).child(
         col()
             .w_full()
-            .max_w(COLUMN)
+            .max_w(look.column)
             .gap(8.0)
             .pb(8.0)
             .child(message)
@@ -223,6 +223,18 @@ fn strip(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
             "Repositories in the new worktree",
             words.clone(),
         );
+        // A plain folder has no branch picker of its own, so the control says where they start.
+        let chip = match &draft.row.project_id {
+            project if !draft.is_repo() => {
+                let base = main.repository_base(project);
+                chip.help(if base.is_empty() {
+                    "Each repository starts from its own default branch".to_owned()
+                } else {
+                    format!("Repositories start from {base} where they have it")
+                })
+            }
+            _ => chip,
+        };
         if selection.needs_choice {
             chip.border(1.0, look.waiting)
         } else {
@@ -249,7 +261,7 @@ fn strip(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
     col().items_center().pl(COLUMN_PAD).pr(COLUMN_PAD).child(
         col()
             .w_full()
-            .max_w(COLUMN)
+            .max_w(look.column)
             .px(8.0)
             .children(starts_view::menu(app, look, main, draft))
             .child(line),

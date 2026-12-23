@@ -46,6 +46,7 @@ fn facts() -> Facts {
         scopes: vec![Scope {
             id: "scope".to_owned(),
             repository_path: None,
+            ..Scope::default()
         }],
         marks: (0..=3).map(mark).collect(),
         agents: vec![ProviderThread {
@@ -187,6 +188,7 @@ fn the_checkpoint_is_the_newest_of_the_threads_own_folder() {
     facts.scopes.push(Scope {
         id: "repository".to_owned(),
         repository_path: Some("lib".to_owned()),
+        ..Scope::default()
     });
     facts.marks.push(Mark {
         id: "of-repository".to_owned(),
@@ -257,6 +259,7 @@ fn a_task_folders_repositories_come_back_where_one_can() {
         facts.scopes.push(Scope {
             id: "lib".to_owned(),
             repository_path: Some("lib".to_owned()),
+            ..Scope::default()
         });
         facts.marks.extend(marks);
         file_restore(&facts, &missing, true, project_is_worktree)

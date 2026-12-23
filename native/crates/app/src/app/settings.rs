@@ -33,6 +33,8 @@ pub enum Page {
     Secrets,
     Maintenance,
     Diagnostics,
+    /// What is still tried out.
+    Labs,
     About,
     Archived,
     /// The machines the server is linked with.
@@ -40,7 +42,7 @@ pub enum Page {
 }
 
 /// Pages the web app has and this app does not show yet: whoever builds one takes its line away.
-const NOT_BUILT: &[Page] = &[Page::Projects, Page::Diagnostics];
+const NOT_BUILT: &[Page] = &[Page::Projects];
 
 impl Page {
     /// The page's name in an element's key.
@@ -52,6 +54,7 @@ impl Page {
             Self::Voice => "voice",
             Self::Providers => "providers",
             Self::Threads => "threads",
+            Self::Labs => "labs",
             Self::Scheduled => "scheduled",
             Self::Chat => "chat",
             Self::Diffs => "diffs",
@@ -79,6 +82,7 @@ impl Page {
             Self::Voice => "Voice",
             Self::Providers => "Providers",
             Self::Threads => "Threads",
+            Self::Labs => "Labs",
             Self::Scheduled => "Scheduled tasks",
             Self::Chat => "Chat",
             Self::Diffs => "Diffs & pull requests",
@@ -412,6 +416,7 @@ impl Main {
                 self.check_publish_session();
                 // A new connection: an open page of links asks again.
                 self.links_opened();
+                self.glance_reconnected();
             }
             // A host that was turned off is left for the next one.
             if self.publish.dialog.is_some() {
