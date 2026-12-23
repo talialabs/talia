@@ -1,0 +1,1201 @@
+{
+ "PullRequestCore": {
+  "data": {
+   "rateLimit": {
+    "cost": 1
+   },
+   "repository": {
+    "mergeCommitAllowed": true,
+    "squashMergeAllowed": true,
+    "rebaseMergeAllowed": false,
+    "autoMergeAllowed": true,
+    "viewerPermission": "WRITE",
+    "pullRequest": {
+     "number": 7,
+     "title": "Add the thing",
+     "url": "https://github.com/Acme/App/pull/7",
+     "body": "Adds **the thing**.\n",
+     "state": "OPEN",
+     "isDraft": false,
+     "mergeable": "MERGEABLE",
+     "mergeStateStatus": "BLOCKED",
+     "reviewDecision": "REVIEW_REQUIRED",
+     "additions": 12,
+     "deletions": 3,
+     "changedFiles": 2,
+     "createdAt": "2026-01-01T00:00:00Z",
+     "updatedAt": "2026-01-02T03:04:05Z",
+     "mergedAt": null,
+     "mergeCommit": null,
+     "mergedBy": null,
+     "closedAt": null,
+     "headRefName": "feature/one",
+     "baseRefName": "main",
+     "headRefOid": "1111111111111111111111111111111111111111",
+     "isCrossRepository": false,
+     "maintainerCanModify": false,
+     "headRepositoryOwner": {
+      "__typename": "Organization",
+      "login": "Acme"
+     },
+     "headRepository": {
+      "nameWithOwner": "Acme/App",
+      "viewerPermission": "ADMIN"
+     },
+     "headRef": {
+      "id": "ref-1"
+     },
+     "author": {
+      "__typename": "User",
+      "login": "author-one",
+      "avatarUrl": "https://example.test/a.png",
+      "id": "U1",
+      "name": "Author One"
+     },
+     "autoMergeRequest": null,
+     "mergeQueueRemovals": {
+      "nodes": []
+     },
+     "isInMergeQueue": false,
+     "mergeQueueEntry": null,
+     "viewerCanUpdate": true,
+     "viewerDidAuthor": false,
+     "viewerCanUpdateBranch": true,
+     "reviewRequests": {
+      "nodes": [
+       {
+        "requestedReviewer": {
+         "__typename": "User",
+         "login": "reviewer-one",
+         "name": "Reviewer One"
+        }
+       },
+       {
+        "requestedReviewer": {
+         "__typename": "Bot",
+         "login": "helper-bot"
+        }
+       },
+       {
+        "requestedReviewer": {
+         "__typename": "Team",
+         "slug": "core",
+         "combinedSlug": "acme/core",
+         "teamName": "Core",
+         "teamAvatarUrl": "https://example.test/t.png"
+        }
+       }
+      ]
+     },
+     "labels": {
+      "nodes": [
+       {
+        "name": "bug",
+        "color": "d73a4a",
+        "description": "Broken"
+       }
+      ]
+     },
+     "commits": {
+      "nodes": [
+       {
+        "commit": {
+         "statusCheckRollup": {
+          "state": "FAILURE",
+          "contexts": {
+           "nodes": [
+            {
+             "__typename": "CheckRun",
+             "name": "build",
+             "status": "COMPLETED",
+             "conclusion": "SUCCESS",
+             "startedAt": "2026-01-02T00:00:00Z",
+             "completedAt": "2026-01-02T00:05:00Z",
+             "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+             "isRequired": true,
+             "checkSuite": {
+              "workflowRun": {
+               "event": "pull_request",
+               "runNumber": 3,
+               "workflow": {
+                "id": "W1",
+                "name": "CI"
+               }
+              }
+             }
+            },
+            {
+             "__typename": "CheckRun",
+             "name": "lint it",
+             "status": "IN_PROGRESS",
+             "conclusion": null,
+             "startedAt": "2026-01-02T00:00:00Z",
+             "completedAt": null,
+             "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/7",
+             "isRequired": false,
+             "checkSuite": {
+              "workflowRun": {
+               "event": "pull_request",
+               "runNumber": 3,
+               "workflow": {
+                "id": "W1",
+                "name": "CI"
+               }
+              }
+             }
+            },
+            {
+             "__typename": "CheckRun",
+             "name": "tests",
+             "status": "COMPLETED",
+             "conclusion": "FAILURE",
+             "startedAt": "2026-01-01T00:00:00Z",
+             "completedAt": "2026-01-01T00:01:00Z",
+             "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+             "isRequired": false,
+             "checkSuite": {
+              "workflowRun": {
+               "event": "pull_request",
+               "runNumber": 3,
+               "workflow": {
+                "id": "W1",
+                "name": "CI"
+               }
+              }
+             }
+            },
+            {
+             "__typename": "CheckRun",
+             "name": "tests",
+             "status": "COMPLETED",
+             "conclusion": "SUCCESS",
+             "startedAt": "2026-01-02T00:00:00Z",
+             "completedAt": "2026-01-02T00:05:00Z",
+             "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+             "isRequired": false,
+             "checkSuite": {
+              "workflowRun": {
+               "event": "pull_request",
+               "runNumber": 3,
+               "workflow": {
+                "id": "W1",
+                "name": "CI"
+               }
+              }
+             }
+            },
+            {
+             "__typename": "CheckRun",
+             "name": "skipped one",
+             "status": "COMPLETED",
+             "conclusion": "SKIPPED",
+             "startedAt": "2026-01-02T00:00:00Z",
+             "completedAt": "2026-01-02T00:05:00Z",
+             "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/11",
+             "isRequired": false,
+             "checkSuite": {
+              "workflowRun": {
+               "event": "pull_request",
+               "runNumber": 3,
+               "workflow": {
+                "id": "W1",
+                "name": "CI"
+               }
+              }
+             }
+            },
+            {
+             "__typename": "CheckRun",
+             "name": "neutral one",
+             "status": "COMPLETED",
+             "conclusion": "NEUTRAL",
+             "startedAt": "2026-01-02T00:00:00Z",
+             "completedAt": "2026-01-02T00:05:00Z",
+             "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/11",
+             "isRequired": false,
+             "checkSuite": {
+              "workflowRun": {
+               "event": "pull_request",
+               "runNumber": 3,
+               "workflow": {
+                "id": "W1",
+                "name": "CI"
+               }
+              }
+             }
+            },
+            {
+             "__typename": "CheckRun",
+             "name": "stopped",
+             "status": "COMPLETED",
+             "conclusion": "CANCELLED",
+             "startedAt": "2026-01-02T00:00:00Z",
+             "completedAt": "2026-01-02T00:05:00Z",
+             "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/7",
+             "isRequired": false,
+             "checkSuite": {
+              "workflowRun": {
+               "event": "pull_request",
+               "runNumber": 3,
+               "workflow": {
+                "id": "W1",
+                "name": "CI"
+               }
+              }
+             }
+            },
+            {
+             "__typename": "CheckRun",
+             "name": "waits",
+             "status": "COMPLETED",
+             "conclusion": "ACTION_REQUIRED",
+             "startedAt": "2026-01-02T00:00:00Z",
+             "completedAt": "2026-01-02T00:05:00Z",
+             "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+             "isRequired": false,
+             "checkSuite": {
+              "workflowRun": {
+               "event": "pull_request",
+               "runNumber": 3,
+               "workflow": {
+                "id": "W1",
+                "name": "CI"
+               }
+              }
+             }
+            },
+            {
+             "__typename": "StatusContext",
+             "context": "deploy/preview",
+             "state": "PENDING",
+             "targetUrl": "https://example.test/preview",
+             "createdAt": "2026-01-02T00:00:00Z",
+             "description": "Building",
+             "isRequired": false
+            }
+           ],
+           "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": "c1"
+           }
+          }
+         }
+        }
+       }
+      ]
+     },
+     "stack": null,
+     "baseRef": {
+      "compare": {
+       "behindBy": 2
+      },
+      "rules": {
+       "nodes": [
+        {
+         "type": "PULL_REQUEST",
+         "parameters": {
+          "__typename": "PullRequestParameters",
+          "allowedMergeMethods": [
+           "SQUASH",
+           "REBASE"
+          ]
+         }
+        }
+       ],
+       "pageInfo": {
+        "hasNextPage": false,
+        "endCursor": null
+       }
+      },
+      "refUpdateRule": {
+       "requiresLinearHistory": false
+      }
+     }
+    }
+   }
+  }
+ },
+ "GET /user": {
+  "id": 1,
+  "login": "octo"
+ },
+ "GET /repos/Acme/App/actions/runs?head_sha=1111111111111111111111111111111111111111&branch=feature%2Fone&event=pull_request&status=action_required&per_page=100&page=1": {
+  "total_count": 0,
+  "workflow_runs": []
+ },
+ "GET /repos/Acme/App/actions/runs?head_sha=1111111111111111111111111111111111111111&per_page=100": {
+  "total_count": 0,
+  "workflow_runs": []
+ },
+ "PullRequestActivity": {
+  "data": {
+   "rateLimit": {
+    "cost": 1
+   },
+   "repository": {
+    "pullRequest": {
+     "author": {
+      "__typename": "User",
+      "login": "author-one",
+      "avatarUrl": "https://example.test/author-one.png",
+      "name": "Author One"
+     },
+     "commits": {
+      "nodes": [
+       {
+        "commit": {
+         "id": "C_1",
+         "oid": "1111111111111111111111111111111111111111",
+         "messageHeadline": "Commit 1",
+         "committedDate": "2026-01-01T00:00:00Z",
+         "parents": {
+          "totalCount": 1
+         },
+         "authors": {
+          "nodes": [
+           {
+            "name": "Author One",
+            "email": "one@example.test",
+            "user": {
+             "login": "author-one"
+            }
+           }
+          ]
+         }
+        }
+       },
+       {
+        "commit": {
+         "id": "C_2",
+         "oid": "2222222222222222222222222222222222222222",
+         "messageHeadline": "Commit 2",
+         "committedDate": "2026-01-01T00:00:00Z",
+         "parents": {
+          "totalCount": 2
+         },
+         "authors": {
+          "nodes": [
+           {
+            "name": "",
+            "email": "two@example.test",
+            "user": null
+           }
+          ]
+         }
+        }
+       }
+      ]
+     },
+     "comments": {
+      "pageInfo": {
+       "hasNextPage": false,
+       "endCursor": null
+      },
+      "nodes": [
+       {
+        "id": "IC_2",
+        "body": "Remark IC_2",
+        "createdAt": "2026-01-03T00:00:00Z",
+        "lastEditedAt": "2026-01-04T00:00:00Z",
+        "url": "https://github.com/Acme/App/pull/7#issuecomment-IC_2",
+        "isMinimized": false,
+        "author": {
+         "__typename": "Bot",
+         "login": "helper-bot",
+         "avatarUrl": ""
+        }
+       },
+       {
+        "id": "IC_1",
+        "body": "Remark IC_1",
+        "createdAt": "2026-01-02T00:00:00Z",
+        "lastEditedAt": null,
+        "url": "https://github.com/Acme/App/pull/7#issuecomment-IC_1",
+        "isMinimized": false,
+        "author": {
+         "__typename": "User",
+         "login": "reviewer-one",
+         "avatarUrl": "https://example.test/r1.png",
+         "name": "Reviewer One"
+        }
+       },
+       {
+        "id": "IC_hidden",
+        "body": "Remark IC_hidden",
+        "createdAt": "2026-01-02T00:00:00Z",
+        "lastEditedAt": null,
+        "url": "https://github.com/Acme/App/pull/7#issuecomment-IC_hidden",
+        "isMinimized": true,
+        "author": {
+         "__typename": "User",
+         "login": "reviewer-one",
+         "avatarUrl": "https://example.test/r1.png",
+         "name": "Reviewer One"
+        }
+       }
+      ]
+     },
+     "reviews": {
+      "pageInfo": {
+       "hasNextPage": false,
+       "endCursor": null
+      },
+      "nodes": [
+       {
+        "id": "R_approved",
+        "body": "",
+        "lastEditedAt": null,
+        "url": "https://github.com/Acme/App/pull/7#pullrequestreview-R_approved",
+        "isMinimized": false,
+        "author": {
+         "__typename": "User",
+         "login": "reviewer-one",
+         "avatarUrl": "https://example.test/r1.png",
+         "name": "Reviewer One"
+        },
+        "submittedAt": "2026-01-05T00:00:00Z",
+        "state": "APPROVED"
+       },
+       {
+        "id": "R_bare",
+        "body": "  ",
+        "lastEditedAt": null,
+        "url": "https://github.com/Acme/App/pull/7#pullrequestreview-R_bare",
+        "isMinimized": false,
+        "author": {
+         "__typename": "User",
+         "login": "reviewer-one",
+         "avatarUrl": "https://example.test/r1.png",
+         "name": "Reviewer One"
+        },
+        "submittedAt": "2026-01-04T00:00:00Z",
+        "state": "COMMENTED"
+       },
+       {
+        "id": "R_dismissed",
+        "body": "<!-- note -->\n",
+        "lastEditedAt": null,
+        "url": "https://github.com/Acme/App/pull/7#pullrequestreview-R_dismissed",
+        "isMinimized": false,
+        "author": {
+         "__typename": "User",
+         "login": "reviewer-one",
+         "avatarUrl": "https://example.test/r1.png",
+         "name": "Reviewer One"
+        },
+        "submittedAt": "2026-01-04T00:00:00Z",
+        "state": "DISMISSED"
+       },
+       {
+        "id": "R_hidden",
+        "body": "Remark R_hidden",
+        "lastEditedAt": null,
+        "url": "https://github.com/Acme/App/pull/7#pullrequestreview-R_hidden",
+        "isMinimized": true,
+        "author": {
+         "__typename": "User",
+         "login": "reviewer-one",
+         "avatarUrl": "https://example.test/r1.png",
+         "name": "Reviewer One"
+        },
+        "submittedAt": "2026-01-04T00:00:00Z",
+        "state": "APPROVED"
+       },
+       {
+        "id": "R_pending",
+        "body": "Remark R_pending",
+        "lastEditedAt": null,
+        "url": "https://github.com/Acme/App/pull/7#pullrequestreview-R_pending",
+        "isMinimized": false,
+        "author": {
+         "__typename": "User",
+         "login": "reviewer-one",
+         "avatarUrl": "https://example.test/r1.png",
+         "name": "Reviewer One"
+        },
+        "submittedAt": null,
+        "state": "PENDING"
+       },
+       {
+        "id": "R_words",
+        "body": "Remark R_words",
+        "lastEditedAt": null,
+        "url": "https://github.com/Acme/App/pull/7#pullrequestreview-R_words",
+        "isMinimized": false,
+        "author": null,
+        "submittedAt": "2026-01-02T00:00:00Z",
+        "state": "COMMENTED"
+       }
+      ]
+     }
+    }
+   }
+  }
+ },
+ "ReviewThreads": {
+  "data": {
+   "rateLimit": {
+    "cost": 1
+   },
+   "repository": {
+    "pullRequest": {
+     "reviewThreads": {
+      "totalCount": 4,
+      "pageInfo": {
+       "hasNextPage": false,
+       "endCursor": null
+      },
+      "nodes": [
+       {
+        "id": "T_1",
+        "isResolved": false,
+        "isOutdated": false,
+        "path": "src/a.rs",
+        "line": 4,
+        "diffSide": "RIGHT",
+        "comments": {
+         "totalCount": 3,
+         "pageInfo": {
+          "hasNextPage": false,
+          "endCursor": null
+         },
+         "nodes": [
+          {
+           "id": "2",
+           "author": {
+            "__typename": "User",
+            "login": "reviewer-two",
+            "avatarUrl": ""
+           },
+           "body": "Line 2",
+           "createdAt": "2026-01-03T00:00:00Z",
+           "lastEditedAt": "2026-01-04T00:00:00Z",
+           "url": "https://github.com/Acme/App/pull/7#discussion_r2",
+           "isMinimized": false,
+           "pullRequestReview": {
+            "url": "https://github.com/Acme/App/pull/7#pullrequestreview-1"
+           },
+           "reactionGroups": [
+            {
+             "content": "THUMBS_UP",
+             "viewerHasReacted": true,
+             "reactors": {
+              "totalCount": 3,
+              "nodes": [
+               {
+                "__typename": "User",
+                "login": "octo"
+               },
+               {
+                "__typename": "User",
+                "login": "author-one"
+               }
+              ]
+             }
+            },
+            {
+             "content": "EYES",
+             "viewerHasReacted": false,
+             "reactors": {
+              "totalCount": 0,
+              "nodes": []
+             }
+            }
+           ]
+          },
+          {
+           "id": "1",
+           "author": {
+            "__typename": "User",
+            "login": "reviewer-two",
+            "avatarUrl": ""
+           },
+           "body": "Line 1",
+           "createdAt": "2026-01-02T00:00:00Z",
+           "lastEditedAt": null,
+           "url": "https://github.com/Acme/App/pull/7#discussion_r1",
+           "isMinimized": false,
+           "pullRequestReview": null,
+           "reactionGroups": []
+          },
+          {
+           "id": "hidden",
+           "author": {
+            "__typename": "User",
+            "login": "reviewer-two",
+            "avatarUrl": ""
+           },
+           "body": "Line hidden",
+           "createdAt": "2026-01-02T00:00:00Z",
+           "lastEditedAt": null,
+           "url": "https://github.com/Acme/App/pull/7#discussion_rhidden",
+           "isMinimized": true,
+           "pullRequestReview": {
+            "url": "https://github.com/Acme/App/pull/7#pullrequestreview-1"
+           },
+           "reactionGroups": []
+          }
+         ]
+        },
+        "firstComment": {
+         "nodes": [
+          {
+           "diffHunk": "@@ -1,3 +1,4 @@ fn main() {\n let a = 1;\n-let b = 2;\n+let b = 3;\n+let c = 4;\n\\ No newline at end of file"
+          }
+         ]
+        }
+       },
+       {
+        "id": "T_2",
+        "isResolved": true,
+        "isOutdated": true,
+        "path": "src/a.rs",
+        "line": null,
+        "diffSide": "LEFT",
+        "comments": {
+         "totalCount": 1,
+         "pageInfo": {
+          "hasNextPage": false,
+          "endCursor": null
+         },
+         "nodes": [
+          {
+           "id": "3",
+           "author": {
+            "__typename": "User",
+            "login": "reviewer-two",
+            "avatarUrl": ""
+           },
+           "body": "Line 3",
+           "createdAt": "2026-01-06T00:00:00Z",
+           "lastEditedAt": null,
+           "url": "https://github.com/Acme/App/pull/7#discussion_r3",
+           "isMinimized": false,
+           "pullRequestReview": {
+            "url": "https://github.com/Acme/App/pull/7#pullrequestreview-1"
+           },
+           "reactionGroups": []
+          }
+         ]
+        },
+        "firstComment": {
+         "nodes": [
+          {
+           "diffHunk": "@@ -7 +0,0 @@\n-gone\n"
+          }
+         ]
+        }
+       },
+       {
+        "id": "T_hidden",
+        "isResolved": false,
+        "isOutdated": false,
+        "path": "src/a.rs",
+        "line": 4,
+        "diffSide": "RIGHT",
+        "comments": {
+         "totalCount": 1,
+         "pageInfo": {
+          "hasNextPage": false,
+          "endCursor": null
+         },
+         "nodes": [
+          {
+           "id": "4",
+           "author": {
+            "__typename": "User",
+            "login": "reviewer-two",
+            "avatarUrl": ""
+           },
+           "body": "Line 4",
+           "createdAt": "2026-01-02T00:00:00Z",
+           "lastEditedAt": null,
+           "url": "https://github.com/Acme/App/pull/7#discussion_r4",
+           "isMinimized": true,
+           "pullRequestReview": {
+            "url": "https://github.com/Acme/App/pull/7#pullrequestreview-1"
+           },
+           "reactionGroups": []
+          }
+         ]
+        },
+        "firstComment": {
+         "nodes": [
+          {
+           "diffHunk": "@@ -10,3 +20,3 @@\n one\n\n three\n four"
+          }
+         ]
+        }
+       },
+       {
+        "id": "T_nowhere",
+        "isResolved": false,
+        "isOutdated": false,
+        "path": "",
+        "line": 4,
+        "diffSide": "RIGHT",
+        "comments": {
+         "totalCount": 1,
+         "pageInfo": {
+          "hasNextPage": false,
+          "endCursor": null
+         },
+         "nodes": [
+          {
+           "id": "5",
+           "author": {
+            "__typename": "User",
+            "login": "reviewer-two",
+            "avatarUrl": ""
+           },
+           "body": "Line 5",
+           "createdAt": "2026-01-02T00:00:00Z",
+           "lastEditedAt": null,
+           "url": "https://github.com/Acme/App/pull/7#discussion_r5",
+           "isMinimized": false,
+           "pullRequestReview": {
+            "url": "https://github.com/Acme/App/pull/7#pullrequestreview-1"
+           },
+           "reactionGroups": []
+          }
+         ]
+        },
+        "firstComment": {
+         "nodes": [
+          {
+           "diffHunk": "@@ -10,3 +20,3 @@\n one\n\n three\n four"
+          }
+         ]
+        }
+       }
+      ]
+     },
+     "viewerCanUpdate": true,
+     "viewerDidAuthor": false,
+     "author": {
+      "__typename": "User",
+      "login": "author-one",
+      "avatarUrl": "https://example.test/author-one.png"
+     },
+     "reactionGroups": [
+      {
+       "content": "HEART",
+       "viewerHasReacted": true,
+       "reactors": {
+        "totalCount": 2,
+        "nodes": [
+         {
+          "__typename": "User",
+          "login": "reviewer-one"
+         },
+         {
+          "__typename": "User",
+          "login": "Octo"
+         }
+        ]
+       }
+      },
+      {
+       "content": "UNKNOWN",
+       "viewerHasReacted": false,
+       "reactors": {
+        "totalCount": 1,
+        "nodes": [
+         {
+          "__typename": "User",
+          "login": "x"
+         }
+        ]
+       }
+      }
+     ],
+     "comments": {
+      "nodes": [
+       {
+        "id": "IC_1",
+        "lastEditedAt": "2026-01-05T00:00:00Z",
+        "author": {
+         "__typename": "User",
+         "login": "reviewer-one",
+         "avatarUrl": "https://example.test/reviewer-one.png"
+        },
+        "reactionGroups": [
+         {
+          "content": "ROCKET",
+          "viewerHasReacted": false,
+          "reactors": {
+           "totalCount": 1,
+           "nodes": [
+            {
+             "__typename": "User",
+             "login": "author-one"
+            }
+           ]
+          }
+         }
+        ]
+       },
+       {
+        "id": "IC_2",
+        "lastEditedAt": null,
+        "author": {
+         "__typename": "Bot",
+         "login": "helper-bot",
+         "avatarUrl": ""
+        },
+        "reactionGroups": []
+       }
+      ]
+     },
+     "reviews": {
+      "nodes": [
+       {
+        "id": "R_words",
+        "lastEditedAt": "2026-01-03T00:00:00Z",
+        "author": null,
+        "reactionGroups": [
+         {
+          "content": "LAUGH",
+          "viewerHasReacted": false,
+          "reactors": {
+           "totalCount": 1,
+           "nodes": []
+          }
+         }
+        ]
+       }
+      ]
+     },
+     "reviewRequests": {
+      "nodes": [
+       {
+        "requestedReviewer": {
+         "__typename": "User",
+         "login": "reviewer-three",
+         "name": "Reviewer Three",
+         "avatarUrl": "https://example.test/r3.png"
+        }
+       },
+       {
+        "requestedReviewer": {
+         "__typename": "Team",
+         "combinedSlug": "Acme/core",
+         "teamName": "Core",
+         "teamAvatarUrl": null
+        }
+       },
+       {
+        "requestedReviewer": {
+         "__typename": "Bot",
+         "login": "helper-bot",
+         "avatarUrl": ""
+        }
+       },
+       {
+        "requestedReviewer": null
+       }
+      ]
+     },
+     "latestReviews": {
+      "nodes": [
+       {
+        "state": "APPROVED",
+        "isMinimized": false,
+        "author": {
+         "__typename": "User",
+         "login": "reviewer-one",
+         "avatarUrl": "https://example.test/reviewer-one.png"
+        }
+       },
+       {
+        "state": "APPROVED",
+        "isMinimized": true,
+        "author": {
+         "__typename": "User",
+         "login": "reviewer-hidden",
+         "avatarUrl": "https://example.test/reviewer-hidden.png"
+        }
+       }
+      ]
+     },
+     "reviewDismissals": {
+      "pageInfo": {
+       "hasNextPage": false,
+       "endCursor": null
+      },
+      "nodes": [
+       {
+        "__typename": "ReviewDismissedEvent",
+        "dismissalMessage": "No longer true.",
+        "review": {
+         "id": "R_dismissed"
+        }
+       }
+      ]
+     },
+     "reviewRequestEvents": {
+      "nodes": [
+       {
+        "__typename": "ReviewRequestedEvent",
+        "createdAt": "2026-01-04T00:00:00Z",
+        "actor": {
+         "__typename": "User",
+         "login": "author-one",
+         "avatarUrl": "https://example.test/author-one.png"
+        },
+        "requestedReviewer": {
+         "__typename": "User",
+         "login": "reviewer-three",
+         "name": "Reviewer Three",
+         "avatarUrl": ""
+        }
+       },
+       {
+        "__typename": "ReviewRequestedEvent",
+        "createdAt": "2026-01-02T00:00:00Z",
+        "actor": null,
+        "requestedReviewer": {
+         "__typename": "Team",
+         "combinedSlug": "Acme/core",
+         "teamName": "Core",
+         "teamAvatarUrl": null
+        }
+       },
+       {
+        "__typename": "ReviewRequestedEvent",
+        "createdAt": "2026-01-03T00:00:00Z",
+        "actor": {
+         "__typename": "User",
+         "login": "reviewer-one",
+         "avatarUrl": ""
+        },
+        "requestedReviewer": {
+         "__typename": "Bot",
+         "login": "helper-bot",
+         "avatarUrl": ""
+        }
+       },
+       {
+        "__typename": "ReviewRequestedEvent",
+        "createdAt": "2026-01-03T00:00:00Z",
+        "actor": {
+         "__typename": "Bot",
+         "login": "helper-bot",
+         "avatarUrl": ""
+        },
+        "requestedReviewer": {
+         "__typename": "User",
+         "login": "reviewer-four",
+         "name": null,
+         "avatarUrl": "https://example.test/r4.png"
+        }
+       },
+       {
+        "__typename": "ReviewRequestedEvent",
+        "createdAt": "2026-01-05T00:00:00Z",
+        "actor": {
+         "__typename": "User",
+         "login": "author-one",
+         "avatarUrl": "https://example.test/author-one.png"
+        },
+        "requestedReviewer": null
+       }
+      ]
+     },
+     "commits": {
+      "nodes": [
+       {
+        "commit": {
+         "statusCheckRollup": {
+          "state": "FAILURE",
+          "contexts": {
+           "totalCount": 7,
+           "checkRunCountsByState": [
+            {
+             "state": "SUCCESS",
+             "count": 3
+            },
+            {
+             "state": "NEUTRAL",
+             "count": 1
+            },
+            {
+             "state": "FAILURE",
+             "count": 2
+            }
+           ],
+           "statusContextCountsByState": [
+            {
+             "state": "SUCCESS",
+             "count": 1
+            },
+            {
+             "state": "PENDING",
+             "count": 1
+            }
+           ]
+          }
+         },
+         "oid": "1111111111111111111111111111111111111111",
+         "messageHeadline": "Commit 1",
+         "committedDate": "2026-01-01T00:00:00Z",
+         "authors": {
+          "nodes": [
+           {
+            "name": "Author One",
+            "avatarUrl": "https://example.test/a.png",
+            "user": {
+             "login": "author-one"
+            }
+           }
+          ]
+         }
+        }
+       },
+       {
+        "commit": {
+         "statusCheckRollup": {
+          "state": "SUCCESS",
+          "contexts": {
+           "totalCount": 0,
+           "checkRunCountsByState": [],
+           "statusContextCountsByState": []
+          }
+         },
+         "oid": "2222222222222222222222222222222222222222",
+         "messageHeadline": "Commit 2",
+         "committedDate": "2026-01-01T00:00:00Z",
+         "authors": {
+          "nodes": [
+           {
+            "name": "helper-bot",
+            "avatarUrl": "",
+            "user": null
+           }
+          ]
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "viewer": {
+    "login": "octo"
+   }
+  }
+ },
+ "PullRequestCommitStats": {
+  "data": {
+   "rateLimit": {
+    "cost": 1
+   },
+   "nodes": [
+    {
+     "__typename": "Commit",
+     "oid": "1111111111111111111111111111111111111111",
+     "additions": 4,
+     "deletions": 1,
+     "changedFilesIfAvailable": 2
+    },
+    null
+   ]
+  }
+ },
+ "PullRequestFilesViewed": {
+  "data": {
+   "rateLimit": {
+    "cost": 1
+   },
+   "repository": {
+    "pullRequest": {
+     "files": {
+      "pageInfo": {
+       "hasNextPage": false,
+       "endCursor": null
+      },
+      "nodes": [
+       {
+        "path": "src/c.rs",
+        "viewerViewedState": "UNVIEWED"
+       },
+       {
+        "path": "docs/d.md",
+        "viewerViewedState": "SOMETHING_NEW"
+       }
+      ]
+     }
+    }
+   }
+  }
+ },
+ "GET /repos/Acme/App/commits/1111111111111111111111111111111111111111?per_page=30&page=1": {
+  "files": [
+   {
+    "filename": "src/a.rs",
+    "status": "modified",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+   },
+   {
+    "filename": "src/new.rs",
+    "status": "added",
+    "additions": 1,
+    "deletions": 0,
+    "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+   },
+   {
+    "filename": "src/gone.rs",
+    "status": "removed",
+    "additions": 0,
+    "deletions": 1,
+    "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+   },
+   {
+    "filename": "src/moved.rs",
+    "status": "renamed",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same",
+    "previous_filename": "src/old.rs"
+   },
+   {
+    "filename": "src/only-moved.rs",
+    "status": "renamed",
+    "additions": 0,
+    "deletions": 0,
+    "previous_filename": "src/before.rs"
+   },
+   {
+    "filename": "src/huge.rs",
+    "status": "modified",
+    "additions": 5000,
+    "deletions": 12
+   },
+   {
+    "filename": "assets/logo.png",
+    "status": "added",
+    "additions": 0,
+    "deletions": 0
+   },
+   {
+    "filename": "big.bin",
+    "status": "modified",
+    "additions": 0,
+    "deletions": 0
+   },
+   {
+    "filename": "odd \"name\"\twith\\marks\u0001.txt",
+    "status": "modified",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same\n"
+   },
+   {
+    "status": "modified"
+   }
+  ]
+ },
+ "DIFF /repos/Acme/App/pulls/7": "diff --git a/src/a.rs b/src/a.rs\nindex 1111111..2222222 100644\n--- a/src/a.rs\n+++ b/src/a.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/long.txt b/src/long.txt\nindex 1111111..2222222 100644\n--- a/src/long.txt\n+++ b/src/long.txt\n@@ -1 +1 @@\n-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n+ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé𝄞bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\r\ndiff --git a/docs/b c.md b/docs/b c.md\nindex 1111111..2222222 100644\n--- a/docs/b c.md\n+++ b/docs/b c.md\n@@ -1,2 +1,2 @@\n-old\n+new\n same\n"
+}

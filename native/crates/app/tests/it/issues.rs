@@ -481,12 +481,14 @@ impl GitHub {
     }
 }
 
-/// One request and its answer; the connection ends with it.
+/// One request and its answer; the connection ends with it. One for a patch is named
+/// `DIFF <path>`, and a text is answered as it is.
 fn serve(stream: &UnixStream, record: &Mutex<Vec<(String, Value)>>, says: Says) -> Option<()> {
     let mut from = BufReader::new(stream);
     let mut first = String::new();
     from.read_line(&mut first).ok()?;
     let mut length = 0;
+    let mut patch = false;
     loop {
         let mut line = String::new();
         from.read_line(&mut line).ok()?;
@@ -497,12 +499,14 @@ fn serve(stream: &UnixStream, record: &Mutex<Vec<(String, Value)>>, says: Says) 
         if let Some(value) = line.strip_prefix("content-length:") {
             length = value.trim().parse().ok()?;
         }
+        patch |= line == "accept: application/vnd.github.diff";
     }
     let mut body = vec![0; length];
     from.read_exact(&mut body).ok()?;
     let body: Value = serde_json::from_slice(&body).unwrap_or_default();
     let mut words = first.split_whitespace();
-    let request = format!("{} {}", words.next()?, words.next()?);
+    let method = words.next()?;
+    let request = format!("{} {}", if patch { "DIFF" } else { method }, words.next()?);
     let name = body["operationName"]
         .as_str()
         .map_or(request, str::to_owned);
@@ -515,7 +519,10 @@ fn serve(stream: &UnixStream, record: &Mutex<Vec<(String, Value)>>, says: Says) 
         Some(answer) => ("200 OK", answer),
         None => ("404 Not Found", json!({"message": "Not Found"})),
     };
-    let answer = answer.to_string();
+    let answer = match answer {
+        Value::String(patch) => patch,
+        answer => answer.to_string(),
+    };
     let mut to = stream;
     write!(
         to,
