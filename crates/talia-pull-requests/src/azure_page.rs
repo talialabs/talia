@@ -12,6 +12,7 @@ use tokio::sync::Semaphore;
 
 use crate::answers::About;
 use crate::azure::{Az, AzError, Changes, Wanted};
+use crate::azure_act::{ACTIONS, MERGE_METHODS};
 use crate::azure_diff::{
     DiffCursor, FilePatch, MAX_FILE_EDITS, MAX_SLICE_BYTES, MAX_SLICE_EDITS, MAX_SLICE_FILES,
     file_patch, parse_cursor as parse_diff_cursor, unreadable,
@@ -47,7 +48,7 @@ const UNAUTHENTICATED: &str = "Azure CLI is not signed in. Run `az login` and re
 /// The reader of the pages, and what it knows that does not change: where a
 /// pull request's repository is, and what a pushed iteration holds.
 pub(crate) struct AzurePages {
-    az: Az,
+    pub(crate) az: Az,
     spawns: Semaphore,
     locations: Mutex<IndexMap<String, Location>>,
     iterations: Mutex<IndexMap<String, Vec<Iteration>>>,
@@ -81,7 +82,7 @@ impl AzurePages {
         }
     }
 
-    async fn pull(&self, cwd: &str, number: u64) -> Result<Pull, AzError> {
+    pub(crate) async fn pull(&self, cwd: &str, number: u64) -> Result<Pull, AzError> {
         let pull = self.az.pull(cwd, number).await?;
         if let Some(location) = &pull.location {
             let key = format!("{cwd} {number}");
@@ -623,7 +624,7 @@ impl Listing {
                 "kind": PROVIDER,
                 "searchesOnHost": false,
                 // Nothing is written to Azure DevOps yet.
-                "actions": [],
+                "actions": ACTIONS,
                 "projectCount": on_host.clone().count(),
                 "configured": viewer.is_ok(),
                 "detail": detail,
@@ -711,14 +712,14 @@ impl Listing {
         let checks = pages.az.policy_checks(cwd, number, pull.is_draft);
         let ((head, changed_files), checks, labels) = join3(files, checks, labels).await;
         let viewer = self.azure_viewer(pages, &repository.host, cwd).await?;
-        let actions = json!([]);
+        let actions = json!(ACTIONS);
         let mut detail = json!({
             "provider": PROVIDER,
             "capabilities": {
                 "diff": true,
                 "comment": false,
                 "actions": actions,
-                "mergeMethods": [],
+                "mergeMethods": MERGE_METHODS,
                 "search": false,
                 "reactions": false,
                 "mentions": false,
@@ -730,11 +731,11 @@ impl Listing {
                     "verdicts": [],
                 },
                 "reviewers": {
-                    "request": false,
+                    "request": true,
                     "listCandidates": false,
                     "searchCandidates": false,
                 },
-                "edit": { "changeRequest": false, "comment": false },
+                "edit": { "changeRequest": true, "comment": false },
             },
             "projectId": repository.project_id,
             "projectTitle": repository.title,
@@ -767,7 +768,7 @@ impl Listing {
                 "comment": false,
                 "resolve": false,
                 "verdicts": [],
-                "requestReviewers": false,
+                "requestReviewers": true,
             },
             "viewer": viewer,
             "autoMergeEnabled": pull.auto_merge,

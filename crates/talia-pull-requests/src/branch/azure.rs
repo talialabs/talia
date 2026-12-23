@@ -1,6 +1,7 @@
-//! Azure DevOps for the branch lookup and for a pull request somebody named
-//! (`listPullRequests`, `getPullRequest` of `AzureDevOpsCli`, and the checkout
-//! of `AzureDevOpsSourceControlProvider`).
+//! Azure DevOps for the branch lookup, for a pull request somebody named and for
+//! the git menu (`listPullRequests`, `getPullRequest`, `createPullRequest` and
+//! `getDefaultBranch` of `AzureDevOpsCli`, and the checkout of
+//! `AzureDevOpsSourceControlProvider`).
 
 use std::path::Path;
 use std::sync::LazyLock;
@@ -14,7 +15,7 @@ use url::Url;
 use super::head::Forge;
 use super::repo::Repo;
 use super::{BranchLookup, HeadPullRequest, Wanted};
-use crate::azure::{Az, AzError, MAX_BYTES, words};
+use crate::azure::{Az, AzError, MAX_BYTES, option, scope_of, words};
 use crate::azure_json::{Record, record, records};
 use crate::github::State;
 use crate::remote::encode_component;
@@ -71,11 +72,15 @@ fn head_pull_request(record: Record) -> Option<HeadPullRequest> {
 }
 
 /// The failure as the provider reports it.
-fn refused(operation: &'static str, reference: &str, error: AzError) -> ForgeFailure {
+pub(super) fn refused(
+    operation: &'static str,
+    reference: Option<&str>,
+    error: AzError,
+) -> ForgeFailure {
     let detail = error.to_string();
     ForgeFailure {
         operation,
-        reference: Some(reference.to_owned()),
+        reference: reference.map(str::to_owned),
         detail: detail.clone(),
         reason: match error.reason() {
             "failed" => None,
@@ -191,7 +196,7 @@ impl BranchLookup {
         repo: &Repo<'_>,
         reference: &str,
     ) -> Result<NamedPullRequest, ForgeFailure> {
-        let failed = |error| refused("getChangeRequest", reference, error);
+        let failed = |error| refused("getChangeRequest", Some(reference), error);
         let az = self.az.as_ref().ok_or_else(|| failed(AzError::Missing))?;
         let (remote, _) = self.azure_remote(cwd, repo).await;
         let found = show(az, cwd, remote.as_deref(), reference).await;
@@ -220,7 +225,7 @@ impl BranchLookup {
     ) -> Result<(), ForgeFailure> {
         const OPERATION: &str = "checkoutChangeRequest";
         let folder = Path::new(cwd);
-        let failed = |error| refused(OPERATION, reference, error);
+        let failed = |error| refused(OPERATION, Some(reference), error);
         let failed_git = |error: talia_git::Error| not_checked_out(reference, &error);
         let not_done = |detail: &str| ForgeFailure {
             operation: OPERATION,
@@ -265,6 +270,86 @@ impl BranchLookup {
             .await
             .map_err(failed_git)?;
         Ok(())
+    }
+}
+
+/// A pull request to open, of `head` into `base`.
+pub(super) struct NewPull<'a> {
+    pub head: &'a str,
+    pub base: &'a str,
+    pub title: &'a str,
+    pub body: &'a str,
+    pub draft: bool,
+}
+
+/// A full ref keeps a branch named `@...` from reading as a file; `az` takes
+/// either form.
+fn branch_ref(name: &str) -> String {
+    match name.starts_with('@') {
+        true => format!("refs/heads/{name}"),
+        false => name.to_owned(),
+    }
+}
+
+impl BranchLookup {
+    pub(super) async fn azure_create(
+        &self,
+        cwd: &str,
+        repo: &Repo<'_>,
+        new: NewPull<'_>,
+    ) -> Result<(), ForgeFailure> {
+        // Azure names a branch of the repository alone, without an owner.
+        let source = new.head.split_once(':').map_or(new.head, |(_, name)| name);
+        let failed = |error| refused("createChangeRequest", Some(new.head), error);
+        let az = self.az.as_ref().ok_or_else(|| failed(AzError::Missing))?;
+        let (remote, _) = self.azure_remote(cwd, repo).await;
+        let unwritten = |error: std::io::Error| {
+            tracing::warn!(%error, "could not write a pull request's description");
+            failed(AzError::Failed)
+        };
+        let folder = tempfile::Builder::new().prefix("t3-azure-body-").tempdir();
+        let folder = folder.map_err(unwritten)?;
+        let body = folder.path().join("body.md");
+        tokio::fs::write(&body, new.body).await.map_err(unwritten)?;
+        let mut args = words(["repos", "pr", "create", "--only-show-errors"]);
+        args.extend(words(["--detect", "true"]));
+        args.push(format!("--target-branch={}", branch_ref(new.base)));
+        args.push(format!("--source-branch={}", branch_ref(source)));
+        let (title, stdin) = option("--title", new.title);
+        args.push(title);
+        // Joined: `az` expands a separate `@file` value again, so a body of
+        // `@path` would read that file.
+        args.push(format!("--description=@{}", body.to_string_lossy()));
+        if new.draft {
+            args.extend(words(["--draft", "true"]));
+        }
+        let done = az.run(cwd, remote.as_deref(), args, stdin.as_deref(), MAX_BYTES);
+        done.await.map(drop).map_err(failed)
+    }
+
+    pub(super) async fn azure_default_branch(
+        &self,
+        cwd: &str,
+        repo: &Repo<'_>,
+    ) -> Result<Option<String>, ForgeFailure> {
+        let failed = |error| refused("getDefaultBranch", None, error);
+        let az = self.az.as_ref().ok_or_else(|| failed(AzError::Missing))?;
+        let (remote, _) = self.azure_remote(cwd, repo).await;
+        let Some(scope) = remote.as_deref().and_then(scope_of) else {
+            return Ok(None);
+        };
+        let mut args = words(["repos", "show", "--detect", "true"]);
+        // Read off an address, a name cannot start with `@`.
+        args.push(format!("--repository={}", scope.repository));
+        args.extend(crate::azure::AS_JSON.map(str::to_owned));
+        let printed = az.run(cwd, remote.as_deref(), args, None, MAX_BYTES);
+        let printed = printed.await.map_err(failed)?;
+        let found: serde_json::Value = serde_json::from_str(&printed)
+            .map_err(|_| failed(AzError::Unreadable("getDefaultBranch")))?;
+        let branch = found["defaultBranch"].as_str().unwrap_or_default();
+        let branch = branch.trim_ascii();
+        let branch = branch.strip_prefix("refs/heads/").unwrap_or(branch);
+        Ok((!branch.is_empty()).then(|| branch.to_owned()))
     }
 }
 

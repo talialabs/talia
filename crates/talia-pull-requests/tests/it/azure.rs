@@ -1,5 +1,5 @@
-//! Pull requests on Azure DevOps: the pages, the badge of a branch and a thread
-//! from a pull request, against what upstream asked and answered for the same
+//! Pull requests on Azure DevOps: the pages and what they change, the badge of a
+//! branch and a thread from a pull request, against what upstream asked and answered for the same
 //! scripted replies (`upstream/azure.mjs`). A script is `az`, on a `PATH` that
 //! has no other: a machine's own Azure CLI is never run.
 
@@ -12,7 +12,10 @@ use base64::Engine as _;
 use serde_json::{Value, json};
 use talia_app::Want;
 use talia_git::{GitDriver, GitSettings};
-use talia_kernel::{BranchHead, BranchPullRequests as _, PullRequestCheckout as _};
+use talia_kernel::{
+    BranchHead, BranchPullRequests as _, PublishedHead, PullRequestCheckout as _,
+    PullRequestCreation as _,
+};
 use talia_prims::{SystemClock, SystemRandom, Uuids};
 use talia_pull_requests::{BranchLookup, Listing};
 use talia_shell::ProjectShells;
@@ -34,7 +37,9 @@ const AZ: &str = r#"#!/bin/sh
 here=$(dirname "$0")/..
 asked=$(mktemp "$here/asked.XXXXXX")
 for a in "$@"; do
-  printf '%s\n' "$a" | sed 's|^\(@\{0,1\}\)/.*/t3-azure-[a-z]*-[^/]*/|\1<tmp>/|'
+  printf '%s\n' "$a" | sed -e 's|^\(@\{0,1\}\)/.*/t3-azure-[a-z]*-[^/]*/|\1<tmp>/|' \
+    -e 's|=@/.*/t3-azure-[a-z]*-[^/]*/|=@<tmp>/|'
+  case $a in --description=@/*) cp "${a#--description=@}" "$here/body" ;; esac
 done > "$asked"
 out=
 previous=
@@ -125,9 +130,12 @@ fn lines(asked: &Value) -> String {
 }
 
 impl Home {
-    /// Answers each call with what upstream was answered for it.
+    /// Answers each call with what upstream was answered for it in `cases`, and
+    /// no other.
     fn replay(&self, cases: &[Value]) -> anyhow::Result<()> {
         let replies = self.fake.dir.path().join("replies");
+        std::fs::remove_dir_all(&replies)?;
+        std::fs::create_dir(&replies)?;
         let mut written = HashMap::new();
         for asked in cases.iter().flat_map(|case| case["asked"].as_array()) {
             for one in asked {
@@ -214,8 +222,8 @@ impl Home {
     }
 }
 
-/// Upstream's answer as these pages give it: they only read, keep no marks of
-/// viewed files and keep why something failed in the log.
+/// Upstream's answer as these pages give it: they keep no marks of viewed files
+/// and keep why something failed in the log.
 fn expected(method: &str, mut answer: Value, cwd: &str) -> Value {
     // The recording may hold both, one of them empty.
     let empty = match answer["error"].is_null() {
@@ -228,28 +236,14 @@ fn expected(method: &str, mut answer: Value, cwd: &str) -> Value {
     if let Some(error) = answer.pointer_mut("/error").and_then(Value::as_object_mut) {
         error.shift_remove("cause");
     }
-    if method == "list" {
-        for at in ["/ok", "/error/listResult"] {
-            if let Some(listed) = answer.pointer_mut(at).filter(|found| found.is_object()) {
-                listed["providers"][0]["actions"] = json!([]);
-            }
-        }
-    }
     let Some(ok) = answer.pointer_mut("/ok").filter(|found| found.is_object()) else {
         return answer;
     };
     if method == "detail" {
         ok["workspaceRoot"] = json!(cwd);
-        let capabilities = &mut ok["capabilities"];
-        capabilities["actions"] = json!([]);
-        capabilities["mergeMethods"] = json!([]);
-        capabilities["reviewers"]["request"] = json!(false);
-        capabilities["edit"]["changeRequest"] = json!(false);
-        if let Some(capabilities) = capabilities.as_object_mut() {
+        if let Some(capabilities) = ok["capabilities"].as_object_mut() {
             capabilities.shift_remove("viewedFiles");
         }
-        ok["viewerPermissions"]["actions"] = json!([]);
-        ok["viewerPermissions"]["requestReviewers"] = json!(false);
     }
     // Upstream's schema of the wire drops what the provider says beside them.
     if method == "diffFileContents"
@@ -510,6 +504,126 @@ async fn an_azure_pull_requests_branch_is_checked_out() -> anyhow::Result<()> {
             None => main,
         };
         assert_eq!(git(folder, &["rev-parse", "HEAD"]), at, "{name}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_azure_pull_request_is_changed_as_upstream_changes_it() -> anyhow::Result<()> {
+    let recorded = recorded()?;
+    let cases = recorded["writes"].as_array().unwrap();
+    let mut wrong = Vec::new();
+    for case in cases {
+        let name = case["name"].as_str().unwrap();
+        let method = case["method"].as_str().unwrap();
+        let home = home(REMOTE, case["missing"] != true).await?;
+        home.replay(std::slice::from_ref(case))?;
+        let listing = home.listing()?;
+        let said = listing.act(method, &case["input"]).await;
+        let said = match said {
+            Ok(_) => json!({ "ok": null }),
+            Err(error) => json!({ "error": error }),
+        };
+        let theirs = expected(method, case["answer"].clone(), &home.cwd);
+        if said != theirs {
+            wrong.push(format!("{name}:\n ours {said}\n theirs {theirs}"));
+        }
+        // What upstream reads again after a write is the settling of threads,
+        // which is not this; a head is checked with fewer reads here.
+        let asked = case["asked"].as_array().unwrap();
+        let written = asked.iter().map(lines).filter(|call| {
+            ["repos\npr\nupdate\n", "repos\npr\nreviewer\n"]
+                .iter()
+                .any(|write| call.starts_with(write))
+        });
+        let mut theirs: Vec<String> = written.collect();
+        theirs.sort();
+        let ours = home.asked()?;
+        let mut all: Vec<String> = asked.iter().map(lines).collect();
+        all.sort();
+        for call in &ours {
+            if !all.contains(call) {
+                wrong.push(format!("{name}, asked what upstream does not: {call:?}"));
+            }
+        }
+        let ours: Vec<String> = ours
+            .into_iter()
+            .filter(|call| {
+                call.starts_with("repos\npr\nupdate\n") || call.starts_with("repos\npr\nreviewer\n")
+            })
+            .collect();
+        if ours != theirs {
+            wrong.push(format!(
+                "{name}, wrote:\n ours {ours:?}\n theirs {theirs:?}"
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_git_menu_opens_an_azure_pull_request() -> anyhow::Result<()> {
+    let recorded = recorded()?;
+    let cases = branch_cases(&recorded);
+    let case = |name: &str| cases.iter().find(|case| case["name"] == name).unwrap();
+    let theirs = |name: &str| -> Vec<String> {
+        let asked = case(name)["asked"].as_array().unwrap();
+        asked.iter().map(lines).collect()
+    };
+    let head = |branch: &str| PublishedHead {
+        local_branch: branch.to_owned(),
+        head_branch: branch.to_owned(),
+        selectors: vec![branch.to_owned()],
+        remote_name: Some("origin".to_owned()),
+        repository: None,
+        owner: None,
+        cross_repository: false,
+    };
+    let (home, _) = checkout().await?;
+    home.replay(cases)?;
+    let lookup = home.lookup();
+
+    let default = lookup.default_branch(&home.cwd).await.unwrap();
+    assert_eq!(json!(default), case("the default branch")["answer"]["ok"]);
+    assert_eq!(home.asked()?, theirs("the default branch"));
+
+    let four = head("feature/4");
+    let found = lookup.open_pull_request(&home.cwd, &four, None).await;
+    let found = found.unwrap().expect("the open one");
+    let listed = &case("the open one of a branch")["answer"]["ok"][0];
+    assert_eq!(json!(found.number), listed["number"]);
+    assert_eq!(json!(found.url), listed["url"]);
+    assert_eq!(json!(found.base), listed["baseRefName"]);
+    assert_eq!(home.asked()?, theirs("the open one of a branch"));
+
+    for (name, branch, base) in [
+        ("open one", "feature/9", "main"),
+        ("open a draft of an owner's branch", "feature/9", "main"),
+        ("open with names that read as files", "@head", "@base"),
+        ("opening refused", "feature/9", "main"),
+    ] {
+        let case = case(name);
+        let title = case["input"]["title"].as_str().unwrap();
+        // The same arguments are answered as this case was.
+        home.replay(std::slice::from_ref(case))?;
+        let (head, body) = (head(branch), format!("About {name}."));
+        let done = if case["input"]["draft"] == true {
+            lookup
+                .create_draft_pull_request(&home.cwd, &head, base, title, &body)
+                .await
+        } else {
+            lookup
+                .create_pull_request(&home.cwd, &head, base, title, &body)
+                .await
+        };
+        match case["answer"].pointer("/error/detail") {
+            Some(refused) => assert_eq!(json!(done.expect_err(name).detail), *refused, "{name}"),
+            None => done.expect(name),
+        }
+        assert_eq!(home.asked()?, theirs(name), "{name}");
+        let written = std::fs::read_to_string(home.fake.dir.path().join("body"))?;
+        assert_eq!(written, body, "{name}");
     }
     Ok(())
 }

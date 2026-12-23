@@ -2,8 +2,8 @@
 
 Pull requests on GitHub: the login, the reads and writes, and which thread they belong to. On
 GitLab there are a checkout's merge requests and pages that only read; on Forgejo and Gitea a
-checkout's pull requests and pages that read and change labels; on Bitbucket and Azure DevOps the
-same reads, and nothing is written.
+checkout's pull requests and pages that read and change labels; on Bitbucket the same reads, and
+nothing is written; on Azure DevOps the reads, opening one and acting on it.
 
 ## What exists
 
@@ -79,13 +79,18 @@ same reads, and nothing is written.
   added for it into `t3code/pr-<n>/<branch>`, upstream's name). Both are held against
   `record.sh bitbucket`, the pages too.
 - The pull request pages of an Azure DevOps project, over `az` (`azure.rs`, `azure_json.rs`,
-  `azure_page.rs`), to read only: the list (paged by `--skip`), a pull request with its
+  `azure_page.rs`): the list (paged by `--skip`), a pull request with its
   reviewers, labels and branch policies as checks, its conversation and commits, its changes,
   and both sides of a file. `az` gives no patch: the changed files are fetched as one zip
   (`devops invoke ... blobs`) and compared here (`azure_diff.rs`, jsdiff's algorithm).
-- On an Azure DevOps remote (`branch/azure.rs`): a branch's status names its pull request, and
-  one is opened as a thread by number or address (a fork's is refused, as upstream does). Held,
-  with the pages, against `record.sh azure`; `az` is a script and `ssh` another.
+- What an Azure DevOps page changes (`azure_act.rs`): merge (or squash), ready and draft,
+  abandon and reactivate, auto-complete on and off, the title and description, and reviewers
+  asked and no longer asked. A reviewer named `@...` is refused, which upstream lets `az` read
+  as a file.
+- On an Azure DevOps remote (`branch/azure.rs`): a branch's status names its pull request, one
+  is opened as a thread by number or address (a fork's is refused, as upstream does), and the
+  git menu opens one, a draft too, with the repository's template. Held, with the pages,
+  against `record.sh azure`; `az` is a script and `ssh` another.
 - A server `fj` is signed in to is asked over HTTP with `fj`'s stored token (`forgejo_fj.rs`,
   held for that server, never sent outside `/api/v1/`); every other server over `gt`. An HTTP(S)
   remote means the server of its exact host and port, and is sent plain only when it is plain; the
@@ -258,10 +263,11 @@ next rebase begins, an hour after it was last used. Not seen against GitHub itse
   counts by kind of file or review guide, and a rate limit is not remembered. A watch on one of
   its pull requests is not tested. Never run against Bitbucket itself: a local server and a
   script for `ssh` play its part.
-- Azure DevOps is only read: the git menu opens no pull request, and there is no comment,
-  vote, completion, abandoning, auto-merge, reviewer or title and body edit. Files are not
-  ticked as viewed. A watch on one of its pull requests is not tested. Never run against Azure
-  DevOps or the Azure CLI itself.
+- Azure DevOps has no comment, vote, review thread or label change (as upstream). Files are
+  not ticked as viewed, and reviewers are not offered to choose from (as upstream). After an
+  action the answer carries no summary; the client reads again. A watch on one of its pull
+  requests is not tested, nor is a thread in its own worktree. Never run against Azure DevOps
+  or the Azure CLI itself.
 - `publishHost` names no host, so GitLab's publish goes to `glab`'s default one and a client
   that names another is refused.
 - A read that reuses an `etag` under the app's sign-in is not asked again with the user's own

@@ -234,6 +234,13 @@ const answer = (args) => {
   if (first === "repos" && second === "pr" && third === "policy" && fourth === "list") {
     return json(Number(after(args, "--skip")) === 0 ? POLICIES : []);
   }
+  if (first === "repos" && second === "pr" && third === "update") {
+    const found = PULLS[after(args, "--id")];
+    return found === undefined ? notFound : json(found);
+  }
+  if (first === "repos" && second === "pr" && third === "reviewer") return json([]);
+  if (first === "repos" && second === "pr" && third === "create") return json(PULLS[4]);
+  if (first === "repos" && second === "show") return json({ name: "web", webUrl: REMOTE, remoteUrl: REMOTE, sshUrl: "git@ssh.dev.azure.com:v3/acme/platform/web", defaultBranch: "refs/heads/main" });
   if (first === "devops" && second === "invoke") {
     const resource = after(args, "--resource");
     if (resource === "pullRequestThreads") return json(THREADS);
@@ -258,7 +265,7 @@ const answer = (args) => {
 };
 
 /** Temporary files differ from run to run. */
-const steady = (args) => args.map((arg) => arg.replace(/^(@?)\/.*\/t3-azure-[a-z]+-[^/]+\//, "$1<tmp>/"));
+const steady = (args) => args.map((arg) => arg.replace(/^((?:--[a-z]+=)?@?)\/.*\/t3-azure-[a-z]+-[^/]+\//, "$1<tmp>/"));
 
 const project = (over = {}) => ({
   id: "app",
@@ -461,6 +468,50 @@ const FAILING = [
   { name: "an unreadable archive", method: "diff", input: reference, change: (args) => (after(args, "--resource") === "blobs" ? { stdout: "", zip: Buffer.from("not a zip") } : undefined) },
 ];
 
+// What changes a pull request, each against a server of its own.
+const act = (name, action, more = {}, over = {}) => ({ name, method: "runAction", input: { ...reference, action, ...more }, ...over });
+const update = (name, more, over = {}) => ({ name, method: "update", input: { ...reference, ...more }, ...over });
+const ask = (name, names, requested, over = {}) => ({ name, method: "requestReviewers", input: { ...reference, reviewers: names.map((id) => ({ id, kind: "user" })), requested }, ...over });
+const writing = (args) => args[2] === "update" || args[2] === "reviewer";
+const WRITES = [
+  act("merge", "merge"),
+  act("squash", "merge", { mergeMethod: "squash" }),
+  act("merge by a merge commit", "merge", { mergeMethod: "merge" }),
+  act("rebase", "merge", { mergeMethod: "rebase" }),
+  act("merge at the head read", "merge", { expectedHeadSha: sha("b") }),
+  act("merge at a head that moved", "merge", { expectedHeadSha: sha("c") }),
+  act("ready", "ready", { number: 3 }),
+  act("back to draft", "draft"),
+  act("abandon", "close"),
+  act("reactivate", "reopen", { number: 6 }),
+  act("complete when it can", "enable-auto-merge"),
+  act("squash when it can", "enable-auto-merge", { mergeMethod: "squash" }),
+  act("not when it can", "disable-auto-merge"),
+  act("update the branch", "update-branch"),
+  act("revert", "revert"),
+  act("a stack", "merge", { stackNumber: 1 }),
+  act("by rebase of the branch", "merge", { updateMethod: "rebase" }),
+  act("merge refused", "merge", {}, { change: failing("ERROR: TF401181: The pull request cannot be edited.", writing) }),
+  act("merge of one that is not there", "merge", { number: 9 }),
+  act("merge with no az", "merge", {}, { missing: true }),
+  update("a title", { title: "Better" }),
+  update("a body", { body: "First line.\n\nSecond." }),
+  update("an empty body", { body: "" }),
+  update("both", { title: "-- leading dashes", body: "- a list" }),
+  update("both from stdin", { title: "@title", body: "@body" }),
+  update("one from stdin", { title: "Plain", body: "@body" }),
+  update("nothing", {}),
+  update("maintainer edits", { maintainerCanModify: true }),
+  update("a refused title", { title: "No" }, { change: failing("ERROR: run `az login` first", writing) }),
+  ask("ask two", ["bilal@acme.dev", "Zed Person"], true),
+  ask("ask no longer", ["octo@acme.dev"], false),
+  ask("a name that is an option", ["--help"], true),
+  ask("asking refused", ["bilal@acme.dev"], true, { change: failing("ERROR: TF400733: throttled", writing) }),
+  { name: "a comment", method: "comment", input: { ...reference, body: "Hello." } },
+  { name: "a review", method: "submitReview", input: { ...reference, verdict: "approve", body: "", comments: [] } },
+  { name: "labels", method: "setLabels", input: { ...reference, labels: ["release"], applied: true } },
+];
+
 const recorded = [];
 const record = (test, said, asked) => {
   recorded.push({ name: test.name, method: test.method, input: test.input, answer: said, asked, ...(test.missing ? { missing: true } : {}) });
@@ -476,6 +527,15 @@ for (const test of FAILING) {
   const broken = pages({ change: test.change, missing: test.missing });
   record(test, await broken.call(test.method, test.input, test.options), broken.taken());
   await broken.dispose();
+}
+
+const writes = [];
+for (const test of WRITES) {
+  const own = pages({ change: test.change, missing: test.missing });
+  const said = await own.call(test.method, test.input);
+  writes.push({ name: test.name, method: test.method, input: test.input, answer: said, asked: own.taken(), ...(test.missing ? { missing: true } : {}) });
+  console.log(test.name, said.error ? JSON.stringify(said.error).slice(0, 200) : `ok (${writes.at(-1).asked.length})`);
+  await own.dispose();
 }
 
 // The branch's pull request, one by name, and a checkout.
@@ -495,6 +555,7 @@ const checkoutGit = (ran, held) => {
   };
 };
 const context = { remoteName: "origin", remoteUrl: REMOTE };
+const BODY = "/tmp/t3-azure-body-x/body.md";
 const ASKED_OF_A_BRANCH = [
   { name: "the open one of a branch", method: "listChangeRequests", input: { headSelector: "feature/4", state: "open", limit: 100 } },
   { name: "any of a branch", method: "listChangeRequests", input: { headSelector: "feature/5", state: "all", limit: 100 } },
@@ -506,10 +567,15 @@ const ASKED_OF_A_BRANCH = [
   { name: "check out a branch of the repository", method: "checkoutChangeRequest", input: { reference: "4" }, held: ["main"] },
   { name: "check out one already held", method: "checkoutChangeRequest", input: { reference: "4" }, held: ["main", "feature/4"] },
   { name: "check out a fork's", method: "checkoutChangeRequest", input: { reference: "6" }, held: ["main"] },
+  { name: "the default branch", method: "getDefaultBranch", input: {} },
+  { name: "open one", method: "createChangeRequest", input: { baseRefName: "main", headSelector: "feature/9", title: "Add it", bodyFile: BODY } },
+  { name: "open a draft of an owner's branch", method: "createChangeRequest", input: { baseRefName: "main", headSelector: "octo:feature/9", title: "-- Add it", bodyFile: BODY, draft: true } },
+  { name: "open with names that read as files", method: "createChangeRequest", input: { baseRefName: "@base", headSelector: "@head", title: "@title", bodyFile: BODY } },
+  { name: "opening refused", method: "createChangeRequest", input: { baseRefName: "main", headSelector: "feature/9", title: "Add it", bodyFile: BODY }, change: failing("ERROR: TF401179: An active pull request for the source and target branch already exists.") },
 ];
 for (const test of ASKED_OF_A_BRANCH) {
   const ran = [];
-  const scripted = host({ git: checkoutGit(ran, test.held ?? []) });
+  const scripted = host({ git: checkoutGit(ran, test.held ?? []), change: test.change });
   const cli = Cli.layer.pipe(Layer.provide(scripted.layer), Layer.provide(NodeServices.layer));
   const runtime = ManagedRuntime.make(Layer.mergeAll(cli, scripted.layer, NodeServices.layer));
   const said = await runtime.runPromise(
@@ -519,8 +585,9 @@ for (const test of ASKED_OF_A_BRANCH) {
     }),
   );
   await runtime.dispose();
-  branches.push({ ...test, answer: said, asked: scripted.taken(), git: ran });
+  const { change: _change, ...told } = test;
+  branches.push({ ...told, answer: said, asked: scripted.taken(), git: ran });
   console.log(test.name, said.error ? JSON.stringify(said.error).slice(0, 200) : "ok");
 }
 
-writeExpected("azure", { pages: recorded, branches });
+writeExpected("azure", { pages: recorded, writes, branches });

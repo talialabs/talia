@@ -217,6 +217,10 @@ impl Listing {
             self.forgejo_set_labels(gt, &repository, input).await?;
             return Ok(root);
         }
+        if let Some((pages, repository)) = self.on_azure(input).await {
+            self.azure_act(pages, method, &repository, input).await?;
+            return Ok(repository.root);
+        }
         let repository = self.addressed(input).await?;
         let root = repository.root.clone();
         let done = self.acted(method, repository, input).await;
@@ -251,6 +255,12 @@ impl Listing {
             && let Some((gt, repository)) = self.on_forgejo(input).await
         {
             return self.forgejo_label_choices(gt, &repository, input).await;
+        }
+        if let Some((pages, repository)) = self.on_azure(input).await {
+            // Azure DevOps names nobody and no label to choose from: both are
+            // refused.
+            let refused = self.azure_act(pages, method, &repository, input).await;
+            return refused.map(|()| Value::Null);
         }
         let repository = self.addressed(input).await?;
         let listed = match Target::new(method, repository, input) {

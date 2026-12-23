@@ -8,6 +8,7 @@ mod agent_env;
 mod answers;
 mod around;
 mod azure;
+mod azure_act;
 mod azure_diff;
 mod azure_json;
 mod azure_page;

@@ -293,6 +293,7 @@ impl<'a> ChangeRequests<'a> {
         let provider = match forge.kind.as_str() {
             "github" => "github",
             "gitlab" => "gitlab",
+            "azure-devops" => "azure-devops",
             _ => return None,
         };
         let creation = self.creation?;
