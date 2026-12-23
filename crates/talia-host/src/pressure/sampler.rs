@@ -66,10 +66,14 @@ pub(crate) struct Agent {
 pub(crate) trait Agents: Send + Sync {
     /// Their control groups, if they run in scopes.
     async fn groups(&self) -> Option<AgentGroups>;
-    /// Without scopes: those that run, by their processes.
-    fn read(&self) -> Vec<Agent>;
+    /// Those that run, by their processes: all, or with the `slice` of the
+    /// scopes those outside it, which systemd gave no scope.
+    fn read(&self, slice: Option<&str>) -> Vec<Agent>;
 }
 
+/// What a person runs in a terminal is no agent where agents have scopes, as
+/// upstream; its memory counts all the same.
+pub(crate) const TERMINAL: &str = "terminal";
 const CGROUP_ROOT: &str = "/sys/fs/cgroup";
 /// Sampling stops while nobody listens; after a longer gap a problem may have
 /// cleared and returned.
@@ -386,6 +390,13 @@ impl Sampler {
         (limited, lowest)
     }
 
+    /// The agents by their processes, see [`Agents::read`].
+    async fn by_process(&self, slice: Option<String>) -> Vec<Agent> {
+        let agents = Arc::clone(&self.agents);
+        let read = tokio::task::spawn_blocking(move || agents.read(slice.as_deref()));
+        read.await.unwrap_or_default()
+    }
+
     /// What each agent in a scope uses.
     fn in_scopes(&self, root: &str, groups: &AgentGroups) -> Vec<Agent> {
         let read = |path: &str, name: &str| self.files.read(&format!("{root}{path}/{name}"));
@@ -472,6 +483,14 @@ impl Sampler {
         let server = self.server_cgroup(&root);
         // Agents in a slice of their own do not count in the server's.
         let shared = server.as_ref().filter(|_| slice.is_none());
+        // Those that systemd gave no scope do, and its limit is theirs.
+        let beside = match &groups {
+            Some(groups) => self.by_process(Some(groups.slice.clone())).await,
+            None => Vec::new(),
+        };
+        let limiting = server
+            .as_ref()
+            .filter(|_| slice.is_none() || !beside.is_empty());
         let of_slice = |name: &str| match &slice {
             Some(slice) => read(&format!("{slice}/{name}")),
             None => String::new(),
@@ -502,7 +521,7 @@ impl Sampler {
             &|| read(&format!("{root}/io.pressure")),
             &|| read("/proc/pressure/io"),
         ]);
-        let (limited, group_share) = match shared {
+        let (limited, group_share) = match limiting {
             Some(server) => self.cgroup_memory(server, &root),
             None => (false, None),
         };
@@ -622,12 +641,14 @@ impl Sampler {
         state.severe_since = since;
 
         let agents = match &groups {
-            Some(groups) => self.in_scopes(&root, groups),
-            None => {
-                let agents = Arc::clone(&self.agents);
-                let read = tokio::task::spawn_blocking(move || agents.read());
-                read.await.unwrap_or_default()
+            Some(groups) => {
+                let beside = beside.into_iter().filter(|it| it.agent != TERMINAL);
+                self.in_scopes(&root, groups)
+                    .into_iter()
+                    .chain(beside)
+                    .collect()
             }
+            None => self.by_process(None).await,
         };
         let used: HashMap<String, u64> = agents
             .iter()

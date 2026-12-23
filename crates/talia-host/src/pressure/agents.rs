@@ -1,6 +1,6 @@
 //! The agents of this server and what each uses. Upstream puts every agent in a
 //! systemd scope and reads the scope's cgroup, and so does talia where scopes
-//! are on. Otherwise it follows the processes below the server, each agent with
+//! are on. Otherwise, and for one that systemd gave no scope, it follows the processes below the server, each agent with
 //! all it has started. They are told apart by what talia itself put in the environment
 //! they were started with. No command line is read.
 
@@ -13,7 +13,7 @@ use talia_app::Want;
 use talia_claude_cli::process::PROCESS_MARKER as CLAUDE_MARKER;
 use talia_codex_client::PROCESS_MARKER as CODEX_MARKER;
 
-use super::sampler::{Agent, Agents};
+use super::sampler::{self, Agent, Agents};
 
 const THREAD: &str = "T3CODE_THREAD_ID";
 /// What a terminal's environment says about itself (`talia-terminal`).
@@ -114,7 +114,7 @@ impl Processes {
         if variable(&environment, TERMINAL.0) == Some(TERMINAL.1.as_bytes())
             && set(THREAD).is_some()
         {
-            return Some(("terminal", thread()));
+            return Some((sampler::TERMINAL, thread()));
         }
         let name = self.file(pid, "comm");
         let name = String::from_utf8_lossy(&name);
@@ -137,19 +137,34 @@ impl Agents for Here {
         self.scopes.get()?.groups().await
     }
 
-    fn read(&self) -> Vec<Agent> {
-        self.processes.read()
+    fn read(&self, slice: Option<&str>) -> Vec<Agent> {
+        self.processes.read(slice)
     }
 }
 
 impl Processes {
-    fn read(&self) -> Vec<Agent> {
+    /// Whether `pid` is known to be in a control group outside `slice`. One that
+    /// cannot be told is left out: it could be there twice.
+    fn is_outside(&self, pid: u32, slice: &str) -> bool {
+        let groups = self.file(pid, "cgroup");
+        let groups = String::from_utf8_lossy(&groups);
+        let group = groups.lines().find_map(|line| line.strip_prefix("0::"));
+        group.is_some_and(|group| {
+            let below = group.strip_prefix(slice);
+            !below.is_some_and(|below| below.is_empty() || below.starts_with('/'))
+        })
+    }
+
+    fn read(&self, slice: Option<&str>) -> Vec<Agent> {
         let own = self.file(self.server, "environ");
         let mut agents = Vec::new();
         for root in self.children(self.server) {
             let Some((agent, thread_id)) = self.kind(root, &own) else {
                 continue;
             };
+            if slice.is_some_and(|slice| !self.is_outside(root, slice)) {
+                continue;
+            }
             let (mut ticks, mut pages, mut started) = (0, 0, None);
             let mut waiting = vec![root];
             let mut seen = 0;
@@ -223,7 +238,7 @@ mod tests {
         // The server's own git, with nothing but what the server has.
         process(proc, 14, &own, 900, 900, "");
 
-        let found = Processes::at(proc.to_owned(), 10, 100, 4096).read();
+        let found = Processes::at(proc.to_owned(), 10, 100, 4096).read(None);
         let seen: Vec<_> = found
             .iter()
             .map(|one| {
@@ -263,7 +278,7 @@ mod tests {
         for scopes in [off, Want::absent()] {
             let here = here(folder.path(), scopes);
             assert_eq!(here.groups().await, None);
-            let found = here.read();
+            let found = here.read(None);
             assert_eq!(found.len(), 1);
             assert_eq!(found[0].thread_id.as_deref(), Some("thread:a"));
         }
@@ -320,6 +335,37 @@ mod tests {
             thread: Some("thread:a".to_owned()),
             agent: "claude".to_owned(),
         }];
-        assert_eq!(here.groups().await, Some(AgentGroups { slice, scopes }));
+        let groups = Some(AgentGroups {
+            slice: slice.clone(),
+            scopes,
+        });
+        assert_eq!(here.groups().await, groups);
+
+        // The Claude in the scope is not listed again by its process, one that
+        // systemd gave no scope is.
+        let proc = folder.path().join("proc");
+        process(&proc, 10, &[], 0, 1, "11 12 13");
+        let other = ["T3CODE_CLAUDE_CLI=two", "T3CODE_THREAD_ID=thread:b"];
+        process(&proc, 12, &other, 100, 10, "");
+        process(&proc, 13, &other, 100, 10, "");
+        let in_group = |pid: u32, group: &str| {
+            fs::write(proc.join(format!("{pid}/cgroup")), format!("0::{group}\n"))
+        };
+        in_group(11, &format!("{}/init", units_path(&groups))).expect("a group");
+        in_group(12, "/user.slice/server.service").expect("a group");
+        // Its name only starts like the slice's.
+        in_group(13, &format!("{slice}x")).expect("a group");
+        let keys = |found: Vec<Agent>| found.into_iter().map(|it| it.key).collect::<Vec<_>>();
+        assert_eq!(keys(here.read(Some(&slice))), ["12:500", "13:500"]);
+
+        // The user's manager ends and takes the slice along.
+        fs::remove_dir_all(systemd.cgroups().join(&slice[1..])).expect("no slice");
+        assert_eq!(here.groups().await, None);
+        assert_eq!(here.read(None).len(), 3);
+    }
+
+    fn units_path(groups: &Option<AgentGroups>) -> &str {
+        let groups = groups.as_ref().expect("the groups");
+        &groups.scopes[0].path
     }
 }

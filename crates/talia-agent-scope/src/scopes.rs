@@ -223,8 +223,9 @@ impl AgentScopes {
         }
     }
 
-    /// The control groups of the agents. None without scopes, and before the
-    /// first agent.
+    /// The control groups of the agents. None without scopes, before the first
+    /// agent and once the user's manager is gone. An agent that got no scope is
+    /// not among them.
     pub async fn groups(&self) -> Option<AgentGroups> {
         self.scopes()?.groups().await
     }
@@ -558,6 +559,10 @@ impl Scopes {
             group.filter(|group| !group.is_empty()).ok_or(())
         });
         let slice = found.await.ok()?.clone();
+        // Gone with the user's manager, which can end before the server. Agents
+        // then start without scopes, and their slice says nothing.
+        let folder = systemd.ender.groups.folder(&slice)?;
+        tokio::fs::metadata(folder).await.ok()?;
         let owned = format!("{slice}/{}", self.owned);
         let mut units = Vec::new();
         if let Some(folder) = systemd.ender.groups.folder(&owned)

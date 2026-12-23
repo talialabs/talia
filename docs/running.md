@@ -372,6 +372,13 @@ in what both work with:
   quarters) and ends all that an agent started with it. It is off by
   default because it is untried on a real systemd: `docs/design/agent-scopes-trial.md` says how to try and undo it.
   A container of an agent that reaches a memory limit of its own then ends that whole agent.
+  In terminals you notice this: a program that is killed because memory ran out takes its whole terminal
+  with it, the shell and everything else in it (other terminals go on). Terminals, agents and the browser
+  give way to your other programs when the processor or the disk is busy (weight 10 instead of 100) and
+  share a limit of 25 % of the machine's tasks (processes and threads). On a machine with swap they are slowed
+  down once together they have used all memory but 6 GB, on one with less than 12 GB half of it.
+  Exported bash functions, and other variables whose names a shell does not allow, do not reach them where
+  `/bin/sh` is `dash`, as on Debian and Ubuntu.
 - `talia --help` lists the other options.
 - From a terminal or a script: `talia thread list|start|send|show|configure`, while talia runs
   (`talia thread start . "fix the test" --wait`), and `talia project add|remove|rename`, also

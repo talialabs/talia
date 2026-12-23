@@ -31,6 +31,10 @@ uses two scripts (`src/scripted.sh`) in a folder that is the whole `PATH`.
   (`talia-terminal/tests/it/scope.rs`).
 - Asked by `talia-run` ("Killed: out of memory."), `talia-sessions` (`clear` before a thread gets another agent),
   `talia-cmd-control` (force stop) and `talia-host` (`groups()`: what the agents use, for the host's pressure).
+- `groups()` is `None` once the slice's folder is gone, as after the end of the user's manager: `talia-host` then
+  reads everything as without scopes. While the slice is there, an agent that got no scope is found by its process
+  outside the slice, and the limit of the server's own group counts as long as such an agent, a terminal or the
+  browser runs there. Upstream has no agent without a scope, so it does neither.
 
 ## Leftovers of an earlier server
 
@@ -39,7 +43,7 @@ if every server that ever had the directory is seen to be gone. Each leaves a re
 `<state>/agent-scopes/` (process, its start time, boot, process namespace) that it does not remove itself, so a
 server that is slow to end still counts. Nothing is stopped when a record cannot be read, names a living process
 or one in another container, or when the new server itself runs inside the slice. If this server cannot leave its
-own record, scopes stay off. What may survive a restart (`survives_restart`, terminals; nobody uses it yet) is in
+own record, scopes stay off. What may survive a restart (`survives_restart`: terminals) is in
 the slice of all servers, which is never stopped.
 
 ## When systemd does not answer
@@ -58,6 +62,10 @@ systemd-oomd watches for the user; `set-property --runtime` does not. A test hol
 - A program in a terminal that is killed for its memory takes the whole terminal with it (`OOMPolicy=stop`), but no
   other terminal. A terminal whose processes were told to stay goes on after the end of the server also where a
   service manager ends everything in the server's own group.
+- Terminals are not among the "heaviest agents" of the memory and CPU warning while scopes are on; without scopes
+  they are. Their memory counts in the slice's pressure all the same.
+- The shell in front of `systemd-run` drops variables whose names are no shell identifiers, such as the exported
+  functions of bash (`BASH_FUNC_name%%`), where `/bin/sh` is `dash`.
 - A container of an agent that reaches its *own* memory limit counts as the scope's (`OOMPolicy=stop`): the whole
   agent ends with "Killed: out of memory.".
 - Force stop kills the agent before it ends the turn in the records. If the end of the agent is stored first, the
@@ -90,6 +98,9 @@ arguments, and the scripts not called; `talia-host` then reads the agents from t
 
 ## Missing
 
+- `$` in arguments: systemd 255 does not expand it for scopes, a later release will. `--expand-environment=no` keeps
+  it as it is, but older ones do not know the option, so it has to be probed first.
+- While some agents have scopes and others got none, the disk's pressure is the slice's only.
 - The raised OOM score of `git`. Cursor and the service of OpenCode 2, which upstream wraps too, talia does not have.
 - A `claude` that is a script of JavaScript, which `node` or `bun` runs, is not wrapped.
 - Keeping a session while a server that its agent started still listens.

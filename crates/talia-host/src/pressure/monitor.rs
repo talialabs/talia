@@ -144,7 +144,7 @@ mod tests {
             None
         }
 
-        fn read(&self) -> Vec<Agent> {
+        fn read(&self, _: Option<&str>) -> Vec<Agent> {
             Vec::new()
         }
     }
