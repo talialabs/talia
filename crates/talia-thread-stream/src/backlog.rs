@@ -5,6 +5,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::io;
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use futures_util::StreamExt as _;
 use talia_kernel::{EventStream, SinkError, cause};
@@ -14,8 +15,9 @@ use tokio::time::Instant;
 
 use crate::Live;
 use crate::coalesce::{Coalescer, MAX_PENDING};
-use crate::subscribe::COALESCE_WINDOW;
 
+/// How long an update waits for a later one that replaces it.
+const COALESCE_WINDOW: Duration = Duration::from_millis(50);
 const MAX_ITEMS: usize = 1_000;
 const MAX_BYTES: usize = 8 * 1024 * 1024;
 
