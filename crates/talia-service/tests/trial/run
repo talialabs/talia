@@ -134,7 +134,7 @@ try:
         file.write(f'case $- in *i*) ;; *) return ;; esac\nexport PATH="{top}/tools:$PATH"\n')
     with open(f"{home}/.profile", "w") as file:
         file.write('[ -n "$BASH_VERSION" ] && . "$HOME/.bashrc"\n')
-    environment = f"HOME={home}\nTALIA_TEST_SESSION={SECRET}\nTALIA_MODEL_MANIFEST_URL=\n"
+    environment = f"HOME={home}\nTALIA_TEST_SESSION={SECRET}\nTALIA_MODEL_MANIFEST_URL=\nTALIA_AGENT_SCOPES=\n"
     with open(f"{data}/service.env", "w") as file:
         file.write(environment)
     with open(f"{data}/userdata/settings.json", "w") as file:
@@ -143,7 +143,7 @@ try:
     package("1111111")
     install = ["service", "install", "--base-dir", data, "--port", str(PORT)]
 
-    hand = subprocess.Popen([app, "serve", "--base-dir", data, "--port", str(PORT)], env={"HOME": home, "PATH": os.environ["PATH"]},
+    hand = subprocess.Popen([app, "serve", "--base-dir", data, "--port", str(PORT)], env={"HOME": home, "PATH": os.environ["PATH"], "TALIA_AGENT_SCOPES": ""},
                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     until("a talia by hand", answers)
     said = talia(*install)
@@ -317,7 +317,7 @@ else:
     print(said.stdout, flush=True)
     check("--lan says who can reach it", said.returncode == 0 and "Warning: talia serves your local networks" in said.stdout, said)
     named = re.search("Sign in a browser: +(.*)", said.stdout)[1]
-    said = run(["/bin/sh", "-c", named], env={"HOME": home, "PATH": os.environ["PATH"]}, cwd=top)
+    said = run(["/bin/sh", "-c", named], env={"HOME": home, "PATH": os.environ["PATH"], "TALIA_AGENT_SCOPES": ""}, cwd=top)
     check("the command it names prints a link", re.search(f"Pairing URL: http://[0-9.]+:{PORT + 1}/pair#token=", said.stdout), said)
 
     said = talia("up", "--no-lan", "--base-dir", data)

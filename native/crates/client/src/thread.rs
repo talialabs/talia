@@ -201,6 +201,8 @@ pub enum Kind {
     Unshown,
     /// A page the agent showed with `html_render`.
     Page(Box<crate::html::Page>),
+    /// A widget for a phone's home screen that the agent saved.
+    HomeWidget,
     Wake(Wake),
     /// The context was compacted, or could not be.
     Compaction {
@@ -446,6 +448,11 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
             };
             if let Some(page) = name.as_deref().and_then(shows) {
                 return Some(Kind::Page(Box::new(page)));
+            }
+            let saved =
+                |name: &str| crate::html::saved_home_widget(name, &item.output, &item.status);
+            if name.as_deref().is_some_and(saved) {
+                return Some(Kind::HomeWidget);
             }
             let viewed = item.viewed_image_path.take();
             let viewed = viewed.as_deref().and_then(pictures::viewed_path);
