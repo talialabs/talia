@@ -58,6 +58,7 @@ impl Main {
         let mut aside = Aside::default();
         if let Row::Answer(item) = row {
             aside.fork = self.fork_button(item);
+            aside.reading = self.reads_aloud().then(|| self.reading_of(&item.id));
         }
         let (Row::Item(item) | Row::Member(item)) = row else {
             return aside;

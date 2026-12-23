@@ -1,4 +1,439 @@
 //! Reading an answer aloud: the state, and what changes it.
+//!
+//! One reading in a window, of one answer of one thread. It goes on while its thread is shown and
+//! ends with that, as the web app's ends with its timeline.
+
+use std::rc::Rc;
+
+use rune::Waker;
+use talia_native_client::Action;
+use talia_native_client::read_aloud::{
+    Ask, Catalog, Heard, Provider, Recording, SERVED_PIECE, SYSTEM_PIECE, Settings, pieces, speech,
+};
+
+use super::notices::Notice;
+use super::{App, Main};
+use crate::speaker::{Playing, Speaker};
+
+/// A server's speech is fetched whole before it is heard, so it is asked for in shorter pieces
+/// than the server takes: the first words come soon.
+const FETCHED_PIECE: usize = 2_000;
+const _: () = assert!(FETCHED_PIECE <= SERVED_PIECE);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Status {
+    Preparing,
+    Playing,
+    Paused,
+}
 
 #[derive(Default)]
-pub struct State {}
+pub struct State {
+    /// None: this app makes no sound, and shows nothing of it.
+    speaker: Option<Rc<dyn Speaker>>,
+    waker: Option<Waker>,
+    settings: Settings,
+    /// Asked for the settings page: the question's number, and its answer.
+    catalog: Option<(u64, Provider, Option<Result<Catalog, String>>)>,
+    reading: Option<Reading>,
+    next: u64,
+}
+
+struct Reading {
+    thread: String,
+    item: String,
+    pieces: Vec<String>,
+    /// The piece that is heard, or is to be.
+    at: usize,
+    playing: Option<Box<dyn Playing>>,
+    /// The speed the provider made what is heard at.
+    made_at: f32,
+    /// The question under way, and the piece it is for.
+    asked: Option<(u64, usize)>,
+    /// What came for a piece that is not heard yet.
+    ready: Option<(usize, Result<Recording, String>)>,
+    paused: bool,
+}
+
+impl State {
+    pub(super) fn of(
+        speaker: Option<Rc<dyn Speaker>>,
+        waker: Option<Waker>,
+        settings: Settings,
+    ) -> Self {
+        Self {
+            speaker,
+            waker,
+            settings,
+            ..Self::default()
+        }
+    }
+
+    /// The speaker and the choice, for scenes and tests.
+    pub fn set_up(&mut self, speaker: Option<Rc<dyn Speaker>>, settings: Settings) {
+        self.speaker = speaker;
+        self.settings = settings;
+    }
+
+    fn number(&mut self) -> u64 {
+        self.next += 1;
+        self.next
+    }
+}
+
+impl App {
+    fn change_reading(&mut self, change: impl Fn(&mut Settings)) {
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        let mut settings = main.read_aloud.settings.clone();
+        change(&mut settings);
+        main.take_reading_settings(&settings);
+        // The choice is this device's: the servers put aside read by it too.
+        for (_, main) in self.machines.parked_mut() {
+            main.take_reading_settings(&settings);
+        }
+        if let Err(error) = self.store.keep_read_aloud(&settings)
+            && let Some(main) = self.main_mut()
+        {
+            main.notify(Notice::error(format!("Read aloud choice not saved: {error}")));
+        }
+    }
+
+    pub fn choose_reader(&mut self, provider: Provider) {
+        self.change_reading(|settings| {
+            if settings.provider != provider {
+                settings.provider = provider;
+                settings.model.clear();
+                settings.voice.clear();
+            }
+        });
+    }
+
+    pub fn choose_read_model(&mut self, model: &str) {
+        self.change_reading(|settings| {
+            if settings.model != model {
+                model.clone_into(&mut settings.model);
+                settings.voice.clear();
+            }
+        });
+    }
+
+    pub fn choose_read_voice(&mut self, voice: &str) {
+        self.change_reading(|settings| voice.clone_into(&mut settings.voice));
+    }
+
+    pub fn set_reading_speed(&mut self, speed: f32) {
+        self.change_reading(|settings| settings.speed = speed);
+    }
+
+    pub fn set_read_code(&mut self, read: bool) {
+        self.change_reading(|settings| settings.skip_code_blocks = !read);
+    }
+}
+
+impl Main {
+    #[must_use]
+    pub fn has_speaker(&self) -> bool {
+        self.read_aloud.speaker.is_some()
+    }
+
+    #[must_use]
+    pub fn read_aloud_settings(&self) -> &Settings {
+        &self.read_aloud.settings
+    }
+
+    /// Answers have a button that reads them.
+    #[must_use]
+    pub fn reads_aloud(&self) -> bool {
+        self.has_speaker() && self.read_aloud.settings.provider != Provider::Off
+    }
+
+    /// The system's voices, for the settings page.
+    #[must_use]
+    pub fn system_voices(&self) -> Vec<(String, String)> {
+        let speaker = self.read_aloud.speaker.as_ref();
+        speaker.map_or_else(Vec::new, |speaker| speaker.voices())
+    }
+
+    /// What the chosen provider offers, once it has said.
+    #[must_use]
+    pub fn read_aloud_catalog(&self) -> Option<&Result<Catalog, String>> {
+        let (_, provider, answer) = self.read_aloud.catalog.as_ref()?;
+        (*provider == self.read_aloud.settings.provider)
+            .then_some(answer.as_ref())
+            .flatten()
+    }
+
+    fn take_reading_settings(&mut self, settings: &Settings) {
+        let old = std::mem::replace(&mut self.read_aloud.settings, settings.clone());
+        if old.provider != settings.provider {
+            self.ask_reader_catalog();
+        }
+        let other = (old.provider, &old.model, &old.voice, old.skip_code_blocks)
+            != (
+                settings.provider,
+                &settings.model,
+                &settings.voice,
+                settings.skip_code_blocks,
+            );
+        if other {
+            self.stop_reading();
+        } else if old.speed.to_bits() != settings.speed.to_bits() {
+            self.change_speed();
+        }
+        self.each_pane(Self::refold);
+    }
+
+    /// Asks what the chosen provider offers, while its settings are looked at.
+    pub(super) fn ask_reader_catalog(&mut self) {
+        let provider = self.read_aloud.settings.provider;
+        let shown = self.settings_page() == Some(super::settings::Page::Voice);
+        if !shown || !self.has_speaker() || !provider.served() {
+            return;
+        }
+        let number = self.read_aloud.number();
+        self.read_aloud.catalog = Some((number, provider, None));
+        self.act(Action::ReadAloud(Ask::Catalog { number, provider }));
+    }
+
+    /// How far the reading of this answer is; none when it is not the one being read.
+    #[must_use]
+    pub fn reading_of(&self, item: &str) -> Option<Status> {
+        let reading = self.read_aloud.reading.as_ref()?;
+        (reading.item == item && Some(reading.thread.as_str()) == self.thread_id())
+            .then(|| status(reading))
+    }
+
+    /// How far the reading of an answer of this pane's thread is.
+    #[must_use]
+    pub fn reading(&self) -> Option<Status> {
+        let reading = self.read_aloud.reading.as_ref()?;
+        (Some(reading.thread.as_str()) == self.thread_id()).then(|| status(reading))
+    }
+
+    /// The button under an answer: reads it, stops it, or goes on with it.
+    pub fn press_read_aloud(&mut self, item: &str, markdown: &str) {
+        match self.reading_of(item) {
+            Some(Status::Paused) => return self.resume_reading(),
+            Some(Status::Preparing | Status::Playing) => return self.stop_reading(),
+            None => {}
+        }
+        if !self.reads_aloud() {
+            return;
+        }
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        self.stop_reading();
+        let settings = &self.read_aloud.settings;
+        let limit = if settings.provider.served() {
+            FETCHED_PIECE
+        } else {
+            SYSTEM_PIECE
+        };
+        let pieces = pieces(&speech(markdown, settings.skip_code_blocks), limit);
+        if pieces.is_empty() {
+            return;
+        }
+        self.read_aloud.reading = Some(Reading {
+            thread,
+            item: item.to_owned(),
+            pieces,
+            at: 0,
+            playing: None,
+            made_at: 1.0,
+            asked: None,
+            ready: None,
+            paused: false,
+        });
+        self.go_on_reading();
+        self.each_pane(Self::refold);
+    }
+
+    pub fn pause_reading(&mut self) {
+        let Some(reading) = &mut self.read_aloud.reading else {
+            return;
+        };
+        reading.paused = true;
+        if let Some(playing) = &mut reading.playing {
+            playing.pause();
+        }
+        self.each_pane(Self::refold);
+    }
+
+    pub fn resume_reading(&mut self) {
+        let Some(reading) = &mut self.read_aloud.reading else {
+            return;
+        };
+        reading.paused = false;
+        if let Some(playing) = &mut reading.playing {
+            playing.play();
+        }
+        self.go_on_reading();
+        self.each_pane(Self::refold);
+    }
+
+    pub fn stop_reading(&mut self) {
+        let Some(reading) = self.read_aloud.reading.take() else {
+            return;
+        };
+        if let Some((number, _)) = reading.asked {
+            self.act(Action::ReadAloud(Ask::Cancel { number }));
+        }
+        self.each_pane(Self::refold);
+    }
+
+    fn reading_failed(&mut self, why: &str) {
+        self.stop_reading();
+        self.notify(Notice::error(format!("Could not read aloud: {why}")));
+    }
+
+    /// Plays the piece that is due when it is there, and asks for what is wanted next.
+    fn go_on_reading(&mut self) {
+        let waker = self.read_aloud.waker.clone();
+        let settings = self.read_aloud.settings.clone();
+        let Some(speaker) = self.read_aloud.speaker.clone() else {
+            return;
+        };
+        let Some(reading) = &mut self.read_aloud.reading else {
+            return;
+        };
+        let served = settings.provider.served();
+        if reading.playing.is_none() {
+            let made = if !served {
+                let text = &reading.pieces[reading.at];
+                Some(speaker.voice(text, &settings, waker))
+            } else if matches!(&reading.ready, Some((piece, _)) if *piece == reading.at) {
+                let ready = reading.ready.take();
+                ready.map(|(_, answer)| {
+                    answer.and_then(|recording| {
+                        reading.made_at = recording.made_at.value();
+                        let rate = settings.speed / reading.made_at;
+                        speaker.recording(&recording.mp3, rate, waker)
+                    })
+                })
+            } else {
+                None
+            };
+            match made {
+                Some(Ok(mut playing)) => {
+                    if !reading.paused {
+                        playing.play();
+                    }
+                    reading.playing = Some(playing);
+                }
+                Some(Err(why)) => return self.reading_failed(&why),
+                None => {}
+            }
+        }
+        // One piece is fetched ahead of the one that is heard.
+        let wanted = reading.at + usize::from(reading.playing.is_some());
+        let here = matches!(&reading.ready, Some((piece, _)) if *piece == wanted);
+        if !served || reading.asked.is_some() || here || wanted >= reading.pieces.len() {
+            return;
+        }
+        let text = reading.pieces[wanted].clone();
+        let number = self.read_aloud.number();
+        if let Some(reading) = &mut self.read_aloud.reading {
+            reading.asked = Some((number, wanted));
+        }
+        self.act(Action::ReadAloud(Ask::Make {
+            number,
+            settings,
+            text,
+        }));
+    }
+
+    /// The speed was changed while something is read.
+    fn change_speed(&mut self) {
+        let speed = self.read_aloud.settings.speed;
+        let Some(reading) = &mut self.read_aloud.reading else {
+            return;
+        };
+        let rate = speed / reading.made_at;
+        let Some(playing) = &mut reading.playing else {
+            return;
+        };
+        if playing.set_rate(rate) {
+            return;
+        }
+        // A system voice cannot change what it says: it starts again from its word.
+        let word = playing.word();
+        let text = &mut reading.pieces[reading.at];
+        if let Some(rest) = word.and_then(|word| text.get(word..)) {
+            *text = rest.to_owned();
+        }
+        reading.playing = None;
+        self.go_on_reading();
+    }
+
+    pub(super) fn read_aloud_heard(&mut self, number: u64, heard: Heard) {
+        match heard {
+            Heard::Catalog(answer) => {
+                if let Some((asked, _, kept)) = &mut self.read_aloud.catalog
+                    && *asked == number
+                {
+                    *kept = Some(answer);
+                }
+            }
+            Heard::Recording(answer) => {
+                let Some(reading) = &mut self.read_aloud.reading else {
+                    return;
+                };
+                let Some((_, piece)) = reading.asked.filter(|(asked, _)| *asked == number) else {
+                    return;
+                };
+                reading.asked = None;
+                // A failure is said when the reading gets there.
+                reading.ready = Some((piece, answer));
+                self.go_on_reading();
+                self.each_pane(Self::refold);
+            }
+        }
+    }
+
+    /// What happens by itself: a piece ends and the next one starts, or the thread is not shown
+    /// any more. True when something changed.
+    pub fn tick_read_aloud(&mut self) -> bool {
+        let Some(reading) = &self.read_aloud.reading else {
+            return false;
+        };
+        let unseen = self.settings_page().is_some()
+            || self.page().is_some()
+            || self.pane_of(&reading.thread).is_none();
+        if unseen {
+            self.stop_reading();
+            return true;
+        }
+        let Some(reading) = &mut self.read_aloud.reading else {
+            return false;
+        };
+        let Some(ended) = reading.playing.as_mut().and_then(|playing| playing.ended()) else {
+            return false;
+        };
+        if let Err(why) = ended {
+            self.reading_failed(&why);
+            return true;
+        }
+        reading.playing = None;
+        reading.at += 1;
+        if reading.at >= reading.pieces.len() {
+            self.stop_reading();
+        } else {
+            self.go_on_reading();
+            self.each_pane(Self::refold);
+        }
+        true
+    }
+}
+
+fn status(reading: &Reading) -> Status {
+    if reading.paused {
+        Status::Paused
+    } else if reading.playing.is_some() {
+        Status::Playing
+    } else {
+        Status::Preparing
+    }
+}

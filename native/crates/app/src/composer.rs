@@ -93,6 +93,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .children(ask::panel(look, main))
         .children(notice)
         .children(dictation_view::preview(look, main))
+        .children(crate::read_aloud_view::bar(look, main))
         .child(
             row()
                 // The banner over it comes and goes.

@@ -201,7 +201,7 @@ fn path_in_code(code: &str) -> Option<&str> {
         return None;
     }
     if path.starts_with('/') || path.starts_with("./") || path.starts_with("../") {
-        return (path.trim_matches(['/', '.']).len() > 0).then_some(code);
+        return (!path.trim_matches(['/', '.']).is_empty()).then_some(code);
     }
     if path.starts_with('$') || path.contains(['&', '\'', ',', '!', '%']) {
         return None;

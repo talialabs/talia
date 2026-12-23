@@ -53,6 +53,7 @@ pub mod devices_scenes;
 mod devices_view;
 pub mod dictation_scenes;
 mod dictation_view;
+mod read_aloud_view;
 mod diff_base;
 mod diff_comments;
 mod diff_panel;
@@ -94,6 +95,7 @@ mod media;
 pub mod mentions;
 pub mod menu;
 pub mod microphone;
+pub mod speaker;
 pub mod new_thread;
 mod notices_scenes;
 mod notices_view;
@@ -231,6 +233,7 @@ fn host_in(
         // Only the app itself, the one that also notifies, records: a picture or a test is
         // given no microphone.
         app.microphone = notify.then(|| Rc::new(microphone::open) as app::dictation::Microphone);
+        app.speaker = notify.then(speaker::machine);
         app
     })
     .on_key_capture(keyboard_view::capture)
