@@ -82,6 +82,8 @@ pub(crate) struct Turn {
     /// The message the agent said that prompt back as.
     echoed: Option<String>,
     pub tools: IndexMap<String, ToolCall>,
+    /// The to-do list that has no name (`context.plans`).
+    pub own_plan: Option<PlanState>,
     pub subagents: IndexMap<String, Subagent>,
     /// Its subagents work on after it (`Flavor::subagents_outlive_turns`).
     pub subagents_outlive: bool,
@@ -238,6 +240,7 @@ impl Turn {
             subagents_outlive: false,
             inherited_subagents: false,
             subagent_calls: HashSet::new(),
+            own_plan: None,
             cancel_check: None,
             running: false,
             posted: 0,

@@ -867,6 +867,39 @@ async fn each_turn_shows_its_own_to_do_list() {
     );
 }
 
+/// A list with a `planId` is the session's: a later turn goes on writing the
+/// row of the turn that began it, also where the name is the one talia gives
+/// the list that has none.
+#[tokio::test]
+async fn a_named_to_do_list_stays_its_sessions() {
+    let agent = Agent::new(usual());
+    let input = open_input("full-access", None);
+    let mut session = Session::open(&agent, Plain::default(), input)
+        .await
+        .unwrap();
+    let mut rows = Vec::new();
+    for step in ["First", "Second"] {
+        let prompt = session.next_turn("go");
+        let prompt = session.start(prompt).await;
+        let entry = json!({"content": step, "priority": "medium", "status": "in_progress"});
+        let plan = json!({"type": "items", "planId": "legacy", "entries": [entry]});
+        let update = json!({"sessionUpdate": "plan_update", "plan": plan});
+        agent.update(0, "native-1", update);
+        agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+        let over = |event: &AdapterEvent| matches!(event, AdapterEvent::TurnTerminal { .. });
+        for event in session.until(over).await {
+            if let AdapterEvent::TurnItemUpdated { item, .. } = event {
+                let item = serde_json::to_value(item).unwrap();
+                if item["type"] == "todo_list" {
+                    rows.push((item["id"].clone(), item["runId"].clone()));
+                }
+            }
+        }
+    }
+    assert!(rows.len() > 1, "{rows:?}");
+    assert!(rows.iter().all(|row| *row == rows[0]), "{rows:?}");
+}
+
 #[tokio::test]
 async fn a_permission_request_of_version_2_names_its_command() {
     let agent = second_version();

@@ -282,12 +282,17 @@ impl State {
                     ((runs && !ran) || (done && !was_done)) && flavor.may_change_outliving(known)
                 })
             }
-            Update::Plan { id, plan } => {
-                let known = state
-                    .plans
-                    .entry(session.to_owned())
-                    .or_default()
-                    .remove(&id);
+            Update::Plan {
+                id,
+                plan,
+                turns_own,
+            } => {
+                let known = if turns_own {
+                    turn.own_plan.take()
+                } else {
+                    let plans = state.plans.entry(session.to_owned());
+                    plans.or_default().remove(&id)
+                };
                 let new_id = || {
                     let turn = &turn.input;
                     let uuid = uuid::v4(random);
@@ -302,11 +307,12 @@ impl State {
                 };
                 let made = new_id();
                 let plan = turn.plan(emit, &id, &plan, known, || made);
-                state
-                    .plans
-                    .entry(session.to_owned())
-                    .or_default()
-                    .extend(plan.map(|plan| (id, plan)));
+                if turns_own {
+                    turn.own_plan = plan;
+                } else {
+                    let plans = state.plans.entry(session.to_owned());
+                    plans.or_default().extend(plan.map(|plan| (id, plan)));
+                }
                 false
             }
             Update::Notice {

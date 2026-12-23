@@ -76,6 +76,8 @@ and what it stands on. What is special about one agent is a `Flavor`:
   `previous_turn_active`. A turn the agent goes on with by itself is still refused so.
   The wait for idle subagents at a turn's start runs in a task of its own, so that a Stop
   which gives up the start cannot leave the prompt's answer unfollowed (no test).
+- A to-do list with a `planId` is the session's; version 1's `plan`, which has
+  none, is the turn's own (`Turn::own_plan`).
 - `/compact` goes to an agent that compacts by its own command only if it offers
   one, and a completed one is shown as "Context compacted".
 - An agent's own requests (`native.rs`, used by `session/native.rs`; only Kiro
