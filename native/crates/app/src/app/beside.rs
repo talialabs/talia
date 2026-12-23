@@ -687,12 +687,30 @@ impl Main {
         self.close_floating_card();
         self.close_row_menu();
         self.close_tab_menu();
+        self.put_away_what_hangs();
         self.dictation_parks();
         self.stop_reading();
         // An app that fills the window is drawn for the server with the keyboard alone.
         self.leave_full();
         self.give_up_drag();
         self.lose_the_keyboard();
+    }
+
+    /// The menus and the cards under the pointer, which only the server with the keyboard has
+    /// over the window: they would be there again, at their old place, when it gets it back.
+    fn put_away_what_hangs(&mut self) {
+        self.close_link_menu();
+        self.close_link_card();
+        self.close_draft_row_menu();
+        self.close_card_menu();
+        self.close_linked_menu();
+        self.close_table_menu();
+        self.close_terminal_menu();
+        self.close_entry_menu();
+        self.close_git_menus();
+        self.pasted.attach_menu = None;
+        self.drop_thread_card();
+        self.drop_issue_card();
     }
 
     /// One conversation is on the window and nothing beside it.

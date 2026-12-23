@@ -810,6 +810,24 @@ fn a_linked_thread_is_read_on_while_the_other_server_has_the_keyboard() {
     assert!(read(&runtime), "its rows are gone");
 }
 
+/// A menu that is open when the keyboard goes to the other server is not there again when it
+/// comes back.
+#[test]
+fn a_menu_does_not_come_back_with_the_keyboard() {
+    let mut runtime = crate::scene("two-servers");
+    let at = rune::PointerPress { x: 440.0, y: 130.0 };
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("one");
+        assert!(main.open_link_menu("https://example.invalid/manual", at));
+    });
+    settle(&mut runtime);
+    keyboard_to(&mut runtime, "env-tower");
+    keyboard_to(&mut runtime, "env-desk");
+    let main = runtime.state.main().expect("one");
+    assert_eq!(main.environment, "Desk");
+    assert!(main.link_menu().is_none());
+}
+
 /// "Save again" on the message of a server without the keyboard is heard.
 #[test]
 fn save_again_is_heard_on_a_server_beside() {
