@@ -1,7 +1,7 @@
 //! Made-up data for pictures of the preview browser.
 
 use serde_json::{Value, json};
-use talia_native_client::browser::stream::Seen;
+use talia_native_client::browser::{self, stream::Seen};
 use talia_native_client::{Action, Event, News};
 
 use crate::app::browser::Area;
@@ -135,8 +135,9 @@ pub fn empty(app: &mut App, dark: bool) {
     tab(app, dark, json!({"_tag": "Idle"}));
     let Some(main) = app.main_mut() else { return };
     connected(main);
+    let servers = browser::follow_local_servers().method;
     let followed = |action: &Action| match action {
-        Action::Follow { number, .. } => Some(*number),
+        Action::Follow { number, follow } if follow.method == servers => Some(*number),
         _ => None,
     };
     if let Some(number) = last(main, followed) {
