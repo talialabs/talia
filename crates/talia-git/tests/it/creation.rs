@@ -134,7 +134,7 @@ async fn a_last_look_keeps_the_folder() {
         ..RemoveWorktree::default()
     };
     for (reason, stays) in [(Some("a program came"), true), (None, false)] {
-        let last_look = || -> BoxFuture<'_, Option<String>> {
+        let last_look = |_| -> BoxFuture<'_, Option<String>> {
             Box::pin(async move { reason.map(str::to_owned) })
         };
         let unasked = Unasked {

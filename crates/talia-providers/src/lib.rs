@@ -36,9 +36,9 @@ use talia_app::{
 use talia_claude::ClaudeModels;
 use talia_contracts::{DateTimeUtc, ProviderInstanceId, RuntimeMode};
 use talia_kernel::{
-    AgentDownloads, CheckpointScopes, DriverList, Env, InstanceModes, InstanceUsage,
-    ProviderSnapshot, ProviderSnapshots, RateLimitReports, Sessions, SettingsReader, UsageReading,
-    WorktreeRestore,
+    AgentDownloads, BrokenRuntimes, CheckpointScopes, DriverList, Env, InstanceModes,
+    InstanceUsage, ProviderSnapshot, ProviderSnapshots, RateLimitReports, Sessions, SettingsReader,
+    UsageReading, WorktreeRestore,
 };
 use talia_maintenance::Maintenance;
 use talia_provider::{AdapterCatalog, McpSessions};
@@ -128,6 +128,11 @@ impl ProviderSnapshots for Snapshots {
         (self.0)().restate(instance.as_str());
     }
 
+    fn rescan_workspace(&self, cwd: &str) {
+        let (providers, cwd) = ((self.0)(), cwd.to_owned());
+        tokio::spawn(async move { providers.rescan_workspace(&cwd).await });
+    }
+
     async fn refresh_folder(
         &self,
         instance: &ProviderInstanceId,
@@ -157,6 +162,15 @@ struct Reports(Source);
 impl RateLimitReports for Reports {
     fn rate_limit(&self, instance: &ProviderInstanceId, info: &Value) {
         (self.0)().report_rate_limit(instance.as_str(), info);
+    }
+}
+
+struct Refusals(Source);
+
+#[async_trait]
+impl BrokenRuntimes for Refusals {
+    async fn refusal(&self, instance: &ProviderInstanceId) -> Option<String> {
+        (self.0)().refusal(instance.as_str()).await
     }
 }
 
@@ -262,6 +276,7 @@ fn serve(
     app.provides::<dyn ProviderSnapshots>(Arc::new(Snapshots(Arc::clone(&providers))));
     app.provides::<dyn InstanceModes>(Arc::new(Snapshots(Arc::clone(&providers))));
     app.provides::<dyn RateLimitReports>(Arc::new(Reports(Arc::clone(&providers))));
+    app.provides::<dyn BrokenRuntimes>(Arc::new(Refusals(Arc::clone(&providers))));
     let refresh = Refresh {
         providers: Arc::clone(&providers),
         checkpoints: app.wants::<dyn CheckpointScopes>(),

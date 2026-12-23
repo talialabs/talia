@@ -9,7 +9,7 @@ use talia_rules::{TurnItemFields, latest_provider_turn_for_attempt, with_model_n
 use crate::progress::report_runs;
 
 /// The turn item types [`result_of`] reads (`SUBAGENT_RESULT_TURN_ITEM_TYPES`).
-pub(crate) const ITEM_TYPES: [&str; 4] = [
+pub const ITEM_TYPES: [&str; 4] = [
     "assistant_message",
     "error",
     "system_notice",
