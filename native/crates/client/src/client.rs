@@ -1360,7 +1360,7 @@ async fn fetch(keys: &Keys, source: Source, decode: Decoder) -> Result<File, Ref
             match http::file(keys, &path).await {
                 Ok(bytes) => bytes.into(),
                 // Only the server's "no" is one; everything else can be tried again.
-                Err(error @ HttpError::SignInRefused) => {
+                Err(error @ (HttpError::SignInRefused | HttpError::Forbidden)) => {
                     return Err(Refusal {
                         tag: String::new(),
                         text: error.to_string(),

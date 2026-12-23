@@ -67,7 +67,8 @@ impl Form {
         let chosen = self.link.chosen.as_ref()?;
         let asked = self.asked.as_ref()?;
         let suggested = asked.project.as_deref();
-        let suggested = suggested.filter(|_| asked.machine.as_ref() == Some(&chosen.environment_id));
+        let suggested =
+            suggested.filter(|_| asked.machine.as_ref() == Some(&chosen.environment_id));
         let project = match chosen.needs_project {
             true => Some(self.project()?.id.as_str()),
             false => suggested,
@@ -130,6 +131,8 @@ pub struct Handoffs {
     changes: u64,
     /// Unknown until the session is read. The server refuses what it does not allow.
     refused: bool,
+    /// The server does not link to other machines, or a policy says not to.
+    unoffered: bool,
 }
 
 impl Handoffs {
@@ -149,7 +152,7 @@ impl Handoffs {
     /// This session may move threads or decline to.
     #[must_use]
     pub fn allowed(&self) -> bool {
-        !self.refused
+        !self.refused && !self.unoffered
     }
 
     /// Changes whenever something of the card does.
@@ -214,6 +217,7 @@ impl Main {
             }
         }
         if !new.is_empty() {
+            self.handoff_cards.unoffered = !self.links_offered();
             self.read_move_permission();
             self.ask_card_links();
         }
@@ -279,6 +283,16 @@ impl Main {
         for (item, offer) in changed {
             self.change_handoff(&item, |form| form.link = offer);
         }
+    }
+
+    /// Turns the cards of this pane on or off as the server's configuration now says.
+    pub(super) fn offer_handoff_cards(&mut self, offered: bool) {
+        self.handoff_cards.unoffered = !offered;
+        let cards: Vec<String> = self.handoff_cards.forms.keys().cloned().collect();
+        for item in cards {
+            self.change_handoff(&item, |_| {});
+        }
+        self.relink_handoffs();
     }
 
     fn read_move_permission(&mut self) {

@@ -330,8 +330,11 @@ impl App {
     }
 
     /// The environments that have a screen.
-    fn all_servers(&self) -> Vec<String> {
-        let parked = self.machines.every_parked_by_id().map(|(id, _)| id.to_owned());
+    pub(super) fn all_servers(&self) -> Vec<String> {
+        let parked = self
+            .machines
+            .every_parked_by_id()
+            .map(|(id, _)| id.to_owned());
         let shown = self.main().map(|_| self.shown_server().to_owned());
         shown.into_iter().chain(parked).collect()
     }
@@ -356,7 +359,10 @@ impl App {
         let project = project.map(str::to_owned);
         let access = form.access().to_owned();
         let others = &main.handoff_link.others;
-        let Some(other) = others.iter().find(|one| one.machine.environment_id == machine) else {
+        let Some(other) = others
+            .iter()
+            .find(|one| one.machine.environment_id == machine)
+        else {
             return;
         };
         let (mints, machine) = (other.mints, other.machine.clone());
