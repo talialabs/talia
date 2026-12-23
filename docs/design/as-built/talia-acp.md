@@ -173,8 +173,7 @@ anything else reads the call.)
   On macOS a process outside the group is found and killed, but without the five seconds
   (`marked()` needs `/proc`). Where `watch.rs` gives an agent up by itself (`runtime.kill()`),
   its terminals are not ended; only Antigravity gets there today, which has none. Terminals
-  are not in the memory scope of the agent. A terminal shown inside a subagent's call is
-  not resolved.
+  are not in the memory scope of the agent.
 - Between turns the last turn's mode holds, so in a mode that asks only a session's
   "always" lets a command run.
 
