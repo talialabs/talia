@@ -5,8 +5,8 @@ use serde_json::{Value, json};
 use talia_native::app::{App, Server};
 use talia_native::pull_media_scenes::{ATTACHED, HEAD, OPEN};
 use talia_native::viewer_scenes::serve;
-use talia_native_client::Refusal;
 use talia_native_client::attached::Source;
+use talia_native_client::{Action, Event, Refusal};
 
 use crate::pulls::{asked, press, says};
 use crate::window::{actions, main_of};
@@ -33,7 +33,7 @@ fn answer(runtime: &mut Runtime<App>) {
 /// What was got of the web.
 fn from_web(runtime: &Runtime<App>) -> Vec<String> {
     let fetches = actions(runtime).iter().filter_map(|action| match action {
-        talia_native::app::Action::Fetch {
+        Action::Fetch {
             source: Source::Web(address),
             ..
         } => Some(address.clone()),
@@ -99,11 +99,7 @@ fn a_picture_the_server_cannot_get_is_got_where_it_is() {
     };
     let numbers: Vec<u64> = (asked_of.iter())
         .filter_map(|action| match action {
-            talia_native::app::Action::Call { number, call }
-                if call.method == "assets.createUrl" =>
-            {
-                Some(*number)
-            }
+            Action::Call { number, call } if call.method == "assets.createUrl" => Some(*number),
             _ => None,
         })
         .collect();
@@ -112,7 +108,7 @@ fn a_picture_the_server_cannot_get_is_got_where_it_is() {
             tag: "AssetSourceControlMediaUrlValidationError".to_owned(),
             text: "No.".to_owned(),
         };
-        main.heard(talia_native::app::Event::Answered {
+        main.heard(Event::Answered {
             number,
             answer: Err(refusal),
         });
