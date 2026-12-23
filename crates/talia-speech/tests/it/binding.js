@@ -3,7 +3,15 @@
 // made up. A model says what it hears, and what its file says of itself.
 import { readFileSync } from "node:fs";
 
-export const getAvailableBackends = () => [];
+// The devices of a test that has some, in a file beside this one. The upstream
+// recording reads it too (tests/upstream/record-devices.mjs).
+export const getAvailableBackends = () => {
+  try {
+    return JSON.parse(readFileSync(new URL("devices.json", import.meta.url), "utf8"));
+  } catch {
+    return [];
+  }
+};
 
 export const TranscribeModel = {
   async load(path, place) {

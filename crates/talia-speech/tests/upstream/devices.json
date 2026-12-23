@@ -1,0 +1,10 @@
+[
+ {
+  "id": "[\"vulkan\",\"0000:01:00.0\"]",
+  "name": "A big card"
+ },
+ {
+  "id": "[\"metal\",\"Built in\"]",
+  "name": "Built in"
+ }
+]

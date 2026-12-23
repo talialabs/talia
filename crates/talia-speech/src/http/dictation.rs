@@ -25,7 +25,7 @@ use crate::dictation::Job;
 use crate::engine::install::{self, Engine};
 use crate::platform;
 use crate::post_process::{self, Failure, Request};
-use crate::recognizer::{self, Recording, Setup};
+use crate::recognizer::{self, Discovery, Recording, Setup};
 use crate::slot::Outcome;
 use crate::status::{self, Looked};
 use crate::store::Store;
@@ -92,12 +92,7 @@ impl Speech {
             return Err(missing());
         }
         let none = || Refusal::Internal("no speech engine is installed here".to_owned());
-        let root = self.engine_root().ok_or_else(none)?;
-        let packages = self.dictation_packages();
-        let library = packages.as_deref().and_then(install::dictation_library);
-        let library = root.join(library.ok_or_else(none)?);
-        let entry = root.join("node_modules/transcribe-cpp/dist/index.js");
-        let module_url = url::Url::from_file_path(entry).map_err(|()| none())?;
+        let (module_url, library) = self.engine_entry().ok_or_else(none)?;
         let node = self.node_program().await;
         let node = node.map_err(|_| Refusal::Invalid("speech_unavailable"))?;
         let supported = platform::unsupported_reason().is_none();
@@ -105,7 +100,7 @@ impl Speech {
             tidier: self.tidier(node.clone()).filter(|_| supported),
             node,
             host: self.options.get().state_dir.join("speech").join("host"),
-            module_url: module_url.into(),
+            module_url,
             library,
             model: model.id.clone(),
             path,
@@ -131,10 +126,42 @@ impl Speech {
         self.engine().is_some_and(|engine| !engine.installed())
     }
 
+    /// Where the engine to ask for graphics devices is, once it is installed.
+    async fn discovery(&self) -> Option<Discovery> {
+        if self.engine_missing() {
+            return None;
+        }
+        let (module_url, library) = self.engine_entry()?;
+        Some(Discovery {
+            node: self.node_program().await.ok()?,
+            host: self.options.get().state_dir.join("speech").join("host"),
+            module_url,
+            library,
+        })
+    }
+
+    /// The binding's entry, as a `file:` URL, and the library it loads.
+    fn engine_entry(&self) -> Option<(String, PathBuf)> {
+        let root = self.engine_root()?;
+        let packages = self.dictation_packages();
+        let library = packages.as_deref().and_then(install::dictation_library)?;
+        let entry = root.join("node_modules/transcribe-cpp/dist/index.js");
+        let module_url = url::Url::from_file_path(entry).ok()?;
+        Some((module_url.into(), root.join(library)))
+    }
+
     async fn status(&self) -> Answered {
         let unsupported = self.unsupported_reason().await;
+        let devices = match self.discovery().await.filter(|_| unsupported.is_none()) {
+            Some(engine) => {
+                let clock = &self.env.get().clock;
+                self.recognizer.graphics_devices(&engine, clock).await
+            }
+            None => Vec::new(),
+        };
         let (settings, store) = (self.current(), self.store());
-        let status = status::status(&self.looked(&settings, &store), unsupported);
+        let looked = self.looked(&settings, &store);
+        let status = status::status(&looked, unsupported, &devices);
         ok(&status.map_err(Refusal::internal)?)
     }
 

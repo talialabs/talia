@@ -206,6 +206,69 @@ async fn a_graphics_device_that_fails_is_given_up_for_the_cpu() -> anyhow::Resul
     Ok(())
 }
 
+/// What the status says about graphics devices.
+async fn graphics(server: &Server) -> anyhow::Result<(Value, Value)> {
+    let (status, body) = call(server, "GET", "/api/voice/status", "full", None).await?;
+    assert_eq!(status, 200, "{body}");
+    Ok((body["gpuDevices"].clone(), body["benchmarkTier"].clone()))
+}
+
+async fn accelerate(server: &Server, choice: &str) -> anyhow::Result<Value> {
+    let body = Some(json!({ "acceleration": choice }));
+    let path = "/api/voice/acceleration";
+    let (status, body) = call(server, "POST", path, "full", body).await?;
+    assert_eq!(status, 200, "{body}");
+    Ok(body["benchmarkTier"].clone())
+}
+
+/// The devices are listed as upstream lists them (`../upstream/devices.json`),
+/// and one of them can be chosen.
+#[tokio::test]
+async fn graphics_devices_are_listed_and_one_can_be_chosen() -> anyhow::Result<()> {
+    let recorded: Value = serde_json::from_str(include_str!("../upstream/devices.json"))?;
+    let Setup { server, engine, .. } = setup("echo", ECHO).await?;
+    let beside = engine
+        .path()
+        .join("node_modules/transcribe-cpp/dist/devices.json");
+    std::fs::write(&beside, include_str!("../upstream/device-cases.json"))?;
+    assert_eq!(
+        graphics(&server).await?,
+        (recorded.clone(), "accelerated".into())
+    );
+    // Asked once.
+    std::fs::remove_file(&beside)?;
+    assert_eq!(graphics(&server).await?.0, recorded);
+    std::fs::write(&beside, include_str!("../upstream/device-cases.json"))?;
+
+    assert_eq!(accelerate(&server, "cpu").await?, "cpu");
+    let chosen = format!("gpu:{}", recorded[1]["id"].as_str().unwrap_or_default());
+    assert_eq!(accelerate(&server, &chosen).await?, "accelerated");
+    let (status, body) = transcribe(&server, 0, &floats(10)).await?;
+    assert_eq!(status, 200, "{body}");
+    let text = body["text"].as_str().unwrap_or_default();
+    assert!(text.contains("on made-up-gpu"), "{text}");
+    // One that is not there is not replaced by another.
+    accelerate(&server, "gpu:gone").await?;
+    let (status, body) = transcribe(&server, 0, &floats(10)).await?;
+    assert_ne!(status, 200, "{body}");
+    Ok(())
+}
+
+/// `auto` that came to the CPU says so.
+#[tokio::test]
+async fn a_model_that_auto_moved_to_the_cpu_is_measured_there() -> anyhow::Result<()> {
+    let Setup { server, engine, .. } = setup("lost", LOST).await?;
+    let beside = engine
+        .path()
+        .join("node_modules/transcribe-cpp/dist/devices.json");
+    std::fs::write(&beside, include_str!("../upstream/device-cases.json"))?;
+    assert_eq!(graphics(&server).await?.1, "accelerated");
+    let (status, body) = transcribe(&server, 0, &floats(10)).await?;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(graphics(&server).await?.1, "cpu");
+    Ok(())
+}
+
 #[tokio::test]
 async fn a_model_is_loaded_ahead_and_let_go_after_idling() -> anyhow::Result<()> {
     let Setup {

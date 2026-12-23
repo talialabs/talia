@@ -36,6 +36,20 @@ put("upstream-dictation.mjs", [
   read("loadSpeech.raw.mjs"),
   stripped("audio.ts").replace(/^export /m, ""),
   read("dictation.raw.mjs"),
+  // `discoverSpeech.raw.mjs`, which upstream runs in a process of its own: here
+  // a message asks for it, of a process that does nothing else.
+  `
+process.on("message", async (message) => {
+  if (message.kind !== "devices") return;
+  try {
+    const { getAvailableBackends } = await loadSpeechModule(message.moduleUrl);
+    const devices = ${between(read("discoverSpeech.raw.mjs"), "process.send(", "\n);").slice("process.send(".length).trim().replace(/,$/, "")};
+    process.send({ type: "t3-speech-reply", ok: true, devices });
+  } catch (error) {
+    process.send({ type: "t3-speech-reply", ok: false, error: String(error?.message ?? error) });
+  }
+});
+`,
 ]);
 put("upstream-words.mjs", [stripped("customWords.ts")]);
 

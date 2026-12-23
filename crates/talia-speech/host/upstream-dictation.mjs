@@ -461,3 +461,19 @@ process.on("message", async (message) => {
 });
 // Exit teardown under in-flight native inference segfaults, so terminate without it.
 process.on("disconnect", () => process.kill(process.pid, "SIGKILL"));
+
+process.on("message", async (message) => {
+  if (message.kind !== "devices") return;
+  try {
+    const { getAvailableBackends } = await loadSpeechModule(message.moduleUrl);
+    const devices = getAvailableBackends()
+    .filter((device) => device.deviceType === "gpu" || device.deviceType === "igpu")
+    .map((device) => ({
+      id: JSON.stringify([device.kind, device.deviceId ?? device.name]),
+      name: device.description || device.name,
+    }));
+    process.send({ type: "t3-speech-reply", ok: true, devices });
+  } catch (error) {
+    process.send({ type: "t3-speech-reply", ok: false, error: String(error?.message ?? error) });
+  }
+});

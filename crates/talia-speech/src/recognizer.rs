@@ -24,6 +24,10 @@ const PREPARED_IDLE: Duration = Duration::from_secs(5 * 60);
 /// How long until a model that is in use is asked for again.
 const IN_USE: Duration = Duration::from_secs(1);
 const SCRIPT: &str = "upstream-dictation.mjs";
+/// How long the engine may take to say which graphics devices it sees, and
+/// after how long a failure it is asked again.
+const DISCOVERY: Duration = Duration::from_secs(10);
+const DISCOVERY_AGAIN_MILLIS: i64 = 60_000;
 
 /// What a model is loaded from.
 pub(crate) struct Setup {
@@ -110,6 +114,8 @@ struct State {
     timer: Option<CancellationToken>,
     /// The model whose `auto` did not work on a graphics device.
     cpu_only: Option<String>,
+    /// The model last loaded under `auto` that came to the CPU.
+    auto_on_cpu: Option<String>,
 }
 
 #[derive(Default)]
@@ -118,6 +124,8 @@ pub(crate) struct Recognizer {
     /// a time.
     held: Arc<tokio::sync::Mutex<Option<Loaded>>>,
     state: Mutex<State>,
+    /// The graphics devices, once asked.
+    devices: tokio::sync::Mutex<Option<Devices>>,
     closing: CancellationToken,
     /// Loaded beside the model, and let go with it.
     pub tagger: Arc<Tagger>,
@@ -227,6 +235,42 @@ impl Recognizer {
 
     pub(crate) fn is_loaded(&self) -> bool {
         self.state().loaded
+    }
+
+    /// Whether `auto` comes to the CPU for `model`, whatever devices there are.
+    pub(crate) fn auto_uses_cpu(&self, model: &str) -> bool {
+        let state = self.state();
+        state.cpu_only.as_deref() == Some(model)
+            || state.loaded && state.auto_on_cpu.as_deref() == Some(model)
+    }
+
+    /// The graphics devices the engine sees (`discoverGpuDevices`): asked for
+    /// once, and after a failure again a minute later. None when it cannot say.
+    pub(crate) async fn graphics_devices(
+        &self,
+        engine: &Discovery,
+        clock: &Arc<dyn Clock>,
+    ) -> Vec<Value> {
+        let mut devices = self.devices.lock().await;
+        match &*devices {
+            Some(Devices::Found(found)) => return found.clone(),
+            Some(Devices::Failed(until)) if clock.now_millis() < *until => return Vec::new(),
+            _ => {}
+        }
+        let asked = tokio::select! {
+            () = self.closing.cancelled() => return Vec::new(),
+            asked = talia_prims::clock::timeout(clock.as_ref(), DISCOVERY, engine.ask()) => asked,
+        };
+        let (kept, found) = match asked {
+            Some(Ok(found)) => (Devices::Found(found.clone()), found),
+            failed => {
+                tracing::warn!(?failed, "the graphics devices could not be listed");
+                let until = clock.now_millis() + DISCOVERY_AGAIN_MILLIS;
+                (Devices::Failed(until), Vec::new())
+            }
+        };
+        *devices = Some(kept);
+        found
     }
 
     fn set_timeout(self: &Arc<Self>, timeout: Timeout, clock: &Arc<dyn Clock>) {
@@ -377,10 +421,14 @@ impl Recognizer {
         }
         let mut loaded = loaded?;
         acceleration.clone_into(&mut loaded.acceleration);
+        let on_cpu = acceleration == "auto" && loaded.can.backend.eq_ignore_ascii_case("cpu");
+        let auto_on_cpu = on_cpu.then(|| setup.model.clone());
         if let Some(guard) = &mut held.guard {
             **guard = Some(loaded);
         }
-        self.state().loaded = true;
+        let mut state = self.state();
+        state.loaded = true;
+        state.auto_on_cpu = auto_on_cpu;
         Ok(())
     }
 
@@ -434,6 +482,37 @@ impl Recognizer {
             vocabulary: says("supportsVocabulary"),
         };
         Ok(loaded)
+    }
+}
+
+/// The engine, as far as asking it what it sees takes.
+pub(crate) struct Discovery {
+    pub node: OsString,
+    pub host: PathBuf,
+    pub module_url: String,
+    pub library: PathBuf,
+}
+
+/// What the engine said it sees, or until when it is not asked again.
+enum Devices {
+    Found(Vec<Value>),
+    Failed(i64),
+}
+
+impl Discovery {
+    /// In a process of its own, which starts the graphics drivers and ends.
+    async fn ask(&self) -> Result<Vec<Value>, ChildError> {
+        let stopped = |error: std::io::Error| ChildError::Stopped(error.to_string());
+        child::put_host(&self.host).map_err(stopped)?;
+        let variables = [("TRANSCRIBE_LIBRARY", self.library.as_os_str())];
+        let mut child =
+            Child::start(&self.node, &self.host, SCRIPT, &variables).map_err(stopped)?;
+        let message = json!({ "kind": "devices", "moduleUrl": self.module_url });
+        let mut reply = child.request(message, None).await?;
+        match reply.get_mut("devices").map(Value::take) {
+            Some(Value::Array(devices)) => Ok(devices),
+            _ => Err(ChildError::Said("no list of devices".to_owned())),
+        }
     }
 }
 
