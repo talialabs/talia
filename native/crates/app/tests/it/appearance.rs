@@ -643,6 +643,9 @@ fn painted_thread(runtime: &Runtime<App>) -> Vec<String> {
     painted
 }
 
+/// A choice of this device, by what it is called.
+type Choice = (&'static str, fn(&mut App));
+
 /// What is drawn keeps no colour of what was chosen before: a thread that is on screen when the
 /// colours change looks as it does in a window that had them from its start.
 #[test]
@@ -652,7 +655,7 @@ fn a_change_of_colours_reaches_a_thread_that_is_already_drawn() {
         app.set_looks([(light, json!("grove")), (dark, json!("grove"))]);
     };
     let dark = |app: &mut App| app.set_appearance(Appearance::Dark);
-    let choices: [(&str, fn(&mut App)); 2] = [("a theme", theme), ("dark", dark)];
+    let choices: [Choice; 2] = [("a theme", theme), ("dark", dark)];
     let mut wrong = Vec::new();
     for (name, choose) in choices {
         let (_home, mut runtime) = thread_window(|_| ());
