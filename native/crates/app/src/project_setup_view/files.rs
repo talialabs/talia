@@ -7,6 +7,7 @@ use talia_native_client::project_setup::IMAGE_EXTENSIONS;
 
 use crate::app::notices::Notice;
 use crate::app::{App, Main, Screen};
+use crate::broadcast_view;
 use crate::file_icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::sign_in_view::{button, over_window};
@@ -83,10 +84,10 @@ pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
                 let path = files.and_then(|files| files.path(index));
                 format!("icon-file-{}", path.unwrap_or_default()).into()
             },
-            move |app: &App, index| match app.main() {
+            broadcast_view::rows(move |app: &App, index| match app.main() {
                 Some(main) => file_row(app.look(dark), main, index),
                 None => el(),
-            },
+            }),
         )
         .on_visible_rows(|app: &mut App, seen| {
             if let Some(main) = app.main_mut() {

@@ -16,7 +16,7 @@ use crate::app::notices::Notice;
 use crate::app::{App, Aside, Main};
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
-use crate::{approval, ask, code_blocks_view, icons};
+use crate::{approval, ask, broadcast_view, code_blocks_view, icons};
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn view(
@@ -243,6 +243,7 @@ fn markdown(shown: &Shown, key: String, words: &str, streaming: bool) -> El {
         .streaming(streaming)
         .selectable(true)
         .on_link_tx(press);
+    let markdown = broadcast_view::written(markdown);
     code_blocks_view::frames(markdown, look, &key, words, streaming, shown.code)
         .build(&look.kit)
         .selection_group(false)

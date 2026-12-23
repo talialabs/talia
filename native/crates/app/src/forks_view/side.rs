@@ -13,6 +13,7 @@ use talia_native_client::timeline::Row;
 use crate::app::forks::{Chat, SideLine};
 use crate::app::pasted::Place;
 use crate::app::{App, Main, Screen, handoff_request};
+use crate::broadcast_view;
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
 use crate::{attachments, choose, composer, icons, pane_view, pasted_view, thread};
@@ -383,7 +384,7 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str, label: &str)
                 let row = chat.and_then(|chat| chat.rows.get(index));
                 row.map_or("", Row::key).into()
             },
-            move |app: &App, index| {
+            broadcast_view::rows(move |app: &App, index| {
                 let Some(main) = app.main() else { return el() };
                 let Some(chat) = main.side_chat(&of_row) else {
                     return el();
@@ -450,18 +451,21 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str, label: &str)
                     now,
                     drawn,
                     talia_native_client::time::hour12(),
+                    broadcast_view::on(app),
                 );
                 // It is built when it is scrolled to, so the walk over the pane misses it.
                 memo(line.key(), deps, || {
-                    pane_view::own(main.pane(), rows::view(line, &shown))
+                    let row = pane_view::own(main.pane(), rows::view(line, &shown));
+                    broadcast_view::shown(app, row)
                 })
-            },
+            }),
         )
-        .virtual_rows_version(
+        .virtual_rows_version(broadcast_view::of_main(
+            main,
             revision
                 .wrapping_mul(1_000_003)
                 .wrapping_add(main.viewer_version()),
-        )
+        ))
         .virtual_row_estimates(move |app: &App, index| {
             let chat = app.main()?.side_chat(&of_height)?;
             Some(thread::estimate(chat.rows.get(index)?))

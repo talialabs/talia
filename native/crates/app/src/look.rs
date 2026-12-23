@@ -362,6 +362,7 @@ impl Look {
     /// typesets on its own otherwise).
     #[must_use]
     pub fn typeset(&self, mut markdown: Markdown, words: &str) -> Markdown {
+        markdown = crate::broadcast_view::written(markdown);
         if words.contains("://") {
             let (dark, link) = (self.kit.dark, self.link);
             let icons = self.icons.clone();
