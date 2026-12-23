@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use futures_util::future::join_all;
 use serde_json::{Map, Value};
+use tokio::sync::oneshot;
 use url::Url;
 
 pub use web::{Answer, Net, Trouble, Web};
@@ -24,6 +25,8 @@ const LARGEST_SEARCH: u64 = 512 * 1024;
 const LARGEST_DETAIL: u64 = 256 * 1024;
 const LARGEST_MANIFEST: u64 = 256 * 1024;
 const PATIENCE: Duration = Duration::from_secs(10);
+/// For all of an import: a server that sends a little at a time never passes the limit of one piece.
+const LONGEST_IMPORT: Duration = Duration::from_secs(120);
 const ASKED_FOR: usize = 16;
 const SHOWN: usize = 8;
 const LICENSES: [&str; 9] = [
@@ -334,11 +337,46 @@ pub async fn search(web: &impl Web, query: &str, sort: Sort) -> Result<Vec<Exten
     Ok(found.take(SHOWN).collect())
 }
 
+/// Held by whoever waits for an import. Dropping it ends the download.
+#[derive(Debug)]
+pub struct Waits {
+    _held: oneshot::Sender<()>,
+}
+
+/// What the import hears of its [`Waits`].
+#[derive(Debug)]
+pub struct Left(oneshot::Receiver<()>);
+
+#[must_use]
+pub fn waiting() -> (Waits, Left) {
+    let (held, left) = oneshot::channel();
+    (Waits { _held: held }, Left(left))
+}
+
+/// [`import`], ended when nobody waits for it any more.
+async fn wanted(web: &impl Web, extension: &Extension, left: Left) -> Result<Vec<Theme>, Failure> {
+    tokio::select! {
+        _ = left.0 => Err(said("The download was stopped.")),
+        done = import(web, extension) => done,
+    }
+}
+
 /// `importOpenVsxThemeExtension`: the themes of an extension, as one collection.
 ///
 /// # Errors
-/// In the web app's words.
+/// In the web app's words, and after two minutes, where the web app waits on.
 pub async fn import(web: &impl Web, extension: &Extension) -> Result<Vec<Theme>, Failure> {
+    let done = tokio::time::timeout(LONGEST_IMPORT, downloaded(web, extension)).await;
+    let bytes = done.unwrap_or_else(|_| {
+        Err(said(
+            "Open VSX took too long to send this theme. Try again.",
+        ))
+    })?;
+    Ok(package::themes(&bytes, extension)?)
+}
+
+/// The package of an extension, checked against its checksum.
+async fn downloaded(web: &impl Web, extension: &Extension) -> Result<Vec<u8>, Failure> {
     let manifest = get(
         web,
         extension.manifest.clone(),
@@ -366,7 +404,7 @@ pub async fn import(web: &impl Web, extension: &Extension) -> Result<Vec<Theme>,
     )
     .await?;
     package::checked(&bytes, &String::from_utf8_lossy(&checksum))?;
-    Ok(package::themes(&bytes, extension)?)
+    Ok(bytes)
 }
 
 /// How often something was downloaded, short: `950`, `1.2K`, `3M`.
@@ -452,10 +490,11 @@ pub fn search_now(query: &str, sort: Sort) -> Result<Vec<Extension>, Failure> {
     run(search(&Net::default(), query, sort))
 }
 
-/// [`import`] from the registry on the net, on a thread that may wait.
+/// [`import`] from the registry on the net, on a thread that may wait, until the [`Waits`] of
+/// `left` is dropped.
 ///
 /// # Errors
 /// As [`import`].
-pub fn import_now(extension: &Extension) -> Result<Vec<Theme>, Failure> {
-    run(import(&Net::default(), extension))
+pub fn import_now(extension: &Extension, left: Left) -> Result<Vec<Theme>, Failure> {
+    run(wanted(&Net::default(), extension, left))
 }
