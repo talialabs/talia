@@ -36,6 +36,7 @@ use talia_git::{GitDriver, GitSettings};
 use talia_shell::ProjectShells;
 use talia_store::Store;
 use talia_vcs::GitActionHost;
+use tokio::sync::mpsc;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
@@ -90,8 +91,12 @@ impl WatchHost for Shared {
         self.0.listing.fresh_detail(reference).await
     }
 
-    async fn activity(&self, reference: &Value) -> Result<Value, ReadFailure> {
-        self.0.listing.fresh_activity(reference).await
+    async fn activity(
+        &self,
+        reference: &Value,
+        after: Option<&Value>,
+    ) -> Result<Value, ReadFailure> {
+        self.0.listing.watch_conversation(reference, after).await
     }
 
     async fn thread_comments(&self, input: &Value) -> Result<Value, ReadFailure> {
@@ -101,6 +106,34 @@ impl WatchHost for Shared {
 
     async fn fingerprint(&self, reference: &Value) -> Result<Option<Fingerprint>, ReadFailure> {
         self.0.listing.watch_fingerprint(reference).await
+    }
+
+    async fn checks(&self, reference: &Value) -> Result<Value, ReadFailure> {
+        self.0.listing.watch_checks(reference).await
+    }
+
+    async fn moved(&self, reference: &Value) {
+        self.0.listing.invalidate();
+        let scope = self.0.listing.scope_of_reference(reference).await;
+        self.refresh(Some(scope), "invalidate");
+    }
+
+    async fn changes(&self, reference: &Value, changed: mpsc::Sender<()>, stop: CancellationToken) {
+        let listing = &self.0.listing;
+        // Only GitHub tells of changes.
+        if listing.on_gitlab(reference).await.is_some()
+            || listing.on_forgejo(reference).await.is_some()
+        {
+            return;
+        }
+        let Ok(repository) = listing.addressed(reference).await else {
+            return;
+        };
+        let number = reference["number"].as_u64().unwrap_or_default();
+        self.0
+            .github
+            .follow_pull_request(&repository.host, &repository.name, number, changed, stop)
+            .await;
     }
 
     async fn invalidate(&self, reference: &Value) {
@@ -193,14 +226,24 @@ fn watch_pull_requests(app: &mut Registry, services: &Shared) {
                 ))
             });
             let watcher = Arc::clone(watcher);
+            tokio::spawn(check_watched(
+                Arc::clone(&watcher),
+                env.clone(),
+                stopping.clone(),
+            ));
             tokio::spawn(async move {
+                let mut feeds = watch::Feeds::default();
                 loop {
                     let pause = env
                         .clock
                         .sleep(Duration::from_millis(watch::watcher::SWEEP_MS));
+                    let sweep = async {
+                        watcher.sweep().await;
+                        watcher.follow(&mut feeds, &stopping).await;
+                    };
                     tokio::select! {
                         () = stopping.cancelled() => break,
-                        () = watcher.sweep() => {}
+                        () = sweep => {}
                     }
                     tokio::select! {
                         () = stopping.cancelled() => break,
@@ -211,6 +254,23 @@ fn watch_pull_requests(app: &mut Registry, services: &Shared) {
             Ok(())
         }
     });
+}
+
+/// Reads the checks last seen running, between the sweeps.
+async fn check_watched(watcher: Arc<Watcher>, env: Env, stopping: CancellationToken) {
+    loop {
+        let pause = env
+            .clock
+            .sleep(Duration::from_millis(watch::watcher::CHECKS_MS));
+        tokio::select! {
+            () = stopping.cancelled() => break,
+            () = pause => {}
+        }
+        tokio::select! {
+            () = stopping.cancelled() => break,
+            () = watcher.checks() => {}
+        }
+    }
 }
 
 /// What the parts work with, once per server.
