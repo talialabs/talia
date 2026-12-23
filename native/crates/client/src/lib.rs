@@ -52,6 +52,7 @@ pub mod issues;
 )]
 mod js;
 pub mod keyboard;
+mod keys;
 pub mod limits;
 pub mod linking;
 pub mod links;

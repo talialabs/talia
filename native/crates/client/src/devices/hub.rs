@@ -18,8 +18,8 @@ use tokio::time::sleep;
 
 use super::{Platform, Target, component};
 use crate::browser::stream::Seen;
-use crate::store::Session;
-use crate::transport::{self, Trust};
+use crate::keys::Keys;
+use crate::transport;
 
 /// How long after a stream has ended it is asked for again, as a browser does.
 const AGAIN: Duration = Duration::from_secs(3);
@@ -268,21 +268,16 @@ impl Events {
     }
 }
 
-async fn get(
-    session: &Session,
-    trust: &Trust,
-    path: &str,
-) -> Option<hyper::Response<hyper::body::Incoming>> {
-    let url = url::Url::parse(&session.origin).ok()?;
+async fn get(keys: &Keys, path: &str) -> Option<hyper::Response<hyper::body::Incoming>> {
+    let session = keys.session().await.ok()?;
+    let url = url::Url::parse(session.origin()).ok()?;
     let request = Request::builder()
         .method(Method::GET)
         .uri(path)
         .header(header::HOST, url.authority())
-        .header(header::USER_AGENT, crate::rpc::AGENT)
-        .header(header::AUTHORIZATION, format!("Bearer {}", session.token))
-        .body(Empty::<Bytes>::new())
-        .ok()?;
-    let socket = transport::open(&url, trust).await.ok()?;
+        .header(header::USER_AGENT, crate::rpc::AGENT);
+    let request = session.sign(request).body(Empty::<Bytes>::new()).ok()?;
+    let socket = transport::open(&url, keys.trust()).await.ok()?;
     let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(socket))
         .await
         .ok()?;
@@ -294,17 +289,16 @@ async fn get(
 
 /// Runs until the sender of `inbox` is dropped.
 pub(crate) async fn run(
-    session: Session,
-    trust: Trust,
+    keys: Keys,
     follow: Follow,
     mut inbox: mpsc::UnboundedReceiver<String>,
     tell: Arc<dyn Fn(Seen) + Send + Sync>,
 ) {
-    let listen = async {
+    let looks = || async {
         loop {
             match &follow {
                 Follow::Events(path) => {
-                    if let Some(answer) = get(&session, &trust, path).await {
+                    if let Some(answer) = get(&keys, path).await {
                         let mut body = answer.into_body();
                         let mut events = Events::default();
                         while let Some(Ok(frame)) = body.frame().await {
@@ -317,7 +311,7 @@ pub(crate) async fn run(
                 }
                 Follow::Poll(path) => {
                     let answer = async {
-                        let body = get(&session, &trust, path).await?.into_body();
+                        let body = get(&keys, path).await?.into_body();
                         let body = http_body_util::Limited::new(body, LARGEST);
                         let bytes = body.collect().await.ok()?.to_bytes();
                         serde_json::from_slice(&bytes).ok()
@@ -331,6 +325,7 @@ pub(crate) async fn run(
             }
         }
     };
+    let listen = keys.each_connection(looks);
     // Nothing is sent to it; the channel only ends it.
     let given_up = async { while inbox.recv().await.is_some() {} };
     tokio::select! {

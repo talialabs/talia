@@ -24,10 +24,10 @@ use tokio::sync::mpsc;
 use url::Url;
 
 use crate::client::NOT_REACHED;
+use crate::keys::Granted;
 use crate::places::files::mime_of;
 use crate::rpc::Refusal;
-use crate::store::Session;
-use crate::transport::{self, Trust};
+use crate::transport;
 
 /// The server's limits for one upload: so many files, and fewer bytes than this together (more is
 /// refused by the browser engine, `talia-preview`'s `chooser.rs`).
@@ -67,43 +67,42 @@ fn refused(text: impl Into<String>) -> Refusal {
 ///
 /// # Errors
 /// With what to tell the person.
-pub async fn run(session: Session, trust: Trust, job: Job) -> Result<Value, Refusal> {
+pub(crate) async fn run(session: Granted, job: Job) -> Result<Value, Refusal> {
     match job {
         Job::Download { path, folder, name } => {
-            let saved = download(&session, &trust, &path, folder, &name).await?;
+            let saved = download(&session, &path, folder, &name).await?;
             Ok(json!({ "path": saved.to_string_lossy() }))
         }
         Job::Upload { path, files } => {
-            upload(&session, &trust, &path, files).await?;
+            upload(&session, &path, files).await?;
             Ok(Value::Null)
         }
     }
 }
 
 async fn send(
-    session: &Session,
-    trust: &Trust,
+    session: &Granted,
     method: Method,
     path: &str,
     content_type: Option<&str>,
     body: Bytes,
 ) -> Result<Response<Incoming>, Refusal> {
     let failed = |error: &dyn std::fmt::Display| {
-        refused(format!("{} cannot be reached: {error}", session.origin))
+        refused(format!("{} cannot be reached: {error}", session.origin()))
     };
     // Nothing but the preview's own routes get the token from here.
     if !path.starts_with("/api/preview-stream/") {
         return Err(refused("This is no file of the preview."));
     }
-    let url = Url::parse(&session.origin).map_err(|error| failed(&error))?;
-    let mut request = Request::builder()
+    let url = Url::parse(session.origin()).map_err(|error| failed(&error))?;
+    let request = Request::builder()
         .method(method)
         .uri(path)
         .header(header::HOST, url.authority())
         .header(header::USER_AGENT, crate::rpc::AGENT)
         .header("x-t3-orchestration-protocol", crate::http::PROTOCOL)
-        .header(header::AUTHORIZATION, format!("Bearer {}", session.token))
         .header(header::CONTENT_LENGTH, body.len());
+    let mut request = session.sign(request);
     if let Some(content_type) = content_type {
         request = request.header(header::CONTENT_TYPE, content_type);
     }
@@ -111,7 +110,7 @@ async fn send(
         .body(Full::new(body))
         .map_err(|error| failed(&error))?;
     let opening = async {
-        let socket = transport::open(&url, trust).await?;
+        let socket = transport::open(&url, session.trust()).await?;
         hyper::client::conn::http1::handshake(TokioIo::new(socket))
             .await
             .map_err(io::Error::other)
@@ -209,12 +208,7 @@ fn form(parts: &[Part], boundary: &str) -> Vec<u8> {
     body
 }
 
-async fn upload(
-    session: &Session,
-    trust: &Trust,
-    path: &str,
-    files: Vec<PathBuf>,
-) -> Result<(), Refusal> {
+async fn upload(session: &Granted, path: &str, files: Vec<PathBuf>) -> Result<(), Refusal> {
     let mut random = [0; 16];
     getrandom::fill(&mut random).map_err(|error| refused(error.to_string()))?;
     let boundary = crate::commands::id("talia", random).replace(':', "-");
@@ -223,7 +217,7 @@ async fn upload(
         .await
         .map_err(|error| refused(error.to_string()))??;
     let kind = format!("multipart/form-data; boundary={boundary}");
-    let answer = send(session, trust, Method::POST, path, Some(&kind), body.into()).await?;
+    let answer = send(session, Method::POST, path, Some(&kind), body.into()).await?;
     let status = answer.status();
     if status.is_success() {
         Ok(())
@@ -369,13 +363,12 @@ fn write(
 }
 
 async fn download(
-    session: &Session,
-    trust: &Trust,
+    session: &Granted,
     path: &str,
     folder: PathBuf,
     name: &str,
 ) -> Result<PathBuf, Refusal> {
-    let answer = send(session, trust, Method::GET, path, None, Bytes::new()).await?;
+    let answer = send(session, Method::GET, path, None, Bytes::new()).await?;
     let status = answer.status();
     if status != StatusCode::OK {
         return Err(answered(status));
@@ -418,6 +411,7 @@ async fn download(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::store::Session;
 
     #[test]
     fn a_name_from_the_server_stays_in_its_folder() {
@@ -488,7 +482,7 @@ mod tests {
             folder: folder.path().to_owned(),
             name: "a.txt".into(),
         };
-        let downloading = tokio::spawn(run(session, Trust::default(), job));
+        let downloading = tokio::spawn(run(Granted::of(session), job));
         let holds = |name: &str| std::fs::read(folder.path().join(name)).unwrap_or_default();
         while holds("a.txt.part") != b"half " && holds("a.txt") != b"half " {
             tokio::task::yield_now().await;

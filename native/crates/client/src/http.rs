@@ -12,6 +12,7 @@ use serde::de::DeserializeOwned;
 use url::Url;
 use url::form_urlencoded::Serializer;
 
+use crate::keys::Granted;
 use crate::pairing::Pairing;
 use crate::store::Session;
 use crate::transport::{self, Trust};
@@ -253,15 +254,9 @@ pub async fn foreign(address: &str, trust: &Trust) -> Result<Vec<u8>, HttpError>
 ///
 /// # Errors
 /// As [`file`].
-pub(crate) async fn own_file(
-    origin: &str,
-    trust: &Trust,
-    path: &str,
-    token: &str,
-) -> Result<Vec<u8>, HttpError> {
-    let request = Request::builder()
-        .uri(path)
-        .header(header::AUTHORIZATION, format!("Bearer {token}"));
+pub(crate) async fn own_file(granted: &Granted, path: &str) -> Result<Vec<u8>, HttpError> {
+    let (origin, trust) = (granted.origin(), granted.trust());
+    let request = granted.sign(Request::builder().uri(path));
     if !path.starts_with("/api/talia/page-picture?") {
         return Ok(ask(origin, trust, request, Bytes::new()).await?.to_vec());
     }
@@ -279,14 +274,11 @@ const MOST_WORDS: usize = 500;
 
 /// A request of the server's API with this session: a `GET`, or a `POST` of a JSON body.
 pub(crate) async fn own_json(
-    session: &Session,
-    trust: &Trust,
+    granted: &Granted,
     path: &str,
     body: Option<serde_json::Value>,
 ) -> Result<Bytes, HttpError> {
-    let request = Request::builder()
-        .uri(path)
-        .header(header::AUTHORIZATION, format!("Bearer {}", session.token));
+    let request = granted.sign(Request::builder().uri(path));
     let (request, body) = match body {
         Some(body) => (
             request
@@ -298,7 +290,7 @@ pub(crate) async fn own_json(
     };
     // With the length even of nothing: a `POST` without one is waited for.
     let request = request.header(header::CONTENT_LENGTH, body.len());
-    ask(&session.origin, trust, request, body).await
+    ask(granted.origin(), granted.trust(), request, body).await
 }
 
 /// As long as a large attachment may take over a slow link.
@@ -397,13 +389,13 @@ pub fn pair_blocking(pairing: &Pairing) -> Result<Session, HttpError> {
 
 /// The rows of a thread before a cursor.
 pub(crate) async fn history(
-    session: &Session,
-    trust: &Trust,
+    granted: &Granted,
     thread: &str,
     cursor: &str,
 ) -> Result<HistoryPage, HttpError> {
-    let mut url = Url::parse(&session.origin)
-        .map_err(|error| HttpError::Unreachable(session.origin.clone(), error.to_string()))?;
+    let origin = granted.origin();
+    let mut url = Url::parse(origin)
+        .map_err(|error| HttpError::Unreachable(origin.to_owned(), error.to_string()))?;
     if let Ok(mut path) = url.path_segments_mut() {
         path.clear()
             .extend(["api", "orchestration", "threads", thread, "history"]);
@@ -411,13 +403,11 @@ pub(crate) async fn history(
     let query = Serializer::new(String::new())
         .append_pair("cursor", cursor)
         .finish();
-    let request = Request::builder()
-        .uri(format!("{}?{query}", url.path()))
-        .header(header::AUTHORIZATION, format!("Bearer {}", session.token));
+    let request = granted.sign(Request::builder().uri(format!("{}?{query}", url.path())));
     let answer = ask_within(
         HISTORY_PATIENCE,
-        &session.origin,
-        trust,
+        origin,
+        granted.trust(),
         request,
         Bytes::new(),
     );

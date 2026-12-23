@@ -26,8 +26,8 @@ use super::input::{self, Protocol, Screen as Config};
 use super::video::{self, Decoding, Told};
 use super::{HostKind, Platform, Target, component};
 use crate::browser::stream::{self, Framing, LEASE_ENDED, REFUSED, Seen, Watch};
-use crate::store::Session;
-use crate::transport::{self, Trust};
+use crate::keys::Keys;
+use crate::transport;
 
 /// A message that begins with this asks for a screenshot in the file named after it; every other one
 /// goes to the device.
@@ -134,8 +134,7 @@ impl fmt::Debug for Screen {
 type Tell = Arc<dyn Fn(Seen) + Send + Sync>;
 
 struct Link {
-    session: Session,
-    trust: Trust,
+    keys: Keys,
 }
 
 /// Why something could not be had.
@@ -149,20 +148,19 @@ enum Failed {
 impl Link {
     async fn ask(&self, method: Method, path: &str) -> Result<Response<Incoming>, Failed> {
         let failed = |error: &dyn fmt::Display| Failed::Other(error.to_string());
-        let url = url::Url::parse(&self.session.origin).map_err(|error| failed(&error))?;
+        let session = self.keys.session().await.map_err(Failed::Other)?;
+        let url = url::Url::parse(session.origin()).map_err(|error| failed(&error))?;
         let request = Request::builder()
             .method(method)
             .uri(path)
             .header(header::HOST, url.authority())
             .header(header::USER_AGENT, crate::rpc::AGENT)
-            .header(header::CONTENT_LENGTH, 0)
-            .header(
-                header::AUTHORIZATION,
-                format!("Bearer {}", self.session.token),
-            )
+            .header(header::CONTENT_LENGTH, 0);
+        let request = session
+            .sign(request)
             .body(Empty::<Bytes>::new())
             .map_err(|error| failed(&error))?;
-        let socket = transport::open(&url, &self.trust)
+        let socket = transport::open(&url, self.keys.trust())
             .await
             .map_err(|error| failed(&error))?;
         let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(socket))
@@ -217,13 +215,12 @@ impl Drop for Owned {
 
 /// Runs until the sender of `inbox` is dropped.
 pub(crate) async fn run(
-    session: Session,
-    trust: Trust,
+    keys: Keys,
     screen: Screen,
     inbox: mpsc::UnboundedReceiver<String>,
     tell: Tell,
 ) {
-    let link = Arc::new(Link { session, trust });
+    let link = Arc::new(Link { keys });
     let (frames, frame) = watch::channel(Bytes::new());
     let (turns, turned) = watch::channel(0);
     let gate = Arc::new(watch::Sender::new(Gate {
@@ -244,13 +241,21 @@ pub(crate) async fn run(
         videos: videos.clone(),
         gate: Arc::clone(&gate),
     };
-    let _pictures = Owned(tokio::spawn(pictures(
-        Arc::clone(&link),
-        screen.clone(),
-        sink,
-        Arc::clone(&poke),
-        Arc::clone(&tell),
-    )));
+    let _pictures = {
+        let (link, screen) = (Arc::clone(&link), screen.clone());
+        let (poke, tell) = (Arc::clone(&poke), Arc::clone(&tell));
+        // Again after each new connection: what was going on ends with the old one.
+        Owned(tokio::spawn(async move {
+            let keys = link.keys.clone();
+            keys.each_connection(|| {
+                sink.gate.send_modify(|gate| gate.playing = false);
+                let link = Arc::clone(&link);
+                let (poke, tell) = (Arc::clone(&poke), Arc::clone(&tell));
+                pictures(link, screen.clone(), sink.clone(), poke, tell)
+            })
+            .await;
+        }))
+    };
     let input = Input {
         link,
         screen,
@@ -449,6 +454,7 @@ async fn mjpeg(link: &Link, path: &str, frames: &watch::Sender<Bytes>) -> Failed
 }
 
 /// Where the pictures go.
+#[derive(Clone)]
 struct Sink {
     frames: watch::Sender<Bytes>,
     videos: watch::Sender<Option<Arc<video::Picture>>>,
@@ -891,10 +897,8 @@ impl Input {
             }),
         };
         let hearing = Arc::clone(&heard);
-        let (session, trust) = (self.link.session.clone(), self.link.trust.clone());
         tokio::spawn(stream::run(
-            session,
-            trust,
+            self.link.keys.clone(),
             watched,
             framing,
             outbox,

@@ -4,6 +4,7 @@ mod dictation;
 mod first_run;
 mod glance;
 mod groups;
+mod keys;
 mod merged;
 mod order;
 mod returns;

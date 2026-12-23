@@ -16,10 +16,9 @@ use url::{Host, Url};
 
 use crate::client::NOT_REACHED;
 use crate::http::{self, HttpError};
+use crate::keys::Granted;
 use crate::rpc::Refusal;
-use crate::store::Session;
 use crate::time::{self, Millis};
-use crate::transport::Trust;
 
 /// The stream of who has access. Needs `access:read`.
 pub const SUBSCRIBE: &str = "subscribeAuthAccess";
@@ -545,12 +544,12 @@ impl Ask {
 
 /// Asks the server. Its refusal has the tag [`REFUSED`] and no words; an answer that did not come has
 /// the client's `NOT_REACHED` and says why.
-pub(crate) async fn ask(session: &Session, trust: &Trust, ask: &Ask) -> Result<Reply, Refusal> {
+pub(crate) async fn ask(granted: &Granted, ask: &Ask) -> Result<Reply, Refusal> {
     let refused = || Refusal {
         tag: REFUSED.to_owned(),
         text: String::new(),
     };
-    let answer = http::own_json(session, trust, ask.path(), ask.body()).await;
+    let answer = http::own_json(granted, ask.path(), ask.body()).await;
     let bytes = answer.map_err(|error| match error {
         HttpError::SignInRefused | HttpError::Status(_) => refused(),
         other => Refusal {

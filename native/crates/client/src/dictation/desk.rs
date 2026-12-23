@@ -22,9 +22,10 @@ use super::{
     request_body, s16le,
 };
 use crate::client::Event;
+use crate::client::NOT_CONNECTED;
 use crate::http;
-use crate::store::Session;
-use crate::transport::{self, Trust};
+use crate::keys::Keys;
+use crate::transport;
 
 const PATIENCE: Duration = Duration::from_secs(30);
 /// `transcribeCloudPcm`.
@@ -47,10 +48,24 @@ const NO_MODEL: &str = "Could not start voice input. The server has no speech mo
 const CLOSED: &str = "The voice connection closed. Please record again.";
 const UNEXPECTED: &str = "Unexpected speech stream response.";
 
+/// A request that has no answer.
+enum Missed {
+    /// Nothing was sent, or the connection ended: why.
+    NotSent(String),
+    Lost,
+}
+
+/// Why a recording's way was not found out.
+enum Unchecked {
+    /// It cannot be written down: what to say.
+    No(String),
+    /// The server did not say.
+    Away,
+}
+
 /// What a task needs of the worker.
 pub(crate) struct Wires {
-    pub session: Session,
-    pub trust: Trust,
+    pub keys: Keys,
     pub events: mpsc::UnboundedSender<Event>,
     pub wake: Arc<dyn Fn() + Send + Sync>,
 }
@@ -75,31 +90,34 @@ impl Wires {
         path: &str,
         body: Vec<u8>,
         patience: Duration,
-    ) -> Option<(bool, Value)> {
-        let mut request = Request::builder()
+    ) -> Result<(bool, Value), Missed> {
+        let session = self.keys.session().await.map_err(Missed::NotSent)?;
+        let request = Request::builder()
             .method(method)
             .uri(path)
-            .header(
-                header::AUTHORIZATION,
-                format!("Bearer {}", self.session.token),
-            )
             .header(header::CONTENT_LENGTH, body.len());
+        let mut request = session.sign(request);
         if !body.is_empty() {
             request = request.header(header::CONTENT_TYPE, "application/octet-stream");
         }
-        let origin = &self.session.origin;
-        let answered = http::transfer(patience, origin, &self.trust, request, Bytes::from(body));
-        let (status, answer) = answered.await.ok()?;
+        let (origin, trust) = (session.origin(), session.trust());
+        let sent = http::transfer(patience, origin, trust, request, Bytes::from(body));
+        // A connection that ends meanwhile ends the request: the recording is kept.
+        let answered = tokio::select! {
+            answered = sent => answered.map_err(|_| Missed::Lost)?,
+            () = self.keys.lost() => return Err(Missed::NotSent(NOT_CONNECTED.to_owned())),
+        };
+        let (status, answer) = answered;
         let answer = serde_json::from_slice(&answer).unwrap_or(Value::Null);
-        Some((status.is_success(), answer))
+        Ok((status.is_success(), answer))
     }
 
-    /// The answer of a `GET` that worked.
-    async fn get(&self, path: &str) -> Option<Value> {
-        let answer = self
+    /// The answer of a `GET` that worked, or `None` for the server's "no".
+    async fn get(&self, path: &str) -> Result<Option<Value>, Missed> {
+        let (worked, answer) = self
             .request(Method::GET, path, Vec::new(), PATIENCE)
             .await?;
-        answer.0.then_some(answer.1)
+        Ok(worked.then_some(answer))
     }
 }
 
@@ -166,12 +184,12 @@ async fn offer(wires: &Wires, capabilities: Capabilities) -> Result<Offer, Strin
     let mut offer = Offer::default();
     if capabilities.engine {
         let status = wires.get("/api/voice/status").await;
-        let status = status.ok_or_else(unreachable)?;
+        let status = status.ok().flatten().ok_or_else(unreachable)?;
         offer.engine = ready(&status).then(|| engine(&status));
     }
     if capabilities.cloud {
         let keys = wires.get("/api/voice/cloud/keys").await;
-        let keys = keys.ok_or_else(unreachable)?;
+        let keys = keys.ok().flatten().ok_or_else(unreachable)?;
         offer.keys = Provider::ALL
             .into_iter()
             .filter(|provider| keys[provider.id()] == true)
@@ -287,7 +305,9 @@ impl Take {
         };
         let live = match checked {
             Ok(live) => live,
-            Err(message) => return self.wires.fail(self.number, message, false),
+            Err(Unchecked::No(message)) => return self.wires.fail(self.number, message, false),
+            // The recording goes on and is kept: it can be sent once the server is back.
+            Err(Unchecked::Away) => None,
         };
         // Once the recording is over there is nothing left to do while it runs.
         match live {
@@ -297,26 +317,28 @@ impl Take {
     }
 
     /// For a live transcription, whether its socket reads 16-bit samples.
-    async fn check(&self) -> Result<Option<bool>, String> {
-        let not_prepared = || NOT_PREPARED.to_owned();
+    async fn check(&self) -> Result<Option<bool>, Unchecked> {
+        let not_prepared = || Unchecked::No(NOT_PREPARED.to_owned());
         match self.way {
             Way::Cloud(provider) => {
                 let keys = self.wires.get("/api/voice/cloud/keys").await;
+                let keys = keys.map_err(|_| Unchecked::Away)?;
                 let keys = keys.ok_or_else(not_prepared)?;
                 if keys[provider.id()] != true {
-                    return Err(cloud_refusal(provider, "missing-key"));
+                    return Err(Unchecked::No(cloud_refusal(provider, "missing-key")));
                 }
                 Ok(None)
             }
             Way::Server => {
                 let status = self.wires.get("/api/voice/status").await;
+                let status = status.map_err(|_| Unchecked::Away)?;
                 let status = status.ok_or_else(not_prepared)?;
                 if status["supported"] != true {
                     let reason = status["reason"].as_str().map(str::to_owned);
-                    return Err(reason.unwrap_or_else(not_prepared));
+                    return Err(reason.map_or_else(not_prepared, Unchecked::No));
                 }
                 if !ready(&status) {
-                    return Err(NO_MODEL.to_owned());
+                    return Err(Unchecked::No(NO_MODEL.to_owned()));
                 }
                 let engine = engine(&status);
                 Ok(engine.live.then_some(engine.live_pcm16))
@@ -368,7 +390,10 @@ impl Take {
             .request(Method::POST, &path, body, patience)
             .await;
         let failed = || NOT_WRITTEN.to_owned();
-        let (worked, answer) = answer.ok_or_else(failed)?;
+        let (worked, answer) = answer.map_err(|missed| match missed {
+            Missed::NotSent(why) => why,
+            Missed::Lost => failed(),
+        })?;
         if worked {
             return answer["text"]
                 .as_str()
@@ -385,14 +410,16 @@ impl Take {
     }
 
     /// The address of the live socket, with a ticket that opens it once.
-    async fn socket_address(&self) -> Option<String> {
+    async fn socket_address(&self) -> Result<Option<String>, Missed> {
         let path = "/api/auth/websocket-ticket/media";
         let answer = self.wires.request(Method::POST, path, Vec::new(), PATIENCE);
         let (worked, answer) = answer.await?;
-        let ticket = answer["ticket"].as_str().filter(|_| worked)?;
-        let ticket: String = byte_serialize(ticket.as_bytes()).collect();
-        let origin = self.wires.session.origin.replacen("http", "ws", 1);
-        Some(format!("{origin}/ws/voice?wsTicket={ticket}"))
+        let ticket = answer["ticket"].as_str().filter(|_| worked);
+        Ok(ticket.map(|ticket| {
+            let ticket: String = byte_serialize(ticket.as_bytes()).collect();
+            let origin = self.wires.keys.origin().replacen("http", "ws", 1);
+            format!("{origin}/ws/voice?wsTicket={ticket}")
+        }))
     }
 
     /// Writes the words down while they are said (`openSpeechStream`).
@@ -401,13 +428,15 @@ impl Take {
         let Some(address) = hearing(&mut feed, &mut sound, self.socket_address()).await else {
             return;
         };
-        let Some(address) = address else {
-            return self.wires.fail(number, NOT_PREPARED, false);
+        let address = match address {
+            Ok(Some(address)) => address,
+            Ok(None) => return self.wires.fail(number, NOT_PREPARED, false),
+            Err(_) => return self.whole(sound, feed).await,
         };
         let connect = async {
             let url = url::Url::parse(&address).ok()?;
             let request = address.as_str().into_client_request().ok()?;
-            let stream = transport::open(&url, &self.wires.trust).await.ok()?;
+            let stream = transport::open(&url, self.wires.keys.trust()).await.ok()?;
             let opened = tokio_tungstenite::client_async(request, stream).await;
             opened.ok().map(|(socket, _)| socket)
         };
@@ -416,6 +445,9 @@ impl Take {
             return;
         };
         let Ok(Some(mut socket)) = socket else {
+            if self.wires.keys.session().await.is_err() {
+                return self.whole(sound, feed).await;
+            }
             let message = "Could not connect to live transcription.";
             return self.wires.fail(number, message, false);
         };
@@ -430,14 +462,15 @@ impl Take {
                     .collect()
             }
         };
-        let mut pending: VecDeque<u8> = encode(&std::mem::take(&mut sound.samples)).into();
+        // The sound is kept too: without the server it is sent whole, later.
+        let mut pending: VecDeque<u8> = encode(&sound.samples).into();
         let mut start = json!({ "type": "start", "options": self.options.value() });
         if pcm16 {
             start["audioEncoding"] = json!("pcm16");
         }
         let start = Frame::text(talia_json::stringify(&start));
         if socket.send(start).await.is_err() {
-            return self.wires.fail(number, CLOSED, false);
+            return self.whole(sound, feed).await;
         }
         let (mut ready, mut owed, mut finish_sent, mut revision) = (false, 0_u32, false, -1_i64);
         let mut deadline = Instant::now() + SILENCE;
@@ -463,8 +496,12 @@ impl Take {
                 }
             }
             tokio::select! {
+                () = self.wires.keys.lost() => return self.whole(sound, feed).await,
                 fed = feed.recv() => match fed {
-                    Some(Feed::Audio(samples)) if !sound.finished => pending.extend(encode(&samples)),
+                    Some(Feed::Audio(samples)) if !sound.finished => {
+                        pending.extend(encode(&samples));
+                        sound.samples.extend_from_slice(&samples);
+                    }
                     Some(Feed::Finish) => sound.finished = true,
                     Some(_) => {}
                     None => return,
@@ -516,6 +553,10 @@ impl Take {
             }
         };
         let _ = socket.close(None).await;
+        // A socket that broke because the server cannot be had any more costs no recording.
+        if failed == CLOSED && self.wires.keys.session().await.is_err() {
+            return self.whole(sound, feed).await;
+        }
         self.wires.fail(number, failed, false);
     }
 }

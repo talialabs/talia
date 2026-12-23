@@ -18,8 +18,8 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
 use tokio_tungstenite::tungstenite::error::Error as SocketError;
 
-use crate::store::Session;
-use crate::transport::{self, Trust};
+use crate::keys::Keys;
+use crate::transport;
 
 /// Draws a picture (a JPEG) where the window shows it, and returns its size.
 pub type Paint = Arc<dyn Fn(&[u8]) -> Option<(u32, u32)> + Send + Sync>;
@@ -92,15 +92,13 @@ impl Watches {
     pub(crate) fn start(
         &mut self,
         number: u64,
-        session: &Session,
-        trust: &Trust,
+        keys: Keys,
         watch: Watch,
         tell: impl Fn(Seen) + Send + Sync + 'static,
     ) {
         let (outbox, inbox) = mpsc::unbounded_channel();
         self.0.insert(number, outbox);
-        let (session, trust) = (session.clone(), trust.clone());
-        tokio::spawn(run(session, trust, watch, Framing::Pictures, inbox, tell));
+        tokio::spawn(run(keys, watch, Framing::Pictures, inbox, tell));
     }
 
     /// Something else that is watched and told by the same numbers, such as a device's screen.
@@ -132,10 +130,10 @@ enum End {
     },
 }
 
-/// Runs until the sender of `inbox` is dropped, or the server refuses.
+/// Runs until the sender of `inbox` is dropped, or the server refuses. It has a socket only while
+/// the client is connected.
 pub(crate) async fn run(
-    session: Session,
-    trust: Trust,
+    keys: Keys,
     watch: Watch,
     framing: Framing,
     mut inbox: mpsc::UnboundedReceiver<String>,
@@ -144,12 +142,31 @@ pub(crate) async fn run(
     let mut wait = FIRST_WAIT;
     let mut size = None;
     loop {
+        // What is sent without a connection was meant for what was on the screen: it is dropped.
+        let mut connected = std::pin::pin!(keys.connected());
+        let mut waited = false;
+        loop {
+            tokio::select! {
+                biased;
+                up = &mut connected => match up {
+                    Ok(()) => break,
+                    Err(_) => return,
+                },
+                message = inbox.recv() => if message.is_none() {
+                    return;
+                },
+            }
+            waited = true;
+        }
+        if waited {
+            wait = FIRST_WAIT;
+        }
         let watched = (&watch, framing);
-        match connection(
-            &session, &trust, watched, &mut inbox, &tell, &mut size, &mut wait,
-        )
-        .await
-        {
+        let ended = tokio::select! {
+            ended = connection(&keys, watched, &mut inbox, &tell, &mut size, &mut wait) => ended,
+            () = keys.lost() => End::Lost,
+        };
+        match ended {
             End::Stopped => return,
             End::Over { code, reason } => {
                 tell(Seen::Over { code, reason });
@@ -172,15 +189,17 @@ pub(crate) async fn run(
 }
 
 async fn connection(
-    session: &Session,
-    trust: &Trust,
+    keys: &Keys,
     (watch, framing): (&Watch, Framing),
     inbox: &mut mpsc::UnboundedReceiver<String>,
     tell: &impl Fn(Seen),
     size: &mut Option<(u32, u32)>,
     wait: &mut Duration,
 ) -> End {
-    let address = format!("{}{}", session.origin, watch.path);
+    let Ok(session) = keys.session().await else {
+        return End::Lost;
+    };
+    let address = format!("{}{}", session.origin(), watch.path);
     let Ok(url) = url::Url::parse(&address) else {
         return End::Lost;
     };
@@ -189,12 +208,11 @@ async fn connection(
     let Ok(mut request) = socket.into_client_request() else {
         return End::Lost;
     };
-    let Ok(bearer) = format!("Bearer {}", session.token).parse() else {
+    if session.sign_upgrade(request.headers_mut()).is_err() {
         return End::Lost;
-    };
-    request.headers_mut().insert("authorization", bearer);
+    }
     let opening = async {
-        let stream = transport::open(&url, trust)
+        let stream = transport::open(&url, keys.trust())
             .await
             .map_err(SocketError::Io)?;
         tokio_tungstenite::client_async(request, stream).await

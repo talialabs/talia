@@ -1228,6 +1228,7 @@ impl Main {
             main.settle_requests();
             main.follow_rewind();
             main.load_pictures();
+            main.ask_pages();
             main.load_shown_file();
             main.refold();
             main.follow_background();
