@@ -4,7 +4,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use rune::{Env, Runtime};
+use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::settings::Page;
 use talia_native::app::{App, poll};
@@ -583,6 +583,65 @@ fn a_runtime_is_removed_only_after_the_question() {
     let calls = called(&runtime, install::REMOVE);
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0].1.payload, json!({"instanceId": "antigravity"}));
+}
+
+/// The shortcuts of the app are heard above a modal question, so the app itself holds them back.
+#[test]
+fn no_key_reaches_the_page_beneath_the_removal_question() {
+    let mut runtime = scene("update-remove-runtime");
+    let rule = |command: &str, key: &str| {
+        json!({"command": command, "shortcut": {"key": key, "metaKey": false, "ctrlKey": false,
+            "shiftKey": false, "altKey": false, "modKey": true}})
+    };
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        let mut config = main.server_config().value().clone();
+        config["keybindings"] = json!([
+            rule("sidebar.toggle", "b"),
+            rule("navigation.back", "["),
+            rule("commandPalette.toggle", "k"),
+            rule("chat.new", "n"),
+        ]);
+        main.set_config(&config);
+    });
+    settle(&mut runtime);
+    let before = actions(&runtime).len();
+    let hidden = main_of(&runtime).sidebar_hidden;
+    let mac = cfg!(target_os = "macos");
+    let mods = Mods {
+        cmd: true,
+        ctrl: !mac,
+        logo: mac,
+        ..Mods::default()
+    };
+    for letter in ['b', '[', 'k', 'n'] {
+        let key = Key::Command(letter);
+        runtime.key(KeyEvent { key, mods });
+        settle(&mut runtime);
+    }
+    for _ in 0..3 {
+        runtime.key(KeyEvent::from(Key::Tab));
+        settle(&mut runtime);
+        let focused = { runtime.elements().into_iter() }
+            .find(|element| element.focused)
+            .and_then(|element| element.key);
+        assert!(
+            focused
+                .as_deref()
+                .is_some_and(|key| key.contains("remove-question")),
+            "{focused:?}"
+        );
+    }
+    assert_eq!(main_of(&runtime).sidebar_hidden, hidden);
+    assert!(main_of(&runtime).palette().is_none());
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Providers));
+    assert_eq!(actions(&runtime).len(), before);
+    assert!(runtime.find("remove-question").is_some());
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("remove-question").is_none());
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Providers));
+    assert!(nothing_was_installed(&runtime));
 }
 
 #[test]

@@ -139,6 +139,13 @@ impl State {
 }
 
 impl Main {
+    /// Whether a question about an update or an installed program waits for its answer.
+    pub(crate) fn asks_about_update(&self) -> bool {
+        self.updates.confirming() || self.updates.installs.removing().is_some()
+    }
+}
+
+impl Main {
     /// What the server's version calls for.
     #[must_use]
     pub fn server_offer(&self) -> Option<Offer> {
