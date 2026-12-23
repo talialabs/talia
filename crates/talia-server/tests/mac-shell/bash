@@ -1,0 +1,7 @@
+#!/bin/sh
+# The shell of a test server on a Mac. A Mac's shells put the system's folders
+# ahead of the `PATH` they are given (`path_helper`), and the server takes up what
+# the login shell names: a test's stand-ins would come after the real programs.
+# Asked for that (`-ilc`), this one names what it was given. Else it is bash.
+[ "$1" = -ilc ] && exec /bin/sh -c "$2"
+exec /bin/bash "$@"

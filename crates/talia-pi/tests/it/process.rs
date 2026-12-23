@@ -9,12 +9,21 @@ use talia_pi::launch::Env;
 use talia_pi::rpc::{self, Command, Connection};
 use talia_prims::ManualClock;
 
+/// A Mac has no `setsid` program; `perl` does what it does.
+const SETSID: &str = if cfg!(target_os = "macos") {
+    "setsid() { exec /usr/bin/perl -MPOSIX -e 'setsid; exec @ARGV' \"$@\"; }\n"
+} else {
+    ""
+};
+
 /// False once the process is dead, reaped or not.
 fn runs(pid: u64) -> bool {
-    std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|stat| {
-        stat.rsplit_once(") ")
-            .is_some_and(|(_, rest)| !rest.starts_with('Z'))
-    })
+    let said = std::process::Command::new("ps")
+        .args(["-o", "stat=", "-p", &pid.to_string()])
+        .output()
+        .expect("ps");
+    let state = String::from_utf8_lossy(&said.stdout);
+    !state.trim().is_empty() && !state.trim().starts_with('Z')
 }
 
 /// Ends what a test started, however the test ends.
@@ -51,7 +60,7 @@ async fn what_a_command_left_running_ends_with_pi() {
     // As Pi's bash does it: a process group of its own, then forgotten. It says
     // who it is once it has left Pi's group.
     let script = r#"setsid sh -c 'echo "{\"type\":\"left\",\"pid\":$$}"; exec sleep 600 >/dev/null 2>&1' & read wait"#;
-    let args = ["-c".to_owned(), script.to_owned()];
+    let args = ["-c".to_owned(), format!("{SETSID}{script}")];
     let env = env();
     let marker = format!("talia-pi-test-{}", std::process::id());
     let command = Command {
@@ -104,7 +113,7 @@ async fn what_a_command_that_is_given_up_left_running_ends_too() {
         r#"setsid sh -c 'echo $$ > "$0"; exec sleep 600' "$0" >/dev/null 2>&1 & exec sleep 600"#;
     let args = [
         "-c".to_owned(),
-        script.to_owned(),
+        format!("{SETSID}{script}"),
         file.to_str().unwrap().to_owned(),
     ];
     let env = env();

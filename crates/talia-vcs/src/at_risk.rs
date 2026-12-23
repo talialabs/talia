@@ -10,6 +10,7 @@
 //! through [`what_would_be_lost_with_submodules`], which looks into the
 //! submodules of a worktree where the first can only say that there are some.
 
+use std::collections::{HashMap, HashSet};
 use std::io::ErrorKind;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
@@ -17,6 +18,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use talia_git::{CountToo, GitDriver, SubmoduleWork, UnsavedWork};
+use talia_mac::{Folder, Process};
 use talia_prims::Clock;
 
 use crate::measure::{Keep, measure_beside};
@@ -130,7 +132,7 @@ fn contains(text: &[u8], part: &[u8]) -> bool {
 }
 
 /// Whoever started it: agents of another server, the user's own terminals.
-/// Only Linux tells; elsewhere none is found. `proc` is `/proc`. Programs of
+/// This is Linux; see [`program_on_mac`]. `proc` is `/proc`. Programs of
 /// other users always hide their folder and do not count.
 fn program_in(proc: &Path, folder: &Path) -> Option<Program> {
     let own = std::fs::metadata(proc.join("self")).ok()?.uid();
@@ -169,14 +171,91 @@ fn program_in(proc: &Path, folder: &Path) -> Option<Program> {
     })
 }
 
+/// The processes of a Mac, as [`talia_mac`] has them.
+struct Table {
+    all: Vec<Process>,
+    /// Of this user's.
+    folders: HashMap<i32, Folder>,
+}
+
+/// [`program_in`] by what a Mac says. It tells the folder of every process of
+/// the same user, so one whose folder it does not tell may work here: the rules
+/// by which Linux's hidden processes are let pass are not for it.
+fn program_in_table(table: &Table, folder: &Path) -> Option<Program> {
+    let program = |process: &Process, is_hidden| Program {
+        name: process.name.clone(),
+        pid: process.pid.unsigned_abs(),
+        is_hidden,
+    };
+    let mut hidden = None;
+    for process in &table.all {
+        match table.folders.get(&process.pid) {
+            Some(Folder::In(works_in)) => match talia_mac::is_within(works_in, folder) {
+                Some(true) => return Some(program(process, false)),
+                Some(false) => {}
+                None => hidden = hidden.or(Some(process)),
+            },
+            Some(Folder::Unknown) => hidden = hidden.or(Some(process)),
+            Some(Folder::Gone) | None => {}
+        }
+    }
+    hidden.map(|process| program(process, true))
+}
+
+/// A process that has ended since the list was made has no folder to tell, and
+/// on a busy machine there is mostly one. `None` when that cannot be told.
+fn ended_meanwhile(folders: &mut HashMap<i32, Folder>) -> Option<()> {
+    let unknown = |it: &Folder| *it == Folder::Unknown;
+    if !folders.values().any(unknown) {
+        return Some(());
+    }
+    let now = talia_mac::processes()?;
+    let alive: HashSet<i32> = { now.iter().filter(|it| !it.zombie) }
+        .map(|it| it.pid)
+        .collect();
+    for (pid, folder) in folders {
+        if unknown(folder) && !alive.contains(pid) {
+            *folder = Folder::Gone;
+        }
+    }
+    Some(())
+}
+
+/// `None` when a Mac does not let it be told.
+fn program_on_mac(folder: &Path) -> Option<Option<Program>> {
+    let all = talia_mac::processes()?;
+    let own = i32::try_from(std::process::id()).ok()?;
+    let user = all.iter().find(|process| process.pid == own)?.user;
+    let mine: Vec<i32> = all
+        .iter()
+        .filter(|process| process.user == user && !process.zombie)
+        .map(|process| process.pid)
+        .collect();
+    let mut folders = talia_mac::folders(&mine);
+    ended_meanwhile(&mut folders)?;
+    // Its own folder is one that a Mac surely tells.
+    if !matches!(folders.get(&own), Some(Folder::In(_))) {
+        return None;
+    }
+    let table = Table { all, folders };
+    Some(program_in_table(&table, folder))
+}
+
+/// A program that works in the folder, or `None` when this system does not let
+/// it be told. `folder` is its real path.
+fn look_at(folder: &Path) -> Option<Option<Program>> {
+    if cfg!(target_os = "macos") {
+        return program_on_mac(folder);
+    }
+    let can_tell = std::fs::read_link("/proc/self/cwd").is_ok();
+    can_tell.then(|| program_in(Path::new("/proc"), folder))
+}
+
 /// Why nothing may go from the folder by itself: a program works in it, or that
 /// cannot be known on this system. `folder` is its real path.
 pub(crate) async fn occupied(folder: &Path) -> Option<String> {
     let folder = folder.to_owned();
-    let looked = tokio::task::spawn_blocking(move || {
-        let can_tell = std::fs::read_link("/proc/self/cwd").is_ok();
-        can_tell.then(|| program_in(Path::new("/proc"), &folder))
-    });
+    let looked = tokio::task::spawn_blocking(move || look_at(&folder));
     match looked.await {
         Ok(Some(None)) => None,
         Ok(Some(Some(Program {
@@ -192,10 +271,23 @@ pub(crate) async fn occupied(folder: &Path) -> Option<String> {
     }
 }
 
-async fn look(folder: &Path) -> Option<Program> {
+/// What the user's own removal waits for. On Linux a `/proc` that does not
+/// answer holds nothing back; a Mac has to say that nothing is there.
+async fn look(folder: &Path) -> Result<Option<Program>, ()> {
     let folder = folder.to_owned();
-    let found = tokio::task::spawn_blocking(move || program_in(Path::new("/proc"), &folder));
-    found.await.ok().flatten()
+    let found = tokio::task::spawn_blocking(move || {
+        if cfg!(target_os = "macos") {
+            program_on_mac(&folder).ok_or(())
+        } else {
+            Ok(program_in(Path::new("/proc"), &folder))
+        }
+    });
+    // A look that did not end has seen nothing, which to a Mac is not "nobody".
+    let lost = match cfg!(target_os = "macos") {
+        true => Err(()),
+        false => Ok(None),
+    };
+    found.await.unwrap_or(lost)
 }
 
 /// What a worktree has that would go with it.
@@ -264,12 +356,15 @@ pub(crate) async fn what_would_be_lost_with_submodules(
 /// stopped still does. `worktree` is its real path.
 pub(crate) async fn program_to_wait_for(clock: &dyn Clock, worktree: &Path) -> Option<String> {
     let mut looks = 1;
-    while let Some(Program {
-        name,
-        pid,
-        is_hidden,
-    }) = look(worktree).await
-    {
+    loop {
+        let Ok(found) = look(worktree).await else {
+            return Some("Could not check whether a program runs in the worktree.".to_owned());
+        };
+        let Program {
+            name,
+            pid,
+            is_hidden,
+        } = found?;
         if looks == LOOKS {
             return Some(if is_hidden {
                 format!("Could not check whether `{name}` (process {pid}) runs in the worktree.")
@@ -280,7 +375,6 @@ pub(crate) async fn program_to_wait_for(clock: &dyn Clock, worktree: &Path) -> O
         looks += 1;
         clock.sleep(PAUSE).await;
     }
-    None
 }
 
 /// What counts in submodules when somebody asks for the removal: ignored files
@@ -515,6 +609,89 @@ mod tests {
             assert_eq!(machine.found(), Some((10, true)));
         }
         assert_eq!(found(0, "sshd", "sftp-server"), Some((8, true)));
+    }
+
+    /// Its pid and parent, its name, how many seconds after the worktree it
+    /// started, and its folder beside the worktree when that is told.
+    type Shown = (i32, i32, &'static str, i64, Option<&'static str>);
+
+    /// A Mac's processes beside a worktree, all of one user.
+    fn table(worktree: &Path, made: SystemTime) -> impl Fn(&[Shown]) -> Table {
+        let root = worktree.parent().expect("above").to_owned();
+        move |programs| {
+            let mut table = Table {
+                all: Vec::new(),
+                folders: HashMap::new(),
+            };
+            for &(pid, parent, name, after, cwd) in programs {
+                let shift = Duration::from_secs(after.unsigned_abs());
+                let started = if after < 0 {
+                    made - shift
+                } else {
+                    made + shift
+                };
+                table.all.push(Process {
+                    pid,
+                    parent,
+                    user: 501,
+                    group: pid,
+                    zombie: false,
+                    started: Some(started),
+                    name: name.to_owned(),
+                });
+                let folder = match cwd {
+                    Some(cwd) => Folder::In(root.join(cwd)),
+                    None => Folder::Unknown,
+                };
+                table.folders.insert(pid, folder);
+            }
+            table
+        }
+    }
+
+    #[test]
+    fn on_a_mac_a_folder_that_is_not_told_keeps_it() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let worktree = folder.path().join("worktree");
+        std::fs::create_dir(&worktree).expect("a worktree");
+        let made = std::fs::metadata(&worktree).and_then(|it| it.created());
+        let table = table(&worktree, made.expect("a time"));
+        let found = |programs: &[Shown]| {
+            program_in_table(&table(programs), &worktree).map(|it| (it.pid, it.is_hidden))
+        };
+        // Seen there; seen elsewhere. One that is seen there is the one named.
+        let seen = [
+            (7, 1, "a b", 5, None),
+            (8, 1, "vim", 5, Some("worktree/src")),
+        ];
+        assert_eq!(found(&seen), Some((8, false)));
+        assert_eq!(found(&[(8, 1, "vim", 5, Some("elsewhere"))]), None);
+        // Not told: also what Linux would let pass, as older than the folder,
+        // in every session, or started by one that is seen elsewhere.
+        assert_eq!(found(&[(7, 1, "node", -3600, None)]), Some((7, true)));
+        assert_eq!(found(&[(7, 1, "ssh-agent", 5, None)]), Some((7, true)));
+        let child = [
+            (7, 1, "bash", 5, Some("elsewhere")),
+            (8, 7, "node", 5, None),
+        ];
+        assert_eq!(found(&child), Some((8, true)));
+    }
+
+    /// The real processes of the machine the test runs on.
+    #[test]
+    fn a_program_that_works_there_is_found() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let folder = folder.path().canonicalize().expect("its path");
+        let mut sleeper = std::process::Command::new("sleep")
+            .arg("60")
+            .current_dir(&folder)
+            .spawn()
+            .expect("a sleeper");
+        let found = program_on_mac(&folder);
+        let _ = sleeper.kill();
+        let _ = sleeper.wait();
+        let found = found.expect("it can be told").expect("a program");
+        assert_eq!((found.pid, found.is_hidden), (sleeper.id(), false));
     }
 
     #[test]

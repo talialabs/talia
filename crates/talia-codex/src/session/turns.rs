@@ -1,8 +1,10 @@
 //! A turn: its start, and what is said to it while it runs.
 
+use std::path::Path;
 use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
+use talia_claude::prompt::{PromptError, attachment_path, text_with_attachments, with_images};
 use talia_claude::skills::with_dollar_signs;
 use talia_model::*;
 use talia_provider::{AdapterError, StartTurn, SteerTurn, TurnMessage};
@@ -11,38 +13,43 @@ use talia_rules::parse_goal_command;
 use super::goals::with_goal;
 use super::{DEADLINE, Failed, Shared, required_native_id};
 use crate::adapter::{driver, protocol};
+use crate::audio::Clips;
 use crate::events::{PendingSteer, Permit};
 use crate::params::{turn_params, turn_trigger};
 
 impl Shared {
-    /// `toCodexInput`.
-    pub(super) async fn input(&self, message: &TurnMessage) -> Result<Vec<Value>, Failed> {
+    /// `toCodexInput`. `model`: whether it hears audio decides what it is given.
+    pub(super) async fn input(
+        &self,
+        message: &TurnMessage,
+        model: &str,
+    ) -> Result<Vec<Value>, Failed> {
         let text = with_dollar_signs(&message.text);
         let attachments = message.attachments.clone();
         let dir = self.adapter.host.attachments_dir.clone();
-        let read = tokio::task::spawn_blocking(move || {
-            talia_claude::prompt::with_images(&text, &attachments, &dir)
-        });
+        let hears = self.hears(model);
+        let read =
+            tokio::task::spawn_blocking(move || input_items(&text, &attachments, &dir, hears));
         let read = read
             .await
             .map_err(|error| protocol(format!("Reading the message failed: {error}")))?;
-        let (text, images) = read.map_err(|error| AdapterError::Protocol {
+        let input = read.map_err(|error| AdapterError::Protocol {
             driver: driver(),
             detail: error.to_string(),
             reason: Some("attachment_unreadable"),
             payload: None,
             cause: Some(Arc::new(error)),
         })?;
-        let mut input = Vec::new();
-        if !text.is_empty() {
-            input.push(json!({ "type": "text", "text": text }));
-        }
-        let images = images.into_iter();
-        input.extend(images.map(|url| json!({ "type": "image", "url": url })));
-        if input.is_empty() {
+        let Some(input) = input else {
             return Err(protocol("Turn requires non-empty text or attachments.").into());
-        }
+        };
         Ok(input)
+    }
+
+    /// OpenAI takes no audio with a shared subscription.
+    fn hears(&self, model: &str) -> bool {
+        let hears = |it: &Value| it["slug"] == model && it["supportsAudioInput"] == true;
+        !self.adapter.shares() && self.adapter.models().iter().any(hears)
     }
 
     /// Stops a turn of an earlier run that is still open here: a Stop can end a
@@ -88,14 +95,16 @@ impl Shared {
         self.end_orphan(&turn).await;
         let has_goal = self.continues_load(&turn, &native).await?;
         if !goes_on && self.wakes_goal(&turn, &native).await? {
-            let input = self.input(&turn.message).await?;
+            let model = &turn.model_selection.model;
+            let input = self.input(&turn.message, model).await?;
             self.activate_goal(turn, &native, input).await?;
         } else {
             self.retitle(&native, turn.app_thread.title.as_str()).await;
             let input = if turn.resume {
                 Vec::new()
             } else {
-                self.input(&turn.message).await?
+                self.input(&turn.message, &turn.model_selection.model)
+                    .await?
             };
             self.send_new(&native, turn, input, has_goal).await?;
         }
@@ -210,7 +219,10 @@ impl Shared {
             };
             input = match &objective {
                 None => without.clone(),
-                Some(objective) => self.input(&with_goal(&turn.message, objective)).await?,
+                Some(objective) => {
+                    let message = with_goal(&turn.message, objective);
+                    self.input(&message, &turn.model_selection.model).await?
+                }
             };
             told = objective;
         }
@@ -255,7 +267,8 @@ impl Shared {
         };
         self.apply_tier(native, input.model_selection.as_ref())
             .await;
-        let words = self.input(&input.message).await?;
+        let model = self.lock().events.running_model(&input.provider_turn_id);
+        let words = self.input(&input.message, &model).await?;
         // A steer takes no notes of its own, so new ones go as quoted input.
         let notes: Vec<_> = {
             let state = self.lock();
@@ -305,4 +318,42 @@ impl Shared {
         }
         Ok(())
     }
+}
+
+/// The items of a message; `None` when it says and holds nothing. Reads files.
+fn input_items(
+    text: &str,
+    attachments: &[ChatAttachment],
+    dir: &Path,
+    hears: bool,
+) -> Result<Option<Vec<Value>>, PromptError> {
+    let text = text_with_attachments(text, attachments, dir);
+    let mut input = Vec::new();
+    if !text.is_empty() {
+        input.push(json!({ "type": "text", "text": text }));
+    }
+    let mut clips = Clips::default();
+    for attachment in attachments {
+        match attachment {
+            ChatAttachment::ChatImageAttachment(_) => {
+                let (_, images) = with_images("", std::slice::from_ref(attachment), dir)?;
+                let images = images.into_iter();
+                input.extend(images.map(|url| json!({ "type": "image", "url": url })));
+            }
+            ChatAttachment::ChatFileAttachment(_) if hears => {
+                if let Some(path) = attachment_path(attachment, dir)
+                    && clips.take(&path)
+                {
+                    input.push(json!({ "type": "localAudio", "path": path }));
+                }
+            }
+            _ => {}
+        }
+    }
+    // Audio is sent only when every clip, and the request as a whole, fit.
+    if !clips.fit() {
+        input.retain(|item| item["type"] != "localAudio");
+        return Ok(Some(input));
+    }
+    Ok((!input.is_empty()).then_some(input))
 }

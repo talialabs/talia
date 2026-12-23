@@ -314,7 +314,10 @@ fn timeless(answered: Result<Value, Value>) -> Value {
 }
 
 fn world() -> (tempfile::TempDir, Value) {
-    let root = tempfile::tempdir().unwrap();
+    // By its own name, as git records a clone's source: a Mac reaches the
+    // temporary folder through a link.
+    let top = std::env::temp_dir().canonicalize().unwrap();
+    let root = tempfile::tempdir_in(top).unwrap();
     let head = remote(root.path());
     let text = RECORDED.replace("<root>", root.path().to_str().unwrap());
     let recorded: Value = serde_json::from_str(&text).unwrap();

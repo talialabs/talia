@@ -31,7 +31,7 @@ A worktree goes only if a rule that is on says so and all of this holds, twice:
   import does not list it, nor is it below that server's home, nor, for a named folder, may T3 Code have it too;
 - no project, task or other thread uses it; its threads are idle, no session, setup or queued message;
 - no terminal of any thread is open that was started in it, wherever its shell is now;
-- no program has its current folder in it (`/proc`; on a system without it everything stays);
+- no program has its current folder in it (`/proc`, on a Mac `talia-mac`; where neither is, everything stays);
 - it is a linked worktree on the thread's branch, not locked, with no merge, rebase, cherry-pick or revert going on;
 - nothing changed or new, no file hidden from `git status`, no nested repository or mount, no files in the folder of a
   submodule that is not checked out; ignored files too if the user's rule keeps them, except whole `node_modules`

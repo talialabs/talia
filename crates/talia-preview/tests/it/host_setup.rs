@@ -63,6 +63,8 @@ async fn a_blocked_sandbox_names_the_command() -> anyhow::Result<()> {
     Ok(())
 }
 
+// Libraries are looked for with `ldd`, on Linux only.
+#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn missing_libraries_name_the_command() -> anyhow::Result<()> {
     let said = "x: error while loading shared libraries: libnss3.so: cannot open";
