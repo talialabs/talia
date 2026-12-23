@@ -15,13 +15,18 @@ pub(crate) enum Kind {
     /// A calendar day, `2026-02-28`.
     Day,
     Switch,
+    /// An integer from 1 to 500, the size of a page.
+    Page,
+    /// One of these words.
+    Choice(&'static [&'static str]),
 }
 
 impl Kind {
     fn shown(self) -> &'static str {
         match self {
             Self::Text | Self::Duration | Self::Day => " string",
-            Self::Count | Self::Positive => " integer",
+            Self::Count | Self::Positive | Self::Page => " integer",
+            Self::Choice(_) => " choice",
             Self::Switch => "",
         }
     }
@@ -49,6 +54,8 @@ pub(crate) struct Spec {
     pub arguments: &'static [Positional],
     pub flags: &'static [Flag],
     pub commands: &'static [Spec],
+    /// Flags that must be given.
+    pub required: &'static [&'static str],
 }
 
 /// What a line that runs a command said.
@@ -277,6 +284,18 @@ fn check(flag: &Flag, value: String) -> Result<String, String> {
             ),
             Err(_) => wrong("Expected a string representing a finite number"),
         },
+        Kind::Page => match value.trim().parse::<i64>() {
+            Ok(1..=500) => Ok(value),
+            Ok(_) => {
+                wrong("Expected: Schema validation failed: Expected a value between 1 and 500")
+            }
+            Err(_) => wrong("Expected a string representing a finite number"),
+        },
+        Kind::Choice(words) if words.contains(&value.as_str()) => Ok(value),
+        Kind::Choice(words) => {
+            let words: Vec<_> = words.iter().map(|word| format!("\"{word}\"")).collect();
+            wrong(&format!("Expected: {}", words.join(" | ")))
+        }
         Kind::Switch => match boolean(&value) {
             Some(known) => Ok(known.to_owned()),
             None => wrong(
@@ -411,6 +430,11 @@ pub(crate) fn read(program: &str, root: &'static Spec, arguments: &[String]) -> 
     {
         errors.push(format!("Missing required argument: {}", missing.name));
     }
+    if errors.is_empty()
+        && let Some(missing) = spec.required.iter().find(|name| line.get(name).is_none())
+    {
+        errors.push(format!("Missing required flag: --{missing}"));
+    }
     if let Some(error) = errors.into_iter().next() {
         return Read::Wrong { help: text, error };
     }
@@ -446,6 +470,7 @@ mod tests {
             },
         ],
         commands: &[],
+        required: &[],
     };
     const ROOT: Spec = Spec {
         name: "",
@@ -453,6 +478,7 @@ mod tests {
         arguments: &[],
         flags: &[],
         commands: &[LEAF],
+        required: &[],
     };
 
     fn line(words: &str) -> Read {
