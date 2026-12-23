@@ -16,7 +16,7 @@ use crate::window::main_of;
 use crate::{FRAME, enter};
 
 /// What GitHub was asked, by its name: a GraphQL operation, or method and path.
-fn name_of(name: &str, body: &Value) -> String {
+pub(crate) fn name_of(name: &str, body: &Value) -> String {
     if name != "POST /graphql" {
         return name.to_owned();
     }
@@ -94,7 +94,7 @@ fn me() -> Value {
 }
 
 /// The recorded answer, with what was written since.
-fn github_says(name: &str, asked: &[(String, Value)]) -> Option<Value> {
+pub(crate) fn github_says(name: &str, asked: &[(String, Value)]) -> Option<Value> {
     let body = &asked.last()?.1;
     let name = name_of(name, body);
     if name == "PullRequestSearchWithStacks" {
