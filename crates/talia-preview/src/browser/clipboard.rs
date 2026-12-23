@@ -41,11 +41,7 @@ impl Tab {
 
     /// `record_copies`, of a frame kept apart, before it loads.
     pub(super) fn record_copies_apart(&self, session: &str) {
-        self.tell_in(
-            session,
-            "Page.addScriptToEvaluateOnNewDocument",
-            recorder(),
-        );
+        self.tell_in(session, "Page.addScriptToEvaluateOnNewDocument", recorder());
     }
 
     /// Opens the window of a copy key, before it is sent.
@@ -111,10 +107,8 @@ impl Tab {
             let read = self.copied_at(&apart.session, since, until);
             timeout(&*self.clock, APART_ANSWER, read).await.flatten()
         });
-        let (own, apart) = tokio::join!(
-            self.copied_at(&self.session, since, until),
-            join_all(apart)
-        );
+        let (own, apart) =
+            tokio::join!(self.copied_at(&self.session, since, until), join_all(apart));
         own.or_else(|| apart.into_iter().flatten().next())
     }
 

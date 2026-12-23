@@ -251,7 +251,10 @@ async fn the_person_gives_a_frame_of_another_site_its_files() -> anyhow::Result<
     // Only the one who holds the tab was asked: the close reaches everybody.
     closed(&mut watcher, &asked).await?;
     assert!(
-        watcher.said.iter().all(|said| said["type"] != "fileChooser"),
+        watcher
+            .said
+            .iter()
+            .all(|said| said["type"] != "fileChooser"),
         "{:?}",
         watcher.said
     );
@@ -259,7 +262,11 @@ async fn the_person_gives_a_frame_of_another_site_its_files() -> anyhow::Result<
     let asked = offer(&mut viewer, 70, &mut seen).await?;
     assert_eq!(asked["multiple"], true);
     assert_eq!(give(&server, &tab, &asked, "operator", &two).await?, 204);
-    titled(&server, "many a.txt:text/plain:first,b.json:application/json:{}").await?;
+    titled(
+        &server,
+        "many a.txt:text/plain:first,b.json:application/json:{}",
+    )
+    .await?;
 
     // Another document in the frame takes its picker with it: of the same
     // site, back in the page's process, and out of it again.
