@@ -93,7 +93,7 @@ something on the host. Upstream has no assignees, milestone or linked issues.
 | Head and base, the head copied by a press | "head → base" in words | differs |
 | Changed files, additions, deletions | | same |
 | Private repository badge | | missing |
-| "New commits were pushed", "Load new commits" | | same |
+| "New commits were pushed", "Load new commits" | | same; above the tabs, so also in Code, Guide and Timeline |
 | "Approve" in one press, at the top (writes) | the review form only | missing |
 | Number of threads linked to it | | missing |
 | Ask a question, explain | buttons under the title | differs |
