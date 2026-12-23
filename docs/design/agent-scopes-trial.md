@@ -5,7 +5,7 @@ did the steps below, but not 11, on a rented machine with Ubuntu 24.04 (systemd 
 a stand-in for Claude: see the end. To do it by hand: needs Linux with a user session (`echo $XDG_RUNTIME_DIR` prints a folder). Use a
 home for the trial, not `~/.talia`. Nothing below names a unit of another program; look before you stop anything.
 
-1. Start: `TALIA_AGENT_SCOPES=1 talia serve --base-dir ~/talia-trial`. The log says "Agent scopes are on" with the
+1. Start: `talia serve --base-dir ~/talia-trial`, with `TALIA_AGENT_SCOPES` not set. The log says "Agent scopes are on" with the
    limits, or "Agent scopes are off:" and why.
 2. `systemctl --user show app-talia-agents.slice -p MemoryHigh -p MemoryMax`: the limits of the log.
 3. Send a Claude thread a message, then `systemd-cgls --user-unit app-talia.slice`: one `talia-claude-….scope`
@@ -41,7 +41,7 @@ Only when no other talia of yours runs, because these end the agents of all of t
     systemctl --user stop app-talia.slice
     systemctl --user reset-failed 'talia-*.scope'
 
-The limits stay until the next boot, on talia's two slices only; without the variable nothing runs in those. Do not
+The limits stay until the next boot, on talia's two slices only; with scopes turned off nothing runs in those. Do not
 use `systemctl --user revert` or `daemon-reload` to take them away: both have the user's systemd load its units
 again, and that switches off what systemd-oomd watches for everything the user runs (systemd/systemd#43174).
 

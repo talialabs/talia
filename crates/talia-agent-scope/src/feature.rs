@@ -9,8 +9,9 @@ use talia_kernel::Env;
 
 use crate::{AgentScopes, Host};
 
-/// The environment variable that turns scopes on, with the value `1`. The
-/// agents do not get it.
+/// The environment variable that turns scopes off. Not set, or `1`, they are on,
+/// on Linux; empty or `0`, off; any other value, off with a warning. Agents and
+/// terminals get it only where it turns them off: see [`is_passed_on`].
 pub const SWITCH: &str = "TALIA_AGENT_SCOPES";
 
 /// Whether a program that this server starts gets the switch as the server has
@@ -25,11 +26,12 @@ pub fn is_passed_on(value: &OsStr) -> bool {
 /// before any agent and ends after all of them.
 pub struct AgentScopeFeature;
 
-/// Whether the switch is on. Only Linux has systemd.
+/// Whether scopes are on, which they are where nothing is set. Only Linux has
+/// systemd.
 fn is_on(value: Option<&OsStr>) -> bool {
-    let is_on = value.is_some_and(|it| it == "1");
+    let is_on = value.is_none_or(|it| it == "1");
     if !is_on && value.is_some_and(|it| !it.is_empty() && it != "0") {
-        tracing::warn!("Agent scopes are off: only {SWITCH}=1 turns them on");
+        tracing::warn!("Agent scopes are off: {SWITCH} is neither 1 nor 0 nor empty");
     }
     is_on && cfg!(target_os = "linux")
 }
@@ -81,17 +83,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_one_value_turns_it_on() {
-        for value in [
-            None,
-            Some(""),
-            Some("0"),
-            Some("true"),
-            Some("yes"),
-            Some("1 "),
-        ] {
-            assert!(!is_on(value.map(OsStr::new)), "{value:?}");
+    fn on_unless_something_else_than_one_is_set() {
+        for value in ["", "0", "true", "yes", "1 "] {
+            assert!(!is_on(Some(OsStr::new(value))), "{value:?}");
         }
-        assert_eq!(is_on(Some(OsStr::new("1"))), cfg!(target_os = "linux"));
+        for value in [None, Some("1")] {
+            assert_eq!(
+                is_on(value.map(OsStr::new)),
+                cfg!(target_os = "linux"),
+                "{value:?}"
+            );
+        }
     }
 }

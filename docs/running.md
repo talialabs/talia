@@ -139,9 +139,9 @@ also one that you started by hand, with `--json` for scripts.
 what to type when that folder is not on your `PATH`. After that `talia service status` is enough.
 
 **When agents fill the machine's memory** (Linux), `service protect` is to keep talia's server running: the
-kernel takes memory from the agents first and ends them before it. It needs `TALIA_AGENT_SCOPES=1` in
-`~/.talia/service.env` and a `service restart` first, and refuses without, because what agents, terminals and the
-preview's browser start would be protected with the server. It shows every file it writes, asks, and uses `sudo`
+kernel takes memory from the agents first and ends them before it. It needs the agents in groups of their own,
+which they are unless `TALIA_AGENT_SCOPES` turns that off (see below), and refuses without, because what agents,
+terminals and the preview's browser start would be protected with the server. It shows every file it writes, asks, and uses `sudo`
 for those of the machine. After one more `service restart` it is complete: `service status` then says
 "Memory protection: on" and "OOM score: -900". What runs beside the server and is no agent, terminal or preview, such
 as the hooks of a repository when you commit from the app or a workflow's steps, is ended before the server too, but
@@ -457,10 +457,12 @@ in what both work with:
   started in.
 - `talia methods` lists which of the web app's calls are built, answered by a placeholder or
   missing (`--missing`, `--placeholder`).
-- On Linux with systemd, `TALIA_AGENT_SCOPES=1` in the server's environment gives the agents, the
-  terminals and the preview's browser together a limit on their memory (all but 4 GB, on a small machine three
-  quarters) and ends all that an agent started with it. It is off by
-  default. It was tried on one machine, Ubuntu 24.04 with systemd 255: `docs/design/agent-scopes-trial.md` says what
+- On Linux with systemd, the agents, the terminals and the preview's browser together get a limit on their
+  memory (all but 4 GB, on a small machine three quarters), and all that an agent started is ended with it.
+  `TALIA_AGENT_SCOPES=0` in the server's environment turns that off; for the service that is a line in
+  `~/.talia/service.env` and a `service restart`. Without systemd or a user session (no `XDG_RUNTIME_DIR`), with
+  cgroups v1, in a container without them or when `systemd-run` fails, agents start as without it, and the log
+  says why in one line ("Agent scopes are off"). It was tried on two machines with Ubuntu 24.04 (systemd 255): `docs/design/agent-scopes-trial.md` says what
   was seen, and how to try and undo it yourself. A Chrome that an agent or you start from a terminal moves itself out
   of all this (it asks systemd for a group of its own), so the limit does not hold for it.
   A container of an agent that reaches a memory limit of its own then ends that whole agent.
