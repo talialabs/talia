@@ -164,6 +164,7 @@ mod tabs_scenes;
 mod tabs_view;
 pub mod terminal_scenes;
 pub mod terminal_view;
+mod text_generators_view;
 pub mod thread;
 mod thread_menu_scenes;
 mod thread_menu_view;

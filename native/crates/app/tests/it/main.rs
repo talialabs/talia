@@ -80,6 +80,7 @@ mod text;
 mod thread_menu;
 mod thread_pulls;
 mod threads;
+mod text_generators;
 mod tidy;
 mod tools;
 mod trackers;

@@ -643,9 +643,19 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   with what is still on its way; an own model is part of the instance's entry.
   Not built: an own model's name and options (the web app's pencil), moving a
   legacy browser's favourites into the settings.
-- Not built here: models for titles, install and update, the ACP Registry,
-  choosing a secret provider (a reference is shown and kept), managed Codex,
-  per-project overrides.
+- "Text generators" under the providers: add and edit in two steps (check the
+  service's model list, then pick it for titles, commit messages or voice
+  cleanup and test it), switch, remove after a question, list and refresh the
+  models (`client/src/text_generators.rs`, compared with the web app's code;
+  `app/text_generators.rs`, `text_generators_view.rs`). Unlike the web app, the
+  second step opens only once the server has saved the generator, a form that is
+  cancelled during the check saves nothing, and a sent key leaves its field.
+  The model pickers there are plain lists by provider, without the model
+  picker's favourites and search. A key read from a secret provider is kept but
+  cannot be chosen.
+- Not built here: install and update, the ACP Registry, choosing a secret
+  provider (a reference is shown and kept), managed Codex, per-project
+  overrides.
 
 ## Keys, notifications, "looked at"
 

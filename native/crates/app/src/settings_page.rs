@@ -20,6 +20,7 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::preferences_view;
 use crate::project_setup_view;
 use crate::providers_view;
+use crate::text_generators_view;
 use crate::schedule_form_view;
 use crate::scheduled_view;
 use crate::secrets_page_view;
@@ -205,6 +206,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             .child(sheet)
             .children(layer)
             .children(providers_view::dialogs(look, main, window))
+            .children(text_generators_view::dialogs(look, main, window))
             .children(sign_in_view::dialogs(look, main, window))
             .children(trackers_view::question(look, main, window))
             .children(access_view::dialogs(look, main, window))
@@ -679,6 +681,7 @@ fn providers(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
                     .children(providers_view::sections(look, main, layer, picked)),
             )
         }))
+        .children(text_generators_view::section(look, main, layer))
 }
 
 /// The web app's switch: a dark track and a light knob when on.

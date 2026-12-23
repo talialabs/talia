@@ -72,6 +72,7 @@ pub mod sign_in;
 pub mod starts;
 pub mod tabs;
 pub mod terminal;
+pub mod text_generators;
 pub mod thread_menu;
 pub mod thread_pulls;
 pub mod threads;
@@ -313,6 +314,7 @@ pub struct Main {
     pub pullwork: pullwork::State,
     pub preferences: preferences::State,
     pub providers: providers::State,
+    pub generators: text_generators::State,
     pub project_setup: project_setup::State,
     pub forges: forges::State,
     pub access: access::State,
@@ -1049,6 +1051,7 @@ impl Main {
             pullwork: pullwork::State::default(),
             preferences: preferences::State::default(),
             providers: providers::State::default(),
+            generators: text_generators::State::default(),
             project_setup: project_setup::State::default(),
             forges: forges::State::default(),
             access: access::State::default(),

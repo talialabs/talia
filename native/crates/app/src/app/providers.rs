@@ -469,6 +469,7 @@ impl Main {
             self.providers.asking = None;
             self.providers.sign_in_next = None;
             self.providers.open_select = None;
+            self.leave_generators();
             return;
         }
         let picked = self.picked_provider();

@@ -2,10 +2,12 @@
 //! for its pictures.
 
 use serde_json::{Value, json};
+use talia_native_client::text_generators::Model;
 
 use crate::app::App;
 use crate::app::providers::{Scope, Text};
 use crate::app::settings::Page;
+use crate::app::text_generators::List;
 use crate::scenes::Scene;
 use crate::settings_scenes;
 
@@ -24,6 +26,16 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("providers-models-dark", |app| models(app, true)),
     ("providers-models-add", |app| adding(app, false)),
     ("providers-models-add-dark", |app| adding(app, true)),
+    ("generators", |app| generators(app, false)),
+    ("generators-dark", |app| generators(app, true)),
+    ("generators-add", |app| new_generator(app, false)),
+    ("generators-add-dark", |app| new_generator(app, true)),
+    ("generators-use", |app| using(app, false)),
+    ("generators-use-dark", |app| using(app, true)),
+    ("generators-models", |app| listed(app, false)),
+    ("generators-models-dark", |app| listed(app, true)),
+    ("generators-remove", |app| removal(app, false)),
+    ("generators-remove-dark", |app| removal(app, true)),
 ];
 
 /// A server with a second Claude account that has its own folder and variables.
@@ -148,5 +160,81 @@ pub(crate) fn remove(app: &mut App, dark: bool) {
     second(app, dark);
     if let Some(main) = app.main_mut() {
         main.ask_remove_provider("claude_work", "claudeAgent", false);
+    }
+}
+
+/// A server with two text generators, one of them switched off.
+fn generators(app: &mut App, dark: bool) {
+    let mut config = config();
+    config["environment"] =
+        json!({"label": "Lighthouse", "capabilities": {"textGeneratorUpdates": true}});
+    config["settings"]["textGenerators"] = json!({
+        "openai": {"kind": "openaiCompatible", "baseUrl": "https://api.openai.com/v1",
+            "apiKey": "••••••", "enabled": true},
+        "custom": {"kind": "openaiCompatible", "label": "Local model",
+            "baseUrl": "http://localhost:11434/v1", "apiKey": "", "enabled": false},
+    });
+    open(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.set_config(&config);
+    }
+}
+
+fn some_models() -> Vec<Model> {
+    let model = |id: &str, name: &str| Model {
+        id: id.to_owned(),
+        name: name.to_owned(),
+    };
+    let mut all = vec![
+        model("gpt-6-luna", "GPT 6 Luna"),
+        model("gpt-6-sol", "GPT 6 Sol"),
+    ];
+    all.extend((1..=8).map(|at| {
+        let id = format!("tide-{at}");
+        model(&id, &id)
+    }));
+    all
+}
+
+/// The form for a new generator of a custom service.
+fn new_generator(app: &mut App, dark: bool) {
+    generators(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.open_generator_form(None);
+        main.choose_service("custom");
+    }
+}
+
+/// The form's second step, for a saved generator.
+fn using(app: &mut App, dark: bool) {
+    generators(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    main.open_generator_form(Some("openai"));
+    let models = some_models();
+    if let Some(wizard) = &mut main.generators.wizard {
+        wizard.step = 1;
+        wizard.count = models.len();
+    }
+    main.generators
+        .lists
+        .insert("openai".to_owned(), List::Ready(models));
+}
+
+fn listed(app: &mut App, dark: bool) {
+    generators(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.show_generator_models("openai");
+        main.generators
+            .lists
+            .insert("openai".to_owned(), List::Ready(some_models()));
+    }
+}
+
+fn removal(app: &mut App, dark: bool) {
+    generators(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.ask_remove_generator("openai");
     }
 }
