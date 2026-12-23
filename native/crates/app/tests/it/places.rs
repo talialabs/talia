@@ -751,6 +751,27 @@ fn a_project_is_renamed_from_the_sidebars_menu() {
 }
 
 #[test]
+fn a_refused_rename_of_a_project_can_be_tried_again() {
+    let mut runtime = project_dialog();
+    type_in(&mut runtime, " tower");
+    press(&mut runtime, Key::Enter);
+    let (number, _) = asked(&runtime, "projects.mutate").pop().expect("a command");
+    let refused = Refusal {
+        tag: String::new(),
+        text: "The server is busy.".to_owned(),
+    };
+    reply(&mut runtime, number, Err(refused));
+    assert_eq!(
+        toasted(&runtime),
+        toast("Failed to rename project", "The server is busy.")
+    );
+    press(&mut runtime, Key::Enter);
+    let sent = asked(&runtime, "projects.mutate");
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[1].1["title"], "Lighthouse tower");
+}
+
+#[test]
 fn a_project_is_removed_only_once_the_question_is_answered() {
     let mut runtime = project_dialog();
     runtime.click("remove-project");
