@@ -240,6 +240,9 @@ of a shared lookup whose first reader gave up.
 
 ## Held answers
 
+- `observedAt` is the time before the host was asked (upstream's `observeRead`), so a slow answer
+  is not taken for newer than what was read after it was asked for. An answer that is held or
+  shared keeps the time of its own read, and one put together from several the oldest of them.
 - Every answer is held under the login that read it, named by the token's fingerprint as
   upstream's `credentialScope` is: pages, listings, line counts, the viewer, summaries. A routed
   read names the login it is kept to. A change of the source control accounts in Settings drops

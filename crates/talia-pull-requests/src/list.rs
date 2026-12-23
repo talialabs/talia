@@ -888,6 +888,12 @@ impl Listing {
     /// An answer given less than `ttl` ago, or `merged_ttl` for a merged pull
     /// request.
     pub(crate) fn held(&self, key: &str, ttl: i64, merged_ttl: i64) -> Option<Value> {
+        let held = self.held_since(key, ttl, merged_ttl)?;
+        Some(held.0)
+    }
+
+    /// [`Self::held`], with when the host was asked for it.
+    pub(crate) fn held_since(&self, key: &str, ttl: i64, merged_ttl: i64) -> Option<(Value, i64)> {
         let cache = lock(&self.cache);
         let held = cache.get(key)?;
         let ttl = if held.value["state"] == "merged" {
@@ -895,7 +901,14 @@ impl Listing {
         } else {
             ttl
         };
-        (self.clock.now_millis() - held.at < ttl).then(|| held.value.clone())
+        (self.clock.now_millis() - held.at < ttl).then(|| (held.value.clone(), held.read_at))
+    }
+
+    /// Notes that the answer just kept was asked for at `read_at`.
+    pub(crate) fn dated(&self, key: &str, read_at: i64) {
+        if let Some(held) = lock(&self.cache).get_mut(key) {
+            held.read_at = read_at;
+        }
     }
 
     /// Forgets one answer.
@@ -939,7 +952,13 @@ impl Listing {
         }
         let diff = key.starts_with("diff ");
         let at = self.clock.now_millis();
-        cache.insert(key, Answered { at, value, about });
+        let answered = Answered {
+            at,
+            read_at: at,
+            value,
+            about,
+        };
+        cache.insert(key, answered);
         if !diff {
             return;
         }
@@ -1906,6 +1925,8 @@ impl Listing {
         cursor: Option<&Cursor>,
         given: Option<&Value>,
     ) -> Batch {
+        // Before the host is asked, so that a slow answer keeps its true age.
+        let observed = self.clock.now_millis();
         match self.list_one(repository, input, viewer, cursor).await {
             Ok(mut page) => {
                 self.resolve_mergeability(&repository.host, &mut page.rows)
@@ -1913,7 +1934,6 @@ impl Listing {
                 if page.continues {
                     request_viewer(&mut page.rows, input, viewer);
                 }
-                let observed = self.clock.now_millis();
                 let items: Vec<&ListRow> =
                     page.rows.iter().filter(|row| unsent(row, cursor)).collect();
                 let entries = items
@@ -2027,6 +2047,7 @@ impl Listing {
                 })
                 .collect();
             let cursor = cursor_of(first);
+            let observed = self.clock.now_millis();
             let searched = self
                 .search_across(&first.host, &names, input, viewer, cursor, &seen)
                 .await;
@@ -2065,7 +2086,6 @@ impl Listing {
             }
             self.resolve_mergeability(&first.host, &mut page.rows).await;
             request_viewer(&mut page.rows, input, viewer);
-            let observed = self.clock.now_millis();
             let boundary = page.rows.iter().map(|row| row.updated_at.as_str()).min();
 
             join_all(chunk.iter().map(|&(repository, viewer)| {

@@ -429,9 +429,9 @@ impl Listing {
         cursor: Option<&Cursor>,
         given: Option<&str>,
     ) -> Part {
+        let observed = self.clock.now_millis();
         match slice(api, repository, viewer, asked, cursor).await {
             Ok(found) => {
-                let observed = self.clock.now_millis();
                 let items: Vec<&ListRow> = found
                     .rows
                     .iter()
@@ -642,6 +642,7 @@ impl Listing {
         number: u64,
     ) -> Result<Value, ApiError> {
         let (host, name) = (repository.host.as_str(), repository.name.as_str());
+        let observed_at = self.clock.now_millis();
         let pull = api.pull(host, name, number).await?;
         let path = pull_path(name, number)?;
         let status = async { api.get(host, &format!("{path}/status")).await };
@@ -724,7 +725,7 @@ impl Listing {
             "baseBranch": pull["targetBranch"],
             "createdAt": pull["createdAt"],
             "updatedAt": pull["updatedAt"],
-            "observedAt": self.clock.now_millis(),
+            "observedAt": observed_at,
             "mergedAt": pull["mergedAt"],
             "closedAt": pull["closedAt"],
             "reviewers": said::actors(&json!(reviewers), host),
@@ -776,6 +777,7 @@ impl Listing {
         number: u64,
     ) -> Result<Value, ReadFailure> {
         let (host, name) = (repository.host.as_str(), repository.name.as_str());
+        let observed_at = self.clock.now_millis();
         let pull = api.pull(host, name, number).await;
         let pull = pull.map_err(|error| failure(&error))?;
         let stats = match pull["headOid"].is_string() {
@@ -795,7 +797,7 @@ impl Listing {
             "closedAt": pull["closedAt"],
             "mergedAt": pull["mergedAt"],
             "updatedAt": pull["updatedAt"],
-            "observedAt": self.clock.now_millis(),
+            "observedAt": observed_at,
             "isDraft": pull["draft"] == true,
             "author": said::actor(&pull["author"], host),
         });
