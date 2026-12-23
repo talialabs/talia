@@ -154,6 +154,14 @@ const FIRST: &[(&str, Scene)] = &[
     ("limits", |app| settings_scenes::limits(app, false, 46)),
     ("signed-out", |app| sign_in_scenes::signed_out(app, false)),
     ("account", |app| sign_in_scenes::account(app, false, true)),
+    ("account-chatgpt", |app| {
+        sign_in_scenes::chatgpt(app, false, true)
+    }),
+    ("account-chatgpt-out", |app| {
+        sign_in_scenes::chatgpt(app, true, false)
+    }),
+    ("accounts", |app| sign_in_scenes::accounts(app, false)),
+    ("accounts-dark", |app| sign_in_scenes::accounts(app, true)),
     ("sign-in", |app| sign_in_scenes::dialog(app, false)),
     ("sign-in-dark", |app| sign_in_scenes::dialog(app, true)),
     ("scheduled", |app| {
@@ -211,6 +219,7 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("issues-views", |app| issues_scenes::views(app, false)),
     ("issue-reactions", |app| issues_scenes::react(app, false)),
+    ("issue-rewrite", |app| issues_scenes::rewrite(app, false)),
     ("issue-labels", |app| issues_scenes::pick_labels(app, false)),
     ("issue-labels-dark", |app| {
         issues_scenes::pick_labels(app, true)
@@ -399,8 +408,18 @@ const FIRST: &[(&str, Scene)] = &[
     ("new-thread-dark", |app| new_thread(app, true)),
     ("row-menu", |app| threads_scenes::row_menu(app, false)),
     ("row-menu-dark", |app| threads_scenes::row_menu(app, true)),
+    ("row-buttons", |app| threads_scenes::row_buttons(app, false)),
+    ("row-buttons-dark", |app| {
+        threads_scenes::row_buttons(app, true)
+    }),
     ("snooze", |app| threads_scenes::snooze(app, false)),
     ("snooze-dark", |app| threads_scenes::snooze(app, true)),
+    ("snoozed-shelf", |app| {
+        threads_scenes::snoozed_shelf(app, false);
+    }),
+    ("snoozed-shelf-dark", |app| {
+        threads_scenes::snoozed_shelf(app, true);
+    }),
     ("custom-snooze", |app| {
         threads_scenes::custom_snooze(app, false)
     }),
@@ -450,6 +469,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("actions-delete-dark", |app| {
         actions_scenes::delete(app, true)
     }),
+    ("actions-running", |app| actions_scenes::running(app, false)),
+    ("actions-running-dark", |app| {
+        actions_scenes::running(app, true)
+    }),
+    ("actions-icons", |app| actions_scenes::icons(app, false)),
+    ("actions-icons-dark", |app| actions_scenes::icons(app, true)),
     ("streaming", |app| streaming(app, false)),
     ("streaming-dark", |app| streaming(app, true)),
     ("stopped", stopped),
@@ -540,6 +565,7 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
         branches: Arc::new(("/work/lighthouse".into(), branches())),
         run: None,
         changes: Some(Changes {
+            cwd: "/work/lighthouse".into(),
             branch: Some("feat/fog-signal".into()),
             base: Some("main".into()),
             insertions: 42,
@@ -1122,6 +1148,7 @@ pub(crate) fn actions(app: &mut App, dark: bool) {
             },
             ..Detail::default()
         }),
+        typed: None,
     }));
 }
 

@@ -44,7 +44,6 @@ export default {
   },
   // The lines a file change added and removed, which the redesign shows
   // (talia-timeline, counts.rs). The pinned app has no such keys.
-  adds: { additions: "counted for the redesign", deletions: "counted for the redesign" },
   async run(t) {
     await t.connect();
     const { threadId, thread } = await openThread(t);

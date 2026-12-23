@@ -41,6 +41,9 @@ What `native/` does with a thread. The layout of the workspace is in
 - The web app connects to every saved environment at once and lists their
   threads together. This app shows one server at a time; one that was opened
   stays connected, with what was written there, until the app is closed.
+  Notifications and the Dock number count every connected server (a click
+  switches to it); one not opened since the app started tells nothing, where
+  the web app would.
 - Rune's own drawing of a diagram it cannot draw is the bare source, with no
   head, so the app gives it a renderer of its own. A renderer, as a `diff`
   frame, keeps Rune from caching a text, so only a text with such a block has
@@ -214,6 +217,13 @@ task).
 - A new thread is launched with its first message
   (`orchestration.launchThread`), in the project's folder or a new worktree,
   whose setup is shown above the answer.
+- A launch and a message's steps are sent again after a broken connection, with
+  the same ids, for a minute by the wall clock. A launch without an answer then
+  gives its words back and is said to be unknown; so is a message whose last
+  step had gone. A read whose answer changes something (before a deletion,
+  before a branch is checked out) is asked once.
+- The access and model chosen in the field stay chosen until the thread's row
+  has them.
 - Right-click on a row, or the Menu key on one: pin, snooze or wake, settle,
   mark unread, rename, regenerate title, copy link, copy other (thread id,
   branch, path), archive, delete. On the pointer's arrival a row has buttons:
@@ -298,12 +308,20 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   server has no `scratchWorkspaceRoot`.
 - "Previous worktree" under "Work in"; the branch list with search, pages, switch
   and create; the base branch of a new worktree with "Start from remote".
+- From a pull request, in the list of refs: a typed number, address or checkout
+  command, and the project's open requests. The dialog resolves it
+  (`git.resolvePullRequest`) and checks it out in the folder or a worktree
+  (`git.preparePullRequestThread`); the first send links the thread to it.
+  `client/src/starts/pull.rs` (checked against the web app's code by
+  `tests/upstream/pull_start.mjs`), `app/src/app/starts/pull.rs`,
+  `starts_view/pull.rs`. Unlike the web app, the dialog's buttons and the list are
+  not switched off for a session without the right to write: the server's refusal
+  is shown. A worktree made this way runs the project's setup script, and the
+  server only logs a script that did not start.
 - Not built, each with its web file under `apps/web/src/`: a new project
   (`hooks/useNewProject.ts`, `projects.createNew`); a GitHub or GitLab repository
   found by search and cloned (`CommandPalette.tsx`, `sourceControl.lookupRepository`,
-  `sourceControl.cloneRepository`; the clone's banner exists); from a pull request
-  (`PullRequestThreadDialog.tsx`, `git.resolvePullRequest`,
-  `git.preparePullRequestThread`; the thread from an issue has the picker); the
+  `sourceControl.cloneRepository`; the clone's banner exists); the
   repositories of a project of several (`hooks/useWorktreeRepositoryChoices.ts`,
   `workspace.listFolders`); the keyboard command `chat.newWithoutProject`.
 - Not built and needing a reviewer of its own, because it decides which commands
@@ -372,11 +390,16 @@ client cannot read stay in the list that is written. Characters that are not
 drawn, or that turn the order of others round, are shown as their numbers. The
 command field takes lines; Cmd or Ctrl with Return saves.
 
-Missing against the web app: the icon picker, the preview address and opening
-it, an action's keyboard shortcut (deleting an action leaves a shortcut the web
-app gave it), stopping the server an action started, and the action run last is
-forgotten when the app ends. The form keeps the icon and the preview fields of an
-action it changes.
+An action has an icon and, if wanted, a preview address that is opened once a run
+has typed its command, without waiting for the server to answer, as in the web
+app: as a tab of the Browser where the server draws one, else in this machine's
+browser (a loopback address becomes the server's host when that is on a private
+network). The web app opens nothing in that second case. The card shows a dot and
+Stop while a server of this thread listens on the address's port. The action run
+last is a device preference.
+
+Missing against the web app: an action's keyboard shortcut (deleting an action
+leaves a shortcut the web app gave it) and the Servers section of the card.
 
 ## What is not sent
 
@@ -395,7 +418,9 @@ ended.
 - Nothing that was pressed goes out later by itself. After a restart a message
   that was not answered is in its field again, and so is a new thread's, unless
   the server lists the thread. If the server took a message and the app was
-  killed before it heard so, the message is both sent and in the field.
+  killed before it heard so, the message is both sent and in the field, and the
+  window says that this is not known. A doubt that was said before the quit is
+  not kept.
 - There is no lock. Two apps on one folder: the last to write a thread's file
   wins, what one has sent can still be a draft of the other, and a picture can
   go from disk when one removes bytes the other still names.
@@ -520,6 +545,38 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   editing), `#heading` links, pictures from the web and `data:` addresses,
   HTML such as `<img>`.
 - Not built yet: editing, CSV and TSV as a table, PDF, HTML as a page.
+
+## Settings, and names in the tree
+
+- Row 25 so far (`app/src/app/settings.rs`, `settings_page.rs`, `client/src/settings.rs`): the page and the way back,
+  the theme, defaults for new threads, providers with their state, on/off and signing in again (`app/sign_in.rs`,
+  `sign_in_view.rs`), scheduled tasks. Pages are one table (`Page`, `NOT_BUILT`).
+- Open from row 25: adding, renaming and removing a provider's account. `app/providers.rs` and `providers_view.rs` are
+  empty places for it; ask the lead whose they are. Code there that deletes an account or stores a key is reviewed first.
+- Rune names an element without a key by its place among its siblings. Give a key to whatever holds a button or a field
+  and comes after a part that is only sometimes there, or a press or a key arriving with that part is lost.
+- `app/tests/it/still.rs` fails when a control is at another place than before. It sees only the states a test draws and
+  then waits for, and cannot tell apart two controls of one name under the same keys. The one-frame case (a release
+  handled in the frame that brings the news) stays possible for anything without a key.
+- A new key changes the path a test clicks (`"code-0/copy"`): two shapes of one thing (a diagram and its source) are
+  built alike instead.
+
+## Issues
+
+The issues page (`issues_view.rs`, `app/issues.rs`, `client/issues.rs`) and one issue beside its list or beside a thread: list, search, filters, sort, comment, close and reopen, labels, assignees, reactions, title and description. In a narrow window the issue stands alone with "Back to issues". Saved views are one piece any list can use (`ViewsPage`, `saved_views_view.rs`); they and the last filter are two files in the app's folder.
+
+Surprises: the web app has no "start a thread from an issue". A multi-line field of rune posts on Return unless `return_inserts_newline` is set. A refusal in `main.notice` is only drawn in the message field, so a page has to draw it itself.
+
+Only tried with scripted answers, not against a server with a fake GitHub: reactions, rewriting title or text, assignees.
+
+## Settings: defaults, theme, accounts
+
+- The web app's switch "Start from remote" (Worktrees, "Creation") is under "New threads" on the Threads page until
+  this app has that page: `settings_page::start_from_remote_row`.
+- A Codex the server runs itself is told from the user's own by the way `chatgpt-change-account` in its sign-in
+  state: both have a way `chatgpt`. Its card lists the saved ChatGPT accounts. It cannot be installed from here.
+- The rows carry the web app's setting ids (`preferences_view::marked`); the search finds them once
+  `preferences::BUILT` has `color-scheme`, `default-model`, `fallback-model`, `default-permissions`, `new-threads`.
 
 ## What is missing
 

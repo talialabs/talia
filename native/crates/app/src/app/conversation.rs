@@ -153,28 +153,39 @@ impl Main {
             return;
         };
         let (model, access) = self.take_changes(Some(&row));
-        if let Some(access) = access {
-            let id = self.new_id("command");
-            let set = commands::access(&id, &row.id, access);
-            self.call(Call::command(set), |main, answer| {
-                if let Err(refusal) = answer {
-                    main.notice = Some(refusal.text);
-                }
-            });
-        }
         let id = self.new_id("command");
         let message = retry::payload(&id, &row.id, &failed, model.as_ref());
         self.notice = None;
         self.conversation.retrying = Some(failed.run);
-        self.message_sent_off(&row.id);
         let thread = row.id.clone();
+        // On its way from here on, so that nobody goes back in the thread between the two calls.
+        self.message_sent_off(&thread);
+        let Some(access) = access else {
+            self.send_again(thread, message);
+            return;
+        };
+        // The message goes only once the thread has the access: never with more than was chosen.
+        let id = self.new_id("command");
+        let set = commands::access(&id, &row.id, access);
+        self.call(Call::command(set), |main, answer| match answer {
+            Ok(_) => main.send_again(thread, message),
+            Err(refusal) => {
+                main.conversation.retrying = None;
+                main.message_answered(&thread, None);
+                main.say_not_sent(&thread, &refusal.text, false);
+            }
+        });
+    }
+
+    fn send_again(&mut self, thread: String, message: Value) {
         self.call(Call::command(message), move |main, answer| {
             let taken = answer.as_ref().ok();
             let sequence = taken.and_then(|answer| answer["sequence"].as_i64());
             main.message_answered(&thread, sequence);
             if let Err(refusal) = answer {
                 main.conversation.retrying = None;
-                main.notice = Some(format!("Not sent. {}", refusal.text));
+                let maybe = refusal.tag == NOT_REACHED && !refusal.never_sent();
+                main.say_not_sent(&thread, &refusal.text, maybe);
             }
         });
     }
@@ -386,7 +397,9 @@ impl Main {
             },
             None => Opened::Failed("The file cannot be read.".to_owned()),
         };
+        let path = key.1.clone();
         self.conversation.files.insert(key, opened);
+        self.file_read_again(&path);
         self.load_markdown_pictures();
     }
 

@@ -39,8 +39,13 @@ pub struct State {
     pub editing: Option<super::project::Editing>,
     /// The folder whose `t3.json` was read, and what it offers.
     pub(crate) offered: (String, Vec<Offered>),
-    /// The action each project ran last.
-    pub(crate) last_run: HashMap<String, String>,
+    /// How many actions were run, by which each run is known again.
+    pub(crate) runs: u64,
+    /// The address to open once the command of this run is in its terminal: the run's number, the
+    /// thread and the address as its row showed it.
+    pub(crate) preview_after: Option<(u64, String, String)>,
+    /// A server is being stopped.
+    pub(crate) stopping: bool,
     /// A changed list of actions is on its way to the server: a second change would be made from
     /// the list it replaces.
     pub(crate) saving_actions: bool,
