@@ -386,3 +386,203 @@ async fn t165d_a_push_remote_there_is_kept_and_obeyed() {
     assert_eq!(world.git(folder, &get), "origin");
     assert_eq!(push_refusal(&world, folder, "feature/move").await, None);
 }
+
+fn child_of(world: &World, name: &str, how: &[&str]) -> (PathBuf, Extra) {
+    let child = world.dir.path().join(name);
+    let folder = child.to_str().unwrap();
+    let mut add = vec!["worktree", "add", "--quiet"];
+    let (options, start) = how.split_at(how.len() - 1);
+    add.extend(options);
+    add.push(folder);
+    add.extend(start);
+    world.git(&world.source, &add);
+    write(&child, &format!("{name}.txt"), name);
+    world.commit(&child, name);
+    let extra = Extra {
+        cwd: Some(folder.to_owned()),
+        branch: format!("t3code/moved/01234567/{name}"),
+    };
+    (child, extra)
+}
+
+/// Each branch is judged by itself, a checkout on no branch too.
+#[tokio::test]
+async fn t165e_every_branch_arrives_with_what_it_is() {
+    let world = private_work(&[
+        REMOTE,
+        &["update-ref", "refs/remotes/acme/pr", "HEAD"],
+        &["branch", "other", "main"],
+        &["config", "branch.other.talia-private", "else/where.private"],
+    ]);
+    let kids = [
+        child_of(
+            &world,
+            "by-hand",
+            &["--no-track", "-b", "by-hand", "acme/pr"],
+        ),
+        child_of(&world, "loose", &["--detach", "acme/pr"]),
+        child_of(&world, "whose", &["other"]),
+        child_of(&world, "plain", &["-b", "plain", "main"]),
+    ];
+    world.git(&world.source, &["reset", "--quiet", "--hard"]);
+    world.git(&world.source, &["clean", "--quiet", "-fdx"]);
+    world.git(&world.source, &["switch", "--quiet", "main"]);
+    write(&world.source, "mine.txt", "public\n");
+    let extras = kids.into_iter().map(|(_, extra)| extra).collect();
+    let package = world.pack(extras).await.unwrap();
+    let applied = world.apply(&package).await.unwrap();
+    assert!(!applied.unnamed_private);
+    let note = |name: &str| {
+        let branch = format!("t3code/moved/01234567/{name}");
+        note_in(&world, &world.there, &branch)
+    };
+    assert_eq!(note("by-hand"), NAME);
+    assert_eq!(note("loose"), NAME);
+    assert_eq!(note("whose"), "else/where.private");
+    assert_eq!(note("plain"), "");
+    assert_eq!(note_in(&world, &world.there, "main"), "");
+}
+
+/// The commands of a pack, without what the look's own reads are.
+async fn commands(world: &World, trace: &Path) -> Vec<String> {
+    let mut env = environment(world.dir.path());
+    env.insert("GIT_TRACE".into(), trace.into());
+    let ids = Arc::new(CountingUuids::default());
+    let repo = Repo::new(GitDriver::new(GitSettings::new(env), ids).without_hooks());
+    let thread = thread();
+    let tip = world.git(&world.source, &["rev-parse", "HEAD"]);
+    let request = PackRequest {
+        thread: &thread,
+        cwd: world.source.to_str().unwrap(),
+        handoff_id: HANDOFF,
+        confirming: false,
+        extras: Vec::new(),
+    };
+    if let Err(refused) = pack_from(&repo, &world.source, &tip, request).await {
+        panic!("{}", refused.message);
+    }
+    let text = fs::read_to_string(trace).unwrap();
+    let built_in = text
+        .lines()
+        .filter_map(|line| line.split_once("trace: built-in: "));
+    built_in.map(|(_, command)| command.to_owned()).collect()
+}
+
+/// Nothing private: only settings are read, never commits, refs or logs.
+#[tokio::test]
+async fn t165e_an_ordinary_repository_is_not_looked_into() {
+    let forked: &[&[&str]] = &[
+        &["remote", "add", "fork", "https://example.com/me/app.git"],
+        &["config", "branch.feature/move.pushRemote", "fork"],
+        &["update-ref", "refs/remotes/gone/pr", "HEAD"],
+    ];
+    for how in [&[] as &[&[&str]], forked] {
+        let world = private_work(how);
+        let trace = world.dir.path().join("trace");
+        let commands = commands(&world, &trace).await;
+        for command in &commands {
+            println!("{command}");
+        }
+        let settings = commands.iter().filter(|it| it.contains("talia-private"));
+        assert_eq!(settings.count(), 2, "the trace shows the look's reads");
+        let looks = ["for-each-ref", "log -g", "rev-list --stdin"];
+        for look in looks {
+            assert!(!commands.iter().any(|it| it.contains(look)), "{look}");
+        }
+        assert!(!commands.iter().any(|it| it.contains("/private/")));
+    }
+}
+
+/// Settings that git itself stumbles over, in an ordinary repository.
+#[tokio::test]
+async fn t165e_an_ordinary_repository_with_an_odd_setting_is_handed_off() {
+    let world = private_work(&[]);
+    let config = world.source.join(".git/config");
+    let mut text = fs::read_to_string(&config).unwrap();
+    text.push_str("[branch \"odd\"]\n\ttalia-privates\n\tpushRemote\n");
+    fs::write(&config, text).unwrap();
+    let package = world.pack(Vec::new()).await;
+    let package = package.unwrap_or_else(|refused| panic!("{}", refused.message));
+    let applied = world.apply(&package).await.unwrap();
+    assert!(!applied.unnamed_private);
+    assert_eq!(note_in(&world, &world.there, "feature/move"), "");
+}
+
+/// Public work whose public remote is not called `origin`, beside a private
+/// one: allowed where it comes from.
+#[tokio::test]
+#[ignore = "a limit: the move looks against origin, not where the branch goes"]
+async fn t165e_public_work_without_an_origin_is_not_noted() {
+    let ways: [&[&[&str]]; 2] = [
+        &[&["remote", "rename", "origin", "public"], REMOTE],
+        // The private repository is `origin`.
+        &[
+            &["remote", "rename", "origin", "public"],
+            &["remote", "add", "origin", PRIVATE],
+            &["config", "branch.feature/move.remote", "public"],
+        ],
+    ];
+    let mut wrong = Vec::new();
+    for (number, how) in ways.into_iter().enumerate() {
+        let world = private_work(how);
+        let there = if number == 0 { "acme/pr" } else { "origin/pr" };
+        let private = world.git(
+            &world.source,
+            &["commit-tree", "main^{tree}", "-p", "main", "-m", "private"],
+        );
+        let full = format!("refs/remotes/{there}");
+        world.git(&world.source, &["update-ref", &full, &private]);
+        let settings = GitSettings::new(environment(world.dir.path()));
+        let driver = GitDriver::new(settings, Arc::new(CountingUuids::default()));
+        let source = "refs/heads/feature/move";
+        let looked = driver.refuse_private_commits(
+            &world.source,
+            source,
+            Some("feature/move"),
+            Some("public"),
+        );
+        looked.await.unwrap();
+        let package = world.pack(Vec::new()).await.unwrap();
+        world.apply(&package).await.unwrap();
+        let note = note_in(&world, &world.there, "feature/move");
+        if !note.is_empty() {
+            wrong.push((number, note));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+}
+
+/// A ref that names a branch the move does not bring touches no other branch.
+#[tokio::test]
+async fn t165e_a_made_up_branch_of_a_private_ref_is_not_noted() {
+    let world = private_work(&[]);
+    let package = world.pack(Vec::new()).await.unwrap();
+    let prefix = format!("refs/t3code/handoff/{HANDOFF}");
+    let bundle = world.dir.path().join("made.bundle");
+    fs::write(&bundle, &package.bytes).unwrap();
+    let bundle = bundle.to_str().unwrap();
+    let all = format!("+{prefix}/*:{prefix}/*");
+    world.git(&world.source, &["fetch", "--quiet", bundle, &all]);
+    for branch in ["main", "x.talia-private=1", "feature/other"] {
+        let marker = format!("{prefix}/private/{NAME}/{branch}");
+        world.git(&world.source, &["update-ref", &marker, &package.snapshot]);
+    }
+    let format = "--format=%(refname)";
+    let listed = world.git(&world.source, &["for-each-ref", format, &prefix]);
+    let mut args = vec!["bundle", "create", "--quiet", bundle];
+    args.extend(listed.lines());
+    world.git(&world.source, &args);
+    let bytes = fs::read(bundle).unwrap();
+    let before = world.git(&world.there, &["config", "--local", "--list"]);
+    let sent = Bundle {
+        attachment_id: "pending-bundle".to_owned(),
+        branch: package.branch.clone(),
+        tip: package.tip.clone(),
+        snapshot: package.snapshot.clone(),
+    };
+    let applied = world.apply_sent(&bytes, &sent, &[]).await.unwrap();
+    assert!(applied.unnamed_private);
+    let after = world.git(&world.there, &["config", "--local", "--list"]);
+    let note = "branch.feature/move.talia-private=unknown/unknown.private";
+    assert_eq!(after, format!("{before}\n{note}"));
+}
