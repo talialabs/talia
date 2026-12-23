@@ -132,6 +132,7 @@ fn dropped_notice(
         restart_continuation_of_run_id: None,
         usage_limit_continuation_of_run_id: None,
         manual_continuation_of_run_id: None,
+        retry_of_run_id: None,
         steer_follow_up_of_run_id: None,
         steer_follow_up_after_run_ordinal: None,
         usage_limit_recovery_request_id: None,
