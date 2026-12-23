@@ -176,17 +176,9 @@ async fn a_restart_of_the_server_is_survived() {
     .await;
     send(&client, "too early");
     // Its text comes back, because nobody took it.
-    let back = async {
-        loop {
-            if let Some(event) = client.event() {
-                return event;
-            }
-            tokio::task::yield_now().await;
-        }
-    };
-    let back = tokio::time::timeout(PATIENCE, back)
-        .await
-        .expect("an event");
+    // Before it may stand that the server took the message of before the restart.
+    let back = event(&mut client);
+    let back = back.await;
     assert!(
         matches!(&back, Event::NotSent { message, .. } if message.text == "too early"),
         "{back:?}"

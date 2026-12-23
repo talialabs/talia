@@ -38,7 +38,11 @@ pub struct State {
 }
 
 enum Order {
-    Keep(Vec<Unsent>),
+    /// The drafts as they are now; `at_once` when more than words changed.
+    Keep {
+        all: Vec<Unsent>,
+        at_once: bool,
+    },
     Flush(mpsc::Sender<()>),
 }
 
@@ -87,6 +91,8 @@ impl Drop for Keeper {
 
 fn write(mut shelf: Shelf, orders: &mpsc::Receiver<Order>, failed: &Mutex<Option<String>>) {
     let mut next: Option<Vec<Unsent>> = None;
+    // What a full disk refused: tried again with the next change, and at a quit.
+    let mut refused: Option<Vec<Unsent>> = None;
     let mut put_off = 0;
     loop {
         let order = match next {
@@ -94,10 +100,10 @@ fn write(mut shelf: Shelf, orders: &mpsc::Receiver<Order>, failed: &Mutex<Option
             Some(_) => orders.recv_timeout(PAUSE),
         };
         let (done, ends) = match order {
-            Ok(Order::Keep(all)) => {
+            Ok(Order::Keep { all, at_once }) => {
                 next = Some(all);
                 put_off += 1;
-                if put_off < MOST_PUT_OFF {
+                if !at_once && put_off < MOST_PUT_OFF {
                     continue;
                 }
                 (None, false)
@@ -107,11 +113,13 @@ fn write(mut shelf: Shelf, orders: &mpsc::Receiver<Order>, failed: &Mutex<Option
             Err(RecvTimeoutError::Disconnected) => (None, true),
         };
         put_off = 0;
-        if let Some(all) = next.take()
-            && let Err(error) = shelf.keep(&all)
-        {
-            let mut failed = failed.lock().unwrap_or_else(PoisonError::into_inner);
-            *failed = Some(error.to_string());
+        if let Some(all) = next.take().or_else(|| done.as_ref().and(refused.take())) {
+            refused = None;
+            if let Err(error) = shelf.keep(&all) {
+                let mut failed = failed.lock().unwrap_or_else(PoisonError::into_inner);
+                *failed = Some(error.to_string());
+                refused = Some(all);
+            }
         }
         if let Some(done) = done {
             let _ = done.send(());
@@ -127,6 +135,15 @@ fn of<'a>(all: &'a mut BTreeMap<String, Unsent>, thread: &str) -> &'a mut Unsent
         thread: thread.to_owned(),
         ..Unsent::default()
     })
+}
+
+/// What of the drafts is not words: which threads have one, and what is on its way.
+fn marks(all: &[Unsent]) -> Vec<(&str, usize, Option<bool>)> {
+    let marked = all.iter().map(|one| {
+        let asked = one.asked.as_ref().map(|asked| asked.payload.is_null());
+        (one.thread.as_str(), one.sending.len(), asked)
+    });
+    marked.collect()
 }
 
 fn message(outgoing: &Outgoing) -> Message {
@@ -301,7 +318,12 @@ impl Main {
             }
             self.unsent.warned = too_much;
             if let Some(keeper) = &self.unsent.keeper {
-                keeper.send(Order::Keep(now.clone()));
+                // A message that goes or is taken must not be a pause behind on the disk.
+                let at_once = marks(&now) != marks(&self.unsent.kept);
+                keeper.send(Order::Keep {
+                    all: now.clone(),
+                    at_once,
+                });
             }
             self.unsent.kept = now;
         }

@@ -115,6 +115,10 @@ fn hash(bytes: &[u8]) -> u64 {
     })
 }
 
+fn file_name(thread: &str) -> String {
+    format!("{:016x}.json", hash(thread.as_bytes()))
+}
+
 /// The folder of one server's drafts. What else is kept for the server is beside it.
 fn server_folder(store: &Store, server: &str) -> PathBuf {
     // The id comes from the server: only a plain one is a folder's name as it is.
@@ -173,7 +177,10 @@ impl Shelf {
         let mut broken = false;
         let entries = std::fs::read_dir(&shelf.folder).into_iter().flatten();
         for name in entries.filter_map(|entry| entry.ok()?.file_name().into_string().ok()) {
-            if name.ends_with(".blob") {
+            if name.ends_with(".new") {
+                // A write that was cut off, by a crash or a full disk.
+                let _ = std::fs::remove_file(shelf.folder.join(&name));
+            } else if name.ends_with(".blob") {
                 blobs.push(name);
             } else if name.ends_with(".json") {
                 let text = std::fs::read_to_string(shelf.folder.join(&name)).unwrap_or_default();
@@ -196,35 +203,64 @@ impl Shelf {
         (shelf, all)
     }
 
-    /// Makes the files say what `all` says: writes what changed and removes what is gone.
+    /// Makes the files say what `all` says: removes what is gone and writes what changed. A full
+    /// disk does not keep what was sent: removing comes first, and each thread is written by
+    /// itself.
     ///
     /// # Errors
-    /// When a file cannot be written. What was there before is still there.
+    /// The first file that could not be written or removed. What was there before of a thread that
+    /// could not be written is still there.
     pub fn keep(&mut self, all: &[Unsent]) -> io::Result<()> {
-        let mut kept = HashMap::new();
+        let all: Vec<(String, &Unsent)> = { all.iter() }
+            .filter(|draft| !draft.is_empty())
+            .map(|draft| (file_name(&draft.thread), draft))
+            .collect();
+        let mut failed = None;
+        let wanted: HashSet<&str> = all.iter().map(|(name, _)| name.as_str()).collect();
+        let folder = &self.folder;
+        self.written.retain(|name, _| {
+            if wanted.contains(name.as_str()) {
+                return true;
+            }
+            let removed = remove(&folder.join(name));
+            let stays = removed.is_err();
+            failed = failed.take().or(removed.err());
+            stays
+        });
         let mut referred = HashSet::new();
         let mut taken = 0;
-        for draft in all.iter().filter(|draft| !draft.is_empty()) {
-            let value = self.write(draft, &mut referred, &mut taken)?;
-            let name = format!("{:016x}.json", hash(draft.thread.as_bytes()));
-            let text = talia_json::stringify(&value);
-            if self.written.get(&name) != Some(&text) {
-                write_private(&self.folder, &name, text.as_bytes())?;
-            }
-            kept.insert(name, text);
-        }
-        for name in self.written.keys() {
-            if !kept.contains_key(name) {
-                remove(&self.folder.join(name))?;
+        for (name, draft) in all {
+            if let Err(error) = self.keep_one(name, draft, &mut referred, &mut taken) {
+                failed.get_or_insert(error);
             }
         }
-        self.written = kept;
+        if let Some(error) = failed {
+            // A file that stayed as it was may name bytes, so none goes now.
+            self.stored.extend(referred);
+            return Err(error);
+        }
         // Only now, when no file names them any more.
         for name in self.stored.difference(&referred) {
             remove(&self.folder.join(name))?;
         }
         self.stored = referred;
         self.named.retain(|(_, name)| self.stored.contains(name));
+        Ok(())
+    }
+
+    fn keep_one(
+        &mut self,
+        name: String,
+        draft: &Unsent,
+        referred: &mut HashSet<String>,
+        taken: &mut usize,
+    ) -> io::Result<()> {
+        let value = self.write(draft, referred, taken)?;
+        let text = talia_json::stringify(&value);
+        if self.written.get(&name) != Some(&text) {
+            write_private(&self.folder, &name, text.as_bytes())?;
+            self.written.insert(name, text);
+        }
         Ok(())
     }
 
@@ -543,6 +579,29 @@ mod tests {
         store.forget_unsent("a server").unwrap();
         store.forget_unsent("a server").unwrap();
         assert_eq!(Shelf::open(&store, "a server").1, []);
+    }
+
+    #[test]
+    fn a_write_that_fails_holds_up_no_other() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::in_home(home.path());
+        let (mut shelf, _) = Shelf::open(&store, "a server");
+        let sent = draft("sent", "gone by now", Vec::new());
+        shelf.keep(std::slice::from_ref(&sent)).unwrap();
+
+        // Nothing can be renamed over a folder, as nothing is written to a full disk.
+        let folder = server_folder(&store, "a server");
+        std::fs::create_dir(folder.join(file_name("one"))).unwrap();
+        let all = [
+            draft("one", "refused", vec![picture("a.png", 1)]),
+            draft("two", "written", Vec::new()),
+        ];
+        shelf.keep(&all).unwrap_err();
+        std::fs::write(folder.join("half.json.new"), "{").unwrap();
+
+        let found = Shelf::open(&store, "a server").1;
+        assert_eq!(found, [draft("two", "written", Vec::new())]);
+        assert!(!folder.join("half.json.new").exists());
     }
 
     #[test]
