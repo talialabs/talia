@@ -37,6 +37,17 @@ pub(crate) fn pointed(el_: El, server: &Arc<str>, thread: &str, part: Part) -> E
         .w_full()
         .h(0.0);
     let (server, thread) = (Arc::clone(server), thread.to_owned());
+    // The web app's tooltip on a subagent's row comes with the keyboard's focus too.
+    let el_ = match part {
+        Part::Agent => {
+            let (of, row) = (Arc::clone(&server), thread.clone());
+            el_.on_focus_change(move |app: &mut App, on: bool, tx: &mut Tx| {
+                let keys = on && tx.focus_visible();
+                hover(app, tx, |main, now| main.point_agent(&of, &row, keys, now));
+            })
+        }
+        _ => el_,
+    };
     el_.on_hover_change(move |app: &mut App, on: bool, tx: &mut Tx| {
         hover(app, tx, |main, now| match part {
             Part::Row => main.point_row(&server, &thread, on, now),

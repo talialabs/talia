@@ -3588,6 +3588,6 @@ as the web app has them and its panel does not, a record's child that is in neit
 rest and left out) and the archived threads under this one. The archive is read where a subagent or a
 relative is not in the list: once for a connection and for each time a thread leaves the list.
 A row of one that the thread has a record of has the hover card of `SubagentTooltipContent`; it is the
-glance card's machine with a part of its own. "Close right panel" puts the whole panel away and keeps
-its tabs. Unlike the web app: the card does not come with the keyboard's focus, has no fast-mode sign,
-and names a branch or folder in one line with no middle cut.
+glance card's machine with a part of its own, and comes after 200 ms of a resting pointer or of the
+keyboard's focus. "Close right panel" puts the whole panel away and keeps its tabs. Unlike the web app:
+the card has no fast-mode sign, and names a branch or folder in one line with no middle cut.

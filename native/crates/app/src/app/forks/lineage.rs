@@ -225,14 +225,19 @@ impl Main {
             .map(|relative| relative.thread)
             .filter(|id| self.view.shell.thread(id).is_none())
             .collect();
-        // A subagent at rest may only be left out of the list until its family has been read.
+        // A subagent at rest may only be left out of the list until the family of this thread has
+        // been read.
+        let shell = &self.view.shell;
+        let family_read =
+            { self.thread() }.is_some_and(|thread| shell.settled.contains(&thread.id));
         let children: Vec<(String, bool)> = (self.thread().into_iter())
             .flat_map(|thread| thread.subagents.iter())
             .filter_map(|record| {
                 let child = record.child_thread_id.as_ref()?;
                 let here = self.view.shell.thread(child).is_some();
                 let titled = record.title.is_some();
-                (!here && !self.may_be_left_out(child)).then(|| (child.clone(), titled))
+                (!here && (family_read || !self.may_be_left_out(child)))
+                    .then(|| (child.clone(), titled))
             })
             .collect();
         let state = &self.forks.lineage;

@@ -156,6 +156,8 @@ pub(crate) fn panel(app: &mut App, dark: bool) {
     for (id, parent, title, state) in under {
         let id = format!("{id}-thread");
         let mut row = ThreadRow::sample(&id, title, "Lighthouse", state, NOW - 60_000);
+        // The project of the thread above, whose id the list's sample has.
+        row.project_id = "p1".into();
         row.listed = false;
         row.section = Section::Unlisted;
         row.kin.parent = Some(parent.into());

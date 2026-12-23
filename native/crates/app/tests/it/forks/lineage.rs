@@ -1,19 +1,23 @@
 //! The card's "Lineage": relatives, merging a fork back, disconnecting the agent's session.
 
-use rune::{Env, Runtime};
+use std::cell::Cell;
+use std::sync::Arc;
+
+use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::json;
-use talia_native::app::App;
 use talia_native::app::forks::Agents;
 use talia_native::app::right::Surface;
-use talia_native::{SIZE, host_with};
+use talia_native::app::{App, poll};
+use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::connection::State as Connection;
+use talia_native_client::shell::ShellView;
 use talia_native_client::{Action, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, Server};
 
 use super::{answered, asked};
 use crate::server::{now, until};
 use crate::window::{actions, main_of, toast, toasted};
-use crate::{FRAME, enter, scene, settle};
+use crate::{FRAME, enter, scene, scene_timed, settle};
 
 fn refusal() -> Refusal {
     Refusal {
@@ -284,4 +288,160 @@ fn the_cards_stop_ends_one_subagent_of_a_real_server_and_a_workflow() {
     });
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+thread_local! {
+    static PASSED: Cell<i64> = const { Cell::new(0) };
+}
+
+fn pass(runtime: &mut Runtime<App>, wait: i64) {
+    PASSED.set(PASSED.get() + wait);
+    runtime.update(|app, tx| {
+        poll(app, 0.0, tx);
+    });
+    settle(runtime);
+}
+
+/// The words of the hover card that is up; none where there is none.
+fn about(runtime: &Runtime<App>) -> Vec<String> {
+    let elements = runtime.elements();
+    (elements.iter())
+        .filter(|one| one.path.contains("agent-about") && !one.exiting)
+        .filter_map(|one| one.text.clone())
+        .collect()
+}
+
+/// The list of threads without this one, and with what else `change` does to it.
+fn relisted(runtime: &mut Runtime<App>, change: impl FnOnce(&mut ShellView)) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        change(Arc::make_mut(&mut view.shell));
+        main.show_at_once(view);
+    });
+    settle(runtime);
+}
+
+const OIL: &str = "agent-open:thread:oil-thread";
+
+#[test]
+fn a_subagents_row_has_a_card_under_a_resting_pointer_and_under_the_keys() {
+    let mut runtime = scene_timed("subagent-card", || scenes::NOW + PASSED.get());
+    relisted(&mut runtime, |shell| {
+        for row in shell
+            .threads
+            .iter_mut()
+            .filter(|row| row.id == "oil-thread")
+        {
+            let row = Arc::make_mut(row);
+            row.cwd = "/work/oil".into();
+            row.branch = Some("oil".into());
+        }
+    });
+    let rest = |runtime: &mut Runtime<App>| {
+        let (x, y) = runtime.find(OIL).expect("its row");
+        runtime.pointer_move(x, y);
+        settle(runtime);
+    };
+    rest(&mut runtime);
+    pass(&mut runtime, 199);
+    assert!(about(&runtime).is_empty());
+    pass(&mut runtime, 1);
+    let said = about(&runtime);
+    for words in [
+        "Measure the oil",
+        "Running",
+        "Branch: oil",
+        "Reading the gauge",
+    ] {
+        assert!(
+            said.iter().any(|one| one.contains(words)),
+            "{words}: {said:?}"
+        );
+    }
+    assert!(said.iter().any(|one| one.contains("5.5")), "{said:?}");
+    // The project of the thread above is not named.
+    assert!(
+        !said.iter().any(|one| one.starts_with("Project")),
+        "{said:?}"
+    );
+
+    // It goes when the pointer leaves.
+    runtime.pointer_move(5.0, 5.0);
+    settle(&mut runtime);
+    pass(&mut runtime, 500);
+    assert!(about(&runtime).is_empty());
+
+    // The keyboard's focus brings it too, and takes it along.
+    let focused = |runtime: &mut Runtime<App>| {
+        let mut key = String::new();
+        runtime.update(|_, tx| key = tx.focused().unwrap_or_default().to_owned());
+        key
+    };
+    for _ in 0..200 {
+        if focused(&mut runtime).ends_with(OIL) {
+            break;
+        }
+        runtime.key(KeyEvent::from(Key::Tab));
+        settle(&mut runtime);
+    }
+    assert!(focused(&mut runtime).ends_with(OIL), "Tab reaches the row");
+    pass(&mut runtime, 200);
+    assert!(!about(&runtime).is_empty());
+    runtime.key(KeyEvent::from(Key::Tab));
+    settle(&mut runtime);
+    pass(&mut runtime, 500);
+    assert!(about(&runtime).is_empty());
+
+    // A press takes it away, and it stays away while the pointer rests there.
+    pass(&mut runtime, 1_000);
+    rest(&mut runtime);
+    pass(&mut runtime, 200);
+    assert!(!about(&runtime).is_empty());
+    runtime.click(OIL);
+    settle(&mut runtime);
+    pass(&mut runtime, 700);
+    assert!(about(&runtime).is_empty());
+}
+
+#[test]
+fn an_archived_subagent_is_listed_and_opens_its_thread() {
+    let mut runtime = scene("subagent-card");
+    relisted(&mut runtime, |shell| {
+        shell.threads.retain(|row| row.id != "lamp-thread");
+        shell.removals += 1;
+    });
+    let number = (actions(&runtime).iter().rev())
+        .find_map(|action| match action {
+            Action::Call { number, call }
+                if call.method == "orchestration.getArchivedShellSnapshot" =>
+            {
+                Some(*number)
+            }
+            _ => None,
+        })
+        .expect("the archive is asked for");
+    let archived = |id: &str, title: &str| {
+        json!({"id": id, "projectId": "p1", "title": title, "status": "completed",
+            "createdAt": "2026-12-20T08:00:00.000Z",
+            "modelSelection": {"instanceId": "claudeAgent", "model": "claude-opus-5-5"},
+            "lineage": {"parentThreadId": "t1", "relationshipToParent": "subagent"}})
+    };
+    // One that the thread has a record of, and one that only the archive knows.
+    let threads = [
+        archived("lamp-thread", "Check the lamp"),
+        archived("thread:subagent:buoy", "Paint the buoy"),
+    ];
+    answered(&mut runtime, number, Ok(json!({"threads": threads})));
+    let gone = agents(&runtime).expect("the card").previous.rows;
+    let keys: Vec<&str> = gone.iter().map(|one| one.key.as_str()).collect();
+    for key in ["thread:lamp-thread", "thread:thread:subagent:buoy"] {
+        assert!(keys.contains(&key), "{keys:?}");
+    }
+    runtime.click("lineage-previous");
+    settle(&mut runtime);
+    runtime.click("agent-open:thread:thread:subagent:buoy");
+    settle(&mut runtime);
+    let beside = Surface::Side("thread:subagent:buoy".into());
+    assert_eq!(main_of(&runtime).surface(), Some(&beside));
 }

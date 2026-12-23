@@ -15,6 +15,8 @@ pub const WAKE: WakeKey = WakeKey::new(163);
 
 /// `OPEN_DELAY_MS`, `REOPEN_WINDOW_MS` and `CLOSE_GRACE_MS` of the shared tooltip.
 const OPEN_AFTER: Millis = 600;
+/// The `delay` of a subagent's row in the details card.
+const AGENT_OPEN_AFTER: Millis = 200;
 const REOPEN_WITHIN: Millis = 400;
 const CLOSE_AFTER: Millis = 100;
 
@@ -72,7 +74,11 @@ impl Card {
             self.part = Some(want);
             self.due = None;
         } else if self.due.is_none() {
-            self.due = Some(now + OPEN_AFTER);
+            let wait = match want {
+                Part::Agent => AGENT_OPEN_AFTER,
+                _ => OPEN_AFTER,
+            };
+            self.due = Some(now + wait);
         }
         self.due
     }
