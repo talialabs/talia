@@ -22,7 +22,21 @@ use tokio::sync::{Notify, broadcast};
 
 use super::fake::{open, policy, selection, start_turn};
 
+mod again;
+
 const SESSION: &str = "ses_1";
+
+/// What the server keeps, whoever is connected to it.
+#[derive(Default)]
+struct World {
+    /// The message a staged revert cuts from.
+    revert: Option<String>,
+    /// What was cut: by a commit that was asked for, or by a prompt.
+    committed: bool,
+    cut_by_prompt: bool,
+    /// The next commit is made, and its answer lost.
+    loses_commit: bool,
+}
 
 #[derive(Clone)]
 struct Server {
@@ -45,6 +59,60 @@ struct Server {
     reverts_fail: Arc<AtomicBool>,
     /// Nothing runs that a Stop could interrupt.
     idle: Arc<AtomicBool>,
+    world: Arc<Mutex<World>>,
+}
+
+impl Server {
+    fn world(&self) -> std::sync::MutexGuard<'_, World> {
+        self.world.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The answer about what the server keeps; `None` leaves it to the script.
+    fn keep(&self, method: &Method, path: &str, body: &Value) -> Option<(StatusCode, Value)> {
+        let rest = path.strip_prefix("/api/session/")?;
+        let (id, rest) = rest.split_once('/').unwrap_or((rest, ""));
+        let mut world = self.world();
+        let done = |data: Value| Some((StatusCode::OK, json!({ "data": data })));
+        match (method.as_str(), rest) {
+            ("GET", "") => {
+                let mut info = json!({"id": id, "location": {"directory": "/work"}});
+                if let Some(message) = &world.revert {
+                    info["revert"] = json!({ "messageID": message });
+                }
+                done(info)
+            }
+            ("GET", rest) if rest.starts_with("message/") && world.committed => {
+                let gone = json!({"_tag": "MessageNotFoundError"});
+                Some((StatusCode::NOT_FOUND, gone))
+            }
+            ("POST", "revert/stage") => {
+                world.revert = body["messageID"].as_str().map(str::to_owned);
+                None
+            }
+            ("POST", "revert/commit") => {
+                world.committed |= world.revert.take().is_some();
+                let lost = std::mem::take(&mut world.loses_commit);
+                lost.then(|| (StatusCode::BAD_GATEWAY, json!({})))
+            }
+            ("DELETE", "revert") => {
+                world.revert = None;
+                None
+            }
+            ("POST", "prompt") => {
+                world.cut_by_prompt |= world.revert.take().is_some();
+                None
+            }
+            ("POST", "fork") => {
+                let number = self.made.fetch_add(1, Ordering::Relaxed) + 1;
+                let revert = json!({ "messageID": world.revert });
+                done(json!({
+                    "id": format!("ses_{number}"), "location": {"directory": "/work"},
+                    "revert": if world.revert.is_some() { revert } else { Value::Null },
+                }))
+            }
+            _ => None,
+        }
+    }
 }
 
 async fn answer(State(server): State<Server>, method: Method, uri: Uri, body: Bytes) -> Response {
@@ -62,10 +130,10 @@ async fn answer(State(server): State<Server>, method: Method, uri: Uri, body: By
         let kind = [(header::CONTENT_TYPE, "text/event-stream")];
         return (kind, Body::from_stream(stream)).into_response();
     }
+    let body: Value = serde_json::from_slice(&body).unwrap_or_default();
     if method != Method::GET {
         let mut calls = server.calls.lock().unwrap_or_else(PoisonError::into_inner);
-        let body = serde_json::from_slice(&body).unwrap_or_default();
-        calls.push((format!("{method} {path}"), body));
+        calls.push((format!("{method} {path}"), body.clone()));
     }
     let json = |status: StatusCode, value: Value| {
         let kind = [(header::CONTENT_TYPE, "application/json")];
@@ -93,6 +161,10 @@ async fn answer(State(server): State<Server>, method: Method, uri: Uri, body: By
             StatusCode::INTERNAL_SERVER_ERROR,
             json!({"_tag": "UnknownError"}),
         );
+    }
+    let kept = server.keep(&method, path, &body);
+    if let Some((status, value)) = kept {
+        return json(status, value);
     }
     match (method.as_str(), path) {
         ("GET", path) if path.contains("/message/") => {
@@ -136,7 +208,8 @@ pub struct Second {
     events: AdapterEvents,
     thread: ProviderThread,
     runs: i64,
-    _home: tempfile::TempDir,
+    url: String,
+    home: tempfile::TempDir,
 }
 
 impl Second {
@@ -159,6 +232,7 @@ impl Second {
             made: Arc::default(),
             reverts_fail: Arc::default(),
             idle: Arc::default(),
+            world: Arc::default(),
         };
         let app = Router::new().fallback(answer).with_state(server.clone());
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
@@ -172,7 +246,8 @@ impl Second {
             events,
             thread,
             runs: 0,
-            _home: home,
+            url,
+            home,
         }
     }
 

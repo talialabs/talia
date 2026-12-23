@@ -158,6 +158,14 @@ const keep = (session, message) => {
   (session.history ??= []).push({ time: { created: Date.now() }, ...message });
   save();
 };
+/** Cuts the history where a revert is staged. A prompt does it too, as OpenCode does. */
+const commit = (session) => {
+  if (!session.revert) return;
+  const from = (session.history ?? []).findIndex((it) => it.id === session.revert.messageID);
+  if (from >= 0) session.history = session.history.slice(0, from);
+  delete session.revert;
+  save();
+};
 const agent = (id, name) => ({
   id,
   name,
@@ -506,10 +514,7 @@ function sessionRoute(method, path, body, query) {
     return { data: session.revert };
   }
   if (method === "POST" && rest === "/revert/commit") {
-    const from = history.findIndex((it) => it.id === session.revert?.messageID);
-    if (from >= 0) session.history = history.slice(0, from);
-    delete session.revert;
-    save();
+    commit(session);
     return null;
   }
   if (method === "POST" && rest === "/fork") {
@@ -528,6 +533,7 @@ function sessionRoute(method, path, body, query) {
     messages += 1;
     const words = `/${body.name} ${body.text ?? ""}`;
     const id = `msg_parity_command${messages}`;
+    commit(session);
     keep(session, { id, type: "user", text: words });
     return turn(sessionID, id, words).then(() => null);
   }
@@ -553,6 +559,7 @@ function sessionRoute(method, path, body, query) {
   }
   if (method === "DELETE" && rest.startsWith("/inbox/")) return null;
   if (method === "POST" && rest === "/prompt") {
+    commit(session);
     keep(session, { id: body.id, type: "user", text: body.text });
     turn(sessionID, body.id, body.text);
     return admitted("user", { text: body.text });

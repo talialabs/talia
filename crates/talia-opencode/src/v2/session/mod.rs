@@ -1027,6 +1027,11 @@ impl Shared {
         let model = info["model"].is_object().then(|| info["model"].clone());
         let record = with_model(self.driver(), &self.instance.id, record, model.as_ref());
         let mut state = self.lock();
+        // A rewind that failed in a session of talia's that is gone: the next
+        // prompt would commit it. Upstream forgets it with its process.
+        if info["revert"].is_object() {
+            state.staged.insert(native.to_owned());
+        }
         let thread = state
             .threads
             .entry(native.to_owned())
