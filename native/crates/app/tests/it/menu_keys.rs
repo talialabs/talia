@@ -101,7 +101,8 @@ fn the_list_of_refs_that_a_shortcut_opens_takes_the_keys() {
     let mut runtime = scene("start-refs");
     click(&mut runtime, "base-branch");
     shortcut(&mut runtime, 'g');
-    on(&runtime, "ref-search");
+    // The keyboard is in the field's own input.
+    on(&runtime, "ref-search/value/input");
     // From the chosen ref to the one below it.
     stroke(&mut runtime, Key::Down);
     stroke(&mut runtime, Key::Enter);
@@ -122,7 +123,8 @@ fn repositories_are_ticked_with_the_keys() {
     );
     stroke(&mut runtime, Key::Down);
     let second = focused(&runtime);
-    assert!(second.ends_with("apps/web"), "{second}");
+    // A path's strokes are written out in an element's address.
+    assert!(second.ends_with("apps%2Fweb"), "{second}");
     let before = label(&runtime, "repositories");
     stroke(&mut runtime, Key::Enter);
     assert_ne!(label(&runtime, "repositories"), before);
