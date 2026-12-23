@@ -18,7 +18,7 @@ if (!talia || !fakeClaude || !upstream) throw new Error("usage: see the top of t
 
 // Records one list of commands. With `serve`, a talia serves the data they are
 // run on; without, upstream's command works on the data itself.
-async function record(steps, into, serve, usage = false) {
+async function record(steps, into, serve, { usage = false, settings = {}, workflow = false } = {}) {
   const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "talia-commands-")));
   const home = path.join(top, "home");
   const base = path.join(top, "base");
@@ -29,6 +29,10 @@ async function record(steps, into, serve, usage = false) {
   const bin = path.join(top, "bin");
   for (const dir of [home, bin, path.join(base, "userdata")]) {
     fs.mkdirSync(dir, { recursive: true });
+  }
+  if (workflow) {
+    fs.mkdirSync(path.join(base, "workflows"), { recursive: true });
+    fs.copyFileSync(path.join(here, "workflow.ts"), path.join(base, "workflows", "idle.ts"));
   }
   if (usage) madeUpUsage(home, path.join(base, "userdata"));
   // This machine's browser: nothing opens.
@@ -47,6 +51,7 @@ async function record(steps, into, serve, usage = false) {
         },
       },
       textGenerationModelSelection: { instanceId: "claudeAgent", model: "claude-haiku-4-5" },
+      ...settings,
     }),
   );
 
@@ -63,6 +68,8 @@ async function record(steps, into, serve, usage = false) {
       .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, "<uuid>")
       .replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/g, "<time>")
       .replace(/trace [0-9a-f]{32}/g, "trace <id>")
+      // A workflow run's id.
+      .replace(/\b[0-9a-f]{32}\b/g, "<run>")
       // What the machine and the moment of a run give a usage report or `doctor`.
       .replace(/"(hostId|volumeId|revision)":"[^"]*"/g, '"$1":"<$1>"')
       .replace(/"scanDurationMs":\d+/g, '"scanDurationMs":0')
@@ -73,6 +80,23 @@ async function record(steps, into, serve, usage = false) {
 
   const server = serve ? await start(env, base, project) : undefined;
   try {
+    // The definitions are read beside the start.
+    if (workflow) {
+      const bin = path.join(upstream, "apps/server/src/bin.ts");
+      const cli = (...args) =>
+        spawnSync(process.execPath, [bin, "workflow", ...args, "--base-dir", base], {
+          env,
+          encoding: "utf8",
+          timeout: 60_000,
+        });
+      let tries = 600;
+      let set;
+      while ((set = cli("store", "set", "ready", "1")).status !== 0) {
+        if (--tries === 0) throw new Error(`the workflow was not read: ${set.stderr}`);
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      cli("store", "delete", "ready");
+    }
     const saved = {};
     const results = [];
     const fill = (arg) => (arg.startsWith("$") ? saved[arg.slice(1)] : arg);
@@ -114,7 +138,7 @@ async function record(steps, into, serve, usage = false) {
             ? ran.stderr.match(/^Thread (\S+)/m)?.[1]
             : from === "added"
               ? ran.stdout.match(/^Added project (\S+)/m)?.[1]
-              : JSON.parse(ran.stdout)[from];
+              : from.split(".").reduce((value, key) => value?.[key], JSON.parse(ran.stdout));
         if (!saved[name]) {
           throw new Error(`${args.join(" ")}: no ${from}\n${ran.stdout}${ran.stderr}`);
         }
@@ -122,19 +146,21 @@ async function record(steps, into, serve, usage = false) {
       results.push({
         args: step.args,
         code: ran.status,
-        // talia installs no service to pause, and does not call itself by upstream's name.
-        stdout: normalize(said(ran.stdout))
-          .replace(
-            "Pauses the background service, if installed, while it runs",
-            "Needs the server to be stopped",
-          )
-          .replace("T3 Code is using default settings", "talia is using default settings")
-          // talia also says what only the old database has.
-          .replace(
-            "so you can no longer roll back.",
-            "so you can no longer roll back. Old tool activity, plans and diffs exist only in " +
-              "this file and are lost.",
-          ),
+        // A run that has just started may or may not have got to its step.
+        stdout: step.unsettled
+          ? ""
+          : normalize(said(ran.stdout))
+              .replace(
+                "Pauses the background service, if installed, while it runs",
+                "Needs the server to be stopped",
+              )
+              .replace("T3 Code is using default settings", "talia is using default settings")
+              // talia also says what only the old database has.
+              .replace(
+                "so you can no longer roll back.",
+                "so you can no longer roll back. Old tool activity, plans and diffs exist only in " +
+                  "this file and are lost.",
+              ),
         // talia does not call itself by upstream's name.
         stderr: normalize(failure(ran.stderr))
           .replaceAll("T3 Code", "talia")
@@ -339,8 +365,12 @@ if (!only || only === "project") {
   await record(read("project.json"), "project-offline.expected.json", false);
 }
 if (!only || only === "trace") await record(read("trace.json"), "trace.expected.json", false);
+if (!only || only === "workflow") {
+  const settings = { workflowsEnabled: true };
+  await record(read("workflow.json"), "workflow.expected.json", true, { settings, workflow: true });
+}
 if (!only || only === "usage") {
-  await record(read("usage.json"), "usage.expected.json", true, true);
+  await record(read("usage.json"), "usage.expected.json", true, { usage: true });
 }
 if (!only || only === "doctor") {
   await record(read("doctor.json"), "doctor.expected.json", false);
