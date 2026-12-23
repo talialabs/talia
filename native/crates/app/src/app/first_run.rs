@@ -893,7 +893,7 @@ impl App {
         self.here.supervisor = None;
     }
 
-    fn ask_to_replace(&mut self, was: String, session: Session) {
+    pub(super) fn ask_to_replace(&mut self, was: String, session: Session) {
         if matches!(self.screen, Screen::Main(_)) {
             self.add_machine();
         }

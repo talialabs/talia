@@ -1,14 +1,14 @@
 //! The tab of a thread on a linked machine this app is not connected to (`LinkedThreadPane`): its
 //! conversation and, where a message field would be, that it is only read.
 
-use rune::{El, GrowthSpec, ScrollSpec, TextEdit, col, el, icon, memo, row, text};
+use rune::{El, GrowthSpec, ScrollSpec, col, el, icon, memo, row, text};
 use talia_native_client::linked::{self, Failure};
 use talia_native_client::thread::Older;
 use talia_native_client::timeline::Row;
 
 use crate::app::linked::{Connect, Read};
 use crate::app::right::Surface;
-use crate::app::{App, Main, PaneId, Screen};
+use crate::app::{App, Main, PaneId};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::{icons, pane_view, thread};
 
@@ -176,15 +176,8 @@ fn connect_notice(look: &Look, read: &Read) -> Option<El> {
     let detail = detail.map(|detail| text(detail).font(SMALL).color(look.muted).wrap());
     let enter = host.map(|host| {
         row().justify_end().child(
-            button(look, "linked-enter-code", "Enter code", false).on_press(
-                move |app: &mut App| {
-                    app.add_machine();
-                    let origin = host.clone();
-                    if let (Some(origin), Screen::Pairing(pairing)) = (origin, &mut app.screen) {
-                        pairing.link = TextEdit::new(format!("{origin}/pair#token="));
-                    }
-                },
-            ),
+            button(look, "linked-enter-code", "Enter code", false)
+                .on_press(move |app: &mut App| app.pair_by_hand(host.as_deref())),
         )
     });
     let card = col()

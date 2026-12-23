@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde_json::{Value, json};
 
@@ -269,6 +270,9 @@ impl Offer {
     }
 }
 
+/// How long an address may take to say who it is, as in the web app.
+const PROBE: Duration = Duration::from_secs(6);
+
 /// How an attempt to pair ended.
 pub enum Dialled {
     Paired(Box<Session>),
@@ -292,9 +296,13 @@ fn origin(address: &str) -> Option<String> {
 }
 
 /// `connectLinkedEnvironment`: the first address, in the server's order, that answers as that
-/// machine is paired with. Waits for the machines: not for the thread that draws.
+/// machine is paired with. Without an offer the person pairs by hand. Waits for the machines: not
+/// for the thread that draws.
 #[must_use]
-pub fn dial_blocking(offer: &Offer, machine: &str) -> Dialled {
+pub fn dial_blocking(offer: Option<&Offer>, machine: &str) -> Dialled {
+    let Some(offer) = offer else {
+        return Dialled::Code(None);
+    };
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build();
@@ -308,7 +316,8 @@ pub fn dial_blocking(offer: &Offer, machine: &str) -> Dialled {
             .map(|origin| {
                 let (origin, machine) = (origin.clone(), machine.to_owned());
                 tokio::spawn(async move {
-                    let found = http::environment(&origin).await.ok()?;
+                    let asked = http::environment(&origin);
+                    let found = tokio::time::timeout(PROBE, asked).await.ok()?.ok()?;
                     (found.environment_id == machine).then_some(origin)
                 })
             })
@@ -332,9 +341,9 @@ pub fn dial_blocking(offer: &Offer, machine: &str) -> Dialled {
         origin: host.clone(),
         code: code.clone(),
     };
-    match http::pair_blocking(&pairing) {
-        Ok(session) if session.environment_id == machine => Dialled::Paired(Box::new(session)),
-        _ => Dialled::Code(Some(host)),
+    match http::pair_blocking_expecting(&pairing, machine) {
+        Ok(session) => Dialled::Paired(Box::new(session)),
+        Err(_) => Dialled::Code(Some(host)),
     }
 }
 
@@ -377,12 +386,12 @@ mod tests {
             "expiresAt": "2026-12-21T12:00:00.000Z"});
         let mut offer = Offer::of(&answer).unwrap();
         assert!(matches!(
-            dial_blocking(&offer, "attic"),
+            dial_blocking(Some(&offer), "attic"),
             Dialled::Unreachable
         ));
         offer.credential = None;
         assert!(matches!(
-            dial_blocking(&offer, "attic"),
+            dial_blocking(Some(&offer), "attic"),
             Dialled::Code(Some(host)) if host == "http://127.0.0.1:1"
         ));
     }

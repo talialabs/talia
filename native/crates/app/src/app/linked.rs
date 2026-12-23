@@ -5,7 +5,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use rune::{Latest, Tx};
+use rune::{Latest, TextEdit, Tx};
 use serde_json::Value;
 use talia_native_client::handoff;
 use talia_native_client::linked::{self, Dialled, Failure, Offer, Renamed};
@@ -14,11 +14,12 @@ use talia_native_client::thread::{Kind, Older, ThreadFold, ThreadView};
 use talia_native_client::time::Millis;
 use talia_native_client::timeline::{Row, rows};
 use talia_native_client::wire::{HistoryPage, ThreadItem};
-use talia_native_client::{News, Refusal};
+use talia_native_client::{News, Refusal, Session};
 
 use crate::app::notices::Notice;
 use crate::app::right::Surface;
-use crate::app::{App, Aside, Main, PaneId, WHOLE};
+use crate::app::{App, Aside, Main, PaneId, Screen, WHOLE};
+use talia_native_client::connection::State as Connection;
 
 #[derive(Default)]
 pub struct State {
@@ -26,6 +27,8 @@ pub struct State {
     read: HashMap<String, Read>,
     /// How often rows were made, for what keeps them.
     revision: u64,
+    /// A thread of another machine that a link names, until it is followed.
+    pub(super) wanted: Option<(String, String)>,
 }
 
 /// The rows of a pane and the open ones they were made with.
@@ -389,8 +392,12 @@ impl Main {
             let names = answer
                 .map(|answer| handoff::names(&answer))
                 .unwrap_or_default();
-            if let Some((_, label)) = names.iter().find(|(one, _)| *one == machine) {
-                main.open_linked_thread(&machine, &thread, label, None);
+            match names.iter().find(|(one, _)| *one == machine) {
+                Some((_, label)) => main.open_linked_thread(&machine, &thread, label, None),
+                None => main.say(
+                    None,
+                    "Could not open: that machine is not connected.".to_owned(),
+                ),
             }
         });
     }
@@ -575,40 +582,129 @@ impl App {
             let Some(read) = main.linked_threads.read.get_mut(&prefix) else {
                 return;
             };
+            // Without one the person can still pair by hand.
             let offer = answer.ok().and_then(|answer| Offer::of(&answer));
-            match offer {
-                // Without one the user can still pair by hand.
-                None => {
-                    read.connect = Connect::Code {
-                        label: read.label.clone(),
-                        host: None,
-                    };
-                }
-                Some(offer) if offer.urls.is_empty() => {
-                    read.connect = match offer.credential {
-                        Some(_) => Connect::Unreachable(offer.label),
-                        None => Connect::Code {
-                            label: offer.label,
-                            host: None,
-                        },
-                    };
-                }
-                Some(offer) => {
-                    read.label = offer.label.clone();
-                    let machine = read.machine.clone();
-                    read.dialing
-                        .request(offer, move |offer| linked::dial_blocking(&offer, &machine));
-                }
+            if let Some(offer) = &offer {
+                read.label.clone_from(&offer.label);
             }
+            let machine = read.machine.clone();
+            read.dialing.request(offer, move |offer| {
+                linked::dial_blocking(offer.as_ref(), &machine)
+            });
         });
     }
 
-    /// Takes what an attempt to connect has ended with; true if one has.
+    /// "Enter code": the screen that pairs, with the address filled in where one is known.
+    pub(crate) fn pair_by_hand(&mut self, host: Option<&str>) {
+        self.add_machine();
+        if let (Some(host), Screen::Pairing(pairing)) = (host, &mut self.screen) {
+            pairing.link = TextEdit::new(format!("{host}/pair#token="));
+        }
+    }
+
+    /// Takes what attempts to connect have ended with, of the shown server and of those put
+    /// aside, and follows a link to a thread of another machine. True if there was one.
     pub(crate) fn tend_linked(&mut self, tx: &mut Tx) -> bool {
-        let Some(main) = self.main_mut() else {
+        let followed = self.follow_elsewhere(tx);
+        let shown = self.main_mut().and_then(|main| {
+            let ended = main.ended_dial()?;
+            // Pairing takes a moment: one who has gone elsewhere is not moved.
+            let stayed = main.settings_page().is_none()
+                && matches!(main.surface(), Some(Surface::Linked { machine, thread, .. })
+                    if *machine == ended.machine && *thread == ended.thread);
+            Some((ended, stayed))
+        });
+        // One whose server was put aside meanwhile has used its code all the same.
+        let ended = shown.or_else(|| {
+            let mut aside = self.machines.every_parked();
+            aside.find_map(Main::ended_dial).map(|ended| (ended, false))
+        });
+        let Some((ended, stayed)) = ended else {
+            return followed;
+        };
+        let session = match ended.dialled {
+            Dialled::Paired(session) => *session,
+            Dialled::Code(host) => {
+                if stayed {
+                    self.pair_by_hand(host.as_deref());
+                }
+                return true;
+            }
+            Dialled::Unreachable => return true,
+        };
+        if stayed && let Some(main) = self.main_mut() {
+            // The thread opens where every thread of a connected machine does.
+            main.close_surface(&format!("linked:{}/{}", ended.machine, ended.thread));
+        }
+        let thread = stayed.then_some(ended.thread.as_str());
+        if !self.take_linked(session, thread) {
+            return true;
+        }
+        tx.instant();
+        if let Some(main) = self.main_mut() {
+            let title = format!("Connected to {}", ended.label);
+            let words = "This device is paired with it and can use its threads.";
+            main.notify(Notice::success(title).text(words));
+        }
+        true
+    }
+
+    /// Keeps the session of a machine that was connected to from a linked thread; `thread` is
+    /// opened there. False where the person is asked first.
+    fn take_linked(&mut self, session: Session, thread: Option<&str>) -> bool {
+        // A machine saved with another address keeps it until the person says otherwise.
+        if let Some(was) = self.store.elsewhere(&session) {
+            self.ask_to_replace(was, session);
+            return false;
+        }
+        let shown = self.machines.current.as_ref() == Some(&session.environment_id);
+        if thread.is_some() || shown {
+            // The screen of the server one comes from goes on running.
+            self.park();
+            self.take_session(session);
+            if let (Some(thread), Some(main)) = (thread, self.main_mut()) {
+                main.open_thread(thread);
+            }
+        } else {
+            self.take_session_aside(session.clone());
+            self.connect_aside(session);
+        }
+        true
+    }
+
+    /// A link to a thread of another machine: there where this app is connected to it, else read
+    /// through the shown server.
+    fn follow_elsewhere(&mut self, tx: &mut Tx) -> bool {
+        let wanted = self
+            .main_mut()
+            .and_then(|main| main.linked_threads.wanted.take());
+        let Some((machine, thread)) = wanted else {
             return false;
         };
-        let ended = main.linked_threads.read.values_mut().find_map(|read| {
+        let connected = self
+            .server_screen(&machine)
+            .is_some_and(|there| matches!(there.view.connection, Connection::Connected { .. }));
+        if connected {
+            self.open_there(&machine, tx, |main| main.open_thread(&thread));
+        } else if let Some(main) = self.main_mut() {
+            main.open_if_linked(machine, thread);
+        }
+        true
+    }
+}
+
+/// An attempt to connect that is over.
+struct Ended {
+    machine: String,
+    thread: String,
+    label: String,
+    dialled: Dialled,
+}
+
+impl Main {
+    /// The next attempt of this server's linked threads that is over, with what it shows now.
+    fn ended_dial(&mut self) -> Option<Ended> {
+        self.linked_threads.read.values_mut().find_map(|read| {
             if !matches!(read.connect, Connect::Connecting) {
                 return None;
             }
@@ -621,40 +717,12 @@ impl App {
                     host: host.clone(),
                 },
             };
-            Some((
-                read.machine.clone(),
-                read.thread.clone(),
-                read.label.clone(),
+            Some(Ended {
+                machine: read.machine.clone(),
+                thread: read.thread.clone(),
+                label: read.label.clone(),
                 dialled,
-            ))
-        });
-        let Some((machine, thread, label, dialled)) = ended else {
-            return false;
-        };
-        let Dialled::Paired(session) = dialled else {
-            return true;
-        };
-        // Pairing takes a moment: one who has gone elsewhere is not moved.
-        let stayed = matches!(
-            main.surface(),
-            Some(Surface::Linked { machine: at, thread: of, .. }) if *at == machine && *of == thread
-        );
-        if stayed {
-            // The thread opens where every thread of a connected machine does.
-            main.close_surface(&format!("linked:{machine}/{thread}"));
-            self.take_session(*session);
-            if let Some(main) = self.main_mut() {
-                main.open_thread(&thread);
-            }
-        } else {
-            self.take_session_aside(*session);
-        }
-        tx.instant();
-        if let Some(main) = self.main_mut() {
-            let title = format!("Connected to {label}");
-            let words = "This device is paired with it and can use its threads.";
-            main.notify(Notice::success(title).text(words));
-        }
-        true
+            })
+        })
     }
 }

@@ -210,6 +210,18 @@ impl App {
         );
     }
 
+    /// Connects a server that was saved aside and has no screen.
+    pub(super) fn connect_aside(&mut self, session: Session) {
+        let id = session.environment_id.clone();
+        if !self.has_screen(&id)
+            && let Ok(mut main) = self.connected(session, true)
+        {
+            main.aside = true;
+            self.machines.parked.push((id, main));
+            self.tell_menu_bar();
+        }
+    }
+
     fn has_screen(&self, environment_id: &str) -> bool {
         self.machines.current.as_deref() == Some(environment_id)
             || self.machines.parked(environment_id).is_some()
