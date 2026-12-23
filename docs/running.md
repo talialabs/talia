@@ -281,14 +281,15 @@ the copy, stop talia, and paste this with the number of the copy in the place of
     copy=statev2.sqlite.before-NUMBER &&
     { test -f "$copy" || { echo "There is no $copy in $PWD."; false; }; } &&
     kept=$(mktemp -d newer-XXXXXX) &&
+    { cp "$copy" "$kept/copy" || { rm -r "$kept"; echo "There is no room for this. Nothing was changed."; false; }; } &&
     mv statev2.sqlite "$kept/" &&
     { test ! -e statev2.sqlite-wal || mv statev2.sqlite-wal "$kept/"; } &&
     { test ! -e statev2.sqlite-shm || mv statev2.sqlite-shm "$kept/"; } &&
-    cp "$copy" statev2.sqlite &&
+    mv "$kept/copy" statev2.sqlite &&
     echo "What was there is kept in $PWD/$kept."
 
-It stops at the first thing that fails, and moves nothing when the copy is not there. The copies stay
-where they are, so this works a second time too, with a `newer-` folder of its own each time; the next
+It stops at the first thing that fails, and moves nothing when the copy is not there or the disk has no room for
+a second one of it. The copies stay where they are, so this works a second time too, with a `newer-` folder of its own each time; the next
 update makes the copy of that number anew from what you have then. `service status` names the copies with their folder and age; they are elsewhere if `statev2.sqlite` is a
 link, and then these commands belong into that folder, with the name the file has there. If the last update
 was started several times and did not finish, there can be several from that time: the lowest number of
