@@ -777,8 +777,9 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
 - "Checkouts" (`project_setup_view/checkouts.rs`) gives every checkout of the
   project's group its grouping rule, kept on the device as the web app's
   `sidebarProjectGroupingMode` and `…Overrides` (`shell::groups::Rules`, checked
-  against upstream in `tests/upstream/groups.mjs`). The device's own rule has no
-  control here; it stays "Group by repository".
+  against upstream in `tests/upstream/groups.mjs`). The device's own rule is the
+  switch "Project grouping" (General, Sidebar): off is "separate", on is the mode
+  it was last on (`lastEnabledProjectGroupingMode`, the web app's local key).
 - The worktree commands are read when the page opens, after an approval and on a
   new connection; a read that failed has Retry.
 - For tests: the folder of `Home::new()` is not a git repository until the test
@@ -1223,8 +1224,25 @@ the existing link". The address and the code are typed by hand.
 
 ## Pages, and usage
 
-`app/src/app/pages.rs` and `pages_view.rs`: a page is opened from the foot of
-the sidebar. `client/src/usage.rs` sums one environment's answer and words the
+`app/src/app/pages.rs` and `pages_view.rs`. Usage and the settings lie over the window.
+Issues, pull requests and workflows are tabs (`Content::Page`), one of each for a server's
+whole layout: the foot of the sidebar, the palette and a new tab go to the one that is there.
+
+- `Main::tab_page()` is the page of the pane that is worked for, `shows_page(..)` whether any
+  pane shows it. What runs by itself (lists that are followed, answers that come late) asks
+  the second; keys and what is said of "the open thread" ask the first.
+- A pane that shows a page has no thread (`sync_panes` leaves it). `sync_pages` runs after
+  every change of the tabs: a page that comes on the screen reads its lists, one that left stops.
+- What is chosen is in the tab's `href` in the web app's words (`client/src/tabs/href.rs`;
+  `note_page` writes it, `take_chosen` reads it), so it is there after a restart, when the
+  closed tab is opened again, and on the way back. A tab opened anew chooses nothing, but
+  workflows go on as they were left: a file may be half written.
+- Back and forward go through pages (`app/going.rs`, `Place`), and open one that was closed.
+- Each server has its own tabs. Picking another server on the workflows page closes that tab
+  here and opens it there; a server that is removed takes its tabs along.
+- A tab of a kind that cannot be read is left out, not the whole layout as in the web app.
+
+`client/src/usage.rs` sums one environment's answer and words the
 numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 `app/src/usage_view.rs` and `usage_chart.rs` draw the sheet and its chart.
 
@@ -1301,8 +1319,17 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   shows the download, cancels it, offers "Update Codex" and "Use existing CLI"; "Runtime" shows the three paths the
   server chose, read-only as in the web app. "Connect a ChatGPT account instead" in the add wizard adds an account.
   As in the web app, an instance on the existing CLI has no switch back: an account is added instead.
-  Not built: installing the CLI for the existing way (`ProviderSetupSection`, `provider.install` for other drivers),
-  and hiding the buttons from a session without `providers:manage` (the server refuses it).
+  Not built: installing the CLI for the existing way (`ProviderSetupSection`, `provider.install` for other drivers).
+- A session without `providers:manage` is told so ("Limited permissions"): "Add provider" and the sign-in card are
+  not drawn, the switches and the fields of an instance are shown and off, and "Usage providers" has no buttons.
+  Text generators have no "Add generator" and no menu, their switch is shown and off. Models are not locked as a
+  block: favourites, order and what the picker shows need only `settings:write`; a model of one's own needs the
+  right. A dialog or question open when the "no" arrives is closed. The answer is asked again when the settings
+  page opens and after a reconnect; the old one holds until the new one is there.
+- "Usage providers": the hubs and HTTP sources of `usageLimitSources`, added in the web app's two dialogs and
+  removed after a question (`client/src/usage_sources.rs`, the ids compared with the web app's code;
+  `app/usage_sources.rs`, `usage_sources_view.rs`). The key is in a secure field, or read from a secret provider,
+  and goes with the dialog. As in the web app a source cannot be edited: add its address again.
 - "Text generators" under the providers: add and edit in two steps (check the
   service's model list, then pick it for titles, commit messages or voice
   cleanup and test it), switch, remove after a question, list and refresh the
@@ -1390,7 +1417,7 @@ server, finds a thread by its server's name and searches the messages of each;
 a row of another server is a `Command::There`, which shows that server first.
 
 Not yet: with one server two checkouts of a repository are two projects (the web
-app joins them too); the grouping setting and the web's pinned and archived
+app joins them too); the web's pinned and archived
 projects and server filter; a group's settings page is the one project's; "New
 thread in" takes the shown thread's server or the group's own; "Send and go to
 next" and "Back" stay on one server. Message matches of several servers are
@@ -1438,7 +1465,9 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
   `voice_mic_view.rs`); the microphone is closed when the page is left or
   another one is preferred. Rows move with their
   buttons or by their handle (Escape puts a dragged one back). No real
-  microphone or speaker was used by a test.
+  microphone or speaker was used by a test. "Refresh microphones" says what
+  came of the look and when (the list answers at once, so nothing else would
+  move), and is off, saying why, where there is no list to ask.
 - A provider's key is saved and removed from the same page
   (`dictation/keys.rs`, `app/dictation/key_form.rs`, `voice_keys_view.rs`). The
   server keeps it and never gives it out; the app holds what is typed only while
@@ -1573,7 +1602,7 @@ is the state, `tabs_view.rs` the strip, the new tab and the menu.
   there is more than one pane), answered in `View::beside` by id; `DetailsOf` and
   `LoadOlderOf` name the thread.
 - Not built: "Copy
-  link" and the like in the menu, pages as tabs and their rows in the launcher, subagents as
+  link" and the like in the menu, subagents as
   a surface, "No project" in the launcher, the parent's back link.
 
 Side by side. `lib.rs` `panes()` draws `Main::pane_columns()` (columns with their
@@ -1674,7 +1703,7 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
 - `Main::view` stays the server's. A pane reads its thread with `thread()`,
   `own_changes()` and `own_detail()`, never `view.thread`.
 - Rows are keyed by `revision`, which counts from another number in each pane and server.
-- Menus, dialogs, pages and the details are drawn for the pane with the keyboard only,
+- Menus, dialogs and the details are drawn for the pane with the keyboard only,
   but for the lists of a Diff tab, which hang on their pane's own buttons. A question that
   waits for a second press ends when the keyboard leaves (`lose_keyboard`).
 - What `tx` focuses or scrolls in a surface is named with its pane (`pane_view::focus`,
@@ -1712,7 +1741,7 @@ list it is placed there, over a message field it is added to the message, anywhe
 in the window it is carried to the panes, `drag_view::takes_rows`.)
 
 - What can be dragged: a tab, or several chosen with ⌘ and ⇧; the "+" (a new tab);
-  a thread of the list. To: a place among tabs, a side of a pane, the left and right
+  a thread of the list; the buttons of the pages at its foot. To: a place among tabs, a side of a pane, the left and right
   edge of all panes. A thread's menu has "Open to the side". Only threads of the
   shown server: the panes are one server's.
 - A drag only looks until it is dropped, and the drop is one `rearrange`. A change of the
@@ -1736,7 +1765,7 @@ in the window it is carried to the panes, `drag_view::takes_rows`.)
   a row (`Main::field_under`); of several chosen tabs, each that shows a thread.
 - A file, a diff, a terminal or another surface is a tab like any other here.
 - Not built: what only the web's scrolling workspaces have (the bottom edge, the double
-  click on an edge, hints), pages as tabs, rows of another server.
+  click on an edge, hints), rows of another server.
 
 ## A side chat's field
 
@@ -1809,6 +1838,8 @@ The web app's other toasts with a button, and why each is not here:
   browser takes no screenshots or recordings), "Copy command" (no triage),
   "Voice settings" (no raw audio option), "Open app" (no "use in another app"),
   the app's own update (it has none).
+- Missing too: the warning before sending an attached thread of another machine
+  (such a mention goes without its record; no way to attach one was found).
 - Not needed: "Copy message" (a refused message is put back into its field),
   "Open thread" after a retried first send (the thread keeps its id and "Open
   draft" is offered), "Copy" and "Save" in the browser (the desktop writes the
@@ -1844,7 +1875,21 @@ grapheme. No real screen reader has heard any of it: the tests read Rune's queue
 of announcements.
 
 A keybindings file the server cannot read is warned of once, with "Open
-keybindings.json".
+keybindings.json". Also said, as in the web app: a queued message cannot take
+`/side` with it, a long paste became a file (and which key keeps it in the
+words), a switch of the checkout that failed.
+
+Over the message field, the chosen provider that cannot be used as it stands is
+said with the way on (`client/src/sign_in.rs`, recorded from the web app's
+`ProviderStatusBanner.tsx`): not installed or signed out ("Set up …"), a version
+known to be broken or unsupported, no models, unavailable, limited ("Provider
+setup" or "Open terminal", and "Refresh").
+
+`tests/it/names.rs` goes over every scene: whatever can be pressed has a name, a
+field a name or a placeholder, a list its rows (a line alone that says there is
+nothing is no row), and a dialog holds the keyboard.
+The hover card and what stands within one pane are no such dialogs: the window
+beside them stays in use. A backdrop is hidden from a reader.
 
 #### A try with VoiceOver (for a person with a Mac)
 
@@ -2543,15 +2588,14 @@ Each is dimmed until the server has said the session may change it (`providers:m
 
 A setting is offered only when what it sets exists here. Missing, with whose row it is:
 
-- General: project grouping, project order, navigation entries (52). Join requests (T3 Connect).
+- General: project order, navigation entries (52). Join requests (T3 Connect).
   The language (the app is English). Time format, "show usage consumed", confirmations of
   archiving and unpinning: no row, not built.
 - Chat: rich text (51), image resizing, side chats' place (64), opening at your last message,
   tool calls in chat, screen reader announcements and window title (58).
 - Threads: project defaults (73).
 - Appearance but light/dark and word wrap: 55; thread details: 65.
-- Providers, also compact idle threads and usage providers: 72. Source control, all rows: 74.
-  Secrets: 76.
+- Providers: 72. Source control, all rows: 74. Secrets: 76.
   Worktree submodules, background activity, diagnostics, telemetry export: 77.
 - Maintenance: agent feedback is not drawn, the server offers agents none (it could send it
   nowhere). The git fetch interval is in the dialog of background activity.
@@ -2656,10 +2700,21 @@ A setting is offered only when what it sets exists here. Missing, with whose row
   that only a rewrite gives back. The rewrite asks first; without the right or the server's offer the
   command is there to copy. Unlike the web app it names only the machine shown (the web lists all
   connected ones), and says "talia" for the server. "Dismiss" is kept on the device.
-- Missing: the choice of machines or a project (belongs above the first section; `client/upkeep.rs`
-  reads only the machine's rules), the web's feedback row (it goes to another team). "Start from
-  remote" is also still on the Threads page,
-  which has the project picker; take it from there when Worktrees has one.
+- One project (`SCOPED_PAGES` has Worktrees and Maintenance): the picker in the head, a project's
+  cleanup as Inherit / Off / Custom (only for a server that says `projectWorktreeCleanup`), each
+  rule written with the whole set as the web app does. A setting only all projects share says "Set
+  for all projects" instead of its control. As in the web app, a project's Maintenance has no
+  "Artifacts and logs", "Delete now", last run or database notice.
+- One machine (`upkeep_view/picker.rs`, `App::settings_of_machine`): with more than one, the head of
+  Worktrees, Maintenance and Diagnostics names the machine shown. Picking another one switches the
+  window to it and opens the same page there. A question that waits to be confirmed is dropped when
+  the machine or the project changes, so it cannot delete somewhere else.
+- Unlike the web app there is no "All machines" and no level of one checkout.
+- Missing: Inherit does not say which rules of the machine then hold (nor does the web app); a
+  project's save that is lost with the connection says only the error; two machines of the same name
+  are told apart only in the open list.
+- Missing: the web's feedback row (talia sends no feedback). "Start from remote" is also still on
+  the Threads page.
 - Tried against a real server: the "unchanged" rule on a branch that was merged, and a worktree with
   an untracked file. "Pull request is merged" needs a forge and is not tried from this app. The
   Diagnostics page and a signal are tried only with made-up answers.

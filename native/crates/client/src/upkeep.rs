@@ -282,6 +282,98 @@ impl Rules {
     }
 }
 
+/// What a project says about the cleanup of its worktrees.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Mode {
+    /// The machine's rules.
+    #[default]
+    Inherit,
+    Off,
+    Custom,
+}
+
+impl Mode {
+    pub const ALL: [Self; 3] = [Self::Inherit, Self::Off, Self::Custom];
+
+    /// `settings` are the server's, as they are.
+    #[must_use]
+    pub fn of(settings: &Value, project: &str) -> Self {
+        let own = &settings["projectSettingsOverrides"][project]["worktreeCleanup"];
+        match own["mode"].as_str() {
+            Some("off") => Self::Off,
+            Some("custom") => Self::Custom,
+            _ => Self::Inherit,
+        }
+    }
+
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Inherit => "inherit",
+            Self::Off => "off",
+            Self::Custom => "custom",
+        }
+    }
+
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Inherit => "Inherit",
+            Self::Off => "Off",
+            Self::Custom => "Custom",
+        }
+    }
+
+    #[must_use]
+    pub fn about(self) -> &'static str {
+        match self {
+            Self::Inherit => "Use each machine's worktree cleanup settings.",
+            Self::Off => "Keep this project's worktrees until you delete them manually.",
+            Self::Custom => "Use these rules for this project.",
+        }
+    }
+}
+
+/// The keys of a set of worktree rules.
+const RULE_KEYS: [&str; 6] = [
+    "worktreeKeepWhen",
+    "worktreeAfterDays",
+    "worktreeSettledAfterDays",
+    "worktreeOnMerge",
+    "worktreeOnDelete",
+    "worktreeUnchanged",
+];
+
+/// Whether `key` of `storageCleanup` is a rule of worktrees, which a policy of its own replaces.
+#[must_use]
+pub fn rule_of_worktrees(key: &str) -> bool {
+    RULE_KEYS.contains(&key)
+}
+
+/// `resolveWorktreeCleanup` as the server takes it: the worktree rules that hold, as one object.
+/// `settings` are those of the scope (`preferences::effective`).
+#[must_use]
+pub fn worktree_policy(settings: &Value) -> Map<String, Value> {
+    let storage = &settings["storageCleanup"];
+    let policy = &settings["worktreeCleanup"];
+    let from = match policy["mode"].as_str() {
+        Some("custom") => &policy["rules"],
+        _ => storage,
+    };
+    let off = policy["mode"] == "off";
+    RULE_KEYS
+        .into_iter()
+        .filter_map(|key| {
+            let value = match key {
+                "worktreeAfterDays" | "worktreeSettledAfterDays" if off => Value::Null,
+                "worktreeOnMerge" | "worktreeOnDelete" | "worktreeUnchanged" if off => false.into(),
+                _ => from.get(key)?.clone(),
+            };
+            Some((key.to_owned(), value))
+        })
+        .collect()
+}
+
 /// The rules of the projects that do not go by the machine's and that let worktrees go
 /// (`rules_for` in talia-storage). A project's `null` is the stored `storageCleanup`, whatever the
 /// machine's policy says.
@@ -775,5 +867,31 @@ mod tests {
             "scopes": ["orchestration:operate"], "auth": {"serverUpdateScope": "x"},
         }))));
         assert!(!may_run(&json!({"authenticated": false})));
+    }
+
+    #[test]
+    fn a_projects_rules_start_from_those_that_hold() {
+        let mut settings = json!({"storageCleanup": {"worktreeKeepWhen": "any-local-files",
+            "worktreeAfterDays": 30, "worktreeSettledAfterDays": null, "worktreeOnMerge": true,
+            "worktreeOnDelete": false, "worktreeUnchanged": false, "logsAfterDays": 7},
+            "worktreeCleanup": null});
+        let held = worktree_policy(&settings);
+        assert_eq!(held.len(), 6);
+        assert_eq!(held["worktreeAfterDays"], 30);
+        assert_eq!(held["worktreeOnMerge"], true);
+        assert_eq!(Mode::of(&settings, "p"), Mode::Inherit);
+
+        settings["worktreeCleanup"] = json!({"mode": "off"});
+        let held = worktree_policy(&settings);
+        assert_eq!(held["worktreeAfterDays"], Value::Null);
+        assert_eq!(held["worktreeOnMerge"], false);
+        assert_eq!(held["worktreeKeepWhen"], "any-local-files");
+
+        settings["projectSettingsOverrides"] = json!({"p": {"worktreeCleanup":
+            {"mode": "custom", "rules": {"worktreeAfterDays": 3}}}});
+        assert_eq!(Mode::of(&settings, "p"), Mode::Custom);
+        settings["worktreeCleanup"] =
+            settings["projectSettingsOverrides"]["p"]["worktreeCleanup"].clone();
+        assert_eq!(worktree_policy(&settings)["worktreeAfterDays"], 3);
     }
 }

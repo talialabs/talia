@@ -318,7 +318,8 @@ pub fn peek(look: &Look, main: &Main) -> Vec<El> {
         .fill(look.raised)
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
-        .on_escape(close)
+        // The keyboard stays in it until Escape or a press outside closes it.
+        .modal_tx(true, close)
         .children(details(look, record));
     vec![scrim, panel]
 }

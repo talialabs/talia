@@ -364,7 +364,41 @@ taskRun("follow-up", "completed");
 taskRun("follow-up", "running", 2, false);
 delegated("finished", answeredTask);
 taskRun("finished", "completed");
+// A restart cut a run twice, and the last of the runs that went on with it answers.
+const cut = (threadId: string, ordinal: number, status: string, of: number | null) =>
+  run(threadId, ordinal, status, 8 + ordinal, {
+    ...(of === null ? {} : { restartContinuationOfRunId: RunId.make(`run:${threadId}:${of}`) }),
+  });
+thread("t-restarted", 8);
+cut("t-restarted", 1, "cancelled", null);
+cut("t-restarted", 2, "interrupted", 1);
+cut("t-restarted", 3, "completed", 2);
+cut("t-restarted", 4, "failed", null);
+thread("t-restarting", 8);
+cut("t-restarting", 1, "cancelled", null);
+cut("t-restarting", 2, "running", 1);
+// "Send now" moved the message of a queued run into the running turn.
+thread("t-sent-now", 8);
+run("t-sent-now", 1, "completed", 9);
+run("t-sent-now", 2, "cancelled", 10, { startedAt: null });
+event("message.updated", "t-sent-now", {
+  id: MessageId.make("message:t-sent-now:2"),
+  threadId: ThreadId.make("t-sent-now"),
+  runId: RunId.make("run:t-sent-now:1"),
+  nodeId: NodeId.make("node:t-sent-now:1"),
+  role: "user",
+  text: "Then run the tests.",
+  attachments: [],
+  streaming: false,
+  createdAt: at(10),
+  updatedAt: at(11),
+  createdBy: "agent",
+  creationSource: "mcp",
+});
 const waitSeed = seed.splice(childrenFrom);
+const ofRun = (label: string, name: string, ordinal: number, args: Record<string, unknown> = {}) =>
+  wait(label, { threadId: `t-${name}`, runId: `run:t-${name}:${ordinal}`, timeoutMs: 1, ...args });
+const work = { untilDelegatedWorkSettled: true };
 const given = (label: string, name: string) =>
   wait(label, { threadId: `t-${name}`, timeoutMs: 1 });
 
@@ -859,6 +893,15 @@ it.live(
         given("a later run of an open task", "follow-up"),
         given("a task that ended", "finished"),
         wait("another thread's task", { threadId: "t-elsewhere", timeoutMs: 1 }),
+        ofRun("a run that restarts cut twice", "restarted", 1),
+        ofRun("the second of them", "restarted", 2),
+        ofRun("the last run", "restarted", 4),
+        ofRun("the work of a run that restarts cut", "restarted", 1, work),
+        given("the thread of a run that goes on", "restarting"),
+        ofRun("a run that goes on", "restarting", 1),
+        ofRun("the work of a run that goes on", "restarting", 1, work),
+        ofRun("a run whose message was sent now", "sent-now", 2),
+        ofRun("the work of a run whose message was sent now", "sent-now", 2, work),
       ],
       [...seed, ...waitSeed],
     ),
