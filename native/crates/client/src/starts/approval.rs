@@ -5,7 +5,7 @@
 
 use serde_json::{Value, json};
 
-use crate::Call;
+use crate::{Call, approval_text};
 
 pub const TITLE: &str = "Let this project run its worktree commands?";
 pub const NOT_ALLOWED: &str = "This project sets up worktrees with its own command, which nobody has approved as it is written now. This connection cannot approve it: approve it from a client that can use the terminal.";
@@ -75,21 +75,10 @@ impl Command {
         }
     }
 
-    /// The command as it is drawn: a character that would not be seen, that looks like a space
-    /// and is none to a shell, or that turns the text around it, stands there by its number.
+    /// The command as it is drawn, named as an approval's text is ([`approval_text`]).
     #[must_use]
     pub fn shown(&self) -> String {
-        let mut shown = String::with_capacity(self.command.len());
-        for one in self.command.chars() {
-            let hidden = (one.is_control() && !matches!(one, '\n' | '\t'))
-                || matches!(one, '\u{a0}' | '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}' | '\u{180b}'..='\u{180f}' | '\u{2000}'..='\u{200f}' | '\u{2028}'..='\u{202f}' | '\u{205f}'..='\u{206f}' | '\u{2800}' | '\u{3000}' | '\u{3164}' | '\u{fe00}'..='\u{fe0f}' | '\u{feff}' | '\u{ffa0}' | '\u{e0000}'..='\u{e007f}' | '\u{e0100}'..='\u{e01ef}');
-            if hidden {
-                shown.push_str(&format!("<U+{:04X}>", u32::from(one)));
-            } else {
-                shown.push(one);
-            }
-        }
-        shown
+        approval_text::named(&self.command)
     }
 }
 
@@ -194,12 +183,13 @@ mod tests {
             kind: "create".to_owned(),
             command: "a\u{202e}b\r\nc\u{1b}[2K".to_owned(),
         };
-        assert_eq!(command.shown(), "a<U+202E>b<U+000D>\nc<U+001B>[2K");
+        assert_eq!(command.shown(), "aU+202Eb\\r\nc\\e[2K");
+        // The web app's list: a braille filler or a non-breaking space is left as it is.
         let command = Command {
             kind: "restore".to_owned(),
-            command: "rm -rf\u{a0}x\u{3000}\u{3164}y".to_owned(),
+            command: "rm -rf\u{3164}y\u{200b}".to_owned(),
         };
-        assert_eq!(command.shown(), "rm -rf<U+00A0>x<U+3000><U+3164>y");
+        assert_eq!(command.shown(), "rm -rfU+3164yU+200B");
         // A kind this client does not know is still named.
         assert_eq!(command.heading(), "restore");
     }
