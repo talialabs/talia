@@ -29,7 +29,9 @@ pub(crate) use remove::{
     ELSEWHERE, ONLY_HERE, Removal, Who, checkouts, holds_only, is_gone, is_only_links, lies_in,
     remove_links, unregister_gone,
 };
-pub use repositories::{discover_folders, merge_project_folders, project_folders};
+pub use repositories::{
+    Unscanned, discover_folders, every_project_folder, merge_project_folders, project_folders,
+};
 
 /// Upstream's `TaskFolder`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

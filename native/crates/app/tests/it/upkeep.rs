@@ -53,6 +53,19 @@ fn click(runtime: &mut Runtime<App>, key: &str) {
     settle(runtime);
 }
 
+/// Opens the page Maintenance from the list of pages, which is longer than the window is high.
+fn to_maintenance(runtime: &mut Runtime<App>) {
+    for _ in 0..30 {
+        if runtime.try_click("nav-maintenance").is_ok() {
+            settle(runtime);
+            return;
+        }
+        runtime.wheel(100.0, 500.0, -60.0);
+        settle(runtime);
+    }
+    panic!("Maintenance is not in the list of pages");
+}
+
 /// Everything the window says.
 fn said(runtime: &Runtime<App>) -> String {
     let elements = runtime.elements();
@@ -301,9 +314,9 @@ fn a_real_server_deletes_a_merged_worktree_and_keeps_one_with_local_changes() {
     });
     runtime.click("open-settings");
     until(&mut runtime, "the settings", |runtime| {
-        runtime.find("nav-maintenance").is_some()
+        runtime.find("settings-pages").is_some()
     });
-    runtime.click("nav-maintenance");
+    to_maintenance(&mut runtime);
     until(&mut runtime, "the rules", |runtime| {
         runtime.find("upkeep-worktreeUnchanged").is_some()
     });
@@ -468,7 +481,7 @@ fn review_an_untouched_custom_age_does_not_look_like_a_rule_that_is_on() {
 #[test]
 fn review_a_session_that_could_not_be_read_is_asked_for_again() {
     let mut runtime = scene("settings-worktrees");
-    click(&mut runtime, "nav-maintenance");
+    to_maintenance(&mut runtime);
     let fetches = |runtime: &Runtime<App>| {
         let Server::Scripted(actions) = &main_of(runtime).server else {
             panic!("a scene has no server");
