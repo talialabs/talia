@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use talia_acp::error::AcpError;
 use talia_acp::runtime::Runtime;
 use talia_claude_cli::Spawner;
-use talia_kernel::{ProviderStatus, RunningProgram};
+use talia_kernel::{FolderCatalog, ProviderStatus, RunningProgram};
 use talia_prims::{Clock, clock};
 
 use crate::catalog::{Catalog, Known};
@@ -17,6 +17,8 @@ use crate::flavor::{DRIVER, needs_sign_in};
 use crate::launch::Instance;
 use crate::managed::{self, Runtimes};
 use crate::probe::{self, Look};
+use crate::skills;
+use crate::text;
 use crate::usage::{Account, Program, Shown};
 use crate::version;
 use talia_claude::ClaudeModels;
@@ -332,7 +334,10 @@ impl Status {
             "models": models,
             "slashCommands": offered(known.commands),
             "skills": [],
-            "supportsTextGeneration": false,
+            // For an `agy` that answered the check; another writes the texts otherwise.
+            "supportsTextGeneration": checked.program.is_some()
+                && known.signed_in != Some(false)
+                && text::available(&self.instance.profile),
             "investigatesCheckout": false,
             "workspaceSnapshots": [],
             "continuation": {"groupKey": format!("{DRIVER}:instance:{}", self.id)},
@@ -446,6 +451,58 @@ impl ProviderStatus for Status {
         if self.instance.enabled {
             self.account.restate(shown);
         }
+    }
+
+    async fn folder(&self, cwd: &str, machine: &Value) -> Option<FolderCatalog> {
+        if !self.instance.enabled {
+            return None;
+        }
+        let commands = machine["slashCommands"].clone();
+        // Only what the last check read of the `agy` in use counts.
+        let version = {
+            let found = self.found.lock().unwrap_or_else(PoisonError::into_inner);
+            let version = found.version.as_ref();
+            version.and_then(|(.., version)| version::parse(version))
+        };
+        let expands_home = version::is_at_least(version, version::SKILLS_CONFIG_HOME);
+        let (instance, cwd) = (Arc::clone(&self.instance), PathBuf::from(cwd));
+        let found = tokio::task::spawn_blocking(move || {
+            skills::discover(&skills::Places {
+                cwd: &cwd,
+                home: &instance.home,
+                profile: &instance.profile,
+                expands_home,
+            })
+        });
+        let mut skills = match found.await {
+            Ok(Ok(skills)) => skills,
+            Ok(Err(error)) => {
+                tracing::warn!(%error, "could not read Antigravity workspace skills");
+                return None;
+            }
+            Err(error) => {
+                tracing::warn!(%error, "could not read Antigravity workspace skills");
+                return None;
+            }
+        };
+        // `agy` uses only some of the skills it brings, and lists those.
+        let offered = |name: &Value| {
+            let listed = commands.as_array().into_iter().flatten();
+            listed.into_iter().any(|command| command["name"] == *name)
+        };
+        skills.retain(|skill| skill["scope"] != skills::BUILT_IN || offered(&skill["name"]));
+        let pending = commands.as_array().is_none_or(Vec::is_empty);
+        Some(FolderCatalog {
+            skills: Value::Array(skills),
+            slash_commands: if commands.is_array() {
+                commands
+            } else {
+                json!([])
+            },
+            pending,
+            models: None,
+            models_pending: false,
+        })
     }
 }
 

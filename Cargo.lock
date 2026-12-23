@@ -2582,6 +2582,9 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "indexmap",
  "rusqlite",
  "rustix",
@@ -2605,6 +2608,7 @@ dependencies = [
  "tokio-util",
  "tracing",
  "url",
+ "yaml-rust2",
 ]
 
 [[package]]
@@ -4522,6 +4526,7 @@ dependencies = [
  "talia-app",
  "talia-auth",
  "talia-contracts",
+ "talia-fold",
  "talia-json",
  "talia-kernel",
  "talia-model",
@@ -4531,7 +4536,6 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
- "url",
 ]
 
 [[package]]
