@@ -1,31 +1,45 @@
 //! The message being written: sent, taken back, stopped.
 
+use talia_native_client::ways::{self, Files};
+
+use super::threads::{Draft, Stage};
+use super::ways::Then;
 use super::*;
 
 impl Main {
-    /// Says this of a thread where it is about that thread: over its field now if it is open, and
-    /// otherwise when it is opened, for as long as the words it is about are there.
+    /// Says this of a thread where it is about that thread: over its field now if it is on the
+    /// screen, and otherwise when it is opened, for as long as the words it is about are there.
     pub(super) fn say_of(&mut self, thread: &str, said: String) {
-        if self.thread_id() == Some(thread) {
-            self.notice = Some(said);
+        if let Some(pane) = self.pane_of(thread) {
+            self.in_pane(pane, |main| main.notice = Some(said));
         } else {
             self.doubts.insert(thread.to_owned(), said);
         }
     }
 
     /// Says why a message is in its field again, and does not call it unsent when the server may
-    /// have it.
+    /// have it. Of a thread that is not on the screen it is said over the window too.
     pub(super) fn say_not_sent(&mut self, thread: &str, reason: &str, maybe_arrived: bool) {
-        if !maybe_arrived {
-            self.say_of(thread, format!("Not sent. {reason}"));
-            return;
+        let said = if maybe_arrived {
+            self.doubt_message(thread, reason)
+        } else {
+            format!("Not sent. {reason}")
+        };
+        self.say_of(thread, said.clone());
+        if self.pane_of(thread).is_none() {
+            self.say_in(Some(thread), said);
         }
+    }
+
+    /// The server may have a message whose words are in its field again: that is said for as long
+    /// as they are there.
+    pub(super) fn doubt_message(&mut self, thread: &str, reason: &str) -> String {
         let said = format!(
             "It is not known whether the message was sent. {reason} Look at the thread before you \
              send it again."
         );
         self.doubts.insert(thread.to_owned(), said.clone());
-        self.say_of(thread, said);
+        said
     }
 
     /// Puts a message that did not arrive back into its thread's field.
@@ -38,18 +52,23 @@ impl Main {
             "" => text.clone(),
             since => format!("{text}\n\n{since}"),
         };
-        if self.thread_id() != Some(thread) {
+        let Some(pane) = self.pane_of(thread) else {
             let kept = self.drafts.entry(thread.to_owned()).or_default();
             *kept = before(kept);
-        } else if let Some(kept) = self.kept_while_editing() {
-            // The field holds a queued message's words: it goes back with the thread's own.
-            *kept = before(kept);
-        } else {
-            let both = before(&self.draft_words());
-            self.set_draft_words(&both);
-        }
+            return;
+        };
+        self.in_pane(pane, |main| {
+            if let Some(kept) = main.kept_while_editing() {
+                // The field holds a queued message's words: it goes back with the thread's own.
+                *kept = before(kept);
+            } else {
+                let both = before(&main.draft_words());
+                main.set_draft_words(&both);
+            }
+        });
     }
 
+    /// What the button beside the field does: the next question, or the message.
     pub fn send(&mut self, tx: &mut Tx) {
         let queue = self.follow_up_queues(false);
         self.send_as(tx, queue);
@@ -69,22 +88,58 @@ impl Main {
             self.save_queued_edit();
             return;
         }
+        self.send_then(tx, queue, None);
+    }
+
+    /// Sends the message and goes where `then` says. False when there is nothing to send, or the
+    /// field holds something else than a message.
+    pub fn send_then(&mut self, tx: &mut Tx, queue: bool, then: Option<Then>) -> bool {
+        if self.asking.is_some() || self.editing_queued().is_some() {
+            return false;
+        }
+        if self.rewinding() {
+            return true;
+        }
         let text = self.draft_words().trim().to_owned();
         let Some(thread) = self.thread_id().map(str::to_owned) else {
-            return;
+            return false;
         };
         let attached = !self.pictures().is_empty() || !self.files().is_empty();
+        if text.is_empty() && !attached {
+            return false;
+        }
+        // A thread that moved away, or is moving, takes no messages here.
+        if self.handoff_closes_composer() {
+            return true;
+        }
         // A message waits until the server has its files.
-        if text.is_empty() && !attached || !self.files_ready() {
-            return;
+        match ways::files(self.files()) {
+            Files::Failed(_) => return true,
+            Files::Going => {
+                self.hold(&thread, queue, then);
+                return true;
+            }
+            Files::Up => {}
         }
         // Nothing works in a folder whose repository is not there yet.
         if self.open_clone().is_some() {
-            return;
+            return true;
         }
+        self.cancel_held(&thread);
+        let step = self.step_after(then);
+        self.keep_shown_tab();
         if self.new_draft().is_some() {
             self.launch(tx);
-            return;
+            // It said why, if it was not started.
+            let writing = |draft: &Draft| draft.stage == Stage::Writing;
+            if self.new_draft().is_none_or(writing) {
+                return true;
+            }
+            if then == Some(Then::New) {
+                self.started_in_background(&thread);
+                self.take_step(step);
+            }
+            return true;
         }
         // A message while approvals wait declines them, as in the web app.
         let waiting: Vec<(String, Reply)> = self
@@ -98,7 +153,7 @@ impl Main {
             && self.cards.get(request).is_some_and(|card| card.responding)
         {
             self.notice = Some("The answer to the approval is still on its way.".into());
-            return;
+            return true;
         }
         self.leave_quotes();
         // Another `TextEdit` would lose the keyboard's focus.
@@ -111,7 +166,8 @@ impl Main {
         {
             let request = request.clone();
             self.decide_with(&request, Decision::Decline, Some(text));
-            return;
+            self.take_step(step);
+            return true;
         }
         for (request, _) in waiting {
             self.decide(&request, Decision::Decline);
@@ -133,6 +189,8 @@ impl Main {
         self.message_sent_off(&thread);
         self.sending(&thread, &message);
         self.act(Action::Send { thread, message });
+        self.take_step(step);
+        true
     }
 
     pub(super) fn append_to_draft(&mut self, typed: &str) {

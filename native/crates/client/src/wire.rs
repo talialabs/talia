@@ -145,32 +145,23 @@ pub struct Thread {
     pub archived_at: Option<String>,
     pub deleted_at: Option<String>,
     pub pinned_at: Option<String>,
-    /// Its move to another server.
-    pub handoff: Option<Handoff>,
     /// Set while the server is writing a new title.
     pub title_regeneration: Option<serde_json::Value>,
     pub pull_requests: Vec<crate::thread_pulls::Link>,
     pub linked_pull_request: Option<crate::commits::pulls::Linked>,
+    pub handoff: Option<crate::handoff::Handoff>,
     pub branch_pull_request: Option<crate::commits::pulls::Linked>,
     /// Where the user put it among the pinned ones.
     pub pin_order_key: Option<String>,
+    /// Where the user put it among the active ones, and when.
+    pub active_order_key: Option<String>,
+    pub active_order_at: Option<String>,
     // What a row of the list says (`glance.rs`).
     pub has_actionable_proposed_plan: bool,
     pub running_subagent_count: Option<u64>,
     /// When the work that goes on began; absent from a server that does not say.
     #[serde(deserialize_with = "said")]
     pub activity_run_started_at: Option<Option<String>>,
-}
-
-/// `OrchestrationV2ThreadHandoff`, as far as a list reads it.
-#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase", default)]
-pub struct Handoff {
-    /// `pending`, `departing`, `departed` or `failed`.
-    pub state: String,
-    pub environment_id: String,
-    /// The thread that goes on there, once it has left.
-    pub thread_id: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

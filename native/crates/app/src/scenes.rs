@@ -38,6 +38,7 @@ use crate::environments;
 use crate::field::Menu;
 use crate::find_scenes;
 use crate::forks_scenes;
+use crate::handoff_scenes;
 use crate::issue_links_scenes;
 use crate::issues_scenes;
 use crate::palette_scenes;
@@ -54,6 +55,7 @@ use crate::threads_scenes;
 use crate::turns_scenes;
 use crate::usage_scenes;
 use crate::waits_scenes;
+use crate::ways_scenes;
 use crate::workflows_scenes;
 
 /// 2026-12-21 12:00 UTC.
@@ -274,6 +276,18 @@ const FIRST: &[(&str, Scene)] = &[
     ("pulls-filter-labels", |app| {
         pulls_scenes::filter_labels(app, false)
     }),
+    ("handoff", |app| handoff_scenes::question(app, false)),
+    ("handoff-dark", |app| handoff_scenes::question(app, true)),
+    ("handoff-moved", |app| {
+        handoff_scenes::moved(app, false, "departed")
+    }),
+    ("handoff-failed", |app| {
+        handoff_scenes::moved(app, true, "failed")
+    }),
+    ("linked-machines", |app| handoff_scenes::linked(app, false)),
+    ("linked-machines-dark", |app| {
+        handoff_scenes::linked(app, true)
+    }),
     ("linked-pulls", |app| thread_pulls_scenes::panel(app, false)),
     ("linked-pulls-dark", |app| {
         thread_pulls_scenes::panel(app, true)
@@ -414,6 +428,14 @@ const FIRST: &[(&str, Scene)] = &[
             app,
             &["fold:first-words", "group:thought", "run-tests", "edit"],
         );
+    }),
+    ("ways-stash", |app| ways_scenes::stash(app, false)),
+    ("ways-stash-dark", |app| ways_scenes::stash(app, true)),
+    ("ways-held", |app| ways_scenes::held(app, false)),
+    ("ways-held-dark", |app| ways_scenes::held(app, true)),
+    ("ways-suggest", |app| ways_scenes::suggestion(app, false)),
+    ("ways-suggest-dark", |app| {
+        ways_scenes::suggestion(app, true)
     }),
     ("palette", |app| palette_scenes::open(app, false, "")),
     ("palette-dark", |app| palette_scenes::open(app, true, "")),
@@ -589,6 +611,7 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
         connection: Connection::Connected { failures: 0 },
         shell: Arc::new(shell(first)),
         thread: Some(Arc::new(thread)),
+        beside: Arc::default(),
         catalog: Arc::new(catalog()),
         branches: Arc::new(("/work/lighthouse".into(), branches())),
         run: None,
@@ -1181,7 +1204,7 @@ pub(crate) fn actions(app: &mut App, dark: bool) {
     }));
 }
 
-fn streaming(app: &mut App, dark: bool) {
+pub(crate) fn streaming(app: &mut App, dark: bool) {
     let mut items = work("r1");
     items.truncate(9);
     let half = FIXED.find("        _ => Signal").unwrap_or(FIXED.len());
@@ -1449,7 +1472,7 @@ fn asks_to(request: &str, what: &str, prompt: &str, waiting: Waiting) -> Kind {
 }
 
 /// A command that waits to be let through, after two that were answered.
-fn approval(app: &mut App, dark: bool) {
+pub(crate) fn approval(app: &mut App, dark: bool) {
     let answered = |request: &str, prompt: &str, decision| {
         let waiting = Waiting {
             decision: Some(decision),
@@ -1530,7 +1553,7 @@ fn approval_of_a_change(app: &mut App) {
     }
 }
 
-fn question(app: &mut App, dark: bool) {
+pub(crate) fn question(app: &mut App, dark: bool) {
     let choice = |label: &str, description: &str| wire::Choice {
         label: label.into(),
         description: description.into(),

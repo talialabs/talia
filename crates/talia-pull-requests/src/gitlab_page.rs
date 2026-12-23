@@ -7,6 +7,7 @@ use std::fmt::Write as _;
 use futures_util::future::{join, join_all, join3};
 use serde_json::{Map, Value, json};
 
+use crate::answers::About;
 use crate::detail::ref_key;
 use crate::diff::quoted;
 use crate::gitlab::{Glab, GlabError, encoded};
@@ -751,7 +752,7 @@ impl Listing {
             }
         }
         let detail = Value::Object(fields);
-        self.hold(key, detail.clone());
+        self.hold_about(key, About::of(repository, number), detail.clone());
         Ok(detail)
     }
 
