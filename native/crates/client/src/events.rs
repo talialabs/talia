@@ -233,7 +233,7 @@ pub fn notice_words(message: &str, sign_in: Option<&str>) -> String {
     words
 }
 
-fn plugin_name(server: &str) -> Option<&str> {
+pub(crate) fn plugin_name(server: &str) -> Option<&str> {
     let rest = server.strip_prefix("plugin:")?;
     let name = match rest.split_once(':') {
         Some(("", _)) => return None,

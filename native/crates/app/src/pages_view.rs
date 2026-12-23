@@ -48,7 +48,7 @@ pub fn footer(look: &Look, main: &Main) -> El {
         return back(look);
     }
     let pages = ENTRIES.iter().filter(|&&page| available(main, page));
-    settings_page::footer(look).children(pages.map(|&page| entry(look, page)))
+    settings_page::footer(look, main.mcp_failing() > 0).children(pages.map(|&page| entry(look, page)))
 }
 
 fn entry(look: &Look, page: Page) -> El {
