@@ -362,6 +362,38 @@ impl Descriptor {
     }
 }
 
+/// A descriptor that does not change, for [`environment_beside`].
+struct Told(Value);
+
+#[async_trait]
+impl Environment for Told {
+    async fn descriptor(&self) -> Result<Value, HookError> {
+        Ok(self.0.clone())
+    }
+}
+
+/// This environment, for a program of its user that is not its server (`talia
+/// environment link` signs in elsewhere under its name). The id is the data's,
+/// made now if it has none; `name` is the one its settings give it.
+pub async fn environment_beside(
+    options: ServerOptions,
+    env: Env,
+    name: Option<String>,
+) -> Result<Arc<dyn Environment>, HookError> {
+    let descriptor = Descriptor::new(
+        Need::ready(Arc::new(options)),
+        Need::ready(Arc::new(env)),
+        Want::absent(),
+        Need::ready(Arc::new(EnvironmentCapabilities::default())),
+        None,
+    );
+    let mut read = descriptor.read().await?;
+    if let Some(name) = name.as_deref().and_then(present) {
+        read.label = name.try_into()?;
+    }
+    Ok(Arc::new(Told(serde_json::to_value(read)?)))
+}
+
 #[async_trait]
 impl Environment for Descriptor {
     async fn descriptor(&self) -> Result<Value, HookError> {
