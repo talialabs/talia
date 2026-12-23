@@ -66,6 +66,16 @@ fn entries(runtime: &Runtime<App>) -> Vec<String> {
     found.collect()
 }
 
+/// Presses the choice of the open list that says `words`.
+fn pick(runtime: &mut Runtime<App>, words: &str) {
+    let found = runtime.elements().into_iter().find_map(|one| {
+        let entry = one.role == "menuitemradio" && one.accessible_name.as_deref() == Some(words);
+        entry.then_some(one.path)
+    });
+    runtime.click(&found.unwrap_or_else(|| panic!("no choice {words}")));
+    settle(runtime);
+}
+
 /// Changes a row as the list of the server would.
 fn row_is(
     runtime: &mut Runtime<App>,
@@ -126,6 +136,9 @@ fn the_menu_under_the_title_has_the_web_apps_entries() {
     assert_eq!(
         entries(&runtime),
         [
+            // What is done with the tab comes first.
+            "Keep open",
+            "Close",
             "New thread on feat/fog-signal",
             "Pin thread",
             "Settle thread",
@@ -159,7 +172,7 @@ fn the_menu_under_the_title_has_the_web_apps_entries() {
     runtime.secondary_down(x, y);
     runtime.secondary_up(x, y);
     settle(&mut runtime);
-    assert_eq!(entries(&runtime).len(), 13);
+    assert_eq!(entries(&runtime).len(), 15);
 }
 
 #[test]
@@ -229,8 +242,10 @@ fn a_title_is_asked_for_once_and_how_it_ended_is_said() {
     open(&mut runtime);
     assert!(entries(&runtime).contains(&"(Regenerating…)".to_owned()));
     runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
     right_click(&mut runtime, "t1");
-    assert!(entries(&runtime).contains(&"(Regenerating…)".to_owned()));
+    let shown = entries(&runtime);
+    assert!(shown.contains(&"(Regenerating…)".to_owned()), "{shown:?}");
     runtime.key(KeyEvent::from(Key::Escape));
     answer(
         &mut runtime,
@@ -269,8 +284,8 @@ fn auto_settle_is_set_and_a_refusal_is_said() {
     let mut runtime = offered();
     open(&mut runtime);
     choose(&mut runtime, "Auto-settle behavior");
-    assert_eq!(entries(&runtime)[13..], ["Follow settings", "Never"]);
-    choose(&mut runtime, "Never");
+    assert!(entries(&runtime).ends_with(&["Follow settings".to_owned(), "Never".to_owned()]));
+    pick(&mut runtime, "Never");
     assert_eq!(
         commands(&runtime),
         [json!({"type": "thread.auto-settle.set", "threadId": "t1", "enabled": false})]
@@ -436,7 +451,7 @@ fn the_menu_under_the_title_works_on_the_real_server() {
 
     open(&mut runtime);
     choose(&mut runtime, "Auto-settle behavior");
-    choose(&mut runtime, "Never");
+    pick(&mut runtime, "Never");
     until(&mut runtime, "a thread that never settles", |runtime| {
         row(runtime).is_some_and(|row| row.menu.never_settles)
     });

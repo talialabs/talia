@@ -268,18 +268,20 @@ task).
   until a double click would be over.
 - On the desktop, Return on a focused button does not press it unless it has
   `press_on_return`; the dialog's buttons do.
-- The open thread's title opens its menu (a press, a right click) and is written over by "Rename
-  thread" or a double click (`app/thread_menu.rs`, `thread_menu_view.rs`, `client/src/thread_menu.rs`; the order and
-  conditions are `buildThreadActionMenuItems`): new thread on its branch, pin, settle, snooze, rename, regenerate title,
-  mark unread, "Move to project…" (`threads.moveWorkspace`, its own dialog), "Turn into project"
-  (`projects.createFromThread`), "Auto-settle behavior" (`thread.auto-settle.set`), copy link and others, project
-  settings, archive, delete. A row's menu gains "Move to project…" and "Turn into project" ("Organize" holds both). How
-  a new title ended is said when the list says it (`lastTitleRegeneration`): "Title kept" or why it failed.
+- A thread's tab has the thread's menu (a press on the shown title, or a right click on any thread's tab;
+  `app/thread_menu.rs`, `thread_menu_view.rs`, `client/src/thread_menu.rs`; the order and conditions are
+  `buildThreadActionMenuItems`): "New side chat", what is done with the tab, then new thread on its branch, pin,
+  settle, snooze, rename, regenerate title, mark unread, "Move to project…" (`threads.moveWorkspace`, its own dialog),
+  "Continue on another machine…", "Turn into project" (`projects.createFromThread`), "Auto-settle behavior"
+  (`thread.auto-settle.set`), copy link and others, project settings, archive, delete. "Rename thread" writes over the
+  title in the tab; a double click does not (nor does it in the web app's desktop). A row's menu gains "Move to
+  project…" and "Turn into project" ("Organize" holds both). How a new title ended is said when the list says it
+  (`lastTitleRegeneration`): "Title kept" or why it failed.
 - Not built: dismissing "Woke" from the clock button, the link to the settings of the listed times, the menu's entries
-  for groups and guests. The menu under the title also lacks find in the conversation, popping the thread out,
-  "Continue on another machine…", the shortcuts beside its entries, and the web app's greying of what a read-only
-  connection may not do. A new thread on a thread's branch: the web app copies `thread.branch` even for one in the
-  project's folder, where the folder's checked-out branch wins on the screen (here as there).
+  for groups and guests. The tab's menu also lacks find in the conversation, popping the thread out, the shortcuts
+  beside its entries, and the web app's greying of what a read-only connection may not do. A new thread on a thread's
+  branch: the web app copies `thread.branch` even for one in the project's folder, where the folder's checked-out
+  branch wins on the screen (here as there).
 
 Not built yet (audit row 65):
 
