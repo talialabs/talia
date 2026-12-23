@@ -267,8 +267,7 @@ fn a_typed_value_is_in_no_text() {
         thread: "t1".to_owned(),
         provider_thread: "p1".to_owned(),
     };
-    let callback =
-        session_sign_in_complete(&session, "tracker", "http://127.0.0.1/cb?code=once-1");
+    let callback = session_sign_in_complete(&session, "tracker", "http://127.0.0.1/cb?code=once-1");
     assert!(!format!("{callback:?}").contains("once-1"));
 }
 
@@ -380,7 +379,10 @@ fn the_failed_servers_and_what_removing_one_takes_out() {
     let names: Vec<&str> = found.iter().map(|one| one.name.as_str()).collect();
     assert_eq!(names, ["files", "web", "docs", "gone", "plugin"]);
     assert_eq!(found[0].provider, "codex");
-    assert_eq!(found[2].session.as_ref().map(|one| one.thread.as_str()), Some("t1"));
+    assert_eq!(
+        found[2].session.as_ref().map(|one| one.thread.as_str()),
+        Some("t1")
+    );
     let settings = &config["settings"];
     let held: Vec<Option<Held>> = found.iter().map(|one| held(settings, one)).collect();
     assert_eq!(

@@ -540,6 +540,7 @@ fn lines_of_a_terminal_and_of_a_diff_come_back_as_chips_and_are_sent_again() {
             retried: false,
             author: Author::You,
             fresh: false,
+            script: None,
         };
         items[2] = Arc::new(item);
         thread.items = items.into();
