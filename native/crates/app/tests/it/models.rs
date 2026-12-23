@@ -1,0 +1,351 @@
+//! The open list of models: searching it, its favourites and providers, its keys, and a mark that
+//! a real server keeps.
+
+use std::time::{Duration, Instant};
+
+use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use serde_json::{Value, json};
+use talia_native::app::settings::Page;
+use talia_native::app::{App, Main, Server};
+use talia_native::field::Menu;
+use talia_native::{SIZE, host_with};
+use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
+use talia_native_testing::{Home, PATIENCE, Server as Talia};
+
+use crate::{scene, settle};
+
+fn main_of(runtime: &Runtime<App>) -> &Main {
+    runtime.state.main().expect("the main screen")
+}
+
+fn press(runtime: &mut Runtime<App>, key: &str) {
+    assert!(runtime.find(key).is_some(), "no {key}");
+    runtime.click(key);
+    settle(runtime);
+}
+
+fn stroke(runtime: &mut Runtime<App>, event: KeyEvent) {
+    runtime.key(event);
+    settle(runtime);
+}
+
+/// ⌘ on a Mac and Ctrl elsewhere, with a key.
+fn command(key: Key, shift: bool) -> KeyEvent {
+    let mac = cfg!(target_os = "macos");
+    KeyEvent {
+        key,
+        mods: Mods {
+            cmd: true,
+            ctrl: !mac,
+            logo: mac,
+            shift,
+            ..Mods::default()
+        },
+    }
+}
+
+fn type_in(runtime: &mut Runtime<App>, text: &str) {
+    for letter in text.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(runtime);
+}
+
+fn label(runtime: &Runtime<App>, key: &str) -> Option<String> {
+    let elements = runtime.elements();
+    let element = elements
+        .iter()
+        .find(|one| one.key.as_deref() == Some(key))?;
+    element.label.clone()
+}
+
+/// The keys of the model rows, from the top.
+fn rows(runtime: &Runtime<App>) -> Vec<String> {
+    let elements = runtime.elements();
+    let keys = elements.into_iter().filter_map(|one| one.key);
+    keys.filter(|key| key.starts_with("model:")).collect()
+}
+
+fn model(runtime: &Runtime<App>) -> (String, String) {
+    let chosen = main_of(runtime).selection().expect("a model");
+    (chosen.instance_id.clone(), chosen.model.clone())
+}
+
+fn open(runtime: &Runtime<App>) -> bool {
+    main_of(runtime).menu() == Some(Menu::Model)
+}
+
+/// The changes of settings that were asked for.
+fn saves(runtime: &Runtime<App>) -> Vec<(u64, Value)> {
+    let Server::Scripted(actions) = &main_of(runtime).server else {
+        panic!("a scripted server");
+    };
+    let of = |action: &Action| match action {
+        Action::Call { number, call } if call.method == "server.updateSettings" => {
+            Some((*number, call.payload.clone()))
+        }
+        _ => None,
+    };
+    actions.iter().filter_map(of).collect()
+}
+
+fn answer(runtime: &mut Runtime<App>, number: u64, answer: Result<Value, Refusal>) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.heard(Event::Answered { number, answer });
+    });
+    settle(runtime);
+}
+
+/// A scene of the open list, with the keys in its search field as a press on the control leaves
+/// them.
+fn listed(name: &str) -> Runtime<App> {
+    let mut runtime = scene(name);
+    press(&mut runtime, "model-search");
+    runtime
+}
+
+#[test]
+fn the_control_of_the_field_opens_the_list_ready_to_be_searched() {
+    let mut runtime = listed("model-favourites");
+    stroke(&mut runtime, KeyEvent::from(Key::Escape));
+    press(&mut runtime, "model");
+    type_in(&mut runtime, "kim");
+    assert_eq!(rows(&runtime), ["model:opencode:openrouter/kimi-k3"]);
+}
+
+#[test]
+fn three_letters_find_a_model_and_return_takes_it() {
+    let mut runtime = listed("model-favourites");
+    type_in(&mut runtime, "kim");
+    assert_eq!(rows(&runtime), ["model:opencode:openrouter/kimi-k3"]);
+    // The tabs are away while every provider is searched.
+    assert!(runtime.find("model-tabs").is_none());
+    stroke(&mut runtime, KeyEvent::from(Key::Enter));
+    assert!(!open(&runtime));
+    assert_eq!(
+        model(&runtime),
+        ("opencode".into(), "openrouter/kimi-k3".into())
+    );
+    // The message field has the keys again.
+    type_in(&mut runtime, "x");
+    assert_eq!(main_of(&runtime).draft.text, "x");
+}
+
+#[test]
+fn the_arrows_move_over_what_was_found_and_escape_leaves_the_model_as_it_was() {
+    let mut runtime = listed("model-favourites");
+    let before = model(&runtime);
+    type_in(&mut runtime, "gpt");
+    assert_eq!(
+        rows(&runtime),
+        ["model:codex:gpt-6", "model:codex:gpt-6-mini"]
+    );
+    stroke(&mut runtime, KeyEvent::from(Key::Down));
+    stroke(&mut runtime, KeyEvent::from(Key::Escape));
+    assert!(!open(&runtime));
+    assert_eq!(model(&runtime), before);
+    press(&mut runtime, "model");
+    type_in(&mut runtime, "gpt");
+    stroke(&mut runtime, KeyEvent::from(Key::Down));
+    stroke(&mut runtime, KeyEvent::from(Key::Enter));
+    assert_eq!(model(&runtime), ("codex".into(), "gpt-6-mini".into()));
+}
+
+#[test]
+fn a_search_that_finds_nothing_says_so() {
+    let mut runtime = listed("model-favourites");
+    type_in(&mut runtime, "zzz");
+    assert!(rows(&runtime).is_empty());
+    assert!(runtime.find("no-models").is_some());
+    stroke(&mut runtime, KeyEvent::from(Key::Enter));
+    assert!(open(&runtime), "there is nothing to take");
+}
+
+#[test]
+fn the_favourites_stand_first_and_a_star_takes_one_away() {
+    let mut runtime = scene("model-favourites");
+    let sonnet = "model:claude-sonnet-5-5";
+    assert_eq!(rows(&runtime), [sonnet, "model:codex:gpt-6"]);
+    press(&mut runtime, "star:claudeAgent:claude-sonnet-5-5");
+    assert!(open(&runtime), "a star does not take the model");
+    let (number, asked) = saves(&runtime).pop().expect("a save");
+    assert_eq!(
+        asked,
+        json!({"patch": {"setModelFavorites": [
+            {"provider": "claudeAgent", "model": "claude-sonnet-5-5", "favorite": false}]}})
+    );
+    let kept = json!({"favorites": [{"provider": "codex", "model": "gpt-6"}]});
+    answer(&mut runtime, number, Ok(kept));
+    assert_eq!(rows(&runtime), ["model:codex:gpt-6"]);
+}
+
+#[test]
+fn a_favourite_is_the_first_of_its_providers_models() {
+    let runtime = scene("model-provider");
+    assert_eq!(
+        rows(&runtime),
+        [
+            "model:claude-sonnet-5-5",
+            "model:claude-opus-5-5",
+            "model:claude-haiku-5-5"
+        ]
+    );
+}
+
+#[test]
+fn a_mark_the_server_refuses_is_said() {
+    let mut runtime = scene("model-provider");
+    press(&mut runtime, "star:claudeAgent:claude-opus-5-5");
+    let (number, asked) = saves(&runtime).pop().expect("a save");
+    assert_eq!(asked["patch"]["setModelFavorites"][0]["favorite"], true);
+    let refusal = Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "The server is away.".to_owned(),
+    };
+    answer(&mut runtime, number, Err(refusal));
+    assert_eq!(
+        main_of(&runtime).notice.as_deref(),
+        Some("Not saved. The server is away.")
+    );
+}
+
+#[test]
+fn a_new_model_and_older_ones_are_marked_and_put_away() {
+    let mut runtime = scene("model-provider");
+    let sonnet = label(&runtime, "model:claude-sonnet-5-5").expect("a row");
+    assert!(sonnet.ends_with(", new"), "{sonnet}");
+    assert!(runtime.find("model:claude-opus-4-5").is_none());
+    press(&mut runtime, "older:claudeAgent");
+    assert!(runtime.find("model:claude-opus-4-5").is_some());
+    press(&mut runtime, "older:claudeAgent");
+    assert!(runtime.find("model:claude-opus-4-5").is_none());
+}
+
+#[test]
+fn a_provider_that_is_not_ready_says_why_and_offers_nothing() {
+    let runtime = scene("model-not-ready");
+    assert!(rows(&runtime).is_empty());
+    let tip = label(&runtime, "models-tab:cursor").expect("its tab");
+    assert!(
+        tip.ends_with("Unavailable. Sign in to Cursor to use its models."),
+        "{tip}"
+    );
+}
+
+#[test]
+fn a_backend_that_cannot_be_used_says_why() {
+    let runtime = scene("model-backends");
+    assert!(runtime.find("model:opencode:openrouter/kimi-k3").is_some());
+    let zen = label(&runtime, "backend:opencode:Zen").expect("a heading");
+    assert!(zen.contains("No credit is left."), "{zen}");
+    assert!(runtime.find("model:opencode:zen/glm-6").is_none());
+}
+
+#[test]
+fn a_model_that_needs_an_update_is_said_under_its_provider_and_leads_to_the_settings() {
+    let mut runtime = listed("model-favourites");
+    let note = "model-update:codex";
+    assert!(runtime.find(note).is_none(), "not under the favourites");
+    press(&mut runtime, "models-tab:codex");
+    assert_eq!(
+        label(&runtime, note).as_deref(),
+        Some("Update the Codex CLI to v0.150.0 or newer to use GPT-7.")
+    );
+    press(&mut runtime, "models-tab:claudeAgent");
+    assert!(runtime.find(note).is_none());
+    // A search says it when it is about that model.
+    type_in(&mut runtime, "gpt-7");
+    assert!(runtime.find(note).is_some());
+    press(&mut runtime, "model-settings:codex");
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Providers));
+    assert!(!open(&runtime));
+}
+
+#[test]
+fn the_keys_open_the_list_walk_its_tabs_and_take_a_numbered_model() {
+    let mut runtime = listed("model-favourites");
+    stroke(&mut runtime, KeyEvent::from(Key::Escape));
+    stroke(&mut runtime, command(Key::Command('m'), true));
+    assert!(open(&runtime));
+    assert!(runtime.find("model:codex:gpt-6").is_some(), "favourites");
+    stroke(&mut runtime, command(Key::Down, true));
+    assert!(runtime.find("model:claude-opus-5-5").is_some(), "Claude");
+    stroke(&mut runtime, command(Key::Down, true));
+    assert!(runtime.find("model:codex:gpt-6-mini").is_some(), "Codex");
+    stroke(&mut runtime, command(Key::Up, true));
+    stroke(&mut runtime, command(Key::Up, true));
+    assert!(runtime.find("model:claude-opus-5-5").is_none(), "back");
+    stroke(&mut runtime, command(Key::Command('2'), false));
+    assert!(!open(&runtime));
+    assert_eq!(model(&runtime), ("codex".into(), "gpt-6".into()));
+    stroke(&mut runtime, command(Key::Command('m'), true));
+    stroke(&mut runtime, command(Key::Command('m'), true));
+    assert!(!open(&runtime), "the same key closes it");
+}
+
+/// Draws as a screen would until `done`. The server needs real time for its part.
+fn until(runtime: &mut Runtime<App>, what: &str, done: impl Fn(&Runtime<App>) -> bool) {
+    let start = Instant::now();
+    while !done(runtime) {
+        assert!(start.elapsed() < PATIENCE, "{what} did not happen");
+        runtime.frame(crate::FRAME);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// The app, started as it starts on a screen.
+fn started(store: Store) -> Runtime<App> {
+    let host = host_with(store, talia_native::clock);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(crate::FRAME);
+    runtime
+}
+
+fn has_a_thread(runtime: &Runtime<App>) -> bool {
+    let main = runtime.state.main();
+    main.is_some_and(|main| {
+        main.thread().is_some() && main.catalog().provider("claudeAgent").is_some()
+    })
+}
+
+#[test]
+fn a_real_server_keeps_a_favourite_over_a_new_start_of_the_app() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, link) = tokio.block_on(async {
+        let server = Talia::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let folder = home.path().join("home");
+    let mut runtime = started(Store::in_home(&folder));
+    runtime.click("link");
+    crate::enter(&mut runtime, &link);
+    until(&mut runtime, "the thread", has_a_thread);
+    let sonnet = "model:claude-sonnet-5-5";
+    runtime.click("model");
+    until(&mut runtime, "its models", |runtime| {
+        runtime.find(sonnet).is_some()
+    });
+    let top = rows(&runtime).remove(0);
+    assert_ne!(top, sonnet, "it is not on top by itself");
+    runtime.click("star:claudeAgent:claude-sonnet-5-5");
+    until(&mut runtime, "the mark", |runtime| {
+        rows(runtime).first().is_some_and(|row| row == sonnet)
+    });
+    drop(runtime);
+
+    let mut runtime = started(Store::in_home(&folder));
+    until(&mut runtime, "the thread again", has_a_thread);
+    runtime.click("model");
+    until(&mut runtime, "the favourites", |runtime| {
+        runtime.find(sonnet).is_some()
+    });
+    assert_eq!(rows(&runtime), [sonnet], "the list opens on them");
+    drop(runtime);
+    tokio.block_on(server.kill());
+}

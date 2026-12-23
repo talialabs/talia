@@ -814,6 +814,10 @@ fn a_real_server_hands_a_thread_over_to_another_providers_model() {
     });
 
     runtime.click("model");
+    until(&mut runtime, "the other account", |runtime| {
+        runtime.find("models-tab:claude_work").is_some()
+    });
+    runtime.click("models-tab:claude_work");
     until(&mut runtime, "the other account's models", |runtime| {
         runtime
             .find("model:claude_work:claude-sonnet-5-5")

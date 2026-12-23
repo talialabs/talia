@@ -171,6 +171,9 @@ impl Main {
     /// Opens a list, or closes it if it is the one that is open.
     pub fn open_menu(&mut self, menu: Menu) {
         self.field.menu = (self.field.menu != Some(menu)).then_some(menu);
+        if self.field.menu == Some(Menu::Model) {
+            self.start_model_list();
+        }
         if self.field.menu == Some(Menu::Branch)
             && let Some(cwd) = self.thread_row().map(|row| row.cwd.clone())
         {

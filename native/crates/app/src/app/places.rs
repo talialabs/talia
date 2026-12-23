@@ -24,6 +24,7 @@ use super::Main;
 use super::conversation::decode;
 use crate::composer::FIELD;
 use crate::field::Menu;
+use crate::model_picker_view;
 
 /// How long a folder's commands and skills are taken as they were read.
 const SCAN_LASTS: Millis = 5 * 60_000;
@@ -397,6 +398,7 @@ impl Main {
             if self.menu() != Some(Menu::Model) {
                 self.open_menu(Menu::Model);
             }
+            tx.focus_when_shown(model_picker_view::SEARCH, false);
         } else {
             tx.focus(FIELD, false);
         }

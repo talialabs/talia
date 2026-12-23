@@ -34,6 +34,7 @@ mod keeping;
 pub mod keyboard;
 pub mod machines;
 mod message;
+pub mod model_picker;
 pub mod notices;
 pub mod offline;
 pub mod outside;
@@ -279,6 +280,7 @@ pub struct Main {
     pub file_tools: file_tools::State,
     pub details_card: details_card::State,
     pub preferences: preferences::State,
+    pub models: model_picker::State,
     pub providers: providers::State,
     pub project_setup: project_setup::State,
     pub forges: forges::State,
@@ -825,6 +827,7 @@ impl Main {
             file_tools: file_tools::State::default(),
             details_card: details_card::State::default(),
             preferences: preferences::State::default(),
+            models: model_picker::State::default(),
             providers: providers::State::default(),
             project_setup: project_setup::State::default(),
             forges: forges::State::default(),
