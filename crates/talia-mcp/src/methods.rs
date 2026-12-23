@@ -390,6 +390,13 @@ impl Methods<'_> {
         if name == TOOL_CALL && self.callable().any(|definition| definition.name == name) {
             return Box::pin(self.call_by_name(arguments)).await;
         }
+        // An agent that has the name from elsewhere is told why.
+        if name == "t3_feedback" && !self.caller.feedback_offered && !self.caller.agent_feedback {
+            return Err(Refused::Unknown(
+                "Tool 't3_feedback' is not available here: this server sends feedback to nobody."
+                    .to_owned(),
+            ));
+        }
         let Some(definition) = self.callable().find(|definition| definition.name == name) else {
             return Err(Refused::Unknown(format!("Tool '{name}' not found")));
         };

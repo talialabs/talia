@@ -24,6 +24,8 @@ pub struct State {
     store: Option<Store>,
     /// The tabs of the last time, of which nothing is shown yet.
     kept: bool,
+    /// They were compared with the copy of the list only, which may lack the newest threads.
+    unsure: bool,
     /// The tab whose menu is open, and where.
     menu: Option<(String, PointerPress)>,
     /// Counts the ids of a scene.
@@ -207,7 +209,15 @@ impl Main {
     /// With the first list of threads: opens what was open the last time. True when that was a
     /// thread.
     pub(super) fn resume_tabs(&mut self) -> bool {
-        if !std::mem::take(&mut self.tabs.kept) {
+        let kept = std::mem::take(&mut self.tabs.kept);
+        if self.view.shell.copied {
+            self.tabs.unsure = true;
+            if kept {
+                self.follow_tab();
+            }
+            return kept && self.selected.is_some();
+        }
+        if !(std::mem::take(&mut self.tabs.unsure) || kept) {
             return false;
         }
         let gone = |tab: &&Tab| match &tab.content {
@@ -248,7 +258,8 @@ impl Main {
     /// stays if it is alone: the answer to that says where the user goes.
     pub(super) fn close_gone_tabs(&mut self, before: &ShellView) {
         // A list that is not there yet says nothing about its threads.
-        let known = self.view.shell.loaded && !self.tabs.kept;
+        let shell = &self.view.shell;
+        let known = shell.loaded && !shell.copied && !self.tabs.kept && !self.tabs.unsure;
         let Some(layout) = self.tabs.layout.as_ref().filter(|_| known) else {
             return;
         };

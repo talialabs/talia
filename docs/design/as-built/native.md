@@ -233,6 +233,36 @@ task).
   is said), dismissing "Woke" from the clock button, the link to the settings of
   the listed times, the menu's entries for groups, moving a thread and guests.
 
+Not built yet (audit rows 53 and 65, none of it started here):
+
+- The thread's menu, against `threadActionMenu.logic.ts`: the row menu
+  (`row_menu.rs`) needs that file's order and conditions recorded under Node,
+  and lacks "Move to project…" (`projects.createFromThread` for a new one). The
+  thread's header has no such menu; it is where "New thread on {branch}" and
+  "Auto-settle behavior" belong (the web app leaves both out of the row menu).
+  Empty places: `app/thread_menu.rs`, `thread_menu_view.rs`.
+- The rest of the details card (dev servers, automations, tasks, repositories,
+  load, context, choosing and ordering). Empty places: `app/details_card.rs`,
+  `details_card_view.rs`.
+
+## The archive
+
+Settings, "Archive": `app/src/app/archive.rs`, `archive_view.rs`,
+`client/src/archive.rs`, `tests/it/archive.rs`, scenes `archive*`.
+
+- `orchestration.getArchivedShellSnapshot` when the page opens, and again when
+  the list's stream says that a thread left it (`ShellView::removals`). A
+  thread that is back in the list is not shown, without asking again.
+- Search, unarchive, delete, and a right-click menu with the last two. A row
+  does not open its thread: the web app shows an archived thread nowhere.
+- A successful unarchive says nothing and has no undo, as in the web app; a
+  refusal is a message ("Failed to unarchive thread").
+- Deleting is the sidebar's question and checks (`threads/delete.rs`); there is
+  no second deletion. The worktree question holds for archived threads too:
+  `orchestration.getWorktreeThreadIds` names archived ones, so a folder that
+  another archived thread uses is not offered for removal. The web app decides
+  the same from its live and archived lists and that call.
+
 ## Starting a thread in other ways
 
 Row 60 of the audit, begun. `client/src/starts.rs` (rules, checked against the web
@@ -284,6 +314,30 @@ app runs.
   editor across starts, commenting and reviewing on a pull request, its diff,
   auto-merge and stack merges.
 - Of several open links the web names the top of a stack; here the newest wins.
+
+## What is not sent
+
+`client/src/unsent.rs` is all of the reading, writing and deleting;
+`app/src/app/unsent.rs` says what of the window goes there and writes it on a
+thread of its own, after a pause of 300 ms in the typing (at once when a message
+goes or is taken) and at a quit. In the app's folder, `servers/<server>/drafts/`
+has a JSON file for each thread and the bytes of pictures beside them, mode 0600.
+A server that is removed: `Store::forget_unsent`, after what kept its drafts has
+ended.
+
+- A quit writes everything. A crash or a kill keeps all but the words of the
+  last pause. A full disk keeps each file as it was, still removes what was
+  sent, says so and tries again at the next change and at the quit; what never
+  reached the disk is gone when the app goes.
+- Nothing that was pressed goes out later by itself. After a restart a message
+  that was not answered is in its field again, and so is a new thread's, unless
+  the server lists the thread. If the server took a message and the app was
+  killed before it heard so, the message is both sent and in the field.
+- There is no lock. Two apps on one folder: the last to write a thread's file
+  wins, what one has sent can still be a draft of the other, and a picture can
+  go from disk when one removes bytes the other still names.
+- As in the web app nothing grows old. Past 100 MB of pictures and files for one
+  server, the rest is not written and the app says so.
 
 ## Places: the message field's menus, attachments and projects
 
@@ -417,6 +471,44 @@ pane borrowed mutably beside another field of `Main`):
 - `browser` and `devices` hold one shown page and one shown device (`live`, `area`,
   `typing`, `address`; `live`, `room`): each pane needs its own as soon as the
   panel is drawn twice.
+
+## Without a server
+
+`client/src/offline.rs` and `offline/` (the copy and why there is no connection),
+`client/src/client/kept.rs`, `app/src/app/offline.rs`, `offline_view.rs`.
+
+- The list and the opened threads are kept under
+  `<the app's folder>/servers/<server>/copy-<sign-in>/`, as the server sent
+  them, 0600 in 0700 folders, at most 200 threads of 4 MiB each. It goes with
+  the server's removal; a copy of a revoked sign-in stays until then, as in the
+  web app.
+- It is only shown: no stream goes on from it, and if the server's list or a
+  thread cannot be read, what came from the copy is emptied.
+- Written as seldom as the web app writes (list 10 s, open thread 2 min and at
+  leaving it), and also at the end of a turn and when the app closes, which
+  waits half a second for it.
+- While not connected a running turn has no clock and no Stop. The banner over
+  the message field says why and when it tries again; it took the place of the
+  sidebar's connection line.
+- A thread that was opened from the copied list and not touched gives way to
+  the first one of the server's list.
+- The tabs of the last time are shown with the copied list as they are. Those of
+  threads that are gone are closed by the server's list only.
+
+## Files in the panel
+
+`client/src/file_tools.rs` (and `file_tools/markdown.rs`), `app/src/app/file_tools.rs`,
+`app/src/file_tools_view.rs`. The web app's `components/files/`.
+
+- A PNG, JPEG, GIF, WebP or SVG is a picture, through `assets.createUrl`
+  (`media-file`): its size, fitted, zoomed by buttons or pinch.
+- A Markdown file has Preview and Source; the choice is kept on the device.
+  Preview leaves front matter out, and links and pictures start from the file's
+  own folder (`tests/upstream/file_markdown.mjs`).
+- Missing in Preview: ticking a task (it writes the file, so it comes with
+  editing), `#heading` links, pictures from the web and `data:` addresses,
+  HTML such as `<img>`.
+- Not built yet: editing, CSV and TSV as a table, PDF, HTML as a page.
 
 ## What is missing
 

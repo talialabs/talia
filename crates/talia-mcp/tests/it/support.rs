@@ -16,7 +16,10 @@ use talia_contracts::{
     ModelSelection, OrchestrationV2ProviderCapabilities as ProviderCapabilities, ProviderDriverKind,
 };
 use talia_kernel::testing::{CountingUuids, FakeReads, id};
-use talia_kernel::{Cause, Env, McpCredentials, McpLease, Reads, SettingsReader, SettingsWriter};
+use talia_kernel::{
+    AgentFeedback, Cause, Env, FeedbackDraft, FeedbackRefusal, McpCredentials, McpLease, Reads,
+    SettingsReader, SettingsWriter,
+};
 use talia_mcp::{AgentToolsFeature, DEFINITIONS, McpFeature, ToolCall, ToolError, add_tool};
 use talia_model::{ProviderInstanceId, ServerSettings, Thread, ThreadId, ThreadRecords};
 use talia_prims::{ManualClock, SeededRandom, UuidSource, Uuids};
@@ -181,6 +184,7 @@ impl SettingsWriter for Settings {
 
 /// What the crate needs of the others, and the tools the recorder faked.
 struct Surroundings {
+    offered: bool,
     clock: ManualClock,
     settings: Arc<Settings>,
     needs: Mutex<Option<Needs>>,
@@ -232,6 +236,20 @@ async fn background_wait(call: ToolCall) -> Result<talia_mcp::ToolOutput, ToolEr
         return Err(ToolError::orchestrator("task_not_found", message));
     }
     Ok(json!({ "matched": matched, "unmatched": unmatched }).into())
+}
+
+/// Stands for `talia-feedback`: whether agents are offered reports.
+struct Feedback(bool);
+
+#[async_trait]
+impl AgentFeedback for Feedback {
+    fn offered(&self) -> bool {
+        self.0
+    }
+
+    async fn submit(&self, _: FeedbackDraft) -> Result<Value, FeedbackRefusal> {
+        unreachable!("the listed tools are fakes")
+    }
 }
 
 impl Feature for Surroundings {
@@ -287,6 +305,7 @@ impl Feature for Surroundings {
             return;
         }
         app.provides::<dyn LinkSessions>(Arc::new(Links::default()));
+        app.provides::<dyn AgentFeedback>(Arc::new(Feedback(self.offered)));
         add_tool(app, "send_to_user", send_to_user);
         add_tool(app, "t3_background_wait", background_wait);
         for definition in DEFINITIONS.iter() {
@@ -332,6 +351,19 @@ pub struct Answer {
 impl World {
     pub fn new() -> Self {
         Self::of(false, false, Path::new("/nowhere"), false, false, &[])
+    }
+
+    /// [`Self::new`] as talia is: agents are offered no feedback.
+    pub fn without_feedback() -> Self {
+        Self::of_offering(
+            false,
+            false,
+            false,
+            Path::new("/nowhere"),
+            false,
+            false,
+            &[],
+        )
     }
 
     /// The fakes, and `services` besides.
@@ -402,7 +434,29 @@ impl World {
         real_ids: bool,
         more: &[&dyn Feature],
     ) -> Self {
+        let offered = true;
+        Self::of_offering(
+            offered,
+            bare,
+            stored,
+            state_dir,
+            own_settings,
+            real_ids,
+            more,
+        )
+    }
+
+    fn of_offering(
+        offered: bool,
+        bare: bool,
+        stored: bool,
+        state_dir: &Path,
+        own_settings: bool,
+        real_ids: bool,
+        more: &[&dyn Feature],
+    ) -> Self {
         let around = Surroundings {
+            offered,
             clock: ManualClock::at(0),
             settings: Arc::new(Settings(Mutex::new(json!({})), Mutex::default())),
             needs: Mutex::default(),

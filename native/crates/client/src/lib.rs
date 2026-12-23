@@ -81,6 +81,7 @@ pub mod titles;
 pub mod tools;
 pub mod transport;
 pub mod turns;
+pub mod unsent;
 pub mod updates;
 pub mod upkeep;
 pub mod usage;

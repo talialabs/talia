@@ -14,11 +14,24 @@ impl Worker {
             Some(Message::Chunk(id, values)) if id == link.shell => {
                 let mut changed = false;
                 let mut anew = false;
+                let mut back = Vec::new();
                 for value in values {
                     // An item this client cannot read must not hide the others.
                     match serde_json::from_str::<ShellItem>(value.get()) {
-                        Ok(item) => changed |= self.shell.apply(item),
-                        Err(_) => anew |= self.shell.unread(),
+                        Ok(item) => {
+                            changed |= self.shell.apply(item);
+                            if let Some(kept) = &mut self.kept {
+                                back.extend(kept.list_item(&value));
+                            }
+                        }
+                        Err(_) => {
+                            // What came from the copy goes, and is no longer drawn.
+                            changed |= self.shell.is_copied();
+                            anew |= self.shell.unread();
+                            if let Some(kept) = &mut self.kept {
+                                kept.list_unread();
+                            }
+                        }
                     }
                 }
                 if changed {
@@ -31,6 +44,13 @@ impl Worker {
                     }
                     self.subscribe_shell(link).await?;
                 }
+                for thread in back {
+                    if let Some(opened) = self.opened(Some(&thread)) {
+                        opened.fold.forget_place();
+                        opened.asked = false;
+                    }
+                }
+                self.subscribe_threads(link).await?;
                 self.subscribe_vcs(link).await
             }
             Some(Message::Chunk(id, values))
@@ -84,8 +104,14 @@ impl Worker {
                         .map_err(|error| Gap(error.to_string()))
                         .and_then(|item| thread.apply(item));
                     match applied {
-                        Ok(change) => changed |= change,
+                        Ok(change) => {
+                            changed |= change;
+                            if change && let Some(kept) = &mut self.kept {
+                                kept.thread_item(thread.id(), &value);
+                            }
+                        }
                         Err(Gap(reason)) if thread.sequence().is_none() => {
+                            thread.drop_copy();
                             thread.set_problem(format!("This thread cannot be read: {reason}"));
                             changed = true;
                         }
@@ -97,6 +123,9 @@ impl Worker {
                     }
                 }
                 if changed {
+                    if let Some(kept) = &mut self.kept {
+                        kept.thread_changed(thread.id(), thread.is_settled());
+                    }
                     let id = thread.id().to_owned();
                     self.publish_thread(&id);
                     // An item that ended is asked about once more.
@@ -141,6 +170,7 @@ impl Worker {
                 if let Some(opened) = opened {
                     opened.request = None;
                     if let Err(refusal) = result {
+                        opened.fold.drop_copy();
                         opened.fold.set_problem(refusal.text);
                         let thread = opened.fold.id().to_owned();
                         self.publish_thread(&thread);
@@ -214,7 +244,12 @@ impl Worker {
         };
         match command.origin {
             Origin::Message(mut sending) => {
-                sending.goes_on(value).then_some(Followup::Message(sending))
+                if sending.goes_on(value) {
+                    return Some(Followup::Message(sending));
+                }
+                let (thread, message) = (sending.thread, sending.message);
+                self.tell(Event::Sent { thread, message });
+                None
             }
             Origin::Switch { thread, branch } => Some(Followup::Branch(thread, branch)),
             Origin::Terminal { terminal } => Some(Followup::Opened { terminal }),

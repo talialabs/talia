@@ -61,7 +61,7 @@ fn kept(path: &str, why: &str) -> String {
 }
 
 impl Main {
-    pub(super) fn ask_delete(&mut self, row: &Arc<ThreadRow>) {
+    pub(in crate::app) fn ask_delete(&mut self, row: &Arc<ThreadRow>) {
         if self.is_deleting(&row.id) {
             return;
         }
@@ -214,8 +214,7 @@ impl Main {
                 main.notify(Notice::error(said).text(why));
                 return;
             }
-            main.drafts.remove(&row.id);
-            main.field.forget(&row.id);
+            main.forget_unsent(&row.id);
             if let Some(note) = note {
                 main.notify(Notice::warning(note));
             }

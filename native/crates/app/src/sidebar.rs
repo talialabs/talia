@@ -9,7 +9,6 @@ use rune::{
     icon, memo, row, text,
 };
 use rune_kit::TextInput;
-use talia_native_client::connection::State as Connection;
 use talia_native_client::shell::{Section, ThreadRow, ThreadState};
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
@@ -112,7 +111,6 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
                 .child(list),
         )
         .children(shelves)
-        .child(connection(look, &main.view.connection))
         .child(environments::switcher(app, main, dark))
         .child(pages_view::footer(look, main))
 }
@@ -846,68 +844,6 @@ fn spoken(state: ThreadState) -> &'static str {
         ThreadState::Woke => "woke from snooze",
         ThreadState::Completed => "completed",
         ThreadState::Idle => "idle",
-    }
-}
-
-/// Says something only when the connection is not as it should be.
-fn connection(look: &Look, state: &Connection) -> El {
-    let line = |words: &str, reason: &str, button: Option<El>| {
-        col()
-            .key("connection")
-            .role("status")
-            .mx(8.0)
-            .mb(8.0)
-            .padding(10.0)
-            .gap(6.0)
-            .radius(8.0)
-            .fill(look.raised)
-            .child(
-                row()
-                    .gap(6.0)
-                    .items_center()
-                    .child(icon(&icons::CLOUD, 16.0).color(look.muted))
-                    .child(text(words).font(SMALL_MEDIUM).color(look.text)),
-            )
-            .children(
-                (!reason.is_empty())
-                    .then(|| text(reason).font(TINY).color(look.muted).wrap_anywhere()),
-            )
-            .children(button)
-    };
-    match state {
-        Connection::Connected { .. } => el(),
-        Connection::Connecting { failures: 0 } => line("Connecting…", "", None),
-        Connection::Connecting { .. } => line("Reconnecting…", "", None),
-        // Waiting may never end: a server that moved, or a certificate that stays wrong.
-        Connection::Waiting { reason, .. } => line(
-            "Not connected",
-            reason,
-            Some(
-                row()
-                    .gap(6.0)
-                    .child(button(look, "retry", "Try now", |app, _| {
-                        if let Some(main) = app.main_mut() {
-                            main.act(talia_native_client::Action::RetryNow);
-                        }
-                    }))
-                    .child(button(look, "pair-again", "Pair again", |app, _| {
-                        app.add_machine();
-                    })),
-            ),
-        ),
-        Connection::Blocked { reason, pair_again } => line(
-            "Not connected",
-            reason,
-            Some(if *pair_again {
-                button(look, "pair-again", "Pair again", |app, _| app.add_machine())
-            } else {
-                button(look, "retry", "Try now", |app, _| {
-                    if let Some(main) = app.main_mut() {
-                        main.act(talia_native_client::Action::RetryNow);
-                    }
-                })
-            }),
-        ),
     }
 }
 

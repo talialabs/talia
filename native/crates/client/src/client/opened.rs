@@ -79,6 +79,9 @@ impl Worker {
                 self.threads.push(Opened::new(id.clone()));
             }
         }
+        if let Some(kept) = &mut self.kept {
+            kept.opened(self.threads.iter().map(|one| one.fold.id()));
+        }
         self.publish_threads();
         ends
     }

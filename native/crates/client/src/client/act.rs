@@ -36,11 +36,17 @@ impl Worker {
                 self.give_up();
                 Err(Ended::Closed)
             }
+            Action::Keep(done) => {
+                self.keep_now(done);
+                Ok(())
+            }
             Action::Open(thread) => {
                 for request in self.open(thread) {
                     link.interrupt(request).await?;
                 }
+                // Asked for first: reading the copy must not hold the answer back.
                 self.subscribe_threads(link).await?;
+                self.show_kept_threads().await;
                 self.subscribe_vcs(link).await
             }
             Action::OnScreen(threads) => {
@@ -48,6 +54,7 @@ impl Worker {
                     link.interrupt(request).await?;
                 }
                 self.subscribe_threads(link).await?;
+                self.show_kept_threads().await;
                 self.subscribe_vcs(link).await
             }
             Action::Send { thread, message } => {
