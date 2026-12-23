@@ -3,6 +3,7 @@
 //!
 //! A pane has one socket, so the player is shown while the panel shows no page of its own.
 
+use talia_native_client::Action;
 use talia_native_client::browser_float::{Composer, Edge, Frame, Room};
 
 use super::Main;
@@ -147,7 +148,37 @@ impl Main {
         };
         if !self.browser_url(thread, tab).is_empty() {
             self.float_in(thread.to_owned(), tab.to_owned());
+            self.hand_socket_to_chat(thread, tab);
         }
+    }
+
+    /// The socket goes from the pane that is about to close to the conversation's: the picture
+    /// stays, and so does who steers the page.
+    fn hand_socket_to_chat(&mut self, thread: &str, tab: &str) {
+        let pane = |wanted: &dyn Fn(&Self) -> bool| {
+            { self.panes().into_iter() }.find(|id| self.with_pane(*id, wanted) == Some(true))
+        };
+        let from = pane(&|main| {
+            let live = main.page.live.as_ref();
+            live.is_some_and(|live| live.thread == thread && live.tab == tab)
+        });
+        let to = pane(&|main| main.held().is_none() && main.thread_id() == Some(thread));
+        let (Some(from), Some(to)) = (from, to) else {
+            return;
+        };
+        if from == to {
+            return;
+        }
+        let Some(live) = self.in_pane(from, |main| main.page.live.take()).flatten() else {
+            return;
+        };
+        self.in_pane(to, |main| {
+            if let Some(before) = main.page.live.replace(live) {
+                main.act(Action::Unwatch {
+                    number: before.number(),
+                });
+            }
+        });
     }
 
     /// Somebody else, such as the agent, asks for a tab to be seen (`revealServerTabs`). `had`:

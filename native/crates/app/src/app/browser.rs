@@ -86,6 +86,13 @@ pub struct Live {
     keys: Vec<(String, String, u32)>,
 }
 
+impl Live {
+    /// The socket's number.
+    pub(super) fn number(&self) -> u64 {
+        self.number
+    }
+}
+
 #[derive(Default)]
 pub struct State {
     /// The events of all threads' tabs are followed.
