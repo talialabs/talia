@@ -122,6 +122,8 @@ impl Main {
     pub fn close_row_menu(&mut self) {
         self.threads.row_menu = None;
         self.close_title_menu();
+        // Whether this session may change anything.
+        self.ask_what_is_allowed();
         self.close_tab_menu();
     }
 
@@ -150,11 +152,31 @@ impl Main {
             self.regenerate_title(thread);
             return;
         }
+        // Several at once are asked about before the first of them.
+        if action == RowAction::Unpin
+            && !self.sends_together()
+            && self.device().on("confirmThreadUnpin")
+        {
+            self.ask_unpin(row, None);
+            return;
+        }
         let command = self.new_id("command");
         let Some(payload) = action.command(&command, thread) else {
             return;
         };
         self.send_row_action(&row, action, payload);
+    }
+
+    /// Unpins a thread the user has said yes to.
+    pub(in crate::app) fn unpin_asked(&mut self, thread: &str) {
+        let listed = self.listed(thread).filter(|row| row.pinned);
+        let Some(row) = listed.map(Arc::clone) else {
+            return;
+        };
+        let command = self.new_id("command");
+        if let Some(payload) = RowAction::Unpin.command(&command, thread) {
+            self.send_row_action(&row, RowAction::Unpin, payload);
+        }
     }
 
     /// A time of the "Snooze" entry.
@@ -203,7 +225,8 @@ impl Main {
         let undo = self.before_row_action(row, action, leaves);
         self.call(Call::command(payload), move |main, answer| {
             let refused = answer.err().map(|refusal| refusal.text);
-            if main.row_answered(batch, &id, action, refused) {
+            let failed = main.row_answered(batch, &id, action, refused);
+            if failed {
                 return;
             }
             // An archived thread has no place in the list whose change could be undone.

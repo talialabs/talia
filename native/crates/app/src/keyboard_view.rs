@@ -8,7 +8,10 @@ use crate::{ask, composer, find_view};
 
 /// Before whatever has the keyboard, as the web app takes most of its commands.
 pub fn capture(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
-    if app.main().is_some_and(crate::app::Main::asks_about_update) {
+    if app
+        .main()
+        .is_some_and(crate::app::Main::question_has_the_keyboard)
+    {
         return false;
     }
     if let Some(held) = crate::mcp_frame_view::full_key(app, event, tx) {

@@ -63,6 +63,8 @@ pub struct Shown<'a> {
     pub secrets: &'a secrets::Secrets,
     /// What the hand-off cards offer.
     pub handoffs: &'a handoff_request::Handoffs,
+    /// What a hand-off card reads from outside its pane.
+    pub around: &'a handoff_request::Around,
     pub link_cards: &'a link::Links,
     /// The servers the app knows, by which a move names where it came from.
     pub machines: &'a [Machine],

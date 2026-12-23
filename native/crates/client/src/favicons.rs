@@ -1,0 +1,235 @@
+//! Small pictures: what of a project's icon stays on this device (`projectFaviconCache`), and
+//! where the web app gets the icon of another site (`faviconUrlForOrigin`).
+
+use std::path::Path;
+
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
+use serde::{Deserialize, Serialize};
+use url::Url;
+
+mod hosts;
+pub use hosts::public_host;
+
+/// As the web app's `PROJECT_FAVICON_MAX_SOURCE_BYTES`.
+pub const LARGEST_ICON: usize = 4 * 1024 * 1024;
+/// As its data URL limit (32 KiB of base64), in bytes of the file.
+pub const LARGEST_KEPT: usize = 24 * 1024;
+/// As `PROJECT_FAVICON_CACHE_MAX_BYTES`, counted over what is written.
+const MOST_KEPT_BYTES: usize = 1024 * 1024;
+const MOST_KEPT: usize = 128;
+/// What the server names in a URL for a project that has no icon file.
+const MISSING: &str = "project-favicon-missing";
+/// Each mint signs a new URL, so the shown one is renewed (`REFRESH_INTERVAL`).
+pub const RENEW_AFTER_MS: i64 = 30 * 60 * 1000;
+/// The version of the file an `assets.createUrl` answer names (`v<sha256>-<name>`, the last part
+/// of its path); `None` for "there is no icon file".
+#[must_use]
+pub fn revision(url: &str) -> Option<&str> {
+    let end = url.find(['?', '#']).unwrap_or(url.len());
+    let last = url[..end].rsplit('/').next().unwrap_or_default();
+    (last != MISSING).then_some(last)
+}
+
+/// `faviconUrlForOrigin`: the public service the web app asks for the icon of another site, and
+/// only for a host that is on the public internet. `service` is its address.
+#[must_use]
+pub fn provider_url(service: &str, page: &str) -> Option<String> {
+    let url = Url::parse(page).ok()?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return None;
+    }
+    let host = url.host_str().filter(|host| !host.is_empty())?;
+    if !public_host(host) {
+        return None;
+    }
+    let of: String =
+        url::form_urlencoded::byte_serialize(format!("http://{host}").as_bytes()).collect();
+    Some(format!(
+        "{service}?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&nfrp=2&url={of}&size=32"
+    ))
+}
+
+/// The host of a web address.
+#[must_use]
+pub fn site_host(address: &str) -> Option<String> {
+    let url = Url::parse(address).ok()?;
+    matches!(url.scheme(), "http" | "https").then(|| url.host_str().map(str::to_owned))?
+}
+
+/// The web app's service.
+pub const SERVICE: &str = "https://t2.gstatic.com/faviconV2";
+
+/// An icon file that stays on this device, so that it is there before the server says anything.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Entry {
+    pub server: String,
+    pub root: String,
+    pub path: Option<String>,
+    /// The name the server gave this version of the file.
+    pub revision: String,
+    /// Base64 of the file.
+    data: String,
+}
+
+impl Entry {
+    #[must_use]
+    pub fn bytes(&self) -> Option<Vec<u8>> {
+        STANDARD.decode(&self.data).ok()
+    }
+
+    fn is(&self, server: &str, root: &str, path: Option<&str>) -> bool {
+        self.server == server && self.root == root && self.path.as_deref() == path
+    }
+}
+
+impl crate::Store {
+    /// Where the projects' icons are kept on this device.
+    #[must_use]
+    pub fn icons_file(&self) -> std::path::PathBuf {
+        self.folder().join("project-icons.json")
+    }
+}
+
+/// The icons kept, the one used longest ago first.
+#[derive(Debug, Default)]
+pub struct Kept {
+    entries: Vec<Entry>,
+}
+
+impl Kept {
+    /// What `file` holds; a file that cannot be read holds nothing.
+    #[must_use]
+    pub fn load(file: &Path) -> Self {
+        let read = std::fs::metadata(file)
+            .ok()
+            .filter(|meta| meta.len() <= 2 * MOST_KEPT_BYTES as u64)
+            .and_then(|_| std::fs::read(file).ok());
+        let entries: Vec<Entry> = read
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default();
+        let mut kept = Self { entries };
+        kept.trim();
+        kept
+    }
+
+    /// Writes all of it. What cannot be written is only got again.
+    pub fn save(&self, file: &Path) {
+        let Ok(bytes) = serde_json::to_vec(&self.entries) else {
+            return;
+        };
+        let new = file.with_extension("new");
+        if std::fs::write(&new, bytes).is_ok() {
+            let _ = std::fs::rename(new, file);
+        }
+    }
+
+    #[must_use]
+    pub fn get(&self, server: &str, root: &str, path: Option<&str>) -> Option<&Entry> {
+        self.entries.iter().find(|one| one.is(server, root, path))
+    }
+
+    /// Keeps `file` as this version of the icon; one too large to keep drops the older version.
+    pub fn put(
+        &mut self,
+        server: &str,
+        root: &str,
+        path: Option<&str>,
+        revision: &str,
+        file: &[u8],
+    ) {
+        self.remove(server, root, path);
+        if file.len() > LARGEST_KEPT {
+            return;
+        }
+        self.entries.push(Entry {
+            server: server.to_owned(),
+            root: root.to_owned(),
+            path: path.map(str::to_owned),
+            revision: revision.to_owned(),
+            data: STANDARD.encode(file),
+        });
+        self.trim();
+    }
+
+    /// Whether there was one.
+    pub fn remove(&mut self, server: &str, root: &str, path: Option<&str>) -> bool {
+        let before = self.entries.len();
+        self.entries.retain(|one| !one.is(server, root, path));
+        before != self.entries.len()
+    }
+
+    fn trim(&mut self) {
+        let mut size: usize = self.entries.iter().map(|one| one.data.len()).sum();
+        let mut drop = 0;
+        while self.entries.len() - drop > MOST_KEPT || size > MOST_KEPT_BYTES {
+            size -= self.entries[drop].data.len();
+            drop += 1;
+        }
+        self.entries.drain(..drop);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    const EXPECTED: &str = include_str!("../tests/upstream/expected/favicons.json");
+
+    fn cases(of: &str) -> Vec<Value> {
+        let all: Value = serde_json::from_str(EXPECTED).expect("cases");
+        all[of].as_array().expect("cases").clone()
+    }
+
+    #[test]
+    fn a_host_is_asked_about_where_the_web_app_asks_about_it() {
+        for case in cases("hosts") {
+            let host = case["host"].as_str().expect("a host");
+            assert_eq!(json!(public_host(host)), case["public"], "{host}");
+        }
+        for case in cases("pages") {
+            let page = case["page"].as_str().expect("a page");
+            assert_eq!(json!(provider_url(SERVICE, page)), case["asked"], "{page}");
+        }
+    }
+
+    #[test]
+    fn an_answer_names_the_file_and_its_version_as_the_web_app_reads_it() {
+        for case in cases("urls") {
+            let url = case["url"].as_str().expect("a url");
+            let read = revision(url);
+            assert_eq!(json!(read.is_none()), case["missing"], "{url}");
+            if let Some(read) = read {
+                assert_eq!(json!(read), case["revision"], "{url}");
+            }
+        }
+    }
+
+    #[test]
+    fn what_is_kept_is_bounded_and_read_back() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let file = dir.path().join("icons.json");
+        let mut kept = Kept::default();
+        kept.put("s", "/a", None, "v1-f.png", &[7; 100]);
+        kept.put("s", "/b", Some("logo.png"), "v2-logo.png", &[1]);
+        kept.put("s", "/a", None, "v3-f.png", &vec![0; LARGEST_KEPT + 1]);
+        assert!(kept.get("s", "/a", None).is_none(), "the old version goes");
+        kept.save(&file);
+        let back = Kept::load(&file);
+        let one = back.get("s", "/b", Some("logo.png")).expect("kept");
+        assert_eq!(
+            (one.revision.as_str(), one.bytes()),
+            ("v2-logo.png", Some(vec![1]))
+        );
+        assert!(back.get("s", "/b", None).is_none());
+        for n in 0..200 {
+            kept.put("s", &format!("/{n}"), None, "v", &[0; 8000]);
+        }
+        assert!(kept.entries.len() < MOST_KEPT);
+        assert!(kept.entries.iter().map(|one| one.data.len()).sum::<usize>() <= MOST_KEPT_BYTES);
+        std::fs::write(&file, b"not json").expect("written");
+        assert!(Kept::load(&file).entries.is_empty());
+    }
+}

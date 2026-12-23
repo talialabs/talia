@@ -238,14 +238,12 @@ impl Main {
     /// tracks folders that the thread changes in place.
     #[must_use]
     pub fn repositories_explained(&self) -> bool {
-        let Some(row) = self.thread_row().filter(|row| !row.worktree) else {
-            return false;
-        };
-        let mut projects = self.view.shell.projects.iter();
+        // Where one can be added, the row for that says enough.
         self.card_shows("repositories")
+            && self.reaches_tracked()
+            && !self.offers_repositories()
             && self.repositories().is_empty()
             && self.git().is_some_and(|status| !status.is_repo)
-            && projects.any(|one| one.id == row.project_id && one.tracks_folders)
     }
 
     /// The card has the thread's automations, so the tasks are followed.
@@ -278,6 +276,12 @@ impl Main {
         } else {
             self.thread_id().map(str::to_owned)
         };
+    }
+
+    /// The server has said what this session may do, and changing threads is not part of it.
+    #[must_use]
+    pub fn session_denies_operate(&self) -> bool {
+        self.details_card.session.is_some() && !self.may_operate()
     }
 
     /// The session may run and pause them.
@@ -422,7 +426,11 @@ impl Main {
             }
             return;
         }
-        if !self.thread_servers().is_empty() || !self.automations().is_empty() {
+        if !self.thread_servers().is_empty()
+            || !self.automations().is_empty()
+            // The list to add a repository from is offered by what the session may read.
+            || (self.card_shows("repositories") && self.reaches_tracked())
+        {
             self.ask_what_is_allowed();
         }
         // Shown just now: nothing else would ask before the next time something happens.
@@ -484,7 +492,7 @@ impl Main {
         WATCHES + self.details_card.watches
     }
 
-    fn card_may(&self, scope: &str) -> bool {
+    pub(super) fn card_may(&self, scope: &str) -> bool {
         let session = self.details_card.session.as_ref();
         session.is_some_and(|session| details_card::may(session, scope))
     }

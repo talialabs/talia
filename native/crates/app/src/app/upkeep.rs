@@ -499,6 +499,13 @@ impl Main {
         self.upkeep.lost = false;
     }
 
+    /// Whether a question waits for its answer: an update, an installed program, "Delete now" or
+    /// a signal. Until then it has the keyboard to itself; the app's shortcuts are heard above a
+    /// modal, so the app holds them back.
+    pub(crate) fn question_has_the_keyboard(&self) -> bool {
+        self.asks_about_update() || self.asking_cleanup() || self.asking_signal().is_some()
+    }
+
     #[must_use]
     pub fn asking_cleanup(&self) -> bool {
         self.upkeep.asking.is_some()
@@ -601,9 +608,12 @@ impl Main {
         self.sync_diagnostics();
         if matches!(
             page,
-            Some(Page::Worktrees | Page::Maintenance | Page::Diagnostics)
+            Some(Page::Providers | Page::Worktrees | Page::Maintenance | Page::Diagnostics)
         ) {
             self.fill_upkeep();
+        }
+        if page == Some(Page::Providers) {
+            self.check_session();
         }
         if page == Some(Page::Diagnostics) {
             self.fill_export();

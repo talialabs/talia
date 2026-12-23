@@ -6,7 +6,7 @@
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use rune::{Tx, Waker};
+use rune::{Mods, Tx, Waker};
 use serde_json::Value;
 use talia_native_client::client::Client;
 use talia_native_client::dictation::{
@@ -42,9 +42,21 @@ pub enum Pick {
 
 const LEFT: &str = "Not sent: you left the thread. The words are in its message field.";
 const ASKED: &str = "Not sent: something new waits for your answer. The words were kept.";
+const LINKED: &str = "Not sent: a link wrote into the message field. The words were kept.";
 
 /// How long "No speech heard" stays.
 const QUIET: Millis = 2_500;
+/// `HOLD_THRESHOLD_MS`: keys that were down this long meant "while I hold them".
+const HELD: Millis = 300;
+
+/// The keys that began a recording and are still down.
+struct Keys {
+    /// The recording they began.
+    number: u64,
+    key: String,
+    mods: Mods,
+    since: Millis,
+}
 
 #[derive(Default)]
 pub struct State {
@@ -73,6 +85,7 @@ pub struct State {
     /// A cloud provider waits for the user's consent on the settings page.
     confirming: Option<Way>,
     run: Option<Run>,
+    keys: Option<Keys>,
     /// The message that now holds the transcript, to be sent or queued.
     send_now: Option<Sending>,
     next: u64,
@@ -470,6 +483,77 @@ impl Main {
             }
             _ => self.start_dictation(),
         }
+    }
+
+    /// `composer.dictation`: a recording begins, or the one that runs is written down. False where
+    /// there is nothing to dictate with.
+    pub(super) fn dictation_by_key(&mut self) -> bool {
+        match self.dictation.run.as_ref().map(|run| &run.phase) {
+            Some(Phase::Recording) => self.finish_dictation(),
+            Some(Phase::Preparing | Phase::Transcribing) => {}
+            _ => {
+                let before = self.dictation.next;
+                self.start_dictation();
+                return self.dictation.next != before;
+            }
+        }
+        true
+    }
+
+    /// Changes when a recording begins.
+    pub(super) fn recordings_begun(&self) -> u64 {
+        self.dictation.next
+    }
+
+    /// The keys that just began a recording are down (`beginHold`).
+    pub(super) fn hold_dictation_keys(&mut self, key: Option<String>, mods: Mods, since: Millis) {
+        let number = self.dictation.run.as_ref().map(|run| run.number);
+        self.dictation.keys = number.zip(key).map(|(number, key)| Keys {
+            number,
+            key,
+            mods,
+            since,
+        });
+    }
+
+    /// One of the keys came up, or the window lost the keyboard: what was held long enough is
+    /// written down. A short press leaves the recording running (`voiceShortcutMode` "auto").
+    fn let_dictation_go(&mut self, now: Millis) {
+        let Some(keys) = self.dictation.keys.take() else {
+            return;
+        };
+        let run = self.dictation.run.as_ref();
+        if run.is_some_and(|run| run.number == keys.number) && now - keys.since >= HELD {
+            self.finish_dictation();
+        }
+    }
+
+    /// A key came up.
+    pub(crate) fn dictation_key_up(&mut self, key: Option<&str>, now: Millis) {
+        let held = self.dictation.keys.as_ref();
+        if held.is_some_and(|held| key.is_some_and(|key| key.eq_ignore_ascii_case(&held.key))) {
+            self.let_dictation_go(now);
+        }
+    }
+
+    /// The modifiers held changed: letting one of the keys' go ends the hold too.
+    pub(crate) fn dictation_modifiers(&mut self, mods: Mods, now: Millis) {
+        let gone = self.dictation.keys.as_ref().is_some_and(|keys| {
+            let held = keys.mods;
+            held.cmd && !mods.cmd
+                || held.ctrl && !mods.ctrl
+                || held.shift && !mods.shift
+                || held.alt && !mods.alt
+                || held.logo && !mods.logo
+        });
+        if gone {
+            self.let_dictation_go(now);
+        }
+    }
+
+    /// The window lost the keyboard: what was held is heard of no more.
+    pub(crate) fn dictation_unheld(&mut self, now: Millis) {
+        self.let_dictation_go(now);
     }
 
     fn start_dictation(&mut self) {
@@ -1046,6 +1130,9 @@ impl Main {
                 || !now.approvals.iter().all(answered)
             {
                 self.notify(Notice::error(ASKED));
+            } else if self.holds_linked() {
+                // Nor are a link's words sent, which may have come while the person spoke.
+                self.notify(Notice::error(LINKED));
             } else {
                 self.send_as(tx, send.queue);
             }

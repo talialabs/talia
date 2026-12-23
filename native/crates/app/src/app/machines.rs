@@ -57,6 +57,12 @@ struct Unkept {
 }
 
 impl State {
+    /// What the pairing screen was told went wrong.
+    #[must_use]
+    pub fn said(&self) -> Option<&str> {
+        self.said.as_deref()
+    }
+
     /// A scene's other server, which was never connected.
     pub(crate) fn hold_screen(&mut self, environment_id: &str, mut main: Box<Main>) {
         main.aside = true;
@@ -585,8 +591,12 @@ impl App {
             return;
         }
         match std::mem::take(&mut pairing.phase) {
-            Phase::Replace { session, .. } if replace => self.take_session(*session),
-            Phase::Replace { .. } => **pairing = Pairing::default(),
+            Phase::Replace { session, .. } => {
+                **pairing = Pairing::default();
+                if !self.ssh_replace(&session, replace) && replace {
+                    self.take_session(*session);
+                }
+            }
             other => pairing.phase = other,
         }
     }
@@ -652,6 +662,7 @@ impl App {
         let why = "Its server was removed.";
         let parked = self.machines.take(environment_id);
         let mut lost = parked.map_or_else(Vec::new, |mut main| main.tidy_let_go(why));
+        self.ssh_drop(environment_id);
         sweep_copies(&self.store);
         let shown = self.machines.current.as_deref() == Some(environment_id);
         // Said while there is still a connection to say it on.
@@ -737,7 +748,12 @@ impl Main {
         old.hear_closing();
         old.hear_behind();
         let untold = old.tidy_let_go("The connection was replaced.");
-        let open = old.selected.clone();
+        // The tabs of the last time bring back what was shown. Without them a file's thread is
+        // where its text can be found again.
+        let open = old.selected.clone().or_else(|| {
+            let of = old.thread_id().filter(|_| !self.has_tabs());
+            of.map(str::to_owned)
+        });
         old.stop_writing();
         old.close_live_pages();
         old.each_pane(|old| {

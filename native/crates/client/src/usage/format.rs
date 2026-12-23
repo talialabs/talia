@@ -7,7 +7,7 @@ use crate::time::Millis;
 
 /// `toFixed`, or with `shortest` the rounding of `Intl.NumberFormat`: halves go up, of the number's
 /// exact digits or of the shortest ones that name it.
-fn fixed(value: f64, digits: usize, shortest: bool) -> String {
+pub(crate) fn fixed(value: f64, digits: usize, shortest: bool) -> String {
     let value = value.abs();
     let written = if shortest {
         format!("{value}")

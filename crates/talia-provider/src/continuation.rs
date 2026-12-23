@@ -6,14 +6,16 @@ use std::fmt;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use talia_contracts::OrchestrationV2Notification;
-use talia_model::{ProviderDriverKind, ProviderThreadId, ThreadId};
+use talia_model::{MessageId, ProviderDriverKind, ProviderThreadId, ThreadId};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 /// How the agent hears of what it is woken for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ContinuationDelivery {
     /// It holds the news itself; the message is not sent to it.
     Buffered,
+    /// The same, and it knows what it holds by the id of the message.
+    BufferedAs(MessageId),
     /// The text of the message says it.
     MessageText,
 }

@@ -246,6 +246,7 @@ impl SessionRuntime for Exposed {
         let (thread_id, selection) = (input.thread_id.clone(), input.model_selection.clone());
         let policy = input.runtime_policy.clone();
         let thread = self.runtime().ensure_thread(input).await?;
+        self.live.caught_up().await;
         let key = LoadKey::new(&thread, Some(&selection), Some(&policy));
         self.inner.mark_loaded(&self.live, &thread_id, key);
         Ok(thread)
@@ -270,6 +271,10 @@ impl SessionRuntime for Exposed {
             return Ok(input.provider_thread);
         }
         let thread = self.runtime().resume_thread(input).await?;
+        // What the agent found running in the thread is stored by the session,
+        // and the start of the run by its caller: stored after the start, it
+        // would show an idle thread while the run goes on.
+        self.live.caught_up().await;
         self.inner.mark_loaded(&self.live, &thread_id, key(&thread));
         Ok(thread)
     }
