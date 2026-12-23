@@ -1,0 +1,264 @@
+//! What is sent after a connection has ended: a press never, a message once.
+
+use std::sync::Arc;
+
+use futures_util::{FutureExt as _, StreamExt as _};
+use tokio::io::DuplexStream;
+use tokio::sync::{mpsc, watch};
+use tokio::time::Instant;
+use tokio_tungstenite::WebSocketStream;
+use tokio_tungstenite::tungstenite::protocol::Role;
+
+use super::*;
+use crate::client::{Action, Command, Origin, View};
+use crate::connection::State;
+use crate::requests::Decision;
+use crate::rpc::Conversation;
+use crate::send::Outgoing;
+use crate::store::Session;
+use crate::transport::{self, Trust};
+
+const BROKE: &str = "The connection broke before the server answered.";
+
+fn worker() -> (
+    Worker,
+    mpsc::UnboundedSender<Action>,
+    mpsc::UnboundedReceiver<Event>,
+) {
+    let (actions, inbox) = mpsc::unbounded_channel();
+    let (publisher, _view) = watch::channel(View {
+        connection: State::START,
+        shell: Arc::default(),
+        thread: None,
+        changes: None,
+        run: None,
+        details: Arc::default(),
+        catalog: Arc::default(),
+        branches: Arc::default(),
+    });
+    let (events, said) = mpsc::unbounded_channel();
+    let worker = Worker {
+        session: Session {
+            origin: "http://127.0.0.1:1".to_owned(),
+            environment_id: String::new(),
+            label: String::new(),
+            token: String::new(),
+        },
+        trust: Trust::default(),
+        wake: Arc::new(|| {}),
+        inbox,
+        publisher,
+        events,
+        state: State::START,
+        shell: Default::default(),
+        thread: None,
+        details: Default::default(),
+        run: None,
+        commands: Vec::new(),
+        followed: Vec::new(),
+        watches: Default::default(),
+    };
+    (worker, actions, said)
+}
+
+type Server = WebSocketStream<DuplexStream>;
+
+/// A connection whose other end the test holds.
+async fn link() -> (Link, Server) {
+    let (near, far) = tokio::io::duplex(1 << 20);
+    let near: Box<dyn transport::Stream> = Box::new(near);
+    let socket = WebSocketStream::from_raw_socket(near, Role::Client, None).await;
+    let server = WebSocketStream::from_raw_socket(far, Role::Server, None).await;
+    let link = Link {
+        socket,
+        conversation: Conversation::new(None),
+        shell: 0,
+        thread: None,
+        vcs: None,
+        heard: Instant::now(),
+        pinged: None,
+        follows_output: false,
+        pages: mpsc::unbounded_channel().0,
+    };
+    (link, server)
+}
+
+/// The requests that have arrived, but for the thread list that every connection asks for.
+fn arrived(server: &mut Server) -> Vec<(String, Value)> {
+    let mut all = Vec::new();
+    while let Some(Some(Ok(frame))) = server.next().now_or_never() {
+        let text = frame.into_text().unwrap();
+        let mut request: Value = serde_json::from_str(&text).unwrap();
+        let method = request["tag"].as_str().unwrap().to_owned();
+        if method != "orchestration.subscribeShell" {
+            all.push((method, request["payload"].take()));
+        }
+    }
+    all
+}
+
+/// One of each way in which something a person does reaches the server.
+fn presses() -> Vec<Action> {
+    let call = |number, call| Action::Call { number, call };
+    let thread = || "thread".to_owned();
+    vec![
+        call(
+            1,
+            Call::command(json!({"type": "thread.delete", "threadId": "thread"})),
+        ),
+        call(2, Call::change("projects.mutate", json!({}))),
+        Action::Stop { thread: thread() },
+        Action::Decide {
+            thread: thread(),
+            request: "request".to_owned(),
+            decision: Decision::Accept,
+            feedback: None,
+        },
+        Action::Switch {
+            thread: thread(),
+            cwd: "/repo".to_owned(),
+            branch: "other".to_owned(),
+        },
+        Action::SaveScripts {
+            project: "project".to_owned(),
+            scripts: json!([]),
+        },
+    ]
+}
+
+/// That a press has failed with these words.
+fn failed(event: &Event, words: &str) -> bool {
+    match event {
+        Event::Answered {
+            answer: Err(refusal),
+            ..
+        } => refusal.text == words,
+        Event::NotAnswered { reason, .. } | Event::Failed { reason } => reason == words,
+        _ => false,
+    }
+}
+
+/// The next connection asks for nothing of what was done on the one before.
+async fn nothing_goes_again(worker: &mut Worker) {
+    let (mut next, mut server) = link().await;
+    assert!(worker.begin(&mut next).await.is_ok());
+    assert_eq!(arrived(&mut server), []);
+}
+
+#[tokio::test]
+async fn a_press_is_not_sent_again_after_the_connection_ends() {
+    for press in presses() {
+        let said_as = format!("{press:?}");
+        let (mut worker, _actions, mut said) = worker();
+        let (mut link, mut server) = link().await;
+        assert!(worker.act(&mut link, press).await.is_ok(), "{said_as}");
+        assert_eq!(arrived(&mut server).len(), 1, "{said_as}");
+        worker.lose_calls();
+        let event = said.try_recv().unwrap();
+        assert!(failed(&event, BROKE), "{said_as}: {event:?}");
+        nothing_goes_again(&mut worker).await;
+    }
+}
+
+#[tokio::test]
+async fn a_press_that_could_not_be_written_is_not_kept() {
+    for press in presses() {
+        let said_as = format!("{press:?}");
+        let (mut worker, _actions, mut said) = worker();
+        let (mut link, server) = link().await;
+        drop(server);
+        assert!(worker.act(&mut link, press).await.is_err(), "{said_as}");
+        worker.lose_calls();
+        let event = said.try_recv().unwrap();
+        assert!(failed(&event, BROKE), "{said_as}: {event:?}");
+        nothing_goes_again(&mut worker).await;
+    }
+}
+
+#[tokio::test]
+async fn a_press_without_a_connection_fails_at_once() {
+    for press in presses() {
+        let said_as = format!("{press:?}");
+        let (mut worker, actions, mut said) = worker();
+        actions.send(press).unwrap();
+        drop(actions);
+        // Until the channel is empty and closed.
+        assert!(worker.pause(None).await.is_err());
+        let event = said.try_recv().unwrap();
+        assert!(failed(&event, "Not connected."), "{said_as}: {event:?}");
+        nothing_goes_again(&mut worker).await;
+    }
+}
+
+#[tokio::test]
+async fn a_message_arrives_once_however_the_connection_ends() {
+    for written in [true, false] {
+        let (mut worker, _actions, mut said) = worker();
+        let (mut first, mut server) = link().await;
+        let message = Outgoing {
+            text: "Light the lamp".to_owned(),
+            ..Outgoing::default()
+        };
+        let thread = "thread".to_owned();
+        let send = Action::Send { thread, message };
+        let mut before = Vec::new();
+        if written {
+            assert!(worker.act(&mut first, send).await.is_ok());
+            before = arrived(&mut server);
+            assert_eq!(before.len(), 1);
+        } else {
+            drop(server);
+            assert!(worker.act(&mut first, send).await.is_err());
+        }
+        worker.lose_calls();
+        let (mut next, mut server) = link().await;
+        assert!(worker.begin(&mut next).await.is_ok());
+        let again = arrived(&mut server);
+        assert_eq!(again.len(), 1, "written: {written}");
+        assert_eq!(again[0].1["text"], "Light the lamp");
+        if written {
+            // With the same ids, by which the server takes it once.
+            assert_eq!(again, before);
+        }
+        let request = worker.commands[0].request.unwrap();
+        assert!(worker.answered(request, Ok(None)).is_none());
+        worker.lose_calls();
+        nothing_goes_again(&mut worker).await;
+        assert!(said.try_recv().is_err());
+    }
+}
+
+#[test]
+fn a_change_is_not_kept_for_the_next_connection_even_if_it_was_never_written() {
+    let (mut worker, _actions, mut said) = worker();
+    // What a write that failed leaves behind: no request.
+    let calls = [
+        Call::change("server.updateSettings", json!({})),
+        Call::command(json!({})),
+        Call::read("server.getConfig", json!({})),
+        Call::command(json!({})).repeatable(),
+    ];
+    for (number, call) in calls.into_iter().enumerate() {
+        worker.commands.push(Command {
+            method: call.method,
+            payload: call.payload,
+            request: None,
+            deadline: Instant::now(),
+            origin: Origin::Called {
+                number: number as u64,
+            },
+            again: call.again,
+        });
+    }
+    worker.lose_calls();
+    for number in [0, 1] {
+        let answer = Err(not_reached(BROKE));
+        assert_eq!(
+            said.try_recv().ok(),
+            Some(Event::Answered { number, answer })
+        );
+    }
+    assert_eq!(said.try_recv().ok(), None);
+    let kept: Vec<_> = worker.commands.iter().map(|one| one.method).collect();
+    assert_eq!(kept, ["server.getConfig", "orchestration.dispatchCommand"]);
+}

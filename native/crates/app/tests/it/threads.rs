@@ -116,44 +116,45 @@ fn connected(runtime: &mut Runtime<App>, listed: Option<&str>) {
     settle(runtime);
 }
 
+fn launches(runtime: &Runtime<App>) -> usize {
+    let all = actions(runtime).iter();
+    all.filter(|action| {
+        matches!(action, Action::Call { call, .. } if call.method == "orchestration.launchThread")
+    })
+    .count()
+}
+
 #[test]
-fn a_launch_without_an_answer_is_sent_again_as_it_was() {
-    let lost = || {
-        Err(Refusal {
-            tag: NOT_REACHED.to_owned(),
-            text: "The connection broke.".into(),
-        })
-    };
-    let launches = |runtime: &Runtime<App>| {
-        let all = actions(runtime).iter();
-        all.filter(|action| {
-            matches!(action, Action::Call { call, .. } if call.method == "orchestration.launchThread")
-        })
-        .count()
-    };
+fn a_launch_without_an_answer_gives_the_message_back_and_is_not_sent_again() {
+    // The client asks again for a minute, with the same ids. After that, and without a
+    // connection, the words are the field's again.
+    for (refusal, said) in [
+        (lost(), "Not sent. The connection broke."),
+        (offline(), "Not sent. Not connected."),
+    ] {
+        let mut runtime = scene("tools");
+        write_and_send(&mut runtime, "Light the lamp");
+        let (_, call) = asked(&runtime, "orchestration.launchThread").expect("a launch");
+        let once_more = Call::change("orchestration.launchThread", call.payload.clone());
+        assert_eq!(call, once_more.repeatable());
+        answer(&mut runtime, "orchestration.launchThread", Err(refusal));
+        assert_eq!(&*main_of(&runtime).draft.text, "Light the lamp");
+        assert_eq!(main_of(&runtime).notice.as_deref(), Some(said));
+        connected(&mut runtime, None);
+        assert_eq!(launches(&runtime), 1);
+    }
+}
+
+#[test]
+fn a_launch_whose_answer_was_lost_is_done_when_the_list_has_it() {
     let mut runtime = scene("tools");
     let id = write_and_send(&mut runtime, "Light the lamp");
-    let (_, first) = asked(&runtime, "orchestration.launchThread").expect("a launch");
-    answer(&mut runtime, "orchestration.launchThread", lost());
-    // Still on its way: the words are not back, and nothing says that it failed.
-    assert!(runtime.find("sent-message").is_some());
-    assert!(main_of(&runtime).draft.text.is_empty());
-    assert_eq!(main_of(&runtime).notice, None);
-
-    connected(&mut runtime, None);
-    let (_, again) = asked(&runtime, "orchestration.launchThread").expect("a launch");
-    assert_eq!(launches(&runtime), 2);
-    assert_eq!(again.payload, first.payload);
-    // While it is on its way, another change of the view sends nothing.
-    connected(&mut runtime, None);
-    assert_eq!(launches(&runtime), 2);
-
-    // The server had done it, and the list says so before it is asked a third time.
-    answer(&mut runtime, "orchestration.launchThread", lost());
     connected(&mut runtime, Some(&id));
-    assert_eq!(launches(&runtime), 2);
+    answer(&mut runtime, "orchestration.launchThread", Err(lost()));
     assert_eq!(opened(&runtime), Some(Some(id)));
     assert!(main_of(&runtime).new_draft().is_none());
+    assert_eq!(main_of(&runtime).notice, None);
+    assert_eq!(launches(&runtime), 1);
 }
 
 #[test]
@@ -1175,6 +1176,9 @@ fn what_was_not_done_or_may_not_have_been_is_said() {
         Some("It is not known whether the thread was deleted. The connection broke.")
     );
     assert!(!said(&runtime, "Deleting…"));
+    // A new connection sends nothing: to delete it, it is asked for again from the start.
+    connected(&mut runtime, None);
+    assert_eq!(commands(&runtime).len(), 1);
 
     // Without a connection nothing is sent, and that is known.
     ask_delete(&mut runtime, "t3");
