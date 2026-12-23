@@ -2,6 +2,7 @@
 
 mod glance;
 mod merged;
+mod order;
 mod tls;
 
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -11,7 +12,11 @@ use talia_native_client::Script;
 use talia_native_client::connection::State;
 use talia_native_client::send::Outgoing;
 use talia_native_client::shell::ProjectAction;
+use talia_native_client::shell::across::merged;
+use talia_native_client::shell::order::move_to;
 use talia_native_client::thread::{Item, Kind, Older, RunStatus, ThreadView};
+use talia_native_client::threads::actions::reorder_active;
+use talia_native_client::time::millis;
 use talia_native_client::{Action, Call, Client, Event, Follow, NOT_REACHED, News, Store, View};
 use talia_native_testing::{Home, PATIENCE, Server};
 
@@ -520,4 +525,51 @@ async fn any_request_is_answered_and_a_stream_starts_again_after_a_restart() {
         ),
         "{after:?}"
     );
+}
+
+#[tokio::test]
+async fn a_thread_moved_up_stays_there() {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    let server = Server::start(&home, 0).await;
+    let session = server.pair().await;
+    server.create_project(&home, &session).await;
+    server.create_thread(&session, THREAD, "First thread").await;
+    server
+        .create_thread(&session, "thread-second", "Second thread")
+        .await;
+    let mut client = Client::start(session, || {}).expect("a thread");
+    let listed = |view: &View| -> Vec<String> {
+        view.shell
+            .threads
+            .iter()
+            .map(|row| row.id.clone())
+            .collect()
+    };
+    // The newer one is on top.
+    let view = until(&mut client, "both", |view| view.shell.threads.len() == 2).await;
+    assert_eq!(listed(&view), ["thread-second", THREAD]);
+
+    let rows = view.shell.threads.as_slice();
+    let active = merged([("here", rows)], |_, _| true);
+    let writes = move_to(
+        &active,
+        [("here", rows)],
+        active[1],
+        0,
+        |_| true,
+        millis("2030-01-01T00:00:00.000Z").expect("a time"),
+    )
+    .expect("a move");
+    let [write] = writes.as_slice() else {
+        panic!("{writes:?}");
+    };
+    client.act(Action::Call {
+        number: 1,
+        call: Call::command(reorder_active("command-move", &write.thread, &write.key)),
+    });
+    until(&mut client, "it is on top", |view| {
+        listed(view) == [THREAD, "thread-second"]
+    })
+    .await;
 }
