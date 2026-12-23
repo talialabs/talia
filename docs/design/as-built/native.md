@@ -585,8 +585,23 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   seen in the sessions are not offered in the fields, as the web's lists do.
 - Period, metric and left-out providers are kept in this device's preferences
   (`client/src/usage/kept.rs`).
-- Not built: redeeming a reset credit (they are only counted; it spends a credit,
-  so ask first and send once), several environments.
+- Not built yet (web files under `apps/web/src/components/usage/` unless said):
+  - Model names offered in the price fields: the `datalist`s of
+    `UsagePriceOverrides.tsx`.
+  - Several machines side by side, chosen from the header: `UsagePage.tsx`
+    (`UsageEnvironmentFilter`), `apps/web/src/state/usage.ts`,
+    `packages/client-runtime/src/state/usageSelection.ts`,
+    `packages/shared/src/usageMerge.ts` (`claimSources`, `ownedContribution`;
+    `owners` in `client/src/usage.rs` holds only part of them, and nothing of
+    the newer partial scans). Other machines' screens are parked in
+    `app/src/app/machines.rs`; limits pool them too (`UsageLimitsPooled.tsx`).
+  - One price for several machines, with a result and a retry for each:
+    `UsagePriceOverrides.tsx`, `usagePriceTargets.ts`. `prices.rs` already
+    decides over several targets; `app/src/app/usage_rest.rs` gives it one.
+  - Redeeming a reset credit (they are only counted; it spends a credit, so ask
+    first and send once): `UsageLimits.tsx` (`useResetCredit`, `OUTCOME_TEXT`),
+    `UsageLimitsPooled.tsx`, and `consumeResetCredit` in
+    `packages/client-runtime/src/state/server.ts`.
 
 ## Provider instances
 
