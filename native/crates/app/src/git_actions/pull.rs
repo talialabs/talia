@@ -294,7 +294,7 @@ fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El>
     if let Some(words) = detail.waiting_words() {
         return Some(card.child(heading(look, &words)));
     }
-    let Some(chosen) = main.merge_method() else {
+    let Some(chosen) = main.merge_method().filter(|_| main.pull_may_write()) else {
         return Some(card);
     };
     if !page.offers_merge() && !page.merging {

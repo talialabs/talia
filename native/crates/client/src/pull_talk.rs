@@ -11,6 +11,7 @@ use crate::Store;
 use crate::commits::pulls::Detail;
 use crate::reactions::Reaction;
 use crate::time::millis;
+use crate::unsent::write_private;
 
 #[derive(Clone, Default, Deserialize)]
 #[serde(default)]
@@ -182,20 +183,34 @@ pub fn read(activity: &Value) -> Talk {
 
 const DRAFTS: &str = "pull-drafts.json";
 
-/// Comments and reviews written and not sent, by server and then by page.
-type Drafts = BTreeMap<String, BTreeMap<String, String>>;
+/// A comment or a review written and not sent.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Draft {
+    pub text: String,
+    /// The verdict chosen for it, so that it does not come back as another one.
+    #[serde(default)]
+    pub mode: Option<String>,
+}
+
+/// One server's drafts, by page.
+pub type Drafts = BTreeMap<String, Draft>;
 
 impl Store {
-    fn all_pull_drafts(&self) -> Drafts {
+    fn all_pull_drafts(&self) -> BTreeMap<String, Drafts> {
         let text = std::fs::read_to_string(self.folder().join(DRAFTS));
         text.ok()
             .and_then(|text| serde_json::from_str(&text).ok())
             .unwrap_or_default()
     }
 
-    /// The drafts of this server's pull requests, by page.
+    fn write_pull_drafts(&self, all: &BTreeMap<String, Drafts>) -> std::io::Result<()> {
+        let bytes = serde_json::to_vec(all).map_err(std::io::Error::other)?;
+        write_private(self.folder(), DRAFTS, &bytes)
+    }
+
+    /// The drafts of this server's pull requests.
     #[must_use]
-    pub fn pull_drafts(&self, environment: &str) -> BTreeMap<String, String> {
+    pub fn pull_drafts(&self, environment: &str) -> Drafts {
         self.all_pull_drafts()
             .remove(environment)
             .unwrap_or_default()
@@ -203,15 +218,23 @@ impl Store {
 
     /// # Errors
     /// When the file cannot be written.
-    pub fn keep_pull_drafts(
-        &self,
-        environment: &str,
-        drafts: &BTreeMap<String, String>,
-    ) -> std::io::Result<()> {
+    pub fn keep_pull_drafts(&self, environment: &str, drafts: &Drafts) -> std::io::Result<()> {
         let mut all = self.all_pull_drafts();
         all.insert(environment.to_owned(), drafts.clone());
         all.retain(|_, drafts| !drafts.is_empty());
-        self.keep_json(DRAFTS, &all)
+        self.write_pull_drafts(&all)
+    }
+
+    /// Throws away the drafts of a server that is removed.
+    ///
+    /// # Errors
+    /// When the file cannot be written.
+    pub fn forget_pull_drafts(&self, environment: &str) -> std::io::Result<()> {
+        let mut all = self.all_pull_drafts();
+        if all.remove(environment).is_none() {
+            return Ok(());
+        }
+        self.write_pull_drafts(&all)
     }
 }
 

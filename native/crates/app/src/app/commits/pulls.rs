@@ -666,6 +666,9 @@ impl Main {
 
     /// The first press asks, a second one while it asks merges.
     pub fn merge_pull(&mut self, now: Millis) {
+        if !self.pull_may_write() {
+            return;
+        }
         let (Some(shown), Some(method)) = (self.shown_pull(), self.merge_method()) else {
             return;
         };

@@ -441,6 +441,59 @@ fn a_lost_reply_resolving_or_reaction_is_not_said_to_have_failed() {
 }
 
 #[test]
+fn a_comment_sent_while_the_server_was_put_aside_does_not_come_back_after_a_quit() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let store = Store::new(folder.path().to_owned());
+    let mut runtime = scene("pull-talk");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.load_pull_drafts(store.clone(), "env".to_owned());
+    settle(&mut runtime);
+    typed(&mut runtime, "pull-draft", "Sent once");
+    reach(&mut runtime, "pull-send");
+    runtime.state.put_aside_scripted("env");
+    settle(&mut runtime);
+    // Written when the server is left.
+    let kept = store.pull_drafts("env");
+    assert_eq!(kept.values().next().expect("a draft").text, "Sent once");
+    let aside = runtime.state.scripted_aside("env").expect("put aside");
+    issues_scenes::answer(aside, "pullRequests.comment", Ok(Value::Null));
+    runtime.update(talia_native::app::quit);
+    assert!(store.pull_drafts("env").is_empty());
+}
+
+#[test]
+fn a_draft_comes_back_with_its_verdict_and_a_failed_write_is_tried_again() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let store = Store::new(folder.path().join("store"));
+    // Where the folder should be there is a file, so nothing can be written.
+    std::fs::write(folder.path().join("store"), "").expect("a file in the way");
+    let mut runtime = scene("pull-talk");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.load_pull_drafts(store.clone(), "env".to_owned());
+    main.set_pull_mode("request-changes");
+    typed(&mut runtime, "pull-draft", "Not yet");
+    assert_eq!(newest(&runtime).1, "The unsent comment could not be saved");
+    std::fs::remove_file(folder.path().join("store")).expect("out of the way");
+    typed(&mut runtime, "pull-draft", ".");
+    let kept = store.pull_drafts("env");
+    let kept = kept.values().next().expect("a draft");
+    assert_eq!(kept.text, "Not yet.");
+    assert_eq!(kept.mode.as_deref(), Some("request-changes"));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let file = folder.path().join("store/pull-drafts.json");
+        let mode = std::fs::metadata(file)
+            .expect("the file")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+    store.forget_pull_drafts("env").expect("removed");
+    assert!(store.pull_drafts("env").is_empty());
+}
+
+#[test]
 fn without_the_right_to_write_nothing_that_writes_is_offered() {
     let mut runtime = scene("pull-talk");
     assert!(runtime.find("pull-send").is_some());

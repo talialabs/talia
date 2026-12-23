@@ -291,27 +291,31 @@ fn words(mode: &str) -> &'static str {
 
 /// Where a comment or a review is written; nothing where neither can be.
 pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
-    let mode = main.pull_mode().filter(|_| main.pull_may_write())?;
+    let mode = main.pull_mode();
+    let offered = pull_talk::modes(detail);
+    if offered.is_empty() || !main.pull_may_write() {
+        return None;
+    }
     let page = main.pull_key()?;
     let head = main.pull_page()?.seen_head().map(str::to_owned);
     let send_with = move || {
         let (page, head) = (page.clone(), head.clone());
         move |app: &mut App| {
+            let Some(mode) = mode else { return };
             act(app, |main| {
                 main.send_pull_review(&page, mode, head.as_deref())
             });
         }
     };
-    let offered = pull_talk::modes(detail);
     let busy = main.pull_sending();
-    let choices = (offered.len() > 1).then(|| {
+    let choices = (offered.len() > 1 || mode.is_none()).then(|| {
         row()
             .key("pull-modes")
             .role("radiogroup")
             .label("Composer mode")
             .gap(6.0)
             .children(offered.iter().map(|&one| {
-                let on = one == mode;
+                let on = Some(one) == mode;
                 row()
                     .key(format!("pull-mode:{one}"))
                     .role("radio")
@@ -330,10 +334,10 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
                     .on_press(move |app: &mut App| act(app, |main| main.set_pull_mode(one)))
             }))
     });
-    let plain = mode == "comment" && pull_talk::can_comment(detail);
+    let plain = mode == Some("comment") && pull_talk::can_comment(detail);
     let (label, placeholder) = match mode {
         _ if plain => ("Comment", "Leave a comment"),
-        "approve" => ("Review summary", "Summarize your review (optional)"),
+        Some("approve") => ("Review summary", "Summarize your review (optional)"),
         _ => ("Review summary", "Summarize your review"),
     };
     let field = TextArea::new(main.pull_draft())
@@ -350,16 +354,17 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
         })
         .build(&look.kit)
         .key(DRAFT);
-    let advisory = (mode == "approve" && detail.viewer_permissions.approval_advisory == Some(true))
-        .then(|| {
-            quiet(
-                look,
-                "Without write access, your approval is visible but doesn't count toward required \
+    let advisory = (mode == Some("approve")
+        && detail.viewer_permissions.approval_advisory == Some(true))
+    .then(|| {
+        quiet(
+            look,
+            "Without write access, your approval is visible but doesn't count toward required \
              reviews."
-                    .to_owned(),
-            )
-            .key("pull-advisory")
-        });
+                .to_owned(),
+        )
+        .key("pull-advisory")
+    });
     let send = Button::new(if busy {
         "Submitting..."
     } else if plain {
@@ -368,7 +373,7 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
         "Submit review"
     })
     .variant(ButtonVariant::Contrast)
-    .disabled(busy || !pull_talk::can_send(mode, &main.pull_draft().text))
+    .disabled(busy || !mode.is_some_and(|mode| pull_talk::can_send(mode, &main.pull_draft().text)))
     .on_press(send_with())
     .build(&look.kit)
     .key("pull-send");

@@ -1,13 +1,13 @@
 //! What is written on a pull request's page: reviews and comments, replies, resolving and
 //! reactions.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use rune::TextEdit;
 use serde_json::Value;
 use talia_native_client::commits::refusal_words;
-use talia_native_client::pull_talk;
+use talia_native_client::pull_talk::{self, Draft, Drafts};
 use talia_native_client::reactions::{self, Reaction};
 use talia_native_client::{Call, Refusal, Store, pull_review};
 
@@ -23,6 +23,9 @@ const REVIEW: &str = "pullRequests.submitReview";
 const REPLY: &str = "pullRequests.replyToThread";
 const RESOLVE: &str = "pullRequests.setThreadResolution";
 const REACT: &str = "pullRequests.setReaction";
+
+/// The composer's verdicts, as a draft names them.
+const MODES: [&str; 3] = ["comment", "approve", "request-changes"];
 
 /// What one request of a page is for: one at a time of each.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -59,17 +62,24 @@ pub struct State {
     store: Option<Store>,
     environment: String,
     /// The drafts as they were last written.
-    kept: BTreeMap<String, String>,
+    kept: Drafts,
+    /// The last write failed, and that was said.
+    unwritten: bool,
     tries: u64,
 }
 
 impl State {
-    pub(super) fn take_over(&mut self, old: Self) {
+    /// The new screen's drafts were read from the disk; the old one's are what is true now.
+    /// True when something that writes was still on its way: its answer will not come.
+    pub(super) fn take_over(&mut self, old: Self) -> bool {
+        let on_its_way =
+            !old.sending.is_empty() || old.pressed.values().flatten().any(|one| !one.saved);
         self.modes = old.modes;
-        self.drafts.extend(old.drafts);
+        self.drafts = old.drafts;
         self.replies = old.replies;
         self.replying = old.replying;
         self.unfolded = old.unfolded;
+        on_its_way
     }
 
     /// An activity was read: what the host has saved is in it.
@@ -110,9 +120,15 @@ impl Main {
     /// Takes up what was being written the last time.
     pub fn load_pull_drafts(&mut self, store: Store, environment: String) {
         self.pull_talk.kept = store.pull_drafts(&environment);
-        for (page, words) in &self.pull_talk.kept {
-            let draft = TextEdit::new(words.as_str());
-            self.pull_talk.drafts.insert(page.clone(), draft);
+        for (page, draft) in &self.pull_talk.kept {
+            let text = TextEdit::new(draft.text.as_str());
+            self.pull_talk.drafts.insert(page.clone(), text);
+            let mode = MODES
+                .iter()
+                .find(|mode| draft.mode.as_deref() == Some(**mode));
+            if let Some(mode) = mode {
+                self.pull_talk.modes.insert(page.clone(), mode);
+            }
         }
         self.pull_talk.environment = environment;
         self.pull_talk.store = Some(store);
@@ -127,24 +143,49 @@ impl Main {
         if left {
             self.pull_talk.reacting = None;
         }
+        left | self.write_pull_drafts()
+    }
+
+    /// True when it had to be said that they could not be written.
+    fn write_pull_drafts(&mut self) -> bool {
         let held = &mut self.pull_talk;
-        let written = { held.drafts.iter() }
-            .filter(|(_, draft)| !draft.text.trim().is_empty())
-            .map(|(page, draft)| (page.as_str(), draft.text.as_str()));
+        let written = { held.drafts.iter() }.filter(|(_, draft)| !draft.text.trim().is_empty());
         let same = written.clone().count() == held.kept.len()
-            && written
-                .clone()
-                .all(|(page, words)| held.kept.get(page).is_some_and(|kept| kept == words));
-        if !same {
-            held.kept = written
-                .map(|(page, words)| (page.to_owned(), words.to_owned()))
-                .collect();
-            if let Some(store) = &held.store {
-                // Losing it costs the drafts at the next start.
-                let _ = store.keep_pull_drafts(&held.environment, &held.kept);
+            && written.clone().all(|(page, draft)| {
+                held.kept.get(page).is_some_and(|kept| {
+                    kept.text == draft.text && kept.mode.as_deref() == held.modes.get(page).copied()
+                })
+            });
+        if same {
+            return false;
+        }
+        let drafts: Drafts = written
+            .map(|(page, draft)| {
+                let kept = Draft {
+                    text: draft.text.clone(),
+                    mode: held.modes.get(page).map(|mode| (*mode).to_owned()),
+                };
+                (page.clone(), kept)
+            })
+            .collect();
+        let failed = { held.store.as_ref() }
+            .and_then(|store| store.keep_pull_drafts(&held.environment, &drafts).err());
+        match failed {
+            None => {
+                held.kept = drafts;
+                held.unwritten = false;
+                false
+            }
+            // Not taken as written: it is tried again.
+            Some(error) => {
+                if std::mem::replace(&mut held.unwritten, true) {
+                    return false;
+                }
+                let notice = Notice::error("The unsent comment could not be saved");
+                self.notify(notice.text(error.to_string()));
+                true
             }
         }
-        left
     }
 
     /// The chosen one of the composer's verdicts, else the first offered.
@@ -155,9 +196,10 @@ impl Main {
         let chosen = self
             .talk_key()
             .and_then(|key| self.pull_talk.modes.get(&key).copied());
+        // Where a plain comment is not offered, no verdict is chosen for the person.
         chosen
             .filter(|mode| offered.contains(mode))
-            .or_else(|| offered.first().copied())
+            .or_else(|| offered.contains(&"comment").then_some("comment"))
     }
 
     pub fn set_pull_mode(&mut self, mode: &'static str) {
