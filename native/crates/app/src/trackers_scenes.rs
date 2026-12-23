@@ -42,12 +42,12 @@ pub fn found() -> Value {
     json!({
         "versionControlSystems": [
             {"kind": "git", "label": "Git", "executable": "git", "implemented": true,
-             "status": "available", "version": some("git version 2.51.0"), "installHint": ""},
+             "status": "available", "version": some("git version 2.51.0"), "installHint": "Installed."},
             {"kind": "jj", "label": "Jujutsu", "executable": "jj", "implemented": false,
              "status": "missing", "version": none(), "installHint": "Install Jujutsu."}],
         "sourceControlProviders": [
             {"kind": "github", "label": "GitHub", "executable": "gh", "status": "available",
-             "version": some("gh version 2.90.0"), "installHint": "",
+             "version": some("gh version 2.90.0"), "installHint": "Installed.",
              "auth": {"status": "authenticated", "account": some("octo-keeper"),
                       "host": some("github.com"), "detail": none(),
                       "accounts": [{"host": "github.com", "account": "octo-keeper",
@@ -56,7 +56,7 @@ pub fn found() -> Value {
              "version": none(), "installHint": "Install the GitLab command-line tool (`glab`).",
              "auth": {"status": "unknown", "account": none(), "detail": none()}},
             {"kind": "bitbucket", "label": "Bitbucket", "status": "available",
-             "version": none(), "installHint": "",
+             "version": none(), "installHint": "Installed.",
              "auth": {"status": "unauthenticated", "account": none(), "detail": none()}}],
     })
 }
