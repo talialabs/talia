@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use talia_native_client::attached::Source;
 use talia_native_client::time::Millis;
 use talia_native_client::usage::{self, Ask, Usage, Window};
 use talia_native_client::{Call, settings};
@@ -14,10 +15,14 @@ use super::pages::Page;
 /// A first scan of years of transcripts takes its time.
 const SCAN: Duration = Duration::from_secs(10 * 60);
 
-/// What the figures count.
+/// How soon after a read of the limits the page asks for another by itself.
+const LIMITS_AGAIN: Millis = 5 * 60_000;
+
+/// What the page shows: the subscription limits, or what the sessions count.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Metric {
     #[default]
+    Limits,
     Cost,
     Tokens,
 }
@@ -54,6 +59,13 @@ pub struct State {
     /// Agents whose switch is off in the access question.
     declined: HashSet<String>,
     saving: usize,
+    /// This session may say what the agents may read.
+    may_answer: bool,
+    /// The time the limits are counted from: that of the last look, not a running clock.
+    limits_now: Millis,
+    limits_refreshing: bool,
+    /// Before this the page asks for no limits by itself.
+    limits_rest: Millis,
 }
 
 impl Default for State {
@@ -69,6 +81,10 @@ impl Default for State {
             problem: None,
             declined: HashSet::new(),
             saving: 0,
+            may_answer: false,
+            limits_now: 0,
+            limits_refreshing: false,
+            limits_rest: 0,
         }
     }
 }
@@ -88,6 +104,16 @@ impl State {
     #[must_use]
     pub fn loading(&self) -> bool {
         self.loading
+    }
+
+    #[must_use]
+    pub fn limits_now(&self) -> Millis {
+        self.limits_now
+    }
+
+    #[must_use]
+    pub fn limits_refreshing(&self) -> bool {
+        self.limits_refreshing
     }
 
     /// Why there are no figures.
@@ -113,6 +139,49 @@ impl Main {
         self.open_page(Page::Usage);
         self.usage.hovered = None;
         self.load_usage(now);
+        if self.usage.metric == Metric::Limits {
+            self.look_at_limits(now);
+        }
+        self.get_file(
+            Source::Own(usage::SESSION.to_owned()),
+            |_| None,
+            |main, file| {
+                let session = file
+                    .ok()
+                    .and_then(|file| serde_json::from_slice(&file.bytes).ok());
+                main.usage.may_answer = session.is_some_and(|one| usage::may_answer(&one));
+            },
+        );
+    }
+
+    pub fn show_usage_metric(&mut self, metric: Metric, now: Millis) {
+        if metric == Metric::Limits && self.usage.metric != metric {
+            self.look_at_limits(now);
+        }
+        self.usage.metric = metric;
+    }
+
+    fn look_at_limits(&mut self, now: Millis) {
+        self.usage.limits_now = now;
+        if now >= self.usage.limits_rest {
+            self.refresh_limits(now, true);
+        }
+    }
+
+    /// Has the server read the limits again: `fresh` when the user asked.
+    pub fn refresh_limits(&mut self, now: Millis, automatic: bool) {
+        if self.usage.limits_refreshing {
+            return;
+        }
+        self.usage.limits_refreshing = true;
+        self.usage.limits_now = now;
+        let payload = json!({"limitsOnly": true, "fresh": !automatic});
+        let call = Call::read(usage::pools::REFRESH, payload).within(SCAN);
+        self.call(call, move |main, _| {
+            // What it read arrives with the configuration.
+            main.usage.limits_refreshing = false;
+            main.usage.limits_rest = now + LIMITS_AGAIN;
+        });
     }
 
     pub fn show_usage_days(&mut self, days: u16, now: Millis) {
@@ -165,12 +234,14 @@ impl Main {
         });
     }
 
-    /// The agents that wait for the user's leave to be read.
+    /// The agents that wait for the user's leave to be read, when this session may give it.
     #[must_use]
     pub fn usage_asks(&self) -> Vec<Ask> {
         match &self.usage.shown {
-            Some(shown) => usage::asks(&shown.summary, self.server_config().value()),
-            None => Vec::new(),
+            Some(shown) if self.usage.may_answer => {
+                usage::asks(&shown.summary, self.server_config().value())
+            }
+            _ => Vec::new(),
         }
     }
 

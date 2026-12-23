@@ -236,3 +236,79 @@ fn a_message_sent_while_nothing_runs_is_never_listed_as_queued() {
     drop(runtime);
     tokio.block_on(server.kill());
 }
+
+#[test]
+fn the_context_is_compacted_from_its_button_once_there_is_something_to_compact() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new().compacting();
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    let unavailable = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("paired");
+        main.compact_unavailable()
+    };
+    until(&mut runtime, "the commands of the agent", |runtime| {
+        let loaded = runtime.state.main().and_then(Main::thread).is_some();
+        loaded && unavailable(runtime) == Some("Nothing to compact yet")
+    });
+    runtime.click("message");
+    enter(&mut runtime, "Is the lamp on?");
+    until(&mut runtime, "the button", |runtime| {
+        runtime.state.main().is_some() && unavailable(runtime).is_none()
+    });
+    runtime.click("message");
+    for letter in "Kept".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    runtime.click("compact");
+    until(
+        &mut runtime,
+        "the working line of a compaction",
+        |runtime| {
+            let mut shown = runtime.elements().into_iter();
+            shown.any(|one| {
+                one.text
+                    .is_some_and(|words| words.starts_with("Compacting for"))
+            })
+        },
+    );
+    assert_eq!(
+        unavailable(&runtime),
+        Some("Compact when the agent finishes")
+    );
+    home.release(1);
+    let compacted = |runtime: &Runtime<App>| {
+        let thread = runtime.state.main().and_then(Main::thread);
+        let mut items = thread.into_iter().flat_map(|thread| thread.items.iter());
+        items.find_map(|item| match &item.kind {
+            Kind::Compaction { words, .. } => Some(words.clone()),
+            _ => None,
+        })
+    };
+    until(&mut runtime, "the line of the compaction", |runtime| {
+        compacted(runtime).is_some() && !runtime.state.main().is_some_and(Main::is_running)
+    });
+    let line = "Context compacted 37.3K \u{2192} 4.84K tokens";
+    assert_eq!(compacted(&runtime).as_deref(), Some(line));
+    let shown = runtime.elements();
+    assert!(
+        shown.iter().any(|one| one.label.as_deref() == Some(line)),
+        "the line is drawn"
+    );
+    let draft = runtime.state.main().map(|main| main.draft.text.clone());
+    assert_eq!(draft.as_deref(), Some("Kept"), "what is typed stays");
+    drop(runtime);
+    tokio.block_on(server.kill());
+}

@@ -50,6 +50,7 @@ pub mod places;
 pub mod preferences;
 pub mod project_setup;
 pub mod providers;
+pub mod quotes;
 pub mod read_aloud;
 pub mod requests;
 pub mod retry;

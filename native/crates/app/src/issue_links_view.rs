@@ -2,14 +2,16 @@
 //! link button of an issue, and the picker of a thread (`IssueThreadLinks`, `ThreadLinkPicker`).
 
 use rune::{Color, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, icon, row, text};
-use rune_kit::TextInput;
-use talia_native_client::issues::{Link, provider_name};
+use rune_kit::{HoverCard, Placement, TextInput};
+use talia_native_client::issues::{Detail, Link, ago, provider_name};
 use talia_native_client::shell::ThreadRow;
+use talia_native_client::time::Millis;
 
+use crate::app::issue_links::WAKE;
 use crate::app::issues::{Opened, id as issue_id};
 use crate::app::{App, Main, Screen};
 use crate::icons;
-use crate::issues_view::{avatar, state_sign, tool};
+use crate::issues_view::{avatar, person, state_sign, tool};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 
 /// The key of the picker's field.
@@ -37,51 +39,87 @@ pub fn card(look: &Look, main: &Main) -> Vec<El> {
     rows
 }
 
-fn line(look: &Look, main: &Main, link: &Link) -> El {
-    let id = issue_id(&link.reference());
-    let detail = main.issues.opened(&id).and_then(|one| one.detail.as_ref());
-    let title = detail.map_or(&link.title, |detail| &detail.entry.title);
+/// What a row and its hover card show of an issue: from the read one where it is here, else from
+/// the link.
+struct Shown<'a> {
+    detail: Option<&'a Detail>,
+    title: &'a str,
+    glyph: El,
+}
+
+fn shown<'a>(look: &Look, main: &'a Main, link: &'a Link, id: &str) -> Shown<'a> {
+    let detail = main.issues.opened(id).and_then(|one| one.detail.as_ref());
     let (sign, color) = detail.map_or((&icons::CIRCLE_DOT, look.muted), |detail| {
         state_sign(look, &detail.entry.state)
     });
-    let comments = detail
-        .map(|detail| detail.entry.comment_count)
-        .filter(|count| *count > 0);
-    let assignees = detail.map_or(&[][..], |detail| &detail.entry.assignees);
-    let small = |words: String| text(words).font(TINY).color(look.muted);
-    let under = row()
-        .gap(6.0)
-        .items_center()
-        .child(small(link.display_key.clone()))
-        .child(small(provider_name(&link.tracker).to_owned()))
-        .children((!assignees.is_empty()).then(|| {
-            let names: Vec<&str> = assignees.iter().map(|one| one.login.as_str()).collect();
-            let faces = assignees.iter().take(3).map(|one| avatar(look, one));
+    Shown {
+        detail,
+        title: detail.map_or(&link.title, |detail| &detail.entry.title),
+        glyph: icon(sign, 16.0).color(color),
+    }
+}
+
+fn small(look: &Look, words: impl Into<String>) -> El {
+    text(words.into()).font(TINY).color(look.muted)
+}
+
+/// Who it is given to and how much was said about it.
+fn status(look: &Look, detail: Option<&Detail>) -> Vec<El> {
+    let Some(detail) = detail else {
+        return Vec::new();
+    };
+    let assignees = &detail.entry.assignees;
+    let comments = detail.entry.comment_count;
+    let mut parts = Vec::new();
+    if !assignees.is_empty() {
+        let names: Vec<&str> = assignees.iter().map(|one| one.login.as_str()).collect();
+        let faces = assignees.iter().take(3).map(|one| avatar(look, one));
+        let over = assignees.len().saturating_sub(3);
+        parts.push(
             row()
                 .role("img")
                 .label(format!("Assignees: {}", names.join(", ")))
                 .gap(2.0)
                 .items_center()
                 .children(faces)
-                .children((assignees.len() > 3).then(|| small(format!("+{}", assignees.len() - 3))))
-        }))
-        .children(comments.map(|count| {
-            let words = if count == 1 { "comment" } else { "comments" };
+                .children((over > 0).then(|| small(look, format!("+{over}")))),
+        );
+    }
+    if comments > 0 {
+        let words = if comments == 1 { "comment" } else { "comments" };
+        parts.push(
             row()
                 .role("img")
-                .label(format!("{count} {words}"))
+                .label(format!("{comments} {words}"))
                 .gap(3.0)
                 .items_center()
                 .child(icon(&icons::COMMENT, 11.0).color(look.muted))
-                .child(small(count.to_string()))
-        }));
+                .child(small(look, comments.to_string())),
+        );
+    }
+    parts
+}
+
+fn line(look: &Look, main: &Main, link: &Link) -> El {
+    let id = issue_id(&link.reference());
+    let Shown {
+        detail,
+        title,
+        glyph,
+    } = shown(look, main, link, &id);
+    let under = row()
+        .gap(6.0)
+        .items_center()
+        .child(small(look, link.display_key.clone()))
+        .child(small(look, provider_name(&link.tracker)))
+        .children(status(look, detail));
     let pressed = link.clone();
+    let over = id.clone();
     row()
-        .key(format!("card-issue:{id}"))
+        .key(row_of(&id))
         .role("link")
         .focusable(true)
         .label(format!("Issue {}: {title}", link.display_key))
-        .help(title.clone())
         .min_h(36.0)
         .pl(10.0)
         .pr(6.0)
@@ -90,20 +128,111 @@ fn line(look: &Look, main: &Main, link: &Link) -> El {
         .radius(7.0)
         .items_center()
         .hover_fill(look.hover)
-        .on_press(move |app: &mut App, tx: &mut Tx| open(app, tx, &pressed))
-        .child(icon(sign, 16.0).color(color))
+        .on_hover_change(move |app: &mut App, on: bool, tx: &mut Tx| {
+            hover(app, tx, |main, now| {
+                if on {
+                    main.point_at_issue(&over, now)
+                } else {
+                    main.leave_issue(&over, now)
+                }
+            });
+        })
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            let now = app.time();
+            act(app, |main| main.close_issue_card(now));
+            open(app, tx, &pressed);
+        })
+        .child(glyph)
         .child(
             col()
                 .grow(1.0)
                 .min_w(0.0)
                 .child(
-                    text(title.clone())
+                    text(title.to_owned())
                         .font(SMALL_MEDIUM)
                         .color(look.title)
                         .truncate(),
                 )
                 .child(under),
         )
+}
+
+fn row_of(id: &str) -> String {
+    format!("card-issue:{id}")
+}
+
+/// Tells the screen where the pointer is and keeps the wake it asks for.
+fn hover(app: &mut App, tx: &mut Tx, told: impl FnOnce(&mut Main, Millis) -> Option<Millis>) {
+    let now = app.time();
+    if let Some(due) = app.main_mut().and_then(|main| told(main, now)) {
+        tx.wake_at_unix_key(WAKE, due);
+    }
+}
+
+/// The card over the row the pointer rests on, pushed into `layer`.
+pub fn hover_card(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
+    let Some(at) = main.issue_card() else { return };
+    let mut links = main.linked_issues().iter().enumerate();
+    let found = links.find(|(_, link)| issue_id(&link.reference()) == at);
+    // A row that is folded away or belongs to another thread has no card.
+    let Some((_, link)) = found.filter(|(index, _)| *index == 0 || main.issues_expanded()) else {
+        return;
+    };
+    let look = app.look(dark);
+    let Shown {
+        detail,
+        title,
+        glyph,
+    } = shown(look, main, link, at);
+    let first = row()
+        .gap(6.0)
+        .items_center()
+        .child(small(look, link.display_key.clone()))
+        .child(
+            text(title.to_owned())
+                .font(SMALL_MEDIUM)
+                .color(look.title)
+                .truncate(),
+        )
+        .child(col().grow(1.0))
+        .children(status(look, detail));
+    let author = detail.and_then(|detail| detail.entry.author.as_ref());
+    let updated = detail.map_or(&link.linked_at, |detail| &detail.entry.updated_at);
+    let second = row()
+        .gap(6.0)
+        .items_center()
+        .children(author.map(|author| person(look, Some(author))))
+        .child(small(look, provider_name(&link.tracker)))
+        .child(small(look, link.scope.clone()).truncate())
+        .child(col().grow(1.0))
+        .child(small(look, ago(updated, app.now)));
+    let body = row().px(6.0).py(4.0).gap(8.0).child(glyph).child(
+        col()
+            .grow(1.0)
+            .min_w(0.0)
+            .gap(3.0)
+            .child(first)
+            .child(second),
+    );
+    let over = at.to_owned();
+    HoverCard::new("issue-card")
+        .anchor_key(row_of(at))
+        .open(true)
+        .placement(Placement::TopStart)
+        .width(320.0)
+        .label(format!("Issue {}", link.display_key))
+        .on_hover_tx(move |app: &mut App, on: bool, tx: &mut Tx| {
+            hover(app, tx, |main, now| {
+                if on {
+                    main.point_at_issue_card();
+                    None
+                } else {
+                    main.leave_issue(&over, now)
+                }
+            });
+        })
+        .child(body)
+        .build_overlay(&look.kit, layer);
 }
 
 /// Shows the issue beside the thread; where the server reads no issues, opens it on its tracker.

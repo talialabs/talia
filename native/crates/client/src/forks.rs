@@ -1,4 +1,4 @@
-//! Forking a thread, and quoting a selection into a reply: the requests, and what their answers mean.
+//! Forking a thread: the requests, and what their answers mean.
 
 pub mod lineage;
 
