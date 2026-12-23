@@ -321,3 +321,36 @@ async fn a_child_that_was_over_shows_what_it_does_in_a_later_turn() {
     );
     assert_eq!(states(&events), ["running", "completed"]);
 }
+
+/// Upstream ends what a child has open once the child is over
+/// (`publishNativeChildStatus`, `terminalizeSubagentTools`).
+#[tokio::test]
+async fn a_child_that_is_over_leaves_no_call_running() {
+    let agent = second_version();
+    let mut session = open(&agent).await;
+    announced(&agent, "running");
+    delegated(&agent, "d1", "Look at it.");
+    child(
+        &agent,
+        json!({"sessionUpdate": "tool_call_update", "toolCallId": "k1", "title": "ls",
+            "kind": "execute", "status": "in_progress"}),
+    );
+    finished(&agent);
+    idle(&agent);
+    let mut events = session.until(over).await;
+    settle().await;
+    events.extend(session.rest().await);
+    assert_eq!(states(&events), ["running", "completed"]);
+    let call = events.iter().rev().find_map(|event| match event {
+        AdapterEvent::TurnItemUpdated { item, .. } => {
+            let item = serde_json::to_value(item).unwrap();
+            (item["type"] == "dynamic_tool" || item["type"] == "command_execution").then_some(item)
+        }
+        _ => None,
+    });
+    let call = call.expect("the call is shown");
+    assert_eq!(
+        call["status"], "interrupted",
+        "the call of a child that is over"
+    );
+}
