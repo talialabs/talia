@@ -357,6 +357,9 @@ pub struct Main {
     pub(crate) spread: spread::Machine,
     pub(crate) sharing: pull_sharing::Held,
     pub server: Server,
+    /// What a scripted server was asked.
+    #[cfg(debug_assertions)]
+    asked: crate::wire_guard::Asked,
     pub view: View,
     /// What the sidebar looks for.
     pub search: TextEdit,
@@ -1370,6 +1373,8 @@ impl Main {
             spread: spread::Machine::default(),
             sharing: pull_sharing::Held::default(),
             server,
+            #[cfg(debug_assertions)]
+            asked: crate::wire_guard::Asked::default(),
             origin: String::new(),
             closing: None,
             view: View {
@@ -1511,7 +1516,11 @@ impl Main {
     pub fn act(&mut self, action: Action) {
         match &mut self.server {
             Server::Live(client) => client.act(action),
-            Server::Scripted(actions) => actions.push(action),
+            Server::Scripted(actions) => {
+                #[cfg(debug_assertions)]
+                self.asked.sent(&action);
+                actions.push(action);
+            }
         }
     }
 
@@ -1706,6 +1715,8 @@ impl Main {
 
     /// What happened once on the server.
     pub fn heard(&mut self, event: Event) {
+        #[cfg(debug_assertions)]
+        self.asked.heard(&event);
         match event {
             Event::Sent {
                 thread,
