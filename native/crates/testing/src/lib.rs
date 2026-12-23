@@ -68,6 +68,14 @@ impl Home {
         self
     }
 
+    /// Has the agent offer `/compact`, and compact when it is sent.
+    #[must_use]
+    pub fn compacting(self) -> Self {
+        let home = self.streaming();
+        std::fs::write(home.path().join("gate/compacts"), "").expect("a file");
+        home
+    }
+
     /// Lets the streamed answer go on: the pieces are numbered from 1, and one past the last ends
     /// the turn.
     pub fn release(&self, number: usize) {

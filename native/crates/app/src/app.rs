@@ -655,6 +655,7 @@ impl Main {
         self.open_added_project();
         self.load_linked_issues();
         self.open_fork();
+        self.name_relatives();
         self.follow_checkout();
     }
 
@@ -725,7 +726,7 @@ impl Main {
     #[must_use]
     pub fn works_since(&self) -> Option<Millis> {
         let turn = |entry: &Entry| match entry.row {
-            Row::Working { since, paused } => Some(since.filter(|_| paused.is_none())),
+            Row::Working { since, paused, .. } => Some(since.filter(|_| paused.is_none())),
             _ => None,
         };
         self.rows.iter().rev().find_map(turn)?

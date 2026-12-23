@@ -10,6 +10,7 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 
 use crate::alerts::Facts;
+use crate::forks::lineage::Kin;
 use crate::threads::snooze;
 use crate::time::{Millis, optional};
 use crate::wire::{Location, ModelSelection, Project, ShellItem, ShellSnapshot, Thread};
@@ -114,6 +115,8 @@ pub struct ThreadRow {
     /// It works in a worktree of its own, not in the project's folder.
     pub worktree: bool,
     pub project_id: String,
+    /// What it is to other threads.
+    pub kin: Kin,
     /// The lists show it: not a subagent, a side chat or a workflow's step.
     pub listed: bool,
     /// The thread that started it, for a subagent run by its provider's own program. Such a one
@@ -183,6 +186,7 @@ impl ThreadRow {
             cwd: String::new(),
             worktree: false,
             project_id: "p".to_owned(),
+            kin: Kin::default(),
             listed: true,
             runs_under: None,
             asking: None,
@@ -510,6 +514,7 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         .flatten(),
         asking: None,
         project_id: thread.project_id.clone(),
+        kin: Kin::of(thread),
         root: project.map_or_else(String::new, |project| project.workspace_root.clone()),
         actions: project.map_or_else(Arc::default, |project| {
             Arc::new(

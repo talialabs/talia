@@ -97,6 +97,8 @@ pub struct Thread {
     pub branch: Option<String>,
     pub worktree_path: Option<String>,
     pub lineage: Lineage,
+    pub forked_from: Option<ForkSource>,
+    pub active_provider_thread_id: Option<String>,
     pub active_run_id: Option<String>,
     // What being told of a thread needs (`alerts.rs`).
     pub latest_run_id: Option<String>,
@@ -279,6 +281,8 @@ pub struct Projection {
     #[serde(default)]
     pub provider_sessions: Vec<crate::forks::Session>,
     #[serde(default)]
+    pub context_transfers: Vec<crate::forks::lineage::Transfer>,
+    #[serde(default)]
     pub provider_turns: Vec<ProviderTurn>,
     #[serde(default)]
     pub checkpoints: Vec<crate::changes::Checkpoint>,
@@ -323,6 +327,9 @@ pub struct ProviderThread {
     /// The session it runs in, while it has one.
     #[serde(default)]
     pub provider_session_id: Option<String>,
+    /// The thread of the app it talks for.
+    #[serde(default)]
+    pub app_thread_id: Option<String>,
     pub updated_at: String,
     #[serde(default)]
     pub context_usage: Option<ContextUsage>,
@@ -417,6 +424,8 @@ pub enum DeltaTarget {
 #[serde(rename_all = "camelCase", default)]
 pub struct Run {
     pub id: String,
+    pub ordinal: i64,
+    pub provider_thread_id: Option<String>,
     pub status: String,
     pub user_message_id: Option<String>,
     pub requested_at: Option<String>,
@@ -502,6 +511,10 @@ pub struct TurnItem {
     pub prompt: Option<String>,
     pub result: Option<String>,
 
+    // A compaction of the context.
+    pub before_token_count: Option<u64>,
+    pub after_token_count: Option<u64>,
+    pub summary: Option<String>,
     // Subagents, with `result` above.
     pub subagent_id: Option<String>,
     pub child_thread_id: Option<String>,
