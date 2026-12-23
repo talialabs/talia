@@ -21,6 +21,7 @@ pub mod ask;
 pub mod attachments;
 pub mod choose;
 pub mod clipboard;
+mod clone_banner;
 mod code_blocks_scenes;
 mod code_blocks_view;
 pub mod composer;
