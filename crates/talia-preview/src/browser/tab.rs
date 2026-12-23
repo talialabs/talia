@@ -298,6 +298,12 @@ impl Tab {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Sent at once; the answer says nothing, and may be that what it was
+    /// about has been given up.
+    pub(super) fn tell(&self, method: &str, params: Value) {
+        drop(self.browser.connection.send(&self.session, method, params));
+    }
+
     /// A call to the tab's page.
     pub(crate) async fn call(&self, method: &str, params: Value) -> Result<Value, CdpError> {
         self.browser
@@ -445,7 +451,8 @@ impl Tab {
         self.call("Page.setLifecycleEventsEnabled", json!({ "enabled": true }))
             .await?;
         self.record_copies().await?;
-        self.hear_sign_in().await?;
+        let pdfs = self.pdf_pattern().await?;
+        self.hear_sign_in(pdfs).await?;
         // Its own picker would be on the server's screen.
         let intercept = json!({ "enabled": true });
         self.call("Page.setInterceptFileChooserDialog", intercept)
@@ -1032,7 +1039,11 @@ impl Tab {
     /// dialog of the page, so those are heard here too, in their order.
     fn at_once(&self, method: &str, params: &Value) -> bool {
         match method {
-            "Fetch.requestPaused" => self.request_paused(params),
+            "Fetch.requestPaused" => {
+                if !self.response_paused(params) {
+                    self.request_paused(params);
+                }
+            }
             "Fetch.authRequired" => self.sign_in_asked(params),
             "Page.javascriptDialogOpening" => {
                 self.abandon_sign_in(None);

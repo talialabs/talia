@@ -26,7 +26,7 @@ A desktop client for talia's server, in Rust on [Rune](https://github.com/anomal
 - `scripts/pictures <folder> <scene>` builds and draws one scene. `scripts/server-programs` builds the server for the tests with a server.
 - Rune's `docs/api-index.md` and `docs/kit-api-index.md` list every method. Search there first: guessed names from CSS or GPUI are usually wrong. `bin/kit-gallery` shows its components.
 - `scripts/mac-trial <folder> [session.json]` runs on a Mac and does all of a trial that needs no person: build, `talia.app`, tests, every scene as a picture, frames and memory, and the app at rest with a server (`looks/serve.mjs` starts one and writes the session). It has not run on a Mac yet.
-- The macOS app comes from GitHub: workflow "Native app", artifact `talia-mac-arm64`. It is not signed: unpack `talia.zip`, run `xattr -dr com.apple.quarantine talia.app`, open it. In the web UI's settings make a pairing link and paste it. A server elsewhere needs `ssh -L`, there is no TLS yet.
+- The macOS app comes from GitHub: workflow "Native app", artifact `talia-mac-arm64`. It is not signed: unpack `talia.zip`, run `xattr -dr com.apple.quarantine talia.app`, open it. In the web UI's settings make a pairing link and paste it. A server elsewhere is reached over `https` (as `tailscale serve` shows it; a link of the hosted web app with `host` works too): its certificate is checked by the system's rules against the system's certificates, with no way to skip that. Pairing codes and tokens go over plain `http` only when the address says `http`.
 
 ## Numbers
 
@@ -58,7 +58,7 @@ Also on Rune. Not usable as a dependency: its views are tied to its own HTTP cli
 
 `native/looks/looks` draws the redesigned web app and this one from the same server and invented threads, lists what differs and writes pages (see `native/looks/README.md`). `native/looks/numbers.json` holds, per scene, the share of differing pixels outside text and the number of texts more than 1 point off; a run that makes one worse fails. The web app is right wherever they differ. What still differs:
 
-- The sidebar has no folder or new-thread button and none of the pages at its bottom (settings, pull requests, usage). Its search looks in titles and project names, not in messages.
+- The sidebar has no folder or new-thread button and none of the pages at its bottom (settings, pull requests, usage). Its search also finds words in messages, but matches titles by whole words (the web matches loosely), keeps no list of recent searches and does not mark the words inside the opened thread; the row it leads to is tinted.
 - The details panel has no Limits and cannot compact the context. A project action can be added and run, not edited or removed; actions that come from the server's settings or a `t3.json` are not listed, and the terminal of a run shows its output under the row and takes no typing.
 - A code block has a copy button but no wrap switch (it always wraps) and no sign of its language. A table's button copies Markdown and offers no other form, and under an answer there are only copy and the time, without fork, reply and read aloud. A link has no sign of where it leads.
 - No "Run failed" strip. Tool calls are not grouped.
@@ -73,7 +73,7 @@ Also on Rune. Not usable as a dependency: its views are tied to its own HTTP cli
 3. Sent pictures shown in the conversation; links to files open in the editor.
 4. Changed files and diffs per turn, with Rune's `DiffView`.
 5. The sidebar's rest: settle, rename, archive, snooze, pins, groups, keyboard.
-6. Several servers and TLS, the session in the Keychain, a list of paired machines.
+6. Several servers, the session in the Keychain, a list of paired machines.
 7. What makes it a Mac app: menu, notifications, badge, signing, updates.
 
 Small things known: sending is refused while offline and the text stays in the field, a plan is text without buttons, a subagent is one row, the socket is not compressed.

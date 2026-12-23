@@ -30,6 +30,8 @@ talia-kernel = { path = "../talia-kernel" }
 talia-prims = { path = "../talia-prims" }
 talia-rules = { path = "../talia-rules" }
 talia-settings = { path = "../talia-settings" }
+talia-store = { path = "../talia-store" }
+thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 zstd.workspace = true

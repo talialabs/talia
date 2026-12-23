@@ -1,14 +1,16 @@
 //! Putting a folder back to a checkpoint, and dropping the refs of discarded
 //! ones (`CheckpointService.restore`, `deleteStaleRefs`).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use talia_contracts::OrchestrationV2CheckpointStatus as Status;
-use talia_git::{Capture, GitDriver, Restore, Submodules, turn_start_ref};
+use talia_git::{
+    Capture, GitDriver, Restore, RestoredFiles, Submodules, pre_rewind_ref, rewound_ref,
+    turn_start_ref,
+};
 use talia_model::*;
 use tokio_util::sync::CancellationToken;
 
-use crate::records::pre_rewind_ref;
 use crate::service::{Checkpoints, folder};
 
 #[derive(Debug, thiserror::Error)]
@@ -25,6 +27,15 @@ pub enum RestoreFailure {
     NotReady(Status),
     #[error("Checkpoint ref is unavailable.")]
     RefGone,
+    /// Nothing was touched.
+    #[error("The files could not be saved first.")]
+    NotSaved(#[source] Box<talia_git::Error>),
+    /// Everything was put back.
+    #[error("The submodule {name} could not be restored.")]
+    Submodule {
+        name: String,
+        source: Box<talia_git::Error>,
+    },
     /// The folder is partly restored. How it was before is only in the ref
     /// `before`, and in that of its submodules.
     #[error("The folder could not be put back. How it was is in {before}.")]
@@ -41,12 +52,23 @@ impl Checkpoints {
     /// cancelled puts back the contents from before it, in submodules too. What
     /// was staged is not staged any more in either case: a checkpoint does not
     /// know it. Do not drop the future, which puts nothing back: cancel it.
+    ///
+    /// Once it has succeeded, it does nothing for the same `request` again: the
+    /// server can stop before the effect has ended, and the person work in the
+    /// folder until it runs again. The mark of that goes with the next rewind.
+    ///
+    /// `exclude_paths`: folders in it that have checkpoints of their own, and stay
+    /// as they are. Gives the submodules that went back with it, unless it was done
+    /// before.
     pub async fn restore(
         &self,
+        request: &str,
         scope: &CheckpointScope,
         checkpoint: &Checkpoint,
-    ) -> Result<(), RestoreError> {
-        let restored = self.restore_folder(scope, checkpoint).await;
+        exclude_paths: &[String],
+    ) -> Result<Option<Vec<PathBuf>>, RestoreError> {
+        let restored = self.restore_folder(request, scope, checkpoint, exclude_paths);
+        let restored = restored.await;
         restored.map_err(|source| RestoreError {
             scope_id: scope.id.clone(),
             checkpoint_id: derive::checkpoint(
@@ -57,15 +79,47 @@ impl Checkpoints {
         })
     }
 
+    /// Makes [`Self::restore`] put the files back again for the same request, for
+    /// a folder that was made anew.
+    pub async fn forget_restore(&self, request: &str, scope: &CheckpointScope) {
+        let done = rewound_ref(&self.ref_of(scope, 0), request);
+        let _writer = self.writer(scope).await;
+        let git = self.git();
+        let _ = git.delete_checkpoint_refs(folder(scope), &[done]).await;
+    }
+
+    /// Whether the rewind `request` has put the files back, and the refs of how
+    /// the folder was before rewinds that did not end.
+    pub(crate) async fn unfinished(
+        &self,
+        request: &str,
+        scope: &CheckpointScope,
+    ) -> Result<(bool, Vec<String>), talia_git::Error> {
+        let name = self.ref_of(scope, 0);
+        let first = pre_rewind_ref(&name);
+        let mut refs = { self.git().list_checkpoint_refs(folder(scope), &first) }.await?;
+        let is_done = refs.contains(&rewound_ref(&name, request));
+        refs.retain(|name| snapshot_number(&first, name).is_some());
+        Ok((is_done, refs))
+    }
+
     async fn restore_folder(
         &self,
+        request: &str,
         scope: &CheckpointScope,
         checkpoint: &Checkpoint,
-    ) -> Result<(), RestoreFailure> {
+        exclude_paths: &[String],
+    ) -> Result<Option<Vec<PathBuf>>, RestoreFailure> {
         if checkpoint.status != Status::Ready {
             return Err(RestoreFailure::NotReady(checkpoint.status));
         }
         let (git, cwd) = (self.git(), folder(scope));
+        let checkpoint_name = self.ref_of(scope, 0);
+        let first = pre_rewind_ref(&checkpoint_name);
+        let is_done = rewound_ref(&checkpoint_name, request);
+        if git.has_checkpoint_ref(cwd, &is_done).await? {
+            return Ok(None);
+        }
         if !git.has_checkpoint_ref(cwd, &checkpoint.r#ref).await? {
             return Err(RestoreFailure::RefGone);
         }
@@ -73,48 +127,76 @@ impl Checkpoints {
         // One that an earlier rewind left is the only copy of how the folder was
         // then, and not how it is now. Upstream puts that one back when this one
         // fails too, and what was done since is lost.
-        let first = pre_rewind_ref(&self.ref_of(scope, 0));
-        let mut before = first.clone();
-        let mut left = Vec::new();
-        while git.has_checkpoint_ref(cwd, &before).await? {
-            left.push(before);
-            before = format!("{first}-{}", left.len() + 1);
-        }
+        let refs = git.list_checkpoint_refs(cwd, &first).await?;
+        let number = |name: &String| snapshot_number(&first, name);
+        // The others are marks of rewinds that are done.
+        let (mut left, marks): (Vec<_>, Vec<_>) =
+            refs.into_iter().partition(|name| number(name).is_some());
+        let before = match left.iter().filter_map(number).max() {
+            Some(last) => format!("{first}-{}", last + 1),
+            None => first.clone(),
+        };
         if !left.is_empty() {
             tracing::info!(cwd = %scope.cwd, ?left, "an earlier rewind left how the folder was then");
         }
-        let saved = git.save_files(cwd, &before, &checkpoint.r#ref).await?;
-        let own = Submodules::Saved(saved.clone());
-        let done = put(git, scope, &checkpoint.r#ref, own).await;
+        let saved = git.save_files(cwd, &before, &checkpoint.r#ref, exclude_paths);
+        let saved = saved.await;
+        let saved = saved.map_err(|error| match error.is_cancelled() {
+            true => error.into(),
+            false => RestoreFailure::NotSaved(Box::new(error)),
+        })?;
+        let submodules: Vec<_> = { saved.iter().skip(1) }
+            .map(|folder| folder.cwd.clone())
+            .collect();
+        let own = Submodules::Saved(saved);
+        let done = put(git, scope, &checkpoint.r#ref, own, exclude_paths).await;
         // From here on also when the restore was cancelled.
         let git = git.with_cancel(CancellationToken::new());
-        if let Err(stopped) = &done
-            && let Err(error) = put(&git, scope, &before, Submodules::These(saved.clone())).await
-        {
-            // The snapshot stays: it can be the only copy.
-            let error = RestoreFailure::from(error);
-            tracing::warn!(
-                cwd = %scope.cwd,
-                before,
-                error = &error as &dyn std::error::Error,
-                "a failed rewind could not put a folder back"
-            );
-            // With a locked index neither did anything, and the next try can do it.
-            if matches!(stopped, Stopped::InRoot(_)) && is_as_saved(&git, cwd, &before).await {
-                return done.map_err(Stopped::into);
+        let (done, over) = match done {
+            Ok(mut restored) => {
+                let restored_too = std::mem::take(&mut restored.submodules);
+                let marked = git.mark_checkpoint(cwd, &checkpoint.r#ref, &is_done);
+                if let Err(error) = marked.await {
+                    let error = &error as &dyn std::error::Error;
+                    tracing::warn!(cwd = %scope.cwd, error, "a rewind that is done has no mark");
+                }
+                git.remove_exposed(cwd, restored).await;
+                // The earlier ones go once a rewind has succeeded.
+                left.push(before);
+                left.extend(marks);
+                (Ok(Some(restored_too)), left)
             }
-            return done.map_err(|stopped| RestoreFailure::NotPutBack {
-                before,
-                source: Box::new(stopped.into()),
-            });
-        }
-        let done = done.map_err(Stopped::into);
-        // The earlier ones go once a rewind has succeeded.
-        let mut over = if done.is_ok() { left } else { Vec::new() };
-        over.push(before);
+            Err(stopped) => {
+                let back = Submodules::These(submodules.clone());
+                if let Err(error) = put(&git, scope, &before, back, exclude_paths).await {
+                    // Neither went into a submodule.
+                    let is_in_root =
+                        matches!((&stopped, &error), (Stopped::InRoot(_), Stopped::InRoot(_)));
+                    let error = RestoreFailure::from(error);
+                    tracing::warn!(
+                        cwd = %scope.cwd,
+                        before,
+                        error = &error as &dyn std::error::Error,
+                        "a failed rewind could not put a folder back"
+                    );
+                    // With a locked index neither did anything, and the next try can
+                    // do it.
+                    let is_untouched =
+                        is_in_root && is_as_saved(&git, cwd, &before, exclude_paths).await;
+                    if !is_untouched {
+                        // The snapshot stays: it can be the only copy.
+                        return Err(RestoreFailure::NotPutBack {
+                            before,
+                            source: Box::new(stopped.into()),
+                        });
+                    }
+                }
+                (Err(stopped.into()), vec![before])
+            }
+        };
         // Upstream too says nothing when this fails.
         let _ = git.delete_checkpoint_refs(cwd, &over).await;
-        for submodule in &saved {
+        for submodule in &submodules {
             let _ = git.delete_checkpoint_refs(submodule, &over).await;
         }
         done
@@ -144,28 +226,36 @@ impl Checkpoints {
     }
 }
 
+/// The number in the name of a folder's snapshot from before a rewind.
+fn snapshot_number(first: &str, name: &str) -> Option<u64> {
+    match name.strip_prefix(first)?.strip_prefix('-') {
+        Some(number) => number.parse().ok(),
+        None => Some(1),
+    }
+}
+
 /// Where a restore ended.
 enum Stopped {
     InRoot(RestoreFailure),
     /// The root was restored.
-    InSubmodule(talia_git::Error),
+    InSubmodule(RestoreFailure),
 }
 
 impl From<Stopped> for RestoreFailure {
     fn from(stopped: Stopped) -> Self {
         match stopped {
-            Stopped::InRoot(failure) => failure,
-            Stopped::InSubmodule(error) => error.into(),
+            Stopped::InRoot(failure) | Stopped::InSubmodule(failure) => failure,
         }
     }
 }
 
 /// Whether the folder without its submodules is as `before` has it.
-async fn is_as_saved(git: &GitDriver, cwd: &Path, before: &str) -> bool {
+async fn is_as_saved(git: &GitDriver, cwd: &Path, before: &str, exclude_paths: &[String]) -> bool {
     let now = Capture {
         cwd: cwd.to_owned(),
         checkpoint_ref: format!("{before}-now"),
         previous_checkpoint_ref: Some(before.to_owned()),
+        exclude_paths: exclude_paths.to_vec(),
         ..Capture::default()
     };
     let compared = git.capture_checkpoint(&now).await;
@@ -178,24 +268,39 @@ async fn put(
     scope: &CheckpointScope,
     checkpoint_ref: &str,
     submodules: Submodules,
-) -> Result<(), Stopped> {
-    let has_submodules = matches!(&submodules, Submodules::Saved(saved) if !saved.is_empty());
+    exclude_paths: &[String],
+) -> Result<RestoredFiles, Stopped> {
+    let has_submodules = matches!(&submodules, Submodules::Saved(saved) if saved.len() > 1);
     let restore = Restore {
         cwd: folder(scope).to_owned(),
         checkpoint_ref: checkpoint_ref.to_owned(),
         submodules,
+        exclude_paths: exclude_paths.to_vec(),
         ..Restore::default()
     };
-    let failed = git.restore_checkpoint(&restore).await;
-    let failed = failed.map_err(|error| match error.is_cancelled() && has_submodules {
+    let restored = git.restore_checkpoint(&restore).await;
+    let restored = restored.map_err(|error| match error.is_cancelled() && has_submodules {
         // It does not say where.
-        true => Stopped::InSubmodule(error),
+        true => Stopped::InSubmodule(error.into()),
         false => Stopped::InRoot(error.into()),
     })?;
-    let failed = failed.ok_or(Stopped::InRoot(RestoreFailure::RefGone))?;
+    let mut restored = restored.ok_or(Stopped::InRoot(RestoreFailure::RefGone))?;
     // Upstream says nothing of a submodule that failed, and drops the snapshot.
-    match failed.into_iter().next() {
-        Some(error) => Err(Stopped::InSubmodule(error)),
-        None => Ok(()),
+    if restored.failed.is_empty() {
+        return Ok(restored);
     }
+    let source = restored.failed.remove(0);
+    let name = match &source {
+        talia_git::Error::Exit(exit) => exit.at.cwd.strip_prefix(folder(scope)).ok(),
+        _ => None,
+    };
+    Err(Stopped::InSubmodule(
+        match name.filter(|name| *name != Path::new("")) {
+            Some(name) => RestoreFailure::Submodule {
+                name: name.display().to_string(),
+                source: Box::new(source),
+            },
+            None => source.into(),
+        },
+    ))
 }

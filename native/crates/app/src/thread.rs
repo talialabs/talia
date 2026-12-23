@@ -7,7 +7,7 @@ use talia_native_client::timeline::Row;
 use crate::app::{App, Main};
 use crate::look::{COLUMN, COLUMN_PAD, Look, SMALL, SMALL_MEDIUM};
 use crate::rows::{self, Shown};
-use crate::{composer, sidebar};
+use crate::{composer, find_view, setup_card, sidebar};
 
 /// The key of the scrolled rows.
 pub const SCROLL: &str = "timeline";
@@ -80,6 +80,10 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
     if main.rows.is_empty() {
         return hint(look, "Nothing here yet. Write the first message.");
     }
+    // The setup of its worktree stands under the message that started the thread.
+    let first_sent = main.rows.iter().position(
+        |entry| matches!(&entry.row, Row::Item(item) if matches!(item.kind, Kind::User { .. })),
+    );
     let rows = col()
         .key("rows")
         .role("log")
@@ -120,12 +124,39 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
                     root: main.thread_row().map(|row| &*row.root),
                     tight,
                     pictures: main.sent_pictures(),
+                    code: &main.code_blocks,
                 };
                 // The row of a running turn counts seconds.
                 let now = matches!(entry.row, Row::Working { paused: None, .. })
                     .then_some(app.now / 1_000);
-                let deps = (entry.version, dark, now, tight, main.pictures_arrived());
-                memo(entry.row.key(), deps, || rows::view(&entry.row, &shown))
+                let drawn = (main.pictures_arrived(), main.code_blocks.version());
+                let deps = (entry.version, dark, now, tight, drawn);
+                let card = (first_sent == Some(index))
+                    .then(|| main.setup_card())
+                    .flatten();
+                let found = main.found_row() == Some(entry.row.key());
+                let deps = (
+                    deps,
+                    card.map(|(_, watch)| (watch.revision, app.now / 1_000)),
+                    found,
+                );
+                memo(entry.row.key(), deps, || {
+                    let row = rows::view(&entry.row, &shown);
+                    let row = if found {
+                        find_view::mark(shown.look, row)
+                    } else {
+                        row
+                    };
+                    match card {
+                        Some((setup, watch)) => col().child(row).child(setup_card::view(
+                            shown.look,
+                            setup,
+                            &watch.open,
+                            app.now,
+                        )),
+                        None => row,
+                    }
+                })
             },
         )
         .virtual_rows_version(main.revision)

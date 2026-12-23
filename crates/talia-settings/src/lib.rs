@@ -49,7 +49,7 @@ pub use decode::FileFailure;
 pub use error::ServerSettingsError;
 pub use schema::MissingSchema;
 pub use secret_store::{SecretError, SecretFiles};
-pub use service::{SettingsError, SettingsService};
+pub use service::{SettingsError, SettingsService, file_failure};
 pub use slots::SECRET_REDACTED;
 
 /// Registers [`SettingsReader`] and [`ProjectSettings`] over
@@ -213,6 +213,10 @@ impl SettingsReader for Lazy {
 
     fn changes(&self) -> BoxStream<'static, ()> {
         self.get().changes()
+    }
+
+    fn values(&self) -> BoxStream<'static, Arc<ServerSettings>> {
+        self.get().values()
     }
 }
 

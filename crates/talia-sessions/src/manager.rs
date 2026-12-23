@@ -16,7 +16,7 @@
 //!   task that throws them away. Its channel is bounded, and a process that
 //!   cannot deliver an event may not close.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -63,6 +63,7 @@ pub struct SessionDeps {
     pub sign_ins: Want<dyn SignInGate>,
     pub attachment_texts: Want<dyn AttachmentTexts>,
     pub agent_servers: Want<dyn AgentServers>,
+    pub viewers: Want<dyn ThreadViewers>,
 }
 
 /// `busyTurnKey`: provider thread and run ordinal.
@@ -111,9 +112,18 @@ pub(crate) struct Entry {
     pub pinned_since: Option<i64>,
     /// The native threads of a shared process that may have to be unloaded.
     pub idle_threads: IndexMap<ProviderThreadId, IdleThread>,
+    /// Copies of threads that are being compacted right now.
+    pub preparing_compactions: usize,
+    /// The native ids of compacted copies that wait to be used or discarded.
+    pub ready_compactions: HashSet<String>,
 }
 
 impl Entry {
+    /// Releasing the session would drop its background copies.
+    pub fn holds_compaction(&self) -> bool {
+        self.preparing_compactions > 0 || !self.ready_compactions.is_empty()
+    }
+
     fn turns(&self) -> impl Iterator<Item = &TurnKey> {
         self.busy.keys().chain(self.holds.values())
     }
@@ -542,9 +552,9 @@ impl Inner {
             None => SignInPass::default(),
         };
         // The Labs switch, read here as upstream's session manager reads it, so
-        // that every way of opening a session has it. Only Codex acts on it: it
-        // compacts beside its turn by itself. The others would need a copy of
-        // the session prepared for them, which is not built.
+        // that every way of opening a session has it. Only Codex acts on it here:
+        // it compacts beside its turn by itself. Claude's adapter reads the
+        // switch itself and prepares a copy of the session.
         let mut input = input;
         if adapter.driver().as_str() == "codex" {
             let settings = self.deps.settings.get();
@@ -602,6 +612,8 @@ impl Inner {
                         idle: None,
                         pinned_since: None,
                         idle_threads: IndexMap::new(),
+                        preparing_compactions: 0,
+                        ready_compactions: HashSet::new(),
                     },
                 );
             }

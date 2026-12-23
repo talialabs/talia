@@ -366,5 +366,28 @@
     "canInstallVersion": false,
     "checkedAt": "1970-01-01T00:00:00.000Z",
     "message": "Install the update now or review provider settings."
+  },
+  "pi behind a script that runs mise": {
+    "status": "behind_latest",
+    "currentVersion": "1.0.0",
+    "latestVersion": "2.0.0",
+    "updateCommand": null,
+    "canUpdate": false,
+    "canInstallVersion": false,
+    "checkedAt": "1970-01-01T00:00:00.000Z",
+    "message": "Version 2.0.0 is out. T3 Code runs ROOT/home/.local/bin/pi; update it with the app or tool that installed it."
+  },
+  "codex from npm in a home with a capital sharp s": {
+    "command": "npm install -g --prefix 'ROOT/home/ẞa/.nvm/versions/node/v22.0.0' --allow-scripts=@openai/codex @openai/codex@latest",
+    "executable": "npm",
+    "args": [
+      "install",
+      "-g",
+      "--prefix",
+      "ROOT/home/ẞa/.nvm/versions/node/v22.0.0",
+      "--allow-scripts=@openai/codex",
+      "@openai/codex@latest"
+    ],
+    "lockKey": "npm-global:ROOT/home/ßa/.nvm/versions/node/v22.0.0"
   }
 }

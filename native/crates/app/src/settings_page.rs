@@ -13,6 +13,9 @@ use crate::app::{App, Main};
 use crate::choose::access_sign;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::schedule_form_view;
+use crate::scheduled_view;
+use crate::sign_in_view;
 
 const NAV: f32 = 230.0;
 /// The widest the sections are.
@@ -54,6 +57,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Appearance => appearance(look, app),
         Page::Providers => providers(look, main),
         Page::Threads => threads(look, main, &mut layer),
+        Page::Scheduled => scheduled_view::page(look, main, &mut layer, app.now),
     };
     let problem = main.settings_problem().map(|words| {
         text(words.to_owned())
@@ -116,7 +120,10 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             .fill(Color::BLACK.alpha(if dark { 0.55 } else { 0.3 }))
             .hit()
             .child(sheet)
-            .children(layer),
+            .children(layer)
+            .children(sign_in_view::dialogs(look, main, window))
+            .children(scheduled_view::dialogs(look, main, window))
+            .children(schedule_form_view::dialog(look, main, window, app.now)),
     )
 }
 
@@ -160,7 +167,7 @@ fn nav(look: &Look, page: Page) -> El {
     let item = |one: Page, sign: &'static Icon| {
         let on = one == page;
         let entry = row()
-            .key(format!("nav-{}", one.name().to_lowercase()))
+            .key(format!("nav-{}", one.key()))
             .role("button")
             .focusable(true)
             .label(one.name())
@@ -208,9 +215,10 @@ fn nav(look: &Look, page: Page) -> El {
         )
         .child(item(Page::Providers, &icons::AGENT))
         .child(item(Page::Threads, &icons::THREADS))
+        .child(item(Page::Scheduled, &icons::TIMER))
 }
 
-fn heading(look: &Look, words: &str) -> El {
+pub(crate) fn heading(look: &Look, words: &str) -> El {
     row().h(24.0).items_center().child(
         text(words.to_owned())
             .role("heading")
@@ -415,10 +423,8 @@ fn status(look: &Look, one: &Provider) -> El {
 /// The list of providers, each with its switch, and the chosen one's state.
 fn providers(look: &Look, main: &Main) -> El {
     let all = settings::providers(main.server_config());
-    let picked = main
-        .shown_provider()
-        .and_then(|instance| all.iter().find(|one| one.instance == instance))
-        .or_else(|| all.first());
+    let picked = main.picked_provider();
+    let picked = picked.and_then(|id| all.iter().find(|one| one.instance == id));
     let entries = all.iter().map(|one| {
         let on = picked.is_some_and(|picked| picked.instance == one.instance);
         let (instance, driver, enabled) = (one.instance.clone(), one.driver.clone(), one.enabled);
@@ -488,16 +494,19 @@ fn providers(look: &Look, main: &Main) -> El {
         .child(heading(look, "Providers"))
         .children(empty)
         .children(picked.map(|picked| {
-            row()
-                .gap(20.0)
-                .items_start()
-                .child(list)
-                .child(detail(look, picked).grow(1.0).min_w(0.0))
+            row().gap(20.0).items_start().child(list).child(
+                col()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .gap(12.0)
+                    .children(sign_in_view::account(look, main, &picked.instance))
+                    .child(detail(look, picked)),
+            )
         }))
 }
 
 /// The web app's switch: a dark track and a light knob when on.
-fn switch(look: &Look, on: bool) -> El {
+pub(crate) fn switch(look: &Look, on: bool) -> El {
     let track = row()
         .w(34.0)
         .h(20.0)
@@ -551,12 +560,12 @@ fn detail(look: &Look, one: &Provider) -> El {
 }
 
 /// What a model is called in a list's id.
-fn model_id(instance: &str, model: &str) -> String {
+pub(crate) fn model_id(instance: &str, model: &str) -> String {
     format!("{instance}\n{model}")
 }
 
 /// The models of every provider that is on, under its name.
-fn models(main: &Main, catalog: &Catalog) -> Vec<SelectOption> {
+pub(crate) fn models(main: &Main, catalog: &Catalog) -> Vec<SelectOption> {
     let names = settings::providers(main.server_config());
     catalog
         .providers
@@ -676,7 +685,7 @@ fn effort(
 }
 
 /// The chosen option of a model's select, `current` kept with its options when it is chosen again.
-fn picked(id: &str, current: Option<&ModelSelection>) -> Option<ModelSelection> {
+pub(crate) fn picked(id: &str, current: Option<&ModelSelection>) -> Option<ModelSelection> {
     let (instance, model) = id.split_once('\n')?;
     let same = current.filter(|one| one.instance_id == instance && one.model == model);
     Some(same.cloned().unwrap_or_else(|| ModelSelection {
@@ -696,7 +705,7 @@ fn mode_about(mode: &str) -> &'static str {
 }
 
 /// The sign of the provider a model is of.
-fn model_sign(look: &Look, main: &Main, instance: &str) -> El {
+pub(crate) fn model_sign(look: &Look, main: &Main, instance: &str) -> El {
     let all = settings::providers(main.server_config());
     let driver = all
         .iter()

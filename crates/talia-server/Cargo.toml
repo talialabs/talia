@@ -31,8 +31,9 @@ async-trait.workspace = true
 axum.workspace = true
 hyper = { workspace = true, features = ["server"] }
 hyper-util = { workspace = true, features = ["service"] }
+nix = { workspace = true, features = ["resource"] }
 regex.workspace = true
-rustix = { workspace = true, features = ["system"] }
+rustix = { workspace = true, features = ["process", "system", "time"] }
 serde.workspace = true
 serde_json.workspace = true
 subtle.workspace = true
@@ -75,6 +76,7 @@ talia-kernel = { path = "../talia-kernel" }
 talia-kiro = { path = "../talia-kiro" }
 talia-launch = { path = "../talia-launch" }
 talia-launch-slots = { path = "../talia-launch-slots" }
+talia-limit-sources = { path = "../talia-limit-sources" }
 talia-log = { path = "../talia-log" }
 talia-mcp = { path = "../talia-mcp" }
 talia-memory = { path = "../talia-memory" }
@@ -94,6 +96,7 @@ talia-schedules = { path = "../talia-schedules" }
 talia-schema = { path = "../talia-schema" }
 talia-search = { path = "../talia-search" }
 talia-secrets = { path = "../talia-secrets" }
+talia-service = { path = "../talia-service" }
 talia-session-effects = { path = "../talia-session-effects" }
 talia-sessions = { path = "../talia-sessions" }
 talia-settlement = { path = "../talia-settlement" }
@@ -103,10 +106,12 @@ talia-speech = { path = "../talia-speech" }
 talia-shell = { path = "../talia-shell" }
 talia-sign-ins = { path = "../talia-sign-ins" }
 talia-store = { path = "../talia-store" }
+talia-tailscale = { path = "../talia-tailscale" }
 talia-telemetry = { path = "../talia-telemetry" }
 talia-terminal = { path = "../talia-terminal" }
 talia-thread-stream = { path = "../talia-thread-stream" }
 talia-triage = { path = "../talia-triage" }
+talia-tunnel = { path = "../talia-tunnel" }
 talia-turn-start = { path = "../talia-turn-start" }
 talia-usage = { path = "../talia-usage" }
 talia-vcs = { path = "../talia-vcs" }

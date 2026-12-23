@@ -3,10 +3,10 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use talia_kernel::cause;
 use talia_model::*;
 use talia_provider::*;
 
+use super::failure::cause;
 use super::{Failed, Shared, native_id};
 use crate::adapter::driver;
 
@@ -75,8 +75,15 @@ impl SessionRuntime for CodexSession {
             apply_thread_title: true,
             unload_thread: true,
             reports_steer_acceptance: true,
+            // Commands, terminals and subagents all live in the app-server.
+            background_tasks_end_with_process: true,
             ..SessionFeatures::default()
         }
+    }
+
+    /// `codexViewedIdlePolicy`
+    fn viewed_idle_timeout_ms(&self) -> Option<u64> {
+        Some(8 * 60 * 1000)
     }
 
     async fn ensure_thread(&self, input: EnsureThread) -> Result<ProviderThread, AdapterError> {
@@ -181,6 +188,18 @@ impl SessionRuntime for CodexSession {
             payload: None,
             cause: Some(cause(error)),
         })
+    }
+
+    async fn end_restart_load(&self, thread: &ProviderThread, run: &RunId) {
+        if let Some(native) = native_id(thread) {
+            self.0.end_load_of(native, run).await;
+        }
+    }
+
+    fn retry_restart_load(&self, thread: &ProviderThread, run: &RunId, retry: &RunId) {
+        if let Some(native) = native_id(thread) {
+            self.0.lock().events.goal_load_retried(native, run, retry);
+        }
     }
 
     async fn interrupt_turn(&self, input: InterruptTurn) -> Result<(), AdapterError> {

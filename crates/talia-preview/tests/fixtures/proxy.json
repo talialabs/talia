@@ -1,0 +1,580 @@
+{
+ "source": "apps/server/src/htmlRender/publicProxy.ts",
+ "own": [
+  "198.51.100.7",
+  "2a00:1450:4001::7"
+ ],
+ "addresses": [
+  {
+   "address": "0.0.0.0",
+   "local": true
+  },
+  {
+   "address": "0.255.255.255",
+   "local": true
+  },
+  {
+   "address": "1.0.0.0",
+   "local": false
+  },
+  {
+   "address": "1.1.1.1",
+   "local": false
+  },
+  {
+   "address": "8.8.8.8",
+   "local": false
+  },
+  {
+   "address": "9.255.255.255",
+   "local": false
+  },
+  {
+   "address": "10.0.0.0",
+   "local": true
+  },
+  {
+   "address": "10.255.255.255",
+   "local": true
+  },
+  {
+   "address": "11.0.0.0",
+   "local": false
+  },
+  {
+   "address": "100.63.255.255",
+   "local": false
+  },
+  {
+   "address": "100.64.0.0",
+   "local": true
+  },
+  {
+   "address": "100.127.255.255",
+   "local": true
+  },
+  {
+   "address": "100.128.0.0",
+   "local": false
+  },
+  {
+   "address": "126.255.255.255",
+   "local": false
+  },
+  {
+   "address": "127.0.0.1",
+   "local": true
+  },
+  {
+   "address": "127.255.255.255",
+   "local": true
+  },
+  {
+   "address": "128.0.0.0",
+   "local": false
+  },
+  {
+   "address": "169.253.255.255",
+   "local": false
+  },
+  {
+   "address": "169.254.0.0",
+   "local": true
+  },
+  {
+   "address": "169.254.169.254",
+   "local": true
+  },
+  {
+   "address": "169.255.0.0",
+   "local": false
+  },
+  {
+   "address": "172.15.255.255",
+   "local": false
+  },
+  {
+   "address": "172.16.0.0",
+   "local": true
+  },
+  {
+   "address": "172.31.255.255",
+   "local": true
+  },
+  {
+   "address": "172.32.0.0",
+   "local": false
+  },
+  {
+   "address": "192.167.255.255",
+   "local": false
+  },
+  {
+   "address": "192.168.0.0",
+   "local": true
+  },
+  {
+   "address": "192.168.255.255",
+   "local": true
+  },
+  {
+   "address": "192.169.0.0",
+   "local": false
+  },
+  {
+   "address": "198.17.255.255",
+   "local": false
+  },
+  {
+   "address": "198.18.0.0",
+   "local": true
+  },
+  {
+   "address": "198.19.255.255",
+   "local": true
+  },
+  {
+   "address": "198.20.0.0",
+   "local": false
+  },
+  {
+   "address": "198.51.100.7",
+   "local": true
+  },
+  {
+   "address": "198.51.100.8",
+   "local": false
+  },
+  {
+   "address": "223.255.255.255",
+   "local": false
+  },
+  {
+   "address": "224.0.0.0",
+   "local": true
+  },
+  {
+   "address": "239.255.255.255",
+   "local": true
+  },
+  {
+   "address": "240.0.0.0",
+   "local": true
+  },
+  {
+   "address": "255.255.255.255",
+   "local": true
+  },
+  {
+   "address": "::",
+   "local": true
+  },
+  {
+   "address": "::1",
+   "local": true
+  },
+  {
+   "address": "::7f00:1",
+   "local": true
+  },
+  {
+   "address": "::808:808",
+   "local": true
+  },
+  {
+   "address": "::ffff:127.0.0.1",
+   "local": true
+  },
+  {
+   "address": "::ffff:8.8.8.8",
+   "local": false
+  },
+  {
+   "address": "::ffff:c633:6407",
+   "local": true
+  },
+  {
+   "address": "::fffe:7f00:1",
+   "local": false
+  },
+  {
+   "address": "64:ff9b::7f00:1",
+   "local": true
+  },
+  {
+   "address": "64:ff9b::a00:1",
+   "local": true
+  },
+  {
+   "address": "64:ff9b::808:808",
+   "local": false
+  },
+  {
+   "address": "64:ff9b::c633:6407",
+   "local": true
+  },
+  {
+   "address": "64:ff9b:1::808:808",
+   "local": true
+  },
+  {
+   "address": "64:ff9b:2::1",
+   "local": false
+  },
+  {
+   "address": "2000::1",
+   "local": false
+  },
+  {
+   "address": "2001::1",
+   "local": true
+  },
+  {
+   "address": "2001:0:ffff::1",
+   "local": true
+  },
+  {
+   "address": "2001:1::1",
+   "local": false
+  },
+  {
+   "address": "2001:4860:4860::8888",
+   "local": false
+  },
+  {
+   "address": "2002:7f00:1::1",
+   "local": true
+  },
+  {
+   "address": "2002:a9fe:a9fe::1",
+   "local": true
+  },
+  {
+   "address": "2002:808:808::1",
+   "local": false
+  },
+  {
+   "address": "2002:c633:6407::1",
+   "local": true
+  },
+  {
+   "address": "2003::1",
+   "local": false
+  },
+  {
+   "address": "2606:4700:4700::1111",
+   "local": false
+  },
+  {
+   "address": "2a00:1450:4001::7",
+   "local": true
+  },
+  {
+   "address": "2a00:1450:4001::8",
+   "local": false
+  },
+  {
+   "address": "fbff::1",
+   "local": false
+  },
+  {
+   "address": "fc00::1",
+   "local": true
+  },
+  {
+   "address": "fdff::1",
+   "local": true
+  },
+  {
+   "address": "fe00::1",
+   "local": false
+  },
+  {
+   "address": "fe7f::1",
+   "local": false
+  },
+  {
+   "address": "fe80::1",
+   "local": true
+  },
+  {
+   "address": "fe80::1%eth0",
+   "local": true
+  },
+  {
+   "address": "febf::1",
+   "local": true
+  },
+  {
+   "address": "fec0::1",
+   "local": false
+  },
+  {
+   "address": "ff00::1",
+   "local": true
+  },
+  {
+   "address": "ff02::1",
+   "local": true
+  }
+ ],
+ "requests": [
+  {
+   "bytes": [],
+   "read": "short"
+  },
+  {
+   "bytes": [
+    5,
+    1,
+    0,
+    1
+   ],
+   "read": "short"
+  },
+  {
+   "bytes": [
+    5,
+    1,
+    0,
+    1,
+    127
+   ],
+   "read": "short"
+  },
+  {
+   "bytes": [
+    4,
+    1,
+    0,
+    1,
+    127,
+    0,
+    0,
+    1,
+    0,
+    80
+   ],
+   "read": null
+  },
+  {
+   "bytes": [
+    5,
+    1,
+    1,
+    1,
+    127,
+    0,
+    0,
+    1,
+    0,
+    80
+   ],
+   "read": null
+  },
+  {
+   "bytes": [
+    5,
+    1,
+    0,
+    2,
+    127,
+    0,
+    0,
+    1,
+    0,
+    80
+   ],
+   "read": null
+  },
+  {
+   "bytes": [
+    5,
+    1,
+    0,
+    1,
+    127,
+    0,
+    0,
+    1,
+    0
+   ],
+   "read": "short"
+  },
+  {
+   "bytes": [
+    5,
+    1,
+    0,
+    1,
+    127,
+    0,
+    0,
+    1,
+    0,
+    80
+   ],
+   "read": {
+    "command": 1,
+    "host": "127.0.0.1",
+    "port": 80,
+    "rest": 0
+   }
+  },
+  {
+   "bytes": [
+    5,
+    2,
+    0,
+    1,
+    8,
+    8,
+    8,
+    8,
+    1,
+    187,
+    22,
+    3,
+    1
+   ],
+   "read": {
+    "command": 2,
+    "host": "8.8.8.8",
+    "port": 443,
+    "rest": 3
+   }
+  },
+  {
+   "bytes": [
+    5,
+    1,
+    0,
+    3,
+    11,
+    101,
+    120,
+    97,
+    109,
+    112,
+    108,
+    101,
+    46,
+    99,
+    111,
+    109,
+    1,
+    187
+   ],
+   "read": {
+    "command": 1,
+    "host": "example.com",
+    "port": 443,
+    "rest": 0
+   }
+  },
+  {
+   "bytes": [
+    5,
+    1,
+    0,
+    3,
+    11,
+    101,
+    120,
+    97,
+    109,
+    112,
+    108,
+    101,
+    46,
+    99,
+    111,
+    109,
+    1
+   ],
+   "read": "short"
+  },
+  {
+   "bytes": [
+    5,
+    1,
+    0,
+    3,
+    2,
+    104,
+    233,
+    255,
+    255,
+    9
+   ],
+   "read": {
+    "command": 1,
+    "host": "hé",
+    "port": 65535,
+    "rest": 1
+   }
+  },
+  {
+   "bytes": [
+    5,
+    1,
+    0,
+    3,
+    0,
+    0,
+    0
+   ],
+   "read": {
+    "command": 1,
+    "host": "",
+    "port": 0,
+    "rest": 0
+   }
+  },
+  {
+   "bytes": [
+    5,
+    1,
+    0,
+    4,
+    38,
+    6,
+    71,
+    0,
+    71,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    17,
+    17,
+    0,
+    80
+   ],
+   "read": {
+    "command": 1,
+    "host": "2606:4700:4700:0:0:0:0:1111",
+    "port": 80,
+    "rest": 0
+   }
+  },
+  {
+   "bytes": [
+    5,
+    1,
+    0,
+    4,
+    0,
+    0,
+    0,
+    0
+   ],
+   "read": "short"
+  }
+ ]
+}
