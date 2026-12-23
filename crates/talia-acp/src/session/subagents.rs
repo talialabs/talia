@@ -389,6 +389,15 @@ impl Turn {
         self.keep_subagent(emit, subagent);
     }
 
+    /// Ends what the subagent of `task` has open (`terminalizeSubagentTools`).
+    pub(super) fn end_subagent_calls(&mut self, emit: &mut Emit<'_>, task: &str) {
+        if let Some(subagent) = self.subagents.get_mut(task) {
+            let (own, place) = subagent.words();
+            own.flush(emit, &place);
+            own.end_calls(emit, &place);
+        }
+    }
+
     pub fn knows_subagent(&self, task: &str, session: &str) -> bool {
         self.subagents.contains_key(task) || self.has_subagent_session(session)
     }

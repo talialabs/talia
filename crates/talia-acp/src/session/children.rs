@@ -278,7 +278,8 @@ impl State {
         Some(change(turn, &mut emit))
     }
 
-    /// Writes how a child stands on its card (`publishNativeChildStatus`).
+    /// Writes how a child stands on its card, and ends what it has open once
+    /// it is over (`publishNativeChildStatus`).
     fn publish_child(
         &mut self,
         session: &str,
@@ -298,7 +299,9 @@ impl State {
             let Some(known) = turn.subagents.get(&task) else {
                 return;
             };
-            if !is_over(status) && is_over(known.status()) {
+            if is_over(status) {
+                turn.end_subagent_calls(emit, &task);
+            } else if is_over(known.status()) {
                 turn.resume_subagent(emit, known.clone());
             }
             let Some(known) = turn.subagents.get(&task) else {
