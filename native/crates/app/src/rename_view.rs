@@ -77,6 +77,7 @@ pub(crate) fn dialog(app: &App, dark: bool, layer: &mut Vec<El>) {
         }))
         .child(
             row()
+                .key("rename-buttons")
                 .gap(8.0)
                 .pt(10.0)
                 .child(el().grow(1.0))

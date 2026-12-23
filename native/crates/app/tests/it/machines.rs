@@ -881,6 +881,13 @@ fn named(runtime: &mut Runtime<App>, label: &str) {
     settle(runtime);
 }
 
+/// Opens the list of servers without reading the store again, which a scene has none of.
+fn list_again(runtime: &mut Runtime<App>) {
+    settle(runtime);
+    runtime.update(|app, _| app.machines.open = true);
+    settle(runtime);
+}
+
 fn can_save(runtime: &Runtime<App>) -> bool {
     let elements = runtime.elements();
     let found = elements
@@ -924,8 +931,7 @@ fn an_environment_is_renamed_and_the_app_says_the_new_name() {
     assert!(runtime.find("rename-question").is_none());
     named(&mut runtime, "Workshop two");
     assert_eq!(main_of(&runtime).environment, "Workshop two");
-    runtime.click("environments");
-    settle(&mut runtime);
+    list_again(&mut runtime);
     let elements = runtime.elements();
     let row = (elements.iter()).find(|one| one.path.ends_with("environment:workshop"));
     let label = row.and_then(|one| one.label.clone());
@@ -965,8 +971,7 @@ fn a_server_that_takes_no_name_and_one_not_connected_say_why() {
     assert!(runtime.find("rename-note").is_some());
     assert!(!can_save(&runtime));
     runtime.click("rename-cancel");
-    runtime.click("environments");
-    settle(&mut runtime);
+    list_again(&mut runtime);
     runtime.click("rename-environment:laptop");
     settle(&mut runtime);
     assert!(runtime.find("rename-note").is_some());
