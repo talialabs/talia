@@ -20,6 +20,7 @@ pub mod browser;
 pub mod browser_draw;
 pub mod browser_extras;
 pub mod browser_float;
+pub mod browser_mark;
 pub mod browser_record;
 pub mod browser_settings;
 pub mod browser_settings_profiles;
@@ -328,7 +329,7 @@ pub struct App {
     /// Pull request calls held back for the router, and what it has learned.
     pub(crate) sharing: pull_sharing::State,
     /// New threads spread by load.
-    spread: spread::State,
+    pub(crate) spread: spread::State,
     pub ssh: ssh::State,
 }
 
@@ -420,6 +421,12 @@ pub struct Main {
     pub environment: String,
     /// The user has put the details card away.
     pub details_hidden: bool,
+    /// The thread whose card was opened over the window, where it has no place beside.
+    pub(crate) card_floating: Option<String>,
+    /// As last drawn: the card has a place beside the conversation.
+    pub(crate) card_inline: std::cell::Cell<bool>,
+    /// As last drawn: this server's last column ends under the button of the window's card.
+    pub(crate) card_corner: std::cell::Cell<bool>,
     /// The list of the project's other actions is open.
     pub actions_open: bool,
     /// A new action is being written.
@@ -474,6 +481,7 @@ pub struct Main {
     pub(crate) thread_drop: thread_drop::State,
     pub browser: browser::State,
     pub browser_draw: browser_draw::State,
+    pub browser_mark: browser_mark::State,
     pub browser_extras: browser_extras::Kept,
     /// Each thread's floating browser.
     pub floats: HashMap<String, browser_float::Float>,
@@ -1196,6 +1204,8 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
     app.each_on_window(|app| {
         app.end_recordings();
         if let Some(main) = app.main_mut() {
+            // A recording under way is not lost: it goes into its draft, which is written below.
+            main.keep_recording();
             main.commit_typed();
             main.flush_unsent();
             main.keep_pull_talk();
@@ -1311,7 +1321,11 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         false
     });
     changed |= app.each_on_window(|app| {
-        { app.main_mut() }.is_some_and(|main| main.tick_dictation(now, tx) | main.tick_read_aloud())
+        app.main_mut().is_some_and(|main| {
+            let changed = main.tick_dictation(now, tx) | main.tick_read_aloud();
+            main.send_marked(now, tx);
+            changed
+        })
     });
     changed |= app.each_on_window(|app| {
         let way = app.main_mut().and_then(Main::take_voice_enable);
@@ -1500,6 +1514,9 @@ impl Main {
             save_again: false,
             environment: String::new(),
             details_hidden: false,
+            card_floating: None,
+            card_inline: std::cell::Cell::new(true),
+            card_corner: std::cell::Cell::new(false),
             actions_open: false,
             action_form: None,
             asks: HashMap::new(),
@@ -1546,6 +1563,7 @@ impl Main {
             thread_drop: thread_drop::State::default(),
             browser: browser::State::default(),
             browser_draw: browser_draw::State::default(),
+            browser_mark: browser_mark::State::default(),
             browser_extras: browser_extras::Kept::default(),
             floats: HashMap::new(),
             devices: devices::State::default(),
@@ -1655,6 +1673,7 @@ impl Main {
             self.heard(event);
             changed |= !std::mem::take(&mut self.activity.answered);
         }
+        self.send_marked_now(tx);
         if self.take_rewind_focus() {
             crate::composer::focus(self, tx);
         }
@@ -1775,6 +1794,8 @@ impl Main {
             if !was {
                 main.voice_reconnected();
                 main.project_page_reconnected();
+                main.load_shown_pull();
+                main.guide_reconnected();
             }
             main.refold();
             main.follow_background();
@@ -1880,6 +1901,7 @@ impl Main {
                 self.every_pane(|main| main.device_seen(number, &seen));
             }
             Event::Seen { number, seen } => {
+                self.record_seen(number, &seen);
                 if !self.page_socket(number, &seen) {
                     self.every_pane(|main| main.browser_seen(number, &seen));
                 }

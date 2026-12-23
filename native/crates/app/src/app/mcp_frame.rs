@@ -733,7 +733,7 @@ impl Main {
     /// A call to the app's server, whose answer is the app's.
     fn app_call(&mut self, number: u64, token: u32, call: Call) {
         self.call(call, move |main, answer| {
-            let answer = answer.map_err(|refusal| Refusal::Failed(refusal.text));
+            let answer = answer.map_err(|refusal| Refusal::Failed(words(&refusal)));
             main.app_answer(number, token, answer);
         });
     }
@@ -870,7 +870,7 @@ impl Main {
         let info = match answer {
             Ok(info) => info,
             Err(refusal) => {
-                self.app_answer(number, token, Err(Refusal::Failed(refusal.text)));
+                self.app_answer(number, token, Err(Refusal::Failed(words(&refusal))));
                 return;
             }
         };
@@ -1114,10 +1114,9 @@ impl Main {
                             main.app_save(number, token, folder, files, saved);
                         }
                         Err(refusal) => {
-                            main.notify(
-                                Notice::error("Download failed").text(refusal.text.clone()),
-                            );
-                            main.app_answer(number, token, Err(Refusal::Failed(refusal.text)));
+                            let said = words(&refusal);
+                            main.notify(Notice::error("Download failed").text(said.clone()));
+                            main.app_answer(number, token, Err(Refusal::Failed(said)));
                         }
                     },
                 );
@@ -1129,7 +1128,7 @@ impl Main {
                     let read = match answer {
                         Ok(read) => read,
                         Err(refusal) => {
-                            main.app_answer(number, token, Err(Refusal::Failed(refusal.text)));
+                            main.app_answer(number, token, Err(Refusal::Failed(words(&refusal))));
                             return;
                         }
                     };
@@ -1144,4 +1143,9 @@ impl Main {
             }
         }
     }
+}
+
+/// What a refusal of the server's says to an app and to the person.
+fn words(refusal: &talia_native_client::Refusal) -> String {
+    mcp_frame::server_words(&refusal.tag, &refusal.text)
 }

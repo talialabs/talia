@@ -24,7 +24,7 @@ What `native/` does with a thread. The layout of the workspace is in
 | A Mermaid block | the diagram, a button for its code, copy, a press shows it large; its source while it arrives or if it cannot be drawn | `app/src/code_blocks_view.rs` (Rune draws it, no browser) |
 | A link to a page | no underline, a globe or the GitHub mark after it | `app/src/look.rs` |
 | Footnotes | superscript numbers, the notes small under a line at the end of the answer, numbered as the web's renderer does (`tests/upstream/footnotes.mjs`); no number is a link and there is no "↩" | `client/src/footnotes.rs`, `app/src/rows.rs` |
-| A video or sound in an answer's words | its player only, no picture's broken mark | `client/src/pictures.rs` |
+| A video or sound in an answer's words | its player where the words have it (in a paragraph or a list), also while the answer is said; a press opens the system's player | `app/src/media.rs` (`inline`: Rune draws an element in place of a picture, so a one-pixel picture stands for the file) |
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
 | `https` servers | the system's certificates, hosted pairing links | `client/src/transport.rs`, `pairing.rs` |
 | Several servers | a list at the foot of the sidebar: switch, "Add environment", remove | `client/src/store.rs` (all that keeps a token: a file for its owner, or the Keychain in an app signed with talia's Developer ID, of which there is none yet), `app/src/environments.rs`, `app/machines.rs`, `app/keeping.rs`, `app/one_list.rs` |
@@ -139,6 +139,17 @@ draft is kept as the words (`Main::draft_words`).
   the popover wait for the words; Escape drops the recording first. A thread
   left meanwhile gets the words in the chip's comment; a chip that is gone, in
   the message field. The live words stand under the field, not in it.
+
+## Chips for files and skills in the field
+
+A file chosen with `@` and a skill chosen with `$` are pills too: what is kept, copied and sent is the
+source (`Main::draft_words`). What counts as one is the web app's rule, ported in
+`client/src/composer_tokens.rs` (compared with its code by `tests/upstream/composer_tokens.mjs`).
+
+- A word the caret still stands in is not made a chip while it is typed, and nothing is after an undo
+  while a redo waits: either would take the undo away again.
+- Missing: a press on a file's chip does not open the file (the web app's does). Formulas between `$`
+  are told from skills only roughly. A skill in a side chat's restored draft is a chip once typed in.
 
 ## A path in code
 
@@ -255,9 +266,20 @@ while its page is off the screen (the socket stays). The file is H.264
 own; what it cannot keep up with is left out. Ten seconds of 1280x800 at 30 are
 about 1.1 MB standing and 1.5 MB scrolling text. A `<video>` of
 chrome-headless-shell reads its size and length; no Mac has played one. Missing:
-key and mouse presses drawn into the movie; a movie that is open when the
+a movie that is open when the
 program is killed is left unfinished; a movie above the attachment limit is not
 offered as a path; no floating-page button to start one.
+
+**Pointers, presses and keys in the movie** (`client/src/browser_record/input.rs`,
+`app/src/browser_record_paint.rs`), as `RecordingCursor.ts`, `RecordingInput.ts` and
+`recordingCompositor.ts`: your pointer and the agent's always, the ring at a press and
+the pressed key where their settings are on. Held against that code by
+`client/tests/upstream/recording_input.mjs`. **A key that writes is never shown** (a
+letter, digit, sign, space, Alt or AltGr text): the web app's desktop window shows them
+except in a password field, a frame or a custom element, and this app cannot know what
+has the keyboard on the server's page. Not drawn: the agent's key presses (the server
+tells a viewer only where its pointer goes) and a modifier pressed alone (not sent to
+the page). The web app records no device screen with marks, and records none at all.
 
 A device's screen is recorded the same way, from the button of its rail, out of
 the pictures that are drawn (turned as shown); it is saved when no pane watches
@@ -1635,6 +1657,23 @@ from a server without the setting, or with an entry of an unknown shape, nothing
 it would replace everybody's words. Missing: the web app's other locks on this page (managed policy,
 a connection without the right to change settings, device switches under a project). The server
 refuses such a change and the refusal is shown.
+- "Raw audio" (Settings → Voice, off until the person turns it on, this
+  device's): where the next message's model takes audio, the button records
+  "recording-<ms>.wav" (`client/src/raw_audio.rs`, the web's bytes) and attaches
+  it; no transcription service gets it. The first dictation to such a model says
+  so once. The file is a draft's file: on disk here until sent or thrown away,
+  and uploaded to the thread's server like any other. Thrown away (its chip, a
+  stashed or discarded draft once it cannot come back, a deleted thread, a move
+  to another machine), `attachments.delete` takes the server's unclaimed copy;
+  a delete the server does not confirm is said (`app/dictation/raw_audio.rs`).
+  A stashed file taken up again is sent anew only if the server no longer has
+  it (`assets.createUrl`). While a queued message is edited the microphone
+  writes words; a recording under way ends first. It also ends into its draft
+  when a link replaces the draft (and goes with it) or the app quits (closing
+  the last window quits: read in Rune, not tried on a Mac), and it keeps the
+  automatic choice of a machine where it is. Other than the web: a thread left
+  while recording keeps the recording, and it stops at the 50 MB a file may
+  have. No real microphone was used.
 
 ## Reading aloud
 
@@ -1738,9 +1777,11 @@ is drawn for each pane, `top` says which of them has the window's corner.
   work. An answer or a stream in a pane never takes the keyboard.
 - The things that `tx` names are named by pane: `Main::scroll_key()`, `keyboard_key()`
   and `composer::focus(main, tx)`. Do not write `tx.focus("message")`.
-- The details card is there only while one pane is; side by side the message field shows
-  what it has. In a pane narrower than 500 (`NARROW`) the choices under the field are
-  signs without words.
+- The details card stands beside its conversation while the panes are one column and the
+  window is wide enough (`panel::FITS`); a terminal under it stays at full width. Side by
+  side, or in a narrower window, the button and its key open it over the window
+  (`panel::floating`). Which pane it is about: `Main::card_pane`. In a pane narrower than 500
+  (`NARROW`) the choices under the field are signs without words.
 
 - "Fill the window" (menu, or `layout.fill`) is kept by what the tab shows, so each tab of a
   pane fills or not by itself; "Show every pane" ends it. The keys between panes do
@@ -3551,20 +3592,42 @@ What a person must try on a real Mac, in this order:
 9. Switch off, or quit talia: the chord reaches other apps again.
 10. On the pairing screen, and with Settings open, the press says where it went or why not.
 
-## Picking an element on a page
+## Marking a page
 
-A button in the page's bar starts picking. The server runs talia's own script
-(`talia-preview/data/pick_element.js`) in an isolated world of the page: it
-outlines the element under the pointer and takes the press. The record comes
-back over the viewer's socket and goes into the message as a chip with a
-picture (`client/src/browser_draw/picked.rs`). Escape ends picking. The record
-is text of an untrusted page: it is cut to upstream's limits, file-opening
-tokens are cut out of its addresses, and the app only quotes it.
+A button in the page's bar starts it, as the web app's annotation in its desktop
+window. The server runs talia's own script (`talia-preview/data/pick_element.js`,
+after upstream's `PickPreload.ts`) in an isolated world of the page: a press
+selects an element, Shift adds, a second press takes one away, and each has an
+outline and a label. The app draws the rest over the page: the tools (Select,
+Region, Draw, Erase; V R D E), boxes and lines, and the panel with the comment.
+"Add to message" (Return) and "Send" (⌘Return) ask the page for the selection;
+the chip, the record (`client/src/browser_draw/picked.rs`) and a picture cut to
+what is marked go into the message. Escape ends it and the page is as before.
+Everything the page says is text of an untrusted page: cut to upstream's limits,
+file-opening tokens cut out of its addresses, and only quoted.
 
-Missing: component names and source lines (upstream's react-grab), styles,
-marks, several elements, keys. Selector and styles are computed more simply
-than upstream's, and the record was not compared with upstream's code under
-Node.
+The component's name and file and line come from react-grab
+(`data/react_grab.js`), which the top frame of a preview tab of this machine, its
+network or an opened file runs before its page's scripts; React 19 gives no
+location to a hook that came later. It also gives none for a component that calls
+no hook, and the location is of the file as the browser loaded it. The first frame
+with a file is taken, and the name is of that frame. Seen once with a development
+build of React; the test holds the file and line on a made-up tree
+(`talia-preview` `tests/it/stream.rs`).
+
+While picking, the page gets nothing of the pointer's presses and moves: the
+server asks its script about the point. The page has two seconds to answer, and
+picking ends with the hold of the tab.
+
+Messages (talia's own): `pick` with `on` or an `op` (submit, erase, rect, style,
+look, calm) one way; `picking`, `selection`, `boxed`, `erased`, `picked` back. A
+server that does not say `picking` with `many` is called too old.
+
+Differs from upstream: the panel stands at the bottom of the page and not beside
+the selection, and the comment does not take the keyboard by itself; a box's
+selection and the styles and selectors of an element are computed by the script
+and not by react-grab. The older "Draw on the page" button, which draws on a
+still picture, is still there. Missing: speaking the comment.
 
 ## The review guide of a pull request
 
@@ -3622,6 +3685,22 @@ worktrees name no base and the server decides, as in the web app (`planComposerT
 
 Tried with the scripted server only.
 
+## Calls of the server's own tools (213)
+
+A call of `mcp__t3-code__…`, in any spelling the web app knows, is one sentence in the thread, by
+how far it got ("Scheduled a task", "Failed to link PR #12"), with a sign of its own; several in a
+row are told as the web app tells them. Where it says "T3", talia says "talia"; names on the wire
+stay. `client/src/tool_sentences.rs` picks; the sentences are `client/src/tool_sentences.json`,
+which `client/tests/upstream/tool_sentences.mjs` asks of the web app's own code, beside its answers
+on 1,469 single calls and 436 groups.
+
+The row of `delegate_task` is left out, and not counted, once the card of the child it made stands
+in the same turn (`timeline.rs`).
+
+A tool of another server is said by the title the talia server sends for it ("Schedule task"), and
+several in a row by whose they are ("Used Harbour integration"): `client/src/other_tools.rs`. Not
+done: the web app shows such a server's own picture where it sends one; here it is the wrench.
+
 ## The subagents in the card's "Lineage"
 
 As `ThreadRelationshipsControl.tsx`: those at work with their Stop, then "n previous agents", five at
@@ -3629,3 +3708,13 @@ a time and twelve more (`app/forks/lineage/agents.rs`, `forks_view/lineage.rs`).
 the panel "Subagents" (`Main::subagent_lines`) plus the threads of the list whose parent is this one,
 so nothing is read a second time. Unlike the web app: an archived subagent's thread is not listed, a
 row has a tooltip and no hover card, and "Close right panel" closes the "Subagents" tab.
+
+## A usage limit is said once
+
+While a thread stands at a usage limit the strip over the field is the one place that says so, as in
+the web app: the run's limit error, Claude's pause notice and the provider's own words of the limit
+are left out of the thread (`client/src/thread/limit.rs`, compared with upstream's own
+`deriveUsageLimitNoticeRows` in `tests/upstream/limit_rows.mjs`), and there is no "Run failed"
+strip. The rows are back once another run executes, and putting the limit's strip away brings none of
+them back. Where the strip is narrow its buttons take a second line. Missing: the web app's folded
+turn says "Limited at" (and "Failed after") where this app says "Worked for".

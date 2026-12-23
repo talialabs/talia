@@ -455,6 +455,7 @@ impl Main {
                 held,
                 clicks,
                 modifiers,
+                picking: false,
             }),
         );
     }
@@ -540,6 +541,7 @@ impl Main {
                         held: 0,
                         clicks: 1,
                         modifiers: 0,
+                        picking: false,
                     }),
                 );
             }

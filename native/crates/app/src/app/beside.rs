@@ -658,6 +658,7 @@ impl Main {
         self.take_up_choices();
         // One that waits to try again does so now.
         self.act(Action::RetryNow);
+        self.dictation_returns();
         // One never shown has yet to open what was open the last time.
         if self.view.shell.loaded {
             self.resume_tabs();
@@ -682,6 +683,8 @@ impl Main {
         // A merge that was pressed once is not sent by the first press on the way back.
         self.disarm_pulls();
         self.close_palette();
+        // It is drawn for the server with the keyboard alone.
+        self.close_floating_card();
         self.close_row_menu();
         self.close_tab_menu();
         self.dictation_parks();

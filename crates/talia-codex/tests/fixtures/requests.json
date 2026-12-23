@@ -332,6 +332,714 @@
    }
   }
  ],
+ "asked": [
+  {
+   "input": {},
+   "output": {}
+  },
+  {
+   "input": {
+    "network": {
+     "enabled": true
+    }
+   },
+   "output": {
+    "network": {
+     "enabled": true
+    }
+   }
+  },
+  {
+   "input": {
+    "network": {
+     "enabled": false
+    }
+   },
+   "output": {
+    "network": {
+     "enabled": false
+    }
+   }
+  },
+  {
+   "input": {
+    "fileSystem": {
+     "read": [
+      "/a",
+      "/b"
+     ],
+     "write": []
+    }
+   },
+   "output": {
+    "fileSystem": {
+     "read": [
+      "/a",
+      "/b"
+     ],
+     "write": []
+    }
+   }
+  },
+  {
+   "input": {
+    "fileSystem": {
+     "read": [
+      "/a"
+     ],
+     "write": [
+      "/b"
+     ]
+    },
+    "network": {
+     "enabled": true
+    }
+   },
+   "output": {
+    "fileSystem": {
+     "read": [
+      "/a"
+     ],
+     "write": [
+      "/b"
+     ]
+    },
+    "network": {
+     "enabled": true
+    }
+   }
+  },
+  {
+   "input": {
+    "fileSystem": {
+     "write": [
+      "/a"
+     ],
+     "entries": [
+      {
+       "access": "write",
+       "path": {
+        "type": "path",
+        "path": "/a"
+       }
+      }
+     ]
+    }
+   },
+   "output": {
+    "fileSystem": {
+     "entries": [
+      {
+       "access": "write",
+       "path": {
+        "path": "/a",
+        "type": "path"
+       }
+      }
+     ],
+     "write": [
+      "/a"
+     ]
+    }
+   }
+  },
+  {
+   "input": {
+    "fileSystem": {
+     "entries": [
+      {
+       "access": "read",
+       "path": {
+        "type": "glob_pattern",
+        "pattern": "**/*.env"
+       }
+      }
+     ]
+    }
+   },
+   "output": {
+    "fileSystem": {
+     "entries": [
+      {
+       "access": "read",
+       "path": {
+        "pattern": "**/*.env",
+        "type": "glob_pattern"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "input": {
+    "fileSystem": {
+     "entries": [
+      {
+       "access": "read",
+       "path": {
+        "type": "special",
+        "value": {
+         "kind": "root"
+        }
+       }
+      },
+      {
+       "access": "read",
+       "path": {
+        "type": "special",
+        "value": {
+         "kind": "slash_tmp"
+        }
+       }
+      },
+      {
+       "access": "read",
+       "path": {
+        "type": "special",
+        "value": {
+         "kind": "tmpdir"
+        }
+       }
+      },
+      {
+       "access": "read",
+       "path": {
+        "type": "special",
+        "value": {
+         "kind": "minimal"
+        }
+       }
+      },
+      {
+       "access": "read",
+       "path": {
+        "type": "special",
+        "value": {
+         "kind": "project_roots"
+        }
+       }
+      },
+      {
+       "access": "read",
+       "path": {
+        "type": "special",
+        "value": {
+         "kind": "project_roots",
+         "subpath": "docs"
+        }
+       }
+      },
+      {
+       "access": "read",
+       "path": {
+        "type": "special",
+        "value": {
+         "kind": "unknown",
+         "path": "somewhere",
+         "subpath": "x"
+        }
+       }
+      },
+      {
+       "access": "read",
+       "path": {
+        "type": "special",
+        "value": {
+         "kind": "unknown",
+         "path": ""
+        }
+       }
+      }
+     ]
+    }
+   },
+   "output": {
+    "fileSystem": {
+     "entries": [
+      {
+       "access": "read",
+       "path": {
+        "type": "special",
+        "value": {
+         "kind": "root"
+        }
+       }
+      },
+      {
+       "access": "read",
+       "path": {
+        "type": "special",
+        "value": {
+         "kind": "slash_tmp"
+        }
+       }
+      },
+      {
+       "access": "read",
+       "path": {
+        "type": "special",
+        "value": {
+         "kind": "tmpdir"
+        }
+       }
+      },
+      {
+       "access": "read",
+       "path": {
+        "type": "special",
+        "value": {
+         "kind": "minimal"
+        }
+       }
+      },
+      {
+       "access": "read",
+       "path": {
+        "type": "special",
+        "value": {
+         "kind": "project_roots"
+        }
+       }
+      },
+      {
+       "access": "read",
+       "path": {
+        "type": "special",
+        "value": {
+         "kind": "project_roots",
+         "subpath": "docs"
+        }
+       }
+      },
+      {
+       "access": "read",
+       "path": {
+        "type": "special",
+        "value": {
+         "kind": "unknown",
+         "path": "somewhere",
+         "subpath": "x"
+        }
+       }
+      },
+      {
+       "access": "read",
+       "path": {
+        "type": "special",
+        "value": {
+         "kind": "unknown",
+         "path": ""
+        }
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "input": {
+    "fileSystem": {
+     "entries": [
+      {
+       "access": "none",
+       "path": {
+        "type": "special",
+        "value": {
+         "kind": "root"
+        }
+       }
+      }
+     ]
+    }
+   },
+   "output": null
+  },
+  {
+   "input": null,
+   "output": null
+  },
+  {
+   "input": [],
+   "output": null
+  },
+  {
+   "input": "all",
+   "output": null
+  },
+  {
+   "input": {
+    "screen": {
+     "enabled": true
+    }
+   },
+   "output": {}
+  },
+  {
+   "input": {
+    "network": {
+     "enabled": true,
+     "hosts": [
+      "example.org"
+     ]
+    },
+    "camera": true
+   },
+   "output": {
+    "network": {
+     "enabled": true
+    }
+   }
+  },
+  {
+   "input": {
+    "network": {
+     "enabled": null
+    },
+    "fileSystem": null
+   },
+   "output": {
+    "fileSystem": null,
+    "network": {
+     "enabled": null
+    }
+   }
+  },
+  {
+   "input": {
+    "network": null
+   },
+   "output": {
+    "network": null
+   }
+  },
+  {
+   "input": {
+    "network": {
+     "enabled": "yes"
+    }
+   },
+   "output": null
+  },
+  {
+   "input": {
+    "network": true
+   },
+   "output": null
+  },
+  {
+   "input": {
+    "fileSystem": {
+     "read": [
+      "/a"
+     ],
+     "execute": [
+      "/b"
+     ],
+     "globScanMaxDepth": 3
+    }
+   },
+   "output": {
+    "fileSystem": {
+     "globScanMaxDepth": 3,
+     "read": [
+      "/a"
+     ]
+    }
+   }
+  },
+  {
+   "input": {
+    "fileSystem": {
+     "read": null,
+     "write": null,
+     "entries": null,
+     "globScanMaxDepth": null
+    }
+   },
+   "output": {
+    "fileSystem": {
+     "entries": null,
+     "globScanMaxDepth": null,
+     "read": null,
+     "write": null
+    }
+   }
+  },
+  {
+   "input": {
+    "fileSystem": {
+     "read": [
+      "/a",
+      7
+     ]
+    }
+   },
+   "output": null
+  },
+  {
+   "input": {
+    "fileSystem": {
+     "globScanMaxDepth": 0
+    }
+   },
+   "output": null
+  },
+  {
+   "input": {
+    "fileSystem": {
+     "globScanMaxDepth": 1.5
+    }
+   },
+   "output": null
+  },
+  {
+   "input": {
+    "fileSystem": {
+     "globScanMaxDepth": "2"
+    }
+   },
+   "output": null
+  },
+  {
+   "input": {
+    "fileSystem": {
+     "entries": [
+      {
+       "access": "write",
+       "path": {
+        "type": "path",
+        "path": "/a",
+        "follow": true
+       }
+      }
+     ]
+    }
+   },
+   "output": {
+    "fileSystem": {
+     "entries": [
+      {
+       "access": "write",
+       "path": {
+        "path": "/a",
+        "type": "path"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "input": {
+    "fileSystem": {
+     "entries": [
+      {
+       "access": "deny",
+       "path": {
+        "type": "path",
+        "path": "/a"
+       },
+       "until": "tomorrow"
+      }
+     ]
+    }
+   },
+   "output": {
+    "fileSystem": {
+     "entries": [
+      {
+       "access": "deny",
+       "path": {
+        "path": "/a",
+        "type": "path"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "input": {
+    "fileSystem": {
+     "entries": [
+      {
+       "access": "execute",
+       "path": {
+        "type": "path",
+        "path": "/a"
+       }
+      }
+     ]
+    }
+   },
+   "output": null
+  },
+  {
+   "input": {
+    "fileSystem": {
+     "entries": [
+      {
+       "access": "write",
+       "path": {
+        "type": "path"
+       }
+      }
+     ]
+    }
+   },
+   "output": null
+  },
+  {
+   "input": {
+    "fileSystem": {
+     "entries": [
+      {
+       "access": "write",
+       "path": {
+        "type": "device",
+        "path": "/dev/x"
+       }
+      }
+     ]
+    }
+   },
+   "output": null
+  },
+  {
+   "input": {
+    "fileSystem": {
+     "entries": [
+      {
+       "access": "write",
+       "path": {
+        "type": "glob_pattern",
+        "pattern": "*",
+        "path": "/a"
+       }
+      }
+     ]
+    }
+   },
+   "output": {
+    "fileSystem": {
+     "entries": [
+      {
+       "access": "write",
+       "path": {
+        "pattern": "*",
+        "type": "glob_pattern"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "input": {
+    "fileSystem": {
+     "entries": [
+      {
+       "access": "write",
+       "path": {
+        "type": "special",
+        "value": {
+         "kind": "project_roots",
+         "subpath": null,
+         "name": "x"
+        }
+       }
+      }
+     ]
+    }
+   },
+   "output": {
+    "fileSystem": {
+     "entries": [
+      {
+       "access": "write",
+       "path": {
+        "type": "special",
+        "value": {
+         "kind": "project_roots",
+         "subpath": null
+        }
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "input": {
+    "fileSystem": {
+     "entries": [
+      {
+       "access": "write",
+       "path": {
+        "type": "special",
+        "value": {
+         "kind": "root",
+         "subpath": "etc"
+        }
+       }
+      }
+     ]
+    }
+   },
+   "output": {
+    "fileSystem": {
+     "entries": [
+      {
+       "access": "write",
+       "path": {
+        "type": "special",
+        "value": {
+         "kind": "root"
+        }
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "input": {
+    "fileSystem": {
+     "entries": [
+      {
+       "access": "write",
+       "path": {
+        "type": "special",
+        "value": {
+         "kind": "unknown"
+        }
+       }
+      }
+     ]
+    }
+   },
+   "output": null
+  },
+  {
+   "input": {
+    "fileSystem": {
+     "entries": [
+      {
+       "access": "write",
+       "path": {
+        "type": "special",
+        "value": {
+         "kind": "home"
+        }
+       }
+      }
+     ]
+    }
+   },
+   "output": null
+  }
+ ],
  "decisions": [
   {
    "input": {

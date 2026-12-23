@@ -56,10 +56,18 @@ pub fn top(app: &App, main: &Main, dark: bool) -> El {
     row()
         .h(pages_view::bar(main))
         .items_end()
+        .pr(if main.under_card_button() {
+            BUTTON
+        } else {
+            0.0
+        })
         .window_drag()
         .children(strip(app, main, dark))
         .children(crate::beside_view::name(app, main, dark))
 }
+
+/// What the details card's button takes of the window's corner.
+const BUTTON: f32 = 40.0;
 
 /// The tabs over the thread, and "+".
 fn strip(app: &App, main: &Main, dark: bool) -> Option<El> {
