@@ -50,3 +50,6 @@ pressed), file names in the question.
 
 Surprised: settings is an overlay, so a dialog of a settings page has to be drawn inside it, or it
 lies under the page and takes no keys.
+
+Known, as upstream: a project opened through a linked folder (on a Mac, anything below `/var` or
+`/tmp`) is added on the other machine at its repository's top, not at its subfolder.

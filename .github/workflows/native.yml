@@ -16,6 +16,8 @@ env:
   CARGO_TERM_COLOR: never
   CARGO_INCREMENTAL: "0"
   CARGO_PROFILE_DEV_DEBUG: "0"
+  # No test or trial here asks the machine's own systemd for a scope.
+  TALIA_AGENT_SCOPES: ""
 
 jobs:
   mac:

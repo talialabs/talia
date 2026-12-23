@@ -231,6 +231,16 @@ pub fn server_path(home: &Home) -> OsString {
             _ => {}
         }
     }
+    // The one program of a Mac's `/usr/sbin` that the server lists listening programs with: the rest
+    // of that folder changes the machine.
+    if cfg!(target_os = "macos") {
+        match std::os::unix::fs::symlink("/usr/sbin/lsof", absent.join("lsof")) {
+            Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => {
+                panic!("the link to lsof: {error}")
+            }
+            _ => {}
+        }
+    }
     let folders = [
         home.path().join("bin"),
         absent,
@@ -254,13 +264,15 @@ pub fn server_environment(home: &Home) -> Vec<(OsString, OsString)> {
         ("GIT_CONFIG_NOSYSTEM", "1".into()),
         // No `https` and no `git`; `ssh` is the one on `PATH`, the test's or one that fails.
         ("GIT_ALLOW_PROTOCOL", "file:ssh".into()),
+        // Never the machine's own systemd.
+        ("TALIA_AGENT_SCOPES", "".into()),
     ];
     variables.map(|(name, value)| (name.into(), value)).into()
 }
 
 /// A shell in `<folder>/shell`, by the user's shell's name: a reading of the login shell (`-ilc`)
-/// gets the test's `.profile`, if it has one, and none of the machine's. Everything else is the
-/// user's shell.
+/// gets the test's `.profile`, if it has one, and none of the machine's. A terminal gets the
+/// user's shell without its start files: a Mac's put the system's folders ahead of the test's.
 ///
 /// # Panics
 ///
@@ -280,12 +292,20 @@ pub fn test_shell(folder: &Path) -> PathBuf {
     let real = real.unwrap_or_else(|| usual.into());
     let made = folder.join("shell");
     std::fs::create_dir_all(&made).expect("a folder");
-    let shell = made.join(real.file_name().expect("a name"));
+    let name = real.file_name().expect("a name");
+    let shell = made.join(name);
+    // Also before the arguments that ask for a login shell, which these overrule.
+    let bare = match name.to_str() {
+        Some("zsh") => "-f",
+        Some("bash") => "--noprofile --norc",
+        // `sh` reads its files only as a login shell, which no terminal of these asks it to be.
+        _ => "",
+    };
     // Already there when the server is started again, and may be running.
     if !shell.exists() {
         let script = format!(
             "#!/bin/sh\nif [ \"$1\" = -ilc ]; then\n  if [ -f \"$HOME/.profile\" ]; then . \"$HOME/.profile\"; fi\n  \
-             exec /bin/sh -c \"$2\"\nfi\nexec '{}' \"$@\"\n",
+             exec /bin/sh -c \"$2\"\nfi\nexec '{}' {bare} \"$@\"\n",
             real.display()
         );
         devices::program(&shell, &script);

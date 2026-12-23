@@ -3,7 +3,8 @@
 //! run ends the agent and not the server or sshd; everything an agent started
 //! can be ended with it; and systemd says when one was killed for its memory.
 //!
-//! Off unless `TALIA_AGENT_SCOPES=1`: see [`AgentScopeFeature`]. Whoever starts
+//! On, on Linux, unless `TALIA_AGENT_SCOPES` turns it off: see
+//! [`AgentScopeFeature`]. Whoever starts
 //! agents asks [`AgentScopes::wrap`] how, which without scopes is just as asked.
 //!
 //! All that stops, kills or resets a unit is in `end.rs`.
@@ -18,7 +19,7 @@ mod scopes;
 pub mod scripted;
 mod systemd;
 
-pub use feature::{AgentScopeFeature, SWITCH};
+pub use feature::{AgentScopeFeature, SWITCH, is_passed_on};
 pub use owner::not_spared;
 pub use scopes::{AgentGroup, AgentGroups, AgentScopes, Host, Launch, Launched};
 pub use systemd::Env;

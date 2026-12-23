@@ -6,6 +6,8 @@
 # It opens windows for two minutes in all, types and clicks nothing, and reads no other app. HOME of
 # the app is a temporary folder, so an app that is in use there keeps its session.
 set -uo pipefail
+# No server of a trial asks the machine's systemd for anything.
+export TALIA_AGENT_SCOPES=
 [ "$(uname)" = Darwin ] || { echo "this is for a Mac"; exit 2; }
 mkdir -p "$1" && out=$(cd "$1" && pwd)
 session=${2:-}
