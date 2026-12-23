@@ -5,6 +5,7 @@
 mod at_work;
 mod feature;
 mod held;
+mod pages;
 mod protocol;
 mod resolve;
 mod session;

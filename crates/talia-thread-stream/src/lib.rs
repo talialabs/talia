@@ -12,6 +12,7 @@ mod projection;
 mod replay;
 mod subscribe;
 mod turn_item;
+mod viewers;
 
 use std::sync::Arc;
 
@@ -19,7 +20,7 @@ use serde::Serialize;
 use talia_app::{
     ConfigParts, EnvironmentCapabilities, Feature, FixedConfig, Registry, RpcRequest, Unary,
 };
-use talia_kernel::{CommandOutput, EventSink};
+use talia_kernel::{CommandOutput, EventSink, ThreadViewers};
 use talia_model::{Event, ThreadId};
 use talia_store::Store;
 
@@ -86,6 +87,12 @@ impl Feature for ThreadStreamFeature {
             store: app.needs::<Store>(),
             sink: app.needs::<dyn EventSink>(),
             transcripts: app.wants(),
+        };
+        let viewers = Arc::new(viewers::Viewers::default());
+        app.provides::<dyn ThreadViewers>(Arc::clone(&viewers) as Arc<dyn ThreadViewers>);
+        let handler = viewers::Viewed {
+            stream: handler,
+            viewers,
         };
         app.stream("orchestration.subscribeThread", handler);
         let projection = projection::GetThreadProjection {
