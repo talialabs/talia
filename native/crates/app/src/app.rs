@@ -71,6 +71,7 @@ pub mod thread_pulls;
 pub mod threads;
 pub mod tidy;
 pub mod tools;
+pub mod trackers;
 mod trial;
 pub mod turns;
 pub mod unsent;
@@ -300,6 +301,7 @@ pub struct Main {
     pub forges: forges::State,
     pub access: access::State,
     pub tools: tools::State,
+    pub trackers: trackers::State,
     pub upkeep: upkeep::State,
 }
 
@@ -1003,6 +1005,7 @@ impl Main {
             forges: forges::State::default(),
             access: access::State::default(),
             tools: tools::State::default(),
+            trackers: trackers::State::default(),
             upkeep: upkeep::State::default(),
         }
     }
@@ -1103,11 +1106,14 @@ impl Main {
         if view.catalog.providers.is_empty() {
             view.catalog = Arc::clone(&self.view.catalog);
         }
+        let was = matches!(self.view.connection, Connection::Connected { .. });
         let before = std::mem::replace(&mut self.view, view).shell;
         self.settle_unanswered();
         self.field.settle(&self.view.shell);
         if !matches!(self.view.connection, Connection::Connected { .. }) {
             self.forget_runs();
+        } else if !was {
+            self.trackers_reconnected();
         }
         self.forget_started();
         self.bring_back_waiting();
