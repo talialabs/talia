@@ -139,6 +139,33 @@ pub fn split(app: &mut App) {
     }
 }
 
+/// A long file, open: its name stays at the top of the list while its lines scroll under it.
+pub fn long(app: &mut App) {
+    branch(app);
+    let mut patch = "diff --git a/notes.txt b/notes.txt\n--- a/notes.txt\n+++ b/notes.txt\n\
+                     @@ -1,200 +1,200 @@\n"
+        .to_owned();
+    for row in 1..=200 {
+        let line = if row % 10 == 0 {
+            format!("-row {row}: the tide was low\n+row {row}: the flood was low\n")
+        } else {
+            format!(" row {row}: the tide was low\n")
+        };
+        patch.push_str(&line);
+    }
+    if let Some(main) = app.main_mut() {
+        open(main, "notes.txt", &patch);
+    }
+}
+
+/// The same, side by side.
+pub fn long_split(app: &mut App) {
+    long(app);
+    if let Some(main) = app.main_mut() {
+        main.toggle_split();
+    }
+}
+
 /// The list of scopes, over a thread with two finished turns.
 pub fn scopes(app: &mut App) {
     opened(app);

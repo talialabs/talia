@@ -13,6 +13,8 @@ use crate::wire::Project;
 /// The keys of this device's choices, as the web app's client settings have them.
 pub const MODE: &str = "sidebarProjectGroupingMode";
 pub const OVERRIDES: &str = "sidebarProjectGroupingOverrides";
+/// The mode switching grouping on goes back to (`t3code:last-enabled-project-grouping-mode`).
+pub const LAST_MODE: &str = "lastEnabledProjectGroupingMode";
 
 /// What a checkout joins by (`SidebarProjectGroupingMode`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -94,16 +96,36 @@ pub struct Member<'a> {
 /// The projects that are copies of one repository, or one project that is no other's.
 #[derive(Debug)]
 pub struct Group<'a> {
-    key: String,
+    pub(crate) key: String,
     /// What the list of projects calls it.
     pub label: String,
     /// The one that stands for it, where one has to.
     pub representative: Member<'a>,
     /// In the order of the servers and of each server's projects.
     pub members: Vec<Member<'a>>,
+    /// Of each folder the project that speaks for it, in the order of the folders.
+    pub(crate) places: Vec<Member<'a>>,
 }
 
 impl Group<'_> {
+    /// What the group is remembered by on this device.
+    #[must_use]
+    pub fn key(&self) -> &str {
+        &self.key
+    }
+
+    /// Copies on other servers may disagree: then it is pinned.
+    #[must_use]
+    pub fn pinned(&self) -> bool {
+        self.places.iter().any(|one| one.project.pinned)
+    }
+
+    /// Every copy of it was put away.
+    #[must_use]
+    pub fn archived(&self) -> bool {
+        self.places.iter().all(|one| one.project.archived)
+    }
+
     /// What a row of a thread of this member calls its project: the group's name, but its own
     /// where it is only a folder of the repository (`projectDisplayNameByKey`, `Sidebar.tsx`).
     #[must_use]
@@ -122,16 +144,32 @@ pub fn groups<'a>(
     preferred: &str,
     rules: &Rules,
 ) -> Vec<Group<'a>> {
+    let all = lists.into_iter().flat_map(|(server, projects)| {
+        let projects = projects.iter();
+        projects.map(move |project| Member { server, project })
+    });
+    grouped(all, preferred, rules, |_| false)
+}
+
+/// The group of the projects without a repository or folder of their own. No key of a repository
+/// has a NUL.
+const SCRATCH: &str = "\0no-project";
+
+/// The same of projects in any order, which is that of the groups. Those that are `scratch`, the
+/// folder of threads without a project, are one on all servers (`groupScratchProjects`).
+pub fn grouped<'a>(
+    projects: impl IntoIterator<Item = Member<'a>>,
+    preferred: &str,
+    rules: &Rules,
+    scratch: impl Fn(Member<'a>) -> bool,
+) -> Vec<Group<'a>> {
     // The projects of one server at one folder are one place (`resolvePhysicalProjects`).
     let mut places: Vec<(String, Vec<Member<'a>>)> = Vec::new();
-    for (server, projects) in lists {
-        for project in projects {
-            let key = checkout_key(server, &project.workspace_root);
-            let member = Member { server, project };
-            match places.iter_mut().find(|(known, _)| *known == key) {
-                Some((_, members)) => members.push(member),
-                None => places.push((key, vec![member])),
-            }
+    for member in projects {
+        let key = checkout_key(member.server, &member.project.workspace_root);
+        match places.iter_mut().find(|(known, _)| *known == key) {
+            Some((_, members)) => members.push(member),
+            None => places.push((key, vec![member])),
         }
     }
     let mut grouped: Vec<(String, Vec<Place<'a>>)> = Vec::new();
@@ -147,23 +185,27 @@ pub fn groups<'a>(
                 .and_then(|one| one.project.repository_identity.as_ref())
         });
         let mode = rules.of(&physical);
-        // A folder with a repository has its identity and its place in it (`selectProjectIdentitySource`).
-        let key = identity
-            .filter(|_| mode != Mode::Separate)
-            .and_then(|identity| {
-                let key = grouping_key(identity);
-                if key.is_empty() || key.contains('\0') {
-                    return None;
-                }
-                let folder = &winner.project.workspace_root;
-                Some(match relative(Some(identity), folder) {
-                    Some(path) if mode == Mode::RepositoryPath && !path.is_empty() => {
-                        format!("{key}::{path}")
+        let key = if scratch(winner) {
+            SCRATCH.to_owned()
+        } else {
+            // A folder with a repository has its identity and its place in it (`selectProjectIdentitySource`).
+            identity
+                .filter(|_| mode != Mode::Separate)
+                .and_then(|identity| {
+                    let key = grouping_key(identity);
+                    if key.is_empty() || key.contains('\0') {
+                        return None;
                     }
-                    _ => key.to_owned(),
+                    let folder = &winner.project.workspace_root;
+                    Some(match relative(Some(identity), folder) {
+                        Some(path) if mode == Mode::RepositoryPath && !path.is_empty() => {
+                            format!("{key}::{path}")
+                        }
+                        _ => key.to_owned(),
+                    })
                 })
-            })
-            .unwrap_or(physical);
+                .unwrap_or(physical)
+        };
         let place = Place {
             winner,
             identity,
@@ -180,6 +222,11 @@ pub fn groups<'a>(
         .collect()
 }
 
+/// The [`checkout_key`] of a member's folder.
+pub(crate) fn place(member: Member<'_>) -> String {
+    checkout_key(member.server, &member.project.workspace_root)
+}
+
 struct Place<'a> {
     /// The newest of the projects at this folder: it speaks for the folder.
     winner: Member<'a>,
@@ -188,10 +235,16 @@ struct Place<'a> {
 }
 
 fn group<'a>(key: String, places: Vec<Place<'a>>, preferred: &str) -> Option<Group<'a>> {
-    let winners = || places.iter().map(|place| place.winner);
+    // One that was put away stands for none while another is there.
+    let open = places.iter().any(|place| !place.winner.project.archived);
+    let winners = || {
+        let winners = places.iter().map(|place| place.winner);
+        winners.filter(move |one| !(open && one.project.archived))
+    };
     let representative = default_of(winners().filter(|one| one.server == preferred))
         .or_else(|| default_of(winners()))?;
     let label = match places.len() {
+        _ if key == SCRATCH => "No project".to_owned(),
         1 => representative.project.title.clone(),
         _ => label(&key, representative.project, &places),
     };
@@ -199,6 +252,7 @@ fn group<'a>(key: String, places: Vec<Place<'a>>, preferred: &str) -> Option<Gro
         key,
         label,
         representative,
+        places: places.iter().map(|place| place.winner).collect(),
         members: places.into_iter().flat_map(|place| place.all).collect(),
     })
 }
@@ -356,7 +410,7 @@ fn is_windows(path: &str) -> bool {
 }
 
 /// `normalizeProjectPathForComparison` (`packages/shared/src/path.ts`).
-fn normalized(path: &str) -> String {
+pub(crate) fn normalized(path: &str) -> String {
     let path = path.trim();
     let bytes = path.as_bytes();
     let root = matches!(path, "/" | "\\")

@@ -6,7 +6,9 @@ use std::sync::Arc;
 use rune::{Key, KeyEvent, Mods, PhysicalInput, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
+use talia_native_client::shell::ShellFold;
 use talia_native_client::thread_menu::Retitled;
+use talia_native_client::wire::ShellItem;
 use talia_native_client::{Action, Call, Event, NOT_REACHED, Refusal, Store};
 use talia_native_testing::Home;
 
@@ -694,7 +696,7 @@ fn a_machine_is_filtered_out_of_the_list_and_stays_out_over_a_restart() {
     let (a, link_a) = serve(&tokio, &first, "one", "First thread");
     let (b, link_b) = serve(&tokio, &second, "two", "Second thread");
     let store = Store::in_home(&own.path().join("home"));
-    let (id_a, _) = pair_both(&store, &link_a, &link_b);
+    let (id_a, id_b) = pair_both(&store, &link_a, &link_b);
     let there =
         |runtime: &Runtime<App>, thread: &str| runtime.find(&format!("{thread}/card")).is_some();
     let started_with = |both: bool| {
@@ -713,6 +715,14 @@ fn a_machine_is_filtered_out_of_the_list_and_stays_out_over_a_restart() {
     press(&mut runtime, "project-list");
     assert!(runtime.find("machines-all").is_none(), "folded");
     press(&mut runtime, "machines-filter");
+    // A pinned machine is listed first.
+    for (first, second) in [(&id_a, &id_b), (&id_b, &id_a)] {
+        runtime.state.pin_machine(first, true);
+        runtime.state.pin_machine(second, false);
+        settle(&mut runtime);
+        let top = |id: &str| place(&runtime, &format!("machine:{id}"))[1];
+        assert!(top(first) < top(second));
+    }
     press(&mut runtime, &format!("machine:{id_a}"));
     assert!(!there(&runtime, "one") && there(&runtime, "two"));
     drop(runtime);
@@ -947,4 +957,79 @@ fn many_folders_dropped_together_are_all_taken() {
         "It is busy.".to_owned(),
     );
     assert!(toasts(&runtime).contains(&failed));
+}
+
+/// Twenty threads more than fit the sidebar, none pinned, and those of `new`, which are newer.
+fn full_list(runtime: &mut Runtime<App>, new: &[&str]) {
+    let thread = |id: &str, title: &str, minute: usize| {
+        let at = format!("2026-12-21T{:02}:{:02}:00Z", 9 + minute / 60, minute % 60);
+        json!({
+            "id": id, "projectId": "p1", "title": title,
+            "modelSelection": {"instanceId": "claudeAgent", "model": "claude-opus-5-5"},
+            "runtimeMode": "full-access", "status": "completed", "latestRunId": "r",
+            "latestRunStartedAt": at, "latestRunCompletedAt": at, "lastVisitedAt": at,
+            "createdAt": at, "updatedAt": at,
+        })
+    };
+    let mut threads: Vec<Value> = (1..=30)
+        .map(|at| thread(&format!("t{at}"), &format!("Tide table {at}"), at))
+        .collect();
+    threads.extend((new.iter().enumerate()).map(|(at, title)| thread(title, title, 40 + at)));
+    let item = json!({"kind": "snapshot", "snapshot": {
+        "schemaVersion": 1, "snapshotSequence": 1, "archivedThreads": [],
+        "projects": [{"id": "p1", "title": "Lighthouse", "workspaceRoot": "/work/lighthouse"}],
+        "threads": threads,
+    }});
+    let item = serde_json::from_value::<ShellItem>(item).expect("a snapshot");
+    let mut fold = ShellFold::default();
+    fold.apply(item);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        view.shell = Arc::new(fold.view());
+        main.show_at_once(view);
+    });
+    settle(runtime);
+}
+
+fn list_rect(runtime: &Runtime<App>) -> [f32; 4] {
+    let mut all = runtime.elements().into_iter();
+    let list = all.find(|one| one.key.as_deref() == Some("thread-list"));
+    list.expect("the list").rect
+}
+
+/// The top edge of the card with this title, and that of the list.
+fn card_and_list(runtime: &Runtime<App>, title: &str) -> Option<(f32, f32)> {
+    let list = list_rect(runtime)[1];
+    let mut all = runtime.elements().into_iter();
+    let card = all.find(|one| {
+        let name = one.accessible_name.as_deref().unwrap_or_default();
+        !one.exiting && one.role == "listitem" && name.starts_with(&format!("{title},"))
+    })?;
+    Some((card.rect[1], list))
+}
+
+/// As `overflow-anchor` in a browser: a list that stands at its top shows what arrives above its
+/// first card, and one that is read further down stays where it is.
+#[test]
+fn a_new_thread_is_seen_at_the_top_of_a_full_list() {
+    let mut runtime = scene("several");
+    full_list(&mut runtime, &[]);
+    let (first, list) = card_and_list(&runtime, "Tide table 30").expect("the newest card");
+    assert!(first >= list, "{first} {list}");
+
+    full_list(&mut runtime, &["Fresh lamp"]);
+    let (card, list) = card_and_list(&runtime, "Fresh lamp").expect("the new card");
+    assert!(
+        card >= list,
+        "the new card is above the list: {card} {list}"
+    );
+
+    let at = list_rect(&runtime);
+    runtime.wheel(at[0] + at[2] / 2.0, at[1] + at[3] / 2.0, -200.0);
+    settle(&mut runtime);
+    let (read, _) = card_and_list(&runtime, "Tide table 25").expect("a card further down");
+    full_list(&mut runtime, &["Fresh lamp", "Second lamp"]);
+    let (after, _) = card_and_list(&runtime, "Tide table 25").expect("the card that was read");
+    assert_eq!(read, after);
 }

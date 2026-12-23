@@ -9,9 +9,10 @@ use serde_json::{Value, json};
 use talia_native::app::changes::{Phase, Scope};
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main};
-use talia_native::{SIZE, diff_scenes, host_with};
+use talia_native::{SIZE, diff_scenes, host_with, issues_scenes};
 use talia_native_client::changes::{Totals, Turn};
-use talia_native_client::{Event, Store};
+use talia_native_client::connection::State as Connection;
+use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, PATIENCE, Server};
 
 use crate::server::{command_of, now, until};
@@ -185,6 +186,39 @@ fn a_file_of_the_diff_is_asked_for_when_it_is_opened() {
     answer(&mut runtime, PREVIEW, diff_scenes::listed());
     assert!(says(&runtime, "Collapse notes.txt"));
     assert_eq!(asked(&runtime, PREVIEW)["file"]["path"], "notes.txt");
+}
+
+/// Scrolls `list` down and looks at the header that stays at its top: something opaque of its
+/// size lies under its words, with the pointer on it and away from it.
+pub(crate) fn a_stuck_header_covers_the_lines(runtime: &mut Runtime<App>, list: &str) {
+    let (x, y) = runtime.find(list).expect("the list");
+    runtime.wheel(x, y, -200.0);
+    settle(runtime);
+    let stuck = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements();
+        all.retain(|one| one.path.split('/').any(|part| part == "sticky"));
+        all
+    };
+    let all = stuck(runtime);
+    let header = all.iter().find(|one| one.role == "heading");
+    let whole = header.expect("a header that stayed").rect;
+    let on_it = (whole[0] + whole[2] / 2.0, whole[1] + whole[3] / 2.0);
+    for (at, hovered) in [((0.0, 0.0), false), (on_it, true)] {
+        runtime.pointer_move(at.0, at.1);
+        settle(runtime);
+        let covered = stuck(runtime).iter().any(|one| {
+            let opaque = one.effective_fill.is_some_and(|fill| fill.a >= 1.0);
+            opaque && one.rect == whole
+        });
+        assert!(covered, "the lines show through, hovered: {hovered}");
+    }
+}
+
+#[test]
+fn a_file_name_that_stays_at_the_top_has_no_lines_drawn_through_it() {
+    for name in ["diff-long", "diff-long-split"] {
+        a_stuck_header_covers_the_lines(&mut scene(name), "diff-files");
+    }
 }
 
 #[test]
@@ -660,6 +694,39 @@ fn the_base_of_the_branch_is_chosen_from_its_refs() {
     assert!(asked(&runtime, PREVIEW).get("baseRef").is_none());
 }
 
+/// The errors of git come as the JSON of their fields.
+#[test]
+fn a_diff_that_git_refuses_says_why() {
+    let refuse = |runtime: &mut Runtime<App>, method: &str| {
+        let error = json!({"_tag": "GitCommandError", "operation": "GitVcsDriver.diff",
+            "command": "git diff", "cwd": "/work", "detail": "This branch has no base."});
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let refusal = Refusal {
+                tag: "GitCommandError".to_owned(),
+                text: error.to_string(),
+            };
+            issues_scenes::answer(main, method, Err(refusal));
+        });
+        settle(runtime);
+    };
+    let mut runtime = scene("panel");
+    press(&mut runtime, "Diff scope: Branch changes");
+    press(&mut runtime, "Commits");
+    refuse(&mut runtime, "review.getBranchCommits");
+    let said = main_of(&runtime).diff_commits();
+    assert_eq!(said, Some(Err("This branch has no base.")));
+
+    // Another scope asks for its files.
+    let mut runtime = scene("panel");
+    press(&mut runtime, "Diff scope: Branch changes");
+    press(&mut runtime, "Working tree");
+    refuse(&mut runtime, PREVIEW);
+    let phase = main_of(&runtime).diff_phase();
+    let failed = Phase::Failed("This branch has no base.".to_owned());
+    assert_eq!(phase, Some(&failed));
+}
+
 #[test]
 fn a_commit_of_the_branch_is_shown_and_left() {
     let mut runtime = scene("panel");
@@ -852,4 +919,49 @@ fn an_edit_opens_its_own_diff() {
     settle(&mut runtime);
     assert_eq!(paths(&runtime), ["src/signal.rs"]);
     assert!(says(&runtime, "Collapse src/signal.rs"));
+}
+
+#[test]
+fn a_diff_that_could_not_be_read_without_a_connection_is_read_on_the_next() {
+    let mut runtime = scene("panel");
+    let previews = |runtime: &Runtime<App>| {
+        let calls = crate::window::actions(runtime).iter();
+        calls
+            .filter_map(|action| match action {
+                Action::Call { number, call } if call.method == PREVIEW => Some(*number),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    press(&mut runtime, "More diff actions");
+    press(&mut runtime, "Refresh diff");
+    let before = previews(&runtime);
+    let number = *before.last().expect("a request");
+    let show = |runtime: &mut Runtime<App>, connection: Connection| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let mut view = main.view.clone();
+            view.connection = connection;
+            main.show_at_once(view);
+        });
+        settle(runtime);
+    };
+    show(
+        &mut runtime,
+        Connection::Waiting {
+            failures: 1,
+            reason: "It did not answer".into(),
+        },
+    );
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let answer = Err(Refusal {
+            tag: NOT_REACHED.into(),
+            text: "Not connected.".into(),
+        });
+        main.heard(Event::Answered { number, answer });
+    });
+    settle(&mut runtime);
+    show(&mut runtime, Connection::Connected { failures: 0 });
+    assert_eq!(previews(&runtime).len(), before.len() + 1);
 }

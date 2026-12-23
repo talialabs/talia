@@ -13,7 +13,6 @@ use talia_native_client::offline::sweep_later as sweep_copies;
 use talia_native_client::time::Millis;
 use talia_native_client::{Locked, Machine, Session, Store};
 
-use super::usage_many::{PINNED, pinned_with};
 use super::{App, Main, Pairing, Phase, Screen, Server};
 
 /// An answer that comes sooner is the second press of a double click, which has not read the
@@ -274,6 +273,8 @@ impl App {
                 // The forms are made anew when it is shown again.
                 main.each_pane(|main| {
                     main.secrets.clear();
+                    main.leave_usage_sources();
+                    main.leave_generators();
                     main.close_agent_sign_in();
                     main.handoff_cards.clear();
                     main.link_cards.clear();
@@ -281,6 +282,7 @@ impl App {
                 main.forget_runs();
                 main.aside = true;
                 main.drop_tracker_form();
+                main.drop_cloud_editor();
                 self.machines.parked.push((id, main));
                 self.sync_forwards();
             }
@@ -714,10 +716,7 @@ impl App {
         let mut lost = parked.map_or_else(Vec::new, |mut main| main.tidy_let_go(why));
         self.ssh_drop(environment_id);
         sweep_copies(&self.store);
-        // Its pin goes with it. A pin that stays is of no machine, and hurts nothing.
-        let _ = self
-            .store
-            .change_device(PINNED, |kept| pinned_with(&kept, environment_id, false));
+        self.unpin_forgotten(environment_id);
         let shown = self.machines.current.as_deref() == Some(environment_id);
         if shown {
             self.end_recordings();
@@ -1099,6 +1098,21 @@ mod tests {
         let parked = app.machines.parked("one").expect("put aside");
         assert_eq!(reads(parked).len(), before + 1);
         assert_eq!(app.unsaved_files_of("one"), ["notes.txt"]);
+    }
+
+    #[test]
+    fn a_form_with_a_key_is_gone_when_another_machine_was_shown() {
+        let folder = std::env::temp_dir().join("talia-native-review-no-session");
+        let mut app = App::new(Store::new(folder), || 0);
+        crate::scenes::tools(&mut app, false);
+        app.machines.current = Some("one".into());
+        let main = app.main_mut().expect("the main screen");
+        main.open_usage_source(talia_native_client::usage_sources::Kind::Hub);
+        main.open_generator_form(None);
+        assert!(main.usage_sources.form.is_some() && main.generators.wizard.is_some());
+        app.add_machine();
+        let parked = app.machines.parked("one").expect("put aside");
+        assert!(parked.usage_sources.form.is_none() && parked.generators.wizard.is_none());
     }
 
     #[test]

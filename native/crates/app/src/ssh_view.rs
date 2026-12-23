@@ -63,7 +63,7 @@ pub fn form(app: &App, look: &Look) -> El {
                     Source::Config => "SSH config",
                     Source::Known => "Known host",
                 };
-                row()
+                let row = row()
                     .key(format!("ssh-host:{name}"))
                     .role("button")
                     .label(name.as_str())
@@ -82,7 +82,11 @@ pub fn form(app: &App, look: &Look) -> El {
                             .truncate(),
                     )
                     .child(text(from).font(TINY).color(look.faint))
-                    .on_press(move |app: &mut App| app.ssh_choose(&chosen))
+                    .on_press(move |app: &mut App| app.ssh_choose(&chosen));
+                col()
+                    .key(format!("item:{name}"))
+                    .role("listitem")
+                    .child(row)
             }))
     });
     col()

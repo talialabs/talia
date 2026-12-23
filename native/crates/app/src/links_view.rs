@@ -4,9 +4,11 @@
 
 use std::collections::{BTreeMap, BTreeSet, hash_map::DefaultHasher};
 use std::hash::{Hash as _, Hasher as _};
+use std::rc::Rc;
 
 use rune::{Color, El, Icon, PillStyle, Pixels, PointerPress, Tx, col, icon, row, text};
 use rune_kit::{HoverCard, Markdown, Placement};
+use talia_native_client::code_path;
 use talia_native_client::issues::{Actor, ago};
 use talia_native_client::link_subject::{Comment, Commit, Subject};
 use talia_native_client::links::{self as read, Preview};
@@ -25,6 +27,21 @@ const CARD: &str = "link-card";
 
 /// The link's handlers and the chips of thread links, on a message's words.
 pub fn wire(look: &Look, main: &Main, words: &str, markdown: Markdown) -> Markdown {
+    wire_with(look, main, words, markdown, Rc::default(), |_, _, _| {})
+}
+
+/// [`wire`], with `chips` beside the links: by address, what `open` is given on a press.
+pub(crate) fn wire_with(
+    look: &Look,
+    main: &Main,
+    words: &str,
+    markdown: Markdown,
+    chips: Rc<BTreeMap<String, String>>,
+    open: fn(&mut App, &str, &mut Tx),
+) -> Markdown {
+    let mut own = DefaultHasher::new();
+    (&chips, look.kit.dark).hash(&mut own);
+    let own = own.finish();
     let origin = Some(main.origin.clone()).filter(|origin| !origin.is_empty());
     let origins: Vec<String> = origin.into_iter().collect();
     let named: Vec<&str> = origins.iter().map(String::as_str).collect();
@@ -38,11 +55,30 @@ pub fn wire(look: &Look, main: &Main, words: &str, markdown: Markdown) -> Markdo
         .filter(|link| main.thread_chip(link, None).1)
         .map(|link| link.thread.clone())
         .collect();
+    let (pressed, hovered, menued) = (chips.clone(), chips.clone(), chips.clone());
     let markdown = markdown
-        .on_link_tx(press)
-        .on_link_hover(hover)
-        .on_link_secondary(secondary);
-    if !words.contains("t3-thread:")
+        .on_link_tx(
+            move |app: &mut App, url: &str, tx: &mut Tx| match pressed.get(url) {
+                Some(target) => open(app, target, tx),
+                None => press(app, url, tx),
+            },
+        )
+        .on_link_key(own)
+        // A chip has no card and no menu of a link.
+        .on_link_hover(move |app: &mut App, url: Option<&str>, rect, tx: &mut Tx| {
+            let link = url.filter(|url| !hovered.contains_key(*url));
+            hover(app, link, rect, tx);
+        })
+        .on_link_hover_key(own)
+        .on_link_secondary(move |app: &mut App, url: &str, at, tx: &mut Tx| {
+            if !menued.contains_key(url) {
+                secondary(app, url, at, tx);
+            }
+        })
+        .on_link_secondary_key(own);
+    let markdown = code_paths(look, main, words, markdown);
+    if chips.is_empty()
+        && !words.contains("t3-thread:")
         && !words.contains("/threads/")
         && !origins.iter().any(|origin| words.contains(origin))
     {
@@ -53,7 +89,7 @@ pub fn wire(look: &Look, main: &Main, words: &str, markdown: Markdown) -> Markdo
         .iter()
         .map(|(thread, project)| (*thread, icon::version(main, &project.id)))
         .collect();
-    (&origins, &gone, &drawn, look.kit.dark).hash(&mut key);
+    (&origins, &gone, &drawn, own).hash(&mut key);
     // The project's icon before the title, as the web app's chip has it.
     let marks: BTreeMap<String, Pixels> = projects
         .iter()
@@ -63,8 +99,12 @@ pub fn wire(look: &Look, main: &Main, words: &str, markdown: Markdown) -> Markdo
         })
         .collect();
     let (bg, ring, muted) = (look.bubble, look.edge, look.muted);
+    let held = look.hover;
     markdown
         .link_pill(move |url| {
+            if chips.contains_key(url) {
+                return Some((PillStyle::new().bg(held).radius(4.0), None));
+            }
             let origins: Vec<&str> = origins.iter().map(String::as_str).collect();
             let link = read::thread_link(url, &origins)?;
             let style = PillStyle::new()
@@ -80,6 +120,24 @@ pub fn wire(look: &Look, main: &Main, words: &str, markdown: Markdown) -> Markdo
             Some((style, marks.get(&link.thread).cloned()))
         })
         .link_pill_key(key.finish())
+}
+
+/// Inline code that names a file is a link to it, as in the web app.
+fn code_paths(look: &Look, main: &Main, words: &str, markdown: Markdown) -> Markdown {
+    let Some(cwd) = main.folder() else {
+        return markdown;
+    };
+    let config = main.server_config().value();
+    let home = config["homeDirectory"].as_str().map(str::to_owned);
+    let drives = config["environment"]["capabilities"]["windowsDrivePaths"] != false;
+    let link = move |code: &str| code_path::link(code, &cwd, home.as_deref(), drives);
+    // Words with such a link are parsed anew at every draw, so only those that have one. Every
+    // code span is one of the pieces between backticks.
+    let mut pieces = words.split('`').skip(1);
+    if !pieces.any(|piece| link(piece).is_some()) {
+        return markdown;
+    }
+    markdown.code_link(look.link, link)
 }
 
 /// With ⌘ or another of the keys, a web page goes to the browser.

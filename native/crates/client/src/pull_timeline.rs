@@ -9,6 +9,7 @@ use regress::Regex;
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::lenient;
 use crate::store::Store;
 use crate::time::{Millis, millis};
 
@@ -159,6 +160,7 @@ struct ReviewThread {
     path: String,
     line: Option<u64>,
     is_resolved: bool,
+    #[serde(deserialize_with = "lenient::rows")]
     comments: Vec<Comment>,
 }
 
@@ -168,6 +170,7 @@ struct Commit {
     oid: String,
     message_headline: String,
     committed_date: String,
+    #[serde(deserialize_with = "lenient::rows")]
     authors: Vec<Actor>,
     checks: Option<Checks>,
 }
@@ -183,9 +186,13 @@ struct Request {
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct Activity {
+    #[serde(deserialize_with = "lenient::rows")]
     comments: Vec<Comment>,
+    #[serde(deserialize_with = "lenient::rows")]
     review_threads: Vec<ReviewThread>,
+    #[serde(deserialize_with = "lenient::rows")]
     commits: Vec<Commit>,
+    #[serde(deserialize_with = "lenient::rows")]
     review_requests: Vec<Request>,
 }
 
@@ -437,6 +444,7 @@ impl Store {
     /// # Errors
     /// When the file cannot be written.
     pub fn keep_timeline_seen(&self, url: &str, now: Millis) -> io::Result<()> {
+        let _held = self.hold_choices()?;
         let mut seen = self.timelines_seen();
         seen.insert(url.to_owned(), now);
         while seen.len() > KEPT {
@@ -446,8 +454,7 @@ impl Store {
             };
             seen.remove(&oldest);
         }
-        self.make_folder()?;
-        std::fs::write(self.folder().join(SEEN), serde_json::to_string(&seen)?)
+        self.put_file(SEEN, serde_json::to_string(&seen)?.as_bytes())
     }
 }
 

@@ -1,7 +1,6 @@
 //! The usage of several machines side by side.
 
-use rune::Runtime;
-use rune::{Key, KeyEvent};
+use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::usage_many_scenes::{tower_settings, tower_summary};
@@ -149,6 +148,19 @@ fn a_machine_is_pinned_above_the_others_once_the_list_is_opened_again() {
     runtime.click("usage-pin-env-cellar");
     settle(&mut runtime);
     assert!(order(&runtime).iter().all(|one| !one.1));
+
+    // And by the web app's `thread.pin` on the row that has the keyboard.
+    runtime.update(|_, tx| tx.focus("usage-machine-env-cellar".to_owned(), true));
+    settle(&mut runtime);
+    let mut keys = KeyEvent::from(Key::Text("p".into()));
+    keys.mods = Mods {
+        ctrl: true,
+        shift: true,
+        ..Mods::default()
+    };
+    runtime.key(keys);
+    settle(&mut runtime);
+    assert!(order(&runtime).iter().any(|one| one.0 == "Cellar" && one.1));
 }
 
 /// The writes of the settings a machine was asked for, by number.

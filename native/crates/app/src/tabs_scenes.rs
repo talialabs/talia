@@ -8,13 +8,17 @@ use talia_native_client::Beside;
 use talia_native_client::tabs::Direction;
 
 use crate::app::App;
+use crate::app::pages::Page;
 use crate::events_scenes;
+use crate::issues_scenes;
 use crate::link_scenes;
 use crate::scenes::{self, Scene};
 
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("tabs", |app| tabs(app, false)),
     ("tabs-dark", |app| tabs(app, true)),
+    ("many-tabs", |app| many(app, false)),
+    ("many-tabs-dark", |app| many(app, true)),
     ("new-tab", |app| new_tab(app, false)),
     ("new-tab-dark", |app| new_tab(app, true)),
     ("beside-approval", |app| {
@@ -48,6 +52,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("beside-two", |app| {
         beside(app, false, scenes::approval, Some(scenes::streaming));
     }),
+    ("beside-issues", |app| issues(app, false)),
+    ("beside-issues-dark", |app| issues(app, true)),
     ("tab-menu", |app| {
         tabs(app, false);
         let now = app.now;
@@ -67,6 +73,29 @@ fn tabs(app: &mut App, dark: bool) {
     main.open_in_tab("t4");
     main.open_row("t3");
     main.open_row("t1");
+}
+
+/// Ten threads in the pane beside another, the last one shown.
+fn many(app: &mut App, dark: bool) {
+    beside(app, dark, scenes::streaming, None);
+    let Some(main) = app.main_mut() else { return };
+    let shell = Arc::make_mut(&mut main.view.shell);
+    let Some(row) = { shell.threads.iter() }.find(|row| row.id == "t3").cloned() else {
+        return;
+    };
+    for number in 1..=9 {
+        let mut row = (*row).clone();
+        row.id = format!("m{number}");
+        row.title = format!("Lamp {number} of the harbour wall");
+        shell.threads.push(Arc::new(row));
+    }
+    let left = main.pane();
+    if let Some(other) = main.panes().into_iter().find(|pane| *pane != left) {
+        main.focus_pane(other);
+    }
+    for number in 1..=9 {
+        main.open_in_tab(&format!("m{number}"));
+    }
 }
 
 pub(crate) type Other = fn(&mut App, bool);
@@ -101,6 +130,19 @@ pub(crate) fn beside(app: &mut App, dark: bool, right: Other, below: Option<Othe
     let mut view = main.view.clone();
     view.beside = Arc::new(shown);
     main.show_at_once(view);
+}
+
+/// The issues left, and right of them a thread that has the keyboard.
+fn issues(app: &mut App, dark: bool) {
+    beside(app, dark, scenes::streaming, None);
+    let Some(main) = app.main_mut() else { return };
+    main.open_page(Page::Issues);
+    let rows = issues_scenes::listing(vec![issues_scenes::detail()]);
+    issues_scenes::answer(main, "issues.list", Ok(rows));
+    let page = main.pane();
+    if let Some(other) = main.panes().into_iter().find(|pane| *pane != page) {
+        main.focus_pane(other);
+    }
 }
 
 fn new_tab(app: &mut App, dark: bool) {

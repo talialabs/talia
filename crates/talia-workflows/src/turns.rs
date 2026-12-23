@@ -201,20 +201,6 @@ fn is_over(status: RunStatus) -> bool {
     )
 }
 
-/// The run that goes on with `run`, after every restart that cut it
-/// (`latestRestartContinuation`).
-fn continuation<'a>(runs: &'a [Run], run: &'a Run) -> &'a Run {
-    let mut current = run;
-    for _ in 0..runs.len() {
-        let next = runs
-            .iter()
-            .find(|other| talia_rules::continued_run(other) == Some(&current.id));
-        let Some(next) = next else { break };
-        current = next;
-    }
-    current
-}
-
 /// The id a turn's command, message and thread take from the step's key.
 fn id_of(key: &str) -> String {
     let digest = Sha256::digest(key.as_bytes());
@@ -564,7 +550,7 @@ impl Agents {
         let Some(run) = runs.iter().find(|run| run.id.as_str() == turn) else {
             return Ok(false);
         };
-        let current = continuation(&runs, run);
+        let current = talia_rules::latest_restart_continuation(&runs, run);
         let command_id = format!("workflow:interrupt:{thread}:{turn}:{now}");
         let command = if current.status == RunStatus::Queued {
             json!({
@@ -677,7 +663,7 @@ impl Agents {
                     watch.turn
                 )
             })?;
-        let run = continuation(&runs, run);
+        let run = talia_rules::latest_restart_continuation(&runs, run);
         if !is_over(run.status) || self.goes_on(run, now).await? {
             return Ok(None);
         }

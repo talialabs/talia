@@ -834,3 +834,43 @@ async fn a_thread_can_be_started_from_a_forgejo_pull_request() -> Result<()> {
     ensure!(found["value"]["pullRequest"]["title"] == "More", "{found}");
     Ok(())
 }
+
+/// The state `git.preparePullRequestThread` leaves in a worktree of a private
+/// TanStack Source pull request: the branch follows the companion under a name
+/// of its own. Upstream pushes it to the public remote.
+#[tokio::test]
+async fn a_private_pull_request_in_a_worktree_is_not_pushed_to_the_public_remote() -> Result<()> {
+    let server = Server::with_github(&[]).await?;
+    server.sh(
+        r"git init -q --bare public.git && git init -q --bare private.git
+git init -q app && cd app
+echo a > a && git add -A && git commit -qm Start
+git config url.../public.git.insteadOf https://source.tanstack.com/@acme/app.git
+git config url.../private.git.insteadOf https://source.tanstack.com/@acme/app.private.git
+git remote add origin https://source.tanstack.com/@acme/app.git
+git remote add acme https://source.tanstack.com/@acme/app.private.git
+git push -qu origin main && git remote set-head origin main
+git switch -qc feature/8 && echo secret > b && git add -A && git commit -qm Private
+git push -q acme feature/8 && git switch -q main && git branch -qD feature/8
+git fetch -q acme
+git branch -q --track t3code/pr-8/feature/8 acme/feature/8
+git switch -q t3code/pr-8/feature/8 && echo more >> b",
+    )?;
+    server.project("app", "app", &json!([])).await?;
+    let done = server
+        .run(json!({
+            "actionId": "a",
+            "cwd": format!("{}/app", server.root),
+            "action": "commit_push",
+        }))
+        .await;
+    let public = server.sh("git -C public.git branch --list")?;
+    let private = server.sh("git -C private.git branch --list")?;
+    ensure!(
+        !public.contains("feature/8"),
+        "the public repository has {public:?} after {}",
+        done["exit"]
+    );
+    ensure!(private.contains("t3code/pr-8/feature/8"), "{private}");
+    Ok(())
+}

@@ -2875,6 +2875,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -4611,6 +4612,7 @@ dependencies = [
  "indexmap",
  "pulldown-cmark",
  "regex",
+ "rusqlite",
  "serde",
  "serde_json",
  "talia-contracts",
