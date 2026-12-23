@@ -1,6 +1,7 @@
 //! One row of a thread. A row is built from its [`Row`] alone, so that `memo` can keep it: what else
 //! it depends on belongs into the version in `thread.rs`.
 
+use crate::app::notices::Notice;
 use std::rc::Rc;
 
 use std::collections::HashMap;
@@ -377,7 +378,7 @@ fn markdown(
             if let (false, Some(main)) = (opened, app.main_mut())
                 && (page || !main.open_link(url))
             {
-                main.notice = Some(format!("This link cannot be opened here: {url}"));
+                main.notify(Notice::error("Unable to open link").text(url.to_string()));
             }
         });
     code_blocks_view::frames(markdown, look, &key, words, code)

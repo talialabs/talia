@@ -2,6 +2,7 @@
 //! one. A server that was opened keeps its connection and what was written there, so that going back
 //! to it is at once and loses nothing.
 
+use crate::app::notices::Notice;
 use rune::Tx;
 use talia_native_client::client::{Action, Event};
 use talia_native_client::time::Millis;
@@ -159,7 +160,8 @@ impl App {
             }
         }
         if let Err(error) = kept {
-            main.notice = Some(format!("You will have to pair again: {error}"));
+            let notice = Notice::warning("You will have to pair again").text(error.to_string());
+            main.notify(notice.stays());
         }
     }
 
@@ -220,7 +222,7 @@ impl App {
 
     fn say(&mut self, notice: String) {
         if let Some(main) = self.main_mut() {
-            main.notice = Some(notice);
+            main.notify(Notice::error(notice));
         }
     }
 

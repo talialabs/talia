@@ -204,10 +204,8 @@ fn a_close_that_is_not_answered_is_not_sent_again() {
     });
     settle(&mut runtime);
     let main = runtime.state.main().expect("main");
-    assert_eq!(
-        main.notice.as_deref(),
-        Some("The server did not answer: the terminal's shell may still be running.")
-    );
+    let said = "The server did not answer: the terminal's shell may still be running.";
+    assert_eq!(main.notices_said()[0].1, said);
 }
 
 #[test]
@@ -292,10 +290,8 @@ fn a_terminal_stays_while_the_server_cannot_be_told_to_end_it() {
     assert!(runtime.find("close-confirm").is_none());
     assert!(runtime.find(SCREEN).is_some());
     let main = runtime.state.main().expect("main");
-    assert_eq!(
-        main.notice.as_deref(),
-        Some("Not connected: the terminal stays open until its shell can be ended.")
-    );
+    let said = "Not connected: the terminal stays open until its shell can be ended.";
+    assert_eq!(main.notices_said()[0].1, said);
 
     // Nor when the connection is lost while the question is open.
     gone(&mut runtime, Connection::Connected { failures: 0 });

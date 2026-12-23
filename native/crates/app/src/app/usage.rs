@@ -1,5 +1,6 @@
 //! The usage page: the state, and what changes it.
 
+use crate::app::notices::Notice;
 use std::collections::HashSet;
 use std::time::Duration;
 
@@ -272,8 +273,8 @@ impl Main {
                             "payload": {"settings": settings}}));
                     }
                     Err(refusal) => {
-                        main.notice =
-                            Some(format!("Could not save usage access: {}", refusal.text));
+                        let notice = Notice::error("Could not save usage access");
+                        main.notify(notice.text(refusal.text));
                     }
                 }
                 if main.usage.saving == 0 {
