@@ -20,6 +20,7 @@ use talia_native_client::{Call, NOT_REACHED, Refusal};
 
 use super::Main;
 use super::pages::Page;
+use super::pull_stacks;
 use super::saved_views::{SavedViews, ViewsPage, Words};
 
 mod rest;
@@ -38,6 +39,10 @@ pub enum Dropdown {
     Filters,
     Views,
     Host,
+    /// The layers of the stack a row is in.
+    Stack,
+    /// What checks a row's pull request.
+    Checks,
 }
 
 /// A list beside one line of the menu "Filters".
@@ -135,7 +140,8 @@ pub struct State {
     /// The sizes of rows that came without them, by [`Entry::key`].
     sizes: HashMap<String, (u64, u64)>,
     sizing: HashSet<String>,
-    menu: Option<Dropdown>,
+    pub(super) menu: Option<Dropdown>,
+    pub stacks: pull_stacks::State,
     sub: Option<Sub>,
     /// The search field of the authors or the labels.
     pub pick_search: TextEdit,
@@ -468,6 +474,7 @@ impl Main {
             repository: entry.repository.clone(),
             number: entry.number,
         });
+        self.follow_pull_rows();
         self.load_shown_pull();
         self.note_page(Page::Pulls);
         // One read before is drawn and marked again, though no answer comes.
@@ -498,6 +505,7 @@ impl Main {
             repository: one.repository,
             number: one.number,
         });
+        self.follow_pull_rows();
     }
 
     /// Takes up the saved views and the filter of the last time.
@@ -623,6 +631,7 @@ impl Main {
                 main.size_pulls();
             });
         }
+        self.follow_pull_rows();
     }
 
     /// Asks for the sizes of the rows that came without them.
