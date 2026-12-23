@@ -3,6 +3,10 @@
 //! pull requests one at a time replays the old commits of the lower layers. It
 //! is done in a repository made for it and removed after it, never in a
 //! person's checkout.
+//!
+//! No hook runs there, where upstream runs the ones of the person's
+//! configuration: a relative `core.hooksPath` would take them from the branch
+//! that is checked out, which is someone's code, with the token beside it.
 
 use std::path::Path;
 use std::time::Duration;
@@ -78,7 +82,7 @@ impl Stopped {
 
 /// The repository of one cascade, and what every git command in it is given.
 struct Scratch<'a> {
-    git: &'a GitDriver,
+    git: GitDriver,
     dir: &'a Path,
     env: Vec<(&'static str, String)>,
 }
@@ -156,8 +160,8 @@ impl Cascade<'_> {
             env.push((key, name));
             env.push((value, set));
         }
-        let scratch = Scratch {
-            git: self.git,
+        let mut scratch = Scratch {
+            git: self.git.without_hooks(),
             dir,
             env,
         };
@@ -173,6 +177,12 @@ impl Cascade<'_> {
             .run(&["init", "--quiet"])
             .await
             .map_err(before("preparing"))?;
+        // Those Git's configuration defines are turned off by name.
+        scratch.git = self
+            .git
+            .without_hooks_of(dir)
+            .await
+            .map_err(|error| before("preparing")(error.to_string()))?;
         scratch
             .run(&["remote", "add", "origin", &self.remote])
             .await

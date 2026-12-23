@@ -47,7 +47,9 @@ const apply = (work, step) => {
     return;
   }
   if (step.from !== undefined) git(work, "switch", "--quiet", "-c", step.branch, step.from);
-  else git(work, "switch", "--quiet", step.branch);
+  // The first commit is made on a branch that does not exist yet.
+  else if (git(work, "symbolic-ref", "--short", "HEAD") !== step.branch)
+    git(work, "switch", "--quiet", step.branch);
   NodeFS.writeFileSync(NodePath.join(work, step.file), step.text);
   git(work, "add", "-A");
   git(work, "commit", "--quiet", "-m", step.message);

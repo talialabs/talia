@@ -21,6 +21,7 @@ mod links;
 mod list;
 mod parts;
 mod publish;
+mod rebase;
 mod refresh;
 mod settlement;
 mod signin;
