@@ -989,8 +989,10 @@ fn a_commit_and_a_push_are_of_the_checkout_of_the_server_with_the_keyboard() {
     send(&mut two);
     two.until("the other commit", |two| !changed(two, B));
     let ahead = |two: &Two, at: usize| two.of(at).and_then(Main::git).map(|git| git.ahead);
+    // The files are clean before the server says that the commit is done.
     two.until("both have one to push", |two| {
         [ahead(two, A), ahead(two, B)] == [Some(1), Some(1)]
+            && two.of(B).is_some_and(|main| !main.git_busy())
     });
     two.change(B, |main| main.run_git(Stacked::Push));
     settle(&mut two.runtime);
@@ -1047,12 +1049,13 @@ fn a_page_beside_the_same_page_of_another_server_is_its_own() {
         two.click(at, row);
         assert_eq!(sort(&two, at), picked);
     }
-    // The name of each stands over its page too, and what is searched is searched there.
+    // The name of each stands over its page too, and what is typed is typed there. Once it is
+    // searched for it is a choice of the device, as the order is.
     assert!(two.runtime.find("server-name").is_some());
     two.click(A, "pull-search");
     two.types("lamp");
-    let search = |two: &Two, at: usize| two.of(at).expect("a server").pulls.search.text.clone();
-    assert_eq!([&*search(&two, A), &*search(&two, B)], ["lamp", ""]);
+    assert_eq!(two.front(), A);
+    assert_eq!(two.of(A).expect("a server").pulls.search.text, "lamp");
     two.end();
 }
 

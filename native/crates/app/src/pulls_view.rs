@@ -13,6 +13,7 @@ use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::issues_view::{button, chevron, dot, entry, page_notice, scrolls, tool};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::opened::opened_in_pane;
 use crate::pages_view::{self, Beside};
 use crate::pane_view;
 use crate::saved_views_view;
@@ -406,7 +407,7 @@ fn values(
 }
 
 fn pick_search(look: &Look, main: &Main, words: &str) -> El {
-    TextInput::new(&main.pulls.pick_search)
+    let input = TextInput::new(&main.pulls.pick_search)
         .label(words)
         .placeholder(words)
         .width(None)
@@ -424,7 +425,8 @@ fn pick_search(look: &Look, main: &Main, words: &str) -> El {
         })
         .build(&look.kit)
         .key("pull-pick-search")
-        .radius(7.0)
+        .radius(7.0);
+    opened_in_pane(input, "pull-pick-search")
 }
 
 fn needle(main: &Main) -> String {
