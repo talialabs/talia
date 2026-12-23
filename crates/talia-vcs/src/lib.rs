@@ -42,6 +42,7 @@ pub use actions::GitActionHost;
 pub use broadcaster::{Broadcaster, Policy};
 pub use error::VcsError;
 pub use feature::VcsFeature;
+pub use half::unfinished_worktree;
 pub use handoff::{HandoffHost, HandoffProject, HandoffThread, Setup, handoff};
 pub use leases::Leases;
 pub use provider::recognize_remote;

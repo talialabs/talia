@@ -272,7 +272,7 @@ async fn a_worktree_that_is_being_made_is_waited_for() -> Result<()> {
     let asked = tokio::spawn(async move { restores.unfinished(&asked).await });
     // Longer than it takes to look when nothing makes it wait.
     for _ in 0..20 {
-        server.restores.unfinished(&server.root.as_ref()).await;
+        server.restores.unfinished(server.root.as_ref()).await;
     }
     assert!(!asked.is_finished(), "it did not wait");
     let go = format!("{}/go", server.root);

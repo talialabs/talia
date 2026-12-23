@@ -157,6 +157,56 @@ async fn terminal_says(path: &mut Steps<'_>, tree: &Path) -> String {
     told.unwrap_or_else(|_| panic!("the terminal says nothing:\n{}", path.trouble()))
 }
 
+/// All that a request is answered, up to its end.
+async fn answered(path: &mut Steps<'_>, method: &str, payload: Value) -> String {
+    let id = path.client.request(method, payload).await;
+    let read = async {
+        let mut all = String::new();
+        loop {
+            let message = path.client.next(&id).await;
+            all.push_str(&talia_json::stringify(&message));
+            if message["_tag"] == "Exit" {
+                break all;
+            }
+        }
+    };
+    let told = tokio::time::timeout(PATIENCE, read).await;
+    told.unwrap_or_else(|_| panic!("{method} does not end:\n{}", path.trouble()))
+}
+
+/// The git panel commits, pulls and switches nothing there, also once the lock of
+/// the killed git is gone, as git's own message asks. Each file that was not
+/// written would be committed as deleted.
+async fn git_panel_refuses(home: &Home, path: &mut Steps<'_>, tree: &Path, branch: &str) {
+    std::fs::remove_file(git_folder(tree).join("index.lock")).expect("the lock");
+    git(&home.project(), &["branch", "other", branch]);
+    let head = git(tree, &["rev-parse", "HEAD"]);
+    let left = contents(tree);
+    let folder = tree.display().to_string();
+    let requests = [
+        (
+            "git.runStackedAction",
+            json!({
+                "actionId": "action-half", "cwd": folder, "action": "commit",
+                "commitMessage": "Half",
+            }),
+        ),
+        ("vcs.pull", json!({"cwd": folder})),
+        ("vcs.switchRef", json!({"cwd": folder, "refName": "other"})),
+    ];
+    let mut let_through = Vec::new();
+    for (method, payload) in requests {
+        let told = answered(path, method, payload).await;
+        if !told.contains("git did not finish checking out this worktree") {
+            let_through.push(format!("{method}: {told}"));
+        }
+    }
+    assert!(let_through.is_empty(), "{let_through:#?}");
+    assert_eq!(git(tree, &["rev-parse", "HEAD"]), head);
+    assert_eq!(git(tree, &["branch", "--show-current"]), branch);
+    assert_eq!(contents(tree), left, "something in the tree changed");
+}
+
 /// Everything in a folder, with the contents.
 fn contents(folder: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     let mut found = Vec::new();
@@ -256,6 +306,7 @@ async fn a_half_worktree_of_a_killed_server_is_left_to_a_person() {
         }
     }
     assert_eq!(contents(&tree), left, "something in the tree changed");
+    git_panel_refuses(&home, &mut path, &tree, &branch).await;
 
     run_the_command(&home, &sentence);
     assert!(!tree.exists());

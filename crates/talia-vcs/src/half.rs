@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use talia_git::resolve_path;
 
+use crate::VcsError;
 use crate::feature::Services;
 use crate::tasks::is_unfinished;
 use crate::undo::{as_git_writes, is_record_of, quoted};
@@ -36,6 +37,23 @@ impl Half {
         let (repository, at) = (quoted(&self.repository), quoted(&self.at));
         format!("`git -C {repository} worktree remove -f -f {at}`")
     }
+
+    /// Why nothing may work in it, with `again` for what happens afterwards.
+    fn refusal(&self, again: &str) -> String {
+        format!(
+            "git did not finish checking out this worktree. Move what is yours out of it, then \
+             {} removes it{again}. {WAIT}",
+            self.command()
+        )
+    }
+}
+
+/// Why nothing may be taken from `folder`, for a caller outside this crate's
+/// services: git did not finish the worktree that it is in.
+pub async fn unfinished_worktree(folder: &Path) -> Option<String> {
+    let folder = folder.to_owned();
+    let half = looked(move || half_around(&folder)).await?;
+    Some(half.refusal(""))
 }
 
 /// The unfinished worktree that `folder` is in.
@@ -94,11 +112,20 @@ impl Services {
             true => ", and the next message makes it again",
             false => "",
         };
-        Some(format!(
-            "git did not finish checking out this worktree. Move what is yours out of it, then \
-             {} removes it{again}. {WAIT}",
-            half.command()
-        ))
+        Some(half.refusal(again))
+    }
+
+    /// Refuses a `git` command of the app that would change such a worktree.
+    pub(crate) async fn refuse_unfinished(
+        &self,
+        operation: &str,
+        command: &str,
+        cwd: &str,
+    ) -> Result<(), VcsError> {
+        match self.unfinished_in(Path::new(cwd)).await {
+            Some(why) => Err(VcsError::command(operation, command, cwd, &why)),
+            None => Ok(()),
+        }
     }
 
     /// The same for a folder that is gone, or has no checkout left, while
