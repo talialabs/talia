@@ -220,6 +220,38 @@ impl Main {
         self.checkout.as_ref()?.status.as_ref()
     }
 
+    /// The open folder gets no Git at all, whatever it says of itself (`offersGit` and
+    /// `folderIsRepo`, `ThreadDetailsPanel.tsx`): a "No project" thread's folder lies in the
+    /// shared scratch folder, and a task folder's plain project folder can lie in someone else's
+    /// repository.
+    #[must_use]
+    pub(crate) fn git_is_not_ours(&self) -> bool {
+        let project = self
+            .thread_row()
+            .and_then(|row| self.project(&row.project_id));
+        project.is_some_and(|project| self.is_scratch(&project))
+            || self
+                .task_folder()
+                .is_some_and(|task| !task.project_is_worktree)
+    }
+
+    /// Whether the open folder may be made a repository (`show.git`, `ThreadDetailsPanel.tsx`):
+    /// never that of a "No project" thread, of a project with several repositories or of a task
+    /// folder. Not before the server has said what the folder is.
+    #[must_use]
+    pub fn offers_git_init(&self) -> bool {
+        let Some(row) = self.thread_row() else {
+            return false;
+        };
+        let Some(project) = self.project(&row.project_id) else {
+            return false;
+        };
+        !self.server_config().value().is_null()
+            && !self.git_is_not_ours()
+            && !project.tracks_folders
+            && (!row.worktree || self.is_single_checkout())
+    }
+
     #[must_use]
     pub fn git_error(&self) -> Option<&str> {
         self.checkout.as_ref()?.error.as_deref()
@@ -646,6 +678,9 @@ impl Main {
     /// "Initialize Git".
     pub fn init_git(&mut self) {
         self.commits.menu = false;
+        if !self.offers_git_init() {
+            return;
+        }
         if let Some(cwd) = self.git_cwd().map(str::to_owned) {
             self.plain_action(cwd, "vcs.init", "Git initialization failed", |_| None);
         }
