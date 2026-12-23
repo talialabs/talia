@@ -339,6 +339,11 @@ impl Main {
         one.error = None;
         let instance = instance.to_owned();
         let starts = call.method == install::START;
+        let maybe = if call.method == install::REMOVE {
+            "The runtime may have been removed."
+        } else {
+            "The installation may still be running."
+        };
         self.call(call, move |main, answer| {
             if let Some(one) = main.updates.installs.of_mut(&instance) {
                 one.pending = None;
@@ -353,9 +358,12 @@ impl Main {
                 one.error = match answer {
                     Ok(_) => None,
                     Err(refusal) if update::interrupted(&refusal) => None,
-                    Err(refusal) if update::lost(&refusal) => {
-                        Some("Connection lost before the server answered.".to_owned())
+                    Err(refusal) if update::timed_out(&refusal) => {
+                        Some(format!("The server did not answer. {maybe}"))
                     }
+                    Err(refusal) if update::lost(&refusal) => Some(format!(
+                        "Connection lost before the server answered. {maybe}"
+                    )),
                     Err(refusal) => Some(update::words(&refusal)),
                 };
             }

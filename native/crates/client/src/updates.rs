@@ -441,6 +441,14 @@ pub fn interrupted(refusal: &Refusal) -> bool {
     refusal.tag.is_empty() && refusal.text == INTERRUPTED
 }
 
+/// The connection holds and the server has not answered within the time the client waits.
+#[must_use]
+pub fn timed_out(refusal: &Refusal) -> bool {
+    refusal.tag == NOT_REACHED && refusal.text == TIMED_OUT
+}
+
+const TIMED_OUT: &str = "The server did not confirm it in time.";
+
 /// What is said of an installer whose end was not heard.
 pub const MAY_STILL_RUN: &str = "Connection lost; the update may still be running.";
 
@@ -1365,6 +1373,11 @@ mod tests {
             json!({"id": "u", "status": "committed", "targetVersion": "2.0.0"}),
         );
         assert_eq!(done.check(&launched), Ok(()));
+    }
+
+    #[test]
+    fn a_time_out_is_told_from_a_lost_connection_by_the_clients_words() {
+        assert!(include_str!("client/act.rs").contains(TIMED_OUT));
     }
 
     #[test]

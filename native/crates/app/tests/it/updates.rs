@@ -678,6 +678,23 @@ fn a_removal_that_cannot_be_asked_for_says_so() {
     );
 }
 
+#[test]
+fn a_slow_answer_is_not_called_a_lost_connection() {
+    let mut runtime = scene("update-install");
+    press(&mut runtime, "install-start");
+    let (number, _) = called(&runtime, install::START)[0].clone();
+    let slow = Refusal {
+        tag: talia_native_client::NOT_REACHED.to_owned(),
+        text: "The server did not confirm it in time.".to_owned(),
+    };
+    let answer = Err(slow);
+    hear(&mut runtime, Event::Answered { number, answer });
+    assert_eq!(
+        label(&runtime, "install-problem").as_deref(),
+        Some("The server did not answer. The installation may still be running.")
+    );
+}
+
 /// What talia's own server says: who may update it, and that it never replaces itself. No
 /// program is run: the provider that is asked for does not exist.
 #[test]
