@@ -5,6 +5,7 @@
 #![allow(clippy::unwrap_used)]
 
 mod again;
+mod cases;
 mod codex;
 mod goals;
 mod history;

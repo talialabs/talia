@@ -84,7 +84,7 @@ pub fn host_name(typed: &str) -> String {
 #[must_use]
 pub fn set_token(kind: &str, host: &str, token: &str) -> Call {
     let patch = json!({ "sourceControlHosts": { kind: { "tokens": { host: token } } } });
-    Call::change(UPDATE, json!({ "patch": patch }))
+    Call::change(UPDATE, json!({ "patch": patch })).private()
 }
 
 fn option(value: &Value) -> Option<String> {
@@ -350,7 +350,9 @@ pub fn connect(
         payload["fields"] = Value::Object(fields.collect());
     }
     // The tracker is asked about the key before it is stored.
-    Call::change(CONNECT, payload).within(Duration::from_secs(120))
+    Call::change(CONNECT, payload)
+        .private()
+        .within(Duration::from_secs(120))
 }
 
 /// Takes the key of this account away, and the projects bound to it.

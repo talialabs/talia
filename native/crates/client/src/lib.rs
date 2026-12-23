@@ -48,6 +48,7 @@ pub mod issues;
 mod js;
 pub mod keyboard;
 pub mod limits;
+pub mod links;
 pub mod machines;
 pub mod model_names;
 pub mod notices;
@@ -57,12 +58,14 @@ pub mod outside;
 pub mod pages;
 pub mod pairing;
 pub mod palette;
+pub mod palette_rest;
 pub mod places;
 pub mod preferences;
 pub mod project_setup;
 pub mod providers;
 pub mod pull_list;
 pub mod pull_query;
+pub mod pull_review;
 pub mod pullwork;
 pub mod quotes;
 pub mod reactions;
@@ -108,8 +111,8 @@ pub mod work;
 pub mod workflows;
 
 pub use client::{
-    Action, Call, Client, Event, Follow, NOT_CONNECTED, NOT_REACHED, News, RunView, Script, View,
-    new_id,
+    Action, Beside, Call, Client, Event, Follow, NOT_CONNECTED, NOT_REACHED, News, RunView, Script,
+    View, new_id,
 };
 pub use pairing::Pairing;
 pub use rpc::Refusal;

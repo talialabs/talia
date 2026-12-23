@@ -2,6 +2,8 @@
 # (what CI does): such a failure does not fail its scenario. Columns: scenario, step, reason
 # (tab-separated). The whole step is let through, so a new difference in one is not noticed: take the
 # line out as soon as the step passes (the run says so).
+# Every descriptor also has a `serverInstallation` of the kind "talia", on purpose (docs/running.md):
+# with all of upstream's capabilities announced, that one difference stays.
 00-smoke	environment descriptor	talia announces only the capabilities it has built
 01-connect	environment descriptor	talia announces only the capabilities it has built
 01-connect	lifecycle	talia announces only the capabilities it has built
