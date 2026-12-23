@@ -276,9 +276,7 @@ fn candidate(code: &str) -> Option<String> {
             if !has_position {
                 return named_without_extension(name).then_some(candidate);
             }
-            if without.contains('/')
-                && !ANY_EXTENSION.test(name)
-                && !named_without_extension(name)
+            if without.contains('/') && !ANY_EXTENSION.test(name) && !named_without_extension(name)
             {
                 return None;
             }
@@ -344,8 +342,12 @@ fn split_position(path: &str, hash: &str) -> Position {
     let found = POSITION_HASH.find(hash);
     Position {
         path: path.to_owned(),
-        line: found.as_ref().and_then(|found| number(hash, found.group(1))),
-        column: found.as_ref().and_then(|found| number(hash, found.group(2))),
+        line: found
+            .as_ref()
+            .and_then(|found| number(hash, found.group(1))),
+        column: found
+            .as_ref()
+            .and_then(|found| number(hash, found.group(2))),
     }
 }
 
@@ -434,8 +436,7 @@ fn sandbox(href: &str) -> Option<Position> {
     }
     let (path, hash) = split_hash(rest);
     let path = decode_or_keep(path);
-    let rooted = path.starts_with('/')
-        || (is_windows_drive(&path) && path.len() > 2);
+    let rooted = path.starts_with('/') || (is_windows_drive(&path) && path.len() > 2);
     if !rooted || path.len() < 2 || is_network(&path) || path.contains(['\0', '\t', '\r', '\n']) {
         return None;
     }
@@ -532,7 +533,10 @@ fn home_of(cwd: &str) -> Option<&str> {
     if !users.eq_ignore_ascii_case("users") || !rest.starts_with(separator) {
         return None;
     }
-    let user = rest[1..].split(separator).next().filter(|u| !u.is_empty())?;
+    let user = rest[1..]
+        .split(separator)
+        .next()
+        .filter(|u| !u.is_empty())?;
     cwd.get(..drive.len() + users.len() + 1 + user.len())
 }
 
@@ -612,7 +616,13 @@ fn resolve(target: &Position, cwd: &str, home: Option<&str>) -> Option<String> {
     }
     if !is_host_path(&target.path) {
         let path = from_folder(&target.path, cwd);
-        return Some(Position { path, ..target.clone() }.written());
+        return Some(
+            Position {
+                path,
+                ..target.clone()
+            }
+            .written(),
+        );
     }
     let mut position = split_position(&written, "");
     let path = &position.path;

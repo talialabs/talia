@@ -139,10 +139,7 @@ pub(crate) fn paths(app: &mut App, dark: bool) {
         answer("paths", "r0", PATHS),
     ];
     let mut view = main.view.clone();
-    view.thread = Some(Arc::new(thread_of(
-        items,
-        &[("r1", RunStatus::Completed)],
-    )));
+    view.thread = Some(Arc::new(thread_of(items, &[("r1", RunStatus::Completed)])));
     main.show_at_once(view);
 }
 
