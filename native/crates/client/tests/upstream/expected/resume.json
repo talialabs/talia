@@ -1132,5 +1132,345 @@
    "runtimeRequests": []
   },
   "resume": null
+ },
+ {
+  "name": "restarted, one waits, the turn goes on",
+  "projection": {
+   "runs": [
+    {
+     "id": "r1",
+     "ordinal": 1,
+     "status": "cancelled",
+     "rootNodeId": "root-r1",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:01:40.000Z",
+     "startedAt": "2026-12-21T09:01:40.000Z",
+     "completedAt": "2026-12-21T09:02:30.000Z"
+    },
+    {
+     "id": "r2",
+     "ordinal": 2,
+     "status": "queued",
+     "rootNodeId": "root-r2",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:03:20.000Z",
+     "startedAt": null,
+     "completedAt": null,
+     "queueHeld": true
+    },
+    {
+     "id": "r3",
+     "ordinal": 3,
+     "status": "running",
+     "rootNodeId": "root-r3",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:05:00.000Z",
+     "startedAt": "2026-12-21T09:05:00.000Z",
+     "completedAt": null,
+     "restartContinuationOfRunId": "r1"
+    }
+   ],
+   "turnItems": [],
+   "attempts": [],
+   "providerTurns": [],
+   "providerThreads": [],
+   "providerSessions": [],
+   "runtimeRequests": []
+  },
+  "resume": {
+   "run": null,
+   "held": true
+  }
+ },
+ {
+  "name": "restarted, one waits, the turn is over",
+  "projection": {
+   "runs": [
+    {
+     "id": "r1",
+     "ordinal": 1,
+     "status": "cancelled",
+     "rootNodeId": "root-r1",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:01:40.000Z",
+     "startedAt": "2026-12-21T09:01:40.000Z",
+     "completedAt": "2026-12-21T09:02:30.000Z"
+    },
+    {
+     "id": "r2",
+     "ordinal": 2,
+     "status": "queued",
+     "rootNodeId": "root-r2",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:03:20.000Z",
+     "startedAt": null,
+     "completedAt": null,
+     "queueHeld": true
+    },
+    {
+     "id": "r3",
+     "ordinal": 3,
+     "status": "completed",
+     "rootNodeId": "root-r3",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:05:00.000Z",
+     "startedAt": "2026-12-21T09:05:00.000Z",
+     "completedAt": "2026-12-21T09:05:50.000Z",
+     "restartContinuationOfRunId": "r1"
+    }
+   ],
+   "turnItems": [],
+   "attempts": [],
+   "providerTurns": [],
+   "providerThreads": [],
+   "providerSessions": [],
+   "runtimeRequests": []
+  },
+  "resume": {
+   "run": null,
+   "held": true
+  }
+ },
+ {
+  "name": "restarted, two wait, the turn is over",
+  "projection": {
+   "runs": [
+    {
+     "id": "r1",
+     "ordinal": 1,
+     "status": "cancelled",
+     "rootNodeId": "root-r1",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:01:40.000Z",
+     "startedAt": "2026-12-21T09:01:40.000Z",
+     "completedAt": "2026-12-21T09:02:30.000Z"
+    },
+    {
+     "id": "r2",
+     "ordinal": 2,
+     "status": "queued",
+     "rootNodeId": "root-r2",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:03:20.000Z",
+     "startedAt": null,
+     "completedAt": null,
+     "queueHeld": true
+    },
+    {
+     "id": "r3",
+     "ordinal": 3,
+     "status": "queued",
+     "rootNodeId": "root-r3",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:05:00.000Z",
+     "startedAt": null,
+     "completedAt": null,
+     "queueHeld": true
+    },
+    {
+     "id": "r4",
+     "ordinal": 4,
+     "status": "completed",
+     "rootNodeId": "root-r4",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:06:40.000Z",
+     "startedAt": "2026-12-21T09:06:40.000Z",
+     "completedAt": "2026-12-21T09:07:30.000Z",
+     "restartContinuationOfRunId": "r1"
+    }
+   ],
+   "turnItems": [],
+   "attempts": [],
+   "providerTurns": [],
+   "providerThreads": [],
+   "providerSessions": [],
+   "runtimeRequests": []
+  },
+  "resume": {
+   "run": null,
+   "held": true
+  }
+ },
+ {
+  "name": "restarted, two wait, the turn was stopped then",
+  "projection": {
+   "runs": [
+    {
+     "id": "r1",
+     "ordinal": 1,
+     "status": "cancelled",
+     "rootNodeId": "root-r1",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:01:40.000Z",
+     "startedAt": "2026-12-21T09:01:40.000Z",
+     "completedAt": "2026-12-21T09:02:30.000Z"
+    },
+    {
+     "id": "r2",
+     "ordinal": 2,
+     "status": "queued",
+     "rootNodeId": "root-r2",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:03:20.000Z",
+     "startedAt": null,
+     "completedAt": null,
+     "queueHeld": true
+    },
+    {
+     "id": "r3",
+     "ordinal": 3,
+     "status": "queued",
+     "rootNodeId": "root-r3",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:05:00.000Z",
+     "startedAt": null,
+     "completedAt": null,
+     "queueHeld": true
+    },
+    {
+     "id": "r4",
+     "ordinal": 4,
+     "status": "interrupted",
+     "rootNodeId": "root-r4",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:06:40.000Z",
+     "startedAt": "2026-12-21T09:06:40.000Z",
+     "completedAt": "2026-12-21T09:07:30.000Z",
+     "restartContinuationOfRunId": "r1"
+    }
+   ],
+   "turnItems": [],
+   "attempts": [],
+   "providerTurns": [],
+   "providerThreads": [],
+   "providerSessions": [],
+   "runtimeRequests": []
+  },
+  "resume": {
+   "run": "r4",
+   "held": true
+  }
+ },
+ {
+  "name": "restarted, two wait, no run goes on",
+  "projection": {
+   "runs": [
+    {
+     "id": "r1",
+     "ordinal": 1,
+     "status": "cancelled",
+     "rootNodeId": "root-r1",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:01:40.000Z",
+     "startedAt": "2026-12-21T09:01:40.000Z",
+     "completedAt": "2026-12-21T09:02:30.000Z"
+    },
+    {
+     "id": "r2",
+     "ordinal": 2,
+     "status": "queued",
+     "rootNodeId": "root-r2",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:03:20.000Z",
+     "startedAt": null,
+     "completedAt": null,
+     "queueHeld": true
+    },
+    {
+     "id": "r3",
+     "ordinal": 3,
+     "status": "queued",
+     "rootNodeId": "root-r3",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:05:00.000Z",
+     "startedAt": null,
+     "completedAt": null,
+     "queueHeld": true
+    }
+   ],
+   "turnItems": [],
+   "attempts": [],
+   "providerTurns": [],
+   "providerThreads": [],
+   "providerSessions": [],
+   "runtimeRequests": []
+  },
+  "resume": {
+   "run": null,
+   "held": true
+  }
+ },
+ {
+  "name": "restarted, nothing waits",
+  "projection": {
+   "runs": [
+    {
+     "id": "r1",
+     "ordinal": 1,
+     "status": "cancelled",
+     "rootNodeId": "root-r1",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:01:40.000Z",
+     "startedAt": "2026-12-21T09:01:40.000Z",
+     "completedAt": "2026-12-21T09:02:30.000Z"
+    },
+    {
+     "id": "r2",
+     "ordinal": 2,
+     "status": "completed",
+     "rootNodeId": "root-r2",
+     "providerInstanceId": "claude",
+     "providerThreadId": null,
+     "userMessageId": null,
+     "requestedAt": "2026-12-21T09:03:20.000Z",
+     "startedAt": "2026-12-21T09:03:20.000Z",
+     "completedAt": "2026-12-21T09:04:10.000Z",
+     "restartContinuationOfRunId": "r1"
+    }
+   ],
+   "turnItems": [],
+   "attempts": [],
+   "providerTurns": [],
+   "providerThreads": [],
+   "providerSessions": [],
+   "runtimeRequests": []
+  },
+  "resume": null
  }
 ]

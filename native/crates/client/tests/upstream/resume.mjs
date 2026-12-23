@@ -66,6 +66,10 @@ const delivered = { attempts: [attempt("a1", "r1", 1)], providerTurns: [turn("a1
 const stopped = { runs: [run("r1", 1, "interrupted", onAgent)], providerThreads: [agent], ...delivered };
 const request = (status) => ({ id: `q-${status}`, status });
 const held = run("r2", 2, "queued", { queueHeld: true });
+const waits = (ordinal) => run(`r${ordinal}`, ordinal, "queued", { queueHeld: true });
+const cut = run("r1", 1, "cancelled");
+const goesOn = (ordinal, status) =>
+  run(`r${ordinal}`, ordinal, status, { restartContinuationOfRunId: "r1" });
 
 const CASES = [
   { name: "interrupted", runs: [run("r1", 1, "interrupted")] },
@@ -141,6 +145,20 @@ const CASES = [
     runtimeRequests: [request("pending")],
   },
   { name: "a queue that is not held", runs: [run("r1", 1, "completed"), run("r2", 2, "queued")] },
+  // A server that ends during a turn cancels its run, holds what is queued and starts a run that
+  // goes on with the cut one (`ProviderRuntimeRecoveryService`).
+  { name: "restarted, one waits, the turn goes on", runs: [cut, waits(2), goesOn(3, "running")] },
+  { name: "restarted, one waits, the turn is over", runs: [cut, waits(2), goesOn(3, "completed")] },
+  {
+    name: "restarted, two wait, the turn is over",
+    runs: [cut, waits(2), waits(3), goesOn(4, "completed")],
+  },
+  {
+    name: "restarted, two wait, the turn was stopped then",
+    runs: [cut, waits(2), waits(3), goesOn(4, "interrupted")],
+  },
+  { name: "restarted, two wait, no run goes on", runs: [cut, waits(2), waits(3)] },
+  { name: "restarted, nothing waits", runs: [cut, goesOn(2, "completed")] },
 ];
 
 // --- upstream's answers --------------------------------------------------------------------------

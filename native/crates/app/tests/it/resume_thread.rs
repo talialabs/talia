@@ -144,6 +144,42 @@ fn a_held_queue_without_a_stopped_run_is_only_let_go() {
 }
 
 #[test]
+fn after_a_restart_of_the_server_one_press_lets_all_that_waits_go_once() {
+    for waiting in [1, 2] {
+        let mut runtime = scene("resume-held");
+        // The cut turn went on by itself and is over: only the queue is left.
+        let change = move |runtime: &mut Runtime<App>, continuation, waiting| {
+            runtime.update(move |app, _| {
+                let main = app.main_mut().expect("the screen");
+                let view = Arc::make_mut(main.view.thread.as_mut().expect("the thread"));
+                view.continuation = continuation;
+                view.queued = view.queued.iter().take(waiting).cloned().collect();
+            });
+            settle(runtime);
+        };
+        let held = Some(Continuation {
+            run: None,
+            held: true,
+        });
+        change(&mut runtime, held, waiting);
+        assert_eq!(label(&runtime, "resume"), "Resume thread");
+        press(&mut runtime, "resume");
+        // Neither a second press nor Return sends it again, before and after the answer.
+        press(&mut runtime, "resume");
+        answer(&mut runtime, Ok(json!({"sequence": 3})));
+        press(&mut runtime, "resume");
+        runtime.click("message");
+        enter(&mut runtime, "");
+        settle(&mut runtime);
+        assert_eq!(types(&runtime), ["queue.resume"], "{waiting} waiting");
+        assert_eq!(commands(&runtime)[0].1["threadId"], "t1");
+        // The server let them go: there is nothing to resume.
+        change(&mut runtime, None, 0);
+        assert!(runtime.find("resume").is_none());
+    }
+}
+
+#[test]
 fn a_refusal_ends_it_and_is_said_on_the_thread_that_was_left_meanwhile() {
     let mut runtime = scene("resume-held");
     press(&mut runtime, "resume");
