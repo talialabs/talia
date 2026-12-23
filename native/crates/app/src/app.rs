@@ -32,6 +32,7 @@ pub mod forks;
 pub mod glance;
 mod going;
 pub mod handoff;
+pub mod html;
 pub mod issue_links;
 pub mod issues;
 mod keeping;
@@ -260,6 +261,8 @@ pub struct Main {
     pub code_blocks: code_blocks::State,
     pub read_aloud: read_aloud::State,
     pub pages: pages::State,
+    /// The pictures of the pages an agent showed.
+    pub html: html::State,
     pub palette: palette::State,
     pub usage: usage::State,
     pub workflows: workflows::State,
@@ -977,6 +980,7 @@ impl Main {
             code_blocks: code_blocks::State::default(),
             read_aloud: read_aloud::State::default(),
             pages: pages::State::default(),
+            html: html::State::default(),
             palette: palette::State::default(),
             usage: usage::State::default(),
             workflows: workflows::State::default(),

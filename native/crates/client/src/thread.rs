@@ -151,6 +151,8 @@ pub enum Kind {
     /// Something this client has no screen for: a card, or a kind it does not know. The agent may
     /// wait for it while the item runs.
     Unshown,
+    /// A page the agent showed with `html_render`.
+    Page(Box<crate::html::Page>),
     Wake(Wake),
     /// The context was compacted, or could not be.
     Compaction {
@@ -360,6 +362,13 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
         }))),
         "dynamic_tool" => {
             let name = item.tool_name.take().or_else(|| item.title.take());
+            let shows = |name: &str| {
+                let thread = item.thread_id.as_deref().unwrap_or_default();
+                crate::html::of(name, &item.output, &item.status, thread)
+            };
+            if let Some(page) = name.as_deref().and_then(shows) {
+                return Some(Kind::Page(Box::new(page)));
+            }
             Some(Kind::Tool(Tool {
                 kind: ToolKind::Other,
                 title: name.unwrap_or_else(|| "Tool".to_owned()),

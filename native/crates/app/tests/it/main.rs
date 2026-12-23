@@ -36,6 +36,7 @@ mod forges;
 mod forks;
 mod glance;
 mod handoff;
+mod html;
 mod issue_links;
 mod issues;
 mod keyboard;
