@@ -71,8 +71,7 @@ pub fn picture_role(plain: &str, html: Option<&str>) -> PictureRole {
     match pictured {
         None => PictureRole::Left,
         Some(page) => {
-            let words = { page.runs.iter() }
-                .any(|run| run.in_body && !run.text.chars().all(space));
+            let words = { page.runs.iter() }.any(|run| run.in_body && !run.text.chars().all(space));
             if words {
                 PictureRole::Beside
             } else {
@@ -201,7 +200,11 @@ fn list_marker(text: &str) -> Option<usize> {
 
 /// The words before a link. A `!` or a `\` at their end would change what the link is.
 fn push_prefix(out: &mut String, prefix: &str) {
-    let Some(last) = prefix.chars().next_back().filter(|c| matches!(c, '!' | '\\')) else {
+    let Some(last) = prefix
+        .chars()
+        .next_back()
+        .filter(|c| matches!(c, '!' | '\\'))
+    else {
         out.push_str(prefix);
         return;
     };
@@ -237,7 +240,10 @@ fn ends_the_link(label: &str, following: &str) -> bool {
             // One that closes a bracket of the address belongs to it.
             ')' if closed >= opened => closed += 1,
             ']' => {
-                if rest.peek().is_none_or(|next| matches!(next, '(' | '[') || space(*next)) {
+                if rest
+                    .peek()
+                    .is_none_or(|next| matches!(next, '(' | '[') || space(*next))
+                {
                     return true;
                 }
             }
@@ -327,21 +333,105 @@ const VOID: &[&str] = &[
     "keygen", "link", "meta", "param", "source", "track", "wbr",
 ];
 const SPECIAL: &[&str] = &[
-    "address", "applet", "article", "aside", "blockquote", "body", "button", "caption", "center",
-    "colgroup", "dd", "details", "dir", "div", "dl", "dt", "fieldset", "figcaption", "figure",
-    "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hgroup", "html", "li",
-    "listing", "main", "marquee", "menu", "nav", "object", "ol", "p", "pre", "search", "section",
-    "select", "summary", "table", "tbody", "td", "template", "tfoot", "th", "thead", "tr", "ul",
+    "address",
+    "applet",
+    "article",
+    "aside",
+    "blockquote",
+    "body",
+    "button",
+    "caption",
+    "center",
+    "colgroup",
+    "dd",
+    "details",
+    "dir",
+    "div",
+    "dl",
+    "dt",
+    "fieldset",
+    "figcaption",
+    "figure",
+    "footer",
+    "form",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "header",
+    "hgroup",
+    "html",
+    "li",
+    "listing",
+    "main",
+    "marquee",
+    "menu",
+    "nav",
+    "object",
+    "ol",
+    "p",
+    "pre",
+    "search",
+    "section",
+    "select",
+    "summary",
+    "table",
+    "tbody",
+    "td",
+    "template",
+    "tfoot",
+    "th",
+    "thead",
+    "tr",
+    "ul",
 ];
 /// What an end tag does not reach across.
 const BOUNDS: &[&str] = &[
     "applet", "caption", "marquee", "object", "table", "td", "template", "th",
 ];
 const ENDS_A_PARAGRAPH: &[&str] = &[
-    "address", "article", "aside", "blockquote", "center", "dd", "details", "dialog", "dir", "div",
-    "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5",
-    "h6", "header", "hgroup", "hr", "li", "listing", "main", "menu", "nav", "ol", "p", "pre",
-    "search", "section", "summary", "table", "ul", "xmp",
+    "address",
+    "article",
+    "aside",
+    "blockquote",
+    "center",
+    "dd",
+    "details",
+    "dialog",
+    "dir",
+    "div",
+    "dl",
+    "dt",
+    "fieldset",
+    "figcaption",
+    "figure",
+    "footer",
+    "form",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "header",
+    "hgroup",
+    "hr",
+    "li",
+    "listing",
+    "main",
+    "menu",
+    "nav",
+    "ol",
+    "p",
+    "pre",
+    "search",
+    "section",
+    "summary",
+    "table",
+    "ul",
+    "xmp",
 ];
 
 fn heading(name: &str) -> bool {
@@ -420,9 +510,13 @@ impl Reader {
         }
         self.body |= !matches!(name, "base" | "link" | "meta" | "noscript" | "template");
         if self.is_open("p") && ENDS_A_PARAGRAPH.contains(&name) {
-            self.close(|open| open == "p", |open| BOUNDS.contains(&open) || open == "button");
+            self.close(
+                |open| open == "p",
+                |open| BOUNDS.contains(&open) || open == "button",
+            );
         }
-        let breaks = |open: &str| SPECIAL.contains(&open) && !matches!(open, "address" | "div" | "p");
+        let breaks =
+            |open: &str| SPECIAL.contains(&open) && !matches!(open, "address" | "div" | "p");
         match name {
             "li" if self.is_open("li") => self.close(|open| open == "li", breaks),
             "dd" | "dt" => self.close(|open| matches!(open, "dd" | "dt"), breaks),
@@ -521,7 +615,10 @@ impl Reader {
             self.close(heading, |open| BOUNDS.contains(&open));
         } else if self.is_open(name) {
             let special = SPECIAL.contains(&name);
-            let table = matches!(name, "table" | "tbody" | "td" | "tfoot" | "th" | "thead" | "tr");
+            let table = matches!(
+                name,
+                "table" | "tbody" | "td" | "tfoot" | "th" | "thead" | "tr"
+            );
             self.close(
                 |open| open == name,
                 |open| {
@@ -530,8 +627,7 @@ impl Reader {
                     } else if table {
                         matches!(open, "table" | "template")
                     } else {
-                        BOUNDS.contains(&open)
-                            || (name == "li" && matches!(open, "ol" | "ul"))
+                        BOUNDS.contains(&open) || (name == "li" && matches!(open, "ol" | "ul"))
                     }
                 },
             );
@@ -617,7 +713,10 @@ fn reference(text: &str, attribute: bool) -> Option<(char, usize)> {
         let semicolon = usize::from(digits[length..].starts_with(';'));
         return Some((numbered(code), lead + length + semicolon));
     }
-    let length = text.len() - text.trim_start_matches(|c: char| c.is_ascii_alphanumeric()).len();
+    let length = text.len()
+        - text
+            .trim_start_matches(|c: char| c.is_ascii_alphanumeric())
+            .len();
     let name = &text[..length];
     if text[length..].starts_with(';') {
         let letter = NAMED.iter().find(|(known, _)| *known == name)?.1;
@@ -649,17 +748,64 @@ fn numbered(code: u32) -> char {
 
 /// All of the first six but `apos` may stand without `;`.
 const NAMED: &[(&str, char)] = &[
-    ("amp", '&'), ("lt", '<'), ("gt", '>'), ("quot", '"'), ("nbsp", '\u{a0}'), ("apos", '\''),
-    ("copy", '©'), ("reg", '®'), ("trade", '™'), ("ndash", '–'), ("mdash", '—'), ("hellip", '…'),
-    ("lsquo", '‘'), ("rsquo", '’'), ("sbquo", '‚'), ("ldquo", '“'), ("rdquo", '”'), ("bdquo", '„'),
-    ("middot", '·'), ("bull", '•'), ("laquo", '«'), ("raquo", '»'), ("lsaquo", '‹'),
-    ("rsaquo", '›'), ("times", '×'), ("divide", '÷'), ("deg", '°'), ("plusmn", '±'),
-    ("euro", '€'), ("pound", '£'), ("yen", '¥'), ("cent", '¢'), ("sect", '§'), ("para", '¶'),
-    ("larr", '←'), ("rarr", '→'), ("uarr", '↑'), ("darr", '↓'), ("harr", '↔'), ("shy", '\u{ad}'),
-    ("ensp", '\u{2002}'), ("emsp", '\u{2003}'), ("thinsp", '\u{2009}'), ("zwnj", '\u{200c}'),
-    ("zwj", '\u{200d}'), ("eacute", 'é'), ("egrave", 'è'), ("agrave", 'à'), ("aacute", 'á'),
-    ("auml", 'ä'), ("ouml", 'ö'), ("uuml", 'ü'), ("ccedil", 'ç'), ("ntilde", 'ñ'),
-    ("oacute", 'ó'), ("iacute", 'í'), ("uacute", 'ú'), ("szlig", 'ß'),
+    ("amp", '&'),
+    ("lt", '<'),
+    ("gt", '>'),
+    ("quot", '"'),
+    ("nbsp", '\u{a0}'),
+    ("apos", '\''),
+    ("copy", '©'),
+    ("reg", '®'),
+    ("trade", '™'),
+    ("ndash", '–'),
+    ("mdash", '—'),
+    ("hellip", '…'),
+    ("lsquo", '‘'),
+    ("rsquo", '’'),
+    ("sbquo", '‚'),
+    ("ldquo", '“'),
+    ("rdquo", '”'),
+    ("bdquo", '„'),
+    ("middot", '·'),
+    ("bull", '•'),
+    ("laquo", '«'),
+    ("raquo", '»'),
+    ("lsaquo", '‹'),
+    ("rsaquo", '›'),
+    ("times", '×'),
+    ("divide", '÷'),
+    ("deg", '°'),
+    ("plusmn", '±'),
+    ("euro", '€'),
+    ("pound", '£'),
+    ("yen", '¥'),
+    ("cent", '¢'),
+    ("sect", '§'),
+    ("para", '¶'),
+    ("larr", '←'),
+    ("rarr", '→'),
+    ("uarr", '↑'),
+    ("darr", '↓'),
+    ("harr", '↔'),
+    ("shy", '\u{ad}'),
+    ("ensp", '\u{2002}'),
+    ("emsp", '\u{2003}'),
+    ("thinsp", '\u{2009}'),
+    ("zwnj", '\u{200c}'),
+    ("zwj", '\u{200d}'),
+    ("eacute", 'é'),
+    ("egrave", 'è'),
+    ("agrave", 'à'),
+    ("aacute", 'á'),
+    ("auml", 'ä'),
+    ("ouml", 'ö'),
+    ("uuml", 'ü'),
+    ("ccedil", 'ç'),
+    ("ntilde", 'ñ'),
+    ("oacute", 'ó'),
+    ("iacute", 'í'),
+    ("uacute", 'ú'),
+    ("szlig", 'ß'),
 ];
 
 /// The page of `html`. None when it is nested deeper than is read.
@@ -690,7 +836,8 @@ fn read(html: &str) -> Option<Page> {
             rest = tag.find('>').map_or("", |end| &tag[end + 1..]);
         } else {
             let closing = second == b'/';
-            let Some((name, attributes, after)) = parse_tag(&tag[1 + usize::from(closing)..]) else {
+            let Some((name, attributes, after)) = parse_tag(&tag[1 + usize::from(closing)..])
+            else {
                 rest = "";
                 break;
             };
@@ -726,7 +873,10 @@ fn read(html: &str) -> Option<Page> {
 }
 
 fn after_comment(comment: &str) -> &str {
-    if let Some(after) = comment.strip_prefix('>').or_else(|| comment.strip_prefix("->")) {
+    if let Some(after) = comment
+        .strip_prefix('>')
+        .or_else(|| comment.strip_prefix("->"))
+    {
         return after;
     }
     let mut from = 0;
@@ -774,7 +924,10 @@ fn parse_tag(tag: &str) -> Option<(String, Attributes<'_>, &str)> {
         hidden: false,
     };
     loop {
-        while bytes.get(at).is_some_and(|b| b.is_ascii_whitespace() || *b == b'/') {
+        while bytes
+            .get(at)
+            .is_some_and(|b| b.is_ascii_whitespace() || *b == b'/')
+        {
             at += 1;
         }
         if *bytes.get(at)? == b'>' {
@@ -805,7 +958,10 @@ fn parse_tag(tag: &str) -> Option<(String, Attributes<'_>, &str)> {
                 }
                 _ => {
                     let from = at;
-                    while bytes.get(at).is_some_and(|b| !b.is_ascii_whitespace() && *b != b'>') {
+                    while bytes
+                        .get(at)
+                        .is_some_and(|b| !b.is_ascii_whitespace() && *b != b'>')
+                    {
                         at += 1;
                     }
                     value = &tag[from..at];
@@ -845,7 +1001,10 @@ mod tests {
                 let (plain, html) = (of(case, "plain"), of(case, "html"));
                 let text = restore_links(plain, html);
                 (text != of(case, "text")).then(|| {
-                    format!("{html:?}\n  web    {:?}\n  native {text:?}", of(case, "text"))
+                    format!(
+                        "{html:?}\n  web    {:?}\n  native {text:?}",
+                        of(case, "text")
+                    )
                 })
             })
             .collect();
@@ -881,7 +1040,14 @@ mod tests {
             let _ = restore_links(&plain, &html);
         }
         // Nothing but the three schemes becomes a link.
-        for href in ["javascript:alert(1)", "JAVASCRIPT:x", "vbscript:x", "data:x", "file:///x", "//x.example"] {
+        for href in [
+            "javascript:alert(1)",
+            "JAVASCRIPT:x",
+            "vbscript:x",
+            "data:x",
+            "file:///x",
+            "//x.example",
+        ] {
             let html = format!("<a href=\"{href}\">here</a>");
             assert_eq!(restore_links("here", &html), "here", "{href}");
         }
