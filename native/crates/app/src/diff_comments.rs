@@ -93,7 +93,7 @@ pub fn card(app: &App, mark: &Annotation, dark: bool) -> El {
         .child(text(&record.text).font(SMALL).color(look.text).wrap())
 }
 
-pub(crate) fn field(look: &Look, writing: &Writing) -> El {
+fn field(look: &Look, writing: &Writing) -> El {
     let range = writing.range_label();
     let empty = writing.text.text.trim().is_empty();
     let area = TextArea::new(&writing.text)

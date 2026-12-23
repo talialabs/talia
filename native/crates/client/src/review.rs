@@ -12,7 +12,6 @@ const SECTION_MAX: usize = 255;
 const SHORT_MAX: usize = 2_048;
 const TEXT_MAX: usize = 16_000;
 const DIFF_MAX: usize = 32_000;
-const LANGUAGE_MAX: usize = 64;
 const TRUNCATED: &str = "\n… truncated …";
 /// `COMPOSER_CONTEXT_MAX_RECORDS`.
 pub const RECORDS_MAX: usize = 200;
@@ -355,49 +354,6 @@ impl Record {
         }
     }
 
-    /// Lines `first` to `last` of a file, from 1 and in either order, with what was said about
-    /// them or nothing (`buildFileReviewComment`).
-    #[must_use]
-    pub fn of_file(
-        id: &str,
-        path: &str,
-        lines: &[String],
-        (first, last): (usize, usize),
-        text: &str,
-    ) -> Self {
-        let start = first.min(last).max(1);
-        let end = first.max(last).max(start);
-        let range = if start == end {
-            format!("L{start}")
-        } else {
-            format!("L{start} to L{end}")
-        };
-        let text = text.trim();
-        let title = if text.is_empty() {
-            "File excerpt"
-        } else {
-            "File comment"
-        };
-        let section = Section {
-            id: format!("file:{path}"),
-            title: title.to_owned(),
-        };
-        let chosen: Vec<&str> = { lines.iter().take(end).skip(start - 1) }
-            .map(String::as_str)
-            .collect();
-        let excerpt = Excerpt {
-            range_label: range,
-            start_index: start - 1,
-            end_index: end - 1,
-            diff: chosen.join("\n"),
-            end: Spot::New(u32::try_from(end).unwrap_or(u32::MAX)),
-        };
-        Self {
-            fence_language: fence_language(path),
-            ..Self::new(id, &section, path, &excerpt, text)
-        }
-    }
-
     /// Where its link leads (`formatComposerContextHref`).
     #[must_use]
     pub fn href(&self) -> String {
@@ -409,24 +365,6 @@ impl Record {
     pub fn link(&self) -> String {
         format!("[{}]({})", self.label, self.href())
     }
-}
-
-/// What a fence around a file's lines is marked with (`inferReviewCommentFenceLanguage`).
-fn fence_language(path: &str) -> String {
-    let name = path
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or(path)
-        .to_lowercase();
-    let language = match name.rfind('.') {
-        Some(at) if at > 0 && at + 1 < name.len() => &name[at + 1..],
-        _ if name.len() > 1 && name.starts_with('.') => &name[1..],
-        _ => "text",
-    };
-    if language.contains(|c: char| c.is_whitespace() || c == '`') {
-        return "text".to_owned();
-    }
-    cut(language, LANGUAGE_MAX).to_owned()
 }
 
 /// The `context` of a message with these words: the records they point at. None when they point
@@ -511,22 +449,6 @@ mod tests {
             let written = serde_json::to_value(&record).expect("written");
             assert_eq!(written, case["record"], "{case}");
             assert_eq!(record.link(), case["link"].as_str().expect("a link"));
-        }
-    }
-
-    #[test]
-    fn lines_of_a_file_are_quoted_as_the_web_app_quotes_them() {
-        let expected = expected();
-        let contents = expected["contents"].as_str().expect("contents");
-        let lines: Vec<String> = contents.split('\n').map(str::to_owned).collect();
-        for case in expected["files"].as_array().expect("files") {
-            let number = |key: &str| case[key].as_u64().expect("a line") as usize;
-            let word = |key: &str| case[key].as_str().expect("words");
-            let range = (number("start"), number("end"));
-            let record = Record::of_file("c1", word("path"), &lines, range, word("text"));
-            let written = serde_json::to_value(&record).expect("written");
-            assert_eq!(written, case["record"], "{case}");
-            assert_eq!(record.link(), word("link"));
         }
     }
 

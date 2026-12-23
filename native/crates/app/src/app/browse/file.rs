@@ -97,7 +97,7 @@ impl Main {
     }
 
     /// The lines that are looked through: the editor's, where the file is in it.
-    pub(crate) fn file_lines(&self, path: &str) -> Option<Arc<[String]>> {
+    fn file_lines(&self, path: &str) -> Option<Arc<[String]>> {
         if let Some(editing) = self.editing(path) {
             return Some(editing.edit.text.split('\n').map(str::to_owned).collect());
         }
