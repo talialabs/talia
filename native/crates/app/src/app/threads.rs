@@ -5,6 +5,7 @@
 //! work for it as for every other thread.
 
 pub mod delete;
+pub mod drafts;
 pub mod menu;
 pub(super) mod setup;
 pub mod snooze_form;
@@ -45,12 +46,15 @@ pub struct State {
     asking: Option<delete::Asking>,
     /// The threads whose deletion is under way.
     deleting: HashSet<String>,
+    /// The drafts of the list, and what was thrown away of them.
+    listed: drafts::State,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Menu {
     Mode,
     Base,
+    Repositories,
 }
 
 impl State {
@@ -85,6 +89,11 @@ pub struct Draft {
     pub(super) checkout: Option<(String, String)>,
     /// The models its message goes to, while there are several: each gets a thread of its own.
     pub(super) several: Option<Vec<ModelSelection>>,
+    /// The project tracks a repository in one of its folders, so a new worktree can be asked
+    /// for where its own folder is none.
+    pub(super) tracks: bool,
+    /// Of the new threads, the later one has the greater number.
+    begun: u64,
 }
 
 #[derive(Clone)]
@@ -116,7 +125,8 @@ impl Draft {
             return Mode::Worktree;
         }
         // A folder without git can only work in itself, and so can a thread that took a worktree.
-        if self.worktree.is_some() || self.refs.as_ref().is_some_and(|refs| !refs.is_repo) {
+        let plain = self.refs.as_ref().is_some_and(|refs| !refs.is_repo);
+        if self.worktree.is_some() || (plain && !self.tracks) {
             return Mode::Checkout;
         }
         self.mode.unwrap_or(self.defaults.mode)
@@ -256,6 +266,7 @@ impl Main {
 
     /// The drafts the list now has as threads are done with.
     pub(super) fn forget_started(&mut self) {
+        self.titles_answered();
         let shell = &self.view.shell;
         { &mut self.threads.drafts }.retain(|draft| {
             matches!(draft.stage, Stage::Sending(_) | Stage::Asked(_))
@@ -294,18 +305,33 @@ impl Main {
         }
     }
 
+    /// A new thread of the project that nothing is in yet, the open one before the others: "New
+    /// thread" takes it, and one that something is written in stays in the list
+    /// (`useHandleNewThread`).
+    fn empty_draft(&self, project: &str) -> Option<String> {
+        let empty = |draft: &&Draft| {
+            draft.row.project_id == project
+                && draft.stage == Stage::Writing
+                && !self.holds_content(draft)
+        };
+        let open = self.thread_id().and_then(|id| self.threads.find(id));
+        let found = open
+            .filter(empty)
+            .or_else(|| self.threads.drafts.iter().find(empty));
+        found.map(|draft| draft.row.id.clone())
+    }
+
+    fn next_begun(&self) -> u64 {
+        let begun = self.threads.drafts.iter().map(|draft| draft.begun);
+        begun.max().unwrap_or_default() + 1
+    }
+
     /// Opens the new thread of a project: the one being written, or another.
     pub fn new_thread_in(&mut self, project: &str) {
         let Some(project) = self.project(project) else {
             return;
         };
-        let written = { self.threads.drafts.iter() }
-            .find(|draft| {
-                let free = matches!(draft.stage, Stage::Writing | Stage::Asked(_));
-                draft.row.project_id == project.id && free
-            })
-            .map(|draft| draft.row.id.clone());
-        let id = written.unwrap_or_else(|| {
+        let id = self.empty_draft(&project.id).unwrap_or_else(|| {
             let carried = self.thread_row().map(|row| row.selection.clone());
             let id = self.new_id("thread");
             let mut draft = Draft {
@@ -323,6 +349,8 @@ impl Main {
                 prepares: false,
                 checkout: None,
                 several: None,
+                tracks: false,
+                begun: self.next_begun(),
             };
             draft.aim(
                 &project,
@@ -346,9 +374,11 @@ impl Main {
             return;
         }
         let id = draft.row.id.clone();
+        // What is written goes along (`moveDraftToProject`); an empty one gives way to the empty
+        // one that the project has.
+        let holds = self.holds_content(draft);
         self.drop_picks();
-        let taken = { self.threads.drafts.iter() }
-            .any(|draft| draft.row.project_id == project && draft.stage == Stage::Writing);
+        let taken = !holds && self.empty_draft(project).is_some();
         let Some(project) = self.project(project) else {
             return;
         };
@@ -404,6 +434,7 @@ impl Main {
     }
 
     fn ask_refs(&mut self, id: &str) {
+        self.ask_repositories(id);
         let Some(draft) = self.threads.find(id) else {
             return;
         };
@@ -419,7 +450,7 @@ impl Main {
             }
             match answer {
                 Ok(answer) => draft.refs = Some(Refs::read(&answer)),
-                Err(refusal) => main.notice = Some(refusal.text),
+                Err(refusal) => main.say(None, refusal.text),
             }
         });
     }
@@ -470,11 +501,25 @@ impl Main {
             draft.refs.as_ref().is_none_or(|refs| refs.is_repo),
             draft.from_origin(),
         );
+        let several = draft.tracks && worktree && draft.held().is_none();
+        let plain = draft.refs.as_ref().is_some_and(|refs| !refs.is_repo);
+        let from_origin = draft.from_origin();
         let (id, project) = (draft.row.id.clone(), draft.row.project_id.clone());
         if !matches!(self.view.connection, Connection::Connected { .. }) {
             self.notice = Some("Not sent. Not connected.".into());
             return;
         }
+        let workspace = if several {
+            talia_native_client::starts::repositories::workspace(
+                workspace,
+                plain,
+                &self.repository_base(&project),
+                from_origin,
+                self.sent_repositories(&project),
+            )
+        } else {
+            workspace
+        };
         let Some(workspace) = workspace else {
             self.notice = Some("Select a base branch before sending in New worktree mode.".into());
             return;
@@ -488,7 +533,7 @@ impl Main {
             return;
         };
         let text = self.message_to_send();
-        let context = self.message_context(&id, &text);
+        let context = self.with_thread_context(self.message_context(&id, &text), &text);
         let launch = Launch {
             context,
             thread: id.clone(),
@@ -507,7 +552,10 @@ impl Main {
         };
         if let Some(draft) = self.threads.find_mut(&id) {
             draft.stage = Stage::Sending(launch.text.clone());
-            draft.prepares = matches!(launch.workspace, Workspace::Worktree { .. });
+            draft.prepares = matches!(
+                launch.workspace,
+                Workspace::Worktree { .. } | Workspace::Tracked { .. }
+            );
             draft.launching = Some(Launching {
                 text: launch.text.clone(),
                 pictures: pictures.clone(),
@@ -602,6 +650,7 @@ impl Main {
             return;
         };
         self.give_launch_back(id, launching);
+        self.mark_gone_files(id, reason);
         // One started in background has its own words for this.
         let may_run = self.threads.unconfirmed(id).is_some();
         let background = self.background_refused(id, reason, may_run);
@@ -624,7 +673,10 @@ impl Main {
         }
         let draft = id.to_owned();
         let notice = Notice::error("Could not start thread").text(why);
-        self.notify(notice.action("Open draft", move |main| main.open_thread(&draft)));
+        self.notify(notice.action("Open draft", move |main| {
+            main.close_settings();
+            main.open_draft(&draft);
+        }));
     }
 
     /// The server may have the thread. The words go back, to be sent by a person if at all; the
@@ -745,6 +797,7 @@ impl Main {
                 from_origin: draft.from_origin,
                 checkout: draft.checkout.clone(),
                 carried: draft.carried.as_ref().map(catalog::selection),
+                begun: draft.begun,
             });
             let message = draft.launching.as_ref().map(|launching| Message {
                 text: launching.text.clone(),
@@ -816,6 +869,8 @@ impl Main {
             prepares: false,
             checkout: new.checkout.clone(),
             several: None,
+            tracks: false,
+            begun: new.begun,
         };
         draft.aim(
             &project,

@@ -41,6 +41,11 @@ pub enum Row {
     },
     /// One step of an opened group.
     Member(Arc<Item>),
+    /// The pictures a run of steps looked at, under its line, opened or not (`viewedImagesRows`).
+    Viewed {
+        key: String,
+        pictures: Vec<Looked>,
+    },
     /// The work of a turn that is over.
     Fold {
         key: String,
@@ -61,7 +66,59 @@ pub enum Row {
         paused: Option<Millis>,
         /// What it works at is compacting the context.
         compacting: bool,
+        /// What the turn warns of; they stand on this line while it runs.
+        warnings: Vec<Warning>,
     },
+}
+
+/// One picture of [`Row::Viewed`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct Looked {
+    /// The step that looked at it first.
+    pub item: String,
+    pub path: String,
+    /// Only steps under way opened it, so its file may not be there yet.
+    pub pending: bool,
+}
+
+/// One warning of the running turn (`WorkingWindowWarning`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Warning {
+    pub id: String,
+    pub title: Option<String>,
+    pub words: String,
+    /// How often the turn said it.
+    pub count: u32,
+}
+
+/// Takes the running turn's warnings out of the rows (`isWorkingWindowWarning`): what only
+/// informs and what one can answer stays where it was said.
+fn take_warnings(rows: &mut Vec<Row>, run: &str) -> Vec<Warning> {
+    let mut warnings = Vec::new();
+    rows.retain(|row| {
+        let Row::Item(item) = row else { return true };
+        let Kind::Notice {
+            words,
+            info: false,
+            sign_in: false,
+            count,
+            title,
+        } = &item.kind
+        else {
+            return true;
+        };
+        if item.run.as_deref() != Some(run) {
+            return true;
+        }
+        warnings.push(Warning {
+            id: item.id.clone(),
+            title: title.clone(),
+            words: words.clone(),
+            count: *count,
+        });
+        false
+    });
+    warnings
 }
 
 impl Row {
@@ -75,7 +132,8 @@ impl Row {
             | Self::Card { key, .. }
             | Self::Group { key, .. }
             | Self::Live { key, .. }
-            | Self::More { key, .. } => key,
+            | Self::More { key, .. }
+            | Self::Viewed { key, .. } => key,
             Self::Working { .. } => "working",
         }
     }
@@ -186,6 +244,7 @@ pub fn rows_with(
         );
     }
     if let Some(run) = latest.filter(|run| run.status == RunStatus::Running) {
+        let warnings = take_warnings(&mut rows, &run.id);
         // It heads the turn: under the message that began it, above the work, as in the web app.
         let of_turn = |row: &Row| match row {
             Row::Item(item) | Row::Answer(item) => item.run.as_ref() == Some(&run.id),
@@ -202,6 +261,7 @@ pub fn rows_with(
                 since: run.started,
                 paused: paused_since(thread, asks),
                 compacting: compacting(thread, &run.id),
+                warnings,
             },
         );
     }
@@ -263,8 +323,10 @@ fn push_steps(rows: &mut Vec<Row>, steps: &mut Vec<Arc<Item>>, live: bool, open:
     let (Some(first), Some(last)) = (steps.first(), steps.last()) else {
         return;
     };
+    let viewed = viewed_under(steps);
     if steps.len() == 1 {
         rows.extend(steps.drain(..).map(Row::Item));
+        rows.extend(viewed);
         return;
     }
     let key = format!("group:{}", first.id);
@@ -288,6 +350,39 @@ fn push_steps(rows: &mut Vec<Row>, steps: &mut Vec<Arc<Item>>, live: bool, open:
         rows.extend(steps.drain(..).map(Row::Member));
     }
     steps.clear();
+    rows.extend(viewed);
+}
+
+/// `workEntriesViewedImages`: the distinct pictures a run of steps opened, in viewing order. What
+/// failed does not count, and one that only a step under way has opened is not asked for yet.
+fn viewed_under(steps: &[Arc<Item>]) -> Option<Row> {
+    let mut pictures: Vec<Looked> = Vec::new();
+    for item in steps {
+        let Kind::Tool(tool) = &item.kind else {
+            continue;
+        };
+        let Some(path) = &tool.viewed else {
+            continue;
+        };
+        if tool.declined || work::failed(item) {
+            continue;
+        }
+        let pending = item.status == Status::Running;
+        match pictures.iter_mut().find(|picture| picture.path == *path) {
+            Some(picture) if picture.pending && !pending => {
+                picture.item.clone_from(&item.id);
+                picture.pending = false;
+            }
+            Some(_) => {}
+            None => pictures.push(Looked {
+                item: item.id.clone(),
+                path: path.clone(),
+                pending,
+            }),
+        }
+    }
+    let key = format!("viewed:{}", steps.first()?.id);
+    (!pictures.is_empty()).then_some(Row::Viewed { key, pictures })
 }
 
 /// How many subagents of a turn are listed before the rest is asked for (`INLINE_AGENT_LIMIT`).
@@ -486,7 +581,11 @@ fn segment_rows(
         // What started the turn is its first line, folded or not.
         let stays = matches!(
             segment[index].kind,
-            Kind::Error(_) | Kind::Plan { .. } | Kind::Compaction { .. } | Kind::Wake(_)
+            Kind::Error(_)
+                | Kind::Plan { .. }
+                | Kind::Compaction { .. }
+                | Kind::Wake(_)
+                | Kind::Page(_)
         );
         let work = !waits && !stays;
         let kept = in_sight.contains(segment[index].id.as_str());
@@ -550,6 +649,7 @@ fn fold_label(segment: &[Arc<Item>], run: Option<&RunTimes>, continued: bool) ->
 mod tests {
     use super::*;
     use crate::events::Author;
+    use crate::pictures::written_mark;
     use crate::requests::{Approval, Waiting};
     use crate::thread::{Status, ToolKind};
 
@@ -573,6 +673,7 @@ mod tests {
             retried: false,
             author: Author::You,
             fresh: false,
+            script: None,
         };
         item(id, run, kind)
     }
@@ -597,6 +698,8 @@ mod tests {
             omitted: false,
             description: String::new(),
             declined: false,
+            pictures: 0,
+            viewed: None,
             changes: Vec::new(),
         });
         item(id, run, kind)
@@ -619,6 +722,7 @@ mod tests {
                     status: *status,
                     started: Some(0),
                     completed: (*status != RunStatus::Running).then_some(1_600),
+                    retry_preparation: false,
                 })
                 .collect(),
             older: Older::None,
@@ -638,6 +742,94 @@ mod tests {
                 row => row.key().to_owned(),
             })
             .collect()
+    }
+
+    #[test]
+    fn the_pictures_a_group_looked_at_stand_under_its_line() {
+        let looked = |id: &str, path: &str, status: Status| {
+            let mut item = Item::clone(&tool(id, "r"));
+            item.status = status;
+            if let Kind::Tool(tool) = &mut item.kind {
+                tool.viewed = Some(path.into());
+            }
+            Arc::new(item)
+        };
+        let view = thread(
+            vec![
+                looked("one", "a.png", Status::Running),
+                looked("two", "a.png", Status::Done),
+                looked("three", "failed.png", Status::Failed),
+                looked("four", "b.png", Status::Running),
+            ],
+            &[("r", RunStatus::Completed)],
+        );
+        let picture = |item: &str, path: &str, pending| Looked {
+            item: item.into(),
+            path: path.into(),
+            pending,
+        };
+        let pictures = vec![
+            picture("two", "a.png", false),
+            picture("four", "b.png", true),
+        ];
+        let mut steps = view.items.to_vec();
+        let mut lines = Vec::new();
+        push_steps(&mut lines, &mut steps, false, &HashSet::new());
+        let keys: Vec<&str> = lines.iter().map(Row::key).collect();
+        assert_eq!(keys, ["group:one", "viewed:one"]);
+        assert!(matches!(&lines[1], Row::Viewed { pictures: seen, .. } if *seen == pictures));
+        // Under the steps of an opened group, and under a single step's own row.
+        let mut steps = view.items.to_vec();
+        let mut lines = Vec::new();
+        let open = HashSet::from(["group:one".to_owned()]);
+        push_steps(&mut lines, &mut steps, false, &open);
+        assert_eq!(lines.len(), 6);
+        assert_eq!(lines.last().map(Row::key), Some("viewed:one"));
+        let mut steps = vec![looked("two", "a.png", Status::Done)];
+        let mut lines = Vec::new();
+        push_steps(&mut lines, &mut steps, false, &HashSet::new());
+        let keys: Vec<&str> = lines.iter().map(Row::key).collect();
+        assert_eq!(keys, ["two", "viewed:two"]);
+    }
+
+    /// The cases of upstream's `deriveWorkspaceMutationId` tests.
+    #[test]
+    fn what_the_agent_may_have_written_is_told_apart() {
+        let step = |id: &str, kind: ToolKind, status: Status| {
+            let mut item = Item::clone(&tool(id, "r"));
+            item.status = status;
+            if let Kind::Tool(tool) = &mut item.kind {
+                tool.kind = kind;
+            }
+            Arc::new(item)
+        };
+        let mark = |items: Vec<Arc<Item>>| written_mark(&thread(items, &[]));
+        let done = Status::Done;
+        assert_eq!(mark(vec![step("look", ToolKind::Search, done)]), None);
+        assert_eq!(
+            mark(vec![
+                step("edit", ToolKind::Edit, done),
+                answer("reply", "r"),
+                step("command", ToolKind::Command, Status::Running),
+            ]),
+            Some((Some("edit".into()), None, 0))
+        );
+        assert_eq!(
+            mark(vec![
+                step("edit", ToolKind::Edit, done),
+                step("mcp", ToolKind::Other, done),
+            ]),
+            Some((Some("mcp".into()), None, 0))
+        );
+        // An earlier background tool that finishes after a later one changes it.
+        let of = |status| {
+            mark(vec![
+                step("background", ToolKind::Command, status),
+                step("check", ToolKind::Command, done),
+            ])
+        };
+        assert_eq!(of(Status::Running), Some((Some("check".into()), None, 1)));
+        assert_ne!(of(Status::Running), of(done));
     }
 
     #[test]
@@ -792,6 +984,7 @@ mod tests {
                 retried: false,
                 author: Author::You,
                 fresh: false,
+                script: None,
             };
             item(id, run, kind)
         };
@@ -838,7 +1031,8 @@ mod tests {
             Some(&Row::Working {
                 since: Some(0),
                 paused: Some(300),
-                compacting: false
+                compacting: false,
+                warnings: Vec::new()
             })
         );
         // Even in a turn that is over, what still waits is not folded away.

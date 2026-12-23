@@ -227,6 +227,12 @@ pub enum Action {
     Unwatch {
         number: u64,
     },
+    /// Follows something of a device hub. It is told as [`Event::Seen`] and given up by
+    /// [`Action::Unwatch`].
+    DeviceHub {
+        number: u64,
+        follow: crate::devices::hub::Follow,
+    },
     /// Watches a device's screen. It is told and given up as a tab of the browser is.
     Screen {
         number: u64,
@@ -702,6 +708,7 @@ impl Worker {
                     | Action::Tell { .. }
                     | Action::Unwatch { .. }
                     | Action::Screen { .. }
+                    | Action::DeviceHub { .. }
                     | Action::BrowserFile { .. }) => self.watching(action),
                     action @ (Action::Decide { .. }
                     | Action::Answer { .. }
@@ -785,6 +792,7 @@ impl Worker {
                     | Action::Tell { .. }
                     | Action::Unwatch { .. }
                     | Action::Screen { .. }
+                    | Action::DeviceHub { .. }
                     | Action::BrowserFile { .. }) => self.watching(action),
                     action @ (Action::Decide { .. }
                     | Action::Answer { .. }
@@ -1036,6 +1044,15 @@ impl Worker {
                 let (session, trust) = (self.session.clone(), self.trust.clone());
                 tokio::spawn(screen::run(session, trust, screen, inbox, tell));
             }
+            Action::DeviceHub { number, follow } => {
+                let tell = Arc::new(self.seen(number));
+                let (outbox, inbox) = tokio::sync::mpsc::unbounded_channel();
+                self.watches.add(number, outbox);
+                let (session, trust) = (self.session.clone(), self.trust.clone());
+                tokio::spawn(crate::devices::hub::run(
+                    session, trust, follow, inbox, tell,
+                ));
+            }
             Action::Tell { number, message } => self.watches.send(number, message.0),
             Action::Unwatch { number } => self.watches.stop(number),
             Action::BrowserFile { number, job } => {
@@ -1238,6 +1255,16 @@ async fn fetch(
 ) -> Result<File, Refusal> {
     let bytes: Arc<[u8]> = match source {
         Source::File(bytes) => bytes,
+        // As a browser's broken picture, whatever went wrong: it is not asked again by itself.
+        Source::Web(address) => match http::foreign(&address, trust).await {
+            Ok(bytes) => bytes.into(),
+            Err(error) => {
+                return Err(Refusal {
+                    tag: String::new(),
+                    text: error.to_string(),
+                });
+            }
+        },
         Source::Own(path) => match http::own_file(origin, trust, &path, token).await {
             Ok(bytes) => bytes.into(),
             Err(error) => return Err(calls::not_reached(&error.to_string())),

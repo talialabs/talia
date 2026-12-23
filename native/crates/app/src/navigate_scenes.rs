@@ -1,0 +1,126 @@
+//! Made-up long threads to get around in, for pictures and tests.
+
+use std::sync::Arc;
+
+use serde_json::json;
+use talia_native_client::requests::{Approval, Reply, Waiting};
+use talia_native_client::thread::{Item, Kind, Older, RunStatus, Status, ThreadView};
+
+use crate::app::App;
+use crate::scenes::{self, NOW};
+
+pub const ALL: &[(&str, scenes::Scene)] = &[
+    ("turns", |app| long(app, false, Older::None)),
+    ("turns-dark", |app| long(app, true, Older::None)),
+    ("turns-older", |app| long(app, false, Older::More)),
+    ("turns-away", |app| away(app, false)),
+    ("turns-away-dark", |app| away(app, true)),
+    ("thread-find", |app| found(app, false)),
+    ("thread-find-dark", |app| found(app, true)),
+];
+
+const ANSWERS: [&str; 3] = [
+    "The lamp room is dry again. I changed nothing else.",
+    "Yes. The lamp turns once in ten seconds, and the lens has two panels, so a ship sees a flash every five.",
+    "I found three places that read the tide table:\n\n1. `chart.rs` for the depth\n2. `log.rs` for the entry of the day\n3. `quay.rs` for the water at the steps\n\nOnly the last one rounds up.",
+];
+
+/// A thread of forty turns, the first ones older than what is loaded when `older` says so.
+fn thread(older: Older) -> ThreadView {
+    let turns = 40;
+    let ids: Vec<String> = (0..turns).map(|turn| format!("r{turn}")).collect();
+    let mut items: Vec<Arc<Item>> = Vec::new();
+    for (turn, run) in ids.iter().enumerate() {
+        let question = format!("Question {} about the lighthouse", turn + 1);
+        items.push(message(scenes::user(
+            &format!("ask-{turn}"),
+            run,
+            &question,
+        )));
+        let said = ANSWERS[turn % ANSWERS.len()];
+        items.push(message(scenes::answer(
+            &format!("answer-{turn}"),
+            run,
+            said,
+        )));
+    }
+    let runs: Vec<(&str, RunStatus)> = { ids.iter() }
+        .map(|id| (id.as_str(), RunStatus::Completed))
+        .collect();
+    let mut view = scenes::thread_of(items, &runs);
+    view.older = older;
+    view
+}
+
+/// With the id of the message it is, as the server names messages.
+fn message(item: Arc<Item>) -> Arc<Item> {
+    let mut item = Arc::unwrap_or_clone(item);
+    item.message = Some(item.id.clone());
+    Arc::new(item)
+}
+
+fn long(app: &mut App, dark: bool, older: Older) {
+    scenes::show(app, dark, thread(older));
+    if let Some(main) = app.main_mut() {
+        main.set_config(&json!({"threadFind": true, "settings": {}}));
+    }
+}
+
+/// Some way up, with an approval waiting below and the overview under the pointer.
+fn away(app: &mut App, dark: bool) {
+    let mut thread = thread(Older::None);
+    let mut items = thread.items.to_vec();
+    items.push(waiting());
+    thread.items = items.into();
+    scenes::show(app, dark, thread);
+    if let Some(main) = app.main_mut() {
+        main.set_config(&json!({"threadFind": true, "settings": {}}));
+        main.navigate.over = true;
+        main.navigate.hover = Some(31);
+        main.go_to_turn(30);
+    }
+}
+
+/// An approval that waits at the end.
+pub fn waiting() -> Arc<Item> {
+    let approval = Approval {
+        request: "request-1".into(),
+        what: "command".into(),
+        prompt: "cargo test --all".into(),
+        files: Vec::new(),
+        reason: String::new(),
+        app: String::new(),
+        options: None,
+        waiting: Waiting {
+            reply: Reply::Live,
+            pending: true,
+            since: Some(NOW - 5_000),
+            decision: None,
+        },
+    };
+    scenes::item("approve", "r39", Status::Running, Kind::Approval(approval))
+}
+
+/// Find open, with an answer that shows a hit a few turns up.
+fn found(app: &mut App, dark: bool) {
+    long(app, dark, Older::None);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    main.open_find(NOW);
+    if let Some(find) = &mut main.navigate.find {
+        find.query.replace_text("lamp");
+    }
+    main.find_typed(NOW);
+    main.find_tick(NOW + 1_000);
+    scenes::answer_call(
+        main,
+        "orchestration.searchThread",
+        json!({"snapshotSequence": 1, "totalMatches": 27, "activeIndex": 24,
+            "match": {"entryId": "answer-36", "runId": "r36", "occurrence": 0},
+            "navigation": [
+                {"entryId": "answer-34", "runId": "r34", "startIndex": 23, "count": 1},
+                {"entryId": "answer-36", "runId": "r36", "startIndex": 24, "count": 1},
+                {"entryId": "answer-37", "runId": "r37", "startIndex": 25, "count": 1}]}),
+    );
+}

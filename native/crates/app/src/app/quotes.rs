@@ -26,6 +26,8 @@ pub struct State {
     /// Where "Cite" shows, for its shortcut: the comment opens there.
     pub at: std::cell::Cell<[f32; 2]>,
     pub editor: Option<Editor>,
+    /// The chip of a comment on lines whose card is open, and where it was pressed.
+    pub peek: Option<(String, [f32; 2])>,
 }
 
 /// The comment of one chip, while it is written.
@@ -263,7 +265,7 @@ impl Main {
     }
 
     /// Whether the field takes words now.
-    pub(super) fn takes_quote(&self) -> bool {
+    pub(crate) fn takes_quote(&self) -> bool {
         let asked = self.question().zip(self.ask());
         let Some((asked, ask)) = asked else {
             return true;
@@ -275,9 +277,10 @@ impl Main {
     /// A press on a quote's chip opens its comment. False for a chip of something else.
     pub fn open_comment(&mut self, link: &str, at: [f32; 2]) -> bool {
         let Some(found) = quotes::collect(link).into_iter().next() else {
-            return false;
+            return self.peek_line_comment(link, at);
         };
         self.close_comment();
+        self.quotes.peek = None;
         let said = found.quote.comment.clone().unwrap_or_default();
         let mut comment = TextEdit::new(said.as_str());
         comment.set_caret(said.len());
@@ -377,6 +380,7 @@ impl Main {
         self.close_comment();
         self.quotes.editor = None;
         self.quotes.cited = None;
+        self.quotes.peek = None;
     }
 
     /// "Save and send".

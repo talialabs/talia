@@ -2,7 +2,9 @@
 //! it answered (the web app's `ShellCommandBlock`, `CommandOutputPanel` and `V2ItemInspector`).
 
 use rune::{Color, El, ScrollSpec, Span, TextStyle, Tx, col, hex, row, text};
+use rune_kit::syntax::Highlighter;
 use rune_kit::{Button, ButtonVariant, ControlSize};
+use talia_native_client::background::command_language;
 use talia_native_client::output::{Color as Ink, Detail, Fetch, Style, Styled};
 use talia_native_client::thread::{Item, Status, Tool, ToolKind};
 use talia_native_client::work;
@@ -19,12 +21,14 @@ pub const WHOLE: &str = "whole:";
 /// Whether there is something to open.
 #[must_use]
 pub fn opens(tool: &Tool) -> bool {
-    match tool.kind {
-        ToolKind::Command => !tool.subject.is_empty(),
-        ToolKind::Edit => true,
-        ToolKind::Other => tool.omitted || !tool.output.is_empty() || !tool.args.is_empty(),
-        ToolKind::Search | ToolKind::Web => tool.subject.contains('\n'),
-    }
+    let pictured = tool.pictures > 0 || tool.viewed.is_some();
+    pictured
+        || match tool.kind {
+            ToolKind::Command => !tool.subject.is_empty(),
+            ToolKind::Edit => true,
+            ToolKind::Other => tool.omitted || !tool.output.is_empty() || !tool.args.is_empty(),
+            ToolKind::Search | ToolKind::Web => tool.subject.contains('\n'),
+        }
 }
 
 pub fn body(look: &Look, item: &Item, tool: &Tool, root: Option<&str>, aside: &Aside) -> El {
@@ -53,6 +57,13 @@ fn mono(look: &Look, words: &str) -> El {
         .selectable(true)
 }
 
+/// A command in the colours of its words (`ShellCommandBlock`). A script inside it, such as a
+/// heredoc's, keeps the shell's.
+pub(crate) fn shell_words(look: &Look, command: &str) -> El {
+    let words = Highlighter::builtin().highlight(Some(command_language(command)), command);
+    mono(look, command).spans(look.syntax_theme().spans(&words, 0))
+}
+
 fn quiet(look: &Look, words: &str) -> El {
     text(words).font(TINY.italic()).color(look.muted).wrap()
 }
@@ -72,7 +83,7 @@ fn command(look: &Look, id: &str, tool: &Tool, whole: bool, detail: Option<&Deta
         .py(6.0)
         .gap(8.0)
         .child(text("$").font(CODE).color(look.muted))
-        .child(col().grow(1.0).min_w(0.0).child(mono(look, shown)))
+        .child(col().grow(1.0).min_w(0.0).child(shell_words(look, shown)))
         .children(exit.map(|exit| text(format!("exit {exit}")).font(CODE).color(look.failed)));
     let more = long.then(|| {
         let key = format!("{WHOLE}{id}");

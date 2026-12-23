@@ -10,6 +10,7 @@ use std::sync::Arc;
 use rune::{PointerPress, TextEdit};
 use talia_native_client::archive::{self, Entry, Group};
 use talia_native_client::connection::State as Connection;
+use talia_native_client::notices::undo::Claim;
 use talia_native_client::threads::actions;
 use talia_native_client::{Call, NOT_REACHED};
 
@@ -97,7 +98,7 @@ impl Main {
         }
     }
 
-    fn load_archive(&mut self) {
+    pub(in crate::app) fn load_archive(&mut self) {
         self.archive.asked += 1;
         let number = self.archive.asked;
         self.archive.asking = Some(number);
@@ -173,6 +174,7 @@ impl Main {
         if self.archive_busy(thread) {
             return;
         }
+        self.forget_undo(thread, &[Claim::Archive]);
         let id = thread.to_owned();
         self.archive.unarchiving.insert(id.clone());
         let command = self.new_id("command");

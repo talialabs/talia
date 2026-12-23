@@ -33,6 +33,7 @@ pub enum Stage {
 }
 
 #[derive(Clone, Copy, Debug, Serialize)]
+#[cfg_attr(test, derive(serde::Deserialize))]
 pub struct Migration {
     current: usize,
     total: usize,
@@ -141,21 +142,34 @@ fn unavailable(request: &Request, migration: Option<Migration>) -> Response {
     (StatusCode::SERVICE_UNAVAILABLE, headers, safety, body).into_response()
 }
 
+/// Upstream's `startup.raw.html`, with our name in the title.
+const STARTUP_PAGE: &str = include_str!("startup.html");
+
+/// The hint always takes its space, so a long step does not shift the centered
+/// page.
+const LONG_MIGRATION_HINT: &str =
+    "This step can take a while with a lot of chat history. talia opens when it's done.";
+
+/// Upstream's `startupPage`.
 fn page(migration: Option<Migration>) -> String {
     let content = match migration {
-        Some(Migration { current, total, .. }) => {
-            format!("<h1>Finishing update</h1><p>Step {current} of {total}</p>")
+        Some(Migration {
+            current,
+            total,
+            long,
+        }) => {
+            // Prints as JavaScript does: these are all between 0 and 100.
+            let done = (current as f64 - 1.0) / total as f64 * 100.0;
+            let off = if long { "" } else { " off" };
+            format!(
+                "<h1>Finishing update</h1><div class=\"track\"><div style=\"width:{done}%\">\
+                 </div></div><p>Step {current} of {total}</p>\
+                 <p class=\"hint{off}\">{LONG_MIGRATION_HINT}</p>"
+            )
         }
         None => "<h1>Starting talia…</h1><p>The app opens when startup finishes.</p>".to_owned(),
     };
-    format!(
-        "<!doctype html><html><head><meta charset=\"utf-8\" />\
-         <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\" />\
-         <meta http-equiv=\"refresh\" content=\"1\" /><title>Starting talia</title>\
-         <style>:root{{color-scheme:light dark}}body{{margin:0;min-height:100vh;display:grid;\
-         place-content:center;text-align:center;font:15px system-ui}}h1{{font-size:17px;\
-         font-weight:500}}</style></head><body>{content}</body></html>"
-    )
+    STARTUP_PAGE.replace("__content__", &content)
 }
 
 /// The features' routes and the socket.
@@ -454,6 +468,25 @@ mod tests {
         let app = Router::new().fallback(|| async { "served" });
         sender.send_replace(Stage::Ready(Box::new(any_service(app))));
         assert_eq!(waiting.await.unwrap().1, "served");
+    }
+
+    #[derive(serde::Deserialize)]
+    struct Recorded {
+        migration: Option<Migration>,
+        page: String,
+    }
+
+    #[test]
+    fn the_start_page_is_upstreams() {
+        let recorded = include_str!("../tests/upstream/page.expected.json");
+        let recorded: Vec<Recorded> = serde_json::from_str(recorded).unwrap();
+        assert!(recorded.len() > 1);
+        for theirs in recorded {
+            assert_eq!(
+                page(theirs.migration),
+                theirs.page.replace("T3 Code", "talia")
+            );
+        }
     }
 
     #[test]
