@@ -604,3 +604,31 @@ it worked); `app/src/app/rewind.rs` acts, `app/src/rewind_view.rs` asks.
   reference.
 - The message is only in memory until the thread shows the rewind: quitting in
   between loses it.
+
+## Links of answers
+
+What a link names is decided in `client/src/links.rs`, held against the web
+app's own functions under Node (`client/tests/upstream/links.mjs`). The screen
+is `app/src/links_view.rs`, its state and requests `app/src/app/links.rs`.
+
+- A press on a link to a pull request or an issue of a project opens it beside
+  the thread, a thread link opens the thread, any other web page the browser.
+  With ⌘, Ctrl, Shift or Alt everything on the web goes to the browser.
+- A thread link is a chip with the thread's title, as in the web app. The words
+  of the answer are rewritten for that before they are drawn. A thread the list
+  does not hold (archived) is asked for once with
+  `orchestration.getThreadLinkMetadata`; the last answer of a turn counts too.
+- A card opens after 350 ms under the pointer and closes 120 ms after it left.
+  A pull request or an issue is read when its card opens, once, and kept.
+- As in the web app a pull request or issue link carries no state of its own:
+  the state is in the card.
+
+Missing:
+
+- A forge's sign other than GitHub's (the rest get the globe), and a project's
+  picture on a thread chip.
+- A card for a link to one comment or commit shows the pull request only.
+- Issues of a tracker that is not the repository's forge (Linear).
+- The settings that send these links to the browser or open pages inside the app.
+- Quoting a passage of an answer with a thread link may mark the wrong words:
+  positions are counted in the rewritten words.

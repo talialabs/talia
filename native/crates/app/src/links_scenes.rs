@@ -45,17 +45,18 @@ pub(crate) fn answered(app: &mut App, dark: bool) {
 }
 
 /// The answer with the card of this link open.
-fn open(app: &mut App, dark: bool, url: &str) {
+/// `rect` is where the link stands in the picture.
+fn open(app: &mut App, dark: bool, url: &str, rect: [f32; 4]) {
     answered(app, dark);
     let now = app.time();
     let Some(main) = app.main_mut() else { return };
-    if let Some(due) = main.point_link(Some((url, [400.0, 300.0, 160.0, 18.0])), now) {
+    if let Some(due) = main.point_link(Some((url, rect)), now) {
         main.link_card_tick(due);
     }
 }
 
 pub(crate) fn pull(app: &mut App, dark: bool) {
-    open(app, dark, PULL);
+    open(app, dark, PULL, [632.0, 146.0, 305.0, 18.0]);
     let Some(main) = app.main_mut() else { return };
     let preview = json!({
         "projectId": "p1", "repository": "harbour/lighthouse", "number": 44,
@@ -67,11 +68,11 @@ pub(crate) fn pull(app: &mut App, dark: bool) {
 }
 
 pub(crate) fn issue(app: &mut App, dark: bool) {
-    open(app, dark, ISSUE);
+    open(app, dark, ISSUE, [354.0, 170.0, 42.0, 18.0]);
     let Some(main) = app.main_mut() else { return };
     issues_scenes::answer(main, "issues.detail", Ok(issues_scenes::detail()));
 }
 
 pub(crate) fn thread(app: &mut App, dark: bool) {
-    open(app, dark, THREAD);
+    open(app, dark, THREAD, [534.0, 169.0, 217.0, 18.0]);
 }
