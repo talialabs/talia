@@ -732,8 +732,9 @@ fn claims(pane: El, id: app::PaneId) -> El {
     })
     .on_any_press(move |app: &mut App, _, _, tx: &mut Tx| app.pressed_in(id, tx))
     .on_focus_within_change(move |app: &mut App, within: bool, tx: &mut Tx| {
-        // A menu gives the caret back to the pane that a press left: it goes from there.
-        if within && !pane_view::comes_back(app, id, tx) {
+        // A menu gives the caret back to the pane that a press left: it goes from there. The
+        // palette gives it back to the thread beside which it just opened more of it.
+        if within && !pane_view::comes_back(app, id, tx) && !pane_view::is_looked_at(app, id) {
             app.keyboard_in(id, tx);
         }
     })

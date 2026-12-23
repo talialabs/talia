@@ -247,10 +247,16 @@ fn front(app: &App) -> Option<PaneId> {
 pub(crate) fn follow_caret(app: &mut App, tx: &mut Tx) {
     if let Some(pane) = app.caret_pane(tx)
         && Some(pane) != front(app)
-        && !app.main().is_some_and(|main| shows_more_of(main, pane))
+        && !is_looked_at(app, pane)
     {
         app.keyboard_in(pane, tx);
     }
+}
+
+/// The front pane shows more of what is in this one, and stays the front one when the caret is or
+/// comes here.
+pub(crate) fn is_looked_at(app: &App, caret: PaneId) -> bool {
+    app.main().is_some_and(|main| shows_more_of(main, caret))
 }
 
 /// Whether the front pane shows something to look at of the thread in `caret`'s pane, such as its
