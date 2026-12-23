@@ -9,8 +9,8 @@ use serde_json::Value;
 use talia_app::{Registry, ServerOptions, Want};
 use talia_claude::ClaudeModels;
 use talia_kernel::{
-    DriverList, Env, ModelApis, ProviderSnapshots, Sessions, SettingsReader, TextGenerator,
-    TextQuestion,
+    DriverList, Env, ModelApis, ProviderSnapshots, SecretReader, Sessions, SettingsReader,
+    TextGenerator, TextQuestion, instance_references, resolve_instance, unreadable_instance,
 };
 use talia_prims::clock::Clock;
 
@@ -24,12 +24,13 @@ pub(crate) struct Writers {
     clock: Arc<dyn Clock>,
 }
 
-/// What the writers ask the server for: whether an instance can write now, and
-/// the models Claude is asked with.
+/// What the writers ask the server for: whether an instance can write now, the
+/// secrets it names, and the models Claude is asked with.
 #[derive(Clone)]
 pub(crate) struct Health {
     pub settings: Want<dyn SettingsReader>,
     pub providers: Want<dyn ProviderSnapshots>,
+    pub secrets: Want<dyn SecretReader>,
     pub apis: Want<dyn ModelApis>,
     pub models: Want<ClaudeModels>,
     pub sessions: Want<dyn Sessions>,
@@ -40,6 +41,7 @@ impl Health {
         Self {
             settings: app.wants(),
             providers: app.wants(),
+            secrets: app.wants(),
             apis: app.wants(),
             models: app.wants(),
             sessions: app.wants(),
@@ -89,6 +91,22 @@ impl Writers {
             selection: writer.selection,
             ..question.clone()
         }))
+    }
+
+    /// The question with the secrets its instance names put in, for the driver
+    /// that runs it.
+    async fn hydrated(&self, question: &TextQuestion) -> Result<Option<TextQuestion>, String> {
+        if instance_references(&question.instance).is_empty() {
+            return Ok(None);
+        }
+        let mut asked = question.clone();
+        let reader = self.health.secrets.get().map(Arc::as_ref);
+        let unreadable = resolve_instance(reader, &mut asked.instance).await;
+        if unreadable.is_empty() {
+            Ok(Some(asked))
+        } else {
+            Err(unreadable_instance(&unreadable))
+        }
     }
 
     fn of(&self, driver: &str) -> Option<&dyn TextGenerator> {
@@ -149,6 +167,8 @@ impl TextGenerator for Writers {
             ),
             None => None,
         };
+        let hydrated = self.hydrated(question).await?;
+        let question = hydrated.as_ref().unwrap_or(question);
         match self.of(driver(question)) {
             Some(generator) => generator.ask(question).await,
             None => Err(super::writer::NO_GENERATOR.to_owned()),

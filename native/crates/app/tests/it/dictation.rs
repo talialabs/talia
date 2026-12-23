@@ -202,7 +202,7 @@ fn a_press_records_and_another_writes_the_words_into_the_field() {
 #[test]
 fn a_quote_in_the_field_stays_a_chip() {
     let (mut runtime, _) = ready();
-    let link = "[Assistant quote](t3-citation://v1/environment/t1/message-source?text=no)";
+    let link = "[Assistant quote](t3-citation://v1/environment/t1/message-source?text=no&start=0&end=2&prefix=&suffix=)";
     let main = runtime.state.main_mut().expect("the main screen");
     main.draft.insert("See ");
     main.draft.insert_pill(link, "no");

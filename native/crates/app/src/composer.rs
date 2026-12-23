@@ -74,6 +74,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .children(crate::clone_banner::view(look, main))
         .children(crate::sign_in_view::notice(look, main))
         .children(limits::notice(look, main, app.now))
+        .children(crate::background_view::lines(look, main, app.now))
         .children(queue(look, main))
         .children(attachments::view(look, main))
         .children(ask::panel(look, main))
@@ -231,10 +232,15 @@ fn attach(look: &Look, on: bool) -> El {
     if !on {
         return button;
     }
-    button.on_press(|_: &mut App, tx: &mut Tx| {
+    button.on_press(|app: &mut App, tx: &mut Tx| {
+        let asked_from = app.place();
         tx.open_files(
             FileDialogOptions::default(),
-            |app: &mut App, chosen, _: &mut Tx| {
+            move |app: &mut App, chosen, _: &mut Tx| {
+                // The files were chosen for the thread the button was pressed on.
+                if app.place() != asked_from {
+                    return;
+                }
                 if let (Some(main), Ok(Some(paths))) = (app.main_mut(), chosen) {
                     main.attach_files(&paths);
                 }
