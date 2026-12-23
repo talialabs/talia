@@ -482,22 +482,22 @@ fn issue_page() -> Runtime<App> {
     runtime
 }
 
-fn chosen_pull(runtime: &Runtime<App>) -> Option<String> {
-    main_of(runtime).pulls.chosen().map(|one| one.key())
+fn panel_pull(runtime: &Runtime<App>) -> Option<String> {
+    main_of(runtime).panel_pull().map(|one| one.key())
 }
 
-/// `IssuesPage` and `PullRequestsPage`: the links of what is open there stay in the app.
+/// `IssuesPage`: the links of what is open there stay in the app, a pull request beside the list.
 #[test]
-fn a_link_on_a_page_opens_the_page_that_lists_what_it_names() {
+fn a_link_on_the_issues_page_opens_beside_its_list() {
     let mut runtime = issue_page();
     click(&mut runtime, PAGE);
     assert_eq!(runtime.take_url_requests(), [PAGE]);
     assert_eq!(main_of(&runtime).page(), Some(Page::Issues));
     click(&mut runtime, PULL);
     assert!(runtime.take_url_requests().is_empty());
-    assert_eq!(main_of(&runtime).page(), Some(Page::Pulls));
+    assert_eq!(main_of(&runtime).page(), Some(Page::Issues));
     let harbour = "github.com:harbour/lighthouse#44";
-    assert_eq!(chosen_pull(&runtime).as_deref(), Some(harbour));
+    assert_eq!(panel_pull(&runtime).as_deref(), Some(harbour));
 
     // The pull request's own text names the issue.
     runtime.update(|app, _| {
@@ -516,14 +516,14 @@ fn a_link_on_a_page_opens_the_page_that_lists_what_it_names() {
 }
 
 #[test]
-fn a_pull_request_linked_to_an_issue_opens_on_its_page_and_beside_a_thread_on_its_host() {
+fn a_pull_request_linked_to_an_issue_opens_beside_the_list_and_beside_a_thread_on_its_host() {
     let linked = "https://github.com/Harbour/Lighthouse/pull/44";
     let mut runtime = issue_page();
     click(&mut runtime, "pull:#44");
     assert!(runtime.take_url_requests().is_empty());
-    assert_eq!(main_of(&runtime).page(), Some(Page::Pulls));
+    assert_eq!(main_of(&runtime).page(), Some(Page::Issues));
     let harbour = "github.com:Harbour/Lighthouse#44";
-    assert_eq!(chosen_pull(&runtime).as_deref(), Some(harbour));
+    assert_eq!(panel_pull(&runtime).as_deref(), Some(harbour));
     let mut runtime = scene("issue-beside");
     click(&mut runtime, "pull:#44");
     assert_eq!(runtime.take_url_requests(), [linked]);

@@ -104,14 +104,21 @@ fn locked(look: &Look, pane: PaneId, wrong: bool, input: &TextEdit, sent: bool) 
     let field = TextInput::new(input)
         .label("File password")
         .width(None)
-        .disabled(sent)
+        // Not disabled: the keyboard stays for the next try.
+        .read_only(sent)
         .on_edit(move |app: &mut App| app.text_in(pane, |pane| pane.pdf_password_input()))
         .on_submit(|app: &mut App, _: &mut Tx| unlock(app))
         .build(&look.kit)
         .key(PASSWORD);
     let button = Button::new("Unlock")
         .variant(ButtonVariant::Neutral)
-        .on_press(|app: &mut App, _: &mut Tx| unlock(app))
+        .on_press(|app: &mut App, tx: &mut Tx| {
+            unlock(app);
+            // As in the web app, where the field has it again after a wrong password.
+            if let Some(main) = app.main_mut() {
+                pane_view::focus(main, tx, PASSWORD);
+            }
+        })
         .build(&look.kit)
         .key("pdf-unlock");
     col()
