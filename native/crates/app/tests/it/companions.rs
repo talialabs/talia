@@ -438,9 +438,11 @@ fn what_stands_beside_has_a_width_in_each_thread_or_one_for_all() {
     // Each its own, as it starts: the next thread's is as wide as at first.
     open(&mut runtime, "t2");
     surface(&mut runtime, Surface::Diff);
-    assert!(same(beside_width(&runtime), start));
+    let now = beside_width(&runtime);
+    assert!(same(now, start), "{now} {start}");
     open(&mut runtime, &first);
-    assert!(same(beside_width(&runtime), wide));
+    let now = beside_width(&runtime);
+    assert!(same(now, wide), "{now} {wide}");
 
     // One for all: what one is given the other has.
     share_widths(&mut runtime, true);
@@ -450,11 +452,14 @@ fn what_stands_beside_has_a_width_in_each_thread_or_one_for_all() {
     let shared = beside_width(&runtime);
     assert!((shared - wide).abs() > 0.03, "{shared} {wide}");
     open(&mut runtime, "t2");
-    assert!(same(beside_width(&runtime), shared));
+    let now = beside_width(&runtime);
+    assert!(same(now, shared), "{now} {shared}");
 
     // Switched off again, each has what it had.
     share_widths(&mut runtime, false);
-    assert!(same(beside_width(&runtime), start));
+    let now = beside_width(&runtime);
+    assert!(same(now, start), "{now} {start}");
     open(&mut runtime, &first);
-    assert!(same(beside_width(&runtime), wide));
+    let now = beside_width(&runtime);
+    assert!(same(now, wide), "{now} {wide}");
 }
