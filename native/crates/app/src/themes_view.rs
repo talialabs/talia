@@ -9,6 +9,7 @@ use crate::app::appearance::{Answer, Editor, GROUPS, SIMPLE, own_look};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE, painted};
 use crate::settings_page::{CONTENT, card, heading, switch};
+use crate::theme_search_view;
 
 /// Cards side by side.
 const ACROSS: usize = 2;
@@ -248,6 +249,12 @@ fn drop_box(look: &Look, file: Option<&str>) -> El {
                 .child(text(words).font(TINY).color(look.muted).truncate()),
         )
         .child(choose)
+        .child(act(
+            look,
+            "theme-search-open".to_owned(),
+            "Search community themes",
+            App::open_theme_search,
+        ))
 }
 
 /// The dialog "Add a theme".
@@ -269,7 +276,9 @@ pub(crate) fn adding(app: &App, main: &Main, dark: bool) -> Option<El> {
             .key(key.to_owned())
     };
     let mut body = Vec::new();
-    if adding.conflicts.is_empty() {
+    if let Some(search) = &adding.search {
+        body = theme_search_view::body(look, main, search);
+    } else if adding.conflicts.is_empty() {
         let empty = adding.paste.text.trim().is_empty();
         let field = TextArea::new(&adding.paste)
             .label("Theme JSON")

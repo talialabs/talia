@@ -7,8 +7,10 @@ use talia_native_client::appearance::{Face, kept};
 
 use super::{App, Main};
 
+mod theme_search;
 mod themes;
 
+pub use theme_search::Search;
 pub(crate) use themes::own_look;
 pub use themes::{Adding, Answer, Editor, GROUPS, Imports, SIMPLE};
 

@@ -2812,10 +2812,23 @@ the web app does it).
 - `rune::Color` is linear light. Numbers in sRGB (a theme's) go in through
   `Color::srgba_u8`, and what the web app mixes in sRGB is encoded first.
 
-Missing against the web app: `lab()`, `lch()` and `color()` in a file; a theme's
-style sheet and code colours; the themes a server publishes (`t3 theme set`);
-editing a theme's name into another installed one does not merge them; black
-chrome; the search of Open VSX and VS Code theme files.
+VS Code theme files (`themes/vscode.rs`, `vscodeThemeImport.ts`) are taken by
+"Add theme" too; `include` is not followed for a file picked by hand, as the web
+app does not.
+
+"Search community themes" (`themes/open_vsx/`) asks open-vsx.org from the device,
+as the web app asks from the page: up to eight openly licensed extensions, the
+package checked against its SHA-256 and the ZIP limits, read in memory only.
+`include` and `.tmTheme` files of a package are read. An installed package is
+replaced as a whole, after a question. A download cannot be stopped; closing the
+dialog drops its result. `tests/upstream/open_vsx.mjs` records the web app's own
+answers. No test asks the real registry.
+
+Missing against the web app: the icons of search results (a palette sign
+instead); `color()` of culori's own `--hsv`, `--lab-d65` and `--lch-d65`; a
+theme's style sheet; editing a theme's name into another installed one does not
+merge them; the themes a server publishes, code colours and black chrome (built
+beside this).
 
 ## Compacting idle threads
 
