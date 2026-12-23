@@ -214,7 +214,13 @@ fn agent_shape(file: &[u8]) -> Option<Decoded> {
     }
     let drawn = super::project_setup::drawn(file, SIDE)?;
     let (width, height) = drawn.size;
-    if drawn.rgba.chunks_exact(4).all(|pixel| pixel[3] == 0) {
+    if drawn
+        .rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .all(|pixel| pixel[3] == 0)
+    {
         return None;
     }
     let side = width.max(height);
