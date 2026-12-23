@@ -352,9 +352,11 @@ pub(crate) fn shell_from_row(
     // Decoded as upstream decodes it, so that defaults are filled in.
     let thread: Thread = talia_json::from_str(&row.payload)?;
     // The list of a thread written before `pullRequests` had one link.
-    let upgraded = (thread.pull_requests.is_none())
-        .then(|| talia_fold::pull_request_links(&thread))
-        .unwrap_or_default();
+    let upgraded = if thread.pull_requests.is_none() {
+        talia_fold::pull_request_links(&thread)
+    } else {
+        Vec::new()
+    };
     let Value::Object(mut thread) = serde_json::to_value(thread)? else {
         return Err(ReadError::Statement("a thread that is not an object"));
     };
