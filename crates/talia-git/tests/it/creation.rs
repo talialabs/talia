@@ -141,6 +141,7 @@ async fn a_last_look_keeps_the_folder() {
             submodules: Some(CountToo {
                 ignored: false,
                 snapshots: true,
+                main_keeps: false,
             }),
             last_look: &last_look,
         };

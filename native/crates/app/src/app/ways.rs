@@ -63,6 +63,8 @@ struct Held {
     then: Option<Then>,
     /// What was to be sent. A change to it takes the send back.
     message: Written,
+    /// The last picture that was begun when the person pressed.
+    pictures: u64,
     /// The field offered a compaction when Send was pressed: what goes after the thread was left
     /// goes behind it all the same.
     compacts: bool,
@@ -102,6 +104,7 @@ impl Main {
             queue,
             then,
             message: self.written_for(thread),
+            pictures: self.pictures_begun(),
             compacts: self.compaction_offer().is_some_and(|offer| !offer.keep),
         };
         self.cancel_held(thread);
@@ -114,6 +117,20 @@ impl Main {
             if held.thread == thread {
                 held.message.pictures.push(picture.clone());
             }
+        }
+    }
+
+    /// Whether a message of the thread waits that was sent off before this picture was begun.
+    pub(super) fn added_since_sent(&self, thread: &str, picture: u64) -> bool {
+        let mut held = self.ways.held.iter();
+        held.any(|held| held.thread == thread && picture > held.pictures)
+    }
+
+    /// Takes a message that waits back, and says why. Nothing when none waits.
+    pub(super) fn take_back_held(&mut self, thread: &str, why: &str) {
+        if self.ways.held.iter().any(|held| held.thread == thread) {
+            self.cancel_held(thread);
+            self.notify(Notice::warning("Message not sent").text(why.to_owned()));
         }
     }
 

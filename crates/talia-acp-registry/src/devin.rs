@@ -1,6 +1,8 @@
-//! Devin has no way to ask before it runs a command. Upstream runs its commands
-//! for it, each behind the thread's approval (`clientTerminals`); until talia
-//! does, Devin works only in a thread that asks for nothing.
+//! Devin has no way to ask before it runs a command, so its commands are run
+//! for it, each behind the thread's approval (`clientTerminals`). One that does
+//! not have that done works only in a thread that asks for nothing: a Devin
+//! that is known only by its greeting, when it is too late to offer it, or one
+//! that speaks version 2 of the protocol, which has no such commands.
 
 use std::path::Path;
 
@@ -10,14 +12,17 @@ use talia_provider::RuntimePolicy;
 
 use crate::settings::{Instance, Source};
 
-const ONLY_FULL_ACCESS: &str = "Devin cannot ask before it runs commands, so it works only with Full access. Switch this thread to Full access, or choose another agent.";
-const NOT_ALLOWED_HERE: &str = "Devin cannot ask before it runs commands, so it works only with Full access, which this server does not allow. Choose another agent.";
+const ONLY_FULL_ACCESS: &str = "Devin cannot ask before it runs commands when it is started like this, so it works only with Full access. Switch this thread to Full access, or choose another agent.";
+const NOT_ALLOWED_HERE: &str = "Devin cannot ask before it runs commands when it is started like this, so it works only with Full access, which this server does not allow. Choose another agent.";
 
-/// The modes a thread with Devin can be put into. `approval-required` is one
-/// although such a thread is refused: the web app shows a mode that is not
-/// listed as the first that is, so a supervised thread would seem to have full
-/// access, and could not be given it either.
-pub const MODES: [&str; 2] = ["approval-required", "full-access"];
+/// Whether an answer to a permission request ends the asking for good
+/// (`devinAnswerablePermissionOptions`). Devin offers it beside its plan, as an
+/// approval for once like the others, in any order.
+#[must_use]
+pub fn is_bypass(option: &Value) -> bool {
+    let id = option["optionId"].as_str();
+    id.is_some_and(|id| id.trim() == "plan_bypass")
+}
 
 /// Why Devin must not work under `policy`.
 #[must_use]

@@ -227,6 +227,9 @@ impl Main {
         }
         self.settings.choosing = None;
         self.settings.problem = None;
+        // A folded section is met folded.
+        self.sharing.unfolded = false;
+        self.sharing.choosing = None;
         self.usage_settings_opened();
         self.links_opened();
         self.close_menu();

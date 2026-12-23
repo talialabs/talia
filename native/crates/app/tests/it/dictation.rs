@@ -12,8 +12,10 @@ use talia_native::app::dictation::Microphone;
 use talia_native::app::settings::Page;
 use talia_native::dictation_scenes::{self, asked, offered, told};
 use talia_native::microphone::{Opened, Recording};
+use talia_native::read_aloud_scenes::{Told, speaker};
 use talia_native::usage_scenes;
 use talia_native::{SIZE, host_with, scenes};
+use talia_native_client::dictation::order::Entry;
 use talia_native_client::dictation::{
     Ask, Chosen, ChosenMicrophone, Failure, Heard, KeyFailure, ModelChange, Offer, Provider,
     VoiceDevice, Way,
@@ -98,6 +100,10 @@ fn woken(runtime: &mut Runtime<App>) {
 }
 
 fn click(runtime: &mut Runtime<App>, key: &str) {
+    // Page Voice is longer than the window.
+    let seen = key.to_owned();
+    runtime.update(move |_, tx| tx.scroll_into_view(seen));
+    settle(runtime);
     runtime.click(key);
     settle(runtime);
     woken(runtime);
@@ -947,13 +953,9 @@ fn the_language_and_microphone_of_this_device_are_used() {
     main.open_settings(Page::Voice);
     settle(&mut runtime);
 
-    click(&mut runtime, "voice-microphone");
-    click(&mut runtime, "microphone:head");
-    assert!(runtime.find("voice-pick").is_none(), "the list is closed");
-    assert_eq!(
-        label(&runtime, "voice-microphone").as_deref(),
-        Some("Microphone: Headset")
-    );
+    // Found ones stand below the system's default until they are moved above it.
+    click(&mut runtime, "microphone-up:device:head");
+    click(&mut runtime, "microphone-up:device:head");
     click(&mut runtime, "voice-language");
     click(&mut runtime, "language:bg");
     assert_eq!(
@@ -962,7 +964,11 @@ fn the_language_and_microphone_of_this_device_are_used() {
     );
     let kept = Store::new(folder.clone()).voice_device();
     assert_eq!(kept.language, "bg");
-    assert_eq!(kept.microphone.as_ref(), Some(&found[1]));
+    let head = Entry::Device {
+        id: found[1].id.clone(),
+        label: found[1].name.clone(),
+    };
+    assert_eq!(kept.order()[0], head);
 
     runtime.update(|app, _| {
         app.main_mut().expect("the main screen").close_settings();
@@ -1253,6 +1259,81 @@ fn a_late_yes_does_not_undo_a_newer_choice_or_end_a_recording() {
     }
 }
 
+/// Settings, Voice with a clock of the test's own, a microphone that counts and a made-up speaker.
+fn mic_tested(name: &str) -> (Runtime<App>, Mic, Rc<Told>) {
+    let folder = std::env::temp_dir().join(format!("talia-mic-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let host = host_with(Store::new(folder), || NOW.with(Cell::get));
+    let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
+    dictation_scenes::ready(&mut runtime.state, false);
+    let mic = Mic::default();
+    let told = Rc::new(Told::default());
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.dictation
+        .set_up(Some(mic.microphone()), false, Chosen::Off);
+    main.dictation.set_speaker(Some(speaker(&told)));
+    main.open_settings(Page::Voice);
+    settle(&mut runtime);
+    (runtime, mic, told)
+}
+
+#[test]
+fn a_test_of_the_microphone_is_recorded_and_played_here_only() {
+    let (mut runtime, mic, told) = mic_tested("play");
+    let before = asked(main_of(&runtime)).len();
+    click(&mut runtime, "microphone-test");
+    assert_eq!(mic.open.get(), 1);
+    click(&mut runtime, "microphone-test");
+    assert_eq!(mic.open.get(), 0, "stopped");
+    click(&mut runtime, "microphone-play");
+    click(&mut runtime, "microphone-play");
+    let log = told.log.borrow().clone();
+    assert!(log[0].starts_with("recording RIFF"), "a WAV file");
+    assert_eq!(&log[1..], ["play", "pause"]);
+    click(&mut runtime, "microphone-test-discard");
+    assert!(runtime.find("microphone-test-panel").is_none());
+    assert_eq!(told.log.borrow().last().map(String::as_str), Some("silent"));
+    assert_eq!(asked(main_of(&runtime)).len(), before, "nothing is sent");
+}
+
+#[test]
+fn a_test_of_the_microphone_ends_by_itself_and_never_keeps_it_open() {
+    let (mut runtime, mic, _told) = mic_tested("ends");
+    click(&mut runtime, "microphone-test");
+    NOW.with(|now| now.set(now.get() + 10_000));
+    woken(&mut runtime);
+    assert_eq!(mic.open.get(), 0, "ten seconds");
+    assert!(runtime.find("microphone-play").is_some());
+
+    click(&mut runtime, "microphone-test");
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").close_settings();
+    });
+    woken(&mut runtime);
+    assert_eq!(mic.open.get(), 0, "the page was left");
+
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .open_settings(Page::Voice);
+    });
+    settle(&mut runtime);
+    click(&mut runtime, "microphone-test");
+    mic.lost.set(true);
+    woken(&mut runtime);
+    assert_eq!(mic.open.get(), 0);
+    assert!(shown(&runtime).contains("The microphone disconnected."));
+
+    mic.lost.set(false);
+    mic.asks.set(true);
+    click(&mut runtime, "microphone-test");
+    assert!(shown(&runtime).contains("Opening microphone"));
+    mic.allowed.set(Some(false));
+    woken(&mut runtime);
+    assert_eq!(mic.open.get(), 0);
+    assert!(runtime.find("microphone-play").is_none());
+}
+
 thread_local! {
     static NOW: Cell<i64> = const { Cell::new(scenes::NOW) };
 }
@@ -1323,4 +1404,54 @@ fn the_keys_of_dictation_record_and_write_down_and_may_be_held() {
     }
     settle(&mut runtime);
     assert_eq!(mic.open.get(), 0);
+}
+
+#[test]
+fn the_dictionary_is_kept_and_goes_with_a_recording() {
+    let folder = std::env::temp_dir().join(format!("talia-voice-words-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let (mut runtime, _mic) = ready_in(Store::new(folder.clone()));
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .open_settings(Page::Voice);
+    });
+    settle(&mut runtime);
+
+    let typed = |runtime: &mut Runtime<App>, words: &str| {
+        for letter in words.chars() {
+            runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+        }
+        runtime.key(KeyEvent::from(Key::Enter));
+        settle(runtime);
+    };
+    click(&mut runtime, "voice-word");
+    typed(&mut runtime, "Talia, Rune");
+    click(&mut runtime, "alias:Talia");
+    typed(&mut runtime, "tall ya");
+    click(&mut runtime, "remove-word:Rune");
+    click(&mut runtime, "voice-fillers");
+
+    let kept = Store::new(folder.clone()).voice_device();
+    assert_eq!(kept.words.len(), 1);
+    assert_eq!(kept.words[0].term, "Talia");
+    assert_eq!(kept.words[0].aliases, ["tall ya"]);
+    assert!(!kept.remove_fillers);
+    assert!(kept.silence_filtering);
+
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").close_settings();
+    });
+    settle(&mut runtime);
+    click(&mut runtime, "dictate");
+    let sent = asked(main_of(&runtime))
+        .iter()
+        .find_map(|ask| match ask {
+            Ask::Start { options, .. } => Some(options.value()),
+            _ => None,
+        })
+        .expect("a recording begun");
+    assert_eq!(sent["speechRemoveFillerWords"], false);
+    assert_eq!(sent["speechCustomWords"][0]["term"], "Talia");
+    let _ = std::fs::remove_dir_all(folder);
 }

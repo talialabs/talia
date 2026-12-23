@@ -33,7 +33,11 @@ pub fn rows(look: &Look, main: &Main, now: Millis) -> Vec<El> {
         ));
     }
     if main.repositories_explained() {
-        let words = "Repositories appear here once this thread changes them.";
+        let words = if main.task_folder().is_some() {
+            "This thread has no repository worktrees yet."
+        } else {
+            "Repositories appear here once this thread changes them."
+        };
         rows.push(
             row()
                 .key("repositories-none")
@@ -51,23 +55,37 @@ pub fn rows(look: &Look, main: &Main, now: Millis) -> Vec<El> {
 /// The key of the row under the list, which its own list opens under.
 const OTHER: &str = "repositories-other";
 
-/// "Other repositories...", which opens the list of those that can be added.
+/// "Other repositories...", which opens the list of those that can be added. While a worktree
+/// is made it says so and does nothing.
 fn other(look: &Look, main: &Main) -> El {
-    let words = "Other repositories...";
-    row()
+    let adding = main.adding_worktree();
+    let words = adding.map_or_else(
+        || "Other repositories...".to_owned(),
+        |name| format!("Adding a worktree of {name}..."),
+    );
+    let line = row()
         .key(OTHER)
         .role("button")
-        .focusable(true)
-        .label(words)
-        .expanded(main.repository_picker_open())
+        .label(words.clone())
         .h(28.0)
         .px(10.0)
         .gap(10.0)
         .radius(7.0)
         .items_center()
-        .hover_fill(look.hover)
         .child(icon(&icons::PLUS, 14.0).color(look.muted))
-        .child(text(words).font(TINY).color(look.muted))
+        .child(
+            text(words)
+                .font(TINY)
+                .color(look.muted)
+                .min_w(0.0)
+                .truncate(),
+        );
+    if adding.is_some() {
+        return line.aria_disabled(true);
+    }
+    line.focusable(true)
+        .expanded(main.repository_picker_open())
+        .hover_fill(look.hover)
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.toggle_repository_picker();
@@ -158,9 +176,11 @@ fn offered(look: &Look, one: Pinned) -> El {
         )
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
-                main.pin_repository(one.clone());
-                // Its row is where the eyes and the keys go next.
-                pane_view::focus(main, tx, &format!("{row_key}/repository-head"));
+                main.pick_repository(one.clone());
+                // A row that is there at once is where the eyes and the keys go next.
+                if main.task_folder().is_none() {
+                    pane_view::focus(main, tx, &format!("{row_key}/repository-head"));
+                }
             }
         })
 }

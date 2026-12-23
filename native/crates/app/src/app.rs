@@ -92,10 +92,12 @@ pub mod project_setup;
 pub mod provider_models;
 pub mod providers;
 pub mod publish;
+pub mod pull_branch;
 pub mod pull_code;
 pub mod pull_edit;
 pub mod pull_lines;
 pub mod pull_review;
+pub(crate) mod pull_sharing;
 pub mod pull_talk;
 pub mod pull_timeline;
 pub mod pulls;
@@ -121,6 +123,7 @@ pub mod shortcuts;
 pub use shortcuts::MenuBar;
 pub mod group_icon;
 pub mod sign_in;
+pub mod snapshot;
 pub mod snooze_options;
 pub mod spread;
 pub mod ssh;
@@ -144,6 +147,7 @@ pub mod updater;
 pub mod updates;
 pub mod upkeep;
 pub mod usage;
+pub mod usage_many;
 pub mod usage_rest;
 pub mod viewer;
 mod waking;
@@ -221,6 +225,10 @@ pub struct App {
     parting_drafts: Vec<String>,
     /// The clipboard's picture, for a paste. Tests give their own.
     pub clipboard: fn() -> Option<Picture>,
+    /// How this system takes a SnapShot; none where it cannot.
+    pub snapshots: Option<std::sync::Arc<dyn talia_native_client::snapshot::Desktop>>,
+    /// A capture is under way.
+    pub(crate) capturing: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// The About page's own state.
     pub about: about::State,
     pub local_env: local_env::State,
@@ -273,6 +281,8 @@ pub struct App {
     pub(crate) dragging: drag::State,
     /// Projects being added to another machine, which spans two servers.
     pub second: second_machine::State,
+    /// Pull request calls held back for the router, and what it has learned.
+    pub(crate) sharing: pull_sharing::State,
     /// New threads spread by load.
     spread: spread::State,
     pub ssh: ssh::State,
@@ -328,6 +338,7 @@ pub struct Main {
     panes: Panes,
     pub field: Field,
     pub(crate) spread: spread::Machine,
+    pub(crate) sharing: pull_sharing::Held,
     pub server: Server,
     pub view: View,
     /// What the sidebar looks for.
@@ -396,6 +407,7 @@ pub struct Main {
     pub pull_timeline: pull_timeline::State,
     pub pull_review: pull_review::State,
     pub pull_talk: pull_talk::State,
+    pub pull_branch: pull_branch::State,
     pub pull_edit: pull_edit::State,
     pub issue_links: issue_links::State,
     pub links: links::State,
@@ -602,6 +614,8 @@ impl App {
             ssh: ssh::State::default(),
             screen: Screen::Pairing(Box::default()),
             clipboard: crate::clipboard::picture,
+            snapshots: None,
+            capturing: std::sync::Arc::default(),
             downloads: None,
             menu_bar: None,
             recent: recent::Recent::default(),
@@ -624,6 +638,7 @@ impl App {
             about: about::State::default(),
             local_env: local_env::State::default(),
             math: rune_kit::math::Client::default(),
+            sharing: pull_sharing::State::new(store.clone(), clock),
             store,
             choices_seen: 0,
             keeper: None,
@@ -788,6 +803,8 @@ impl App {
             }
         })?;
         let mut main = Main::new(Server::Live(client));
+        main.sharing.on = self.sharing_on();
+        main.sharing.saved = Some(saved.origin.clone());
         main.environment = environment;
         main.origin.clone_from(&origin);
         main.sign_in = sign_in::State::at(&saved.origin);
@@ -815,6 +832,7 @@ impl App {
             self.store.voice_device(),
         );
         let reading = self.store.read_aloud();
+        main.dictation.set_speaker(self.speaker.clone());
         main.read_aloud = read_aloud::State::of(self.speaker.clone(), self.waker.clone(), reading);
         main.keep_unsent_of(&self.store, &environment_id, restore);
         main.load_outbox(&self.store, &environment_id, self.clock);
@@ -1106,6 +1124,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= main.send_held(tx);
         changed |= main.send_approved(tx);
         main.each_pane(|main| changed |= main.follow_suggestion());
+        main.each_pane(|main| changed |= main.answer_pull_reveal(tx));
     }
     // After the servers, shown or not, were heard.
     changed |= app.relay_handoff_links();
@@ -1120,6 +1139,8 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= crate::sign_in_view::open_waiting(app, tx);
     changed |= crate::media::open_checked(app, tx);
     changed |= app.spread_tick(tx);
+    let now = app.time();
+    changed |= app.usage_tick(now);
     changed |= app.ssh_tick(tx);
     let now = (app.clock)();
     changed |= app.follow_pull_timeline(now);
@@ -1277,6 +1298,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= alerts::tick(app, now, tx);
     changed |= notices::poll(app, now, tx);
     changed |= app.step_adding();
+    changed |= app.step_sharing();
     if let Some(due) = app.adding_due() {
         tx.wake_at_unix_key(second_machine::WAKE, due);
     }
@@ -1316,6 +1338,7 @@ impl Main {
             panes: Panes::default(),
             field: Field::default(),
             spread: spread::Machine::default(),
+            sharing: pull_sharing::Held::default(),
             server,
             origin: String::new(),
             closing: None,
@@ -1374,6 +1397,7 @@ impl Main {
             pull_timeline: pull_timeline::State::default(),
             pull_review: pull_review::State::default(),
             pull_talk: pull_talk::State::default(),
+            pull_branch: pull_branch::State::default(),
             pull_edit: pull_edit::State::default(),
             issue_links: issue_links::State::default(),
             links: links::State::default(),

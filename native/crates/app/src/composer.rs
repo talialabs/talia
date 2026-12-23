@@ -221,7 +221,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 )
                 .children(
                     main.suggestions()
-                        .map(|shown| mentions::view(look, &shown, over)),
+                        .map(|shown| mentions::view(look, main, &shown, over)),
                 )
                 .on_key(choose::key),
         ))

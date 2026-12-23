@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use serde_json::Value;
 use talia_native_client::catalog::{self, Catalog};
 use talia_native_client::client::Action;
 use talia_native_client::many;
@@ -135,6 +136,13 @@ impl Main {
         kept.map_or(&[], Vec::as_slice)
     }
 
+    /// What a picture of some message being written says about its window.
+    pub(crate) fn draft_source(&self, bytes: &Arc<[u8]>) -> Option<&Value> {
+        let all = self.field.pictures.values().flatten();
+        let mut found = all.filter(|one| Arc::ptr_eq(&one.bytes, bytes));
+        found.find_map(|one| one.source.as_deref())
+    }
+
     pub fn attach(&mut self, picture: Picture) {
         if let Some(thread) = self.thread_id().map(str::to_owned) {
             self.attach_to(&thread, picture);
@@ -142,7 +150,8 @@ impl Main {
     }
 
     pub fn attach_to(&mut self, thread: &str, picture: Picture) {
-        self.take_picture(thread, &picture.name, picture.bytes.to_vec());
+        let bytes = picture.bytes.to_vec();
+        self.take_picture(thread, &picture.name, bytes, picture.source);
     }
 
     /// The picture is ready: it is shown with the message and goes with it.
@@ -169,7 +178,9 @@ impl Main {
         self.make_thumbnail(&picture);
         let kept = self.field.pictures.entry(thread).or_default();
         if let Some(slot) = kept.iter_mut().find(|one| is_old(one)) {
-            *slot = picture;
+            // Drawn on, it is still a picture of that window.
+            let source = slot.source.take().or_else(|| picture.source.clone());
+            *slot = Picture { source, ..picture };
         }
     }
 
