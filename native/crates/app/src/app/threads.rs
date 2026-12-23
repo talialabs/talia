@@ -29,6 +29,7 @@ use talia_native_client::{Action, Call, NOT_REACHED};
 
 use super::Main;
 use super::notices::Notice;
+use super::ways::Then;
 
 #[derive(Default)]
 pub struct State {
@@ -448,7 +449,7 @@ impl Main {
     }
 
     /// Starts the new thread with what is in the message field.
-    pub(super) fn launch(&mut self, tx: &mut Tx) {
+    pub(super) fn launch(&mut self, tx: &mut Tx, then: Option<Then>) {
         let Some(draft) = self.new_draft().filter(|one| one.stage == Stage::Writing) else {
             return;
         };
@@ -492,6 +493,14 @@ impl Main {
             self.notice = Some("Choose a model first.".into());
             return;
         };
+        let prepares = matches!(
+            workspace,
+            Workspace::Worktree { .. } | Workspace::Tracked { .. }
+        );
+        // A project's own commands set a new worktree up only once a person has approved them.
+        if prepares && self.asks_commands_first(&id, &project, then) {
+            return;
+        }
         let text = self.draft_words().trim().to_owned();
         let context = self.review_context(&id, &text);
         let launch = Launch {
@@ -512,10 +521,7 @@ impl Main {
         };
         if let Some(draft) = self.threads.find_mut(&id) {
             draft.stage = Stage::Sending(launch.text.clone());
-            draft.prepares = matches!(
-                launch.workspace,
-                Workspace::Worktree { .. } | Workspace::Tracked { .. }
-            );
+            draft.prepares = prepares;
             draft.launching = Some(Launching {
                 text: launch.text.clone(),
                 pictures: pictures.clone(),

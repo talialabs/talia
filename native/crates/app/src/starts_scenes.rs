@@ -4,10 +4,12 @@
 use std::sync::Arc;
 
 use serde_json::json;
+use talia_native_client::attached::File;
+use talia_native_client::{Action, Event};
 
 use crate::app::starts::create::Form;
 use crate::app::threads::Menu;
-use crate::app::{App, Main};
+use crate::app::{App, Main, Server};
 use crate::scenes::{Scene, answer_call, tools};
 
 pub(crate) const ALL: &[(&str, Scene)] = &[
@@ -25,9 +27,32 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("start-lookup", |app| lookup(app, false)),
     ("start-publish", |app| publishing(app, false)),
     ("start-publish-dark", |app| publishing(app, true)),
+    ("start-commands", |app| commands(app, false)),
+    ("start-commands-dark", |app| commands(app, true)),
     ("start-repositories", |app| several(app, false)),
     ("start-repositories-dark", |app| several(app, true)),
 ];
+
+/// The question before a project's own worktree commands run.
+fn commands(app: &mut App, dark: bool) {
+    crate::scenes::new_thread(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let Some(draft) = main.new_draft() else {
+        return;
+    };
+    let (thread, project) = (draft.row.id.clone(), draft.row.project_id.clone());
+    main.asks_commands_first(&thread, &project, None);
+    let create = "git worktree add \"$T3CODE_WORKTREE_PATH\" -b \"$T3CODE_BRANCH\" \"$T3CODE_BASE_REF\" \\\n  && ln -s \"$T3CODE_PROJECT_ROOT/node_modules\" \"$T3CODE_WORKTREE_PATH/node_modules\"";
+    let found = json!({"commands": [
+        {"kind": "create", "command": create, "approved": false},
+        {"kind": "remove", "command": "git worktree remove --force \"$T3CODE_WORKTREE_PATH\"",
+         "approved": false},
+    ]});
+    answer_call(main, "workspace.layoutCommands", found);
+    answer_session(main, "terminal:operate");
+}
 
 /// The dialog that publishes a folder with no `origin`.
 fn publishing(app: &mut App, dark: bool) {
@@ -52,6 +77,25 @@ fn publishing(app: &mut App, dark: bool) {
     answer_call(main, "server.discoverSourceControl", hosts);
     if let Some(dialog) = &mut main.starts.publishing.dialog {
         dialog.name.replace_text("lighthouse".to_owned());
+    }
+}
+
+/// Answers the request for what this session may do.
+fn answer_session(main: &mut Main, scope: &str) {
+    let Server::Scripted(actions) = &main.server else {
+        return;
+    };
+    let number = actions.iter().rev().find_map(|action| match action {
+        Action::Fetch { number, .. } => Some(*number),
+        _ => None,
+    });
+    if let Some(number) = number {
+        let session = json!({"authenticated": true, "scopes": [scope]});
+        let file = Ok(File {
+            bytes: session.to_string().into_bytes().into(),
+            decoded: None,
+        });
+        main.heard(Event::Fetched { number, file });
     }
 }
 

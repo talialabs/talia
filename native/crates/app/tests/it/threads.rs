@@ -245,6 +245,15 @@ fn a_new_worktree_starts_from_the_default_branch() {
     runtime.click("message");
     enter(&mut runtime, "Go");
     settle(&mut runtime);
+    // The project's own worktree commands are read first; it has none.
+    let (number, _) = asked(&runtime, "workspace.layoutCommands").expect("the read");
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            let answer = Ok(json!({"commands": []}));
+            main.heard(Event::Answered { number, answer });
+        }
+    });
+    settle(&mut runtime);
     let (_, launch) = asked(&runtime, "orchestration.launchThread").expect("a launch");
     assert_eq!(
         launch.payload["workspaceStrategy"],

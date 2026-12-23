@@ -793,6 +793,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         main.note_ways_time(heard);
         changed |= main.take_news(tx);
         changed |= main.send_held(tx);
+        changed |= main.send_approved(tx);
         changed |= main.follow_suggestion();
     }
     changed |= crate::sign_in_view::open_waiting(app, tx);

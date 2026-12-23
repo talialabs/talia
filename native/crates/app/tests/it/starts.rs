@@ -6,6 +6,7 @@ use std::process::Command;
 use rune::{ElementInfo, Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 use talia_native::app::{App, Main};
+use talia_native_client::attached::File;
 use talia_native_client::threads::{Mode, Ref};
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 use talia_native_testing::{Home, PROJECT, call};
@@ -656,6 +657,8 @@ fn a_new_worktree_takes_the_chosen_repositories_of_a_project_of_several() {
     type_in(&mut runtime, "Trim the wick");
     runtime.key(KeyEvent::from(Key::Enter));
     settle(&mut runtime);
+    let none = json!({"commands": []});
+    heard(&mut runtime, "workspace.layoutCommands", Ok(none));
     let launches = sent(&runtime, "orchestration.launchThread");
     assert_eq!(
         launches.last().expect("a launch").1["workspaceStrategy"],
@@ -663,6 +666,106 @@ fn a_new_worktree_takes_the_chosen_repositories_of_a_project_of_several() {
             "repositories": [{"path": "/home/keeper/code/lighthouse/apps/web"}],
             "startFromOrigin": true})
     );
+}
+
+/// The answer about what this session may do, to the newest request for it.
+fn session(runtime: &mut Runtime<App>, scope: &str) {
+    let number = actions(runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Fetch { number, .. } => Some(*number),
+            _ => None,
+        });
+    let number = number.expect("the session was asked for");
+    let session = json!({"authenticated": true, "scopes": [scope]});
+    runtime.update(move |app, _| {
+        let file = Ok(File {
+            bytes: session.to_string().into_bytes().into(),
+            decoded: None,
+        });
+        let main = app.main_mut().expect("the screen");
+        main.heard(Event::Fetched { number, file });
+    });
+    settle(runtime);
+}
+
+fn launches(runtime: &Runtime<App>) -> usize {
+    sent(runtime, "orchestration.launchThread").len()
+}
+
+#[test]
+fn a_new_worktree_waits_until_the_project_s_commands_are_approved() {
+    const CREATE: &str = "make-trees \"$1\" &&  touch done";
+    const APPROVE: &str = "workspace.approveLayoutCommands";
+    let commands = || {
+        Ok(json!({"commands": [
+            {"kind": "create", "command": CREATE, "approved": false},
+            {"kind": "remove", "command": "rm-trees", "approved": true},
+        ]}))
+    };
+    let mut runtime = scene("new-thread");
+    runtime.click("message");
+    enter(&mut runtime, "Trim the wick");
+    settle(&mut runtime);
+    // Nothing is sent but the question what the project's commands are, and only once.
+    assert!(element(&runtime, "send").expect("it").disabled);
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(sent(&runtime, "workspace.layoutCommands").len(), 1);
+    assert_eq!(launches(&runtime), 0);
+    heard(&mut runtime, "workspace.layoutCommands", commands());
+    session(&mut runtime, "terminal:operate");
+    let shown = |runtime: &Runtime<App>, words: &str| {
+        let mut all = runtime.elements().into_iter();
+        all.any(|one| one.accessible_name.as_deref() == Some(words))
+    };
+    assert!(shown(&runtime, CREATE), "the command, as it is written");
+    assert!(!shown(&runtime, "rm-trees"), "what is approved already");
+    // The Return that sent the message approves nothing.
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert!(sent(&runtime, APPROVE).is_empty());
+
+    // Cancelled: nothing was sent, and the words are still there.
+    if element(&runtime, "layout-dialog").is_some() {
+        press(&mut runtime, "layout-cancel:1");
+    }
+    assert!(element(&runtime, "layout-dialog").is_none());
+    assert_eq!(launches(&runtime), 0);
+    let main = runtime.state.main().expect("the main screen");
+    assert_eq!(main.draft_words(), "Trim the wick");
+
+    press(&mut runtime, "send");
+    heard(&mut runtime, "workspace.layoutCommands", commands());
+    session(&mut runtime, "terminal:operate");
+    press(&mut runtime, "layout-approve:2");
+    let approved = sent(&runtime, APPROVE);
+    assert_eq!(approved.len(), 1);
+    assert_eq!(
+        approved[0].1["approvals"],
+        json!([{"kind": "create", "command": CREATE}])
+    );
+    assert_eq!(launches(&runtime), 0, "not before the yes is recorded");
+    heard(&mut runtime, APPROVE, Ok(json!({})));
+    assert_eq!(launches(&runtime), 1);
+}
+
+#[test]
+fn a_session_that_may_not_approve_is_told_and_starts_nothing() {
+    let mut runtime = scene("new-thread");
+    runtime.click("message");
+    enter(&mut runtime, "Trim the wick");
+    settle(&mut runtime);
+    let commands = json!({"commands": [{"kind": "create", "command": "make-trees"}]});
+    heard(&mut runtime, "workspace.layoutCommands", Ok(commands));
+    session(&mut runtime, "orchestration:operate");
+    assert!(element(&runtime, "layout-dialog").is_none());
+    assert_eq!(launches(&runtime), 0);
+    let main = runtime.state.main().expect("the main screen");
+    let notice = main.notice.as_deref().unwrap_or_default();
+    assert!(notice.contains("cannot approve it"), "{notice}");
+    assert_eq!(main.draft_words(), "Trim the wick");
 }
 
 #[test]

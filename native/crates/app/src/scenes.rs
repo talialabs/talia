@@ -978,7 +978,7 @@ fn panel(app: &mut App, dark: bool) {
 }
 
 /// A new thread of the newest project, to start in a worktree.
-fn new_thread(app: &mut App, dark: bool) {
+pub(crate) fn new_thread(app: &mut App, dark: bool) {
     tools(app, dark);
     let Some(main) = app.main_mut() else { return };
     let mut shell = (*main.view.shell).clone();

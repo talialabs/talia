@@ -1,6 +1,7 @@
 //! Other ways to start a thread: without a project, from a pull request, in an earlier worktree:
 //! the state, and what changes it.
 
+pub(crate) mod approval;
 pub(crate) mod create;
 pub(crate) mod publish;
 pub(crate) mod pull;
@@ -40,6 +41,7 @@ pub struct State {
     pub making: create::Making,
     /// The dialog that publishes the open folder, and the publishes that run.
     pub publishing: publish::State,
+    pub approval: approval::State,
     /// The repositories of the projects of several, by the project's id.
     pub repositories: HashMap<String, talia_native_client::starts::repositories::Folders>,
     /// The base branch typed for those of a folder that is none itself.

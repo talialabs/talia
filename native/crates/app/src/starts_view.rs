@@ -1,6 +1,7 @@
 //! Other ways to start a thread: without a project, from a pull request, in an earlier worktree:
 //! what is drawn.
 
+mod approval;
 mod create;
 mod publish;
 mod pull;
@@ -64,6 +65,7 @@ pub(crate) fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     pull::dialog(app, main, dark, layer);
     create::dialog(app, main, dark, layer);
     publish::dialog(app, main, dark, layer);
+    approval::dialog(app, main, dark, layer);
 }
 
 use rune::{Color, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
