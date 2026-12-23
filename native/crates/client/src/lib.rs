@@ -132,6 +132,7 @@ pub mod shell;
 pub mod shortcuts;
 pub mod side;
 pub mod sign_in;
+pub mod snapshot;
 pub mod snooze_options;
 pub mod spread;
 pub mod ssh;

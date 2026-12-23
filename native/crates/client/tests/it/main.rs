@@ -12,6 +12,8 @@ mod mcp_frame;
 mod merged;
 mod order;
 mod returns;
+#[cfg(unix)]
+mod snapshot;
 mod spread;
 mod ssh;
 mod thread_groups;

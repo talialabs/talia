@@ -118,6 +118,7 @@ pub mod shortcuts;
 pub use shortcuts::MenuBar;
 pub mod group_icon;
 pub mod sign_in;
+pub mod snapshot;
 pub mod snooze_options;
 pub mod spread;
 pub mod ssh;
@@ -218,6 +219,10 @@ pub struct App {
     parting_drafts: Vec<String>,
     /// The clipboard's picture, for a paste. Tests give their own.
     pub clipboard: fn() -> Option<Picture>,
+    /// How this system takes a SnapShot; none where it cannot.
+    pub snapshots: Option<std::sync::Arc<dyn talia_native_client::snapshot::Desktop>>,
+    /// A capture is under way.
+    pub(crate) capturing: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// The About page's own state.
     pub about: about::State,
     pub local_env: local_env::State,
@@ -593,6 +598,8 @@ impl App {
             ssh: ssh::State::default(),
             screen: Screen::Pairing(Box::default()),
             clipboard: crate::clipboard::picture,
+            snapshots: None,
+            capturing: std::sync::Arc::default(),
             downloads: None,
             menu_bar: None,
             recent: recent::Recent::default(),

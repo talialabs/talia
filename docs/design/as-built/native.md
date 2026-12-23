@@ -2809,3 +2809,30 @@ and the frame rate by `preview.reportProfiles`.
   an agent forces it up.
 - The recording of key and mouse presses stays hidden until `PRESSES_RECORDED`
   is set.
+
+## SnapShots: taking the picture
+
+"Take snapshot" in the command palette takes a picture of another window and puts it, with what it
+is of (`source`), into the draft of the thread that was in front when it was asked for. Mac only:
+on another system there is no row. The server drops `source` when it saves the file, so
+`send::with_sources` puts it back, on every way of sending. A draft on disk keeps it.
+
+- A way of taking it is behind `talia_native_client::snapshot::Desktop`. `mac.rs`: `osascript` (the
+  windows of the app in front), `screencapture -l`, `sips` when the picture is larger than the
+  window. A Wayland way (the screenshot portal) is not offered; it is kept on the branch
+  `wip/native2-snapshot-portal`.
+- The window picked is checked against upstream's own code (`tests/upstream/snapshot_window.mjs`).
+  Asked from inside talia, or with nothing but a sharing mark in front, the app behind is taken.
+- What goes to the agent with the picture, the program's name and the window's title, is on the
+  tile and whole above the opened picture.
+- A message that waits for an upload is taken back, with a notice, when a snapshot arrives, or
+  another picture that was added after the press: nothing leaves that was not seen.
+- One capture at a time. A picture file that a run left by ending mid-capture is swept at the
+  next start.
+- A Mac without Screen Recording is asked for it and its settings are opened.
+
+Missing: app text and the app's icon, "Copy snapshot", Linux, bringing a picture back with its
+`source` when a sent message is rewound.
+
+Not verified: nothing here has taken a picture of a real screen, and the lookup script has not run
+against a real window list. A person has to try both, and the permission, on a Mac.

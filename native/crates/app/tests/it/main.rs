@@ -107,6 +107,7 @@ mod settings;
 mod settings_chat;
 mod shortcuts;
 mod sign_in;
+mod snapshot;
 mod split;
 mod spread;
 mod ssh;
