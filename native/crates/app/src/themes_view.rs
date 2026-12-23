@@ -466,7 +466,9 @@ fn color(look: &Look, editor: &Editor, mode: Mode, role: &'static str, name: &st
             .child(
                 el().size(20.0, 20.0)
                     .radius(6.0)
-                    .border(1.0, look.line)
+                    // The text's color at an eighth, so that a swatch near the panel's own color
+                    // still shows its edge.
+                    .border(1.0, look.text.alpha(0.12))
                     .fill(painted(colors, role)),
             )
             .child(
