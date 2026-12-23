@@ -10,6 +10,7 @@ mod carried;
 mod client_terminals;
 mod emit;
 mod history;
+mod native;
 mod noticed;
 mod open;
 mod recovery;
@@ -199,6 +200,8 @@ struct State {
     /// The MCP servers each native session was last said to do without.
     skipped_servers: HashMap<String, String>,
     requests: IndexMap<RuntimeRequestId, requests::Request>,
+    /// What a steer or a Stop that waits on the agent hears from it.
+    waited: native::Waited,
     grants: requests::Grants,
     /// The agent that runs was told that its commands are run for it.
     offered_terminals: bool,

@@ -153,6 +153,7 @@ pub mod timeline;
 pub mod titles;
 pub mod tools;
 pub mod trackers;
+pub mod trackers_rules;
 pub mod transport;
 pub mod turns;
 pub mod unsent;

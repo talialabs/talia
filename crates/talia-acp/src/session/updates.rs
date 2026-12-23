@@ -69,6 +69,7 @@ impl State {
         now: Timestamp,
         random: &dyn Random,
     ) -> Option<Follow> {
+        self.hear(flavor, session, params);
         let updates = parse(params);
         let state = updates
             .iter()
