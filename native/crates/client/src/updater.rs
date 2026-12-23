@@ -124,6 +124,17 @@ pub enum Failure {
     Stopped,
 }
 
+/// Whether the app can be replaced by itself: it is the person's own, and where there are signatures
+/// it has the one that a new version has to have. Takes a moment.
+///
+/// # Errors
+/// With the reason why not.
+pub fn may_update(app: &Path, this: &str) -> Result<(), Failure> {
+    place::may_replace(app)?;
+    signature::verify(app, this)
+        .map_err(|_| Failure::Place("it does not have the signature of talia's releases"))
+}
+
 /// A checked version that lies ready beside the app.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ready {

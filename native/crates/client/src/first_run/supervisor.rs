@@ -5,6 +5,8 @@ use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -85,6 +87,7 @@ enum Order {
 pub struct Supervisor {
     orders: mpsc::UnboundedSender<Order>,
     thread: Option<JoinHandle<()>>,
+    ends_with_it: Arc<AtomicBool>,
 }
 
 impl Supervisor {
@@ -98,7 +101,9 @@ impl Supervisor {
         tell: impl Fn(Status) + Send + 'static,
     ) -> io::Result<Self> {
         let (orders, received) = mpsc::unbounded_channel();
+        let ends_with_it = Arc::new(AtomicBool::new(false));
         let watch = Watch {
+            ends_with_it: ends_with_it.clone(),
             local,
             store,
             tell: Box::new(tell),
@@ -123,6 +128,7 @@ impl Supervisor {
         Ok(Self {
             orders,
             thread: Some(thread),
+            ends_with_it,
         })
     }
 
@@ -139,6 +145,12 @@ impl Supervisor {
     /// The person removed a server: if it is this computer's, it stays removed.
     pub fn removed(&self, environment_id: &str) {
         let _ = self.orders.send(Order::Removed(environment_id.to_owned()));
+    }
+
+    /// Whether the server on this computer is one that ends with the app.
+    #[must_use]
+    pub fn ends_with_it(&self) -> bool {
+        self.ends_with_it.load(Ordering::Relaxed)
     }
 
     /// Ends the server this app started, and waits a moment for it.
@@ -172,7 +184,11 @@ fn run(mut watch: Watch, mut orders: mpsc::UnboundedReceiver<Order>) {
             // An order ends the wait; the step begins again.
             let order = tokio::select! {
                 order = orders.recv() => order,
-                () = watch.step() => continue,
+                () = watch.step() => {
+                    let ours = watch.ours().is_some();
+                    watch.ends_with_it.store(ours, Ordering::Relaxed);
+                    continue;
+                }
             };
             match order {
                 Some(Order::TryAgain) => watch.begin_again(),
@@ -194,6 +210,7 @@ fn run(mut watch: Watch, mut orders: mpsc::UnboundedReceiver<Order>) {
 }
 
 struct Watch {
+    ends_with_it: Arc<AtomicBool>,
     local: Local,
     store: Store,
     tell: Box<dyn Fn(Status) + Send>,
@@ -582,15 +599,19 @@ impl Watch {
     }
 
     /// Ends the server that is this app's, and no other.
-    async fn end(&mut self) {
+    /// The process of the server that ends with the app.
+    fn ours(&self) -> Option<u32> {
         // Only one that answered at the last look: the number of one that is gone may be another
         // process's by now.
-        let ours = self.child.as_ref().and_then(Child::id).or_else(|| {
+        self.child.as_ref().and_then(Child::id).or_else(|| {
             let record = self.up.as_ref()?;
             let marker = Marker::read(&self.store);
             self.owns(&marker, record).then_some(record.pid)
-        });
-        if let Some(pid) = ours {
+        })
+    }
+
+    async fn end(&mut self) {
+        if let Some(pid) = self.ours() {
             signal("-TERM", pid);
         }
         if let Some(mut child) = self.child.take()

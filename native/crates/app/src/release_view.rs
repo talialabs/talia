@@ -10,35 +10,43 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TITLE};
 use crate::pages_view;
+use crate::updater_view;
 
-const SIGN: &str = "release";
+pub(crate) const SIGN: &str = "release";
 /// What the web app says where it cannot install an update itself, in talia's words.
-const GUIDANCE: &str = "talia does not update itself. Get the new version from its page and put \
-                        it in place of this one.";
+const GET: &str = "Get the new version from its page and put it in place of this one.";
 
 /// What goes at the right end of the sidebar's foot: the sign of a newer version, or after a look
 /// that failed the press that looks again (`canRetryUpdateCheck` in `SidebarUpdatePill.tsx`).
 pub fn sign(app: &App, main: &Main, look: &Look) -> Vec<El> {
     let state = &app.releases;
-    let sign = match (state.told(), state.failed()) {
+    let update = updater_view::sign(app, look);
+    // What the app can fetch itself has no notice.
+    let told = state.told().filter(|_| app.updater.update().is_none());
+    let sign = match (told, state.failed()) {
+        _ if update.is_some() => update,
         (Some(newer), _) => {
             let title = format!("Update {} available", newer.version);
-            foot_button(look, SIGN)
+            let button = foot_button(look, SIGN)
                 .label("Manual update required")
                 .help(title)
                 .expanded(state.open)
                 .child(icon(&icons::UPDATE, 16.0).color(look.waiting))
-                .on_press(|app: &mut App| app.releases.open = !app.releases.open)
+                .on_press(|app: &mut App| app.releases.open = !app.releases.open);
+            Some(button)
         }
-        (None, Some(why)) => retry(look, state.checking(), why),
-        (None, None) => return Vec::new(),
+        (None, Some(why)) => Some(retry(look, state.checking(), why)),
+        (None, None) => None,
+    };
+    let Some(sign) = sign else {
+        return Vec::new();
     };
     // The row that goes back from a page fills the foot by itself.
     let gap = (!pages_view::covered(main)).then(|| el().key("release-gap").grow(1.0));
     gap.into_iter().chain([sign]).collect()
 }
 
-fn foot_button(look: &Look, key: &'static str) -> El {
+pub(crate) fn foot_button(look: &Look, key: &'static str) -> El {
     el().key(key)
         .size(32.0, 32.0)
         .radius(8.0)
@@ -68,10 +76,17 @@ fn retry(look: &Look, checking: bool, why: &str) -> El {
 /// The notice of the sign, over everything beside the sidebar.
 pub fn notice_layer(app: &App, main: &Main, look: &Look) -> Option<El> {
     // Without the sidebar there is no sign to open it from.
-    let shown = app.releases.open && !main.sidebar_hidden;
+    let shown = app.releases.open && !main.sidebar_hidden && app.updater.update().is_none();
     let newer = app.releases.told().filter(|_| shown)?;
     let title = format!("Update {} available", newer.version);
-    Some(notice(look, title, &newer.notes, newer.page.clone()))
+    let guidance = guidance(app);
+    Some(notice(
+        look,
+        title,
+        guidance,
+        &newer.notes,
+        newer.page.clone(),
+    ))
 }
 
 fn open_page(app: &mut App, page: &str, tx: &mut Tx) {
@@ -84,7 +99,7 @@ fn open_page(app: &mut App, page: &str, tx: &mut Tx) {
 }
 
 /// What the release's authors say of it. No picture is fetched and raw HTML is not drawn.
-fn notes(look: &Look, words: &str) -> El {
+pub(crate) fn notes(look: &Look, words: &str) -> El {
     let markdown = look
         .typeset(Markdown::new(words), words)
         .key("release-notes-text")
@@ -112,7 +127,15 @@ fn notes(look: &Look, words: &str) -> El {
         )
 }
 
-fn notice(look: &Look, title: String, words: &str, page: String) -> El {
+/// Why the app does not update itself, and what to do.
+fn guidance(app: &App) -> String {
+    match app.updater.refused() {
+        Some(why) => format!("{why} {GET}"),
+        None => format!("talia does not update itself. {GET}"),
+    }
+}
+
+fn notice(look: &Look, title: String, guidance: String, words: &str, page: String) -> El {
     let dismiss = Button::new("Dismiss")
         .variant(ButtonVariant::Ghost)
         .on_press(App::dismiss_release)
@@ -142,7 +165,7 @@ fn notice(look: &Look, title: String, words: &str, page: String) -> El {
         .hit()
         .modal(true, |app: &mut App| app.releases.open = false)
         .child(text(title).font(SMALL_MEDIUM).color(look.text))
-        .child(text(GUIDANCE).font(SMALL).color(look.muted).wrap())
+        .child(text(guidance).font(SMALL).color(look.muted).wrap())
         .children((!words.trim().is_empty()).then(|| notes(look, words)))
         .child(
             row()
@@ -177,11 +200,14 @@ pub(crate) fn version_row(look: &Look, app: &App) -> Option<El> {
                 .child(text(version).font(SMALL).color(look.muted))
                 .on_press(move |_: &mut App, tx: &mut Tx| tx.copy(copied.clone())),
         );
-    let said = match state.newer() {
-        Some(newer) => format!("Update {} available. {GUIDANCE}", newer.version),
-        None => "Current version of the application.".to_owned(),
+    let update = app.updater.update().and_then(updater_view::about);
+    let by_hand = state.newer().filter(|_| app.updater.update().is_none());
+    let said = match (&update, by_hand) {
+        (Some((words, _)), _) => words.clone(),
+        (None, Some(newer)) => format!("Update {} available. {}", newer.version, guidance(app)),
+        (None, None) => "Current version of the application.".to_owned(),
     };
-    let open = state.newer().map(|newer| {
+    let open = by_hand.map(|newer| {
         let page = newer.page.clone();
         row().child(
             Button::new("Open downloads")
@@ -193,7 +219,17 @@ pub(crate) fn version_row(look: &Look, app: &App) -> Option<El> {
                 .press_on_return(),
         )
     });
-    let check = state.download.map(|_| {
+    let next = update.map(|(_, next)| {
+        let downloads = app.updater.is_downloading();
+        Button::new(next)
+            .control_size(ControlSize::Regular)
+            .disabled(downloads)
+            .on_press(App::press_update)
+            .build(&look.kit)
+            .key("release-update")
+            .press_on_return()
+    });
+    let check = state.download.filter(|_| next.is_none()).map(|_| {
         let words = if state.checking() {
             "Checking…"
         } else if state.current() {
@@ -230,6 +266,7 @@ pub(crate) fn version_row(look: &Look, app: &App) -> Option<El> {
             .gap(16.0)
             .items_center()
             .child(words)
+            .children(next)
             .children(check),
     )
 }

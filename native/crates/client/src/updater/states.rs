@@ -264,9 +264,10 @@ impl Update {
     }
 
     /// The question before a restart: `getDesktopUpdateInstallConfirmationMessage`, whose second
-    /// half says here how many threads run.
+    /// half says here how many threads run: `running` on the server that ends with the app, and
+    /// `elsewhere`, which go on.
     #[must_use]
-    pub fn question(&self, running: usize) -> (String, String) {
+    pub fn question(&self, running: usize, elsewhere: usize) -> (String, String) {
         let title = match self.version() {
             Some(version) => format!("Install update {version} and restart talia?"),
             None => "Install update and restart talia?".to_owned(),
@@ -276,10 +277,17 @@ impl Update {
             1 => "1 thread is running and will be interrupted.".to_owned(),
             running => format!("{running} threads are running and will be interrupted."),
         };
-        (
-            title,
-            format!("{tasks} Make sure you're ready before continuing."),
-        )
+        let ready = "Make sure you're ready before continuing.";
+        let words = match (running, elsewhere) {
+            (_, 0) => format!("{tasks} {ready}"),
+            (0, 1) => "1 thread is running on a server that is not restarted; it goes on.".into(),
+            (0, _) => format!(
+                "{elsewhere} threads are running on servers that are not restarted; they go on."
+            ),
+            (_, 1) => format!("{tasks} 1 more on another server goes on. {ready}"),
+            _ => format!("{tasks} {elsewhere} more on other servers go on. {ready}"),
+        };
+        (title, words)
     }
 }
 
@@ -324,7 +332,7 @@ mod tests {
                 };
                 let action = format!("{:?}", update.action()).to_lowercase();
                 let failed = update.failed.map(|it| format!("{it:?}").to_lowercase());
-                let (title, detail) = update.question(0);
+                let (title, detail) = update.question(0, 0);
                 let percent = step["percent"].as_f64();
                 assert_eq!(update.percent, percent, "{step}");
                 let mut said = json!({
@@ -361,10 +369,18 @@ mod tests {
     fn the_question_says_how_many_threads_run() {
         let mut update = Update::new("0.1.0", true, true);
         update.download_done("0.2.0");
-        let (title, one) = update.question(1);
+        let (title, one) = update.question(1, 0);
         assert_eq!(title, "Install update 0.2.0 and restart talia?");
         assert!(one.starts_with("1 thread is running and will be interrupted. Make sure"));
-        let (_, three) = update.question(3);
+        let (_, three) = update.question(3, 0);
         assert!(three.starts_with("3 threads are running and will be interrupted. Make sure"));
+        let (_, elsewhere) = update.question(0, 2);
+        assert!(!elsewhere.contains("interrupted"));
+        assert!(
+            update
+                .question(1, 2)
+                .1
+                .contains("2 more on other servers go on")
+        );
     }
 }

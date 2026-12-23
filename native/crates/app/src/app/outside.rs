@@ -10,7 +10,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use rune::{Tx, WakeKey};
+use rune::{AppHandle, Tx, WakeKey};
 use talia_native_client::connection::State as Connection;
 #[cfg(unix)]
 use talia_native_client::outside::socket::{self, Claim, Primary};
@@ -21,6 +21,7 @@ use talia_native_client::{Call, Store};
 
 use super::notices::Notice;
 use super::right::Surface;
+use super::updater::{self, Installed};
 use super::{App, Main};
 
 const WAKE: WakeKey = WakeKey::new(69);
@@ -479,9 +480,27 @@ impl Start {
         }
     }
 
-    /// Runs the app until it is quit.
-    pub fn run(self) {
+    /// Runs the app until it is quit. `installed`: where it lies, when a release has it so.
+    pub fn run(self, installed: Option<Installed>) {
+        self.run_with(installed, |_| ());
+    }
+
+    /// The same; `first` may change the app before anything of it begins, and stays in touch.
+    pub fn run_with(self, installed: Option<Installed>, first: impl FnOnce(AppHandle<App>)) {
+        // Pictures and scripts are no start of the app, and only one that runs alone looks after
+        // its own files.
+        #[cfg(unix)]
+        let installed = installed.filter(|_| self.primary.is_some());
+        let proving = installed.as_ref().is_some_and(updater::starts);
         let host = crate::host();
+        first(host.handle());
+        if let Some(installed) = installed {
+            if proving {
+                updater::prove(installed.clone(), host.handle());
+            }
+            let handle = host.handle();
+            handle.update(move |app, _| app.is_installed(installed, proving));
+        }
         if let Some(target) = self.target {
             let handle = host.handle();
             // The first of an empty queue is never refused.

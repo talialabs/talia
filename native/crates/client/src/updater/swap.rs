@@ -19,6 +19,7 @@ use std::io::{self, BufRead, Read as _, Write as _};
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 use rustix::process::{Pid, Signal, kill_process};
@@ -65,6 +66,9 @@ pub struct NotApplied {
     pub version: String,
     /// In words for the person.
     pub why: String,
+    /// The person was told.
+    #[serde(default)]
+    pub told: bool,
 }
 
 /// What the app tells the watcher, through a pipe and in no file.
@@ -201,6 +205,7 @@ impl Notes<'_> {
             from: trying.from.clone(),
             version: trying.to.clone(),
             why: why.to_string(),
+            told: false,
         };
         // Without room for it the update is offered again, which harms nothing.
         if let Ok(bytes) = serde_json::to_vec(&failed) {
@@ -234,6 +239,38 @@ impl Folder {
 pub fn not_applied(app: &Path, this: &str) -> Option<NotApplied> {
     let failed: NotApplied = read(&Folder::of(app)?.join(FAILED))?;
     (failed.from == this && releases::offered(this, &failed.version)).then_some(failed)
+}
+
+/// The person is told of it now, and not again at every start.
+pub fn told(app: &Path, failed: &NotApplied) {
+    let failed = NotApplied {
+        told: true,
+        ..failed.clone()
+    };
+    if let (Some(folder), Ok(bytes)) = (Folder::of(app), serde_json::to_vec(&failed)) {
+        let _ = write(&folder.join(FAILED), &bytes);
+    }
+}
+
+/// Fetches `version` and looks at it as [`prepare`] will again. Takes minutes.
+///
+/// # Errors
+/// As [`fetch::fetch`], and when it was not signed by who signs talia.
+pub fn get(
+    source: &fetch::Source,
+    (package, app): (Package, &Path),
+    (this, version): (&str, &str),
+    world: &dyn World,
+    given_up: &AtomicBool,
+    heard: &mut dyn FnMut(f64),
+) -> Result<Ready, Failure> {
+    let folder = Folder::take_idle(app)?;
+    let ready = fetch::fetch(source, package, &folder, (this, version), given_up, heard)?;
+    if let Err(why) = world.verify(&folder.staged(package), version) {
+        let _ = folder.clear();
+        return Err(why);
+    }
+    Ok(ready)
 }
 
 /// Whether what lies ready is what was checked, all of it still true.
@@ -772,7 +809,9 @@ mod tests {
             assert_eq!(tried.starts(), [NEW, OLD]);
             let failed = not_applied(&tried.app, OLD).unwrap();
             assert_eq!(failed.version, NEW);
-            assert!(failed.why.contains("does not start"));
+            assert!(failed.why.contains("does not start") && !failed.told);
+            told(&tried.app, &failed);
+            assert!(not_applied(&tried.app, OLD).unwrap().told);
             // Said as long as it is the one from before it.
             assert_eq!(not_applied(&tried.app, "0.1.1"), None);
             assert!(!tried.folder().next().exists());

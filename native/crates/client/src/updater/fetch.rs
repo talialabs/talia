@@ -314,11 +314,10 @@ fn fetch_into(
         &next,
         source.limits,
     );
-    let seal = unpacked.map_err(|error| match error.kind() {
-        io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof => {
-            Failure::Archive(error.to_string())
-        }
-        _ => failed(&error),
+    // What the system refuses is about the folder, everything else about the archive.
+    let seal = unpacked.map_err(|error| match error.raw_os_error() {
+        None => Failure::Archive(error.to_string()),
+        Some(_) => failed(&error),
     })?;
     let top = next.join(package.top);
     if version_of(&top).as_deref() != Some(version) {

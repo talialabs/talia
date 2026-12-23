@@ -232,6 +232,7 @@ mod tools_view;
 pub mod trackers_scenes;
 pub mod trackers_view;
 pub mod turns_scenes;
+mod updater_view;
 pub mod updates_scenes;
 mod updates_view;
 mod upkeep_scenes;
@@ -538,6 +539,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                 .w_full()
                 .h_full()
                 .child(page)
+                .children(updater_view::question(app, dark))
                 .children(file_tools_view::quit_dialog(app, dark))
                 .children(workflows_view::parting(app, look, cx.window_size()))
                 .children(quit);
@@ -551,6 +553,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         let page = first_run_view::welcome(app, main, welcome, dark, cx.window_size()).grow(1.0);
         return (col().w_full().h_full().child(page))
             .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))
+            .children(updater_view::question(app, dark))
             .children(file_tools_view::quit_dialog(app, dark))
             .children(workflows_view::parting(app, look, cx.window_size()))
             .children(window_frame_view::quit_hint(app, dark));
@@ -602,6 +605,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     many_view::question(app, main, dark, &mut questions);
     starts_view::dialog(app, main, dark, cx.window_size().1, &mut questions);
     thread_groups_view::dialog(app, main, dark, &mut questions);
+    questions.extend(updater_view::question(app, dark));
     questions.extend(file_tools_view::quit_dialog(app, dark));
     row()
         .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))

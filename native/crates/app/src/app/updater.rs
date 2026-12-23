@@ -1,0 +1,541 @@
+//! The update of this app: when a newer version is fetched, and the restart into it. The rules are
+//! upstream's (`DesktopUpdates.ts`): what a look found is fetched by itself, and nothing is
+//! installed before a person presses. The work itself, with every check, is in
+//! [`talia_native_client::updater`].
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::time::Duration;
+
+use rune::{AppHandle, QuitResponse, Tx};
+use talia_native_client::releases::{self, Newer};
+use talia_native_client::updater::fetch::Source;
+use talia_native_client::updater::states::{Action, Status, Update};
+use talia_native_client::updater::swap::{self, Here, NotApplied, Start, Watcher};
+use talia_native_client::updater::{self, Failure, Package, Ready, attempts};
+
+use super::App;
+use super::notices::Notice;
+use super::releases::built_as;
+
+/// How long the window of a new version has to stay before that counts as running.
+const STAYS: Duration = Duration::from_secs(2);
+const LOOK: Duration = Duration::from_millis(50);
+/// Rune's mark of the first frame that was on the screen.
+const SHOWN: &str = "frame.first.presented";
+
+/// This program as it lies on the disk.
+#[derive(Clone, Debug)]
+pub struct Installed {
+    pub package: Package,
+    pub app: PathBuf,
+    /// The version it was released as.
+    pub this: String,
+}
+
+/// None for a build from source and for a program that does not lie as a release has it. To be
+/// asked at the very start: later its name may be another version's.
+#[must_use]
+pub fn installed() -> Option<Installed> {
+    let package = Package::here()?;
+    let app = package.app_of(&std::env::current_exe().ok()?)?;
+    let this = built_as()?.to_owned();
+    Some(Installed { package, app, this })
+}
+
+/// The two starts of the program that are no app: it is asked for its version, or finishes an
+/// update after the app has quit.
+#[must_use]
+pub fn no_app(installed: Option<&Installed>) -> Option<ExitCode> {
+    let mut given = std::env::args_os().skip(1);
+    let (Some(one), None) = (given.next(), given.next()) else {
+        return None;
+    };
+    if one == swap::RELEASE {
+        let this = built_as()?;
+        println!("talia {this}");
+        return Some(ExitCode::SUCCESS);
+    }
+    if one != swap::WATCHER {
+        return None;
+    }
+    let Some(Installed { package, app, this }) = installed else {
+        return Some(ExitCode::FAILURE);
+    };
+    let from = std::io::stdin().lock();
+    match swap::finish(*package, app, this, from, &Here(*package)) {
+        swap::Outcome::Before(_) => Some(ExitCode::FAILURE),
+        swap::Outcome::Left | swap::Outcome::Runs => Some(ExitCode::SUCCESS),
+    }
+}
+
+/// Before the window is made, by the only app that runs. True when this version was just installed
+/// and has yet to show that it runs.
+#[must_use]
+pub fn starts(installed: &Installed) -> bool {
+    let Installed { package, app, this } = installed;
+    match swap::starting(*package, app, this) {
+        Start::GoOn => false,
+        Start::Tell => true,
+        Start::Before => {
+            let error = swap::become_before(*package, app);
+            eprintln!("talia: the version before could not be started: {error}");
+            false
+        }
+    }
+}
+
+/// Says that this version runs, once its window was shown and still answers a moment later.
+pub fn prove(installed: Installed, window: AppHandle<App>) {
+    std::thread::spawn(move || {
+        let shown = || rune::marks::marks().iter().any(|(name, _)| *name == SHOWN);
+        while !shown() {
+            std::thread::sleep(LOOK);
+        }
+        std::thread::sleep(STAYS);
+        let (answers, answered) = mpsc::channel();
+        window.update(move |_, _| answers.send(()).unwrap_or_default());
+        if answered.recv().is_ok() {
+            swap::runs(installed.package, &installed.app);
+            window.update(|app, _| app.proven());
+        }
+    });
+}
+
+enum Heard {
+    Installed(Result<(), Failure>, Option<NotApplied>),
+    Received(f64),
+    Fetched(Result<Ready, Failure>),
+    Prepared(Result<Watcher, Failure>),
+}
+
+pub struct State {
+    installed: Option<Installed>,
+    /// None while this copy cannot be replaced by the app: then there is the notice alone.
+    update: Option<Update>,
+    /// Why it cannot.
+    refused: Option<Failure>,
+    /// Where releases are fetched. Always GitHub's, but in the tests.
+    pub source: Arc<Source>,
+    tell: Sender<Heard>,
+    heard: Receiver<Heard>,
+    given_up: Arc<AtomicBool>,
+    /// A person pressed for the download under way.
+    pressed: bool,
+    ready: Option<Ready>,
+    /// The release that is fetched or lies ready.
+    release: Option<Newer>,
+    /// The question before the restart is shown, and was answered with yes.
+    asking: bool,
+    preparing: bool,
+    watcher: Option<Watcher>,
+    /// To say once there is a window to say it in.
+    trouble: Option<String>,
+    proving: bool,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        let (tell, heard) = mpsc::channel();
+        Self {
+            installed: None,
+            update: None,
+            refused: None,
+            source: Arc::new(Source::github()),
+            tell,
+            heard,
+            given_up: Arc::default(),
+            pressed: false,
+            ready: None,
+            release: None,
+            asking: false,
+            preparing: false,
+            watcher: None,
+            trouble: None,
+            proving: false,
+        }
+    }
+}
+
+impl Drop for State {
+    fn drop(&mut self) {
+        self.given_up.store(true, Ordering::Relaxed);
+    }
+}
+
+impl State {
+    #[must_use]
+    pub fn update(&self) -> Option<&Update> {
+        self.update.as_ref()
+    }
+
+    /// Why this copy cannot be replaced by the app, when it looked at that.
+    #[must_use]
+    pub fn refused(&self) -> Option<&Failure> {
+        self.refused.as_ref()
+    }
+
+    /// The release that is fetched or lies ready.
+    #[must_use]
+    pub fn release(&self) -> Option<&Newer> {
+        self.release.as_ref()
+    }
+
+    /// The question before the restart is open.
+    #[must_use]
+    pub fn asking(&self) -> bool {
+        self.asking
+    }
+
+    /// It was answered with yes, and the last looks are under way.
+    #[must_use]
+    pub fn preparing(&self) -> bool {
+        self.preparing
+    }
+
+    /// The new version waits to show that it runs.
+    #[must_use]
+    pub fn proving(&self) -> bool {
+        self.proving
+    }
+
+    #[must_use]
+    pub fn is_downloading(&self) -> bool {
+        let update = self.update.as_ref();
+        update.is_some_and(|update| update.status == Status::Downloading)
+    }
+
+    /// Nothing about the version is changed by a look now.
+    pub(super) fn is_busy(&self) -> bool {
+        self.is_downloading() || self.asking || self.watcher.is_some()
+    }
+
+    pub(super) fn look_started(&mut self) {
+        let update = self.update.as_mut();
+        // An offer stays on screen while it is looked again.
+        if let Some(update) = update.filter(|update| !update.is_offered()) {
+            update.check_started();
+        }
+    }
+
+    /// Any state, for scenes and tests.
+    pub fn show(&mut self, update: Update, release: Option<Newer>) {
+        self.update = Some(update);
+        self.release = release;
+    }
+
+    /// The same with a version that lies ready. It is looked at before it is installed as any is.
+    pub fn show_ready(&mut self, installed: Installed, ready: Ready) {
+        let mut update = Update::new(&installed.this, true, true);
+        update.download_done(&ready.version);
+        self.show(update, None);
+        self.installed = Some(installed);
+        self.ready = Some(ready);
+    }
+
+    pub(crate) fn ask(&mut self) {
+        self.asking = true;
+    }
+
+    /// The quit did not happen: the watcher ends without having done anything.
+    pub(super) fn stays(&mut self) {
+        self.watcher = None;
+    }
+
+    /// The app is about to be gone.
+    pub(super) fn leaves(&mut self) {
+        if let (Some(watcher), Some(ready)) = (self.watcher.take(), &self.ready)
+            && let Err(error) = watcher.go(ready)
+        {
+            eprintln!("talia: the update was not installed: {error}");
+        }
+    }
+}
+
+impl App {
+    /// The app as it lies on the disk. `proving`: it was just installed.
+    pub fn is_installed(&mut self, installed: Installed, proving: bool) {
+        self.updater.proving = proving;
+        self.updater.installed = Some(installed.clone());
+        let this = installed.this.clone();
+        self.update_job("update-look", move |_| {
+            let app = &installed.app;
+            let may = updater::may_update(app, &this);
+            let failed = swap::not_applied(app, &this);
+            if let Some(failed) = failed.as_ref().filter(|failed| !failed.told) {
+                swap::told(app, failed);
+            }
+            Heard::Installed(may, failed)
+        });
+    }
+
+    /// The new version runs: nothing goes back by itself any more, so its server may take up the
+    /// data.
+    fn proven(&mut self) {
+        self.updater.proving = false;
+        self.start_here();
+    }
+
+    /// Works on another thread, and is told what came of it.
+    fn update_job(
+        &mut self,
+        name: &str,
+        work: impl FnOnce(&dyn Fn(Heard)) -> Heard + Send + 'static,
+    ) {
+        let (tell, waker) = (self.updater.tell.clone(), self.waker.clone());
+        let started = std::thread::Builder::new()
+            .name(name.to_owned())
+            .spawn(move || {
+                let say = |heard| {
+                    if tell.send(heard).is_ok()
+                        && let Some(waker) = &waker
+                    {
+                        waker();
+                    }
+                };
+                say(work(&say));
+            });
+        if let Err(error) = started {
+            self.updater.trouble = Some(error.to_string());
+        }
+    }
+
+    /// A look has answered.
+    pub(super) fn update_looked(&mut self) {
+        let now = self.time();
+        let state = &mut self.updater;
+        if state.is_busy() {
+            return;
+        }
+        let Some(update) = &mut state.update else {
+            return;
+        };
+        match (self.releases.failed(), self.releases.newer()) {
+            (Some(_), _) if update.is_offered() => {}
+            (Some(why), _) => update.check_failed(why),
+            (None, Some(newer)) => {
+                let ready = update.downloaded.as_deref();
+                if ready.is_some_and(|ready| releases::offered(&newer.version, ready)) {
+                    // The release after it was taken back. What lies ready stays.
+                    update.found_none();
+                } else {
+                    update.found(&newer.version);
+                }
+            }
+            (None, None) => update.found_none(),
+        }
+        if update.downloaded.is_none() {
+            state.ready = None;
+        }
+        let Some(version) = update.available.clone() else {
+            return;
+        };
+        if update.status == Status::Available
+            && update.not_applied.as_ref() != Some(&version)
+            && attempts::begin(&self.store, &version, false, now)
+        {
+            self.fetch_update(false);
+        }
+    }
+
+    /// The sign or the row of the About page was pressed: the next step of the update.
+    pub fn press_update(&mut self) {
+        let Some(update) = &self.updater.update else {
+            return;
+        };
+        match (update.action(), update.available.clone()) {
+            (Action::Download, Some(version)) => {
+                let now = self.time();
+                let _ = attempts::begin(&self.store, &version, true, now);
+                self.fetch_update(true);
+            }
+            (Action::Install, _) => self.updater.asking = self.updater.ready.is_some(),
+            _ => {}
+        }
+    }
+
+    fn fetch_update(&mut self, pressed: bool) {
+        let state = &mut self.updater;
+        let (Some(installed), Some(update)) = (state.installed.clone(), &mut state.update) else {
+            return;
+        };
+        let Some(version) = update.available.clone() else {
+            return;
+        };
+        let newer = self.releases.newer();
+        let newer = newer.filter(|newer| newer.version == version);
+        state.release = newer.cloned();
+        update.download_started();
+        state.pressed = pressed;
+        state.ready = None;
+        let (source, given_up) = (state.source.clone(), state.given_up.clone());
+        self.update_job("update-download", move |say| {
+            let Installed { package, app, this } = &installed;
+            let mut said = 0.0;
+            let mut heard = |percent: f64| {
+                if percent.floor() > said {
+                    said = percent.floor();
+                    say(Heard::Received(said));
+                }
+            };
+            Heard::Fetched(swap::get(
+                &source,
+                (*package, app),
+                (this, &version),
+                &Here(*package),
+                &given_up,
+                &mut heard,
+            ))
+        });
+    }
+
+    /// "Later" of the question.
+    pub fn update_later(&mut self) {
+        self.updater.asking = false;
+        self.updater.preparing = false;
+    }
+
+    /// "Restart to update" of the question.
+    pub fn restart_to_update(&mut self) {
+        let state = &mut self.updater;
+        let (Some(installed), Some(ready)) = (state.installed.clone(), state.ready.clone()) else {
+            return;
+        };
+        if !state.asking || std::mem::replace(&mut state.preparing, true) {
+            return;
+        }
+        self.update_job("update-prepare", move |_| {
+            let Installed { package, app, this } = &installed;
+            Heard::Prepared(swap::prepare(*package, app, this, &ready, &Here(*package)))
+        });
+    }
+
+    /// Takes what was heard. True when there is something new to draw.
+    pub(super) fn updater_tick(&mut self, tx: &mut Tx) -> bool {
+        let said: Vec<Heard> = self.updater.heard.try_iter().collect();
+        let mut changed = !said.is_empty();
+        for heard in said {
+            match heard {
+                Heard::Installed(may, failed) => self.update_may(may, failed),
+                Heard::Received(percent) => {
+                    if let Some(update) = &mut self.updater.update {
+                        update.received(percent);
+                    }
+                }
+                Heard::Fetched(fetched) => self.update_fetched(fetched),
+                Heard::Prepared(prepared) => self.update_prepared(prepared, tx),
+            }
+        }
+        if self.updater.trouble.is_some() && self.main().is_some() {
+            let words = self.updater.trouble.take().unwrap_or_default();
+            self.update_error("Could not install update", words);
+            changed = true;
+        }
+        changed
+    }
+
+    fn update_error(&mut self, title: &str, words: String) {
+        if let Some(main) = self.main_mut() {
+            main.notify(Notice::error(title).text(words));
+        }
+    }
+
+    fn update_may(&mut self, may: Result<(), Failure>, failed: Option<NotApplied>) {
+        if let Some(failed) = failed.as_ref().filter(|failed| !failed.told) {
+            self.updater.trouble = Some(failed.why.clone());
+        }
+        let Some(this) = self.updater.installed.as_ref().map(|one| one.this.clone()) else {
+            return;
+        };
+        match may {
+            Err(why) => self.updater.refused = Some(why),
+            Ok(()) => {
+                let mut update = Update::new(&this, true, true);
+                update.not_applied = failed.map(|failed| failed.version);
+                self.updater.update = Some(update);
+                // A look may have been quicker.
+                if self.releases.newer().is_some() {
+                    self.update_looked();
+                }
+            }
+        }
+    }
+
+    fn update_fetched(&mut self, fetched: Result<Ready, Failure>) {
+        let state = &mut self.updater;
+        let Some(update) = &mut state.update else {
+            return;
+        };
+        let pressed = std::mem::take(&mut state.pressed);
+        match fetched {
+            Ok(ready) => {
+                update.download_done(&ready.version);
+                attempts::done(&self.store, &ready.version);
+                state.ready = Some(ready);
+                if let (true, Some(main)) = (pressed, self.main_mut()) {
+                    let words = "Restart the app from the update button to install it.";
+                    main.notify(Notice::success("Update downloaded").text(words));
+                }
+            }
+            Err(why) => {
+                update.download_failed(&why.to_string());
+                if pressed {
+                    self.update_error("Could not download update", why.to_string());
+                }
+            }
+        }
+    }
+
+    fn update_prepared(&mut self, prepared: Result<Watcher, Failure>, tx: &mut Tx) {
+        let state = &mut self.updater;
+        state.preparing = false;
+        // Taken back meanwhile: the watcher is let go of here.
+        if !std::mem::take(&mut state.asking) {
+            return;
+        }
+        match prepared {
+            Ok(watcher) => {
+                state.watcher = Some(watcher);
+                // Everything a quit asks about is asked now. `Tx::quit` asks nobody.
+                if super::quit_requested(self, tx) == QuitResponse::Quit {
+                    tx.quit();
+                }
+            }
+            Err(why) => {
+                let words = why.to_string();
+                if let Some(update) = &mut state.update {
+                    if matches!(why, Failure::Busy | Failure::Place(_)) {
+                        update.install_failed(&words);
+                    } else {
+                        // What lies there is of no use, and would not be the next time either.
+                        update.not_applied.clone_from(&update.downloaded);
+                        update.download_lost();
+                        state.ready = None;
+                    }
+                }
+                self.update_error("Could not install update", words);
+            }
+        }
+    }
+
+    /// How many threads run on the server that ends with the app, and on others.
+    #[must_use]
+    pub fn threads_running(&self) -> (usize, usize) {
+        let Some(main) = self.main() else {
+            return (0, 0);
+        };
+        let (mut here, mut elsewhere) = (0, 0);
+        for (server, screen) in self.every_screen(main) {
+            let running = screen.running_threads();
+            if self.here.ends_with_the_app(server) {
+                here += running;
+            } else {
+                elsewhere += running;
+            }
+        }
+        (here, elsewhere)
+    }
+}

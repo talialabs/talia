@@ -1,7 +1,13 @@
 //! The native desktop app of talia. `--list-scenes` and `--snap` draw it without a window and
 //! without a server: see `docs/design/native.md`.
 
+use talia_native::app::updater;
+
 fn main() -> std::process::ExitCode {
+    let installed = updater::installed();
+    if let Some(code) = updater::no_app(installed.as_ref()) {
+        return code;
+    }
     // A second start hands over to the running app before anything of a window is made.
     let start = match talia_native::app::outside::claim() {
         Ok(start) => start,
@@ -12,7 +18,7 @@ fn main() -> std::process::ExitCode {
     if std::env::var_os("TALIA_MEASURE").is_some() {
         std::thread::spawn(print_launch);
     }
-    start.run();
+    start.run(installed);
     std::process::ExitCode::SUCCESS
 }
 
