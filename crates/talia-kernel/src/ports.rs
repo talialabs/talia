@@ -2352,6 +2352,16 @@ pub trait BackgroundWork: Send + Sync {
     }
 }
 
+/// The devices a thread has claimed (`cleanupDevices` of the effect
+/// `terminal.cleanup`, which `talia-terminal` runs). Always `wants`: without it
+/// there are none. `talia-devices`.
+#[async_trait]
+pub trait ThreadDeviceClaims: Send + Sync {
+    /// Releases them as `device_close` does; the devices stay booted. An error
+    /// means a claim is still held, and the cleanup is tried again.
+    async fn release(&self, thread_id: &ThreadId) -> Result<(), Cause>;
+}
+
 /// Whether a program still runs in one of a thread's terminals
 /// (`TerminalManager.hasActiveSubprocess`). Always `wants`: without it none
 /// does. `talia-terminal`.
@@ -3106,9 +3116,14 @@ pub struct ModelQuestion {
 /// commit messages and change request texts. `talia-launch`.
 #[async_trait]
 pub trait SourceControlModel: Send + Sync {
-    /// The object the model answered with. The error is upstream's
-    /// `TextGenerationError.detail`. Dropping the future stops the model.
+    /// The object the model answered with, which fits the question's schema.
+    /// The error is upstream's `TextGenerationError.detail`. Dropping the
+    /// future stops the model.
     async fn ask(&self, question: ModelQuestion) -> Result<serde_json::Value, String>;
+
+    /// Whether Claude is the writer chosen for the project (`isClaudeWriter`):
+    /// only its question takes the repository's `CLAUDE.md` along.
+    fn claude_writes(&self, project_id: Option<&str>) -> bool;
 }
 
 /// Upstream's `textGeneration.generateTranscriptionPostProcessing`, with the

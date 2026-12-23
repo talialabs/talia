@@ -11,7 +11,7 @@ use talia_contracts::{
     OrchestrationV2CreationSource as CreationSource,
 };
 use talia_kernel::{DispatchError, RecordFilter};
-use talia_model::{CommandId, MessageId, RecordField, RunStatus, ThreadId};
+use talia_model::{ChatAttachment, CommandId, MessageId, RecordField, RunStatus, ThreadId};
 use talia_prims::ids;
 use talia_provider::McpCapability;
 use talia_web::claims;
@@ -254,6 +254,16 @@ impl Services {
         let uuids = Arc::clone(&self.env.get().uuids);
         let claimed = claims::claim(&directory, id.as_str(), &attachments, uuids.as_ref()).await;
         let claimed = claimed.map_err(|why| refused("orchestration_error", why))?;
+        // A document whose upload left no text gets it now, as upstream's claim
+        // does.
+        if let Some(texts) = self.texts.get() {
+            let files: Vec<ChatAttachment> = claimed
+                .attachments
+                .iter()
+                .filter_map(|file| serde_json::from_value(file.clone()).ok())
+                .collect();
+            texts.prepare(&files).await;
+        }
 
         let filter = RecordFilter {
             run_statuses: Some(vec![RunStatus::Running]),

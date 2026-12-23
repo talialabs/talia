@@ -24,6 +24,9 @@ with its whole process group.
 
 Cancel `create_worktree` with the token, not by dropping the future: only the
 former removes the half-made worktree and branch.
+`git branch` itself is not stopped by the token (upstream: uninterruptible), so
+the cleanup knows whether the branch is its own; `WorktreeEvent::BranchCreated`
+comes right after it.
 
 ## Proof
 
@@ -92,8 +95,9 @@ What an approval does not hold, all as upstream:
   upstream repeats the error for 30 seconds.
 - Speed only: upstream's kept capture index
   (`copyCheckpointRefIfUnchanged` goes with it) and its checkout cache.
-- Repository hook limits, and macOS and Windows special cases (fsync retry,
-  `xcrun` shim, long paths).
+- Repository hook limits beyond the approved push and the status fetch (which
+  gets no hook file and no hook of Git's configuration), and macOS and Windows
+  special cases (fsync retry, `xcrun` shim, long paths).
 - Setup scripts and `worktreeLayout` are not git's; they belong to the server,
   as does `CheckpointService`'s orchestration.
 - Not compared with upstream: diffs given a `range`, submodule progress lines,
@@ -101,6 +105,13 @@ What an approval does not hold, all as upstream:
   fetch's ssh environment.
 
 ## What surprised us
+
+- A status answer can name 100,000 files. Its counts are merged with a map and a
+  set (`status/files.rs`), on a blocking thread; searching a list for each file
+  took minutes.
+- A status read can be dropped at any wait: a client that interrupts or goes
+  away, or a poll that is stopped, aborts the task. What it leaves in `.git` is
+  removed by a guard, not by the end of the function.
 
 - Upstream has two git environments. The driver runs `git -C` with
   `LANGUAGE=C`, a discovery ceiling and `VcsProcess*` errors; the worktree and

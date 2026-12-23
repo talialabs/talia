@@ -1,6 +1,7 @@
 //! The pull request of the branch a checkout is on, as its status shows it
 //! (`lookupStatusPr` and `findLatestPrForHeadContext`, `GitManager.ts`).
 
+mod bitbucket;
 mod checkout;
 mod creation;
 mod head;
@@ -23,8 +24,9 @@ use talia_prims::DateTimeUtc;
 use self::head::{Forge, HeadContext, Query, forge_of};
 use self::ids::RepositoryIds;
 use self::repo::Repo;
+use crate::bitbucket::Bitbucket;
 use crate::forgejo::ForgejoCli;
-use crate::github::{GitHub, GitHubError, HeadPullRequest, State, Wanted};
+use crate::github::{GitHub, GitHubError, HeadPullRequest, HostSettings, State, Wanted};
 use crate::gitlab::Glab;
 use crate::sync::Notices;
 
@@ -97,6 +99,7 @@ pub struct BranchLookup {
     github: GitHub,
     glab: Glab,
     gt: ForgejoCli,
+    bitbucket: Option<Bitbucket>,
     ids: RepositoryIds,
     environment: HashMap<String, String>,
     memory: Mutex<Memory>,
@@ -141,12 +144,25 @@ impl BranchLookup {
             gt: ForgejoCli::new(environment.clone(), Arc::clone(&clock)),
             glab: Glab::new(environment.clone(), git.clone(), clock),
             git,
+            bitbucket: None,
             ids: RepositoryIds::new(github.clone()),
             github,
             environment,
             memory: Mutex::default(),
             notices: Arc::default(),
         }
+    }
+
+    /// Reads Bitbucket too, with the settings' token or `environment`'s.
+    #[must_use]
+    pub fn with_bitbucket(
+        mut self,
+        environment: HashMap<String, String>,
+        settings: Arc<dyn HostSettings>,
+    ) -> Self {
+        let clock = Arc::clone(self.github.clock());
+        self.bitbucket = Some(Bitbucket::new(environment, settings, clock));
+        self
     }
 
     /// Tells the sync of linked pull requests of new states.
@@ -211,6 +227,14 @@ impl BranchLookup {
             return listed.await.map_err(|error| GitHubError::Request {
                 host: "gitlab".to_owned(),
                 operation: "listMergeRequests".to_owned(),
+                cause: error.to_string(),
+            });
+        }
+        if forge.kind == "bitbucket" {
+            let listed = self.bitbucket_list(repo, selector, wanted, PAGE);
+            return listed.await.map_err(|error| GitHubError::Request {
+                host: "bitbucket".to_owned(),
+                operation: "listPullRequests".to_owned(),
                 cause: error.to_string(),
             });
         }
@@ -328,7 +352,7 @@ impl BranchLookup {
             .forge(&key.cwd, repo, context.remote_name.as_deref())
             .await;
         // Other forges have no login here, so they have nothing to say.
-        let spoken = ["github", "gitlab", "forgejo"];
+        let spoken = ["github", "gitlab", "forgejo", "bitbucket"];
         let Some(forge) = forge.filter(|forge| spoken.contains(&forge.kind.as_str())) else {
             return Ok(none(context));
         };
@@ -515,6 +539,7 @@ fn selectors(context: &HeadContext, owner_selector: Option<String>) -> Vec<Strin
 fn repository_key_of(url: &str) -> Option<String> {
     let split = url.rsplit_once("/-/merge_requests/");
     let split = split.or_else(|| url.rsplit_once("/pulls/"));
+    let split = split.or_else(|| url.rsplit_once("/pull-requests/"));
     let (repository, number) = split.or_else(|| url.rsplit_once("/pull/"))?;
     number.parse::<u64>().ok()?;
     Some(crate::remote::normalize_url(repository))
@@ -678,6 +703,7 @@ mod tests {
             "https://GitLab.com/group/app/-/merge_requests/4",
             "https://gitlab.com/group/app/pull/4",
             "https://gitlab.com/group/app/pulls/4",
+            "https://gitlab.com/group/app/pull-requests/4",
         ] {
             let key = super::repository_key_of(url);
             assert_eq!(key.as_deref(), Some("gitlab.com/group/app"), "{url}");

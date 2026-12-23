@@ -44,18 +44,20 @@ Settings > Labs is on.
 - `limits.rs`: a share sends one message at a time and has at most 8 streams
   open, of the thread and of commands together. A ninth gets a 429, which the
   page shows as a link that ended.
-- Of everything a share asks (`Shares::in_turn`) two answers are made at a time,
-  half of the database's readers; up to 64 wait or hold a connection, and one
-  more gets a 429. An answer that is being made keeps its turn until it has ended,
-  also when the guest hangs up: the reads go on without them. So do the few small
-  reads of an open stream, one at most for each open that had its turn.
+- Of everything guests ask (`Shares::in_turn`) two answers are made at a time, of
+  one share and of all together: half of the database's readers. Up to 64 of a
+  share wait or hold a connection, and one more gets a 429. An answer that is
+  being made keeps its turn until it has ended, also when the guest hangs up: the
+  reads go on without them. What a command printed is read in turn too. The one
+  read an open stream has on its way when its guest leaves is not counted; every
+  such stream had to wait for its turn to be opened.
 - A guest's connection is neither a stranger's nor a user's
   (`BodyDeadline::vouch_for_guest`, `talia-server/src/serving.rs`): it is counted
   with its share until its next request or its end, and closed when its client
   takes nothing for a minute.
 - Five seconds after a share ends in any way, `Shares::watch` cuts what is still
-  open for it. Whoever reads has been told `ended` by then; whoever does not
-  would hold the connection.
+  open for it, idle connections and a message on its way too. Whoever reads has
+  been told `ended` by then; whoever does not would hold the connection.
 - The room for a message (three that wait, 20 MB of files) is looked at when its
   head is here, by its `Content-Length`, and again before a file is stored. Only
   one of at most 64 KB is read first, so that it gets upstream's answer. The

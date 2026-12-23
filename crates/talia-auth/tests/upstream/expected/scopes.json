@@ -1809,6 +1809,21 @@
    "method": "assets.createUrl",
    "payload": {
     "resource": {
+     "_tag": "native-app-icon",
+     "app": {
+      "_tag": "display-name",
+      "displayName": "A"
+     }
+    }
+   },
+   "scopes": [
+    "orchestration:read"
+   ]
+  },
+  {
+   "method": "assets.createUrl",
+   "payload": {
+    "resource": {
      "_tag": "environment-theme-background",
      "themeId": "theme"
     }

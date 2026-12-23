@@ -205,9 +205,17 @@ async fn a_stack_the_web_app_acts_on_is_checked_before_anything_is_sent() -> any
         (
             action(
                 "update-branch",
-                json!({ "expectedStackHeads": heads(), "updateMethod": "rebase" }),
+                json!({ "expectedStackHeads": swapped, "updateMethod": "rebase" }),
             ),
-            "Rebasing a stack is not built on this server yet. Nothing was changed.",
+            changed,
+        ),
+        // Only the top layer rebases the stack.
+        (
+            action(
+                "update-branch",
+                json!({ "expectedStackHeads": heads(), "updateMethod": "rebase", "number": 6 }),
+            ),
+            changed,
         ),
         // A layer that would land is not among the heads.
         (

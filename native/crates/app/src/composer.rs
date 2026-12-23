@@ -1,11 +1,14 @@
 //! The message field. While a turn runs, a message goes into it; the round button then stops it
 //! unless there is something to send.
 
-use rune::{El, FileDialogOptions, Key, KeyEvent, PointerPress, Tx, col, el, icon, row, text};
+use rune::{
+    El, FileDialogOptions, Icon, Key, KeyEvent, PointerPress, Tx, col, el, icon, row, text,
+};
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::places::clones::ProjectClone;
 use talia_native_client::preferences::Return;
+use talia_native_client::ways::{self, Files};
 
 use talia_native_client::requests::Reply;
 
@@ -13,24 +16,38 @@ use crate::app::threads::Stage;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::look::{COLUMN, COLUMN_PAD, Look, TINY};
-use crate::{ask, attachments, choose, icons, keys, limits, mentions, queue_view};
+use crate::{ask, attachments, choose, dictation_view, icons, keys, limits, mentions, queue_view};
 
 pub const FIELD: &str = "message";
 
 /// Gives the message field the keyboard, as the web app does when a thread is opened
 /// (`useFocusComposerOnThreadOpen`).
-pub fn focus(tx: &mut Tx) {
-    tx.focus_when_shown(FIELD, false);
+pub fn focus(main: &Main, tx: &mut Tx) {
+    tx.focus_when_shown_in(main.keyboard_key(), FIELD, false);
 }
 
-pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
+/// The sign on a chip of a message field, for the links that have one.
+pub(crate) fn pill_sign(link: &str) -> Option<&'static Icon> {
+    if link.starts_with("[Assistant quote](") {
+        Some(&icons::QUOTE)
+    } else if link.contains("](t3-context://v1/thread/") {
+        Some(&icons::MESSAGES)
+    } else {
+        None
+    }
+}
+
+pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> El {
     let look = app.look(dark);
     let is_there = main.thread_id().is_some();
     let pane = main.pane();
     let field = TextArea::new(&main.draft)
         .spellcheck(true)
         .label("Message")
-        .placeholder(placeholder(main))
+        .placeholder(
+            main.prompt_suggestion()
+                .unwrap_or_else(|| placeholder(main)),
+        )
         .plain()
         .width(None)
         .auto_grow(1, 10)
@@ -39,10 +56,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .on_key_preview(key)
         .on_input_selection(typed)
         // A quoted answer, and another link to what goes with the words, is a chip in the field.
-        .pill_icon(|link| {
-            link.starts_with("[Assistant quote](")
-                .then_some(&icons::QUOTE)
-        })
+        .pill_icon(pill_sign)
         .pill_colors(look.link.alpha(0.0), Some(look.link))
         .pill_copy_text(|link| Some(link.to_owned()))
         .on_submit(|app: &mut App, tx: &mut Tx| {
@@ -82,6 +96,9 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .children(attachments::view(look, main).filter(|_| main.editing_queued().is_none()))
         .children(ask::panel(look, main))
         .children(notice)
+        .children(dictation_view::preview(look, main))
+        .children(crate::ways_view::held(look, main))
+        .children(crate::ways_view::menu(look, main, app.now))
         .child(
             row()
                 // The banner over it comes and goes.
@@ -92,11 +109,17 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
                 .gap(8.0)
                 .items_end()
                 .child(col().grow(1.0).min_w(0.0).child(field))
+                .children(crate::ways_view::suggestion(look, main))
                 .children(
                     main.editing_queued()
                         .is_none()
                         .then(|| attach(look, is_there)),
                 )
+                .children(dictation_view::button(
+                    look,
+                    main,
+                    is_there && takes_text(main),
+                ))
                 .child(action(look, main)),
         )
         .children(choose::menu(look, main).filter(|_| !elsewhere));
@@ -123,7 +146,10 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
                     }
                 })
                 .child(written)
-                .child(choose::line(look, main, details))
+                .child(
+                    choose::line(look, main, details, narrow)
+                        .children(crate::ways_view::badge(look, main)),
+                )
                 .children(main.suggestions().map(|shown| mentions::view(look, &shown)))
                 .on_key(choose::key),
         )
@@ -142,8 +168,11 @@ fn typed(app: &mut App, _: &mut Tx) {
 /// pasting a picture.
 fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut()
-        && main.suggestion_key(event, tx)
+        && (main.suggestion_key(event, tx) || crate::ways_view::key(main, event))
     {
+        return true;
+    }
+    if dictation_view::key(app, event, tx) {
         return true;
     }
     if event.key == Key::Escape
@@ -267,15 +296,17 @@ fn action(look: &Look, main: &Main) -> El {
             }
         });
     }
-    // A message waits until the server has its files, and the project its repository, and none
-    // goes into a thread that is being rewound.
+    // A message waits until the project has its repository, and none goes into a thread that is
+    // being rewound. While files are on their way it can be pressed all the same, and goes when
+    // they are up.
     let held = main.open_clone().and_then(ProjectClone::holds_back);
+    let failed = !editing && matches!(ways::files(main.files()), Files::Failed(_));
     // Nor before it is known whether the thread was started.
     let asked = main.new_draft().map(|draft| &draft.stage);
     let asked = matches!(asked, Some(Stage::Asked(_)));
     let moved = main.handoff_closes_composer();
-    let ready = main.files_ready() && held.is_none() && !asked && !main.rewinding();
-    let can = has_text && connected && ready && !moved;
+    let can = has_text && connected && !failed && held.is_none() && !asked && !moved;
+    let can = can && !main.sending_is_held() && !main.rewinding();
     // Into the turn that runs, or behind it: the "Follow-up behavior".
     let queues = main.follow_up_queues(false);
     let (name, sign) = if editing {
