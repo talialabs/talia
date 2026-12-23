@@ -11,18 +11,28 @@ use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::settings_page::heading;
 use crate::speech_models_view;
-use crate::{composer, icons, quotes_view, voice_device_view, voice_keys_view, voice_words_view};
+use crate::{
+    composer, icons, quotes_view, raw_audio_view, voice_device_view, voice_keys_view,
+    voice_words_view,
+};
 
 /// The microphone's button; none when this app cannot record or has nowhere to send the sound.
 pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
     let shown = main.dictating();
-    if shown.is_none() && main.voice_way().is_none() {
+    // "Raw audio" records a file, with no place for the sound to be written down.
+    let audio = main.attaches_audio();
+    if shown.is_none() && main.voice_way().is_none() && !audio {
         return (main.voice_needs_model() && main.thread_id().is_some()).then(|| set_up(look));
     }
     main.thread_id()?;
     let phase = shown.as_ref().map(|shown| shown.phase);
     // Another thread's cleanup can be skipped from here: it may take long, and it blocks.
     let cleaning = shown.as_ref().is_some_and(|shown| shown.cleaning) || main.cleaning_elsewhere();
+    let start = if audio {
+        "Record audio"
+    } else {
+        "Start voice input"
+    };
     let (name, said, on) = match phase {
         _ if main.cleaning_elsewhere() => ("Skip cleanup", "Cleaning up another recording…", true),
         Some(Phase::Transcribing) if cleaning => ("Skip cleanup", "Cleaning up…", true),
@@ -30,20 +40,20 @@ pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
         Some(Phase::Recording) => ("Finish voice input", "Recording", true),
         Some(Phase::Transcribing) => ("Transcribing", "Transcribing…", false),
         Some(Phase::Failed { message, again }) => {
-            let name = if *again {
+            let name = if *again && !audio {
                 "Retry transcription"
             } else {
                 "Record again"
             };
             (name, message.as_str(), usable)
         }
-        Some(Phase::Silent { .. }) => ("Start voice input", "No speech heard", usable),
+        Some(Phase::Silent { .. }) => (start, "No speech heard", usable),
         None if main.dictating_elsewhere() => (
-            "Start voice input",
+            start,
             "Another voice recording is already active.",
             false,
         ),
-        None => ("Start voice input", "", usable),
+        None => (start, "", usable),
     };
     let sign = sign(look, shown.as_ref());
     let button = el()
@@ -339,6 +349,7 @@ pub fn page(look: &Look, main: &Main, layers: &mut Vec<El>) -> El {
         .children(speech_models_view::section(look, main, layers))
         .children(voice_device_view::section(look, main, layers))
         .children(voice_words_view::section(look, main))
+        .children(raw_audio_view::section(look, main))
         .children(main.voice_problem().map(|words| {
             text(words.to_owned())
                 .role("alert")

@@ -397,7 +397,8 @@ impl Main {
         self.forget_keys(thread);
         self.field.forget(thread);
         self.field.take(thread);
-        self.take_files(thread);
+        let files = self.take_files(thread);
+        self.release_recordings(&files);
         self.unsent.sending.retain(|(one, _)| one != thread);
     }
 

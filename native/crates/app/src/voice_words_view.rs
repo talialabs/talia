@@ -212,7 +212,7 @@ fn shared(look: &Look, main: &Main) -> Option<El> {
     Some(dictionary(look, main, Book::Shared, heading, from, locked))
 }
 
-fn toggle(
+pub(crate) fn toggle(
     look: &Look,
     key: &'static str,
     title: &str,

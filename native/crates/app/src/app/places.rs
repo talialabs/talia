@@ -867,6 +867,7 @@ impl Main {
         };
         file.upload = Upload::UnderWay;
         let (ask, mime, bytes) = (file.ask(), file.mime, Arc::clone(&file.bytes));
+        let name = file.name.clone();
         self.call(ask, move |main, answer| {
             let address = answer.as_ref().ok().and_then(files::address);
             let Some((id, path)) = address.map(|(id, path)| (id.to_owned(), path.to_owned()))
@@ -875,7 +876,12 @@ impl Main {
                 main.uploaded(&thread, tag, Upload::Failed(why));
                 return;
             };
+            // A recording that was thrown away meanwhile is not sent.
+            if !main.recording_named(tag, &name, &id) {
+                return;
+            }
             main.upload(path, mime, bytes, move |main, answer| {
+                main.recording_arrived(tag);
                 let upload = match answer {
                     Ok(_) => Upload::Done(id),
                     Err(refusal) => Upload::Failed(refusal.text),
@@ -930,7 +936,8 @@ impl Main {
 
     pub fn remove_file(&mut self, thread: &str, tag: u64) {
         if let Some(files) = self.places.attached.files.get_mut(thread) {
-            files.retain(|file| file.tag != tag);
+            let gone: Vec<File> = files.extract_if(.., |file| file.tag == tag).collect();
+            self.release_recordings(&gone);
         }
     }
 

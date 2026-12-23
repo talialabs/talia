@@ -32,6 +32,7 @@ use crate::speaker::Speaker;
 mod comment;
 mod key_form;
 mod mic_test;
+mod raw_audio;
 mod words;
 
 use comment::{Note, Then};
@@ -91,6 +92,8 @@ pub struct State {
     /// The server's shared words as they were last sent, until it has answered, and the sends.
     shared_held: Option<(u64, Vec<Word>)>,
     shared_sends: u64,
+    /// The recordings the server was given as files.
+    sent: raw_audio::Sent,
     /// What plays the test of a microphone back.
     speaker: Option<Rc<dyn Speaker>>,
     test: Option<MicTest>,
@@ -188,6 +191,8 @@ struct Run {
     clean: Option<Clean>,
     /// The words as they were heard, while they are being cleaned.
     raw: Option<String>,
+    /// "Raw audio": the sound so far, to be attached as a file. None for one that is written down.
+    audio: Option<Vec<f32>>,
 }
 
 impl Run {
@@ -744,12 +749,21 @@ impl Main {
         if self.dictating_elsewhere() {
             return;
         }
-        let (Some(way), Some(thread)) = (self.voice_way(), self.thread_id().map(str::to_owned))
-        else {
+        // A file needs no place to send sound to be written down.
+        let audio = self.next_attaches_audio();
+        let way = if audio {
+            Some(Way::Server)
+        } else {
+            self.voice_way()
+        };
+        let (Some(way), Some(thread)) = (way, self.thread_id().map(str::to_owned)) else {
             return;
         };
-        if self.dictation.source.is_none() {
+        if self.dictation.source.is_none() || (audio && !self.room_for(&thread)) {
             return;
+        }
+        if !audio {
+            self.tell_of_raw_audio();
         }
         self.cancel_dictation();
         let (start, end) = self.draft.range();
@@ -774,6 +788,8 @@ impl Main {
         captured_words: Draft,
         note: Option<Note>,
     ) {
+        // The words of a comment are written down: a file cannot go with them.
+        let audio = (note.is_none() && self.next_attaches_audio()).then(Vec::new);
         let number = self.dictation.number();
         self.dictation.run = Some(Run {
             number,
@@ -792,6 +808,7 @@ impl Main {
             note,
             clean: None,
             raw: None,
+            audio,
         });
         self.open_microphone();
     }
@@ -843,6 +860,10 @@ impl Main {
             capture: Capture::new(recording.rate),
             recording,
         });
+        // Nothing hears a file: no transcription is asked for.
+        if run.audio.is_some() {
+            return;
+        }
         let (number, way) = (run.number, run.way);
         let cleans = self.dictation.device.cleanup;
         let config = self.settings.config().value();
@@ -896,6 +917,11 @@ impl Main {
             return false;
         };
         run.permission = None;
+        // "Raw audio" was switched off while the system asked.
+        if run.audio.is_some() && self.dictation.device.raw_audio != Some(true) {
+            self.dictation.run = None;
+            return true;
+        }
         if granted {
             self.open_microphone();
         } else {
@@ -924,16 +950,23 @@ impl Main {
             run.levels = [run.levels[1], run.levels[2], *level];
         }
         let number = run.number;
+        let audio = run.audio.is_some();
         if broke_off {
             run.open = None;
             run.phase = Phase::Failed {
                 message: "Voice recording was interrupted.".to_owned(),
                 again: false,
             };
-            self.act(Action::Voice(Ask::Cancel { number }));
+            if !audio {
+                self.act(Action::Voice(Ask::Cancel { number }));
+            }
             return true;
         }
         let changed = !heard.levels.is_empty();
+        if let Some(audio) = &mut run.audio {
+            audio.extend(heard.chunks.into_iter().flatten());
+            return changed;
+        }
         for chunk in heard.chunks {
             let samples = chunk.into();
             self.act(Action::Voice(Ask::Audio { number, samples }));
@@ -955,6 +988,12 @@ impl Main {
             return;
         };
         run.phase = Phase::Transcribing;
+        if let Some(audio) = &mut run.audio {
+            audio.extend(open.capture.finish().into_iter().flatten());
+            drop(open);
+            self.attach_recording();
+            return;
+        }
         let number = run.number;
         for chunk in open.capture.finish() {
             let samples = chunk.into();
@@ -967,6 +1006,7 @@ impl Main {
     pub fn cancel_dictation(&mut self) {
         if let Some(run) = self.dictation.run.take()
             && !matches!(run.phase, Phase::Silent { .. })
+            && run.audio.is_none()
         {
             let number = run.number;
             self.act(Action::Voice(Ask::Cancel { number }));
@@ -1423,6 +1463,7 @@ impl Main {
     fn dictation_tick(&mut self, now: Millis, tx: &mut Tx) -> bool {
         let mut changed = self.hear_permission();
         changed |= self.hear_microphone();
+        changed |= self.end_a_long_recording();
         // Nothing records that the open screen does not show.
         let opening = self.dictation.run.as_ref();
         let opening = opening.is_some_and(|run| run.permission.is_some());
@@ -1513,6 +1554,7 @@ mod tests {
             note: None,
             clean: None,
             raw: None,
+            audio: None,
         });
         let mut new = Main::new(Server::Scripted(Vec::new()));
         new.take_over(old);

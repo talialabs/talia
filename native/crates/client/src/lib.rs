@@ -121,6 +121,7 @@ pub mod pull_talk;
 pub mod pull_timeline;
 pub mod pullwork;
 pub mod quotes;
+pub mod raw_audio;
 pub mod reactions;
 pub mod read_aloud;
 pub mod recent_threads;

@@ -959,7 +959,8 @@ impl Main {
                             main.cancel_held(&thread);
                             main.forget_coming(&thread);
                             main.field.take(&thread);
-                            main.take_files(&thread);
+                            let files = main.take_files(&thread);
+                            main.release_recordings(&files);
                             main.fill_field(&linked);
                             main.outside.moved.start();
                         }

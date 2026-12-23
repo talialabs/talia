@@ -13,6 +13,7 @@ mod mcp_frame;
 mod merged;
 mod order;
 mod pull_sharing;
+mod raw_audio;
 mod returns;
 #[cfg(unix)]
 mod snapshot;

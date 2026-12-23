@@ -628,7 +628,9 @@ impl Main {
     }
 
     pub fn delete_stashed(&mut self, id: &str) {
-        self.unsent.take_aside(id);
+        if let Some(gone) = self.unsent.take_aside(id) {
+            self.release_recordings(&gone.written.files);
+        }
         if self.stashed().is_empty() {
             self.ways.menu = None;
         }

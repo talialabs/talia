@@ -53,6 +53,10 @@ pub(crate) struct Discarded {
 }
 
 impl Discarded {
+    pub(crate) fn files(&self) -> &[File] {
+        &self.files
+    }
+
     /// The new thread that was thrown away, if it is this one: what is answered for it meanwhile
     /// is for its way back.
     pub(crate) fn new_thread_mut(&mut self, id: &str) -> Option<&mut Draft> {
