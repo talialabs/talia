@@ -267,16 +267,16 @@ fn an_approval_that_waits_is_named_on_the_way_to_it() {
 fn a_find_in_a_turn_that_is_not_loaded_loads_it_from_the_real_server() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
     let home = Home::new();
-    let (server, link) = tokio.block_on(async {
+    let (server, session, link) = tokio.block_on(async {
         let server = Server::start(&home, 0).await;
         let session = server.pair().await;
         server.create_project(&home, &session).await;
         server.create_thread(&session, "one", "First thread").await;
         let link = server.new_pairing_url(&session).await;
-        (server, link)
+        (server, session, link)
     });
     let store = Store::in_home(&home.path().join("home"));
-    let host = host_with(store.clone(), now);
+    let host = host_with(store, now);
     let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
     runtime.frame(FRAME);
     runtime.click("link");
@@ -303,9 +303,15 @@ fn a_find_in_a_turn_that_is_not_loaded_loads_it_from_the_real_server() {
     }
     drop(runtime);
 
-    let host = host_with(store, now);
+    // Another computer, which has none of it kept: it gets the last page only.
+    let link = tokio.block_on(server.new_pairing_url(&session));
+    let host = host_with(Store::in_home(&home.path().join("other")), now);
     let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
-    until(&mut runtime, "the thread again", |runtime| {
+    runtime.frame(FRAME);
+    runtime.click("link");
+    settle(&mut runtime);
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the thread on another computer", |runtime| {
         let main = runtime.state.main();
         main.is_some_and(|main| main.thread().is_some() && main.finds())
     });
@@ -343,4 +349,66 @@ fn a_find_in_a_turn_that_is_not_loaded_loads_it_from_the_real_server() {
     assert!(first, "the older turn is in the rows");
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+#[test]
+fn beside_another_pane_each_keeps_its_own_place_and_find() {
+    let mut runtime = scene("turns");
+    let mods = command('f').mods;
+    runtime.key(KeyEvent {
+        key: Key::Command('\\'),
+        mods,
+    });
+    settle(&mut runtime);
+    let [left, right] = main_of(&runtime).panes()[..] else {
+        panic!("two panes");
+    };
+    let place = |runtime: &Runtime<App>, pane| {
+        let pane = main_of(runtime).pane_ref(pane).expect("a pane");
+        format!("pane:{}/", pane.place())
+    };
+    let path = |runtime: &Runtime<App>, pane, key: &str| {
+        let inside = place(runtime, pane);
+        let elements = runtime.elements().into_iter();
+        let mut found = elements.filter(|one| one.key.as_deref() == Some(key));
+        found.find(|one| one.path.contains(&inside))
+    };
+    let message = path(&runtime, left, "message").expect("the field on the left");
+    runtime.click(&message.path);
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).pane(), left);
+    runtime.key(command('f'));
+    settle(&mut runtime);
+    assert!(path(&runtime, right, "thread-find").is_none());
+    let bar = path(&runtime, left, "thread-find").expect("find on the left");
+    let panel = path(&runtime, left, "panel").expect("the left conversation");
+    let [x, y, width, height] = bar.rect;
+    let [left_x, top, left_width, tall] = panel.rect;
+    assert!(width > 0.0 && height > 0.0, "it is drawn: {:?}", bar.rect);
+    assert!(
+        x >= left_x && x + width <= left_x + left_width && y >= top && y < top + tall / 2.0,
+        "{:?} in {:?}",
+        bar.rect,
+        panel.rect
+    );
+    let overview = path(&runtime, left, "overview").expect("the overview on the left");
+    assert!(
+        overview.rect[3] > 0.0 && overview.rect[0] >= left_x,
+        "{:?}",
+        overview.rect
+    );
+    typed(&mut runtime, "lamp");
+    rest(&mut runtime);
+    assert_eq!(finds(&runtime).len(), 1);
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("the main screen");
+        main.go_to_turn(0);
+        talia_native::navigate_view::show(main, tx);
+    });
+    settle(&mut runtime);
+    let button = path(&runtime, left, "to-end").expect("the way to the end on the left");
+    assert!(button.rect[2] > 0.0, "{:?}", button.rect);
+    assert!(path(&runtime, right, "to-end").is_none());
 }
