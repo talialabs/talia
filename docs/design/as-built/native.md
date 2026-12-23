@@ -332,6 +332,28 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 - `client/src/activity.rs` sends what the web app's activity reporter sends, so
   the server fetches the open folder while the window is looked at.
 
+## Opening from outside (row 69, slice 1)
+
+- One app runs: who holds `running.lock` in the app's folder takes requests from
+  `running.sock` beside it (0700 folder, 0600 socket, one line of JSON each way, 64 KiB
+  and 5 s at most). A second start hands over and ends, and the window comes forward.
+  The lock, not an unanswered socket, decides whether a socket was left behind.
+  `client/src/outside/socket.rs`.
+- `talia-native <folder | file.html | link>`: the folder's project (added if new, never
+  made on disk), the page in the thread's browser (else a new thread without a project,
+  with the panel beside it), or the thread. Links: the web app's forms only
+  (`client/tests/upstream/thread-links.mjs`); a paired server's link switches to it.
+  Folders and pages only where the server shown is on this machine.
+- talia's server program has no `app` command, so nothing else speaks to this socket.
+  Upstream's `t3 app` sends `open-workspace` and expects the new thread's id in the
+  answer: a `talia app` would need both added here.
+- Missing: prompt links, pairing links, web links; taking `talia://` from the system
+  (`scripts/mac-app` would need `CFBundleURLTypes` and `CFBundleDocumentTypes`, the app
+  would need the system's open events, which a second start does not get on a Mac; on
+  Linux a `.desktop` file with `MimeType=x-scheme-handler/talia;text/html`); unarchiving
+  the project of an opened folder; more than the first argument. A target waits 30 s for
+  the server, also on the pairing screen, where it is then dropped without a word.
+
 ## What is missing
 
 See "Against the web app" in [`../native.md`](../native.md).
