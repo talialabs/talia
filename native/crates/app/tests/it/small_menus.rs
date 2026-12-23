@@ -1,14 +1,16 @@
-//! The menus of a right press on what had none: pictures and videos of a message, and pull
-//! requests.
+//! The menus of a right press on what had none: pictures and videos of a message, pull requests,
+//! a branch's name, a subagent's row, the microphone while it works, a workflow file's title and
+//! a thread that the search found.
 
 use rune::{Runtime, clipboard};
 use talia_native::app::App;
 use talia_native::app::right::Surface;
 use talia_native::viewer_scenes::serve;
+use talia_native::workflows_scenes::files;
 use talia_native_client::Action;
 
 use crate::window::{actions, main_of};
-use crate::{scene, settle};
+use crate::{dictation, find, scene, settle, workflows};
 
 /// Right presses the first element with `key` anywhere in its path.
 fn right(runtime: &mut Runtime<App>, key: &str) {
@@ -138,7 +140,7 @@ fn a_pull_requests_number_copies_and_opens_its_link() {
     assert!(copied.starts_with("https://"), "{:?}", *copied);
     right(&mut runtime, &number);
     take(&mut runtime, "Open on GitHub");
-    assert_eq!(runtime.take_url_requests(), [copied.to_string()]);
+    assert_eq!(runtime.take_url_requests(), std::slice::from_ref(&*copied));
 }
 
 #[test]
@@ -163,4 +165,119 @@ fn a_right_press_on_a_linked_pull_request_opens_the_rows_menu() {
     settle(&mut runtime);
     assert!(board.text().is_some_and(|link| link.ends_with("/pull/51")));
     assert!(main_of(&runtime).linked_menu().is_none());
+}
+
+#[test]
+fn a_branchs_name_is_copied_from_its_row_and_from_the_list() {
+    let mut runtime = scene("tools");
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
+    right(&mut runtime, "branch");
+    assert_eq!(entries(&runtime), ["Copy branch name"]);
+    take(&mut runtime, "Copy branch name");
+    let branch = main_of(&runtime)
+        .thread_row()
+        .and_then(|row| row.branch.clone())
+        .expect("the thread's branch");
+    assert_eq!(board.text().as_deref().map(String::as_str), Some(&*branch));
+
+    runtime.click("branch");
+    settle(&mut runtime);
+    right(&mut runtime, "branch:main");
+    assert_eq!(entries(&runtime), ["Copy branch name"]);
+    take(&mut runtime, "Copy branch name");
+    assert_eq!(board.text().as_deref().map(String::as_str), Some("main"));
+    // Nothing was switched by it.
+    assert!(
+        !actions(&runtime)
+            .iter()
+            .any(|action| matches!(action, Action::Switch { .. }))
+    );
+}
+
+#[test]
+fn a_subagents_row_opens_it_beside_or_in_the_threads_place() {
+    let mut runtime = scene("subagent-panel");
+    let row = "subagent-open:thread:oil-thread";
+    right(&mut runtime, row);
+    assert_eq!(
+        entries(&runtime),
+        ["Open in side panel", "Open in main view"]
+    );
+    take(&mut runtime, "Open in side panel");
+    assert!(matches!(
+        main_of(&runtime).surface(),
+        Some(Surface::Side(thread)) if thread == "oil-thread"
+    ));
+
+    let mut runtime = scene("subagent-panel");
+    right(&mut runtime, row);
+    take(&mut runtime, "Open in main view");
+    assert_eq!(main_of(&runtime).thread_id(), Some("oil-thread"));
+}
+
+#[test]
+fn the_microphone_finishes_or_gives_up_while_it_records() {
+    let (mut runtime, _mic) = dictation::ready();
+    // At rest there is nothing to finish or give up.
+    right(&mut runtime, "dictate");
+    assert!(main_of(&runtime).small_menu().is_none());
+    dictation::click(&mut runtime, "dictate");
+    right(&mut runtime, "dictate");
+    assert_eq!(
+        entries(&runtime),
+        ["Finish voice input", "Cancel voice input"]
+    );
+    take(&mut runtime, "Cancel voice input");
+    assert!(main_of(&runtime).dictating().is_none());
+
+    // The microphone of a comment, whose popover stays.
+    let (mut runtime, _mic) = dictation::commenting();
+    dictation::click(&mut runtime, "comment-dictate");
+    right(&mut runtime, "comment-dictate");
+    assert_eq!(
+        entries(&runtime),
+        ["Finish voice input", "Cancel voice input"]
+    );
+    take(&mut runtime, "Cancel voice input");
+    assert!(main_of(&runtime).dictating_comment().is_none());
+    assert!(runtime.find("comment-dictate").is_some());
+}
+
+#[test]
+fn a_workflow_files_title_copies_its_path() {
+    let mut runtime = scene("workflows");
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
+    runtime.click("workflows-definitions");
+    settle(&mut runtime);
+    let (number, _) = workflows::calls(&runtime, "workflows.getDefinition")
+        .pop()
+        .expect("read");
+    workflows::answered(&mut runtime, number, files());
+    runtime.click("definition-ship.ts");
+    settle(&mut runtime);
+    right(&mut runtime, "definition-title");
+    let words = entries(&runtime);
+    assert_eq!(words.first().map(String::as_str), Some("Copy path"));
+    take(&mut runtime, "Copy path");
+    assert_eq!(
+        board.text().as_deref().map(String::as_str),
+        Some("/harbor/workflows/ship.ts")
+    );
+}
+
+#[test]
+fn a_thread_the_search_found_has_the_threads_menu_without_rename() {
+    let mut runtime = find::searching("lamp");
+    let found = (runtime.elements().into_iter())
+        .find(|one| one.path.contains("found:"))
+        .expect("a result")
+        .path;
+    right(&mut runtime, &found);
+    let said: Vec<String> = (runtime.elements().into_iter())
+        .filter_map(|one| one.accessible_name)
+        .collect();
+    assert!(said.iter().any(|words| words == "Mark unread"), "{said:?}");
+    assert!(!said.iter().any(|words| words.starts_with("Rename")));
 }

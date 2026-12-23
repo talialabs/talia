@@ -254,11 +254,14 @@ fn member_line(
         None => words.help(member.label.clone()),
     };
     let words = match member.child_thread.clone() {
-        Some(thread) => words.focusable(true).on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.open_related(&thread);
-            }
-        }),
+        Some(thread) => words
+            .focusable(true)
+            .on_secondary_press(crate::small_menu_view::side(&thread))
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.open_related(&thread);
+                }
+            }),
         None => words.aria_disabled(true),
     };
     row()
@@ -446,11 +449,14 @@ fn line(app: &App, main: &Main, look: &Look, one: &Line, depth: usize, open: Opt
         (None, None) => words.help(one.title.clone()).help_row(said),
     };
     let words = match (one.thread.clone(), over_there) {
-        (Some(thread), _) => words.focusable(true).on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.open_related(&thread);
-            }
-        }),
+        (Some(thread), _) => words
+            .focusable(true)
+            .on_secondary_press(crate::small_menu_view::side(&thread))
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.open_related(&thread);
+                }
+            }),
         (None, Some(remote)) => {
             let title = one.title.clone();
             words

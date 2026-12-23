@@ -26,7 +26,8 @@ pub fn view(app: &App, shown: &Main, dark: bool, layer: &mut Vec<El>) {
     };
     // On a selected row the menu is for all that are selected; a tab's menu is for its thread,
     // whatever is selected in the list.
-    if !open.only_times && main.tab_menu().is_none() && main.is_picked(&server, &row.id) {
+    let one = open.only_times || open.found || main.tab_menu().is_some();
+    if !one && main.is_picked(&server, &row.id) {
         tidy_view::menu(app, &server, at, open, dark, layer);
         return;
     }
@@ -79,6 +80,9 @@ pub fn view(app: &App, shown: &Main, dark: bool, layer: &mut Vec<El>) {
         .map(|one| one.action)
         .find(|one| matches!(one, RowAction::CopyLink | RowAction::CopyOther));
     for entry in entries {
+        if open.found && entry.action == RowAction::Rename {
+            continue;
+        }
         menu = crate::thread_menu_view::organize(menu, main, &server, row, open.open, &entry);
         // Ends the group before "Archive" and "Delete", which stand together.
         if entry.action == RowAction::Archive && adds {

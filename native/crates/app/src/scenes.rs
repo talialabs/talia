@@ -1139,6 +1139,7 @@ fn pull(app: &mut App, dark: bool) {
     main.open_pull();
     let check = |name: &str, status: &str, description: &str| serde_json::json!({"name": name, "status": status, "description": description, "url": null});
     let detail = serde_json::json!({
+        "provider": "github",
         "title": "Start the fog signal at once",
         "body": "The signal waited for **two** readings. It now starts with the first one.",
         "url": "https://github.com/keeper/lighthouse/pull/12",

@@ -1,7 +1,7 @@
 //! Dictation as it is seen: the microphone beside the message field, the words as they come, and
 //! the settings page where the user says where their sound may go.
 
-use rune::{El, Key, KeyEvent, ScrollSpec, Span, Tx, col, el, icon, row, text};
+use rune::{El, Key, KeyEvent, PointerPress, ScrollSpec, Span, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Dialog, Spinner};
 use talia_native_client::dictation::{Chosen, Way};
 
@@ -80,6 +80,7 @@ pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
     } else {
         button
     };
+    let button = button.on_secondary_press(voice_menu(false));
     // The button's name says what a click does; this says what is happening.
     Some(row().key("dictation").child(button).child(status(said)))
 }
@@ -93,6 +94,15 @@ fn sign(look: &Look, shown: Option<&Dictating<'_>>) -> El {
         Some((Phase::Failed { .. }, _)) => icon(&icons::ERROR, 16.0).color(look.failed),
         Some((Phase::Silent { .. }, _)) => icon(&icons::ERROR, 16.0).color(look.muted),
         None => icon(&icons::MIC, 16.0).color(look.muted),
+    }
+}
+
+/// The right press of the microphone, which finishes or gives up without a second button.
+fn voice_menu(comment: bool) -> impl Fn(&mut App, PointerPress, &mut Tx) + 'static {
+    move |app: &mut App, at, _: &mut Tx| {
+        if let Some(main) = app.main_mut() {
+            main.open_voice_menu(comment, at);
+        }
     }
 }
 
@@ -130,7 +140,8 @@ pub fn comment_button(look: &Look, main: &Main) -> Option<El> {
         .radius(8.0)
         .center()
         .hover_fill(look.hover)
-        .child(sign(look, shown.as_ref()));
+        .child(sign(look, shown.as_ref()))
+        .on_secondary_press(voice_menu(true));
     let button = if matches!(phase, Some(Phase::Transcribing)) && !cleaning {
         button.aria_disabled(true)
     } else {

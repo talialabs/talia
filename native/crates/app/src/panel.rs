@@ -302,11 +302,13 @@ fn placed(look: &Look, main: &Main, block: &'static str, content: Vec<El>) -> El
 /// The branch's row, which switches branches where there is a folder to do it in.
 fn switch(look: &Look, main: &Main, branch: &str) -> El {
     let line = line(look, &icons::BRANCH, branch);
+    let line = line
+        .key("branch")
+        .on_secondary_press(crate::small_menu_view::branch(branch));
     if main.thread_row().is_none_or(|thread| thread.cwd.is_empty()) {
         return line;
     }
-    line.key("branch")
-        .role("button")
+    line.role("button")
         .focusable(true)
         .label(format!("Branch: {branch}"))
         .expanded(main.menu() == Some(Menu::Branch) && main.menu_of().is_none())

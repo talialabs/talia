@@ -133,6 +133,7 @@ fn relative(look: &Look, line: &Line, merge: Option<&Merge>) -> El {
         .items_center()
         .radius(7.0)
         .hover_fill(look.hover)
+        .on_secondary_press(crate::small_menu_view::side(&thread))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.open_related(&thread);

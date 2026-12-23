@@ -1,6 +1,6 @@
 //! The small menus of a right press, on what had none: a picture or a video of a message, a pull
-//! request's row and number. The web app's words and order. Drawn by
-//! [`crate::small_menu_view`].
+//! request's row and number, a branch's name, a subagent's row, the microphone while it works and
+//! a workflow file's title. The web app's words and order. Drawn by [`crate::small_menu_view`].
 
 use std::path::PathBuf;
 
@@ -11,8 +11,10 @@ use talia_native_client::pictures::{self, Named};
 use talia_native_client::pull_review::host_label;
 
 use super::Main;
+use super::dictation::Phase;
 use super::notices::Notice;
 use super::pane::PaneId;
+use super::right::Surface;
 use super::viewer::{self, Origin};
 
 /// What an entry does.
@@ -33,6 +35,21 @@ pub enum Act {
         video: bool,
     },
     CopyImage(Image),
+    /// Opens a path of the host in an editor, or in the file manager that shows where it is.
+    OpenOutside {
+        path: String,
+        editor: &'static str,
+        reveal: bool,
+        failed: String,
+    },
+    /// The entry has a list beside the menu.
+    Choose(Vec<(String, Act)>),
+    /// Shows a subagent or side chat beside its thread.
+    Panel(String),
+    /// Shows it in the thread's place.
+    Alone(String),
+    FinishVoice,
+    CancelVoice,
 }
 
 #[derive(Clone, Debug)]
@@ -43,6 +60,8 @@ pub struct Open {
     pub name: String,
     pub entries: Vec<(String, Act)>,
     pub at: PointerPress,
+    /// The list of the entry that has one is shown.
+    pub submenu: bool,
 }
 
 impl Main {
@@ -64,8 +83,121 @@ impl Main {
             name,
             entries,
             at,
+            submenu: false,
         });
         true
+    }
+
+    /// The menu of a branch's name (`handleBranchContextMenu`).
+    pub fn open_branch_menu(&mut self, name: &str, at: PointerPress) {
+        let copy = ("Copy branch name".to_owned(), Act::Copy(name.to_owned()));
+        let entries = (!name.is_empty()).then_some(copy);
+        self.open_small_menu(name.to_owned(), entries.into_iter().collect(), at);
+    }
+
+    /// The menu of a row or card that opens a subagent or side chat (`useSideThreadTrigger`); none
+    /// for another thread.
+    pub fn open_side_menu(&mut self, thread: &str, at: PointerPress) {
+        let entries = if self.stands_beside(thread) {
+            vec![
+                (
+                    "Open in side panel".to_owned(),
+                    Act::Panel(thread.to_owned()),
+                ),
+                (
+                    "Open in main view".to_owned(),
+                    Act::Alone(thread.to_owned()),
+                ),
+            ]
+        } else {
+            Vec::new()
+        };
+        self.open_small_menu("this chat".to_owned(), entries, at);
+    }
+
+    /// The menu of the microphone while it has something to finish or to give up.
+    pub fn open_voice_menu(&mut self, comment: bool, at: PointerPress) {
+        let shown = if comment {
+            self.dictating_comment()
+        } else {
+            self.dictating()
+        };
+        let mut entries = Vec::new();
+        if let Some(shown) = shown {
+            if *shown.phase == Phase::Recording {
+                entries.push(("Finish voice input".to_owned(), Act::FinishVoice));
+            }
+            let words = match shown.phase {
+                Phase::Failed { .. } | Phase::Silent { .. } => "Dismiss voice input error",
+                _ => "Cancel voice input",
+            };
+            entries.push((words.to_owned(), Act::CancelVoice));
+        }
+        self.open_small_menu("voice input".to_owned(), entries, at);
+    }
+
+    /// The menu of the title of a workflow file's page: its path, and what opens a file.
+    pub fn open_definition_menu(&mut self, at: PointerPress) {
+        let (Some(files), Some(open)) = (self.definitions(), self.definition_file()) else {
+            return;
+        };
+        let name = open.name.clone();
+        let separator = if files.directory.contains('\\') {
+            '\\'
+        } else {
+            '/'
+        };
+        let directory = files.directory.trim_end_matches(separator);
+        let path = format!("{directory}{separator}{name}");
+        let mut entries = vec![("Copy path".to_owned(), Act::Copy(path.clone()))];
+        entries.extend(self.opening_entries(&path));
+        self.open_small_menu(name, entries, at);
+    }
+
+    /// "Open", "Reveal in …" and "Open with" of a file of the host (`useFileContextMenu`).
+    fn opening_entries(&self, path: &str) -> Vec<(String, Act)> {
+        let outside = |editor, reveal, failed: &str| Act::OpenOutside {
+            path: path.to_owned(),
+            editor,
+            reveal,
+            failed: failed.to_owned(),
+        };
+        let editors = self.editors();
+        let manager = editors.iter().any(|(id, _)| *id == "file-manager");
+        let mut entries = Vec::new();
+        if manager {
+            let act = outside("file-manager", false, "Could not open file");
+            entries.push(("Open".to_owned(), act));
+        }
+        if manager && self.server_config().value()["shellRevealInFileManager"] == true {
+            let words = if cfg!(target_os = "macos") {
+                "Reveal in Finder"
+            } else if cfg!(target_os = "windows") {
+                "Reveal in File Explorer"
+            } else {
+                "Reveal in Files"
+            };
+            let act = outside("file-manager", true, "Unable to reveal file");
+            entries.push((words.to_owned(), act));
+        }
+        let others: Vec<(String, Act)> = editors
+            .into_iter()
+            .filter(|(id, _)| *id != "file-manager")
+            .map(|(id, name)| {
+                let act = outside(id, false, &format!("Could not open in {name}"));
+                (name.to_owned(), act)
+            })
+            .collect();
+        if !others.is_empty() {
+            entries.push(("Open with".to_owned(), Act::Choose(others)));
+        }
+        entries
+    }
+
+    pub fn small_submenu(&mut self, open: bool) {
+        if let Some(menu) = &mut self.small_menu {
+            menu.submenu = open;
+        }
     }
 
     pub fn close_small_menu(&mut self) {
@@ -108,6 +240,7 @@ impl Main {
                 let (full, _) = viewer::viewed_file(folder, path);
                 Some(media_reference::file(&full, cwd.as_deref()))
             }
+            Origin::Hosted { address, .. } => address.clone().map(Reference::Url),
             Origin::Output { .. } | Origin::Attachment(_) | Origin::Draft(_) => None,
         };
         let mut entries = Vec::new();
@@ -178,8 +311,15 @@ impl Main {
         self.open_small_menu(format!("#{number}"), entries, at);
     }
 
-    /// Takes the entry at `index` of the menu, which goes.
-    pub fn take_small_entry(&mut self, index: usize, downloads: Option<PathBuf>, tx: &mut Tx) {
+    /// Takes the entry at `index` of the menu, which goes; `beside` is the place in the list of
+    /// an entry that has one.
+    pub fn take_small_entry(
+        &mut self,
+        index: usize,
+        beside: Option<usize>,
+        downloads: Option<PathBuf>,
+        tx: &mut Tx,
+    ) {
         let Some(mut open) = self.small_menu.take() else {
             return;
         };
@@ -187,7 +327,14 @@ impl Main {
         if self.thread_id() != open.thread.as_deref() || index >= open.entries.len() {
             return;
         }
-        match open.entries.swap_remove(index).1 {
+        let mut act = open.entries.swap_remove(index).1;
+        if let Act::Choose(mut choices) = act {
+            match beside {
+                Some(at) if at < choices.len() => act = choices.swap_remove(at).1,
+                _ => return,
+            }
+        }
+        match act {
             Act::Copy(text) => tx.copy(text),
             Act::Browse(address) => {
                 if tx.open_url(&address).is_err() {
@@ -212,6 +359,20 @@ impl Main {
                     }
                 });
             }
+            Act::OpenOutside {
+                path,
+                editor,
+                reveal,
+                failed,
+            } => self.open_full(path, editor, reveal, failed),
+            Act::Choose(_) => {}
+            Act::Panel(thread) => self.open_surface(Surface::Side(thread)),
+            Act::Alone(thread) => {
+                self.chose_thread();
+                self.open_alone(&thread);
+            }
+            Act::FinishVoice => self.finish_dictation(),
+            Act::CancelVoice => self.cancel_dictation(),
         }
     }
 

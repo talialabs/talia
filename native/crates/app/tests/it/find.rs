@@ -23,7 +23,7 @@ fn typed(runtime: &mut Runtime<App>, words: &str) {
 }
 
 /// The search field with `words` in it.
-fn searching(words: &str) -> Runtime<App> {
+pub(crate) fn searching(words: &str) -> Runtime<App> {
     let mut runtime = scene("tools");
     runtime.click("search");
     settle(&mut runtime);
