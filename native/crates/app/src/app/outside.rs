@@ -26,6 +26,7 @@ use talia_native_client::time::Millis;
 use talia_native_client::updater::swap;
 use talia_native_client::{Call, Machine, Refusal, Store};
 
+use super::alerts::Told;
 use super::notices::Notice;
 use super::right::Surface;
 use super::updater::{self, Installed};
@@ -58,6 +59,8 @@ const TOO_MUCH: &str = "The app has too much waiting to be opened already.";
 const NOT_CONNECTED: &str = "The desktop app's primary local environment is not connected.";
 const NOT_ADDED: &str = "Failed to add project";
 const NO_THREAD: &str = "T3 Code could not open a new thread for the project.";
+/// What `talia app` is told where the window has to ask the person first.
+const ASKS: &str = "The app asks in its window first: something written there is not saved.";
 
 /// What was asked for and is not opened yet, the oldest first. It outlives a change of the server
 /// shown.
@@ -140,7 +143,7 @@ pub struct State {
     /// The shown server's machine, when there are others to mistake it for.
     whose: Option<String>,
     /// A link whose other server the person agreed to.
-    agreed: Option<String>,
+    agreed: Option<Again>,
     /// What links wrote into message fields that the person has not touched since, by thread.
     unread: HashMap<String, String>,
     /// A link has just moved the window.
@@ -183,6 +186,13 @@ struct Awaited {
     project: String,
     then: Then,
     until: Option<Millis>,
+}
+
+/// What goes on once the person has said to leave Settings.
+enum Again {
+    Open(What),
+    Pair(String),
+    Told(Told),
 }
 
 enum Then {
@@ -333,7 +343,12 @@ impl App {
 
     /// The pairing screen with the link in its field. The person presses Connect.
     fn fill_pairing(&mut self, link: &str) -> Result<(), String> {
-        if matches!(self.screen, Screen::Main(_)) {
+        if let Screen::Main(main) = &mut self.screen {
+            // The screen of the start puts the server aside, which drops some of Settings' forms.
+            if main.being_written().is_some() {
+                main.ask_to_go("to pair a server", Again::Pair(link.to_owned()));
+                return Ok(());
+            }
             self.add_machine();
         }
         let now = self.time();
@@ -435,6 +450,19 @@ impl App {
             if !{ machines.iter() }.any(|machine| machine.environment_id == other) {
                 let why = "This thread is on a server this app is not paired with.";
                 main.notify(Notice::error(title).text(why));
+                return;
+            }
+            // A switch drops some of Settings' forms. A link that was agreed to was asked about.
+            let asked = matches!(pending.what, What::Link { agreed: true, .. });
+            if !asked && main.being_written().is_some() {
+                let what = match pending.what {
+                    What::Command { root, answer, .. } => {
+                        answer.refuse(Code::ThreadOpenFailed, ASKS);
+                        What::Named(root)
+                    }
+                    what => what,
+                };
+                main.ask_to_go("to open it", Again::Open(what));
                 return;
             }
             pending.tried.extend(current);
@@ -540,14 +568,17 @@ pub(super) fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
 }
 
 fn open_waiting(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
-    let agreed = app.main_mut().and_then(|main| main.outside.agreed.take());
-    if let Some(url) = agreed {
-        app.outside.queue.push_front(Pending {
-            what: What::Link { url, agreed: true },
+    match app.main_mut().and_then(|main| main.outside.agreed.take()) {
+        Some(Again::Open(what)) => app.outside.queue.push_front(Pending {
+            what,
             until: None,
             switching: None,
             tried: Vec::new(),
-        });
+        }),
+        // Why it could not is on the screen then.
+        Some(Again::Pair(link)) => drop(app.fill_pairing(&link)),
+        Some(Again::Told(of)) => super::alerts::clicked(app, &of, tx),
+        None => {}
     }
     // What the command no longer waits for is not opened later.
     app.outside.queue.retain(|pending| !pending.gone());
@@ -707,34 +738,76 @@ impl Main {
         true
     }
 
-    /// Whether Settings has something that was written there and is not saved.
+    /// Where something is being written that going elsewhere would lose: a form of Settings.
+    fn being_written(&self) -> Option<&'static str> {
+        self.writing_in_settings().then_some("Settings")
+    }
+
     fn writing_in_settings(&self) -> bool {
         self.settings_page().is_some()
             && (self.task_editor().is_some()
                 || self.adding_provider().is_some()
+                || self.codex_account().is_some()
                 || self.adding_usage_source().is_some()
+                || self.generators.wizard.is_some()
                 || self.mcp_editor().is_some()
-                || self.sign_in_dialog().is_some())
+                || self.mcp_wizard().is_some()
+                || self.sign_in_dialog().is_some()
+                || self.tracker_form().is_some()
+                || self.secret_editor().is_some()
+                || self.device_editor().is_some()
+                || self.cloud_editor().is_some()
+                || self.pairing_dialog().is_some()
+                || self.handoff.link.form.is_some()
+                || self.adding_folder().is_some()
+                || self.action_form.as_ref().is_some_and(|form| form.on_page)
+                || self.key_form().is_some())
     }
 
-    /// Goes from Settings and the other pages to where a link leads: at once, or on the person's
-    /// word if something is being written in Settings.
-    fn leave_for_link(&mut self, then: impl FnOnce(&mut Main) + 'static) {
+    /// Goes from Settings and the other pages to what came from outside: at once, or on the
+    /// person's word if something is being written, which going would lose.
+    pub(super) fn leave_for(&mut self, to: &str, then: impl FnOnce(&mut Main) + 'static) {
         let go = move |main: &mut Main| {
             main.close_settings();
             main.close_page();
             then(main);
         };
-        if !self.writing_in_settings() {
+        if self.being_written().is_none() {
             go(self);
             return;
         }
+        self.ask_to_leave(to, move |main, _| go(main));
+    }
+
+    fn ask_to_leave(&mut self, to: &str, then: impl FnOnce(&mut Main, &mut Tx) + 'static) {
+        let title = format!("Leave {} {to}?", self.being_written().unwrap_or("Settings"));
         let words = "What you are writing there is not saved and would be lost.".to_owned();
-        let title = "Leave Settings for a link?";
         self.ask_first(title, words, "Leave", move |main, tx| {
-            go(main);
+            then(main, tx);
             tx.wake_at_unix_key(WAKE, 0);
         });
+    }
+
+    /// The same where the app has to go on: Settings closes, and the next wake-up does the rest.
+    fn ask_to_go(&mut self, to: &str, again: Again) {
+        self.ask_to_leave(to, move |main, _| {
+            main.close_settings();
+            main.close_page();
+            main.outside.agreed = Some(again);
+        });
+    }
+
+    /// Before the server of a notification is shown: true when the person is asked first.
+    pub(super) fn ask_before_told(&mut self, of: &Told) -> bool {
+        let writing = self.being_written().is_some();
+        if writing {
+            self.ask_to_go("to open a thread", Again::Told(of.clone()));
+        }
+        writing
+    }
+
+    fn leave_for_link(&mut self, then: impl FnOnce(&mut Main) + 'static) {
+        self.leave_for("for a link", then);
     }
 
     fn ask_switch(&mut self, url: String, label: &str, origin: &str) {
@@ -743,7 +816,7 @@ impl Main {
             words.push_str(" What you are writing in Settings is not saved.");
         }
         self.ask_first("Switch servers?", words, "Switch", move |main, tx| {
-            main.outside.agreed = Some(url);
+            main.outside.agreed = Some(Again::Open(What::Link { url, agreed: true }));
             tx.wake_at_unix_key(WAKE, 0);
         });
     }
@@ -799,8 +872,25 @@ impl Main {
     /// The new thread of the folder's project, which is added if it is not there. Whoever asked
     /// with `talia app` is told its ids.
     fn open_folder_from_outside(&mut self, path: &str, failed: String, asker: Option<Answer>) {
-        self.close_settings();
-        self.close_page();
+        let asker = self.not_left_waiting(asker);
+        let path = path.to_owned();
+        self.leave_for("to open a folder", move |main| {
+            main.take_folder(&path, failed, asker);
+        });
+    }
+
+    /// Where the person is asked first, the command is told so at once: it does not wait.
+    fn not_left_waiting(&self, asker: Option<Answer>) -> Option<Answer> {
+        if self.being_written().is_none() {
+            return asker;
+        }
+        if let Some(asker) = asker {
+            asker.refuse(Code::ThreadOpenFailed, ASKS);
+        }
+        None
+    }
+
+    fn take_folder(&mut self, path: &str, failed: String, asker: Option<Answer>) {
         if let Some(project) = self.project_at(path) {
             self.bring_project_back(&project);
             self.new_thread_for(&project, asker);
@@ -1057,7 +1147,11 @@ impl Main {
             self.notify(Notice::error("Could not open the page").text(why));
             return;
         }
-        self.leave_for_link(move |main| {
+        let to = match page {
+            Page::File(_) => "to open a file",
+            Page::Address(_) => "for a link",
+        };
+        self.leave_for(to, move |main| {
             main.outside.moved.start();
             if main.shows_beside(|surface| matches!(surface, Surface::Browser(_)))
                 && let Some(thread) = main.thread_id().map(str::to_owned)
@@ -1137,9 +1231,10 @@ impl Main {
         };
         match then {
             Then::Thread(asker) => {
-                self.close_settings();
-                self.close_page();
-                self.new_thread_for(&project, asker);
+                let asker = self.not_left_waiting(asker);
+                self.leave_for("to open a folder", move |main| {
+                    main.new_thread_for(&project, asker);
+                });
             }
             Then::Prompt(linked) => self.start_linked(&project, linked),
             Then::Show(page) => {
