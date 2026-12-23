@@ -323,6 +323,12 @@ impl Main {
         if setting.held == Held::Server && self.settings_scope().is_some() {
             self.inherit(setting.key);
         } else {
+            let own = &preferences::INSTRUCTIONS;
+            if setting.id == "source-control-writing-style"
+                && !preferences::is_default(own, &self.setting_value(own))
+            {
+                self.change_setting(own, own.default.json());
+            }
             self.change_setting(setting, setting.default.json());
         }
     }

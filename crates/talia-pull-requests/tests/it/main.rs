@@ -29,6 +29,7 @@ mod linked;
 mod links;
 mod list;
 mod lookup;
+mod origin;
 mod parts;
 mod publish;
 mod publish_azure;
