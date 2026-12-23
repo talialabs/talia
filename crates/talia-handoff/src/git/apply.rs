@@ -359,7 +359,15 @@ async fn add_worktree(
     // The removal when undoing is forced, so it must never meet a checkout
     // that was there before.
     if Path::new(folder).symlink_metadata().is_ok() {
-        return Err(refused("A checkout already sits where this one would go."));
+        const SITS: &str = "A checkout already sits where this one would go.";
+        // Arrivals that a kill cut off can have left one that git did not
+        // finish. Upstream's sentence does not say which folder it means.
+        return Err(
+            match talia_vcs::unfinished_worktree(Path::new(folder)).await {
+                Some(why) => Refusal::refused(format!("{SITS} {why} Then hand off again.")),
+                None => refused(SITS),
+            },
+        );
     }
     // First: a failing checkout leaves the worktree behind.
     undo.steps.push(Step::Worktree(folder.to_owned()));

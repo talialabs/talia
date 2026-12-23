@@ -21,6 +21,10 @@ and the receiving tools in `mcp/toolkits/{project,attachment,thread}`.
   index. `apply.rs` checks every commit and ref the bundle names, moves branches
   forward only, checks out into a new worktree, and takes it all back when a
   later step fails or the server is asked to stop (the sender then asks again).
+  A kill takes nothing back: the half worktree stays and holds the branch, and
+  the move sent again arrives beside it, detached, in `<name>-<handoff>` (tried).
+  After a second kill there too it is refused, as upstream; the sentence then
+  also names an unfinished folder and the command that removes it.
   `lfs.rs` requires changed Git LFS files to be on the remote.
 - Submodules: `modules.rs` refuses to pack one that is uncommitted, unpushed,
   undeclared or staged apart from its checkout. `checkout_modules.rs` checks
