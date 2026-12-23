@@ -11,6 +11,8 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
 - `flavor.rs`: sign-in, model and thinking level, modes for a policy, errors in words.
   `steer.rs`, `questions.rs`, `prompt.rs`: a message into a turn, the agent's questions,
   files with a message.
+- `profile_mcp.rs`: the MCP servers of the profile and its plugins. Their names are not given
+  to a session again, and the first prompt of a process waits up to ten seconds for them.
 - `subagents.rs`: which calls start a subagent or a swarm worker, and what they say of it.
 - `normalize.rs`, `edit.rs`, `bounds.rs`, `files.rs`: the agent's reports in the general
   form: titles of its tools, edits as diffs, `update_steps` as the plan, long output cut.
@@ -74,8 +76,6 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
   wrote between turns is read when it is seen to have ended.
 - A version that is too old is refused in the provider list and by a refresh of the
   models, not when a session starts.
-- MCP servers of the profile and its plugins: their names are not given again
-  (`profile_mcp.rs`), but the first prompt does not wait for them.
 
 ## What is missing
 
