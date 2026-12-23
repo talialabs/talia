@@ -1086,9 +1086,11 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `right`, `terminal`
   keyboard only. A question that waits for a second press ends when the keyboard leaves
   (`lose_keyboard`). In a second pane's panel the virtual rows of `diff_tree`,
   `file_view` and `browse_view` and the menu of `diff_panel` will need their pane.
-- An edit of a queued message that is not saved is lost when its pane closes or
-  the app quits (the web app keeps it on disk); the message itself stays in the
-  queue. Each thread keeps its own edit.
+- An edit of a queued message is kept with the drafts (`Unsent::editing`) through a
+  quit and a new pairing, and comes back once the thread's queue is here: into the
+  message while it waits, else into the field. It is still lost when its pane
+  closes (the web app keeps it); the message itself stays in the queue. Each
+  thread keeps its own edit.
 - Words that come back while a question or an edit has the field wait beside it,
   never in it (`put_back`, `append_to_draft`). A side chat's field does not do
   that yet.
