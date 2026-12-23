@@ -119,7 +119,7 @@ fn linux(app: &mut App, state: State) {
         runtime_dir: None,
         niri_socket: None,
         niri_config: None,
-        home: PathBuf::from("/home/ada"),
+        home: PathBuf::from("/home/keeper/"),
         config_home: None,
         data_home: None,
         bus: None,
@@ -173,7 +173,7 @@ fn niri() -> State {
             ..Shortcut::default()
         },
         shortcut_binding: Some("Ctrl+Shift+2 { spawn \"talia-native\" \"--capture\"; }".to_owned()),
-        shortcut_config_path: Some(PathBuf::from("/home/ada/.config/niri/config.kdl")),
+        shortcut_config_path: Some(PathBuf::from("/home/keeper/.config/niri/config.kdl")),
         ..State::default()
     }
 }
@@ -182,7 +182,7 @@ fn preview() -> Preview {
     let before = "binds {\n    Mod+T { spawn \"alacritty\"; }\n}\n";
     let after = "binds {\n    Mod+T { spawn \"alacritty\"; }\n    \
                  Ctrl+Shift+2 { spawn \"talia-native\" \"--capture\"; }\n}\n";
-    let path = PathBuf::from("/home/ada/.config/niri/config.kdl");
+    let path = PathBuf::from("/home/keeper/.config/niri/config.kdl");
     Preview {
         id: "scene".to_owned(),
         resolved_path: path.clone(),
