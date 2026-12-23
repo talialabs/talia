@@ -85,7 +85,7 @@ fn entry(look: &Look, line: SideLine) -> El {
         .hover_fill(look.hover)
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.open_side_chat(&thread);
+                main.open_related(&thread);
             }
         })
         .child(icon(&icons::MESSAGES, 14.0).color(look.muted))

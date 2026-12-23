@@ -37,6 +37,7 @@ pub const BUILT: &[&str] = &[
     "send-shortcut",
     "skills-in-slash-menu",
     "follow-up-behavior",
+    "side-thread-open-target",
     // Diffs
     "diff-layout",
     "hide-whitespace-changes",
@@ -301,6 +302,22 @@ pub const TABLE: &[Setting] = &[
         default: Val::Text("steer"),
     },
     Setting {
+        id: "side-thread-open-target",
+        page: "chat",
+        section: "Subagents and side chats",
+        key: "sideThreadOpenTarget",
+        held: Held::Device,
+        // Said for what is chosen: `about`.
+        about: "",
+        label: "Open subagents and side chats in",
+        reset: "Reset where subagents and side chats open to default",
+        control: Control::Select(choices![
+            Val::Text("panel") => "Side panel",
+            Val::Text("main") => "Main view",
+        ]),
+        default: Val::Text("panel"),
+    },
+    Setting {
         id: "diff-layout",
         page: "diffs",
         section: "Diffs",
@@ -443,14 +460,27 @@ pub fn is_default(setting: &Setting, value: &Value) -> bool {
 /// What the line under a title says. Most say one thing.
 #[must_use]
 pub fn about(setting: &Setting, device: &Device) -> String {
-    if setting.key != "followUpBehavior" {
-        return setting.about.to_owned();
-    }
     let key = if cfg!(target_os = "macos") {
         "⌘"
     } else {
         "Ctrl"
     };
+    // Without the web app's words for the middle button and linked environments, which do nothing
+    // here.
+    if setting.key == "sideThreadOpenTarget" {
+        let other = if device.is(setting.key, Val::Text("main")) {
+            "side panel"
+        } else {
+            "main view"
+        };
+        return format!(
+            "Where a click opens a subagent or a side chat. {key}-click opens it in the {other} \
+             instead."
+        );
+    }
+    if setting.key != "followUpBehavior" {
+        return setting.about.to_owned();
+    }
     let opposite = match device.value("sendShortcut").as_str() {
         Some("mod-enter-multiline") => format!(
             "Press {key} + Enter for single-line prompts or {key} + Shift + Enter for multiline \
