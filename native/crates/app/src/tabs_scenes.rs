@@ -12,10 +12,11 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("new-tab-dark", |app| new_tab(app, true)),
     ("tab-menu", |app| {
         tabs(app, false);
+        let now = app.now;
         let Some(main) = app.main_mut() else { return };
         let shown = main.tab_pane().and_then(|pane| pane.active.clone());
         if let Some(shown) = shown {
-            main.open_tab_menu(&shown, PointerPress { x: 320.0, y: 30.0 });
+            main.open_tab_menu(&shown, PointerPress { x: 320.0, y: 30.0 }, now);
         }
     }),
 ];

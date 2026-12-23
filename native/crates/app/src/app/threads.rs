@@ -7,10 +7,11 @@
 pub mod delete;
 pub mod menu;
 mod setup;
+pub mod snooze_form;
 
 use std::collections::HashSet;
 
-use rune::{PointerPress, Tx};
+use rune::Tx;
 use serde_json::{Value, json};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::send::Picture;
@@ -35,8 +36,10 @@ pub struct State {
     /// The window is not the one the user is at.
     pub(super) away: bool,
     setup: Option<setup::Watch>,
-    row_menu: Option<(String, PointerPress)>,
+    row_menu: Option<menu::RowMenu>,
     rename: Option<menu::Rename>,
+    /// "Custom snooze" while it is open.
+    snooze_form: Option<snooze_form::Form>,
     /// What a deletion is asking.
     asking: Option<delete::Asking>,
     /// The threads whose deletion is under way.

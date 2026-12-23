@@ -151,7 +151,8 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
             focus(app, tx);
         })
         .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
-            act(app, |main| main.open_tab_menu(&menu, at));
+            let now = app.now;
+            act(app, |main| main.open_tab_menu(&menu, at, now));
         })
         .help(match (ghost, name.project) {
             (true, Some(project)) => {
