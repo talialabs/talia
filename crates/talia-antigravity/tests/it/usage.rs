@@ -326,7 +326,12 @@ fn seen(world: &World, watched: &Value) -> Value {
         .collect();
     let home = env["HOME"].to_owned();
     let user = world.path("user").display().to_string();
-    let place = |text: &str| text.replace(&home, "<home>").replace(&user, "<user>");
+    // A Mac's temporary folders are behind a link, which `pwd` resolves.
+    let resolved = format!("/private{home}");
+    let place = |text: &str| {
+        let text = text.replace(&resolved, "<home>");
+        text.replace(&home, "<home>").replace(&user, "<user>")
+    };
     let args: Vec<String> = args.trim().lines().map(&place).collect();
     let env: serde_json::Map<String, Value> = watched
         .as_object()
@@ -492,8 +497,12 @@ async fn agy_is_asked_again_after_five_minutes_a_new_account_or_a_person() {
 
 /// Running, not merely waiting to be reaped.
 fn runs(pid: &str) -> bool {
-    let stat = read(Path::new(&format!("/proc/{pid}/stat")));
-    stat.is_some_and(|stat| !stat.rsplit(')').next().unwrap().starts_with(" Z"))
+    let said = std::process::Command::new("ps")
+        .args(["-o", "stat=", "-p", pid.trim()])
+        .output()
+        .expect("ps");
+    let state = String::from_utf8_lossy(&said.stdout);
+    !state.trim().is_empty() && !state.trim().starts_with('Z')
 }
 
 fn signed_in() -> World {

@@ -19,7 +19,7 @@ mod host_media;
 mod images;
 mod input;
 mod intake;
-mod mcp_app;
+pub mod mcp_app;
 mod mime;
 mod packed;
 mod pending;
@@ -49,7 +49,7 @@ use axum::response::Response;
 use serde_json::{Value, json};
 use talia_app::{
     BodyDeadline, DevWeb, Environment, EnvironmentCapabilities, Feature, Need, Phase, Registry,
-    RpcRequest, ServerOptions, Want, route_of,
+    RpcRequest, ServerOptions, ServerUpdates, Want, route_of,
 };
 use talia_auth::SessionCheck;
 use talia_documents::{DocumentText, Reader};
@@ -420,6 +420,7 @@ impl Feature for WebFeature {
             env.clone(),
             settings,
             capabilities,
+            app.wants::<dyn ServerUpdates>(),
             self.host.clone(),
         );
         app.provides::<dyn Environment>(descriptor.clone());

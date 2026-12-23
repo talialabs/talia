@@ -41,11 +41,46 @@ and needs the `Store` and the `Env`.
 
   All other receipts stay for ever. A pass runs a minute after the start and
   every six hours (`compacted-at-v2` beside the database says when the last one
-  ended, as upstream's does), effects every hour. It works a tenth of the time, 50 rows
-  a write. Rows are counted first; the log says the count and then what went.
-  A log of 277,000 events (640 MB) lost 238,000 of them in 27 s of work, so in five
-  minutes with the rests; a write held the database 9 ms, the longest 111 ms (debug
-  build, busy machine).
+  ended, as upstream's does), effects every hour. A restart in the middle loses
+  little: the next pass reads again what stays and goes on deleting.
+
+## The pace of a pass
+
+Upstream rests nine times as long as it worked, reading included
+(`DatabaseStorage.ts:165-172`), and a first pass over a large home takes hours.
+Here (`maintain.rs`):
+
+- 50 rows a write. Reading never rests: a read holds nobody up.
+- After writing it rests as long as the writes took.
+- When 4,000 frames of the write-ahead log wait to be copied back, it waits for
+  the checkpoint thread (a look every 20 ms, 1 s at most) and then copies what
+  was written meanwhile, on the writer's connection. Without this the log
+  reaches the 20,000 frames at which a person's commit copies it. Where a
+  reader holds the log, the pass goes on and waits again after as much more.
+- Each of the 19 writes of a purged thread is paced the same way.
+
+At info level a walk says when its first row is about to go, how far it is every
+five minutes (percent by sequence), whether it deletes or only reads, and at the
+end the rows and seconds. A short walk with nothing to delete says nothing.
+Events and receipts are not counted first, which took a walk of its own.
+
+Measured on a made-up home of 1.5 GB (689,000 events, 662,000 of them to go),
+release build without LTO, the database dropped from the file cache, a 16 core
+machine at a load of 16 to 33, while somebody sent a message, opened a thread of
+22 MB and listed, over and over. Middle and worst, in ms:
+
+| | without a pass | during the first pass |
+| --- | --- | --- |
+| send | 38 / 239 | 34 / 270 |
+| the turn after it | 219 / 845 | 234 / 1,470 |
+| open the thread | 2,015 / 5,866 | 2,428 / 5,162 |
+| list | 198 / 1,434 | 230 / 1,431 |
+
+The pass took 292 s, so about 35 minutes for 11 GB (computed, by the number of
+rows). The write-ahead log file grew to 83 MB with the pass and without. The
+longest copy of the rest of the log held the writer 272 ms, the median 19 ms. A
+walk over the same home once pruned, with 27,000 events left, took 3 s from disk
+and 0.3 s from the cache.
 
 ## Proof
 
@@ -117,8 +152,9 @@ thread whose message has no id ("accepted without a durable run"). None sends tw
   there are any; its one caller includes its own.
 
 - Where a row's JSON or date cannot be read, upstream's pass fails and deletes
-  nothing older. Here the row stays, with everything older of its thread if it may
-  borrow a prompt, and the pass goes on.
+  nothing older. Here the pass goes on and the row stays. If it is one that may
+  borrow a prompt, every old event of its thread stays, older and newer.
+- The pace above.
 
 ## What surprised us
 

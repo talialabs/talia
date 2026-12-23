@@ -1,0 +1,837 @@
+{
+ "presets": [
+  {
+   "driver": "codex",
+   "presets": [
+    {
+     "id": "reasoningEffort",
+     "label": "Reasoning",
+     "toggle": false,
+     "choices": [
+      [
+       "low",
+       "Low",
+       false
+      ],
+      [
+       "medium",
+       "Medium",
+       true
+      ],
+      [
+       "high",
+       "High",
+       false
+      ],
+      [
+       "xhigh",
+       "Extra High",
+       false
+      ]
+     ]
+    },
+    {
+     "id": "serviceTier",
+     "label": "Speed",
+     "toggle": false,
+     "choices": [
+      [
+       "default",
+       "Standard",
+       true
+      ],
+      [
+       "fast",
+       "Fast",
+       false
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "driver": "claudeAgent",
+   "presets": [
+    {
+     "id": "effort",
+     "label": "Reasoning",
+     "toggle": false,
+     "choices": [
+      [
+       "low",
+       "Low",
+       false
+      ],
+      [
+       "medium",
+       "Medium",
+       false
+      ],
+      [
+       "high",
+       "High",
+       true
+      ],
+      [
+       "xhigh",
+       "Extra High",
+       false
+      ],
+      [
+       "max",
+       "Max",
+       false
+      ]
+     ]
+    },
+    {
+     "id": "fastMode",
+     "label": "Fast Mode",
+     "toggle": true,
+     "choices": []
+    },
+    {
+     "id": "thinking",
+     "label": "Thinking",
+     "toggle": true,
+     "choices": []
+    }
+   ]
+  },
+  {
+   "driver": "cursor",
+   "presets": [
+    {
+     "id": "reasoning",
+     "label": "Reasoning",
+     "toggle": false,
+     "choices": [
+      [
+       "low",
+       "Low",
+       false
+      ],
+      [
+       "medium",
+       "Medium",
+       true
+      ],
+      [
+       "high",
+       "High",
+       false
+      ],
+      [
+       "xhigh",
+       "Extra High",
+       false
+      ]
+     ]
+    },
+    {
+     "id": "fastMode",
+     "label": "Fast Mode",
+     "toggle": true,
+     "choices": []
+    },
+    {
+     "id": "thinking",
+     "label": "Thinking",
+     "toggle": true,
+     "choices": []
+    }
+   ]
+  },
+  {
+   "driver": "pi",
+   "presets": [
+    {
+     "id": "thinking",
+     "label": "Thinking",
+     "toggle": false,
+     "choices": [
+      [
+       "off",
+       "Off",
+       false
+      ],
+      [
+       "minimal",
+       "Minimal",
+       false
+      ],
+      [
+       "low",
+       "Low",
+       false
+      ],
+      [
+       "medium",
+       "Medium",
+       true
+      ],
+      [
+       "high",
+       "High",
+       false
+      ],
+      [
+       "xhigh",
+       "Extra High",
+       false
+      ],
+      [
+       "max",
+       "Max",
+       false
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "driver": "opencode",
+   "presets": [
+    {
+     "id": "variant",
+     "label": "Reasoning",
+     "toggle": false,
+     "choices": [
+      [
+       "low",
+       "Low",
+       false
+      ],
+      [
+       "medium",
+       "Medium",
+       true
+      ],
+      [
+       "high",
+       "High",
+       false
+      ],
+      [
+       "xhigh",
+       "Extra High",
+       false
+      ]
+     ]
+    },
+    {
+     "id": "agent",
+     "label": "Agent",
+     "toggle": false,
+     "choices": [
+      [
+       "build",
+       "Build",
+       true
+      ],
+      [
+       "plan",
+       "Plan",
+       false
+      ]
+     ]
+    }
+   ]
+  }
+ ],
+ "edits": [
+  {
+   "stored": "bare",
+   "name": "",
+   "wrong": null,
+   "saved": "bare"
+  },
+  {
+   "stored": {
+    "slug": "named",
+    "name": "A name"
+   },
+   "name": "A name",
+   "wrong": null,
+   "saved": {
+    "slug": "named",
+    "name": "A name"
+   }
+  },
+  {
+   "stored": {
+    "slug": "same",
+    "name": "same"
+   },
+   "name": "",
+   "wrong": null,
+   "saved": "same"
+  },
+  {
+   "stored": {
+    "slug": "full",
+    "name": "Full",
+    "capabilities": {
+     "optionDescriptors": [
+      {
+       "id": "effort",
+       "label": "Reasoning",
+       "type": "select",
+       "options": [
+        {
+         "id": "low",
+         "label": "Low",
+         "isDefault": true
+        },
+        {
+         "id": "high",
+         "label": "High"
+        }
+       ],
+       "currentValue": "high",
+       "description": "How long it thinks"
+      },
+      {
+       "id": "fastMode",
+       "label": "Fast Mode",
+       "type": "boolean",
+       "currentValue": false
+      },
+      {
+       "id": "thinking",
+       "label": "Thinking",
+       "type": "boolean"
+      }
+     ]
+    }
+   },
+   "name": "Full",
+   "wrong": null,
+   "saved": {
+    "slug": "full",
+    "name": "Full",
+    "capabilities": {
+     "optionDescriptors": [
+      {
+       "id": "effort",
+       "label": "Reasoning",
+       "type": "select",
+       "description": "How long it thinks",
+       "options": [
+        {
+         "id": "low",
+         "label": "Low"
+        },
+        {
+         "id": "high",
+         "label": "High",
+         "isDefault": true
+        }
+       ],
+       "currentValue": "high"
+      },
+      {
+       "id": "fastMode",
+       "label": "Fast Mode",
+       "type": "boolean",
+       "currentValue": false
+      },
+      {
+       "id": "thinking",
+       "label": "Thinking",
+       "type": "boolean"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "stored": {
+    "slug": "defaulted",
+    "capabilities": {
+     "optionDescriptors": [
+      {
+       "id": "effort",
+       "label": "Reasoning",
+       "type": "select",
+       "options": [
+        {
+         "id": "low",
+         "label": "Low"
+        },
+        {
+         "id": "high",
+         "label": "High",
+         "isDefault": true
+        }
+       ]
+      },
+      {
+       "id": "tier",
+       "label": "Speed",
+       "type": "select",
+       "options": [
+        {
+         "id": "a",
+         "label": "A",
+         "description": "first"
+        },
+        {
+         "id": "b",
+         "label": "B"
+        }
+       ],
+       "currentValue": "gone"
+      }
+     ]
+    }
+   },
+   "name": "",
+   "wrong": null,
+   "saved": {
+    "slug": "defaulted",
+    "capabilities": {
+     "optionDescriptors": [
+      {
+       "id": "effort",
+       "label": "Reasoning",
+       "type": "select",
+       "options": [
+        {
+         "id": "low",
+         "label": "Low"
+        },
+        {
+         "id": "high",
+         "label": "High",
+         "isDefault": true
+        }
+       ],
+       "currentValue": "high"
+      },
+      {
+       "id": "tier",
+       "label": "Speed",
+       "type": "select",
+       "options": [
+        {
+         "id": "a",
+         "label": "A",
+         "description": "first"
+        },
+        {
+         "id": "b",
+         "label": "B"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "stored": {
+    "slug": "injected",
+    "capabilities": {
+     "optionDescriptors": [
+      {
+       "id": "effort",
+       "label": "Reasoning",
+       "type": "select",
+       "options": [
+        {
+         "id": "high",
+         "label": "High"
+        },
+        {
+         "id": "ultra",
+         "label": "Ultra",
+         "isDefault": true
+        }
+       ],
+       "currentValue": "ultra",
+       "promptInjectedValues": [
+        "ultra"
+       ],
+       "role": "reasoning"
+      }
+     ]
+    }
+   },
+   "name": "",
+   "wrong": null,
+   "saved": {
+    "slug": "injected",
+    "capabilities": {
+     "optionDescriptors": [
+      {
+       "id": "effort",
+       "label": "Reasoning",
+       "type": "select",
+       "options": [
+        {
+         "id": "high",
+         "label": "High"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "checks": [
+  {
+   "name": "  ",
+   "descriptors": [],
+   "wrong": null,
+   "saved": "typed"
+  },
+  {
+   "name": " Spaced ",
+   "descriptors": [],
+   "wrong": null,
+   "saved": {
+    "slug": "typed",
+    "name": "Spaced"
+   }
+  },
+  {
+   "name": "typed",
+   "descriptors": [],
+   "wrong": null,
+   "saved": "typed"
+  },
+  {
+   "name": "",
+   "descriptors": [
+    {
+     "id": " ",
+     "label": "L",
+     "type": "boolean",
+     "choices": []
+    }
+   ],
+   "wrong": "Option 1 needs an id."
+  },
+  {
+   "name": "",
+   "descriptors": [
+    {
+     "id": "a",
+     "label": "L",
+     "type": "boolean",
+     "choices": []
+    },
+    {
+     "id": " a ",
+     "label": "M",
+     "type": "boolean",
+     "choices": []
+    }
+   ],
+   "wrong": "Option 2: id \"a\" is used twice."
+  },
+  {
+   "name": "",
+   "descriptors": [
+    {
+     "id": "a",
+     "label": "  ",
+     "type": "boolean",
+     "choices": []
+    }
+   ],
+   "wrong": "Option 1 needs a label."
+  },
+  {
+   "name": "",
+   "descriptors": [
+    {
+     "id": "a",
+     "label": "A",
+     "type": "select",
+     "choices": []
+    }
+   ],
+   "wrong": "Option 1 needs at least one choice."
+  },
+  {
+   "name": "",
+   "descriptors": [
+    {
+     "id": "a",
+     "label": "A",
+     "type": "select",
+     "choices": [
+      {
+       "id": " ",
+       "label": "",
+       "isDefault": false
+      }
+     ]
+    }
+   ],
+   "wrong": "Option 1 has a choice without a value."
+  },
+  {
+   "name": "",
+   "descriptors": [
+    {
+     "id": "a",
+     "label": "A",
+     "type": "select",
+     "choices": [
+      {
+       "id": "x",
+       "label": "",
+       "isDefault": false
+      },
+      {
+       "id": " x ",
+       "label": "",
+       "isDefault": false
+      }
+     ]
+    }
+   ],
+   "wrong": "Option 1: choice \"x\" is used twice."
+  },
+  {
+   "name": "",
+   "descriptors": [
+    {
+     "id": "a",
+     "label": "A",
+     "type": "boolean",
+     "choices": []
+    },
+    {
+     "id": "b",
+     "label": "",
+     "type": "select",
+     "choices": []
+    }
+   ],
+   "wrong": "Option 2 needs a label."
+  },
+  {
+   "name": "Mine",
+   "descriptors": [
+    {
+     "id": " a ",
+     "label": " A ",
+     "type": "select",
+     "choices": [
+      {
+       "id": " x ",
+       "label": "",
+       "isDefault": false
+      },
+      {
+       "id": "y",
+       "label": " Why ",
+       "isDefault": true
+      },
+      {
+       "id": "z",
+       "label": "  ",
+       "isDefault": false
+      }
+     ]
+    },
+    {
+     "id": "on",
+     "label": "On",
+     "type": "boolean",
+     "choices": [
+      {
+       "id": "kept",
+       "label": "",
+       "isDefault": false
+      }
+     ],
+     "currentBooleanValue": true
+    },
+    {
+     "id": "none",
+     "label": "None",
+     "type": "select",
+     "choices": [
+      {
+       "id": "x",
+       "label": "",
+       "isDefault": false
+      }
+     ]
+    }
+   ],
+   "wrong": null,
+   "saved": {
+    "slug": "typed",
+    "name": "Mine",
+    "capabilities": {
+     "optionDescriptors": [
+      {
+       "id": "a",
+       "label": "A",
+       "type": "select",
+       "options": [
+        {
+         "id": "x",
+         "label": "x"
+        },
+        {
+         "id": "y",
+         "label": "Why",
+         "isDefault": true
+        },
+        {
+         "id": "z",
+         "label": "z"
+        }
+       ],
+       "currentValue": "y"
+      },
+      {
+       "id": "on",
+       "label": "On",
+       "type": "boolean",
+       "currentValue": true
+      },
+      {
+       "id": "none",
+       "label": "None",
+       "type": "select",
+       "options": [
+        {
+         "id": "x",
+         "label": "x"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "copies": [
+  {
+   "driver": "codex",
+   "capabilities": {
+    "optionDescriptors": [
+     {
+      "id": "contextWindow",
+      "label": "Context Window",
+      "type": "select",
+      "options": [
+       {
+        "id": "200k",
+        "label": "200k",
+        "isDefault": true
+       }
+      ]
+     },
+     {
+      "id": "effort",
+      "label": "Reasoning",
+      "type": "select",
+      "options": [
+       {
+        "id": "high",
+        "label": "High",
+        "isDefault": true
+       }
+      ],
+      "currentValue": "high"
+     }
+    ]
+   },
+   "saved": {
+    "slug": "copy",
+    "capabilities": {
+     "optionDescriptors": [
+      {
+       "id": "contextWindow",
+       "label": "Context Window",
+       "type": "select",
+       "options": [
+        {
+         "id": "200k",
+         "label": "200k",
+         "isDefault": true
+        }
+       ],
+       "currentValue": "200k"
+      },
+      {
+       "id": "effort",
+       "label": "Reasoning",
+       "type": "select",
+       "options": [
+        {
+         "id": "high",
+         "label": "High",
+         "isDefault": true
+        }
+       ],
+       "currentValue": "high"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "driver": "claudeAgent",
+   "capabilities": {
+    "optionDescriptors": [
+     {
+      "id": "contextWindow",
+      "label": "Context Window",
+      "type": "select",
+      "options": [
+       {
+        "id": "200k",
+        "label": "200k",
+        "isDefault": true
+       }
+      ]
+     },
+     {
+      "id": "effort",
+      "label": "Reasoning",
+      "type": "select",
+      "options": [
+       {
+        "id": "high",
+        "label": "High",
+        "isDefault": true
+       }
+      ],
+      "currentValue": "high"
+     }
+    ]
+   },
+   "saved": {
+    "slug": "copy",
+    "capabilities": {
+     "optionDescriptors": [
+      {
+       "id": "effort",
+       "label": "Reasoning",
+       "type": "select",
+       "options": [
+        {
+         "id": "high",
+         "label": "High",
+         "isDefault": true
+        }
+       ],
+       "currentValue": "high"
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

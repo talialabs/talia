@@ -2,7 +2,7 @@
 //! `CodexCliAuth.test.ts`.
 
 use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -210,7 +210,13 @@ impl World {
     }
 
     fn runs(&self) -> bool {
-        Path::new("/proc").join(self.read("pid")).exists()
+        // As long as `ps` has it, ended or not.
+        std::process::Command::new("ps")
+            .args(["-o", "pid=", "-p", self.read("pid").trim()])
+            .output()
+            .expect("ps")
+            .status
+            .success()
     }
 }
 

@@ -54,11 +54,17 @@ pub const BUILT: &[&str] = &[
     "terminal-close-confirmation",
     "quit-confirmation",
     "in-app-notifications",
+    "archive-confirmation",
+    "usage-limits-show-used",
+    "time-format",
     // Chat
     "send-shortcut",
     "skills-in-slash-menu",
     "follow-up-behavior",
     "side-thread-open-target",
+    "resize-image-attachments",
+    "open-threads-at-last-user-message",
+    "tool-call-visibility",
     "screen-reader-announcements",
     "screen-reader-window-title",
     // Threads
@@ -94,6 +100,15 @@ pub const BUILT: &[&str] = &[
     "storage-worktrees",
     "storage-worktree-keep-when",
     "storage-delete-now",
+    // Source control
+    "source-control-writing-style",
+    "follow-change-request-templates",
+    "source-control-writer-model",
+    "review-guides",
+    "review-guide-model",
+    "review-guide-instructions",
+    "remove-agent-credits-on-merge",
+    "pull-request-merge-method",
     "worktree-submodules",
     "provider-update-checks",
     "continue-threads-after-server-update",
@@ -375,6 +390,19 @@ pub const TABLE: &[Setting] = &[
         with: None,
     },
     Setting {
+        id: "resize-image-attachments",
+        page: "chat",
+        section: "Composer",
+        key: "resizeImageAttachments",
+        held: Held::Device,
+        about: "Scale attached images to at most 2000px on the longest edge. Turn off to keep original dimensions up to 10 MB; some providers reject oversized images in long threads. Saved on this device.",
+        label: "Resize image attachments",
+        reset: "Reset image attachment resizing to default",
+        control: Control::Switch,
+        default: Val::Bool(true),
+        with: None,
+    },
+    Setting {
         id: "skills-in-slash-menu",
         page: "chat",
         section: "Composer",
@@ -419,6 +447,19 @@ pub const TABLE: &[Setting] = &[
         with: None,
     },
     Setting {
+        id: "archive-confirmation",
+        page: "general",
+        section: "Confirmations",
+        key: "confirmThreadArchive",
+        held: Held::Device,
+        about: "Ask before a thread is archived.",
+        label: "Confirm thread archiving",
+        reset: "Reset archive confirmation to default",
+        default: Val::Bool(false),
+        control: Control::Switch,
+        with: None,
+    },
+    Setting {
         id: "unpin-confirmation",
         page: "general",
         section: "Confirmations",
@@ -455,6 +496,36 @@ pub const TABLE: &[Setting] = &[
         reset: "Reset terminal close confirmation to default",
         control: Control::Switch,
         default: Val::Bool(true),
+        with: None,
+    },
+    Setting {
+        id: "usage-limits-show-used",
+        page: "general",
+        section: "Display",
+        key: "usageLimitsShowUsed",
+        held: Held::Device,
+        about: "Fill usage limit bars from 0% to 100% used instead of draining the remaining allowance.",
+        label: "Show usage consumed",
+        reset: "Reset usage limit bar direction to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: None,
+    },
+    Setting {
+        id: "time-format",
+        page: "general",
+        section: "Display",
+        key: "timestampFormat",
+        held: Held::Device,
+        about: "System default follows your OS clock preference.",
+        label: "Timestamp format",
+        reset: "Reset time format to default",
+        control: Control::Select(choices![
+            Val::Text("locale") => "System default",
+            Val::Text("12-hour") => "12-hour",
+            Val::Text("24-hour") => "24-hour",
+        ]),
+        default: Val::Text("locale"),
         with: None,
     },
     Setting {
@@ -635,6 +706,37 @@ pub const TABLE: &[Setting] = &[
             Val::Text("main") => "Main view",
         ]),
         default: Val::Text("panel"),
+        with: None,
+    },
+    Setting {
+        id: "open-threads-at-last-user-message",
+        page: "chat",
+        section: "Opening threads",
+        key: "openThreadsAtLastUserMessage",
+        held: Held::Device,
+        about: "Show your last message at the top with the reply below it, instead of jumping to the end.",
+        label: "Open threads at your last message",
+        reset: "Reset open threads at your last message to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: None,
+    },
+    Setting {
+        id: "tool-call-visibility",
+        page: "chat",
+        section: "Activity",
+        key: "toolCallVisibility",
+        held: Held::Device,
+        about: "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.",
+        label: "Tool calls in chat",
+        reset: "Reset tool calls in chat to default",
+        control: Control::Select(choices![
+            Val::Text("showAll") => "Show all",
+            Val::Text("hideSuccessful") => "Hide successful",
+            Val::Text("hideAll") => "Hide all",
+            Val::Text("zen") => "Zen",
+        ]),
+        default: Val::Text("showAll"),
         with: None,
     },
     Setting {
@@ -852,7 +954,148 @@ pub const TABLE: &[Setting] = &[
         default: Val::Text("system"),
         with: None,
     },
+    Setting {
+        id: "source-control-writing-style",
+        page: "source-control",
+        section: "Commits & pull requests",
+        key: "sourceControlWritingStyle.mode",
+        held: Held::Server,
+        // Said for the value: `about_value`.
+        about: "",
+        label: "Commit and pull request writing",
+        reset: "Reset commit and pull request writing to default",
+        control: Control::Select(choices![
+            Val::Text("repo_conventions") => "Repository conventions",
+            Val::Text("conventional_commits") => "Conventional Commits",
+            Val::Text("custom") => "Custom instructions",
+        ]),
+        default: Val::Text("repo_conventions"),
+        with: None,
+    },
+    Setting {
+        id: "follow-change-request-templates",
+        page: "source-control",
+        section: "Commits & pull requests",
+        key: "sourceControlWritingStyle.followChangeRequestTemplates",
+        held: Held::Server,
+        about: "Use the repository's pull request template when it has one.",
+        label: "Follow pull request templates",
+        reset: "Reset pull request templates to default",
+        control: Control::Switch,
+        default: Val::Bool(true),
+        with: None,
+    },
+    Setting {
+        id: "review-guides",
+        page: "source-control",
+        section: "Commits & pull requests",
+        key: "reviewGuidesEnabled",
+        held: Held::Server,
+        about: "Add a Guide tab to pull requests. An agent explains the changes and points out \
+                decisions that need review.",
+        label: "Review guides",
+        reset: "Reset review guides to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: None,
+    },
+    Setting {
+        id: "review-guide-instructions",
+        page: "source-control",
+        section: "Commits & pull requests",
+        key: "reviewGuideInstructions",
+        held: Held::Server,
+        about: "Your preferences for review guides: what to show first, dwell on, or skip. The \
+                guide's format and coverage stay the same.",
+        label: "Review guide instructions",
+        reset: "Reset review guide instructions to default",
+        control: Control::Text {
+            placeholder: "Show service interfaces before implementations. Skip test files unless \
+                          they change behavior. Keep summaries to two sentences.",
+            long: true,
+        },
+        default: Val::Text(""),
+        with: None,
+    },
+    Setting {
+        id: "remove-agent-credits-on-merge",
+        page: "source-control",
+        section: "Merging",
+        key: "removeAgentCreditsOnMerge",
+        held: Held::Server,
+        about: "Remove recognized agent credit lines from merge and squash messages on hosts that \
+                support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, \
+                stack merges, and existing commits.",
+        label: "Remove agent credits when merging",
+        reset: "Reset agent credit removal to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: None,
+    },
+    Setting {
+        id: "pull-request-merge-method",
+        page: "source-control",
+        section: "Merging",
+        key: "pullRequestMergeMethod",
+        held: Held::Server,
+        // Said for the scope: the row's own words.
+        about: "Pull requests start with this method, or the one you used last.",
+        label: "Default pull request merge method",
+        reset: "Reset default merge method to default",
+        control: Control::Select(choices![
+            Val::Null => "Last selected",
+            Val::Text("merge") => "Merge",
+            Val::Text("squash") => "Squash and merge",
+            Val::Text("rebase") => "Rebase and merge",
+        ]),
+        default: Val::Null,
+        with: None,
+    },
 ];
+
+/// The instructions of the custom writing style: the field under the row of its mode, which is
+/// typed and sent as the table's fields are.
+pub static INSTRUCTIONS: Setting = Setting {
+    id: "source-control-writing-instructions",
+    page: "source-control",
+    section: "Commits & pull requests",
+    key: "sourceControlWritingStyle.customInstructions",
+    held: Held::Server,
+    about: "",
+    label: "Custom commit and pull request instructions",
+    reset: "",
+    control: Control::Text {
+        placeholder: "Keep commit subjects under 60 characters. Keep pull request descriptions \
+                      short and plain.",
+        long: true,
+    },
+    default: Val::Text(""),
+    with: None,
+};
+
+/// Every setting that can be typed or chosen: the table's, and the fields under a row.
+pub fn all() -> impl Iterator<Item = &'static Setting> {
+    TABLE.iter().chain(std::iter::once(&INSTRUCTIONS))
+}
+
+/// The key of the settings that holds a setting's key: `sourceControlWritingStyle.mode` is a field
+/// of an object.
+#[must_use]
+pub fn head(key: &str) -> &str {
+    key.split_once('.').map_or(key, |(head, _)| head)
+}
+
+/// The value of a setting's key in `settings`.
+#[must_use]
+pub fn read<'a>(settings: &'a Value, key: &str) -> Option<&'a Value> {
+    key.split('.').try_fold(settings, |at, part| at.get(part))
+}
+
+/// Whether a project can have its own value of this key.
+#[must_use]
+pub fn scoped(key: &str) -> bool {
+    SCOPED.contains(&head(key))
+}
 
 #[must_use]
 pub fn setting(key: &str) -> Option<&'static Setting> {
@@ -966,7 +1209,7 @@ fn entry_of<'a>(settings: &'a Value, project: &str) -> Option<&'a Map<String, Va
 /// Whether the project has its own value of `key`.
 #[must_use]
 pub fn overridden(settings: &Value, project: &str, key: &str) -> bool {
-    entry_of(settings, project).is_some_and(|entry| entry.contains_key(key))
+    entry_of(settings, project).is_some_and(|entry| entry.contains_key(head(key)))
 }
 
 /// How many projects have their own value of `key`.
@@ -974,7 +1217,7 @@ pub fn overridden(settings: &Value, project: &str, key: &str) -> bool {
 pub fn overriding(settings: &Value, key: &str) -> usize {
     let entries = settings["projectSettingsOverrides"].as_object();
     entries.map_or(0, |entries| {
-        let has = |entry: &&Value| entry.get(key).is_some();
+        let has = |entry: &&Value| entry.get(head(key)).is_some();
         entries.values().filter(has).count()
     })
 }
@@ -1038,8 +1281,7 @@ pub fn hold(settings: &mut Value, project: &str, entry: &Value) {
 #[must_use]
 pub fn value(setting: &Setting, server: &Value, device: &Device) -> Value {
     match setting.held {
-        Held::Server => server
-            .get(setting.key)
+        Held::Server => read(server, setting.key)
             .cloned()
             .unwrap_or_else(|| setting.default.json()),
         Held::Device => device.value(setting.key),
@@ -1064,6 +1306,21 @@ pub fn about(setting: &Setting, device: &Device) -> String {
 /// The same for a setting of the server, whose words may say what its value does.
 #[must_use]
 pub fn about_value(setting: &Setting, value: &Value, device: &Device) -> String {
+    if setting.key == "sourceControlWritingStyle.mode" {
+        return match value.as_str() {
+            Some("conventional_commits") => {
+                "Conventional Commit prefixes, with short pull request titles and descriptions."
+            }
+            Some("custom") => {
+                "Your instructions shape commit messages and pull request titles and descriptions."
+            }
+            _ => {
+                "Commit messages and pull request titles and descriptions match each project's \
+                 history."
+            }
+        }
+        .to_owned();
+    }
     if setting.key != "responseStreamingMode" {
         return about(setting, device);
     }
@@ -1183,12 +1440,22 @@ mod tests {
             "../tests/upstream/expected/setting-defaults.json"
         ))
         .unwrap();
-        for one in TABLE {
+        for one in all() {
             let held = match one.held {
                 Held::Server => &web["server"],
                 Held::Device => &web["client"],
             };
-            assert_eq!(one.default.json(), held[one.key], "{}", one.key);
+            // The redesigned web app has this one; the pin does not yet.
+            if one.key == "resizeImageAttachments" {
+                assert_eq!(held[one.key], Value::Null);
+                continue;
+            }
+            assert_eq!(
+                Some(&one.default.json()),
+                read(held, one.key),
+                "{}",
+                one.key
+            );
         }
         assert_eq!(web["scoped"], json!(SCOPED));
     }

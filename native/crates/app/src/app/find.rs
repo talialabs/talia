@@ -109,7 +109,7 @@ pub struct State {
     /// Thread and item that a result led to.
     marked: Option<(String, String)>,
     /// The row to bring into sight.
-    jump: Option<String>,
+    pub(super) jump: Option<String>,
     /// Where the filter is kept, and for which server; none in scenes.
     store: Option<(Store, String)>,
     /// The projects the list is filtered by, as the user chose them; none means all.
@@ -184,8 +184,17 @@ impl Main {
     pub fn scoped_projects(&self) -> Vec<&Arc<Project>> {
         let projects = self.view.shell.projects.iter();
         projects
-            .filter(|project| self.find.scope.contains(&project.id))
+            .filter(|project| !project.archived && self.find.scope.contains(&project.id))
             .collect()
+    }
+
+    /// The projects a picker offers (`pickableProjectGroups`): those not archived, pinned first.
+    #[must_use]
+    pub fn pickable_projects(&self) -> Vec<&Arc<Project>> {
+        let all = self.view.shell.projects.iter();
+        let mut open: Vec<&Arc<Project>> = all.filter(|project| !project.archived).collect();
+        open.sort_by_key(|project| !project.pinned);
+        open
     }
 
     /// Whether threads of `project` are listed.

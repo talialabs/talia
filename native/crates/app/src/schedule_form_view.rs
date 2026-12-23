@@ -210,7 +210,12 @@ fn select(
 }
 
 fn project(look: &Look, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> El {
-    let options: Vec<SelectOption> = (main.view.shell.projects.iter())
+    // Pinned first. The chosen project stays listed after it is archived.
+    let mut projects: Vec<_> = (main.view.shell.projects.iter())
+        .filter(|one| !one.archived || one.id == editor.form.project)
+        .collect();
+    projects.sort_by_key(|one| !one.pinned);
+    let options: Vec<SelectOption> = (projects.into_iter())
         .map(|one| SelectOption::new(one.id.clone(), one.title.clone()))
         .collect();
     let picker = select(

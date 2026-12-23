@@ -134,6 +134,18 @@ pub trait Rewrite: Send {
     }
 }
 
+/// What a notification of the agent's own says of one of its sessions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionNotice {
+    /// It has summarised its history, which then holds the instructions no
+    /// more (`markSessionCompacted`).
+    Compacted,
+    /// It works on what it was asked (`reportForegroundWork`, "running").
+    Working,
+    /// It is done with that, whether or not it has answered the prompt.
+    Idle,
+}
+
 /// A subagent the agent says is over, apart from any tool call.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SubagentEnd {
@@ -344,6 +356,16 @@ pub trait Flavor: Send + Sync {
     fn works_after_prompt(&self) -> bool {
         false
     }
+    /// Whether what the agent says once a turn is over asks for a turn of its
+    /// own (`enablePostSettleContinuation`). Those that work after their prompt
+    /// do; some only do this.
+    fn wakes_after_turn(&self) -> bool {
+        self.works_after_prompt()
+    }
+    /// The session a notification of the agent's own is about, and what it says.
+    fn session_notice(&self, _method: &str, _params: &Value) -> Option<(String, SessionNotice)> {
+        None
+    }
     /// Whether what the call started runs on after the prompt
     /// (`toolOutlivesPrompt`).
     fn outlives_prompt(&self, _call: &ToolCall) -> bool {
@@ -415,6 +437,13 @@ pub trait Flavor: Send + Sync {
     }
     /// Why the release that greeted is not to be used, where it is not.
     fn refusal(&self, _initialized: &Value, _command: &Command) -> Option<String> {
+        None
+    }
+    /// Why the agent must not work under this policy, in words for the user.
+    /// Asked before its process starts, when nothing is known of it but how it
+    /// is started (`initialized` is null), once it has greeted, and before
+    /// every turn.
+    fn policy_refusal(&self, _policy: &RuntimePolicy, _initialized: &Value) -> Option<String> {
         None
     }
     /// The agent changed what its session offers: a config option, its mode or
