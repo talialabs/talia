@@ -875,6 +875,8 @@ impl Worker {
             Err(Unopened::OtherVersion) => {
                 return Ok(refused("This server speaks another version.", false));
             }
+            // Only a tunnel is told that; the client opens none.
+            Err(error @ Unopened::NothingThere) => return Ok(failed(error.words())),
         };
         let since = Instant::now();
         step(&mut self.state, connection::Event::Opened, 0.0);
@@ -1152,8 +1154,7 @@ impl Worker {
                 let tell = Arc::new(self.seen(number));
                 let (outbox, inbox) = tokio::sync::mpsc::unbounded_channel();
                 self.watches.add(number, outbox);
-                let (session, trust) = (self.session.clone(), self.trust.clone());
-                tokio::spawn(forward::run(session, trust, forward, inbox, tell));
+                tokio::spawn(forward::run(self.gate.keys(), forward, inbox, tell));
             }
             Action::DeviceHub { number, follow } => {
                 let tell = Arc::new(self.seen(number));
