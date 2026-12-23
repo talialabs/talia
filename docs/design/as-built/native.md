@@ -3599,6 +3599,9 @@ such a sign-in when this was written: tried with the scripted server only.
 Every field a press opens in place takes the keyboard through `app/src/opened.rs`
 (Rune's `autofocus` speaks to dialogs alone). A new such field goes through it,
 and into `tests/it/opened_fields.rs`.
+Rune's `autofocus` says nothing in a dialog that is already open (the settings
+are one), and did not reach the voice key's field in its own. The pairing link's
+field takes the keyboard unless a link filled it: Return would connect.
 
 ## What is asked before the server is reached
 
