@@ -867,7 +867,28 @@ fn every_way_in_asks_before_it_takes_what_is_written_in_settings() {
     answer(&mut runtime);
     new_thread_of(&mut runtime, "tower");
 
-    // A pairing link, whose screen puts the server aside.
+    // A pairing link, whose screen puts the server aside. It is asked once, also over the dialog.
+    runtime.update(|app, _| app.main_mut().expect("a server").toggle_new_action());
+    settle(&mut runtime);
+    assert!(acting(&runtime));
+    assert!(follow(&mut runtime, &pairing_link(&pairing)));
+    settle(&mut runtime);
+    assert!(acting(&runtime), "the dialog stands");
+    assert!(
+        says(&runtime, "Leave the project action to pair a server?"),
+        "{:?}",
+        alerts(&runtime)
+    );
+    answer(&mut runtime);
+    until(
+        &mut runtime,
+        "the screen of the start",
+        |runtime| matches!(&runtime.state.screen, Screen::Pairing(form) if form.link.text == pairing),
+    );
+    runtime.update(|app, tx| app.leave_pairing(tx));
+    until(&mut runtime, "the server again", |runtime| {
+        runtime.state.main().is_some()
+    });
     write(&mut runtime);
     assert!(follow(&mut runtime, &pairing_link(&pairing)));
     asked(&mut runtime, "to pair a server");

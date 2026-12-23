@@ -799,6 +799,8 @@ impl Main {
         self.ask_to_leave(to, move |main, _| {
             main.close_settings();
             main.close_page();
+            // It would be asked about again and again.
+            main.action_form = None;
             main.outside.agreed = Some(again);
         });
     }
@@ -818,8 +820,8 @@ impl Main {
 
     fn ask_switch(&mut self, url: String, label: &str, origin: &str) {
         let mut words = format!("The thread of a link is on {label} ({origin}).");
-        if self.writing_in_settings() {
-            words.push_str(" What you are writing in Settings is not saved.");
+        if let Some(place) = self.being_written() {
+            words = format!("{words} What you are writing in {place} is not saved.");
         }
         self.ask_first("Switch servers?", words, "Switch", move |main, tx| {
             main.outside.agreed = Some(Again::Open(What::Link { url, agreed: true }));
