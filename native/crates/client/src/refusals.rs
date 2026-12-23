@@ -280,7 +280,7 @@ mod tests {
     fn refused(error: &Value) -> Refusal {
         let mut conversation = Conversation::new(Some(4));
         let (id, _) = conversation.request("server.getConfig", &serde_json::json!({}));
-        let frame = serde_json::json!({"_tag": "Exit", "requestId": id, "exit": {
+        let frame = serde_json::json!({"_tag": "Exit", "requestId": id.to_string(), "exit": {
             "_tag": "Failure", "cause": [{"_tag": "Fail", "error": error}]}});
         let received = conversation.receive(&frame.to_string()).expect("a frame");
         match received.message {
