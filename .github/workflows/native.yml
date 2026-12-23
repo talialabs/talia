@@ -53,7 +53,7 @@ jobs:
         working-directory: native
       - name: The server that the tests run against
         run: cargo build -p talia-server --bins --locked
-      - run: cargo test --locked
+      - run: cargo test --locked --no-fail-fast
         working-directory: native
 
   mac:
