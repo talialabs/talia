@@ -304,18 +304,20 @@ fn diagram(
             Some(card) if !written => {
                 let tools = toggle.into_iter().chain([inks.copy(source)]);
                 // A head without a fill, as tall as a code block's, so that nothing jumps.
-                let tools = row()
+                let tools = row().gap(2.0).children(tools);
+                // Built as the head with the source is, so that "Show code" moves no button.
+                let head = row()
                     .h(32.0)
                     .pr(6.0)
-                    .gap(2.0)
                     .items_center()
                     .justify_end()
-                    .children(tools);
+                    .child(el())
+                    .child(tools);
                 col()
                     .key(format!("code-{index}"))
                     .w_full()
                     .min_w(0.0)
-                    .child(tools)
+                    .child(head)
                     .child(card)
             }
             _ => {

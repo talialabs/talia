@@ -491,6 +491,7 @@ fn access(look: &Look, main: &Main, asks: &[usage::Ask]) -> El {
             })
         };
         row()
+            .key(format!("usage-ask:{}", ask.instance))
             .px(16.0)
             .py(14.0)
             .gap(14.0)

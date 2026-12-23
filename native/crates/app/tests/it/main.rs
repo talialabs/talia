@@ -6,6 +6,7 @@ use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::Store;
 
 mod access;
+mod actions;
 mod activity;
 mod alerts;
 mod appearance;
@@ -22,6 +23,7 @@ mod day;
 mod details_card;
 mod devices;
 mod dictation;
+mod diff_comments;
 mod field;
 mod file_tools;
 mod find;
@@ -32,6 +34,7 @@ mod glance;
 mod issue_links;
 mod issues;
 mod keyboard;
+mod keychain;
 mod keys;
 mod machines;
 mod notices;
@@ -53,6 +56,7 @@ mod settings;
 mod shortcuts;
 mod sign_in;
 mod starts;
+mod still;
 mod subagent;
 mod tabs;
 mod terminal;
@@ -96,6 +100,7 @@ fn settle(runtime: &mut Runtime<App>) {
     runtime.update(|_, _| ());
     for _ in 0..600 {
         if !runtime.frame(FRAME) {
+            still::watch(runtime);
             return;
         }
     }

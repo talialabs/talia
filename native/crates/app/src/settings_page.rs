@@ -176,7 +176,8 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
                                 .pb(32.0)
                                 .gap(12.0)
                                 .children(problem)
-                                .child(body),
+                                // By key: a problem appears above it.
+                                .child(col().key("page-body").child(body)),
                         ),
                 ),
         );

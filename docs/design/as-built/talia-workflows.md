@@ -22,6 +22,8 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
 - `src/exec.rs` and the script it starts, `host/host.mjs`: runs and writes code.
 - `src/hooks.rs`: a route without sign-in; the URL's token is the key. It also takes a scheduled task's hook
   and hands it to `talia-schedules` (`TaskHooks`), which checks the token there.
+  The token is checked before the body is read, and again when the request is delivered. Upstream reads
+  the body first; a sender sees the same answers.
 - `src/runs.rs`: deletes a run's waits, preview, pool places and journal when it ends.
 - `src/prune.rs`: deletes old skipped runs, with their steps, marks, references and journal.
   Only runs that nothing invoked and that invoked nothing, ended an hour ago or more, past the

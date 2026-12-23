@@ -371,6 +371,7 @@ impl Editors {
             Ok(child) => child,
             Err(error) => return Err(failed(launch, SpawnFailure::Io(error))),
         };
+        talia_prims::descriptors::give_back(child.id());
         if !launch.wait {
             // Collected when it ends, so that it leaves nothing behind.
             tokio::spawn(async move {
