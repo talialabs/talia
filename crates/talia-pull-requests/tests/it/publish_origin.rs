@@ -424,89 +424,37 @@ async fn an_origin_account_is_named_by_its_namespace() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Add project: where a repository on Origin is cloned from, by its name or an
-/// address of it, and what the reader is told where that fails.
+/// Add project: where a repository on Origin is cloned from, and what the
+/// reader is told where that fails.
 #[tokio::test]
-async fn an_origin_repository_is_looked_up_to_be_cloned() -> anyhow::Result<()> {
+async fn an_origin_repository_is_looked_up_as_upstream_looks_it_up() -> anyhow::Result<()> {
+    let recorded: Value =
+        serde_json::from_str(include_str!("../upstream/expected/publish_origin.json"))?;
     let fake = Fake::start().await?;
-    let origin = Origin::new(
-        &fake,
-        "origin-lookup",
-        &json!(["one", "two", "three", "four"]),
-    )?;
-    let repositories = origin.repositories(&fake);
-    let asked = |repository: &str| json!({ "provider": "cursor-origin", "repository": repository, "cwd": origin.app() });
-    let paths = || {
-        let seen = fake.server.take_seen();
-        seen.into_iter()
-            .map(|one| format!("{} {}", one.method, one.path))
-            .collect::<Vec<_>>()
-    };
-    let answered = |status: u16, body: Value| {
-        fake.server.queue(Answer {
-            status,
-            headers: Vec::new(),
-            body: body.to_string(),
+    for (index, case) in recorded["lookups"].as_array().unwrap().iter().enumerate() {
+        let name = case["name"].as_str().unwrap();
+        let origin = Origin::new(&fake, &format!("lookup-{index}"), &case["tokens"])?;
+        queue(&fake, &case["answers"]);
+        let input = json!({
+            "provider": "cursor-origin",
+            "repository": case["repository"],
+            "cwd": origin.app(),
         });
-    };
 
-    let url = "https://origin.cursor.com/Octo/Made.git";
-    for name in [
-        " octo/made ",
-        "https://cursor.com/codebase/octo/made/pull/4",
-    ] {
-        let found = json!({ "name": "Made", "fullName": "Octo/Made", "cloneUrl": url });
-        answered(200, found);
-        assert_eq!(
-            repositories.lookup(&asked(name)).await,
-            Ok(json!({
-                "provider": "cursor-origin",
-                "nameWithOwner": "Octo/Made",
-                "url": url,
-                "sshUrl": url,
-            })),
-            "{name}"
-        );
-        assert_eq!(paths(), ["GET /v1/origin/repos/octo/made"], "{name}");
+        let done = origin.repositories(&fake).lookup(&input).await;
+
+        assert_eq!(sent(&fake), case["asked"], "{name}");
+        assert_eq!(json!(origin.programs()), case["programs"], "{name}");
+        assert!(!fake.server.drop_queued(), "{name}");
+        if let Some(found) = case["found"].get("ok") {
+            let mut found = found.clone();
+            found["provider"] = json!("cursor-origin");
+            assert_eq!(done, Ok(found), "{name}");
+            continue;
+        }
+        let told = case["found"]["refused"].as_str();
+        let told = told.unwrap_or("The source control operation could not be completed.");
+        assert_eq!(detail(done), told, "{name}");
     }
-
-    answered(404, json!({ "message": "not found" }));
-    let remote = "https://origin.cursor.com/octo/none.git";
-    let refused = detail(repositories.lookup(&asked(remote)).await);
-    assert_eq!(
-        refused,
-        "Repository octo/none was not found. Check the owner and name and try again."
-    );
-    assert_eq!(paths(), ["GET /v1/origin/repos/octo/none"]);
-
-    answered(403, json!({ "message": "forbidden" }));
-    let refused = detail(repositories.lookup(&asked("octo/theirs")).await);
-    assert_eq!(
-        refused,
-        "Your Cursor account does not have access to octo/theirs on Origin. Ask the repository \
-         owner for access and try again."
-    );
-    paths();
-
-    for name in ["made", "octo/made/more", "https://github.com/octo/made"] {
-        let refused = detail(repositories.lookup(&asked(name)).await);
-        assert_eq!(
-            refused, "Specify an Origin repository as owner/name or a Cursor Origin URL.",
-            "{name}"
-        );
-    }
-    assert!(paths().is_empty());
-
-    // Signed out: there is no token to ask with.
-    let origin = Origin::new(&fake, "origin-signed-out", &json!([]))?;
-    let input = json!({
-        "provider": "cursor-origin", "repository": "octo/made", "cwd": origin.app(),
-    });
-    let refused = detail(origin.repositories(&fake).lookup(&input).await);
-    assert_eq!(
-        refused,
-        "The source control operation could not be completed."
-    );
-    assert!(paths().is_empty());
     Ok(())
 }

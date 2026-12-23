@@ -5925,7 +5925,8 @@
    "answer": {
     "error": {
      "operation": "getRepositoryCloneUrls",
-     "detail": "Not recorded"
+     "detail": "Not recorded",
+     "cause": "GitCafe getRepositoryCloneUrls failed on git.cafe: Not recorded"
     }
    },
    "ran": [
@@ -6112,6 +6113,41 @@
      "reply": {
       "status": 200,
       "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one Person\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-04T00:00:00.000Z\",\"updatedAt\":\"2026-01-14T00:00:00.000Z\",\"version\":3,\"description\":\"What change 4 does.\",\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a checkout of none",
+   "method": "checkoutChangeRequest",
+   "input": {
+    "context": {
+     "provider": {
+      "kind": "gitcafe",
+      "name": "GitCafe",
+      "baseUrl": "https://git.cafe"
+     },
+     "remoteName": "origin",
+     "remoteUrl": "https://git.cafe/acme/web.git"
+    },
+    "reference": "99"
+   },
+   "answer": {
+    "error": {
+     "operation": "getChangeRequest",
+     "detail": "No such pull request.",
+     "cause": "GitCafe getChangeRequest failed on git.cafe: No such pull request."
+    }
+   },
+   "ran": [],
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/99",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 404,
+      "body": "{\"title\":\"Not found\",\"detail\":\"No such pull request.\"}"
      }
     }
    ]

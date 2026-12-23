@@ -1,5 +1,7 @@
-// What publishing asks Cursor Origin, and whose account discovery names:
-// upstream's `createRepository` and discovery over its real `OriginCli`, with
+// What publishing asks Cursor Origin, whose account discovery names, where a
+// repository is cloned from and what a repository's name is read out of:
+// upstream's `createRepository`, `getRepositoryCloneUrls`, discovery and
+// `parseOriginRepository` over its real `OriginCli`, with
 // the program `origin` scripted and a server of this script's own in the place
 // of api.cursor.com. Accounts, tokens and answers are invented.
 
@@ -92,6 +94,82 @@ const ACCOUNTS = [
   { name: "a session that ended", status: status({ tokenValid: false }), tokens: [], answers: [] },
 ];
 
+const look = (name, answers, over) => ({ name, repository: "octo/made", tokens: ["one"], answers, ...over });
+const LOOKUPS = [
+  look("found by its name", [ok(made())]),
+  look("found by its page", [ok(made())], { repository: "https://cursor.com/codebase/octo/made/pull/4" }),
+  look("no addresses in the answer", [ok({ name: "made" })]),
+  look("the token was replaced", [no(401), ok(made())], { tokens: ["one", "two"] }),
+  look("not an Origin repository", [], { repository: "https://github.com/octo/made" }),
+  look("not found", [no(404)]),
+  look("no access", [no(403)]),
+  look("signed out", [], { tokens: [null] }),
+  look("the token is refused twice", [no(401), no(401)], { tokens: ["one", "two"] }),
+  look("too many requests", [no(429)]),
+  look("the server fails", [no(500)]),
+  look("an answer that cannot be read", [{ text: "<html>" }]),
+];
+
+// What a repository's name is read out of.
+const NAMES = [
+  "octo/made",
+  " octo/made ",
+  "\tOcto/Made\n",
+  "octo/made.git",
+  "octo/made.GIT/",
+  "acme/made+1",
+  "acme co/made",
+  "",
+  "   ",
+  "made",
+  "octo/made/more",
+  "octo//made",
+  "/made",
+  "octo/",
+  "octo/..",
+  "./made",
+  "octo/a%20b",
+  "%2e%2e/made",
+  "octo/a?b",
+  "octo/a#b",
+  "a@b/made",
+  "octo\\made",
+  "https://origin.cursor.com/octo/made.git",
+  "https://ORIGIN.cursor.com/octo/made",
+  "https://origin.cursor.com/octo/made.git?x=1#y",
+  "https://user:secret@origin.cursor.com/octo/made.git",
+  "https://origin.cursor.com:8443/octo/made",
+  "ssh://git@origin.cursor.com/octo/made.git",
+  "git@origin.cursor.com:octo/made.git",
+  "origin.cursor.com:octo/made",
+  "https://origin.cursor.com/octo",
+  "https://origin.cursor.com/a/b/c",
+  "https://origin.cursor.com/",
+  "https://cursor.com/codebase/octo/made",
+  "https://www.cursor.com/codebase/octo/made/",
+  "https://CURSOR.com/codebase/octo/made?tab=1",
+  "http://cursor.com/codebase/octo/made/pull/4",
+  "https://cursor.com/codebase/octo/made/pulls",
+  "https://cursor.com/codebase/octo/made/tree/main/src",
+  "https://cursor.com/codebase/octo/made/blob/main/a.rs",
+  "https://cursor.com/codebase/octo/made/commit/abc",
+  "https://cursor.com/codebase/octo/made.git",
+  "https://cursor.com/codebase/octo/made/settings",
+  "https://cursor.com/codebase/octo/%2e%2e",
+  "https://cursor.com/codebase/a%20b/made",
+  "https://cursor.com/codebase/octo",
+  "https://cursor.com/octo/made",
+  "ftp://cursor.com/codebase/octo/made",
+  "cursor.com/codebase/octo/made",
+  "https://evil.cursor.com/codebase/octo/made",
+  "https://cursor.com.evil.test/codebase/octo/made",
+  "https://api.cursor.com/octo/made",
+  "https://github.com/octo/made",
+  "git@github.com:octo/made.git",
+  "mailto:octo@cursor.com",
+  "c:/repos/app",
+];
+
 /** Runs `effect` with `origin` handing out `tokens`, one a call. */
 const running = async (test, effect) => {
   asked = [];
@@ -140,6 +218,22 @@ for (const test of CASES) {
   publish.push({ ...test, published: result, asked, programs });
   console.log(test.name, JSON.stringify(result), asked.map((one) => `${one.method} ${one.path} ${one.authorization}`).join(", "));
 }
+const lookups = [];
+for (const test of LOOKUPS) {
+  const { result, asked, programs } = await running(
+    test,
+    Effect.flatMap(Provider.make, (provider) => provider.getRepositoryCloneUrls({ cwd: "/work/app", repository: test.repository })).pipe(
+      Effect.match({
+        onSuccess: (urls) => ({ ok: urls }),
+        onFailure: (error) => ({ refused: Core.userFacingSourceControlDetail(error.cause) ?? null }),
+      }),
+    ),
+  );
+  lookups.push({ ...test, found: result, asked, programs });
+  console.log(test.name, JSON.stringify(result), asked.map((one) => `${one.method} ${one.path}`).join(", "));
+}
+const names = NAMES.map((input) => ({ input, name: Cli.parseOriginRepository(input) }));
+for (const one of names) console.log(JSON.stringify(one.input), one.name);
 const accounts = [];
 for (const test of ACCOUNTS) {
   const { result, asked, programs } = await running(test, Effect.flatMap(Provider.makeDiscovery, (discovery) => discovery.probe("/work/app")));
@@ -149,5 +243,5 @@ for (const test of ACCOUNTS) {
 }
 server.close();
 rmSync(bin, { recursive: true });
-writeExpected("publish_origin", { publish, accounts });
+writeExpected("publish_origin", { publish, accounts, lookups, names });
 process.exit(0);

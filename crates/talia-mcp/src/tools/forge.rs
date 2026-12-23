@@ -1626,8 +1626,11 @@ impl ForgeTool {
         }
         // GitHub's list of stacks, which the merge is checked against, leaves
         // drafts out. A moved head is for the merge to refuse, which says so
-        // first.
-        if draft && !moved {
+        // first. GitCafe is sent a draft too and decides itself, as upstream
+        // sends it.
+        let host = located.target.key.host.as_str();
+        let cafe = matches!(host, "git.cafe" | "staging.git.cafe");
+        if draft && !moved && !cafe {
             return Err(forge(
                 "Pull request operation runAction failed: This operation is not supported for this stack.",
             ));

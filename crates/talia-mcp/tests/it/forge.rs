@@ -687,20 +687,25 @@ async fn a_merge_is_followed_through_when_its_caller_gives_up() {
 }
 
 /// Pull requests of a host where a merge lands the layers below on its own,
-/// which notes what it is asked.
+/// or of one with stacks, which note what they are asked.
 #[derive(Default)]
-struct Lands(Mutex<Vec<(String, Value)>>);
+struct Lands {
+    /// The stack of the host that has stacks.
+    stack: Option<Value>,
+    asked: Mutex<Vec<(String, Value)>>,
+}
 
 #[async_trait]
 impl PullRequestActions for Lands {
     async fn pull_requests(&self, method: &str, input: Value) -> Result<Value, Value> {
         let answer = match method {
-            "mergeLandsStack" => json!(true),
+            "mergeLandsStack" => json!(self.stack.is_none()),
+            "freshStack" if self.stack.is_some() => self.stack.clone().unwrap(),
             "runAction" => Value::Null,
             "summary" => json!({ "state": "merged" }),
             other => panic!("not asked of such a merge: {other}"),
         };
-        self.0.lock().unwrap().push((method.to_owned(), input));
+        self.asked.lock().unwrap().push((method.to_owned(), input));
         Ok(answer)
     }
 }
@@ -728,20 +733,21 @@ impl Feature for Landing {
     }
 }
 
-#[tokio::test]
-async fn a_merge_that_lands_the_layers_below_is_sent_without_a_stack() {
+/// The `runAction` sent when the agent of a thread merges PR #4 of `acme/app`
+/// with `stack`, in a project cloned from `remote`.
+async fn stacked_merge(provider: &str, host: &str, remote: &str, lands: Lands) -> Value {
     let project = serde_json::from_value(json!({
         "id": "project:one",
         "title": "app",
         "workspaceRoot": "/work/app",
         "repositoryIdentity": {
-            "canonicalKey": "source.tanstack.com/acme/app",
+            "canonicalKey": format!("{host}/acme/app"),
             "locator": {
                 "source": "git-remote",
                 "remoteName": "origin",
-                "remoteUrl": "https://source.tanstack.com/@acme/app.git",
+                "remoteUrl": remote,
             },
-            "provider": "tanstack-source",
+            "provider": provider,
             "owner": "acme",
             "name": "app",
             "displayName": "acme/app",
@@ -752,7 +758,7 @@ async fn a_merge_that_lands_the_layers_below_is_sent_without_a_stack() {
         "updatedAt": "2026-01-01T00:00:00.000Z",
     }))
     .expect("a project");
-    let lands = Arc::new(Lands::default());
+    let lands = Arc::new(lands);
     let directory = tempfile::tempdir().unwrap();
     let store = Store::open(Options::new(StateDir::new(directory.path())));
     let landing = Landing {
@@ -796,10 +802,38 @@ async fn a_merge_that_lands_the_layers_below_is_sent_without_a_stack() {
     let call = json!({ "name": "pull_request_merge", "arguments": arguments });
     let answer = world.ask(&agent.0, "tools/call", call).await;
 
-    let asked = lands.0.lock().unwrap();
+    let asked = lands.asked.lock().unwrap();
     let merge = asked.iter().find(|(method, _)| method == "runAction");
     let (_, merge) = merge.unwrap_or_else(|| panic!("no merge: {}", said(&answer)));
     assert_eq!(merge["action"], "merge");
+    merge.clone()
+}
+
+#[tokio::test]
+async fn a_merge_that_lands_the_layers_below_is_sent_without_a_stack() {
+    let remote = "https://source.tanstack.com/@acme/app.git";
+    let host = "source.tanstack.com";
+    let merge = stacked_merge("tanstack-source", host, remote, Lands::default()).await;
     assert!(merge["stackNumber"].is_null(), "{merge}");
     assert!(merge["expectedStackHeads"].is_null(), "{merge}");
+}
+
+/// GitHub's stack with a draft in it is refused unsent (`wire/forge-stack.json`);
+/// `GitCafe`'s is sent, for it to decide.
+#[tokio::test]
+async fn a_gitcafe_stack_with_a_draft_below_is_sent() {
+    let layer = |number: u64, draft: bool, head: &str| json!({ "number": number, "state": "open", "isDraft": draft, "headSha": head.repeat(40) });
+    let lands = Lands {
+        stack: Some(json!({
+            "number": 3,
+            "layers": [layer(3, true, "a"), layer(4, false, "b")],
+        })),
+        ..Lands::default()
+    };
+    let remote = "https://git.cafe/acme/app.git";
+    let merge = stacked_merge("gitcafe", "git.cafe", remote, lands).await;
+    assert_eq!(merge["stackNumber"], 3, "{merge}");
+    let head = |number: u64, head: &str| json!({ "number": number, "headSha": head.repeat(40) });
+    let heads = json!([head(3, "a"), head(4, "b")]);
+    assert_eq!(merge["expectedStackHeads"], heads, "{merge}");
 }
