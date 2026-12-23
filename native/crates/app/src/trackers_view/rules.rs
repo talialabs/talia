@@ -11,6 +11,20 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM};
 use crate::settings_page::switch;
 use crate::sign_in_view::{button, words};
 
+/// What shows every login of the rules.
+const SHOWN: &str = "rules";
+
+/// A login as it is said in a list: by its place until the logins are asked for.
+fn said(main: &Main, group: &Group, login: &str) -> String {
+    if main.login_shown(SHOWN) {
+        return login.to_owned();
+    }
+    match group.selectable.iter().position(|one| one == login) {
+        Some(at) => format!("Account {}", at + 1),
+        None => "Hidden account".to_owned(),
+    }
+}
+
 /// One choice of a list: its key, its words, whether it is chosen and what a press does.
 type Choice = (String, String, bool, Box<dyn Fn(&mut Main)>);
 
@@ -108,17 +122,43 @@ pub fn accounts(look: &Look, main: &Main) -> El {
         ));
     }
     let why = main.rules_locked();
+    let shown = main.login_shown(SHOWN);
+    let (eye, eye_name) = if shown {
+        ("Hide accounts", "Hide GitHub accounts")
+    } else {
+        ("Reveal accounts", "Reveal GitHub accounts")
+    };
+    let eye = button(
+        look,
+        "reveal-accounts",
+        eye,
+        ButtonVariant::Ghost,
+        false,
+        |main| main.toggle_login(SHOWN),
+    )
+    .label(eye_name);
     section
         .child(words(
             look,
             "Choose which gh login each GitHub host uses, or turn a host off.",
         ))
+        .child(row().justify_end().child(eye))
         .children(
             groups
                 .iter()
                 .map(|group| host(look, main, group, why.is_some())),
         )
         .children(why.map(|why| words(look, why).key("rules-locked")))
+        .children(main.settings_unreadable().then(|| {
+            row().child(button(
+                look,
+                "read-settings-again",
+                "Read again",
+                ButtonVariant::Outline,
+                false,
+                Main::read_settings_again,
+            ))
+        }))
 }
 
 fn host(look: &Look, main: &Main, group: &Group, locked: bool) -> El {
@@ -142,7 +182,18 @@ fn host(look: &Look, main: &Main, group: &Group, locked: bool) -> El {
         })
     };
     let signed = match group.selectable.as_slice() {
-        [one] => Some(words(look, format!("Signed in as {one}"))),
+        [one] => Some(
+            row()
+                .gap(4.0)
+                .child(words(look, "Signed in as"))
+                .child(super::login(
+                    look,
+                    main,
+                    &format!("login:{name}"),
+                    one,
+                    SHOWN,
+                )),
+        ),
         _ => None,
     };
     let head = row()
@@ -158,12 +209,13 @@ fn host(look: &Look, main: &Main, group: &Group, locked: bool) -> El {
         .child(toggle);
     let mut section = col().key(format!("rules:{name}")).gap(8.0).child(head);
     if group.selectable.len() > 1 {
-        let active = group.active.as_ref().map_or_else(
+        let active = group.active.as_ref().filter(|_| main.login_shown(SHOWN));
+        let active = active.map_or_else(
             || "Active gh account".to_owned(),
             |one| format!("Active gh account ({one})"),
         );
         let now = match pinned {
-            Some(one) if !stale => one.to_owned(),
+            Some(one) if !stale => said(main, group, one),
             _ => active.clone(),
         };
         let mut options = vec![pin(&name, "active", active, pinned.is_none(), None)];
@@ -171,7 +223,7 @@ fn host(look: &Look, main: &Main, group: &Group, locked: bool) -> El {
             pin(
                 &name,
                 one,
-                one.clone(),
+                said(main, group, one),
                 pinned == Some(one),
                 Some(one.clone()),
             )
@@ -198,11 +250,18 @@ fn host(look: &Look, main: &Main, group: &Group, locked: bool) -> El {
             row().justify_end().child(back),
         ));
     }
-    section = section.children(group.broken.iter().map(|(login, error)| {
+    let broken = group.broken.iter().enumerate();
+    section = section.children(broken.map(|(at, (login, error))| {
         let why = error
             .as_deref()
             .unwrap_or("gh reports this login as invalid.");
-        words(look, format!("{login} can't be used: {why}")).key(format!("broken:{login}"))
+        // By its place, so that no key holds the login either.
+        let key = format!("login:broken:{name}:{at}");
+        row()
+            .key(format!("broken:{name}:{at}"))
+            .gap(4.0)
+            .child(super::login(look, main, &key, login, SHOWN))
+            .child(words(look, format!("can't be used: {why}")))
     }));
     let saved = rules::rules(&choice);
     if group.selectable.len() > 1 || !saved.is_empty() {
@@ -315,12 +374,13 @@ fn rule(
         .iter()
         .map(|one| {
             let press: Box<dyn Fn(&mut Main)> = Box::new(change(Some(one.clone())));
-            (one.clone(), one.clone(), *one == account, press)
+            (one.clone(), said(main, group, one), *one == account, press)
         })
         .collect();
     let key = format!("rule:{id}");
     let label = format!("GitHub account for {name} on {host}");
-    let pick = chooser(look, main, (&key, &label, &account), off, false, options);
+    let now = said(main, group, &account);
+    let pick = chooser(look, main, (&key, &label, &now), off, false, options);
     let remove = button(
         look,
         &format!("drop:{id}"),
@@ -336,7 +396,8 @@ fn rule(
             .and_then(|(owner, _)| choice["owners"][owner].as_str())
             .filter(|login| group.selectable.iter().any(|one| one == login));
         let used = match owners {
-            Some(login) => format!("the owner's {login}"),
+            Some(login) if main.login_shown(SHOWN) => format!("the owner's {login}"),
+            Some(_) => "the owner's account".to_owned(),
             None => "the default account".to_owned(),
         };
         format!("{name}: this login is no longer signed in, so {used} is used.")

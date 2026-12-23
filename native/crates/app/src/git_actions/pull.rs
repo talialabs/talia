@@ -264,6 +264,7 @@ fn loaded(app: &App, look: &Look, main: &Main, page: &Page, detail: &Detail) -> 
         .children(crate::pull_edit_view::people(look, main, detail))
         .child(
             col()
+                .key("pull-body")
                 .children(runs(app, look, main, detail))
                 .child(description.key("pull-description")),
         )
@@ -285,8 +286,8 @@ fn runs(app: &App, look: &Look, main: &Main, detail: &Detail) -> Option<El> {
         number,
         &detail.url,
     );
-    let runs = crate::workflows_view::about::section(app, main, look, item);
-    Some(col().pb(14.0).child(runs))
+    let section = crate::workflows_view::about::section;
+    Some(section(app, main, look, item, (0.0, 14.0)))
 }
 
 /// Says that there are commits a merge or a review does not apply to, and takes them.
