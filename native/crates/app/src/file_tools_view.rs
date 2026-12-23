@@ -2,10 +2,11 @@
 
 use rune::{El, MagnifyEvent, ScrollSpec, SurfaceFit, Tx, col, el, icon, row, text};
 use rune_kit::Markdown;
-use talia_native_client::file_tools::{self, Form};
+use talia_native_client::file_tools::{self, Form, markdown};
 
 use crate::app::conversation::Opened;
 use crate::app::file_tools::{MAX_ZOOM, MIN_ZOOM, Picture, Shown};
+use crate::app::notices::Notice;
 use crate::app::{App, Main};
 use crate::diff_stat::grouped;
 use crate::look::{Look, SMALL, TINY};
@@ -230,21 +231,25 @@ fn drawn(path: &str, shown: &Shown) -> El {
 /// A Markdown file as a page.
 fn rendered(look: &Look, main: &Main, path: &str, words: &str, truncated: bool) -> El {
     let key = format!("file-markdown:{path}");
-    let markdown = Markdown::new(words)
+    let words = markdown::masked(words);
+    let from = path.to_owned();
+    let pictures = main.page_pictures(path, &words);
+    let page = Markdown::new(&*words)
         .key(key.clone())
         .style(look.markdown.clone())
         .selectable(true)
-        .on_link_tx(|app: &mut App, url: &str, tx: &mut Tx| {
-            let page = url.starts_with("http://") || url.starts_with("https://");
-            let opened = page && tx.open_url(url).is_ok();
+        .images(move |src| pictures.get(src).cloned())
+        .on_link_tx(move |app: &mut App, url: &str, tx: &mut Tx| {
+            let web = url.starts_with("http://") || url.starts_with("https://");
+            let opened = web && tx.open_url(url).is_ok();
             if let (false, Some(main)) = (opened, app.main_mut())
-                && (page || !main.open_link(url))
+                && (web || !main.open_file_link(url, &from))
             {
-                main.notice = Some(format!("This link cannot be opened here: {url}"));
+                main.notify(Notice::error("This link cannot be opened here").text(url));
             }
         });
     let page =
-        code_blocks_view::frames(markdown, look, &key, words, &main.code_blocks).build(&look.kit);
+        code_blocks_view::frames(page, look, &key, &words, &main.code_blocks).build(&look.kit);
     let note = truncated.then(|| {
         text("The file is large. Only its beginning is shown.")
             .font(TINY)

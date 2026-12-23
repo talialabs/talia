@@ -426,6 +426,7 @@ impl App {
                 main.quotes.environment = environment_id;
                 main.load_scope(self.store.clone());
                 main.load_file_views(self.store.clone());
+                main.set_file_waker(self.waker.clone());
                 main.load_preferences(self.store.clone());
                 main.watch_config();
                 main.watch_clones();
@@ -554,6 +555,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     }
     if let Some(main) = app.main_mut() {
         changed |= main.code_blocks.expire(now);
+        changed |= main.file_pictures_arrived();
         changed |= main.issues_tick(now);
         changed |= main.tick_git(now);
     }

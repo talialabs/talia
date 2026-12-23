@@ -7,6 +7,7 @@ use rune::Pixels;
 use rune::image::ImageLimits;
 use serde_json::Value;
 use talia_native_client::attached::{Decoded, File, Source};
+use talia_native_client::file_link::Target;
 use talia_native_client::retry::{self, Failed};
 use talia_native_client::thread::Kind;
 use talia_native_client::{Call, NOT_REACHED, Refusal, attached, commands, file_link};
@@ -312,6 +313,12 @@ impl Main {
         let Some(target) = file_link::target(href, &cwd) else {
             return false;
         };
+        self.open_file(cwd, target);
+        true
+    }
+
+    /// Shows a file of the folder `cwd` in the panel, at the line it is named with.
+    pub(super) fn open_file(&mut self, cwd: String, target: Target) {
         // Read again: the agent may have changed it since.
         self.conversation.files.remove(&(cwd, target.path.clone()));
         match target.line {
@@ -320,7 +327,6 @@ impl Main {
         };
         self.conversation.jump = target.line;
         self.open_surface(Surface::File(target.path));
-        true
     }
 
     /// Reads the file of the tab that is shown, if it is not here.
@@ -365,6 +371,7 @@ impl Main {
             None => Opened::Failed("The file cannot be read.".to_owned()),
         };
         self.conversation.files.insert(key, opened);
+        self.load_markdown_pictures();
     }
 
     pub(super) fn forget_file(&mut self, path: &str) {
