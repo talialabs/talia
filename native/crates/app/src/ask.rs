@@ -1,7 +1,7 @@
 //! The question the agent asks, above the message field, and its line in the thread (the web app's
 //! `ComposerPendingUserInputPanel.tsx`). While it is there, the field is the answer of one's own.
 
-use rune::{El, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{El, KeyEvent, PhysicalKeyCode, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Markdown};
 use talia_native_client::requests::{self, Asked, Reply};
 use talia_native_client::wire::Question;
@@ -353,22 +353,61 @@ fn digit_choice(question: &Question, digit: usize) -> Option<Option<String>> {
     choice.map(Some).or(own.then_some(None))
 }
 
-/// Digits pick a choice of the question, as in the web app: with Alt while the field takes typing.
-pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+/// The digit a key stands for, as the web app reads it (`answerBoxShortcutDigit`): one of its
+/// own, or with Option (on macOS with Control too) the key above the letters, whatever Option
+/// types there. True with it when a modifier is held.
+fn digit(event: &KeyEvent, physical: Option<PhysicalKeyCode>, mac: bool) -> Option<(usize, bool)> {
     let rune::Key::Text(typed) = &event.key else {
-        return false;
+        return None;
     };
     let mods = event.mods;
-    if mods.cmd || mods.shift || mods.alt != tx.text_focused() {
-        return false;
+    let option = mods.alt && !mods.ctrl;
+    let control = mac && mods.ctrl && !mods.alt;
+    if mods.cmd || mods.shift || (mods.alt || mods.ctrl) && !(option || control) {
+        return None;
     }
-    let Some(digit) = typed
-        .parse::<usize>()
-        .ok()
-        .filter(|digit| (1..=9).contains(digit))
-    else {
+    let modified = option || control;
+    let mut letters = typed.chars();
+    let one = letters.next().filter(|_| letters.next().is_none());
+    // A Mac layout that types `#` or `[` there goes on typing it.
+    if mac && option && one.is_some_and(|one| one.is_ascii_graphic() && !one.is_ascii_digit()) {
+        return None;
+    }
+    let digit = match physical.filter(|_| modified) {
+        Some(key) => (DIGITS.iter()).position(|digit| *digit == key)? + 1,
+        None => typed.parse().ok().filter(|digit| (1..=9).contains(digit))?,
+    };
+    Some((digit, modified))
+}
+
+const DIGITS: [PhysicalKeyCode; 9] = [
+    PhysicalKeyCode::Digit1,
+    PhysicalKeyCode::Digit2,
+    PhysicalKeyCode::Digit3,
+    PhysicalKeyCode::Digit4,
+    PhysicalKeyCode::Digit5,
+    PhysicalKeyCode::Digit6,
+    PhysicalKeyCode::Digit7,
+    PhysicalKeyCode::Digit8,
+    PhysicalKeyCode::Digit9,
+];
+
+/// A digit with a modifier in a message field, before the field has it: on macOS Option types
+/// there, and the field would take it.
+pub fn captured(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let writing = tx.focus_within(FIELD) || tx.focus_within("side-composer");
+    writing && key(app, event, tx)
+}
+
+/// Digits pick a choice of the question, as in the web app: with Alt while the field takes typing.
+pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let mac = cfg!(target_os = "macos");
+    let Some((digit, modified)) = digit(event, tx.physical_key(), mac) else {
         return false;
     };
+    if modified != tx.text_focused() {
+        return false;
+    }
     let now = app.time();
     let Some(main) = app.main_mut() else {
         return false;
@@ -397,4 +436,51 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         None => return false,
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use rune::{Key, Mods};
+
+    use super::*;
+
+    #[test]
+    fn option_takes_the_key_and_leaves_what_a_layout_types() {
+        let press = |typed: &str, mods: Mods| KeyEvent {
+            key: Key::Text(typed.to_owned()),
+            mods,
+        };
+        let option = Mods {
+            alt: true,
+            ..Mods::default()
+        };
+        let two = Some(PhysicalKeyCode::Digit2);
+        for typed in ["2", "™", "€", "“"] {
+            assert_eq!(digit(&press(typed, option), two, true), Some((2, true)));
+        }
+        // British `#`, German `[`: these are typed.
+        let three = Some(PhysicalKeyCode::Digit3);
+        assert_eq!(digit(&press("#", option), three, true), None);
+        assert_eq!(
+            digit(&press("[", option), Some(PhysicalKeyCode::Digit5), true),
+            None
+        );
+        // Elsewhere nothing is typed with Alt: French `&` picks the first.
+        let one = Some(PhysicalKeyCode::Digit1);
+        assert_eq!(digit(&press("&", option), one, false), Some((1, true)));
+        // Another key that types a digit, and the number pad, pick nothing.
+        assert_eq!(
+            digit(&press("2", option), Some(PhysicalKeyCode::Numpad2), false),
+            None
+        );
+        let alt_gr = Mods {
+            ctrl: true,
+            ..option
+        };
+        assert_eq!(digit(&press("2", alt_gr), two, false), None);
+        assert_eq!(
+            digit(&press("2", Mods::default()), two, true),
+            Some((2, false))
+        );
+    }
 }
