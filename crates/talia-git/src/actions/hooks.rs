@@ -258,7 +258,7 @@ impl GitDriver {
                 let detail = "Could not prepare the approved push hooks. Nothing was pushed.";
                 refused(detail, Some(error.to_string()))
             })?;
-        if let Err(cause) = self.starts(folder.path()).await {
+        if let Err(cause) = self.starts(folder.path(), START_TIMEOUT).await {
             let detail = "Could not start the repository's push hooks from the server's state \
                           directory. Nothing was pushed.";
             return Err(refused(detail, Some(cause)));
@@ -295,7 +295,11 @@ impl GitDriver {
 
     /// Git skips a hook it may not execute, so a script written the same way
     /// has to have run.
-    pub(crate) async fn starts(&self, folder: &Path) -> std::result::Result<(), String> {
+    pub(crate) async fn starts(
+        &self,
+        folder: &Path,
+        limit: Duration,
+    ) -> std::result::Result<(), String> {
         // Not a hook's name, so git would not start it.
         let probe = folder.join("started");
         write_script(&probe, "#!/bin/sh\nexit 0\n").map_err(|error| error.to_string())?;
@@ -321,7 +325,7 @@ impl GitDriver {
         };
         let status = tokio::select! {
             status = child.wait() => status.map_err(|error| error.to_string())?,
-            () = self.clock.sleep(START_TIMEOUT) => return Err("timed out".to_owned()),
+            () = self.clock.sleep(limit) => return Err("timed out".to_owned()),
         };
         fs::remove_file(&probe).map_err(|error| error.to_string())?;
         match status.success() {

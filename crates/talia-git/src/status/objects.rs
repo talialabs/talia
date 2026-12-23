@@ -8,6 +8,7 @@
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use super::fetch::FETCH_TIMEOUT;
 use super::remote::git_dir_args;
@@ -20,6 +21,10 @@ use crate::error::{Error, GitCommandError, Result};
 use crate::process::Env;
 
 const OPERATION: &str = "GitVcsDriver.fetchRemoteForStatus";
+
+/// How long the hook may take to start. Not a length that anything is polled at:
+/// a test's clock knows those sleeps by their length, and fetches run beside them.
+const START_LIMIT: Duration = Duration::from_millis(10_100);
 
 /// What one fetch runs with.
 struct Fetch<'a> {
@@ -179,7 +184,7 @@ impl GitDriver {
         }
         // Git passes over a hook it may not execute (a `noexec` mount) and
         // moves the refs all the same.
-        Ok(self.starts(&hooks).await.ok().map(|()| hooks))
+        Ok(self.starts(&hooks, START_LIMIT).await.ok().map(|()| hooks))
     }
 }
 
