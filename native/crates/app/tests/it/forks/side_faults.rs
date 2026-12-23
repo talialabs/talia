@@ -319,6 +319,40 @@ fn a_tab_closed_on_unsent_words_keeps_its_side_chat() {
     assert_eq!(asked[0].1["onlyIfUnused"], true);
 }
 
+/// A side chat is never the open thread: what is said of its message is read in the thread beside it.
+#[test]
+fn a_side_message_that_was_not_sent_says_so_where_it_is_seen() {
+    let typed_in = format!("side-field-{ASIDE}");
+    for (maybe_arrived, said) in [
+        (false, "Side chat: Not sent. The connection broke."),
+        (
+            true,
+            "Side chat: It is not known whether the message was sent. The connection broke. Look \
+             at the thread before you send it again.",
+        ),
+    ] {
+        let mut runtime = side_scene("tools");
+        press(&mut runtime, &typed_in);
+        enter(&mut runtime, "on its way");
+        settle(&mut runtime);
+        let sent = actions(&runtime).iter().find_map(|action| match action {
+            Action::Send { thread, message } if thread == ASIDE => Some(message.clone()),
+            _ => None,
+        });
+        heard(
+            &mut runtime,
+            Event::NotSent {
+                thread: ASIDE.to_owned(),
+                message: sent.expect("the message"),
+                reason: "The connection broke.".to_owned(),
+                maybe_arrived,
+            },
+        );
+        assert_eq!(field(&runtime), "on its way");
+        assert_eq!(main_of(&runtime).notice.as_deref(), Some(said));
+    }
+}
+
 #[test]
 fn a_delete_is_shown_and_a_lost_one_is_not_called_failed() {
     let mut runtime = side_scene("tools");
