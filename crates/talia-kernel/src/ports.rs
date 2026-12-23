@@ -329,6 +329,13 @@ pub trait ForgeLogins: Send + Sync {
 #[error("{0}")]
 pub struct PolicyAboveCeiling(pub String);
 
+/// Git makes no checkout there, because an undo that was cut off left a lock and what
+/// it set aside is not found. Only a person can tell whether that is gone, so the
+/// message is shown to them, also for an undo ([`WorktreeRestore::make_again_for_undo`]).
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{0}")]
+pub struct WorktreeLocked(pub String);
+
 /// The project settings of the server settings, which clients resolve a
 /// project's defaults from (`projectSettingsOverrides`). `talia-settings`.
 #[async_trait]
@@ -2096,7 +2103,9 @@ impl ReleaseReason {
 
 #[derive(Clone, Debug, thiserror::Error)]
 pub enum SessionError {
-    #[error(transparent)]
+    /// The adapter's error is the source too, so that a look through the chain
+    /// (`curatedCauseMessages`) finds it and what it wraps.
+    #[error("{0}")]
     Adapter(#[from] AdapterError),
     /// The thread's folder is gone.
     #[error("{0}")]
@@ -2763,6 +2772,8 @@ pub struct BranchPullRequest {
     /// The forge could not be asked: the two above are at best what was seen
     /// last, and nothing may be removed on their word.
     pub failed: bool,
+    /// Why, in upstream's words, for GitHub and GitLab.
+    pub failure: Option<String>,
 }
 
 /// Where a project's icon is, as a signed asset URL names it.

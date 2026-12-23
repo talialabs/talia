@@ -946,11 +946,10 @@ fn the_question_ends_on_escape_a_press_elsewhere_and_another_thread() {
 #[test]
 fn commits_pushed_between_two_reads_are_said_and_a_page_without_a_head_offers_no_merge() {
     let mut runtime = timed_pull();
-    let pushed = "New commits were pushed.";
-    assert!(!says(&runtime, pushed));
+    assert!(runtime.find("pull-pushed").is_none());
     click(&mut runtime, "pull-refresh");
     answer_read(&mut runtime, Ok(pull_detail(json!({"headSha": "def456"}))));
-    assert!(says(&runtime, pushed));
+    assert!(runtime.find("pull-pushed").is_some());
     click(&mut runtime, "pull-refresh");
     answer_read(&mut runtime, Ok(pull_detail(json!({"headSha": null}))));
     assert!(runtime.find("pull-merge").is_none());
@@ -1064,6 +1063,13 @@ fn a_commit_and_a_push_against_the_real_server() {
     runtime.frame(FRAME);
     runtime.click("link");
     enter(&mut runtime, &link);
+    until(&mut runtime, "the main screen", |runtime| {
+        runtime.state.main().is_some()
+    });
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.show_on_card("gitActions", true);
+    });
     until(&mut runtime, "the status of the checkout", |runtime| {
         let main = runtime.state.main();
         main.and_then(|main| main.git())

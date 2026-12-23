@@ -1,0 +1,12 @@
+[
+  { "name": "the model tidies, not the word list", "model": "made-up", "language": "en", "text": "um hello there, zum this works" },
+  { "name": "the model is told that parakeet wrote it", "model": "made-up-parakeet", "language": "en", "text": "qi hello zum there" },
+  { "name": "another model wrote it", "model": "made-up", "language": "en", "text": "qi hello zum there" },
+  { "name": "a hint is left alone", "model": "made-up", "language": "en", "text": "keep zum here", "hints": ["zum"] },
+  { "name": "the correction word is left alone", "model": "made-up", "language": "en", "text": "um keep zulu here zulu", "cue": " zulu " },
+  { "name": "a correction word the model took out", "model": "made-up", "language": "en", "text": "um keep z here zum", "cue": "z" },
+  { "name": "two lines", "model": "made-up", "language": "en", "text": "zum one\nzum two" },
+  { "name": "nothing is left", "model": "made-up", "language": "en", "text": "zum" },
+  { "name": "another language has the word list", "model": "made-up", "language": "de", "text": "um hallo zum" },
+  { "name": "no language has the word list", "model": "made-up", "language": "auto", "text": "um hello zum" }
+]

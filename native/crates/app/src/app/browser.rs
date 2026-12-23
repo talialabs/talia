@@ -514,7 +514,7 @@ impl Main {
                 .shown_browser_tab()
                 .and_then(|tab| main.browser_tab(tab));
             let blank = tab.is_some_and(|tab| tab.url.is_empty());
-            (supported && blank) || main.action_port().is_some()
+            (supported && blank) || main.action_port().is_some() || main.wants_servers()
         });
         match (wanted.contains(&true), self.browser.servers_stream) {
             (true, None) => {
@@ -523,6 +523,8 @@ impl Main {
                         News::Values(items) => {
                             if let Some(last) = items.last() {
                                 main.browser.servers = browser::local_servers(last);
+                                main.check_again();
+                                main.sync_details_card();
                             }
                         }
                         // What was listed may be gone by now.

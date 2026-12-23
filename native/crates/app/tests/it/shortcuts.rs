@@ -575,7 +575,10 @@ fn more_presses_go_down_the_recent_threads_and_escape_leaves_them() {
 
     press(&mut runtime, ctrl_tab(false));
     press(&mut runtime, ctrl_tab(false));
-    let rows = runtime.elements().into_iter().filter(|one| one.role == "option");
+    let rows = runtime
+        .elements()
+        .into_iter()
+        .filter(|one| one.role == "option");
     let chosen = rows.map(|one| one.path).nth(2).expect("a third row");
     runtime.click(&chosen);
     settle(&mut runtime);

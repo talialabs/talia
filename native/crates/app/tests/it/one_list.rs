@@ -5,8 +5,8 @@ use std::net::TcpListener;
 use rune::{Env, Key, KeyEvent, Runtime};
 use talia_native::app::App;
 use talia_native::{SIZE, host_with};
-use talia_native_client::Store;
 use talia_native_client::connection::State as Connection;
+use talia_native_client::{Session, Store};
 use talia_native_testing::{Home, PROJECT, Server};
 
 use crate::keyboard::{letter, step};
@@ -24,19 +24,30 @@ pub(crate) fn started(store: &Store) -> Runtime<App> {
 }
 
 /// A real server with one project and one thread in it, and a link that pairs with it.
-fn serve(
+pub(crate) fn serve(
     tokio: &tokio::runtime::Runtime,
     home: &Home,
     thread: &str,
     title: &str,
 ) -> (Server, String) {
+    let (server, _, link) = serve_signed_in(tokio, home, thread, title);
+    (server, link)
+}
+
+/// The same, and the session that filled it: the printed link signs in once.
+fn serve_signed_in(
+    tokio: &tokio::runtime::Runtime,
+    home: &Home,
+    thread: &str,
+    title: &str,
+) -> (Server, Session, String) {
     tokio.block_on(async {
         let server = Server::start(home, 0).await;
         let session = server.pair().await;
         server.create_project(home, &session).await;
         server.create_thread(&session, thread, title).await;
         let link = server.new_pairing_url(&session).await;
-        (server, link)
+        (server, session, link)
     })
 }
 
@@ -416,6 +427,69 @@ fn a_dragged_row_is_placed_among_the_threads_of_every_server() {
     until(&mut runtime, "the order after a start", |runtime| {
         pinned(runtime, "one") && pinned(runtime, "two") && above(runtime, top, under)
     });
+    tokio.block_on(a.kill());
+    tokio.block_on(b.kill());
+}
+
+#[test]
+fn a_row_has_the_icon_of_its_servers_machine() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let (a, session_a, link_a) = serve_signed_in(&tokio, &first, "one", "First thread");
+    let (b, session_b, link_b) = serve_signed_in(&tokio, &second, "two", "Second thread");
+    // What a server finds is the machine the test runs on, so each is told.
+    let choose_icon = |session: &Session, kind: &str| {
+        let payload = serde_json::json!({"patch": {"environmentIcon": kind}});
+        let called = talia_native_testing::call(session, "server.updateSettings", &payload);
+        tokio.block_on(called);
+    };
+    choose_icon(&session_a, "laptop");
+    choose_icon(&session_b, "linux");
+    let store = Store::in_home(&own.path().join("home"));
+    pair_both(&store, &link_a, &link_b);
+
+    let mut runtime = started(&store);
+    until(&mut runtime, "each row's own icon", |runtime| {
+        runtime.find("one/card/machine-laptop").is_some()
+            && runtime.find("two/card/machine-linux").is_some()
+    });
+    // A row of the server that is not shown is drawn anew when its icon is changed.
+    choose_icon(&session_a, "mac-studio");
+    until(&mut runtime, "the new icon", |runtime| {
+        runtime.find("one/card/machine-mac-studio").is_some()
+    });
+    drop(runtime);
+    tokio.block_on(a.kill());
+    tokio.block_on(b.kill());
+}
+
+#[test]
+fn a_mark_on_a_row_of_another_server_opens_it_there() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let (a, session, link_a) = serve_signed_in(&tokio, &first, "one", "First thread");
+    let (b, link_b) = serve(&tokio, &second, "two", "Second thread");
+    tokio.block_on(async {
+        let link = serde_json::json!({
+            "type": "thread.pull-request.link", "commandId": "command-link", "threadId": "one",
+            "host": "github.com", "repository": "example/lighthouse", "number": 7,
+            "url": "https://github.com/example/lighthouse/pull/7", "source": "manual",
+        });
+        talia_native_testing::call(&session, "orchestration.dispatchCommand", &link).await;
+    });
+    let store = Store::in_home(&own.path().join("home"));
+    let (id_a, _) = pair_both(&store, &link_a, &link_b);
+
+    let mut runtime = started(&store);
+    until(&mut runtime, "the mark on the other row", |runtime| {
+        open(runtime) == Some("two") && runtime.find("one/card/row-pull").is_some()
+    });
+    runtime.click("one/card/row-pull");
+    until(&mut runtime, "its thread on its server", |runtime| {
+        open(runtime) == Some("one")
+    });
+    assert_eq!(runtime.state.machines.current.as_ref(), Some(&id_a));
+    drop(runtime);
     tokio.block_on(a.kill());
     tokio.block_on(b.kill());
 }

@@ -13,7 +13,7 @@ use crate::app::thread_menu::{Choice, Submenu, TitleMenu};
 use crate::app::threads::menu::{Copied, Submenu as RowSubmenu};
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
-use crate::{composer, icons, row_menu, tabs_view};
+use crate::{composer, icons, row_menu, tabs_view, thread_groups_view};
 
 /// The menu under the title.
 pub const KEY: &str = "title-menu";
@@ -87,6 +87,8 @@ fn title_field(look: &Look, title: &rune::TextEdit) -> El {
             }
             escape
         })
+        // Also when the window loses the focus, as a browser's field. The handler has to be the
+        // field's own: one on the box around it never hears.
         .on_blur(|app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.commit_title_rename();
@@ -252,8 +254,8 @@ fn header_item(
     })
 }
 
-/// "Move to project…" and "Turn into project" in the menu of a row, above its group `entry`: one
-/// entry as it is, two in "Organize".
+/// What puts a thread into a group, "Move to project…" and "Turn into project" in the menu of a
+/// row, above its group `entry`: one entry as it is, more of them in "Organize".
 pub(crate) fn organize(
     mut menu: Menu,
     main: &Main,
@@ -288,7 +290,8 @@ pub(crate) fn organize(
                 }
             })
     });
-    let mut items: Vec<MenuItem> = items.collect();
+    let groups = thread_groups_view::menu_items(main, server, thread, row_menu::KEY);
+    let mut items: Vec<MenuItem> = groups.into_iter().chain(items).collect();
     if items.len() < 2 {
         for item in items.drain(..) {
             menu = menu.item(item);

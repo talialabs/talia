@@ -6,16 +6,18 @@ use rune_kit::{Button, ButtonVariant, Dialog, Spinner};
 use talia_native_client::dictation::{Chosen, OPENROUTER_MODEL, Way};
 
 use crate::app::dictation::{Dictating, Phase};
+use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::settings_page::heading;
+use crate::speech_models_view;
 use crate::{composer, icons};
 
 /// The microphone's button; none when this app cannot record or has nowhere to send the sound.
 pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
     let shown = main.dictating();
     if shown.is_none() && main.voice_way().is_none() {
-        return None;
+        return (main.voice_needs_model() && main.thread_id().is_some()).then(|| set_up(look));
     }
     main.thread_id()?;
     let phase = shown.as_ref().map(|shown| shown.phase);
@@ -80,6 +82,27 @@ pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
     };
     // The button's name says what a click does; this says what is happening.
     Some(row().key("dictation").child(button).child(status(said)))
+}
+
+/// The button while the server has no model: it leads to where one is downloaded.
+fn set_up(look: &Look) -> El {
+    let button = el()
+        .key("dictate")
+        .role("button")
+        .focusable(true)
+        .label("Set up voice input")
+        .help("Set up voice input")
+        .size(32.0, 32.0)
+        .radius(10.0)
+        .center()
+        .hover_fill(look.hover)
+        .child(icon(&icons::MIC, 16.0).color(look.muted))
+        .on_press(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.open_settings(Page::Voice);
+            }
+        });
+    row().key("dictation").child(button)
 }
 
 fn status(said: &str) -> El {
@@ -231,6 +254,7 @@ pub fn page(look: &Look, main: &Main, layers: &mut Vec<El>) -> El {
                 .children(options),
         )
         .children(waiting.then(|| note("Loading…".to_owned())))
+        .children(speech_models_view::section(look, main, layers))
         .children(main.voice_problem().map(|words| {
             text(words.to_owned())
                 .role("alert")

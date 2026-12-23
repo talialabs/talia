@@ -17,12 +17,12 @@ pub mod settings;
 
 use std::rc::Rc;
 
-use rune::{Key, KeyEvent, Tx};
+use rune::{Key, KeyEvent, Mods, Tx, WakeKey};
 use serde_json::Value;
 use talia_native_client::browser::Input;
 use talia_native_client::preferences::Return;
 use talia_native_client::settings::Appearance;
-use talia_native_client::shortcuts::{self, Context, Rule, Stroke};
+use talia_native_client::shortcuts::{self, Context, Held, Rule, Stroke};
 use talia_native_client::tabs::Direction;
 use talia_native_client::time::Millis;
 
@@ -50,6 +50,20 @@ pub struct State {
     settings: settings::State,
     /// The rules whose keys the menu bar shows.
     in_menu: Option<Rc<[Rule]>>,
+    /// The modifiers of `thread.jump` are held.
+    hints: Option<Hints>,
+}
+
+/// The end of the wait before the rows show the keys that open them.
+const HINTS: WakeKey = WakeKey::new(130);
+/// `THREAD_JUMP_HINT_SHOW_DELAY_MS`: a shortcut that is typed quickly shows nothing.
+const HINTS_AFTER: Millis = 200;
+
+struct Hints {
+    /// Of `thread.jump.1` to `9`.
+    keys: Vec<Option<String>>,
+    due: Millis,
+    shown: bool,
 }
 
 /// Where the keys of a command work.
@@ -513,7 +527,29 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
         return true;
     }
     let several = app.several_servers();
-    let Some(main) = app.main_mut() else {
+    // A new "Undo" has `mod+z` also in a text field. A hidden list does not show it.
+    let claimed = app.main().is_some_and(|main| !main.welcome_shown())
+        && (app
+            .main()
+            .is_some_and(|main| !main.sidebar_hidden && main.undo_claims_key())
+            || app.machines.parked_screens().any(Main::undo_claims_key));
+    if first && claimed && !matches!(event.key, Key::Modifier { .. }) {
+        let Some(main) = app.main_mut() else {
+            return false;
+        };
+        if main.records(tx) {
+        } else if main.shortcut_of(event, tx, true).as_deref() == Some("thread.undo") {
+            let free = main.reaches("thread.undo", Reach::List) && main.menu() != Some(Menu::Model);
+            if free && (tx.key_repeat() || app.undo_newest()) {
+                return true;
+            }
+        } else {
+            main.release_undo_key();
+            app.machines.every_parked().for_each(Main::release_undo_key);
+        }
+    }
+    // Behind the welcome no command runs: nothing of what it would change is seen.
+    let Some(main) = app.main_mut().filter(|main| !main.welcome_shown()) else {
         return false;
     };
     // A key that is being recorded is nothing else.
@@ -594,13 +630,72 @@ impl Main {
             && tx.focused() == Some(settings::CAPTURE)
     }
 
+    /// The modifiers held changed, at `now`. Those of a `thread.jump` command, held unchanged
+    /// for a moment, show on each row the keys that open it (`useThreadJumpHintsVisible`).
+    pub fn hold_modifiers(&mut self, mods: Mods, now: Millis, tx: &mut Tx) {
+        let mac = cfg!(target_os = "macos");
+        // Off macOS Rune reports Control as `cmd` too.
+        let held = Held {
+            meta: mods.logo || mac && mods.cmd,
+            ctrl: mods.ctrl || !mac && mods.cmd,
+            shift: mods.shift,
+            alt: mods.alt,
+        };
+        let context = self.key_context(tx, mac);
+        let rules = self.rules();
+        self.shortcuts.hints = shortcuts::jump_hints(&rules, context, held).map(|keys| {
+            let due = now + HINTS_AFTER;
+            tx.wake_at_unix_key(HINTS, due);
+            Hints {
+                keys,
+                due,
+                shown: false,
+            }
+        });
+    }
+
+    /// Shows the keys once their modifiers were held long enough. True when that is now.
+    pub fn hints_due(&mut self, now: Millis) -> bool {
+        match &mut self.shortcuts.hints {
+            Some(hints) if !hints.shown && hints.due <= now => {
+                hints.shown = true;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// The window is left: a key let go elsewhere is not heard of here.
+    pub(crate) fn drop_hints(&mut self) {
+        self.shortcuts.hints = None;
+    }
+
+    /// The keys that open a thread's row, while they are shown.
+    #[must_use]
+    pub fn jump_hint(&self, thread: &str) -> Option<&str> {
+        let hints = self.shortcuts.hints.as_ref().filter(|hints| hints.shown)?;
+        let at = self.listed_order().iter().position(|id| id == thread)?;
+        hints.keys.get(at)?.as_deref()
+    }
+
     /// The command of a key press.
     pub(crate) fn shortcut(&mut self, event: &KeyEvent, tx: &Tx) -> Option<String> {
+        self.shortcut_of(event, tx, false)
+    }
+
+    /// `as_outside_fields`: the command the keys would be where no text field has the keyboard.
+    fn shortcut_of(
+        &mut self,
+        event: &KeyEvent,
+        tx: &Tx,
+        as_outside_fields: bool,
+    ) -> Option<String> {
         let name = name(&event.key)?;
         let code = tx.physical_key().map(|code| format!("{code:?}"));
         let stroke = stroke(&name, code.as_deref(), event, tx);
         let mac = cfg!(target_os = "macos");
-        let context = self.key_context(tx, mac);
+        let mut context = self.key_context(tx, mac);
+        context.editable_focus &= !as_outside_fields;
         let rules = self.rules();
         shortcuts::command(&rules, stroke, context).map(str::to_owned)
     }
@@ -723,9 +818,13 @@ impl App {
             main.shortcuts.in_menu = Some(rules.clone());
             rules
         });
+        // The welcome is in front of what the entries are for.
+        let welcome = self
+            .main()
+            .is_some_and(|main| main.first_run.welcome.is_some());
         if let Some(menu_bar) = &self.menu_bar {
             match rules {
-                Some(rules) => menu_bar(true, &rules),
+                Some(rules) => menu_bar(!welcome, &rules),
                 None => menu_bar(false, shortcuts::defaults()),
             }
         }

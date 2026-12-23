@@ -38,7 +38,7 @@ pub struct State {
     pub menu: Option<Menu>,
     /// The window is not the one the user is at.
     pub(super) away: bool,
-    pub(super) row_menu: Option<menu::RowMenu>,
+    row_menu: Option<menu::RowMenu>,
     rename: Option<menu::Rename>,
     /// "Custom snooze" while it is open.
     snooze_form: Option<snooze_form::Form>,
@@ -545,7 +545,7 @@ impl Main {
             return;
         };
         let text = self.message_to_send();
-        let context = self.message_context(&id, &text);
+        let context = self.with_thread_context(self.message_context(&id, &text), &text);
         let launch = Launch {
             context,
             thread: id.clone(),
@@ -662,6 +662,7 @@ impl Main {
             return;
         };
         self.give_launch_back(id, launching);
+        self.mark_gone_files(id, reason);
         // One started in background has its own words for this.
         let may_run = self.threads.unconfirmed(id).is_some();
         let background = self.background_refused(id, reason, may_run);

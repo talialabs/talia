@@ -1,6 +1,7 @@
 //! A subagent's row, as the web app's `V2LifecycleRow` words it.
 
 use serde::Deserialize;
+use serde_json::Value;
 
 use crate::wire::ModelSelection;
 
@@ -77,6 +78,19 @@ pub struct Agent {
     pub state: State,
     /// Stopped by an interrupt, which the hover text says instead of "Cancelled".
     pub interrupted: bool,
+    /// What it can be stopped by while it is at work, if it can by itself.
+    pub stop: Option<Stop>,
+}
+
+/// What stops one subagent of a run (`resolveSubagentStopTarget`). A workflow is stopped whole,
+/// and has none.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Stop {
+    /// The thread that started it.
+    pub parent: String,
+    pub run: String,
+    /// The server itself runs it, in a thread of its own that is stopped as well.
+    pub own: bool,
 }
 
 /// What the server records about a subagent beside its row.
@@ -91,6 +105,29 @@ pub struct Record {
     pub model: Option<String>,
     pub executed_model: Option<String>,
     pub model_selection: Option<ModelSelection>,
+    pub thread_id: String,
+    pub run_id: Option<String>,
+    pub origin: String,
+    pub driver: String,
+    pub native_task_ref: Option<Value>,
+    pub workflow: Option<Value>,
+}
+
+impl Record {
+    fn stop(&self) -> Option<Stop> {
+        let own = self.origin == "app_owned" && self.child_thread_id.is_some();
+        let task = self.native_task_ref.as_ref();
+        let known = task.is_some_and(|task| {
+            task["strength"] == "strong" && task["nativeId"].as_str().is_some()
+        });
+        let native = self.origin == "provider_native" && self.driver == "claudeAgent" && known;
+        let run = self.run_id.clone()?;
+        (self.workflow.is_none() && !self.thread_id.is_empty() && (own || native)).then(|| Stop {
+            parent: self.thread_id.clone(),
+            run,
+            own,
+        })
+    }
 }
 
 impl Agent {
@@ -115,6 +152,7 @@ impl Agent {
         if record.model_selection.is_some() {
             self.selection.clone_from(&record.model_selection);
         }
+        self.stop = record.stop();
     }
 
     /// The one line beside its name: what came of it once it is over, what it is doing before.
@@ -424,6 +462,26 @@ mod tests {
         );
         agent.result.clear();
         assert_eq!(agent.detail().as_deref(), Some("Reading the lamp"));
+    }
+
+    #[test]
+    fn what_stops_a_subagent_by_itself() {
+        let mut record = Record {
+            thread_id: "parent".to_owned(),
+            run_id: Some("run".to_owned()),
+            origin: "provider_native".to_owned(),
+            driver: "claudeAgent".to_owned(),
+            native_task_ref: Some(serde_json::json!({"strength": "strong", "nativeId": "task"})),
+            ..Record::default()
+        };
+        assert_eq!(record.stop().map(|stop| stop.own), Some(false));
+        record.driver = "codex".to_owned();
+        assert_eq!(record.stop(), None);
+        record.origin = "app_owned".to_owned();
+        record.child_thread_id = Some("child".to_owned());
+        assert_eq!(record.stop().map(|stop| stop.own), Some(true));
+        record.workflow = Some(serde_json::json!({}));
+        assert_eq!(record.stop(), None);
     }
 
     #[test]

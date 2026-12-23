@@ -20,6 +20,7 @@ pub enum Page {
     Voice,
     Providers,
     Threads,
+    Browser,
     Scheduled,
     Chat,
     Diffs,
@@ -32,6 +33,8 @@ pub enum Page {
     Secrets,
     Maintenance,
     Diagnostics,
+    /// What is still tried out.
+    Labs,
     About,
     Archived,
     /// The machines the server is linked with.
@@ -39,14 +42,7 @@ pub enum Page {
 }
 
 /// Pages the web app has and this app does not show yet: whoever builds one takes its line away.
-const NOT_BUILT: &[Page] = &[
-    Page::Projects,
-    Page::Access,
-    Page::Secrets,
-    Page::Worktrees,
-    Page::Maintenance,
-    Page::Diagnostics,
-];
+const NOT_BUILT: &[Page] = &[Page::Projects];
 
 impl Page {
     /// The page's name in an element's key.
@@ -58,6 +54,8 @@ impl Page {
             Self::Voice => "voice",
             Self::Providers => "providers",
             Self::Threads => "threads",
+            Self::Browser => "browser",
+            Self::Labs => "labs",
             Self::Scheduled => "scheduled",
             Self::Chat => "chat",
             Self::Diffs => "diffs",
@@ -84,6 +82,8 @@ impl Page {
             Self::Voice => "Voice",
             Self::Providers => "Providers",
             Self::Threads => "Threads",
+            Self::Browser => "Browser",
+            Self::Labs => "Labs",
             Self::Scheduled => "Scheduled tasks",
             Self::Chat => "Chat",
             Self::Diffs => "Diffs & pull requests",
@@ -220,8 +220,11 @@ impl Main {
         self.sync_scheduled();
         if page == Page::Voice {
             self.ask_voice_again();
+            self.confirm_reader(None);
+            self.ask_reader_catalog();
         }
         self.sync_providers();
+        self.sync_codex_setup();
         self.sync_tools();
         self.sync_upkeep();
         self.sync_secrets_page();
@@ -241,6 +244,7 @@ impl Main {
         self.close_sign_in();
         self.sync_scheduled();
         self.sync_providers();
+        self.sync_codex_setup();
         self.sync_tools();
         self.sync_upkeep();
         self.sync_secrets_page();
@@ -296,6 +300,7 @@ impl Main {
         self.settings.provider = Some(instance.to_owned());
         self.sync_sign_in();
         self.sync_providers();
+        self.sync_codex_setup();
     }
 
     /// The provider whose state the page shows: the chosen one, else the first.
@@ -318,6 +323,10 @@ impl Main {
             }
             self.aim_drafts();
             self.sync_tools();
+            // A host that was turned off is left for the next one.
+            if self.publish.dialog.is_some() {
+                self.publish_settle();
+            }
             self.sync_secrets_page();
             self.follow_action_form();
         }
@@ -393,6 +402,7 @@ impl Main {
             self.refold();
             self.watch_voice();
             self.sync_providers();
+            self.sync_codex_setup();
             self.sync_browser();
             self.sync_updates();
             self.fill_upkeep();
@@ -401,8 +411,14 @@ impl Main {
             self.sync_secrets_page();
             if event["type"] == "snapshot" {
                 self.check_move_session();
+                self.check_publish_session();
                 // A new connection: an open page of links asks again.
                 self.links_opened();
+                self.glance_reconnected();
+            }
+            // A host that was turned off is left for the next one.
+            if self.publish.dialog.is_some() {
+                self.publish_settle();
             }
             self.follow_action_form();
             self.sync_forget();

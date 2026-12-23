@@ -1,0 +1,147 @@
+[
+ {
+  "words": "<details>\n<summary>Log</summary>\n\nthe fog came\n\n</details>",
+  "details": [
+   {
+    "open": false,
+    "summary": "Log"
+   }
+  ]
+ },
+ {
+  "words": "<details open>\n<summary>Log</summary>\n\nthe fog came\n\n</details>\n\nAfter.",
+  "details": [
+   {
+    "open": true,
+    "summary": "Log"
+   }
+  ]
+ },
+ {
+  "words": "Before.\n\n<details>\n<summary>A <b>bold</b> &amp; <code>code</code> one</summary>\n\nx\n\n</details>",
+  "details": [
+   {
+    "open": false,
+    "summary": "A bold & code one"
+   }
+  ]
+ },
+ {
+  "words": "<details>\n\nno summary\n\n</details>",
+  "details": [
+   {
+    "open": false,
+    "summary": "Details"
+   }
+  ]
+ },
+ {
+  "words": "<DETAILS OPEN=\"\">\n<SUMMARY>loud</SUMMARY>\n\nx\n\n</DETAILS>",
+  "details": [
+   {
+    "open": true,
+    "summary": "loud"
+   }
+  ]
+ },
+ {
+  "words": "<details class=\"a\" open>\n<summary>with a class</summary>\nx\n</details>",
+  "details": [
+   {
+    "open": true,
+    "summary": "with a class"
+   }
+  ]
+ },
+ {
+  "words": "<details><summary>one line</summary>x</details>",
+  "details": [
+   {
+    "open": false,
+    "summary": "one line"
+   }
+  ]
+ },
+ {
+  "words": "<details>\n<summary>outer</summary>\n\n<details>\n<summary>inner</summary>\n\ndeep\n\n</details>\n\n</details>",
+  "details": [
+   {
+    "open": false,
+    "summary": "outer"
+   },
+   {
+    "open": false,
+    "summary": "inner"
+   }
+  ]
+ },
+ {
+  "words": "<details>\n<summary>one</summary>\n\nx\n\n</details>\n\n<details>\n<summary>two</summary>\n\ny\n\n</details>",
+  "details": [
+   {
+    "open": false,
+    "summary": "one"
+   },
+   {
+    "open": false,
+    "summary": "two"
+   }
+  ]
+ },
+ {
+  "words": "<details>\n<summary>never closed</summary>\n\nthe rest",
+  "details": [
+   {
+    "open": false,
+    "summary": "never closed"
+   }
+  ]
+ },
+ {
+  "words": "```html\n<details>\n<summary>in code</summary>\n</details>\n```",
+  "details": []
+ },
+ {
+  "words": "    <details>\n    <summary>indented</summary>\n    </details>",
+  "details": []
+ },
+ {
+  "words": "~~~\n<details>\n~~~\n\nwords",
+  "details": []
+ },
+ {
+  "words": "Say `<details>` to fold.",
+  "details": []
+ },
+ {
+  "words": "<detailsx>\nnot one\n</detailsx>",
+  "details": []
+ },
+ {
+  "words": "<details>\n<summary>fenced close</summary>\n\n```\n</details>\n```\n\nstill inside\n\n</details>\n\noutside",
+  "details": [
+   {
+    "open": false,
+    "summary": "fenced close"
+   }
+  ]
+ },
+ {
+  "words": "<details>\n<summary></summary>\n\nempty title\n\n</details>",
+  "details": [
+   {
+    "open": false,
+    "summary": "Details"
+   }
+  ]
+ },
+ {
+  "words": "  <details>\n<summary>two spaces</summary>\n\nx\n\n</details>",
+  "details": [
+   {
+    "open": false,
+    "summary": "two spaces"
+   }
+  ]
+ }
+]

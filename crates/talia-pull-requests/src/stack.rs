@@ -505,18 +505,8 @@ impl Listing {
         input: &Value,
     ) -> Result<&'static str, Refused> {
         let found = json!({ "pullRequest": { "stack": { "baseRefName": base } } });
-        let rules = self.merge_rules(&target.repository, &found, true).await;
-        let rules = rules.map_err(|failure| {
-            let mut wire = failure.wire();
-            if wire["_tag"] == "PullRequestOperationError" {
-                wire["operation"] = json!("runAction");
-            }
-            Refused(wire)
-        })?;
-        let applied = rules["rules"].as_array().map_or(&[][..], Vec::as_slice);
-        let linear = rules["requiresLinearHistory"] == true;
-        let allowed = crate::act::allowed_methods(&rules, linear, applied);
-        crate::act::chosen_method(&allowed, input["mergeMethod"].as_str(), base)
+        let wanted = input["mergeMethod"].as_str();
+        self.landing_method(target, &found, wanted).await
     }
 
     async fn stack_rest(
