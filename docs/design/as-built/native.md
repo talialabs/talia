@@ -1838,6 +1838,9 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   the right button), and before a key the pane with the caret becomes the front one
   (`follow_caret`). `tx.blur()` in `on_any_press` is wrong: it is done after the press has given
   a field the focus. A test of a right click moves the pointer there first.
+  So what opens a page without a press in it gives it the caret (`tabs_view::focus`), as the
+  shortcuts, a new tab's letters and the picks of "Go to file" and "Search in all files" do. A
+  test that opens one by a call presses in it before it types.
 - A list hangs on the first of its key too: `.anchored("issue-actions", …)` in the right pane
   opened over the left one, or was cut away. Wrap the button in `pane_view::opens(main, key,
   button)` and hang the list on `pane_view::way_back(main, key)`; a `Menu` gets its name the
