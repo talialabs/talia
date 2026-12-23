@@ -1,0 +1,33 @@
+# Questions before what cannot be taken back (native app)
+
+Whether a held key, a second press of the key that asked, or a double click can answer them.
+
+**Held key: none can be answered.** Rune presses nothing for a repeated key (Space, Return, the
+default button). Only the app's own key handlers see repeats; three acted on Return and now do
+not: a workflow's answer, the name field of "Publish repository", the commit chord.
+
+**The rule for a new question:** "Cancel" takes the keyboard (in a dialog `.autofocus()`, in a line
+of a page `opened` or `opened_in_pane`) and answers Return (`press_on_return`). A button that
+confirms does not stand where the button that asked was; if it can, it takes no press until a
+double click would be over.
+
+| Question | Keyboard goes to | Double click |
+| --- | --- | --- |
+| Use a reset credit | "Cancel" (tried) | misses (tried) |
+| Switch branch with changes | "Cancel" (tried) | says no (tried; it switched before) |
+| Remove a machine, a theme, a side chat | "Cancel" / "Keep" (tried) | asks again or misses |
+| Delete a thread; its worktree | "Cancel"; "Keep worktree" | waits 0.5 s |
+| Delete a project | "Cancel" | confirm is on the other side |
+| Clean up now, reclaim the database, end a process | "Cancel" | waits |
+| Clear or remove a browser profile | "Cancel" | waits |
+| Remove a provider, usage source, text generator, linked machine | "Cancel" | waits |
+| Delete an action, retry many, restore defaults | "Cancel" | waits |
+| Remove an MCP server or secrets provider, revoke access, rewind | "Cancel" | no wait |
+| Delete a scheduled task or workflow definition, cancel a run, rotate a webhook URL, forget a tracker account, sign out, close a terminal | "Cancel", the dialog's first stop (read in the code) | no wait |
+| Merge, auto-merge, rebase, close with a comment (same button twice) | stays on the button, so a second Space answers, as meant | waits 0.4 s |
+
+Without a question, one press does it: stop a turn, "Remove connection" of a sign-in, "Submit
+review".
+
+A "no wait" dialog is answered by a double click only if the button that opened it lies where the
+confirming button appears. That was not tried.

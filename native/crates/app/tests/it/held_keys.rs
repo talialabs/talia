@@ -140,14 +140,18 @@ fn a_second_key_does_not_switch_the_branch() {
 #[test]
 fn a_double_click_does_not_switch_the_branch() {
     let mut runtime = scene("banners");
-    let before = commands(&runtime);
     let (x, y) = runtime.find("restore-branch").expect("the button");
     for _ in 0..2 {
         runtime.pointer_down(x, y);
         runtime.pointer_up(x, y);
         settle(&mut runtime);
     }
-    assert_eq!(commands(&runtime), before);
+    // The second press landed on a button of the question, and it was the one that says no.
+    assert!(runtime.find("confirm-switch").is_none());
+    let switched = |one: &talia_native_client::Action| {
+        matches!(one, talia_native_client::Action::Switch { .. })
+    };
+    assert!(!actions(&runtime).iter().any(switched));
 }
 
 #[test]
