@@ -123,11 +123,16 @@ impl GitDriver {
         if self.read_config(cwd, &own).await?.is_some() {
             return Ok(None);
         }
-        let url = format!("remote.{}.url", tracked.remote);
-        let url = self.read_config(cwd, &url).await?;
-        Ok(url
-            .is_some_and(|url| private_repository(&url).is_some())
-            .then(|| tracked.remote.clone()))
+        let private = self.is_private_remote(cwd, &tracked.remote).await?;
+        Ok(private.then(|| tracked.remote.clone()))
+    }
+
+    /// Whether `remote` is a private companion, as its address is written.
+    pub async fn is_private_remote(&self, cwd: &Path, remote: &str) -> Result<bool> {
+        let url = self
+            .read_config(cwd, &format!("remote.{remote}.url"))
+            .await?;
+        Ok(url.is_some_and(|url| private_repository(&url).is_some()))
     }
 
     async fn push_remote_of(

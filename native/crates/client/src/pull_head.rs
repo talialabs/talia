@@ -224,7 +224,11 @@ pub fn own_review(detail: &Detail, verdicts: &Verdicts) -> Option<Own> {
     let approved = { verdicts.latest.iter() }
         .find(|(login, _)| login.to_lowercase() == viewer)
         .is_some_and(|(_, approves)| *approves);
-    Some(if approved { Own::Approved } else { Own::Approve })
+    Some(if approved {
+        Own::Approved
+    } else {
+        Own::Approve
+    })
 }
 
 /// `canEditPullRequestMaintainerEdits`.

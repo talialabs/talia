@@ -113,6 +113,7 @@ pub mod pull_lines;
 pub mod pull_media;
 pub mod pull_review;
 pub(crate) mod pull_sharing;
+pub mod pull_stack;
 pub mod pull_talk;
 pub mod pull_timeline;
 pub mod pulls;
@@ -248,6 +249,7 @@ pub struct App {
     /// Takes what is typed into a field that has just gone.
     pub nowhere: TextEdit,
     pub(crate) caret_left: Option<crate::pane_view::Left>,
+    pub(crate) split: crate::pane_view::Split,
     /// Stands for the diff of a screen that has none.
     pub(crate) no_diff: rune_kit::diff::DiffState,
     /// Read once per change, so that a picture of a scene is always the same.
@@ -322,7 +324,7 @@ pub struct App {
     /// Pull request calls held back for the router, and what it has learned.
     pub(crate) sharing: pull_sharing::State,
     /// New threads spread by load.
-    spread: spread::State,
+    pub(crate) spread: spread::State,
     pub ssh: ssh::State,
 }
 
@@ -458,6 +460,7 @@ pub struct Main {
     pub pull_talk: pull_talk::State,
     pub pull_branch: pull_branch::State,
     pub pull_head: pull_head::State,
+    pub pull_stack: pull_stack::State,
     pub pull_guide: pull_guide::State,
     pub pull_edit: pull_edit::State,
     pub comment_help: comment_help::State,
@@ -470,7 +473,6 @@ pub struct Main {
     pub handoff_link: handoff_link::State,
     pub(crate) thread_drop: thread_drop::State,
     pub browser: browser::State,
-    pub browser_draw: browser_draw::State,
     pub browser_mark: browser_mark::State,
     pub browser_extras: browser_extras::Kept,
     /// Each thread's floating browser.
@@ -689,6 +691,7 @@ impl App {
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
             caret_left: None,
+            split: crate::pane_view::Split::default(),
             no_diff: rune_kit::diff::DiffState::default(),
             now: clock(),
             clock,
@@ -907,11 +910,13 @@ impl App {
         main.set_file_waker(self.waker.clone());
         main.set_pdf_waker(self.waker.clone());
         main.set_picture_waker(self.waker.clone());
+        main.set_pull_media_waker(self.waker.clone());
         main.load_preferences(self.store.clone());
         main.apply_word_wrap(self.store.word_wrap());
         main.load_issue_views(self.store.clone());
         main.load_pull_views(self.store.clone());
         main.load_pull_drafts(self.store.clone(), environment_id.clone());
+        main.load_stacks_sent(self.store.clone(), environment_id.clone());
         let chosen = self.store.voice_choice(&saved.environment_id);
         let microphone = self.microphone.clone();
         main.dictation = dictation::State::of(
@@ -1264,6 +1269,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.ssh_tick(tx);
     let now = (app.clock)();
     changed |= app.follow_pull_timeline(now);
+    app.follow_pull_media();
     changed |= app.machines.wake_parked(now);
     // Nothing of the server says that a snooze is over.
     if let Some(main) = app.main_mut()
@@ -1433,6 +1439,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= outside::tick(app, now, tx);
     changed |= window_frame::tick(app, now, tx);
     device_settings::tick(app, now, tx);
+    changed |= snapshot_settings::tick(app, now, tx);
     activity::tick(app, now, tx);
     if let Some(main) = app.main_mut() {
         changed |= main.tick_dictation(now, tx);
@@ -1445,6 +1452,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     }
     changed |= app.tell_keys();
     changed |= crate::pane_view::settle_caret(app, tx);
+    crate::pane_view::note_split(app, tx);
     changed |= app.share_choices();
     changed |= app.next_change().is_some_and(|due| due <= now);
     // After whatever changed: it looks for itself whether there is something to write.
@@ -1538,6 +1546,7 @@ impl Main {
             pull_talk: pull_talk::State::default(),
             pull_branch: pull_branch::State::default(),
             pull_head: pull_head::State::default(),
+            pull_stack: pull_stack::State::default(),
             pull_guide: pull_guide::State::default(),
             pull_edit: pull_edit::State::default(),
             comment_help: comment_help::State::default(),
@@ -1549,7 +1558,6 @@ impl Main {
             handoff_link: handoff_link::State::default(),
             thread_drop: thread_drop::State::default(),
             browser: browser::State::default(),
-            browser_draw: browser_draw::State::default(),
             browser_mark: browser_mark::State::default(),
             browser_extras: browser_extras::Kept::default(),
             floats: HashMap::new(),
@@ -1781,6 +1789,8 @@ impl Main {
             if !was {
                 main.voice_reconnected();
                 main.project_page_reconnected();
+                main.load_shown_pull();
+                main.guide_reconnected();
             }
             main.refold();
             main.follow_background();

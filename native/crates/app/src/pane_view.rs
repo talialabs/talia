@@ -22,6 +22,7 @@ use rune::{
 };
 
 use crate::app::pages::Page;
+use crate::app::right::Surface;
 use crate::app::{App, Main, PaneId};
 
 /// Runs a handler in its pane, and not at all when that is gone.
@@ -133,13 +134,73 @@ const SETTLE: WakeKey = WakeKey::new(187);
 const SETTLES: std::time::Duration = std::time::Duration::from_millis(50);
 
 /// Before a key: the pane with the caret has the keyboard, however another one got it, such as from
-/// a notification while somebody was typing.
+/// a notification while somebody was typing. Not where the front one only shows more of that
+/// pane's thread ([`shows_more_of`]).
 pub fn follow_caret(main: &mut Main, tx: &Tx) {
     if let Some(pane) = with_caret(main, tx)
         && pane != main.keyboard_pane()
+        && !shows_more_of(main, pane)
     {
         main.focus_pane(pane);
     }
+}
+
+/// Whether the front pane shows something to look at of the thread in `caret`'s pane, such as its
+/// files or its changes, opened from there. Nothing in it waits for words, so the keys cannot be
+/// for another message than the letters, and what is in front stays in front: the palette offers
+/// what is seen there.
+fn shows_more_of(main: &Main, caret: PaneId) -> bool {
+    let thread = |main: &Main| main.thread_id().map(str::to_owned);
+    let looks = |main: &Main| {
+        let looked_at = matches!(
+            main.surface(),
+            Some(
+                Surface::Files
+                    | Surface::Diff
+                    | Surface::File(_)
+                    | Surface::Attachment { .. }
+                    | Surface::PullRequest { .. }
+                    | Surface::Issue { .. }
+                    | Surface::PullRequests
+                    | Surface::Subagents
+            )
+        );
+        looked_at.then(|| thread(main))
+    };
+    let front = main.with_pane(main.keyboard_pane(), looks).flatten();
+    front.is_some_and(|front| main.with_pane(caret, thread) == Some(front))
+}
+
+/// Whether there are panes beside each other, or were until this frame.
+#[derive(Default)]
+pub(crate) enum Split {
+    #[default]
+    No,
+    Yes,
+    /// Since this frame there is only one left.
+    Ended(u64),
+}
+
+/// For [`loses_focus`]: in every `poll`.
+pub(crate) fn note_split(app: &mut App, tx: &Tx) {
+    app.split = match app.split {
+        _ if is_split(app) => Split::Yes,
+        Split::Yes => Split::Ended(tx.frame_id()),
+        Split::Ended(frame) if frame == tx.frame_id() => Split::Ended(frame),
+        Split::Ended(_) | Split::No => Split::No,
+    };
+}
+
+/// Whether what has the focus and goes away leaves it nowhere. Rune would give it to what comes
+/// next in the window, which can be a button of the pane beside: the pane would get the keyboard,
+/// and Space, Escape and ⌘W would do something in a thread nobody went to. What closes a menu or a
+/// dialog gives the focus back all the same. Also in the frame in which the pane itself goes away.
+pub(crate) fn loses_focus(app: &App) -> bool {
+    is_split(app) || !matches!(app.split, Split::No)
+}
+
+fn is_split(app: &App) -> bool {
+    app.main().is_some_and(|main| main.panes().len() > 1)
 }
 
 /// Whether nothing else in the window has the same keys: beside the only pane is its card, which

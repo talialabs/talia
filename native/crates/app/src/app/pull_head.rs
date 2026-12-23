@@ -589,7 +589,12 @@ impl Main {
 
     /// The page was read: what the host says stands again.
     pub(crate) fn pull_head_read(&mut self, page: &str) {
-        if self.pull_head.edits.get(page).is_some_and(|one| !one.saving) {
+        if self
+            .pull_head
+            .edits
+            .get(page)
+            .is_some_and(|one| !one.saving)
+        {
             self.pull_head.edits.remove(page);
         }
     }

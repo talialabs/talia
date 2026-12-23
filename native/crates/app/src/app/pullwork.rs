@@ -203,6 +203,12 @@ impl Main {
         {
             return;
         }
+        if self.pull_stack_holds(&shown) {
+            let words = "A stack action covers this pull request; see its page.";
+            let title = format!("Could not mark #{} ready for review", shown.number);
+            self.notify(Notice::error(title).text(words));
+            return;
+        }
         let Some(number) = self.pullwork.start(&shown.key) else {
             return;
         };

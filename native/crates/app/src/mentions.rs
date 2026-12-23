@@ -216,6 +216,9 @@ pub fn view(look: &Look, main: &Main, shown: &Suggestions<'_>, over: String) -> 
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
         .hit()
+        // A press anywhere in the list keeps the caret in the field. Without it the field
+        // loses it, the list goes with it, and the release hits nothing.
+        .preserve_focus_on_press(true)
         .child(body)
         .child(footer(look, empty))
 }

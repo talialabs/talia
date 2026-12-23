@@ -57,6 +57,8 @@ pub struct Drawn {
 }
 
 pub struct Draft {
+    /// Which draft this is, for what helps with writing in its field.
+    pub id: u32,
     /// The ends, as they were chosen.
     range: (LineRef, LineRef),
     path: String,
@@ -87,6 +89,8 @@ pub struct State {
     stats: HashMap<At, Stat>,
     /// Kept while the page is elsewhere: what was typed is not lost.
     drafts: HashMap<At, Draft>,
+    /// The number of the last draft.
+    made: u32,
 }
 
 /// Columns a line takes, a tab to the next stop of four and a wide letter as two.
@@ -165,6 +169,21 @@ impl Main {
 
     pub(crate) fn guide_draft_mut(&mut self, at: &At) -> Option<&mut TextEdit> {
         Some(&mut self.pull_guide.lines.drafts.get_mut(at)?.text)
+    }
+
+    /// The field of the draft with this number, on the shown page.
+    pub(crate) fn guide_field(&self, id: u32) -> Option<&TextEdit> {
+        let page = self.pull_key()?;
+        let mut drafts = self.pull_guide.lines.drafts.iter();
+        let (_, draft) = drafts.find(|(at, draft)| at.0 == page && draft.id == id)?;
+        Some(&draft.text)
+    }
+
+    pub(crate) fn guide_field_mut(&mut self, id: u32) -> Option<&mut TextEdit> {
+        let page = self.pull_key()?;
+        let mut drafts = self.pull_guide.lines.drafts.iter_mut();
+        let (_, draft) = drafts.find(|(at, draft)| at.0 == page && draft.id == id)?;
+        Some(&mut draft.text)
     }
 
     fn guide_stop_at(&self) -> Option<(usize, &Stop)> {
@@ -385,7 +404,9 @@ impl Main {
             .pull_code()
             .and_then(|code| code.read_head())
             .map(str::to_owned);
+        self.pull_guide.lines.made += 1;
         let draft = Draft {
+            id: self.pull_guide.lines.made,
             range: (chosen.start, chosen.end),
             old_path: old_path.filter(|old| *old != path),
             path,

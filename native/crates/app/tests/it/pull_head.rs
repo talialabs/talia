@@ -147,9 +147,11 @@ fn approving_takes_a_second_press_names_the_head_and_is_sent_once() {
     press(&mut runtime, "pull-approve");
     assert_eq!(
         asked(&runtime, "pullRequests.submitReview"),
-        [json!({"projectId": "p1", "host": "github.com", "repository": "Harbour/Lighthouse",
+        [
+            json!({"projectId": "p1", "host": "github.com", "repository": "Harbour/Lighthouse",
             "number": 44, "verdict": "approve", "body": "", "comments": [],
-            "expectedHeadSha": "4f1c2ab"})]
+            "expectedHeadSha": "4f1c2ab"})
+        ]
     );
     reply(&mut runtime, "pullRequests.submitReview", Ok(Value::Null));
     assert!(says(&runtime, "You approved"));
@@ -195,8 +197,10 @@ fn maintainer_edits_are_switched_once_and_go_back_when_refused() {
     press(&mut runtime, "pull-maintainer-edits");
     assert_eq!(
         asked(&runtime, "pullRequests.update"),
-        [json!({"projectId": "p1", "host": "github.com", "repository": "Harbour/Lighthouse",
-            "number": 44, "maintainerCanModify": true})]
+        [
+            json!({"projectId": "p1", "host": "github.com", "repository": "Harbour/Lighthouse",
+            "number": 44, "maintainerCanModify": true})
+        ]
     );
     reply(
         &mut runtime,
@@ -206,5 +210,8 @@ fn maintainer_edits_are_switched_once_and_go_back_when_refused() {
     assert!(says(&runtime, "Could not save maintainer access"));
     press(&mut runtime, "pull-maintainer-edits");
     let sent = asked(&runtime, "pullRequests.update");
-    assert_eq!(sent.last().map(|one| one["maintainerCanModify"].clone()), Some(json!(true)));
+    assert_eq!(
+        sent.last().map(|one| one["maintainerCanModify"].clone()),
+        Some(json!(true))
+    );
 }
