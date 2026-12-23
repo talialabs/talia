@@ -1157,7 +1157,9 @@ fn a_linked_issue_stands_beside_the_question_and_the_keys_close_and_open_it() {
     let threads = |runtime: &Runtime<App>| {
         (actions(runtime).iter())
             .filter_map(|action| match action {
-                Action::Follow { number, follow } if follow.payload["threadId"] == "thread-notes" => {
+                Action::Follow { number, follow }
+                    if follow.payload["threadId"] == "thread-notes" =>
+                {
                     Some(*number)
                 }
                 _ => None,
@@ -1232,7 +1234,10 @@ fn a_kind_that_no_question_has_any_more_says_what_it_hides() {
     });
     settle(&mut runtime);
     let words = said(&runtime);
-    assert!(words.contains("1 more waits outside this filter."), "{words}");
+    assert!(
+        words.contains("1 more waits outside this filter."),
+        "{words}"
+    );
     assert!(runtime.find("workflow-choice-Ship").is_none());
     typed(&mut runtime, "1");
     press(&mut runtime, Key::Enter);

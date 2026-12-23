@@ -451,9 +451,14 @@ fn list_column(
                         .color(look.muted)
                         .wrap(),
                 )
-                .child(small_button(look, "workflows-show-all", "Show all", |main| {
-                    main.show_every_question();
-                }))
+                .child(small_button(
+                    look,
+                    "workflows-show-all",
+                    "Show all",
+                    |main| {
+                        main.show_every_question();
+                    },
+                ))
         });
         col()
             .grow(1.0)
@@ -737,9 +742,9 @@ fn detail(app: &App, main: &Main, dark: bool, snapshot: &Snapshot, none: bool) -
             .child(text(words).font(SMALL).color(look.muted));
     };
     if let Some(reference) = main.workflow_beside() {
-        return column.children(back_to_list(look, main)).child(beside_item(
-            app, main, dark, snapshot, &picked, reference,
-        ));
+        return column
+            .children(back_to_list(look, main))
+            .child(beside_item(app, main, dark, snapshot, &picked, reference));
     }
     let nodes = list::nodes(&snapshot.runs, &snapshot.questions);
     let body = match &picked.ask {
@@ -797,7 +802,11 @@ fn back_to_list(look: &Look, main: &Main) -> Option<El> {
             })
             .build(&look.kit)
             .key("workflow-to-list");
-        row().key("workflow-to-list-row").px(8.0).py(6.0).child(button)
+        row()
+            .key("workflow-to-list-row")
+            .px(8.0)
+            .py(6.0)
+            .child(button)
     })
 }
 
@@ -956,7 +965,11 @@ pub(crate) fn chip(look: &Look, reference: &Reference, open: bool) -> El {
 
 /// The links under a question's title (`Linked items`): what the app shows, then what only the
 /// web does. What is on the screen is not offered again.
-fn linked(look: &Look, main: &Main, question: &talia_native_client::workflows::Question) -> Option<El> {
+fn linked(
+    look: &Look,
+    main: &Main,
+    question: &talia_native_client::workflows::Question,
+) -> Option<El> {
     let links = main.workflow_links(Some(question));
     let shown = main.workflow_beside();
     let in_app = (links.in_app.iter())

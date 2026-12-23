@@ -327,7 +327,8 @@ pub fn opening(app: &mut App, dark: bool) {
         return;
     };
     let id = thread.id.clone();
-    if let Some(row) = view.shell.threads.iter_mut().find(|row| row.id == id) {
+    let shell = Arc::make_mut(&mut view.shell);
+    if let Some(row) = shell.threads.iter_mut().find(|row| row.id == id) {
         Arc::make_mut(row).runs_under = Some("thread-parent".to_owned());
     }
     let thread = Arc::make_mut(thread);

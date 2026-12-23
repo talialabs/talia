@@ -173,11 +173,18 @@ fn marked(look: &Look, editor: CodeEditor, source: &str, problems: &[Problem]) -
             .wavy()
             .color(look.failed)
     });
-    let signs = lines.iter().enumerate().filter_map(|(index, (line, _, message))| {
-        let at = usize::try_from(*line).ok()?.checked_sub(1)?;
-        let sign = GutterMarker::new(format!("problem-{index}"), at, &icons::CIRCLE_DOT);
-        Some(sign.tone(MarkerTone::Error).label(message.clone()).help(message.clone()))
-    });
+    let signs = lines
+        .iter()
+        .enumerate()
+        .filter_map(|(index, (line, _, message))| {
+            let at = usize::try_from(*line).ok()?.checked_sub(1)?;
+            let sign = GutterMarker::new(format!("problem-{index}"), at, &icons::CIRCLE_DOT);
+            Some(
+                sign.tone(MarkerTone::Danger)
+                    .label(message.clone())
+                    .help(message.clone()),
+            )
+        });
     editor.text_decorations(under).markers(signs)
 }
 
@@ -425,7 +432,13 @@ fn editor(app: &App, main: &Main, dark: bool, files: &Files) -> El {
         } else {
             "Not saved. Nothing changed on the server."
         };
-        above.push(problems(look, "definition-problems", title, &open.problems, true));
+        above.push(problems(
+            look,
+            "definition-problems",
+            title,
+            &open.problems,
+            true,
+        ));
     }
     if open.unanswered() {
         above.push(problems(

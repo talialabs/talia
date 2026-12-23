@@ -22,7 +22,9 @@ pub fn is_script(words: &str) -> bool {
     let mut rest = words.trim_start();
     loop {
         rest = if let Some(comment) = rest.strip_prefix("//") {
-            comment.split_once(['\n', '\r', '\u{2028}', '\u{2029}']).map_or("", |(_, rest)| rest)
+            comment
+                .split_once(['\n', '\r', '\u{2028}', '\u{2029}'])
+                .map_or("", |(_, rest)| rest)
         } else if let Some(comment) = rest.strip_prefix("/*") {
             match comment.split_once("*/") {
                 Some((_, rest)) => rest,

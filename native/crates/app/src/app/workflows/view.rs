@@ -122,10 +122,8 @@ impl Main {
     #[must_use]
     pub fn hidden_waiting(&self) -> usize {
         let open = self.workflows().into_iter().flat_map(|all| &all.questions);
-        open.filter(|question| {
-            !matches!(self.deciding(&question.key()), Deciding::Answered(_))
-        })
-        .count()
+        open.filter(|question| !matches!(self.deciding(&question.key()), Deciding::Answered(_)))
+            .count()
     }
 
     /// "Show all": the words and the kind go, the order stays.

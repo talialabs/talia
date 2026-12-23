@@ -28,13 +28,18 @@ pub(super) fn view(
     let url = (reference.url.clone())
         .filter(|url| url.starts_with("http://") || url.starts_with("https://"));
     let web = url.map(|url| {
-        issues_view::tool(look, "workflow-linked-web", &icons::EXTERNAL, "Open on the web")
-            .on_press(move |app: &mut App, tx: &mut Tx| {
-                let opened = tx.open_url(&url).is_ok();
-                if let (false, Some(main)) = (opened, app.main_mut()) {
-                    main.notice = Some(format!("This link cannot be opened here: {url}"));
-                }
-            })
+        issues_view::tool(
+            look,
+            "workflow-linked-web",
+            &icons::EXTERNAL,
+            "Open on the web",
+        )
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            let opened = tx.open_url(&url).is_ok();
+            if let (false, Some(main)) = (opened, app.main_mut()) {
+                main.notice = Some(format!("This link cannot be opened here: {url}"));
+            }
+        })
     });
     let bar = row()
         .key("workflow-linked-bar")

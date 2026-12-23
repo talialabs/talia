@@ -548,8 +548,10 @@ mod tests {
     #[test]
     fn what_the_app_shows_stands_apart_from_what_the_web_does_and_each_once() {
         let read = |value: serde_json::Value| super::super::Reference::read(&value).unwrap();
-        let pull = read(json!({"kind": "pullRequest", "key": "p", "url": "https://h/p/4",
-            "address": {"projectId": "p1", "host": "h", "repository": "a/b", "number": 4}}));
+        let pull = read(
+            json!({"kind": "pullRequest", "key": "p", "url": "https://h/p/4",
+            "address": {"projectId": "p1", "host": "h", "repository": "a/b", "number": 4}}),
+        );
         let issue = read(json!({"kind": "issue", "key": "i", "url": null, "address":
             {"projectId": "p1", "tracker": "linear", "host": "", "scope": "ENG", "key": "E-1"}}));
         let thread = read(json!({"kind": "thread", "key": "t", "address": {"threadId": "t1"}}));

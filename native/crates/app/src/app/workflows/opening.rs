@@ -39,8 +39,8 @@ impl Main {
     /// workflow runs under.
     fn script_message(&self) -> Option<(&str, &str)> {
         let parent = self.thread_row()?.runs_under.as_deref()?;
-        let first = (self.thread()?.items.iter())
-            .find(|item| matches!(item.kind, Kind::User { .. }))?;
+        let first =
+            (self.thread()?.items.iter()).find(|item| matches!(item.kind, Kind::User { .. }))?;
         let Kind::User { text, script, .. } = &first.kind else {
             return None;
         };

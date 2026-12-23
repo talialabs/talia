@@ -193,11 +193,15 @@ const FIRST: &[(&str, Scene)] = &[
     ("workflows-question-dark", |app| {
         workflows_scenes::question(app, true)
     }),
-    ("workflows-linked", |app| workflows_scenes::linked(app, false)),
+    ("workflows-linked", |app| {
+        workflows_scenes::linked(app, false)
+    }),
     ("workflows-linked-dark", |app| {
         workflows_scenes::linked(app, true)
     }),
-    ("workflows-problem", |app| workflows_scenes::problem(app, false)),
+    ("workflows-problem", |app| {
+        workflows_scenes::problem(app, false)
+    }),
     ("workflows-opening", |app| {
         workflows_scenes::opening(app, false)
     }),
