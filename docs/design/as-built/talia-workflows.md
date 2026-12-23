@@ -131,8 +131,6 @@ Agent steps have no events of their own: they are ordinary threads and turns.
   linked.
 - A store transaction is a lock in the host, so a write made through `t3_workflow` meanwhile is
   not held back.
-- A daily trigger saved by upstream under an id that followed its spelling (`daily:9:00:all`)
-  is not matched to today's id, so it starts anew.
 - The `workflow` CLI.
 - No 403 for upstream's managed policy `webhookTasks`: talia has no managed policy.
 
