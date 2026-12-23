@@ -15,6 +15,7 @@ use talia_model::{StoredEvent, ThreadId};
 use talia_store::Store;
 use tokio::time::Instant;
 
+use crate::backlog::Backlog;
 use crate::coalesce::Coalescer;
 use crate::encode::Encoder;
 use crate::input::Input;
@@ -22,7 +23,7 @@ use crate::replay::replay;
 use crate::{Live, StreamError};
 
 /// How long an update waits for a later one that replaces it.
-const COALESCE_WINDOW: Duration = Duration::from_millis(50);
+pub(crate) const COALESCE_WINDOW: Duration = Duration::from_millis(50);
 
 /// The handler of `orchestration.subscribeThread`.
 pub struct ThreadStream {
@@ -171,7 +172,7 @@ pub(crate) fn subscription(thread_id: &ThreadId, after: i64) -> Subscription {
     }
 }
 
-/// The live events, with the updates merged that arrive close together.
+/// The live events for a guest, with the updates merged that arrive close together.
 pub(crate) struct Paced {
     events: EventStream,
     coalescer: Coalescer,
@@ -210,7 +211,7 @@ impl Paced {
                     let mut next = Some(next);
                     while let Some(event) = next {
                         match event {
-                            Some(Ok(stored)) => ready.extend(self.coalescer.offer(live(&stored))),
+                            Some(Ok(stored)) => ready.extend(self.coalescer.offer(live(&stored)).0),
                             Some(Err(error)) => return Err(error),
                             None => {
                                 self.ended = true;
@@ -243,29 +244,33 @@ impl Paced {
     }
 }
 
-/// Sends the live events until they end.
+/// Sends the live events, merging the updates that arrive close together, or while
+/// the client takes a chunk.
 async fn follow(
     events: EventStream,
     mut encoder: Encoder,
     thread_id: &ThreadId,
     out: &mut dyn RpcSink,
 ) -> Result<(), RpcError> {
-    let mut paced = Paced::new(events);
-    loop {
-        let ready = paced.next().await.map_err(|error| {
-            failure(
-                thread_id,
-                format!("Failed while streaming orchestration V2 thread {thread_id}"),
-                json!(error.to_string()),
-            )
-        })?;
-        let Some(ready) = ready else {
-            return Ok(());
-        };
-        let items = encoder
-            .events(ready)
-            .map_err(|error| RpcError::Die(error.to_string()))?;
-        out.send(items).await?;
+    let backlog = Backlog::default();
+    let send = async {
+        while let Some(chunk) = backlog.next().await {
+            let items = encoder
+                .events(chunk)
+                .map_err(|error| RpcError::Die(error.to_string()))?;
+            out.send(items).await?;
+        }
+        Ok(())
+    };
+    tokio::select! {
+        // First, so that whatever has arrived is merged before any of it is sent.
+        biased;
+        error = backlog.fill(events, thread_id, live) => Err(failure(
+            thread_id,
+            format!("Failed while streaming orchestration V2 thread {thread_id}"),
+            json!(error.to_string()),
+        )),
+        sent = send => sent,
     }
 }
 
@@ -283,10 +288,11 @@ impl Streaming for ThreadStream {
                 first.push(json!({ "kind": "synchronized" }));
             }
             out.send(first).await?;
-            let events = self
-                .sink
-                .get()
-                .subscribe(subscription(&input.thread_id, after));
+            let events = self.sink.get().subscribe(Subscription {
+                // `Backlog::fill` takes each event at once.
+                bounded: false,
+                ..subscription(&input.thread_id, after)
+            });
             follow(events, encoder, &input.thread_id, out).await
         };
         tokio::select! {

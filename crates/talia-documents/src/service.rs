@@ -1,24 +1,28 @@
 //! Extraction on demand (`DocumentText.ts`): one text file per document, two
-//! parses at a time, each off the async threads and stopped after 15 seconds.
+//! at a time, each read in a process of its own ([`crate::child`]) that is
+//! killed after 15 seconds.
 
 use std::collections::HashMap;
-use std::io::Read as _;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use rustix::process::{Pid, Signal, kill_process_group};
 use talia_prims::{Clock, timeout};
+use tokio::io::AsyncReadExt as _;
+use tokio::process::Command;
 use tokio::sync::Semaphore;
 
-use crate::{Cancel, Error, Format, MAX_INPUT, extract, extracted_text_path};
+use crate::{Format, MAX_INPUT, child, extracted_text_path};
 
-/// A part's tree is held to 200,000 elements and a million attributes and runs
-/// of text, and a part is parsed with few others held, so a document takes
-/// some hundreds of megabytes at worst: two at a time, however many extractors
-/// there are.
+/// Upstream's number of readers at once, however many extractors there are.
 static SLOTS: Semaphore = Semaphore::const_new(2);
 const TIME_LIMIT: Duration = Duration::from_secs(15);
+/// The most a reader may write (upstream's `maxBuffer`).
+const MAX_ANSWER: u64 = 4 * 1024 * 1024 + 1024;
 /// A failure of the machine is tried again after this.
 const RETRY_AFTER: Duration = Duration::from_secs(1);
 const REMEMBERED_FAILURES: usize = 1024;
@@ -41,8 +45,35 @@ enum Failure {
     Passing,
 }
 
+/// The program that reads one document: it is started with `args` and then the
+/// file's extension, and has the document on its standard input.
+#[derive(Debug, Clone)]
+pub struct Reader {
+    pub program: PathBuf,
+    pub args: Vec<OsString>,
+}
+
+impl Default for Reader {
+    /// This program, which has to answer [`child::COMMAND`] with
+    /// [`child::run`].
+    fn default() -> Self {
+        // On Linux the name of the running program itself, which holds when an
+        // update has replaced its file.
+        let program = if cfg!(target_os = "linux") {
+            PathBuf::from("/proc/self/exe")
+        } else {
+            std::env::current_exe().unwrap_or_default()
+        };
+        Self {
+            program,
+            args: vec![child::COMMAND.into()],
+        }
+    }
+}
+
 pub struct DocumentText {
     clock: Arc<dyn Clock>,
+    reader: Reader,
     state: Mutex<State>,
 }
 
@@ -69,34 +100,29 @@ impl Drop for Running<'_> {
     }
 }
 
-/// Stops the parse when its caller goes away.
-struct StopOnDrop(Cancel);
+/// Kills the reader's process group, unless the reader ended by itself.
+struct Group(Option<Pid>);
 
-impl Drop for StopOnDrop {
+impl Drop for Group {
     fn drop(&mut self) {
-        self.0.cancel();
+        if let Some(group) = self.0 {
+            let _ = kill_process_group(group, Signal::KILL);
+        }
     }
-}
-
-fn parse(path: &Path, format: Format, pending: &Path, cancel: &Cancel) -> Result<(), Failure> {
-    let file = std::fs::File::open(path).map_err(|_| Failure::Passing)?;
-    let mut data = Vec::new();
-    // The size may have changed since it was looked at.
-    file.take(MAX_INPUT + 1)
-        .read_to_end(&mut data)
-        .map_err(|_| Failure::Passing)?;
-    let text = extract(&data, format, cancel).map_err(|error| match error {
-        Error::Cancelled => Failure::Passing,
-        Error::NoText | Error::Invalid(_) => Failure::Refused,
-    })?;
-    std::fs::write(pending, text).map_err(|_| Failure::Passing)
 }
 
 impl DocumentText {
     #[must_use]
     pub fn new(clock: Arc<dyn Clock>) -> Self {
+        Self::with_reader(clock, Reader::default())
+    }
+
+    /// With another program to read the documents.
+    #[must_use]
+    pub fn with_reader(clock: Arc<dyn Clock>, reader: Reader) -> Self {
         Self {
             clock,
+            reader,
             state: Mutex::default(),
         }
     }
@@ -125,7 +151,7 @@ impl DocumentText {
     async fn make(&self, path: &Path, format: Format, sidecar: &Path) -> Option<PathBuf> {
         // A message is not held up for good by documents that do not end.
         let slot = timeout(self.clock.as_ref(), TIME_LIMIT, SLOTS.acquire()).await;
-        let permit = slot?.ok()?;
+        let _permit = slot?.ok()?;
         if exists(sidecar).await {
             return Some(sidecar.to_owned());
         }
@@ -144,43 +170,72 @@ impl DocumentText {
             name.push(format!(".{attempt}.part"));
             PathBuf::from(name)
         };
-        let cancel = Cancel::default();
-        let _stop = StopOnDrop(cancel.clone());
-        let task = {
-            let (path, pending, cancel) = (path.to_owned(), pending.clone(), cancel.clone());
-            tokio::task::spawn_blocking(move || {
-                // Held until the parse has really ended, so the bound holds.
-                let _permit = permit;
-                let result = parse(&path, format, &pending, &cancel);
-                // A caller that gave up does not come back for the file.
-                if cancel.check().is_err() {
-                    let _ = std::fs::remove_file(&pending);
-                }
-                result
-            })
-        };
-        let result = match timeout(self.clock.as_ref(), TIME_LIMIT, task).await {
-            Some(Ok(result)) => result,
-            // A panic in the parser is the document's doing.
-            Some(Err(_)) => Err(Failure::Refused),
-            None => {
-                cancel.cancel();
-                Err(Failure::Passing)
-            }
-        };
-        let result = match result {
-            Ok(()) => tokio::fs::rename(&pending, sidecar)
+        let result = match self.text_of(path, format).await {
+            Ok(text) => {
+                let (pending, sidecar) = (pending, sidecar.to_owned());
+                // To its end, whether or not the caller waits for it.
+                tokio::task::spawn_blocking(move || {
+                    std::fs::write(&pending, text)
+                        .and_then(|()| std::fs::rename(&pending, sidecar))
+                        .inspect_err(|_| drop(std::fs::remove_file(&pending)))
+                })
                 .await
-                .map_err(|_| Failure::Passing),
+                .ok()
+                .and_then(Result::ok)
+                .ok_or(Failure::Passing)
+            }
             Err(failure) => Err(failure),
         };
         match result {
             Ok(()) => Some(sidecar.to_owned()),
             Err(failure) => {
-                let _ = tokio::fs::remove_file(&pending).await;
                 self.remember(path, &failure);
                 None
             }
+        }
+    }
+
+    /// What the reader makes of the document. Its standard error is dropped:
+    /// nothing of a document goes into a log.
+    async fn text_of(&self, path: &Path, format: Format) -> Result<Vec<u8>, Failure> {
+        let file = tokio::fs::File::open(path)
+            .await
+            .map_err(|_| Failure::Passing)?;
+        let mut command = Command::new(&self.reader.program);
+        command
+            .args(&self.reader.args)
+            .arg(format.extension())
+            .env_clear()
+            .current_dir("/")
+            .stdin(Stdio::from(file.into_std().await))
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .process_group(0)
+            .kill_on_drop(true);
+        let mut reader = command.spawn().map_err(|_| Failure::Passing)?;
+        let id = reader.id().and_then(|id| i32::try_from(id).ok());
+        let mut group = Group(id.and_then(Pid::from_raw));
+        let stdout = reader.stdout.take().ok_or(Failure::Passing)?;
+        let ended = async {
+            let mut answer = Vec::new();
+            let mut limited = stdout.take(MAX_ANSWER + 1);
+            limited.read_to_end(&mut answer).await.ok()?;
+            if answer.len() as u64 > MAX_ANSWER {
+                return None;
+            }
+            Some((reader.wait().await.ok()?, answer))
+        };
+        let (status, answer) = timeout(self.clock.as_ref(), TIME_LIMIT, ended)
+            .await
+            .flatten()
+            .ok_or(Failure::Passing)?;
+        group.0 = None;
+        match status.code() {
+            Some(0) => Ok(answer),
+            // Refused, or a panic of the parser: the document's doing.
+            Some(code) if code == i32::from(child::REFUSED) || code == 101 => Err(Failure::Refused),
+            // A signal: memory, processor time, a stack, or the machine.
+            _ => Err(Failure::Passing),
         }
     }
 

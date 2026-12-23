@@ -54,6 +54,8 @@ pub mod diff_scenes;
 mod diff_stat;
 mod diff_tree;
 pub mod environments;
+mod events_scenes;
+mod events_view;
 pub mod failed;
 pub mod field;
 mod file_icons;
@@ -86,6 +88,8 @@ pub mod look;
 mod media;
 pub mod mentions;
 pub mod menu;
+mod model_picker_scenes;
+pub mod model_picker_view;
 pub mod new_thread;
 mod notices_scenes;
 mod notices_view;
@@ -168,6 +172,8 @@ mod window_frame_scenes;
 mod window_frame_view;
 pub mod workflows_scenes;
 mod workflows_view;
+mod writing_scenes;
+mod writing_view;
 
 use app::{App, Main, Screen};
 
