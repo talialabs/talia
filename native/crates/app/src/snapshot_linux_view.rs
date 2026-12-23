@@ -436,19 +436,20 @@ fn config(look: &Look, app: &App, desktop: &setup::State) -> El {
             .key("snap-shot-save");
             body.child(said(look, words).key("snap-shot-review"))
                 .child(said(look, preview.path.display().to_string()).key("snap-shot-path"))
-                .children(
-                    (preview.path != preview.resolved_path).then(|| {
-                        let linked = format!(
-                            "Linked to {}. The link will be kept.",
-                            preview.resolved_path.display()
-                        );
-                        said(look, linked).key("snap-shot-linked")
-                    }),
-                )
+                .children((preview.path != preview.resolved_path).then(|| {
+                    let linked = format!(
+                        "Linked to {}. The link will be kept.",
+                        preview.resolved_path.display()
+                    );
+                    said(look, linked).key("snap-shot-linked")
+                }))
                 .child(diff(look, preview))
                 .child(
-                    said(look, "Only these changes will be saved. We'll keep a backup.")
-                        .key("snap-shot-backup-note"),
+                    said(
+                        look,
+                        "Only these changes will be saved. We'll keep a backup.",
+                    )
+                    .key("snap-shot-backup-note"),
                 )
                 .child(
                     row()
@@ -473,9 +474,10 @@ fn config(look: &Look, app: &App, desktop: &setup::State) -> El {
                          here before saving.";
             let desktop_has = desktop.shortcut_binding.is_some() || chord.is_some();
             body.child(said(look, words).key("snap-shot-review"))
-                .children(desktop_has.then(|| {
-                    plain("snap-shot-review-changes", "Review changes", review)
-                }))
+                .children(
+                    desktop_has
+                        .then(|| plain("snap-shot-review-changes", "Review changes", review)),
+                )
         }
     }
 }
@@ -520,9 +522,7 @@ fn outcome(
 fn config_advanced(look: &Look, app: &App, desktop: &setup::State) -> Vec<El> {
     let mut rows = Vec::new();
     if let Some(path) = &desktop.shortcut_config_path {
-        rows.push(
-            said(look, format!("Settings file: {}", path.display())).key("snap-shot-file"),
-        );
+        rows.push(said(look, format!("Settings file: {}", path.display())).key("snap-shot-file"));
     }
     if desktop.backend == Some(Backend::Niri) {
         rows.push(
@@ -697,8 +697,18 @@ fn dialog(look: &Look, app: &App, desktop: &setup::State, step: Step) -> El {
         .radius(12.0)
         .border(1.0, look.line)
         .fill(look.raised)
-        .child(text(title).font(TITLE).color(look.muted).key("snap-shot-title"))
-        .child(text(heading).font(TITLE).color(look.text).key("snap-shot-heading"))
+        .child(
+            text(title)
+                .font(TITLE)
+                .color(look.muted)
+                .key("snap-shot-title"),
+        )
+        .child(
+            text(heading)
+                .font(TITLE)
+                .color(look.text)
+                .key("snap-shot-heading"),
+        )
         .child(said(look, words).key("snap-shot-words"))
         .child(
             col()
@@ -733,10 +743,6 @@ mod tests {
             [(' ', "b"), (' ', "c"), ('+', "new"), (' ', "d"), (' ', "e")]
         );
         assert_eq!(changed(after, before)[2], ('-', "new"));
-        assert!(
-            changed(before, before)
-                .iter()
-                .all(|(sign, _)| *sign == ' ')
-        );
+        assert!(changed(before, before).iter().all(|(sign, _)| *sign == ' '));
     }
 }

@@ -145,9 +145,7 @@ fn niri() -> State {
             action_registered: Some(true),
             ..Shortcut::default()
         },
-        shortcut_binding: Some(
-            "Ctrl+Shift+2 { spawn \"talia-native\" \"--capture\"; }".to_owned(),
-        ),
+        shortcut_binding: Some("Ctrl+Shift+2 { spawn \"talia-native\" \"--capture\"; }".to_owned()),
         shortcut_config_path: Some(PathBuf::from("/home/ada/.config/niri/config.kdl")),
         ..State::default()
     }

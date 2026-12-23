@@ -53,11 +53,7 @@ fn gnome_s_first_step_installs_the_extension_and_a_first_set_up_given_up_turns_i
     let mut runtime = scene("snapshot-settings-linux-gnome");
     settle(&mut runtime);
     let dialog = said(&runtime, "snap-shot-setup");
-    for words in [
-        "Install the extension",
-        "Install extension",
-        "Finish later",
-    ] {
+    for words in ["Install the extension", "Install extension", "Finish later"] {
         assert!(dialog.contains(words), "{words}: {dialog}");
     }
     press(&mut runtime, "snap-shot-later");

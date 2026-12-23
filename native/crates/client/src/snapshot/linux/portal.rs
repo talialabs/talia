@@ -326,17 +326,25 @@ pub fn shortcut(env: &Env, chord: &Chord, hyprland: bool, events: Events) -> sho
             ..setup::Shortcut::default()
         }));
     };
+    // Nothing listens after these two, so there is nothing to ask again.
+    let never = |events: &Events, message: String| {
+        events(Event::State(setup::Shortcut {
+            can_retry: Some(false),
+            message: Some(message),
+            ..setup::Shortcut::default()
+        }));
+    };
     let trigger = match keys::portal_trigger(chord) {
         Ok(trigger) => trigger,
         Err(unfit) => {
-            failed(&events, unfit.0);
+            never(&events, unfit.0);
             return shortcut::Listener::default();
         }
     };
     let (wake, configure) = match (Wakeup::new(), Wakeup::new()) {
         (Ok(wake), Ok(configure)) => (Arc::new(wake), Arc::new(configure)),
         _ => {
-            failed(
+            never(
                 &events,
                 "Could not register the capture shortcut.".to_owned(),
             );
@@ -375,7 +383,13 @@ pub fn shortcut(env: &Env, chord: &Chord, hyprland: bool, events: Events) -> sho
                         ..waiting(hyprland)
                     }));
                 }
-                Err(End::Failed(why)) => return failed(&listening.events, why),
+                Err(End::Failed(why)) => {
+                    failed(&listening.events, why);
+                    if !listening.asked_again() {
+                        return;
+                    }
+                    (listening.events)(Event::State(waiting(hyprland)));
+                }
             }
         }
     });
@@ -444,6 +458,20 @@ impl Session<'_> {
 }
 
 impl Listening {
+    /// After a failure: true when the person asks again ("Shortcut permissions"), false when the
+    /// listener is let go.
+    fn asked_again(&self) -> bool {
+        let mut waiting = [
+            PollSource::read(self.stop.as_fd()),
+            PollSource::read(self.configure.as_fd()),
+        ];
+        if rune_dbus::poll_until(&mut waiting, None).is_err() || waiting[0].is_readable() {
+            return false;
+        }
+        self.configure.clear();
+        true
+    }
+
     fn session(&self) -> Result<(), End> {
         let bus = connect(&self.env).map_err(|error| End::Failed(error.to_string()))?;
         if !self.env.sandboxed {
@@ -548,11 +576,16 @@ impl Listening {
             }));
         };
         if status == 0 {
-            if let Some(list) = results.remove("shortcuts") {
-                let state = self.stands(&list, version);
-                bound = state.registered || state.action_registered == Some(true);
-                tell(state);
-            }
+            // An answer without the list still ends the wait.
+            let state = results.remove("shortcuts").map_or_else(
+                || setup::Shortcut {
+                    message: Some("Your desktop did not say what it bound.".to_owned()),
+                    ..setup::Shortcut::default()
+                },
+                |list| self.stands(&list, version),
+            );
+            bound = state.registered || state.action_registered == Some(true);
+            tell(state);
         } else {
             tell(setup::Shortcut {
                 message: Some(if version >= 2 {
@@ -567,6 +600,8 @@ impl Listening {
             });
         }
         loop {
+            // Read first: what is read after the queues are emptied would lie there unheard.
+            portal.bus.pump_incoming()?;
             while let Some(signal) = portal.bus.try_next_signal(names) {
                 let (name, old, _new): (String, String, String) = signal.decode_body()?;
                 if name == PORTAL && old == portal.owner {
@@ -576,7 +611,6 @@ impl Listening {
             while let Some(signal) = portal.bus.try_next_signal(portal.signals) {
                 self.heard(&signal, session, version, &mut bound, &tell)?;
             }
-            portal.bus.pump_incoming()?;
             let mut waiting = [
                 PollSource::read(portal.bus.as_fd()),
                 PollSource::read(self.stop.as_fd()),

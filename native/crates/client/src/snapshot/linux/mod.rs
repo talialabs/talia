@@ -14,10 +14,20 @@ pub mod keys;
 mod picture;
 pub mod setup;
 
+/// A step of a desktop's set-up, which the person presses for ([`perform`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Action {
+    InstallExtension,
+    EnableExtension,
+    DisableExtension,
+    InstallKdeHelper,
+    RemoveKdeHelper,
+}
+
 #[cfg(all(unix, not(target_os = "macos")))]
 mod act;
 #[cfg(all(unix, not(target_os = "macos")))]
-pub use act::{Action, perform};
+pub use act::perform;
 #[cfg(all(unix, not(target_os = "macos")))]
 pub mod gnome;
 #[cfg(all(unix, not(target_os = "macos")))]

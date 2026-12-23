@@ -348,6 +348,9 @@ impl App {
     /// for, at once.
     pub fn set_snapshot_shortcut(&mut self, chord: Option<&Shortcut>) {
         self.forget_snapshot_refusal();
+        // A change shown for other keys is not the one to save.
+        self.snap.linux.preview = None;
+        self.snap.linux.applied = None;
         self.snap.choosing = chord.cloned();
         self.sync_snapshot_shortcut();
         // Not asked for: SnapShots are off, or may not look, or it is cleared.
@@ -374,6 +377,7 @@ impl App {
     }
 
     pub fn open_snapshot_setup(&mut self, step: Step, was_on: bool) {
+        self.forget_snapshot_setup();
         self.snap.step = Some(step);
         self.snap.was_on = was_on;
         self.sync_snapshot_shortcut();
@@ -382,6 +386,7 @@ impl App {
     /// Closes the set-up. Left unfinished, a first one turns SnapShots off again
     /// (`captureSetupShouldDisableOnClose`).
     pub fn close_snapshot_setup(&mut self, finished: bool) {
+        self.forget_snapshot_setup();
         self.snap.step = None;
         if !finished && !self.snap.was_on {
             self.keep_snapshot(ENABLED, json!(false));

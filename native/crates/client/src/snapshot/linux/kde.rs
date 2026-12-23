@@ -654,8 +654,7 @@ fn rgba(
             let (r, g, b, a) = if format >= 17 {
                 (pixel[0], pixel[1], pixel[2], pixel[3])
             } else {
-                let [b, g, r, a] =
-                    u32::from_ne_bytes(*pixel).to_le_bytes();
+                let [b, g, r, a] = u32::from_ne_bytes(*pixel).to_le_bytes();
                 (r, g, b, if format == 4 { 255 } else { a })
             };
             // Premultiplied: the colours are given back their own strength.

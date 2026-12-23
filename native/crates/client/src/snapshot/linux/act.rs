@@ -3,16 +3,7 @@
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
 
-use super::{Env, gnome, kde};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Action {
-    InstallExtension,
-    EnableExtension,
-    DisableExtension,
-    InstallKdeHelper,
-    RemoveKdeHelper,
-}
+use super::{Action, Env, gnome, kde};
 
 /// Does `action`. It writes into the person's home or asks their desktop: not for the thread
 /// that draws.

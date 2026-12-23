@@ -8,7 +8,7 @@ use std::sync::mpsc::Sender;
 use rune::{AppHandle, Shortcut};
 use talia_native_client::snapshot::linux::config::{self, Applied, Preview};
 use talia_native_client::snapshot::linux::edit::Operation;
-use talia_native_client::snapshot::linux::{Backend, setup};
+use talia_native_client::snapshot::linux::{Action, Backend, setup};
 
 use super::App;
 use super::snapshot_settings::Hotkeys;
@@ -27,6 +27,14 @@ pub struct State {
     pub busy: bool,
     /// Why the last step of the set-up failed.
     pub error: Option<String>,
+    /// "Check again" was pressed, so what it found is said.
+    pub checked: bool,
+    /// "Advanced" is open in the set-up.
+    pub advanced: bool,
+    /// The line for the config is in the clipboard.
+    pub copied: bool,
+    /// The change that was asked for takes the shortcut out.
+    pub removing: bool,
     worker: Option<Sender<Job>>,
 }
 
@@ -43,6 +51,7 @@ enum Job {
     Check,
     Preview(config::Desktop, Operation, Option<String>, String),
     Apply(config::Desktop, String),
+    Setup(Action),
 }
 
 /// Who holds the shortcut on this desktop: on Linux with Wayland this module, else the system.
@@ -68,6 +77,24 @@ impl App {
     /// "Open shortcut permissions", where the desktop has such a place.
     pub fn configure_snapshot_shortcut(&mut self) {
         self.snapshot_job(Job::Configure);
+    }
+
+    /// One step of the desktop's set-up: GNOME's extension, KDE's helper.
+    pub fn snapshot_setup(&mut self, action: Action) {
+        self.snap.linux.error = None;
+        self.snap.linux.checked = false;
+        self.snap.linux.busy = self.snapshot_job(Job::Setup(action));
+    }
+
+    /// What was shown in the set-up is not of the step that is opened now.
+    pub(super) fn forget_snapshot_setup(&mut self) {
+        let linux = &mut self.snap.linux;
+        linux.preview = None;
+        linux.applied = None;
+        linux.error = None;
+        linux.checked = false;
+        linux.advanced = false;
+        linux.copied = false;
     }
 
     /// The compositor whose config holds the keys.
@@ -112,7 +139,7 @@ mod worker {
     use rune::ShortcutError;
     use talia_native_client::snapshot::linux::config::ShortcutConfig;
     use talia_native_client::snapshot::linux::shortcut::{self, Event, Listener};
-    use talia_native_client::snapshot::linux::{Env, keys, state};
+    use talia_native_client::snapshot::linux::{Env, keys, perform, state};
 
     use super::*;
 
@@ -167,6 +194,8 @@ mod worker {
         asked: Option<(Shortcut, Option<Shortcut>)>,
         /// Which listener is the one of now.
         number: u64,
+        /// The listener is there for "Shortcut permissions", and its keys do not work.
+        refused: bool,
         config: ShortcutConfig,
     }
 
@@ -183,6 +212,7 @@ mod worker {
 
         fn listen(&mut self, wanted: &Shortcut) {
             self.number += 1;
+            self.refused = false;
             let (number, jobs) = (self.number, self.jobs.clone());
             let events: shortcut::Events = Arc::new(move |event| {
                 let job = match event {
@@ -200,6 +230,7 @@ mod worker {
                 self.held = None;
                 self.asked = None;
                 self.number += 1;
+                self.refused = false;
                 self.told(setup::Shortcut::default());
                 self.answer(None, Ok(()));
                 return;
@@ -208,12 +239,15 @@ mod worker {
             if let Some((chord, _)) = &mut self.held
                 && (*chord == wanted || any_keys)
                 && self.asked.is_none()
+                && !self.refused
             {
                 *chord = wanted.clone();
                 self.answer(Some(wanted), Ok(()));
                 return;
             }
-            let before = self.held.take().map(|(chord, _)| chord);
+            // One that did not work is nothing to go back to.
+            let before = self.held.take().filter(|_| !self.refused);
+            let before = before.map(|(chord, _)| chord);
             self.asked = Some((wanted.clone(), before));
             self.listen(&wanted);
         }
@@ -221,6 +255,8 @@ mod worker {
         fn heard(&mut self, said: setup::Shortcut) {
             let works = said.registered || said.action_registered == Some(true);
             let failed = !works && !said.pending;
+            // It can be asked again, so it is kept for "Shortcut permissions".
+            let kept = said.can_retry == Some(true);
             let why = said.message.clone().unwrap_or_default();
             self.told(said);
             if let Some((wanted, before)) = self.asked.clone() {
@@ -229,22 +265,36 @@ mod worker {
                     self.answer(Some(wanted), Ok(()));
                 } else if failed {
                     self.asked = None;
-                    self.held = None;
-                    self.number += 1;
                     // The app says that the one before still works: it must be listened for.
-                    if let Some(before) = before
-                        && !self.any_keys_do()
-                    {
-                        self.listen(&before);
+                    match before.filter(|_| !self.any_keys_do()) {
+                        Some(before) => {
+                            self.held = None;
+                            self.listen(&before);
+                        }
+                        None => self.failed(kept),
                     }
                     self.answer(Some(wanted), Err(ShortcutError::Backend(why)));
                 }
-            } else if failed && let Some((chord, _)) = &self.held {
-                // It worked and no longer does.
+            } else if let Some((chord, _)) = &self.held {
                 let chord = chord.clone();
+                if failed && !self.refused {
+                    // It worked and no longer does.
+                    self.failed(kept);
+                    self.answer(Some(chord), Err(ShortcutError::Backend(why)));
+                } else if works && self.refused {
+                    // Allowed, or given keys, after all.
+                    self.refused = false;
+                    self.answer(Some(chord), Ok(()));
+                }
+            }
+        }
+
+        fn failed(&mut self, kept: bool) {
+            if kept {
+                self.refused = true;
+            } else {
                 self.held = None;
                 self.number += 1;
-                self.answer(Some(chord), Err(ShortcutError::Backend(why)));
             }
         }
 
@@ -280,6 +330,14 @@ mod worker {
                     }
                 }
                 Job::Check => self.check(),
+                Job::Setup(action) => {
+                    let failed = perform(&self.env, action).err();
+                    self.check();
+                    self.handle.update(move |app, _| {
+                        app.snap.linux.error = failed;
+                        app.snap.linux.busy = false;
+                    });
+                }
                 Job::Preview(desktop, operation, chosen, id) => {
                     let path = config::default_path(&self.env, desktop);
                     let shown = self
@@ -314,6 +372,7 @@ mod worker {
             held: None,
             asked: None,
             number: 0,
+            refused: false,
         };
         std::thread::spawn(move || {
             // The sender in the worker keeps the channel open until the app ends.
