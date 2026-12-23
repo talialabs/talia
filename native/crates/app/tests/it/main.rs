@@ -22,6 +22,7 @@ mod day;
 mod details_card;
 mod devices;
 mod dictation;
+mod diff_comments;
 mod field;
 mod file_tools;
 mod find;

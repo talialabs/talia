@@ -327,6 +327,24 @@ app runs.
   editor across starts, commenting and reviewing on a pull request, its diff,
   auto-merge and stack merges.
 - Of several open links the web names the top of a stack; here the newest wins.
+- The merge question names failing or running checks, not ones that await an
+  approval or an action.
+- No test commits, pushes and pulls through a real server and a bare repository.
+
+Comments on lines of the diff: `client/src/review.rs` (the excerpt, its label,
+where the lines are after the patch is read again, and the context records,
+checked against upstream's answers from `tests/upstream/review.mjs`),
+`app/src/app/review.rs` and `app/src/diff_comments.rs`.
+
+- "+" beside a line, then a comment or a quote of the lines. It is a chip in the
+  message field, the same pill as a quoted answer's, and goes as a
+  `review-comment` record beside the words. A sent message shows it as a card.
+- The records are kept by thread (`Record`, which serde writes as the wire has
+  it). A thread's draft file holds those its words link to, so they outlive a
+  quit with the words.
+- The new-thread screen has no diff, so a comment needs a thread that exists.
+- Not built: pressing a comment's chip (the web shows the comment and its
+  lines), the lines' excerpt on a sent message's card.
 
 ## What is not sent
 
@@ -454,6 +472,21 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   editing), `#heading` links, pictures from the web and `data:` addresses,
   HTML such as `<img>`.
 - Not built yet: editing, CSV and TSV as a table, PDF, HTML as a page.
+
+## Settings, and names in the tree
+
+- Row 25 so far (`app/src/app/settings.rs`, `settings_page.rs`, `client/src/settings.rs`): the page and the way back,
+  the theme, defaults for new threads, providers with their state, on/off and signing in again (`app/sign_in.rs`,
+  `sign_in_view.rs`), scheduled tasks. Pages are one table (`Page`, `NOT_BUILT`).
+- Open from row 25: adding, renaming and removing a provider's account. `app/providers.rs` and `providers_view.rs` are
+  empty places for it; ask the lead whose they are. Code there that deletes an account or stores a key is reviewed first.
+- Rune names an element without a key by its place among its siblings. Give a key to whatever holds a button or a field
+  and comes after a part that is only sometimes there, or a press or a key arriving with that part is lost.
+- `app/tests/it/still.rs` fails when a control is at another place than before. It sees only the states a test draws and
+  then waits for, and cannot tell apart two controls of one name under the same keys. The one-frame case (a release
+  handled in the frame that brings the news) stays possible for anything without a key.
+- A new key changes the path a test clicks (`"code-0/copy"`): two shapes of one thing (a diagram and its source) are
+  built alike instead.
 
 ## What is missing
 

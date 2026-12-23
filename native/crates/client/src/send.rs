@@ -70,6 +70,8 @@ pub struct Outgoing {
     pub access: Option<&'static str>,
     /// The thread is in plan mode, which the web app leaves with its next message.
     pub leave_plan: bool,
+    /// The records that the words point at with their links.
+    pub context: Option<Value>,
 }
 
 /// A message on its way.
@@ -150,6 +152,9 @@ impl Sending {
         if let Some(model) = &self.message.model {
             payload["modelSelection"] = model.clone();
         }
+        if let Some(context) = &self.message.context {
+            payload["context"] = context.clone();
+        }
         (dispatch, payload)
     }
 
@@ -195,6 +200,7 @@ mod tests {
             model: Some(json!({"instanceId": "claudeAgent", "model": "claude-opus-5-5"})),
             access: Some("full-access"),
             leave_plan: true,
+            context: Some(json!({"version": 1, "records": []})),
         };
         let mut sending = Sending::new("t".into(), message, "command:1".into(), true);
 
@@ -222,6 +228,7 @@ mod tests {
         assert_eq!(dispatch.get("deliveryIntent"), None);
         assert_eq!(dispatch["attachments"], json!([{"id": "a"}]));
         assert_eq!(dispatch["modelSelection"]["model"], "claude-opus-5-5");
+        assert_eq!(dispatch["context"]["version"], 1);
         assert!(!sending.goes_on(None));
     }
 
