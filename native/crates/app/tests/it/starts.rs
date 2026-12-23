@@ -757,6 +757,23 @@ fn the_buttons_of_the_dialog_of_commands_stay_in_the_smallest_window() {
     }
 }
 
+/// The branches of a new thread's folder could not be read: git's words, not the error's JSON.
+#[test]
+fn a_look_at_the_branches_that_git_refuses_says_why() {
+    let mut runtime = scene("new-thread");
+    press(&mut runtime, "new-thread");
+    let no = Refusal {
+        tag: "GitCommandError".to_owned(),
+        text: json!({"_tag": "GitCommandError", "operation": "GitVcsDriver.listRefs",
+            "command": "git branch", "cwd": "/code/lamps", "detail": "git took too long."})
+        .to_string(),
+    };
+    heard(&mut runtime, "vcs.listRefs", Err(no));
+    let words = main_of(&runtime).notice.clone().expect("a line");
+    assert!(words.contains("git took too long."), "{words}");
+    assert!(!words.contains('{'), "{words}");
+}
+
 #[test]
 fn a_second_start_does_not_drop_the_first_one_that_waits() {
     let mut runtime = scene("new-thread");
