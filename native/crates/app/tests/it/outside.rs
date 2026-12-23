@@ -13,7 +13,9 @@ use crate::{FRAME, enter, settle};
 
 fn open(runtime: &mut Runtime<App>, target: &str) {
     let target = target.to_owned();
-    runtime.update(|app, tx| app.open_from_outside(target, tx));
+    runtime.update(|app, tx| {
+        app.open_from_outside(target, tx).expect("taken");
+    });
     settle(runtime);
 }
 
@@ -64,11 +66,22 @@ fn a_folder_a_link_and_a_page_from_outside_on_the_real_server() {
     let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
     runtime.frame(FRAME);
 
-    // A first start: asked before there is a server, done once its list is there.
+    // A first start: asked before there is a server, done once its list is there. What was asked
+    // for later comes after it, and no more than eight wait.
     open(&mut runtime, &folder.display().to_string());
+    for _ in 0..7 {
+        open(&mut runtime, &folder.display().to_string());
+    }
+    runtime.update(|app, tx| {
+        let refused = app.open_from_outside("/".to_owned(), tx);
+        assert!(refused.is_err(), "{refused:?}");
+    });
     runtime.click("link");
     enter(&mut runtime, &link);
     new_thread_of(&mut runtime, "tower");
+    until(&mut runtime, "all of them opened", |runtime| {
+        runtime.state.outside_waiting() == 0
+    });
     assert_eq!(alerts(&runtime), Vec::<String>::new());
 
     // A folder that is a project already is not added again.
@@ -102,6 +115,7 @@ fn a_folder_a_link_and_a_page_from_outside_on_the_real_server() {
     for (target, title, words) in [
         ("t3-thread://v1/nothing", "link", "not in the list"),
         ("t3code://app/settings", "link", "not a link to a thread"),
+        ("talia:x/../..", "link", "not a link to a thread"),
         ("/nowhere/at-all", "folder", "no such file"),
     ] {
         open(&mut runtime, target);

@@ -646,6 +646,7 @@ impl App {
 
 /// Before the app is gone: what was typed last is written, and each server's copy.
 pub fn quit(app: &mut App, _tx: &mut Tx) {
+    app.outside.leaving();
     if let Some(main) = app.main_mut() {
         main.flush_unsent();
     }

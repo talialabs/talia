@@ -42,33 +42,57 @@ pub struct Request {
     pub activation: Option<String>,
 }
 
-/// What the program's arguments ask for, with relative paths taken from `folder`. Only the first
-/// is opened. None: a start with options (pictures, scripts), which runs by itself.
-pub fn request(
+/// What the program's arguments are for.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Arguments {
+    /// The app: it starts, or the one that runs is asked.
+    Ask(Request),
+    /// A start with an option for pictures or scripts, which runs by itself.
+    Alone,
+    /// Nothing is started, for this reason.
+    Refused(String),
+}
+
+/// Reads the program's arguments, with relative paths taken from `folder`. Only the first that is
+/// not an option is opened. `tooling`: the options this build knows for pictures and scripts. Any
+/// other option is refused: it must not start a second app beside the one that runs.
+pub fn arguments(
     arguments: impl IntoIterator<Item = OsString>,
     folder: Option<&Path>,
-) -> Option<Request> {
-    let mut target = None;
-    for argument in arguments {
-        let text = argument.to_string_lossy();
-        // What an older macOS adds when the app is opened from its file manager.
-        if text.starts_with("-psn_") || text.is_empty() {
-            continue;
-        }
-        if text.starts_with('-') {
-            return None;
-        }
-        target.get_or_insert_with(|| match folder {
-            Some(folder) if !is_link(&text) => {
-                resolved(folder, Path::new(&argument)).display().to_string()
-            }
-            _ => text.into_owned(),
-        });
+    tooling: &[&str],
+) -> Arguments {
+    let mut given: Vec<OsString> = arguments.into_iter().collect();
+    // What an older macOS adds when the app is opened from its file manager.
+    given.retain(|one| !one.is_empty() && !one.to_string_lossy().starts_with("-psn_"));
+    let known = |one: &OsString| {
+        let name = one
+            .to_str()
+            .map(|text| text.split('=').next().unwrap_or(text));
+        name.is_some_and(|name| tooling.contains(&name))
+    };
+    if given.iter().any(known) {
+        return Arguments::Alone;
     }
-    Some(Request {
-        target,
-        activation: None,
-    })
+    let mut all = given.iter().map(|one| one.to_string_lossy());
+    if let Some(option) = all.find(|text| text.starts_with('-')) {
+        return Arguments::Refused(format!("The option {option} is not known."));
+    }
+    let Some(first) = given.into_iter().next() else {
+        return Arguments::Ask(Request::default());
+    };
+    let whole = match folder {
+        Some(folder) if !first.to_str().is_some_and(is_link) => {
+            resolved(folder, Path::new(&first)).into_os_string()
+        }
+        _ => first,
+    };
+    match whole.into_string() {
+        Ok(target) => Arguments::Ask(Request {
+            target: Some(target),
+            activation: None,
+        }),
+        Err(_) => Arguments::Refused("A name that is not UTF-8 cannot be opened.".to_owned()),
+    }
 }
 
 /// `path.resolve`: without `.` and `..`, and without following links.
@@ -86,8 +110,15 @@ fn resolved(folder: &Path, path: &Path) -> PathBuf {
     whole
 }
 
+/// Whether it begins with `scheme:`, in any case. A file so named is written `./a:b`.
 fn is_link(text: &str) -> bool {
-    text.contains("://") || text.starts_with("t3-thread:")
+    text.split_once(':').is_some_and(|(scheme, _)| {
+        let part = |byte: u8| byte.is_ascii_alphanumeric() || b"+-.".contains(&byte);
+        // A single letter is a drive on Windows.
+        scheme.starts_with(|first: char| first.is_ascii_alphabetic())
+            && scheme.bytes().all(part)
+            && (scheme.len() > 1 || !cfg!(windows))
+    })
 }
 
 /// What a target turns out to be.
@@ -124,8 +155,17 @@ pub fn target(text: &str, origins: &[String]) -> Result<Target, &'static str> {
         return Err("This is not a file or a link.");
     }
     if is_link(text) {
-        let link = thread_link(text, origins).ok_or("This is not a link to a thread.")?;
-        return Ok(Target::Thread(link));
+        if let Some(link) = thread_link(text, origins) {
+            return Ok(Target::Thread(link));
+        }
+        // The form "Copy link" makes, of a server that was removed or never paired.
+        let elsewhere =
+            text.contains("/threads/") && thread_link(text, &[text.to_owned()]).is_some();
+        return Err(if elsewhere {
+            "This link is of a server this app is not paired with."
+        } else {
+            "This is not a link to a thread."
+        });
     }
     let path = Path::new(text);
     if !path.is_absolute() {
@@ -143,11 +183,11 @@ pub fn target(text: &str, origins: &[String]) -> Result<Target, &'static str> {
     }
 }
 
-/// `isWebPageFile`.
+/// What a server shows as a page (`BROWSER_MIME_TYPE_BY_EXTENSION`): no `.xhtml`.
 fn is_page(path: &Path) -> bool {
     let extension = path.extension().and_then(|one| one.to_str());
     extension.is_some_and(|extension| {
-        ["html", "htm", "xhtml", "xhtm"]
+        ["html", "htm"]
             .iter()
             .any(|page| extension.eq_ignore_ascii_case(page))
     })
@@ -251,8 +291,9 @@ fn percent_decoded(text: &str) -> Option<String> {
     String::from_utf8(decoded).ok()
 }
 
-/// Whether the server at this address runs on this machine, so that a path here is a path there:
-/// a loopback address, or one of this machine's own.
+/// Whether this address can be one of this machine: a loopback address or one of its own. Only a
+/// hint of which paired server to try: a forwarded `localhost` passes, and a name of this machine
+/// does not. [`data_is_here`] decides.
 #[must_use]
 pub fn on_this_machine(origin: &str) -> bool {
     let Ok(url) = Url::parse(origin) else {
@@ -267,15 +308,26 @@ pub fn on_this_machine(origin: &str) -> bool {
     }
 }
 
-/// The system of this machine, as a server's configuration names its own
-/// (`environment.platform.os`).
-pub const SYSTEM: &str = if cfg!(target_os = "macos") {
-    "darwin"
-} else if cfg!(windows) {
-    "windows"
-} else {
-    "linux"
-};
+/// Whether the server that sent this configuration has its data on this machine, so that a path
+/// here is a path there: beside the keybindings it names lies the file with its own id
+/// (`environmentIdPath`). No name or address says as much.
+#[must_use]
+pub fn data_is_here(config: &Value) -> bool {
+    let id = config["environment"]["environmentId"].as_str();
+    let keybindings = config["keybindingsConfigPath"].as_str().map(Path::new);
+    let data = keybindings
+        .filter(|path| path.is_absolute())
+        .and_then(Path::parent);
+    let (Some(id), Some(data)) = (id.filter(|id| !id.is_empty()), data) else {
+        return false;
+    };
+    let file = data.join("environment-id");
+    // Only a small plain file is read.
+    let plain = file
+        .metadata()
+        .is_ok_and(|one| one.is_file() && one.len() <= 256);
+    plain && std::fs::read_to_string(file).is_ok_and(|read| read.trim() == id)
+}
 
 /// `project.create` for a folder that is there, as the web app opens one from outside.
 #[must_use]
@@ -306,25 +358,90 @@ pub fn page_address(origin: &str, answer: &Value) -> Option<String> {
 mod tests {
     use super::*;
 
-    fn asked(arguments: &[&str]) -> Option<Option<String>> {
-        let arguments = arguments.iter().map(OsString::from);
-        request(arguments, Some(Path::new("/home/keeper/work"))).map(|asked| asked.target)
+    const TOOLING: [&str; 3] = ["--snap", "--scene", "-h"];
+
+    fn read(given: &[&str]) -> Arguments {
+        let given = given.iter().map(OsString::from);
+        arguments(given, Some(Path::new("/home/keeper/work")), &TOOLING)
+    }
+
+    fn asked(target: Option<&str>) -> Arguments {
+        Arguments::Ask(Request {
+            target: target.map(str::to_owned),
+            activation: None,
+        })
     }
 
     #[test]
     fn a_start_asks_for_the_first_thing_it_is_given() {
-        assert_eq!(asked(&[]), Some(None));
-        assert_eq!(asked(&["-psn_0_1234"]), Some(None));
-        assert_eq!(asked(&["--snap", "a.png"]), None);
-        assert_eq!(asked(&["-h"]), None);
-        let folder = |text: &str| Some(Some(text.to_owned()));
-        assert_eq!(asked(&["."]), folder("/home/keeper/work"));
+        assert_eq!(read(&[]), asked(None));
+        assert_eq!(read(&["-psn_0_1234"]), asked(None));
+        assert_eq!(read(&["."]), asked(Some("/home/keeper/work")));
         assert_eq!(
-            asked(&["../lamp/./a.html"]),
-            folder("/home/keeper/lamp/a.html")
+            read(&["../lamp/./a.html"]),
+            asked(Some("/home/keeper/lamp/a.html"))
         );
-        assert_eq!(asked(&["/srv/tower", "/srv/other"]), folder("/srv/tower"));
-        assert_eq!(asked(&["t3-thread://v1/abc"]), folder("t3-thread://v1/abc"));
+        assert_eq!(
+            read(&["/srv/tower", "/srv/other"]),
+            asked(Some("/srv/tower"))
+        );
+        for link in ["t3-thread://v1/abc", "Talia:x", "mailto:a"] {
+            assert_eq!(read(&[link]), asked(Some(link)));
+        }
+        assert_eq!(read(&["./a:b"]), asked(Some("/home/keeper/work/a:b")));
+    }
+
+    #[test]
+    fn only_the_options_for_pictures_and_scripts_run_alone() {
+        assert_eq!(read(&["--snap", "a.png"]), Arguments::Alone);
+        assert_eq!(read(&["--scene=chat"]), Arguments::Alone);
+        assert_eq!(read(&["-h"]), Arguments::Alone);
+    }
+
+    #[test]
+    fn an_unknown_option_starts_no_second_app() {
+        for given in [["/srv/tower", "--anything"], ["--anything", "/srv/tower"]] {
+            let refused = Arguments::Refused("The option --anything is not known.".to_owned());
+            assert_eq!(read(&given), refused);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_name_that_is_not_text_is_not_opened_as_another() {
+        use std::os::unix::ffi::OsStringExt as _;
+
+        let name = OsString::from_vec(b"tow\xffer".to_vec());
+        let read = arguments([name], Some(Path::new("/srv")), &TOOLING);
+        assert!(matches!(read, Arguments::Refused(_)), "{read:?}");
+    }
+
+    #[test]
+    fn a_link_without_slashes_is_not_a_path() {
+        let there = tempfile::tempdir().expect("a folder");
+        let there = there.path().canonicalize().expect("whole");
+        let link = format!("talia:x{}{}", "/..".repeat(40), there.display());
+        let Arguments::Ask(request) = read(&[&link]) else {
+            panic!("asked of the app");
+        };
+        let target_given = request.target.expect("a target");
+        let found = target(&target_given, &[]);
+        assert!(found.is_err(), "{link} became {found:?}");
+    }
+
+    #[test]
+    fn a_server_is_here_when_its_data_is_here_whatever_it_is_called() {
+        let data = tempfile::tempdir().expect("a folder");
+        std::fs::write(data.path().join("environment-id"), "tower-1\n").expect("the id");
+        let config = |folder: &Path, id: &str| {
+            json!({"keybindingsConfigPath": folder.join("keybindings.json"),
+                   "environment": {"environmentId": id}})
+        };
+        assert!(data_is_here(&config(data.path(), "tower-1")));
+        assert!(!data_is_here(&config(data.path(), "tower-2")));
+        assert!(!data_is_here(&config(&data.path().join("none"), "tower-1")));
+        assert!(!data_is_here(&config(Path::new("relative"), "tower-1")));
+        assert!(!data_is_here(&json!({})));
     }
 
     #[test]
@@ -332,7 +449,9 @@ mod tests {
         let folder = tempfile::tempdir().expect("a folder");
         let page = folder.path().join("lamp.HTML");
         let other = folder.path().join("lamp.sh");
-        for file in [&page, &other] {
+        // The server would refuse to show it.
+        let strict = folder.path().join("lamp.xhtml");
+        for file in [&page, &other, &strict] {
             std::fs::write(file, "x").expect("a file");
         }
         let read = |path: &Path| target(&path.display().to_string(), &[]);
@@ -343,6 +462,7 @@ mod tests {
         );
         assert_eq!(read(&page), Ok(Target::Page(page.display().to_string())));
         assert!(read(&other).is_err());
+        assert!(read(&strict).is_err());
         assert!(read(&folder.path().join("none")).is_err());
         assert!(target("work", &[]).is_err());
         assert!(target("/tmp\n/x", &[]).is_err());
@@ -355,10 +475,15 @@ mod tests {
         ] {
             assert!(target(link, &[]).is_err(), "{link}");
         }
+        let removed = "http://tower.example.test/threads/env/thread";
+        assert_eq!(
+            target(removed, &[]),
+            Err("This link is of a server this app is not paired with.")
+        );
     }
 
     #[test]
-    fn a_path_of_this_machine_is_only_for_a_server_on_it() {
+    fn only_an_address_of_this_machine_is_worth_trying() {
         for here in [
             "http://127.0.0.1:3773",
             "http://localhost:3773",
