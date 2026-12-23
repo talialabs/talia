@@ -652,14 +652,28 @@ async fn a_token_of_origin_goes_to_the_api_alone_and_a_change_once() -> anyhow::
         let reads = origin.fake.server.take_seen();
         assert!(reads.iter().all(|one| !one.path.contains("again")));
 
-        let said = ask(&listing, "comment", &input).await;
+        for (method, more, verb) in [
+            ("comment", json!({}), "POST"),
+            ("runAction", json!({ "action": "close" }), "PATCH"),
+            (
+                "submitReview",
+                json!({ "verdict": "approve", "comments": [] }),
+                "POST",
+            ),
+            ("update", json!({ "title": "A" }), "PATCH"),
+        ] {
+            let mut input = input.clone();
+            let more = more.as_object().unwrap().clone();
+            input.as_object_mut().unwrap().extend(more);
+            let said = ask(&listing, method, &input).await;
 
-        let detail = said["error"]["detail"].as_str().unwrap();
-        assert_eq!(detail.contains(UNCLEAR), status >= 400, "{detail}");
-        assert!(!format!("{read}{said}").contains(TOKEN), "{status}: {said}");
-        let seen = origin.fake.server.seen();
-        assert_eq!(seen.len(), 1, "{status}: {seen:#?}");
-        assert_eq!(seen[0].method, "POST");
+            let detail = said["error"]["detail"].as_str().unwrap();
+            assert_eq!(detail.contains(UNCLEAR), status >= 400, "{detail}");
+            assert!(!format!("{read}{said}").contains(TOKEN), "{status}: {said}");
+            let seen = origin.fake.server.take_seen();
+            assert_eq!(seen.len(), 1, "{status}: {seen:#?}");
+            assert_eq!(seen[0].method, verb);
+        }
         let config = std::fs::read_to_string(origin.folder.join(".git/config"))?;
         assert!(!config.contains(TOKEN));
     }
@@ -680,6 +694,11 @@ async fn a_name_stays_one_part_of_an_origin_address() -> anyhow::Result<()> {
     };
     for thread in ["..", ".", " "] {
         let said = ask(&listing, "setThreadResolution", &resolve(thread)).await;
+        assert!(said["error"].is_object(), "{thread}: {said}");
+        let mut comment = resolve("t");
+        comment["commentId"] = json!(thread);
+        comment["body"] = json!("x");
+        let said = ask(&listing, "updateComment", &comment).await;
         assert!(said["error"].is_object(), "{thread}: {said}");
     }
     assert!(origin.fake.server.seen().is_empty());

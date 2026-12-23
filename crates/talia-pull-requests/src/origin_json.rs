@@ -172,13 +172,13 @@ pub(crate) struct Pull {
     stack: Option<Stack>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Stack {
     parent_pull_request: Option<Parent>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 struct Parent {
     number: Int,
 }
