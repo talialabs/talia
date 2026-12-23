@@ -5849,7 +5849,7 @@ async function repositoryFromTheMiddle(walk, shop, folder) {
   const dialog = page.getByRole("alertdialog", { name: "Edit from here?" });
   await dialog.getByRole("button", { name: "Revert repositories too" }).click();
   await page.getByText("Some repositories were not rewound").first().waitFor();
-  await page.getByText(/\btools\b.* had no snapshot from before these turns, so they keep the changes\./).first().waitFor();
+  await page.getByText(/^\s*tools had no snapshot from before these turns, so it keeps the changes\./).first().waitFor();
   // Until it has slid in.
   await settle(500);
   await shoot("task-folder-not-rewound");
