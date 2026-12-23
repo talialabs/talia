@@ -15,6 +15,7 @@ use crate::settings_page::{card, heading, switch};
 use crate::sign_in_view::{alert, button, over_window, strong, words};
 use crate::trackers_writing_view;
 
+mod app_sign_in;
 mod rules;
 
 pub fn page(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
@@ -173,11 +174,15 @@ fn tool(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Tool) -> El {
     let rules = (one.kind == "github" && open.is_some()).then(|| rules::accounts(look, main));
     let offered = main.host_offered(&one.kind).filter(|_| one.provider);
     let offered = offered.map(|on| offer(look, main, one, on));
+    // Only where the server has an app to sign in with.
+    let sign_in = (one.kind == "github" && one.app_sign_in && open.is_some())
+        .then(|| app_sign_in::part(look, main, one));
     col()
         .key(format!("tool:{}", one.kind))
         .child(head)
         .children(logins)
         .children(offered)
+        .children(sign_in)
         .children(open)
         .children(rules)
 }

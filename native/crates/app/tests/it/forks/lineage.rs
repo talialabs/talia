@@ -4,7 +4,8 @@ use rune::Runtime;
 use serde_json::json;
 use talia_native::app::App;
 use talia_native::app::right::Surface;
-use talia_native_client::{Action, Refusal};
+use talia_native_client::connection::State as Connection;
+use talia_native_client::{Action, NOT_REACHED, Refusal};
 
 use super::{answered, asked};
 use crate::window::{actions, main_of, toast, toasted};
@@ -143,4 +144,42 @@ fn a_thread_lists_its_subagents_and_stops_one_of_them() {
     settle(&mut runtime);
     let beside = Surface::Side("wick-thread".into());
     assert_eq!(main_of(&runtime).surface(), Some(&beside));
+}
+
+#[test]
+fn a_title_that_could_not_be_read_without_a_connection_is_read_on_the_next() {
+    let mut runtime = scene("lineage-unlisted");
+    let reads = |runtime: &Runtime<App>| {
+        let calls = actions(runtime).iter();
+        let titles = calls.filter(|action| {
+            matches!(action, Action::Call { call, .. }
+                if call.method == "orchestration.getThreadTitles")
+        });
+        titles.count()
+    };
+    let (number, _) = asked(&runtime);
+    let unread = Refusal {
+        tag: NOT_REACHED.into(),
+        text: "Not connected.".into(),
+    };
+    answered(&mut runtime, number, Err(unread));
+    let show = |runtime: &mut Runtime<App>, connection: Connection| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let mut view = main.view.clone();
+            view.connection = connection;
+            main.show_at_once(view);
+        });
+        settle(runtime);
+    };
+    show(
+        &mut runtime,
+        Connection::Waiting {
+            failures: 1,
+            reason: "It did not answer".into(),
+        },
+    );
+    assert_eq!(reads(&runtime), 1);
+    show(&mut runtime, Connection::Connected { failures: 0 });
+    assert_eq!(reads(&runtime), 2);
 }

@@ -43,6 +43,7 @@ pub mod devices_tools;
 pub mod dictation;
 pub(crate) mod drag;
 pub mod drawing;
+mod families;
 pub mod favicons;
 pub mod file_tools;
 pub mod find;
@@ -132,6 +133,8 @@ pub use shortcuts::MenuBar;
 pub mod group_icon;
 pub mod sign_in;
 pub mod snapshot;
+pub(crate) mod snapshot_keys;
+pub mod snapshot_settings;
 pub mod snooze_options;
 pub mod spread;
 pub mod ssh;
@@ -140,6 +143,7 @@ pub mod strip;
 pub mod tabs;
 pub mod terminal;
 pub mod text_generators;
+pub(crate) mod theme_previews;
 mod thread_drop;
 pub(crate) mod thread_group_actions;
 pub mod thread_groups;
@@ -225,6 +229,7 @@ pub struct App {
     pub dark: Option<bool>,
     /// Takes what is typed into a field that has just gone.
     pub nowhere: TextEdit,
+    pub(crate) caret_left: Option<crate::pane_view::Left>,
     /// Stands for the diff of a screen that has none.
     pub(crate) no_diff: rune_kit::diff::DiffState,
     /// Read once per change, so that a picture of a scene is always the same.
@@ -237,6 +242,9 @@ pub struct App {
     parting_drafts: Vec<String>,
     /// The clipboard's picture, for a paste. Tests give their own.
     pub clipboard: fn() -> Option<Picture>,
+    /// Where SnapShots' global shortcut goes; none where there is no app window.
+    pub hotkeys: Option<std::sync::Arc<dyn snapshot_settings::Hotkeys>>,
+    pub snap: snapshot_settings::State,
     /// How this system takes a SnapShot; none where it cannot.
     pub snapshots: Option<std::sync::Arc<dyn talia_native_client::snapshot::Desktop>>,
     /// A capture is under way.
@@ -426,6 +434,7 @@ pub struct Main {
     pub links: links::State,
     pub thread_pulls: thread_pulls::State,
     pub handoff: handoff::State,
+    families: families::State,
     /// Moves that link a machine first.
     pub handoff_link: handoff_link::State,
     pub(crate) thread_drop: thread_drop::State,
@@ -631,6 +640,8 @@ impl App {
             clipboard: crate::clipboard::picture,
             snapshots: None,
             capturing: std::sync::Arc::default(),
+            hotkeys: None,
+            snap: snapshot_settings::State::default(),
             downloads: None,
             menu_bar: None,
             recent: recent::Recent::default(),
@@ -642,6 +653,7 @@ impl App {
             theme_editor: None,
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
+            caret_left: None,
             no_diff: rune_kit::diff::DiffState::default(),
             now: clock(),
             clock,
@@ -869,6 +881,8 @@ impl App {
         self.away = !focused;
         if focused {
             self.woke(Wake::Seen);
+            // Screen Recording may have been allowed meanwhile.
+            self.sync_snapshot_shortcut();
         } else {
             self.drop_hints();
         }
@@ -1281,6 +1295,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut() {
         changed |= main.code_blocks.expire(now);
         changed |= main.browse.file.expire(now);
+        changed |= main.expire_app_code_copied(now);
         changed |= main.file_pictures_arrived();
         changed |= main.hear_pdf();
         let mut search_due = None;
@@ -1337,6 +1352,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed = true;
     }
     changed |= app.tell_keys();
+    changed |= crate::pane_view::settle_caret(app, tx);
     changed |= app.share_choices();
     changed |= app.next_change().is_some_and(|due| due <= now);
     // After whatever changed: it looks for itself whether there is something to write.
@@ -1427,6 +1443,7 @@ impl Main {
             links: links::State::default(),
             thread_pulls: thread_pulls::State::default(),
             handoff: handoff::State::default(),
+            families: families::State::default(),
             handoff_link: handoff_link::State::default(),
             thread_drop: thread_drop::State::default(),
             browser: browser::State::default(),
@@ -1634,10 +1651,16 @@ impl Main {
             self.pages_reconnected();
             self.device_settings_reconnected();
             self.handoff.connections += 1;
+            // What was asked before there was a connection failed, and is asked again.
+            self.each_pane(|main| {
+                main.forget_linked_issues();
+                main.forget_unread_names();
+            });
         }
         self.report_browser_settings();
         self.forget_started();
         self.bring_back_waiting();
+        self.follow_drafts();
         self.each_pane(|main| {
             main.watch_setup();
             main.watch_queued_edit();
@@ -1674,6 +1697,7 @@ impl Main {
             main.open_panels_unasked();
         });
         self.every_pane(Self::follow_checkout);
+        self.read_families();
         self.close_gone_tabs(&before);
         self.sync_archive();
         self.watch_workspace();
