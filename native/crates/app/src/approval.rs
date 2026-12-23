@@ -190,9 +190,12 @@ fn cells(one: char) -> usize {
 }
 
 /// A box that scrolls, with its scroll bar always there to say that there is more.
-fn scrolled(look: &Look, key: &str, from_end: bool, words: El) -> El {
+fn scrolled(look: &Look, key: &str, from_end: bool, name: &'static str, words: El) -> El {
     col()
         .key(format!("{key}-box"))
+        // It takes the keyboard to be scrolled with it, so it has to have a name.
+        .role("group")
+        .label(name)
         .max_h(160.0)
         // The end of a cut text is what its box is for.
         .scroll(ScrollSpec {
@@ -232,7 +235,12 @@ fn boxes(
             Some(label) if !end => drawn.role("note").label(label),
             _ => drawn,
         };
-        let boxed = scrolled(look, &key, end, drawn);
+        let name = match label {
+            _ if end => "The end of what is asked",
+            Some(label) => label,
+            None => "What is asked",
+        };
+        let boxed = scrolled(look, &key, end, name, drawn);
         copies.push(Copy {
             key,
             kept: Rc::clone(&kept),
