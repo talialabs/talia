@@ -310,6 +310,19 @@ impl Day {
             .join(".local/share/talia-desktop")
     }
 
+    /// The copies of the thread list, which are written half a second after it changes.
+    fn kept_list(&self) -> String {
+        let mut text = String::new();
+        let servers = std::fs::read_dir(self.disk().join("servers"));
+        for server in servers.into_iter().flatten().flatten() {
+            let copies = std::fs::read_dir(server.path());
+            for copy in copies.into_iter().flatten().flatten() {
+                text += &std::fs::read_to_string(copy.path().join("list.json")).unwrap_or_default();
+            }
+        }
+        text
+    }
+
     /// Every draft file, one after another.
     fn saved(&self) -> String {
         let mut text = String::new();
@@ -924,6 +937,10 @@ fn a_launch_that_was_not_answered_is_neither_lost_nor_started_twice_nor_sent_by_
         day.press("button", "New thread");
         day.press("textbox", "Message");
         day.until("the models", |day| day.shows("button", "Model:"));
+        // Without a server the app has its own copy of the list to show, once that is written.
+        day.until("the list on disk", |day| {
+            day.kept_list().contains("First thread")
+        });
         day.server.as_ref().expect("a server").freeze();
         enter(&mut day.runtime, "count the buoys");
         day.until("the request on disk", |day| {
@@ -999,7 +1016,11 @@ fn what_was_on_its_way_at_a_kill_is_in_the_field_again() {
     day.restart();
     day.open("First thread");
     day.until("the message", |day| day.written() == "ring the bell");
-    day.sees("Not sent. talia was closed before the server answered.");
+    // The server may have had it.
+    day.sees(
+        "It is not known whether the message was sent. talia was closed before the server \
+         answered. Look at the thread before you send it again.",
+    );
     day.press("button", "New thread");
     day.until("the new thread's draft", |day| {
         day.written() == "count the boats"

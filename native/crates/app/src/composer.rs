@@ -272,15 +272,16 @@ fn action(look: &Look, main: &Main) -> El {
             }
         });
     }
-    // A message waits until the project has its repository. While files are on their way it can be
-    // pressed all the same, and goes when they are up.
+    // A message waits until the project has its repository, and none goes into a thread that is
+    // being rewound. While files are on their way it can be pressed all the same, and goes when
+    // they are up.
     let held = main.open_clone().and_then(ProjectClone::holds_back);
     let failed = !editing && matches!(ways::files(main.files()), Files::Failed(_));
     // Nor before it is known whether the thread was started.
     let asked = main.new_draft().map(|draft| &draft.stage);
     let asked = matches!(asked, Some(Stage::Asked(_)));
     let can = has_text && connected && !failed && held.is_none() && !asked;
-    let can = can && !main.sending_is_held();
+    let can = can && !main.sending_is_held() && !main.rewinding();
     // Into the turn that runs, or behind it: the "Follow-up behavior".
     let queues = main.follow_up_queues(false);
     let (name, sign) = if editing {

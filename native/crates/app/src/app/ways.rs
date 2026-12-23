@@ -134,6 +134,7 @@ impl Main {
             let thread = held.thread.clone();
             let open = self.thread_id() == Some(thread.as_str());
             let busy = open && (self.asking.is_some() || self.editing_queued().is_some());
+            let busy = busy || self.is_rewinding(&thread);
             if busy || self.written_for(&thread) != held.message {
                 happened = true;
                 continue;
@@ -191,6 +192,8 @@ impl Main {
             model,
             access,
         };
+        self.doubts.remove(thread);
+        self.message_sent_off(thread);
         self.sending(thread, &message);
         let thread = thread.to_owned();
         self.act(Action::Send { thread, message });
