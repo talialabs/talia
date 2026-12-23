@@ -339,14 +339,15 @@ impl Scopes {
             folder: host.state_dir.join("agent-scopes"),
         };
         // Before anything runs in the slice that another server might stop.
-        let claimed = owners.claim(&host.uuids.v4());
+        let own = host.uuids.v4();
+        let claimed = owners.claim(&own);
         claimed.map_err(|error| format!("this server could not leave its record: {error}"))?;
         let ender = Ender {
             programs,
             groups: ControlGroups(host.cgroups.clone()),
             clock: Arc::clone(&host.clock),
         };
-        ender.leftovers(&owners, &self.owned).await;
+        ender.leftovers(&owners, &own, &self.owned).await;
 
         let has_oom_policy = self
             .makes_scopes(&ender, names::AGENTS_SLICE, &options(Some("stop")))

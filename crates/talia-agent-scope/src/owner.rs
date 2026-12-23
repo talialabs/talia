@@ -122,6 +122,10 @@ pub(crate) struct Owners {
 pub(crate) struct Gone(Vec<PathBuf>);
 
 impl Gone {
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
     /// Once what they left has been dealt with.
     pub fn forget(self) {
         for record in self.0 {
@@ -190,23 +194,23 @@ impl Owners {
     }
 
     /// The servers that had the state directory before and are gone, or why one
-    /// may still be there.
-    pub fn earlier(&self) -> Result<Gone, String> {
+    /// may still be there. `own` names the record that this server just wrote,
+    /// which says nothing about an earlier one. One under another name that says
+    /// the same is of an earlier run of this process.
+    pub fn earlier(&self, own: &str) -> Result<Gone, String> {
+        let own = self.folder.join(format!("{own}.json"));
         let me = self.me().map_err(|error| error.to_string())?;
         let mut gone = Gone::default();
         let files = std::fs::read_dir(&self.folder).map_err(|error| error.to_string())?;
         for file in files {
             let path = file.map_err(|error| error.to_string())?.path();
-            if path.extension().is_none_or(|it| it != "json") {
+            if path.extension().is_none_or(|it| it != "json") || path == own {
                 continue;
             }
             let doubt = |why: String| format!("{}: {why}", path.display());
             let text = std::fs::read_to_string(&path).map_err(|it| doubt(it.to_string()))?;
             let record: Record = serde_json::from_str(&text).map_err(|it| doubt(it.to_string()))?;
-            if record == me {
-                continue;
-            }
-            if record.boot == me.boot {
+            if record != me && record.boot == me.boot {
                 if record.pid_namespace != me.pid_namespace {
                     return Err(doubt("a server in another container".to_owned()));
                 }

@@ -246,6 +246,9 @@ async fn answers_and_calls_are_upstreams() {
         if scenario["leftovers"] == true {
             let state = json!({ "populated": scenario["populated"] });
             systemd.unit(&owned, &unit(&state)).unwrap();
+            // Upstream needs no record to stop them, talia does: these are the
+            // agents of a server that is gone.
+            crate::leftovers::other_server(&world, 76, 5, |_| {});
         }
         if scenario["liveOwner"] == true {
             crate::leftovers::other_server(&world, 77, 5, |_| {});
