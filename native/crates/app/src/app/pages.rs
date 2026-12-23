@@ -10,6 +10,7 @@ use super::*;
 pub enum Page {
     Usage,
     Issues,
+    Pulls,
 }
 
 #[derive(Default)]
@@ -28,17 +29,28 @@ impl Main {
         self.actions_open = false;
         self.threads.menu = None;
         self.close_issue_menu();
+        // What is in front of the user changes: no merge waits to be confirmed any more.
+        self.disarm_pulls();
         self.pages.open = Some(page);
         match page {
             // `open_usage` asks for its numbers itself: it is told what time it is.
             Page::Usage => {}
             Page::Issues => self.issues_opened(),
+            Page::Pulls => self.pulls_opened(),
         }
     }
 
     /// Back to the thread.
     pub fn close_page(&mut self) {
         self.close_issue_menu();
+        let pulls = self.pages.open == Some(Page::Pulls);
+        if self.pages.open.is_some() {
+            self.disarm_pulls();
+        }
         self.pages.open = None;
+        if pulls {
+            // The thread's own, in case it was chosen while the page was there.
+            self.load_shown_pull();
+        }
     }
 }

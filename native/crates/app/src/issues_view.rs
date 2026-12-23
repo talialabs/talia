@@ -59,7 +59,7 @@ fn pick_field(app: &mut App) -> &mut TextEdit {
     }
 }
 
-fn scrolls() -> ScrollSpec {
+pub(crate) fn scrolls() -> ScrollSpec {
     ScrollSpec {
         stick_bottom: false,
     }
@@ -127,7 +127,7 @@ fn chip(look: &Look, label: &Label) -> El {
 }
 
 /// A button with a sign and words, such as "Sort" and "Filters".
-fn button(look: &Look, key: &str, sign: &'static Icon, words: &str) -> El {
+pub(crate) fn button(look: &Look, key: &str, sign: &'static Icon, words: &str) -> El {
     row()
         .key(key.to_owned())
         .role("button")
@@ -145,7 +145,7 @@ fn button(look: &Look, key: &str, sign: &'static Icon, words: &str) -> El {
         .child(text(words.to_owned()).font(SMALL_MEDIUM).color(look.text))
 }
 
-fn chevron(look: &Look) -> El {
+pub(crate) fn chevron(look: &Look) -> El {
     icon(&icons::CHEVRON_DOWN, 12.0).color(look.faint)
 }
 
@@ -207,7 +207,7 @@ fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
 }
 
 /// A line of a list; `on`: it has a tick.
-fn entry(look: &Look, key: String, words: &str, on: Option<bool>) -> El {
+pub(crate) fn entry(look: &Look, key: String, words: &str, on: Option<bool>) -> El {
     let tick = on.map(|on| {
         el().w(14.0)
             .children(on.then(|| icon(&icons::CHECK, 14.0).color(look.text)))
@@ -250,7 +250,7 @@ fn head(look: &Look, words: &str) -> El {
         .child(text(words.to_owned()).font(TINY).color(look.muted))
 }
 
-fn tab(look: &Look, words: String, sign: &'static Icon) -> El {
+pub(crate) fn tab(look: &Look, words: String, sign: &'static Icon) -> El {
     row()
         .h(36.0)
         .px(12.0)
@@ -676,7 +676,7 @@ fn pick_search(look: &Look, main: &Main, words: &str) -> El {
 }
 
 /// The dot of a label's colour.
-fn dot(look: &Look, color: Option<&str>) -> El {
+pub(crate) fn dot(look: &Look, color: Option<&str>) -> El {
     let color = color.and_then(|color| rune::hex(&format!("#{}", color.trim_start_matches('#'))));
     el().size(8.0, 8.0)
         .radius(4.0)
@@ -1517,7 +1517,7 @@ fn problems(look: &Look, opened: &Opened) -> Option<El> {
 
 /// What could not be done and has nowhere else to be said on this page: elsewhere it stands in
 /// the message field.
-fn page_notice(look: &Look, main: &Main) -> Option<El> {
+pub(crate) fn page_notice(look: &Look, main: &Main) -> Option<El> {
     let words = main.notice.clone()?;
     let close = tool(look, "issues-notice-close", &icons::CLOSE, "Dismiss")
         .on_press(|app: &mut App| act(app, |main| main.notice = None));

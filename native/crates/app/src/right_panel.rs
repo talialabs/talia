@@ -64,6 +64,8 @@ pub fn column(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     let tabs = surfaces.iter().map(|surface| {
         let title = match surface {
             Surface::Terminal(terminal) => main.terminal_title(terminal),
+            Surface::Side(thread) => { main.view.shell.thread(thread) }
+                .map_or_else(|| surface.title(), |row| row.title.clone()),
             Surface::Browser(tab) => main.browser_title(tab),
             other => other.title(),
         };
@@ -143,6 +145,7 @@ fn diff_menu(
 
 fn sign(surface: &Surface) -> &'static Icon {
     match surface {
+        Surface::Side(_) => &icons::MESSAGES,
         Surface::Diff => &icons::DIFF,
         Surface::Terminal(_) => &icons::TERMINAL,
         Surface::File(_) => &icons::FILE,
@@ -218,6 +221,7 @@ fn tab(look: &Look, surface: &Surface, title: String, shown: bool) -> El {
 fn body(app: &App, main: &Main, dark: bool, surface: &Surface, wide: f32) -> El {
     let look = app.look(dark);
     match surface {
+        Surface::Side(thread) => crate::forks_view::side_pane(app, main, dark, thread),
         Surface::Diff => diff_panel::view(app, main, dark, wide),
         Surface::Terminal(terminal) => terminal_view::body(app, main, dark, terminal),
         Surface::File(path) => crate::file_view::view(look, app, path, dark),
@@ -240,6 +244,11 @@ struct Opens {
 fn open(main: &mut Main, surface: &Surface, tx: &mut Tx) {
     match surface {
         Surface::Diff => main.open_diff(),
+        Surface::Side(_) => {
+            if let Some(made) = main.new_side_chat(String::new()) {
+                tx.focus_when_shown(format!("side-field-{made}"), false);
+            }
+        }
         Surface::Browser(_) => main.new_browser_tab(None),
         Surface::Terminal(_) => {
             main.new_terminal();
@@ -295,6 +304,9 @@ fn launcher_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         Some('t') if main.terminal_place().is_some() => Surface::Terminal(String::new()),
         Some('d') if main.view.changes.is_some() => Surface::Diff,
         Some('m') => Surface::Device(None),
+        Some('s') if main.side_chats_offered() && main.side_chat_unavailable().is_none() => {
+            Surface::Side(String::new())
+        }
         Some('p') if main.thread_pull().is_some() => {
             main.open_pull();
             return true;
@@ -338,11 +350,17 @@ fn launcher(look: &Look, main: &Main) -> El {
         letter: "M",
         unavailable: None,
     };
+    let side = main.side_chats_offered().then(|| Opens {
+        surface: Surface::Side(String::new()),
+        letter: "S",
+        unavailable: main.side_chat_unavailable(),
+    });
     let offered = (browser.into_iter())
         .chain(terminal)
         .chain([diff])
         .chain(pull)
-        .chain([devices]);
+        .chain([devices])
+        .chain(side);
     let rows = offered.map(|one| {
         let title = match &one.surface {
             Surface::PullRequest { number, .. } => format!("Pull request #{number}"),

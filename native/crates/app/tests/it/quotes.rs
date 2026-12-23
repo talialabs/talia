@@ -157,9 +157,27 @@ fn a_draft_keeps_its_quotes_while_another_thread_is_open() {
 }
 
 #[test]
+fn a_pasted_link_to_a_record_is_a_chip_and_is_sent_as_it_was() {
+    let link = "[a.rs L3](t3-context://v1/review-comment/one_1)";
+    let mut runtime = scene("cite");
+    runtime.click("message");
+    typed(&mut runtime, "See ");
+    typed(&mut runtime, link);
+    assert_eq!(main_of(&runtime).draft.text.to_string(), "See a.rs L3");
+    assert_eq!(written(&runtime), format!("See {link}"));
+    key(&mut runtime, Key::Enter);
+    let Some(Action::Send { message, .. }) = actions(&runtime).last() else {
+        panic!("{:?}", actions(&runtime).last());
+    };
+    assert_eq!(message.text, format!("See {link}"));
+}
+
+#[test]
 fn a_sent_message_shows_what_it_quotes() {
-    let runtime = scene("quoted");
-    assert!(runtime.find("quote-card").is_some());
+    let mut runtime = scene("quoted");
+    // Its card goes to the answer it quotes, as a search's result does.
+    press(&mut runtime, "quote-card");
+    assert_eq!(main_of(&runtime).found_row(), Some("source"));
 }
 
 #[test]

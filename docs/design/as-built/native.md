@@ -100,8 +100,14 @@ draft is kept as the words (`Main::draft_words`).
 - Which of two equal texts is selected comes from Rune's keys on its path
   (`b<n>`, `i<n>`, `r<n>`, `c<n>`). A Rune that keys Markdown otherwise makes
   the first of them win again.
-- Missing: the chip's pencil (a press on the chip opens the comment), a press on
-  the card of another thread only opens that thread, and dictating a comment.
+- A press on a sent message's card goes to the quoted message, in this thread or
+  another.
+- A `t3-context://` link in the words is a chip too, whatever its kind.
+  `quotes::context_links` reads them; what a kind's record is belongs to whoever
+  writes it.
+- Missing: the pencil on a quote's chip (a press on the chip opens the comment;
+  "✎" is not in the font, and a pill has no second icon), and dictating a
+  comment.
 
 ## The terminal
 
@@ -137,7 +143,7 @@ with a real page in `app/tests/it/browser.rs`.
   control comes to you.
 - Missing: choosing files for the page, sound, input methods, the web app's
   floating small player, its zoom and device sizes, screenshots and picking an
-  element for the agent.
+  element for the agent, and the empty tab's list of pages used before.
 
 ## Devices
 
@@ -212,6 +218,19 @@ task).
   its hosted address.
 - A thread whose subagent or side chat asks is not held by its snooze and
   cannot be snoozed, for as long as it asks (`threadRaisedHandWhileSnoozed`).
+- A row's word, the time it counts, whether the row steps back and whether it
+  is on the "Working" shelf: `client/src/glance.rs`, compared with the web
+  app's own code (`client/tests/upstream/glance.mjs`, scenes `states*`). The
+  status itself is `alerts::list_status`, which the notifications use too: keep
+  one. The word is not stored in the row, because it depends on the connection
+  and on what a subagent asks (`glance::shown` at drawing time).
+  Missing: "Monitoring" (the web app has no such word in the row), pull
+  request, linked issue, terminal, worktree and machine marks, drafts.
+  Where the web app draws them, at 6deba9acf3 under `apps/web/src/components/`:
+  `ThreadStatusIndicators.tsx:451`, `sidebar/SidebarThreadRow.tsx`,
+  `sidebar/SidebarDraftBlock.tsx:209`. Pull request states also come from
+  `pullRequests.summary` and `subscribeLinkedThreadRefreshes`, terminals from
+  the terminal metadata stream. Take drafts from where the app keeps them.
 - Side chats, subagents and workflow steps are in no list
   (`Section::Unlisted`), except a workflow's step while it waits for an approval
   or an answer: for the others the parent's row says it. A deletion
@@ -226,6 +245,36 @@ task).
 - Not built: the toast for a new title that fails later (only a refused command
   is said), dismissing "Woke" from the clock button, the link to the settings of
   the listed times, the menu's entries for groups, moving a thread and guests.
+
+Not built yet (audit rows 53 and 65, none of it started here):
+
+- The thread's menu, against `threadActionMenu.logic.ts`: the row menu
+  (`row_menu.rs`) needs that file's order and conditions recorded under Node,
+  and lacks "Move to project…" (`projects.createFromThread` for a new one). The
+  thread's header has no such menu; it is where "New thread on {branch}" and
+  "Auto-settle behavior" belong (the web app leaves both out of the row menu).
+  Empty places: `app/thread_menu.rs`, `thread_menu_view.rs`.
+- The rest of the details card (dev servers, automations, tasks, repositories,
+  load, context, choosing and ordering). Empty places: `app/details_card.rs`,
+  `details_card_view.rs`.
+
+## The archive
+
+Settings, "Archive": `app/src/app/archive.rs`, `archive_view.rs`,
+`client/src/archive.rs`, `tests/it/archive.rs`, scenes `archive*`.
+
+- `orchestration.getArchivedShellSnapshot` when the page opens, and again when
+  the list's stream says that a thread left it (`ShellView::removals`). A
+  thread that is back in the list is not shown, without asking again.
+- Search, unarchive, delete, and a right-click menu with the last two. A row
+  does not open its thread: the web app shows an archived thread nowhere.
+- A successful unarchive says nothing and has no undo, as in the web app; a
+  refusal is a message ("Failed to unarchive thread").
+- Deleting is the sidebar's question and checks (`threads/delete.rs`); there is
+  no second deletion. The worktree question holds for archived threads too:
+  `orchestration.getWorktreeThreadIds` names archived ones, so a folder that
+  another archived thread uses is not offered for removal. The web app decides
+  the same from its live and archived lists and that call.
 
 ## Starting a thread in other ways
 
@@ -279,6 +328,30 @@ app runs.
   auto-merge and stack merges.
 - Of several open links the web names the top of a stack; here the newest wins.
 
+## What is not sent
+
+`client/src/unsent.rs` is all of the reading, writing and deleting;
+`app/src/app/unsent.rs` says what of the window goes there and writes it on a
+thread of its own, after a pause of 300 ms in the typing (at once when a message
+goes or is taken) and at a quit. In the app's folder, `servers/<server>/drafts/`
+has a JSON file for each thread and the bytes of pictures beside them, mode 0600.
+A server that is removed: `Store::forget_unsent`, after what kept its drafts has
+ended.
+
+- A quit writes everything. A crash or a kill keeps all but the words of the
+  last pause. A full disk keeps each file as it was, still removes what was
+  sent, says so and tries again at the next change and at the quit; what never
+  reached the disk is gone when the app goes.
+- Nothing that was pressed goes out later by itself. After a restart a message
+  that was not answered is in its field again, and so is a new thread's, unless
+  the server lists the thread. If the server took a message and the app was
+  killed before it heard so, the message is both sent and in the field.
+- There is no lock. Two apps on one folder: the last to write a thread's file
+  wins, what one has sent can still be a draft of the other, and a picture can
+  go from disk when one removes bytes the other still names.
+- As in the web app nothing grows old. Past 100 MB of pictures and files for one
+  server, the rest is not written and the app says so.
+
 ## Places: the message field's menus, attachments and projects
 
 `client/src/places/` (the rules, checked against upstream's answers from
@@ -300,6 +373,15 @@ app runs.
   (a clone is only shown while its project is open), filtering the list by
   project.
 
+## An agent that waits for something else
+
+An item with no screen here (a card for a secret, a link, a hand-off or feedback, or a kind that is
+newer than the app) is a line that says so (`Kind::Unshown`), and one that waits is never folded. The
+rowless kinds are named in `thread.rs`; none of them asks the user anything. The list says "Input"
+for a waiting secret or link because the server lists those as questions; it lists a hand-off no
+more than the web app does. A card's `failure` is words where an error's is an object: reading it as
+an object made the whole thread unreadable.
+
 ## Pages, and usage
 
 `app/src/app/pages.rs` and `pages_view.rs`: a page is opened from the foot of
@@ -313,10 +395,15 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   `client/src/usage/pools.rs`, recorded from the web's code by
   `tests/upstream/pools.mjs`; drawn by `app/src/usage_limits_view.rs`.
 - The access question needs the session's scopes,
-  which only `GET /api/auth/session` says (`Source::Own`).
-- Not built: redeeming a reset credit (they are only counted), the filter of
-  providers, a model's dialog, model prices, several environments, keeping the
-  chosen period and metric across starts.
+  which only `GET /api/auth/session` says (`Source::Own`). A login's card in the
+  settings has the switch that changes the answer. Both give access, so: the
+  login is in the key of what is pressed, each entry is made when it is sent,
+  one write at a time, and no write is repeated after a broken connection.
+- A model's row opens its details (`app/src/usage_model_view.rs`); the list
+  "All providers" leaves providers out of every figure.
+- Not built: redeeming a reset credit (they are only counted; it spends a credit,
+  so ask first and send once), own model prices, several environments, keeping
+  the chosen period, metric and left-out providers across starts.
 
 ## Keys, notifications, "looked at"
 
@@ -331,6 +418,27 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   person at it.
 - `client/src/activity.rs` sends what the web app's activity reporter sends, so
   the server fetches the open folder while the window is looked at.
+
+## Without a server
+
+`client/src/offline.rs` and `offline/` (the copy and why there is no connection),
+`client/src/client/kept.rs`, `app/src/app/offline.rs`, `offline_view.rs`.
+
+- The list and the opened threads are kept under
+  `<the app's folder>/servers/<server>/copy-<sign-in>/`, as the server sent
+  them, 0600 in 0700 folders, at most 200 threads of 4 MiB each. It goes with
+  the server's removal; a copy of a revoked sign-in stays until then, as in the
+  web app.
+- It is only shown: no stream goes on from it, and if the server's list or a
+  thread cannot be read, what came from the copy is emptied.
+- Written as seldom as the web app writes (list 10 s, open thread 2 min and at
+  leaving it), and also at the end of a turn and when the app closes, which
+  waits half a second for it.
+- While not connected a running turn has no clock and no Stop. The banner over
+  the message field says why and when it tries again; it took the place of the
+  sidebar's connection line.
+- A thread that was opened from the copied list and not touched gives way to
+  the first one of the server's list.
 
 ## Files in the panel
 

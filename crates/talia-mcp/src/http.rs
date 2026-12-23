@@ -18,12 +18,12 @@ use http_body_util::LengthLimitError;
 use serde_json::{Map, Value, json};
 use talia_app::{Need, Want};
 use talia_auth::LinkSessions;
-use talia_kernel::{Env, SettingsReader};
+use talia_kernel::{AgentFeedback, Env, SettingsReader};
 use tokio::sync::broadcast::{self, error::RecvError};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-use crate::caller::{Caller, Who};
+use crate::caller::{Caller, FEEDBACK_COMMAND, Who};
 use crate::client_input::{self, Ask, ClientInput, Requests};
 use crate::credentials::Credentials;
 use crate::exposure::{Exposure, Loaded};
@@ -50,6 +50,7 @@ pub struct Endpoint {
     pub settings: Want<dyn SettingsReader>,
     pub tools: Need<Tools>,
     pub credentials: Arc<Credentials>,
+    pub feedback: Want<dyn AgentFeedback>,
     /// Lets linked environments and other signed-in clients in. Without it only
     /// agents here may call.
     pub links: Want<dyn LinkSessions>,
@@ -114,7 +115,7 @@ fn bearer(headers: &HeaderMap) -> &str {
 }
 
 /// The origin the client reached the server at.
-fn origin(headers: &HeaderMap) -> Option<String> {
+pub(crate) fn origin(headers: &HeaderMap) -> Option<String> {
     let host = text(headers, "host").filter(|host| !host.is_empty())?;
     let https = text(headers, "x-forwarded-proto").is_some_and(|proto| {
         let first = proto.split(',').next().unwrap_or_default();
@@ -434,14 +435,22 @@ impl Endpoint {
             }
         };
         let settings = self.settings.get().map(|reader| reader.current());
+        let offered = self.feedback.get().is_some_and(|reports| reports.offered());
+        // The command saves a person's report whatever agents are offered.
+        let command = matches!(&who, Who::Outside(client) if client.label == FEEDBACK_COMMAND);
+        let allowed = settings
+            .as_ref()
+            .is_some_and(|settings| settings.agent_feedback.mode.as_str() != "off");
         let caller = Arc::new(Caller {
             who,
+            feedback_offered: offered,
             thread_groups: settings
                 .as_ref()
                 .is_some_and(|settings| settings.thread_groups_enabled),
-            agent_feedback: settings
-                .as_ref()
-                .is_some_and(|settings| settings.agent_feedback.mode.as_str() != "off"),
+            agent_feedback: match offered {
+                true => allowed,
+                false => command,
+            },
             origin: origin(headers),
             exposure: Exposure::read(headers),
             // Told by the session or the request, which are read later.
@@ -656,6 +665,7 @@ impl Endpoint {
             tools: self.tools.get(),
             caller,
             loaded: &self.loaded,
+            sessions: self.credentials.sessions(),
             list_changed: AtomicBool::new(false),
             server_version: self.server_version,
         }
