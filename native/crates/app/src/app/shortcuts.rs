@@ -30,6 +30,7 @@ use crate::app::browser::{ADDRESS, PAGE};
 use crate::app::notices::Notice;
 use crate::app::one_list::Go;
 use crate::app::pages::Page;
+use crate::app::pins;
 use crate::app::right::Surface;
 use crate::app::settings::Page as SettingsPage;
 use crate::app::usage::Metric;
@@ -824,10 +825,13 @@ fn host_key(app: &mut App, name: &str, tx: &mut Tx) -> bool {
         app.spread_tick(tx);
         return true;
     }
-    let machines = &facts.machines;
-    let here = machines.iter().position(|one| one.current).unwrap_or(0);
-    let next = &machines[(here + 1) % machines.len()];
-    app.choose_machine(&next.environment, tx);
+    let pinned = app.main().map(Main::pinned_machines).unwrap_or_default();
+    let ids = { facts.machines.iter() }.map(|one| one.environment.as_str());
+    let current = { facts.machines.iter() }.find(|one| one.current);
+    let current = current.map(|one| one.environment.as_str());
+    if let Some(next) = pins::next_shown(ids.collect(), &pinned, current) {
+        app.choose_machine(next, tx);
+    }
     true
 }
 
