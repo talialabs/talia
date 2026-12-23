@@ -6,10 +6,11 @@
 use std::collections::HashMap;
 
 use rune::{Tx, WakeKey};
-use serde_json::json;
+use serde_json::{Value, json};
 use talia_native_client::Call;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::places::files::Upload;
+use talia_native_client::review::Record;
 use talia_native_client::shell::groups::groups;
 use talia_native_client::spread::{self, Balancing, Candidate, Resources};
 use talia_native_client::time::Millis;
@@ -798,6 +799,9 @@ pub(super) struct Carried {
     pub(super) access: Option<&'static str>,
     pub(super) pictures: Vec<talia_native_client::send::Picture>,
     pub(super) files: Vec<talia_native_client::places::files::File>,
+    /// The terminal lines, threads and other things that the words link to.
+    pub(super) records: Vec<Value>,
+    pub(super) comments: Vec<Record>,
 }
 
 impl Main {
@@ -819,6 +823,14 @@ impl Main {
         self.finish_recording_of(id);
         // First of all that goes: without it nothing is taken from here.
         let placed = self.remove_draft(id)?;
+        // What the words link to goes with them, and is read before anything here is forgotten.
+        let text = self.draft_words();
+        let mut records = self.context_records(&text);
+        // A thread of this server is known by its id here alone: its record names the server.
+        if let Some(threads) = self.with_thread_context(None, &text) {
+            records.extend(threads["records"].as_array().into_iter().flatten().cloned());
+        }
+        let comments = self.take_line_comments(id, &text);
         let words = std::mem::take(&mut self.draft);
         let pictures = self.field.take(id);
         let files = self.take_files(id);
@@ -840,6 +852,8 @@ impl Main {
             access,
             pictures,
             files,
+            records,
+            comments,
         })
     }
 
@@ -853,6 +867,8 @@ impl Main {
             access,
             pictures,
             mut files,
+            records,
+            comments,
         } = carried;
         placed.route.carried_base = placed.base.as_ref().map(|base| base.name.clone());
         let chosen_several = placed.several.take();
@@ -860,6 +876,8 @@ impl Main {
             return;
         }
         self.draft = words;
+        self.keep_records(records);
+        self.restore_line_comments(&id, comments);
         self.field.give_back(&id, pictures);
         for picture in self.field.pictures.get(&id).cloned().unwrap_or_default() {
             self.make_thumbnail(&picture);

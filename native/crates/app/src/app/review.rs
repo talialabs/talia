@@ -310,7 +310,7 @@ impl Main {
     }
 
     /// Takes back the comments that were kept with a thread's draft.
-    pub(super) fn restore_line_comments(&mut self, thread: &str, comments: Vec<Record>) {
+    pub(crate) fn restore_line_comments(&mut self, thread: &str, comments: Vec<Record>) {
         if comments.is_empty() {
             return;
         }
