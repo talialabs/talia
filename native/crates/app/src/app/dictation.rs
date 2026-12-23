@@ -144,6 +144,8 @@ struct Aim {
 }
 
 struct Sending {
+    /// What goes is a recording, attached; else words, in the field.
+    recorded: bool,
     queue: bool,
     thread: String,
     aim: Aim,
@@ -1080,7 +1082,15 @@ impl Main {
                 run.left = true;
             }
         }
-        self.dictation.send_now = None;
+        // Ended but not yet gone: it does not go now.
+        if let Some(send) = self.dictation.send_now.take() {
+            let why = if send.recorded {
+                raw_audio::NOT_SENT
+            } else {
+                LEFT
+            };
+            self.notify(Notice::error(why));
+        }
         self.finish_dictation();
     }
 
@@ -1413,6 +1423,7 @@ impl Main {
                 self.notify(Notice::error(LEFT));
             }
             self.dictation.send_now = run.send.map(|queue| Sending {
+                recorded: false,
                 queue,
                 thread: run.thread,
                 aim: run.aim,

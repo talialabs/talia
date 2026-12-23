@@ -1089,6 +1089,8 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
     app.end_recordings();
     app.outside.leaving();
     if let Some(main) = app.main_mut() {
+        // A recording under way is not lost: it goes into its draft, which is written below.
+        main.keep_recording();
         main.commit_typed();
         main.flush_unsent();
         main.keep_pull_talk();

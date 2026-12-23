@@ -657,6 +657,8 @@ impl Main {
         let id = &draft.row.id;
         !self.pictures().is_empty()
             || !self.files().is_empty()
+            // A move would cut the person off.
+            || self.is_dictating_for(id)
             || self.awaits_checkout(id)
             || draft.checkout.is_some()
             || draft.several.is_some()

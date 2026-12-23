@@ -21,6 +21,11 @@ const TOLD: &str = "This model accepts audio. You can turn on raw audio in Voice
 const TOO_LONG: &str = "The recording reached the attachment size limit and was stopped.";
 const LEFT: &str = "Not sent: you left the thread. The recording is attached to its message.";
 const LOST: &str = "Could not finish voice recording.";
+pub(super) const NOT_SENT: &str = LEFT;
+const BEFORE_EDIT: &str = "The recording is attached to the thread's own message, \
+                           not to the queued one.";
+const UNVERIFIED: &str = "Uploaded file could not be verified. Retry when the server reconnects.";
+const EXPIRED: &str = "Uploaded file expired. Remove it and attach it again.";
 const NOT_DELETED: &str = "The server did not confirm that the removed recording was deleted.";
 
 /// What is known of the recordings the server was given.
@@ -34,10 +39,12 @@ pub(super) struct Sent {
 
 impl Main {
     /// The model of the open thread's next message hears a recording, and a file can go with it
-    /// (`acceptsAudio`): not while a question is answered, nor to several models at once.
+    /// (`acceptsAudio`): not while a question is answered, nor while a queued message is edited
+    /// (which takes no new files here), nor to several models at once.
     #[must_use]
     pub fn model_hears(&self) -> bool {
         self.asking.is_none()
+            && self.editing_queued().is_none()
             && self.several_models().is_none()
             && self.selection().is_some_and(|chosen| {
                 let config = self.settings.config().value();
@@ -105,6 +112,32 @@ impl Main {
         }
     }
 
+    /// Something is being said for this thread's message, and is not yet in it.
+    pub(in crate::app) fn is_dictating_for(&self, thread: &str) -> bool {
+        let run = self.dictation.run.as_ref();
+        run.is_some_and(|run| run.thread == thread && run.is_busy())
+    }
+
+    /// A queued message is taken up to be written anew: what is being recorded goes into the
+    /// thread's own message first, where it began, and is not sent.
+    pub(in crate::app) fn finish_recording_before_edit(&mut self, thread: &str) {
+        let recorded = |send: &mut Sending| send.recorded && send.thread == thread;
+        if self.dictation.send_now.take_if(recorded).is_some() {
+            self.notify(Notice::error(BEFORE_EDIT));
+        } else if self.records_for(thread) {
+            self.finish_dictation();
+            self.notify(Notice::info(BEFORE_EDIT));
+        }
+    }
+
+    /// The app goes: what is being recorded goes into its draft first, which is kept.
+    pub(crate) fn keep_recording(&mut self) {
+        let thread = self.dictation.run.as_ref().map(|run| run.thread.clone());
+        if let Some(thread) = thread {
+            self.finish_recording_of(&thread);
+        }
+    }
+
     fn records_for(&self, thread: &str) -> bool {
         let run = self.dictation.run.as_ref();
         run.is_some_and(|run| run.audio.is_some() && run.thread == thread && run.is_busy())
@@ -160,6 +193,7 @@ impl Main {
             self.notify(Notice::error(LEFT));
         }
         self.dictation.send_now = run.send.map(|queue| Sending {
+            recorded: true,
             queue,
             thread: run.thread,
             aim: run.aim,
@@ -209,6 +243,29 @@ impl Main {
                 self.delete_upload(&id);
             }
         }
+    }
+
+    /// Asks the server whether it still has an upload (`verifyPersistedAttachmentUpload`): the
+    /// file is sent again only if it does not.
+    pub(in crate::app) fn verify_upload(&mut self, thread: String, tag: u64, id: String) {
+        // Thrown away before the answer, it is deleted all the same.
+        self.dictation.sent.ids.insert(tag, id.clone());
+        let resource = json!({ "_tag": "attachment", "attachmentId": id });
+        let call = Call::read("assets.createUrl", json!({ "resource": resource }));
+        self.call(call, move |main, answer| match answer {
+            Ok(_) => main.upload_is(&thread, tag, Upload::Done(id)),
+            Err(refusal) if refusal.tag == "AssetAttachmentNotFoundError" => {
+                main.dictation.sent.ids.remove(&tag);
+                let files = main.files_for(&thread);
+                let bytes = files.iter().find(|file| file.tag == tag);
+                match bytes.map(|file| file.bytes.is_empty()) {
+                    Some(false) => main.upload_file(thread, tag),
+                    Some(true) => main.upload_is(&thread, tag, Upload::Failed(EXPIRED.to_owned())),
+                    None => {}
+                }
+            }
+            Err(_) => main.upload_is(&thread, tag, Upload::Failed(UNVERIFIED.to_owned())),
+        });
     }
 
     fn delete_upload(&mut self, id: &str) {

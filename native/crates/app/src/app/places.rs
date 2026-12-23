@@ -891,6 +891,13 @@ impl Main {
         });
     }
 
+    /// What the server says of an upload it was asked about: when it took it stays as it was.
+    pub(super) fn upload_is(&mut self, thread: &str, tag: u64, upload: Upload) {
+        if let Some(file) = self.places.attached.file(thread, tag) {
+            file.upload = upload;
+        }
+    }
+
     fn uploaded(&mut self, thread: &str, tag: u64, upload: Upload) {
         let now = self.ways.now;
         if let Some(file) = self.places.attached.file(thread, tag) {

@@ -1601,8 +1601,14 @@ refuses such a change and the refusal is shown.
   stashed or discarded draft once it cannot come back, a deleted thread, a move
   to another machine), `attachments.delete` takes the server's unclaimed copy;
   a delete the server does not confirm is said (`app/dictation/raw_audio.rs`).
-  Other than the web: a thread left while recording keeps the recording, and it
-  stops at the 50 MB a file may have. No real microphone was used.
+  A stashed file taken up again is sent anew only if the server no longer has
+  it (`assets.createUrl`). While a queued message is edited the microphone
+  writes words; a recording under way ends first. It also ends into its draft
+  when a link replaces the draft (and goes with it) or the app quits (closing
+  the last window quits: read in Rune, not tried on a Mac), and it keeps the
+  automatic choice of a machine where it is. Other than the web: a thread left
+  while recording keeps the recording, and it stops at the 50 MB a file may
+  have. No real microphone was used.
 
 ## Reading aloud
 
