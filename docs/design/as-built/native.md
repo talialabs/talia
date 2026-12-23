@@ -353,6 +353,21 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 - A thread that was opened from the copied list and not touched gives way to
   the first one of the server's list.
 
+## Files in the panel
+
+`client/src/file_tools.rs` (and `file_tools/markdown.rs`), `app/src/app/file_tools.rs`,
+`app/src/file_tools_view.rs`. The web app's `components/files/`.
+
+- A PNG, JPEG, GIF, WebP or SVG is a picture, through `assets.createUrl`
+  (`media-file`): its size, fitted, zoomed by buttons or pinch.
+- A Markdown file has Preview and Source; the choice is kept on the device.
+  Preview leaves front matter out, and links and pictures start from the file's
+  own folder (`tests/upstream/file_markdown.mjs`).
+- Missing in Preview: ticking a task (it writes the file, so it comes with
+  editing), `#heading` links, pictures from the web and `data:` addresses,
+  HTML such as `<img>`.
+- Not built yet: editing, CSV and TSV as a table, PDF, HTML as a page.
+
 ## What is missing
 
 See "Against the web app" in [`../native.md`](../native.md).
