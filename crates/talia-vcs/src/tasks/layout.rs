@@ -544,9 +544,17 @@ struct Place {
 }
 
 /// What git has beside its record while it fills or changes a checkout.
-pub(crate) fn has_lock(record: &Path) -> bool {
+fn has_lock(record: &Path) -> bool {
     let locks = ["locked", "index.lock"];
     locks.iter().any(|it| !is_gone(record.join(it)))
+}
+
+/// git writes the index of a new worktree once all its files are there, and
+/// takes its lock off the record after that. So a lock without an index is what
+/// a git leaves that was killed, or one that is still at work. A locked checkout
+/// with an index is whole.
+pub(crate) fn is_unfinished(record: &Path) -> bool {
+    is_gone(record.join("index")) && has_lock(record)
 }
 
 impl Place {
@@ -574,6 +582,6 @@ impl Place {
     /// git's record of a checkout here that it did not finish. What is here
     /// without one is not git's to take back.
     fn unfinished(&self) -> Option<PathBuf> {
-        self.record().filter(|record| has_lock(record))
+        self.record().filter(|record| is_unfinished(record))
     }
 }

@@ -9,7 +9,8 @@ use talia_git::GitDriver;
 
 use crate::feature::Services;
 use crate::restore::{RestoreError, exists_or, forget, holds_only_leftovers, submodules_mark};
-use crate::tasks::{Chosen, Commands, Folder, has_lock, is_gone, link_folder, remove_links, store};
+use crate::tasks::{Chosen, Commands, Folder, is_unfinished, link_folder, remove_links, store};
+use crate::undo::quoted;
 
 /// Who needs the checkouts that are gone.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -61,16 +62,14 @@ fn checkouts(folder: &Folder) -> Vec<(&str, &str)> {
     all
 }
 
-/// git writes the index of a new worktree once all its files are there, and
-/// takes its lock off the record after that. So a lock without an index is what
-/// a git leaves that was killed, or one that is still at work.
+/// Whether git did not finish this worktree, see [`is_unfinished`].
 async fn is_half_checked_out(worktree: &Path) -> bool {
     let worktree = worktree.to_owned();
     let looked = tokio::task::spawn_blocking(move || {
         let file = std::fs::read_to_string(worktree.join(".git")).ok()?;
         let target = file.strip_prefix("gitdir: ")?;
         let record = worktree.join(target.trim_end_matches(['\r', '\n']));
-        Some(is_gone(record.join("index")) && has_lock(&record))
+        Some(is_unfinished(&record))
     });
     looked.await.ok().flatten().unwrap_or(false)
 }
@@ -254,8 +253,9 @@ impl Services {
                     if !is_half_checked_out(at).await {
                         continue;
                     }
+                    let (from, half) = (quoted(Path::new(repository)), quoted(at));
                     let why = format!(
-                        "git did not finish checking it out. Move what is yours out of it, then `git -C {repository} worktree remove -f -f {worktree}` removes it, and the next message makes it again. If git is still at work there, wait for it."
+                        "git did not finish checking it out. Move what is yours out of it, then `git -C {from} worktree remove -f -f {half}` removes it, and the next message makes it again. If git is still at work there, wait for it."
                     );
                     return Err(RestoreError::NotSaved {
                         branch: branch.to_owned(),

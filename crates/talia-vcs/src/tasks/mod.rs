@@ -25,7 +25,7 @@ use talia_app::RpcError;
 pub(crate) use create::{
     Created, Creation, MadeBranch, left_out_detail, link_folder, noting_branch, still_at,
 };
-pub(crate) use layout::{Asker, Commands, has_lock};
+pub(crate) use layout::{Asker, Commands, is_unfinished};
 pub(crate) use plan::{Chosen, Plan, require_some_repository};
 pub(crate) use remove::{
     ELSEWHERE, ONLY_HERE, Removal, Who, checkouts, holds_only, is_gone, is_only_links, lies_in,

@@ -328,6 +328,31 @@ async fn a_new_file_beside_a_half_checkout_keeps_it() -> Result<()> {
     Ok(())
 }
 
+/// A lock does not make a checkout a half one: the command's own, or that of a
+/// git at work in a whole one.
+#[tokio::test]
+async fn a_whole_checkout_that_is_locked_stays_as_it_is() -> Result<()> {
+    let server = Server::new(json!({})).await?;
+    repository_project(&server).await?;
+    let task = of_repository(&server, "task").await?;
+    let command = format!(
+        "{}; echo mine > \"$T3_WORKTREE_ROOT/z.txt\"; exit 255",
+        ADDS.replace("worktree add -q", "worktree add -q --lock")
+    );
+    lay_out_by(&server, &command).await?;
+    task.lose()?;
+    // The second one finds it there.
+    for turn in [1, 2] {
+        restored(&server, &task).await?;
+        let mine = std::fs::read_to_string(task.folder.join("z.txt"))?;
+        assert_eq!(mine, "mine\n", "{turn}");
+    }
+    let known = server.output("git -C shop worktree list")?;
+    assert!(known.contains("locked"), "{known}");
+    assert_eq!(runs(&server), "ran\n");
+    Ok(())
+}
+
 /// What the command leaves running goes with it, also after a good end.
 #[tokio::test]
 async fn nothing_goes_on_after_the_command() -> Result<()> {
