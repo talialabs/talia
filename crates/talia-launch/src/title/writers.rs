@@ -124,15 +124,51 @@ fn driver(question: &TextQuestion) -> &str {
     named.unwrap_or(question.selection.instance_id.as_str())
 }
 
-/// An answer that does not fit the schema.
-pub(crate) fn invalid(question: &TextQuestion) -> TitleError {
-    let name = match driver(question) {
+/// What upstream calls a driver's writer in its errors (the callers of
+/// `decodeJsonReply`, and the generators of Claude, Codex and Muse).
+fn writer_name(driver: &str) -> &str {
+    match driver {
+        "claudeAgent" => "Claude",
         "codex" => "Codex",
         "antigravity" => "Antigravity",
         "opencode" => "OpenCode",
-        _ => "Claude",
-    };
+        "cursor" => "Cursor SDK",
+        "acpRegistry" => "ACP agent",
+        "pi" => "Pi",
+        "muse" => "Muse",
+        other => other,
+    }
+}
+
+/// An answer that does not fit the schema.
+pub(crate) fn invalid(question: &TextQuestion) -> TitleError {
+    let name = writer_name(driver(question));
     TitleError(format!("{name} returned invalid structured output."))
+}
+
+/// Whether every field has the schema's kind, and every required text is
+/// there, as upstream's decoding of an answer asks.
+fn fits(schema: &str, answer: &Value) -> bool {
+    let Ok(schema) = serde_json::from_str::<Value>(schema) else {
+        return false;
+    };
+    let (Some(properties), Some(answer)) = (schema["properties"].as_object(), answer.as_object())
+    else {
+        return false;
+    };
+    let required = |name: &str| {
+        let all = schema["required"].as_array();
+        all.is_some_and(|all| all.iter().any(|it| it == name))
+    };
+    properties.iter().all(|(name, property)| {
+        let kind = property["type"].as_str();
+        match answer.get(name) {
+            Some(value) if kind == Some("string") => value.is_string(),
+            Some(value) if kind == Some("boolean") => value.is_boolean(),
+            Some(_) => true,
+            None => kind != Some("string") || !required(name),
+        }
+    })
 }
 
 #[async_trait]
@@ -169,9 +205,94 @@ impl TextGenerator for Writers {
         };
         let hydrated = self.hydrated(question).await?;
         let question = hydrated.as_ref().unwrap_or(question);
-        match self.of(driver(question)) {
-            Some(generator) => generator.ask(question).await,
-            None => Err(super::writer::NO_GENERATOR.to_owned()),
+        let Some(generator) = self.of(driver(question)) else {
+            return Err(super::writer::NO_GENERATOR.to_owned());
+        };
+        let answer = generator.ask(question).await?;
+        // Here it is known who answered, also when another stood in.
+        if !fits(question.schema, &answer) {
+            return Err(invalid(question).0);
+        }
+        Ok(answer)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use serde_json::json;
+    use talia_app::Registry;
+    use talia_claude::settings::Places;
+    use talia_kernel::testing::CountingUuids;
+    use talia_prims::SystemClock;
+
+    use super::*;
+
+    const SCHEMA: &str = r#"{"type":"object","properties":{"subject":{"type":"string"},"body":{"type":"string"}},"required":["subject","body"],"additionalProperties":false}"#;
+
+    /// Answers without the body, whatever its driver.
+    struct Short(&'static str);
+
+    #[async_trait]
+    impl TextGenerator for Short {
+        fn writes(&self, driver: &str) -> bool {
+            driver == self.0
+        }
+
+        async fn ask(&self, _: &TextQuestion) -> Result<Value, String> {
+            Ok(json!({ "subject": "Half of it" }))
+        }
+    }
+
+    /// Upstream names whoever answered (`decodeJsonReply`'s callers).
+    #[tokio::test]
+    async fn an_answer_that_does_not_fit_names_who_gave_it() {
+        let drivers = [
+            ("codex", "Codex"),
+            ("opencode", "OpenCode"),
+            ("antigravity", "Antigravity"),
+            ("pi", "Pi"),
+            ("muse", "Muse"),
+            ("acpRegistry", "ACP agent"),
+        ];
+        let claude = ClaudeTitles::new(
+            talia_claude_cli::process_env(),
+            Places {
+                home: "/nowhere".into(),
+                managed: "/nowhere".into(),
+            },
+            "/nowhere".into(),
+            "/nowhere".into(),
+            Arc::new(|_| Arc::new(talia_claude_cli::ProcessSpawner::default())),
+            Arc::new(CountingUuids::default()),
+        );
+        let writers = Writers {
+            claude,
+            others: drivers
+                .iter()
+                .map(|(driver, _)| Arc::new(Short(driver)) as Arc<dyn TextGenerator>)
+                .collect(),
+            health: Health::of(&mut Registry::new()),
+            clock: Arc::new(SystemClock::new()),
+        };
+        for (driver, name) in drivers {
+            let question = TextQuestion {
+                instance: json!({ "driver": driver }),
+                selection: serde_json::from_value(json!({ "instanceId": "mine", "model": "m" }))
+                    .unwrap(),
+                project: None,
+                cwd: "/nowhere".to_owned(),
+                prompt: String::new(),
+                attachments: Vec::new(),
+                schema: SCHEMA,
+                for_title: false,
+            };
+            let answer = writers.ask(&question).await;
+            assert_eq!(
+                answer,
+                Err(format!("{name} returned invalid structured output."))
+            );
         }
     }
 }
