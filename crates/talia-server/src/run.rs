@@ -286,6 +286,15 @@ pub(crate) async fn open_store(
     store.progress = Box::new(move |progress| {
         stage.send_replace(Stage::Opening(Some(progress.into())));
     });
+    if let Some(old) = talia_import::left_aside(&server.state_dir) {
+        tracing::warn!(
+            "{} has no database, and {} has one: an import with --replace that was stopped half \
+             way leaves it so. To have that data back, stop talia, move the first away and rename \
+             the second to it.",
+            server.state_dir.display(),
+            old.display()
+        );
+    }
     Store::open(store).await
 }
 

@@ -480,8 +480,9 @@ them:
       ~/.local/share/talia-app/talia serve ~/some/project
 
 Nothing starts by itself unless you ran `talia service install`. To remove talia, run
-`~/.local/share/talia-app/talia service uninstall` if you did, and delete `~/.local/share/talia-app`, `~/.local/share/talia-apps` and `~/.talia`. (`~/.local/share/talia` holds the Node
-installs of the development tools.)
+`~/.local/share/talia-app/talia uninstall` ([below](#as-a-service)), which keeps your data. `~/.talia` holds the
+worktrees that talia made: before you delete it, save what is not committed and pushed in them. (`~/.local/share/talia`
+holds the Node installs of the development tools.)
 
 ## Where talia does it differently
 
@@ -552,9 +553,10 @@ installs of the development tools.)
 - **Workflows** (Settings → Labs, Node 22.18 or newer) start only by a webhook or `t3_workflow`,
   and one that waits, asks or runs an agent fails with "not built". `t3_workflow` is for MCP
   clients from outside talia; agents in threads do not get it.
-- **Pull requests** are GitHub's. On GitLab the git menu opens a merge request and its pages can
-  only be read; Forgejo, Bitbucket and Azure DevOps have nothing. Issues also come from GitLab,
-  Jira and Linear.
+- **Pull requests** can do the most on GitHub. On GitLab the git menu opens a merge request, and its
+  pages read and act on it; on Bitbucket the pages read and write; on Azure DevOps they read, open one
+  and act on it; on Forgejo and Gitea they read and change labels. Issues also come from GitLab, Jira
+  and Linear.
 - A **title, commit message or branch name** of a Codex, Antigravity or OpenCode thread is
   written by Claude.
 - **Going back to an earlier turn** puts back the repositories of a task folder too, all of
