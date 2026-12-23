@@ -40,6 +40,7 @@ use crate::find_scenes;
 use crate::forks_scenes;
 use crate::issue_links_scenes;
 use crate::issues_scenes;
+use crate::palette_scenes;
 use crate::pulls_scenes;
 use crate::quotes_scenes;
 use crate::scheduled_scenes;
@@ -47,6 +48,7 @@ use crate::settings_scenes;
 use crate::sign_in_scenes;
 use crate::subagent_scenes;
 use crate::terminal_scenes;
+use crate::thread_pulls_scenes;
 use crate::threads_scenes;
 use crate::turns_scenes;
 use crate::usage_scenes;
@@ -207,6 +209,7 @@ const FIRST: &[(&str, Scene)] = &[
         issues_scenes::filter_labels(app, false)
     }),
     ("issues-views", |app| issues_scenes::views(app, false)),
+    ("issue-reactions", |app| issues_scenes::react(app, false)),
     ("issue-labels", |app| issues_scenes::pick_labels(app, false)),
     ("issue-labels-dark", |app| {
         issues_scenes::pick_labels(app, true)
@@ -232,6 +235,17 @@ const FIRST: &[(&str, Scene)] = &[
     ("pulls-chosen-dark", |app| pulls_scenes::chosen(app, true)),
     ("pulls-filter-labels", |app| {
         pulls_scenes::filter_labels(app, false)
+    }),
+    ("linked-pulls", |app| thread_pulls_scenes::panel(app, false)),
+    ("linked-pulls-dark", |app| {
+        thread_pulls_scenes::panel(app, true)
+    }),
+    ("linked-pulls-card", |app| {
+        thread_pulls_scenes::card(app, false)
+    }),
+    ("link-pull", |app| thread_pulls_scenes::dialog(app, false)),
+    ("link-pull-dark", |app| {
+        thread_pulls_scenes::dialog(app, true)
     }),
     ("limits-low", |app| settings_scenes::limits(app, false, 86)),
     ("limits-low-dark", |app| {
@@ -260,6 +274,12 @@ const FIRST: &[(&str, Scene)] = &[
         code_blocks_scenes::diagram(app, false, true)
     }),
     ("diagram-wrong", code_blocks_scenes::wrong_diagram),
+    ("diagram-arriving", code_blocks_scenes::arriving_diagram),
+    ("diagram-large", |app| {
+        code_blocks_scenes::large_diagram(app, false)
+    }),
+    ("diff-block", |app| code_blocks_scenes::diff(app, false)),
+    ("diff-block-dark", |app| code_blocks_scenes::diff(app, true)),
     ("table", |app| code_blocks_scenes::table(app, false, false)),
     ("table-menu", |app| {
         code_blocks_scenes::table(app, false, true)
@@ -352,6 +372,14 @@ const FIRST: &[(&str, Scene)] = &[
             &["fold:first-words", "group:thought", "run-tests", "edit"],
         );
     }),
+    ("palette", |app| palette_scenes::open(app, false, "")),
+    ("palette-dark", |app| palette_scenes::open(app, true, "")),
+    ("palette-search", |app| {
+        palette_scenes::open(app, false, "lamp")
+    }),
+    ("palette-search-dark", |app| {
+        palette_scenes::open(app, true, "lamp")
+    }),
     ("search", |app| find_scenes::search(app, false)),
     ("search-dark", |app| find_scenes::search(app, true)),
     ("project-filter", |app| find_scenes::projects(app, false)),
@@ -365,8 +393,18 @@ const FIRST: &[(&str, Scene)] = &[
     ("new-thread-dark", |app| new_thread(app, true)),
     ("row-menu", |app| threads_scenes::row_menu(app, false)),
     ("row-menu-dark", |app| threads_scenes::row_menu(app, true)),
+    ("row-buttons", |app| threads_scenes::row_buttons(app, false)),
+    ("row-buttons-dark", |app| {
+        threads_scenes::row_buttons(app, true)
+    }),
     ("snooze", |app| threads_scenes::snooze(app, false)),
     ("snooze-dark", |app| threads_scenes::snooze(app, true)),
+    ("snoozed-shelf", |app| {
+        threads_scenes::snoozed_shelf(app, false);
+    }),
+    ("snoozed-shelf-dark", |app| {
+        threads_scenes::snoozed_shelf(app, true);
+    }),
     ("custom-snooze", |app| {
         threads_scenes::custom_snooze(app, false)
     }),
@@ -512,6 +550,7 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
         branches: Arc::new(("/work/lighthouse".into(), branches())),
         run: None,
         changes: Some(Changes {
+            cwd: "/work/lighthouse".into(),
             branch: Some("feat/fog-signal".into()),
             base: Some("main".into()),
             insertions: 42,
@@ -642,6 +681,7 @@ fn shell(first: ThreadState) -> ShellView {
             id: id.into(),
             title: title.into(),
             scripts: Vec::new(),
+            repository_identity: None,
             workspace_root: format!("/work/{}", title.to_lowercase().replace(' ', "-")),
         })
     };

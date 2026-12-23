@@ -166,7 +166,12 @@ async fn create(
         requests.retain(|request| request["status"] == "pending");
         requests.pop()
     };
-    let asked = |stored: &Stored| open(stored).is_some();
+    // The card is stored after the request it is for.
+    let carded = |stored: &Stored| {
+        let mut items = records(stored, &["turn-item.updated"]).into_iter();
+        items.any(|item| item["type"] == "approval_request")
+    };
+    let asked = |stored: &Stored| open(stored).is_some() && carded(stored);
     let stored = stored_until(path, watch, "question", asked).await;
     let request = open(&stored).expect("a request");
 

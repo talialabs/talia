@@ -38,6 +38,7 @@ pub mod notices;
 pub mod offline;
 pub mod outside;
 pub mod pages;
+pub mod palette;
 pub mod places;
 pub mod preferences;
 pub mod project;
@@ -59,6 +60,7 @@ pub mod starts;
 pub mod tabs;
 pub mod terminal;
 pub mod thread_menu;
+pub mod thread_pulls;
 pub mod threads;
 pub mod tidy;
 pub mod tools;
@@ -131,6 +133,8 @@ pub struct App {
     pub machines: machines::State,
     /// What this device does about notifications.
     pub notices: alerts::Device,
+    /// The window does not have the user's eyes.
+    pub(crate) away: bool,
 }
 
 pub enum Screen {
@@ -200,18 +204,19 @@ pub struct Main {
     ahead: Vec<String>,
     /// Of the threads that are not open.
     drafts: HashMap<String, String>,
+    /// What to say again at a thread whose words are in its field although the server may have
+    /// them.
+    doubts: HashMap<String, String>,
     pub notice: Option<String>,
     /// "Save again" was pressed in a message over this screen.
     pub(crate) save_again: bool,
     /// Where the server is, for one that is connected to.
-    pub(crate) origin: String,
+    pub origin: String,
     /// The connection this screen took the place of, which may still give back what it had not
     /// had confirmed.
     closing: Option<Client>,
     /// What the server calls its machine.
     pub environment: String,
-    /// Where the server is and what it calls itself: what a link to a thread is made of.
-    pub address: Option<(String, String)>,
     /// The user has put the details card away.
     pub details_hidden: bool,
     /// The list of the project's other actions is open.
@@ -240,11 +245,13 @@ pub struct Main {
     pub code_blocks: code_blocks::State,
     pub read_aloud: read_aloud::State,
     pub pages: pages::State,
+    pub palette: palette::State,
     pub usage: usage::State,
     pub workflows: workflows::State,
     pub issues: issues::State,
     pub pulls: pulls::State,
     pub issue_links: issue_links::State,
+    pub thread_pulls: thread_pulls::State,
     pub browser: browser::State,
     pub devices: devices::State,
     pub dictation: dictation::State,
@@ -401,6 +408,7 @@ impl App {
             waker: None,
             machines: machines::State::default(),
             notices: alerts::Device::default(),
+            away: false,
         }
     }
 
@@ -527,23 +535,38 @@ impl App {
                 main.revision = SERVERS.fetch_add(1, Ordering::Relaxed) << 32;
                 main.environment = environment;
                 main.origin.clone_from(&origin);
-                main.address = Some((origin.clone(), environment_id.clone()));
                 main.sign_in = sign_in::State::at(&origin);
                 main.quotes.environment.clone_from(&environment_id);
                 main.load_scope(self.store.clone(), environment_id.clone());
                 main.load_file_views(self.store.clone());
                 main.set_file_waker(self.waker.clone());
                 main.load_preferences(self.store.clone());
+                main.apply_word_wrap(self.store.word_wrap());
                 main.load_issue_views(self.store.clone());
                 main.load_pull_views(self.store.clone());
                 main.keep_unsent_of(&self.store, &environment_id, restore);
                 main.watch_config();
                 main.watch_clones();
+                main.window_is(!self.away, self.time());
                 Screen::Main(Box::new(main))
             }
             Err(error) => Screen::Pairing(Box::new(Pairing::refused("", &error.to_string()))),
         };
         self.tell_menu_bar();
+    }
+
+    /// The window got the user's eyes, or lost them.
+    pub(crate) fn window_focus(&mut self, focused: bool) {
+        self.away = !focused;
+        let now = self.time();
+        if let Some(main) = self.main_mut() {
+            // The question of a merge ends where the window is left.
+            if !focused {
+                main.disarm_pulls();
+            }
+            main.window_is(focused, now);
+            main.visit(now);
+        }
     }
 
     pub(crate) fn tell_menu_bar(&self) {
@@ -693,6 +716,11 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         tx.wake_at_unix_key(find::WAKE, due);
     }
     if let Some(main) = app.main_mut()
+        && let Some(due) = main.palette_tick(now)
+    {
+        tx.wake_at_unix_key(palette::WAKE, due);
+    }
+    if let Some(main) = app.main_mut()
         && let Some(due) = main.visit(now)
     {
         tx.wake_at_unix_key(VISIT, due);
@@ -705,7 +733,15 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         }
     }
     if let Some(main) = app.main_mut() {
+        let (turned, due) = main.checkout_tick(now);
+        changed |= turned;
+        if let Some(due) = due {
+            tx.wake_at_unix_key(starts::pull::WAKE, due);
+        }
+    }
+    if let Some(main) = app.main_mut() {
         changed |= main.code_blocks.expire(now);
+        changed |= main.browse.file.expire(now);
         changed |= main.file_pictures_arrived();
         changed |= main.issues_tick(now);
         changed |= main.pulls_tick(now);
@@ -763,10 +799,10 @@ impl Main {
             past: Vec::new(),
             ahead: Vec::new(),
             drafts: HashMap::new(),
+            doubts: HashMap::new(),
             notice: None,
             save_again: false,
             environment: String::new(),
-            address: None,
             details_hidden: false,
             actions_open: false,
             action_form: None,
@@ -786,11 +822,13 @@ impl Main {
             code_blocks: code_blocks::State::default(),
             read_aloud: read_aloud::State::default(),
             pages: pages::State::default(),
+            palette: palette::State::default(),
             usage: usage::State::default(),
             workflows: workflows::State::default(),
             issues: issues::State::default(),
             pulls: pulls::State::default(),
             issue_links: issue_links::State::default(),
+            thread_pulls: thread_pulls::State::default(),
             browser: browser::State::default(),
             devices: devices::State::default(),
             dictation: dictation::State::default(),
@@ -832,6 +870,11 @@ impl Main {
             tools: tools::State::default(),
             upkeep: upkeep::State::default(),
         }
+    }
+
+    fn window_is(&mut self, focused: bool, now: Millis) {
+        self.set_viewing(focused);
+        self.notices_focus(focused, now);
     }
 
     pub fn act(&mut self, action: Action) {
@@ -907,9 +950,13 @@ impl Main {
             view.catalog = Arc::clone(&self.view.catalog);
         }
         self.view = view;
+        self.settle_unanswered();
+        self.field.settle(&self.view.shell);
+        if !matches!(self.view.connection, Connection::Connected { .. }) {
+            self.forget_runs();
+        }
         self.forget_started();
         self.bring_back_waiting();
-        self.launch_again();
         self.watch_setup();
         self.watch_queued_edit();
         self.settle_requests();
@@ -949,9 +996,10 @@ impl Main {
                 thread,
                 message,
                 reason,
+                maybe_arrived,
             } => {
                 self.sending_ended(&thread, &message);
-                self.notice = Some(format!("Not sent. {reason}"));
+                self.say_not_sent(&thread, &reason, maybe_arrived);
                 self.field.give_back(&thread, message.pictures);
                 self.give_files_back(&thread, message.files);
                 self.put_back(&thread, message.text);
@@ -971,6 +1019,7 @@ impl Main {
                 request,
                 feedback,
                 reason,
+                maybe_arrived,
             } => {
                 if let Some(card) = self.cards.get_mut(&request) {
                     card.responding = false;
@@ -981,7 +1030,7 @@ impl Main {
                     ask.error = Some(reason.clone());
                 }
                 if let Some(text) = feedback {
-                    self.notice = Some(format!("Not sent. {reason}"));
+                    self.say_not_sent(&thread, &reason, maybe_arrived);
                     self.put_back(&thread, text);
                 }
                 self.refold();

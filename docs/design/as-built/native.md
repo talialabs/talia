@@ -16,9 +16,12 @@ What `native/` does with a thread. The layout of the workspace is in
 | "vs main" | `review.getDiffPreview` when the status changes, else the status' counts | `client/src/vcs.rs` |
 | Project actions | the settings' list (`resolveProjectScripts`), saved with `server.updateSettings`; `t3.json` offers; run with `terminal.open`, `write`, `attach` | `client/src/places/actions.rs`, `client/run.rs`, `app/src/actions.rs` |
 | Under an answer and a table | copy, and the time | `app/src/rows.rs`, `tables.rs` |
-| A code block | its file or language, a wrap switch (on at first), copy | `client/src/code_blocks.rs`, `app/src/code_blocks_view.rs` |
-| A table's button | a menu: Markdown, CSV, HTML, text for chat apps, written as the web writes them (`tests/upstream/tables.mjs`) | `client/src/code_blocks/table.rs` |
-| A Mermaid block | the diagram, a button for its code, copy; its source while it arrives or if it cannot be drawn | `app/src/code_blocks_view.rs` (Rune draws it, no browser) |
+| A code block | its file or language, with the icon of either, a wrap switch, "Run in terminal" for one line of a shell (typed only if connection, thread and server stay as at the press; else the terminal says it was not run), copy | `client/src/code_blocks.rs`, `app/src/code_blocks_view.rs` |
+| A ```` ```diff ```` block | the same head, its lines in the colours of added and removed | `app/src/code_blocks_view.rs` |
+| File icons | Pierre's and the web app's own, written from upstream's sources (`tests/upstream/file_icons.mjs`, licences in `app/src/file_icons/NOTICE.md`) | `client/src/file_icons.rs`, `app/src/file_icons.rs` |
+| "Word wrap" | on the Appearance page, kept on this device; code blocks and the diff panel start by it | `client/src/settings.rs` |
+| A table's button | a menu: Markdown, CSV, HTML, text for chat apps, written as the web writes them (`tests/upstream/tables.mjs`), and PNG (a second drawing of the table, off the window) | `client/src/code_blocks/table.rs`, `app/src/code_blocks_view.rs` |
+| A Mermaid block | the diagram, a button for its code, copy, a press shows it large; its source while it arrives or if it cannot be drawn | `app/src/code_blocks_view.rs` (Rune draws it, no browser) |
 | A link to a page | no underline, a globe or the GitHub mark after it | `app/src/look.rs` |
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
 | `https` servers | the system's certificates, hosted pairing links | `client/src/transport.rs`, `pairing.rs` |
@@ -38,9 +41,13 @@ What `native/` does with a thread. The layout of the workspace is in
 - The web app connects to every saved environment at once and lists their
   threads together. This app shows one server at a time; one that was opened
   stays connected, with what was written there, until the app is closed.
+  Notifications and the Dock number count every connected server (a click
+  switches to it); one not opened since the app started tells nothing, where
+  the web app would.
 - Rune's own drawing of a diagram it cannot draw is the bare source, with no
-  head, so the app gives it a renderer of its own. A renderer keeps Rune from
-  caching a text, so only a text with a diagram has one.
+  head, so the app gives it a renderer of its own. A renderer, as a `diff`
+  frame, keeps Rune from caching a text, so only a text with such a block has
+  one.
 - A queued message is not a turn item: the list comes from the runs that wait
   and their messages.
 - Rune reads only text from the clipboard, so a pasted picture is read with
@@ -194,8 +201,13 @@ task).
   here. Live output was tried with a stand-in scene only.
 - Several ending at once reach the web app's pattern as one, and read
   `Background task finished: X" and monitor "Y`. Upstream does the same.
-- Missing: "Force stop" for an agent that does not answer Stop, opening a
-  subagent from the details, and the fetched output of an ended one.
+- "Force stop" was tried with a stand-in only: the server closes and then kills
+  a CLI that ignores Stop, so the fake one cannot be left unanswered. It is
+  offered without asking for the server's `threadForceStop`.
+- An ended command opens to its output only when the message that woke the
+  agent carries it (codex), as in the web app.
+- Missing: "Open subagent" on the row that tells of an ended one, and coloured
+  shell words in the details.
 
 ## Threads in the list
 
@@ -205,6 +217,13 @@ task).
 - A new thread is launched with its first message
   (`orchestration.launchThread`), in the project's folder or a new worktree,
   whose setup is shown above the answer.
+- A launch and a message's steps are sent again after a broken connection, with
+  the same ids, for a minute by the wall clock. A launch without an answer then
+  gives its words back and is said to be unknown; so is a message whose last
+  step had gone. A read whose answer changes something (before a deletion,
+  before a branch is checked out) is asked once.
+- The access and model chosen in the field stay chosen until the thread's row
+  has them.
 - Right-click on a row, or the Menu key on one: pin, snooze or wake, settle,
   mark unread, rename, regenerate title, copy link, copy other (thread id,
   branch, path), archive, delete. On the pointer's arrival a row has buttons:
@@ -289,12 +308,20 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   server has no `scratchWorkspaceRoot`.
 - "Previous worktree" under "Work in"; the branch list with search, pages, switch
   and create; the base branch of a new worktree with "Start from remote".
+- From a pull request, in the list of refs: a typed number, address or checkout
+  command, and the project's open requests. The dialog resolves it
+  (`git.resolvePullRequest`) and checks it out in the folder or a worktree
+  (`git.preparePullRequestThread`); the first send links the thread to it.
+  `client/src/starts/pull.rs` (checked against the web app's code by
+  `tests/upstream/pull_start.mjs`), `app/src/app/starts/pull.rs`,
+  `starts_view/pull.rs`. Unlike the web app, the dialog's buttons and the list are
+  not switched off for a session without the right to write: the server's refusal
+  is shown. A worktree made this way runs the project's setup script, and the
+  server only logs a script that did not start.
 - Not built, each with its web file under `apps/web/src/`: a new project
   (`hooks/useNewProject.ts`, `projects.createNew`); a GitHub or GitLab repository
   found by search and cloned (`CommandPalette.tsx`, `sourceControl.lookupRepository`,
-  `sourceControl.cloneRepository`; the clone's banner exists); from a pull request
-  (`PullRequestThreadDialog.tsx`, `git.resolvePullRequest`,
-  `git.preparePullRequestThread`; the thread from an issue has the picker); the
+  `sourceControl.cloneRepository`; the clone's banner exists); the
   repositories of a project of several (`hooks/useWorktreeRepositoryChoices.ts`,
   `workspace.listFolders`); the keyboard command `chat.newWithoutProject`.
 - Not built and needing a reviewer of its own, because it decides which commands
@@ -391,7 +418,9 @@ ended.
 - Nothing that was pressed goes out later by itself. After a restart a message
   that was not answered is in its field again, and so is a new thread's, unless
   the server lists the thread. If the server took a message and the app was
-  killed before it heard so, the message is both sent and in the field.
+  killed before it heard so, the message is both sent and in the field, and the
+  window says that this is not known. A doubt that was said before the quit is
+  not kept.
 - There is no lock. Two apps on one folder: the last to write a thread's file
   wins, what one has sent can still be a draft of the other, and a picture can
   go from disk when one removes bytes the other still names.
@@ -465,6 +494,22 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 - `client/src/activity.rs` sends what the web app's activity reporter sends, so
   the server fetches the open folder while the window is looked at.
 
+## A thread's linked pull requests
+
+- `client/src/thread_pulls*`: the links as the shell says them, the web app's
+  stacks and four orders, the one spelling of a key, what is read in what is
+  typed to link one, and the two commands. Held against the web app's own code
+  (`tests/upstream/thread-pulls.mjs`): 150 lists, 220 inputs.
+- The server may name a project's repository only after the list; the shell now
+  takes that answer in (`thread_pulls/identity.rs`), which a bare number needs.
+- The panel's "Linked items" tab (`thread_pulls_view.rs`): rows with stacks,
+  copy, open, unlink or dismiss, and "Link pull request". The details card has
+  the other links below the one it names.
+- Not there yet: watch and stop watching, mark ready, "Fix" checks and
+  conflicts, publishing a repository, linked issues in this tab, the dialog's
+  preview of the pull request's title and author, live state (the rows show what
+  the server last synced), and the sort is not remembered after a restart.
+
 ## Without a server
 
 `client/src/offline.rs` and `offline/` (the copy and why there is no connection),
@@ -500,6 +545,21 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   editing), `#heading` links, pictures from the web and `data:` addresses,
   HTML such as `<img>`.
 - Not built yet: editing, CSV and TSV as a table, PDF, HTML as a page.
+
+## Settings, and names in the tree
+
+- Row 25 so far (`app/src/app/settings.rs`, `settings_page.rs`, `client/src/settings.rs`): the page and the way back,
+  the theme, defaults for new threads, providers with their state, on/off and signing in again (`app/sign_in.rs`,
+  `sign_in_view.rs`), scheduled tasks. Pages are one table (`Page`, `NOT_BUILT`).
+- Open from row 25: adding, renaming and removing a provider's account. `app/providers.rs` and `providers_view.rs` are
+  empty places for it; ask the lead whose they are. Code there that deletes an account or stores a key is reviewed first.
+- Rune names an element without a key by its place among its siblings. Give a key to whatever holds a button or a field
+  and comes after a part that is only sometimes there, or a press or a key arriving with that part is lost.
+- `app/tests/it/still.rs` fails when a control is at another place than before. It sees only the states a test draws and
+  then waits for, and cannot tell apart two controls of one name under the same keys. The one-frame case (a release
+  handled in the frame that brings the news) stays possible for anything without a key.
+- A new key changes the path a test clicks (`"code-0/copy"`): two shapes of one thing (a diagram and its source) are
+  built alike instead.
 
 ## What is missing
 

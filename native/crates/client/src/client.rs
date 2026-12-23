@@ -19,7 +19,7 @@ pub use run::{RunView, Script};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use futures_util::{SinkExt as _, StreamExt as _};
 use serde_json::value::RawValue;
@@ -184,6 +184,8 @@ pub enum Event {
         thread: String,
         message: Outgoing,
         reason: String,
+        /// The server may have the message all the same.
+        maybe_arrived: bool,
     },
     /// The server has taken the message.
     Sent { thread: String, message: Outgoing },
@@ -196,6 +198,8 @@ pub enum Event {
         request: String,
         feedback: Option<String>,
         reason: String,
+        /// The server may have the answer all the same.
+        maybe_arrived: bool,
     },
     /// The answer to an [`Action::Call`].
     Answered {
@@ -367,8 +371,7 @@ impl Client {
 
 type Socket = tokio_tungstenite::WebSocketStream<Box<dyn transport::Stream>>;
 
-/// A command without an answer yet. It is sent again after a reconnect: the server knows it by its
-/// id and does it once.
+/// A request without an answer yet. It is sent once, unless it may be asked again.
 struct Command {
     method: &'static str,
     payload: serde_json::Value,
@@ -378,6 +381,9 @@ struct Command {
     origin: Origin,
     /// Sent again when the socket ended before the answer.
     again: bool,
+    /// By the clock on the wall, which a sleeping machine does not stop: a change that may be sent
+    /// again is not sent later than this.
+    until: Option<SystemTime>,
 }
 
 enum Followup {
@@ -482,6 +488,7 @@ impl Checkout {
     /// The status, with the lines of the diff where there is one.
     fn changes(&self) -> Option<Changes> {
         let mut changes = self.status.clone()?;
+        changes.cwd.clone_from(&self.cwd);
         if let Some((base, insertions, deletions)) = &self.preview {
             changes.base.clone_from(base);
             changes.insertions = *insertions;
@@ -560,7 +567,9 @@ impl Worker {
                         self.open(thread);
                         self.show_kept_thread().await;
                     }
-                    Action::Send { thread, message } => self.not_sent(thread, message, "Not connected."),
+                    Action::Send { thread, message } => {
+                        self.not_sent(thread, message, NOT_CONNECTED, false);
+                    }
                     Action::Branches { .. } => {}
                     Action::Stop { .. }
                     | Action::Queued { .. }
@@ -626,14 +635,14 @@ impl Worker {
                         self.open(thread);
                         self.show_kept_thread().await;
                     }
-                    Action::Send { thread, message } => self.not_sent(thread, message, "Not connected."),
+                    Action::Send { thread, message } => {
+                        self.not_sent(thread, message, NOT_CONNECTED, false);
+                    }
                     Action::Stop { .. }
                     | Action::Queued { .. }
-                    | Action::Branches { .. }
                     | Action::Switch { .. }
-                    | Action::LoadOlder
-                    | Action::RetryNow => {}
-                    Action::Run(_) => self.fail("Not connected."),
+                    | Action::Run(_) => self.fail("Not connected."),
+                    Action::Branches { .. } | Action::LoadOlder | Action::RetryNow => {}
                     Action::Close => {
                         self.give_up();
                         return Err(Closed);
@@ -710,6 +719,11 @@ impl Worker {
         self.details.forget_requests();
         if let Some(run) = &mut self.run {
             run.request = None;
+            // Its terminal was not opened, and is not asked for again.
+            if !run.opened {
+                run.failed("The connection broke before the server answered.");
+                self.publish_run();
+            }
         }
         if let Some(thread) = &mut self.thread
             && thread.view().older == crate::thread::Older::Loading
@@ -797,6 +811,8 @@ impl Worker {
         if let Some(run) = &mut self.run {
             run.attach(link).await?;
         }
+        // Not what has waited too long, say while the machine slept.
+        self.expire();
         for command in &mut self.commands {
             command.send(link).await?;
         }

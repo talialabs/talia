@@ -973,6 +973,7 @@ fn form(look: &Look, typed: &Form, saving: bool) -> El {
         }))
         .child(
             row()
+                .key("action-buttons")
                 .gap(8.0)
                 .children(delete)
                 .child(el().grow(1.0))

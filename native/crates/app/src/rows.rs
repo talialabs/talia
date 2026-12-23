@@ -200,9 +200,10 @@ fn item_row(item: &Item, shown: &Shown) -> El {
             user(look, &words, &attached, shown.pictures)
                 .children(diff_comments::sent(look, context))
         }
-        Kind::Assistant { text, streaming } => {
-            said(look, &item.id, text, *streaming, shown.code).pb(10.0)
-        }
+        // As deep as under an answer with its copy button, which it becomes when the turn ends.
+        Kind::Assistant { text, streaming } => col()
+            .pb(10.0)
+            .child(said(look, &item.id, text, *streaming, shown.code)),
         Kind::Plan { text, streaming } => plan::card(item, text, *streaming, shown),
         Kind::Reasoning { text, .. } => {
             let words = work::line(item, shown.root);
@@ -390,7 +391,7 @@ fn markdown(
                 main.notify(Notice::error("Unable to open link").text(url.to_string()));
             }
         });
-    code_blocks_view::frames(markdown, look, &key, words, code)
+    code_blocks_view::frames(markdown, look, &key, words, streaming, code)
         .build(&look.kit)
         // It makes itself a group, and a selection would end with the message.
         .selection_group(false)
