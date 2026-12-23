@@ -7,6 +7,7 @@
 pub mod feature;
 pub mod flavor;
 pub mod models;
+mod notes;
 pub mod settings;
 pub mod status;
 

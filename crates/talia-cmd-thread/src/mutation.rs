@@ -14,7 +14,7 @@ use talia_model::{
 };
 use talia_rules::is_active_run;
 
-use crate::helpers::{load_thread, refuse, unbuilt_what, value};
+use crate::helpers::{load_thread, refuse, value};
 use crate::updates::{self, Computed};
 use crate::{Services, archive, checks, group, guest, model, tools};
 
@@ -213,9 +213,6 @@ async fn refusals(
             if !records.runs.is_empty() || !records.messages.is_empty() {
                 return no(format!("Thread {id} is no longer empty."));
             }
-        }
-        if update.linked_pull_request.is_some() {
-            return Err(unbuilt_what(cx, command, "Linking a pull request"));
         }
     }
     let archived = thread.archived_at.is_some();
