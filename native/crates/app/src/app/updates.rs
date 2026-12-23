@@ -442,6 +442,7 @@ impl Main {
         self.updates.after = old.after;
         self.updates.dismissed = old.dismissed;
         self.updates.presses = old.presses;
+        self.take_over_installs(old.installs);
         let Some(mut run) = old.run else {
             return;
         };

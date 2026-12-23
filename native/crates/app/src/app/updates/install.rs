@@ -27,11 +27,15 @@ struct Followed {
     pending: Option<&'static str>,
     /// Why the last call did not work.
     error: Option<String>,
+    /// It ran over a connection that is gone, and the new one has not said how it is.
+    unheard: bool,
 }
 
 impl Followed {
     fn busy(&self) -> bool {
-        self.pending.is_some() || self.install.as_ref().is_some_and(Install::active)
+        self.pending.is_some()
+            || self.unheard
+            || self.install.as_ref().is_some_and(Install::active)
     }
 }
 
@@ -177,20 +181,35 @@ impl Main {
             self.need_session();
         }
         for instance in wanted {
-            if self.updates.installs.of(&instance).is_some() {
-                continue;
+            if self.updates.installs.of(&instance).is_none() {
+                self.follow_install(instance, None);
             }
-            let follow = Follow::always(install::SUBSCRIBE, install::payload(&instance));
-            let heard = instance.clone();
-            let number = self.follow(follow, move |main, news| main.install_news(&heard, news));
-            self.updates.installs.followed.push(Followed {
-                instance,
-                number,
-                install: None,
-                lost: None,
-                pending: None,
-                error: None,
-            });
+        }
+    }
+
+    fn follow_install(&mut self, instance: String, state: Option<Install>) {
+        let follow = Follow::always(install::SUBSCRIBE, install::payload(&instance));
+        let heard = instance.clone();
+        let number = self.follow(follow, move |main, news| main.install_news(&heard, news));
+        self.updates.installs.followed.push(Followed {
+            instance,
+            number,
+            unheard: state.as_ref().is_some_and(Install::active),
+            install: state,
+            lost: None,
+            pending: None,
+            error: None,
+        });
+    }
+
+    /// The server was paired again: what runs there is followed over the new connection.
+    pub(super) fn take_over_installs(&mut self, old: State) {
+        for one in old.followed.into_iter().filter(Followed::busy) {
+            self.follow_install(one.instance, one.install);
+            // Also one that had only been asked for.
+            if let Some(last) = self.updates.installs.followed.last_mut() {
+                last.unheard = true;
+            }
         }
     }
 
@@ -199,19 +218,22 @@ impl Main {
             return;
         };
         match news {
+            // What was last heard stands until the new connection says how it is.
             News::Again => {
-                one.install = None;
+                one.unheard = one.busy();
                 one.lost = None;
             }
             News::Values(states) => {
                 if let Some(state) = states.last().and_then(Install::read) {
                     one.install = Some(state);
+                    one.unheard = false;
                 }
             }
             News::Ended(why) => {
                 let why = why.map(|refusal| update::words(&refusal));
                 one.lost = Some(why.unwrap_or_else(|| "The setup status ended.".to_owned()));
                 one.install = None;
+                one.unheard = false;
             }
         }
         // One that nobody looks at is followed only while it runs.

@@ -606,6 +606,22 @@ fn an_installation_is_followed_after_the_page_and_holds_the_restart() {
     assert!(followed(&runtime, UPDATE_SERVER_PROGRESS).is_some());
 }
 
+#[test]
+fn an_installation_nobody_looks_at_outlives_a_lost_connection() {
+    let mut runtime = scene("update-installing");
+    runtime.update(|app, _| app.main_mut().expect("main").close_settings());
+    settle(&mut runtime);
+    let (number, _) = followed(&runtime, install::SUBSCRIBE).expect("followed");
+    let news = News::Again;
+    hear(&mut runtime, Event::Streamed { number, news });
+    assert!(
+        !actions(&runtime)
+            .iter()
+            .any(|one| matches!(one, Action::Unfollow { number: n } if *n == number))
+    );
+    assert!(says(&runtime, "Wait for the installation of Antigravity"));
+}
+
 /// What talia's own server says: who may update it, and that it never replaces itself. No
 /// program is run: the provider that is asked for does not exist.
 #[test]
