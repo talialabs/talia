@@ -202,7 +202,7 @@ exec {top}/tools/fake-claude "$@"
     write(f"{home}/.bashrc", f'export PATH="{top}/tools:$PATH"\n')
     write(f"{home}/.profile", '. "$HOME/.bashrc"\n')
     # Ubuntu does not let a browser outside of the usual places have its sandbox.
-    environment = (f"HOME={home}\nTALIA_TEST_SESSION={SECRET}\nTALIA_MODEL_MANIFEST_URL=\nT3CODE_SERVER_BROWSER_SANDBOX=0\n")
+    environment = (f"HOME={home}\nTALIA_TEST_SESSION={SECRET}\nTALIA_MODEL_MANIFEST_URL=\nT3CODE_SERVER_BROWSER_SANDBOX=0\nTALIA_AGENT_SCOPES=\n")
     switch = "TALIA_AGENT_SCOPES=1\n"
     write(f"{data}/service.env", environment)
     write(f"{data}/userdata/settings.json", json.dumps({"textGenerationModelSelection": {"instanceId": "claudeAgent", "model": "claude-haiku-4-5"}}))

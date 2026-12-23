@@ -242,7 +242,10 @@ mod shortcuts_scenes;
 mod shortcuts_view;
 pub mod sidebar;
 pub mod sign_in_scenes;
+mod sign_in_terminal_view;
 mod sign_in_view;
+mod snapshot_settings_scenes;
+mod snapshot_settings_view;
 mod snooze_dialog;
 mod snooze_options_view;
 pub mod speaker;
@@ -466,6 +469,7 @@ fn host_in(
     host.on_ready(move |window| {
         let system = notify.then(|| app::alerts::System::new(window.clone(), handle.clone()));
         let menus = menus.clone();
+        let keys = handle.clone();
         handle.update(|app, tx| {
             tx.instant();
             app.notices.system = system;
@@ -474,6 +478,7 @@ fn host_in(
                 let now = std::time::SystemTime::now();
                 talia_native_client::snapshot::sweep(&std::env::temp_dir(), now);
             }
+            app.hotkeys = Some(app::snapshot_keys::system(keys));
             if cfg!(target_os = "macos") {
                 app.menu_bar = Some(Box::new(move |paired, rules| {
                     // Where the menu bar cannot be changed it stays as it is.
@@ -482,6 +487,7 @@ fn host_in(
                 }));
             }
             app.resume();
+            app.sync_snapshot_shortcut();
         });
     })
 }
@@ -584,25 +590,19 @@ const MARGIN: f32 = 8.0;
 /// Half of what is between two panes.
 const HALF_GAP: f32 = 4.0;
 
-/// A press in the pane gives it the keyboard, whatever the press does.
+/// A press in the pane gives it the keyboard, whatever the press does, and takes the caret out of
+/// any other: what is typed next is for nobody then, or for the field that was pressed.
 fn claims(pane: El, id: app::PaneId) -> El {
-    let on = move |app: &mut App, act: fn(&mut Main, app::PaneId)| {
-        if let Some(main) = app.main_mut() {
-            act(main, id);
-        }
-    };
     pane.on_hover_change(move |app: &mut App, over: bool, _: &mut Tx| {
-        on(
-            app,
-            if over {
-                |main, id| main.hover_pane(id, true)
-            } else {
-                |main, id| main.hover_pane(id, false)
-            },
-        );
+        if let Some(main) = app.main_mut() {
+            main.hover_pane(id, over);
+        }
     })
-    .on_any_press(move |app: &mut App, _, _, _: &mut Tx| {
-        on(app, Main::pressed_pane);
+    .on_any_press(move |app: &mut App, _, _, tx: &mut Tx| {
+        if let Some(main) = app.main_mut() {
+            main.pressed_pane(id);
+        }
+        pane_view::pressed_beside(app, tx);
     })
 }
 
