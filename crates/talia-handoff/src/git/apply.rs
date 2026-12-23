@@ -47,6 +47,9 @@ enum Step {
         commit: String,
     },
     Worktree(String),
+    /// Our lock on it. A step of its own, so that no other lock is taken off:
+    /// git removes no locked worktree.
+    Locked(String),
 }
 
 struct Undo {
@@ -120,10 +123,13 @@ impl Undo {
                     };
                     self.repo.run(&self.root, &args).await.map(|_| ())
                 }
-                Step::Worktree(path) => {
-                    // git removes no locked one. Fails where it is not locked.
+                Step::Locked(path) => {
+                    // Fails where a stop came before the lock did.
                     let unlock = ["worktree", "unlock", &path];
                     let _ = self.repo.run(&self.root, &unlock).await;
+                    Ok(())
+                }
+                Step::Worktree(path) => {
                     let args = ["worktree", "remove", "--force", &path];
                     self.repo.run(&self.root, &args).await.map(|_| ())
                 }
@@ -390,8 +396,16 @@ async fn add_worktree(
     };
     repo.run(&root, &args).await?;
     // Until it is filled, so that what a kill leaves is known to be unfinished.
+    // First, as above: a stop can fall between the lock and its answer.
+    undo.steps.push(Step::Locked(folder.to_owned()));
     let lock = ["worktree", "lock", "--reason", FILLING, folder];
-    repo.run(&root, &lock).await?;
+    if let Err(error) = repo.run(&root, &lock).await {
+        // Refused, so a lock that is there is not ours.
+        if !request.stop.is_cancelled() {
+            undo.steps.pop();
+        }
+        return Err(error);
+    }
     let head = repo.out(Path::new(folder), &["rev-parse", "HEAD"]).await?;
     if head != sent.tip {
         return Err(refused(

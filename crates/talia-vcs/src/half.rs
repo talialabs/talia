@@ -6,6 +6,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use talia_git::resolve_path;
 
@@ -17,6 +18,10 @@ use crate::undo::{as_git_writes, is_record_of, quoted};
 
 const WAIT: &str = "If git is still at work there, wait for it.";
 
+/// How long a creation of this server's is waited for: a filter that hangs must
+/// not hold every terminal and git action for good.
+const CREATION_WAIT: Duration = Duration::from_secs(30);
+
 /// An unfinished worktree, as git has it.
 #[derive(Clone)]
 struct Half {
@@ -24,6 +29,8 @@ struct Half {
     at: PathBuf,
     /// The repository it is of, to run git in.
     repository: PathBuf,
+    /// The git folder of that.
+    common: PathBuf,
     /// Git's record of it.
     record: PathBuf,
 }
@@ -35,8 +42,13 @@ impl Half {
     }
 
     fn command(&self) -> String {
-        let (repository, at) = (quoted(&self.repository), quoted(&self.at));
-        format!("`git -C {repository} worktree remove -f -f {at}`")
+        // Where `safe.bareRepository` is `explicit`, git does not find a bare
+        // repository, or a submodule's git folder, unless it is named.
+        let of = match self.common.ends_with(".git") {
+            true => format!("-C {}", quoted(&self.repository)),
+            false => format!("--git-dir={}", quoted(&self.common)),
+        };
+        format!("`git {of} worktree remove -f -f {}`", quoted(&self.at))
     }
 
     /// Why nothing may work in it, with `again` for what happens afterwards.
@@ -87,11 +99,12 @@ fn half_around(folder: &Path) -> Option<Half> {
     let common = resolve_path(&record, common.trim_end());
     let repository = match common.parent() {
         Some(parent) if common.ends_with(".git") => parent.to_owned(),
-        _ => common,
+        _ => common.clone(),
     };
     Some(Half {
         at: at.to_owned(),
         repository,
+        common,
         record,
     })
 }
@@ -109,6 +122,7 @@ fn half_gone(common: &Path, repository: &Path, worktree: &Path) -> Option<Half> 
     Some(Half {
         at: worktree.to_owned(),
         repository: repository.to_owned(),
+        common: common.to_owned(),
         record,
     })
 }
@@ -197,7 +211,8 @@ impl Services {
         ))
     }
 
-    /// What `look` finds once no creation of this server is at work on it.
+    /// What `look` finds once no creation of this server is at work on it, or
+    /// after [`CREATION_WAIT`], whose sentence says to wait.
     async fn settled(
         &self,
         look: impl Fn() -> Option<Half> + Clone + Send + 'static,
@@ -207,7 +222,9 @@ impl Services {
             return Some(half);
         };
         let git = &self.workflow.git;
-        git.creation_over(&half.repository, &branch).await;
+        let over = git.creation_over(&half.repository, &branch);
+        // Over or not, what is there now is what counts.
+        let _ = tokio::time::timeout(CREATION_WAIT, over).await;
         looked(look).await
     }
 }
