@@ -2,6 +2,7 @@
 //! `AcpSessionRuntime.ts` that an agent speaking the first version needs.
 
 use std::collections::{BTreeSet, HashMap};
+use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -13,6 +14,8 @@ use tokio::sync::{oneshot, watch};
 
 use crate::error::{AUTH_REQUIRED, AcpError, INTERNAL_ERROR, INVALID_PARAMS};
 use crate::js::{Object, object, text, trimmed};
+use crate::opening::Opening;
+pub use crate::opening::Startup;
 use crate::update::mode_of_config;
 use crate::v2;
 use crate::wire::{self, Later, Peer, Wire};
@@ -37,6 +40,15 @@ pub trait Listener: Send + Sync {
     fn notification(&self, _runtime: &Arc<Runtime>, _method: &str, _params: &Value) {}
     /// The process is gone.
     fn closed(&self, runtime: &Arc<Runtime>, error: &AcpError);
+    /// The way to sign in that is asked for, where one is configured and the
+    /// agent may no longer offer it. `initialized` is its answer to the greeting.
+    fn sign_in_method(&self, configured: &str, _initialized: &Value) -> String {
+        configured.to_owned()
+    }
+    /// Why the release that greeted is not to be used, where it is not.
+    fn refusal(&self, _initialized: &Value, _command: &Command) -> Option<String> {
+        None
+    }
 }
 
 /// What the agent is told when it starts.
@@ -85,12 +97,15 @@ pub struct Runtime {
     commands: watch::Sender<HashMap<String, BTreeSet<String>>>,
     launch: Launch,
     settings: Mutex<Settings>,
+    listener: Arc<dyn Listener>,
     clock: Arc<dyn Clock>,
     /// How many prompts the agent works on.
     prompts: watch::Sender<usize>,
     /// Version 2: the number of the prompt whose turn the agent works on, and
     /// who waits for the turn to go idle.
     ending: Mutex<Option<(i64, oneshot::Sender<Value>)>>,
+    /// Set for an agent whose first prompt is held ([`Startup`]).
+    opening: std::sync::OnceLock<Arc<Opening>>,
 }
 
 struct Ears {
@@ -119,6 +134,9 @@ impl Peer for Ears {
             v2::update(&mut params);
         }
         runtime.observe(&params);
+        if let Some(opening) = runtime.opening.get() {
+            opening.heard(&params);
+        }
         let ended = v2.then(|| runtime.idle(&params)).flatten();
         let later = self.listener.update(&runtime, params);
         // Only now: what came before the end is part of the turn.
@@ -235,7 +253,7 @@ impl Runtime {
     ) -> Result<Arc<Self>, AcpError> {
         let ears = Arc::new(Ears {
             runtime: std::sync::OnceLock::new(),
-            listener,
+            listener: Arc::clone(&listener),
         });
         let peer = Arc::clone(&ears);
         let heard_by = Arc::clone(&clock);
@@ -245,9 +263,11 @@ impl Runtime {
             commands: watch::Sender::default(),
             launch,
             settings: Mutex::default(),
+            listener,
             clock,
             prompts: watch::Sender::new(0),
             ending: Mutex::default(),
+            opening: std::sync::OnceLock::new(),
         });
         let _ = ears.runtime.set(Arc::downgrade(&runtime));
         let greeted = runtime.within_startup("initialize", runtime.greet()).await;
@@ -286,13 +306,17 @@ impl Runtime {
             "clientInfo": client_info,
         });
         let answer = self.wire.request("initialize", params).await?;
-        {
+        let initialized = {
             let mut settings = self.settings();
             settings.v2 = v2::greeted(&answer);
             settings.initialized = match settings.v2 {
                 true => v2::initialized(&answer),
                 false => answer,
             };
+            settings.initialized.clone()
+        };
+        if let Some(why) = self.listener.refusal(&initialized, &self.launch.command) {
+            return Err(AcpError::request(INTERNAL_ERROR, why));
         }
         if self.launch.authenticate_eagerly {
             self.authenticate().await?;
@@ -303,10 +327,11 @@ impl Runtime {
     /// The configured way to sign in, or else the first one the agent can do
     /// by itself (`selectAcpAgentAuthMethod`).
     fn auth_method(&self) -> Option<String> {
-        if self.launch.auth_method.is_some() {
-            return self.launch.auth_method.clone();
-        }
         let settings = self.settings();
+        if let Some(configured) = &self.launch.auth_method {
+            let initialized = &settings.initialized;
+            return Some(self.listener.sign_in_method(configured, initialized));
+        }
         let offered = settings.initialized["authMethods"].as_array()?;
         let own = offered
             .iter()
@@ -711,6 +736,11 @@ impl Runtime {
         Ok(())
     }
 
+    /// Holds the first prompt as `startup` says. Called once, before any.
+    pub(crate) fn hold_first_prompt(&self, startup: Arc<dyn Startup>) {
+        let _ = self.opening.set(Opening::new(startup));
+    }
+
     /// Sends a prompt; the answer comes when the agent is done with it. The
     /// number is for [`Runtime::waits_for`].
     ///
@@ -754,10 +784,16 @@ impl Runtime {
             }
             false => (false, None),
         };
+        let opening = self.opening.get().filter(|opening| !opening.is_done());
         let (id, answer) = match busy {
             true => (0, None),
             false => {
-                let (id, answer) = self.wire.numbered("session/prompt", params);
+                let (id, unsent) = self.wire.reserve("session/prompt", params);
+                let answer: Pin<Box<dyn Future<Output = Result<Value, AcpError>> + Send>> =
+                    match opening {
+                        Some(opening) => Box::pin(opening.send(Arc::clone(&self.clock), unsent)),
+                        None => Box::pin(unsent.send()),
+                    };
                 (id, Some(answer))
             }
         };
@@ -836,6 +872,10 @@ impl Runtime {
     /// Asks the agent to stop its prompt and waits until it did. An agent that
     /// does not is stopped itself.
     pub async fn cancel(&self) -> Result<(), AcpError> {
+        // What waits for its turn to be written is dropped as well.
+        if let Some(opening) = self.opening.get() {
+            opening.stop();
+        }
         let session = self.session();
         self.wire
             .notify("session/cancel", json!({"sessionId": session}));

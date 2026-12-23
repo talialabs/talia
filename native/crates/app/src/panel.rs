@@ -84,23 +84,39 @@ fn card(look: &Look, main: &Main, now: Millis) -> El {
                 ))
                 .children(git_actions::editors(look, main))
                 .child(line(look, &icons::FOLDER, checkout))
-                .children(
-                    branch
-                        .map(|branch| git_actions::beside(look, main, switch(look, main, branch))),
-                )
+                // Keys from here on: what is above a part comes and goes, and it must not move.
+                .children(branch.map(|branch| {
+                    let row = git_actions::beside(look, main, switch(look, main, branch));
+                    col().key("on-branch").child(row)
+                }))
                 // Its list opens under it.
                 .children(choose::menu(look, main).filter(|_| main.menu() == Some(Menu::Branch)))
-                .children(git_actions::under(look, main, now))
+                .child(
+                    col()
+                        .key("git")
+                        .children(git_actions::under(look, main, now)),
+                )
                 .children(
                     main.view
                         .changes
                         .as_ref()
                         .map(|changes| changed(look, changes)),
                 )
-                .children(actions::rows(look, main)),
+                .child(
+                    col()
+                        .key("thread-actions")
+                        .children(actions::rows(look, main)),
+                )
+                .child(
+                    col()
+                        .key("linked-issues")
+                        .children(crate::issue_links_view::card(look, main)),
+                ),
         )
         .children(limits::section(look, main, now))
-        .children(context.map(|context| filled(look, context)))
+        .children(context.map(|context| filled(look, main, context)))
+        .children(crate::forks_view::lineage(look, main))
+        .children(crate::forks_view::side_chats(look, main))
         .on_key(choose::key)
 }
 
@@ -180,9 +196,12 @@ fn changed(look: &Look, changes: &Changes) -> El {
         .child(count(format!("-{}", changes.deletions)).ml(7.0))
 }
 
+/// How long the bar of a full context is.
+const BAR: f32 = 76.0;
+
 /// How full the context is: a bar and a percentage, the number of tokens when the agent does not say
 /// how many fit, or that it has said nothing.
-fn filled(look: &Look, context: Option<ContextUsage>) -> El {
+fn filled(look: &Look, main: &Main, context: Option<ContextUsage>) -> El {
     let share = context.and_then(|context| {
         let max = context.max_tokens.filter(|max| *max > 0)?;
         #[expect(clippy::cast_precision_loss, reason = "a share of a few pixels")]
@@ -195,18 +214,18 @@ fn filled(look: &Look, context: Option<ContextUsage>) -> El {
         (None, None) => "N/A".to_owned(),
     };
     let bar = share.map(|share| {
-        el().w(104.0)
+        el().w(BAR)
             .h(4.0)
             .radius(2.0)
             .fill(look.text.alpha(0.1))
-            .child(el().w(104.0 * share).h(4.0).radius(2.0).fill(look.muted))
+            .child(el().w(BAR * share).h(4.0).radius(2.0).fill(look.muted))
     });
     // The other rows' padding, and the card's inner one.
     row()
         .key("context")
         .h(28.0)
         .pl(12.0)
-        .pr(10.0)
+        .pr(2.0)
         .gap(10.0)
         .items_center()
         .label(format!("Context: {words}"))
@@ -219,6 +238,41 @@ fn filled(look: &Look, context: Option<ContextUsage>) -> El {
         )
         .children(bar)
         .child(text(words).font(SMALL_MEDIUM).color(look.muted))
+        .child(compacts(look, main))
+}
+
+/// Compacts the context. While it cannot, it says why when the pointer rests on it.
+fn compacts(look: &Look, main: &Main) -> El {
+    let reason = main.compact_unavailable();
+    let words = reason.unwrap_or("Compact context");
+    let ink = if reason.is_some() {
+        look.faint
+    } else {
+        look.muted
+    };
+    let button = row()
+        .key("compact")
+        .role("button")
+        .label(words)
+        .help(words)
+        .help_above()
+        .w(24.0)
+        .h(24.0)
+        .radius(6.0)
+        .items_center()
+        .justify_center()
+        .child(icon(&icons::MINIMIZE, 14.0).color(ink));
+    if reason.is_some() {
+        return button.disabled(true);
+    }
+    button
+        .focusable(true)
+        .hover_fill(look.hover)
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.compact();
+            }
+        })
 }
 
 /// `61234` as `61k`, `1000000` as `1m`.

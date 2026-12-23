@@ -62,8 +62,7 @@ events with and without deltas and compact form.
 
 ## What is missing
 
-- Awareness, pull request snapshots, and reading a forge URL out of a legacy
-  `linkedPullRequest` (the stored repository is used).
+- Awareness and pull request snapshots.
 - `getWorktreeThreadIds` is in `talia-vcs`, beside the removal of worktrees.
 - The keys of the snapshot's objects are not in upstream's order (`projects`
   comes before `threads`, and a compact row's keys are moved about). Nothing reads
@@ -79,3 +78,7 @@ events with and without deltas and compact form.
 - Rows upstream writes for a thread can change nothing the client sees, and then
   nothing (or a bare `cursor`) is sent. The stream test ends every batch with a
   removed made-up project, so that "nothing" can be asserted without waiting.
+
+## What the redesigned web app reads
+
+- The archived threads carry `messageCount`.

@@ -331,6 +331,18 @@ const queued = [
     ],
     command: message(2, auto),
   },
+  // The stopped run is the last one, and its worktree is still missing: the
+  // continuation waits behind it.
+  {
+    name: "resume-after-stopped-setup",
+    prepare: [
+      ...thread,
+      send(1, { dispatchMode: { type: "defer_start", workspaceStrategy: worktree } }),
+      other("run.interrupt", { runId: run(1) }),
+      { advance: 1000 },
+    ],
+    command: message(2, { text: "Continue", manualContinuationOfRunId: run(1) }),
+  },
   {
     name: "queue-held-idle",
     prepare: [

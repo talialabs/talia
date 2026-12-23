@@ -10,7 +10,7 @@ use talia_prims::clock::{Clock, ManualClock, Sleep};
 
 use super::{World, world_of};
 use crate::engine::RunError;
-use crate::signals::Sender;
+use crate::signals::{Address, Delivery, Sender};
 use crate::store;
 
 /// Upstream's own example (`docs/user/workflows.md`), with its step counted.
@@ -107,6 +107,71 @@ async fn a_question_outlives_a_restart_and_is_answered_once() {
         .await
         .unwrap();
     assert_eq!(world.log(), "x");
+}
+
+#[tokio::test]
+async fn an_agent_or_a_person_answers_by_signal_or_takes_the_question_away() {
+    let Some(mut world) = world_of(RELEASE).await else {
+        return;
+    };
+    let run = world.start("k").await;
+    world.reaches(&run, "waiting").await;
+    world.restart().await;
+    world.reaches(&run, "waiting").await;
+    let ship = Address::Run {
+        run_id: run.clone(),
+        wait: "ship".to_owned(),
+    };
+    let send = |world: &World, value: Value| {
+        let engine = world.engine.clone();
+        let address = ship.clone();
+        async move {
+            let by = Some("An agent".to_owned());
+            engine
+                .signal_from(address, value, "one".to_owned(), by)
+                .await
+        }
+    };
+    // A signal answers only as the question allows.
+    let refused = send(&world, json!({ "choice": "Hold" })).await;
+    assert!(matches!(refused, Err(RunError::Input(_))));
+    let claimed = json!({ "choice": "Ship", "answeredBy": "the user" });
+    assert!(matches!(
+        send(&world, claimed.clone()).await,
+        Ok(Delivery::Delivered)
+    ));
+    world.reaches(&run, "completed").await;
+    let row = world.run_row(&run).await;
+    // Who answered is the client's name, whatever the value says.
+    assert_eq!(
+        row.result_json.as_deref(),
+        Some(r#"{"shipped":"An agent"}"#)
+    );
+    assert!(matches!(
+        send(&world, claimed).await,
+        Ok(Delivery::AlreadyDelivered)
+    ));
+
+    let asked = world.start("k2").await;
+    world.reaches(&asked, "waiting").await;
+    let taken = world
+        .engine
+        .withdraw_question(&asked, "ship", "thread t", None)
+        .await;
+    assert!(taken.unwrap());
+    world.reaches(&asked, "stopped").await;
+    for (run, open) in [(&asked, "ship"), (&run, "nothing")] {
+        let taken = world
+            .engine
+            .withdraw_question(run, open, "thread t", None)
+            .await;
+        assert!(!taken.unwrap());
+    }
+    let missing = world
+        .engine
+        .withdraw_question("none", "ship", "thread t", None)
+        .await;
+    assert!(matches!(missing, Err(RunError::NotFound(_))));
 }
 
 #[tokio::test]

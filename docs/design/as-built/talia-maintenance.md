@@ -2,8 +2,8 @@
 
 Which newer release of a provider's CLI is out, the settings' one-click update
 (`server.updateProvider`) and the updates that run by themselves
-(`autoUpdateProviders`, off by default), for Claude, Codex, OpenCode, fx, Pi and
-Antigravity. Kiro (it updates itself) and agents of the ACP registry offer
+(`autoUpdateProviders`, off by default), for Claude, Codex, OpenCode, fx, Pi,
+Antigravity and Muse. Kiro (it updates itself) and agents of the ACP registry offer
 neither, as upstream.
 
 ## What exists
@@ -23,6 +23,11 @@ neither, as upstream.
   newer. The person's own `codex`, run for such an account, is offered nothing.
 - Pi: as the others, and `pi update --self` where no package holds it. Pi's
   binary release refuses that, unless Pi was told its own update command.
+- Muse (`muse.rs`): the newest release of its channel
+  (`MUSE_CHANNEL`, Muse's two only), in Muse's own order (`1.4.4-R2` before
+  `R10`). Its launcher updates itself when run with the variables that force it;
+  a binary on its own, and one that mise holds, is left to its owner (of mise's
+  nothing is said).
 - `latest.rs`: the newest release, asked of whoever installed it (`npm`,
   `pnpm`, `bun`, `brew`, Claude's, fx's or Antigravity's release channel),
   kept for an hour. So is how it was installed, which an update finds out

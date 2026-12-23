@@ -22,11 +22,12 @@ const TITLES: [&str; 5] = [
     "Run invoke_subagent",
 ];
 
-const SWARM_TOOLS: [&str; 4] = ["swarm", "post_message", "read_board", "swarm_wait"];
+pub(crate) const SWARM_TOOLS: [&str; 4] = ["swarm", "post_message", "read_board", "swarm_wait"];
 
 /// The tool input is untrusted: a huge `n` must not make a launch per worker.
 const MAX_LAUNCHES: usize = 64;
 
+#[derive(Clone)]
 pub(crate) struct Launch {
     pub role: String,
     pub prompt: String,
@@ -38,14 +39,14 @@ fn said<'a>(record: Option<&'a Value>, key: &str) -> Option<&'a str> {
     (!text.is_empty()).then_some(text)
 }
 
-fn meta(call: &ToolCall) -> Option<&Value> {
+pub(crate) fn meta(call: &ToolCall) -> Option<&Value> {
     let of = |key: &str| call.data.get(key).filter(|value| !value.is_null());
     of("meta").or_else(|| of("_meta"))
 }
 
 /// One of the `swarm` tools, and what it is asked to do
 /// (`identifyAntigravitySwarmToolCall`).
-fn swarm(call: &ToolCall) -> Option<(&'static str, Option<&str>)> {
+pub(crate) fn swarm(call: &ToolCall) -> Option<(&'static str, Option<&str>)> {
     let own = meta(call).and_then(|meta| meta.get("antigravity")?.get("swarm"));
     let named = own.and_then(|own| own.get("tool")?.as_str());
     let named = SWARM_TOOLS.into_iter().find(|tool| Some(*tool) == named);

@@ -1,0 +1,266 @@
+//! The keys for threads: next, previous, by number; the arrows in the search.
+
+use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use serde_json::json;
+use talia_native::app::App;
+use talia_native::app::settings::Page;
+use talia_native::{SIZE, host_with};
+use talia_native_client::Store;
+use talia_native_testing::{Home, Server};
+
+use crate::server::{now, until};
+use crate::window::main_of;
+use crate::{FRAME, enter, scene, settle};
+
+/// ⌘ on macOS, Control elsewhere, as the window system reports it.
+fn primary() -> Mods {
+    Mods {
+        cmd: true,
+        ctrl: !cfg!(target_os = "macos"),
+        logo: cfg!(target_os = "macos"),
+        ..Mods::default()
+    }
+}
+
+fn press(runtime: &mut Runtime<App>, key: Key, mods: Mods) {
+    runtime.key(KeyEvent { key, mods });
+    settle(runtime);
+}
+
+fn letter(runtime: &mut Runtime<App>, letter: char) {
+    press(runtime, Key::Command(letter), primary());
+}
+
+fn step(runtime: &mut Runtime<App>, back: bool) {
+    let mods = Mods {
+        shift: true,
+        ..primary()
+    };
+    press(runtime, Key::Command(if back { '{' } else { '}' }), mods);
+}
+
+fn open(runtime: &Runtime<App>) -> &str {
+    main_of(runtime).thread_id().expect("an open thread")
+}
+
+fn focused(runtime: &Runtime<App>) -> String {
+    let elements = runtime.elements();
+    let focused = elements.iter().find(|element| element.focused);
+    focused
+        .map(|element| element.path.clone())
+        .unwrap_or_default()
+}
+
+#[test]
+fn next_and_previous_go_down_and_up_the_sidebar_from_the_message_field_too() {
+    let mut runtime = scene("tools");
+    let order = main_of(&runtime).listed_order();
+    assert!(order.len() > 3, "{order:?}");
+    let at = order
+        .iter()
+        .position(|id| id == open(&runtime))
+        .expect("listed");
+    runtime.click("message");
+    step(&mut runtime, false);
+    assert_eq!(open(&runtime), order[(at + 1) % order.len()]);
+    step(&mut runtime, true);
+    assert_eq!(open(&runtime), order[at]);
+    // Control and Tab do the same.
+    let control = Mods {
+        ctrl: true,
+        cmd: !cfg!(target_os = "macos"),
+        ..Mods::default()
+    };
+    press(&mut runtime, Key::Tab, control);
+    assert_eq!(open(&runtime), order[(at + 1) % order.len()]);
+    press(
+        &mut runtime,
+        Key::Tab,
+        Mods {
+            shift: true,
+            ..control
+        },
+    );
+    assert_eq!(open(&runtime), order[at]);
+    // Nothing of this is typed, and the message field has the keyboard.
+    assert_eq!(&*main_of(&runtime).draft.text, "");
+    assert!(
+        focused(&runtime).contains("/message/"),
+        "{}",
+        focused(&runtime)
+    );
+}
+
+#[test]
+fn a_number_opens_the_thread_in_that_place_and_a_folded_shelf_is_not_counted() {
+    let mut runtime = scene("tools");
+    let order = main_of(&runtime).listed_order();
+    letter(&mut runtime, '3');
+    assert_eq!(open(&runtime), order[2]);
+    letter(&mut runtime, '1');
+    assert_eq!(open(&runtime), order[0]);
+    // The settled threads are folded away, until their shelf is opened.
+    assert!(!order.iter().any(|id| id == "t7"), "{order:?}");
+    runtime.click("Settled");
+    settle(&mut runtime);
+    let opened = main_of(&runtime).listed_order();
+    assert!(opened.len() > order.len() && opened.iter().any(|id| id == "t7"));
+    // There is no tenth place, and a number past the end does nothing.
+    let before = open(&runtime).to_owned();
+    letter(&mut runtime, '9');
+    if opened.len() < 9 {
+        assert_eq!(open(&runtime), before);
+    }
+}
+
+#[test]
+fn the_arrows_choose_a_result_of_the_search() {
+    let mut runtime = scene("tools");
+    runtime.click("search");
+    settle(&mut runtime);
+    assert!(
+        focused(&runtime).contains("search"),
+        "{}",
+        focused(&runtime)
+    );
+    for letter in "harbour".chars() {
+        press(&mut runtime, Key::Text(letter.to_string()), Mods::default());
+    }
+    let first = main_of(&runtime).found_thread().expect("a result");
+    press(&mut runtime, Key::Down, Mods::default());
+    let second = main_of(&runtime).found_thread().expect("a result");
+    assert_ne!(first, second);
+    press(&mut runtime, Key::Up, Mods::default());
+    assert_eq!(main_of(&runtime).found_thread(), Some(first));
+    press(&mut runtime, Key::Down, Mods::default());
+    press(&mut runtime, Key::Enter, Mods::default());
+    assert_eq!(open(&runtime), second);
+    // The search stays, as in the web app.
+    assert_eq!(&*main_of(&runtime).search.text, "harbour");
+    assert!(
+        focused(&runtime).contains("/message/"),
+        "{}",
+        focused(&runtime)
+    );
+    // Escape empties the search, and the next one leaves it.
+    runtime.click("search");
+    settle(&mut runtime);
+    press(&mut runtime, Key::Text("h".into()), Mods::default());
+    press(&mut runtime, Key::Escape, Mods::default());
+    assert_eq!(&*main_of(&runtime).search.text, "");
+    assert!(
+        focused(&runtime).contains("search"),
+        "{}",
+        focused(&runtime)
+    );
+    press(&mut runtime, Key::Escape, Mods::default());
+    assert!(
+        focused(&runtime).contains("/message/"),
+        "{}",
+        focused(&runtime)
+    );
+}
+
+#[test]
+fn the_keys_are_left_alone_while_the_settings_are_in_front() {
+    let mut runtime = scene("tools");
+    let before = open(&runtime).to_owned();
+    runtime
+        .state
+        .main_mut()
+        .expect("main")
+        .open_settings(Page::Appearance);
+    settle(&mut runtime);
+    letter(&mut runtime, '3');
+    step(&mut runtime, false);
+    letter(&mut runtime, 'n');
+    assert_eq!(open(&runtime), before);
+}
+
+#[test]
+fn the_users_own_keys_from_the_server_are_honoured() {
+    let mut runtime = scene("tools");
+    let order = main_of(&runtime).listed_order();
+    let main = runtime.state.main_mut().expect("main");
+    main.configured(&json!({"type": "snapshot", "config": {}}));
+    main.configured(
+        &json!({"type": "keybindingsUpdated", "payload": {"keybindings": [
+            {"command": "thread.jump.1", "shortcut": {"key": "u", "modKey": true, "altKey": true}},
+        ]}}),
+    );
+    letter(&mut runtime, '3');
+    assert_eq!(open(&runtime), order[2]);
+    press(
+        &mut runtime,
+        Key::Command('u'),
+        Mods {
+            alt: true,
+            ..primary()
+        },
+    );
+    assert_eq!(open(&runtime), order[0]);
+    // Its default is gone with it.
+    letter(&mut runtime, '3');
+    letter(&mut runtime, '1');
+    assert_eq!(open(&runtime), order[2]);
+}
+
+#[test]
+fn return_in_the_message_field_still_sends_after_a_jump() {
+    let mut runtime = scene("tools");
+    let order = main_of(&runtime).listed_order();
+    letter(&mut runtime, '2');
+    enter(&mut runtime, "Hello");
+    settle(&mut runtime);
+    assert_eq!(open(&runtime), order[1]);
+    assert_eq!(&*main_of(&runtime).draft.text, "");
+}
+
+#[test]
+fn a_key_written_in_the_servers_keybindings_file_works_in_the_window() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let keybindings = home.path().join("base/userdata/keybindings.json");
+    let own = json!([{"key": "mod+alt+u", "command": "chat.new"}]);
+    std::fs::write(keybindings, own.to_string()).expect("the file");
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the user's keys and the project", |runtime| {
+        runtime.state.main().is_some_and(|main| {
+            let bindings = &main.server_config().value()["keybindings"];
+            let own = bindings.as_array().is_some_and(|rules| {
+                rules
+                    .iter()
+                    .any(|rule| rule["command"] == "chat.new" && rule["shortcut"]["key"] == "u")
+            });
+            own && !main.view.shell.projects.is_empty()
+        })
+    });
+    assert_eq!(main_of(&runtime).thread_id(), None);
+    runtime.key(KeyEvent {
+        key: Key::Command('u'),
+        mods: Mods {
+            alt: true,
+            ..primary()
+        },
+    });
+    until(&mut runtime, "a new thread", |runtime| {
+        runtime
+            .state
+            .main()
+            .is_some_and(|main| main.new_draft().is_some())
+    });
+    drop(runtime);
+    tokio.block_on(async { drop(server) });
+}

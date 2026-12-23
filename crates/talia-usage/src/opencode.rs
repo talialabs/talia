@@ -12,7 +12,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use indexmap::{IndexMap, IndexSet};
-use rusqlite::{Connection, OpenFlags, types::ValueRef};
+use rusqlite::types::{Value as Value_, ValueRef};
+use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use talia_claude::launch;
@@ -64,6 +65,8 @@ struct Snapshot {
 #[derive(Default)]
 pub(crate) struct Databases {
     held: HashMap<PathBuf, Snapshot>,
+    /// The rows of the databases, so that a changed one is not read whole.
+    rows: HashMap<PathBuf, Tables>,
     /// Whether there is something to save.
     pub changed: bool,
 }
@@ -500,13 +503,71 @@ fn original(forks: &HashMap<String, Fork>, session: &str, seq: i64, at: i64) -> 
     format!("{session}:{seq}")
 }
 
+/// A row as it was last read.
+struct Kept {
+    id: Value_,
+    updated: Value_,
+    size: Value_,
+    created: Option<i64>,
+    /// None for a row that counts nothing, which is not read again either.
+    record: Option<Record>,
+}
+
+/// The rows of one table, by their `rowid`.
+struct Rows {
+    /// What has to be the same for them to be of this database still.
+    version: String,
+    rows: HashMap<i64, Arc<Kept>>,
+}
+
+/// What of a database was read before, by table.
+type Tables = HashMap<&'static str, Rows>;
+
+/// How many rows are read with one statement (`MESSAGE_PAGE_SIZE`).
+const PAGE: usize = 64;
+
+/// The states of a database's files that what was read depends on.
+struct Stamps {
+    /// The database and its WAL, which every write changes.
+    whole: String,
+    /// The file itself, whatever is written to it.
+    identity: String,
+}
+
+impl Stamps {
+    fn of(path: &Path, wal: &Path) -> Self {
+        let identity = fs::metadata(path).map_or_else(
+            |_| "none".to_owned(),
+            |m| {
+                let born = m.created().ok();
+                let born = born.and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok());
+                let born = born.map_or(0, |at| at.as_nanos());
+                format!("{}:{}:{born}", m.dev(), m.ino())
+            },
+        );
+        Self {
+            whole: format!("{}/{}", stamp(path), stamp(wal)),
+            identity,
+        }
+    }
+}
+
 struct Database {
     records: Vec<Record>,
     missing_tables: bool,
 }
 
-/// The records of a database since `since`, reading only what the columns say.
-fn read_database(path: &Path, since: i64, names: &mut Names) -> rusqlite::Result<Database> {
+/// The records of a database since `since`, reading only what the columns say,
+/// and of the rows read before only those that changed. Rows from before the
+/// window that were written since `keep` are held on to for a wider one.
+fn read_database(
+    path: &Path,
+    stamps: &Stamps,
+    since: i64,
+    keep: i64,
+    tables_read: &mut Tables,
+    names: &mut Names,
+) -> rusqlite::Result<Database> {
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     let mut database = Connection::open_with_flags(path, flags)?;
     // A live writer is not waited for.
@@ -532,36 +593,36 @@ fn read_database(path: &Path, since: i64, names: &mut Names) -> rusqlite::Result
             continue;
         }
         let columns = columns(&database, table)?;
-        let time = if columns.contains("time_created") {
-            "time_created"
+        let column = |name| if columns.contains(name) { name } else { "NULL" };
+        let time = column("time_created");
+        let updated = column("time_updated");
+        let seq = if table == "session_message" && !forks.is_empty() {
+            column("seq")
         } else {
             "NULL"
         };
-        let seq = if table == "session_message" && !forks.is_empty() && columns.contains("seq") {
-            "seq"
-        } else {
-            "NULL"
+        // Without `time_updated` an edit can keep a row's length, so any
+        // write to the database counts.
+        let version = match updated {
+            "NULL" => &stamps.whole,
+            _ => &stamps.identity,
         };
-        let mut predicates = vec![
-            "CASE WHEN typeof(data) = 'text' AND json_valid(data)
-               THEN json_type(data, '$.role') IS NULL OR data ->> '$.role' = 'assistant' END",
-        ];
         // OpenCode 2 records a compaction request's spend on its message.
+        let mut predicates = Vec::new();
         if table == "session_message" {
             predicates.push("type IN ('assistant', 'compaction')");
         }
         if time != "NULL" {
             predicates.push("time_created >= ?1");
         }
+        let among = match predicates.is_empty() {
+            true => String::new(),
+            false => format!("WHERE {}", predicates.join(" AND ")),
+        };
+        // What tells whether a row changed, without its body.
         let sql = format!(
-            "SELECT id, session_id, {time} AS created, {seq} AS seq, json_object(
-               'tokens', data -> '$.tokens', 'cost', data -> '$.cost',
-               'model', data -> '$.model', 'modelID', data -> '$.modelID',
-               'providerID', data -> '$.providerID',
-               'time', data -> '$.time', 'id', data -> '$.id', 'sessionID', data -> '$.sessionID'
-             ) AS data
-             FROM {table} WHERE {} ORDER BY rowid",
-            predicates.join(" AND ")
+            "SELECT rowid, id, {updated}, octet_length(data), {time}, {seq}
+             FROM {table} {among} ORDER BY rowid"
         );
         let mut statement = database.prepare(&sql)?;
         let mut rows = if time == "NULL" {
@@ -569,24 +630,88 @@ fn read_database(path: &Path, since: i64, names: &mut Names) -> rusqlite::Result
         } else {
             statement.query([since])?
         };
+        let before = tables_read.remove(table);
+        let before = before.filter(|before| before.version == *version);
+        let mut listed = Vec::new();
+        let mut now: HashMap<i64, Arc<Kept>> = HashMap::new();
+        let mut missed = Vec::new();
         while let Some(row) = rows.next()? {
-            let given = Given {
-                id: string(row.get_ref(0)?),
-                session: string(row.get_ref(1)?),
-                at: number(row.get_ref(2)?),
-            };
-            let Some(record) = parse(string(row.get_ref(4)?), &given, names) else {
+            let rowid: i64 = row.get(0)?;
+            let (id, updated, size): (Value_, Value_, Value_) =
+                (row.get(1)?, row.get(2)?, row.get(3)?);
+            listed.push((rowid, number(row.get_ref(5)?)));
+            let held = before.as_ref().and_then(|before| before.rows.get(&rowid));
+            match held {
+                Some(held) if held.id == id && held.updated == updated && held.size == size => {
+                    now.insert(rowid, Arc::clone(held));
+                }
+                _ => missed.push((rowid, id, updated, size, number(row.get_ref(4)?))),
+            }
+        }
+        for page in missed.chunks(PAGE) {
+            let marks = vec!["?"; page.len()].join(", ");
+            // Filtered and projected by SQLite: the rest of a message can be
+            // many megabytes.
+            let sql = format!(
+                "SELECT rowid, id, session_id, {time}, json_object(
+                   'tokens', data -> '$.tokens', 'cost', data -> '$.cost',
+                   'model', data -> '$.model', 'modelID', data -> '$.modelID',
+                   'providerID', data -> '$.providerID',
+                   'time', data -> '$.time', 'id', data -> '$.id',
+                   'sessionID', data -> '$.sessionID'
+                 )
+                 FROM {table} WHERE rowid IN ({marks}) AND
+                   CASE WHEN typeof(data) = 'text' AND json_valid(data)
+                     THEN json_type(data, '$.role') IS NULL OR data ->> '$.role' = 'assistant' END"
+            );
+            let mut statement = database.prepare_cached(&sql)?;
+            let asked = page.iter().map(|missed| missed.0);
+            let mut rows = statement.query(rusqlite::params_from_iter(asked))?;
+            let mut parsed = HashMap::new();
+            while let Some(row) = rows.next()? {
+                let given = Given {
+                    id: string(row.get_ref(1)?),
+                    session: string(row.get_ref(2)?),
+                    at: number(row.get_ref(3)?),
+                };
+                let record = parse(string(row.get_ref(4)?), &given, names);
+                parsed.insert(row.get::<_, i64>(0)?, record);
+            }
+            for (rowid, id, updated, size, created) in page {
+                let row = Kept {
+                    id: id.clone(),
+                    updated: updated.clone(),
+                    size: size.clone(),
+                    created: *created,
+                    record: parsed.remove(rowid).flatten(),
+                };
+                now.insert(*rowid, Arc::new(row));
+            }
+        }
+        for (rowid, seq) in listed {
+            let Some(record) = now.get(&rowid).and_then(|row| row.record.as_ref()) else {
                 continue;
             };
-            if let Some(seq) = number(row.get_ref(3)?)
+            if let Some(seq) = seq
                 && !originals.insert(original(&forks, &record.session, seq, record.at))
             {
                 continue;
             }
             if record.at >= since {
-                records.push(record);
+                records.push(record.clone());
             }
         }
+        // Rows before this window were not listed.
+        for (rowid, row) in before.iter().flat_map(|before| &before.rows) {
+            if row.created.is_some_and(|at| at < since && at >= keep) {
+                now.insert(*rowid, Arc::clone(row));
+            }
+        }
+        let rows = Rows {
+            version: version.clone(),
+            rows: now,
+        };
+        tables_read.insert(table, rows);
     }
     Ok(Database {
         records,
@@ -611,7 +736,14 @@ impl Found {
         }));
     }
 
-    fn databases(&mut self, root: &Path, since: i64, cache: &mut Databases, names: &mut Names) {
+    fn databases(
+        &mut self,
+        root: &Path,
+        since: i64,
+        keep: i64,
+        cache: &mut Databases,
+        names: &mut Names,
+    ) {
         let listed = match fs::read_dir(root) {
             Ok(entries) => entries.flatten().collect(),
             Err(error) => {
@@ -630,12 +762,12 @@ impl Found {
             self.any = true;
             let path = root.join(name);
             // Taken before the read, so that a write that races it reads again.
-            let wal = root.join(format!("{name}-wal"));
-            let stamp = format!("{}/{}", stamp(&path), stamp(&wal));
+            let stamps = Stamps::of(&path, &root.join(format!("{name}-wal")));
+            let stamp = &stamps.whole;
             let known = cache
                 .held
                 .get(&path)
-                .filter(|held| held.stamp == stamp && held.since <= since);
+                .filter(|held| held.stamp == *stamp && held.since <= since);
             let mut records = Vec::new();
             if let Some(held) = known {
                 self.failed |= held.missing_tables;
@@ -643,14 +775,15 @@ impl Found {
                     take(&mut records, &mut self.seen, record, since);
                 }
             } else {
-                match read_database(&path, since, names) {
+                let rows = cache.rows.entry(path.clone()).or_default();
+                match read_database(&path, &stamps, since, keep, rows, names) {
                     Ok(read) => {
                         self.failed |= read.missing_tables;
                         for record in &read.records {
                             take(&mut records, &mut self.seen, record, since);
                         }
                         let snapshot = Snapshot {
-                            stamp,
+                            stamp: stamp.clone(),
                             since,
                             missing_tables: read.missing_tables,
                             records: read.records,
@@ -669,12 +802,14 @@ impl Found {
         // What a database that is gone held is not counted.
         if !self.failed {
             let held = cache.held.len();
-            cache.held.retain(|path, _| {
+            let there = |path: &PathBuf| {
                 path.parent() != Some(root)
                     || databases
                         .iter()
                         .any(|name| path.file_name() == Some(name.as_ref()))
-            });
+            };
+            cache.held.retain(|path, _| there(path));
+            cache.rows.retain(|path, _| there(path));
             cache.changed |= cache.held.len() < held;
         }
     }
@@ -749,10 +884,17 @@ impl Found {
     }
 }
 
-/// What the OpenCode data folder `root` held since `since`. Blocks.
-pub(crate) fn read(root: &Path, since: i64, cache: &mut Databases, names: &mut Names) -> Folder {
+/// What the OpenCode data folder `root` held since `since`; what was read
+/// since `keep` is held on to. Blocks.
+pub(crate) fn read(
+    root: &Path,
+    since: i64,
+    keep: i64,
+    cache: &mut Databases,
+    names: &mut Names,
+) -> Folder {
     let mut found = Found::default();
-    found.databases(root, since, cache, names);
+    found.databases(root, since, keep, cache, names);
     found.files(root, since, names);
     Folder {
         missing: !found.any && !found.failed,

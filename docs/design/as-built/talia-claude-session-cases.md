@@ -29,6 +29,7 @@ same and no test was looked for or found that shows the whole case.
 | 16 | an empty or missing transcript cannot be resumed | same: oracle "restart without a transcript", "restart with an empty transcript" |
 | 17 | a session of another Claude home is not resumed | read: `session/runtime.rs` `resume` |
 | 18 | the title is synced when it changes, retried after a timeout | same: oracle "title that is refused"; `session/change.rs` |
+| 19 | closing a query while it reads | same: `dropping_the_query_closes_it` (`talia-claude-cli`), oracle "closed during" cases |
 | 20 | full access marks what it could not allow, ANSI stripped | read: `approvals.rs` |
 | 21 | refusals stay the user's, session permissions | same: `a_yes_and_a_choice_for_the_session_are_upstreams` |
 | 22 | Auto-accept edits asks before Bash | same: oracle "accept edits" |
@@ -41,11 +42,14 @@ same and no test was looked for or found that shows the whole case.
 | 31 | an approval in a held wake turn | read: `session/permissions.rs` |
 | 32 | cards closed when Claude withdraws a request | same: oracle "withdrawn" cases |
 | 33 | PDFs, images and paths on sends and steers | same: oracle "attachments"; page budget in `prompt.rs` |
+| 34 | attachment budget after resume, compaction and fork | same: oracle "attachments count after …", "a compaction frees…", "…keeps the attachments counted"; a fork: "fork without a turn" |
 | 35 | fork after the workspace moved | read: `session/fork.rs` searches every folder |
 | 41 | earlier skill instructions on sends with attachments | read: `skills/`; `it::skills` |
 | 43 | a leading path is literal text | read: `prompt.rs` `is_slash_command`, `session/steer.rs` |
+| 56 | a warm process replaced when its transcript gained messages | was missing, repaired: oracle "a warm process …" cases |
 | 57 | the one-time elicitation choice however spelled | read: `elicitation.rs`; oracle "server asks" |
 | 58 | late MCP display data and tool images | read: `talia-claude-events` |
+| 59, 60 | a command, and the exit code of a failed one | same: oracle "a PowerShell command", "a command that failed" |
 | 61, 62 | MCP apps and their failures | same: `tests/oracle/apps.mjs` |
 | 63 | tool permission rules make an app's tools read-only | read: `apps.rs` |
 | 64 | MCP startup failures and sign-in | same: `parity/scenarios/15-mcp-servers.mjs` |
@@ -58,6 +62,16 @@ same and no test was looked for or found that shows the whole case.
 | 93 | rollback cursors, `/compact`, fork bounds | same: oracle "back to a compaction without an answer", "fork during a turn" |
 | 94 | a stopped query resumes with the resume prompt | same: oracle "resume turn in the same session" |
 | 95 | the session a `/clear` chose is resumed | read: `session.rs` `adopt_session_id` |
-| 110 | a lost conversation stays lost for the next session | different until `365eeae0a` of `feat/claude-cases` is joined |
+| 110 | a lost conversation stays lost for the next session | same: `a_conversation_claude_lost_stays_lost_for_the_next_session` |
 | 111 | a new process that exits before `init` drops the prompt | read: `finish.rs` `prompt_dropped` |
 | 112 | a prompt completed without starting fails | read: `handle.rs` |
+
+## Prepared compaction (36–40)
+
+| # | Case | State |
+| --- | --- | --- |
+| 36 | only the copy's own `/compact` and task notification account for an enqueue | same: `it::compaction` "upstream enqueue …", upstream's own rows |
+| 37 | a cut needs every tool result; the tail stands on its own | same: `it::compaction` "upstream cut …", upstream's own rows |
+| 38 | Claude's compaction comes first; an idle fork; work after the cut and undo are kept | same: oracle "no copy while claude compacts by itself", "a copy compacted in the background and taken", "a copy that somebody went on with", "a copy of a session that went another way since", "a copy of a session that compacted since", "back to a turn that a copy holds" (also "a copy of a copy"); `it::turns` for an apply while a turn runs. Read: the source is read again after its CLI closed, and `--settings` of the launch arguments beats the settings files |
+| 39 | a copy whose cut records a background task | same: oracle "a copy of a session with a command that runs"; of the three settings files that switch precompute off, only the project's is tried |
+| 40 | a failed copy that only answered an inherited notification is removed | same: oracle "a copy that only answered a notification" |

@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Refuse a package that holds a path of somebody's machine or something like a secret.
+
+  check-private <folder> [more expressions]
+
+A path below /home or /Users is allowed only for the build runner, for Homebrew's own on Linux and
+for the made-up users of the native app's screens.
+Words that must not be written into this repository are given as further arguments, by whoever checks
+a finished package on their own machine. One file is not searched for them: a list of common
+passwords in upstream's web app, in which names are bound to be. It is known by what it holds.
+"""
+import hashlib, os, re, sys
+
+# `linuxbrew` is where Homebrew lives on Linux, which talia looks for; `keeper` and `k` are nobody:
+# the scenes of the native app (native/crates/app/src/scenes.rs) are made-up data and are compiled
+# into it.
+ALLOWED = {b"runner", b"linuxbrew", b"keeper", b"k"}
+HOME = re.compile(rb"/(?:home|Users)/([A-Za-z0-9_.-]+)/")
+SECRETS = [
+    rb"sk-ant-[A-Za-z0-9_-]{20}", rb"gh[pousr]_[A-Za-z0-9]{30}", rb"github_pat_[A-Za-z0-9_]{30}",
+    rb"xox[abp]-[0-9]{8,}-[0-9A-Za-z-]{10}", rb"-----BEGIN [A-Z ]*PRIVATE KEY-----\s+[A-Za-z0-9+/]{40}",
+]
+
+# Upstream's `ElectronManagedAuthShell-*.js` of the pinned web app: the SHA-256 of its bytes with the
+# build's 8-character hashes taken out of the names of the files it imports, which differ from one
+# build to the next. A new pin that changes the file makes a scan for words refuse again: look at it
+# then, and put its new sum here.
+PASSWORD_LIST = re.compile(r"ElectronManagedAuthShell-[A-Za-z0-9_-]{8}\.js")
+PASSWORD_LIST_SHA256 = "fad47c4201ceb05159fea2a15fd24c8a99ada758dccc88aeb13470f89e219129"
+IMPORT_HASH = re.compile(rb"-[A-Za-z0-9_-]{8}\.(js|css)\b")
+
+
+def is_password_list(name, content):
+    return (PASSWORD_LIST.fullmatch(name) is not None
+            and hashlib.sha256(IMPORT_HASH.sub(rb".\1", content)).hexdigest() == PASSWORD_LIST_SHA256)
+
+
+def main():
+    if len(sys.argv) < 2 or not os.path.isdir(sys.argv[1]):
+        sys.exit(__doc__)
+    extra = [re.compile(word.encode(), re.I) for word in sys.argv[2:]]
+    found, files = {}, 0
+    for at, _, names in os.walk(sys.argv[1]):
+        for name in names:
+            path = os.path.join(at, name)
+            if os.path.islink(path):
+                continue
+            files += 1
+            with open(path, "rb") as file:
+                content = file.read()
+            data = name.encode() + b"\n" + content
+            hits = [m.group(0) for m in HOME.finditer(data) if m.group(1) not in ALLOWED]
+            hits += [m.group(0)[:12] for e in SECRETS for m in re.finditer(e, data)]
+            if not is_password_list(name, content):
+                hits += [m.group(0) for e in extra for m in e.finditer(data)]
+            for hit in hits:
+                key = (os.path.relpath(path, sys.argv[1]), hit.decode(errors="replace"))
+                found[key] = found.get(key, 0) + 1
+    for (path, hit), count in sorted(found.items())[:40]:
+        print(f"{path}: {hit} ({count})")
+    if found:
+        sys.exit(f"check-private: REFUSED, {len(found)} findings")
+    if not files:
+        sys.exit("check-private: no files there")
+    print(f"check-private: {files} files, nothing of a private machine or person")
+
+
+if __name__ == "__main__":
+    main()
