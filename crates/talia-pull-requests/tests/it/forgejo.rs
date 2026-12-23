@@ -175,6 +175,11 @@ fn comparable(method: &str, mut answer: Value) -> Value {
             }
             ok["observedAt"] = json!(0);
         }
+        "summary" => {
+            for key in ["observedAt", "projectId", "repository"] {
+                ok[key] = Value::Null;
+            }
+        }
         _ => {}
     }
     answer
@@ -208,6 +213,11 @@ async fn the_pages_of_a_forgejo_project_answer_as_upstream_does() -> anyhow::Res
             "detail" => listing.detail(input).await,
             "activity" => listing.activity(input).await,
             "diff" => listing.diff(input).await,
+            "summary" => {
+                let read = listing.linked_summary(input).await.unwrap();
+                read.map_err(|error| error.wire())
+            }
+
             "labelCandidates" => listing.choices(method, input).await,
             _ => listing.act(method, input).await.map(|_| Value::Null),
         };

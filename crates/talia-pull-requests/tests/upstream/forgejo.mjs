@@ -276,6 +276,7 @@ const CASES = [
   { name: "one that is not there", method: "detail", input: { ...reference, number: 77 } },
   { name: "its conversation", method: "activity", input: reference },
   { name: "its changes", method: "diff", input: reference },
+  ...[4, 3, 77].map((number) => ({ name: `the summary of ${number}`, method: "summary", input: { ...reference, number }, options: { bypassCache: true } })),
   { name: "the labels to choose from", method: "labelCandidates", input: reference },
   { name: "a label put on", method: "setLabels", input: { ...reference, labels: ["docs"], applied: true } },
   { name: "labels taken off", method: "setLabels", input: { ...reference, labels: ["bug", "team/alpha"], applied: false } },
@@ -288,7 +289,7 @@ for (const test of CASES) {
   const upstream = serve();
   paged = test.paged === true;
   broken = test.broken === true;
-  const said = await upstream.call((pullRequests) => pullRequests[test.method](test.input));
+  const said = await upstream.call((pullRequests) => pullRequests[test.method](test.input, test.options));
   recorded.push({ ...test, answer: said, asked: upstream.taken() });
   console.log(test.name, said.error ? JSON.stringify(said.error).slice(0, 300) : "ok");
   await upstream.dispose();

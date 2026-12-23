@@ -74,6 +74,11 @@ const OPEN = [
   request(3, { draft: true, has_conflicts: true, merge_status: "cannot_be_merged", detailed_merge_status: "draft_status" }),
 ];
 
+const ENDED = {
+  5: { state: "merged", merged_at: "2026-01-03T00:00:00.000Z", detailed_merge_status: "not_open" },
+  6: { state: "closed", closed_at: "2026-01-03T00:00:00.000Z", detailed_merge_status: "not_open", changes_count: "1000+" },
+};
+
 /** `glab api <path>` and the rest, answered by the recorder. */
 const graphql = (query) => {
   const nodes = (more) => ({ data: { metadata: { enterprise: false }, project: { mergeRequests: { nodes: OPEN.map((each) => ({ iid: String(each.iid), ...more(each) })) } } } });
@@ -99,7 +104,7 @@ const answer = (args, stdin) => {
   const one = /merge_requests\/(\d+)(.*)$/.exec(path);
   if (one) {
     const [, iid, rest] = one;
-    if (rest === "" || rest.startsWith("?")) return request(Number(iid), { changes_count: "1" });
+    if (rest === "" || rest.startsWith("?")) return request(Number(iid), { changes_count: "1", ...ENDED[iid] });
     if (rest.startsWith("/notes")) return [{ id: 1, body: "Looks right.", author, system: false, created_at: "2026-01-01T12:00:00.000Z", updated_at: "2026-01-01T12:00:00.000Z" }];
     if (rest.startsWith("/discussions")) return [{ id: "d1", individual_note: true, notes: [{ id: 1, body: "Looks right.", author, system: false, created_at: "2026-01-01T12:00:00.000Z" }] }];
     if (rest.startsWith("/commits")) return [{ id: "b".repeat(40), short_id: "bbbbbbbb", title: "A change", message: "A change\n", author_name: "Author One", authored_date: "2026-01-01T00:00:00.000Z", committed_date: "2026-01-01T00:00:00.000Z", created_at: "2026-01-01T00:00:00.000Z" }];
@@ -204,12 +209,13 @@ const CASES = [
   { name: "one merge request", method: "detail", input: reference },
   { name: "its conversation", method: "activity", input: reference },
   { name: "its changes", method: "diff", input: reference },
+  ...[4, 5, 6].map((number) => ({ name: `the summary of ${number}`, method: "summary", input: { ...reference, number }, options: { bypassCache: true } })),
 ];
 
 const upstream = serve();
 const recorded = [];
 for (const test of CASES) {
-  const said = await upstream.call((pullRequests) => pullRequests[test.method](test.input));
+  const said = await upstream.call((pullRequests) => pullRequests[test.method](test.input, test.options));
   recorded.push({ ...test, answer: said, asked: upstream.taken() });
   console.log(test.name, said.error ? JSON.stringify(said.error).slice(0, 300) : "ok");
 }

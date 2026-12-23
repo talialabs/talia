@@ -322,6 +322,11 @@ fn comparable(method: &str, mut answer: Value) -> Value {
             ok["observedAt"] = json!(0);
             ok["workspaceRoot"] = Value::Null;
         }
+        "summary" => {
+            for key in ["observedAt", "projectId", "repository"] {
+                ok[key] = Value::Null;
+            }
+        }
         "diff" => ok["withheldFilesReadable"] = Value::Null,
         _ => {}
     }
@@ -451,6 +456,10 @@ async fn the_pages_of_a_gitlab_project_answer_as_upstream_does() -> anyhow::Resu
             "list" => listing.list(input).await,
             "detail" => listing.detail(input).await,
             "activity" => listing.activity(input).await,
+            "summary" => {
+                let read = listing.linked_summary(input).await.unwrap();
+                read.map_err(|error| error.wire())
+            }
             _ => listing.diff(input).await,
         };
         let said = match said {
