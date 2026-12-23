@@ -3,6 +3,29 @@
 
 use rune_kit::markdown::{Block, Dialect, Inline, Style, parse_with};
 use serde_json::Value;
+use talia_native::app::settings::Page;
+
+use crate::window::main_of;
+use crate::{scene, settle};
+
+#[test]
+fn math_is_typeset_only_when_the_setting_says_so() {
+    let mut runtime = scene("links-math");
+    assert!(runtime.state.look(false).math);
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .open_settings(Page::Appearance);
+    });
+    settle(&mut runtime);
+    runtime.click("set-math-rendering");
+    settle(&mut runtime);
+    assert!(!main_of(&runtime).device().on("mathRenderingEnabled"));
+    assert!(!runtime.state.look(false).math);
+    runtime.click("set-math-rendering");
+    settle(&mut runtime);
+    assert!(runtime.state.look(false).math);
+}
 
 fn inline(line: &Inline, found: &mut Vec<&'static str>) {
     found.extend(

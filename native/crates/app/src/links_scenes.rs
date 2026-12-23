@@ -5,6 +5,7 @@ use std::sync::Arc;
 use rune::PointerPress;
 use serde_json::json;
 use talia_native_client::changes::{Totals, Turn};
+use talia_native_client::preferences;
 use talia_native_client::thread::Item;
 use talia_native_client::thread::RunStatus;
 
@@ -146,4 +147,30 @@ pub(crate) fn issue(app: &mut App, dark: bool) {
 
 pub(crate) fn thread(app: &mut App, dark: bool) {
     open(app, dark, THREAD, [534.0, 169.0, 217.0, 18.0]);
+}
+
+const MATH: &str = r"The lamp costs $5 a night, or $0.60 to $12.50 a season. Its reach is \
+$d = \sqrt{2Rh}$, and over a whole year it burns
+
+$$
+E = \int_0^{365} P(t)\,dt
+$$
+
+which the keeper rounds to $E \approx 4.4\,\mathrm{MWh}$.";
+
+/// An answer with prices and equations, with "Render math" on.
+pub(crate) fn math(app: &mut App, dark: bool) {
+    answered(app, dark);
+    if let Some(one) = preferences::setting("mathRenderingEnabled") {
+        app.set_setting(one, json!(true));
+    }
+    let Some(main) = app.main_mut() else { return };
+    let items = vec![
+        user("ask", "r0", "How far does the lamp reach?"),
+        answer("math", "r0", MATH),
+    ];
+    let thread = thread_of(items, &[("r1", RunStatus::Completed)]);
+    let mut view = main.view.clone();
+    view.thread = Some(Arc::new(thread));
+    main.show_at_once(view);
 }

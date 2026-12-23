@@ -320,6 +320,7 @@ const FIRST: &[(&str, Scene)] = &[
     ("links-issue", |app| links_scenes::issue(app, false)),
     ("links-thread", |app| links_scenes::thread(app, true)),
     ("links-details", |app| links_scenes::folded(app, false)),
+    ("links-math", |app| links_scenes::math(app, false)),
     ("links-menu", |app| {
         let at = rune::PointerPress { x: 560.0, y: 330.0 };
         links_scenes::menu(app, false, links_scenes::PAGE, at);
