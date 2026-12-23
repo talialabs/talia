@@ -16,6 +16,7 @@ use std::sync::Arc;
 use rune::Tx;
 use serde_json::{Value, json};
 use talia_native_client::catalog;
+use talia_native_client::commits::refusal_words;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::places::files::File;
 use talia_native_client::send::Picture;
@@ -548,7 +549,7 @@ impl Main {
             }
             match answer {
                 Ok(answer) => draft.refs = Some(Refs::read(&answer)),
-                Err(refusal) => main.say(None, refusal.text),
+                Err(refusal) => main.say(None, refusal_words(&refusal)),
             }
         });
     }
