@@ -2,7 +2,7 @@
 // and `Task` calls are subagents.
 import { join } from "node:path";
 
-import { openThread, sendMessage, turnEnds } from "./shared/flows.mjs";
+import { openThread, sendMessage, turnIsKept } from "./shared/flows.mjs";
 
 const AGENT = {
   driver: "acpRegistry",
@@ -24,7 +24,7 @@ export default {
     let turns = 0;
     const say = async (id, words) => {
       await sendMessage(t, threadId, id, words);
-      await turnEnds(thread, "completed", ++turns);
+      await turnIsKept(thread, "completed", ++turns);
       await t.settle();
     };
 

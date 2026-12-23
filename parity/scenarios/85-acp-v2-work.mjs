@@ -3,7 +3,7 @@
 // its own.
 import { join } from "node:path";
 
-import { openThread, sendMessage, turnEnds } from "./shared/flows.mjs";
+import { openThread, sendMessage, turnIsKept } from "./shared/flows.mjs";
 
 const AGENT = {
   driver: "acpRegistry",
@@ -26,7 +26,7 @@ export default {
     let turns = 0;
     const say = async (id, words) => {
       await sendMessage(t, threadId, id, words);
-      await turnEnds(thread, "completed", ++turns);
+      await turnIsKept(thread, "completed", ++turns);
       await t.settle();
     };
 
@@ -35,7 +35,7 @@ export default {
     await t.settle(4000);
     await say("after-leave", "and after that");
     await say("wake", "PARITY WAKE please");
-    await turnEnds(thread, "completed", ++turns);
+    await turnIsKept(thread, "completed", ++turns);
     await t.settle();
     await say("child", "PARITY CHILD please");
     await t.settle(4000);
