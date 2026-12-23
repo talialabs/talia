@@ -22,7 +22,9 @@ use talia_shell::ProjectShells;
 use talia_store::{Options, StateDir, Store};
 
 use crate::fake::{Answer, Fake, Seen};
+use crate::gitlab_checks::Read;
 use crate::list::Projects;
+use crate::watch::Server;
 
 const TOKEN: &str = "test-token";
 
@@ -934,5 +936,72 @@ async fn a_rate_limit_pauses_what_upstream_pauses() -> anyhow::Result<()> {
             );
         }
     }
+    Ok(())
+}
+
+/// Bitbucket as the pages recorded it, but for pull request 4: its head is
+/// `head` and the one status of that head is `job` in `state`.
+fn building(fake: &Fake, api: &str, pages: &[Value], head: &str, job: &str, state: &str) {
+    let here = format!("{}/2.0", fake.base);
+    let mut replies = HashMap::new();
+    for one in pages
+        .iter()
+        .flat_map(|case| case["asked"].as_array())
+        .flatten()
+    {
+        let mut reply = Answer::recorded(&one["reply"]);
+        reply.body = reply.body.replace(api, &here);
+        replies.insert(asked_for(api, one), reply);
+    }
+    let status = json!({
+        "key": job, "name": job, "state": state, "url": "https://ci.example.test/9",
+        "commit": { "hash": head },
+    });
+    let head = head.to_owned();
+    fake.server.handle(move |seen| {
+        let asked = (seen.method.clone(), seen.path.clone());
+        if seen.path.contains("/pullrequests/4/statuses") {
+            return Some(Answer::ok(&json!({ "values": [status] })));
+        }
+        let mut reply = replies.get(&asked).cloned()?;
+        if seen.path.ends_with("/pullrequests/4?fields=%2Bclosed_on") {
+            let mut pull: Value = serde_json::from_str(&reply.body).ok()?;
+            pull["source"]["commit"]["hash"] = json!(head);
+            reply.body = pull.to_string();
+        }
+        Some(reply)
+    });
+}
+
+#[tokio::test]
+async fn a_watch_of_a_pull_request_tells_of_its_checks() -> anyhow::Result<()> {
+    let recorded = recorded()?;
+    let api = recorded["api"].as_str().unwrap();
+    let pages = &recorded["pages"].as_array().unwrap()[..10];
+    let (first, second) = ("b".repeat(40), "c".repeat(40));
+    let fake = Fake::start().await?;
+    building(&fake, api, pages, &first, "unit", "INPROGRESS");
+    let listing = listing(&fake, environment(&fake, true))?;
+    let server = Server::on("bitbucket.org", "acme/web", &[4]);
+    server.watch(4).await;
+    let watcher = server.over(Arc::new(Read(Arc::clone(&listing))));
+    watcher.sweep().await;
+    watcher.checks().await;
+    assert_eq!(server.told(), Vec::<String>::new());
+
+    // A build fails: the wake comes between sweeps, and names it.
+    building(&fake, api, pages, &first, "unit", "FAILED");
+    watcher.checks().await;
+    let told = server.told();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("unit"), "{told:?}");
+
+    // A new head has checks of its own, and none of the old head's.
+    building(&fake, api, pages, &second, "lint", "FAILED");
+    watcher.sweep().await;
+    let told = server.told();
+    assert_eq!(told.len(), 2, "{told:?}");
+    assert!(told[1].contains("lint"), "{told:?}");
+    assert!(!told[1].contains("unit"), "{told:?}");
     Ok(())
 }
