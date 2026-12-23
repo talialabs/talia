@@ -304,7 +304,6 @@ fn what_cannot_be_read_is_left_alone() {
         b"\xff\xfe",
         b"",
         list.replace("\"version\":1", "\"version\":0").as_bytes(),
-        list.replace("\"title\"", "\"name\"").as_bytes(),
     ] {
         std::fs::write(place.list(), broken).unwrap();
         assert!(list::read(&place).is_none());
@@ -314,6 +313,13 @@ fn what_cannot_be_read_is_left_alone() {
     // The next write is over it.
     keep_list(&place, &list_items());
     assert!(list::read(&place).is_some());
+
+    // One row that cannot be read is left out, not the whole list.
+    let odd = list.replace("\"title\":\"Renamed project\"", "\"title\":7");
+    assert_ne!(odd, list);
+    std::fs::write(place.list(), odd).unwrap();
+    let fold = list::read(&place).expect("the threads");
+    assert_eq!(titles(&fold).len(), 1);
 }
 
 #[test]

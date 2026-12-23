@@ -1,12 +1,13 @@
 //! On a pull request's page: how far it is behind its base with the buttons that bring it up,
 //! and the buttons of auto-merge.
 
-use rune::{El, col, row, text};
+use rune::{El, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant};
 use talia_native_client::commits::pulls::{self, Detail};
 use talia_native_client::{pull_branch, pull_review};
 
 use crate::app::commits::pulls::{Page, Stack};
+use crate::app::notices::Notice;
 use crate::app::pull_branch::Drawn;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL};
@@ -192,5 +193,155 @@ pub(crate) fn auto_merge(look: &Look, main: &Main, page: &Page, detail: &Detail)
             .children(
                 unknown.map(|words| said_beside(look, "pull-auto-unknown", words.to_owned())),
             ),
+    )
+}
+
+/// The rest of what can be done with it (`PullRequestActionsMenu`): copying, closing and so on.
+pub(crate) fn more(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El> {
+    let shown = main.shown_pull()?;
+    let number = shown.number;
+    // A fork's branch is in the fork.
+    let repository = detail
+        .head_repository_name_with_owner
+        .clone()
+        .unwrap_or_else(|| {
+            shown.payload["repository"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned()
+        });
+    let drawn = Drawn {
+        page: main.pull_key()?,
+        head: page.seen_head().map(str::to_owned),
+    };
+    // Runs are not approved past a head nobody saw.
+    let seen = detail.head_sha.is_some() && page.unseen_head().is_none();
+    let term = pull_review::term(&detail.provider);
+    let checkout = pull_branch::checkout_command(detail, number).map(|command| {
+        (
+            "pull-copy-checkout",
+            "Copy checkout command",
+            command,
+            "Checkout command copied",
+        )
+    });
+    let running = main.pull_branch_running();
+    let busy = running.is_some() || page.merging || !page.fresh;
+    let copy = |key: &'static str, words: &'static str, what: String, said: &'static str| {
+        Button::new(words)
+            .variant(ButtonVariant::Ghost)
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                tx.copy(what.clone());
+                act(app, |main| {
+                    main.notify(Notice::success(said));
+                });
+            })
+            .build(&look.kit)
+            .key(key)
+    };
+    let offered = [
+        ("draft", "Convert to draft", ""),
+        ("close", "Close", "Confirm close?"),
+        ("reopen", "Reopen", ""),
+        ("revert", "Revert changes", "Confirm revert?"),
+        ("delete-branch", "Delete branch", "Confirm delete branch?"),
+        (
+            "approve-workflows",
+            "Approve workflows",
+            "Confirm approval?",
+        ),
+    ];
+    let mut question = None;
+    let buttons: Vec<El> = { offered.into_iter() }
+        .filter(|(action, ..)| main.pull_may_write() && pull_review::can_perform(detail, action))
+        .filter(|(action, ..)| *action != "approve-workflows" || seen)
+        .map(|(action, words, again)| {
+            let armed = !again.is_empty() && main.pull_branch_asks(action);
+            if armed && question.is_none() {
+                let head = &detail.head_branch;
+                let base = &detail.base_branch;
+                question = match action {
+                    "delete-branch" => {
+                        let mut words = format!(
+                            "This deletes {head} from {repository}. Local branches and worktrees \
+                             are not changed."
+                        );
+                        if detail.state == "closed" {
+                            words.push_str(" It was not merged.");
+                        }
+                        if let Some(above) = page.above {
+                            words.push_str(&format!(
+                                " #{above}, above it in the stack, has {head} as its base."
+                            ));
+                        }
+                        Some(words)
+                    }
+                    "revert" => Some(format!(
+                        "This opens a {term} that takes #{number} ({head}) out of {base}."
+                    )),
+                    "approve-workflows" => {
+                        let count = detail.workflow_approvals_required.unwrap_or(0);
+                        let runs = if count == 1 {
+                            "1 workflow run".to_owned()
+                        } else {
+                            format!("{count} workflow runs")
+                        };
+                        let sha: String = { drawn.head.as_deref() }
+                            .map_or_else(String::new, |sha| sha.chars().take(7).collect());
+                        Some(format!(
+                            "This lets {runs} of {head} at {sha} run, with the code of this \
+                             {term}."
+                        ))
+                    }
+                    _ => None,
+                };
+            }
+            let sent = main.pull_action_sent(&drawn, action);
+            let words = match () {
+                () if running == Some(action) => "Working...",
+                () if sent => "Revert asked for",
+                () if armed => again,
+                () => words,
+            };
+            let drawn = drawn.clone();
+            let button = Button::new(words)
+                .variant(ButtonVariant::Ghost)
+                .disabled(busy || sent)
+                .on_press(move |app: &mut App| {
+                    let now = app.time();
+                    act(app, |main| main.press_pull_action(&drawn, action, now));
+                })
+                .build(&look.kit)
+                // As wide either way, so that the confirming press lands on it.
+                .min_w(if again.is_empty() { 0.0 } else { 180.0 })
+                .key(format!("pull-do:{action}"));
+            ends_question(button, action)
+        })
+        .collect();
+    let row = row()
+        .key("pull-more-row")
+        .gap(4.0)
+        .flex_wrap()
+        .child(copy(
+            "pull-copy-link",
+            "Copy link",
+            detail.url.clone(),
+            "Link copied",
+        ))
+        .child(copy(
+            "pull-copy-number",
+            "Copy number",
+            format!("#{number}"),
+            "Number copied",
+        ))
+        .children(checkout.map(|(key, words, what, said)| copy(key, words, what, said)))
+        .children(buttons);
+    let question = question.map(|words| said_beside(look, "pull-more-question", words));
+    Some(
+        col()
+            .key("pull-more")
+            .gap(6.0)
+            .child(row)
+            .children(question),
     )
 }

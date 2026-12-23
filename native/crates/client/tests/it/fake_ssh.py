@@ -2,7 +2,7 @@
 # Stands in for `ssh`: no network. The other machine is a folder of the test's own, what is run
 # there is run here with that folder as home, and the questions are those of `scenario.json`
 # beside this file.
-import fcntl, json, os, select, socket, subprocess, sys
+import fcntl, json, os, select, shutil, socket, subprocess, sys
 
 here = os.path.dirname(os.path.abspath(__file__))
 scenario = json.load(open(os.path.join(here, "scenario.json")))
@@ -36,9 +36,56 @@ if settings:
     sys.exit(0)
 
 
+# `testing`'s `HOST_TOOLS` and `SYSTEM_TOOLS`.
+NOT_THERE = "az cafe fj gh glab gt origin src curl open osascript security ssh xcrun xdg-open".split()
+
+
+def login_shell():
+    """The other machine's login shell: a server there reads its `PATH`, and gets the one it was
+    given, not the one of this computer's own start files (a Mac's adds folders to it)."""
+    shell = os.path.join(here, "shell")
+    if not os.path.exists(shell):
+        # Whole under its name at once: another `ssh` may be looking.
+        made = f"{shell}.{os.getpid()}"
+        with open(made, "w") as file:
+            file.write('#!/bin/sh\n[ "$1" = -ilc ] && exec /bin/sh -c "$2"\nexec /bin/sh "$@"\n')
+        os.chmod(made, 0o755)
+        os.replace(made, shell)
+    return shell
+
+
+def server_path():
+    """The PATH there, as `testing::server_path` makes one: what reaches a host, this user's keys
+    or screen fails ahead of the system's own folders (a Mac's hold the real ones)."""
+    absent = os.path.join(here, "absent")
+    os.makedirs(absent, exist_ok=True)
+    for tool in NOT_THERE:
+        program = os.path.join(absent, tool)
+        if not os.path.exists(program):
+            made = f"{program}.{os.getpid()}"
+            with open(made, "w") as file:
+                file.write("#!/bin/sh\nexit 127\n")
+            os.chmod(made, 0o755)
+            os.replace(made, program)
+    node = shutil.which("node")
+    if node:
+        try:
+            os.symlink(node, os.path.join(absent, "node"))
+        except FileExistsError:
+            pass
+    return f"{absent}:/usr/bin:/bin"
+
+
 def there(command):
     home = scenario.get("homes", {}).get(destination, scenario["home"])
-    env = {"HOME": home, "SHELL": "/bin/sh", "PATH": "/usr/bin:/bin"}
+    env = {
+        "HOME": home,
+        "SHELL": login_shell(),
+        "PATH": server_path(),
+        # As `testing::server_environment`: not git's own file of the system, and no `https`.
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_ALLOW_PROTOCOL": "file:ssh",
+    }
     os.chdir(home)
     os.execve("/bin/sh", ["sh", "-c", " ".join(command)], env)
 
@@ -47,6 +94,10 @@ def ask(words):
     """As ssh asks: the script also gets a second end of the answer's pipe, which nothing may keep."""
     read, write = os.pipe()
     second = fcntl.fcntl(write, fcntl.F_DUPFD, 5)
+    # Where the askpass script keeps its pipe: beside it, which for a long temporary folder (a
+    # Mac's) is not the folder the test gave.
+    with open(os.path.join(here, "asked"), "w") as file:
+        file.write(os.path.dirname(os.environ["SSH_ASKPASS"]))
     script = subprocess.Popen(
         [os.environ["SSH_ASKPASS"], words], stdout=write, pass_fds=(second,)
     )

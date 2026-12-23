@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use rune::WakeKey;
+use talia_native_client::footnotes;
 use talia_native_client::issues::{self, Detail, Reference};
 use talia_native_client::link_subject::{self, Subject};
 use talia_native_client::links::{self, Preview, Project, Pull, ThreadLink};
@@ -307,6 +308,11 @@ impl Main {
             .collect();
         quotes::selected(words, &written)
             .or_else(|| quotes::selected(words, parts))
+            // Over a footnote's number: the screen has other characters than what was written.
+            .or_else(|| {
+                let shown = footnotes::footnoted(&self.relabelled(words))?;
+                quotes::selected(&shown.words, parts)
+            })
             // Half a chip was selected: what is seen is all there is to quote.
             .or_else(|| quotes::selected(&self.relabelled(words), parts))
     }
