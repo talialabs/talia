@@ -939,6 +939,7 @@ impl Main {
         let was_loaded = self.view.shell.loaded;
         let was_there = self.thread().is_some();
         self.show_at_once(view);
+        self.open_run_preview(tx);
         if !was_there && self.thread().is_some() {
             // A thread that opens is there at once, at its end.
             tx.settle();

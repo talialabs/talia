@@ -41,6 +41,8 @@ pub fn column(app: &App, main: &Main, dark: bool) -> El {
                 .fill(look.panel)
                 .pr(RIGHT)
                 .pt(12.0)
+                // With an action's form open it is taller than a low window.
+                .scroll(crate::issues_view::scrolls())
                 .child(card(look, main, app.now)),
         )
 }

@@ -461,6 +461,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("actions-delete-dark", |app| {
         actions_scenes::delete(app, true)
     }),
+    ("actions-running", |app| actions_scenes::running(app, false)),
+    ("actions-running-dark", |app| {
+        actions_scenes::running(app, true)
+    }),
+    ("actions-icons", |app| actions_scenes::icons(app, false)),
+    ("actions-icons-dark", |app| actions_scenes::icons(app, true)),
     ("streaming", |app| streaming(app, false)),
     ("streaming-dark", |app| streaming(app, true)),
     ("stopped", stopped),
@@ -1134,6 +1140,7 @@ pub(crate) fn actions(app: &mut App, dark: bool) {
             },
             ..Detail::default()
         }),
+        typed: None,
     }));
 }
 
