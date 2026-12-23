@@ -470,6 +470,7 @@ fn editor(app: &App, main: &Main, dark: bool, files: &Files) -> El {
     let code = CodeEditor::new(draft)
         .label(open.name.clone())
         .language("typescript")
+        .syntax_theme(look.syntax_theme())
         .on_edit(|app: &mut App| match &mut app.screen {
             Screen::Main(main) => main.editor_mut(),
             Screen::Pairing(_) => &mut app.nowhere,

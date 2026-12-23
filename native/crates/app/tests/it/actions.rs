@@ -592,7 +592,7 @@ fn the_action_run_last_is_first_again_after_a_restart() {
 
 #[test]
 fn the_form_is_saved_from_a_window_it_is_taller_than() {
-    let folder = std::env::temp_dir().join("talia-native-no-session-here");
+    let folder = crate::scene_folder();
     let host = host_with(Store::new(folder), || scenes::NOW);
     let mut runtime = host.headless_runtime((SIZE.0, 500.0), Env::new(false, 1.0));
     let (_, fill) = { scenes::ALL.iter() }

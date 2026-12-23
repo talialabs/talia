@@ -729,7 +729,7 @@ impl App {
         let looks = match &self.theme_editor {
             Some(editor) => {
                 let (colors, only) = editor.preview();
-                Look::preview(device, colors, only)
+                Look::preview(device, colors, only, editor.syntax())
             }
             None => Look::both(device),
         };

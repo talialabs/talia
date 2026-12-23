@@ -29,7 +29,7 @@ fn wait() {
 
 /// [`scene`] with a clock that [`wait`] moves.
 fn timed_scene(name: &str) -> Runtime<App> {
-    let folder = std::env::temp_dir().join("talia-native-no-session-here");
+    let folder = crate::scene_folder();
     let host = host_with(Store::new(folder), || scenes::NOW + LATER.get());
     let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
     let (_, fill) = { scenes::ALL.iter() }
@@ -823,7 +823,7 @@ const TALL: (f32, f32) = (1360.0, 2000.0);
 /// [`timed_scene`]'s field, with a server that has said what it is set to, and room for a
 /// project's page.
 fn tall_field() -> Runtime<App> {
-    let folder = std::env::temp_dir().join("talia-native-no-session-here");
+    let folder = crate::scene_folder();
     let host = host_with(Store::new(folder), || scenes::NOW + LATER.get());
     let mut runtime = host.headless_runtime(TALL, Env::new(false, 1.0));
     let (_, fill) = { scenes::ALL.iter() }

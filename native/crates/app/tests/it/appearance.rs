@@ -1,7 +1,8 @@
 //! Fonts, sizes, themes, contrast, the width of the conversation.
 
 use rune::text::FontSmoothing;
-use rune::{Key, KeyEvent, Mods, Runtime};
+use rune::{Key, KeyEvent, Mods, Runtime, hex};
+use rune_kit::syntax::Syntax;
 use serde_json::json;
 use talia_native::app::App;
 use talia_native::app::settings::Page;
@@ -638,4 +639,37 @@ fn an_installed_extension_is_replaced_only_after_a_question() {
     click(&mut runtime, "theme-update-no");
     assert!(runtime.find("theme-update-question").is_none());
     assert_eq!(themes::installed(main_of(&runtime).device()).len(), 1);
+}
+
+#[test]
+fn code_has_the_colours_the_theme_brings_and_the_apps_own_without_it() {
+    let home = tempfile::tempdir().expect("a folder");
+    let folder = home.path().to_path_buf();
+    let mut runtime = scene_with(folder, "code-colours", SIZE, || scenes::NOW);
+    let of = |runtime: &Runtime<App>, dark: bool, kind: Syntax| {
+        runtime.state.look(dark).syntax_theme().color(kind)
+    };
+    let is = |color: &str| hex(color).expect("a colour");
+    assert_eq!(of(&runtime, false, Syntax::Keyword), is("#9a3412"));
+    assert_eq!(of(&runtime, true, Syntax::Keyword), is("#ffb703"));
+    assert_eq!(
+        runtime
+            .state
+            .look(true)
+            .syntax_theme()
+            .weight(Syntax::Keyword),
+        Some(700.0)
+    );
+    // What the theme does not name is its plain colour.
+    assert_eq!(of(&runtime, true, Syntax::Function), is("#e0e1dd"));
+    // The editor's preview has the edited theme's, and a new theme the app's own.
+    runtime.state.edit_theme(Some("harbour"));
+    assert_eq!(of(&runtime, false, Syntax::Keyword), is("#9a3412"));
+    assert_eq!(of(&runtime, true, Syntax::Keyword), is("#ffb703"));
+    runtime.state.edit_theme(None);
+    assert_eq!(of(&runtime, true, Syntax::Keyword), is("#ff678d"));
+    runtime.state.close_theme_editor();
+    runtime.state.choose_theme("");
+    assert_eq!(of(&runtime, false, Syntax::Keyword), is("#b12251"));
+    assert_eq!(of(&runtime, true, Syntax::Function), is("#9d6afb"));
 }
