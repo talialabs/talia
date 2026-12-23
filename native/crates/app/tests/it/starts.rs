@@ -305,7 +305,8 @@ fn host_says(name: &str, _: &[(String, serde_json::Value)]) -> Option<serde_json
         json!({"data": {"rateLimit": {"cost": 1}, "repository": {"pullRequest": {
             "number": 42, "title": "Trim the wick before dusk",
             "url": "https://github.com/Acme/App/pull/42",
-            "baseRefName": "main", "headRefName": "wick-trim", "headRefOid": null,
+            "baseRefName": "main", "headRefName": "wick-trim",
+            "headRefOid": "0123456789abcdef0123456789abcdef01234567",
             "state": "OPEN", "isDraft": false, "mergedAt": null, "closedAt": null,
             "updatedAt": "2026-12-20T09:00:00Z", "isCrossRepository": false,
             "headRepository": {"name": "App", "nameWithOwner": "Acme/App"},
@@ -343,7 +344,7 @@ fn a_thread_starts_from_a_pull_request_on_the_real_server() {
     let project = home.path().join("project");
     let remote = home.path().join("remote.git");
     let at = remote.display().to_string();
-    // `scripted_gh` has made the repository, on the branch this machine's git begins with.
+    // `scripted_gh` has made the repository, with whatever this machine names a first branch.
     git(&project, &["symbolic-ref", "HEAD", "refs/heads/main"]);
     git(&project, &["commit", "-q", "--allow-empty", "-m", "first"]);
     git(&project, &["init", "-q", "--bare", "-b", "main", &at]);

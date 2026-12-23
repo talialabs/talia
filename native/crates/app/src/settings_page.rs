@@ -64,7 +64,11 @@ const GROUPS: &[(&str, &[(Page, &Icon)])] = &[
     ),
     (
         "Connections",
-        &[(Page::Access, &icons::SHIELD), (Page::Secrets, &icons::KEY)],
+        &[
+            (Page::Access, &icons::SHIELD),
+            (Page::Links, &icons::SERVER),
+            (Page::Secrets, &icons::KEY),
+        ],
     ),
     (
         "",
@@ -128,6 +132,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Diagnostics => upkeep_view::diagnostics(look, app, main, &mut layer),
         Page::About => updates_view::page(look, app, main, &mut layer),
         Page::Archived => archive_view::page(look, app, main, &mut layer),
+        Page::Links => crate::handoff_view::page(look, main, app.now),
     };
     let problem = main.settings_problem().map(|words| {
         text(words.to_owned())
@@ -198,6 +203,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             .children(providers_view::dialogs(look, main, window))
             .children(sign_in_view::dialogs(look, main, window))
             .children(access_view::dialogs(look, main, window))
+            .children(tools_view::dialogs(look, main, window))
             .children(scheduled_view::dialogs(look, main, window))
             .children(schedule_form_view::dialog(look, main, window, app.now)),
     )
@@ -275,7 +281,11 @@ fn nav(look: &Look, main: &Main, page: Page) -> El {
         .iter()
         .enumerate()
         .filter_map(|(at, (heading, pages))| {
-            let mut shown = pages.iter().filter(|(one, _)| one.built()).peekable();
+            let offered = |one: Page| one != Page::Links || main.links_offered();
+            let mut shown = pages
+                .iter()
+                .filter(|(one, _)| one.built() && offered(*one))
+                .peekable();
             shown.peek()?;
             let above = (!heading.is_empty()).then(|| {
                 row()

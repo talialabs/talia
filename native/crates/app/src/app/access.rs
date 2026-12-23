@@ -14,6 +14,7 @@ use rune::TextEdit;
 use talia_native_client::access::{
     self, Access, Ask, Device, Link, NewLink, Preset, Reply, Secret,
 };
+use talia_native_client::commits::refusal_words;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::time::{self, Millis};
 use talia_native_client::{Action, Follow, News, Refusal};
@@ -164,7 +165,7 @@ impl Main {
                 }
             }
             News::Ended(refusal) => {
-                main.access.lost = refusal.map(|refusal| refusal.text);
+                main.access.lost = refusal.map(|refusal| refusal_words(&refusal));
             }
         });
         self.access.following = Some(number);
@@ -717,9 +718,10 @@ pub(crate) fn paired(device: &Device, now: Millis) -> String {
 
 /// The words of a failure: those of an answer that did not come, else the web app's.
 fn said(refusal: Refusal, fallback: &str) -> String {
-    if refusal.text.is_empty() {
+    let words = refusal_words(&refusal);
+    if words.is_empty() {
         fallback.to_owned()
     } else {
-        refusal.text
+        words
     }
 }

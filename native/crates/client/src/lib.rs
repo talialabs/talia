@@ -36,6 +36,7 @@ pub mod first_run;
 pub mod forges;
 pub mod forks;
 pub mod glance;
+pub mod handoff;
 pub mod http;
 pub mod issues;
 /// What the ranking of [`palette`] needs of JavaScript's strings: the server's file.
@@ -106,8 +107,8 @@ pub mod work;
 pub mod workflows;
 
 pub use client::{
-    Action, Call, Client, Event, Follow, NOT_CONNECTED, NOT_REACHED, News, RunView, Script, View,
-    new_id,
+    Action, Beside, Call, Client, Event, Follow, NOT_CONNECTED, NOT_REACHED, News, RunView, Script,
+    View, new_id,
 };
 pub use pairing::Pairing;
 pub use rpc::Refusal;

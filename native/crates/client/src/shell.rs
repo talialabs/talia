@@ -36,7 +36,8 @@ pub struct ShellView {
     pub sequence: Option<i64>,
     /// The list is the copy on this computer: the server has not sent its own.
     pub copied: bool,
-    /// How many threads have left the list, archived or deleted: the archive has changed then.
+    /// Counts up whenever the archive may have changed: a thread left the list, archived or
+    /// deleted, or the whole list came again.
     pub removals: u64,
 }
 
@@ -166,6 +167,8 @@ pub struct ThreadRow {
     pub pinned: bool,
     /// The server and the thread it goes on as, once it has been handed over (`across.rs`).
     pub moved_to: Option<(String, String)>,
+    /// Its move to another machine.
+    pub handoff: Option<Arc<crate::handoff::Handoff>>,
     /// What the thread's row says still runs. None while a run is live, when the row leaves it
     /// out: then [`crate::background::Work::derive`] says.
     pub background: Option<Arc<[Task]>>,
@@ -236,6 +239,7 @@ impl ThreadRow {
             glance: Glance::default(),
             pull: None,
             pulls: Arc::default(),
+            handoff: None,
             pinned: false,
             moved_to: None,
             background: None,
@@ -592,6 +596,7 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         limited,
         pull,
         pulls: Arc::new(thread.pull_requests.clone()),
+        handoff: thread.handoff.clone().map(Arc::new),
         id: thread.id.clone(),
         title: thread.title.clone(),
         project: project.map_or_else(String::new, |project| project.title.clone()),
@@ -819,6 +824,8 @@ impl ShellFold {
     }
 
     fn restore(&mut self, snapshot: ShellSnapshot) {
+        // A whole list does not say what was archived since the last one.
+        self.removals += 1;
         self.sequence = Some(snapshot.snapshot_sequence);
         self.unread = None;
         let known = std::mem::take(&mut self.projects);
@@ -1084,6 +1091,21 @@ mod tests {
         // Answered: the snooze holds again.
         fold.keep(child(serde_json::Value::Null));
         assert_eq!(parent(&fold), (Section::Snoozed, ThreadState::Idle, true));
+    }
+
+    #[test]
+    fn a_whole_list_may_have_changed_the_archive() {
+        let snapshot = || {
+            item(json!({"kind": "snapshot", "snapshot": {
+                "schemaVersion": 1, "snapshotSequence": 4, "archivedThreads": [],
+                "projects": [], "threads": [],
+            }}))
+        };
+        let mut fold = ShellFold::default();
+        fold.apply(snapshot());
+        let before = fold.view().removals;
+        fold.apply(snapshot());
+        assert!(fold.view().removals > before);
     }
 
     #[test]

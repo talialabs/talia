@@ -8,7 +8,7 @@ use crate::app::pages::Page;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM};
-use crate::{issues_view, pulls_view, settings_page, usage_view, workflows_view};
+use crate::{issues_view, pulls_view, settings_page, tabs_view, usage_view, workflows_view};
 
 /// The pages that have an entry, in the web app's order.
 const ENTRIES: &[Page] = &[Page::Pulls, Page::Issues, Page::Workflows, Page::Usage];
@@ -17,6 +17,7 @@ const ENTRIES: &[Page] = &[Page::Pulls, Page::Issues, Page::Workflows, Page::Usa
 pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> Option<El> {
     match main.page()? {
         Page::Issues => Some(issues_view::view(app, main, dark, window)),
+        Page::NewTab => Some(tabs_view::new_tab(app, main, dark)),
         Page::Pulls => Some(pulls_view::view(app, main, dark)),
         Page::Workflows => Some(workflows_view::page(app, main, dark)),
         Page::Usage => None,
@@ -26,7 +27,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> Option<El> {
 /// The page that lies over everything, if one is open.
 pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<El> {
     match main.page()? {
-        Page::Issues | Page::Pulls | Page::Workflows => None,
+        Page::Issues | Page::Pulls | Page::Workflows | Page::NewTab => None,
         Page::Usage => Some(usage_view::overlay(app, main, dark, window)),
     }
 }
@@ -34,15 +35,16 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
 /// A page whose feature the server has switched off has no button.
 fn available(main: &Main, page: Page) -> bool {
     match page {
-        Page::Pulls | Page::Issues | Page::Usage => true,
+        Page::Pulls | Page::Issues | Page::Usage | Page::NewTab => true,
         Page::Workflows => main.workflows_on(),
     }
 }
 
 /// The bottom row of the sidebar.
 pub fn footer(look: &Look, main: &Main) -> El {
-    // A page that covers the whole window leaves the sidebar as it is.
-    if main.page().is_some_and(|page| !matches!(page, Page::Usage)) {
+    // A page that covers the whole window leaves the sidebar as it is, and so does a new tab.
+    let stays = |page| matches!(page, Page::Usage | Page::NewTab);
+    if main.page().is_some_and(|page| !stays(page)) {
         return back(look);
     }
     let pages = ENTRIES.iter().filter(|&&page| available(main, page));
@@ -55,6 +57,7 @@ fn entry(look: &Look, page: Page) -> El {
         Page::Pulls => ("open-pulls", &icons::PULL_REQUEST, "Pull requests"),
         Page::Workflows => ("open-workflows", &workflows_view::WORKFLOW, "Workflows"),
         Page::Usage => ("open-usage", &icons::CHART, "Usage"),
+        Page::NewTab => ("open-new-tab", &icons::PLUS, "New tab"),
     };
     el().key(key)
         .size(32.0, 32.0)
@@ -72,6 +75,7 @@ fn entry(look: &Look, page: Page) -> El {
                 match page {
                     Page::Issues | Page::Pulls | Page::Workflows => main.open_page(page),
                     Page::Usage => main.open_usage(now),
+                    Page::NewTab => main.new_tab(),
                 }
             }
         })
