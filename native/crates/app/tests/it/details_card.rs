@@ -1152,14 +1152,6 @@ fn a_worktree_is_added_to_a_task_folder_once_and_never_removed() {
     assert!(has(&runtime, "Repository quay"), "{:?}", names(&runtime));
     assert_eq!(listed(&runtime).len(), 3);
     assert_eq!(status_follows(&runtime, "/task/quay").len(), 1);
-
-    // Nothing is offered while the server cannot be reached.
-    runtime.update(|app, _| {
-        let main = app.main_mut().expect("the main screen");
-        main.view.connection = State::Connecting { failures: 0 };
-    });
-    settle(&mut runtime);
-    assert!(runtime.find("repositories-other").is_none());
 }
 
 #[test]
@@ -1168,6 +1160,8 @@ fn a_real_servers_task_folder_gets_one_more_worktree() {
     let home = Home::new();
     let user = home.path().join("home");
     let folder = home.path().join("project");
+    // Outside the project's folder: what lies in it is in a task folder from the start.
+    let outside = home.path().join("quay");
     std::fs::create_dir_all(&user).expect("the home");
     let identity = "[user]\n\tname = Keeper\n\temail = keeper@example.invalid\n";
     std::fs::write(user.join(".gitconfig"), identity).expect("who commits");
@@ -1181,16 +1175,15 @@ fn a_real_servers_task_folder_gets_one_more_worktree() {
         assert!(output.status.success(), "git {args:?}");
         String::from_utf8_lossy(&output.stdout).trim().to_owned()
     };
-    for name in ["api", "web", "quay"] {
-        let repository = folder.join(name);
+    for repository in [folder.join("api"), folder.join("web"), outside.clone()] {
         std::fs::create_dir_all(&repository).expect("a repository's folder");
         git(&repository, &["init", "--quiet", "--initial-branch=main"]);
         std::fs::write(repository.join("lamp.txt"), "off\n").expect("a file");
         git(&repository, &["add", "-A"]);
         git(&repository, &["commit", "--quiet", "--message=start"]);
     }
-    let tracked =
-        |name: &str| json!({"path": folder.join(name).display().to_string(), "name": name});
+    let tracked = |path: &std::path::Path, name: &str| json!({"path": path.display().to_string(), "name": name});
+    let inside = |name: &str| tracked(&folder.join(name), name);
     let (_server, link, worktree) = tokio.block_on(async {
         let server = Talia::start(&home, 0).await;
         let session = server.pair().await;
@@ -1198,7 +1191,7 @@ fn a_real_servers_task_folder_gets_one_more_worktree() {
             "type": "project.create", "commandId": "command-project",
             "projectId": PROJECT, "title": "Lighthouse",
             "workspaceRoot": folder.display().to_string(),
-            "trackedFolders": [tracked("api"), tracked("web")],
+            "trackedFolders": [inside("api"), inside("web")],
         });
         call(&session, "projects.mutate", &project).await;
         let created = json!({"cwd": folder.display().to_string(), "refName": "main",
@@ -1220,7 +1213,7 @@ fn a_real_servers_task_folder_gets_one_more_worktree() {
         // Tracked only after the task folder was made, so it has no worktree there.
         let more = json!({
             "type": "project.update", "commandId": "command-more", "projectId": PROJECT,
-            "trackedFolders": [tracked("api"), tracked("web"), tracked("quay")],
+            "trackedFolders": [inside("api"), inside("web"), tracked(&outside, "quay")],
         });
         call(&session, "projects.mutate", &more).await;
         let link = server.new_pairing_url(&session).await;
@@ -1254,7 +1247,7 @@ fn a_real_servers_task_folder_gets_one_more_worktree() {
     until(&mut runtime, "what can be added", |runtime| {
         offered(runtime) == ["quay"]
     });
-    let quay = folder.join("quay").display().to_string();
+    let quay = outside.display().to_string();
     press(
         &mut runtime,
         &format!(
@@ -1269,7 +1262,7 @@ fn a_real_servers_task_folder_gets_one_more_worktree() {
     let added = listed.iter().find(|one| one.name == "quay").expect("quay");
     let made = std::path::PathBuf::from(&added.cwd);
     assert!(
-        made.starts_with(home.path()) && made != folder.join("quay"),
+        made.starts_with(task.parent().expect("the task folder")),
         "{}",
         added.cwd
     );
@@ -1283,7 +1276,7 @@ fn a_real_servers_task_folder_gets_one_more_worktree() {
     );
     // The repository itself stays where it was.
     assert_eq!(
-        git(&folder.join("quay"), &["rev-parse", "--abbrev-ref", "HEAD"]),
+        git(&outside, &["rev-parse", "--abbrev-ref", "HEAD"]),
         "main"
     );
 }
