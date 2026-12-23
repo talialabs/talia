@@ -670,6 +670,20 @@ impl Listing {
                 }));
             }
         }
+        // The project asked about may be of another machine, whose ids mean nothing here (a
+        // shared pull request call), or another one than the pull request's: then any checkout
+        // on the named host does, one of that repository first (upstream's `requireProject`).
+        let everywhere = match &host {
+            Some(_) => self.repositories(&json!({ "host": host })).await?.0,
+            None => Vec::new(),
+        };
+        let same = everywhere
+            .iter()
+            .find(|one| one.name.eq_ignore_ascii_case(wanted));
+        if let Some(same) = same {
+            return Ok(same.clone());
+        }
+        let own = own.or_else(|| everywhere.iter().find(|one| one.keyed.is_none()));
         let unsupported = json!({
             "_tag": "PullRequestUnavailableError",
             "reason": "provider-unsupported",
