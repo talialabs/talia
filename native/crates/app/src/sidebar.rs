@@ -671,9 +671,11 @@ fn cards(
                 };
                 match renaming {
                     Some(_) => draw(Some(title)),
-                    None => memo(&it.key, (version, broadcast_view::on(app)), || {
-                        broadcast_view::shown(app, draw(None))
-                    }),
+                    None => memo(
+                        &it.key,
+                        (version, broadcast_view::on(app), look.stamp),
+                        || broadcast_view::shown(app, draw(None)),
+                    ),
                 }
             }),
         );

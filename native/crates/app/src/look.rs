@@ -60,6 +60,9 @@ pub struct Look {
     pub(crate) code_theme: SyntaxTheme,
     /// The setting "Render math".
     pub math: bool,
+    /// Another number after every change of the colours, for what is kept of a drawing
+    /// ([`Self::versioned`]).
+    pub(crate) stamp: u64,
     /// Links, and the chips of quotes in the message field.
     pub link: Color,
     /// What one point of the app is drawn as, by the interface's font size.
@@ -294,6 +297,16 @@ fn color(text: &str) -> Color {
 }
 
 impl Look {
+    /// `version` of something drawn with this look, as another one after every change of the
+    /// colours. A `memo` and a long list keep what they built while their version stays, so
+    /// without this they would go on showing the old colours.
+    #[must_use]
+    pub(crate) fn versioned(&self, version: u64) -> u64 {
+        // The light and the dark look count apart: the system changes between them on its own.
+        let worn = self.stamp.wrapping_mul(2) + u64::from(self.kit.dark);
+        version.wrapping_add(worn.wrapping_mul(0x9E37_79B9_7F4A_7C15))
+    }
+
     /// The colours of code, for what is not Markdown.
     #[must_use]
     pub fn syntax_theme(&self) -> SyntaxTheme {
@@ -624,6 +637,7 @@ impl Look {
             added: c("#006a0f", "#5ed56b"),
             removed: c("#ab0000", "#ff786c"),
             math: false,
+            stamp: 0,
             markdown,
             link,
         }

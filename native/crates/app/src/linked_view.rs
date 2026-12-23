@@ -36,7 +36,7 @@ pub fn pane(app: &App, main: &Main, dark: bool, machine: &str, thread: &str) -> 
             dark,
             read,
             main.pane(),
-            broadcast_view::of_main(main, main.linked_revision()),
+            look.versioned(broadcast_view::of_main(main, main.linked_revision())),
         ),
         None => waiting(look, read, machine, thread),
     };
@@ -325,6 +325,7 @@ fn conversation(dark: bool, read: &Read, pane: PaneId, revision: u64) -> El {
                         main.pane(),
                         talia_native_client::time::hour12(),
                         broadcast_view::on(app),
+                        app.look(dark).stamp,
                     );
                     // It is built when it is scrolled to, so the walk over the pane misses it.
                     memo(line.key(), deps, || {

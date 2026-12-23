@@ -3236,6 +3236,13 @@ and writes on them with the theme's text colour, so this is left as it is there.
   (`tabs_view::focus` for the panes). `motion_preview.rs` is the little window
   of the setting.
 
+A change of the look (theme, light and dark, code colours, font) reaches what is
+already drawn: every restyle gives the look a new `stamp`. A memo names
+`look.stamp` in what it depends on, and a list with a version passes it through
+`Look::versioned`; one that does neither keeps the old colours until its content
+changes. A test changes the colours of a drawn thread and compares it with a
+window started with them.
+
 Missing against the web app: the icons of search results (a palette sign
 instead); `color()` of culori's own `--hsv`, `--lab-d65` and `--lch-d65`; a
 theme's style sheet; editing a theme's name into another installed one does not

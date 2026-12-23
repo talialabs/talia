@@ -5,8 +5,9 @@
 //! stay as they are.
 
 use std::cell::{Cell, RefCell};
+use std::hash::Hash;
 
-use rune::{Color, El, TextHighlight, el};
+use rune::{Color, El, TextHighlight, el, memo};
 use rune_kit::syntax::Highlighter;
 use rune_kit::{InlineDecorations, Markdown};
 use talia_native_client::broadcast::Found;
@@ -82,6 +83,15 @@ pub(crate) fn shown(app: &App, mut drawn: El) -> El {
         mask(&mut drawn);
     }
     drawn
+}
+
+/// A memo where no `App` is at hand: while the switch is on it is built anew, where the walk finds
+/// it.
+pub(crate) fn kept(key: String, version: impl Hash, build: impl FnOnce() -> El) -> El {
+    if HIDING.get() {
+        return build();
+    }
+    memo(key, version, build)
 }
 
 /// For the builder of a long list's rows, which the walk over the frame never sees.

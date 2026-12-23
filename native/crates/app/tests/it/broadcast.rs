@@ -130,8 +130,8 @@ const LATE: [(&[&str], &[&str], &str); 3] = [
 /// The files that may have more of the first than of the second, how often, and why.
 const KNOWN: &[(&str, usize, &str)] = &[(
     "broadcast_view.rs",
-    1,
-    "`has_memo`, which asks and builds nothing",
+    2,
+    "`has_memo`, which asks and builds nothing, and `kept`, which has none while the switch is on",
 )];
 
 /// Broadcast mode paints over what is drawn, and a row that is built later is
