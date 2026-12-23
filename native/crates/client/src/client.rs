@@ -220,6 +220,12 @@ pub enum Action {
     Unwatch {
         number: u64,
     },
+    /// Follows something of a device hub. It is told as [`Event::Seen`] and given up by
+    /// [`Action::Unwatch`].
+    DeviceHub {
+        number: u64,
+        follow: crate::devices::hub::Follow,
+    },
     /// Watches a device's screen. It is told and given up as a tab of the browser is.
     Screen {
         number: u64,
@@ -688,6 +694,7 @@ impl Worker {
                     | Action::Tell { .. }
                     | Action::Unwatch { .. }
                     | Action::Screen { .. }
+                    | Action::DeviceHub { .. }
                     | Action::BrowserFile { .. }) => self.watching(action),
                     action @ (Action::Decide { .. }
                     | Action::Answer { .. }
@@ -768,6 +775,7 @@ impl Worker {
                     | Action::Tell { .. }
                     | Action::Unwatch { .. }
                     | Action::Screen { .. }
+                    | Action::DeviceHub { .. }
                     | Action::BrowserFile { .. }) => self.watching(action),
                     action @ (Action::Decide { .. }
                     | Action::Answer { .. }
@@ -990,6 +998,15 @@ impl Worker {
                 self.watches.add(number, outbox);
                 let (session, trust) = (self.session.clone(), self.trust.clone());
                 tokio::spawn(screen::run(session, trust, screen, inbox, tell));
+            }
+            Action::DeviceHub { number, follow } => {
+                let tell = Arc::new(self.seen(number));
+                let (outbox, inbox) = tokio::sync::mpsc::unbounded_channel();
+                self.watches.add(number, outbox);
+                let (session, trust) = (self.session.clone(), self.trust.clone());
+                tokio::spawn(crate::devices::hub::run(
+                    session, trust, follow, inbox, tell,
+                ));
             }
             Action::Tell { number, message } => self.watches.send(number, message.0),
             Action::Unwatch { number } => self.watches.stop(number),

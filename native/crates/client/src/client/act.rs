@@ -170,6 +170,7 @@ impl Worker {
             | Action::Tell { .. }
             | Action::Unwatch { .. }
             | Action::Screen { .. }
+            | Action::DeviceHub { .. }
             | Action::BrowserFile { .. }) => {
                 self.watching(action);
                 Ok(())

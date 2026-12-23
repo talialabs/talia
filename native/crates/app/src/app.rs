@@ -1209,6 +1209,9 @@ impl Main {
             Event::Streamed { number, news } => self.streamed(number, news),
             Event::Fetched { number, file } => self.fetched(number, file),
             // What watches is found by its number, so that every pane can look for its own.
+            Event::Seen { number, seen } if number >= devices_tools::HUB => {
+                self.each_pane(|main| main.device_hub_seen(number, &seen));
+            }
             Event::Seen { number, seen } if number >= devices::WATCHES => {
                 self.each_pane(|main| main.device_seen(number, &seen));
             }
