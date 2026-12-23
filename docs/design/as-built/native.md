@@ -784,11 +784,16 @@ timeline and body previews are held against the web's code by
   It stands under a line only of that diff, and a review of another head (or of
   a file without the field) needs "Send them as they are". The diff's head is
   that of the page's read before it: a push between the two reads is not seen.
-  GitLab and Bitbucket post comments one by one: after a refusal the held ones
-  are doubted, and those then found in a conversation as one's own are taken
-  out.
-- Not built there: completion of names, dictation, and editing a comment that
-  is already held (remove it and write it again).
+  GitLab and Bitbucket post a review's parts one by one: what was sent there
+  is doubted (on disk, from the send on) until the host takes it. A doubted
+  comment goes again only after "Send them as they are"; one found in a new
+  conversation of one's own is taken out, and that is said. The diff is read
+  only after `pullRequests.invalidate`: the server keeps it for minutes.
+- Left out of this version: pictures in the diff.
+- Left out of this version: editing a held comment (remove it and write it again).
+- Left out of this version: completion of names in a comment's field.
+- Left out of this version: dictation in it.
+- Left out of this version: the diff settings changing a tab that is open.
 - Not built in Timeline: "Add to chat", avatars, where it was scrolled to.
 
 ## Project actions

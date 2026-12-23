@@ -1,7 +1,7 @@
 //! Comments on lines of a pull request's diff: the one being written, those that wait for the
 //! review (kept on disk with its draft), and where they and the host's conversations stand.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use rune::TextEdit;
 use rune_kit::diff::{Annotation, DiffState, FileDiff, LineKind, LineRange, LineRef, Side};
@@ -43,6 +43,7 @@ impl Writing {
             body: self.text.text.trim().to_owned(),
             head: self.head.clone(),
             unsure: false,
+            known: None,
         }
     }
 }
@@ -51,8 +52,8 @@ impl Writing {
 pub struct State {
     /// The pages on which "Send them anyway" holds, and for what.
     accepted: HashMap<String, (Option<String>, Vec<String>)>,
-    /// Pages whose review may be half posted and that have not been read since.
-    pub(super) looking: HashSet<String>,
+    /// The last number given to a held comment; none is given twice.
+    numbered: u64,
     /// By page, so that going elsewhere does not lose the words.
     writing: HashMap<String, Writing>,
     pub orphans_open: bool,
@@ -246,7 +247,9 @@ impl Main {
         let last = { held.iter() }
             .filter_map(|one| one.id.strip_prefix("held-")?.parse::<u64>().ok())
             .max();
-        held.push(writing.held(format!("held-{}", last.map_or(1, |last| last + 1))));
+        let number = self.pull_code.lines.numbered.max(last.unwrap_or(0)) + 1;
+        self.pull_code.lines.numbered = number;
+        held.push(writing.held(format!("held-{number}")));
         self.pull_code.lines.writing.remove(&key);
         self.mark_pull_lines();
     }
@@ -294,12 +297,13 @@ impl Main {
         self.pull_page()?.seen_head()
     }
 
-    /// The held comments that were written on other commits than a review would name.
+    /// The held comments that go only after a yes of their own: written on other commits than a
+    /// review would name, or perhaps posted already.
     #[must_use]
     pub fn pull_stale(&self) -> Vec<&Held> {
         let head = self.pull_review_head();
         { self.pull_held().iter() }
-            .filter(|one| comments::stale(one.head.as_deref(), head))
+            .filter(|one| one.unsure || comments::stale(one.head.as_deref(), head))
             .collect()
     }
 
@@ -330,63 +334,119 @@ impl Main {
         }
     }
 
-    /// The review waits: comments of other commits without a yes, or a look at what was posted.
+    /// The review waits for that yes.
     #[must_use]
     pub fn pull_review_held_back(&self) -> bool {
-        let looking = self
-            .pull_key()
-            .is_some_and(|key| self.pull_code.lines.looking.contains(&key));
-        looking || (!self.pull_stale().is_empty() && !self.pull_stale_accepted())
+        !self.pull_stale().is_empty() && !self.pull_stale_accepted()
     }
 
-    /// Marks what is on its way to a host that may take only a part; `false` takes it back.
-    pub(super) fn doubt_pull_held(&mut self, page: &str, ids: &[String], unsure: bool) {
+    /// A yes is for one press.
+    pub(super) fn spend_pull_yes(&mut self, page: &str) {
+        self.pull_code.lines.accepted.remove(page);
+    }
+
+    /// The conversations of a page, where all of them were read.
+    fn pull_known(&self, page: &str) -> Option<Vec<String>> {
+        let activity = self.pull_code.activity.get(page)?;
+        let cut = |key: &str| activity[key].as_bool() == Some(true);
+        if !activity["reviewThreads"].is_array()
+            || cut("commentsTruncated")
+            || cut("reviewThreadsTruncated")
+        {
+            return None;
+        }
+        let items = pull_talk::read(activity).items.into_iter();
+        Some(
+            items
+                .filter_map(|item| match item {
+                    Item::Thread(thread) => Some(thread.id),
+                    Item::Comment(_) => None,
+                })
+                .collect(),
+        )
+    }
+
+    /// Marks what goes to a host that may take only a part. Gives those that were not marked
+    /// before: only they are cleared again if nothing left.
+    pub(super) fn doubt_pull_held(&mut self, page: &str, ids: &[String]) -> Vec<String> {
+        let known = self.pull_known(page);
+        let mut newly = Vec::new();
+        if let Some(held) = self.pull_talk.held.get_mut(page) {
+            for one in held.iter_mut() {
+                if ids.contains(&one.id) && !one.unsure {
+                    one.unsure = true;
+                    one.known.clone_from(&known);
+                    newly.push(one.id.clone());
+                }
+            }
+        }
+        newly
+    }
+
+    pub(super) fn trust_pull_held(&mut self, page: &str, ids: &[String]) {
         if let Some(held) = self.pull_talk.held.get_mut(page) {
             for one in held.iter_mut().filter(|one| ids.contains(&one.id)) {
-                one.unsure = unsure;
+                one.unsure = false;
+                one.known = None;
             }
         }
     }
 
-    /// Takes out the doubted ones that stand in a conversation as the person's own.
+    /// Takes out the doubted ones that stand in a new conversation as the person's own, and
+    /// says which.
     pub(super) fn drop_posted_pull_held(&mut self, page: &str) {
-        // Read again: what is there can be seen.
-        self.pull_code.lines.looking.remove(page);
-        let viewer = self
-            .pull_page_of(page)
-            .and_then(|page| page.detail.as_ref())
-            .and_then(|detail| detail.viewer.clone());
+        // While the review is on its way its answer says what happened.
+        if self.pull_review_on_way(page) {
+            return;
+        }
+        let shown = self.pull_page_of(page);
+        let detail = shown.and_then(|page| page.detail.as_ref());
+        let Some(viewer) = detail.and_then(|detail| detail.viewer.clone()) else {
+            return;
+        };
         let activity = self.pull_code.activity.get(page);
         let talk = activity.map(pull_talk::read).unwrap_or_default();
-        let (Some(viewer), Some(held)) = (viewer, self.pull_talk.held.get_mut(page)) else {
+        let Some(held) = self.pull_talk.held.get_mut(page) else {
             return;
         };
         // One conversation answers for one comment.
         let mut taken: Vec<&str> = Vec::new();
+        let mut posted = Vec::new();
         held.retain(|one| {
-            let found = one.unsure.then(|| {
-                talk.items.iter().find_map(|item| match item {
-                    Item::Thread(thread)
-                        if !taken.contains(&thread.id.as_str())
-                            && thread.path.as_ref() == Some(&one.path)
-                            && thread_spot(thread) == Some(one.position.spot())
-                            && thread.comments.first().is_some_and(|first| {
-                                first.author == viewer && first.body.trim() == one.body
-                            }) =>
-                    {
-                        Some(thread.id.as_str())
-                    }
-                    _ => None,
-                })
+            let Some(known) = one.known.as_ref().filter(|_| one.unsure) else {
+                return true;
+            };
+            let found = talk.items.iter().find_map(|item| match item {
+                Item::Thread(thread)
+                    if !known.contains(&thread.id)
+                        && !taken.contains(&thread.id.as_str())
+                        && thread.path.as_ref().is_some_and(|path| {
+                            *path == one.path || Some(path) == one.old_path.as_ref()
+                        })
+                        && thread_spot(thread).is_some_and(|at| one.position.is_at(at))
+                        && thread.comments.first().is_some_and(|first| {
+                            first.author == viewer && first.body.trim() == one.body
+                        }) =>
+                {
+                    Some(thread.id.as_str())
+                }
+                _ => None,
             });
-            match found.flatten() {
+            match found {
                 Some(id) => {
                     taken.push(id);
+                    posted.push(one.place());
                     false
                 }
                 None => true,
             }
         });
+        if !posted.is_empty() {
+            self.notify(
+                Notice::warning("Already posted, taken out of the pending review")
+                    .text(posted.join(", ")),
+            );
+        }
     }
 
     #[must_use]

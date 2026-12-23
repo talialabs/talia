@@ -35,6 +35,19 @@ pub enum Side {
 }
 
 impl Position {
+    /// Whether the line is one of this comment's: an unchanged one is both an old and a new one,
+    /// and a host may give either back.
+    #[must_use]
+    pub fn is_at(self, spot: Spot) -> bool {
+        match (self, spot) {
+            (Self::Added { new_line }, Spot::New(line)) => new_line == line,
+            (Self::Deleted { old_line }, Spot::Old(line)) => old_line == line,
+            (Self::Context { old_line, .. }, Spot::Old(line)) => old_line == line,
+            (Self::Context { new_line, .. }, Spot::New(line)) => new_line == line,
+            _ => false,
+        }
+    }
+
     /// The line it is drawn under (`getReviewPositionAnchor`).
     #[must_use]
     pub fn spot(self) -> Spot {
@@ -157,6 +170,10 @@ pub struct Held {
     /// be there already.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unsure: bool,
+    /// The conversations there were when it was first sent: one of those is not it. None where
+    /// they were not all read, and then nothing tells whether it is there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub known: Option<Vec<String>>,
 }
 
 /// A head as it is said.

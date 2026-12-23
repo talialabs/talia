@@ -59,6 +59,8 @@ pub struct Code {
     stamp: Option<(Option<String>, Option<String>)>,
     /// The head of the diff that is shown, which stays the old one until a new one is read.
     read_head: Option<String>,
+    /// The server has dropped what it kept, so that what it reads is of the head it is asked for.
+    afresh: bool,
     /// Which load of the diff this is: answers to an earlier one are dropped.
     number: u64,
     /// The pages read, each with the cursor it was asked with.
@@ -391,6 +393,15 @@ impl Main {
                 code.withheld.clear();
                 code.version += 1;
             }
+            // Files read by themselves are of the old commits.
+            if code
+                .stamp
+                .as_ref()
+                .is_some_and(|(head, _)| *head != stamp.0)
+            {
+                code.withheld.clear();
+                code.version += 1;
+            }
             code.stamp = Some(stamp);
             // One that only the other pages hold is not read again for this.
             for (other, code) in &mut self.pull_code.code {
@@ -419,9 +430,31 @@ impl Main {
             return;
         };
         code.number = number;
-        code.asking = None;
+        code.asking = Some(None);
         code.error = None;
-        self.ask_pull_slice(shown, None);
+        code.afresh = false;
+        // The server keeps a diff for minutes, whatever was pushed since.
+        let payload = serde_json::json!({ "reference": shown.payload });
+        let shown = shown.clone();
+        self.call(
+            Call::change(talia_native_client::commits::pulls::INVALIDATE, payload),
+            move |main, answer| {
+                let Some(code) = main.pull_code.code.get_mut(&shown.key) else {
+                    return;
+                };
+                if code.number != number {
+                    return;
+                }
+                code.asking = None;
+                match answer {
+                    Ok(_) => {
+                        code.afresh = true;
+                        main.ask_pull_slice(&shown, None);
+                    }
+                    Err(refusal) => code.error = Some(refusal_words(&refusal)),
+                }
+            },
+        );
     }
 
     fn ask_pull_slice(&mut self, shown: &Shown, cursor: Option<String>) {
@@ -473,7 +506,8 @@ impl Main {
                             code.slices.push((cursor, page));
                         }
                         Some(_) if !moved => return,
-                        Some(_) => {}
+                        // The later pages were of the old head.
+                        Some(at) => code.slices.truncate(at + 1),
                         None => code.slices.push((cursor, page)),
                     }
                     code.version += 1;
@@ -490,7 +524,11 @@ impl Main {
             return;
         };
         let cursor = code.next_cursor().map(str::to_owned);
-        if cursor.is_some() || code.slices.is_empty() {
+        if !code.afresh {
+            if code.asking.is_none() {
+                self.load_pull_diff(&shown);
+            }
+        } else if cursor.is_some() || code.slices.is_empty() {
             self.ask_pull_slice(&shown, cursor);
         }
     }

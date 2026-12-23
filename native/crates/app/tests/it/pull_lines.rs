@@ -7,7 +7,7 @@ use talia_native::pull_code_scenes::{self, comment_on};
 use talia_native::{issues_scenes, scenes};
 use talia_native_client::{NOT_REACHED, Refusal, Store};
 
-use crate::pulls::{asked, press, says};
+use crate::pulls::{asked, heard, press, says};
 use crate::window::main_of;
 use crate::{scene, settle};
 
@@ -239,7 +239,9 @@ fn after_a_refusal_of_a_host_that_posts_one_by_one_what_is_there_is_taken_out() 
     main.refresh_pull();
     answer_page(main, &detail, &pull_code_scenes::lines_activity());
     settle(&mut runtime);
-    press(&mut runtime, "pull-line-add");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.hold_pull_comment();
+    settle(&mut runtime);
     press(&mut runtime, "pull-code-review-toggle");
     press(&mut runtime, "pull-send");
     answered(
@@ -270,7 +272,8 @@ fn after_a_refusal_of_a_host_that_posts_one_by_one_what_is_there_is_taken_out() 
     answer_page(main, &detail, &activity);
     settle(&mut runtime);
     assert_eq!(held(&runtime), ["src/lamp.ts:4-5"]);
-    assert!(!main_of(&runtime).pull_review_held_back());
+    // The other is still in doubt: its own yes before it goes again.
+    assert!(main_of(&runtime).pull_review_held_back());
 }
 
 #[test]
@@ -293,4 +296,204 @@ fn going_to_another_pull_request_and_back_marks_the_lines_again() {
     settle(&mut runtime);
     assert!(says(&runtime, "Pending"));
     assert!(says(&runtime, "What if this throws?"));
+}
+
+/// A review to a host that posts one by one, refused there.
+fn refused_on_gitlab(activity: &Value) -> Runtime<App> {
+    let mut runtime = scene("pull-lines");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.refresh_pull();
+    answer_page(main, &gitlab(), activity);
+    settle(&mut runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.hold_pull_comment();
+    settle(&mut runtime);
+    press(&mut runtime, "pull-code-review-toggle");
+    press(&mut runtime, "pull-send");
+    answered(
+        &mut runtime,
+        "pullRequests.submitReview",
+        Err(Refusal {
+            tag: "PullRequestError".to_owned(),
+            text: "The second comment was refused.".to_owned(),
+        }),
+    );
+    runtime
+}
+
+fn gitlab() -> Value {
+    let mut detail = pull_code_scenes::lines_detail();
+    detail["provider"] = "gitlab".into();
+    detail["viewer"] = "ada".into();
+    detail
+}
+
+/// The activity with a conversation of the person's own.
+fn with_own(mut activity: Value, id: &str, side: &str, line: u32, body: &str) -> Value {
+    let threads = activity["reviewThreads"].as_array_mut().expect("threads");
+    threads.push(json!({
+        "id": id, "path": "src/lamp.ts", "line": line, "side": side, "isResolved": false,
+        "comments": [{"id": format!("{id}-1"), "author": {"login": "ada"}, "body": body,
+            "createdAt": "2026-12-23T12:00:00.000Z"}],
+    }));
+    activity
+}
+
+fn read_again(runtime: &mut Runtime<App>, activity: &Value) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    answer_page(main, &gitlab(), activity);
+    settle(runtime);
+}
+
+const FIRST: &str = "Reading in a field initialiser hides the failure.";
+const SECOND: &str = "Should this wait for the write?";
+
+#[test]
+fn what_may_be_posted_goes_again_only_after_its_own_yes() {
+    let mut activity = pull_code_scenes::lines_activity();
+    activity["commentsTruncated"] = true.into();
+    let mut runtime = refused_on_gitlab(&activity);
+    // Not found, and not to be told: it stays, and the plain button stays off.
+    read_again(&mut runtime, &with_own(activity, "t9", "right", 2, FIRST));
+    assert_eq!(held(&runtime).len(), 2);
+    assert!(says(&runtime, "2 pending comments may already be posted"));
+    press(&mut runtime, "pull-send");
+    assert_eq!(asked(&runtime, "pullRequests.submitReview").len(), 1);
+    press(&mut runtime, "pull-stale-accept");
+    press(&mut runtime, "pull-send");
+    assert_eq!(asked(&runtime, "pullRequests.submitReview").len(), 2);
+
+    // A second try that never left does not clear the first one's doubt, and the yes is spent.
+    answered(
+        &mut runtime,
+        "pullRequests.submitReview",
+        Err(Refusal {
+            tag: talia_native_client::NOT_CONNECTED.to_owned(),
+            text: "Not connected.".to_owned(),
+        }),
+    );
+    assert!(main_of(&runtime).pull_held().iter().all(|one| one.unsure));
+    assert!(main_of(&runtime).pull_review_held_back());
+}
+
+#[test]
+fn a_comment_that_stood_there_before_is_not_taken_for_the_one_sent() {
+    let before = with_own(pull_code_scenes::lines_activity(), "t8", "right", 2, FIRST);
+    let mut runtime = refused_on_gitlab(&before);
+    read_again(&mut runtime, &before);
+    assert_eq!(held(&runtime).len(), 2);
+
+    // An unchanged line comes back on either side; what is taken out is said.
+    let after = with_own(before, "t9", "left", 3, SECOND);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.refresh_pull();
+    read_again(&mut runtime, &after);
+    assert_eq!(held(&runtime), ["src/lamp.ts:2"]);
+    let notices = main_of(&runtime).notices_said();
+    let said = "Already posted, taken out of the pending review";
+    assert!(notices.iter().any(|one| one.1 == said), "{notices:?}");
+}
+
+#[test]
+fn nothing_is_dropped_while_on_its_way_and_the_doubt_is_on_the_disk() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let store = Store::new(folder.path().to_owned());
+    let mut runtime = scene("pull-lines");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.load_pull_drafts(store.clone(), "one".to_owned());
+    main.refresh_pull();
+    answer_page(main, &gitlab(), &pull_code_scenes::lines_activity());
+    settle(&mut runtime);
+    comment_on(
+        runtime.state.main_mut().expect("the main screen"),
+        2,
+        2,
+        FIRST,
+    );
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.hold_pull_comment();
+    settle(&mut runtime);
+    press(&mut runtime, "pull-code-review-toggle");
+    press(&mut runtime, "pull-send");
+    let kept = store.pull_drafts("one");
+    let comments = &kept.values().next().expect("a draft").comments;
+    assert!(comments[0].unsure && comments[0].known.is_some());
+
+    let after = with_own(pull_code_scenes::lines_activity(), "t9", "right", 2, FIRST);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.refresh_pull();
+    read_again(&mut runtime, &after);
+    assert_eq!(held(&runtime).len(), 2);
+    answered(
+        &mut runtime,
+        "pullRequests.submitReview",
+        Err(Refusal {
+            tag: "PullRequestError".to_owned(),
+            text: "Refused.".to_owned(),
+        }),
+    );
+    read_again(&mut runtime, &after);
+    assert_eq!(held(&runtime).len(), 1);
+}
+
+#[test]
+fn a_diff_is_read_past_what_the_server_keeps_and_loses_the_old_later_pages() {
+    let mut runtime = scene("pull-lines");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.refresh_pull_code();
+    answer_page(
+        main,
+        &pull_code_scenes::lines_detail(),
+        &pull_code_scenes::lines_activity(),
+    );
+    settle(&mut runtime);
+    // Not before the server has said that it dropped what it kept.
+    let before = asked(&runtime, "pullRequests.diff").len();
+    heard(&mut runtime, "pullRequests.invalidate", Value::Null);
+    assert_eq!(asked(&runtime, "pullRequests.diff").len(), before + 1);
+    heard(
+        &mut runtime,
+        "pullRequests.diff",
+        pull_code_scenes::page(Some("2")),
+    );
+    press(&mut runtime, "pull-code-load");
+    heard(
+        &mut runtime,
+        "pullRequests.diff",
+        pull_code_scenes::page(None),
+    );
+    let withheld = |runtime: &Runtime<App>| {
+        let code = main_of(runtime).pull_code().expect("the code tab");
+        let mut files = code.files().iter();
+        let file = files.find(|file| file.path == "pnpm-lock.yaml");
+        file.expect("the file").patch.hunks.is_empty()
+    };
+    assert!(withheld(&runtime));
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.load_withheld("pnpm-lock.yaml");
+    heard(
+        &mut runtime,
+        "pullRequests.diff",
+        json!({"patch": "diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml\n--- a/pnpm-lock.yaml\n\
+                +++ b/pnpm-lock.yaml\n@@ -1 +1 @@\n-a\n+b\n",
+            "truncated": false, "nextCursor": null}),
+    );
+    assert!(!withheld(&runtime));
+
+    // A push that leaves the first page as it was.
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut detail = pull_code_scenes::lines_detail();
+    detail["headSha"] = "def5678".into();
+    main.refresh_pull();
+    answer_page(main, &detail, &pull_code_scenes::lines_activity());
+    settle(&mut runtime);
+    heard(&mut runtime, "pullRequests.invalidate", Value::Null);
+    heard(
+        &mut runtime,
+        "pullRequests.diff",
+        pull_code_scenes::page(Some("2")),
+    );
+    let code = main_of(&runtime).pull_code().expect("the code tab");
+    assert_eq!(code.next_cursor(), Some("2"));
+    assert!(withheld(&runtime));
 }

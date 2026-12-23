@@ -133,8 +133,8 @@ struct Write {
     number: u64,
     failed: &'static str,
     hint: &'static str,
-    /// The held comments it carries to a host that may take only a part of them.
-    partly: Vec<String>,
+    /// Set where the host may take only a part: the held comments first doubted by this send.
+    partly: Option<Vec<String>>,
 }
 
 impl Main {
@@ -665,6 +665,13 @@ impl Main {
             .is_some_and(|key| self.pull_talk.sending.contains_key(&(key, Slot::Composer)))
     }
 
+    /// Whether a review or a comment of this page is on its way.
+    pub(super) fn pull_review_on_way(&self, page: &str) -> bool {
+        self.pull_talk
+            .sending
+            .contains_key(&(page.to_owned(), Slot::Composer))
+    }
+
     /// Whether a reply or a resolving of this thread is on its way.
     #[must_use]
     pub fn pull_thread_busy(&self, thread: &str) -> bool {
@@ -696,7 +703,7 @@ impl Main {
             number,
             failed,
             hint,
-            partly: Vec::new(),
+            partly: None,
         })
     }
 
@@ -721,10 +728,10 @@ impl Main {
                     main.reread_pull(write.shown);
                 }
                 Err(refusal) => {
-                    if write.partly.is_empty() {
-                        main.talk_failed(&refusal, write.shown.number, write.failed, write.hint);
+                    if let Some(newly) = &write.partly {
+                        main.review_partly_failed(&refusal, &write, newly);
                     } else {
-                        main.review_partly_failed(&refusal, &write);
+                        main.talk_failed(&refusal, write.shown.number, write.failed, write.hint);
                     }
                     // Also a refusal: it usually means the host has something new.
                     if !refusal.never_sent() {
@@ -736,16 +743,15 @@ impl Main {
     }
 
     /// A host that posts a review's comments one by one refused it: some may be there.
-    fn review_partly_failed(&mut self, refusal: &Refusal, write: &Write) {
+    fn review_partly_failed(&mut self, refusal: &Refusal, write: &Write, newly: &[String]) {
         if refusal.never_sent() {
-            self.doubt_pull_held(&write.shown.key, &write.partly, false);
+            self.trust_pull_held(&write.shown.key, newly);
             self.talk_failed(refusal, write.shown.number, write.failed, write.hint);
             return;
         }
         let words = refusal_words(refusal);
         let why = pull_review::readable_failure(&words, "The host refused the review.");
         let number = write.shown.number;
-        self.pull_code.lines.looking.insert(write.shown.key.clone());
         self.notify(
             Notice::error("Part of the review may have been posted").text(format!(
                 "#{number}: {why} Look at the pull request before sending again."
@@ -810,9 +816,12 @@ impl Main {
         let Some(mut write) = self.talk_start(Slot::Composer, failed, hint) else {
             return;
         };
-        if one_by_one {
-            self.doubt_pull_held(&write.shown.key, &sent, true);
-            write.partly.clone_from(&sent);
+        self.spend_pull_yes(&write.shown.key);
+        // The words go there one by one too: the summary as a note of its own.
+        if !plain && one_by_one && (!sent.is_empty() || !body.trim().is_empty()) {
+            write.partly = Some(self.doubt_pull_held(&write.shown.key, &sent));
+            // On the disk before the answer: the app may be quit while it is on its way.
+            self.write_pull_drafts();
         }
         let mut payload = write.shown.payload.clone();
         payload["body"] = body.trim().into();

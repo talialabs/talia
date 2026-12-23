@@ -112,6 +112,8 @@ pub fn open(app: &mut App, dark: bool) {
 }
 
 pub fn answer(main: &mut Main) {
+    // The diff is asked for once the server has dropped what it kept of it.
+    issues_scenes::answer(main, "pullRequests.invalidate", Ok(Value::Null));
     issues_scenes::answer(main, "pullRequests.filesViewed", Ok(marks()));
     issues_scenes::answer(main, "pullRequests.diff", Ok(page(None)));
 }

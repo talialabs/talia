@@ -110,20 +110,39 @@ fn written_on(main: &Main, head: Option<&str>) -> String {
 /// In the composer: comments of other commits wait for a yes of their own.
 pub fn stale(look: &Look, main: &Main) -> Option<El> {
     let stale = main.pull_stale();
-    let first = stale.first()?;
-    let count = stale.len();
-    let subject = if count == 1 {
-        "1 pending comment was".to_owned()
-    } else {
-        format!("{count} pending comments were")
+    if stale.is_empty() {
+        return None;
+    }
+    let counted = |count: usize| {
+        if count == 1 {
+            "1 pending comment".to_owned()
+        } else {
+            format!("{count} pending comments")
+        }
     };
-    let written = comments::commit_words(first.head.as_deref());
     let head = main.pull_review_head().map(str::to_owned);
-    let applies = comments::commit_words(head.as_deref());
-    let words = format!(
-        "{subject} written on {written}. This review applies to {applies}, where the lines may \
-         have moved. Remove them, or say that they go as they are."
-    );
+    let mut words = String::new();
+    let moved: Vec<_> = { stale.iter() }
+        .filter(|one| comments::stale(one.head.as_deref(), head.as_deref()))
+        .collect();
+    if let Some(first) = moved.first() {
+        let was = if moved.len() == 1 { "was" } else { "were" };
+        let subject = counted(moved.len());
+        let written = comments::commit_words(first.head.as_deref());
+        let applies = comments::commit_words(head.as_deref());
+        words = format!(
+            "{subject} {was} written on {written}. This review applies to {applies}, where the \
+             lines may have moved. "
+        );
+    }
+    let unsure = stale.iter().filter(|one| one.unsure).count();
+    if unsure > 0 {
+        let subject = counted(unsure);
+        words.push_str(&format!(
+            "{subject} may already be posted: look at the conversations first. "
+        ));
+    }
+    words.push_str("Remove them, or say that they go as they are.");
     let page = main.pull_key()?;
     let accepted = main.pull_stale_accepted();
     let label = if accepted {
