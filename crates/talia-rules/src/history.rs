@@ -359,6 +359,24 @@ pub fn render(messages: &[HistoricalMessage], context: &str) -> String {
     parts.join("\n\n")
 }
 
+/// History as the items of OpenAI's Responses API (`historyResponseItems`).
+#[must_use]
+pub fn response_items(messages: &[HistoricalMessage], context: &str) -> Value {
+    let item = |role: Role, text: String| {
+        let (role, kind) = match role {
+            Role::User => ("user", "input_text"),
+            Role::Assistant => ("assistant", "output_text"),
+        };
+        json!({ "type": "message", "role": role, "content": [{ "type": kind, "text": text }] })
+    };
+    let mut items = vec![item(Role::User, context.to_owned())];
+    items.extend(messages.iter().enumerate().map(|(at, message)| {
+        let previous = at.checked_sub(1).map(|at| &messages[at]);
+        item(message.role, in_words(message, previous))
+    }));
+    Value::Array(items)
+}
+
 /// The bytes of one entry of `historyResponseItems`.
 fn response_item_len(role: Role, text_len: i64) -> i64 {
     let (role, kind) = match role {
