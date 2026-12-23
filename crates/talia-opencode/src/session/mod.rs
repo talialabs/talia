@@ -7,7 +7,7 @@
 
 mod children;
 mod compaction;
-mod events;
+pub(crate) mod events;
 mod history;
 mod open;
 mod records;
@@ -78,6 +78,18 @@ pub(crate) fn patched<T: DeserializeOwned + serde::Serialize>(
 }
 
 impl Out {
+    pub fn new(driver: ProviderDriverKind, now: Timestamp) -> Self {
+        Self {
+            driver,
+            now,
+            events: Vec::new(),
+        }
+    }
+
+    pub fn into_events(self) -> Vec<AdapterEvent> {
+        self.events
+    }
+
     pub fn native_ref(&self, id: &str, strength: &str) -> Value {
         json!({"driver": self.driver, "nativeId": id, "strength": strength})
     }

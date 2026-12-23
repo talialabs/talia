@@ -162,6 +162,10 @@ impl Worker {
                 self.put(number, path, mime, bytes);
                 Ok(())
             }
+            Action::Voice(ask) => {
+                self.voice(ask);
+                Ok(())
+            }
             Action::Access { number, ask } => {
                 self.access(number, ask);
                 Ok(())
@@ -169,7 +173,8 @@ impl Worker {
             action @ (Action::Watch { .. }
             | Action::Tell { .. }
             | Action::Unwatch { .. }
-            | Action::Screen { .. }) => {
+            | Action::Screen { .. }
+            | Action::BrowserFile { .. }) => {
                 self.watching(action);
                 Ok(())
             }

@@ -10,6 +10,7 @@ use talia_native::app::{App, Pairing, Phase, Screen};
 use talia_native::{SIZE, host_with, rewind_scenes, scenes};
 use talia_native_client::attached::File;
 use talia_native_client::connection::State as Connection;
+use talia_native_client::events::Author;
 use talia_native_client::rewind::{self, Failure};
 use talia_native_client::send::Outgoing;
 use talia_native_client::thread::{Item, Kind, Queued, ThreadView};
@@ -346,6 +347,8 @@ fn carrying(runtime: &mut Runtime<App>, attachments: Vec<Value>, context: Value)
             attachments,
             context,
             retried: false,
+            author: Author::You,
+            fresh: false,
         };
         items[2] = Arc::new(item);
         thread.items = items.into();
@@ -863,6 +866,8 @@ fn a_quote_in_the_message_comes_back_as_its_chip() {
             attachments: Vec::new(),
             context: Value::Null,
             retried: false,
+            author: Author::You,
+            fresh: false,
         };
         items[2] = Arc::new(item);
         thread.items = items.into();

@@ -605,6 +605,20 @@ pub struct TurnItem {
 
     // Notices.
     pub message: Option<String>,
+    /// `info`, `warning` or `error`.
+    pub level: Option<String>,
+    pub mcp_sign_in: Value,
+    /// How often the provider has tried again, on an `error` item.
+    pub retry: Value,
+
+    // Who sent a message, when it was not the user.
+    pub created_by: Option<String>,
+    pub creation_source: Option<String>,
+    pub scheduled_task_id: Option<String>,
+    pub sender_thread_id: Option<String>,
+    pub linked_sender: Value,
+    /// The message started the agent anew.
+    pub fresh_context: Option<bool>,
     /// An object on an `error` item, words on a card that failed.
     pub failure: Value,
     pub steps: Option<Vec<Step>>,
@@ -620,6 +634,8 @@ pub struct ForkSource {
     /// What a `notification` tells of, which its `source` names: a command, a monitor and so on.
     #[serde(rename = "kind")]
     pub work: String,
+    /// The subagent's thread a `notification` is about.
+    pub child_thread_id: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -634,6 +650,13 @@ pub struct NativeRef {
 pub struct FileOperation {
     pub path: String,
     pub operation: Option<String>,
+    /// Where a moved file was.
+    #[serde(rename = "oldPath")]
+    pub old_path: Option<String>,
+    #[serde(rename = "fileType")]
+    pub file_type: Option<String>,
+    #[serde(rename = "mimeType")]
+    pub mime_type: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

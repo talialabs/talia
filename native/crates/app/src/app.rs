@@ -12,6 +12,7 @@ pub mod background;
 pub mod banners;
 pub mod browse;
 pub mod browser;
+pub mod browser_extras;
 mod calls;
 pub mod changes;
 pub mod code_blocks;
@@ -33,20 +34,28 @@ pub mod issue_links;
 pub mod issues;
 mod keeping;
 pub mod keyboard;
+pub mod linking;
+pub mod links;
 pub mod machines;
+pub mod many;
 mod message;
+pub mod model_picker;
 pub mod notices;
 pub mod offline;
+pub(crate) mod one_list;
 pub mod outside;
 pub mod pages;
 pub mod palette;
+mod palette_rest;
 mod pane;
 pub mod places;
 pub mod preferences;
 pub mod project;
 pub mod project_setup;
 pub mod providers;
+pub mod pull_review;
 pub mod pulls;
+pub mod pullwork;
 pub mod quotes;
 pub mod read_aloud;
 pub mod review;
@@ -55,6 +64,7 @@ pub mod right;
 pub mod saved_views;
 pub mod schedule_form;
 pub mod scheduled;
+pub mod secrets_page;
 pub mod settings;
 pub mod shortcuts;
 pub mod sign_in;
@@ -66,6 +76,7 @@ pub mod thread_pulls;
 pub mod threads;
 pub mod tidy;
 pub mod tools;
+pub mod trackers;
 mod trial;
 pub mod turns;
 pub mod unsent;
@@ -75,6 +86,7 @@ pub mod usage;
 pub mod ways;
 pub mod window_frame;
 pub mod workflows;
+pub mod writing;
 
 use notices::Notice;
 use pane::Panes;
@@ -97,13 +109,13 @@ use talia_native_client::thread::{Kind, Older, ThreadView};
 use talia_native_client::threads::snooze::wake_label_changes_in;
 use talia_native_client::time::{Millis, age_changes_in, working_changes_in};
 use talia_native_client::timeline::Row;
-use talia_native_client::{Action, Client, Event, Opened, Session, Store, View};
+use talia_native_client::{Action, Client, Event, Locked, Opened, Session, Store, View};
 
+use crate::events_view;
 use crate::field::Field;
 use crate::look::Look;
 use crate::printed::WHOLE;
 use crate::subagent;
-use crate::thread::SCROLL;
 
 /// The one timer of the window.
 const TIME: WakeKey = WakeKey::new(1);
@@ -137,6 +149,8 @@ pub struct App {
     pub downloads: Option<PathBuf>,
     /// Told whether there is a server whenever the screen changes: the menu bar of a Mac.
     pub menu_bar: Option<Box<dyn Fn(bool)>>,
+    /// What dictation records with. Tests give their own, or none.
+    pub microphone: Option<dictation::Microphone>,
     store: Store,
     /// Where the store is called when it may wait for the user. None until it first is.
     keeper: Option<keeping::Keeper>,
@@ -146,6 +160,10 @@ pub struct App {
     pub machines: machines::State,
     /// What this device does about notifications.
     pub notices: alerts::Device,
+    /// The server on this computer.
+    pub here: first_run::Here,
+    /// What a start from outside asked for.
+    pub(crate) outside: outside::Waiting,
     /// A quit that waits for files to be written.
     quitting: Option<file_tools::Quitting>,
     /// The window does not have the user's eyes.
@@ -204,6 +222,8 @@ pub struct Main {
     /// What the sidebar looks for.
     pub search: TextEdit,
     pub sidebar_hidden: bool,
+    /// Its server is not the one shown: only its rows are on the screen.
+    pub(crate) aside: bool,
     /// The sidebar's shelves, as the user left them.
     pub working_open: Option<bool>,
     pub snoozed_open: Option<bool>,
@@ -251,10 +271,13 @@ pub struct Main {
     pub workflows: workflows::State,
     pub issues: issues::State,
     pub pulls: pulls::State,
+    pub pull_review: pull_review::State,
     pub issue_links: issue_links::State,
+    pub links: links::State,
     pub thread_pulls: thread_pulls::State,
     pub handoff: handoff::State,
     pub browser: browser::State,
+    pub browser_extras: browser_extras::Kept,
     pub devices: devices::State,
     pub dictation: dictation::State,
     pub changes: changes::State,
@@ -267,6 +290,7 @@ pub struct Main {
     sign_in: sign_in::State,
     pub terminal: terminal::State,
     pub threads: threads::State,
+    pub many: many::State,
     pub unsent: unsent::State,
     pub ways: ways::State,
     pub glance: glance::State,
@@ -285,12 +309,15 @@ pub struct Main {
     pub browse: browse::State,
     pub file_tools: file_tools::State,
     pub details_card: details_card::State,
+    pub pullwork: pullwork::State,
     pub preferences: preferences::State,
     pub providers: providers::State,
     pub project_setup: project_setup::State,
     pub forges: forges::State,
     pub access: access::State,
     pub tools: tools::State,
+    pub trackers: trackers::State,
+    pub secrets_page: secrets_page::State,
     pub upkeep: upkeep::State,
 }
 
@@ -360,6 +387,10 @@ pub struct Aside {
     pub agent: Option<subagent::Told>,
     /// Under an answer that can be forked from: whether its fork is under way.
     pub fork: Option<bool>,
+    /// Of an open tool's row: the thread the call is one of, which its diff is asked of.
+    pub call: Option<String>,
+    /// Of a message, a made thread or what woke the agent.
+    pub events: events_view::Told,
 }
 
 impl PartialEq for Aside {
@@ -375,6 +406,8 @@ impl PartialEq for Aside {
             && self.rewind == other.rewind
             && self.agent == other.agent
             && self.fork == other.fork
+            && self.call == other.call
+            && self.events == other.events
             && self.details.len() == other.details.len()
             && { self.details.iter().zip(&other.details) }.all(|(one, other)| same(one, other))
     }
@@ -401,6 +434,7 @@ impl App {
             clipboard: crate::clipboard::picture,
             downloads: None,
             menu_bar: None,
+            microphone: None,
             looks: Look::both(&store.device()),
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
@@ -415,6 +449,8 @@ impl App {
             waker: None,
             machines: machines::State::default(),
             notices: alerts::Device::default(),
+            here: first_run::Here::default(),
+            outside: outside::Waiting::default(),
             away: false,
         }
     }
@@ -463,6 +499,7 @@ impl App {
     pub fn resume(&mut self) {
         sweep_copies(&self.store);
         self.read_machines();
+        self.start_here();
         if self.store.asks()
             && !self.machines.known.is_empty()
             && let Screen::Pairing(pairing) = &mut self.screen
@@ -471,15 +508,20 @@ impl App {
         }
         let turn = self.machines.turn;
         self.keep(None, Store::current, move |app, opened, tx| {
-            if app.machines.turn != turn {
-                return;
+            // A vault that said no is not asked again for the other servers.
+            let refused = matches!(&opened, Some(Err(unopened))
+                if matches!(unopened.why, Locked::Refused(_)));
+            if app.machines.turn == turn {
+                if let Some(opened) = opened {
+                    app.show_opened(opened, tx);
+                } else if let Screen::Pairing(pairing) = &mut app.screen
+                    && pairing.phase == Phase::Opening
+                {
+                    pairing.phase = Phase::default();
+                }
             }
-            if let Some(opened) = opened {
-                app.show_opened(opened, tx);
-            } else if let Screen::Pairing(pairing) = &mut app.screen
-                && pairing.phase == Phase::Opening
-            {
-                pairing.phase = Phase::default();
+            if !refused {
+                app.connect_others();
             }
         });
         // One that cannot be moved now is tried again at the next start.
@@ -524,40 +566,47 @@ impl App {
     /// `restore` is false where a screen of this server goes over to the new one: what it holds
     /// is all that the files say.
     fn enter(&mut self, session: Session, restore: bool) {
+        self.machines.current = Some(session.environment_id.clone());
+        self.screen = match self.connected(session, restore) {
+            Ok(main) => Screen::Main(main),
+            Err(error) => Screen::Pairing(Box::new(Pairing::refused("", &error.to_string()))),
+        };
+        self.tell_menu_bar();
+    }
+
+    /// A screen for this session, connecting.
+    fn connected(&self, session: Session, restore: bool) -> std::io::Result<Box<Main>> {
         let waker = self.waker.clone();
         let environment = session.label.clone();
-        self.machines.current = Some(session.environment_id.clone());
         let origin = session.origin.clone();
+        let session_of = session.clone();
         let environment_id = session.environment_id.clone();
         let client = Client::start_keeping(session, self.store.clone(), move || {
             if let Some(waker) = &waker {
                 waker();
             }
-        });
-        self.screen = match client {
-            Ok(client) => {
-                let mut main = Main::new(Server::Live(client));
-                main.environment = environment;
-                main.origin.clone_from(&origin);
-                main.sign_in = sign_in::State::at(&origin);
-                main.quotes.environment.clone_from(&environment_id);
-                main.load_scope(self.store.clone(), environment_id.clone());
-                main.load_tabs(self.store.clone(), environment_id.clone());
-                main.load_file_views(self.store.clone());
-                main.set_file_waker(self.waker.clone());
-                main.load_preferences(self.store.clone());
-                main.apply_word_wrap(self.store.word_wrap());
-                main.load_issue_views(self.store.clone());
-                main.load_pull_views(self.store.clone());
-                main.keep_unsent_of(&self.store, &environment_id, restore);
-                main.watch_config();
-                main.watch_clones();
-                main.window_is(!self.away, self.time());
-                Screen::Main(Box::new(main))
-            }
-            Err(error) => Screen::Pairing(Box::new(Pairing::refused("", &error.to_string()))),
-        };
-        self.tell_menu_bar();
+        })?;
+        let mut main = Main::new(Server::Live(client));
+        main.environment = environment;
+        main.origin.clone_from(&origin);
+        main.sign_in = sign_in::State::at(&origin);
+        main.quotes.environment.clone_from(&environment_id);
+        main.load_scope(self.store.clone(), environment_id.clone());
+        main.load_tabs(self.store.clone(), environment_id.clone());
+        main.load_file_views(self.store.clone());
+        main.set_file_waker(self.waker.clone());
+        main.load_preferences(self.store.clone());
+        main.apply_word_wrap(self.store.word_wrap());
+        main.load_issue_views(self.store.clone());
+        main.load_pull_views(self.store.clone());
+        let chosen = self.store.voice_choice(&session_of.environment_id);
+        let microphone = self.microphone.clone();
+        main.dictation = dictation::State::of(&session_of, microphone, self.waker.clone(), chosen);
+        main.keep_unsent_of(&self.store, &environment_id, restore);
+        main.watch_config();
+        main.watch_clones();
+        main.window_is(!self.away, self.time());
+        Ok(Box::new(main))
     }
 
     /// The window got the user's eyes, or lost them.
@@ -568,6 +617,8 @@ impl App {
             // The question of a merge ends where the window is left.
             if !focused {
                 main.disarm_pulls();
+                // A key let go elsewhere is not heard of here.
+                main.set_pull_speed(false);
             }
             main.window_is(focused, now);
             main.visit(now);
@@ -613,7 +664,10 @@ impl App {
             return None;
         }
         let next = |then: Millis| self.now + age_changes_in(then, self.now);
-        let ages = { main.view.shell.threads.iter() }
+        let parked = self.machines.parked_screens();
+        let ages = std::iter::once(main)
+            .chain(parked)
+            .flat_map(|main| main.view.shell.threads.iter())
             .map(|row| {
                 let since = talia_native_client::glance::shown(row, None).since;
                 match (&row.snooze, since) {
@@ -637,10 +691,13 @@ impl App {
         let git = main.git_changes_at(self.now);
         let tasks = main.scheduled_changes_at(self.now);
         let banners = main.of_panes(|main| main.banners_due(self.now));
+        let note = main.dictation_changes_at();
         { ages.into_iter().chain(git).chain(tasks) }
             .chain(panes.into_iter().flatten())
+            .chain(main.side_advance_at())
             .chain(banners.into_iter().flatten())
             .chain(main.offline_changes_at(self.now))
+            .chain(note)
             .chain(main.access_changes_at(self.now))
             .min()
     }
@@ -752,14 +809,17 @@ impl App {
     }
 }
 
-/// Before the app is gone: what was typed last is written, and each server's copy.
+/// Before the app is gone: what was typed last is written, and each server's copy; the server the
+/// app started ends.
 pub fn quit(app: &mut App, tx: &mut Tx) {
     window_frame::quitting(app, tx);
+    app.outside.leaving();
     if let Some(main) = app.main_mut() {
         main.flush_unsent();
     }
     app.flush_parked();
     app.keep_before_quit();
+    app.stop_here();
 }
 
 pub fn setup(app: &mut App, waker: Waker) {
@@ -778,6 +838,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     }
     changed |= app.take_pairing();
     changed |= app.hear_parked();
+    changed |= app.hear_here();
     let heard = app.time();
     if let Some(main) = app.main_mut() {
         main.note_time(heard);
@@ -785,10 +846,11 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         main.note_access_time(heard);
         changed |= main.take_news(tx);
         changed |= main.send_held(tx);
-        changed |= main.follow_suggestion();
+        main.each_pane(|main| changed |= main.follow_suggestion());
     }
     changed |= crate::sign_in_view::open_waiting(app, tx);
     let now = (app.clock)();
+    changed |= app.machines.wake_parked(now);
     // Nothing of the server says that a snooze is over.
     if let Some(main) = app.main_mut()
         && main.view.shell.wakes_due(now)
@@ -799,13 +861,12 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut() {
         main.offline_tick(now);
     }
-    if let Some(main) = app.main_mut()
-        && let Some(due) = main.glance_tick(now)
-    {
+    if let Some(due) = app.glance_tick(now) {
         tx.wake_at_unix_key(MARKS, due);
     }
     let mut visit: Option<Millis> = None;
     if let Some(main) = app.main_mut() {
+        changed |= main.side_advance_due(now);
         main.each_pane(|main| {
             if main.advance_at.is_some_and(|due| due <= now) {
                 main.advance();
@@ -815,15 +876,19 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
             visit = visit.into_iter().chain(main.visit(now)).min();
         });
     }
-    if let Some(main) = app.main_mut()
-        && let Some(due) = main.search_tick(now)
-    {
+    app.reveal_across();
+    if let Some(due) = app.follow_list(now) {
         tx.wake_at_unix_key(find::WAKE, due);
     }
     if let Some(main) = app.main_mut()
         && let Some(due) = main.palette_tick(now)
     {
         tx.wake_at_unix_key(palette::WAKE, due);
+    }
+    if let Some(main) = app.main_mut()
+        && let Some(due) = main.preview_tick(now)
+    {
+        tx.wake_at_unix_key(pullwork::WAKE, due);
     }
     if let Some(due) = visit {
         tx.wake_at_unix_key(VISIT, due);
@@ -838,6 +903,13 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= turned;
         if let Some(due) = due {
             tx.wake_at_unix_key(issue_links::WAKE, due);
+        }
+    }
+    if let Some(main) = app.main_mut() {
+        let (turned, due) = main.link_card_tick(now);
+        changed |= turned;
+        if let Some(due) = due {
+            tx.wake_at_unix_key(links::WAKE, due);
         }
     }
     if let Some(main) = app.main_mut() {
@@ -862,8 +934,12 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.files_tick_all(now, tx);
     changed |= alerts::tick(app, now, tx);
     changed |= notices::poll(app, now, tx);
+    changed |= outside::tick(app, now, tx);
     changed |= window_frame::tick(app, now, tx);
     activity::tick(app, now, tx);
+    if let Some(main) = app.main_mut() {
+        changed |= main.tick_dictation(now, tx);
+    }
     changed |= app.next_change().is_some_and(|due| due <= now);
     // After whatever changed: it looks for itself whether there is something to write.
     if let Some(main) = app.main_mut() {
@@ -901,6 +977,7 @@ impl Main {
             },
             search: TextEdit::new(""),
             sidebar_hidden: false,
+            aside: false,
             working_open: None,
             snoozed_open: None,
             settled_open: None,
@@ -930,10 +1007,13 @@ impl Main {
             workflows: workflows::State::default(),
             issues: issues::State::default(),
             pulls: pulls::State::default(),
+            pull_review: pull_review::State::default(),
             issue_links: issue_links::State::default(),
+            links: links::State::default(),
             thread_pulls: thread_pulls::State::default(),
             handoff: handoff::State::default(),
             browser: browser::State::default(),
+            browser_extras: browser_extras::Kept::default(),
             devices: devices::State::default(),
             dictation: dictation::State::default(),
             changes: changes::State::default(),
@@ -946,6 +1026,7 @@ impl Main {
             sign_in: sign_in::State::default(),
             terminal: terminal::State::default(),
             threads: threads::State::default(),
+            many: many::State::default(),
             unsent: unsent::State::default(),
             ways: ways::State::default(),
             glance: glance::State::default(),
@@ -964,12 +1045,15 @@ impl Main {
             browse: browse::State::default(),
             file_tools: file_tools::State::default(),
             details_card: details_card::State::default(),
+            pullwork: pullwork::State::default(),
             preferences: preferences::State::default(),
             providers: providers::State::default(),
             project_setup: project_setup::State::default(),
             forges: forges::State::default(),
             access: access::State::default(),
             tools: tools::State::default(),
+            trackers: trackers::State::default(),
+            secrets_page: secrets_page::State::default(),
             upkeep: upkeep::State::default(),
         }
     }
@@ -1001,7 +1085,7 @@ impl Main {
             changed |= !std::mem::take(&mut self.activity.answered);
         }
         if self.take_rewind_focus() {
-            crate::composer::focus(tx);
+            crate::composer::focus(self, tx);
         }
         if let Some(copied) = self.take_browser_copy() {
             tx.copy(copied);
@@ -1033,13 +1117,13 @@ impl Main {
         self.show_at_once(view);
         let chosen = self.selected.is_some();
         if self.view.shell.loaded && self.resume_tabs() && !chosen {
-            crate::composer::focus(tx);
+            crate::composer::focus(self, tx);
         }
         self.open_run_preview(tx);
         if !was_there && self.thread().is_some() {
             // A thread that opens is there at once, at its end.
             tx.settle();
-            tx.scroll_to_bottom_instant(SCROLL);
+            tx.scroll_to_bottom_instant(self.scroll_key());
         }
         if let Some(first) = self.thread_to_open() {
             // Nobody left a thread: what was just said stays.
@@ -1048,7 +1132,7 @@ impl Main {
             self.notice = said.or(self.notice.take());
             // Not out of the hands of somebody who types elsewhere by now.
             if !self.covered() && tx.focused().is_none() {
-                crate::composer::focus(tx);
+                crate::composer::focus(self, tx);
             }
         }
         self.tell_trial(was_loaded, was_there);
@@ -1070,11 +1154,14 @@ impl Main {
         if view.catalog.providers.is_empty() {
             view.catalog = Arc::clone(&self.view.catalog);
         }
+        let was = matches!(self.view.connection, Connection::Connected { .. });
         let before = std::mem::replace(&mut self.view, view).shell;
         self.settle_unanswered();
         self.field.settle(&self.view.shell);
         if !matches!(self.view.connection, Connection::Connected { .. }) {
             self.forget_runs();
+        } else if !was {
+            self.trackers_reconnected();
         }
         self.forget_started();
         self.bring_back_waiting();
@@ -1098,12 +1185,14 @@ impl Main {
         self.each_pane(|main| {
             main.name_relatives();
             main.follow_checkout();
+            main.load_card_pull();
         });
         self.close_gone_tabs(&before);
         self.sync_archive();
         self.watch_workspace();
         self.sync_browser();
         self.sync_devices();
+        self.each_pane(Self::follow_links);
         self.follow_action_form();
         self.settle_moves();
     }
@@ -1142,6 +1231,7 @@ impl Main {
             Event::Failed { reason } => {
                 self.notify(Notice::error(reason));
             }
+            Event::Voice { number, heard } => self.voice_heard(number, heard),
             Event::Answered { number, answer } => self.answered(number, answer),
             Event::Access { number, answer } => self.access_answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),
@@ -1170,6 +1260,7 @@ impl Main {
                     ask.responding = false;
                     ask.error = Some(reason.clone());
                 }
+                self.side_not_answered(&request, &reason);
                 if let Some(text) = feedback {
                     self.put_back(&thread, text);
                     self.say_not_sent(&thread, &reason, maybe_arrived);
@@ -1217,7 +1308,8 @@ fn same(old: &Row, new: &Row) -> bool {
     match (old, new) {
         (Row::Item(old), Row::Item(new))
         | (Row::Answer(old), Row::Answer(new))
-        | (Row::Member(old), Row::Member(new)) => Arc::ptr_eq(old, new),
+        | (Row::Member(old), Row::Member(new))
+        | (Row::Card { item: old, .. }, Row::Card { item: new, .. }) => Arc::ptr_eq(old, new),
         (old, new) => old == new,
     }
 }

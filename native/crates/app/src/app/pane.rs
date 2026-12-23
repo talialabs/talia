@@ -35,6 +35,9 @@ pub struct Pane {
     pub open: HashSet<String>,
     pub draft: TextEdit,
     pub notice: Option<String>,
+    /// The list that is open under the message field, and where the list of models is.
+    pub(crate) menu: Option<crate::field::Menu>,
+    pub(crate) models: model_picker::State,
     /// What was done on the card of an approval that waits, by request.
     pub(super) cards: HashMap<String, Card>,
     /// The request whose question the message field answers now.
@@ -50,10 +53,15 @@ pub struct Pane {
     /// Items whose output is asked for because open details show it.
     pub(super) followed: HashSet<String>,
     pub conversation: conversation::State,
+    /// The next prompt that is heard for its thread.
+    pub(super) suggestion: Option<ways::Suggestion>,
     pub quotes: quotes::State,
     pub turns: turns::State,
+    pub writing: writing::State,
     /// The browser tab its panel shows, and the device.
     pub page: browser::Shown,
+    /// What that tab asks of the person, and the menus of its panel.
+    pub extras: browser_extras::State,
     pub device: devices::Shown,
 }
 
@@ -84,6 +92,8 @@ impl Pane {
             open: HashSet::new(),
             draft: TextEdit::new(""),
             notice: None,
+            menu: None,
+            models: model_picker::State::default(),
             cards: HashMap::new(),
             asking: None,
             advance_at: None,
@@ -92,9 +102,12 @@ impl Pane {
             visits: Visits::default(),
             followed: HashSet::new(),
             conversation: conversation::State::default(),
+            suggestion: None,
             quotes: quotes::State::default(),
             turns: turns::State::default(),
+            writing: writing::State::default(),
             page: browser::Shown::default(),
+            extras: browser_extras::State::default(),
             device: devices::Shown::default(),
         }
     }
@@ -115,6 +128,8 @@ pub(super) struct Panes {
     late: Option<Asker>,
     /// The threads the client was told are on the screen.
     told: Vec<String>,
+    /// The one under the pointer.
+    hovered: Option<PaneId>,
 }
 
 /// Who asked the server for something.
@@ -176,6 +191,7 @@ impl Default for Panes {
             behind: false,
             late: None,
             told: Vec::new(),
+            hovered: None,
         }
     }
 }
@@ -248,6 +264,41 @@ impl Main {
         Some(&self.panes.all[self.panes.find(id)?])
     }
 
+    /// The key of what a pane draws.
+    #[must_use]
+    pub fn pane_key(&self) -> String {
+        format!("pane:{}", self.place)
+    }
+
+    /// [`Main::pane_key`] of the one with the keyboard: also a handler that runs in another one
+    /// may have given it away just now.
+    #[must_use]
+    pub fn keyboard_key(&self) -> String {
+        format!("pane:{}", self.panes.all[self.panes.front].place)
+    }
+
+    /// The key of the pane's scrolled rows.
+    #[must_use]
+    pub fn scroll_key(&self) -> String {
+        format!("{}/panel/{}", self.pane_key(), crate::thread::SCROLL)
+    }
+
+    /// The pointer is over this pane and nothing that lies on it.
+    pub(crate) fn hover_pane(&mut self, id: PaneId, over: bool) {
+        if over {
+            self.panes.hovered = Some(id);
+        } else if self.panes.hovered == Some(id) {
+            self.panes.hovered = None;
+        }
+    }
+
+    /// A press somewhere: the pane it is in gets the keyboard, before the press does anything.
+    pub(crate) fn pressed_pane(&mut self, id: PaneId) {
+        if self.panes.hovered == Some(id) && !self.has_keyboard(id) {
+            self.focus_pane(id);
+        }
+    }
+
     /// Every pane on the screen.
     #[must_use]
     pub fn panes(&self) -> Vec<PaneId> {
@@ -305,6 +356,12 @@ impl Main {
         let at = self.panes.find(id)?;
         let _back = Back(&self.panes.at, self.panes.at.replace(at));
         Some(look(self))
+    }
+
+    /// The open panes but the one that is worked for.
+    pub(super) fn other_panes(&self) -> impl Iterator<Item = &Pane> {
+        let own = self.id;
+        self.panes.open().filter(move |pane| pane.id != own)
     }
 
     /// In every pane, one after another.
@@ -512,6 +569,7 @@ impl Main {
 
     /// What waits for a second press here waits no longer.
     fn lose_keyboard(&mut self) {
+        self.menu = None;
         self.commits.question = None;
         self.rewind.confirm = None;
         self.commits.menu = false;
@@ -531,6 +589,7 @@ impl Main {
         self.watch_setup();
         self.watch_shown_tab();
         self.watch_device(None);
+        self.follow_suggestion();
     }
 
     /// What the server has sent of the pane's thread.

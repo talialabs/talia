@@ -8,6 +8,7 @@ use std::num::NonZeroUsize;
 use std::ops::Deref;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::pin::Pin;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, SyncSender, channel, sync_channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::{Context, Poll};
@@ -140,6 +141,7 @@ fn roll_back(conn: &Connection) {
 
 fn transaction<T, E: From<Error>>(
     conn: &Connection,
+    commits: &AtomicU64,
     work: impl FnOnce(&mut WriteTx<'_>) -> Result<T, E>,
 ) -> Result<T, E> {
     roll_back(conn);
@@ -168,6 +170,8 @@ fn transaction<T, E: From<Error>>(
         roll_back(conn);
         return Err(Error::from(error).into());
     }
+    // Before the hooks, so that what they tell of is already counted.
+    commits.fetch_add(1, Ordering::SeqCst);
     for hook in tx.hooks {
         if catch_unwind(AssertUnwindSafe(hook)).is_err() {
             tracing::error!("an after-commit hook panicked");
@@ -206,6 +210,7 @@ struct Inner {
     closing: Mutex<()>,
     owner: Option<OwnerWatch>,
     applied: Vec<Applied>,
+    commits: Arc<AtomicU64>,
 }
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -454,6 +459,7 @@ impl Store {
             closing: Mutex::new(()),
             owner: started.owner,
             applied: started.applied,
+            commits: Arc::default(),
         })))
     }
 
@@ -466,6 +472,14 @@ impl Store {
     /// server asks every [`crate::OWNER_WATCH_INTERVAL`] and stops when not.
     pub fn owns_database(&self) -> bool {
         self.0.owner.as_ref().is_some_and(OwnerWatch::is_current)
+    }
+
+    /// Moves with every write this handle and its clones have made, so that
+    /// what was read before can be told to still hold. `None` beside another
+    /// process's store, whose writes are not seen.
+    pub fn commits(&self) -> Option<u64> {
+        self.0.owner.as_ref()?;
+        Some(self.0.commits.load(Ordering::SeqCst))
     }
 
     fn submit<T, E>(
@@ -499,7 +513,8 @@ impl Store {
         T: Send + 'static,
         E: From<Error> + Send + 'static,
     {
-        self.submit(move |conn| transaction(conn, work))
+        let commits = self.0.commits.clone();
+        self.submit(move |conn| transaction(conn, &commits, work))
     }
 
     /// Runs `work` on the writer's connection outside a transaction, in turn
@@ -512,9 +527,12 @@ impl Store {
         T: Send + 'static,
         E: From<Error> + Send + 'static,
     {
+        let commits = self.0.commits.clone();
         self.submit(move |conn| {
-            catch_unwind(AssertUnwindSafe(|| work(conn)))
-                .unwrap_or_else(|panic| Err(Error::Panicked(panic_message(panic.as_ref())).into()))
+            let result = catch_unwind(AssertUnwindSafe(|| work(conn)))
+                .unwrap_or_else(|panic| Err(Error::Panicked(panic_message(panic.as_ref())).into()));
+            commits.fetch_add(1, Ordering::SeqCst);
+            result
         })
     }
 

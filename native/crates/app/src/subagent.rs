@@ -6,19 +6,25 @@ use rune_kit::Spinner;
 use talia_native_client::shell::Asking;
 use talia_native_client::thread::Item;
 use talia_native_client::thread::agent::{Agent, State, elapsed};
+use talia_native_client::thread::agent_model;
 
 use crate::app::App;
 use crate::icons;
 use crate::look::{COLUMN, COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
-use crate::rows::Shown;
+use crate::rows::{self, Shown};
 
 /// What a subagent's row says that is not in the row itself.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Told {
     /// Its thread waits for the user.
     pub attention: Option<&'static str>,
-    /// Its model as the model lists name it, empty while unknown.
+    /// Its model and effort, as the model lists word them; empty while unknown.
     pub model: String,
+    /// Of the hover text: its thread's title, its model, and where it works if that is not where
+    /// the thread above does.
+    pub title: String,
+    pub about: String,
+    pub places: Vec<String>,
 }
 
 fn sign(look: &Look, driver: &str, size: f32) -> El {
@@ -42,6 +48,21 @@ fn state_mark(look: &Look, state: State) -> El {
         .role("img")
         .label(state.label())
         .child(mark)
+}
+
+/// The hover card's lines (`SubagentTooltipContent`).
+fn hover(line: El, told: &Told, agent: &Agent, took: Option<String>) -> El {
+    let state = agent_model::hover_state(agent.state, agent.interrupted);
+    let state = match took {
+        Some(took) => format!("{state} · {took}"),
+        None => state.to_owned(),
+    };
+    let preview = agent_model::preview(agent.state.is_over(), &agent.result, &agent.progress);
+    let rows = [told.about.clone(), state]
+        .into_iter()
+        .chain(told.places.iter().cloned())
+        .chain(preview);
+    rows.fold(line.help(told.title.as_str()), El::help_row)
 }
 
 pub fn line(item: &Item, agent: &Agent, shown: &Shown) -> El {
@@ -91,6 +112,10 @@ pub fn line(item: &Item, agent: &Agent, shown: &Shown) -> El {
         .children((!model.is_empty()).then(|| small(model)))
         .children(took.map(|(from, to)| small(elapsed(to - from))))
         .child(state_mark(look, agent.state));
+    let line = match told {
+        Some(told) => hover(line, told, agent, took.map(|(from, to)| elapsed(to - from))),
+        None => line,
+    };
     let Some(thread) = agent.thread.clone() else {
         return col().child(line);
     };
@@ -101,7 +126,7 @@ pub fn line(item: &Item, agent: &Agent, shown: &Shown) -> El {
             .label(format!("Open {}", agent.title))
             .hover_fill(look.hover)
             .on_press(move |app: &mut App, tx: &mut Tx| {
-                tx.release_stick_bottom(crate::thread::SCROLL);
+                rows::hold(app, tx);
                 if let Some(main) = app.main_mut() {
                     main.open_thread(&thread);
                 }

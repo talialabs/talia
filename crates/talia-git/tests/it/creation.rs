@@ -179,3 +179,46 @@ async fn the_index_of_a_new_worktree_ends_up_newer_than_its_files() {
     assert!(!index.with_extension("talia-refresh").exists());
     assert!(!index.with_extension("lock").exists());
 }
+
+/// A cancel can land while `git branch` has made the branch and not yet ended:
+/// the branch is this creation's to delete all the same.
+#[tokio::test]
+async fn a_cancel_while_git_makes_the_branch_still_removes_it() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let env = repository(&root);
+    let (ready, released) = (root.join("ready"), root.join("released"));
+    shell(
+        &env,
+        &root,
+        &format!(
+            "mkfifo '{ready}'
+             cat > repo/.git/hooks/reference-transaction <<'HOOK'
+#!/bin/sh
+[ \"$1\" = committed ] && [ ! -e '{released}' ] && grep -q refs/heads/dropped || exit 0
+echo > '{ready}'
+until [ -e '{released}' ]; do sleep 0.02; done
+HOOK
+             chmod +x repo/.git/hooks/reference-transaction",
+            ready = ready.display(),
+            released = released.display()
+        ),
+    );
+    let cancel = CancellationToken::new();
+    let running = tokio::spawn({
+        let git = driver(env.clone()).with_cancel(cancel.clone());
+        let (request, settings) = (request(&root, "dropped"), settings(&root));
+        async move { git.create_worktree(&request, &settings, None).await }
+    });
+    tokio::fs::read(&ready).await.unwrap();
+    cancel.cancel();
+    // The creation hears of the cancel before the hook lets git end.
+    for _ in 0..10 {
+        tokio::task::yield_now().await;
+    }
+    std::fs::write(&released, "").unwrap();
+    assert!(matches!(running.await.unwrap(), Err(Error::Cancelled)));
+
+    let repo = root.join("repo");
+    assert_eq!(shell(&env, &repo, "git branch --list dropped"), "");
+}

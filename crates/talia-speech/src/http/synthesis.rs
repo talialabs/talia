@@ -9,7 +9,7 @@ use axum::response::IntoResponse;
 use axum::routing::MethodFilter;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use talia_app::{BodyDeadline, Registry};
+use talia_app::{BodyDeadline, ClientSession, Registry};
 use talia_contracts::AuthEnvironmentScope as Scope;
 use talia_prims::js;
 
@@ -17,6 +17,7 @@ use super::{Answered, Call, Refusal, Speech, no_content, ok, require, route};
 use crate::cloud::synthesize::{self, Request};
 use crate::cloud::{self, Provider};
 use crate::local;
+use crate::slot::Outcome;
 
 /// `SPEECH_SYNTHESIS_MAX_TEXT`.
 const MAX_TEXT: usize = 32_000;
@@ -41,19 +42,54 @@ impl Voice {
     }
 }
 
+impl Speech {
+    /// The local models as `session` may see them.
+    async fn local_models(&self, session: &ClientSession) -> Value {
+        let (runtime, store) = (self.runtime(), self.store());
+        let looked = local::Looked {
+            models: &self.local,
+            store: &store,
+            runtime: runtime.as_ref(),
+            transfer: self.synthesis.transfer(),
+            unavailable: match self.unwritten() {
+                Some(reason) => Some(reason.to_owned()),
+                None => self.silent_reason().await,
+            },
+            offered: self.unwritten().is_none(),
+            paths: session.has_scope(Scope::FilesystemRead.as_str()),
+        };
+        looked.catalog()
+    }
+
+    /// The install of the word timing model, for a provider that estimates
+    /// words.
+    fn word_timing(&self) -> Option<Value> {
+        let (runtime, store) = (self.runtime(), self.store());
+        let looked = local::Looked {
+            models: &self.local,
+            store: &store,
+            runtime: runtime.as_ref(),
+            transfer: self.synthesis.transfer(),
+            unavailable: None,
+            offered: self.unwritten().is_none(),
+            paths: false,
+        };
+        looked.word_timing()
+    }
+}
+
 async fn catalog(speech: Arc<Speech>, call: Call) -> Answered {
     let session = speech.session(&call.parts).await?;
     let voice = Voice::named(&call.provider)?;
     require(&session, Scope::OrchestrationOperate)?;
     match voice {
-        Voice::Local => ok(&local::catalog()),
+        Voice::Local => ok(&speech.local_models(&session).await),
         Voice::Cloud(provider) => {
             let models = voices(&speech, provider).await;
             let models = models.as_ref().map(|models| models.as_slice());
-            ok(&cloud::synthesis_catalog(
-                provider,
-                models.map_err(|reason| *reason),
-            ))
+            let models = models.map_err(|reason| *reason);
+            let timing = || speech.word_timing();
+            ok(&cloud::synthesis_catalog(provider, models, timing))
         }
     }
 }
@@ -77,8 +113,8 @@ async fn voices(speech: &Speech, provider: Provider) -> Result<Arc<Vec<Value>>, 
 }
 
 async fn local_catalog(speech: Arc<Speech>, call: Call) -> Answered {
-    speech.operator(&call.parts).await?;
-    ok(&local::catalog())
+    let session = speech.operator(&call.parts).await?;
+    ok(&speech.local_models(&session).await)
 }
 
 /// The checks of `SpeechSynthesisRequest`.
@@ -192,24 +228,141 @@ struct ModelRequest {
 }
 
 /// The local model a change is about, once the session may make it.
-async fn named(speech: &Speech, call: Call) -> Result<String, Refusal> {
+async fn named(speech: &Speech, call: Call) -> Result<(ClientSession, String), Refusal> {
     let session = speech.session(&call.parts).await?;
     let id = call.json::<ModelRequest>().await?.model_id;
     if !(1..=160).contains(&js::utf16_len(&id)) {
         return Err(Refusal::Undecodable);
     }
     require(&session, Scope::SettingsWrite)?;
-    Ok(id)
+    Ok((session, id))
 }
 
-/// Downloading a local model: not on this server yet.
+fn unknown() -> Refusal {
+    Refusal::Invalid("invalid_command")
+}
+
+/// Downloads a local model and, with the first one, the library it runs on;
+/// answers when that ends.
+async fn fetch(speech: &Speech, id: &str) -> Result<(), Refusal> {
+    let files = speech.local.files(id).ok_or_else(unknown)?;
+    let unavailable = || Refusal::Invalid("speech_unavailable");
+    let runtime = speech.runtime().ok_or_else(unavailable)?;
+    if speech.unwritten().is_some() || speech.silent_reason().await.is_some() {
+        return Err(unavailable());
+    }
+    let job = local::Job {
+        store: speech.store(),
+        files,
+        runtime,
+        installer: Arc::clone(&speech.installer),
+        fetcher: Arc::clone(&speech.fetcher),
+    };
+    let size = job.runtime_size();
+    let started = speech
+        .synthesis
+        .download(id, size, |transfer| job.run(transfer));
+    let transfer = started.ok_or(Refusal::Invalid("speech_busy"))?;
+    match transfer.outcome().await {
+        Outcome::Installed | Outcome::Cancelled => Ok(()),
+        Outcome::Failed(Some(detail), log) => {
+            tracing::error!(error = %log, "a local speech model was not downloaded");
+            Err(Refusal::Detailed(detail))
+        }
+        Outcome::Failed(None, log) => Err(Refusal::Internal(log)),
+    }
+}
+
 async fn download(speech: Arc<Speech>, call: Call) -> Answered {
-    let id = named(&speech, call).await?;
-    Err(Refusal::Invalid(if local::knows(&id) {
-        "speech_unavailable"
-    } else {
-        "invalid_command"
-    }))
+    let (session, id) = named(&speech, call).await?;
+    fetch(&speech, &id).await?;
+    ok(&speech.local_models(&session).await)
+}
+
+/// Stops a download. What came of it stays, to go on from.
+async fn cancel(speech: Arc<Speech>, call: Call) -> Answered {
+    let (session, id) = named(&speech, call).await?;
+    if let Some(transfer) = speech.synthesis.transfer()
+        && transfer.model == id
+    {
+        transfer.stop().await;
+    }
+    ok(&speech.local_models(&session).await)
+}
+
+/// Removes a model, what only it reads of the files models share, and the
+/// library once no installed model needs it.
+async fn remove(speech: Arc<Speech>, call: Call) -> Answered {
+    let (session, id) = named(&speech, call).await?;
+    let files = speech.local.files(&id).ok_or_else(unknown)?;
+    let claim = speech.synthesis.claim(|_| true);
+    let _claim = claim.ok_or(Refusal::Invalid("speech_busy"))?;
+    let store = speech.store();
+    speech
+        .local
+        .remove(&store, &id, &files)
+        .map_err(Refusal::internal)?;
+    if speech.local.speaks_through_espeak(&id) && !speech.local.any_espeak(&store) {
+        // Where the library unpacks eSpeak's data.
+        let cache = speech.options.get().state_dir.join("speech/cache");
+        match std::fs::remove_dir_all(cache) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                return Err(Refusal::internal(error));
+            }
+            _ => {}
+        }
+    }
+    if let Some(runtime) = speech.runtime()
+        && !speech.local.any_installed(&store)
+    {
+        runtime.engine.remove().map_err(Refusal::internal)?;
+    }
+    ok(&speech.local_models(&session).await)
+}
+
+/// Uses model files already on this machine, from a file or a folder to
+/// search.
+async fn link(speech: Arc<Speech>, call: Call) -> Answered {
+    #[derive(Deserialize)]
+    struct LinkRequest {
+        path: String,
+    }
+    let session = speech.session(&call.parts).await?;
+    let request = call.json::<LinkRequest>().await?;
+    if js::trim(&request.path).is_empty() || js::utf16_len(&request.path) > 4096 {
+        return Err(Refusal::Undecodable);
+    }
+    require(&session, Scope::SettingsWrite)?;
+    // The request names a path on this machine and the answer tells what is
+    // there.
+    require(&session, Scope::FilesystemRead)?;
+    let unavailable = || Refusal::Invalid("speech_unavailable");
+    let runtime = speech.runtime().ok_or_else(unavailable)?;
+    if speech.unwritten().is_some() {
+        return Err(unavailable());
+    }
+    let claim = speech.synthesis.claim(|_| true);
+    let claim = claim.ok_or(Refusal::Invalid("speech_busy"))?;
+    let store = speech.store();
+    let files = speech.local.all_files();
+    let linked = store.link(files.clone(), request.path, false).await;
+    let linked = linked.map_err(Refusal::internal)?;
+    let linked = linked.iter().filter_map(|&index| files.get(index));
+    let linked = linked.map(|file| file.filename.clone()).collect::<Vec<_>>();
+    drop(claim);
+    let model = speech.local.owner(&linked).ok_or_else(unknown)?;
+    let files = speech.local.files(&model).ok_or_else(unknown)?;
+    if !runtime.ready() || !files.iter().all(|file| store.is_ready(file)) {
+        // The model file is in place; an install fetches only the library and
+        // the voices it lacks.
+        fetch(&speech, &model).await?;
+    }
+    // Upstream's answer to a link does not offer the word timing model.
+    let mut catalog = speech.local_models(&session).await;
+    if let Some(catalog) = catalog.as_object_mut() {
+        catalog.shift_remove("wordTimingModel");
+    }
+    ok(&catalog)
 }
 
 /// The words of formulas, for clients that cannot say them themselves (the web
@@ -240,21 +393,6 @@ async fn math(speech: Arc<Speech>, call: Call) -> Answered {
     }
     require(&session, Scope::OrchestrationOperate)?;
     ok(&json!({ "words": vec![(); formulas.len()] }))
-}
-
-/// Nothing downloads, so there is nothing to stop.
-async fn cancel(speech: Arc<Speech>, call: Call) -> Answered {
-    named(&speech, call).await?;
-    ok(&local::catalog())
-}
-
-/// Nothing is installed, so there is nothing to remove.
-async fn remove(speech: Arc<Speech>, call: Call) -> Answered {
-    let id = named(&speech, call).await?;
-    if !local::knows(&id) {
-        return Err(Refusal::Invalid("invalid_command"));
-    }
-    ok(&local::catalog())
 }
 
 pub(super) fn register(app: &mut Registry, speech: &Arc<Speech>) {
@@ -292,5 +430,9 @@ pub(super) fn register(app: &mut Registry, speech: &Arc<Speech>) {
     write(
         "/api/voice/synthesis/local/models/remove",
         route(speech, post, remove),
+    );
+    write(
+        "/api/voice/synthesis/local/models/link",
+        route(speech, post, link),
     );
 }

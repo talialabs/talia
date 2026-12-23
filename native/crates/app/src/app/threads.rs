@@ -29,7 +29,6 @@ use talia_native_client::{Action, Call, NOT_REACHED};
 
 use super::Main;
 use super::notices::Notice;
-use crate::thread::SCROLL;
 
 #[derive(Default)]
 pub struct State {
@@ -38,7 +37,7 @@ pub struct State {
     pub menu: Option<Menu>,
     /// The window is not the one the user is at.
     pub(super) away: bool,
-    row_menu: Option<menu::RowMenu>,
+    pub(super) row_menu: Option<menu::RowMenu>,
     rename: Option<menu::Rename>,
     /// "Custom snooze" while it is open.
     snooze_form: Option<snooze_form::Form>,
@@ -84,6 +83,8 @@ pub struct Draft {
     prepares: bool,
     /// The address and the branch of the pull request that was checked out for it.
     pub(super) checkout: Option<(String, String)>,
+    /// The models its message goes to, while there are several: each gets a thread of its own.
+    pub(super) several: Option<Vec<ModelSelection>>,
 }
 
 #[derive(Clone)]
@@ -110,6 +111,10 @@ pub enum Stage {
 impl Draft {
     #[must_use]
     pub fn mode(&self) -> Mode {
+        // Each of several threads gets a worktree of its own.
+        if self.several.is_some() && self.refs.as_ref().is_none_or(|refs| refs.is_repo) {
+            return Mode::Worktree;
+        }
         // A folder without git can only work in itself, and so can a thread that took a worktree.
         if self.worktree.is_some() || self.refs.as_ref().is_some_and(|refs| !refs.is_repo) {
             return Mode::Checkout;
@@ -171,6 +176,11 @@ impl State {
     fn prepares(&self, id: &str) -> bool {
         self.find(id)
             .is_some_and(|draft| draft.prepares && draft.stage != Stage::Writing)
+    }
+
+    /// The models of a new thread whose message goes to several.
+    pub(super) fn several(&self, id: &str) -> Option<&[ModelSelection]> {
+        self.find(id)?.several.as_deref()
     }
 
     pub(super) fn draft_mut(&mut self, id: &str) -> Option<&mut Draft> {
@@ -312,6 +322,7 @@ impl Main {
                 unconfirmed: None,
                 prepares: false,
                 checkout: None,
+                several: None,
             };
             draft.aim(
                 &project,
@@ -446,6 +457,10 @@ impl Main {
         let Some(draft) = self.new_draft().filter(|one| one.stage == Stage::Writing) else {
             return;
         };
+        if draft.several.is_some() {
+            self.launch_several();
+            return;
+        }
         let worktree = draft.mode() == Mode::Worktree;
         let chosen = { draft.base.as_ref() }.or_else(|| draft.base().filter(|_| worktree));
         let workspace = talia_native_client::starts::strategy(
@@ -472,8 +487,8 @@ impl Main {
             self.notice = Some("Choose a model first.".into());
             return;
         };
-        let text = self.draft_words().trim().to_owned();
-        let context = self.review_context(&id, &text);
+        let text = self.message_to_send();
+        let context = self.message_context(&id, &text);
         let launch = Launch {
             context,
             thread: id.clone(),
@@ -506,7 +521,7 @@ impl Main {
         self.notice = None;
         self.doubts.remove(&id);
         self.threads.menu = None;
-        tx.scroll_to_bottom(SCROLL);
+        tx.scroll_to_bottom(self.scroll_key());
         if pictures.is_empty() {
             self.send_launch(launch, json!([]));
             return;
@@ -592,7 +607,7 @@ impl Main {
         let background = self.background_refused(id, reason, may_run);
         // This launch was refused, but an earlier one of this thread may have started it.
         if self.threads.unconfirmed(id).is_some() {
-            self.say_launch_unknown(id, reason);
+            self.say_launch_unknown(id, reason, background);
             self.settle_unanswered();
             return;
         }
@@ -620,9 +635,10 @@ impl Main {
             return;
         };
         self.give_launch_back(id, launching.clone());
-        // Started in background and not open: a toast says so.
-        self.background_refused(id, reason, true);
-        self.say_launch_unknown(id, reason);
+        // Started in background and not open: a toast of its own says so, and the field when the
+        // thread is opened.
+        let background = self.background_refused(id, reason, true);
+        self.say_launch_unknown(id, reason, background);
         // The server takes one launch of a thread: what it has, if anything, is the first.
         if let Some(draft) = self.threads.find_mut(id) {
             draft.unconfirmed.get_or_insert(launching);
@@ -631,10 +647,13 @@ impl Main {
         self.settle_unanswered();
     }
 
-    fn say_launch_unknown(&mut self, id: &str, reason: &str) {
+    /// `told`: a toast has said it already.
+    fn say_launch_unknown(&mut self, id: &str, reason: &str, told: bool) {
         let said = format!("{UNKNOWN_LAUNCH} {reason} Look at the list before you send it again.");
         self.doubts.insert(id.to_owned(), said.clone());
-        self.say_in(Some(id), said);
+        if !told {
+            self.say_in(Some(id), said);
+        }
     }
 
     /// The launches that are under way on a screen this one takes the place of: their answers go
@@ -796,6 +815,7 @@ impl Main {
             unconfirmed: None,
             prepares: false,
             checkout: new.checkout.clone(),
+            several: None,
         };
         draft.aim(
             &project,
