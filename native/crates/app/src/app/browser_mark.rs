@@ -10,11 +10,12 @@ use std::collections::HashMap;
 use rune::{Key, KeyEvent, TextEdit, Tx};
 use serde_json::{Value, json};
 use talia_native_client::Action;
-use talia_native_client::browser::{Act, Button, Control, Input};
+use talia_native_client::browser::{self, Act, Button, Control, Input, Said, Seen};
 use talia_native_client::browser_draw::{self, Annotation, Mark, picked};
 use talia_native_client::time::Millis;
 
 use crate::app::Main;
+use crate::app::browser::Live;
 use crate::app::comment_help::Field;
 use crate::app::notices::Notice;
 
@@ -118,6 +119,8 @@ pub struct State {
     /// anything waits for it.
     asked: Option<(u64, Option<Millis>)>,
     on: Option<Marking>,
+    /// The socket of a marked page that is not shown, kept with what the server holds for it.
+    kept: Option<Live>,
     /// What was typed about the marked parts, by thread and tab: it outlives the picking.
     comments: HashMap<(String, String), TextEdit>,
     attempts: u64,
@@ -133,6 +136,11 @@ impl State {
     /// What was typed goes with the machine that is paired again.
     pub(super) fn take_over(&mut self, old: &mut State) {
         self.comments = std::mem::take(&mut old.comments);
+    }
+
+    /// Whether something is marked that the connection to the server held.
+    pub(super) fn marked_something(&self) -> bool {
+        self.on.as_ref().is_some_and(Marking::has_marks)
     }
 }
 
@@ -500,6 +508,83 @@ impl Main {
         }
     }
 
+    /// The shown page is being left. With something marked on it its socket is kept, and with it
+    /// all that the server holds of the marking, until the page is shown again. The web app
+    /// drops it here; what a person typed is not to vanish.
+    pub(super) fn keep_marking(&mut self) -> bool {
+        let marked =
+            self.marked() > 0 && (self.page.live.as_ref()).is_some_and(|live| live.connected);
+        if !marked {
+            return false;
+        }
+        if let Some(on) = &mut self.browser_mark.on {
+            on.drag.clear();
+            on.pressing = false;
+        }
+        self.browser_mark.pressed = false;
+        self.browser_mark.kept = self.page.live.take();
+        true
+    }
+
+    /// The socket that was kept for this tab's marking, which is shown again.
+    pub(super) fn marking_back(&mut self, thread: &str, tab: &str) -> bool {
+        let same = |live: &mut Live| live.thread == thread && live.tab == tab;
+        let Some(mut live) = self.browser_mark.kept.take_if(same) else {
+            return false;
+        };
+        // The room may be another one now.
+        live.say_size_again();
+        self.page.live = Some(live);
+        if self.mark_selects() {
+            self.send_browser(&json!({"type": "pick", "op": "look"}));
+        }
+        self.marked_page_moved();
+        true
+    }
+
+    /// Lets the kept socket go.
+    pub(super) fn drop_kept_marking(&mut self) {
+        if let Some(live) = self.browser_mark.kept.take()
+            && !(self.browser.records).keeps(&live.thread, &live.tab, live.number())
+        {
+            self.act(Action::Unwatch {
+                number: live.number(),
+            });
+        }
+    }
+
+    /// What the socket of a marked page that is not shown says. Only what becomes of the marking
+    /// is heard: the rest is nobody's while the page is not looked at. True for that socket.
+    pub(super) fn kept_marking_seen(&mut self, number: u64, seen: &Seen) -> bool {
+        if (self.browser_mark.kept.as_ref()).is_none_or(|live| live.number() != number) {
+            return false;
+        }
+        std::mem::swap(&mut self.page.live, &mut self.browser_mark.kept);
+        match seen {
+            Seen::Lost => self.marking_lost("The connection to the page was lost."),
+            Seen::Over { .. } => self.marking_lost("The page is gone."),
+            Seen::Said(value) => match browser::said(value) {
+                Some(Said::Control(control)) => {
+                    if let Some(live) = &mut self.page.live {
+                        live.control = Some(control);
+                    }
+                    self.marking_needs_control();
+                }
+                Some(Said::Selection(message)) => self.element_selection(&message),
+                Some(Said::Picked(message)) => self.element_picked(message.as_ref()),
+                Some(Said::Boxed(message)) => self.element_boxed(&message),
+                Some(Said::Erased(message)) => self.element_erased(&message),
+                _ => {}
+            },
+            Seen::Open | Seen::Size(..) => {}
+        }
+        std::mem::swap(&mut self.page.live, &mut self.browser_mark.kept);
+        if self.browser_mark.on.is_none() {
+            self.drop_kept_marking();
+        }
+        true
+    }
+
     /// Ends it on the page that is shown; the page goes back to how it was. Another pane's is
     /// not this one's to end.
     pub fn end_element_pick(&mut self) {
@@ -518,6 +603,11 @@ impl Main {
     /// One page is marked at a time: what is begun elsewhere is ended first.
     fn end_marking_elsewhere(&mut self) {
         let off = Input::Pick(false).message();
+        if self.browser_mark.kept.is_some() && self.browser_mark.marked_something() {
+            self.notify(Notice::error(
+                "What you marked on the other page is gone; its comment is kept.",
+            ));
+        }
         let on = self.browser_mark.on.take().map(|on| on.socket);
         let asked = self.browser_mark.asked.take().map(|(socket, _)| socket);
         for number in on.into_iter().chain(asked) {
@@ -526,6 +616,7 @@ impl Main {
                 message: off.clone().into(),
             });
         }
+        self.drop_kept_marking();
     }
 
     /// "Cancel": ends it and forgets what was typed about it.
@@ -744,7 +835,8 @@ impl Main {
         places.extend(marks.strokes.iter().map(|one| bounds(one)));
         let picture = picked::crop(&places, view, (width, height))
             .map(|cut| (size_of(cut), cropped(&rgba, width, cut)));
-        let page = self.browser_tab(tab);
+        // Of the marking's thread, which need not be the one that is shown.
+        let page = (self.browser.threads.get(thread)).and_then(|tabs| tabs.get(tab));
         let page = page.map(|page| (page.url.clone(), page.title.clone()));
         let first = sent.elements.first().map(|one| &one.1);
         let words = |name: &str| first.and_then(|one| one[name].as_str()).map(str::to_owned);

@@ -7,7 +7,8 @@ use std::time::{Duration, Instant};
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::browser_mark::MarkTool;
-use talia_native::app::{App, Server, poll};
+use talia_native::app::settings::Page;
+use talia_native::app::{App, Main, Server, poll};
 use talia_native::{SIZE, dictation_scenes, host_with, scenes};
 use talia_native_client::browser::stream::Seen;
 use talia_native_client::dictation::Heard;
@@ -494,7 +495,7 @@ fn an_element_is_picked_on_a_real_servers_page() {
 
 /// Its socket stays for the movie, so nothing but this ends the picking on it.
 #[test]
-fn a_recorded_page_that_is_left_is_put_back() {
+fn a_recorded_page_that_is_left_keeps_what_is_marked() {
     let folder = tempfile::tempdir().expect("a folder");
     let mut runtime = scene("browser");
     runtime.state.downloads = Some(folder.path().to_owned());
@@ -518,7 +519,8 @@ fn a_recorded_page_that_is_left_is_put_back() {
     });
     settle(&mut runtime);
     press(&mut runtime, "float-close");
-    assert_eq!(last(&runtime), json!({"type": "pick", "on": false}));
+    // The socket is the recording's too: nothing is put back under what is still marked.
+    assert_eq!(last(&runtime), json!({"type": "pick", "on": true}));
 }
 
 /// Until the server says it picks, a press on the page is nobody's: an older one would press it.
@@ -633,4 +635,63 @@ fn the_dictation_keys_on_the_page_are_the_annotations() {
     }
     told(&mut runtime, Heard::Transcript("From the page.".to_owned()));
     assert_eq!(comment(&runtime), "From the page.");
+}
+
+fn in_main(runtime: &mut Runtime<App>, run: impl FnOnce(&mut Main)) {
+    runtime.update(|app, _| run(app.main_mut().expect("the main screen")));
+    settle(runtime);
+}
+
+/// A marked page with a typed comment, and its thread.
+fn noted() -> (Runtime<App>, String) {
+    let mut runtime = marking_scene();
+    start(&mut runtime);
+    say(&mut runtime, selection(1));
+    let main = runtime.state.main().expect("the main screen");
+    let thread = main.thread_id().expect("a thread").to_owned();
+    in_main(&mut runtime, |main| {
+        let comment = main.mark_comment_mut(&thread, "tab-1").expect("a comment");
+        comment.replace_text("Make it bluer.");
+    });
+    (runtime, thread)
+}
+
+#[test]
+fn what_is_marked_stays_with_its_page_while_something_else_is_shown() {
+    let (mut runtime, thread) = noted();
+    let before = asked(&runtime);
+    in_main(&mut runtime, |main| main.open_settings(Page::About));
+    // Neither picking nor the page is let go, and the server is still heard.
+    assert_eq!(asked(&runtime), before);
+    say(&mut runtime, selection(2));
+    in_main(&mut runtime, |main| main.open_thread(&thread));
+    assert!(picking(&runtime));
+    assert_eq!(marked(&runtime), 2);
+    assert_eq!(comment(&runtime), "Make it bluer.");
+    assert_eq!(last(&runtime), json!({"type": "pick", "op": "look"}));
+    // "Cancel" still throws it away.
+    press_panel(&mut runtime, "browser-mark-cancel");
+    assert!(!picking(&runtime));
+    start(&mut runtime);
+    say(&mut runtime, selection(1));
+    assert_eq!(comment(&runtime), "");
+}
+
+#[test]
+fn a_marking_that_is_lost_while_away_is_said_and_keeps_the_comment() {
+    let (mut runtime, thread) = noted();
+    in_main(&mut runtime, |main| main.open_settings(Page::About));
+    say(
+        &mut runtime,
+        json!({"type": "control", "controller": "agent", "canOperate": true}),
+    );
+    in_main(&mut runtime, |main| main.open_thread(&thread));
+    assert!(!picking(&runtime));
+    assert!(shows(
+        &runtime,
+        "What you marked is gone; your comment is kept."
+    ));
+    let main = runtime.state.main().expect("the main screen");
+    let kept = main.mark_comment(&thread, "tab-1").expect("the comment");
+    assert_eq!(&*kept.text, "Make it bluer.");
 }

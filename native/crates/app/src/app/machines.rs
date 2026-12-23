@@ -882,6 +882,11 @@ impl Main {
         self.doubts = old.doubts;
         // What the chips of those drafts point at.
         self.review = old.review;
+        if old.browser_mark.marked_something() {
+            self.notify(Notice::error(
+                "The server was connected anew: what you marked is gone, its comment is kept.",
+            ));
+        }
         self.browser_mark.take_over(&mut old.browser_mark);
         self.field = old.field;
         self.places.take_over(old.places);

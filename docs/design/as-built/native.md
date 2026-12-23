@@ -3877,6 +3877,13 @@ the record. In a low pane the looks scroll and the buttons stay. The marking's
 panel is 400 wide, not upstream's 360: at 360 the count of elements ran under the
 button that unfolds the looks; in a narrower pane the count is cut with an ellipsis.
 
+Leaving a page with something marked on it (another thread, a tab in front of
+it, another page or Settings) keeps its socket (`keep_marking`), so that the
+selection, the style changes, the boxes and lines and the comment are there when
+it is shown again; the web app drops all of it. The person keeps control of the
+page meanwhile. What ends the marking while away (the control, the page or the
+connection goes) is said then. A server connected anew loses the marks and says
+so; the comment stays.
 
 ## The review guide of a pull request
 
