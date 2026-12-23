@@ -623,7 +623,13 @@ The rest of the details card (audit row 65; `app/details_card.rs`, `details_card
 - "Other repositories..." under the list adds a tracked repository by hand, where the thread changes tracked folders
   in place and the session may read folders. Pins are the app's own, per thread, gone when it quits (the web app: when
   the page is reloaded). "Remove from this thread" drops the pin: no call, no file touched.
-- Not built yet: the worktrees of a task folder. The settings page has
+- A worktree thread whose folder is a task folder (`workspace.taskFolder`) lists that folder's worktrees, changed
+  ones first, then what it changed inside the folder; never a pin or a repository outside it. "Other
+  repositories..." asks `workspace.addTaskFolderRepository` once, with no question first, as the web app; the row says
+  "Adding a worktree of ..." and a refusal is shown in the server's words. It needs `source-control:write`. The app
+  removes no worktree. The branch row still shows where the task folder's project folder is no repository (the web
+  app hides it).
+- The settings page has
   no row for the card's parts, the web app's has one. In the palette, a typed port is offered for the shown server only.
 
 ## The archive
