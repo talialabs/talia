@@ -47,6 +47,7 @@ mod details_card_view;
 pub mod devices_scenes;
 mod devices_view;
 mod diff_base;
+mod diff_comments;
 mod diff_panel;
 pub mod diff_scenes;
 mod diff_stat;

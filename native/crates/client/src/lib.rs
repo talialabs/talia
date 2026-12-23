@@ -56,6 +56,7 @@ pub mod quotes;
 pub mod read_aloud;
 pub mod requests;
 pub mod retry;
+pub mod review;
 pub mod rewind;
 pub mod rpc;
 pub mod saved_views;
