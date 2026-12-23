@@ -3,6 +3,7 @@
 use std::cell::Cell;
 
 use rune::{ClipboardContent, Env, Key, KeyEvent, Mods, Runtime};
+use serde_json::json;
 use talia_native::app::notices::Notice;
 use talia_native::app::right::Surface;
 use talia_native::app::threads::Stage;
@@ -12,10 +13,12 @@ use talia_native_client::Store;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::send::Picture;
 use talia_native_client::time::Millis;
-use talia_native_client::{Action, Event, News};
+use talia_native_client::{Action, Event, News, Refusal};
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
+use crate::window::main_of;
+use crate::workflows::calls;
 use crate::{FRAME, enter, scene, settle};
 
 /// The open thread of the shown server.
@@ -865,4 +868,107 @@ fn a_pinned_server_is_listed_first_under_its_heading() {
     runtime.click("environment-pin:laptop");
     settle(&mut runtime);
     assert!(runtime.find("environments-other").is_none());
+}
+
+/// What the server says it is called.
+fn named(runtime: &mut Runtime<App>, label: &str) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        let mut config = main.server_config().value().clone();
+        config["environment"]["label"] = label.into();
+        main.set_config(&config);
+    });
+    settle(runtime);
+}
+
+fn can_save(runtime: &Runtime<App>) -> bool {
+    let elements = runtime.elements();
+    let found = elements
+        .iter()
+        .find(|one| one.path.ends_with("rename-save"));
+    !found.expect("Save").disabled
+}
+
+fn write_name(runtime: &mut Runtime<App>, words: &str) {
+    runtime.click("rename-name");
+    runtime.key(KeyEvent::from(Key::End));
+    for letter in words.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(runtime);
+}
+
+#[test]
+fn an_environment_is_renamed_and_the_app_says_the_new_name() {
+    let mut runtime = scene("rename-environment");
+    // Nothing was typed: there is nothing to save.
+    assert!(!can_save(&runtime));
+    write_name(&mut runtime, " two");
+    assert!(can_save(&runtime));
+    runtime.click("rename-save");
+    settle(&mut runtime);
+    let asked = calls(&runtime, "server.updateSettings");
+    let (number, payload) = asked.last().expect("asked").clone();
+    assert_eq!(
+        payload,
+        json!({"patch": {"environmentName": "Workshop two"}})
+    );
+    // Until the server has answered, the dialog stands and Save waits.
+    assert!(!can_save(&runtime));
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        let answer = Ok(json!({"environmentName": "Workshop two"}));
+        main.heard(Event::Answered { number, answer });
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("rename-question").is_none());
+    named(&mut runtime, "Workshop two");
+    assert_eq!(main_of(&runtime).environment, "Workshop two");
+    runtime.click("environments");
+    settle(&mut runtime);
+    let elements = runtime.elements();
+    let row = (elements.iter()).find(|one| one.path.ends_with("environment:workshop"));
+    let label = row.and_then(|one| one.label.clone());
+    assert_eq!(label.as_deref(), Some("Workshop two"));
+}
+
+#[test]
+fn a_refused_name_stays_in_the_dialog_and_cancel_closes_it() {
+    let mut runtime = scene("rename-environment");
+    write_name(&mut runtime, "!");
+    runtime.click("rename-save");
+    settle(&mut runtime);
+    let asked = calls(&runtime, "server.updateSettings");
+    let number = asked.last().expect("asked").0;
+    runtime.update(|app, _| {
+        let refusal = Refusal {
+            tag: "Error".to_owned(),
+            text: "No.".to_owned(),
+        };
+        let answer = Err(refusal);
+        let main = app.main_mut().expect("main");
+        main.heard(Event::Answered { number, answer });
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("rename-note").is_some());
+    assert!(can_save(&runtime));
+    runtime.click("rename-cancel");
+    settle(&mut runtime);
+    assert!(runtime.find("rename-question").is_none());
+}
+
+#[test]
+fn a_server_that_takes_no_name_and_one_not_connected_say_why() {
+    let mut runtime = scene("environments");
+    runtime.click("rename-environment:workshop");
+    settle(&mut runtime);
+    assert!(runtime.find("rename-note").is_some());
+    assert!(!can_save(&runtime));
+    runtime.click("rename-cancel");
+    runtime.click("environments");
+    settle(&mut runtime);
+    runtime.click("rename-environment:laptop");
+    settle(&mut runtime);
+    assert!(runtime.find("rename-note").is_some());
+    assert!(!can_save(&runtime));
 }
