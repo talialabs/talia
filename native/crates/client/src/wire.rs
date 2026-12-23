@@ -563,6 +563,10 @@ pub struct TurnItem {
     pub fields: Value,
     pub secret_status: Option<String>,
 
+    // A server that needs a sign-in (`system_notice`), with `provider_thread_id` above.
+    pub mcp_sign_in: Value,
+    pub updated_at: Option<String>,
+
     // Notices.
     pub message: Option<String>,
     /// An object on an `error` item, words on a card that failed.

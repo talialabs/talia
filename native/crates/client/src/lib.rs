@@ -30,6 +30,7 @@ pub mod issues;
 pub mod keyboard;
 pub mod limits;
 pub mod machines;
+pub mod mcp_sign_in;
 pub mod model_names;
 pub mod output;
 pub mod pages;

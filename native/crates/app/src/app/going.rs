@@ -74,6 +74,7 @@ impl Main {
         self.open.clear();
         self.cards.clear();
         self.secrets.clear();
+        self.mcp.leave();
         self.advance_at = None;
         self.selected = Some(id.to_owned());
         self.settle_requests();

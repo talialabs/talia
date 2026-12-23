@@ -39,6 +39,7 @@ use crate::find_scenes;
 use crate::forks_scenes;
 use crate::issue_links_scenes;
 use crate::issues_scenes;
+use crate::mcp_sign_in_scenes;
 use crate::quotes_scenes;
 use crate::scheduled_scenes;
 use crate::secret_scenes;
@@ -212,6 +213,13 @@ pub const ALL: &[(&str, Scene)] = &[
     ("secret", |app| secret_scenes::asked(app, false)),
     ("secret-dark", |app| secret_scenes::asked(app, true)),
     ("secret-fields", |app| secret_scenes::fields(app, false)),
+    ("mcp-sign-in", |app| mcp_sign_in_scenes::asked(app, false)),
+    ("mcp-sign-in-dialog", |app| {
+        mcp_sign_in_scenes::dialog(app, false)
+    }),
+    ("mcp-sign-in-dialog-dark", |app| {
+        mcp_sign_in_scenes::dialog(app, true)
+    }),
     ("unshown", |app| waits_scenes::unshown(app, false)),
     ("unshown-dark", |app| waits_scenes::unshown(app, true)),
     ("lineage", |app| forks_scenes::lineage(app, false)),

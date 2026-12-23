@@ -13,6 +13,7 @@ use crate::background::{self, Piece, RunState, Wake, Work};
 use crate::changes::{self, Checkpoint};
 use crate::forks;
 use crate::forks::lineage;
+use crate::mcp_sign_in;
 use crate::output::arguments;
 use crate::requests::{Approval, Asked, Decision, File, Reply, Waiting, given};
 use crate::secret;
@@ -134,6 +135,8 @@ pub enum Kind {
     Question(Asked),
     /// The agent asks for a secret.
     Secret(Box<secret::Request>),
+    /// A server the agent needs a sign-in for.
+    McpSignIn(Box<mcp_sign_in::Asked>),
     Todo(Vec<(String, Status)>),
     /// The user stopped the turn.
     Stopped(String),
@@ -382,7 +385,10 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
             let said = item.failure.get("message").and_then(Value::as_str);
             Some(Kind::Error(said.unwrap_or_default().to_owned()))
         }
-        "system_notice" => Some(Kind::Notice(text(&mut item.message))),
+        "system_notice" => Some(match mcp_sign_in::read(item) {
+            Some(asked) => Kind::McpSignIn(Box::new(asked)),
+            None => Kind::Notice(text(&mut item.message)),
+        }),
         // Upstream's `V2LifecycleRow`: a turn of another thread began this one, or else this is
         // the thread a fork of the agent's conversation went to.
         "fork" => {

@@ -77,6 +77,7 @@ impl App {
         match std::mem::replace(&mut self.screen, Screen::Pairing(Box::default())) {
             Screen::Main(mut main) => {
                 main.wipe_secrets();
+                main.close_mcp_sign_in();
                 self.machines.parked.push((id, main));
             }
             screen @ Screen::Pairing(_) => self.screen = screen,

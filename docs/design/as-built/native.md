@@ -254,14 +254,26 @@ an object made the whole thread unreadable.
 
 `client/src/secret.rs`, `app/src/app/secrets.rs`, `app/src/secret_card.rs`. What is typed goes one
 way: a secure `TextInput` → a `TextEdit` in `Secrets` (no history, nothing copied out, wiped when
-dropped) → `Request::save` → `Call::change("secrets.answerRequest")` → the socket. It is in no draft,
-notice or log; `Call` does not print the payload of this method; of a refusal only the server's two
+dropped) → `Request::save` → `Call::change("secrets.answerRequest").secret()` → the socket. It is in
+no draft, notice or log; the call does not print its payload; of a refusal only the server's two
 typed errors are shown. A form goes when its card is answered, and all of them when another thread
 or server is shown. Not built: values taken from a password manager's reference (the web app's
 `SecretSourceSelect`), and pasting into the card from the message field.
 
 Rune gives a secure field no name in the element list, so a test finds it by its path; and it asks
 for a field's `TextEdit` when nothing was typed, so typing does not clear the card's error.
+
+### The card of an MCP sign-in
+
+`client/src/mcp_sign_in.rs`, `app/src/app/mcp_sign_in.rs`, `app/src/mcp_sign_in_card.rs`. A notice
+that asks (`mcpSignIn.requested`) is the card and its dialog, as in the web app. The page opens only
+as http(s), its host stands over the button, and Rune keeps the link out of its logs. The address
+pasted back holds a code: it is in a secure field (shown, as in the web app, but with no history)
+and goes only into `provider.mcpSignIn.complete`, which is not printed. The dialog, and it with it,
+goes when another thread or server is shown. A session without `providers:manage` gets a line.
+
+Not built: the server's own icon, the toast "Signed in to …" (the card says it), and the buttons
+on the notices that do not ask (they are plain lines).
 
 ## Pages, and usage
 

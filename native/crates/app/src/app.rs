@@ -22,6 +22,7 @@ pub mod issue_links;
 pub mod issues;
 pub mod keyboard;
 pub mod machines;
+pub mod mcp_sign_in;
 mod message;
 pub mod pages;
 pub mod places;
@@ -179,6 +180,7 @@ pub struct Main {
     cards: HashMap<String, Card>,
     /// What is typed into the secret cards.
     pub secrets: secrets::Secrets,
+    pub mcp: mcp_sign_in::McpSignIns,
     /// The questions that wait, by request.
     asks: HashMap<String, Ask>,
     /// The request whose question the message field answers now.
@@ -285,6 +287,8 @@ pub struct Aside {
     pub fork: Option<bool>,
     /// Of a secret card: changes with what is typed into it.
     pub secret: Option<u64>,
+    /// Of an MCP sign-in card.
+    pub mcp: Option<mcp_sign_in::Card>,
 }
 
 impl PartialEq for Aside {
@@ -300,6 +304,7 @@ impl PartialEq for Aside {
             && self.agent == other.agent
             && self.fork == other.fork
             && self.secret == other.secret
+            && self.mcp == other.mcp
             && self.details.len() == other.details.len()
             && { self.details.iter().zip(&other.details) }.all(|(one, other)| same(one, other))
     }
@@ -599,6 +604,7 @@ impl Main {
             action_form: None,
             cards: HashMap::new(),
             secrets: secrets::Secrets::default(),
+            mcp: mcp_sign_in::McpSignIns::default(),
             asks: HashMap::new(),
             asking: None,
             advance_at: None,
