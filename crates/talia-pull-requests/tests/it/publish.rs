@@ -17,7 +17,7 @@ use crate::fake::{Answer, Fake};
 use crate::forgejo::{program, replay};
 
 /// Git as the server runs it, with `bin` before the machine's own.
-fn driver(home: &Path, bin: &Path) -> GitDriver {
+pub fn driver(home: &Path, bin: &Path) -> GitDriver {
     let path = format!("{}:/usr/bin:/bin", bin.display());
     let environment = [
         ("PATH", path.as_str()),
@@ -68,7 +68,7 @@ fn checkout(folder: &Path, setup: &Value) {
     }
 }
 
-fn lines(folder: &Path, args: &[&str]) -> Vec<String> {
+pub fn lines(folder: &Path, args: &[&str]) -> Vec<String> {
     let done = std::process::Command::new("git")
         .args(args)
         .current_dir(folder)
@@ -374,7 +374,7 @@ impl Publish {
     }
 }
 
-fn detail(answer: Result<Value, Value>) -> String {
+pub fn detail(answer: Result<Value, Value>) -> String {
     let refused = answer.expect_err("refused");
     refused["detail"].as_str().unwrap_or_default().to_owned()
 }
@@ -472,7 +472,7 @@ async fn publishing_to_a_provider_without_it_says_so() -> anyhow::Result<()> {
     let fake = Fake::start().await?;
     let dir = fake.dir.path().to_owned();
     let repositories = with_glab(&fake, &dir, &Value::Null)?;
-    let input = json!({ "cwd": dir, "provider": "azure-devops", "repository": "a/b" });
+    let input = json!({ "cwd": dir, "provider": "gitcafe", "repository": "a/b" });
     let refused = repositories.publish(&input).await.expect_err("not built");
     assert!(
         refused["detail"]
@@ -505,7 +505,7 @@ fn with_gt(fake: &Fake, home: &Path) -> anyhow::Result<Repositories> {
     Ok(repositories.with_hosts(env, Arc::new(NoSettings)))
 }
 
-struct NoSettings;
+pub struct NoSettings;
 
 impl HostSettings for NoSettings {
     fn github(&self) -> (Value, Value) {
@@ -626,7 +626,7 @@ esac
 }
 
 /// A bare repository under `home`, and a commit in `home/app` to push there.
-fn to_push(home: &Path) -> anyhow::Result<std::path::PathBuf> {
+pub fn to_push(home: &Path) -> anyhow::Result<std::path::PathBuf> {
     let bare = home.join("made.git");
     std::fs::create_dir_all(&bare)?;
     git(&bare, &["init", "-q", "--bare"]);

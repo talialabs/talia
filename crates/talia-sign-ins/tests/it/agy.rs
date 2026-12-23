@@ -255,12 +255,19 @@ async fn giving_up_ends_the_login() {
     world.start().await;
     let waiting = world.phase(&["waiting"]).await;
     let pid = world.read("pid");
-    let running = Path::new("/proc").join(pid.trim());
-    assert!(running.exists());
+    let running = || {
+        std::process::Command::new("ps")
+            .args(["-o", "pid=", "-p", pid.trim()])
+            .output()
+            .expect("ps")
+            .status
+            .success()
+    };
+    assert!(running());
     let id = waiting["flowId"].as_str().unwrap();
     let left = world.flow.cancel("me", id).await.unwrap();
     assert_eq!(left["message"], "Google sign-in was cancelled.");
-    assert!(!running.exists());
+    assert!(!running());
     assert_eq!(world.read("asked"), "", "it was not tried out");
 }
 

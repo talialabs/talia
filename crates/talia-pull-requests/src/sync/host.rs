@@ -3,6 +3,7 @@
 use serde_json::Value;
 use talia_contracts_rpc::PullRequestRef;
 
+use crate::answers::About;
 use crate::around::linked_stack;
 use crate::github::GitHub;
 use crate::list::Listing;
@@ -36,20 +37,27 @@ impl Listing {
     /// on none of GitLab, Forgejo, Bitbucket, Azure DevOps and GitCafe.
     pub async fn linked_summary(&self, reference: &Value) -> Option<Result<Value, ReadFailure>> {
         let number = reference["number"].as_u64().unwrap_or_default();
-        if let Some((glab, repository)) = self.on_gitlab(reference).await {
-            return Some(self.gitlab_summary(glab, &repository, number).await);
+        let (repository, read) = if let Some((glab, repository)) = self.on_gitlab(reference).await {
+            let read = self.gitlab_summary(glab, &repository, number).await;
+            (repository, read)
+        } else if let Some((gt, repository)) = self.on_forgejo(reference).await {
+            let read = self.forgejo_summary(gt, &repository, number).await;
+            (repository, read)
+        } else if let Some((api, repository)) = self.on_bitbucket(reference).await {
+            let read = self.bitbucket_summary(api, &repository, number).await;
+            (repository, read)
+        } else if let Some((api, repository)) = self.on_gitcafe(reference).await {
+            let read = self.gitcafe_summary(api, &repository, number).await;
+            (repository, read)
+        } else {
+            let (pages, repository) = self.on_azure(reference).await?;
+            let read = self.azure_summary(pages, &repository, number).await;
+            (repository, read)
+        };
+        if let Ok(summary) = &read {
+            self.readings.note(About::of(&repository, number), summary);
         }
-        if let Some((gt, repository)) = self.on_forgejo(reference).await {
-            return Some(self.forgejo_summary(gt, &repository, number).await);
-        }
-        if let Some((api, repository)) = self.on_bitbucket(reference).await {
-            return Some(self.bitbucket_summary(api, &repository, number).await);
-        }
-        if let Some((api, repository)) = self.on_gitcafe(reference).await {
-            return Some(self.gitcafe_summary(api, &repository, number).await);
-        }
-        let (pages, repository) = self.on_azure(reference).await?;
-        Some(self.azure_summary(pages, &repository, number).await)
+        Some(read)
     }
 }
 

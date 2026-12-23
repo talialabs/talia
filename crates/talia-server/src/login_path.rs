@@ -47,9 +47,7 @@ pub fn take_up(
     if std::env::var(READ_BY).is_ok_and(|by| by == own) {
         return Ok(());
     }
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
+    let runtime = talia_prims::stack::runtime(tokio::runtime::Builder::new_current_thread())?;
     let set = |name: &str| {
         let value = std::env::var(name).ok();
         let value = match name {

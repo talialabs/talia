@@ -651,7 +651,7 @@ impl Listing {
         let (status, checks, stats, (reviewers, labels)) =
             join4(status, check_runs(api, repository, &pull), stats, people).await;
         let status = status?;
-        let (runs, more) = checks?;
+        let (runs, _) = checks?;
         let (reviewers, (labels, _)) = (reviewers?, labels?);
         let merge = &status["merge"];
         if !merge.is_object() || !status["checks"].is_object() {

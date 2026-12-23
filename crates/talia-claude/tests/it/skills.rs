@@ -52,6 +52,10 @@ fn scan(case: &Value, dir: &Path) -> Value {
 fn the_skills_of_a_folder_are_those_upstream_finds() {
     let mut wrong = String::new();
     for case in fixture()["scan"].as_array().unwrap() {
+        // It has both a `b` and a `B`, which are one folder on a Mac's disk.
+        if cfg!(target_os = "macos") && case["name"] == "what is not a skill" {
+            continue;
+        }
         let temp = tempfile::tempdir().unwrap();
         let ours = scan(case, &temp.path().canonicalize().unwrap());
         let (ours, theirs) = (ours.as_array().unwrap(), case["skills"].as_array().unwrap());

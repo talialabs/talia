@@ -5,6 +5,7 @@
 
 use std::time::Duration;
 
+use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 use talia_prims::meter::{self, Meter};
 use tokio_util::sync::CancellationToken;
 
@@ -24,8 +25,11 @@ pub(crate) struct Usage {
 }
 
 impl Usage {
-    /// This process's (Linux).
+    /// This process's.
     pub(crate) fn of_self() -> Self {
+        if cfg!(target_os = "macos") {
+            return Self::as_the_system_tells();
+        }
         let read = |file: &str| std::fs::read_to_string(file).unwrap_or_default();
         let resident = read("/proc/self/statm")
             .split(' ')
@@ -42,6 +46,24 @@ impl Usage {
         Self {
             resident_bytes: resident,
             cpu: ticks.map(|ticks| Duration::from_millis(ticks * 1000 / per_second)),
+        }
+    }
+}
+
+impl Usage {
+    /// The same where there is no `/proc`.
+    fn as_the_system_tells() -> Self {
+        let pid = Pid::from_u32(std::process::id());
+        let mut system = System::new();
+        system.refresh_processes_specifics(
+            ProcessesToUpdate::Some(&[pid]),
+            false,
+            ProcessRefreshKind::nothing().with_memory().with_cpu(),
+        );
+        let process = system.process(pid);
+        Self {
+            resident_bytes: process.map(sysinfo::Process::memory),
+            cpu: process.map(|it| Duration::from_millis(it.accumulated_cpu_time())),
         }
     }
 }
@@ -115,5 +137,17 @@ pub(super) async fn run(metering: &Metering, stop: CancellationToken) {
         };
         record(metering, next.resident_bytes, since);
         (usage, at, worked, late) = (next, now, total, Duration::ZERO);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_mac_tells_what_the_server_uses() {
+        let usage = Usage::as_the_system_tells();
+        assert!(usage.resident_bytes.is_some_and(|bytes| bytes > 0));
+        assert!(usage.cpu.is_some());
     }
 }

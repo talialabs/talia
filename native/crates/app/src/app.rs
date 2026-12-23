@@ -2,7 +2,9 @@
 //! methods here. Nothing here waits: the server is on a thread of its own ([`talia_native_client`])
 //! and [`poll`] takes what it has published.
 
+pub mod about;
 pub mod access;
+mod access_extras;
 pub mod acp_registry;
 pub mod activity;
 pub mod alerts;
@@ -57,6 +59,7 @@ pub mod link_menu;
 pub mod linking;
 pub mod links;
 pub mod live_html;
+pub mod local_env;
 pub mod machines;
 pub mod many;
 pub mod mcp_frame;
@@ -96,6 +99,7 @@ pub mod releases;
 pub mod review;
 pub mod rewind;
 pub mod right;
+pub mod row_layout;
 pub mod saved_views;
 pub mod schedule_form;
 pub mod scheduled;
@@ -103,6 +107,7 @@ pub mod second_machine;
 pub mod secrets;
 pub mod secrets_page;
 pub mod settings;
+pub mod settings_chat;
 pub mod shortcuts;
 pub use shortcuts::MenuBar;
 pub mod group_icon;
@@ -148,6 +153,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use rune::{CloseResponse, Latest, QuitResponse, TextEdit, Tx, WakeKey, Waker};
 use talia_native_client::connection::State as Connection;
+use talia_native_client::dictation::Chosen;
 use talia_native_client::http::pair_blocking;
 use talia_native_client::offline::sweep_later as sweep_copies;
 use talia_native_client::output::Detail;
@@ -202,6 +208,9 @@ pub struct App {
     parting_drafts: Vec<String>,
     /// The clipboard's picture, for a paste. Tests give their own.
     pub clipboard: fn() -> Option<Picture>,
+    /// The About page's own state.
+    pub about: about::State,
+    pub local_env: local_env::State,
     /// Where a file that is downloaded goes. Without one there is nothing to download with.
     pub downloads: Option<PathBuf>,
     /// Told whether there is a server whenever the screen changes: the menu bar of a Mac.
@@ -431,6 +440,7 @@ pub struct Main {
     pub trackers: trackers::State,
     pub secrets_page: secrets_page::State,
     pub upkeep: upkeep::State,
+    access_extras: access_extras::State,
 }
 
 /// What was done on an approval card.
@@ -587,6 +597,8 @@ impl App {
             parting: None,
             parting_drafts: Vec::new(),
             releases: releases::State::new(store.dismissed_release()),
+            about: about::State::default(),
+            local_env: local_env::State::default(),
             math: rune_kit::math::Client::default(),
             store,
             choices_seen: 0,
@@ -761,6 +773,7 @@ impl App {
         main.load_file_views(self.store.clone());
         main.set_file_waker(self.waker.clone());
         main.set_pdf_waker(self.waker.clone());
+        main.set_picture_waker(self.waker.clone());
         main.load_preferences(self.store.clone());
         main.apply_word_wrap(self.store.word_wrap());
         main.load_issue_views(self.store.clone());
@@ -1054,6 +1067,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         main.note_access_time(heard);
         main.page_time(heard);
         changed |= main.take_news(tx);
+        changed |= main.hear_pictures();
         changed |= main.send_held(tx);
         changed |= main.send_approved(tx);
         main.each_pane(|main| changed |= main.follow_suggestion());
@@ -1083,6 +1097,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut() {
         main.offline_tick(now);
     }
+    app.follow_agent_rows();
     if let Some(due) = app.glance_tick(now) {
         tx.wake_at_unix_key(MARKS, due);
     }
@@ -1143,6 +1158,13 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         }
     }
     if let Some(main) = app.main_mut() {
+        let (turned, due) = main.thread_card_tick(now);
+        changed |= turned;
+        if let Some(due) = due {
+            tx.wake_at_unix_key(glance::card::WAKE, due);
+        }
+    }
+    if let Some(main) = app.main_mut() {
         let (turned, due) = main.link_card_tick(now);
         changed |= turned;
         if let Some(due) = due {
@@ -1166,6 +1188,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     {
         tx.wake_at_unix_key(upkeep::diagnostics::WAKE, due);
     }
+    changed |= app.about_tick();
     if let Some(main) = app.main_mut() {
         changed |= main.code_blocks.expire(now);
         changed |= main.browse.file.expire(now);
@@ -1217,6 +1240,11 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= main.tick_dictation(now, tx);
         changed |= main.tick_read_aloud();
     }
+    if let Some(way) = app.main_mut().and_then(Main::take_voice_enable) {
+        app.choose_voice(Chosen::Way(way));
+        changed = true;
+    }
+    changed |= app.tell_keys();
     changed |= app.share_choices();
     changed |= app.next_change().is_some_and(|due| due <= now);
     // After whatever changed: it looks for itself whether there is something to write.
@@ -1356,6 +1384,7 @@ impl Main {
             trackers: trackers::State::default(),
             secrets_page: secrets_page::State::default(),
             upkeep: upkeep::State::default(),
+            access_extras: access_extras::State::default(),
         }
     }
 
@@ -1493,6 +1522,7 @@ impl Main {
         self.settle_unanswered();
         self.field.settle(&self.view.shell);
         if !matches!(self.view.connection, Connection::Connected { .. }) {
+            self.access_extras_lost();
             self.forget_runs();
         } else if !was {
             self.trackers_reconnected();

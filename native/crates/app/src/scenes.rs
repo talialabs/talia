@@ -287,6 +287,7 @@ const FIRST: &[(&str, Scene)] = &[
         dictation_scenes::comment(app, false)
     }),
     ("voice-device", |app| dictation_scenes::devices(app, false)),
+    ("voice-key", |app| dictation_scenes::key(app, false)),
     ("read-aloud", |app| read_aloud_scenes::reading(app, false)),
     ("read-aloud-dark", |app| {
         read_aloud_scenes::reading(app, true)
@@ -694,6 +695,12 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("subagent-panel-workflow-dark", |app| {
         subagent_scenes::panel_workflow(app, true)
+    }),
+    ("subagent-panel-linked", |app| {
+        subagent_scenes::linked(app, false)
+    }),
+    ("subagent-panel-linked-dark", |app| {
+        subagent_scenes::linked(app, true)
     }),
     ("subagent-asks", |app| subagent_scenes::asking(app, false)),
     ("subagent-approvals", |app| {

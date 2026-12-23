@@ -291,6 +291,7 @@ struct Opened {
 fn spawn(name: &str, work: impl FnOnce() + Send + 'static) -> Result<JoinHandle<()>> {
     std::thread::Builder::new()
         .name(name.to_owned())
+        .stack_size(talia_prims::stack::THREAD_STACK)
         .spawn(work)
         .map_err(Error::io(format!("Could not start the {name} thread")))
 }

@@ -49,7 +49,9 @@ What gives access, and how it is kept in:
 - Nothing is waited for longer than three minutes (`Options::patience`): the sign-in without a
   word, a question, a command there. A question's script ends when `ssh` or the app does.
 - Questions come through `SSH_ASKPASS`: a script in a folder of mode 0700; the answer goes
-  through a pipe there. No answer is stored, logged or on a command line.
+  through a pipe there. No answer is stored, logged or on a command line. `ssh` also leaves the
+  script a second end of the pipe it reads the answer from, under a higher number: the script
+  closes those first, or a guard left behind keeps `ssh` waiting.
 - An unknown host is shown with `ssh`'s own words and trusted by its button only, not by Return.
 - A connection that ends by itself is signed in again at once, so its questions come up again (no
   answer is kept); the server there and the address the screen connects to stay. Where somebody

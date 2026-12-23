@@ -4,6 +4,12 @@
 //   PARITY SUBS   two subagents, one waited for and one in the background, both
 //                 over before the reply is
 //   PARITY LATE   a background subagent that fails after the reply is over
+//   PARITY HOLD   the reply is over and the prompt stays open, as with an
+//                 async shell (github/copilot-cli#5293)
+//   PARITY WAKE   a background agent finishes after the reply, which wakes the
+//                 thread
+//   PARITY COMPACT  the history is summarised
+//   PARITY WHAT   says whether the prompt came with instructions around it
 //   anything else answer
 //
 // Its subagents are named as the real one names them: a call starts each, the
@@ -110,6 +116,45 @@ async function prompt(sessionId, text) {
     await say("It runs in the background.");
     await pause();
     setTimeout(() => event("subagent.failed", { toolCallId: "task-late", error: "The build broke." }, "agent-late"), 1500);
+  } else if (text.includes("PARITY HOLD")) {
+    update({
+      sessionUpdate: "tool_call",
+      toolCallId: "shell-1",
+      title: "sleep 120",
+      kind: "execute",
+      status: "completed",
+      rawInput: { command: "sleep 120", mode: "async" },
+    });
+    await pause();
+    await say("It serves.");
+    await pause();
+    await event("assistant.idle", {});
+    return new Promise(() => {});
+  } else if (text.includes("PARITY WAKE")) {
+    await say("Agents are still working.");
+    setTimeout(async () => {
+      turns += 1;
+      await event("assistant.turn_start", {});
+      await pause();
+      update({
+        sessionUpdate: "tool_call",
+        toolCallId: "read-agent-1",
+        title: "read_agent",
+        kind: "other",
+        status: "completed",
+        rawInput: { agent_id: "agent-1" },
+      });
+      await pause();
+      await say("Agent 1 finished.");
+      await pause();
+      await event("assistant.idle", {});
+    }, 1500);
+  } else if (text.includes("PARITY COMPACT")) {
+    await say("Summarised.");
+    await pause();
+    await event("session.compaction_complete", { success: true, outcome: "applied" });
+  } else if (text.includes("PARITY WHAT")) {
+    await say(text.startsWith("PARITY WHAT") ? "Without instructions." : "With instructions.");
   } else {
     await say("Hello from Copilot.");
   }
