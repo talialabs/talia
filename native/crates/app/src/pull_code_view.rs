@@ -827,7 +827,9 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32, marks: bool) -> El {
             let tab = main.pull_code();
             let file = tab.and_then(|tab| Some((tab, tab.files().get(index)?)));
             file.map_or_else(el, |(tab, file)| {
-                header(app.look(dark), index, tab, file, marks, narrow)
+                let look = app.look(dark);
+                let header = header(look, index, tab, file, marks, narrow);
+                crate::diff_panel::on_ground(look, header)
             })
         })
     })

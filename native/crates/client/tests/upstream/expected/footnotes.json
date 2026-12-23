@@ -1,0 +1,146 @@
+[
+  {
+    "text": "Footnote here[^1].\n\n[^1]: The footnote.",
+    "numbers": [
+      1
+    ],
+    "notes": [
+      "The footnote."
+    ]
+  },
+  {
+    "text": "b[^b] a[^a] again[^b]\n\n[^a]: first written\n[^b]: second written",
+    "numbers": [
+      1,
+      2,
+      1
+    ],
+    "notes": [
+      "second written",
+      "first written"
+    ]
+  },
+  {
+    "text": "x[^1]\n\n[^1]: used\n\n[^2]: never referred to",
+    "numbers": [
+      1
+    ],
+    "notes": [
+      "used"
+    ]
+  },
+  {
+    "text": "no definition[^9] here",
+    "numbers": [],
+    "notes": []
+  },
+  {
+    "text": "half[^1] and[^2]\n\n[^2]: only the second",
+    "numbers": [
+      1
+    ],
+    "notes": [
+      "only the second"
+    ]
+  },
+  {
+    "text": "in `code[^1]` not\n\n[^1]: unused then",
+    "numbers": [],
+    "notes": []
+  },
+  {
+    "text": "a[^Note]\n\n[^note]: the case does not matter",
+    "numbers": [
+      1
+    ],
+    "notes": [
+      "the case does not matter"
+    ]
+  },
+  {
+    "text": "a[^1]\n\n[^1]: the first holds\n[^1]: not this one",
+    "numbers": [
+      1
+    ],
+    "notes": [
+      "the first holds"
+    ]
+  },
+  {
+    "text": "a[^a]\n\n[^a]: refers on[^b]\n\n[^b]: only from a note",
+    "numbers": [
+      1
+    ],
+    "notes": [
+      "refers on",
+      "only from a note"
+    ]
+  },
+  {
+    "text": "two[^1][^2]\n\n[^1]: one\n[^2]: two",
+    "numbers": [
+      1,
+      2
+    ],
+    "notes": [
+      "one",
+      "two"
+    ]
+  },
+  {
+    "text": "[^1]: defined before\n\nused after[^1]",
+    "numbers": [
+      1
+    ],
+    "notes": [
+      "defined before"
+    ]
+  },
+  {
+    "text": "- item[^l]\n\n> quoted[^q]\n\n[^l]: from a list\n[^q]: from a quote",
+    "numbers": [
+      1,
+      2
+    ],
+    "notes": [
+      "from a list",
+      "from a quote"
+    ]
+  },
+  {
+    "text": "| a[^t] |\n| --- |\n| b |\n\n[^t]: from a table",
+    "numbers": [
+      1
+    ],
+    "notes": [
+      "from a table"
+    ]
+  },
+  {
+    "text": "1 2 3 4 5 6 7 8 9 10 11: a[^1] b[^2] c[^3] d[^4] e[^5] f[^6] g[^7] h[^8] i[^9] j[^10]\n\n[^1]: note 1\n[^2]: note 2\n[^3]: note 3\n[^4]: note 4\n[^5]: note 5\n[^6]: note 6\n[^7]: note 7\n[^8]: note 8\n[^9]: note 9\n[^10]: note 10",
+    "numbers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    "notes": [
+      "note 1",
+      "note 2",
+      "note 3",
+      "note 4",
+      "note 5",
+      "note 6",
+      "note 7",
+      "note 8",
+      "note 9",
+      "note 10"
+    ]
+  }
+]
