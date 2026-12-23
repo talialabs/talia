@@ -96,6 +96,7 @@ pub mod secrets_page;
 pub mod settings;
 pub mod shortcuts;
 pub use shortcuts::MenuBar;
+pub mod group_icon;
 pub mod sign_in;
 pub mod spread;
 pub mod starts;
@@ -1398,6 +1399,10 @@ impl Main {
             main.follow_rewind();
             main.load_pictures();
             main.reask_written();
+            main.ask_pages();
+            if !was {
+                main.voice_reconnected();
+            }
             main.refold();
             main.follow_background();
         });

@@ -13,6 +13,7 @@ use super::*;
 use crate::client::outbox::Wrote;
 use crate::client::{Action, Command, Origin, View};
 use crate::connection::State;
+use crate::keys::Gate;
 use crate::requests::Decision;
 use crate::rpc::Conversation;
 use crate::send::Outgoing;
@@ -41,13 +42,15 @@ pub(in crate::client) fn worker() -> (
     });
     let (events, said) = mpsc::unbounded_channel();
     let worker = Worker {
-        session: Session {
-            origin: "http://127.0.0.1:1".to_owned(),
-            environment_id: String::new(),
-            label: String::new(),
-            token: String::new(),
-        },
-        trust: Trust::default(),
+        gate: Gate::new(
+            Session {
+                origin: "http://127.0.0.1:1".to_owned(),
+                environment_id: String::new(),
+                label: String::new(),
+                token: "".into(),
+            },
+            Trust::default(),
+        ),
         wake: Arc::new(|| {}),
         inbox,
         publisher,

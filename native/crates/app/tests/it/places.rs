@@ -1194,6 +1194,12 @@ fn a_project_that_is_being_cloned_says_so_and_takes_no_message() {
     assert!(runtime.find("clone-banner").is_none());
     runtime.click("message");
     press(&mut runtime, Key::Enter);
+    // The thread makes a worktree: the project's commands are read before that.
+    let (number, _) = asked(&runtime, "workspace.layoutCommands")
+        .pop()
+        .expect("the read");
+    reply(&mut runtime, number, Ok(json!({ "commands": [] })));
+    settle(&mut runtime);
     assert_eq!(main_of(&runtime).draft.text, "");
 }
 
