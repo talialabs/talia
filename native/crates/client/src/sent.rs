@@ -254,7 +254,10 @@ mod tests {
 
     #[test]
     fn spaces_typed_at_the_start_of_a_line_are_kept() {
-        assert_eq!(drawn("  a\n    b\n\tc"), "&#32;&#32;a\n&#32;&#32;&#32;&#32;b\n&#9;c");
+        assert_eq!(
+            drawn("  a\n    b\n\tc"),
+            "&#32;&#32;a\n&#32;&#32;&#32;&#32;b\n&#9;c"
+        );
         assert_eq!(drawn("one\n\n  two"), "one\n\n&#32;&#32;two");
         // Indented code, a fence, a list and a piece of code keep their own.
         for as_typed in [

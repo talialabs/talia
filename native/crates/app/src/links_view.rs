@@ -56,10 +56,12 @@ pub(crate) fn wire_with(
         .collect();
     let (pressed, hovered, menued) = (chips.clone(), chips.clone(), chips.clone());
     let markdown = markdown
-        .on_link_tx(move |app: &mut App, url: &str, tx: &mut Tx| match pressed.get(url) {
-            Some(target) => open(app, target, tx),
-            None => press(app, url, tx),
-        })
+        .on_link_tx(
+            move |app: &mut App, url: &str, tx: &mut Tx| match pressed.get(url) {
+                Some(target) => open(app, target, tx),
+                None => press(app, url, tx),
+            },
+        )
         .on_link_key(own)
         // A chip has no card and no menu of a link.
         .on_link_hover(move |app: &mut App, url: Option<&str>, rect, tx: &mut Tx| {

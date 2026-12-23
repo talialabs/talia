@@ -21,7 +21,9 @@ use crate::app::viewer::Origin;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
-use crate::{code_blocks_view, diff_comments, icons, links_view, media, navigate_view, quotes_view};
+use crate::{
+    code_blocks_view, diff_comments, icons, links_view, media, navigate_view, quotes_view,
+};
 
 /// What these rows draw that is not in their item.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
