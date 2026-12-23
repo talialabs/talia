@@ -9,6 +9,8 @@ use base64::engine::general_purpose::STANDARD;
 use serde_json::Value;
 use talia_prims::{js, timeout};
 
+use talia_model::ProviderTurnId;
+
 use super::place::{Place, Running, Shown};
 use super::{INVENTORY, Shared, State, encoded};
 use crate::session::Out;
@@ -34,6 +36,40 @@ pub(super) struct Image {
 impl Image {
     pub fn runs(&self) -> bool {
         self.status == "running"
+    }
+
+    /// Whether the call `id` of `turn` asked for it.
+    pub fn is_of(&self, turn: &ProviderTurnId, id: &str) -> bool {
+        self.place.id == *turn && self.call == id
+    }
+
+    /// The row of a call that has only answered that the image is being made.
+    pub fn show_launch(&self, out: &mut Out, content: &Value) {
+        let text = content
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|part| part["type"] == "text")
+            .filter_map(|part| part["text"].as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        self.show(out, "running", &text, &[]);
+    }
+
+    fn show(&self, out: &mut Out, status: &str, text: &str, files: &[File<'_>]) {
+        let shown = Shown {
+            output: Some(text),
+            metadata: &Value::Null,
+            files,
+            task: None,
+        };
+        self.place.tool(out, &self.call, &self.tool, status, &shown);
+    }
+
+    /// Nothing more is heard of it.
+    pub fn lose(&mut self, out: &mut Out, why: &str) {
+        self.status = "error";
+        self.show(out, "failed", why, &[]);
     }
 }
 
@@ -70,7 +106,7 @@ impl State {
             return false;
         };
         let named = |it: &Running| it.name == "experimental_image_generate";
-        if turn.awaiting_start || !turn.called(call).is_some_and(named) {
+        if !turn.called(call).is_some_and(named) {
             return false;
         }
         if thread.images.get(id).is_some_and(|it| !it.runs()) {
@@ -81,28 +117,19 @@ impl State {
         };
         let place = Arc::clone(&turn.place);
         thread.images.entry(id.to_owned()).or_insert_with(|| Image {
-            place: Arc::clone(&place),
+            place,
             call: call.to_owned(),
-            tool: tool.clone(),
+            tool,
             path: path.to_owned(),
             model: model.to_owned(),
             status: "running",
             previewed: false,
         });
         self.sync_roster(out, session);
-        let content = data["content"].as_array().into_iter().flatten();
-        let text = content
-            .filter(|part| part["type"] == "text")
-            .filter_map(|part| part["text"].as_str())
-            .collect::<Vec<_>>()
-            .join("\n");
-        let shown = Shown {
-            output: Some(&text),
-            metadata: &Value::Null,
-            files: &[],
-            task: None,
-        };
-        place.tool(out, call, &tool, "running", &shown);
+        let image = self.threads.get(session).and_then(|it| it.images.get(id));
+        if let Some(image) = image {
+            image.show_launch(out, &data["content"]);
+        }
         true
     }
 }
@@ -162,13 +189,7 @@ impl Shared {
             let files: Vec<File<'_>> = { preview.iter() }
                 .map(|(url, mime)| File { url, mime })
                 .collect();
-            let row = Shown {
-                output: Some(text),
-                metadata: &Value::Null,
-                files: &files,
-                task: None,
-            };
-            image.place.tool(out, &image.call, &image.tool, shown, &row);
+            image.show(out, shown, text, &files);
             state.sync_roster(out, session);
         });
     }
@@ -177,7 +198,7 @@ impl Shared {
     /// else runs has it on its own disk.
     async fn preview(&self, path: &str, directory: &str) -> Option<(String, &'static str)> {
         let mime = mime(path)?;
-        let bytes = if self.connection.external {
+        let bytes = if self.external {
             // OpenCode reads only below the folder it is asked about.
             let path = Path::new(path);
             let (folder, file) = match path.strip_prefix(directory) {

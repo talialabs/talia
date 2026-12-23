@@ -7,22 +7,16 @@ use super::super::fake::open_session;
 use super::*;
 
 impl Second {
-    /// The event stream breaks, which ends this session, and another one takes
-    /// the thread up.
+    /// Talia is gone without a word to the server, and another one takes the
+    /// thread up.
     pub(super) async fn reopen(&mut self) {
-        self.push("end-stream", json!({}));
-        let over = async { while self.events.recv().await.is_some() {} };
-        let over = tokio::time::timeout(Duration::from_secs(20), over);
-        over.await.expect("the session never ended");
         let switch = Arc::new(AtomicBool::new(false));
-        let (runtime, events) = open_session(
-            &self.url,
-            self.home.path(),
-            &switch,
-            Arc::default(),
-            Arc::default(),
-        )
-        .await;
+        let place = Place {
+            config: self.config.clone(),
+            home: self.home.path(),
+            clock: &self.clock,
+        };
+        let (runtime, events) = open_session(&place, &switch, Arc::default(), Arc::default()).await;
         self.runtime = runtime;
         self.events = events;
         self.load().await;

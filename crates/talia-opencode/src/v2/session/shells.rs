@@ -134,6 +134,11 @@ impl Shell {
         }
     }
 
+    /// Whether the call `id` of `turn` began it.
+    pub fn is_of(&self, turn: &ProviderTurnId, id: &str) -> bool {
+        matches!(&self.row, Row::Call { place, id: call, .. } if place.id == *turn && call == id)
+    }
+
     /// `commitShellOutput`: what is new.
     fn commit(&mut self, read: Read) -> String {
         if read.cursor <= self.cursor {
@@ -739,7 +744,8 @@ impl Shared {
             return;
         };
         let path = format!("/api/shell/{}", encoded(id));
-        let read = self.api().read(&path, Some(&directory));
+        let api = self.api();
+        let read = api.read(&path, Some(&directory));
         let read = timeout(&*self.instance.host.env.clock, INVENTORY, read).await;
         let info = match read {
             Some(Ok(info)) => info,

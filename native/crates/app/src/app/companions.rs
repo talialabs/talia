@@ -616,6 +616,14 @@ impl Main {
             return true;
         };
         let mut done = true;
+        // A browser's page in front floats; set first, so that its socket goes on through the fold.
+        let put_away = self.layout().and_then(|layout| {
+            let shown = front(layout, &tabs_of(layout, &thread, KIND))?;
+            let chat = layout.chat_of(&thread, None)?;
+            (is_beside(shown, chat, KIND) && is_shown(layout, shown))
+                .then(|| surface_of(layout.tab_at(shown)).map(str::to_owned))?
+        });
+        self.float_on_close(&thread.thread, put_away.as_deref());
         self.arrange_companions(|companions, layout, ids| {
             let tabs = tabs_of(layout, &thread, KIND);
             let chat = layout.chat_of(&thread, None);
@@ -680,6 +688,16 @@ impl Main {
         };
         let id = surface.id();
         let mut done = true;
+        let put_away = self.layout().and_then(|layout| {
+            let tab = &layout
+                .tab_at(layout.find_content(&content(&thread, &id))?)
+                .id;
+            layout
+                .visible()
+                .any(|one| one.id == *tab)
+                .then(|| id.clone())
+        });
+        self.float_on_close(&thread.thread, put_away.as_deref());
         self.arrange_companions(|companions, layout, ids| {
             let Some(at) = layout.find_content(&content(&thread, &id)) else {
                 done = false;

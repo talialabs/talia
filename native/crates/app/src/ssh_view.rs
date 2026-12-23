@@ -168,6 +168,7 @@ pub fn question(app: &App, look: &Look, window: (f32, f32)) -> Option<El> {
         Kind::Notice => None,
         Kind::Password | Kind::Passphrase | Kind::Code => Some("Submit"),
     };
+    let nothing_typed = field.is_some() && asked.answer.text.is_empty();
     let card = col()
         .key("ssh-question")
         .role("dialog")
@@ -201,6 +202,7 @@ pub fn question(app: &App, look: &Look, window: (f32, f32)) -> Option<El> {
                     Button::new(label)
                         .variant(ButtonVariant::Contrast)
                         .control_size(ControlSize::Small)
+                        .disabled(nothing_typed)
                         .on_press(move |app: &mut App| app.ssh_press_yes(id))
                         .build(&look.kit)
                         // Its own key for each question: a second click is not the next one's.

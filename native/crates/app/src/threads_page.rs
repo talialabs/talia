@@ -60,7 +60,7 @@ pub(crate) fn threads(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) 
 
 /// A row of this page that draws itself: its control gives way to words where a project has no
 /// value of its own.
-fn row_of(
+pub(crate) fn row_of(
     look: &Look,
     main: &Main,
     (id, key): (&str, &str),
@@ -82,20 +82,20 @@ fn row_of(
 }
 
 /// The selects of one model row.
-struct Picks<'a> {
+pub(crate) struct Picks<'a> {
     /// The model's list, its key and its name.
-    model: (Choice, &'static str, &'static str),
+    pub(crate) model: (Choice, &'static str, &'static str),
     /// The effort's list and its key.
-    effort: (Choice, &'static str),
+    pub(crate) effort: (Choice, &'static str),
     /// The setting both write.
-    key: &'static str,
-    current: Option<&'a ModelSelection>,
+    pub(crate) key: &'static str,
+    pub(crate) current: Option<&'a ModelSelection>,
     /// Said instead of the chosen option's label.
-    words: Option<String>,
+    pub(crate) words: Option<String>,
 }
 
 /// A select of a model and, when the model has one, of its effort.
-fn model_picks(
+pub(crate) fn model_picks(
     look: &Look,
     main: &Main,
     layer: &mut Vec<El>,

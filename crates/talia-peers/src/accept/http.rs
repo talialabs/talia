@@ -208,7 +208,7 @@ async fn decision(accept: Arc<Accept>, parts: Parts, body: Body) -> Answer {
     let _ = accept.sessions.get().approver(&parts).await;
     let request: DecisionRequest = read_json(&parts, body).await?;
     let to = |url: String| json_answer(StatusCode::OK, &json!({ "redirectTo": url }));
-    let authorization = match accept.authorization(urls(&parts), request.authorization) {
+    let authorization = match accept.asked(&parts, urls(&parts), request.authorization) {
         Ok(authorization) => authorization,
         Err(NotAuthorized::Page(message)) => return Err(not_approved(&message)),
         Err(NotAuthorized::Redirect(url)) => return Ok(to(url)),

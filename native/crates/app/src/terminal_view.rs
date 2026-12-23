@@ -677,7 +677,7 @@ pub fn layers(app: &App, main: &Main, dark: bool) -> Vec<El> {
             "close-cancel",
             "Cancel",
             ButtonVariant::Ghost,
-            |main| main.terminal.closing = None,
+            |main| main.terminal.closing.clear(),
         ))
         .child(
             Button::new("Confirm")
@@ -697,7 +697,7 @@ pub fn layers(app: &App, main: &Main, dark: bool) -> Vec<El> {
         .fit()
         .on_close(|app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.terminal.closing = None;
+                main.terminal.closing.clear();
             }
         })
         .footer(footer)

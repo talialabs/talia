@@ -43,6 +43,8 @@ mod browser_draw_view;
 mod browser_extras;
 mod browser_extras_more;
 pub mod browser_extras_scenes;
+mod browser_float_scenes;
+mod browser_float_view;
 pub mod browser_scenes;
 mod browser_view;
 pub mod choose;
@@ -70,12 +72,15 @@ pub mod diff_scenes;
 mod diff_stat;
 mod diff_tree;
 mod drafts_view;
+mod drag_scenes;
+mod drag_view;
 pub mod draw;
 mod draw_view;
 pub mod environments;
 mod events_scenes;
 mod events_view;
 pub mod failed;
+mod favicons_scenes;
 pub mod field;
 mod file_icons;
 mod file_tools_scenes;
@@ -116,10 +121,13 @@ mod link_scenes;
 mod linking_view;
 mod links_scenes;
 mod links_view;
+pub mod live_html_view;
 pub mod look;
 mod many_scenes;
 mod many_view;
 mod mcp_apps_view;
+pub mod mcp_frame_scenes;
+mod mcp_frame_view;
 mod mcp_sign_in_card;
 mod mcp_sign_in_scenes;
 mod media;
@@ -244,6 +252,7 @@ mod tools_scenes;
 mod tools_view;
 pub mod trackers_scenes;
 pub mod trackers_view;
+mod trackers_writing_view;
 pub mod turns_scenes;
 pub mod updates_scenes;
 mod updates_view;
@@ -336,6 +345,10 @@ fn host_in(
     let host = Host::new_with(spec, move || {
         let mut app = App::new(store, clock);
         app.downloads = downloads;
+        // As with the microphone: a picture or a test asks nothing of the internet.
+        if notify {
+            app.ask_site_icons_of(talia_native_client::favicons::SERVICE);
+        }
         // Only the app itself, the one that also notifies, records: a picture or a test is
         // given no microphone.
         app.microphone = notify.then(|| Rc::new(microphone::open) as app::dictation::Microphone);
@@ -452,7 +465,8 @@ fn panes(app: &App, main: &Main, dark: bool, beside: bool, room: f32) -> El {
     let columns = main.pane_columns();
     let shares: f32 = columns.iter().map(|column| column.width).sum();
     let (last, split) = (columns.len() - 1, main.panes().len() > 1);
-    let columns = columns.iter().enumerate().map(|(index, column)| {
+    let look = app.look(dark);
+    let columns = columns.iter().enumerate().flat_map(|(index, column)| {
         let below = column.panes.len() - 1;
         let wide = (room - MARGIN) * column.width / shares.max(f32::EPSILON)
             - HALF_GAP * (f32::from(u8::from(index > 0)) + f32::from(u8::from(index < last)));
@@ -461,9 +475,9 @@ fn panes(app: &App, main: &Main, dark: bool, beside: bool, room: f32) -> El {
             .panes
             .iter()
             .enumerate()
-            .filter_map(|(row, (id, height))| {
+            .flat_map(|(row, (id, height))| {
                 let (id, height) = (*id, *height);
-                main.with_pane(id, |main| {
+                let drawn = main.with_pane(id, |main| {
                     let shown = if let Some(held) = main.held() {
                         tabs_view::held(app, main, dark, held, wide)
                     } else if main.on_new_tab() {
@@ -482,10 +496,15 @@ fn panes(app: &App, main: &Main, dark: bool, beside: bool, room: f32) -> El {
                         .pt(if row > 0 { HALF_GAP } else { 0.0 })
                         .pb(if row < below { HALF_GAP } else { 0.0 })
                         .child(pane_view::own(id, shown.pr(0.0).pb(0.0)));
-                    if split { claims(pane, id) } else { pane }
-                })
+                    let pane = drag_view::pane(main, pane);
+                    let pane = if split { claims(pane, id) } else { pane };
+                    let edge = (row < below).then(|| drag_view::below(look, main, main.place()));
+                    [Some(pane), edge]
+                });
+                drawn.into_iter().flatten().flatten()
             });
-        col()
+        let edge = (index < last).then(|| drag_view::beside(look, main, &column.id));
+        let drawn = col()
             .key(column.key.clone())
             .grow(column.width)
             .flex_basis(0.0)
@@ -493,7 +512,8 @@ fn panes(app: &App, main: &Main, dark: bool, beside: bool, room: f32) -> El {
             .h_full()
             .pl(if index > 0 { HALF_GAP } else { 0.0 })
             .pr(if index < last { HALF_GAP } else { 0.0 })
-            .children(panes.collect::<Vec<_>>())
+            .children(panes.collect::<Vec<_>>());
+        [Some(drawn), edge].into_iter().flatten()
     });
     row()
         .key("main-column")
@@ -620,7 +640,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     starts_view::dialog(app, main, dark, cx.window_size().1, &mut questions);
     thread_groups_view::dialog(app, main, dark, &mut questions);
     questions.extend(file_tools_view::quit_dialog(app, dark));
-    row()
+    drag_view::takes_rows(row())
         .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))
         .w_full()
         .h_full()
@@ -638,6 +658,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(viewer_view::view(look, main))
         .children(diff_comments::peek(look, main))
         .children(html_view::dialog(app, main, dark, cx.window_size()))
+        .children(mcp_frame_view::full(app, main, dark, cx.window_size()))
         .children(add_project::overlay(look, main))
         .children(find_view::scope_menu(app, main, dark))
         .children(shortcut_sheet_view::dialog(look, main, cx.window_size()))
@@ -666,6 +687,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(terminal_view::layers(app, main, dark))
         .children(git_actions::layers(app, main, dark))
         .children(questions)
+        .children(drag_view::overlay(app, main, dark))
         .children(themes_view::editor(app, dark, cx.window_size().1))
         .children(
             app.main()

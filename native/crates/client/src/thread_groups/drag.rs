@@ -803,6 +803,7 @@ fn group_in<'a>(grouping: &HashSet<&str>) -> impl Fn(&Placed<'a>) -> Option<&'a 
 /// The list to drag in. `shown` are its rows from the top, those of the shelves among them,
 /// `every` all rows of every server. `closed` says whether a heading is closed, `open` whether a row is the open
 /// thread's, `grouping` and `writable` whether a server has groups on and can be told now.
+/// `shelved` is whether the list has a Working section.
 #[must_use]
 pub fn world(
     shown: &[Shown<'_>],
@@ -811,6 +812,7 @@ pub fn world(
     open: impl Fn(&Placed) -> bool,
     grouping: impl Fn(&str) -> bool,
     writable: impl Fn(&str) -> bool,
+    shelved: bool,
 ) -> World {
     let mut world = World::default();
     let group_of = |server: &str, row: &ThreadRow| {
@@ -846,7 +848,7 @@ pub fn world(
     let in_group = group_in(&grouped);
     for (it, key) in active
         .iter()
-        .zip(super::active_keys(&active, &context, &in_group))
+        .zip(super::active_keys(&active, &context, &in_group, shelved))
     {
         if let Some(row) = world.rows.get_mut(&row_name(it.server, &it.row.id)) {
             row.active_key = Some(key);
@@ -1079,6 +1081,7 @@ impl Pending {
             if let Some((_, key, _)) = &change.active_key {
                 row.active_key = Some(key.clone());
                 row.active_sort.clone_from(key);
+                row.made_sort.clone_from(key);
                 if let Some(member) = &mut row.group {
                     Arc::make_mut(member).stamped = Some(self.at);
                 }
