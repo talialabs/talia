@@ -7,6 +7,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use crate::checkpoints::pre_rewind_ref;
 use crate::core::Exec;
 use crate::driver::{GitDriver, resolve_path, strip_newline};
 use crate::error::Result;
@@ -19,6 +20,8 @@ use crate::worktrees::unsaved::{
 const OPERATION: &str = "GitDriver.submodules";
 const TIMEOUT: Duration = Duration::from_secs(60);
 const MOST_FOLDERS: usize = 10_000;
+/// As many commits of one submodule as the main checkout is asked about.
+const MOST_ASKED_FOR: usize = 1000;
 
 const NOT_INSPECTED: &str = "submodules could not be inspected";
 const TOO_MANY: &str = "submodule inspection exceeded the limit";
@@ -38,8 +41,12 @@ pub struct CountToo {
     pub ignored: bool,
     /// Undo snapshots of files that no pushed commit has: the undo of a thread
     /// that is still there reads them. Their repositories are not the
-    /// project's, so nothing else keeps them.
+    /// project's, so nothing else keeps them. Without it those still count that
+    /// an undo keeps of the files until it has worked: they may be nowhere else.
     pub snapshots: bool,
+    /// A commit that the repository of the same submodule in the main checkout
+    /// has is kept: that one stays.
+    pub main_keeps: bool,
 }
 
 /// What keeps a worktree, and the submodule that does: its path below the
@@ -107,7 +114,7 @@ impl GitDriver {
                 if !declared.as_ref().is_some_and(|all| all.contains(&folder)) {
                     return keep("contains a nested Git repository", Some(below));
                 }
-                if let Some(reason) = self.submodule_files(&folder, count.ignored).await? {
+                if let Some(reason) = self.submodule_files(&folder, count).await? {
                     return Ok((SubmoduleWork::Keep(reason), Some(below)));
                 }
                 if checked_out.len() >= MOST_FOLDERS {
@@ -118,12 +125,10 @@ impl GitDriver {
                 pending.push(folder);
             }
         }
-        Ok(
-            match self.stored_work(worktree, stores, count.snapshots).await? {
-                Some((reason, of)) => (SubmoduleWork::Keep(reason), of),
-                None => (SubmoduleWork::Clean(checked_out), None),
-            },
-        )
+        Ok(match self.stored_work(worktree, stores, count).await? {
+            Some((reason, of)) => (SubmoduleWork::Keep(reason), of),
+            None => (SubmoduleWork::Clean(checked_out), None),
+        })
     }
 
     /// Those that are checked out, as git itself goes through them.
@@ -170,8 +175,10 @@ impl GitDriver {
         self.stdout(exec).await
     }
 
-    async fn submodule_files(&self, folder: &Path, ignored: bool) -> Result<Option<String>> {
-        let reason = match self.unsaved_work(folder).await? {
+    async fn submodule_files(&self, folder: &Path, count: CountToo) -> Result<Option<String>> {
+        // With `main_keeps` the commits are asked about in `stored_work` alone.
+        let work = self.unsaved_work_of(folder, &[], !count.main_keeps);
+        let reason = match work.await? {
             // Those inside are looked at in turn.
             None | Some(UnsavedWork::Submodule) => None,
             Some(UnsavedWork::IndexLocked) => Some("submodule's index is locked".to_owned()),
@@ -192,7 +199,7 @@ impl GitDriver {
             )),
             Some(UnsavedWork::InSubmodule(_)) => Some("submodule has local files".to_owned()),
         };
-        if reason.is_some() || !ignored {
+        if reason.is_some() || !count.ignored {
             return Ok(reason);
         }
         let file = self.ignored_file(folder).await?;
@@ -205,7 +212,7 @@ impl GitDriver {
         &self,
         worktree: &Path,
         mut stores: Vec<(PathBuf, String)>,
-        snapshots: bool,
+        count: CountToo,
     ) -> Result<Option<(String, Option<String>)>> {
         let mut seen = HashSet::new();
         while let Some((store, name)) = stores.pop() {
@@ -216,7 +223,7 @@ impl GitDriver {
                 Err(error) if error.kind() == ErrorKind::NotFound => continue,
                 Err(_) => return reason(NOT_INSPECTED),
             };
-            if !seen.insert(real) {
+            if !seen.insert(real.clone()) {
                 continue;
             }
             if seen.len() > MOST_FOLDERS {
@@ -240,6 +247,9 @@ impl GitDriver {
                 }
                 continue;
             }
+            if !is_read_through_all(&store).await {
+                return reason("submodule's branches or logs cannot be read");
+            }
             for file in HALF_DONE {
                 if present(store.join(file)).await {
                     return reason("submodule has a merge or rebase that is not finished");
@@ -262,9 +272,10 @@ impl GitDriver {
                     .timeout(TIMEOUT);
                 self.stdout(exec).await
             };
+            let most = format!("--max-count={}", MOST_ASKED_FOR + 1);
             let own = git(&[
                 "rev-list",
-                "--max-count=1",
+                &most,
                 "HEAD",
                 // Snapshots of a workspace are no commits of the user's.
                 "--exclude=refs/t3/*",
@@ -272,27 +283,119 @@ impl GitDriver {
                 "--reflog",
                 "--not",
                 "--remotes",
-            ]);
-            if !strip_newline(&own.await?).is_empty() {
+            ])
+            .await?;
+            if !strip_newline(&own).is_empty()
+                && !(count.main_keeps && self.main_has(worktree, &real, &own).await)
+            {
                 return reason("submodule has commits not on a remote-tracking ref");
             }
-            if snapshots {
-                let taken = git(&["for-each-ref", "--format=%(tree)", "refs/t3"]).await?;
-                let taken: HashSet<&str> = taken.lines().collect();
-                let pushed = match taken.is_empty() {
-                    true => String::new(),
-                    false => {
-                        let log = ["-c", "log.showSignature=false", "log", "--format=%T"];
-                        git(&[&log[..], &["--remotes"]].concat()).await?
-                    }
-                };
+            let format = "--format=%(tree) %(refname)";
+            let refs = git(&["for-each-ref", format, "refs/t3"]).await?;
+            let taken: HashSet<&str> = refs
+                .lines()
+                .filter_map(|line| line.split_once(' '))
+                .filter(|(_, name)| count.snapshots || is_kept_by_undo(name))
+                .map(|(tree, _)| tree)
+                .collect();
+            if !taken.is_empty() {
+                let log = ["-c", "log.showSignature=false", "log", "--format=%T"];
+                let pushed = git(&[&log[..], &["--remotes"]].concat()).await?;
                 let pushed: HashSet<&str> = pushed.lines().collect();
                 if !taken.is_subset(&pushed) {
-                    return reason("submodule has undo snapshots of files that were not pushed");
+                    return reason(match count.snapshots {
+                        true => "submodule has undo snapshots of files that were not pushed",
+                        false => "submodule has files that an undo kept and that were not pushed",
+                    });
                 }
             }
             stores.push((store.join("modules"), name));
         }
         Ok(None)
+    }
+
+    /// Whether the main checkout's repository of the submodule at `store`, a
+    /// real path, has every one of `commits` under a ref or its `HEAD`. Any
+    /// doubt is a no.
+    async fn main_has(&self, worktree: &Path, store: &Path, commits: &str) -> bool {
+        let commits: Vec<&str> = commits.lines().collect();
+        if commits.len() > MOST_ASKED_FOR {
+            return false;
+        }
+        let Ok(admin) = self.admin_of(worktree).await else {
+            return false;
+        };
+        let Ok(common) = self
+            .git_in(worktree, &["rev-parse", "--git-common-dir"])
+            .await
+        else {
+            return false;
+        };
+        let common = resolve_path(worktree, strip_newline(&common));
+        let (Ok(admin), Ok(common)) = (
+            tokio::fs::canonicalize(admin).await,
+            tokio::fs::canonicalize(common).await,
+        ) else {
+            return false;
+        };
+        // The same place below the main checkout's `modules/`.
+        let Ok(below) = store.strip_prefix(&admin) else {
+            return false;
+        };
+        let Ok(main) = tokio::fs::canonicalize(common.join(below)).await else {
+            return false;
+        };
+        // Not itself, and not one that borrows objects, maybe those that go.
+        if main.starts_with(&admin) || present(main.join("objects/info/alternates")).await {
+            return false;
+        }
+        let mut args = vec!["rev-list", "--max-count=1"];
+        args.extend(commits);
+        args.extend(["--not", "HEAD", "--exclude=refs/t3/*", "--all"]);
+        let env = Env::from([
+            ("GIT_DIR".into(), main.into_os_string()),
+            ("GIT_WORK_TREE".into(), worktree.into()),
+        ]);
+        let exec = Exec::new(OPERATION, worktree, args)
+            .env(&env)
+            .stable()
+            .max_output(LIST_MAX_BYTES)
+            .timeout(TIMEOUT);
+        // A commit that it does not have at all ends git with an error.
+        matches!(self.stdout(exec).await, Ok(left) if strip_newline(&left).is_empty())
+    }
+}
+
+/// Whether the ref `name` is one that an undo keeps of the files until it has
+/// worked, as `talia-storage` tells them. Not its marks that it is done, and not
+/// its list of the names that git ignored.
+fn is_kept_by_undo(name: &str) -> bool {
+    let last = name.rsplit('/').next().unwrap_or(name);
+    let kept = pre_rewind_ref("");
+    let Some(rest) = last.strip_prefix(&kept) else {
+        return false;
+    };
+    let marks = ["-done-", "-again-", "-ignored-"];
+    !marks.iter().any(|mark| rest.starts_with(mark))
+}
+
+/// Git takes a log or a ref that it cannot read for none, without a word.
+async fn is_read_through_all(store: &Path) -> bool {
+    let store = store.to_owned();
+    let look = move || {
+        let all = ["logs", "refs", "packed-refs"];
+        all.iter().all(|name| is_read_through(&store.join(name)))
+    };
+    tokio::task::spawn_blocking(look).await.unwrap_or(false)
+}
+
+/// Whether the file, or all in the folder, can be read. What is not there can.
+fn is_read_through(path: &Path) -> bool {
+    match std::fs::metadata(path) {
+        Ok(it) if it.is_dir() => std::fs::read_dir(path).is_ok_and(|mut entries| {
+            entries.all(|entry| entry.is_ok_and(|entry| is_read_through(&entry.path())))
+        }),
+        Ok(it) => it.is_file() && std::fs::File::open(path).is_ok(),
+        Err(error) => error.kind() == ErrorKind::NotFound,
     }
 }

@@ -377,12 +377,15 @@ pub(crate) async fn program_to_wait_for(clock: &dyn Clock, worktree: &Path) -> O
     }
 }
 
-/// What counts in submodules when somebody asks for the removal: ignored files
-/// go with the folder, as the worktree's own do, and no thread is left whose
-/// undo would read a snapshot.
+/// What counts in submodules when somebody asks for the removal. Ignored files
+/// go with the folder, as the worktree's own do. No thread is left whose undo
+/// would read a snapshot; what an undo that did not work still keeps of the
+/// person's files counts all the same. And a commit that the main checkout has
+/// is not lost: the cleanup, which nobody asked for, is stricter there.
 pub(crate) const ASKED: CountToo = CountToo {
     ignored: false,
     snapshots: false,
+    main_keeps: true,
 };
 
 /// A folder that is no linked worktree is left to git, which refuses it.

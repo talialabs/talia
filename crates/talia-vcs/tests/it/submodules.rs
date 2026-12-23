@@ -6,8 +6,9 @@ use std::path::Path;
 
 use anyhow::{Context as _, Result};
 use serde_json::json;
+use talia_kernel::WorktreeRemoval;
 
-use crate::cleanup::{own, server, server_with};
+use crate::cleanup::{due, own, server, server_with};
 use crate::fixture::Server;
 use crate::guard::removed;
 
@@ -51,10 +52,12 @@ async fn submodules_with_nothing_of_their_own_go() -> Result<()> {
         // Ignored files go, as the worktree's own, and so do the snapshots of
         // a thread that is gone.
         "echo out >> \"$(git -C sub rev-parse --git-common-dir)/info/exclude\"; echo x > sub/out; \
-         git -C sub update-ref refs/t3/checkpoints/x \
-         $(git -C sub commit-tree -m snapshot $(git -C sub write-tree))",
+         echo taken > sub/s; git -C sub add s; taken=$(git -C sub write-tree); \
+         git -C sub reset -q --hard; test $taken != $(git -C sub rev-parse 'HEAD^{tree}'); \
+         git -C sub update-ref refs/t3/checkpoints/x $(git -C sub commit-tree -m snapshot $taken)",
         // One that is not checked out any more, with nothing of its own.
         "git -C sub submodule --quiet deinit inner",
+        OLD_STYLE,
     ] {
         let server = server().await?;
         let path = with_submodules(&server)?;
@@ -78,7 +81,13 @@ async fn not_when_nobody_forces_it() -> Result<()> {
     Ok(())
 }
 
+/// `sub` as an old git checked it out, with its repository in its folder.
+const OLD_STYLE: &str = "git -C sub submodule --quiet deinit inner; \
+                         at=$(git -C sub rev-parse --absolute-git-dir); \
+                         git -C sub config --unset core.worktree; rm sub/.git; mv \"$at\" sub/.git";
+
 /// What is done in the worktree, the submodule that is named, and what is in it.
+/// `OLD;` stands for [`OLD_STYLE`].
 const OWN_WORK: &[(&str, &str, &str)] = &[
     (
         "echo work > sub/work",
@@ -161,6 +170,11 @@ const OWN_WORK: &[(&str, &str, &str)] = &[
         "sub/inner",
         "submodule has commits not on a remote-tracking ref",
     ),
+    (
+        "OLD; git -C sub commit -q --allow-empty -m only-here; git -C sub reset -q --hard HEAD~1",
+        "sub",
+        "submodule has commits not on a remote-tracking ref",
+    ),
 ];
 
 #[tokio::test]
@@ -168,7 +182,8 @@ async fn work_of_a_submodule_keeps_the_worktree_and_is_named() -> Result<()> {
     for (work, of, reason) in OWN_WORK {
         let server = server().await?;
         let path = with_submodules(&server)?;
-        server.sh(&format!("cd {path}; {work}"))?;
+        let script = work.replace("OLD;", &format!("{OLD_STYLE};"));
+        server.sh(&format!("cd {path}; {script}"))?;
         let said = removed(&server, WORKTREE).await;
         assert_eq!(said, Some(refusal(of, reason)), "{work}");
         assert!(Path::new(&path).join("sub/s").exists(), "{work}");
@@ -209,10 +224,6 @@ async fn work_that_comes_before_the_second_look_keeps_it() -> Result<()> {
     let came: &[(&str, Option<(&str, &str)>)] = &[
         ("true", None),
         (
-            "echo work > sub/work",
-            Some(("sub", "submodule has uncommitted changes (1 file)")),
-        ),
-        (
             "git -C sub commit -q --allow-empty -m late; git -C sub reset -q --hard HEAD~1",
             Some(("sub", "submodule has commits not on a remote-tracking ref")),
         ),
@@ -237,5 +248,184 @@ async fn work_that_comes_before_the_second_look_keeps_it() -> Result<()> {
         assert_eq!(said, expected, "{work}");
         assert_eq!(Path::new(&path).exists(), expected.is_some(), "{work}");
     }
+    Ok(())
+}
+
+/// The submodule `sub` is clean, and the ref `refs/t3/checkpoints/x/{name}` of
+/// its repository has a file that no commit has, as the undo leaves it behind.
+fn keeps_in_a_ref(name: &str, file: &str) -> String {
+    format!(
+        "echo {file} > sub/s; git -C sub add s; taken=$(git -C sub write-tree); \
+         git -C sub reset -q --hard; \
+         git -C sub update-ref refs/t3/checkpoints/x/{name} \
+         $(git -C sub commit-tree -m kept $taken)"
+    )
+}
+
+#[tokio::test]
+async fn what_an_undo_still_keeps_keeps_the_worktree() -> Result<()> {
+    let reason = "submodule has files that an undo kept and that were not pushed";
+    // With what `talia-storage` calls a snapshot of an undo.
+    for name in [
+        "pre-rewind",
+        "pre-rewind-2",
+        "pre-rewind-now",
+        "pre-rewind-back",
+        "pre-rewind-begun-0a1b",
+    ] {
+        let server = server().await?;
+        let path = with_submodules(&server)?;
+        server.sh(&format!("cd {path}; {}", keeps_in_a_ref(name, "mine")))?;
+        // Also for the cleanup of a thread that is gone.
+        let removal = server.cleanup.remove(due(&server, &path)).await;
+        let WorktreeRemoval::Kept(said) = removal else {
+            panic!("{name}: {removal:?}");
+        };
+        assert!(said.contains(reason), "{name}: {said}");
+        let said = removed(&server, WORKTREE).await;
+        assert_eq!(said, Some(refusal("sub", reason)), "{name}");
+    }
+    // An undo that worked, its list of names, a checkpoint, and pushed files.
+    let list = "git -C sub update-ref refs/t3/checkpoints/x/pre-rewind-ignored-0a1b \
+                $(echo out | git -C sub hash-object -w --stdin)";
+    for also in [
+        keeps_in_a_ref("pre-rewind-done-0a1b", "mine"),
+        keeps_in_a_ref("pre-rewind-again-0a1b", "mine"),
+        keeps_in_a_ref("ordinal/1", "mine"),
+        keeps_in_a_ref("pre-rewind", "s"),
+        list.to_owned(),
+    ] {
+        let server = server().await?;
+        let path = with_submodules(&server)?;
+        server.sh(&format!("cd {path}; {also}"))?;
+        assert_eq!(removed(&server, WORKTREE).await, None, "{also}");
+        gone(&server, &path)?;
+    }
+    Ok(())
+}
+
+/// The main checkout gets the worktree's commit, and its own repositories of the
+/// submodules.
+const MAIN_TOO: &str = "git merge -q $(git -C WT rev-parse HEAD); \
+                        git submodule --quiet update --init --recursive";
+
+/// Two worktrees in which nobody did anything, and yet a commit of the
+/// submodule's repository is on no remote-tracking ref.
+const UNPUSHED_ONLY_BY_NAME: &[&str] = &[
+    // The remote has a tag that is on no branch.
+    "cd ROOT/sub; git checkout -q --detach; git commit -q --allow-empty -m tagged; \
+     git tag v1; git checkout -q -; cd WT; git -C sub fetch -q --tags",
+    // Only the last commit is cloned, and the recorded one is behind it.
+    "cd ROOT/sub; git commit -q --allow-empty -m later; cd WT; \
+     git config -f .gitmodules submodule.sub.url file://ROOT/sub; \
+     git config -f .gitmodules submodule.sub.shallow true; git commit -qam shallow; \
+     git submodule --quiet sync sub; git submodule --quiet deinit -f sub; \
+     rm -rf \"$(git rev-parse --git-dir)/modules/sub\"; \
+     git submodule --quiet update --init --recursive; \
+     test $(git -C sub rev-parse --is-shallow-repository) = true",
+];
+
+#[tokio::test]
+async fn a_commit_that_the_main_checkout_has_does_not_keep_it() -> Result<()> {
+    let reason = "submodule has commits not on a remote-tracking ref";
+    let own = "git -C WT/sub commit -q --allow-empty -m mine";
+    let fetched = "git -C sub fetch -q WT/sub HEAD";
+    for setup in UNPUSHED_ONLY_BY_NAME {
+        for (then, goes) in [
+            ("true".to_owned(), true),
+            (own.to_owned(), false),
+            // The main checkout has it, and only a snapshot of its own names it.
+            (
+                format!("{own}; {fetched}; git -C sub update-ref refs/t3/x FETCH_HEAD"),
+                false,
+            ),
+            // It has the object, and no ref names it.
+            (format!("{own}; {fetched}"), false),
+            (
+                format!(
+                    "{own}; {fetched}; git -C sub branch theirs FETCH_HEAD; \
+                     git -C WT commit -qam theirs"
+                ),
+                true,
+            ),
+        ] {
+            let server = server().await?;
+            let path = with_submodules(&server)?;
+            let at = |line: &str| line.replace("ROOT", &server.root).replace("WT", &path);
+            server.sh(&at(setup))?;
+            // The cleanup, which nobody asked for, keeps all of these.
+            server.sh(&format!("cd repo; {}; {}", at(MAIN_TOO), at(&then)))?;
+            let removal = server.cleanup.remove(due(&server, &path)).await;
+            assert!(matches!(removal, WorktreeRemoval::Kept(_)), "{removal:?}");
+            let said = removed(&server, WORKTREE).await;
+            let expected = (!goes).then(|| refusal("sub", reason));
+            assert_eq!(said, expected, "{setup}: {then}");
+        }
+    }
+    // Without the submodule in the main checkout nobody else has the commit.
+    let server = server().await?;
+    let path = with_submodules(&server)?;
+    let setup = UNPUSHED_ONLY_BY_NAME[0].replace("ROOT", &server.root);
+    server.sh(&setup.replace("WT", &path))?;
+    let said = removed(&server, WORKTREE).await;
+    assert_eq!(said, Some(refusal("sub", reason)));
+    Ok(())
+}
+
+/// Git takes a log or a folder of branches that it cannot read for empty.
+#[tokio::test]
+async fn what_cannot_be_read_keeps_the_worktree() -> Result<()> {
+    let reason = "submodule's branches or logs cannot be read";
+    for (work, of, closed) in [
+        (
+            "git -C sub commit -q --allow-empty -m only-here; git -C sub reset -q --hard HEAD~1",
+            "sub",
+            "logs/HEAD",
+        ),
+        (
+            "git -C sub -c core.logAllRefUpdates=false branch a/mine \
+             $(git -C sub commit-tree -m only-here 'HEAD^{tree}')",
+            "sub",
+            "refs/heads/a",
+        ),
+        // The whole repository of one that is not checked out.
+        (
+            "git -C sub submodule --quiet deinit inner",
+            "sub/inner",
+            "modules/inner",
+        ),
+    ] {
+        let server = server().await?;
+        // Nothing is unreadable to root.
+        if server.output("id -u")?.trim() == "0" {
+            return Ok(());
+        }
+        let path = with_submodules(&server)?;
+        let script = format!("cd {path}; {work}; git -C sub rev-parse --absolute-git-dir");
+        let closed = Path::new(server.output(&script)?.trim()).join(closed);
+        let open = std::fs::metadata(&closed)?.permissions();
+        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000))?;
+        let said = removed(&server, WORKTREE).await;
+        // Before anything can fail, or the folder stays in the way of its removal.
+        let _ = std::fs::set_permissions(&closed, open);
+        assert_eq!(said, Some(refusal(of, reason)), "{closed:?}");
+    }
+    Ok(())
+}
+
+/// Git cannot list the submodules then, so nothing is known.
+#[tokio::test]
+async fn a_submodule_gone_from_gitmodules_keeps_the_worktree() -> Result<()> {
+    let server = server().await?;
+    let path = with_submodules(&server)?;
+    server.sh(&format!(
+        "cd {path}; git config -f .gitmodules --remove-section submodule.sub; git commit -qam gone"
+    ))?;
+    let said = removed(&server, WORKTREE).await.context("removed")?;
+    assert!(
+        said.contains("(submodules could not be inspected)"),
+        "{said}"
+    );
+    assert!(Path::new(&path).join("sub/s").exists());
     Ok(())
 }

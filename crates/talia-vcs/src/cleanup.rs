@@ -413,6 +413,7 @@ impl Services {
             ignored: request.keep_ignored_files,
             // The undo of a thread that is still there may need them.
             snapshots: !request.threads.is_empty(),
+            main_keeps: false,
         };
         let lost = async || what_would_be_lost_with_submodules(git, &real, count).await;
         lost().await.map_err(at_risk)?;
