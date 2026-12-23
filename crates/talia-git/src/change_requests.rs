@@ -101,6 +101,20 @@ fn fetch_urls(listing: &str) -> Vec<(&str, &str)> {
         .collect()
 }
 
+/// The name `preferred` gets as a new remote beside those of `git remote -v`.
+pub fn free_remote_name(listing: &str, preferred: &str) -> String {
+    let known = fetch_urls(listing);
+    let taken = |name: &str| known.iter().any(|(known, _)| *known == name);
+    let preferred = remote_name(preferred);
+    let mut name = preferred.clone();
+    let mut suffix = 1;
+    while taken(&name) {
+        name = format!("{preferred}-{suffix}");
+        suffix += 1;
+    }
+    name
+}
+
 /// `index.lock` as a copy of the index: while it is there no other git can
 /// switch, merge or reset. Removed unless it became the index.
 struct LockedIndex {
@@ -465,14 +479,7 @@ impl GitDriver {
         if let Some(known) = matching(&listing) {
             return Ok(known);
         }
-        let taken = |name: &str| fetch_urls(&listing).iter().any(|(known, _)| *known == name);
-        let preferred = remote_name(preferred);
-        let mut name = preferred.clone();
-        let mut suffix = 1;
-        while taken(&name) {
-            name = format!("{preferred}-{suffix}");
-            suffix += 1;
-        }
+        let name = free_remote_name(&listing, preferred);
         let added = self
             .retry_config_locked(|| {
                 Exec::new(

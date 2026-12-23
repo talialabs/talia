@@ -3,7 +3,6 @@
 //! The note goes along to what talia makes from such a branch. Upstream has
 //! none.
 
-use std::collections::HashMap;
 use std::path::Path;
 
 use tokio_util::sync::CancellationToken;
@@ -13,7 +12,7 @@ use crate::driver::GitDriver;
 use crate::error::{Error, Result};
 use crate::text::ascii_trim;
 
-use super::private::{private_repository, remotes};
+use super::private::{Ways, private_repository, remotes};
 
 const OPERATION: &str = "GitVcsDriver.privateNote";
 /// GitHub's longest owner and name are 139 bytes together.
@@ -42,35 +41,17 @@ pub fn is_private_name(name: &str) -> bool {
         })
 }
 
-/// What a `config -z --get-regexp` of branch settings printed, by branch and
-/// variable.
-fn settings(listing: &str) -> HashMap<(&str, &str), &str> {
-    let records = listing
-        .split('\0')
-        .filter_map(|it| it.split_once('\n'))
-        .filter_map(|(key, value)| {
-            let (branch, variable) = key.strip_prefix("branch.")?.rsplit_once('.')?;
-            Some(((branch, variable), value))
-        });
-    records.collect()
-}
-
 impl GitDriver {
-    async fn branch_settings(&self, cwd: &Path, variables: &str) -> Result<String> {
-        let wanted = format!(r"^branch\..*\.({variables})$");
-        let args = ["config", "-z", "--get-regexp", &wanted];
-        let exec = Exec::new(OPERATION, cwd, args).allow_failure();
-        self.stdout(exec).await
-    }
-
     /// The note of the local branch that `start` is, if it is one and has one.
     /// Where git cannot tell, there is none: in a repository without notes no
     /// branch may fail for this.
     pub(crate) async fn note_of_start(&self, cwd: &Path, start: &str) -> Result<Option<String>> {
         let read = async {
-            let listing = self.branch_settings(cwd, "talia-private").await?;
-            let notes = settings(&listing);
-            if notes.is_empty() {
+            let wanted = r"^branch\..*\.talia-private$";
+            let args = ["config", "-z", "--get-regexp", wanted];
+            let exec = Exec::new(OPERATION, cwd, args).allow_failure();
+            let listing = self.stdout(exec).await?;
+            if listing.is_empty() {
                 return Ok(None);
             }
             let args = [
@@ -84,8 +65,10 @@ impl GitDriver {
             let exec = Exec::new(OPERATION, cwd, args).allow_failure();
             let full = self.stdout(exec).await?;
             let branch = ascii_trim(&full).strip_prefix("refs/heads/");
-            let note = branch.and_then(|branch| notes.get(&(branch, "talia-private")));
-            Ok::<_, Error>(note.map(|note| (*note).to_owned()))
+            let wanted = branch.map(key);
+            let mut records = listing.split('\0').filter_map(|it| it.split_once('\n'));
+            let note = records.find(|(key, _)| wanted.as_deref() == Some(*key));
+            Ok::<_, Error>(note.map(|(_, note)| note.to_owned()))
         };
         match read.await {
             Err(Error::Cancelled) => Err(Error::Cancelled),
@@ -137,31 +120,23 @@ impl GitDriver {
         cwd: &Path,
         branches: &[&str],
     ) -> Result<Option<String>> {
-        let listing = self
-            .branch_settings(cwd, "talia-private|remote|pushremote")
-            .await?;
-        let settings = settings(&listing);
-        let noted = |branch: &&str| settings.get(&(*branch, "talia-private")).copied();
-        if let Some(note) = branches.iter().find_map(noted) {
-            return Ok(Some(note.to_owned()));
-        }
-        let goes: Vec<&str> = branches
-            .iter()
-            .flat_map(|branch| {
-                ["pushremote", "remote"]
-                    .into_iter()
-                    .filter_map(|variable| settings.get(&(*branch, variable)).copied())
-            })
-            // It follows a local branch.
-            .filter(|remote| *remote != ".")
-            .collect();
-        if goes.is_empty() {
-            return Ok(None);
-        }
         let exec = Exec::new(OPERATION, cwd, ["remote", "-v"]);
-        let listing = self.stdout(exec).await?;
-        let remotes = remotes(&listing);
-        Ok(goes.into_iter().find_map(|goes| match remotes.get(goes) {
+        let listed = self.stdout(exec).await?;
+        let mut remotes = remotes(&listed);
+        let args = ["config", "-z", "--get-regexp", Ways::WANTED];
+        let exec = Exec::new(OPERATION, cwd, args).allow_failure();
+        let settings = self.stdout(exec).await?;
+        let ways = Ways::read(&settings, &mut remotes);
+        if let Some(note) = branches.iter().find_map(|branch| ways.noted.get(branch)) {
+            return Ok(Some(note.clone()));
+        }
+        let goes = branches.iter().flat_map(|branch| {
+            let set = [ways.pushed.get(branch), ways.followed.get(branch)];
+            set.into_iter().flatten().copied()
+        });
+        // `.` follows a local branch.
+        let mut goes = goes.filter(|goes| *goes != ".");
+        Ok(goes.find_map(|goes| match remotes.get(goes) {
             Some(remote) => remote.private(),
             // An address instead of a name.
             None => private_repository(goes),
