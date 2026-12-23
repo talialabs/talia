@@ -48,15 +48,6 @@ fn keys_are_recognised_as_by_the_web_app() {
             wrong.push(("pastes", index));
         }
     }
-    for (index, case) in cases(&all, "edits").iter().enumerate() {
-        let next = text(&case["next"]);
-        let found = in_edit(&text(&case["previous"]), &next, |_| false);
-        let found = found.map(|(range, paste)| (next[range].to_owned(), paste));
-        let expected = paste(&case["found"]).map(|paste| (text(&case["found"]["inserted"]), paste));
-        if found != expected {
-            wrong.push(("edits", index));
-        }
-    }
     for (index, case) in cases(&all, "names").iter().enumerate() {
         let problem = name_problem(&text(&case["name"]), ["taken"]).map(|problem| match problem {
             NameProblem::Invalid => "invalid",
@@ -102,7 +93,6 @@ fn no_value_is_printed() {
 fn a_value_that_was_left_in_stays() {
     let key = invented();
     assert_eq!(detect_lines(&key, |value| value == key), None);
-    assert_eq!(in_edit("", &key, |value| value == key), None);
 }
 
 #[test]

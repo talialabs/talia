@@ -1,7 +1,7 @@
 //! A key pasted into the message field waits beside it, is saved on the server and leaves only its
 //! reference in the message. Every key here is made up.
 
-use rune::{ClipboardContent, Env, Key, KeyEvent, Mods, Runtime};
+use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::{App, Main, PaneId};
 use talia_native::{SIZE, host_with};
@@ -49,12 +49,12 @@ fn command(runtime: &mut Runtime<App>, letter: char) {
     settle(runtime);
 }
 
-/// The paste key in the field that has the keyboard, and what the clipboard answers.
+/// A paste of these words into the field that has the keyboard.
 fn paste(runtime: &mut Runtime<App>, words: &str) {
-    command(runtime, 'v');
-    let asked = runtime.take_clipboard_read_requests();
-    let read = asked.first().expect("the clipboard is read");
-    runtime.complete_clipboard_read(read.id, ClipboardContent::new(words));
+    let board = rune::clipboard::memory();
+    board.set_text(words);
+    runtime.use_clipboard(&board);
+    runtime.update(|_, tx| tx.request_paste());
     settle(runtime);
 }
 
@@ -139,6 +139,18 @@ fn a_server_that_saves_no_keys_is_pasted_to_as_ever() {
     click(&mut runtime, "message");
     paste(&mut runtime, &invented());
     assert_eq!(written(&runtime), invented());
+}
+
+/// A paste this long would become a file of the message.
+#[test]
+fn a_key_in_a_long_paste_is_caught_before_the_text_is_made_a_file() {
+    let mut runtime = saving("tools");
+    click(&mut runtime, "message");
+    let long = "the tide table\n".repeat(3000);
+    paste(&mut runtime, &format!("{long}{}\n", invented()));
+    assert!(runtime.find("pasted-keys").is_some());
+    assert_eq!(written(&runtime), long);
+    assert!(main_of(&runtime).files().is_empty());
 }
 
 #[test]
@@ -338,10 +350,7 @@ fn a_pasted_key_is_saved_by_the_server() {
     });
 
     runtime.click("message");
-    command(&mut runtime, 'v');
-    let asked = runtime.take_clipboard_read_requests();
-    let read = asked.first().expect("the clipboard is read");
-    runtime.complete_clipboard_read(read.id, ClipboardContent::new(invented()));
+    paste(&mut runtime, &invented());
     until(&mut runtime, "the key waiting", |runtime| {
         runtime.find("secure").is_some()
     });

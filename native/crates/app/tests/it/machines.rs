@@ -214,6 +214,14 @@ pub(crate) fn show(runtime: &mut Runtime<App>, thread: &str) {
     });
 }
 
+/// "Files…" of the attach button, which offers a secret too on this server.
+fn choose_files(runtime: &mut Runtime<App>) {
+    let pane = runtime.state.main().expect("the main screen").pane();
+    runtime.click(&format!("attach-{pane:?}-trigger"));
+    runtime.frame(FRAME);
+    runtime.click("attach-files");
+}
+
 fn attached(runtime: &Runtime<App>) -> (usize, usize) {
     let main = runtime.state.main().expect("a server is shown");
     (main.pictures().len(), main.files().len())
@@ -239,7 +247,7 @@ fn pairing_again_loses_nothing_and_another_address_is_asked_about() {
     show(&mut runtime, "one");
 
     // Files chosen for a thread that is not open any more go nowhere.
-    runtime.click("attach");
+    choose_files(&mut runtime);
     show(&mut runtime, "two");
     runtime
         .resolve_file_dialog_files(Some(vec![chosen.clone()]))
@@ -248,7 +256,7 @@ fn pairing_again_loses_nothing_and_another_address_is_asked_about() {
     assert_eq!(attached(&runtime), (0, 0));
     show(&mut runtime, "one");
     assert_eq!(attached(&runtime), (0, 0));
-    runtime.click("attach");
+    choose_files(&mut runtime);
     runtime
         .resolve_file_dialog_files(Some(vec![chosen]))
         .expect("the chooser is open");

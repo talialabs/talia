@@ -81,6 +81,7 @@ mod ways;
 mod window;
 mod window_frame;
 mod workflows;
+mod writing;
 
 const FRAME: f64 = 1.0 / 60.0;
 

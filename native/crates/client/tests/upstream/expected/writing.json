@@ -1,0 +1,1809 @@
+{
+ "written": [
+  {
+   "text": "",
+   "sent": ""
+  },
+  {
+   "text": "one",
+   "sent": "one"
+  },
+  {
+   "text": "one\ntwo",
+   "sent": "one\ntwo"
+  },
+  {
+   "text": "one\n\ntwo",
+   "sent": "one\n\ntwo"
+  },
+  {
+   "text": "one\n\n\ntwo",
+   "sent": "one\n\n\ntwo"
+  },
+  {
+   "text": "one\n",
+   "sent": "one\n"
+  },
+  {
+   "text": "  two spaces\n\ttab",
+   "sent": "  two spaces\n\ttab"
+  },
+  {
+   "text": "- a\n- b",
+   "sent": "- a\n- b"
+  },
+  {
+   "text": "- a\n- b\nafter",
+   "sent": "- a\n- b\n\nafter"
+  },
+  {
+   "text": "- a\n- b\n\nafter",
+   "sent": "- a\n- b\n\nafter"
+  },
+  {
+   "text": "- a\n\n\nafter",
+   "sent": "- a\n\n\nafter"
+  },
+  {
+   "text": "- a\n\n\n\nafter",
+   "sent": "- a\n\n\n\nafter"
+  },
+  {
+   "text": "- a\n",
+   "sent": "- a\n"
+  },
+  {
+   "text": "- a\n\n",
+   "sent": "- a\n\n"
+  },
+  {
+   "text": "* a\n+ b\n- c",
+   "sent": "* a\n+ b\n- c"
+  },
+  {
+   "text": "-  wide\n-\n- ",
+   "sent": "-  wide\n-\n- "
+  },
+  {
+   "text": "- a\n  - b\n    - c\n- d",
+   "sent": "- a\n  - b\n    - c\n- d"
+  },
+  {
+   "text": "  - in\n- out",
+   "sent": "  - in\n- out"
+  },
+  {
+   "text": "- a\n\t- tab",
+   "sent": "- a\n\t- tab"
+  },
+  {
+   "text": "1. a\n2. b\nafter",
+   "sent": "1. a\n2. b\n\nafter"
+  },
+  {
+   "text": "5) e\n6) f",
+   "sent": "5) e\n6) f"
+  },
+  {
+   "text": "before\n2. two",
+   "sent": "before\n\n2. two"
+  },
+  {
+   "text": "before\n\n2. two",
+   "sent": "before\n\n2. two"
+  },
+  {
+   "text": "before\n1. one",
+   "sent": "before\n1. one"
+  },
+  {
+   "text": "before\n\n1. one",
+   "sent": "before\n\n1. one"
+  },
+  {
+   "text": "before\n\n\n3. three",
+   "sent": "before\n\n\n3. three"
+  },
+  {
+   "text": "- [ ] open\n- [x] done\ntail",
+   "sent": "- [ ] open\n- [x] done\n\ntail"
+  },
+  {
+   "text": "- [X]no\n- [ ] ",
+   "sent": "- [X]no\n- [ ] "
+  },
+  {
+   "text": "1. [ ] box",
+   "sent": "1. [ ] box"
+  },
+  {
+   "text": "- a\n1. b\n- c",
+   "sent": "- a\n1. b\n- c"
+  },
+  {
+   "text": "- a\n> q",
+   "sent": "- a\n> q"
+  },
+  {
+   "text": "> q\nafter",
+   "sent": "> q\n\nafter"
+  },
+  {
+   "text": "> q\n\nafter",
+   "sent": "> q\n\nafter"
+  },
+  {
+   "text": "> q\n\n\nafter",
+   "sent": "> q\n\n\nafter"
+  },
+  {
+   "text": "> a\n> b\n>c\n> \ntail",
+   "sent": "> a\n> b\n>c\n> \n\ntail"
+  },
+  {
+   "text": "> q\n- l\ntail",
+   "sent": "> q\n- l\n\ntail"
+  },
+  {
+   "text": "> q\n```\nx\n```",
+   "sent": "> q\n```\nx\n```"
+  },
+  {
+   "text": "- a\n```\nx\n```\ntail",
+   "sent": "- a\n```\nx\n```\ntail"
+  },
+  {
+   "text": "- a\n\n```\nx\n```",
+   "sent": "- a\n\n```\nx\n```"
+  },
+  {
+   "text": "- a\n# head",
+   "sent": "- a\n# head"
+  },
+  {
+   "text": "- a\n\n# head",
+   "sent": "- a\n\n# head"
+  },
+  {
+   "text": "# head\n- a\ntail",
+   "sent": "# head\n- a\n\ntail"
+  },
+  {
+   "text": "## two  spaces\ntext",
+   "sent": "## two  spaces\ntext"
+  },
+  {
+   "text": "#no heading",
+   "sent": "#no heading"
+  },
+  {
+   "text": "text\n---",
+   "sent": "text\n\n---"
+  },
+  {
+   "text": "text\n***",
+   "sent": "text\n***"
+  },
+  {
+   "text": "text\n\n---",
+   "sent": "text\n\n---"
+  },
+  {
+   "text": "---",
+   "sent": "---"
+  },
+  {
+   "text": "---\ntail",
+   "sent": "---\ntail"
+  },
+  {
+   "text": "---\n",
+   "sent": "---"
+  },
+  {
+   "text": "- a\n---",
+   "sent": "- a\n---"
+  },
+  {
+   "text": "text\n- - -",
+   "sent": "text\n- - -"
+  },
+  {
+   "text": "```\ncode\n```",
+   "sent": "```\ncode\n```"
+  },
+  {
+   "text": "```js\nconst a = 1;\n```\nafter",
+   "sent": "```js\nconst a = 1;\n```\nafter"
+  },
+  {
+   "text": "```\n\n```",
+   "sent": "```\n```"
+  },
+  {
+   "text": "```ts\n```",
+   "sent": "```ts\n```"
+  },
+  {
+   "text": "```ts\n\n\n```",
+   "sent": "```ts\n\n\n```"
+  },
+  {
+   "text": "```\nopen",
+   "sent": "```\nopen"
+  },
+  {
+   "text": "```js",
+   "sent": "```js"
+  },
+  {
+   "text": "```\n",
+   "sent": "```"
+  },
+  {
+   "text": "text\n```\n- not a list\n\n> not a quote\n```\ntext",
+   "sent": "text\n```\n- not a list\n\n> not a quote\n```\ntext"
+  },
+  {
+   "text": "~~~\n```\n~~~",
+   "sent": "~~~\n```\n~~~"
+  },
+  {
+   "text": "````\n```\n````",
+   "sent": "````\n```\n````"
+  },
+  {
+   "text": "```\n ```\n```",
+   "sent": "````\n ```\n````"
+  },
+  {
+   "text": "```\n~~~\n```",
+   "sent": "```\n~~~\n```"
+  },
+  {
+   "text": "``` js extra\nx\n```  ",
+   "sent": "``` js extra\nx\n```  "
+  },
+  {
+   "text": "a ``` b",
+   "sent": "a ``` b"
+  },
+  {
+   "text": " ```\nx\n```",
+   "sent": " ```\nx\n```"
+  },
+  {
+   "text": "- ```\n- x",
+   "sent": "- ```\n- x"
+  },
+  {
+   "text": "> ```\n> x\n> ```",
+   "sent": "> ```\n> x\n> ```"
+  },
+  {
+   "text": "```\nx\n``` not closing\ny\n```",
+   "sent": "```\nx\n``` not closing\ny\n```"
+  },
+  {
+   "text": "**bold** and *italic* and ~~gone~~ and `code`",
+   "sent": "**bold** and *italic* and ~~gone~~ and `code`"
+  },
+  {
+   "text": "__init__ _x_",
+   "sent": "__init__ _x_"
+  },
+  {
+   "text": "a * b * c",
+   "sent": "a * b * c"
+  },
+  {
+   "text": "***both***",
+   "sent": "***both***"
+  },
+  {
+   "text": "*a **b** c*",
+   "sent": "*a **b** c*"
+  },
+  {
+   "text": "**a *b* c**",
+   "sent": "**a *b* c**"
+  },
+  {
+   "text": "**open",
+   "sent": "**open"
+  },
+  {
+   "text": "`a``b`",
+   "sent": "`a``b`"
+  },
+  {
+   "text": "[link](http://x.y) <tag> &amp; \\*",
+   "sent": "[link](http://x.y) <tag> &amp; \\*"
+  },
+  {
+   "text": "2 * 3 * 4",
+   "sent": "2 * 3 * 4"
+  },
+  {
+   "text": "- **x**\n- `y`",
+   "sent": "- **x**\n- `y`"
+  },
+  {
+   "text": "$$\n- not\n$$\ntail",
+   "sent": "$$\n- not\n\n$$\ntail"
+  },
+  {
+   "text": "$$\nx^2\n$$\nafter",
+   "sent": "$$\nx^2\n$$\nafter"
+  },
+  {
+   "text": "x $a - b$ y\n- z",
+   "sent": "x $a - b$ y\n- z"
+  },
+  {
+   "text": "線性代數\n- 考試 😀\n後",
+   "sent": "線性代數\n- 考試 😀\n\n後"
+  }
+ ],
+ "breaks": [
+  {
+   "field": "|",
+   "kind": "line",
+   "sent": "",
+   "after": "\n|"
+  },
+  {
+   "field": "a|",
+   "kind": "line",
+   "sent": "a",
+   "after": "a\n|"
+  },
+  {
+   "field": "a|b",
+   "kind": "line",
+   "sent": "ab",
+   "after": "a\n|b"
+  },
+  {
+   "field": "|a",
+   "kind": "line",
+   "sent": "a",
+   "after": "\n|a"
+  },
+  {
+   "field": "a\n|",
+   "kind": "line",
+   "sent": "a\n",
+   "after": "a\n\n|"
+  },
+  {
+   "field": "a\n\nb|",
+   "kind": "line",
+   "sent": "a\n\nb",
+   "after": "a\n\nb\n|"
+  },
+  {
+   "field": "- a|",
+   "kind": "line",
+   "sent": "- a",
+   "after": "- a\n- |"
+  },
+  {
+   "field": "- ab|cd",
+   "kind": "line",
+   "sent": "- abcd",
+   "after": "- ab\n- |cd"
+  },
+  {
+   "field": "- |abc",
+   "kind": "line",
+   "sent": "- abc",
+   "after": "- \n- |abc"
+  },
+  {
+   "field": "- a\n- |",
+   "kind": "line",
+   "sent": "- a\n- ",
+   "after": "- a\n|"
+  },
+  {
+   "field": "- |",
+   "kind": "line",
+   "sent": "- ",
+   "after": "|"
+  },
+  {
+   "field": "* a|",
+   "kind": "line",
+   "sent": "* a",
+   "after": "* a\n* |"
+  },
+  {
+   "field": "+ a|",
+   "kind": "line",
+   "sent": "+ a",
+   "after": "+ a\n+ |"
+  },
+  {
+   "field": "-  a|",
+   "kind": "line",
+   "sent": "-  a",
+   "after": "-  a\n- |"
+  },
+  {
+   "field": "- a|\n- b",
+   "kind": "line",
+   "sent": "- a\n- b",
+   "after": "- a\n- |\n- b"
+  },
+  {
+   "field": "- a\n  - b|",
+   "kind": "line",
+   "sent": "- a\n  - b",
+   "after": "- a\n  - b\n  - |"
+  },
+  {
+   "field": "- a\n  - |",
+   "kind": "line",
+   "sent": "- a\n  - ",
+   "after": "- a\n- |"
+  },
+  {
+   "field": "- a\n  - b\n  - |\n- c",
+   "kind": "line",
+   "sent": "- a\n  - b\n  - \n- c",
+   "after": "- a\n  - b\n- |\n- c"
+  },
+  {
+   "field": "intro\n\n- a|\n\ntail",
+   "kind": "line",
+   "sent": "intro\n\n- a\n\ntail",
+   "after": "intro\n\n- a\n- |\n\ntail"
+  },
+  {
+   "field": "1. a|",
+   "kind": "line",
+   "sent": "1. a",
+   "after": "1. a\n2. |"
+  },
+  {
+   "field": "1) a|",
+   "kind": "line",
+   "sent": "1) a",
+   "after": "1) a\n2) |"
+  },
+  {
+   "field": "09. a|",
+   "kind": "line",
+   "sent": "09. a",
+   "after": "09. a\n10. |"
+  },
+  {
+   "field": "1. a|\n2. b\n3. c",
+   "kind": "line",
+   "sent": "1. a\n2. b\n3. c",
+   "after": "1. a\n2. |\n3. b\n4. c"
+  },
+  {
+   "field": "1. a\n2. |\n3. c",
+   "kind": "line",
+   "sent": "1. a\n2. \n3. c",
+   "after": "1. a\n|\n3. c"
+  },
+  {
+   "field": "3. a|\n3. b",
+   "kind": "line",
+   "sent": "3. a\n3. b",
+   "after": "3. a\n4. |\n5. b"
+  },
+  {
+   "field": "1. a\n  1. |",
+   "kind": "line",
+   "sent": "1. a\n  1. ",
+   "after": "1. a\n2. |"
+  },
+  {
+   "field": "1. a\n   - |",
+   "kind": "line",
+   "sent": "1. a\n   - ",
+   "after": "1. a\n2. |"
+  },
+  {
+   "field": "999999999. a|",
+   "kind": "line",
+   "sent": "999999999. a",
+   "after": "999999999. a\n999999999. |"
+  },
+  {
+   "field": "- [ ] a|",
+   "kind": "line",
+   "sent": "- [ ] a",
+   "after": "- [ ] a\n- [ ] |"
+  },
+  {
+   "field": "- [x] a|",
+   "kind": "line",
+   "sent": "- [x] a",
+   "after": "- [x] a\n- [ ] |"
+  },
+  {
+   "field": "- [ ] ab|cd",
+   "kind": "line",
+   "sent": "- [ ] abcd",
+   "after": "- [ ] ab\n- [ ] |cd"
+  },
+  {
+   "field": "- [ ] |",
+   "kind": "line",
+   "sent": "- [ ] ",
+   "after": "|"
+  },
+  {
+   "field": "- a\n- [ ] |",
+   "kind": "line",
+   "sent": "- a\n- [ ] ",
+   "after": "- a\n|"
+  },
+  {
+   "field": "- [ ] a\n  - [ ] |",
+   "kind": "line",
+   "sent": "- [ ] a\n  - [ ] ",
+   "after": "- [ ] a\n- [ ]|"
+  },
+  {
+   "field": "1. [ ] a|",
+   "kind": "line",
+   "sent": "1. [ ] a",
+   "after": "1. [ ] a\n2. [ ] |"
+  },
+  {
+   "field": "> a|",
+   "kind": "line",
+   "sent": "> a",
+   "after": "> a\n> |"
+  },
+  {
+   "field": "> ab|cd",
+   "kind": "line",
+   "sent": "> abcd",
+   "after": "> ab\n> |cd"
+  },
+  {
+   "field": "> a\n> |",
+   "kind": "line",
+   "sent": "> a\n> ",
+   "after": "> a\n|"
+  },
+  {
+   "field": "> a\n> |\n> b",
+   "kind": "line",
+   "sent": "> a\n> \n> b",
+   "after": "> a\n|\n> b"
+  },
+  {
+   "field": "> |",
+   "kind": "line",
+   "sent": "> ",
+   "after": "|"
+  },
+  {
+   "field": ">a|",
+   "kind": "line",
+   "sent": ">a",
+   "after": ">a\n>|"
+  },
+  {
+   "field": "> - x|",
+   "kind": "line",
+   "sent": "> - x",
+   "after": "> - x\n> |"
+  },
+  {
+   "field": "# head|",
+   "kind": "line",
+   "sent": "# head",
+   "after": "# head\n|"
+  },
+  {
+   "field": "text\n---|",
+   "kind": "line",
+   "sent": "text\n\n---",
+   "after": "text\n\n---\n\n|"
+  },
+  {
+   "field": "  ```|",
+   "kind": "line",
+   "sent": "  ```",
+   "after": "  ```\n|"
+  },
+  {
+   "field": "- ```|",
+   "kind": "line",
+   "sent": "- ```",
+   "after": "- ```\n- |"
+  },
+  {
+   "field": "> ```|",
+   "kind": "line",
+   "sent": "> ```",
+   "after": "> ```\n> |"
+  },
+  {
+   "field": "```a`b|",
+   "kind": "line",
+   "sent": "```a`b",
+   "after": "```a`b\n|"
+  },
+  {
+   "field": "```\n|\n```",
+   "kind": "code",
+   "sent": "```\n```",
+   "after": "```\n\n|\n```"
+  },
+  {
+   "field": "```\na|\n```",
+   "kind": "code",
+   "sent": "```\na\n```",
+   "after": "```\na\n|\n```"
+  },
+  {
+   "field": "```\n  a|\n```",
+   "kind": "code",
+   "sent": "```\n  a\n```",
+   "after": "```\n  a\n  |\n```"
+  },
+  {
+   "field": "```\n\ta|b\n```",
+   "kind": "code",
+   "sent": "```\n\tab\n```",
+   "after": "```\n\ta\n\t|b\n```"
+  },
+  {
+   "field": "```\n    |\n```",
+   "kind": "code",
+   "sent": "```\n    \n```",
+   "after": "```\n    \n    |\n```"
+  },
+  {
+   "field": "```\na|\n",
+   "kind": "code",
+   "sent": "```\na\n",
+   "after": "```\na\n|\n"
+  },
+  {
+   "field": "```\na\n|\n```",
+   "kind": "code",
+   "sent": "```\na\n\n```",
+   "after": "```\na\n\n|\n```"
+  },
+  {
+   "field": "```\na\n\n|\n```",
+   "kind": "code",
+   "sent": "```\na\n\n\n```",
+   "after": "```\na\n```\n|"
+  },
+  {
+   "field": "```\n\n|\n```",
+   "kind": "code",
+   "sent": "```\n\n\n```",
+   "after": "```\n\n\n|\n```"
+  },
+  {
+   "field": "```\na\n  \n|\n```",
+   "kind": "code",
+   "sent": "```\na\n  \n\n```",
+   "after": "```\na\n```\n|"
+  },
+  {
+   "field": "```\na\n\n|\nb\n```",
+   "kind": "code",
+   "sent": "```\na\n\n\nb\n```",
+   "after": "```\na\n\n\n|\nb\n```"
+  },
+  {
+   "field": "```\na\n```|",
+   "kind": "code",
+   "sent": "```\na\n```",
+   "after": "```\na\n|\n```"
+  },
+  {
+   "field": "~~~\na\n~~~|",
+   "kind": "code",
+   "sent": "~~~\na\n~~~",
+   "after": "~~~\na\n|\n~~~"
+  },
+  {
+   "field": "```js\n|\n```",
+   "kind": "code",
+   "sent": "```js\n```",
+   "after": "```js\n\n|\n```"
+  },
+  {
+   "field": "```js|\n```",
+   "kind": "code",
+   "sent": "```js\n```",
+   "after": "```js\n\n|\n```"
+  },
+  {
+   "field": "```\n- a|\n```",
+   "kind": "code",
+   "sent": "```\n- a\n```",
+   "after": "```\n- a\n|\n```"
+  },
+  {
+   "field": "```\n> a|\n```",
+   "kind": "code",
+   "sent": "```\n> a\n```",
+   "after": "```\n> a\n|\n```"
+  }
+ ],
+ "typed": [
+  {
+   "field": "```|",
+   "kind": "fence",
+   "sent": "```",
+   "after": "```|\n```"
+  },
+  {
+   "field": "```js|",
+   "kind": "fence",
+   "sent": "```js",
+   "after": "```js|\n```"
+  },
+  {
+   "field": "~~~py|",
+   "kind": "fence",
+   "sent": "~~~py",
+   "after": "~~~py|\n~~~"
+  },
+  {
+   "field": "text\n```|",
+   "kind": "fence",
+   "sent": "text\n```",
+   "after": "text\n```|\n```"
+  },
+  {
+   "field": "```|\n\nbelow",
+   "kind": "fence",
+   "sent": "```\n\nbelow",
+   "after": "```|\n```\n\nbelow"
+  },
+  {
+   "field": "text\n```ts x|\nbelow",
+   "kind": "fence",
+   "sent": "text\n```ts x\nbelow",
+   "after": "text\n```ts x|\n```\nbelow"
+  }
+ ],
+ "pasted": [
+  {
+   "field": "|",
+   "pasted": "- a\n- b",
+   "sent": "- a\n- b"
+  },
+  {
+   "field": "- |",
+   "pasted": "- a\n- b",
+   "sent": "- a\n- b"
+  },
+  {
+   "field": "- |",
+   "pasted": "x\ny",
+   "sent": "- x\n- y"
+  },
+  {
+   "field": "- |",
+   "pasted": "x",
+   "sent": "- x"
+  },
+  {
+   "field": "- |",
+   "pasted": "1. a\n2. b",
+   "sent": "- 1. a\n\n2. b"
+  },
+  {
+   "field": "- |",
+   "pasted": "- a\n- b\n",
+   "sent": "- a\n- b\n- "
+  },
+  {
+   "field": "- |",
+   "pasted": "x\ny\n",
+   "sent": "- x\n- y\n- "
+  },
+  {
+   "field": "- |",
+   "pasted": "- a\n  - b\n- c",
+   "sent": "- a\n  - b\n- c"
+  },
+  {
+   "field": "- a\n- |\n- z",
+   "pasted": "* b\n* c",
+   "sent": "- a\n* b\n* c\n- z"
+  },
+  {
+   "field": "- |tail",
+   "pasted": "x\ny",
+   "sent": "- x\n- ytail"
+  },
+  {
+   "field": "- a\n  - |",
+   "pasted": "- b\n  - c\n- d",
+   "sent": "- a\n  - b\n    - c\n  - d"
+  },
+  {
+   "field": "1. |",
+   "pasted": "a\nb",
+   "sent": "1. a\n2. b"
+  },
+  {
+   "field": "3. |\n4. z",
+   "pasted": "a\nb",
+   "sent": "3. a\n4. b\n5. z"
+  },
+  {
+   "field": "9. |\n10. z",
+   "pasted": "1. a\n2. b",
+   "sent": "9. a\n10. b\n11. z"
+  },
+  {
+   "field": "- [ ] |",
+   "pasted": "a\nb",
+   "sent": "- [ ] a\n- [ ] b"
+  },
+  {
+   "field": "- [x] |",
+   "pasted": "- [ ] a\n- [x] b",
+   "sent": "- [ ] a\n- [x] b"
+  },
+  {
+   "field": "- ab|",
+   "pasted": "x\ny",
+   "sent": "- abx\n\ny"
+  },
+  {
+   "field": "- |",
+   "pasted": "text\n\nmore",
+   "sent": "- text\n- \n- more"
+  },
+  {
+   "field": "> |",
+   "pasted": "a\nb",
+   "sent": "> a\n> b"
+  },
+  {
+   "field": "> q|",
+   "pasted": "- a\n- b",
+   "sent": "> q- a\n> - b"
+  },
+  {
+   "field": "a|",
+   "pasted": "b\nc",
+   "sent": "ab\nc"
+  },
+  {
+   "field": "a |",
+   "pasted": "- b\n- c",
+   "sent": "a \n- b\n- c"
+  },
+  {
+   "field": "a|z",
+   "pasted": "- b\n- c",
+   "sent": "a\n- b\n- c\n\nz"
+  },
+  {
+   "field": "a\n|",
+   "pasted": "- b\n- c",
+   "sent": "a\n- b\n- c"
+  },
+  {
+   "field": "|z",
+   "pasted": "- b\n- c",
+   "sent": "- b\n- c\n\nz"
+  },
+  {
+   "field": "a |",
+   "pasted": "> q",
+   "sent": "a \n> q"
+  },
+  {
+   "field": "a|",
+   "pasted": "```js\nx\n```",
+   "sent": "a\n```js\nx\n```"
+  },
+  {
+   "field": "```\n|\n```",
+   "pasted": "- a\n```",
+   "sent": "````\n- a\n```\n````"
+  },
+  {
+   "field": "```js\nab|\n```",
+   "pasted": "x\ny",
+   "sent": "```js\nabx\ny\n```"
+  },
+  {
+   "field": "a |z",
+   "pasted": "b",
+   "sent": "a bz"
+  },
+  {
+   "field": "- a|",
+   "pasted": "- b\n- c",
+   "sent": "- a- b\n\n- c"
+  }
+ ],
+ "infos": [
+  {
+   "info": "",
+   "language": "",
+   "label": "Plain text",
+   "with": [
+    "",
+    "rust",
+    "python"
+   ]
+  },
+  {
+   "info": "js",
+   "language": "js",
+   "label": "JavaScript",
+   "with": [
+    "",
+    "rust",
+    "python"
+   ]
+  },
+  {
+   "info": "JS",
+   "language": "JS",
+   "label": "JavaScript",
+   "with": [
+    "",
+    "rust",
+    "python"
+   ]
+  },
+  {
+   "info": " ts ",
+   "language": "ts",
+   "label": "TypeScript",
+   "with": [
+    "",
+    " rust ",
+    " python "
+   ]
+  },
+  {
+   "info": "typescript",
+   "language": "typescript",
+   "label": "TypeScript",
+   "with": [
+    "",
+    "rust",
+    "python"
+   ]
+  },
+  {
+   "info": "py title=x",
+   "language": "py",
+   "label": "Python",
+   "with": [
+    "text title=x",
+    "rust title=x",
+    "python title=x"
+   ]
+  },
+  {
+   "info": " rb  {1,3}",
+   "language": "rb",
+   "label": "Ruby",
+   "with": [
+    " text  {1,3}",
+    " rust  {1,3}",
+    " python  {1,3}"
+   ]
+  },
+  {
+   "info": "c++",
+   "language": "c++",
+   "label": "C++",
+   "with": [
+    "",
+    "rust",
+    "python"
+   ]
+  },
+  {
+   "info": "C#",
+   "language": "C#",
+   "label": "C#",
+   "with": [
+    "",
+    "rust",
+    "python"
+   ]
+  },
+  {
+   "info": "plaintext",
+   "language": "plaintext",
+   "label": "Plain text",
+   "with": [
+    "",
+    "rust",
+    "python"
+   ]
+  },
+  {
+   "info": "txt",
+   "language": "txt",
+   "label": "Plain text",
+   "with": [
+    "",
+    "rust",
+    "python"
+   ]
+  },
+  {
+   "info": "unknown",
+   "language": "unknown",
+   "label": "unknown",
+   "with": [
+    "",
+    "rust",
+    "python"
+   ]
+  },
+  {
+   "info": "sh",
+   "language": "sh",
+   "label": "Bash",
+   "with": [
+    "",
+    "rust",
+    "python"
+   ]
+  },
+  {
+   "info": "yml",
+   "language": "yml",
+   "label": "YAML",
+   "with": [
+    "",
+    "rust",
+    "python"
+   ]
+  },
+  {
+   "info": "asm",
+   "language": "asm",
+   "label": "Assembly",
+   "with": [
+    "",
+    "rust",
+    "python"
+   ]
+  },
+  {
+   "info": "s",
+   "language": "s",
+   "label": "Assembly",
+   "with": [
+    "",
+    "rust",
+    "python"
+   ]
+  },
+  {
+   "info": "sv",
+   "language": "sv",
+   "label": "SystemVerilog",
+   "with": [
+    "",
+    "rust",
+    "python"
+   ]
+  },
+  {
+   "info": "md",
+   "language": "md",
+   "label": "Markdown",
+   "with": [
+    "",
+    "rust",
+    "python"
+   ]
+  },
+  {
+   "info": "  ",
+   "language": "",
+   "label": "Plain text",
+   "with": [
+    "",
+    "  rust",
+    "  python"
+   ]
+  }
+ ],
+ "languages": [
+  [
+   "",
+   "Plain text"
+  ],
+  [
+   "asm",
+   "Assembly"
+  ],
+  [
+   "bash",
+   "Bash"
+  ],
+  [
+   "c",
+   "C"
+  ],
+  [
+   "cpp",
+   "C++"
+  ],
+  [
+   "csharp",
+   "C#"
+  ],
+  [
+   "css",
+   "CSS"
+  ],
+  [
+   "dart",
+   "Dart"
+  ],
+  [
+   "diff",
+   "Diff"
+  ],
+  [
+   "dockerfile",
+   "Dockerfile"
+  ],
+  [
+   "elixir",
+   "Elixir"
+  ],
+  [
+   "go",
+   "Go"
+  ],
+  [
+   "graphql",
+   "GraphQL"
+  ],
+  [
+   "haskell",
+   "Haskell"
+  ],
+  [
+   "html",
+   "HTML"
+  ],
+  [
+   "java",
+   "Java"
+  ],
+  [
+   "javascript",
+   "JavaScript"
+  ],
+  [
+   "json",
+   "JSON"
+  ],
+  [
+   "jsx",
+   "JSX"
+  ],
+  [
+   "kotlin",
+   "Kotlin"
+  ],
+  [
+   "lua",
+   "Lua"
+  ],
+  [
+   "markdown",
+   "Markdown"
+  ],
+  [
+   "php",
+   "PHP"
+  ],
+  [
+   "powershell",
+   "PowerShell"
+  ],
+  [
+   "python",
+   "Python"
+  ],
+  [
+   "r",
+   "R"
+  ],
+  [
+   "ruby",
+   "Ruby"
+  ],
+  [
+   "rust",
+   "Rust"
+  ],
+  [
+   "scala",
+   "Scala"
+  ],
+  [
+   "scss",
+   "SCSS"
+  ],
+  [
+   "sql",
+   "SQL"
+  ],
+  [
+   "svelte",
+   "Svelte"
+  ],
+  [
+   "swift",
+   "Swift"
+  ],
+  [
+   "systemverilog",
+   "SystemVerilog"
+  ],
+  [
+   "toml",
+   "TOML"
+  ],
+  [
+   "tsx",
+   "TSX"
+  ],
+  [
+   "typescript",
+   "TypeScript"
+  ],
+  [
+   "verilog",
+   "Verilog"
+  ],
+  [
+   "vhdl",
+   "VHDL"
+  ],
+  [
+   "vue",
+   "Vue"
+  ],
+  [
+   "xml",
+   "XML"
+  ],
+  [
+   "yaml",
+   "YAML"
+  ],
+  [
+   "zig",
+   "Zig"
+  ]
+ ],
+ "searches": [
+  {
+   "query": "",
+   "ids": [
+    "",
+    "asm",
+    "bash",
+    "c",
+    "cpp",
+    "csharp",
+    "css",
+    "dart",
+    "diff",
+    "dockerfile",
+    "elixir",
+    "go",
+    "graphql",
+    "haskell",
+    "html",
+    "java",
+    "javascript",
+    "json",
+    "jsx",
+    "kotlin",
+    "lua",
+    "markdown",
+    "php",
+    "powershell",
+    "python",
+    "r",
+    "ruby",
+    "rust",
+    "scala",
+    "scss",
+    "sql",
+    "svelte",
+    "swift",
+    "systemverilog",
+    "toml",
+    "tsx",
+    "typescript",
+    "verilog",
+    "vhdl",
+    "vue",
+    "xml",
+    "yaml",
+    "zig"
+   ]
+  },
+  {
+   "query": "a",
+   "ids": [
+    "",
+    "asm",
+    "bash",
+    "csharp",
+    "dart",
+    "graphql",
+    "haskell",
+    "java",
+    "javascript",
+    "lua",
+    "markdown",
+    "scala",
+    "yaml"
+   ]
+  },
+  {
+   "query": "ts",
+   "ids": [
+    "typescript",
+    "tsx"
+   ]
+  },
+  {
+   "query": "js",
+   "ids": [
+    "javascript",
+    "json",
+    "jsx"
+   ]
+  },
+  {
+   "query": "c",
+   "ids": [
+    "c",
+    "cpp",
+    "csharp",
+    "css",
+    "dockerfile",
+    "javascript",
+    "scala",
+    "scss",
+    "typescript"
+   ]
+  },
+  {
+   "query": "c#",
+   "ids": [
+    "csharp"
+   ]
+  },
+  {
+   "query": "c++",
+   "ids": [
+    "cpp"
+   ]
+  },
+  {
+   "query": "PY",
+   "ids": [
+    "python"
+   ]
+  },
+  {
+   "query": "sh",
+   "ids": [
+    "bash",
+    "csharp",
+    "powershell"
+   ]
+  },
+  {
+   "query": "script",
+   "ids": [
+    "javascript",
+    "typescript"
+   ]
+  },
+  {
+   "query": "plain",
+   "ids": [
+    ""
+   ]
+  },
+  {
+   "query": "zzz",
+   "ids": []
+  },
+  {
+   "query": " go ",
+   "ids": [
+    "go"
+   ]
+  }
+ ],
+ "pastes": [
+  {
+   "characters": 32767,
+   "character": "a",
+   "length": 0,
+   "start": 0,
+   "end": 0,
+   "exceeds": false,
+   "disposition": "inline"
+  },
+  {
+   "characters": 32767,
+   "character": "a",
+   "length": 100000,
+   "start": 100000,
+   "end": 100000,
+   "exceeds": true,
+   "disposition": "attachment"
+  },
+  {
+   "characters": 32767,
+   "character": "a",
+   "length": 119999,
+   "start": 119999,
+   "end": 119999,
+   "exceeds": true,
+   "disposition": "attachment"
+  },
+  {
+   "characters": 32767,
+   "character": "a",
+   "length": 119999,
+   "start": 0,
+   "end": 119999,
+   "exceeds": false,
+   "disposition": "inline"
+  },
+  {
+   "characters": 32767,
+   "character": "a",
+   "length": 90000,
+   "start": 0,
+   "end": 0,
+   "exceeds": true,
+   "disposition": "attachment"
+  },
+  {
+   "characters": 32768,
+   "character": "a",
+   "length": 0,
+   "start": 0,
+   "end": 0,
+   "exceeds": false,
+   "disposition": "attachment"
+  },
+  {
+   "characters": 32768,
+   "character": "a",
+   "length": 100000,
+   "start": 100000,
+   "end": 100000,
+   "exceeds": true,
+   "disposition": "attachment"
+  },
+  {
+   "characters": 32768,
+   "character": "a",
+   "length": 119999,
+   "start": 119999,
+   "end": 119999,
+   "exceeds": true,
+   "disposition": "attachment"
+  },
+  {
+   "characters": 32768,
+   "character": "a",
+   "length": 119999,
+   "start": 0,
+   "end": 119999,
+   "exceeds": false,
+   "disposition": "attachment"
+  },
+  {
+   "characters": 32768,
+   "character": "a",
+   "length": 90000,
+   "start": 0,
+   "end": 0,
+   "exceeds": true,
+   "disposition": "attachment"
+  },
+  {
+   "characters": 10923,
+   "character": "中",
+   "length": 0,
+   "start": 0,
+   "end": 0,
+   "exceeds": false,
+   "disposition": "attachment"
+  },
+  {
+   "characters": 10923,
+   "character": "中",
+   "length": 100000,
+   "start": 100000,
+   "end": 100000,
+   "exceeds": false,
+   "disposition": "attachment"
+  },
+  {
+   "characters": 10923,
+   "character": "中",
+   "length": 119999,
+   "start": 119999,
+   "end": 119999,
+   "exceeds": true,
+   "disposition": "attachment"
+  },
+  {
+   "characters": 10923,
+   "character": "中",
+   "length": 119999,
+   "start": 0,
+   "end": 119999,
+   "exceeds": false,
+   "disposition": "attachment"
+  },
+  {
+   "characters": 10923,
+   "character": "中",
+   "length": 90000,
+   "start": 0,
+   "end": 0,
+   "exceeds": false,
+   "disposition": "attachment"
+  },
+  {
+   "characters": 10922,
+   "character": "中",
+   "length": 0,
+   "start": 0,
+   "end": 0,
+   "exceeds": false,
+   "disposition": "inline"
+  },
+  {
+   "characters": 10922,
+   "character": "中",
+   "length": 100000,
+   "start": 100000,
+   "end": 100000,
+   "exceeds": false,
+   "disposition": "inline"
+  },
+  {
+   "characters": 10922,
+   "character": "中",
+   "length": 119999,
+   "start": 119999,
+   "end": 119999,
+   "exceeds": true,
+   "disposition": "attachment"
+  },
+  {
+   "characters": 10922,
+   "character": "中",
+   "length": 119999,
+   "start": 0,
+   "end": 119999,
+   "exceeds": false,
+   "disposition": "inline"
+  },
+  {
+   "characters": 10922,
+   "character": "中",
+   "length": 90000,
+   "start": 0,
+   "end": 0,
+   "exceeds": false,
+   "disposition": "inline"
+  },
+  {
+   "characters": 8192,
+   "character": "😀",
+   "length": 0,
+   "start": 0,
+   "end": 0,
+   "exceeds": false,
+   "disposition": "attachment"
+  },
+  {
+   "characters": 8192,
+   "character": "😀",
+   "length": 100000,
+   "start": 100000,
+   "end": 100000,
+   "exceeds": false,
+   "disposition": "attachment"
+  },
+  {
+   "characters": 8192,
+   "character": "😀",
+   "length": 119999,
+   "start": 119999,
+   "end": 119999,
+   "exceeds": true,
+   "disposition": "attachment"
+  },
+  {
+   "characters": 8192,
+   "character": "😀",
+   "length": 119999,
+   "start": 0,
+   "end": 119999,
+   "exceeds": false,
+   "disposition": "attachment"
+  },
+  {
+   "characters": 8192,
+   "character": "😀",
+   "length": 90000,
+   "start": 0,
+   "end": 0,
+   "exceeds": false,
+   "disposition": "attachment"
+  },
+  {
+   "characters": 1,
+   "character": "a",
+   "length": 0,
+   "start": 0,
+   "end": 0,
+   "exceeds": false,
+   "disposition": "inline"
+  },
+  {
+   "characters": 1,
+   "character": "a",
+   "length": 100000,
+   "start": 100000,
+   "end": 100000,
+   "exceeds": false,
+   "disposition": "inline"
+  },
+  {
+   "characters": 1,
+   "character": "a",
+   "length": 119999,
+   "start": 119999,
+   "end": 119999,
+   "exceeds": false,
+   "disposition": "inline"
+  },
+  {
+   "characters": 1,
+   "character": "a",
+   "length": 119999,
+   "start": 0,
+   "end": 119999,
+   "exceeds": false,
+   "disposition": "inline"
+  },
+  {
+   "characters": 1,
+   "character": "a",
+   "length": 90000,
+   "start": 0,
+   "end": 0,
+   "exceeds": false,
+   "disposition": "inline"
+  },
+  {
+   "characters": 0,
+   "character": "a",
+   "length": 0,
+   "start": 0,
+   "end": 0,
+   "exceeds": false,
+   "disposition": "inline"
+  },
+  {
+   "characters": 0,
+   "character": "a",
+   "length": 100000,
+   "start": 100000,
+   "end": 100000,
+   "exceeds": false,
+   "disposition": "inline"
+  },
+  {
+   "characters": 0,
+   "character": "a",
+   "length": 119999,
+   "start": 119999,
+   "end": 119999,
+   "exceeds": false,
+   "disposition": "inline"
+  },
+  {
+   "characters": 0,
+   "character": "a",
+   "length": 119999,
+   "start": 0,
+   "end": 119999,
+   "exceeds": false,
+   "disposition": "inline"
+  },
+  {
+   "characters": 0,
+   "character": "a",
+   "length": 90000,
+   "start": 0,
+   "end": 0,
+   "exceeds": false,
+   "disposition": "inline"
+  }
+ ],
+ "names": [
+  {
+   "taken": [],
+   "name": "pasted-text.txt"
+  },
+  {
+   "taken": [
+    "pasted-text.txt"
+   ],
+   "name": "pasted-text-2.txt"
+  },
+  {
+   "taken": [
+    "Pasted-Text.TXT",
+    "pasted-text-2.txt"
+   ],
+   "name": "pasted-text-3.txt"
+  },
+  {
+   "taken": [
+    "pasted-text-2.txt"
+   ],
+   "name": "pasted-text.txt"
+  },
+  {
+   "taken": [
+    "a.txt"
+   ],
+   "name": "pasted-text.txt"
+  }
+ ],
+ "texts": [
+  {
+   "text": "a\r\nb\rc\n",
+   "read": "a\nb\nc\n"
+  },
+  {
+   "text": "﻿a﻿",
+   "read": "a﻿"
+  },
+  {
+   "text": "\r\r\n\n",
+   "read": "\n\n\n"
+  }
+ ]
+}

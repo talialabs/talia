@@ -76,6 +76,7 @@ pub mod usage;
 pub mod ways;
 pub mod window_frame;
 pub mod workflows;
+mod writing;
 
 use notices::Notice;
 use pane::Panes;

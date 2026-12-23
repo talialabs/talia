@@ -295,53 +295,6 @@ pub fn detect_lines(text: &str, left: impl Fn(&str) -> bool) -> Option<Paste> {
     Some(Paste { lines: found, rest })
 }
 
-/// The shortest recognised key is longer than this, so typing never pays for detection.
-const MIN_INSERT: usize = 20;
-
-/// The keys one change of a text put into it, for what arrives other than by a paste: a drop, or
-/// a drag. The range is that of the inserted words in `next`.
-#[must_use]
-pub fn in_edit(
-    previous: &str,
-    next: &str,
-    left: impl Fn(&str) -> bool,
-) -> Option<(Range<usize>, Paste)> {
-    if units(next) < MIN_INSERT {
-        return None;
-    }
-    let same = previous.chars().zip(next.chars());
-    let prefix: usize = same
-        .take_while(|(a, b)| a == b)
-        .map(|(a, _)| a.len_utf8())
-        .sum();
-    let same = previous[prefix..].chars().rev();
-    let same = same.zip(next[prefix..].chars().rev());
-    let suffix: usize = same
-        .take_while(|(a, b)| a == b)
-        .map(|(a, _)| a.len_utf8())
-        .sum();
-    // A replaced selection counts what was inserted, not how much the text grew.
-    if units(&next[prefix..next.len() - suffix]) < MIN_INSERT {
-        return None;
-    }
-    // Keys are whole tokens; an insert sharing letters with its neighbours must not lose them.
-    let mut start = prefix;
-    let mut end = next.len() - suffix;
-    let word = |c: Option<char>| c.is_some_and(|c| !space(c));
-    if word(next[start..].chars().next()) {
-        while let Some(before) = next[..start].chars().next_back().filter(|&c| !space(c)) {
-            start -= before.len_utf8();
-        }
-    }
-    if word(next[..end].chars().next_back()) {
-        while let Some(after) = next[end..].chars().next().filter(|&c| !space(c)) {
-            end += after.len_utf8();
-        }
-    }
-    let paste = detect_lines(&next[start..end], left)?;
-    Some((start..end, paste))
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NameProblem {
     Invalid,

@@ -18,14 +18,13 @@ const source = execFileSync(
 );
 const between = (from, to) => {
   const start = source.indexOf(from);
-  const end = to === null ? source.length : source.indexOf(to, start);
+  const end = source.indexOf(to, start);
   if (start < 0 || end < 0) throw new Error(`upstream has no ${from}`);
   return source.slice(start, end);
 };
 const program = [
   between("interface PastedKeyShape", "/** What `secrets.storePasted` saves"),
   between("/** What the message carries", "/**\n * A sent message's display copy"),
-  between("// The shortest recognized key", null),
 ].join("\n");
 
 const folder = mkdtempSync(join(tmpdir(), "pasted-"));
@@ -133,26 +132,6 @@ const pastes = [
   `   \n${a}\n   `,
 ];
 
-const edits = [
-  ["", a],
-  ["", "short"],
-  ["", `x${"y".repeat(30)}`],
-  ["look: ", `look: ${b}`],
-  ["ab\ncd", `ab\n${b}\ncd`],
-  ["ab\n\ncd", `ab\n${a}\n${b}\ncd`],
-  [`${b}\n`, `${b}\nmore words here, typed`],
-  [`${b.slice(0, 3)}\n`, `${b}\n`],
-  [b.slice(0, 30), b],
-  [`x\n${b.slice(20)}`, `x\n${b}`],
-  ["replace me here", `replace ${b} here`],
-  ["words", `words\n${b}\n`],
-  ["words ", `words ${b}`],
-  [`${a}\nsame`, `${a}\nsame`],
-  ["é😀\n", `é😀\n${b}`],
-  ["\n😀", `\n${b}\n😀`],
-  ["", `GH=${b}`],
-];
-
 const names = [
   "API_KEY", "_a", "a1", "1a", "", "with space", "dash-ed", "é", "A".repeat(64), "A".repeat(65),
   "taken", "TAKEN", b, `T=${b}`, "ghp_short",
@@ -185,15 +164,6 @@ const paste = (found) =>
 const expected = {
   texts: texts.map((text) => ({ text: split(text), found: secret(web.detectPastedSecret(text)) })),
   pastes: pastes.map((text) => ({ text: split(text), found: paste(web.detectPastedSecrets(text)) })),
-  edits: edits.map(([previous, next]) => {
-    const found = web.pastedSecretsInEdit(previous, next);
-    return {
-      previous: split(previous),
-      next: split(next),
-      // The range as the words in it: the web app counts in other units.
-      found: found && { inserted: split(next.slice(found.start, found.end)), ...paste(found) },
-    };
-  }),
   names: names.map((name) => ({
     name: split(name),
     problem: web.pastedSecretNameProblem(name, ["taken"]),

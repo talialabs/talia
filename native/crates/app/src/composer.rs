@@ -2,7 +2,7 @@
 //! unless there is something to send.
 
 use rune::{
-    ClipboardContent, El, FileDialogOptions, Key, KeyEvent, PointerPress, Tx, col, el, icon, row,
+    El, FileDialogOptions, Key, KeyEvent, PointerPress, Tx, col, el, icon, row,
     text,
 };
 use rune_kit::TextArea;
@@ -45,7 +45,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .on_edit(move |app: &mut App| app.text_in(pane, |pane| Some(&mut pane.draft)))
         .on_key_preview(key)
         .on_input_selection(typed)
-        .on_input_paste(pasted)
+        .on_input_paste(crate::writing_view::pasted)
         // A quoted answer, and another link to what goes with the words, is a chip in the field.
         .pill_icon(|link| {
             if link.starts_with("[Assistant quote](") {
@@ -148,12 +148,6 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         )
 }
 
-/// A pasted key stays out of the field.
-fn pasted(app: &mut App, content: &ClipboardContent, _: &mut Tx) -> bool {
-    let main = app.main_mut();
-    main.is_some_and(|main| main.paste_keys(content.text()))
-}
-
 /// The field's text or caret changed.
 fn typed(app: &mut App, _: &mut Tx) {
     let now = app.time();
@@ -169,6 +163,9 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut()
         && (main.suggestion_key(event, tx) || crate::ways_view::key(main, event))
     {
+        return true;
+    }
+    if crate::writing_view::key(app, event, tx) {
         return true;
     }
     if event.key == Key::Escape
