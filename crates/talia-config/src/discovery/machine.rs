@@ -127,9 +127,11 @@ impl Machine for ThisMachine {
     }
 
     fn hostname(&self) -> String {
-        std::fs::read_to_string("/proc/sys/kernel/hostname")
-            .or_else(|_| std::fs::read_to_string("/etc/hostname"))
-            .map(|name| name.trim().to_owned())
+        let name = std::fs::read_to_string("/proc/sys/kernel/hostname")
+            .or_else(|_| std::fs::read_to_string("/etc/hostname"));
+        #[cfg(target_os = "macos")]
+        let name = name.or_else(|_| talia_mac::host_name());
+        name.map(|name| name.trim().to_owned())
             .unwrap_or_default()
     }
 

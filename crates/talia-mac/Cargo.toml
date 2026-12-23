@@ -12,7 +12,7 @@ workspace = true
 
 [dependencies]
 jiff.workspace = true
-rustix.workspace = true
+rustix = { workspace = true, features = ["system"] }
 sysinfo.workspace = true
 
 [dev-dependencies]

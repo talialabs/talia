@@ -438,6 +438,11 @@ impl Drop for Running {
     }
 }
 
+/// A Mac numbers these three otherwise.
+const SIGBUS: i32 = if cfg!(target_os = "macos") { 10 } else { 7 };
+const SIGUSR1: i32 = if cfg!(target_os = "macos") { 30 } else { 10 };
+const SIGUSR2: i32 = if cfg!(target_os = "macos") { 31 } else { 12 };
+
 /// The name Node gives a signal.
 pub(crate) fn signal_name(signal: i32) -> String {
     let name = match signal {
@@ -447,12 +452,12 @@ pub(crate) fn signal_name(signal: i32) -> String {
         4 => "SIGILL",
         5 => "SIGTRAP",
         6 => "SIGABRT",
-        7 => "SIGBUS",
+        SIGBUS => "SIGBUS",
         8 => "SIGFPE",
         9 => "SIGKILL",
-        10 => "SIGUSR1",
+        SIGUSR1 => "SIGUSR1",
         11 => "SIGSEGV",
-        12 => "SIGUSR2",
+        SIGUSR2 => "SIGUSR2",
         13 => "SIGPIPE",
         14 => "SIGALRM",
         15 => "SIGTERM",

@@ -19,6 +19,14 @@ use std::time::SystemTime;
 use rustix::process::{Pid, test_kill_process};
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
+/// The computer's name, which Linux has in `/proc/sys/kernel/hostname`
+/// (`os.hostname()`).
+pub fn host_name() -> std::io::Result<String> {
+    let name = rustix::system::uname();
+    let name = name.nodename().to_str().map_err(std::io::Error::other)?;
+    Ok(name.to_owned())
+}
+
 /// A process, as `ps` has it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Process {
