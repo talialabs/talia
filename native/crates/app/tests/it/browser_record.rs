@@ -54,7 +54,9 @@ fn picture(runtime: &Runtime<App>, shade: u8) {
 
 fn saved(folder: &Path) -> Vec<PathBuf> {
     let listed = std::fs::read_dir(folder).expect("the folder");
-    listed.map(|entry| entry.expect("an entry").path()).collect()
+    listed
+        .map(|entry| entry.expect("an entry").path())
+        .collect()
 }
 
 fn shows(runtime: &Runtime<App>, words: &str) -> bool {
@@ -111,7 +113,10 @@ fn a_page_is_recorded_into_the_downloads_and_offered_to_the_chat() {
     assert_eq!(written.get(4..8), Some(b"ftyp".as_slice()));
     assert!(shows(&runtime, "Record page"));
     // The movie goes into the thread's message.
-    let name = file.file_name().and_then(|name| name.to_str()).expect("a name");
+    let name = file
+        .file_name()
+        .and_then(|name| name.to_str())
+        .expect("a name");
     let named = |runtime: &Runtime<App>| {
         let of = |element: &&rune::ElementInfo| {
             [element.text.as_deref(), element.label.as_deref()]

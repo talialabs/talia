@@ -613,7 +613,9 @@ const FIRST: &[(&str, Scene)] = &[
     ("browser-float-dark", |app| {
         browser_float_scenes::floating(app, true)
     }),
-    ("browser-record", |app| browser_record_scenes::running(app, false)),
+    ("browser-record", |app| {
+        browser_record_scenes::running(app, false)
+    }),
     ("browser-record-dark", |app| {
         browser_record_scenes::running(app, true)
     }),

@@ -194,6 +194,10 @@ pub fn view(look: &Look, main: &Main, can_save: bool) -> Option<El> {
             .hover_group()
             .child(page)
             .children(Edge::ALL.map(|edge| handle(edge, width, height)))
-            .child(pill(look, width, main.page_recording_time(&tab.id).is_some())),
+            .child(pill(
+                look,
+                width,
+                main.page_recording_time(&tab.id).is_some(),
+            )),
     )
 }

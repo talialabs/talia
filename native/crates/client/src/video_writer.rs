@@ -197,31 +197,41 @@ impl<W: Write + Seek> Movie<W> {
         });
         let dinf = boxed(*b"dinf", &[&dref]);
 
-        let avcc = boxed(*b"avcC", &[&{
-            let mut out = vec![1];
-            // Profile, its constraints and level, as the sequence parameters say them.
-            out.extend_from_slice(sequence.get(1..4).unwrap_or(&[66, 0xc0, 42]));
-            out.extend_from_slice(&[0xff, 0xe1]);
-            out.extend_from_slice(&(sequence.len() as u16).to_be_bytes());
-            out.extend_from_slice(sequence);
-            out.push(1);
-            out.extend_from_slice(&(picture.len() as u16).to_be_bytes());
-            out.extend_from_slice(picture);
-            out
-        }]);
+        let avcc = boxed(
+            *b"avcC",
+            &[&{
+                let mut out = vec![1];
+                // Profile, its constraints and level, as the sequence parameters say them.
+                out.extend_from_slice(sequence.get(1..4).unwrap_or(&[66, 0xc0, 42]));
+                out.extend_from_slice(&[0xff, 0xe1]);
+                out.extend_from_slice(&(sequence.len() as u16).to_be_bytes());
+                out.extend_from_slice(sequence);
+                out.push(1);
+                out.extend_from_slice(&(picture.len() as u16).to_be_bytes());
+                out.extend_from_slice(picture);
+                out
+            }],
+        );
         // The colours are BT.601's, in the narrow range.
         let colr = boxed(*b"colr", &[b"nclx\0\x06\0\x06\0\x06\0"]);
-        let avc1 = boxed(*b"avc1", &[&{
-            let mut out = vec![0, 0, 0, 0, 0, 0, 0, 1];
-            out.extend_from_slice(&[0; 16]);
-            out.extend_from_slice(&(width as u16).to_be_bytes());
-            out.extend_from_slice(&(height as u16).to_be_bytes());
-            words(&mut out, &[0x0048_0000, 0x0048_0000, 0]);
-            out.extend_from_slice(&1u16.to_be_bytes());
-            out.extend_from_slice(&[0; 32]);
-            out.extend_from_slice(&[0, 0x18, 0xff, 0xff]);
-            out
-        }, &avcc, &colr]);
+        let avc1 = boxed(
+            *b"avc1",
+            &[
+                &{
+                    let mut out = vec![0, 0, 0, 0, 0, 0, 0, 1];
+                    out.extend_from_slice(&[0; 16]);
+                    out.extend_from_slice(&(width as u16).to_be_bytes());
+                    out.extend_from_slice(&(height as u16).to_be_bytes());
+                    words(&mut out, &[0x0048_0000, 0x0048_0000, 0]);
+                    out.extend_from_slice(&1u16.to_be_bytes());
+                    out.extend_from_slice(&[0; 32]);
+                    out.extend_from_slice(&[0, 0x18, 0xff, 0xff]);
+                    out
+                },
+                &avcc,
+                &colr,
+            ],
+        );
         let stsd = full(*b"stsd", 0, 0, |out| {
             words(out, &[1]);
             out.extend_from_slice(&avc1);
@@ -242,7 +252,11 @@ impl<W: Write + Seek> Movie<W> {
                 words(out, &[count, length]);
             }
         });
-        let keys: Vec<u32> = (1..).zip(&self.samples).filter(|(_, one)| one.key).map(|(n, _)| n).collect();
+        let keys: Vec<u32> = (1..)
+            .zip(&self.samples)
+            .filter(|(_, one)| one.key)
+            .map(|(n, _)| n)
+            .collect();
         let stss = full(*b"stss", 0, 0, |out| {
             words(out, &[u32_of(keys.len() as u64)]);
             words(out, &keys);
@@ -255,7 +269,9 @@ impl<W: Write + Seek> Movie<W> {
                 words(out, &[sample.size]);
             }
         });
-        let stco = full(*b"stco", 0, 0, |out| words(out, &[1, u32_of(HEAD.len() as u64)]));
+        let stco = full(*b"stco", 0, 0, |out| {
+            words(out, &[1, u32_of(HEAD.len() as u64)])
+        });
         let stbl = boxed(*b"stbl", &[&stsd, &stts, &stss, &stsc, &stsz, &stco]);
         let minf = boxed(*b"minf", &[&vmhd, &dinf, &stbl]);
         let mdia = boxed(*b"mdia", &[&mdhd, &hdlr, &minf]);
@@ -276,7 +292,10 @@ fn words(out: &mut Vec<u8>, words: &[u32]) {
 
 /// The matrix that leaves the picture as it is.
 fn matrix(out: &mut Vec<u8>) {
-    words(out, &[0x0001_0000, 0, 0, 0, 0x0001_0000, 0, 0, 0, 0x4000_0000]);
+    words(
+        out,
+        &[0x0001_0000, 0, 0, 0, 0x0001_0000, 0, 0, 0, 0x4000_0000],
+    );
 }
 
 fn boxed(name: [u8; 4], parts: &[&[u8]]) -> Vec<u8> {
@@ -310,7 +329,10 @@ fn units(stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         })
         .chain([stream.len()])
         .collect();
-    starts.into_iter().zip(ends).map(|(from, to)| &stream[from..to])
+    starts
+        .into_iter()
+        .zip(ends)
+        .map(|(from, to)| &stream[from..to])
 }
 
 /// RGBA into the planes H.264 takes, in BT.601's narrow range.
@@ -377,8 +399,8 @@ mod tests {
     }
 
     fn numbers(data: &[u8]) -> Vec<u32> {
-        (data.chunks_exact(4))
-            .map(|four| u32::from_be_bytes(four.try_into().unwrap()))
+        (data.as_chunks::<4>().0.iter())
+            .map(|four| u32::from_be_bytes(*four))
             .collect()
     }
 
