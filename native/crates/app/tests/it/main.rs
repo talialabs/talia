@@ -155,6 +155,7 @@ mod real_rows_e;
 mod refused;
 mod releases;
 mod requests;
+mod restored;
 mod restoring;
 mod resume_thread;
 mod rewind;

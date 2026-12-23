@@ -223,7 +223,9 @@ use talia_native_client::thread::{Kind, Older, ThreadView};
 use talia_native_client::threads::snooze::wake_label_changes_in;
 use talia_native_client::time::{Millis, age_changes_in, working_changes_in};
 use talia_native_client::timeline::Row;
-use talia_native_client::{Action, Client, Event, Locked, Opened, Session, Store, View, Wake};
+use talia_native_client::{
+    Action, Client, Event, Locked, NOT_REACHED, News, Opened, Session, Store, View, Wake,
+};
 
 use crate::events_view;
 use crate::field::Field;
@@ -1748,9 +1750,10 @@ impl Main {
             return false;
         };
         let news = client.news();
-        let events: Vec<Event> = std::iter::from_fn(|| client.event()).collect();
+        let mut events: Vec<Event> = std::iter::from_fn(|| client.event()).collect();
         let mut changed = news.is_some();
         if let Some(view) = news {
+            events = self.hear_refused(&view, events);
             self.show(view, tx);
         }
         for event in events {
@@ -1781,6 +1784,34 @@ impl Main {
         self.every_pane(|main| main.take_diff_jump(tx));
         self.each_pane(|main| crate::navigate_view::show(main, tx));
         changed || back
+    }
+
+    /// What was refused for want of a connection was refused before the connection `view` tells
+    /// of: it is heard first, or it would count as lost on that one and never be asked again.
+    /// Gives back what is still to be heard after the view.
+    pub fn hear_refused(&mut self, view: &View, events: Vec<Event>) -> Vec<Event> {
+        let connects = matches!(view.connection, Connection::Connected { .. })
+            && !matches!(self.view.connection, Connection::Connected { .. });
+        if !connects {
+            return events;
+        }
+        let (refused, rest): (Vec<_>, Vec<_>) = events.into_iter().partition(|event| {
+            let refusal = match event {
+                Event::Answered { answer, .. } => answer.as_ref().err(),
+                Event::Access { answer, .. } => answer.as_ref().err(),
+                Event::Fetched { file, .. } => file.as_ref().err(),
+                Event::Streamed {
+                    news: News::Ended(refusal),
+                    ..
+                } => refusal.as_ref(),
+                _ => None,
+            };
+            refusal.is_some_and(|refusal| refusal.tag == NOT_REACHED)
+        });
+        for event in refused {
+            self.heard(event);
+        }
+        rest
     }
 
     /// Something lies over the thread, or in its place: the settings, a page or a dialog. A

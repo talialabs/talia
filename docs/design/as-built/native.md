@@ -4020,6 +4020,28 @@ after Unlock, as after a wrong password in the web app.
 
 ## What is asked before the server is reached
 
+While the first connection to a server is being made, the client library keeps what only asks
+(`Call::read`, a fetched file, the session, a folder's branches) and does it once when the
+connection opens (`client/src/client/early.rs`). The page stays at loading. At the first failure or
+refusal of that connection all of it is answered "Not connected.", so that the page says what is
+wrong. A change is refused at once, as ever. A stream that stays (`Follow::always`: the terminal
+list, preview events and the like) is never refused: it is kept until a connection opens, also
+after failed attempts. For later breaks, every "not reached" answer (a call, the session
+question, a fetched file, an ended stream) that arrives in the same turn as the view that connects
+is heard before that view (`Main::hear_refused`), or it would count as lost on the new
+connection. A terminal that a pane
+draws is opened only once its server is connected, and one that was not reached is opened again;
+a command that waits for its shell is still refused at once and is not run later by itself.
+
+Not covered: after a later break or a failed first attempt, only the pages with their own reading
+again on reconnect do so
+(the pages beside the sidebar with their panel, a pull request with its diff and guide, linked
+issues, relatives' titles). A page closed while its read was held still gets it sent, and the
+answer changes nothing. A "not reached" end of a stream is heard before the values of that stream
+that came in the same turn as the new connection, which are then dropped (that takes a connection,
+values and a break between two turns).
+
+
 After a start the list and the opened threads come from the copy on this computer, and every request
 made then fails at once. So a new thread's folder (its branches, and the folders of a project of
 several) is asked only while connected, and again when the connection is a new one or the project has
