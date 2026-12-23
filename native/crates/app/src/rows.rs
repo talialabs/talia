@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use crate::app::html;
 use crate::html_view;
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Markdown};
+use rune_kit::{Button, ButtonVariant, ControlSize, Markdown, MarkdownStyle};
 use talia_native_client::background::Wake;
 use talia_native_client::events::{self, Failure};
 use talia_native_client::store::Machine;
@@ -432,7 +432,13 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
     let (main, beside) = (shown.links, shown.beside);
     let words = &*main.relabelled(words);
     // What is played stands under the answer, not in its words.
-    let written = talia_native_client::pictures::without_players(words);
+    let mut written = talia_native_client::pictures::without_players(words);
+    // Footnotes are written as numbers, and their notes after the words.
+    let mut notes = None;
+    if let Some(footnoted) = talia_native_client::footnotes::footnoted(&written) {
+        notes = Some(footnoted.notes).filter(|notes| !notes.is_empty());
+        written = footnoted.words.into();
+    }
     let code = &main.code_blocks;
     let count = answer::texts(&written).len();
     // What the find in the thread looks for, and which of this item's hits it is at.
@@ -443,18 +449,21 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
         .filter(|find| find.row.as_deref() == Some(id))
         .and_then(|find| find.hit.as_ref().map(|hit| hit.occurrence));
     let seen = Cell::new(0);
-    let text = |index: usize, part: &tables::Part| {
+    let write = |index: usize, part: &tables::Part, small: Option<&MarkdownStyle>| {
         let key = if index == 0 {
             format!("text:{id}")
         } else {
             format!("text:{id}:{index}")
         };
-        let written = markdown(
+        let mut written = markdown(
             look,
             key.clone(),
             part.words,
             streaming && index + 1 == count,
         );
+        if let Some(small) = small {
+            written = written.style(small.clone());
+        }
         let written = match looked {
             Some(words) => {
                 let mut before = seen.get();
@@ -491,6 +500,7 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
             .child(text)
             .children(copy)
     };
+    let text = |index: usize, part: &tables::Part| write(index, part, None);
     let folds = answer::Folds {
         look,
         id,
@@ -502,7 +512,23 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
         .py(2.0)
         .role("article")
         .label("Answer")
-        .children(answer::parts(&written, &folds, &text));
+        .children(answer::parts(&written, &folds, &text))
+        .children(notes.map(|notes| {
+            // As the web app's `section[data-footnotes]`: under a line, small and muted.
+            let small = look.markdown.clone();
+            let small = small.text(look.muted).body_font(TINY.lh(19.5));
+            let part = tables::Part {
+                words: &notes,
+                table: None,
+            };
+            col()
+                .key("footnotes")
+                .role("group")
+                .label("Footnotes")
+                .mt(20.0)
+                .child(el().h(1.0).w_full().fill(look.line))
+                .child(col().pt(12.0).child(write(count, &part, Some(&small))))
+        }));
     // What it names is got when it is on screen, as a page's pictures are.
     if streaming || !words.contains("![") {
         return answer;
