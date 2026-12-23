@@ -129,11 +129,23 @@ async fn update(
             .is_some_and(|runs| Some(&runs) != installed.as_ref().map(|(folder, _)| folder))
     });
     if is_current && !is_behind {
+        let name = channel.name();
+        // Without a process there is nothing to be behind, and nothing to reach.
+        if let Some((service, _, state)) = &here.service
+            && !state.is_up()
+        {
+            return Ok(format!(
+                "talia {version} is installed already ({name}), and its background service is not \
+                 running: `{}` says why, and `{}` starts it.\n{}",
+                service.command("service status"),
+                service.command("service restart"),
+                here.note
+            ));
+        }
         let what = match here.service {
             Some(_) => "talia and its background service are",
             None => "talia is",
         };
-        let name = channel.name();
         return Ok(format!(
             "{what} already on {version} ({name}).\n{}",
             here.note

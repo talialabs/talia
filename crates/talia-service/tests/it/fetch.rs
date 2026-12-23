@@ -376,6 +376,12 @@ async fn the_newest_release_is_fetched_checked_and_run() {
         said,
         "talia and its background service are already on 0.2.0 (stable).\n"
     );
+    machine.run(Command::Stop).await.unwrap();
+    let said = update(&machine, asked_for()).await.unwrap();
+    let down = "talia 0.2.0 is installed already (stable), and its background service is not \
+                running: ";
+    assert!(said.starts_with(down), "{said}");
+    assert!(said.contains("service restart` starts it."), "{said}");
     // What was installed is known for a version of talia when all of it goes, and
     // so is what an update that was killed has left.
     std::fs::create_dir(apps(&machine).join(".fetching")).unwrap();
