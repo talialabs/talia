@@ -32,6 +32,11 @@ What `native/` does with a thread. The layout of the workspace is in
 
 ## What surprised
 
+- A page of older turns leaves the reader where they were only if the list holds the first
+  message in sight: never the row that loads the page, nor a heading above the oldest message
+  (`rows::heads` with `El::no_scroll_anchor`, in the thread and in a linked one). Rune's
+  `scroll_anchor_off_top` holds nothing at the very top, so the view stays there and asks for
+  every page in turn; the lists do not use it.
 - What the server sends may hold a row newer than the app, or a `null` where
   upstream writes `undefined`. The lists of the thread list and of a
   conversation are read row by row (`client/src/wire.rs`): a row that cannot
