@@ -603,6 +603,10 @@ pub struct Detail {
     pub entry: Entry,
     /// False outside every project's scope, where nothing can be changed.
     pub writable: bool,
+    /// Not of the answer: the session may not write to a forge, so the server would refuse every
+    /// change.
+    #[serde(skip)]
+    pub session_refused: bool,
     pub capabilities: Capabilities,
     pub viewer_permissions: Permissions,
     /// Every state it can be in, the current one included.
@@ -626,6 +630,7 @@ pub struct Detail {
 }
 
 const READ_ONLY: &str = "This issue is outside every project's own scope, so it is read-only here.";
+const NO_WRITE: &str = "Writing to this tracker needs the source-control write scope.";
 
 impl Detail {
     /// # Errors
@@ -638,6 +643,9 @@ impl Detail {
     /// Why nothing about it can be written here.
     #[must_use]
     pub fn blocked(&self) -> Option<&'static str> {
+        if self.session_refused {
+            return Some(NO_WRITE);
+        }
         (!self.writable).then_some(READ_ONLY)
     }
 
@@ -1342,9 +1350,17 @@ mod tests {
         assert_eq!(detail.moves()[0].name, "Closed");
         assert_eq!(detail.comment_blocked(), None);
         value["writable"] = json!(false);
-        let detail = Detail::read(value).unwrap();
+        let detail = Detail::read(value.clone()).unwrap();
         assert!(detail.moves().is_empty());
         assert_eq!(detail.comment_blocked(), Some(READ_ONLY));
+        // A session that may not write to a forge says so before the project does.
+        for writable in [false, true] {
+            value["writable"] = json!(writable);
+            let mut detail = Detail::read(value.clone()).unwrap();
+            detail.session_refused = true;
+            assert!(detail.moves().is_empty());
+            assert_eq!(detail.comment_blocked(), Some(NO_WRITE));
+        }
     }
 
     #[test]

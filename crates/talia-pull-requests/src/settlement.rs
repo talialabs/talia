@@ -136,7 +136,7 @@ impl SettlementPullRequests for Settlement {
             .summaries
             .summary(&reference, false)
             .await
-            .map_err(|failure| cause(failure.detail))?;
+            .map_err(|failure| cause(failure.why()))?;
         summary_of(&found).ok_or_else(|| cause("The pull request's state could not be read."))
     }
 

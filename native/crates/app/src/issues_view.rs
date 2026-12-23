@@ -1499,7 +1499,7 @@ fn header(
                 .child(crumbs.grow(1.0))
                 .children(badge)
                 .children(threads)
-                .child(link)
+                .children(link)
                 .child(dropper(main, "issue-actions", more, Dropdown::Actions)),
         )
         .child(heading(look, id, opened, detail, &entry.title))
@@ -1584,6 +1584,7 @@ fn alerts(look: &Look, opened: &Opened) -> Vec<El> {
 }
 
 fn markdown(look: &Look, key: String, words: &str) -> El {
+    let words = &*talia_native_client::pull_html::readable(words);
     look.typeset(Markdown::new(words), words)
         .key(key)
         .style(look.markdown.clone())

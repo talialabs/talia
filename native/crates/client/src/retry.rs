@@ -125,6 +125,7 @@ mod tests {
             started: None,
             completed: None,
             kind: Kind::User {
+                steer: None,
                 text: "import the log".into(),
                 attachments: vec![json!({"type": "image", "id": "a1"})],
                 context: json!([{"type": "quote", "text": "line 4182"}]),

@@ -503,7 +503,7 @@ thread_local! {
 
 /// The scene of the pull request's page, with a clock the test moves.
 fn timed_pull() -> Runtime<App> {
-    let folder = std::env::temp_dir().join("talia-native-no-session-here");
+    let folder = crate::scene_folder();
     let host = host_with(Store::new(folder), || scenes::NOW + LATER.get());
     let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
     let (_, fill) = { scenes::ALL.iter() }
@@ -591,6 +591,7 @@ const QUESTION: &str = "Merge with 1 of 2 running?";
 #[test]
 fn a_merge_is_asked_for_twice_and_a_refusal_is_said() {
     let mut runtime = timed_pull();
+    click(&mut runtime, "pull-methods");
     click(&mut runtime, "pull-method:squash");
     click(&mut runtime, "pull-merge");
     assert!(says(&runtime, QUESTION));
@@ -921,15 +922,10 @@ fn nothing_of_a_confirmed_merge_is_asked_again_later_and_the_choice_stays() {
     });
     click(&mut runtime, "pull-merge");
     assert!(!asks_again(&runtime, "pullRequests.invalidate"));
-    runtime.click("pull-method:squash");
+    // What was confirmed is what stays chosen: the list of ways does not open.
+    runtime.click("pull-methods");
     settle(&mut runtime);
-    let marked: Vec<String> = { runtime.accessibility_tree().nodes.into_iter() }
-        .filter(|(_, node)| format!("{:?}", node.toggled()) == "Some(True)")
-        .filter_map(|(_, node)| node.label().map(str::to_owned))
-        .collect();
-    assert_eq!(marked, ["Merge"]);
-    let off = { runtime.elements().into_iter() }.filter(|one| one.role == "radio" && one.disabled);
-    assert_eq!(off.count(), 2);
+    assert!(runtime.find("pull-method:squash").is_none());
     answer(&mut runtime, "pullRequests.invalidate", Ok(Value::Null));
     assert!(!asks_again(&runtime, "pullRequests.detail"));
     answer(
@@ -1086,8 +1082,9 @@ fn the_second_press_sends_what_the_first_named_and_nothing_changes_meanwhile() {
     });
     pass(&mut runtime, 500);
     click(&mut runtime, "pull-merge");
-    runtime.click("pull-method:squash");
+    runtime.click("pull-methods");
     settle(&mut runtime);
+    assert!(runtime.find("pull-method:squash").is_none());
     answer_read(&mut runtime, Ok(pull_detail(json!({}))));
     let merge = asked(&runtime, "pullRequests.runAction").expect("the merge");
     assert_eq!(merge["mergeMethod"], "merge");

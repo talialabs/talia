@@ -15,6 +15,8 @@ use super::Main;
 use super::notices::Notice;
 use super::pages::Page;
 
+mod sweep;
+
 /// The host's work on an action can take a while.
 const ACT_WITHIN: Duration = Duration::from_secs(120);
 /// What was pressed is sent within this, or not at all.
@@ -33,6 +35,8 @@ pub struct State {
     may_write: Option<bool>,
     may_operate: Option<bool>,
     session_asked: bool,
+    /// A drag over "Close", and the batches it started.
+    sweeps: sweep::Sweeps,
 }
 
 impl State {
@@ -66,6 +70,11 @@ impl State {
                 }
             }
         }
+    }
+
+    /// Whether a row's action was sent, or about to be, and has no answer yet.
+    pub(super) fn on_their_way(&self) -> bool {
+        !self.running.is_empty()
     }
 
     pub(super) fn forget_hosts(&mut self) {
@@ -293,6 +302,7 @@ impl Main {
     pub fn note_pull_session(&mut self, session: &Value) {
         self.pull_review.may_write = Some(pull_review::may_write(session));
         self.pull_review.may_operate = Some(pull_review::may_operate(session));
+        self.lock_issues(!self.pull_may_write());
     }
 
     /// The forge may have something new to say of this one.

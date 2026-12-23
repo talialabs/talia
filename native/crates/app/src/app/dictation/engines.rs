@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use rune::TextEdit;
 use serde_json::Value;
 use talia_native_client::Action;
+use talia_native_client::dictation::browser::Sort;
 use talia_native_client::dictation::vocabulary::{Word, vocabulary};
 use talia_native_client::dictation::{
     Ask, Capabilities, Capture, Heard, Model, ModelChange, Models, NO_ANSWER, Options, Way,
@@ -13,7 +14,7 @@ use talia_native_client::dictation::{
 };
 use talia_native_client::time::Millis;
 
-use super::{Main, Notice, Open, Page};
+use super::{Main, Notice, Open, Page, Pick};
 use crate::microphone::{Hear, Opened, REFUSED};
 
 const INTERRUPTED: &str = "Voice recording was interrupted.";
@@ -78,8 +79,48 @@ struct Sent {
     id: String,
 }
 
+/// What the person has asked the list of models for. Gone when the page is left.
+#[derive(Default)]
+pub struct Browser {
+    search: TextEdit,
+    language_search: TextEdit,
+    /// None until the person has chosen: their own language is then taken.
+    languages: Option<Vec<String>>,
+    pub sort: Sort,
+    pub downloaded_only: bool,
+}
+
+impl Browser {
+    #[must_use]
+    pub fn search(&self) -> &TextEdit {
+        &self.search
+    }
+
+    #[must_use]
+    pub fn language_search(&self) -> &TextEdit {
+        &self.language_search
+    }
+}
+
+/// The primary codes of the languages the system's locale names, the first first.
+fn system_languages() -> Vec<String> {
+    ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .iter()
+        .filter_map(|name| std::env::var(name).ok())
+        .filter(|value| !value.is_empty())
+        .filter_map(|value| {
+            let code = value.split(['_', '-', '.', '@']).next()?.to_lowercase();
+            (code.len() > 1 && code != "posix").then_some(code)
+        })
+        .take(1)
+        .collect()
+}
+
 #[derive(Default)]
 pub(super) struct State {
+    browser: Browser,
+    /// What the system says the person reads; asked once.
+    preferred: Option<Vec<String>>,
     /// The path of a file that is on the server already, as typed.
     path: TextEdit,
     sent: Vec<Sent>,
@@ -113,6 +154,7 @@ impl Main {
     /// The page is left: nothing is looked at again, and nothing records.
     pub fn leave_voice_engines(&mut self) {
         self.close_model_test();
+        self.dictation.engines.browser = Browser::default();
         if std::mem::take(&mut self.dictation.engines.watching) {
             self.dictation.models_asked = 0;
             self.act(Action::Voice(Ask::ModelsUnseen));
@@ -198,6 +240,79 @@ impl Main {
             }
             _ => {}
         }
+    }
+
+    #[must_use]
+    pub fn model_browser(&self) -> &Browser {
+        &self.dictation.engines.browser
+    }
+
+    pub fn model_search_mut(&mut self) -> &mut TextEdit {
+        &mut self.dictation.engines.browser.search
+    }
+
+    pub fn model_language_search_mut(&mut self) -> &mut TextEdit {
+        &mut self.dictation.engines.browser.language_search
+    }
+
+    pub fn clear_model_search(&mut self) {
+        self.dictation.engines.browser.search.replace_text("");
+    }
+
+    /// The person's own languages, for what is offered first.
+    #[must_use]
+    pub fn preferred_languages(&self) -> Vec<String> {
+        let kept = self.dictation.engines.preferred.clone();
+        kept.unwrap_or_else(system_languages)
+    }
+
+    pub fn set_preferred_languages(&mut self, languages: Vec<String>) {
+        self.dictation.engines.preferred = Some(languages);
+    }
+
+    /// The languages the models are chosen by.
+    #[must_use]
+    pub fn model_languages(&self, models: &[Model]) -> Vec<String> {
+        if let Some(chosen) = &self.dictation.engines.browser.languages {
+            return chosen.clone();
+        }
+        let spoken = |code: &String| models.iter().any(|one| one.languages.contains(code));
+        let own = self.preferred_languages().into_iter().find(spoken);
+        own.into_iter().collect()
+    }
+
+    /// Adds or takes away one language of the filter; none is "All languages".
+    pub fn choose_model_language(&mut self, code: Option<&str>) {
+        let mut chosen = self.model_languages(self.listed_models());
+        match code {
+            None => chosen.clear(),
+            Some(code) => match chosen.iter().position(|one| one == code) {
+                Some(at) => {
+                    chosen.remove(at);
+                }
+                None => chosen.push(code.to_owned()),
+            },
+        }
+        self.dictation.engines.browser.languages = Some(chosen);
+    }
+
+    /// Opens or closes the list of languages or of orders.
+    pub fn open_model_menu(&mut self, pick: Option<Pick>) {
+        self.dictation
+            .engines
+            .browser
+            .language_search
+            .replace_text("");
+        self.pick_voice(pick);
+    }
+
+    pub fn sort_models(&mut self, sort: Sort) {
+        self.dictation.engines.browser.sort = sort;
+    }
+
+    pub fn toggle_downloaded_only(&mut self) {
+        let browser = &mut self.dictation.engines.browser;
+        browser.downloaded_only = !browser.downloaded_only;
     }
 
     #[must_use]

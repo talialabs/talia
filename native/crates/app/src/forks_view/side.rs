@@ -2,8 +2,8 @@
 //! with its own field (`SideThreadPane`), which also shows a subagent.
 
 use rune::{
-    ClipboardContent, Color, El, FileDialogOptions, GrowthSpec, Icon, KeyEvent, ScrollSpec, Shadow,
-    Tx, col, el, icon, memo, row, text,
+    ClipboardContent, Color, El, FileDialogOptions, GrowthSpec, Icon, KeyEvent, PointerPress,
+    ScrollSpec, Shadow, Tx, col, el, icon, memo, row, text,
 };
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
@@ -87,6 +87,7 @@ fn entry(look: &Look, line: SideLine) -> El {
         .items_center()
         .radius(7.0)
         .hover_fill(look.hover)
+        .on_secondary_press(crate::small_menu_view::side(&thread))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.open_related(&thread);
@@ -438,6 +439,7 @@ fn side_row(app: &App, main: &Main, of_row: &str, index: usize, revision: u64, d
         aside: &aside,
         root: main.view.shell.thread(of_row).map(|row| &*row.root),
         tight,
+        joined: (index.checked_sub(1).and_then(|at| chat.rows.get(at))).is_some_and(rows::is_own),
         pictures: main.sent_pictures(),
         seen: main.seen(),
         code: &main.code_blocks,
@@ -463,6 +465,7 @@ fn side_row(app: &App, main: &Main, of_row: &str, index: usize, revision: u64, d
         main.revision,
         main.pane(),
         around.clone(),
+        main.tall.get(line.key()).copied(),
     );
     let deps = (
         revision,
@@ -496,7 +499,10 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         // A quoted answer is a chip in the field, as in the thread's.
         .pill_icon(crate::composer::pill_sign)
         .pill_colors(look.link.alpha(0.0), Some(look.link))
-        .pill_copy_text(|link| Some(link.to_owned()))
+        .pill_copy_text(crate::app::quotes::copy_of)
+        .on_pill_press(|app: &mut App, link, _: PointerPress, _: &mut Tx| {
+            app.main_mut().is_some_and(|main| main.open_mention(link))
+        })
         .on_edit(move |app: &mut App| app.field_of(pane, |main| main.side_field(&edited)))
         .on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
             composer::paste(app, event, &pasted)
@@ -516,8 +522,10 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
                 if crate::writing_view::picture_of(main, content, &secret) {
                     return true;
                 }
-                let linked = { main.side_field(&secret) }
-                    .and_then(|field| crate::writing_view::with_links(content, field));
+                let linked = crate::app::quotes::foreign(content.text()).or_else(|| {
+                    { main.side_field(&secret) }
+                        .and_then(|field| crate::writing_view::with_links(content, field))
+                });
                 match linked {
                     Some(text) => {
                         main.paste_side_linked(&secret, &text);

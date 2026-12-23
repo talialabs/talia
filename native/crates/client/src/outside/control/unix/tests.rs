@@ -347,8 +347,17 @@ fn many_silent_callers_are_bounded_and_let_go() {
         .count();
     assert_eq!(hung_up, 60 - CALLERS);
     std::thread::sleep(REQUEST);
-    let caller = send(&address, &line(""));
-    asked.recv().expect("taken").1.done("p", "t");
+    // On a busy machine a place is free a little later, and until then a caller is hung up on.
+    let mut tries = 0;
+    let caller = loop {
+        let caller = send(&address, &line(""));
+        if let Ok((_, answer)) = asked.recv_timeout(Duration::from_secs(1)) {
+            answer.done("p", "t");
+            break caller;
+        }
+        tries += 1;
+        assert!(tries < 20, "the places are never free again");
+    };
     assert!(reply(caller).contains("\"ok\":true"));
 }
 

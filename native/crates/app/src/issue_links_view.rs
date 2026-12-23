@@ -283,7 +283,17 @@ fn more(look: &Look, expanded: bool, rest: usize) -> El {
 
 /// The button in an issue's head: links it to the thread it stands beside, or takes that link
 /// away; where it stands on its own, asks for a thread.
-pub fn link_button(look: &Look, main: &Main, id: &str, opened: &Opened, beside: bool) -> El {
+pub fn link_button(
+    look: &Look,
+    main: &Main,
+    id: &str,
+    opened: &Opened,
+    beside: bool,
+) -> Option<El> {
+    // Linking changes a thread: the web app has no button for a session that may not.
+    if !main.pull_may_operate() {
+        return None;
+    }
     let thread = main.thread_id().filter(|_| beside).map(str::to_owned);
     let mut links = main.linked_issues().iter();
     let here = thread.is_some() && links.any(|l| l.reference().same_issue(&opened.reference));
@@ -293,14 +303,15 @@ pub fn link_button(look: &Look, main: &Main, id: &str, opened: &Opened, beside: 
         (&icons::LINK, "Link to thread")
     };
     let id = id.to_owned();
-    tool(look, "issue-link", sign, words)
+    let button = tool(look, "issue-link", sign, words)
         .aria_disabled(opened.linking)
         .on_press(move |app: &mut App| {
             act(app, |main| match &thread {
                 Some(thread) => main.link_issue(&id, thread, here),
                 None => main.pick_issue_thread(&id),
             });
-        })
+        });
+    Some(button)
 }
 
 fn query(app: &mut App) -> &mut TextEdit {

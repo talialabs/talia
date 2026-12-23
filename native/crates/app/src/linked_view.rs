@@ -31,7 +31,7 @@ pub fn pane(app: &App, main: &Main, dark: bool, machine: &str, thread: &str) -> 
     let via = main.machine_name().to_owned();
     let working = read.view().is_some_and(linked::working);
     let body = match read.view() {
-        Some(_) => conversation(dark, read, machine, thread, main.linked_revision()),
+        Some(_) => conversation(main, dark, read, machine, thread),
         None => waiting(look, read, machine, thread),
     };
     let warning = read.view().and(read.failure()).map(|failure| {
@@ -186,7 +186,9 @@ fn footer(look: &Look, label: &str, via: &str, working: bool) -> El {
         .child(bar)
 }
 
-fn conversation(dark: bool, read: &Read, machine: &str, thread: &str, revision: u64) -> El {
+fn conversation(main: &Main, dark: bool, read: &Read, machine: &str, thread: &str) -> El {
+    // Its rows are built when they are scrolled to: they ask for the server of this pane by it.
+    let (pane, revision) = (main.pane(), main.linked_revision());
     let at = (machine.to_owned(), thread.to_owned());
     let (of_key, of_row, of_height, of_older) = (at.clone(), at.clone(), at.clone(), at.clone());
     let older = read.view().map_or(Older::None, |view| view.older);
@@ -204,48 +206,19 @@ fn conversation(dark: bool, read: &Read, machine: &str, thread: &str, revision: 
             count,
             80.0,
             move |app: &App, index| {
-                let read = app
-                    .main()
-                    .and_then(|main| main.linked(&of_key.0, &of_key.1));
+                let read =
+                    { app.main_with(pane) }.and_then(|main| main.linked(&of_key.0, &of_key.1));
                 let row = read.and_then(|read| read.rows.get(index));
                 row.map_or("", Row::key).into()
             },
             move |app: &App, index| {
-                let Some(main) = app.main() else { return el() };
-                let Some(read) = main.linked(&of_row.0, &of_row.1) else {
-                    return el();
-                };
-                let Some(line) = read.rows.get(index) else {
-                    return el();
-                };
-                let tight = read.rows.get(index + 1).is_some_and(|next| match next {
-                    Row::Item(item) => crate::rows::is_step(item),
-                    Row::Group { .. } | Row::Live { .. } => true,
-                    _ => false,
-                });
-                let aside = main.linked_aside(read, line);
-                let now =
-                    matches!(line, Row::Working { paused: None, .. }).then_some(app.now / 1_000);
-                let deps = (
-                    main.linked_revision(),
-                    dark,
-                    now,
-                    main.code_blocks.version(),
-                    main.pane(),
-                    talia_native_client::time::hour12(),
-                );
-                // It is built when it is scrolled to, so the walk over the pane misses it.
-                memo(line.key(), deps, || {
-                    let look = app.look(dark);
-                    let open = main.open.contains(line.key());
-                    let row = rows::view(app, main, look, dark, read, line, &aside, open, tight);
-                    pane_view::own(main.pane(), row)
-                })
+                let row = |main: &Main| conversation_row(app, main, &of_row, index, dark);
+                app.drawn_pane(pane, row).unwrap_or_else(el)
             },
         )
         .virtual_rows_version(revision)
         .virtual_row_estimates(move |app: &App, index| {
-            let read = app.main()?.linked(&of_height.0, &of_height.1)?;
+            let read = app.main_with(pane)?.linked(&of_height.0, &of_height.1)?;
             Some(thread::estimate(read.rows.get(index)?))
         })
         .on_visible_rows(move |app: &mut App, visible| {
@@ -266,4 +239,41 @@ fn conversation(dark: bool, read: &Read, machine: &str, thread: &str, revision: 
         .scroll(ScrollSpec { stick_bottom: true })
         .scroll_anchor_off_top()
         .child(drawn)
+}
+
+fn conversation_row(
+    app: &App,
+    main: &Main,
+    (machine, thread): &(String, String),
+    index: usize,
+    dark: bool,
+) -> El {
+    let Some(read) = main.linked(machine, thread) else {
+        return el();
+    };
+    let Some(line) = read.rows.get(index) else {
+        return el();
+    };
+    let tight = read.rows.get(index + 1).is_some_and(|next| match next {
+        Row::Item(item) => crate::rows::is_step(item),
+        Row::Group { .. } | Row::Live { .. } => true,
+        _ => false,
+    });
+    let aside = main.linked_aside(read, line);
+    let now = matches!(line, Row::Working { paused: None, .. }).then_some(app.now / 1_000);
+    let deps = (
+        main.linked_revision(),
+        dark,
+        now,
+        main.code_blocks.version(),
+        main.pane(),
+        talia_native_client::time::hour12(),
+    );
+    // It is built when it is scrolled to, so the walk over the pane misses it.
+    memo(line.key(), deps, || {
+        let look = app.look(dark);
+        let open = main.open.contains(line.key());
+        let row = rows::view(app, main, look, dark, read, line, &aside, open, tight);
+        pane_view::own(main.pane(), row)
+    })
 }
