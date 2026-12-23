@@ -3,6 +3,7 @@
 
 use std::pin::Pin;
 use std::sync::Arc;
+use std::time::Duration;
 
 use talia_contracts::{
     OrchestrationV2ProviderFailureClass as FailureClass,
@@ -10,10 +11,12 @@ use talia_contracts::{
     OrchestrationV2ThreadLaunchWorkspaceStrategy as WorkspaceStrategy,
 };
 use talia_kernel::{
-    DispatchError, HandoffError, HandoffRun, RecentRuns, RecordFilter, StartNext, SwitchHandoffs,
-    SwitchHistory, SwitchPlan, SwitchStart, SwitchTransition, ThreadGuard,
+    DispatchError, HandoffError, HandoffRun, RecentRuns, RecordFilter, SinkError, StartNext,
+    SwitchHandoffs, SwitchHistory, SwitchPlan, SwitchStart, SwitchTransition, ThreadGuard,
 };
 use talia_model::*;
+use talia_prims::random::SystemRandom;
+use talia_prims::schedule::Schedule;
 use talia_provider::ProviderAdapter;
 use talia_rules as rules;
 use talia_rules::GoalCommand;
@@ -773,7 +776,22 @@ impl Queue {
     ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
         Box::pin(async move {
             // Outside the lock, which the rewind needs.
-            let waited = self.services().outbox.get().wait_settled(&effect).await;
+            let outbox = self.services().outbox.get();
+            let clock = self.services().env.get().clock.clone();
+            let schedule = Schedule::exponential(Duration::from_millis(100)).times(3);
+            let waited = talia_prims::schedule::retry(
+                &schedule,
+                clock.as_ref(),
+                &SystemRandom,
+                |_: &SinkError| true,
+                || outbox.wait_settled(&effect),
+            );
+            // The start looks into the outbox again, so it goes ahead also
+            // when the wait keeps failing (`Orchestrator.ts:3231-3236`).
+            if let Err(error) = waited.await {
+                let error = &error as &dyn std::error::Error;
+                tracing::warn!(%thread_id, error, "could not wait for a rewind");
+            }
             let dispatcher = self.services().dispatcher.get();
             let lock = dispatcher.lock_thread(&thread_id).await;
             {
@@ -785,11 +803,7 @@ impl Queue {
                 }
                 rewinds.remove(&thread_id);
             }
-            let result = match waited {
-                Ok(_) => self.start(&lock, options).await.map(drop),
-                Err(error) => Err(projection(&thread_id, error)),
-            };
-            if let Err(error) = result {
+            if let Err(error) = self.start(&lock, options).await {
                 tracing::warn!(
                     %thread_id,
                     error = &error as &dyn std::error::Error,

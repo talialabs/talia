@@ -3,10 +3,11 @@
 use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
+use talia_native::app::settings::Page;
 use talia_native_client::{Action, Event, Refusal};
 
 use crate::threads::{asked, choose, right_click};
-use crate::window::{actions, toast, toasted};
+use crate::window::{actions, main_of, toast, toasted};
 use crate::{enter, scene, scene_with, settle};
 use talia_native::{SIZE, scenes};
 
@@ -206,16 +207,7 @@ fn the_keys_pass_over_the_threads_of_a_closed_group() {
 #[test]
 fn a_group_is_taken_apart_from_its_heading() {
     let (mut runtime, _folder) = apart("thread-groups");
-    let [x, y, w, h] = runtime
-        .elements()
-        .iter()
-        .find(|one| one.accessible_name.as_deref() == Some("Lamps, 2"))
-        .expect("the heading")
-        .rect;
-    runtime.secondary_down(x + w / 2.0, y + h / 2.0);
-    runtime.secondary_up(x + w / 2.0, y + h / 2.0);
-    settle(&mut runtime);
-    assert_eq!(entries(&runtime), ["Edit group", "Ungroup threads"]);
+    heading_menu(&mut runtime);
     choose(&mut runtime, "Ungroup threads");
     assert!(dialog_open(&runtime));
     runtime.click("thread-group-confirm");
@@ -224,4 +216,148 @@ fn a_group_is_taken_apart_from_its_heading() {
     let threads: Vec<&Value> = commands.iter().map(|one| &one["threadId"]).collect();
     assert_eq!(threads, ["t2", "t3"]);
     assert!(commands.iter().all(|one| one["group"] == Value::Null));
+}
+
+#[test]
+fn labs_warns_once_and_then_has_the_switches_that_work() {
+    let (mut runtime, _folder) = apart("thread-groups");
+    let open = |runtime: &mut Runtime<App>| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.open_settings(Page::Labs);
+        });
+        settle(runtime);
+    };
+    open(&mut runtime);
+    assert!(runtime.find("labs-warning").is_some());
+    assert!(runtime.find("set-thread-groups").is_none());
+    runtime.click("labs-back");
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::General));
+
+    open(&mut runtime);
+    runtime.click("labs-accept");
+    settle(&mut runtime);
+    for switch in [
+        "set-thread-groups",
+        "set-workflows-beta",
+        "set-mcp-gateway-beta",
+    ] {
+        assert!(runtime.find(switch).is_some(), "{switch}");
+    }
+    open(&mut runtime);
+    assert!(runtime.find("labs-warning").is_none());
+
+    runtime.click("set-thread-groups");
+    settle(&mut runtime);
+    let (_, change) = asked(&runtime, "server.updateSettings").expect("a change");
+    assert_eq!(change.payload["patch"]["threadGroupsEnabled"], false);
+}
+
+/// The commands of a type, by the thread each is about.
+fn about(runtime: &Runtime<App>, kind: &str) -> Vec<String> {
+    let calls = actions(runtime).iter().filter_map(|action| match action {
+        Action::Call { call, .. } if call.payload["type"] == kind => {
+            call.payload["threadId"].as_str().map(str::to_owned)
+        }
+        _ => None,
+    });
+    calls.collect()
+}
+
+fn heading_menu(runtime: &mut Runtime<App>) {
+    let [x, y, w, h] = runtime
+        .elements()
+        .iter()
+        .find(|one| one.accessible_name.as_deref() == Some("Lamps, 2"))
+        .expect("the heading")
+        .rect;
+    runtime.secondary_down(x + w / 2.0, y + h / 2.0);
+    runtime.secondary_up(x + w / 2.0, y + h / 2.0);
+    settle(runtime);
+}
+
+#[test]
+fn a_heading_acts_on_every_thread_under_it() {
+    let (mut runtime, _folder) = apart("thread-groups");
+    heading_menu(&mut runtime);
+    assert_eq!(
+        entries(&runtime),
+        [
+            "New thread in group",
+            "Pin group",
+            "Settle group",
+            "Snooze group",
+            "Edit group",
+            "Ungroup threads"
+        ]
+    );
+    choose(&mut runtime, "Pin group");
+    // Each pin goes to the top, so the last is pinned first.
+    assert_eq!(about(&runtime, "thread.pin"), ["t3", "t2"]);
+
+    heading_menu(&mut runtime);
+    choose(&mut runtime, "Settle group");
+    assert_eq!(about(&runtime, "thread.settle"), ["t2", "t3"]);
+}
+
+#[test]
+fn a_new_thread_from_a_heading_starts_in_its_group() {
+    let (mut runtime, _folder) = apart("thread-groups");
+    heading_menu(&mut runtime);
+    choose(&mut runtime, "New thread in group");
+    settle(&mut runtime);
+    enter(&mut runtime, "Trim the wick");
+    settle(&mut runtime);
+    let (_, launch) = asked(&runtime, "orchestration.launchThread").expect("a launch");
+    assert_eq!(launch.payload["group"]["id"], "g-lamps");
+}
+
+#[test]
+fn with_groups_the_numbers_beside_the_rows_count_as_the_list_is_drawn() {
+    let (mut runtime, _folder) = apart("thread-groups");
+    runtime.update(|app, tx| app.hold_modifiers(crate::keyboard::primary(), tx));
+    settle(&mut runtime);
+    runtime.update(|app, _| {
+        let now = app.time();
+        app.hints_due(now + 300);
+    });
+    settle(&mut runtime);
+    let number = |runtime: &Runtime<App>, thread| runtime.state.row_hint("", thread);
+    let key = |number: usize| {
+        let key = if cfg!(target_os = "macos") {
+            "⌘"
+        } else {
+            "Ctrl+"
+        };
+        Some(format!("{key}{number}"))
+    };
+    // The groups are drawn above the rest: Lamps (t2, t3), Harbour (t5), then t1 and t4.
+    for (at, thread) in ["t2", "t3", "t5", "t1", "t4"].into_iter().enumerate() {
+        assert_eq!(number(&runtime, thread), key(at + 1), "{thread}");
+    }
+    // And the numbers that are drawn run down the list in that order.
+    let elements = runtime.elements();
+    let mut drawn: Vec<(f32, String)> = (elements.iter())
+        .filter(|one| one.key.as_deref() == Some("jump-hint"))
+        .filter_map(|cap| {
+            let [x, y, w, h] = cap.rect;
+            let inside = |at: [f32; 4]| at[0] >= x && at[1] >= y && at[0] < x + w && at[1] < y + h;
+            let text = elements.iter().filter(|one| inside(one.rect));
+            let mut text = text.filter_map(|one| one.text.clone());
+            Some((
+                y,
+                text.find(|text| text.starts_with("Ctrl+") || text.starts_with('⌘'))?,
+            ))
+        })
+        .collect();
+    drawn.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let drawn: Vec<Option<String>> = drawn.into_iter().map(|(_, text)| Some(text)).collect();
+    assert_eq!(drawn, (1..=5).map(key).collect::<Vec<_>>());
+    // A closed group's threads have no key, and those below move up.
+    runtime.click("group-active-g-lamps");
+    settle(&mut runtime);
+    assert_eq!(number(&runtime, "t2"), None);
+    assert_eq!(number(&runtime, "t5"), key(1));
+    assert_eq!(number(&runtime, "t4"), key(3));
 }

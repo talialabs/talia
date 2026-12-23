@@ -5,6 +5,7 @@ use rune_kit::markdown::{Block, Dialect, Inline, Style, parse_with};
 use serde_json::Value;
 use talia_native::app::settings::Page;
 
+use crate::appearance;
 use crate::window::main_of;
 use crate::{scene, settle};
 
@@ -18,11 +19,11 @@ fn math_is_typeset_only_when_the_setting_says_so() {
             .open_settings(Page::Appearance);
     });
     settle(&mut runtime);
-    runtime.click("set-math-rendering");
+    appearance::click(&mut runtime, "set-math-rendering");
     settle(&mut runtime);
     assert!(!main_of(&runtime).device().on("mathRenderingEnabled"));
     assert!(!runtime.state.look(false).math);
-    runtime.click("set-math-rendering");
+    appearance::click(&mut runtime, "set-math-rendering");
     settle(&mut runtime);
     assert!(runtime.state.look(false).math);
 }

@@ -351,7 +351,8 @@ impl App {
     pub fn row_hint(&self, server: &str, thread: &str) -> Option<String> {
         let keys = self.shown_jump_keys()?;
         let main = self.main()?;
-        let at = if self.several_servers() {
+        // With several servers or with groups the jump goes by the list as it is drawn.
+        let at = if self.several_servers() || self.lists_groups() {
             (self.stops(main, &self.one_list(main)).iter())
                 .position(|(_, on, id)| **on == *server && id == thread)?
         } else if server == self.shown_server() {

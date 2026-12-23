@@ -381,9 +381,7 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                 } else {
                     (false, None)
                 };
-                // Not with groups: the keys then go by the list as it is drawn.
                 let hint = app.row_hint(server, &thread.id);
-                let hint = hint.filter(|_| !app.lists_groups());
                 let version = (
                     (
                         &thread.title,
