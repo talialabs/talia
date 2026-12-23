@@ -656,6 +656,7 @@ impl Endpoint {
             tools: self.tools.get(),
             caller,
             loaded: &self.loaded,
+            sessions: self.credentials.sessions(),
             list_changed: AtomicBool::new(false),
             server_version: self.server_version,
         }

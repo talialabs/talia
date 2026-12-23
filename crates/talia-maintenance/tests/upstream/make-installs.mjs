@@ -26,6 +26,12 @@ const Resolver = await load(
 const Claude = await load(NodePath.join(server, "src/provider/Drivers/ClaudeMaintenance.ts"));
 const Fx = await load(NodePath.join(upstream, "packages/provider-fx/src/server/maintenance.ts"));
 const Pi = await load(NodePath.join(upstream, "packages/provider-pi/src/server/maintenance.ts"));
+const Muse = await load(NodePath.join(upstream, "packages/provider-muse/src/server/maintenance.ts"));
+const LatestVersions = await load(
+  NodePath.join(upstream, "packages/provider-core/src/server/ProviderLatestVersions.ts"),
+);
+const HttpClient = await dependency("effect/http/HttpClient");
+const HttpClientResponse = await dependency("effect/http/HttpClientResponse");
 
 // The drivers' definitions that upstream does not export, as their files have them.
 const codexHome = (path) => {
@@ -122,6 +128,7 @@ for (const layout of cases) {
     opencode,
     fx: Fx.makeFxMaintenance(Effect.succeed("2.0.0")),
     pi: Pi.PiMaintenanceResolver,
+    muse: Muse.museMaintenance,
   });
   const agy = Effect.gen(function* () {
     return yield* Antigravity.resolveAntigravityPathMaintenance({
@@ -150,6 +157,56 @@ for (const layout of cases) {
   );
   const update = capabilities.update;
   const relative = (text) => text.replaceAll(root, "ROOT");
+  if (layout.driver === "muse") {
+    // The note of an installed 1.4.4-R2 when every channel names 1.4.4-R10.
+    const asked = [];
+    const client = HttpClient.make((request) => {
+      asked.push(request.url);
+      const answer = new Response(JSON.stringify({ version: "1.4.4-R10" }));
+      return Effect.succeed(HttpClientResponse.fromWeb(request, answer));
+    });
+    const snapshot = await Effect.runPromise(
+      Effect.gen(function* () {
+        return yield* Muse.enrichMuseSnapshot({
+          snapshot: {
+            driver: "muse",
+            enabled: true,
+            installed: true,
+            version: "1.4.4-R2",
+            checkedAt: "1970-01-01T00:00:00.000Z",
+          },
+          maintenanceCapabilities: capabilities,
+          enableProviderUpdateChecks: true,
+          environment: env,
+        }).pipe(
+          Effect.provideService(HttpClient.HttpClient, client),
+          Effect.provideService(
+            LatestVersions.ProviderLatestVersions,
+            yield* LatestVersions.make(),
+          ),
+        );
+      }).pipe(Effect.scoped),
+    );
+    const variables = Object.entries(update?.env ?? {})
+      .filter(([name]) => name.startsWith("MUSE_"))
+      .sort();
+    expected[layout.name] = JSON.parse(
+      relative(
+        JSON.stringify({
+          asked,
+          advisory: { ...snapshot.versionAdvisory, checkedAt: "1970-01-01T00:00:00.000Z" },
+          update: update && {
+            executable: update.executable,
+            args: update.args,
+            lockKey: update.lockKey,
+            variables: Object.fromEntries(variables),
+          },
+        }),
+      ),
+    );
+    NodeFS.rmSync(root, { recursive: true, force: true });
+    continue;
+  }
   if (layout.driver === "antigravity") {
     // The note of an installed 1.0.0 when the channel names 2.0.0.
     const advisory = Resolver.createProviderVersionAdvisory({
@@ -197,6 +254,30 @@ for (const layout of cases) {
   NodeFS.rmSync(root, { recursive: true, force: true });
 }
 NodeFS.rmSync(cut, { recursive: true, force: true });
+// The order of Muse's versions, which semver alone would get wrong.
+const pairs = [
+  ["1.4.4-R2", "1.4.4-R10"],
+  ["1.4.4-R2", "1.4.4-R2"],
+  ["1.4.4-R2", "1.4.4-R2.1"],
+  ["1.4.4-R2.1", "1.4.4-R3"],
+  ["1.4.4-R2.0", "1.4.4-R2"],
+  ["1.4.4", "1.4.4-R3"],
+  ["1.4.4-R3", "1.4.4"],
+  ["1.4.4-R3", "1.4.5"],
+  ["1.4.5-R1", "1.4.4-R9"],
+  ["1.10.0-R1", "1.9.0-R9"],
+  ["2.0.0", "1.4.4-R9"],
+];
+NodeFS.writeFileSync(
+  NodePath.join(here, "expected-muse-order.json"),
+  `${JSON.stringify(
+    pairs.map(([current, latest]) => [
+      current,
+      latest,
+      Math.sign(Muse.compareMuseVersions(current, latest)),
+    ]),
+  )}\n`,
+);
 NodeFS.writeFileSync(
   NodePath.join(here, "expected-installs.json"),
   `${JSON.stringify(expected, null, 2)}\n`,

@@ -16,7 +16,7 @@ const PLANNER_RESPONSE: i64 = 15;
 const ERROR_MESSAGE: i64 = 17;
 
 /// An agent of a version that takes a second prompt into a turn.
-fn agent() -> Agent {
+pub(crate) fn agent() -> Agent {
     let agy = agy();
     Agent::new(move |method, params| match agy(method, params) {
         Reply::Result(mut result) if method == "initialize" => {
@@ -28,7 +28,10 @@ fn agent() -> Agent {
 }
 
 /// A session with a turn whose prompt is out, and its profile.
-async fn prompted(folder: &Path, agent: &Agent) -> (Session, talia_acp::testing::Heard, PathBuf) {
+pub(crate) async fn prompted(
+    folder: &Path,
+    agent: &Agent,
+) -> (Session, talia_acp::testing::Heard, PathBuf) {
     let flavor = flavor(folder);
     let profile = flavor.instance.profile.clone();
     // `agy` has its folder of logs before it is sent a prompt.
@@ -40,7 +43,7 @@ async fn prompted(folder: &Path, agent: &Agent) -> (Session, talia_acp::testing:
 }
 
 /// Adds steps to the log of the session: type, status and payload.
-fn log(profile: &Path, steps: &[(i64, i64, &[u8])]) {
+pub(crate) fn log(profile: &Path, steps: &[(i64, i64, &[u8])]) {
     let file = profile.join("antigravity-acp/conversations/native-1.db");
     let database = Connection::open(file).unwrap();
     let table = "CREATE TABLE IF NOT EXISTS steps (idx INTEGER PRIMARY KEY, step_type INTEGER, \
