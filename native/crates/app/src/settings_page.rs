@@ -127,7 +127,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             )
             .children(
                 main.has_speaker()
-                    .then(|| crate::read_aloud_view::settings(look, main)),
+                    .then(|| crate::read_aloud_view::settings(look, main, &mut layer)),
             ),
         Page::Providers => providers(look, main, &mut layer),
         Page::Threads => threads(look, main, &mut layer),

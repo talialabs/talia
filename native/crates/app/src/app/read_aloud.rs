@@ -35,6 +35,8 @@ pub struct State {
     settings: Settings,
     /// Asked for the settings page: the question's number, and its answer.
     catalog: Option<Question>,
+    /// A hosted provider waits for the user's word on the settings page.
+    confirming: Option<Provider>,
     reading: Option<Reading>,
     next: u64,
 }
@@ -110,6 +112,9 @@ impl App {
     }
 
     pub fn choose_reader(&mut self, provider: Provider) {
+        if let Some(main) = self.main_mut() {
+            main.confirm_reader(None);
+        }
         self.change_reading(|settings| {
             if settings.provider != provider {
                 settings.provider = provider;
@@ -161,6 +166,16 @@ impl Main {
     #[must_use]
     pub fn reads_aloud(&self) -> bool {
         self.has_speaker() && self.read_aloud.settings.provider != Provider::Off
+    }
+
+    #[must_use]
+    pub fn reader_confirming(&self) -> Option<Provider> {
+        self.read_aloud.confirming
+    }
+
+    /// Asks the user before answers are sent to a provider.
+    pub fn confirm_reader(&mut self, provider: Option<Provider>) {
+        self.read_aloud.confirming = provider;
     }
 
     /// The system's voices, for the settings page.

@@ -197,3 +197,24 @@ fn the_choice_is_kept_and_another_voice_ends_the_reading() {
     let settings = main_of(&runtime).read_aloud_settings();
     assert_eq!((settings.provider, &*settings.voice), (Provider::Off, ""));
 }
+
+#[test]
+fn a_hosted_voice_is_chosen_only_after_the_user_has_read_where_answers_go() {
+    let (mut runtime, _) = ready(Provider::Off, ANSWER, "consent");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Voice);
+    settle(&mut runtime);
+    click(&mut runtime, "reader-xai");
+    assert_eq!(
+        main_of(&runtime).read_aloud_settings().provider,
+        Provider::Off
+    );
+    click(&mut runtime, "reader-cancel");
+    assert!(runtime.find("reader-use").is_none());
+    click(&mut runtime, "reader-xai");
+    click(&mut runtime, "reader-use");
+    assert_eq!(
+        main_of(&runtime).read_aloud_settings().provider,
+        Provider::Xai
+    );
+}

@@ -2,6 +2,7 @@
 //! an answer of the thread is read, and its part of Settings → Voice.
 
 use rune::{El, Icon, Tx, col, el, icon, row, text};
+use rune_kit::{Button, ButtonVariant, Dialog};
 use talia_native_client::read_aloud::{Provider, SPEEDS, Settings};
 
 use crate::app::read_aloud::Status;
@@ -179,13 +180,61 @@ fn named(look: &Look, words: &str) -> El {
         .key(format!("reader-{words}"))
 }
 
+/// What is sent away, said before anything is.
+fn consent(look: &Look, main: &Main, provider: Provider, layers: &mut Vec<El>) {
+    let name = provider.label();
+    let what = format!(
+        "Replies you play are sent to {name} through {}, which bills its API key. The key is \
+         shared with dictation.",
+        main.environment
+    );
+    let cancel = Button::new("Cancel")
+        .variant(ButtonVariant::Outline)
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.confirm_reader(None);
+            }
+        });
+    let yes = Button::new(format!("Use {name}"))
+        .variant(ButtonVariant::Contrast)
+        .on_press(move |app: &mut App| app.choose_reader(provider));
+    let footer = row()
+        .gap(8.0)
+        .justify_end()
+        .child(cancel.build(&look.kit).key("reader-cancel"))
+        .child(yes.build(&look.kit).key("reader-use"));
+    Dialog::new("reader-consent", format!("Read replies aloud with {name}?"))
+        .description(what)
+        .open(true)
+        .width(440.0)
+        .fit()
+        .on_close(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.confirm_reader(None);
+            }
+        })
+        .footer(footer)
+        .build(&look.kit, layers);
+}
+
 /// Read aloud's part of the Voice page.
-pub fn settings(look: &Look, main: &Main) -> El {
+pub fn settings(look: &Look, main: &Main, layers: &mut Vec<El>) -> El {
+    if let Some(provider) = main.reader_confirming() {
+        consent(look, main, provider, layers);
+    }
     let current: Settings = main.read_aloud_settings().clone();
     let providers = Provider::ALL.into_iter().map(|provider| {
         let key = format!("reader-{}", provider.id());
-        choice(look, key, provider.label(), current.provider == provider)
-            .on_press(move |app: &mut App, _: &mut Tx| app.choose_reader(provider))
+        let on = current.provider == provider;
+        choice(look, key, provider.label(), on).on_press(move |app: &mut App, _: &mut Tx| {
+            if !on && provider.served() {
+                if let Some(main) = app.main_mut() {
+                    main.confirm_reader(Some(provider));
+                }
+            } else {
+                app.choose_reader(provider);
+            }
+        })
     });
     let mut parts = vec![
         heading(look, "Read aloud").key("reader-heading"),
