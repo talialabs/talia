@@ -62,6 +62,7 @@ mod folders;
 mod forges;
 mod forks;
 mod glance;
+mod gone;
 mod handoff;
 mod handoff_link;
 mod handoff_request;

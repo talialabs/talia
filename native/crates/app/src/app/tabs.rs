@@ -46,6 +46,11 @@ pub struct State {
     kept: bool,
     /// They were compared with the copy of the list only, which may lack the newest threads.
     unsure: bool,
+    /// The key of the pane whose thread went without being asked, until the keyboard is taken
+    /// from it.
+    left_pane: Option<String>,
+    /// The thread that came in its place, if any, until the person goes to a field.
+    came: Option<Option<String>>,
     /// The tab whose menu is open, and where.
     menu: Option<(String, PointerPress)>,
     /// What fills the window while it has the keyboard, by [`Content::key`]. Not kept: a restart
@@ -814,6 +819,15 @@ impl Main {
         let Some(layout) = self.tabs.layout.as_ref().filter(|_| known) else {
             return;
         };
+        // The one in front, taken away elsewhere: what is typed for it is for no other thread.
+        let taken = self.keyboard_thread().is_some_and(|id| {
+            before.thread(id).is_some()
+                && shell.thread(id).is_none()
+                && !self.may_be_left_out(id)
+                && !self.is_deleting(id)
+                && !self.is_archiving(id)
+        });
+        let taken = taken.then(|| self.keyboard_key());
         // What stood beside one that is gone.
         let left: Vec<String> = { layout.tabs() }
             .filter(|tab| match &tab.content {
@@ -843,6 +857,34 @@ impl Main {
                 self.show_page_again(page);
             }
         }
+        if let Some(pane) = taken {
+            self.tabs.left_pane = Some(pane);
+            self.tabs.came = Some(self.keyboard_thread().map(str::to_owned));
+        }
+    }
+
+    /// Takes the keyboard from the pane whose thread has just gone elsewhere, so that neither
+    /// letters nor Return reach the one that comes in its place.
+    pub(super) fn leave_gone_thread(&mut self, tx: &mut Tx) {
+        let Some(pane) = self.tabs.left_pane.take() else {
+            return;
+        };
+        // The card of the only pane is beside it, not in it.
+        let card = self.is_alone() && tx.focus_within("details-column");
+        if !self.beside.behind && (card || tx.focus_within(&pane)) {
+            tx.blur();
+        }
+    }
+
+    /// Whether a key that nothing has taken may still be meant for a thread that went elsewhere.
+    pub(crate) fn meant_for_gone(&self) -> bool {
+        let came = self.tabs.came.as_ref();
+        came.is_some_and(|came| came.as_deref() == self.keyboard_thread())
+    }
+
+    /// The person has gone to a field or a button.
+    pub(crate) fn found_keyboard(&mut self) {
+        self.tabs.came = None;
     }
 
     /// [`Main::rearrange`], which leaves a page that covers the thread where it is.
