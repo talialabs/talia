@@ -50,6 +50,7 @@ mod links;
 mod machines;
 mod many;
 mod models;
+mod narrow;
 mod navigate;
 mod notices;
 mod offline;
