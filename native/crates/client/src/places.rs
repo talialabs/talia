@@ -20,6 +20,7 @@ use crate::pull_list::Entry;
 
 pub use search::skills as ranked_skills;
 pub use trigger::{Kind, Trigger, detect};
+pub(crate) use trigger::{is_currency, is_script_punctuation};
 
 /// How many files and folders one search asks for.
 const MOST_ENTRIES: u32 = 80;
@@ -171,8 +172,7 @@ pub struct Found {
 
 #[must_use]
 pub fn search(cwd: &str, query: &str) -> (&'static str, Value) {
-    // The server takes 256 characters.
-    let query: String = query.trim().chars().take(256).collect();
+    let query = crate::browse::cut(query.trim());
     let payload = json!({"cwd": cwd, "query": query, "limit": MOST_ENTRIES});
     ("projects.searchEntries", payload)
 }

@@ -100,6 +100,8 @@ mod find_scenes;
 pub mod find_view;
 mod first_run_scenes;
 mod first_run_view;
+mod folders_scenes;
+mod folders_view;
 mod forge_signs;
 mod forges_scenes;
 mod forks_scenes;
@@ -131,6 +133,8 @@ pub mod limits;
 mod link_card;
 mod link_menu_view;
 mod link_scenes;
+mod linked_scenes;
+mod linked_view;
 mod linking_view;
 mod links_scenes;
 mod links_view;
@@ -171,6 +175,7 @@ mod pasted_view;
 pub mod pdf;
 pub mod pdf_scenes;
 mod pdf_view;
+mod pin_view;
 pub mod plan;
 mod preferences_scenes;
 mod preferences_view;
@@ -239,6 +244,7 @@ mod shortcuts_scenes;
 mod shortcuts_view;
 pub mod sidebar;
 pub mod sign_in_scenes;
+mod sign_in_terminal_view;
 mod sign_in_view;
 mod snapshot_linux_view;
 mod snapshot_settings_scenes;
@@ -253,6 +259,7 @@ mod ssh_scenes;
 mod ssh_view;
 mod starts_scenes;
 mod starts_view;
+mod strip_view;
 pub mod subagent;
 mod subagent_scenes;
 pub mod surfaces;
@@ -262,6 +269,7 @@ mod tabs_view;
 pub mod terminal_scenes;
 pub mod terminal_view;
 mod text_generators_view;
+mod theme_previews;
 mod themes_view;
 pub mod thread;
 mod thread_groups_scenes;
@@ -286,6 +294,7 @@ mod updates_view;
 mod upkeep_scenes;
 mod upkeep_view;
 mod usage_chart;
+mod usage_credit_view;
 mod usage_limits_view;
 pub mod usage_many_scenes;
 mod usage_many_view;
@@ -305,8 +314,11 @@ mod waits_scenes;
 mod warnings_view;
 mod ways_scenes;
 mod ways_view;
+mod webhook_view;
 mod window_frame_scenes;
 mod window_frame_view;
+#[cfg(debug_assertions)]
+mod wire_guard;
 pub mod workflows_scenes;
 mod workflows_view;
 mod writing_scenes;
@@ -586,25 +598,19 @@ const MARGIN: f32 = 8.0;
 /// Half of what is between two panes.
 const HALF_GAP: f32 = 4.0;
 
-/// A press in the pane gives it the keyboard, whatever the press does.
+/// A press in the pane gives it the keyboard, whatever the press does, and takes the caret out of
+/// any other: what is typed next is for nobody then, or for the field that was pressed.
 fn claims(pane: El, id: app::PaneId) -> El {
-    let on = move |app: &mut App, act: fn(&mut Main, app::PaneId)| {
-        if let Some(main) = app.main_mut() {
-            act(main, id);
-        }
-    };
     pane.on_hover_change(move |app: &mut App, over: bool, _: &mut Tx| {
-        on(
-            app,
-            if over {
-                |main, id| main.hover_pane(id, true)
-            } else {
-                |main, id| main.hover_pane(id, false)
-            },
-        );
+        if let Some(main) = app.main_mut() {
+            main.hover_pane(id, over);
+        }
     })
-    .on_any_press(move |app: &mut App, _, _, _: &mut Tx| {
-        on(app, Main::pressed_pane);
+    .on_any_press(move |app: &mut App, _, _, tx: &mut Tx| {
+        if let Some(main) = app.main_mut() {
+            main.pressed_pane(id);
+        }
+        pane_view::pressed_beside(app, tx);
     })
 }
 
@@ -660,6 +666,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
     thread_groups_view::menus(app, main, dark, &mut menus);
+    folders_view::menus(app, main, dark, &mut menus);
     // The menus of the pages, whose presses are of the pane each belongs to.
     for pane in main.panes() {
         let mut browser = Vec::new();

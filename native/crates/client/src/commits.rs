@@ -6,6 +6,7 @@
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
+use crate::refusals;
 use crate::rpc::Refusal;
 
 pub mod editors;
@@ -340,24 +341,7 @@ impl Run {
 /// (`toBranchActionErrorMessage`): git's own detail where there is one.
 #[must_use]
 pub fn refusal_words(refusal: &Refusal) -> String {
-    // An error without a `message` arrives as the JSON of its fields.
-    let Ok(error) = serde_json::from_str::<Value>(&refusal.text) else {
-        return refusal.text.clone();
-    };
-    let field = |name: &str| error[name].as_str().unwrap_or_default();
-    let detail = field("detail");
-    match refusal.tag.as_str() {
-        "GitCommandError" => match error["reason"].as_str() {
-            Some(reason) => format!("{detail} ({reason})"),
-            None => detail.to_owned(),
-        },
-        "GitManagerError" => format!("Git manager failed in {}: {detail}", field("operation")),
-        "TextGenerationError" => {
-            format!("Text generation failed in {}: {detail}", field("operation"))
-        }
-        _ if !detail.is_empty() => detail.to_owned(),
-        _ => refusal.text.clone(),
-    }
+    refusals::said(refusal)
 }
 
 #[cfg(test)]

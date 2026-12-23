@@ -418,9 +418,53 @@ impl Layout {
     /// where one folds away. `has` says whether a thread has something for an item.
     #[must_use]
     pub fn card_lines(&self, has: impl Fn(Token) -> bool) -> [Option<Vec<Token>>; 3] {
+        let lines = Line::SHOWN.map(|line| self.line(line).to_vec());
+        self.folded(lines, has)
+    }
+
+    /// The lines of a draft's card, whose Draft mark is placed as the time is (`draftCardLines`,
+    /// then `resolveSidebarRowLines`): a time in the corner, or a hidden one, ends the bottom
+    /// line where that line shows, else takes the place of the environment's name that the draft
+    /// cannot tell, else the corner, which the bool says. `has` says whether the draft has
+    /// something for an item; the mark it always has.
+    #[must_use]
+    pub fn draft_lines(&self, has: impl Fn(Token) -> bool) -> ([Option<Vec<Token>>; 3], bool) {
+        let has = |token: Token| token.item == Item::Time || has(token);
+        let mut lines = Line::SHOWN.map(|line| self.line(line).to_vec());
+        let last = self.line(Line::Top).last();
+        let time = last
+            .filter(|one| one.item == Item::Time)
+            .or_else(|| {
+                let hidden = self.line(Line::Hidden);
+                hidden.iter().find(|one| one.item == Item::Time)
+            })
+            .copied();
+        let mut in_corner = false;
+        if let Some(time) = time {
+            let [top, _, bottom] = &mut lines;
+            top.retain(|one| one.item != Item::Time);
+            let shows = (self.keep[1] && !bottom.is_empty()) || { bottom.iter() }
+                .any(|one| one.item != Item::Spacer && has(*one));
+            if shows {
+                bottom.push(time);
+            } else if let Some(unnamed) =
+                bottom.iter_mut().find(|one| one.item == Item::Environment)
+            {
+                *unnamed = time;
+            } else {
+                in_corner = true;
+            }
+        }
+        (self.folded(lines, has), in_corner)
+    }
+
+    fn folded(
+        &self,
+        lines: [Vec<Token>; 3],
+        has: impl Fn(Token) -> bool,
+    ) -> [Option<Vec<Token>>; 3] {
         let title_line = self.title_line();
-        let folds = |line: Line| {
-            let tokens = self.line(line);
+        let folds = |line: Line, tokens: &[Token]| {
             let kept = kept_at(line).is_some_and(|at| self.keep[at]) && !tokens.is_empty();
             line != Line::Top
                 && line != title_line
@@ -429,22 +473,23 @@ impl Layout {
                     .iter()
                     .any(|one| one.item != Item::Agents && one.item != Item::Spacer && has(*one))
         };
-        let folded: Vec<Line> = [Line::Middle, Line::Bottom]
-            .into_iter()
-            .filter(|line| folds(*line))
+        let folded: Vec<Line> = { Line::SHOWN.iter().zip(&lines) }
+            .filter(|(line, tokens)| folds(**line, tokens))
+            .map(|(line, _)| *line)
             .collect();
         // The provider of a folded line joins the title's.
-        let agents: Vec<Token> = folded
-            .iter()
-            .flat_map(|line| self.line(*line))
+        let agents: Vec<Token> = { Line::SHOWN.iter().zip(&lines) }
+            .filter(|(line, _)| folded.contains(line))
+            .flat_map(|(_, tokens)| tokens)
             .filter(|one| one.item == Item::Agents)
             .copied()
             .collect();
+        let mut lines = lines.into_iter();
         Line::SHOWN.map(|line| {
+            let mut tokens = lines.next().unwrap_or_default();
             if folded.contains(&line) {
                 return None;
             }
-            let mut tokens = self.line(line).to_vec();
             if line == title_line {
                 tokens.extend(agents.iter().copied());
             }

@@ -9,9 +9,10 @@ use serde_json::{Value, json};
 use talia_native::app::changes::{Phase, Scope};
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main};
-use talia_native::{SIZE, diff_scenes, host_with};
+use talia_native::{SIZE, diff_scenes, host_with, issues_scenes};
 use talia_native_client::changes::{Totals, Turn};
-use talia_native_client::{Event, Store};
+use talia_native_client::connection::State as Connection;
+use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, PATIENCE, Server};
 
 use crate::server::{command_of, now, until};
@@ -693,6 +694,39 @@ fn the_base_of_the_branch_is_chosen_from_its_refs() {
     assert!(asked(&runtime, PREVIEW).get("baseRef").is_none());
 }
 
+/// The errors of git come as the JSON of their fields.
+#[test]
+fn a_diff_that_git_refuses_says_why() {
+    let refuse = |runtime: &mut Runtime<App>, method: &str| {
+        let error = json!({"_tag": "GitCommandError", "operation": "GitVcsDriver.diff",
+            "command": "git diff", "cwd": "/work", "detail": "This branch has no base."});
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let refusal = Refusal {
+                tag: "GitCommandError".to_owned(),
+                text: error.to_string(),
+            };
+            issues_scenes::answer(main, method, Err(refusal));
+        });
+        settle(runtime);
+    };
+    let mut runtime = scene("panel");
+    press(&mut runtime, "Diff scope: Branch changes");
+    press(&mut runtime, "Commits");
+    refuse(&mut runtime, "review.getBranchCommits");
+    let said = main_of(&runtime).diff_commits();
+    assert_eq!(said, Some(Err("This branch has no base.")));
+
+    // Another scope asks for its files.
+    let mut runtime = scene("panel");
+    press(&mut runtime, "Diff scope: Branch changes");
+    press(&mut runtime, "Working tree");
+    refuse(&mut runtime, PREVIEW);
+    let phase = main_of(&runtime).diff_phase();
+    let failed = Phase::Failed("This branch has no base.".to_owned());
+    assert_eq!(phase, Some(&failed));
+}
+
 #[test]
 fn a_commit_of_the_branch_is_shown_and_left() {
     let mut runtime = scene("panel");
@@ -885,4 +919,49 @@ fn an_edit_opens_its_own_diff() {
     settle(&mut runtime);
     assert_eq!(paths(&runtime), ["src/signal.rs"]);
     assert!(says(&runtime, "Collapse src/signal.rs"));
+}
+
+#[test]
+fn a_diff_that_could_not_be_read_without_a_connection_is_read_on_the_next() {
+    let mut runtime = scene("panel");
+    let previews = |runtime: &Runtime<App>| {
+        let calls = crate::window::actions(runtime).iter();
+        calls
+            .filter_map(|action| match action {
+                Action::Call { number, call } if call.method == PREVIEW => Some(*number),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    press(&mut runtime, "More diff actions");
+    press(&mut runtime, "Refresh diff");
+    let before = previews(&runtime);
+    let number = *before.last().expect("a request");
+    let show = |runtime: &mut Runtime<App>, connection: Connection| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let mut view = main.view.clone();
+            view.connection = connection;
+            main.show_at_once(view);
+        });
+        settle(runtime);
+    };
+    show(
+        &mut runtime,
+        Connection::Waiting {
+            failures: 1,
+            reason: "It did not answer".into(),
+        },
+    );
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let answer = Err(Refusal {
+            tag: NOT_REACHED.into(),
+            text: "Not connected.".into(),
+        });
+        main.heard(Event::Answered { number, answer });
+    });
+    settle(&mut runtime);
+    show(&mut runtime, Connection::Connected { failures: 0 });
+    assert_eq!(previews(&runtime).len(), before.len() + 1);
 }

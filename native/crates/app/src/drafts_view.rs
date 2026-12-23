@@ -7,7 +7,8 @@ use rune_kit::{Menu, MenuEntry, MenuItem};
 use crate::app::threads::drafts::DraftRow;
 use crate::app::{App, Main};
 use crate::look::{BODY, Look, TINY};
-use crate::sidebar::{CARD, PITCH};
+use crate::row_layout_view::{self, Pieces};
+use crate::sidebar::{CARD, CARD_TOP, PITCH};
 use crate::{composer, glance_view, icons, pane_view, sidebar};
 
 pub const KEY: &str = "draft-menu";
@@ -30,43 +31,34 @@ pub fn rows(
         .children(
             drafts
                 .iter()
-                .map(|draft| one(look, main, draft, hint(&draft.id))),
+                .filter_map(|draft| one(look, main, draft, hint(&draft.id))),
         )
         .child(line);
     Some(list)
 }
 
-fn one(look: &Look, main: &Main, draft: &DraftRow, hint: Option<String>) -> El {
-    let project = { main.view.shell.projects.iter() }
-        .find(|one| one.id == draft.project)
-        .map_or("", |one| one.title.as_str());
-    let sign = crate::project_setup_view::icon::of(look, main, &draft.project, 16.0);
+fn one(look: &Look, main: &Main, draft: &DraftRow, hint: Option<String>) -> Option<El> {
+    let thread = main.draft_thread(&draft.id)?;
+    let project = thread.project.as_str();
+    let layout = main.row_layout();
     let (fill, hover) = if draft.open {
         (look.card, look.card)
     } else {
         (look.waiting.alpha(0.04), look.hover)
     };
-    let head = row()
-        .h(20.0)
-        .w_full()
-        .gap(6.0)
-        .items_center()
-        .child(sign)
-        .child(
-            text(project)
-                .font(TINY)
-                .color(look.muted)
-                .grow(1.0)
-                .truncate(),
-        );
-    // In the corner, where a thread's card says how it is doing; "Discard draft" takes its place
-    // under the pointer.
+    let title = text(draft.preview.as_str()).font(BODY).color(look.title);
+    let title = if layout.title_wraps() {
+        title.wrap().max_lines(2)
+    } else {
+        title.truncate()
+    };
+    // Where a thread's card says how long ago it was active; in the corner "Discard draft" takes
+    // its place under the pointer.
     let mark = row()
         .gap(4.0)
         .items_center()
         .child(icon(&icons::PENCIL, 12.0).color(look.waiting))
         .child(text("Draft").font(TINY).color(look.muted));
-    let head = head.child(mark.group_opacity(1.0, 0.0));
     let id = draft.id.clone();
     let discard = sidebar::small(look, "draft-discard", "Discard draft")
         .w(20.0)
@@ -78,16 +70,40 @@ fn one(look: &Look, main: &Main, draft: &DraftRow, hint: Option<String>) -> El {
             }
         });
     // The keys that open the row stand where "Discard draft" is, which is not offered then.
-    let corner = row().absolute(0.0, 0.0).w_full().justify_end();
-    let corner = match hint {
-        Some(keys) => corner.child(sidebar::jump_hint(look, el().size(20.0, 20.0), &keys)),
-        None => corner.group_opacity(0.0, 1.0).child(discard),
+    let buttons = row().absolute(0.0, 0.0).w_full().h(20.0).justify_end();
+    let buttons = match &hint {
+        Some(keys) => buttons.child(sidebar::jump_hint(look, el().size(20.0, 20.0), keys)),
+        None => buttons.group_opacity(0.0, 1.0).child(discard),
     };
-    let head = el().h(20.0).child(head).child(corner);
+    let hinted = hint.is_some();
+    let cornered = move |mark: El| {
+        if hinted {
+            mark.opacity(0.0)
+        } else {
+            mark.group_opacity(1.0, 0.0)
+        }
+    };
+    let pieces = Pieces {
+        thread,
+        environment: &main.environment,
+        machine: glance_view::machine(look, main.server_config().machine()),
+        project_icon: crate::project_setup_view::icon::of(look, main, &draft.project, 16.0),
+        title,
+        pen: None,
+        pin: None,
+        status: mark,
+        terminal: None,
+        subagents: None,
+        pull: None,
+        issues: None,
+        agent: el(),
+        buttons: Some(buttons),
+    };
+    let (lines, height) = row_layout_view::draft_card(look, &layout, pieces, cornered);
     let (open, tab, menu) = (draft.id.clone(), draft.id.clone(), draft.id.clone());
     let card = col()
         .key("card")
-        .h(CARD)
+        .min_h(height)
         .px(10.0)
         .py(8.0)
         .role("listitem")
@@ -114,44 +130,21 @@ fn one(look: &Look, main: &Main, draft: &DraftRow, hint: Option<String>) -> El {
                 main.open_draft_row_menu(&menu, at);
             }
         })
-        .child(head)
-        .child(
-            row().mt(4.0).h(20.0).items_center().child(
-                text(draft.preview.as_str())
-                    .font(BODY)
-                    .color(look.title)
-                    .grow(1.0)
-                    .truncate(),
-            ),
-        )
-        .child(
-            row()
-                .mt(2.0)
-                .h(16.0)
-                .gap(6.0)
-                .items_center()
-                .child(glance_view::machine(look, main.server_config().machine()))
-                .child(
-                    text(main.environment.as_str())
-                        .font(TINY)
-                        .color(look.muted)
-                        .grow(1.0)
-                        .truncate(),
-                ),
-        );
+        .child(lines);
     let card = if draft.open {
         card.box_shadow(look.raised_shadow)
     } else {
         card
     };
-    col()
+    let place = col()
         .key(format!("draft-{}", draft.id))
-        .h(PITCH)
-        .pt(4.0)
-        .child(card)
+        .pt(CARD_TOP)
+        .pb(PITCH - CARD - CARD_TOP)
+        .child(card);
+    Some(place)
 }
 
-/// "Copy", "Project settings" and "Discard" (`buildDraftActionMenuItems`).
+/// "Copy", "Project settings" and "Discard draft" (`buildDraftActionMenuItems`).
 pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let Some(open) = main.draft_row_menu() else {
         return;
@@ -205,8 +198,10 @@ pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             });
         menu = menu.item(item);
     }
-    let discard = MenuItem::new("Discard")
+    let discard = MenuItem::new("Discard draft")
         .key(format!("{KEY}-discard"))
+        .icon(&icons::TRASH)
+        .danger(true)
         .on_select(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.discard_draft(&thread);

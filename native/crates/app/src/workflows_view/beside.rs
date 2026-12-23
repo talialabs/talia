@@ -100,7 +100,7 @@ fn item(app: &App, main: &Main, dark: bool, look: &Look, reference: &Reference) 
         return held.child(issues_view::issue(app, main, dark, &id, true));
     }
     if reference.pull().is_some() {
-        return held.child(crate::git_actions::pull::view(look, main));
+        return held.child(crate::git_actions::pull::view(app, look, main));
     }
     match reference.thread() {
         Some(thread) => held.child(crate::forks_view::beside_pane(app, main, dark, thread)),

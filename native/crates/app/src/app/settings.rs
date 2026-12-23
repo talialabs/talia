@@ -139,6 +139,8 @@ pub enum Choice {
     WriterEffort,
     GuideModel,
     GuideEffort,
+    CleanupModel,
+    CleanupEffort,
     /// For which project the page is.
     Scope,
     /// A select of the settings' table, by the setting's id.
@@ -351,6 +353,8 @@ impl Main {
     }
 
     pub fn show_provider(&mut self, instance: &str) {
+        // Still the card of the provider that goes.
+        self.commit_typed_secrets();
         self.settings.provider = Some(instance.to_owned());
         self.sync_sign_in();
         self.sync_providers();
