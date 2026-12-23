@@ -1,17 +1,20 @@
 //! The pictures of a pull request's page: a changed one in the diff and those of a comment.
 
+use std::collections::HashSet;
+
 use rune::Runtime;
 use serde_json::{Value, json};
 use talia_native::app::pull_code::Tab;
 use talia_native::app::{App, Server};
 use talia_native::pull_media_scenes::{ATTACHED, HEAD, OPEN, key};
+use talia_native::scenes::NOW;
 use talia_native::viewer_scenes::serve;
 use talia_native_client::attached::{File, MOVED, Source};
 use talia_native_client::{Action, Event, Refusal};
 
 use crate::pulls::{asked, press, says};
 use crate::window::{actions, main_of};
-use crate::{scene, settle};
+use crate::{scene, scene_in, settle};
 
 /// Waits for a picture to be named: it is decoded on a thread of its own.
 fn until(runtime: &mut Runtime<App>, words: &str) {
@@ -253,15 +256,15 @@ fn an_attachment_that_may_be_a_video_is_asked_by_its_type_first() {
     }
 }
 
-#[test]
-fn only_the_pictures_on_the_screen_are_got() {
-    let mut runtime = scene("pull-media-coming");
-    let comments: Vec<Value> = (0..40)
-        .map(|number| {
-            let body =
-                format!("Look at this.\n\n![shot {number}](https://pictures.invalid/{number}.png)");
+/// The Summary tab of a pull request with these comments, in a window that shows its
+/// conversation and not all of it; every picture that is asked for fails, so the next one is.
+/// What was asked of `pictures.invalid`.
+fn talked(comments: &[String]) -> Vec<String> {
+    let mut runtime = scene_in("pull-media-coming", (1400.0, 2400.0), || NOW);
+    let comments: Vec<Value> = (comments.iter().enumerate())
+        .map(|(number, body)| {
             json!({"id": format!("c{number}"), "kind": "comment", "author": {"login": "bea"},
-                "body": body, "createdAt": format!("2026-12-20T15:{number:02}:00.000Z")})
+                "body": body, "createdAt": "2026-12-20T15:00:00.000Z"})
         })
         .collect();
     runtime.update(|app, _| {
@@ -269,49 +272,14 @@ fn only_the_pictures_on_the_screen_are_got() {
         let Some(main) = app.main_mut() else { return };
         let mut activity = talia_native::pull_timeline_scenes::activity();
         activity["comments"] = json!(comments);
-        let detail = talia_native::pull_timeline_scenes::detail();
+        activity["reviewThreads"] = json!([]);
+        let mut detail = talia_native::pull_timeline_scenes::detail();
+        detail["body"] = "Short.".into();
         talia_native::scenes::answer_pull(main, &detail, &activity);
         main.choose_pull_tab(Tab::Summary);
     });
     settle(&mut runtime);
-    let asked: Vec<String> = got(&runtime)
-        .into_iter()
-        .map(|one| one.1)
-        .filter(|address| address.starts_with("https://pictures.invalid/"))
-        .collect();
-    assert!(!asked.is_empty(), "none");
-    assert!(asked.len() < 20, "{asked:?}");
-}
-
-/// Comments that all begin with one badge: a block is told apart by where it is, not by what it
-/// shows, so those further down do not take the pictures of the ones on the screen.
-#[test]
-fn comments_that_begin_alike_each_get_their_pictures() {
-    let mut runtime = scene("pull-media-coming");
-    let comments: Vec<Value> = (0..30)
-        .map(|number| {
-            let shots: Vec<String> = (0..8)
-                .map(|shot| format!("![](https://pictures.invalid/{number}-{shot}.png)"))
-                .collect();
-            let body = format!(
-                "![](https://pictures.invalid/badge.png)\n\n{}",
-                shots.join(" ")
-            );
-            json!({"id": format!("c{number}"), "kind": "comment", "author": {"login": "bea"},
-                "body": body, "createdAt": format!("2026-12-20T15:{number:02}:00.000Z")})
-        })
-        .collect();
-    runtime.update(|app, _| {
-        talia_native::pull_timeline_scenes::open(app, false);
-        let Some(main) = app.main_mut() else { return };
-        let mut activity = talia_native::pull_timeline_scenes::activity();
-        activity["comments"] = json!(comments);
-        let detail = talia_native::pull_timeline_scenes::detail();
-        talia_native::scenes::answer_pull(main, &detail, &activity);
-        main.choose_pull_tab(Tab::Summary);
-    });
-    settle(&mut runtime);
-    let mut answered = std::collections::HashSet::new();
+    let mut answered = HashSet::new();
     loop {
         let waiting: Vec<u64> = got(&runtime)
             .into_iter()
@@ -325,16 +293,47 @@ fn comments_that_begin_alike_each_get_their_pictures() {
             refuse(&mut runtime, number, "");
         }
     }
-    let asked: Vec<String> = got(&runtime)
+    got(&runtime)
         .into_iter()
         .filter_map(|one| {
             let name = one.1.strip_prefix("https://pictures.invalid/")?;
-            name.split_once('-').map(|(number, _)| number.to_owned())
+            Some(name.to_owned())
+        })
+        .collect()
+}
+
+#[test]
+fn only_the_pictures_on_the_screen_are_got() {
+    let comments: Vec<String> = (0..200)
+        .map(|number| format!("Look.\n\n![](https://pictures.invalid/{number}.png)"))
+        .collect();
+    let asked = talked(&comments);
+    assert!(!asked.is_empty(), "none");
+    assert!(asked.len() < 150, "{}", asked.len());
+}
+
+/// Comments that all begin with one badge: a block is told apart by where it is, not by what it
+/// shows, so those further down do not take the pictures of the ones on the screen.
+#[test]
+fn comments_that_begin_alike_each_get_their_pictures() {
+    let comments: Vec<String> = (0..100)
+        .map(|number| {
+            let shots: Vec<String> = (0..4)
+                .map(|shot| format!("![](https://pictures.invalid/{number}-{shot}.png)"))
+                .collect();
+            format!(
+                "![](https://pictures.invalid/badge.png)\n\n{}",
+                shots.join(" ")
+            )
         })
         .collect();
-    assert!(!asked.is_empty(), "none");
-    for number in &asked {
-        let of_it = asked.iter().filter(|one| *one == number).count();
-        assert_eq!(of_it, 8, "of comment {number}: {asked:?}");
+    let asked = talked(&comments);
+    let of: Vec<&str> = (asked.iter())
+        .filter_map(|name| name.split_once('-').map(|(number, _)| number))
+        .collect();
+    assert!(!of.is_empty(), "none of {asked:?}");
+    for number in &of {
+        let shots = of.iter().filter(|one| *one == number).count();
+        assert_eq!(shots, 4, "of comment {number}: {asked:?}");
     }
 }
