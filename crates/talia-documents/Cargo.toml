@@ -21,7 +21,11 @@ flate2.workspace = true
 # The width of a character, to replay a notebook's saved terminal output.
 icu_properties.workspace = true
 indexmap.workspace = true
+# Closes, by number, what a reading process was left with.
+nix.workspace = true
 regex.workspace = true
+# The limits of the reading process, and its group.
+rustix.workspace = true
 serde_json.workspace = true
 talia-json = { path = "../talia-json" }
 talia-prims = { path = "../talia-prims" }

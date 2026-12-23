@@ -49,6 +49,11 @@ and what it stands on. What is special about one agent is a `Flavor`:
   agent reports nothing or a summary of it (`session/recovery.rs`, `McpSessions`), and an
   `html_render` call gets its page back the same way, found by what the call was given.
   The matching is compared with upstream's `McpProviderSessions` (`talia-provider`).
+- Not as upstream: a turn of an earlier run that is still open when the thread's next run
+  starts is stopped first (`end_orphan`), where upstream refuses the new one with
+  `previous_turn_active`. A turn the agent goes on with by itself is still refused so.
+  The wait for idle subagents at a turn's start runs in a task of its own, so that a Stop
+  which gives up the start cannot leave the prompt's answer unfollowed (no test).
 - `/compact` goes to an agent that compacts by its own command only if it offers
   one, and a completed one is shown as "Context compacted".
 - `Flavor`: how the agent is started, which mode a policy means, how a model is

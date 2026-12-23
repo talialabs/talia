@@ -115,6 +115,8 @@ pub(super) struct Panes {
     late: Option<Asker>,
     /// The threads the client was told are on the screen.
     told: Vec<String>,
+    /// The one under the pointer.
+    hovered: Option<PaneId>,
 }
 
 /// Who asked the server for something.
@@ -176,6 +178,7 @@ impl Default for Panes {
             behind: false,
             late: None,
             told: Vec::new(),
+            hovered: None,
         }
     }
 }
@@ -246,6 +249,41 @@ impl Main {
     #[must_use]
     pub fn pane_ref(&self, id: PaneId) -> Option<&Pane> {
         Some(&self.panes.all[self.panes.find(id)?])
+    }
+
+    /// The key of what a pane draws.
+    #[must_use]
+    pub fn pane_key(&self) -> String {
+        format!("pane:{}", self.place)
+    }
+
+    /// [`Main::pane_key`] of the one with the keyboard: also a handler that runs in another one
+    /// may have given it away just now.
+    #[must_use]
+    pub fn keyboard_key(&self) -> String {
+        format!("pane:{}", self.panes.all[self.panes.front].place)
+    }
+
+    /// The key of the pane's scrolled rows.
+    #[must_use]
+    pub fn scroll_key(&self) -> String {
+        format!("{}/panel/{}", self.pane_key(), crate::thread::SCROLL)
+    }
+
+    /// The pointer is over this pane and nothing that lies on it.
+    pub(crate) fn hover_pane(&mut self, id: PaneId, over: bool) {
+        if over {
+            self.panes.hovered = Some(id);
+        } else if self.panes.hovered == Some(id) {
+            self.panes.hovered = None;
+        }
+    }
+
+    /// A press somewhere: the pane it is in gets the keyboard, before the press does anything.
+    pub(crate) fn pressed_pane(&mut self, id: PaneId) {
+        if self.panes.hovered == Some(id) && !self.has_keyboard(id) {
+            self.focus_pane(id);
+        }
     }
 
     /// Every pane on the screen.

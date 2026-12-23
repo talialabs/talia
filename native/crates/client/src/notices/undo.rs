@@ -164,7 +164,7 @@ pub fn plan(done: Done, row: &ThreadRow) -> Vec<Step> {
         // new place while a thread is pinned, so that goes first.
         Done::Settled => {
             let mut steps = vec![Step::Unsettle(row.unsettled_at.clone())];
-            steps.extend(row.active_order.clone().map(Step::ReorderActive));
+            steps.extend(row.active_key.clone().map(Step::ReorderActive));
             steps.extend(row.pinned.then_some(pin));
             steps.extend(snooze);
             steps
@@ -184,7 +184,7 @@ mod tests {
         let mut row = ThreadRow::sample("t", "Lamp", "Lighthouse", ThreadState::Idle, 0);
         assert_eq!(plan(Done::Settled, &row), [Step::Unsettle(None)]);
         row.pinned = true;
-        row.active_order = Some("b".into());
+        row.active_key = Some("b".into());
         row.unsettled_at = Some("2026-12-23T10:00:00.000Z".into());
         assert_eq!(
             plan(Done::Settled, &row),

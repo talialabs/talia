@@ -37,6 +37,7 @@ use crate::setup::{Begin, Cancel};
 use crate::tasks::{
     Asker, Chosen, Commands, Creation, Folder, Plan, left_out_detail, require_some_repository,
 };
+use crate::worktree_base;
 
 /// The ref as commands other than `git worktree add` read it, for which `-` is
 /// the branch that was checked out before.
@@ -759,7 +760,7 @@ impl Attempt {
         };
         let settings = services.worktree_settings(&project.workspace_root).await;
         let progress = self.progress(&branch);
-        let made = git.create_worktree(&request, &settings, Some(&progress));
+        let made = worktree_base::create_worktree(&git, &request, &settings, Some(&progress));
         let made = made.await.map_err(|error| match &error {
             talia_git::Error::Git(git) if git.reason == Some(GitFailureReason::RefNotFound) => {
                 cause(no_such_base(project, &self.wanted.base_ref))
@@ -878,6 +879,13 @@ impl Attempt {
                 services
                     .discard_created(&now, &made.branch, &made_in, true, Some(&asker))
                     .await;
+                // Its record goes only with all it lists, so one that stays
+                // says that something was kept.
+                let left = crate::tasks::store::find_containing(&services.store, &folder.root);
+                let left = left.await.map_err(cause)?;
+                if left.is_some_and(|left| left.root == folder.root) {
+                    return Err(cause(format!("Kept {}.", folder.root)));
+                }
             }
             return match Path::new(&made.path).exists() {
                 true => Err(cause("the folder could not be removed")),

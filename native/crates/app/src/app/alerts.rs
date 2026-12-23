@@ -204,7 +204,10 @@ impl Main {
 
     /// Whether a pane shows this thread with nothing over it.
     fn shows_thread(&self, thread: &str) -> bool {
-        self.settings_page().is_none() && self.page().is_none() && self.pane_of(thread).is_some()
+        // A new tab is drawn in its own pane: the others stay in sight.
+        self.settings_page().is_none()
+            && self.pages.open.is_none()
+            && self.pane_of(thread).is_some()
     }
 
     /// The web app's toast of a thread (`ThreadNotificationCoordinator`), with "Open thread".
@@ -415,7 +418,7 @@ pub fn clicked(app: &mut App, of: &Told, tx: &mut Tx) {
         && let Some(main) = app.main_mut()
     {
         main.open_told(&of.thread);
-        crate::composer::focus(tx);
+        crate::composer::focus(main, tx);
     }
 }
 

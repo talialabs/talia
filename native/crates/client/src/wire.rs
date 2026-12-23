@@ -135,8 +135,6 @@ pub struct Thread {
     /// The issues it is linked to.
     pub issues: Vec<crate::issues::Link>,
     pub unsettled_at: Option<String>,
-    /// Where the user put it among the active ones.
-    pub active_order_key: Option<String>,
     pub last_visited_at: Option<String>,
     /// When and how often it was opened.
     pub opens: Option<serde_json::Value>,
@@ -155,6 +153,9 @@ pub struct Thread {
     pub branch_pull_request: Option<crate::commits::pulls::Linked>,
     /// Where the user put it among the pinned ones.
     pub pin_order_key: Option<String>,
+    /// Where the user put it among the active ones, and when.
+    pub active_order_key: Option<String>,
+    pub active_order_at: Option<String>,
     // What a row of the list says (`glance.rs`).
     pub has_actionable_proposed_plan: bool,
     pub running_subagent_count: Option<u64>,

@@ -19,7 +19,7 @@ use talia_native_client::code_blocks::{self, Fence};
 use crate::app::code_blocks::State;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY};
-use crate::rows::copy_button;
+use crate::rows::{self, copy_button};
 use crate::{file_icons, icons};
 
 /// Wakes the window when a "Copied" is over.
@@ -346,7 +346,7 @@ impl Inks {
             .help(label)
             .hover_fill(self.hover)
             .on_press(move |app: &mut App, tx: &mut Tx| {
-                tx.release_stick_bottom(crate::thread::SCROLL);
+                rows::hold(app, tx);
                 if let Some(main) = app.main_mut() {
                     press(main);
                 }

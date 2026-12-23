@@ -7,8 +7,10 @@ use std::sync::Arc;
 use talia_documents::{DocumentText, extracted, extracted_text_path};
 use talia_prims::ManualClock;
 
+use crate::child;
+
 /// A stored (uncompressed) archive of one part.
-fn archive(name: &str, content: &str) -> Vec<u8> {
+pub fn archive(name: &str, content: &str) -> Vec<u8> {
     let mut crc = flate2::Crc::new();
     crc.update(content.as_bytes());
     let mut out = Vec::new();
@@ -37,16 +39,16 @@ fn archive(name: &str, content: &str) -> Vec<u8> {
     out
 }
 
-const BODY: &str =
+pub const BODY: &str =
     "<w:document><w:body><w:p><w:r><w:t>Hello</w:t></w:r></w:p></w:body></w:document>";
 
-fn file(directory: &Path, name: &str, content: &[u8]) -> PathBuf {
+pub fn file(directory: &Path, name: &str, content: &[u8]) -> PathBuf {
     let path = directory.join(name);
     std::fs::write(&path, content).unwrap();
     path
 }
 
-fn files(directory: &Path) -> Vec<String> {
+pub fn files(directory: &Path) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(directory)
         .unwrap()
         .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
@@ -56,7 +58,7 @@ fn files(directory: &Path) -> Vec<String> {
 }
 
 fn documents() -> DocumentText {
-    DocumentText::new(Arc::new(ManualClock::default()))
+    child::documents(Arc::new(ManualClock::default()))
 }
 
 #[tokio::test]
