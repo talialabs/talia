@@ -5773,6 +5773,8 @@ pub struct OrchestrationV2ProviderTurnTokenUsage {
     pub auto_compact_threshold: Option<Option<PositiveInt>>,
     #[serde(rename = "promptCacheExpiresAt", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
     pub prompt_cache_expires_at: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
+    pub breakdown: Option<Option<Vec<ContextBreakdownEntry>>>,
     #[serde(rename = "updatedAt")]
     pub updated_at: String,
 }
@@ -8425,6 +8427,8 @@ pub struct OrchestrationV2TurnItemCommandExecution {
     pub monitor: Option<Option<bool>>,
     #[serde(rename = "completionWake", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
     pub completion_wake: Option<Option<lit::Always>>,
+    #[serde(rename = "failedTestCount", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
+    pub failed_test_count: Option<Option<NonNegativeInt>>,
 }
 
 /// Written inline upstream, in `packages/contracts/src/orchestrationV2.ts`; the name comes from where it sits.

@@ -42,6 +42,8 @@ pub struct ThreadTokenUsageSnapshot {
     #[serde(rename = "autoCompactThreshold", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
     pub auto_compact_threshold: Option<Option<PositiveInt>>,
     #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
+    pub breakdown: Option<Option<Vec<ContextBreakdownEntry>>>,
+    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
     pub cost: Option<Option<ThreadTokenUsageSnapshotCost>>,
 }
 
@@ -290,4 +292,51 @@ impl TurnTokenUsageVariant1UsageStatus {
             Self::Unavailable => "unavailable",
         }
     }
+}
+
+/// Upstream `ContextBreakdownKind`, `packages/contracts/src/providerRuntime.ts`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum ContextBreakdownKind {
+    #[serde(rename = "system_prompt")]
+    SystemPrompt,
+    #[serde(rename = "system_tools")]
+    SystemTools,
+    #[serde(rename = "mcp_tools")]
+    McpTools,
+    #[serde(rename = "t3_tools")]
+    T3Tools,
+    #[serde(rename = "memory_files")]
+    MemoryFiles,
+    #[serde(rename = "skills")]
+    Skills,
+    #[serde(rename = "custom_agents")]
+    CustomAgents,
+    #[serde(rename = "messages")]
+    Messages,
+    #[serde(rename = "other")]
+    Other,
+}
+impl ContextBreakdownKind {
+    /// The value as upstream writes it.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::SystemPrompt => "system_prompt",
+            Self::SystemTools => "system_tools",
+            Self::McpTools => "mcp_tools",
+            Self::T3Tools => "t3_tools",
+            Self::MemoryFiles => "memory_files",
+            Self::Skills => "skills",
+            Self::CustomAgents => "custom_agents",
+            Self::Messages => "messages",
+            Self::Other => "other",
+        }
+    }
+}
+
+/// Upstream `ContextBreakdownEntry`, `packages/contracts/src/providerRuntime.ts`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ContextBreakdownEntry {
+    pub kind: ContextBreakdownKind,
+    pub tokens: NonNegativeInt,
 }
