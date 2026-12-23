@@ -164,6 +164,9 @@ fn a_picture_of_the_message_is_drawn_on_and_takes_its_place() {
     runtime.pointer_up(x + 40.0, y + 20.0);
     settle(&mut runtime);
     assert_eq!(marks(&runtime), 2);
+    let focused = { runtime.elements().into_iter() }.find(|one| one.focused);
+    let focused = focused.and_then(|one| one.accessible_name);
+    assert_eq!(focused.as_deref(), Some("Done"));
     runtime.key(KeyEvent::from(Key::Enter));
     settle(&mut runtime);
     main_mut(&mut runtime, serve);

@@ -146,8 +146,9 @@ pub fn tools(look: &Look, drawing: &Drawing) -> Vec<El> {
         .control_size(ControlSize::Small)
         .on_press(act(Main::finish_drawing))
         .build(&look.kit)
-        // So that Return is Done, and on another button it is that button's.
         .key(DONE)
+        // Return is Done, wherever in the dialog the keyboard is.
+        .default_button()
         .autofocus();
     vec![
         row()
@@ -270,8 +271,10 @@ pub fn stage(look: &Look, open: &Open, drawing: &Drawing) -> El {
         })
         .on_drag(move |app: &mut App, drag: &mut Drag, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
+                // The keyboard stays in the bar. When the pointer lets go: the press itself takes
+                // it to what was pressed.
                 let typed = main.drawing().is_some_and(|one| one.tool == Tool::Text);
-                if drag.phase == Phase::Down && !typed {
+                if drag.phase == Phase::Up && !typed {
                     tx.focus(DONE, false);
                 }
                 let point = [drag.x / scale, drag.y / scale];
