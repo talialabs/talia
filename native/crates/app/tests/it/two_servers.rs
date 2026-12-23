@@ -1030,7 +1030,10 @@ fn a_page_beside_the_same_page_of_another_server_is_its_own() {
         // The keyboard goes to the other one: the list is closed.
         go(&mut two, if at == A { Key::Left } else { Key::Right });
         assert_eq!(two.front(), other);
-        assert!(two.find(at, "pull-menu").is_none());
+        settle(&mut two.runtime);
+        let menu = two.of(at).expect("a server").pulls.menu();
+        assert!(menu.is_none(), "{menu:?}");
+        assert!(two.find(at, "pull-menu").is_none(), "{}", two.said());
         two.click(at, "pull-sort");
         two.click(at, "pull-sort:Oldest shown");
         assert_eq!(sort(&two, at), Sort::Oldest);
@@ -1212,7 +1215,9 @@ fn what_goes_away_in_the_pane_of_a_server_leaves_no_key_to_the_other() {
     two.click(B, "message");
     enter(&mut two.runtime, "wait for me");
     two.types("half");
-    two.until("the second works", |two| two.find(B, "stop").is_some());
+    two.until("the second works", |two| {
+        two.of(B).is_some_and(Main::is_running)
+    });
     let has_caret = |two: &mut Two, at: usize| {
         let pane = { two.of(at) }.and_then(|main| main.pane_ref(main.keyboard_pane()));
         let key = format!("pane:{}", pane.expect("its pane").place());

@@ -83,6 +83,7 @@ const EXCEPT: &[(&str, usize, &str)] = &[
     ),
     ("palette_view.rs", 2, "the palette lies over the window"),
     ("plan.rs", 1, "a dialog"),
+    ("sign_in_terminal_view.rs", 2, "a dialog"),
     ("add_project.rs", 1, "a dialog"),
     ("app/ssh.rs", 2, "a dialog"),
     ("saved_views_view.rs", 2, "a dialog"),
@@ -178,6 +179,9 @@ fn write(runtime: &mut Runtime<App>, words: &str) {
 
 fn secondary(runtime: &mut Runtime<App>, path: &str) {
     let (x, y) = runtime.find(path).expect("its place");
+    // A press is for the pane under the pointer.
+    runtime.pointer_move(x, y);
+    settle(runtime);
     runtime.secondary_down(x, y);
     runtime.secondary_up(x, y);
     settle(runtime);
@@ -663,21 +667,28 @@ fn nothing_wakes_for_a_caret_that_is_away() {
     }
 }
 
-/// A menu that gives nothing back leaves the note of a press behind: who then walks into that pane
-/// with Tab stays in it.
+/// Plain words take the caret from the pane beside at once, and a note stays that a menu may give it
+/// back: who then walks into that pane with Tab stays in it.
 #[test]
-fn the_caret_stays_where_tab_took_it_after_a_menu_was_open() {
+fn the_caret_stays_where_tab_took_it_after_words_were_pressed_beside_it() {
     let mut runtime = scene("beside-streaming");
     with_a_link(&mut runtime);
-    let (left, _) = both(&runtime);
+    let (left, right) = both(&runtime);
     press(&mut runtime, left, "message");
-    secondary(&mut runtime, LINK);
-    assert!(main_of(&runtime).link_menu().is_some());
-    runtime.update(|app, tx| {
-        app.main_mut().expect("the main screen").close_link_menu();
-        tx.blur();
-    });
+    // Before the link: "It is in ".
+    let (x, y) = runtime.find(LINK).expect("the link");
+    let elements = runtime.elements();
+    let words = elements
+        .iter()
+        .filter(|one| one.rect[0] < x && one.path.contains("with-a-link"));
+    let start = words.map(|one| one.rect[0]).fold(0.0, f32::max);
+    let at = start + 6.0;
+    runtime.pointer_move(at, y);
     settle(&mut runtime);
+    runtime.pointer_down(at, y);
+    runtime.pointer_up(at, y);
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).keyboard_pane(), right);
     assert!(!has_caret(&mut runtime, left));
     let mut steps = 0;
     while !has_caret(&mut runtime, left) {
