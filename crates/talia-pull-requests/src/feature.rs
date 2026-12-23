@@ -33,6 +33,7 @@ use talia_contracts_rpc::{
     SourceControlPublishRepositoryInput, SourceControlSignInInput, SourceControlStarredInput,
 };
 use talia_git::{GitDriver, GitSettings};
+use talia_prims::feature_flags;
 use talia_shell::ProjectShells;
 use talia_store::Store;
 use talia_vcs::GitActionHost;
@@ -921,13 +922,9 @@ fn operation_failed(operation: &str, detail: &str) -> Value {
     json!({ "_tag": "PullRequestOperationError", "operation": operation, "detail": detail })
 }
 
-/// `github_app_client_id` of the `T3CODE_FEATURE_FLAGS` list.
+/// `github_app_client_id` of the `T3CODE_FEATURE_FLAGS` list; none when the list is invalid.
 fn app_client_id(flags: Option<&str>) -> Option<String> {
-    let entry = flags?.split(',').rev().find_map(|entry| {
-        let (name, value) = entry.split_once('=').unwrap_or((entry, "true"));
-        (name.trim() == "github_app_client_id").then(|| value.trim().to_owned())
-    })?;
-    (!entry.is_empty()).then_some(entry)
+    feature_flags::parse(flags).ok()?.github_app_client_id
 }
 
 /// The pull request of each branch a status is shown for.
