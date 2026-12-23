@@ -199,7 +199,7 @@ fn item(line: &str) -> Option<Item<'_>> {
     let indent = &line[..blanks(line)];
     let rest = &line[indent.len()..];
     let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
-    let (kind, marker) = match rest.bytes().nth(digits)? {
+    let (kind, marker) = match rest.as_bytes().get(digits).copied()? {
         delimiter @ (b'.' | b')') if (1..=9).contains(&digits) => {
             (Kind::Ordered(delimiter), &rest[..=digits])
         }
