@@ -61,7 +61,7 @@ pub(crate) struct Changes {
 }
 
 pub(crate) struct GitCafe {
-    api: Arc<Api>,
+    pub(crate) api: Arc<Api>,
     /// Line totals by the two commits compared.
     totals: Mutex<IndexMap<String, (u64, u64)>>,
     /// Stats by the pull request's tips, which need no listing to look up.

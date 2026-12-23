@@ -1113,6 +1113,9 @@ impl PullRequestActions for Shared {
                 if let Some(read) = listing.tanstack_check_logs(&input).await {
                     return read;
                 }
+                if let Some(read) = listing.gitcafe_check_logs(&input).await {
+                    return read;
+                }
                 let detail = listing.detail(&strict(input.clone())).await?;
                 let checks = detail["checks"].as_array().map(Vec::as_slice);
                 listing.check_logs(&input, checks.unwrap_or_default()).await
@@ -1123,6 +1126,8 @@ impl PullRequestActions for Shared {
                 let done = if let Some(done) = listing.bitbucket_rerun_checks(&input).await {
                     done
                 } else if let Some(done) = listing.tanstack_rerun_checks(&input).await {
+                    done
+                } else if let Some(done) = listing.gitcafe_rerun_checks(&input).await {
                     done
                 } else {
                     let detail = listing.detail(&strict(input.clone())).await?;
