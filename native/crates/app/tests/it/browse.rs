@@ -254,6 +254,10 @@ fn command_p_finds_a_file_by_its_name_and_return_opens_it() {
             {"path": "tests/the_horn_sounds.rs", "kind": "file"},
         ], "truncated": false}),
     );
+    // As the command palette lays it out: under the project's name, with the keys at the foot.
+    assert!(runtime.find("picker-group").is_some());
+    assert!(shows(&runtime, "Navigate"));
+    assert!(shows(&runtime, "Open file"));
     press(&mut runtime, Key::Down);
     press(&mut runtime, Key::Enter);
     assert!(runtime.find("file-picker").is_none());
