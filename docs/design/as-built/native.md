@@ -551,8 +551,24 @@ the update check), "Copy Image" on a picture that waits in the message field.
 - A Markdown file has Preview and Source; the choice is kept on the device.
   Preview leaves front matter out, and links and pictures start from the file's
   own folder (`tests/upstream/file_markdown.mjs`).
-- Missing in Preview: ticking a task, `#heading` links, pictures from the web
-  and `data:` addresses, HTML such as `<img>`.
+- A box of a task in Preview is pressed (Rune's `on_task_tx`, the box's byte in
+  the source): the editor's text is rewritten (`Main::tick_task`) and saved as
+  typing is, with the same question when the disk changed. A file that is only
+  read has boxes that cannot be pressed. A `[~]` item is a box here and checks
+  to `[x]`; the web app shows it as text. The page of an editable file is drawn
+  from the editor's text.
+- A CSV or TSV file is a table or its source ("Table" / "Source", kept, table
+  first): `client/src/file_tools/table.rs` (the parser, the choice between `,`
+  and `;`, numbers and dates, recorded from upstream by
+  `tests/upstream/file_tables.mjs`), `app/src/file_tools_view/table.rs`. Head
+  and row numbers stay while it scrolls, rows are virtual, and a table of more
+  than 30 columns draws those in sight. No sorting (the web app has none).
+  Unlike the web app: a file over 1 MiB shows only its beginning (the web app
+  reads all of it), column widths are estimated from the count of letters, and
+  there is no "select all, copy" of the whole table (the header's copy button
+  does that).
+- Missing in Preview: `#heading` links, pictures from the web and `data:`
+  addresses, HTML such as `<img>`.
 - A text file of the project is edited where it is shown (`app/file_tools/
   edit.rs`, `client/src/file_tools/{save,text}.rs`): written 500 ms after the
   last letter, at once on ⌘S or when the tab is left, as the web app's save
@@ -578,10 +594,9 @@ the update check), "Copy Image" on a picture that waits in the message field.
   of its files are lost.
 - Tab types a tab in a file that has lines indented with one, else four spaces.
 - An open file is read again when its tab is shown, not while it stays open.
-- Not built yet: CSV and TSV as a table (100,000 rows: `virtual_rows`, a pure
-  parser in `client/`), PDF (the decoder's name, licence and size go to the lead
+- Not built yet: PDF (the decoder's name, licence and size go to the lead
   before it is added), HTML as a page (the browser surface,
-  `Surface::Browser`), ticking a task.
+  `Surface::Browser`).
 - In a headless test a typed letter is in the field only after the next frame
   (`settle`). `tests/it/file_tools.rs` has the editing on a real server.
 

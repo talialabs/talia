@@ -16,6 +16,8 @@ use crate::diff_stat::grouped;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::{code_blocks_view, icons, keys};
 
+mod table;
+
 /// The room a picture is fitted into.
 const AREA: &str = "picture-area";
 /// What scrolls the editor.
@@ -26,19 +28,30 @@ pub const LINE: f32 = 18.0;
 /// What stands behind the path in the head of the File tab: the choice between the rendered form
 /// and the source.
 pub fn head(look: &Look, main: &Main, path: &str) -> Vec<El> {
-    if file_tools::form(path) != Form::Markdown {
-        return Vec::new();
-    }
-    vec![views(
-        look,
-        path,
-        main.renders_markdown(path),
-        ["Show rendered markdown", "Show markdown source"],
-    )]
+    let (rendered, words, labels) = match file_tools::form(path) {
+        Form::Markdown => (
+            main.renders_markdown(path),
+            "Preview",
+            ["Show rendered markdown", "Show markdown source"],
+        ),
+        Form::Table => (
+            main.renders_table(path),
+            "Table",
+            ["Show table", "Show source"],
+        ),
+        Form::Picture | Form::Text => return Vec::new(),
+    };
+    vec![views(look, path, rendered, words, labels)]
 }
 
 /// The two ways of looking at a file, one of which is on.
-fn views(look: &Look, path: &str, rendered: bool, labels: [&'static str; 2]) -> El {
+fn views(
+    look: &Look,
+    path: &str,
+    rendered: bool,
+    name: &'static str,
+    labels: [&'static str; 2],
+) -> El {
     let choice = |id: &'static str, words: &'static str, label: &'static str, on: bool| {
         let path = path.to_owned();
         let one = row()
@@ -54,7 +67,7 @@ fn views(look: &Look, path: &str, rendered: bool, labels: [&'static str; 2]) -> 
             .hover_fill(look.hover)
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    main.set_markdown_rendered(&path, id == "view-rendered");
+                    main.set_rendered(&path, id == "view-rendered");
                 }
             })
             .child(
@@ -70,7 +83,7 @@ fn views(look: &Look, path: &str, rendered: bool, labels: [&'static str; 2]) -> 
         .role("group")
         .label("File view")
         .gap(2.0)
-        .child(choice("view-rendered", "Preview", show, rendered))
+        .child(choice("view-rendered", name, show, rendered))
         .child(choice("view-source", "Source", source, !rendered))
 }
 
@@ -80,16 +93,29 @@ pub fn body(app: &App, main: &Main, path: &str, dark: bool) -> Option<El> {
     let editing = main.editing(path);
     match file_tools::form(path) {
         Form::Picture => Some(picture(look, main, path)),
+        // A file that is edited is rendered from the editor's text: what is typed and not written
+        // yet is in it.
         Form::Markdown if main.renders_markdown(path) => {
-            // What is typed and not written yet is what the page shows.
-            if let Some(editing) = editing.filter(|one| one.is_unsaved()) {
-                let page = rendered(look, main, path, &editing.edit.text, false);
+            if let Some(editing) = editing {
+                let page = rendered(look, main, path, &editing.edit.text, false, true);
                 return Some(asked(look, path, editing, page));
             }
             match main.opened_file(path)? {
                 Opened::Ready {
                     text, truncated, ..
-                } => Some(rendered(look, main, path, text, *truncated)),
+                } => Some(rendered(look, main, path, text, *truncated, false)),
+                _ => None,
+            }
+        }
+        Form::Table if main.renders_table(path) => {
+            if let Some(editing) = editing {
+                let table = table::view(app, main, path, &editing.edit.text, true, dark);
+                return Some(asked(look, path, editing, table));
+            }
+            match main.opened_file(path)? {
+                Opened::Ready {
+                    text, truncated, ..
+                } => Some(table::view(app, main, path, text, !truncated, dark)),
                 _ => None,
             }
         }
@@ -436,8 +462,15 @@ fn drawn(path: &str, shown: &Shown) -> El {
         )
 }
 
-/// A Markdown file as a page.
-fn rendered(look: &Look, main: &Main, path: &str, words: &str, truncated: bool) -> El {
+/// A Markdown file as a page. The boxes of one that can be `changed` are pressed.
+fn rendered(
+    look: &Look,
+    main: &Main,
+    path: &str,
+    words: &str,
+    truncated: bool,
+    changed: bool,
+) -> El {
     let key = format!("file-markdown:{path}");
     let words = markdown::masked(words);
     let from = path.to_owned();
@@ -456,6 +489,19 @@ fn rendered(look: &Look, main: &Main, path: &str, words: &str, truncated: bool) 
                 main.notify(Notice::error("This link cannot be opened here").text(url));
             }
         });
+    let page = if changed {
+        let of = path.to_owned();
+        page.on_task_tx(
+            move |app: &mut App, _: &str, at: usize, checked: bool, tx: &mut Tx| {
+                let now = app.time();
+                if let Some(main) = app.main_mut() {
+                    main.tick_task(&of, at, checked, now, tx);
+                }
+            },
+        )
+    } else {
+        page
+    };
     let page = code_blocks_view::frames(page, look, &key, &words, false, &main.code_blocks)
         .build(&look.kit);
     let note = truncated.then(|| {

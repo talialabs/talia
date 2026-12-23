@@ -2,6 +2,7 @@
 
 mod edit;
 mod quit;
+mod table;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -55,6 +56,7 @@ pub struct State {
     editing: HashMap<Key, Editing>,
     /// When the window last looked at them.
     now: Millis,
+    table: table::State,
     /// The byte of the editor's text to scroll to, once.
     reveal: Option<usize>,
     /// Whether there was a connection when the window last looked.
@@ -150,6 +152,7 @@ impl Main {
         if changed {
             self.file_tools.embedded.clear();
             self.file_tools.decoding.clear();
+            self.file_tools.table.left();
             if let Some(before) = &before {
                 self.leave_file(before);
             }
@@ -403,15 +406,35 @@ impl Main {
     /// rendered form is asked for.
     #[must_use]
     pub fn renders_markdown(&self, path: &str) -> bool {
-        let line = self.opened_line(path);
-        let handled = self.file_tools.handled.as_ref();
-        file_tools::form(path) == Form::Markdown
-            && self.file_tools.views.markdown
-            && line.is_none_or(|line| handled.is_some_and(|(of, at)| of == path && *at == line))
+        file_tools::form(path) == Form::Markdown && self.renders(path)
     }
 
-    pub fn set_markdown_rendered(&mut self, path: &str, rendered: bool) {
-        let views = Views { markdown: rendered };
+    /// Whether a CSV or TSV file is shown as a table, which holds by the same rule.
+    #[must_use]
+    pub fn renders_table(&self, path: &str) -> bool {
+        file_tools::form(path) == Form::Table && self.renders(path)
+    }
+
+    /// Whether the other form of a file that has one is chosen, and no line waits to be seen.
+    fn renders(&self, path: &str) -> bool {
+        let chosen = match file_tools::form(path) {
+            Form::Markdown => self.file_tools.views.markdown,
+            Form::Table => self.file_tools.views.table,
+            Form::Picture | Form::Text => false,
+        };
+        let line = self.opened_line(path);
+        let handled = self.file_tools.handled.as_ref();
+        chosen && line.is_none_or(|line| handled.is_some_and(|(of, at)| of == path && *at == line))
+    }
+
+    /// Chooses how files of this kind are shown: rendered, or as their source.
+    pub fn set_rendered(&mut self, path: &str, rendered: bool) {
+        let mut views = self.file_tools.views;
+        match file_tools::form(path) {
+            Form::Markdown => views.markdown = rendered,
+            Form::Table => views.table = rendered,
+            Form::Picture | Form::Text => return,
+        }
         let line = self.opened_line(path).filter(|_| rendered);
         self.file_tools.handled = line.map(|line| (path.to_owned(), line));
         self.file_tools.views = views;

@@ -11,7 +11,7 @@ use rune_kit::CodeLayoutHandle;
 use serde_json::Value;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::file_tools::save::{Effect, Save};
-use talia_native_client::file_tools::{self, FILE_CHANGED, Form, text};
+use talia_native_client::file_tools::{self, FILE_CHANGED, Form, markdown, text};
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, NOT_REACHED, Refusal, file_link};
 
@@ -334,6 +334,25 @@ impl Main {
         }
         self.notice_typing(&key);
         self.wake_for_files(tx);
+    }
+
+    /// A box of the rendered Markdown was pressed: its marker, at `at` of the editor's text, is
+    /// rewritten, and saved as something typed is.
+    pub fn tick_task(&mut self, path: &str, at: usize, checked: bool, now: Millis, tx: &mut Tx) {
+        let Some(key) = self.key_of(path) else {
+            return;
+        };
+        let Some(editing) = self.file_tools.editing.get_mut(&key) else {
+            return;
+        };
+        let Some(text) = markdown::with_task(&editing.edit.text, at, checked) else {
+            return;
+        };
+        // One step to undo; the caret stays where it was, the length being the same.
+        let (anchor, focus) = (editing.edit.anchor, editing.edit.focus);
+        editing.edit.replace_text_recorded(text);
+        (editing.edit.anchor, editing.edit.focus) = (anchor, focus);
+        self.file_typed(path, now, tx);
     }
 
     /// Writes what was typed now rather than after the pause.

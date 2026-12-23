@@ -1,6 +1,6 @@
 //! A file in the panel: pictures and rendered Markdown.
 
-use rune::{Env, Key, KeyEvent, QuitReason, QuitResponse, Runtime};
+use rune::{Env, Key, KeyEvent, QuitReason, QuitResponse, Runtime, WheelEvent};
 use talia_native::app::file_tools::Picture;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main};
@@ -124,7 +124,10 @@ fn a_page_starts_from_its_own_folder_and_hides_its_front_matter() {
     });
     let store = Store::in_home(&home.path().join("home"));
     store
-        .keep_file_views(Views { markdown: true })
+        .keep_file_views(Views {
+            markdown: true,
+            table: true,
+        })
         .expect("the choice");
     let host = host_with(store, now);
     let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
@@ -351,4 +354,105 @@ fn a_file_is_edited_on_the_disk_and_a_change_made_meanwhile_is_asked_about() {
     });
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+/// Presses the box of the task that says `label`.
+fn press_box(runtime: &mut Runtime<App>, label: &str) {
+    let rect = { runtime.elements().into_iter() }
+        .find(|one| one.role == "checkbox" && one.label.as_deref() == Some(label))
+        .map(|one| one.rect)
+        .unwrap_or_else(|| panic!("no box of {label}"));
+    let (x, y) = (rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0);
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(runtime);
+}
+
+#[test]
+fn a_box_of_the_page_is_ticked_on_the_disk_and_a_table_follows_the_file() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let folder = home.path().join("project");
+    std::fs::create_dir_all(&folder).expect("the project's folder");
+    let file = folder.join("move.md");
+    std::fs::write(&file, "\u{feff}- [ ] one \u{e9}\r\n- [x] two\r\n").expect("a page");
+    let disk = || std::fs::read_to_string(&file).expect("the file");
+    std::fs::write(folder.join("parts.csv"), "part,count\nlens,1\n").expect("a table");
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    store
+        .keep_file_views(Views {
+            markdown: true,
+            table: true,
+        })
+        .expect("the choice");
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "opening the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+    let show = |runtime: &mut Runtime<App>, path: &'static str| {
+        runtime.update(move |app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.open_surface(Surface::File(path.to_owned()));
+        });
+    };
+    show(&mut runtime, "move.md");
+    until(&mut runtime, "the page", |runtime| {
+        runtime.elements().iter().any(|one| one.role == "checkbox")
+    });
+    press_box(&mut runtime, "two");
+    until(&mut runtime, "the box on the disk", |_| {
+        disk() == "\u{feff}- [ ] one \u{e9}\r\n- [ ] two\r\n"
+    });
+    press_box(&mut runtime, "one \u{e9}");
+    until(&mut runtime, "the other box", |_| {
+        disk() == "\u{feff}- [x] one \u{e9}\r\n- [ ] two\r\n"
+    });
+
+    // An agent writes the page, and the person ticks on: nothing is written over it.
+    until(&mut runtime, "the mark going", |runtime| {
+        !says(runtime, "Not saved yet")
+    });
+    std::fs::write(&file, "- [ ] agent\n").expect("a change");
+    press_box(&mut runtime, "two");
+    until(&mut runtime, "the question", |runtime| {
+        runtime.find("conflict").is_some()
+    });
+    assert_eq!(disk(), "- [ ] agent\n");
+
+    show(&mut runtime, "parts.csv");
+    until(&mut runtime, "the table", |runtime| says(runtime, "lens"));
+    assert!(says(&runtime, "count"));
+    runtime.click("view-source");
+    settle(&mut runtime);
+    assert!(runtime.find("editor").is_some());
+    assert!(!main_of(&runtime).renders_table("parts.csv"));
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+#[test]
+fn a_wide_table_draws_the_columns_that_are_scrolled_to() {
+    let mut runtime = scene("file-table-wide");
+    let (x, y) = runtime.find("file-table").expect("the table");
+    let columns = |runtime: &Runtime<App>| main_of(runtime).table_place().0;
+    assert_eq!(columns(&runtime), 0);
+    runtime.wheel_event(WheelEvent::new(-100_000.0, 0.0).at(x, y));
+    settle(&mut runtime);
+    assert!(columns(&runtime) > 30, "{}", columns(&runtime));
+    // The last column of the first row of numbers: 39 times 1.
+    assert!(says(&runtime, "39"));
 }
