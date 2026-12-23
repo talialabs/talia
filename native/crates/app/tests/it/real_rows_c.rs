@@ -171,6 +171,10 @@ fn voice_page(runtime: &mut Runtime<App>) {
     main.dictation.set_up(microphone, false, way);
     main.open_settings(Page::Voice);
     settle(runtime);
+    // The server's speech models come later and push the rows below them down the page.
+    until(runtime, "the speech models", |runtime| {
+        runtime.find("speech-models").is_some()
+    });
     press(runtime, "voice-cleanup");
     until(runtime, "the switch of the cleanup model", |runtime| {
         let switch = runtime.find("own-speech-post-processing-model");
