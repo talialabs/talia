@@ -163,6 +163,7 @@ async fn the_usage_limit_sources_are_upstreams() -> Result<()> {
     });
     let clock = ManualClock::at(NOW);
     let around = Around {
+        vault: None,
         clock: clock.clone(),
         settings: Arc::new(Settings(Mutex::new(Arc::new(serde_json::from_value(
             settings,

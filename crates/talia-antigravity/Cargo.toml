@@ -15,6 +15,9 @@ path = "tests/it/main.rs"
 [dependencies]
 async-trait.workspace = true
 base64.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
 indexmap.workspace = true
 rusqlite.workspace = true
 rustix = { workspace = true, features = ["fs"] }
@@ -22,8 +25,8 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 tempfile.workspace = true
-talia-acp = { path = "../talia-acp" }
 talia-agent-scope = { path = "../talia-agent-scope" }
+talia-acp = { path = "../talia-acp" }
 talia-app = { path = "../talia-app" }
 talia-claude = { path = "../talia-claude" }
 talia-claude-cli = { path = "../talia-claude-cli" }
@@ -38,6 +41,7 @@ tokio.workspace = true
 tokio-util = { workspace = true, features = ["rt"] }
 tracing.workspace = true
 url.workspace = true
+yaml-rust2.workspace = true
 
 [dev-dependencies]
 talia-acp = { path = "../talia-acp", features = ["testing"] }

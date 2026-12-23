@@ -1,14 +1,16 @@
 //! What can be done with an open file: editing, rendered forms, finding, comments, downloading: the state, and what changes it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
-use rune::Pixels;
+use rune::{Image, ImageCache, Pixels, Waker};
 use talia_native_client::attached::{self, Decoded, Source};
-use talia_native_client::file_tools::{self, Form, Views};
+use talia_native_client::file_tools::{self, Form, Views, markdown};
 use talia_native_client::{NOT_REACHED, Refusal, Store};
 
 use super::Main;
-use super::conversation::decode;
+use super::conversation::{Opened, decode};
+use super::notices::Notice;
 use super::right::Surface;
 
 /// The longest side a picture's pixels are kept at.
@@ -34,6 +36,19 @@ pub struct State {
     pictures: HashMap<Key, Picture>,
     /// The line a file was opened at when its rendered form was asked for all the same.
     handled: Option<(String, u32)>,
+    /// Pictures of the Markdown file that is shown, by their path.
+    embedded: HashMap<String, Embedded>,
+    /// Those that are not decoded yet.
+    decoding: HashSet<String>,
+    /// Decodes them, and wakes the window when one is ready.
+    cache: Option<ImageCache>,
+}
+
+/// A picture that a Markdown file shows.
+enum Embedded {
+    Loading,
+    Read(Image),
+    Failed,
 }
 
 /// A picture file in the panel.
@@ -107,10 +122,15 @@ impl Main {
         };
         let changed = key != self.file_tools.shown;
         self.file_tools.shown.clone_from(&key);
+        if changed {
+            self.file_tools.embedded.clear();
+            self.file_tools.decoding.clear();
+        }
         let Some(key) = key else {
             return false;
         };
         if file_tools::form(&key.1) != Form::Picture {
+            self.load_markdown_pictures();
             return false;
         }
         // Read again each time it is shown: it may have changed since.
@@ -218,6 +238,124 @@ impl Main {
         }
     }
 
+    /// Reads the pictures of the Markdown file that is shown rendered, as far as they are not
+    /// here.
+    pub(super) fn load_markdown_pictures(&mut self) {
+        let Some((cwd, path)) = self.file_tools.shown.clone() else {
+            return;
+        };
+        if !self.renders_markdown(&path) {
+            return;
+        }
+        let Some(Opened::Ready { text, .. }) = self.opened_file(&path) else {
+            return;
+        };
+        let wanted: Vec<String> = markdown::picture_sources(&markdown::masked(text))
+            .iter()
+            .filter_map(|src| markdown::picture_path(src, &cwd, &path))
+            .filter(|file| file_tools::form(file) == Form::Picture)
+            .collect();
+        for file in wanted {
+            if !self.file_tools.embedded.contains_key(&file) {
+                self.load_embedded(file);
+            }
+        }
+    }
+
+    fn load_embedded(&mut self, file: String) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let call = file_tools::picture_address(&thread, "", &file);
+        self.file_tools
+            .embedded
+            .insert(file.clone(), Embedded::Loading);
+        self.call(call, move |main, answer| match answer {
+            Ok(value) => match attached::address(&value) {
+                Some(address) => {
+                    let source = Source::Path(address.to_owned());
+                    // Only its bytes: the cache of pictures decodes them.
+                    main.get_file(
+                        source,
+                        |_| None,
+                        move |main, got| match got {
+                            Ok(got) => main.keep_embedded(file, got.bytes),
+                            Err(refusal) => main.without_embedded(file, &refusal),
+                        },
+                    );
+                }
+                None => {
+                    main.file_tools.embedded.insert(file, Embedded::Failed);
+                }
+            },
+            Err(refusal) => main.without_embedded(file, &refusal),
+        });
+    }
+
+    fn without_embedded(&mut self, file: String, refusal: &Refusal) {
+        if refusal.tag == NOT_REACHED {
+            self.file_tools.embedded.remove(&file);
+        } else {
+            self.file_tools.embedded.insert(file, Embedded::Failed);
+        }
+    }
+
+    fn keep_embedded(&mut self, file: String, bytes: Arc<[u8]>) {
+        let cache = self
+            .file_tools
+            .cache
+            .get_or_insert_with(|| ImageCache::new(Arc::new(|| {})));
+        let image = cache.load(bytes);
+        self.file_tools.decoding.insert(file.clone());
+        self.file_tools.embedded.insert(file, Embedded::Read(image));
+    }
+
+    /// What wakes the window when a picture of a page is decoded.
+    pub(crate) fn set_file_waker(&mut self, waker: Option<Waker>) {
+        self.file_tools.cache = waker.map(ImageCache::new);
+    }
+
+    /// True when a picture of a page was decoded since this was last asked.
+    pub(crate) fn file_pictures_arrived(&mut self) -> bool {
+        let before = self.file_tools.decoding.len();
+        let embedded = &self.file_tools.embedded;
+        self.file_tools.decoding.retain(
+            |file| matches!(embedded.get(file), Some(Embedded::Read(image)) if !image.is_ready()),
+        );
+        self.file_tools.decoding.len() < before
+    }
+
+    /// The pictures of the file `from` that are here, by their source as `words` writes it.
+    #[must_use]
+    pub fn page_pictures(&self, from: &str, words: &str) -> HashMap<String, Image> {
+        let Some(cwd) = self.thread_row().map(|row| row.cwd.clone()) else {
+            return HashMap::new();
+        };
+        markdown::picture_sources(words)
+            .into_iter()
+            .filter_map(|src| {
+                let file = markdown::picture_path(&src, &cwd, from)?;
+                match self.file_tools.embedded.get(&file)? {
+                    Embedded::Read(image) => Some((src, image.clone())),
+                    Embedded::Loading | Embedded::Failed => None,
+                }
+            })
+            .collect()
+    }
+
+    /// Opens what a link of the Markdown file `from` names, in the panel. False when it names
+    /// nothing.
+    pub fn open_file_link(&mut self, href: &str, from: &str) -> bool {
+        let Some(cwd) = self.thread_row().map(|row| row.cwd.clone()) else {
+            return false;
+        };
+        let Some(target) = markdown::link(href, &cwd, from) else {
+            return false;
+        };
+        self.open_file(cwd, target);
+        true
+    }
+
     /// How files were last shown.
     pub(crate) fn load_file_views(&mut self, store: Store) {
         self.file_tools.views = store.file_views();
@@ -240,10 +378,11 @@ impl Main {
         let line = self.opened_line(path).filter(|_| rendered);
         self.file_tools.handled = line.map(|line| (path.to_owned(), line));
         self.file_tools.views = views;
+        self.load_markdown_pictures();
         if let Some(store) = &self.file_tools.store
             && let Err(error) = store.keep_file_views(views)
         {
-            self.notice = Some(format!("The choice could not be kept: {error}"));
+            self.notify(Notice::error("The choice could not be kept").text(error.to_string()));
         }
     }
 }

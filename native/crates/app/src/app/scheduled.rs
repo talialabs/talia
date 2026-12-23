@@ -1,6 +1,7 @@
 //! Scheduled tasks: the list as the server publishes it while its page is shown, and what a person
 //! does with one task.
 
+use crate::app::notices::Notice;
 use std::collections::HashSet;
 
 use serde_json::Value;
@@ -171,7 +172,12 @@ impl Main {
             };
             // A closed page says nothing, and the change would be taken as made.
             if main.scheduled.following.is_none() {
-                main.notice = Some(format!("\"{title}\": {said}"));
+                main.notify(if refusal.tag == NOT_REACHED {
+                    Notice::error(format!("\"{title}\": {said}"))
+                } else {
+                    let why = format!("\"{title}\": {}", refusal.text);
+                    Notice::error("Could not update scheduled task").text(why)
+                });
             } else {
                 main.scheduled.problem = Some(said);
             }

@@ -64,6 +64,10 @@ impl Unary for Refresh {
             return Ok(json!({"providers": []}));
         }
         let folder = instance.zip(payload["cwd"].as_str());
+        let reload = flag("reloadSecrets") && folder.is_none();
+        if reload {
+            providers_now.forget_secrets(instance).await;
+        }
         // A composer asks about its folder when it opens and while a person
         // types: the checkpoint of the turn to come is made ready then
         // (`ws.ts`, `server.refreshProviders`). A session that may only read
@@ -90,6 +94,7 @@ impl Unary for Refresh {
                     let fresh = flag("fresh");
                     providers_now.refresh_folder(instance, cwd, fresh).await
                 }
+                None if reload => providers_now.refresh_reloaded(instance).await,
                 None => providers_now.refresh(instance).await,
             };
             if flag("refreshModels") && providers_now.refresh_models(instance).await? {

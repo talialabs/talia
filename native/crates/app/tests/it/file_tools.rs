@@ -6,6 +6,7 @@ use talia_native::app::right::Surface;
 use talia_native::app::{App, Main};
 use talia_native::{SIZE, host_with};
 use talia_native_client::Store;
+use talia_native_client::file_tools::Views;
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
@@ -94,6 +95,76 @@ fn markdown_is_shown_as_source_or_as_a_page() {
     });
     settle(&mut runtime);
     assert!(!main_of(&runtime).renders_markdown(path));
+}
+
+#[test]
+fn a_page_starts_from_its_own_folder_and_hides_its_front_matter() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let folder = home.path().join("project");
+    std::fs::create_dir_all(folder.join("docs/art")).expect("the project's folders");
+    std::fs::write(
+        folder.join("docs/art/mark.svg"),
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><rect width="100" height="50" fill="#0a0"/></svg>"##,
+    )
+    .expect("a drawing");
+    std::fs::write(
+        folder.join("docs/lamp.md"),
+        "---\ntitle: hidden\n---\n\n![The mark](art/mark.svg)\n\n[the other](other.md)\n",
+    )
+    .expect("a page");
+    std::fs::write(folder.join("docs/other.md"), "# Other\n").expect("a second page");
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    store
+        .keep_file_views(Views { markdown: true })
+        .expect("the choice");
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "opening the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_surface(Surface::File("docs/lamp.md".to_owned()));
+    });
+    let words = "![The mark](art/mark.svg)";
+    until(&mut runtime, "the picture of the page", |runtime| {
+        let pictures = main_of(runtime).page_pictures("docs/lamp.md", words);
+        pictures
+            .get("art/mark.svg")
+            .is_some_and(rune::Image::is_ready)
+    });
+    assert!(runtime.find("rendered").is_some());
+    assert!(says(&runtime, "The mark"));
+    let elements = runtime.elements();
+    let front_matter = { elements.iter() }.any(|one| {
+        one.text
+            .as_deref()
+            .is_some_and(|text| text.contains("hidden"))
+    });
+    assert!(!front_matter);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        assert!(main.open_file_link("other.md", "docs/lamp.md"));
+    });
+    until(&mut runtime, "the linked page", |runtime| {
+        matches!(main_of(runtime).surface(), Some(Surface::File(path)) if path == "docs/other.md")
+            && says(runtime, "Other")
+    });
+    drop(runtime);
+    tokio.block_on(server.kill());
 }
 
 #[test]

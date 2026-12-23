@@ -64,12 +64,11 @@ address it was saved for, and no redirect is followed.
 - A retry empties the history, as a restart of upstream's sidecar does.
 - A permission-mode question about a removed managed worktree is not moved to the
   project's folder first.
-- A text generator's key that names a secret provider cannot be read (talia has
-  none), and the call says so.
+- A text generator's key that names a secret provider is read through
+  `SecretReader` when the API is asked, and only then.
 - talia exports no telemetry, so `checkOtlpEndpoint` only tries the address.
 - `agentFeedback.answerRequest` is not built (`homeWidgets.*` is in talia-widgets).
-  `server.checkSecretSource` is talia-settings' and says that talia supports no
-  secret provider.
+  `server.checkSecretSource` is talia-settings'.
 
 ## Surprises
 
