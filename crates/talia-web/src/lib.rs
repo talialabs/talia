@@ -219,10 +219,24 @@ impl Web {
         if parts.method == Method::POST && parts.uri.path() == traces::PATH {
             return traces::receive(self.auth.get(), &parts, body).await;
         }
-        let reply = self.route(&parts, body).await;
-        reply
+        let mut reply = self.route(&parts, body).await;
+        if let reply::Body::Bytes(bytes) = &mut reply.body {
+            match self.packer.hold(std::mem::take(bytes)) {
+                Some(held) => *bytes = held,
+                None => reply = Reply::empty(StatusCode::SERVICE_UNAVAILABLE),
+            }
+        }
+        let response = reply
             .send(&parts.method, &parts.headers, &self.packer)
-            .await
+            .await;
+        // A video that is paused is not read on. The address says nothing about
+        // who has it, and what is held in memory for the answer does not wait.
+        let streamed = response.body().size_hint().exact().is_none();
+        if streamed && response.status().is_success() && parts.uri.path().starts_with(assets::ROUTE)
+        {
+            BodyDeadline::allow_pauses_for(&parts.extensions);
+        }
+        response
     }
 
     async fn route(&self, parts: &axum::http::request::Parts, body: Body) -> Reply {
@@ -248,13 +262,7 @@ impl Web {
         if read && raw.starts_with(assets::ROUTE) {
             let suffix = pathname.get(assets::ROUTE.len()..).unwrap_or_default();
             let escape = url.query_pairs().any(|(name, _)| name == "t3-fullscreen");
-            let reply = serve::serve(self, suffix, escape, &parts.method, &parts.headers).await;
-            // A video that is paused is not read on. The address says nothing
-            // about who has it.
-            if reply.status.is_success() {
-                BodyDeadline::allow_pauses_for(&parts.extensions);
-            }
-            return reply;
+            return serve::serve(self, suffix, escape, &parts.method, &parts.headers).await;
         }
         if parts.method == Method::POST && raw.starts_with(upload::ROUTE) {
             let token = pathname.get(upload::ROUTE.len()..).unwrap_or_default();

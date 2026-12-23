@@ -61,14 +61,16 @@ does a method the contract does not have, or has as the other kind.
   for 60 s. "Nothing" is seen in steps of about 64 KB (`TCP_NOTSENT_LOWAT`, Linux;
   elsewhere in steps of what the system buffers). A known connection may stop
   reading, as a paused video does, and so may one that reads a signed address or
-  speech (`BodyDeadline::allow_pauses_for`). hyper keeps at most 64 KiB each way of a
+  speech as it comes from a file or a provider (`BodyDeadline::allow_pauses_for`). hyper keeps at most 64 KiB each way of a
   connection; a longer head gets a 431 (Node: over 16 KiB).
 - **What strangers can still do**: hold all of their 896 places for as long as they
   go on, by reading 64 KB a minute, or by asking for something small every 100 s,
   which is as cheap; a limit on the speed of reading would not change it. Until they
   stop, a browser that is not signed in cannot load the page to pair a new device (it
-  gets a 503). Whoever is signed in notices nothing, and a pairing code sent straight
-  to the server is still taken. Behind a tunnel all of them come from loopback, so
+  gets a 503). A browser that is signed in with its cookie notices nothing. A client
+  that signs in with a bearer token goes on working, but the pictures, films and sound
+  it shows by a signed address get a 503 meanwhile: those requests cannot carry the
+  token. A pairing code sent straight to the server is still taken. Behind a tunnel all of them come from loopback, so
   telling them apart by address is for whatever stands in front.
 - **Methods** (`methods.rs`): for each of the 281 methods, decode the payload
   with `talia-schema` (a misfit is a defect in upstream's words), authorize,

@@ -95,6 +95,7 @@ struct Found {
     path: PathBuf,
     relative: String,
     id: (u64, u64),
+    changed: (i64, i64),
     len: u64,
     modified: SystemTime,
 }
@@ -105,6 +106,7 @@ async fn file(root: &Path, relative: &str) -> Option<Found> {
     meta.is_file().then(|| Found {
         relative: relative.to_owned(),
         id: (meta.dev(), meta.ino()),
+        changed: (meta.ctime(), meta.ctime_nsec()),
         len: meta.len(),
         modified: meta.modified().unwrap_or(UNIX_EPOCH),
         path,
@@ -244,9 +246,12 @@ pub(crate) async fn serve(
             return reply;
         }
     }
+    // A deployment can keep a page's size and time and change the names in it
+    // (`validators`), but not when the file itself was last changed.
+    let (seconds, nanos) = found.changed;
     reply.version = Some(Version {
         file: found.id,
-        etag,
+        stamp: format!("{etag} {seconds}.{nanos}"),
     });
     reply.body = Body::File {
         path: found.path,
