@@ -12,6 +12,10 @@ use crate::tabs::{At, Companion, Destination, Direction, Layout, NewTabAt};
 /// Where it is kept.
 pub const KEY: &str = "layout";
 
+/// "Shared panel width", a choice of the page Appearance: what stands beside a conversation is as
+/// wide in every thread. Off, each thread keeps the width it was given.
+pub const SHARED_WIDTH: &str = "sharedPanelWidth";
+
 /// Where ⌘J opens the terminal.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -61,6 +65,9 @@ pub struct LayoutPrefs {
     pub side_pane_placement: SidePanePlacement,
     pub side_pane_opens_on: OpensOn,
     pub new_tab_position: NewTabPosition,
+    /// [`SHARED_WIDTH`], which is kept by itself.
+    #[serde(skip)]
+    pub shared_width: bool,
 }
 
 /// How a kind of companion is placed, from either of the two settings.
@@ -74,7 +81,8 @@ impl LayoutPrefs {
     /// What this device has chosen; what cannot be read is as if nothing was.
     #[must_use]
     pub fn of(device: &Device) -> Self {
-        let kept = Self::deserialize(device.value(KEY)).unwrap_or_default();
+        let mut kept = Self::deserialize(device.value(KEY)).unwrap_or_default();
+        kept.shared_width = device.on(SHARED_WIDTH);
         if kept.template.is_sound() {
             kept
         } else {

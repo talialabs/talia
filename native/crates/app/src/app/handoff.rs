@@ -143,6 +143,9 @@ impl Main {
         };
         let (title, cwd) = (row.title.clone(), row.cwd.clone());
         self.close_menu();
+        // The menu that asked, pressed or keyed, would lie over the question and take the first
+        // press and Escape.
+        self.close_row_menu();
         self.handoff.asked += 1;
         let number = self.handoff.asked;
         self.handoff.dialog = Some(Dialog {

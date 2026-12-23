@@ -202,7 +202,8 @@ pub fn changed(tool: &Tool, root: Option<&str>) -> (Option<String>, Vec<String>)
 }
 
 /// `resolveWorkspaceFilePath`, for Unix and Windows folders.
-fn whole_path(path: &str, root: Option<&str>) -> String {
+#[must_use]
+pub fn whole_path(path: &str, root: Option<&str>) -> String {
     let drive = |path: &str| {
         let mut signs = path.chars();
         let letter = signs.next().is_some_and(|sign| sign.is_ascii_alphabetic());

@@ -52,6 +52,21 @@ fn a_long_message_is_opened_and_folded_again() {
 }
 
 #[test]
+fn a_message_sent_into_a_turn_says_so_and_whether_it_was_read() {
+    let runtime = scene("events-steer");
+    let words: Vec<String> = (runtime.elements().into_iter())
+        .filter_map(|element| element.text)
+        .collect();
+    let count = |said: &str| words.iter().filter(|words| *words == said).count();
+    // The one that follows another message of the user says it only when its time is pointed at.
+    assert_eq!(count("steer"), 3);
+    assert_eq!(count("waiting to be read"), 1);
+    // What the agent has not read stands below the work, last.
+    let at = |said: &str| words.iter().position(|words| words.contains(said));
+    assert!(at("Number them too.") > at("scripts/draw-buoys"));
+}
+
+#[test]
 fn a_message_is_folded_by_its_height_and_not_by_its_typed_lines() {
     let runtime = scene("events-tall");
     let elements = runtime.elements();
