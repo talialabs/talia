@@ -3,13 +3,15 @@
 use serde_json::{Value, json};
 
 use crate::app::App;
+use crate::app::right::Surface;
 use crate::issues_scenes::answer;
-use crate::pull_review_scenes;
-use crate::scenes::Scene;
+use crate::pull_review_scenes::{self, talk_activity};
+use crate::scenes::{self, Scene};
 
 pub const ALL: &[(&str, Scene)] = &[
     ("pull-stack", |app| open(app, false)),
     ("pull-stack-dark", |app| open(app, true)),
+    ("pull-stack-tab", beside),
 ];
 
 /// `#44` of a host that merges stacks.
@@ -46,6 +48,21 @@ pub fn stack() -> Value {
 fn open(app: &mut App, dark: bool) {
     pull_review_scenes::open(app, dark, &detail());
     if let Some(main) = app.main_mut() {
+        answer(main, "pullRequests.stack", Ok(stack()));
+    }
+}
+
+/// The same page in a tab of the thread, where a press on a layer opens that one.
+fn beside(app: &mut App) {
+    scenes::tools(app, false);
+    if let Some(main) = app.main_mut() {
+        main.open_surface(Surface::PullRequest {
+            project: Some("p1".into()),
+            host: Some("github.com".into()),
+            repository: "Harbour/Lighthouse".into(),
+            number: 44,
+        });
+        scenes::answer_pull(main, &detail(), &talk_activity());
         answer(main, "pullRequests.stack", Ok(stack()));
     }
 }

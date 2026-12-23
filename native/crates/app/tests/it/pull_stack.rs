@@ -301,30 +301,22 @@ fn a_refused_merge_says_so_layer_by_layer() {
 
 #[test]
 fn while_it_is_not_known_how_a_merge_ended_no_page_of_the_stack_offers_another() {
-    let mut runtime = scene();
+    let mut runtime = in_a_tab();
     confirm(&mut runtime, "pull-stack-merge");
     read(&mut runtime, detail(), stack());
     let lost = refusal(NOT_REACHED, "The connection was lost.");
     answered(&mut runtime, "pullRequests.runAction", Err(lost));
     read(&mut runtime, detail(), stack());
     // The layer above, opened in the same card, and then the same one through another project.
-    for (other, page) in [(None, above()), (Some("p2"), detail())] {
-        match other {
-            None => reach(&mut runtime, "pull-stack-layer:45"),
-            Some(project) => {
-                let surface = Surface::PullRequest {
-                    project: Some(project.to_owned()),
-                    host: Some("github.com".into()),
-                    repository: "Harbour/Lighthouse".into(),
-                    number: 44,
-                };
-                runtime.update(move |app, _| {
-                    app.main_mut().expect("main").open_surface(surface);
-                });
-                settle(&mut runtime);
-            }
+    for other_project in [false, true] {
+        if other_project {
+            open_tab(&mut runtime, "p2");
+            read(&mut runtime, detail(), stack());
+            let read_for = asked(&runtime, "pullRequests.detail");
+            assert_eq!(read_for.last().expect("a read")["projectId"], "p2");
+        } else {
+            go_above(&mut runtime);
         }
-        read(&mut runtime, page, stack());
         assert!(says(&runtime, "Last stack merge"));
         assert!(says(
             &runtime,
@@ -373,6 +365,39 @@ fn a_refused_merge_whose_stack_is_not_read_again_is_not_said_to_be_left_alone() 
     }
 }
 
+/// The page of #44 in a tab of the thread, where a press on a layer opens that one.
+fn in_a_tab() -> Runtime<App> {
+    let runtime = scene_timed("pull-stack-tab", || NOW);
+    assert!(says(
+        &runtime,
+        "#44 Keep the lamp lit across restarts, Open, this one"
+    ));
+    runtime
+}
+
+fn open_tab(runtime: &mut Runtime<App>, project: &str) {
+    let surface = Surface::PullRequest {
+        project: Some(project.to_owned()),
+        host: Some("github.com".into()),
+        repository: "Harbour/Lighthouse".into(),
+        number: 44,
+    };
+    runtime.update(move |app, _| {
+        app.main_mut().expect("main").open_surface(surface);
+    });
+    settle(runtime);
+}
+
+/// Presses the layer above and answers its page, which is then the one shown.
+fn go_above(runtime: &mut Runtime<App>) {
+    reach(runtime, "pull-stack-layer:45");
+    read(runtime, above(), stack());
+    assert!(says(
+        runtime,
+        "#45 Show since when it is lit, Open, this one"
+    ));
+}
+
 /// The page of the layer above, as the host answers for it.
 fn above() -> Value {
     let mut above = detail();
@@ -384,7 +409,7 @@ fn above() -> Value {
 #[test]
 fn close_with_comment_does_not_get_past_a_stack_merge() {
     static CLOCK: AtomicI64 = AtomicI64::new(0);
-    let mut runtime = scene_timed("pull-stack", || NOW + CLOCK.load(Ordering::SeqCst));
+    let mut runtime = scene_timed("pull-stack-tab", || NOW + CLOCK.load(Ordering::SeqCst));
     let twice = |runtime: &mut Runtime<App>| {
         reach(runtime, "pull-comment-close");
         CLOCK.fetch_add(500, Ordering::SeqCst);
@@ -399,9 +424,10 @@ fn close_with_comment_does_not_get_past_a_stack_merge() {
     answered(&mut runtime, "pullRequests.comment", Ok(Value::Null));
     assert_eq!(sent(&runtime), [wanted("merge", 44, &[BELOW, HERE])]);
     assert!(newest(&runtime).1.contains("The comment was posted."));
+    // The page is read again for the comment.
+    read(&mut runtime, detail(), stack());
     // Nor is another layer closed with one meanwhile.
-    reach(&mut runtime, "pull-stack-layer:45");
-    read(&mut runtime, above(), stack());
+    go_above(&mut runtime);
     typed(&mut runtime, "pull-draft", "Superseded");
     assert!(dimmed(&runtime, "pull-comment-close"));
     twice(&mut runtime);
@@ -411,14 +437,17 @@ fn close_with_comment_does_not_get_past_a_stack_merge() {
 
 #[test]
 fn a_layer_on_screen_while_the_stack_s_merge_ends_is_read_again_and_stays() {
-    let mut runtime = scene();
+    let mut runtime = in_a_tab();
     confirm(&mut runtime, "pull-stack-merge");
     read(&mut runtime, detail(), stack());
-    reach(&mut runtime, "pull-stack-layer:45");
-    read(&mut runtime, above(), stack());
+    go_above(&mut runtime);
     let reads = asked(&runtime, "pullRequests.invalidate").len();
     answered(&mut runtime, "pullRequests.runAction", Ok(Value::Null));
     assert!(!says(&runtime, "Loading pull request"));
+    assert!(says(
+        &runtime,
+        "#45 Show since when it is lit, Open, this one"
+    ));
     assert!(says(&runtime, "Last stack merge"));
     // Both the page it was sent from and the one on screen are read from the host.
     assert_eq!(asked(&runtime, "pullRequests.invalidate").len(), reads + 2);
@@ -751,11 +780,11 @@ static UNANSWERED: AtomicUsize = AtomicUsize::new(0);
 fn a_merge_on_its_way_through_a_new_pairing_is_unknown_and_stays_so_after_a_quit() {
     fn github(name: &str, asked: &[(String, Value)]) -> Option<Value> {
         if name.contains("/merge-async") {
-            UNANSWERED.fetch_add(1, Ordering::SeqCst);
-            // Never answered, so it is under way for as long as the test runs.
-            loop {
-                std::thread::park();
+            if name.starts_with("PUT ") {
+                UNANSWERED.fetch_add(1, Ordering::SeqCst);
             }
+            // Never done, so the server keeps asking for as long as the test runs.
+            return Some(json!({"status": "pending", "details": {"uuid": "u1"}}));
         }
         of_three(name, asked, HEAD)
     }

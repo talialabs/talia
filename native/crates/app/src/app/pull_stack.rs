@@ -758,11 +758,16 @@ impl Main {
                 self.pull_stack.reports.remove(&stack.url);
             }
         }
+        // Of the layer on screen only what its page shows: commits that wait behind "Load new
+        // commits" have not been seen.
         let shown = self.shown_pull().filter(|shown| shown.key == page);
-        let here = shown.map(|shown| shown.number);
+        let here = shown.and_then(|shown| {
+            let head = self.pull_page_of(page)?.seen_head()?;
+            Some((shown.number, head.to_owned()))
+        });
         let heads = self.pull_stack.heads.entry(stack.url.clone()).or_default();
-        if let Some(number) = here {
-            heads.remove(&number);
+        if let Some((number, head)) = here {
+            heads.insert(number, head);
         }
         for layer in &stack.layers {
             if let Some(head) = &layer.head_sha {

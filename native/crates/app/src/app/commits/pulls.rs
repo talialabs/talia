@@ -407,11 +407,9 @@ impl Main {
             let key_lower = key.to_lowercase();
             key != keep && ends.iter().any(|end| key_lower.ends_with(end))
         };
-        let mut in_sight: Vec<Shown> = Vec::new();
-        self.each_pane(|main| {
-            in_sight.extend(main.shown_pull());
-            in_sight.extend(main.card_shown());
-        });
+        // In every pane: one that shows a pull request in a thread's tab has no conversation.
+        let looked = self.of_all_panes(|main| [main.shown_pull(), main.card_shown()]);
+        let mut in_sight: Vec<Shown> = looked.into_iter().flatten().flatten().collect();
         in_sight.retain(|shown| touched(&shown.key));
         in_sight.sort_by(|one, other| one.key.cmp(&other.key));
         in_sight.dedup_by(|one, other| one.key == other.key);
