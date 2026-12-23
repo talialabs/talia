@@ -8,7 +8,7 @@ use talia_app::{Desktop, DevWeb, Feature, Registry};
 
 use crate::support::{Server, get_with, post};
 
-struct Given {
+pub(crate) struct Given {
     desktop: Option<Desktop>,
     dev: Option<DevWeb>,
 }
@@ -27,7 +27,7 @@ impl Feature for Given {
     }
 }
 
-fn app() -> Given {
+pub(crate) fn app() -> Given {
     Given {
         desktop: Some(Desktop {
             token: Some("what-the-app-made-up".to_owned()),

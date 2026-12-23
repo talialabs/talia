@@ -157,7 +157,7 @@ async fn replay(name: &str) {
         .join("tests/upstream/expected")
         .join(format!("{name}.json"));
     let case: Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
-    let server = Server::start(case["host"].as_str()).await;
+    let mut server = Server::start(case["host"].as_str()).await;
     let theirs = case["cookieName"].as_str().unwrap();
     // The name holds a hash of the state directory on a loopback server.
     let ask = Request::get("/api/auth/session").body(Body::empty());
@@ -224,6 +224,7 @@ async fn replay(name: &str) {
                 }
             }
             "rows" => copy_rows(&server, &step["rows"]).await,
+            "restart" => server = server.restart().await,
             "connected" => {
                 let id = step["sessionId"].as_str().unwrap();
                 let connection = server.sessions.connected(&Server::session(id)).await;
@@ -305,6 +306,12 @@ cases! {
     bearer_tokens: "bearer-tokens",
     browser_session_replaced: "browser-session-replaced",
     client_metadata: "client-metadata",
+    dpop_bound_codes: "dpop-bound-codes",
+    dpop_exchange: "dpop-exchange",
+    dpop_renewal: "dpop-renewal",
+    dpop_requests: "dpop-requests",
+    dpop_restart: "dpop-restart",
+    dpop_tickets: "dpop-tickets",
     malformed_requests: "malformed-requests",
     mcp_clients: "mcp-clients",
     missing_scope: "missing-scope",

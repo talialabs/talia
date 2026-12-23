@@ -1,0 +1,501 @@
+//! The open list of models: a search, the favourites and the providers in a rail beside it, and
+//! the lines of the tab that is shown.
+
+use rune::{El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, icon, row, text};
+use rune_kit::TextInput;
+use talia_native_client::model_list::{Entry, Line, Listed};
+
+use crate::app::settings::Page;
+use crate::app::{App, Main};
+use crate::look::{BADGE, Look, SMALL, TINY, TINY_MEDIUM};
+use crate::{composer, icons};
+
+/// The key of the search field.
+pub const SEARCH: &str = "model-search";
+/// The list is as high whatever it holds, so that the rail does not move under the pointer.
+const HEIGHT: f32 = 232.0;
+
+/// The sign of a driver.
+fn sign(driver: &str) -> &'static Icon {
+    if driver == "claudeAgent" {
+        &icons::CLAUDE
+    } else {
+        &icons::AGENT
+    }
+}
+
+fn tinted(look: &Look, driver: &str, size: f32) -> El {
+    let tint = if driver == "claudeAgent" {
+        look.claude
+    } else {
+        look.muted
+    };
+    icon(sign(driver), size).color(tint)
+}
+
+/// `#rrggbb` as a colour.
+fn accent(hex: &str) -> Option<rune::Color> {
+    let value = u32::from_str_radix(hex.strip_prefix('#')?, 16).ok()?;
+    Some(rune::Color::srgb(value))
+}
+
+/// The key of a model's row: as short as it was for the thread's own provider.
+fn row_key(main: &Main, instance: &str, slug: &str) -> String {
+    let own = main
+        .selection()
+        .is_some_and(|chosen| chosen.instance_id == instance);
+    if own {
+        format!("model:{slug}")
+    } else {
+        format!("model:{instance}:{slug}")
+    }
+}
+
+/// The key of the line the keys are at.
+fn key_at(main: &Main) -> Option<String> {
+    let at = main.model_at();
+    let lines = main.model_lines();
+    let taken = lines.iter().filter_map(|line| match line {
+        Line::Model { entry, model, .. } => Some(row_key(main, &entry.instance, &model.slug)),
+        Line::Older { key, .. } => Some(key.clone()),
+        Line::Backend {
+            key, unavailable, ..
+        } => unavailable.is_none().then(|| key.clone()),
+    });
+    taken.into_iter().nth(at)
+}
+
+fn close(app: &mut App, tx: &mut Tx) {
+    if app.main().is_some_and(|main| main.menu().is_none()) {
+        composer::focus(tx);
+    }
+}
+
+/// The arrows move over the lines, Enter takes one, Escape closes the list.
+fn search_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let Some(main) = app.main_mut() else {
+        return false;
+    };
+    match event.key {
+        Key::Up | Key::Down => {
+            main.move_model(event.key == Key::Down);
+            if let Some(key) = key_at(main) {
+                tx.scroll_into_view(key);
+            }
+        }
+        Key::Enter => {
+            main.take_model_line();
+            close(app, tx);
+        }
+        Key::Escape => {
+            main.close_menu();
+            composer::focus(tx);
+        }
+        _ => return false,
+    }
+    true
+}
+
+fn search(look: &Look, main: &Main) -> El {
+    let pane = main.pane();
+    let field = TextInput::new(&main.models.search)
+        .label("Search models")
+        .placeholder("Search models...")
+        .width(None)
+        .height(30.0)
+        .text_style(SMALL)
+        .leading_icon(&icons::SEARCH)
+        .leading_icon_size(14.0)
+        .on_change(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.models_searched();
+            }
+        })
+        .on_edit(move |app: &mut App| app.text_in(pane, |pane| Some(&mut pane.models.search)))
+        .build(&look.kit)
+        .key(SEARCH)
+        .on_key_preview(search_key);
+    col().key("model-search-box").px(8.0).pt(8.0).child(field)
+}
+
+/// One tab of the rail. `tab` is a provider's instance, none for the favourites.
+fn tab(
+    look: &Look,
+    main: &Main,
+    tab: Option<&str>,
+    words: &str,
+    sign: El,
+    below: Option<El>,
+) -> El {
+    let on = main.model_tab() == tab;
+    let key = format!("models-tab:{}", tab.unwrap_or("favorites"));
+    let tab = tab.map(str::to_owned);
+    let button = col()
+        .key(key)
+        .role("tab")
+        .focusable(true)
+        .label(words.to_owned())
+        .checked(on)
+        .w(32.0)
+        .h(34.0)
+        .radius(8.0)
+        .gap(1.0)
+        .items_center()
+        .justify_center()
+        .child(sign)
+        .children(below)
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.show_model_tab(tab.clone());
+                tx.focus(SEARCH, false);
+            }
+        });
+    if on {
+        button.fill(look.hover)
+    } else {
+        button.hover_fill(look.hover)
+    }
+}
+
+fn rail(look: &Look, main: &Main) -> El {
+    let favourites = tab(
+        look,
+        main,
+        None,
+        "Favorites",
+        icon(&icons::STAR, 15.0).color(look.muted),
+        None,
+    );
+    let providers = main.catalog().list.providers().map(|entry| {
+        let tint = entry.accent.as_deref().and_then(accent);
+        let letters = entry.initials.as_ref().map(|letters| {
+            text(letters.clone())
+                .font(BADGE)
+                .color(tint.unwrap_or(look.muted))
+        });
+        let button = tab(
+            look,
+            main,
+            Some(&entry.instance),
+            &entry.tip,
+            tinted(look, &entry.driver, 15.0),
+            letters,
+        );
+        // Its list says what is wrong with it.
+        if entry.ready {
+            button
+        } else {
+            button.opacity(0.4)
+        }
+    });
+    col()
+        .key("model-tabs")
+        .role("tablist")
+        .label("Providers")
+        .w(40.0)
+        .h(HEIGHT)
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        })
+        .items_center()
+        .py(4.0)
+        .gap(3.0)
+        .border_sides([0.0, 1.0, 0.0, 0.0], look.line)
+        .child(favourites)
+        .children(providers)
+}
+
+fn tag(look: &Look, words: &str, color: rune::Color) -> El {
+    row()
+        .px(5.0)
+        .h(14.0)
+        .radius(5.0)
+        .items_center()
+        .border(1.0, look.line)
+        .child(text(words.to_owned()).font(BADGE).color(color))
+}
+
+fn star(look: &Look, entry: &Entry, model: &Listed, favourite: bool) -> El {
+    let (instance, slug) = (entry.instance.clone(), model.slug.clone());
+    let words = if favourite {
+        "Remove from favorites"
+    } else {
+        "Add to favorites"
+    };
+    let (sign, tint) = if favourite {
+        (&icons::STAR_ON, look.waiting)
+    } else {
+        (&icons::STAR, look.faint)
+    };
+    row()
+        .key(format!("star:{instance}:{slug}"))
+        .role("button")
+        .focusable(true)
+        .label(words)
+        .checked(favourite)
+        .w(22.0)
+        .h(22.0)
+        .radius(6.0)
+        .items_center()
+        .justify_center()
+        .hover_fill(look.hover)
+        .child(icon(sign, 13.0).color(tint))
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.mark_model(&instance, &slug);
+            }
+        })
+}
+
+/// One model. `second` adds the line that says whose it is.
+fn model(
+    look: &Look,
+    main: &Main,
+    entry: &Entry,
+    model: &Listed,
+    favourite: bool,
+    second: bool,
+) -> El {
+    let on = main
+        .selection()
+        .is_some_and(|chosen| chosen.instance_id == entry.instance && chosen.model == model.slug);
+    let whose = model.backend.as_ref().unwrap_or(&entry.name);
+    let mut label = model.name.clone();
+    if second {
+        label = format!("{label}, {whose}");
+    }
+    if model.new {
+        label.push_str(", new");
+    }
+    if model.unavailable {
+        label.push_str(", unavailable");
+    }
+    let name = row()
+        .gap(6.0)
+        .items_center()
+        .child(
+            text(model.name.clone())
+                .font(TINY_MEDIUM)
+                .color(look.text)
+                .truncate(),
+        )
+        .children(model.new.then(|| tag(look, "New", look.done)))
+        .children(
+            model
+                .unavailable
+                .then(|| tag(look, "Unavailable", look.failed)),
+        )
+        .children(on.then(|| icon(&icons::CHECK, 13.0).color(look.text)));
+    let provider = second.then(|| {
+        row()
+            .gap(4.0)
+            .items_center()
+            .child(tinted(look, &entry.driver, 10.0))
+            .child(text(whose.clone()).font(TINY).color(look.faint).truncate())
+    });
+    let (instance, slug) = (entry.instance.clone(), model.slug.clone());
+    row()
+        .key(row_key(main, &entry.instance, &model.slug))
+        .role("menuitemradio")
+        .focusable(true)
+        .label(label)
+        .checked(on)
+        .min_h(28.0)
+        .pl(8.0)
+        .pr(4.0)
+        .py(3.0)
+        .gap(8.0)
+        .radius(7.0)
+        .items_center()
+        .child(col().grow(1.0).min_w(0.0).child(name).children(provider))
+        .child(star(look, entry, model, favourite))
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.choose_model(&instance, &slug);
+                composer::focus(tx);
+            }
+        })
+}
+
+/// A line that opens or closes a group.
+fn group(look: &Look, key: &str, words: &str, more: Option<&str>, open: Option<bool>) -> El {
+    let turned = open.map(|open| {
+        let sign = if open {
+            &icons::CHEVRON_DOWN
+        } else {
+            &icons::CHEVRON
+        };
+        icon(sign, 13.0).color(look.muted)
+    });
+    let mut label = words.to_owned();
+    if let Some(more) = more {
+        label = format!("{label}, {more}");
+    }
+    let line = row()
+        .key(key.to_owned())
+        .label(label)
+        .min_h(28.0)
+        .px(8.0)
+        .gap(8.0)
+        .radius(7.0)
+        .items_center()
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .child(text(words.to_owned()).font(TINY_MEDIUM).color(look.muted))
+                .children(more.map(|more| {
+                    text(more.to_owned())
+                        .font(TINY)
+                        .color(look.faint)
+                        .truncate()
+                })),
+        )
+        .children(turned);
+    let Some(open) = open else {
+        return line.role("status");
+    };
+    let key = key.to_owned();
+    line.role("button")
+        .focusable(true)
+        .expanded(open)
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.toggle_model_group(&key);
+            }
+        })
+}
+
+fn note(look: &Look, words: &str) -> El {
+    row()
+        .key("no-models")
+        .role("status")
+        .px(10.0)
+        .py(12.0)
+        .child(text(words.to_owned()).font(TINY).color(look.muted).wrap())
+}
+
+fn lines(look: &Look, main: &Main) -> El {
+    let searching = !main.model_query().trim().is_empty();
+    // Within a provider's tab the second line would say the rail's choice on every row.
+    let mixed = searching || main.model_tab().is_none();
+    let at = key_at(main);
+    let mut rows = Vec::new();
+    for line in main.model_lines() {
+        let (key, el) = match line {
+            Line::Model {
+                entry,
+                model: found,
+                favourite,
+            } => {
+                let key = row_key(main, &entry.instance, &found.slug);
+                let second = mixed || found.backend.is_some();
+                (key, model(look, main, entry, &found, favourite, second))
+            }
+            Line::Older { key, open } => {
+                let words = if open { "Show less" } else { "Show more" };
+                (key.clone(), group(look, &key, words, None, Some(open)))
+            }
+            Line::Backend {
+                key,
+                name,
+                models,
+                unavailable,
+                open,
+            } => {
+                let count = match models {
+                    1 => "1 model".to_owned(),
+                    models => format!("{models} models"),
+                };
+                let (words, open) = match unavailable {
+                    Some(why) => (format!("Unavailable: {why}"), None),
+                    None => (count, Some(open)),
+                };
+                (key.clone(), group(look, &key, name, Some(&words), open))
+            }
+        };
+        rows.push(if at.as_ref() == Some(&key) {
+            el.fill(look.hover)
+        } else {
+            el.hover_fill(look.hover)
+        });
+    }
+    if rows.is_empty() {
+        let tab = main.model_tab().filter(|_| !searching);
+        let entry = tab.and_then(|tab| main.catalog().list.provider(tab));
+        let words = match entry {
+            Some(entry) if !entry.ready => entry.tip.as_str(),
+            _ if tab.is_none() && !searching => "No favorites yet",
+            _ => "No models found",
+        };
+        rows.push(note(look, words));
+    }
+    col()
+        .key("model-lines")
+        .grow(1.0)
+        .min_w(0.0)
+        .h(HEIGHT)
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        })
+        .px(6.0)
+        .py(4.0)
+        .gap(1.0)
+        .children(rows)
+}
+
+/// What the list says under itself of models that need an update.
+fn notices(look: &Look, main: &Main) -> Vec<El> {
+    let tab = main.model_tab();
+    let said = main.catalog().list.notices(tab, main.model_query());
+    said.into_iter()
+        .map(|(instance, notice)| {
+            let words = text(notice.words.clone())
+                .font(TINY)
+                .color(look.muted)
+                .wrap();
+            // The settings help where the provider's own update gets there.
+            let settings = notice.settings.then(|| {
+                row()
+                    .key(format!("model-settings:{instance}"))
+                    .role("button")
+                    .focusable(true)
+                    .label("Provider settings")
+                    .child(text("Provider settings").font(TINY_MEDIUM).color(look.text))
+                    .on_press(|app: &mut App| {
+                        if let Some(main) = app.main_mut() {
+                            main.open_settings(Page::Providers);
+                        }
+                    })
+            });
+            col()
+                .key(format!("model-update:{instance}"))
+                .role("status")
+                .label(notice.words)
+                .px(12.0)
+                .py(8.0)
+                .gap(2.0)
+                .items_start()
+                .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
+                .child(words)
+                .children(settings)
+        })
+        .collect()
+}
+
+pub fn view(look: &Look, main: &Main) -> El {
+    let searching = !main.model_query().trim().is_empty();
+    col()
+        .key("menu")
+        .role("menu")
+        .label("Model")
+        .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
+        .child(search(look, main))
+        .child(
+            row()
+                .key("model-columns")
+                .children((!searching).then(|| rail(look, main)))
+                .child(lines(look, main)),
+        )
+        .children(notices(look, main))
+}
