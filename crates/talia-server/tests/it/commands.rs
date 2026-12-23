@@ -721,7 +721,11 @@ async fn feedback_commands_print_what_upstreams_print() {
         if mode == "off" {
             let listed = talia(&home, &["feedback", "list"]).await;
             assert_eq!(listed.code, 0, "{}", listed.stderr);
-            assert!(listed.stdout.contains("\n  expected: a\n"), "{}", listed.stdout);
+            assert!(
+                listed.stdout.contains("\n  expected: a\n"),
+                "{}",
+                listed.stdout
+            );
         }
         server.0.stop().await;
     }
