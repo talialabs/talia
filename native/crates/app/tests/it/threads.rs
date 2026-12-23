@@ -539,10 +539,19 @@ fn row(runtime: &Runtime<App>) -> Option<&ThreadRow> {
 
 /// Changes `t3`'s row as the list of the server would.
 fn t3_is(runtime: &mut Runtime<App>, change: impl Fn(ThreadRow) -> ThreadRow + 'static) {
+    row_is(runtime, "t3", change);
+}
+
+/// Changes a row as the list of the server would.
+fn row_is(
+    runtime: &mut Runtime<App>,
+    thread: &'static str,
+    change: impl Fn(ThreadRow) -> ThreadRow + 'static,
+) {
     runtime.update(move |app, _| {
         let main = app.main_mut().expect("the main screen");
         let mut shell = (*main.view.shell).clone();
-        for row in shell.threads.iter_mut().filter(|row| row.id == "t3") {
+        for row in shell.threads.iter_mut().filter(|row| row.id == thread) {
             *row = Arc::new(change((**row).clone()));
         }
         main.view.shell = Arc::new(shell);
@@ -555,14 +564,14 @@ fn t3_is(runtime: &mut Runtime<App>, change: impl Fn(ThreadRow) -> ThreadRow + '
 fn a_thread_is_snoozed_from_its_menu_and_woken_from_its_shelf() {
     let mut runtime = scene("tools");
     let chosen = main_of(&runtime).thread_id().map(str::to_owned);
-    assert_eq!(chosen.as_deref(), Some("t3"));
-    right_click(&mut runtime, "t3");
+    assert_eq!(chosen.as_deref(), Some("t1"));
+    right_click(&mut runtime, "t1");
     choose(&mut runtime, "Snooze");
     choose(&mut runtime, "In 1 hour");
     let sent = commands(&runtime);
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0]["type"], "thread.snooze");
-    assert_eq!(sent[0]["threadId"], "t3");
+    assert_eq!(sent[0]["threadId"], "t1");
     let until = sent[0]["snoozedUntil"].as_str().expect("a time");
     assert_eq!(millis(until), Some(scenes::NOW + 3_600_000));
     let refusal = Refusal {
@@ -576,19 +585,21 @@ fn a_thread_is_snoozed_from_its_menu_and_woken_from_its_shelf() {
     );
 
     // On its shelf, which is open for the thread on the screen, it says how long it sleeps.
-    t3_is(&mut runtime, |row| row.snoozed(scenes::NOW + 3 * 3_600_000));
+    row_is(&mut runtime, "t1", |row| {
+        row.snoozed(scenes::NOW + 3 * 3_600_000)
+    });
     assert!(runtime.find("Snoozed").is_some(), "the shelf's heading");
     assert!(said(&runtime, "3h"));
-    right_click(&mut runtime, "t3");
+    right_click(&mut runtime, "t1");
     choose(&mut runtime, "Wake");
     assert_eq!(
         commands(&runtime).last(),
-        Some(&json!({"type": "thread.unsnooze", "threadId": "t3", "reason": "user"}))
+        Some(&json!({"type": "thread.unsnooze", "threadId": "t1", "reason": "user"}))
     );
 
     // Its time comes, of which the server says nothing.
     let mut runtime = scene("tools");
-    t3_is(&mut runtime, |mut row| {
+    row_is(&mut runtime, "t1", |mut row| {
         row.state = ThreadState::Idle;
         row.snoozed(scenes::NOW)
     });
@@ -611,32 +622,34 @@ fn press_on_row(runtime: &mut Runtime<App>, thread: &str, words: &str) {
 #[test]
 fn the_buttons_of_a_row_do_what_its_menu_does() {
     let mut runtime = scene("tools");
-    press_on_row(&mut runtime, "t3", "Settle thread");
+    press_on_row(&mut runtime, "t1", "Settle thread");
     assert_eq!(
         commands(&runtime),
-        [json!({"type": "thread.settle", "threadId": "t3"})]
+        [json!({"type": "thread.settle", "threadId": "t1"})]
     );
-    press_on_row(&mut runtime, "t3", "Snooze thread");
+    press_on_row(&mut runtime, "t1", "Snooze thread");
     choose(&mut runtime, "In 1 hour");
     let sent = commands(&runtime);
     assert_eq!(sent.last().expect("a command")["type"], "thread.snooze");
 
-    t3_is(&mut runtime, ThreadRow::settled);
-    press_on_row(&mut runtime, "t3", "Un-settle thread");
+    row_is(&mut runtime, "t1", ThreadRow::settled);
+    press_on_row(&mut runtime, "t1", "Un-settle thread");
     assert_eq!(
         commands(&runtime).last(),
-        Some(&json!({"type": "thread.unsettle", "threadId": "t3", "reason": "user"}))
+        Some(&json!({"type": "thread.unsettle", "threadId": "t1", "reason": "user"}))
     );
-    t3_is(&mut runtime, |row| row.snoozed(scenes::NOW + 3_600_000));
-    press_on_row(&mut runtime, "t3", "Wake thread now");
+    row_is(&mut runtime, "t1", |row| {
+        row.snoozed(scenes::NOW + 3_600_000)
+    });
+    press_on_row(&mut runtime, "t1", "Wake thread now");
     assert_eq!(
         commands(&runtime).last(),
-        Some(&json!({"type": "thread.unsnooze", "threadId": "t3", "reason": "user"}))
+        Some(&json!({"type": "thread.unsnooze", "threadId": "t1", "reason": "user"}))
     );
 
     // The Menu key opens the menu of the row that has the keyboard.
     let elements = runtime.elements();
-    let found = elements.iter().find(|one| one.path.ends_with("t3/card"));
+    let found = elements.iter().find(|one| one.path.ends_with("t1/card"));
     let card = found.expect("the row").path.clone();
     runtime.update(move |_, tx| tx.focus(card.clone(), true));
     settle(&mut runtime);
@@ -658,7 +671,10 @@ fn what_of_a_thread_is_copied_is_chosen_from_its_menu() {
         runtime.take_copy_request().map(|write| write.to_string())
     };
     assert_eq!(copy(&mut runtime, "Thread ID").as_deref(), Some("t3"));
-    assert_eq!(copy(&mut runtime, "Branch").as_deref(), Some("main"));
+    assert_eq!(
+        copy(&mut runtime, "Branch").as_deref(),
+        Some("feat/fog-signal")
+    );
     t3_is(&mut runtime, |mut row| {
         row.cwd = "/work/lamp".into();
         row
@@ -683,7 +699,7 @@ fn what_of_a_thread_is_copied_is_chosen_from_its_menu() {
 fn a_time_of_ones_own_is_typed_in_the_dialog() {
     let mut runtime = scene("tools");
     let open = |runtime: &mut Runtime<App>| {
-        right_click(runtime, "t3");
+        right_click(runtime, "t1");
         choose(runtime, "Snooze");
         choose(runtime, "Custom…");
     };
