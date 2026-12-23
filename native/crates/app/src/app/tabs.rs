@@ -211,7 +211,7 @@ impl Main {
 
     /// [`Main::arrange`], after which the thread of the tab with the keyboard is shown.
     fn rearrange(&mut self, change: impl FnOnce(&mut Layout, Ids)) {
-        self.tabs.menu = None;
+        self.close_tab_menu();
         self.close_page();
         self.arrange(change);
         self.follow_tab();
@@ -529,7 +529,7 @@ impl Main {
 
     /// The tab stays when another thread is opened.
     pub fn keep_tab(&mut self, tab: &str) {
-        self.tabs.menu = None;
+        self.close_tab_menu();
         self.arrange(|layout, _| layout.keep(tab));
     }
 
@@ -649,7 +649,10 @@ impl Main {
     }
 
     pub fn close_tab_menu(&mut self) {
-        self.tabs.menu = None;
+        // For a tab with a thread it is the first part of the thread's menu.
+        if self.tabs.menu.take().is_some() {
+            self.threads.row_menu = None;
+        }
     }
 
     /// The tab whose menu is open, and where.

@@ -37,7 +37,7 @@ pub struct State {
     pub menu: Option<Menu>,
     /// The window is not the one the user is at.
     pub(super) away: bool,
-    row_menu: Option<menu::RowMenu>,
+    pub(super) row_menu: Option<menu::RowMenu>,
     rename: Option<menu::Rename>,
     /// "Custom snooze" while it is open.
     snooze_form: Option<snooze_form::Form>,
