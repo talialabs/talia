@@ -95,6 +95,9 @@ pub(super) struct Wanted {
     then: Option<Then>,
     /// What the field held when it was pressed.
     words: String,
+    /// Pressed while the words were still being said, which held the choice of a machine: it
+    /// waits for the choice and is not refused for want of one.
+    spoken: bool,
 }
 
 /// A machine that has the project of the new thread.
@@ -464,6 +467,7 @@ impl App {
         let id = draft.row.id.clone();
         let has_refs = draft.refs.is_some();
         let since = draft.route.wanted.as_ref().and_then(|wanted| wanted.at);
+        let spoken = draft.route.wanted.as_ref().is_some_and(|one| one.spoken);
         let Some(facts) = self.spread_facts() else {
             return false;
         };
@@ -474,6 +478,7 @@ impl App {
         // A send before any machine was chosen is not held back: it is said why it did not go.
         if facts.needs
             && since.is_some()
+            && !spoken
             && let Some(main) = self.main_mut()
             && main.take_wanted().is_some()
         {
@@ -692,8 +697,17 @@ impl Main {
             queue,
             then,
             words,
+            spoken: false,
         });
         false
+    }
+
+    /// The send that waits now was pressed while the words were being said.
+    pub(super) fn waits_for_spoken_words(&mut self) {
+        let draft = self.open_draft_mut();
+        if let Some(wanted) = draft.and_then(|draft| draft.route.wanted.as_mut()) {
+            wanted.spoken = true;
+        }
     }
 
     fn take_wanted(&mut self) -> Option<Wanted> {
@@ -746,8 +760,8 @@ impl Main {
         let words = std::mem::take(&mut self.draft);
         let pictures = self.field.take(id);
         let files = self.take_files(id);
-        // The other machine is sent the recording anew: this one's copy goes.
-        self.release_recordings(&files);
+        // The other machine is sent each file anew: this one's copy goes.
+        self.release_sent_anew(&files);
         let chosen = self.field.chosen.remove(id);
         let placed = self.remove_draft(id)?;
         self.drafts.remove(id);

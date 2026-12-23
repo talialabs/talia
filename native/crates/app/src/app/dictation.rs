@@ -36,7 +36,11 @@ mod field;
 mod key_form;
 mod mic_test;
 mod raw_audio;
+mod recording_chip;
 mod words;
+
+pub(crate) use recording_chip::Drawn;
+pub use recording_chip::{Chip, Voice};
 
 use comment::{Note, Then};
 pub use engines::{Browser, ModelTest, TryPhase};
@@ -107,6 +111,8 @@ pub struct State {
     shared_sends: u64,
     /// The recordings the server was given as files.
     sent: raw_audio::Sent,
+    /// The players on the chips of voice messages.
+    chips: recording_chip::Chips,
     /// What plays the test of a microphone back.
     speaker: Option<Rc<dyn Speaker>>,
     test: Option<MicTest>,
@@ -1159,6 +1165,7 @@ impl Main {
             self.field_send_dropped("you left this server.");
             self.cancel_dictation();
         }
+        self.stop_recording_player(None);
         self.where_dictated(Self::dictation_leaves);
         self.wipe_key_form();
         self.wipe_words();
@@ -1560,9 +1567,15 @@ impl Main {
             Some(&Phase::Silent { until }) => until,
             _ => None,
         };
-        let test = self.mic_test_changes_at();
-        let test = test.into_iter().chain(self.model_test_changes_at());
-        silent.into_iter().chain(test).min()
+        let players = [
+            self.mic_test_changes_at(),
+            self.model_test_changes_at(),
+            self.recording_player_changes_at(),
+        ];
+        silent
+            .into_iter()
+            .chain(players.into_iter().flatten())
+            .min()
     }
 
     /// What happens by itself: sound is taken, the microphone closes when its button is out of
@@ -1571,8 +1584,9 @@ impl Main {
         let forgot = self.forget_typed_key();
         let tested = self.tick_mic_test(now) | self.tick_model_test(now);
         self.field_pane_left();
+        let listened = self.tick_recording_player(now);
         let changed = self.where_dictated(|main| main.dictation_tick(now, tx));
-        forgot || tested || changed.unwrap_or(false)
+        forgot || tested || listened || changed.unwrap_or(false)
     }
 
     fn dictation_tick(&mut self, now: Millis, tx: &mut Tx) -> bool {
@@ -1611,6 +1625,7 @@ impl Main {
                 self.notify(Notice::error(LINKED));
             } else {
                 self.send_as(tx, send.queue);
+                self.waits_for_spoken_words();
             }
             changed = true;
         }
