@@ -176,7 +176,11 @@ fn label(key: &str, representative: &Project, places: &[Place<'_>]) -> String {
     let identities = || places.iter().filter_map(|place| place.identity);
     let shown = only(identities().filter_map(display_name));
     let named = only(identities().filter_map(|identity| identity.name.as_deref()));
-    let titles = only(places.iter().map(|place| place.winner.project.title.as_str()));
+    let titles = only(
+        places
+            .iter()
+            .map(|place| place.winner.project.title.as_str()),
+    );
     if let Ok(Some(title)) = titles {
         let has = |values: &Result<Option<&str>, Vec<&str>>| match values {
             Ok(one) => *one == Some(title),
@@ -204,11 +208,14 @@ fn label(key: &str, representative: &Project, places: &[Place<'_>]) -> String {
 }
 
 fn is_subfolder(key: &str, project: &Project) -> bool {
-    project.repository_identity.as_ref().is_some_and(|identity| {
-        grouping_key(identity) == key
-            && relative(Some(identity), &project.workspace_root)
-                .is_some_and(|path| !path.is_empty())
-    })
+    project
+        .repository_identity
+        .as_ref()
+        .is_some_and(|identity| {
+            grouping_key(identity) == key
+                && relative(Some(identity), &project.workspace_root)
+                    .is_some_and(|path| !path.is_empty())
+        })
 }
 
 /// Where in its repository a folder is: `""` at its top (`deriveRepositoryRelativeProjectPath`).

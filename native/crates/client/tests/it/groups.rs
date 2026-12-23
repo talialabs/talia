@@ -25,7 +25,10 @@ fn the_projects_of_two_servers_are_grouped_as_the_web_app_groups_them() {
             .map(|(server, projects)| {
                 let projects: Vec<Project> =
                     serde_json::from_value(projects.clone()).expect("projects");
-                (server.as_str(), projects.into_iter().map(Arc::new).collect())
+                (
+                    server.as_str(),
+                    projects.into_iter().map(Arc::new).collect(),
+                )
             })
             .collect();
         let lists = servers.iter().map(|(server, list)| (*server, &list[..]));

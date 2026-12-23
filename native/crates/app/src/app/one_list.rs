@@ -9,9 +9,9 @@ use std::sync::Arc;
 use rune::{TextEdit, Tx};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::keyboard;
-use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::shell::across::merged;
 use talia_native_client::shell::groups::{Group, groups};
+use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::time::Millis;
 
 use super::{App, Main, Screen};

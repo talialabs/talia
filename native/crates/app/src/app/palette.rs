@@ -7,14 +7,14 @@ use std::sync::Arc;
 
 use rune::{TextEdit, WakeKey};
 use talia_native_client::Call;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::find::{self, Match};
 use talia_native_client::palette::{self as rank, By, Choice, Groups, Hit, Kind};
 use talia_native_client::palette_rest::Target;
 use talia_native_client::settings::Appearance;
-use talia_native_client::connection::State as Connection;
 use talia_native_client::shell::ThreadRow;
-use talia_native_client::thread_pulls;
 use talia_native_client::shell::groups::Group as Repository;
+use talia_native_client::thread_pulls;
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::time::{Millis, age, millis};
 
@@ -697,10 +697,7 @@ impl Main {
                 })
             });
             let command = match newest.max_by_key(|one| one.row.at) {
-                Some(one) => on(
-                    one.there.as_deref(),
-                    Command::Thread(one.id.clone(), None),
-                ),
+                Some(one) => on(one.there.as_deref(), Command::Thread(one.id.clone(), None)),
                 None => on(
                     Some(target.server).filter(|server| *server != shown),
                     Command::NewThread(target.project.id.clone()),
@@ -721,7 +718,11 @@ impl Main {
     /// Every thread the lists show: this server's, and with `over` those of every server.
     fn candidates(&self, over: Option<&Over>) -> Vec<Candidate> {
         fn listed(main: &Main) -> impl Iterator<Item = &Arc<ThreadRow>> {
-            main.view.shell.threads.iter().filter(|thread| thread.listed)
+            main.view
+                .shell
+                .threads
+                .iter()
+                .filter(|thread| thread.listed)
         }
         let Some(over) = over else {
             return listed(self)

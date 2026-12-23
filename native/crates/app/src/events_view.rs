@@ -14,8 +14,8 @@ use talia_native_client::thread::{Item, Kind};
 
 use crate::app::conversation::Loaded;
 use crate::app::notices::Notice;
-use crate::app::{App, Main};
 use crate::app::viewer::Origin;
+use crate::app::{App, Main};
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
 use crate::{diff_comments, icons, media, quotes_view};
