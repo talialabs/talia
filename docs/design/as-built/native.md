@@ -274,6 +274,9 @@ task).
   loses it, as a reload of the web app does. Undo refuses where something new
   was written since, and offers it again. No second store: `begun` (the order)
   is the one new field of `client/src/unsent.rs`.
+  As in the web app, discarding a thread's draft again drops its older offer,
+  also one that was refused for new content: making room loses what it held.
+  As there, another server does not show the offer, which runs out meanwhile.
   Missing: dropping files on a draft's row, its jump-hint label, unsent keys of
   a provider.
 - Side chats, subagents and workflow steps are in no list

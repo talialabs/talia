@@ -288,7 +288,6 @@ impl Main {
         }
     }
 
-    /// Opens the new thread of a project: the one being written, or another.
     /// A new thread of the project that nothing is in yet, the open one before the others: "New
     /// thread" takes it, and one that something is written in stays in the list
     /// (`useHandleNewThread`).
@@ -310,6 +309,7 @@ impl Main {
         begun.max().unwrap_or_default() + 1
     }
 
+    /// Opens the new thread of a project: the one being written, or another.
     pub fn new_thread_in(&mut self, project: &str) {
         let Some(project) = self.project(project) else {
             return;
