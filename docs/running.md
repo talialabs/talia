@@ -183,8 +183,8 @@ stop it first.)
 **How to go back:** run the command that `scripts/install` printed, and restart. (A version from before
 `talia service` cannot run as one: `scripts/install` then asks for `service uninstall` first.) The version
 before stays. Older ones are removed by the next install, but never one that something runs from, that a
-service, a link or script of yours on the `PATH` or your shell's profile names, or that was installed less
-than an hour ago.
+service, a link or script of yours on the `PATH` or your shell's profile names, or that was installed or
+in use less than an hour ago.
 
 If the newer version changed the database, the older one does not start: "This talia build does
 not support database migration …". Before talia changes the database, it copies it to

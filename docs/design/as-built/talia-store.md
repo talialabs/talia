@@ -60,7 +60,8 @@ copy is tried.
 Two copies are kept, from before the last two updates. A version that fails after one
 of several migrations is started again by systemd and copies again, so nothing is
 removed before all migrations are through, and then the first copy of that run stays
-and the later ones go. Which ones those are is written down as they are made
+and the later ones go, but for the last: when an update ended half way and another comes
+weeks later, that is the one from before it. Which ones those are is written down as they are made
 (`statev2.sqlite.update`), because neither the events in them (none may have been
 written between two updates) nor their times (the clock may have been wrong) say it.
 

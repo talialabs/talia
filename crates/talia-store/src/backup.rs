@@ -176,8 +176,10 @@ fn note_run(database: &Path, directory: &Path, names: &[String]) -> std::io::Res
     File::open(directory)?.sync_all()
 }
 
-/// Once a database is migrated: removes all copies but the one from before
-/// that and the newest of the older ones.
+/// Once a database is migrated: removes all copies but the one from before that
+/// and the newest of the older ones. After more than one try the copy of the
+/// last one stays in the place of the older one: an update that ended half way
+/// may be long ago, and then the last is the one from before this update.
 pub(crate) fn finish(database: &Path) -> std::io::Result<()> {
     let database = &resolved(database);
     let run_file = beside(database, RUN);
@@ -188,34 +190,43 @@ pub(crate) fn finish(database: &Path) -> std::io::Result<()> {
         return Ok(());
     };
     let run = copies_of_run(database);
-    if !run.is_empty() {
-        let name = name.to_string_lossy();
-        let mut extra = Vec::new();
-        let mut older: Vec<(SystemTime, u32, PathBuf)> = Vec::new();
-        for entry in fs::read_dir(directory)? {
-            let entry = entry?;
-            let file = entry.file_name();
-            let Some((file, number)) = file
-                .to_str()
-                .and_then(|file| Some((file, number_of(&name, file)?)))
-            else {
-                continue;
-            };
-            match run.iter().position(|one| one == file) {
-                Some(0) => {}
-                Some(_) => extra.push(entry.path()),
-                None => older.push((entry.metadata()?.modified()?, number, entry.path())),
-            }
+    // First, so that a copy which cannot be removed does not make the next
+    // update a part of this one.
+    fs::remove_file(run_file)?;
+    File::open(directory)?.sync_all()?;
+    let (Some(first), Some(last)) = (run.first(), run.last()) else {
+        return Ok(());
+    };
+    let name = name.to_string_lossy();
+    let mut others: Vec<(SystemTime, u32, PathBuf)> = Vec::new();
+    for entry in fs::read_dir(directory)? {
+        let entry = entry?;
+        let file = entry.file_name();
+        let Some((file, number)) = file
+            .to_str()
+            .and_then(|file| Some((file, number_of(&name, file)?)))
+        else {
+            continue;
+        };
+        if file == first || file == last {
+            continue;
         }
-        older.sort();
-        let more = older.len().saturating_sub(KEPT - 1);
-        extra.extend(older.drain(..more).map(|(_, _, path)| path));
-        for path in extra {
-            remove_log_of(&path)?;
-            fs::remove_file(path)?;
-        }
+        // Those of the tries between go before any older one.
+        let made = match run.iter().any(|one| one == file) {
+            true => SystemTime::UNIX_EPOCH,
+            false => entry.metadata()?.modified()?,
+        };
+        others.push((made, number, entry.path()));
     }
-    fs::remove_file(run_file)
+    others.sort();
+    let kept = if first == last { KEPT - 1 } else { KEPT - 2 };
+    others.truncate(others.len().saturating_sub(kept));
+    let mut failed = Ok(());
+    for (_, _, path) in others {
+        let removed = remove_log_of(&path).and_then(|()| fs::remove_file(path));
+        failed = failed.and(removed);
+    }
+    failed
 }
 
 /// What a copy that was cut off left, and the journal beside it.
@@ -317,7 +328,9 @@ pub(crate) fn before_migration(
         remove_log_of(&target)?;
         fs::rename(&partial, &target)?;
         File::open(directory)?.sync_all()?;
-        if !run.contains(&own) {
+        // The last is always the newest, and the first stays the first.
+        if run.first() != Some(&own) {
+            run.retain(|one| *one != own);
             run.push(own);
         }
         note_run(database, directory, &run)
