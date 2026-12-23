@@ -1,0 +1,236 @@
+[
+ {
+  "url": "git@github.com:acme/app.git",
+  "protocol": "ssh",
+  "https": "https://github.com/acme/app.git",
+  "ssh": "git@github.com:acme/app.git"
+ },
+ {
+  "url": "https://github.com/acme/app.git",
+  "protocol": "https",
+  "https": "https://github.com/acme/app.git",
+  "ssh": "git@github.com:acme/app.git"
+ },
+ {
+  "url": "https://github.com/acme/app",
+  "protocol": "https",
+  "https": "https://github.com/acme/app",
+  "ssh": "git@github.com:acme/app"
+ },
+ {
+  "url": " ssh://git@github.com/acme/app.git ",
+  "protocol": "ssh",
+  "https": "https://github.com/acme/app.git",
+  "ssh": "ssh://git@github.com/acme/app.git"
+ },
+ {
+  "url": "git@gitlab.com:group/sub/app.git",
+  "protocol": "ssh",
+  "https": "https://gitlab.com/group/sub/app.git",
+  "ssh": "git@gitlab.com:group/sub/app.git"
+ },
+ {
+  "url": "https://gitlab.example.test/group/app.git",
+  "protocol": "https",
+  "https": "https://gitlab.example.test/group/app.git",
+  "ssh": "git@gitlab.example.test:group/app.git"
+ },
+ {
+  "url": "https://me@gitlab.example.test/group/app.git",
+  "protocol": "https",
+  "https": "https://me@gitlab.example.test/group/app.git",
+  "ssh": "git@gitlab.example.test:group/app.git"
+ },
+ {
+  "url": "ssh://git@forge.example.test:2222/acme/app.git",
+  "protocol": "ssh",
+  "https": null,
+  "ssh": "ssh://git@forge.example.test:2222/acme/app.git"
+ },
+ {
+  "url": "https://forge.example.test:8443/acme/app.git",
+  "protocol": "https",
+  "https": "https://forge.example.test:8443/acme/app.git",
+  "ssh": null
+ },
+ {
+  "url": "ssh://git@forge.example.test/acme/my app#1.git",
+  "protocol": "ssh",
+  "https": "https://forge.example.test/acme/my%20app%231.git",
+  "ssh": "ssh://git@forge.example.test/acme/my app#1.git"
+ },
+ {
+  "url": "ssh://git@forge.example.test/acme/100%.git",
+  "protocol": "ssh",
+  "https": "https://forge.example.test/acme/100%25.git",
+  "ssh": "ssh://git@forge.example.test/acme/100%.git"
+ },
+ {
+  "url": "ssh://git@forge.example.test/acme/a%20b.git",
+  "protocol": "ssh",
+  "https": "https://forge.example.test/acme/a%20b.git",
+  "ssh": "ssh://git@forge.example.test/acme/a%20b.git"
+ },
+ {
+  "url": "git@forge.example.test:acme/my app.git",
+  "protocol": "ssh",
+  "https": "https://forge.example.test/acme/my%20app.git",
+  "ssh": "git@forge.example.test:acme/my app.git"
+ },
+ {
+  "url": "git@forge.example.test:/srv/app.git",
+  "protocol": "ssh",
+  "https": null,
+  "ssh": "git@forge.example.test:/srv/app.git"
+ },
+ {
+  "url": "https://forge.example.test/acme/a%20b.git",
+  "protocol": "https",
+  "https": "https://forge.example.test/acme/a%20b.git",
+  "ssh": "git@forge.example.test:acme/a b.git"
+ },
+ {
+  "url": "https://forge.example.test/acme/app.git?token=x",
+  "protocol": "https",
+  "https": "https://forge.example.test/acme/app.git?token=x",
+  "ssh": null
+ },
+ {
+  "url": "https://forge.example.test/acme/app.git#main",
+  "protocol": "https",
+  "https": "https://forge.example.test/acme/app.git#main",
+  "ssh": null
+ },
+ {
+  "url": "https://forge.example.test/acme/bad%zz.git",
+  "protocol": "https",
+  "https": "https://forge.example.test/acme/bad%zz.git",
+  "ssh": null
+ },
+ {
+  "url": "forge-alias:acme/app.git",
+  "protocol": "ssh",
+  "https": "https://forge-alias/acme/app.git",
+  "ssh": "forge-alias:acme/app.git"
+ },
+ {
+  "url": "git@[::1]:acme/app.git",
+  "protocol": "ssh",
+  "https": "https://[::1]/acme/app.git",
+  "ssh": "git@[::1]:acme/app.git"
+ },
+ {
+  "url": "git@ssh.bitbucket.org:acme/app.git",
+  "protocol": "ssh",
+  "https": "https://bitbucket.org/acme/app.git",
+  "ssh": "git@ssh.bitbucket.org:acme/app.git"
+ },
+ {
+  "url": "git@altssh.bitbucket.org:acme/app.git",
+  "protocol": "ssh",
+  "https": "https://bitbucket.org/acme/app.git",
+  "ssh": "git@altssh.bitbucket.org:acme/app.git"
+ },
+ {
+  "url": "https://bitbucket.org/acme/app.git",
+  "protocol": "https",
+  "https": "https://bitbucket.org/acme/app.git",
+  "ssh": "git@ssh.bitbucket.org:acme/app.git"
+ },
+ {
+  "url": "git@ssh.dev.azure.com:v3/acme/Shop/site",
+  "protocol": "ssh",
+  "https": "https://dev.azure.com/acme/Shop/_git/site",
+  "ssh": "git@ssh.dev.azure.com:v3/acme/Shop/site"
+ },
+ {
+  "url": "git@SSH.DEV.AZURE.COM:v3/acme/Shop/site/",
+  "protocol": "ssh",
+  "https": "https://dev.azure.com/acme/Shop/_git/site",
+  "ssh": "git@SSH.DEV.AZURE.COM:v3/acme/Shop/site/"
+ },
+ {
+  "url": "git@ssh.dev.azure.com:acme/Shop/site",
+  "protocol": "ssh",
+  "https": null,
+  "ssh": "git@ssh.dev.azure.com:acme/Shop/site"
+ },
+ {
+  "url": "https://acme@dev.azure.com/acme/Shop/_git/site",
+  "protocol": "https",
+  "https": "https://acme@dev.azure.com/acme/Shop/_git/site",
+  "ssh": "git@ssh.dev.azure.com:v3/acme/Shop/site"
+ },
+ {
+  "url": "https://dev.azure.com/acme/_git/Shop",
+  "protocol": "https",
+  "https": "https://dev.azure.com/acme/_git/Shop",
+  "ssh": "git@ssh.dev.azure.com:v3/acme/Shop/Shop"
+ },
+ {
+  "url": "https://dev.azure.com/acme/Shop/site",
+  "protocol": "https",
+  "https": "https://dev.azure.com/acme/Shop/site",
+  "ssh": null
+ },
+ {
+  "url": "acme@vs-ssh.visualstudio.com:v3/acme/Shop/site",
+  "protocol": "ssh",
+  "https": "https://acme.visualstudio.com/Shop/_git/site",
+  "ssh": "acme@vs-ssh.visualstudio.com:v3/acme/Shop/site"
+ },
+ {
+  "url": "https://acme.visualstudio.com/Shop/_git/site",
+  "protocol": "https",
+  "https": "https://acme.visualstudio.com/Shop/_git/site",
+  "ssh": "acme@vs-ssh.visualstudio.com:v3/acme/Shop/site"
+ },
+ {
+  "url": "https://acme.visualstudio.com/DefaultCollection/_git/site",
+  "protocol": "https",
+  "https": "https://acme.visualstudio.com/DefaultCollection/_git/site",
+  "ssh": "acme@vs-ssh.visualstudio.com:v3/acme/site/site"
+ },
+ {
+  "url": "git://forge.example.test/acme/app.git",
+  "protocol": null,
+  "https": null,
+  "ssh": null
+ },
+ {
+  "url": "file:///srv/app.git",
+  "protocol": null,
+  "https": null,
+  "ssh": null
+ },
+ {
+  "url": "/srv/app.git",
+  "protocol": null,
+  "https": null,
+  "ssh": null
+ },
+ {
+  "url": "C:\\repos\\app",
+  "protocol": null,
+  "https": null,
+  "ssh": null
+ },
+ {
+  "url": "c:/repos/app",
+  "protocol": null,
+  "https": null,
+  "ssh": null
+ },
+ {
+  "url": "app",
+  "protocol": null,
+  "https": null,
+  "ssh": null
+ },
+ {
+  "url": "",
+  "protocol": null,
+  "https": null,
+  "ssh": null
+ }
+]

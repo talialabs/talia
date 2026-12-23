@@ -500,18 +500,30 @@ impl Reactor for Follow {
 /// The settings as the client reads them: the login Settings choose per host.
 struct Hosts(Arc<dyn SettingsReader>, Want<dyn SecretReader>);
 
+impl Hosts {
+    /// The saved entry of `host` and the secret providers.
+    fn of(&self, host: &str) -> (Value, Value) {
+        let settings = self.0.current();
+        let saved = settings.source_control_hosts.get(host);
+        (
+            serde_json::to_value(saved).unwrap_or_default(),
+            serde_json::to_value(&settings.secret_providers).unwrap_or_default(),
+        )
+    }
+}
+
 impl HostSettings for Hosts {
     fn secrets(&self) -> Option<Arc<dyn SecretReader>> {
         self.1.get().cloned()
     }
 
     fn github(&self) -> (Value, Value) {
-        let settings = self.0.current();
-        let github = settings.source_control_hosts.get("github");
-        (
-            decoded_settings(&serde_json::to_value(github).unwrap_or_default()),
-            serde_json::to_value(&settings.secret_providers).unwrap_or_default(),
-        )
+        let (saved, providers) = self.of("github");
+        (decoded_settings(&saved), providers)
+    }
+
+    fn bitbucket(&self) -> (Value, Value) {
+        self.of("bitbucket")
     }
 }
 
@@ -570,7 +582,7 @@ impl Needs {
         let forge_env = self.environment.clone();
         let discovery = Discovery::new(
             github.clone(),
-            settings,
+            Arc::clone(&settings),
             self.environment.clone(),
             options.cwd.clone(),
             Arc::clone(&env.clock),
@@ -602,7 +614,8 @@ impl Needs {
             default_host,
         )
         .with_clock(Arc::clone(&env.clock))
-        .with_gitlab(variables.clone());
+        .with_gitlab(variables.clone())
+        .with_hosts(variables.clone(), Arc::clone(&settings));
         let sign_in = Arc::new(SignIn::new(github.clone()));
         let claims = Claims::new(forge_env, Arc::clone(&env.clock), github.clone());
         let glab_env = variables.clone();
