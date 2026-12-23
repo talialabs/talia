@@ -242,16 +242,26 @@ async fn remove_files(
     let (_locks, names) = logs::still_deleted(&ports.store, dispatcher, &theirs, found)
         .await
         .map_err(|error| error.to_string())?;
-    for name in &names {
-        tracing::info!(file = %name.display(), dry_run, "the log of a deleted thread goes");
-    }
     let mut so_far = *removed;
     let work = tokio::task::spawn_blocking(move || {
-        let done = remove_found(&home, &root, &names, before, dry_run, &still, &mut so_far);
-        (done, so_far)
+        let mut gone = Vec::new();
+        let done = remove_found(
+            &home,
+            &root,
+            &names,
+            before,
+            dry_run,
+            &still,
+            &mut gone,
+            &mut so_far,
+        );
+        (done, so_far, gone)
     });
-    let (done, so_far) = work.await.map_err(|error| error.to_string())?;
+    let (done, so_far, gone) = work.await.map_err(|error| error.to_string())?;
     *removed = so_far;
+    for name in &gone {
+        tracing::info!(file = %name.display(), dry_run, "the log of a deleted thread goes");
+    }
     done.map_err(|error| error.to_string())
 }
 

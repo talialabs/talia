@@ -144,7 +144,9 @@ fn visit(folder: &Path, walk: &Walk, others: &mut Others, removed: &mut Removed)
 }
 
 /// Removes the [`Others`] that were found, each only if it still is a file of
-/// that name, not reached through a link, and still old enough.
+/// that name, not reached through a link, and still old enough. `gone` gets the
+/// names of those that did go, also when it fails.
+#[allow(clippy::too_many_arguments)]
 pub fn remove_found(
     home: &Path,
     root: &Path,
@@ -152,16 +154,17 @@ pub fn remove_found(
     before: i64,
     dry_run: bool,
     goes_on: &dyn Fn() -> bool,
+    gone: &mut Vec<PathBuf>,
     removed: &mut Removed,
 ) -> io::Result<()> {
     let Some(top) = own_folder(home, root)? else {
         return Ok(());
     };
-    let gone = |error: &io::Error| error.kind() == io::ErrorKind::NotFound;
+    let is_missing = |error: &io::Error| error.kind() == io::ErrorKind::NotFound;
     for name in names {
         let path = top.join(name);
         let found = match std::fs::symlink_metadata(&path) {
-            Err(error) if gone(&error) => continue,
+            Err(error) if is_missing(&error) => continue,
             found => found?,
         };
         if !found.is_file() || found.modified()? >= time(before) {
@@ -169,7 +172,7 @@ pub fn remove_found(
         }
         // Not reached through a folder that has become a link.
         let real = match std::fs::canonicalize(&path) {
-            Err(error) if gone(&error) => continue,
+            Err(error) if is_missing(&error) => continue,
             real => real?,
         };
         if real != path {
@@ -179,6 +182,7 @@ pub fn remove_found(
             return Ok(());
         }
         take(&path, &found, dry_run, removed)?;
+        gone.push(name.clone());
     }
     Ok(())
 }

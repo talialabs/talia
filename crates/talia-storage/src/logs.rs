@@ -40,7 +40,8 @@ pub(crate) async fn of_deleted(store: &Store) -> Result<Logs, Cause> {
         let rows = statement.query_map([], |row| {
             let owner = Owner {
                 thread: row.get(0)?,
-                parent: row.get(2)?,
+                // One that is no text, of a damaged row, is no thread.
+                parent: row.get(2).unwrap_or(None),
             };
             Ok((row.get::<_, bool>(1)?, owner))
         })?;

@@ -3,13 +3,17 @@
 
 use std::collections::BTreeSet;
 use std::fs::File;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use anyhow::Result;
+use futures_util::FutureExt as _;
 use serde::Deserialize;
 use serde_json::json;
+use talia_model::ThreadId;
 use talia_provider_logs::thread_log_path;
+use talia_store::{Query as _, Store};
 
 use crate::fixture::{Server, rules};
 
@@ -142,4 +146,115 @@ async fn a_linked_folder_of_logs_is_not_entered() -> Result<()> {
     )?;
     assert_eq!(server.outcomes().await?["logs"], "kept: No expired files");
     server.sh("test -e elsewhere/events.thread-gone.log")
+}
+
+/// A server with one deleted thread and its old log.
+async fn one_old_log(dry_run: bool) -> Result<(Server, PathBuf)> {
+    let server = Server::with(rules(json!({ "logsAfterDays": 3 })), dry_run).await?;
+    thread(&server, "thread:gone", None, true).await?;
+    let folder = server.state.join("logs/provider");
+    std::fs::create_dir_all(&folder)?;
+    let file = folder.join("events.thread-gone.log");
+    std::fs::write(&file, "x\n")?;
+    age(&file, 9)?;
+    Ok((server, file))
+}
+
+async fn change(store: Store, sql: &'static str) {
+    let made = store.write(move |tx| tx.run(sql, ()));
+    made.await
+        .map_err(|error: talia_store::Error| error)
+        .expect("written");
+}
+
+/// What happens between the look at a log and its removal keeps it: the thread
+/// is back, the file is written to or its folder is a link by then, or the rule
+/// was turned off.
+#[tokio::test]
+async fn a_log_that_changed_before_its_removal_stays() -> Result<()> {
+    for case in ["thread is back", "written to", "linked folder", "rule off"] {
+        let (server, file) = one_old_log(false).await?;
+        let (store, at) = (server.store.clone(), file.clone());
+        let settings = server.settings();
+        server.on_lock(Box::new(move || {
+            async move {
+                match case {
+                    "thread is back" => {
+                        let sql =
+                            "UPDATE orchestration_v2_projection_threads SET deleted_at = NULL";
+                        change(store, sql).await;
+                    }
+                    "written to" => age(&at, 0).expect("touched"),
+                    "linked folder" => {
+                        let folder = at.parent().expect("a folder");
+                        let away = folder.with_file_name("away");
+                        std::fs::rename(folder, &away).expect("moved");
+                        std::os::unix::fs::symlink(&away, folder).expect("linked");
+                    }
+                    _ => {
+                        let off = serde_json::from_value(rules(json!({}))).expect("settings");
+                        settings.send_replace(Arc::new(off));
+                    }
+                }
+            }
+            .boxed()
+        }));
+        assert_eq!(
+            server.outcomes().await?["logs"],
+            "kept: No expired files",
+            "{case}"
+        );
+        assert!(file.exists(), "{case}");
+    }
+    Ok(())
+}
+
+/// The thread stays locked until its log is gone.
+#[tokio::test]
+async fn the_lock_is_held_while_the_log_goes() -> Result<()> {
+    let (server, file) = one_old_log(false).await?;
+    let (read, locks) = (server.on_read(), Arc::clone(&server.locks));
+    let held = Arc::new(Mutex::new(Vec::new()));
+    let (seen, at) = (Arc::clone(&held), file.clone());
+    server.on_lock(Box::new(move || {
+        async move {
+            *read.lock().expect("lock") = Some(Box::new(move || {
+                if at.exists() {
+                    let id = ThreadId::try_from("thread:gone".to_owned()).expect("an id");
+                    let taken = locks.thread(id).now_or_never().is_none();
+                    seen.lock().expect("lock").push(taken);
+                }
+            }));
+        }
+        .boxed()
+    }));
+    assert_eq!(
+        server.outcomes().await?["logs"],
+        "removed: Removed 1 rotated log"
+    );
+    assert!(!file.exists());
+    let held = held.lock().expect("lock");
+    assert!(
+        !held.is_empty() && held.iter().all(|taken| *taken),
+        "{held:?}"
+    );
+    Ok(())
+}
+
+/// A row whose parent is no text stops nothing.
+#[tokio::test]
+async fn a_damaged_parent_does_not_stop_the_rule() -> Result<()> {
+    let (server, file) = one_old_log(false).await?;
+    change(
+        server.store.clone(),
+        "UPDATE orchestration_v2_projection_threads
+         SET payload_json = json_set(payload_json, '$.lineage.parentThreadId', 5)",
+    )
+    .await;
+    assert_eq!(
+        server.outcomes().await?["logs"],
+        "removed: Removed 1 rotated log"
+    );
+    assert!(!file.exists());
+    Ok(())
 }
