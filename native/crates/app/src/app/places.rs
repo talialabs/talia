@@ -1,5 +1,6 @@
 //! What the message field suggests: which list is open, what is in it, and what choosing does.
 
+use crate::app::notices::Notice;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
@@ -942,7 +943,9 @@ impl Main {
                 adding.busy = false;
                 adding.error = Some(format!("{title}: {why}"));
             }
-            None => self.notice = Some(format!("{title}: {why}")),
+            None => {
+                self.notify(Notice::error(title).text(why));
+            }
         }
     }
 

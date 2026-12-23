@@ -1,5 +1,6 @@
 //! A thread's pull request: its row in the card and its page in the panel.
 
+use crate::app::notices::Notice;
 use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Markdown, Spinner};
 use talia_native_client::commits::pulls::{self, Check, Detail, PullRef, Said};
@@ -71,7 +72,7 @@ fn markdown(look: &Look, key: String, words: &str) -> El {
             if !(page && tx.open_url(url).is_ok())
                 && let Some(main) = app.main_mut()
             {
-                main.notice = Some(format!("This link cannot be opened here: {url}"));
+                main.notify(Notice::error("Unable to open link").text(url.to_string()));
             }
         })
         .wrap_code(true)
@@ -186,7 +187,9 @@ fn loaded(look: &Look, page: &Page, detail: &Detail) -> El {
                             if tx.open_url(&url).is_err()
                                 && let Some(main) = app.main_mut()
                             {
-                                main.notice = Some(format!("This link cannot be opened: {url}"));
+                                main.notify(
+                                    Notice::error("Unable to open link").text(url.to_string()),
+                                );
                             }
                         })
                         .build(&look.kit)
@@ -296,7 +299,7 @@ fn checks(look: &Look, checks: &[Check]) -> El {
                     if tx.open_url(&url).is_err()
                         && let Some(main) = app.main_mut()
                     {
-                        main.notice = Some(format!("This link cannot be opened: {url}"));
+                        main.notify(Notice::error("Unable to open link").text(url.to_string()));
                     }
                 }),
             _ => line,

@@ -3,7 +3,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use rune::{ElementInfo, Env, Runtime, clipboard};
+use rune::{ElementInfo, Env, Key, KeyEvent, Runtime, clipboard};
 use talia_native::app::App;
 use talia_native::app::notices::Notice;
 use talia_native::app::settings::Page;
@@ -197,4 +197,33 @@ fn a_message_of_a_thread_is_only_there_with_the_thread_and_keeps_its_time() {
     assert!(keyed(&runtime, "notice-1").is_some());
     pass(&mut runtime, 5_000);
     assert!(keyed(&runtime, "notice-1").is_none());
+}
+
+/// Takes the keyboard to the messages, as the key that goes around the window's areas does.
+fn focus(runtime: &mut Runtime<App>) -> bool {
+    let mut went = false;
+    runtime.update(|app, tx| {
+        went = app.main_mut().expect("a window").focus_notices(tx);
+    });
+    pass(runtime, 0);
+    went
+}
+
+#[test]
+fn a_message_waits_while_the_keyboard_is_on_it_and_escape_closes_it() {
+    let mut runtime = window();
+    assert!(!focus(&mut runtime));
+    say(&mut runtime, Notice::success("one"));
+    say(&mut runtime, Notice::success("two"));
+    assert!(focus(&mut runtime));
+    // All of them are spread out, as under the pointer.
+    assert_eq!(labels(&runtime), ["two", "one"]);
+    pass(&mut runtime, 60_000);
+    assert_eq!(labels(&runtime), ["two", "one"]);
+    runtime.key(KeyEvent::from(Key::Escape));
+    pass(&mut runtime, 0);
+    assert_eq!(labels(&runtime), ["one"]);
+    // The keyboard left with the message, so the time runs again.
+    pass(&mut runtime, 5_000);
+    assert!(labels(&runtime).is_empty());
 }

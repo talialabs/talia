@@ -1,6 +1,7 @@
 //! The issues page, one issue beside it or beside a thread, and the linked issues of the details
 //! card: the web app's `IssuesPage.tsx`, `IssueDetailPanel.tsx` and `ThreadDetailsIssueRows.tsx`.
 
+use crate::app::notices::Notice;
 use rune::{
     Color, El, Icon, Key, KeyEvent, ScrollSpec, Side, TextEdit, Tx, col, el, icon, row, text,
 };
@@ -1243,7 +1244,7 @@ fn actions(look: &Look, id: &str, opened: &Opened) -> [El; 2] {
                     act(app, |main| {
                         main.close_issue_menu();
                         if refused {
-                            main.notice = Some(format!("This link cannot be opened here: {url}"));
+                            main.notify(Notice::error("Unable to open link").text(url.to_string()));
                         }
                     });
                 },
@@ -1522,7 +1523,7 @@ fn markdown(look: &Look, key: String, words: &str) -> El {
             let web = url.starts_with("http://") || url.starts_with("https://");
             if !web || tx.open_url(url).is_err() {
                 act(app, |main| {
-                    main.notice = Some(format!("This link cannot be opened here: {url}"));
+                    main.notify(Notice::error("Unable to open link").text(url.to_string()));
                 });
             }
         })

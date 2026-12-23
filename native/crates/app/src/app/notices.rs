@@ -13,7 +13,9 @@
 //! - `.action(label, |main|)` or `.action_tx(label, |main, tx|)`: a button, which also closes the
 //!   message.
 //! - A message goes after five seconds (`loading` stays). `.lasting(millis)` and `.stays()` say
-//!   otherwise. Its time does not run while the pointer is over the messages or the window is left.
+//!   otherwise. Its time does not run while the pointer or the keyboard is on the messages or the
+//!   window is left.
+//! - Escape closes the message the keyboard is on. [`Main::focus_notices`] takes it there.
 //! - An error can be copied (its text, or its title without one) unless `.no_copy()`.
 //! - `.in_thread(id)`: shown only while that thread is what the window shows; without it, a
 //!   message is there whatever thread or page is open. Nothing but its time, its close button, its
@@ -27,6 +29,7 @@ use talia_native_client::notices::{Hold, Stack};
 use talia_native_client::time::Millis;
 
 use super::{App, Main};
+use crate::notices_view::NOTICES;
 
 /// The wake-up that takes a message away.
 const WAKE: WakeKey = WakeKey::new(40);
@@ -165,6 +168,18 @@ impl Main {
         self.notices.stack.replace(id, notice, lasting);
     }
 
+    /// What the messages say, the newest first: for tests.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn notices_said(&self) -> Vec<(Kind, String, Option<String>)> {
+        { self.notices.stack.entries().iter() }
+            .map(|entry| {
+                let notice = &entry.item;
+                (notice.kind, notice.title.clone(), notice.text.clone())
+            })
+            .collect()
+    }
+
     pub fn dismiss_notice(&mut self, id: u64) {
         self.notices.stack.remove(id);
     }
@@ -194,6 +209,19 @@ impl Main {
         }
     }
 
+    /// Takes the keyboard to the messages; false when none is shown.
+    pub fn focus_notices(&mut self, tx: &mut Tx) -> bool {
+        let shown = self.any_notice_shown();
+        if shown {
+            tx.focus_next_in(NOTICES, true);
+        }
+        shown
+    }
+
+    fn any_notice_shown(&self) -> bool {
+        { self.notices.stack.entries().iter() }.any(|entry| self.shows_notice(&entry.item))
+    }
+
     pub(crate) fn hold_notices(&mut self, hold: Hold, on: bool, now: Millis) {
         self.notices.stack.hold(hold, on, now);
     }
@@ -213,6 +241,11 @@ impl Main {
     }
 
     fn tick_notices(&mut self, now: Millis) -> bool {
+        // What is no longer drawn does not say that the pointer or the keyboard left it.
+        if !self.any_notice_shown() {
+            self.hold_notices(Hold::Pointer, false, now);
+            self.hold_notices(Hold::Keyboard, false, now);
+        }
         let thread = self.thread_id().map(str::to_owned);
         let covered = self.settings_page().is_some() || self.page().is_some();
         let gone = self.notices.stack.tick(now, |notice| {

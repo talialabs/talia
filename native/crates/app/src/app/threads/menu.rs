@@ -1,6 +1,7 @@
 //! The menu of a thread's row and what its entries do (`useThreadActionMenu`,
 //! `useThreadActions`). Deleting is apart.
 
+use crate::app::notices::Notice;
 use std::sync::Arc;
 
 use rune::{PointerPress, TextEdit};
@@ -64,7 +65,7 @@ impl Main {
         let id = thread.to_owned();
         self.call(Call::command(payload), move |main, answer| {
             if let Err(refusal) = answer {
-                main.notice = Some(format!("{}. {}", action.failed(), refusal.text));
+                main.notify(Notice::error(action.failed()).text(refusal.text));
                 return;
             }
             // Unless the user has gone elsewhere since.
@@ -135,7 +136,7 @@ impl Main {
         };
         let title = rename.text.text.trim().to_owned();
         if title.is_empty() {
-            self.notice = Some("Thread title cannot be empty".into());
+            self.notify(Notice::warning("Thread title cannot be empty"));
             return;
         }
         if title == rename.original {
@@ -145,7 +146,7 @@ impl Main {
         let payload = actions::rename(&command, &rename.thread, &title);
         self.call(Call::command(payload), |main, answer| {
             if let Err(refusal) = answer {
-                main.notice = Some(format!("{}. {}", RowAction::Rename.failed(), refusal.text));
+                main.notify(Notice::error(RowAction::Rename.failed()).text(refusal.text));
             }
         });
     }

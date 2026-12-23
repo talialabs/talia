@@ -12,7 +12,7 @@ use talia_native_client::{Action, Event, NOT_REACHED, News, Refusal, Store};
 use talia_native_testing::{Home, PROJECT, Server, call};
 
 use crate::server::{now, until};
-use crate::window::{actions, main_of};
+use crate::window::{actions, main_of, toast, toasted};
 use crate::{FRAME, enter, scene, settle};
 
 const SUBSCRIBE: &str = "scheduledTasks.subscribe";
@@ -182,10 +182,9 @@ fn a_refusal_after_the_page_closed_is_a_notice_with_the_tasks_title() {
         text: "The task is running.".to_owned(),
     });
     heard(&mut runtime, Event::Answered { number, answer });
-    assert_eq!(
-        main_of(&runtime).notice.as_deref(),
-        Some("\"Nightly flaky test run\": Could not update scheduled task: The task is running.")
-    );
+    let why = "\"Nightly flaky test run\": The task is running.";
+    let said = toast("Could not update scheduled task", why);
+    assert_eq!(toasted(&runtime), said);
 }
 
 #[test]

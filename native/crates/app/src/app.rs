@@ -65,6 +65,7 @@ pub mod usage;
 pub mod window_frame;
 pub mod workflows;
 
+use notices::Notice;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -498,7 +499,9 @@ impl App {
                 let kept = self.store.save(&session);
                 self.enter(session);
                 if let (Err(error), Some(main)) = (kept, self.main_mut()) {
-                    main.notice = Some(format!("You will have to pair again: {error}"));
+                    let notice =
+                        Notice::warning("You will have to pair again").text(error.to_string());
+                    main.notify(notice.stays());
                 }
             }
         }
@@ -758,7 +761,9 @@ impl Main {
                 self.give_files_back(&thread, message.files);
                 self.put_back(&thread, message.text);
             }
-            Event::Failed { reason } => self.notice = Some(reason),
+            Event::Failed { reason } => {
+                self.notify(Notice::error(reason));
+            }
             Event::Answered { number, answer } => self.answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),
             Event::Fetched { number, file } => self.fetched(number, file),

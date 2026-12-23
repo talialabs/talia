@@ -4,6 +4,7 @@
 
 pub mod pulls;
 
+use crate::app::notices::Notice;
 use std::collections::HashSet;
 use std::time::Duration;
 
@@ -417,7 +418,11 @@ impl Main {
                 let Some(done) = run.progress.done else {
                     let why = failure_words(&run.progress, refusal.as_ref());
                     let title = run.action.title(run.term);
-                    self.notice = Some(format!("{title} failed. {why}"));
+                    let notice = Notice::error(format!("{title} failed")).text(why);
+                    self.notify(match &run.thread {
+                        Some(thread) => notice.in_thread(thread.clone()),
+                        None => notice,
+                    });
                     if let Some(message) = run.message {
                         self.commits.retained = message;
                     }
@@ -431,7 +436,7 @@ impl Main {
                     let payload = commands::branch(&command, &thread, &branch);
                     self.call(Call::command(payload), |main, answer| {
                         if let Err(refusal) = answer {
-                            main.notice = Some(refusal_words(&refusal));
+                            main.notify(Notice::error(refusal_words(&refusal)));
                         }
                     });
                 }
@@ -515,7 +520,7 @@ impl Main {
                     });
                 }
                 Err(refusal) => {
-                    main.notice = Some(format!("{failed}. {}", refusal_words(&refusal)));
+                    main.notify(Notice::error(failed).text(refusal_words(&refusal)));
                 }
             }
         });
@@ -545,7 +550,7 @@ impl Main {
     /// Opens a changed file of the checkout.
     pub fn open_changed_file(&mut self, path: &str) {
         let Some(root) = self.git().and_then(|status| status.root.as_deref()) else {
-            self.notice = Some("Editor opening is unavailable.".to_owned());
+            self.notify(Notice::error("Editor opening is unavailable."));
             return;
         };
         let path = editors::join(root, path);
@@ -560,7 +565,7 @@ impl Main {
         let call = Call::change(editors::OPEN, open_payload(path, editor));
         self.call(call, move |main, answer| {
             if let Err(refusal) = answer {
-                main.notice = Some(format!("{failed}. {}", refusal_words(&refusal)));
+                main.notify(Notice::error(failed).text(refusal_words(&refusal)));
             }
         });
     }
