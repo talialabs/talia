@@ -14,10 +14,6 @@ use futures_util::stream::BoxStream;
 use http_body_util::{BodyDataStream, Empty};
 use hyper::body::Bytes;
 use hyper::header::{CONTENT_ENCODING, CONTENT_LENGTH};
-use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
-use hyper_util::client::legacy::Client;
-use hyper_util::client::legacy::connect::HttpConnector;
-use hyper_util::rt::TokioExecutor;
 use sha2::{Digest as _, Sha256};
 use talia_prims::{Clock, UuidSource};
 use tokio::io::AsyncWriteExt as _;
@@ -100,34 +96,24 @@ pub trait Archives: Send + Sync {
     async fn get(&self, url: &str) -> Result<Download, String>;
 }
 
-type Pool = Client<HttpsConnector<HttpConnector>, Empty<Bytes>>;
+type Pool = talia_net::Client<Empty<Bytes>>;
 
 /// Over HTTPS, with the system's certificates.
 #[derive(Default)]
 pub struct Online(OnceLock<Pool>);
 
-#[allow(
-    deprecated,
-    reason = "ring: aws-lc-rs is a C library that takes minutes to build"
-)]
 fn connect() -> Result<Pool, String> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let mut http = HttpConnector::new();
-    http.set_connect_timeout(Some(CONNECT_LIMIT));
-    http.enforce_http(false);
-    let connector = HttpsConnectorBuilder::new()
-        .with_provider_and_native_roots(provider)
-        .map_err(|error| error.to_string())?
-        .https_only()
-        .enable_http1()
-        .wrap_connector(http);
-    Ok(Client::builder(TokioExecutor::new()).build(connector))
+    let mut connector = talia_net::connector_within(
+        talia_tls::client_config().map_err(|error| error.to_string())?,
+        CONNECT_LIMIT,
+    );
+    connector.enforce_https();
+    Ok(talia_net::client(connector))
 }
 
 #[async_trait]
 impl Archives for Online {
     async fn get(&self, url: &str) -> Result<Download, String> {
-        // A certificate store that is not there yet may be by the next try.
         let pool = match self.0.get() {
             Some(pool) => pool,
             None => {
