@@ -329,7 +329,8 @@ fn a_thread_starts_from_a_pull_request_on_the_real_server() {
     let project = home.path().join("project");
     let remote = home.path().join("remote.git");
     let at = remote.display().to_string();
-    git(&project, &["init", "-q", "-b", "main"]);
+    // `scripted_gh` has made the repository, with whatever this machine names a first branch.
+    git(&project, &["symbolic-ref", "HEAD", "refs/heads/main"]);
     git(&project, &["commit", "-q", "--allow-empty", "-m", "first"]);
     git(&project, &["init", "-q", "--bare", "-b", "main", &at]);
     git(&project, &["push", "-q", &at, "main"]);
