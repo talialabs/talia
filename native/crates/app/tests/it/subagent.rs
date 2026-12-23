@@ -106,6 +106,8 @@ fn a_subagent_has_its_row_and_opens_beside_its_parent_from_it() {
     });
     assert_eq!(open_thread(&runtime), Some("one"));
 
+    // The panel is a tab before the conversation, which has the row too.
+    press(&mut runtime, "First thread");
     press(&mut runtime, &open);
     until(&mut runtime, "it beside its parent", |runtime| {
         let chat = runtime.state.main().and_then(|main| main.side_chat(&child));
