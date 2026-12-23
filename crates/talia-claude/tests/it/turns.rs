@@ -1158,3 +1158,75 @@ async fn a_later_provider_session_knows_what_the_last_one_was_told() {
         .unwrap();
     assert_eq!(usage["otherUsage"]["inputTokens"], 700, "{usage}");
 }
+
+/// Stop on a turn that is over ends what still works in the background. A turn
+/// that starts while the old CLI is still closing has its own, which stays.
+#[tokio::test]
+async fn a_stop_overtaken_by_a_turn_leaves_that_turns_background_work() {
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    let init = json!({"type": "system", "subtype": "init", "uuid": "i",
+        "permissionMode": "bypassPermissions", "claude_code_version": "2.1.332"});
+    let started = |task: &str| {
+        json!({"type": "system", "subtype": "task_started", "uuid": task, "task_id": task,
+            "tool_use_id": format!("toolu-{task}"), "description": "Audit",
+            "task_type": "local_agent", "subagent_type": "general-purpose",
+            "prompt": "Audit", "is_backgrounded": true})
+    };
+    let result = json!({"type": "result", "subtype": "success", "is_error": false,
+        "uuid": "r", "result": "Launched.", "num_turns": 1});
+    let turn = |task: &str| {
+        let script = Script::new().initialize().expect_user();
+        script.send(init.clone()).send(started(task))
+    };
+    // The first CLI does not leave when its input closes.
+    let first = turn("raced").send(result.clone());
+    scripts.push(first.step(Step::Wait("release".to_owned())));
+    let shell = json!({"type": "system", "subtype": "task_started", "uuid": "s",
+        "task_id": "sleep", "tool_use_id": "toolu-sleep", "description": "Sleep",
+        "task_type": "local_bash", "is_backgrounded": true});
+    let listed = json!({"type": "system", "subtype": "background_tasks_changed", "uuid": "b",
+        "tasks": [{"task_id": "sleep", "task_type": "local_bash", "description": "Sleep"}]});
+    let second = turn("own").send(shell).send(listed);
+    let second = second.step(Step::Wait("stopped".to_owned()));
+    scripts.push(second.send(result.clone()));
+
+    let mut session = Session::open(temp.path(), Setup::default(), scripts).await;
+    session.start(&json!({"text": "Audit"})).await;
+    session.terminal().await;
+    let id = session
+        .events
+        .iter()
+        .rev()
+        .find_map(|event| event["providerTurn"]["id"].as_str())
+        .unwrap()
+        .to_owned();
+    let input = talia_provider::InterruptTurn {
+        provider_thread: session.thread.clone(),
+        provider_turn_id: read(json!(id)),
+        request_runtime_restart: true,
+    };
+    let runtime = std::sync::Arc::clone(&session.runtime);
+    let stop = tokio::spawn(async move { runtime.interrupt_turn(input).await });
+    tokio::task::yield_now().await;
+    session.start(&json!({"text": "Resume"})).await;
+    let status = |session: &Session, task: &str| {
+        let mut events = session.events.iter().rev();
+        events.find_map(|event| {
+            (event["subagent"]["nativeTaskRef"]["nativeId"] == task)
+                .then(|| event["subagent"]["status"].clone())
+        })
+    };
+    let pending =
+        |event: &Value| event["providerThread"]["pendingBackgroundTasks"][0]["taskId"] == "sleep";
+    session.until(pending).await;
+    session.scripts.played.gates.open("release");
+    soon("the stop", stop).await.unwrap().unwrap();
+    session.scripts.played.gates.open("stopped");
+    session.terminal().await;
+    assert_eq!(status(&session, "raced"), Some(json!("cancelled")));
+    assert_eq!(status(&session, "own"), Some(json!("running")));
+    let mut threads = session.events.iter().rev();
+    let last = threads.find(|event| event["providerThread"].is_object());
+    assert!(last.is_some_and(pending), "{last:?}");
+}

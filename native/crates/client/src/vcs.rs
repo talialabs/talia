@@ -13,6 +13,8 @@ pub struct Changes {
     pub base: Option<String>,
     pub insertions: u64,
     pub deletions: u64,
+    /// Another one when the diff may say something else (`branchChangesStatusRevision`).
+    pub revision: String,
 }
 
 /// What a status says that changes what the diff against the base would say
@@ -58,6 +60,7 @@ pub(crate) fn changes(local: VcsLocal) -> Option<Changes> {
     if !local.is_repo {
         return None;
     }
+    let revision = revision(&local);
     let some = |lines: &Lines| lines.insertions > 0 || lines.deletions > 0;
     let selected = match local.branch_changes {
         Some(branch) if some(&branch) => branch,
@@ -70,6 +73,7 @@ pub(crate) fn changes(local: VcsLocal) -> Option<Changes> {
         base: selected.base_ref,
         insertions: selected.insertions,
         deletions: selected.deletions,
+        revision,
     })
 }
 

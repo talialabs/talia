@@ -141,8 +141,23 @@ pub struct CheckpointRange {
 pub struct Restore {
     pub cwd: PathBuf,
     pub checkpoint_ref: String,
+    pub submodules: Submodules,
     pub fallback_to_head: bool,
     pub exclude_paths: Vec<String>,
+}
+
+/// The submodules that a restore changes too, if they have the checkpoint.
+#[derive(Clone, Debug, Default)]
+pub enum Submodules {
+    /// Those that git lists afterwards.
+    #[default]
+    Listed,
+    /// The same, for who saved the files of these before
+    /// ([`GitDriver::save_files`]). Another is not touched and counts as failed:
+    /// what is in it would be lost.
+    Saved(Vec<PathBuf>),
+    /// These, whatever git lists: for the way back.
+    These(Vec<PathBuf>),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -449,7 +464,8 @@ fn lfs_objects(root: &Path) -> io::Result<Vec<PathBuf>> {
 
 type CaptureFuture<'a> = Pin<Box<dyn Future<Output = Result<Option<CheckpointRange>>> + Send + 'a>>;
 type Unit<'a> = Pin<Box<dyn Future<Output = Result<()>> + Send + 'a>>;
-type Restored<'a> = Pin<Box<dyn Future<Output = Result<bool>> + Send + 'a>>;
+type Saved<'a> = Pin<Box<dyn Future<Output = Result<Vec<PathBuf>>> + Send + 'a>>;
+type Restored<'a> = Pin<Box<dyn Future<Output = Result<Option<Vec<Error>>>> + Send + 'a>>;
 
 /// What a capture's commands share.
 struct Staging<'a> {

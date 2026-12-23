@@ -35,8 +35,8 @@ use talia_app::{
 };
 use talia_contracts::{ProjectId, ServerSettings};
 use talia_kernel::{
-    Cause, ProjectSettings, ProjectSettingsChange, ProviderSnapshots, SecretReader, SettingsReader,
-    SettingsWriter, SignInStore, secret_reference,
+    Cause, DeviceHostFilter, ProjectSettings, ProjectSettingsChange, ProviderSnapshots,
+    SecretReader, SettingsReader, SettingsWriter, SignInStore, secret_reference,
 };
 use talia_store::Store;
 
@@ -128,9 +128,19 @@ impl Feature for Settings {
             }
         });
         let update = service.clone();
-        app.unary("server.updateSettings", move |request: RpcRequest| {
+        let device_hosts = app.wants::<dyn DeviceHostFilter>();
+        app.unary("server.updateSettings", move |mut request: RpcRequest| {
             let service = update.get().clone();
+            let device_hosts = device_hosts.get().cloned();
             async move {
+                // As upstream, before anything is saved.
+                let patch = request.payload.get_mut("patch");
+                if let Some(filter) = device_hosts
+                    && let Some(Value::Array(hosts)) =
+                        patch.and_then(|patch| patch.get_mut("deviceHosts"))
+                {
+                    *hosts = filter.remote_hosts(std::mem::take(hosts)).await;
+                }
                 let client = SettingsClient::from_query(&request.session.query);
                 service.update(&request.payload, client).await
             }

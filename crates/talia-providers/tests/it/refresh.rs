@@ -1,6 +1,8 @@
 //! Refreshing, settings changes and the config stream.
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -14,7 +16,10 @@ use talia_claude::models::Place;
 use talia_claude::online::ManifestSource;
 use talia_claude::settings::{Instance, Places, parse_instance, set};
 use talia_contracts::{ProviderInstanceId, SecretReference};
-use talia_kernel::{Cause, DriverFactory, DriverList, ProviderStatus, SecretReader, cause};
+use talia_kernel::{
+    Cause, DriverFactory, DriverList, ProviderStatus, SecretReader, WorktreeRestore, cause,
+};
+use talia_model::Thread;
 use talia_prims::ManualClock;
 use talia_provider::{AdapterCatalog, McpSessions, ProviderAdapter, Secret};
 use talia_providers::{
@@ -165,6 +170,68 @@ async fn a_folder_is_scanned_once() {
     let counted = runs();
     ask(json!({})).await.unwrap();
     assert_eq!(runs(), counted + 1);
+}
+
+/// Knows one worktree that may be gone, and the project's folder of it.
+struct Worktree {
+    folder: PathBuf,
+    project: PathBuf,
+}
+
+#[async_trait]
+impl WorktreeRestore for Worktree {
+    async fn removed(&self, _thread: &Thread) -> Option<String> {
+        None
+    }
+
+    async fn restore(&self, _thread: &Thread) -> Result<(), Cause> {
+        Ok(())
+    }
+
+    async fn set_up(&self, _thread: &Thread) -> Result<bool, Cause> {
+        Ok(false)
+    }
+
+    async fn scan_directory(&self, cwd: &str) -> String {
+        match !self.folder.exists() && Path::new(cwd) == self.folder {
+            true => self.project.display().to_string(),
+            false => cwd.to_owned(),
+        }
+    }
+}
+
+/// A worktree that is gone offers what the project's folder does, until it is
+/// back.
+#[tokio::test]
+async fn a_worktree_that_is_gone_is_scanned_as_its_project() {
+    let machine = Machine::new();
+    machine.configure(|instances| instances.retain(|_, entry| entry["driver"] != "claudeAgent"));
+    let providers = machine.providers(&Arc::new(ManualClock::at(NOW)), Timeouts::default());
+    providers.refresh(None).await;
+    let [folder, project] = ["gone", "project"].map(|name| machine.root.join(name));
+    let skill = project.join(".claude/skills/pack");
+    std::fs::create_dir_all(&skill).unwrap();
+    std::fs::write(skill.join("SKILL.md"), "---\ndescription: Packs\n---\n").unwrap();
+    providers.know_worktrees(Arc::new(Worktree {
+        folder: folder.clone(),
+        project: project.clone(),
+    }));
+    let ask = async || {
+        let payload = json!({"instanceId": "claudeAgent", "cwd": folder});
+        let list = refresh(&providers, payload).await.unwrap();
+        claude(&list)["workspaceSnapshots"][0].clone()
+    };
+
+    let found = ask().await;
+    assert_eq!(found["cwd"], json!(folder));
+    assert_eq!(found["fallbackCwd"], json!(project));
+    assert_eq!(found["skills"][0]["name"], "pack");
+
+    // The project's answer does not stand for the folder once it is there.
+    std::fs::create_dir(&folder).unwrap();
+    let found = ask().await;
+    assert_eq!(found["fallbackCwd"], Value::Null);
+    assert_eq!(found["skills"], json!([]));
 }
 
 /// A check that fails after one that succeeded keeps what was offered.
@@ -425,6 +492,95 @@ async fn every_entry_says_whether_its_agent_looks_into_the_checkout() {
     }
 }
 
+/// A driver that learns its models in a session of its own.
+#[derive(Default)]
+struct Learner {
+    learnt: Mutex<Vec<Value>>,
+    fails: AtomicBool,
+}
+
+#[async_trait]
+impl ProviderStatus for Learner {
+    fn pending(&self, _now: i64) -> Value {
+        json!({"enabled": true, "installed": true, "version": null, "status": "ready",
+            "auth": {"status": "authenticated"}, "models": *self.learnt.lock().unwrap(),
+            "slashCommands": [], "skills": []})
+    }
+    async fn check(&self, now: i64) -> Value {
+        self.pending(now)
+    }
+    async fn refresh_models(&self) -> Option<Result<(), String>> {
+        if self.fails.load(Ordering::Relaxed) {
+            return Some(Err("Sign in first.".to_owned()));
+        }
+        let model = json!({"slug": "new", "name": "New", "isCustom": false});
+        self.learnt.lock().unwrap().push(model);
+        Some(Ok(()))
+    }
+}
+
+struct LearnerDriver(Arc<Learner>);
+
+impl DriverFactory for LearnerDriver {
+    fn driver(&self) -> &'static str {
+        "antigravity"
+    }
+    fn adapter(
+        &self,
+        _instance: &ProviderInstanceId,
+        _config: &Value,
+    ) -> Result<Arc<dyn ProviderAdapter>, Cause> {
+        Err(cause(std::io::Error::other("no threads here")))
+    }
+    fn status(
+        &self,
+        _instance: &ProviderInstanceId,
+        _config: &Value,
+    ) -> Result<Option<Arc<dyn ProviderStatus>>, Cause> {
+        Ok(Some(Arc::clone(&self.0) as Arc<dyn ProviderStatus>))
+    }
+}
+
+/// `ws.ts` and `refreshModels`: a refresh that asks for the models anew has
+/// the agent asked for them, and says when it could not.
+#[tokio::test]
+async fn models_asked_for_anew_are_learnt_before_the_answer() {
+    let machine = Machine::new();
+    machine.configure(|instances| {
+        instances.retain(|_, entry| entry["driver"] != "claudeAgent");
+        instances.insert("antigravity".to_owned(), json!({"driver": "antigravity"}));
+    });
+    let learner = Arc::new(Learner::default());
+    let drivers = DriverList(vec![Arc::new(LearnerDriver(Arc::clone(&learner)))]);
+    let settings = Arc::clone(&machine.settings);
+    let providers = Arc::new(Providers::new(
+        machine.host(Timeouts::default()),
+        Arc::new(move || Arc::clone(&settings.lock().unwrap())),
+        Arc::new(move || drivers.clone()),
+        || Arc::new(ManualClock::at(NOW)) as Arc<dyn talia_prims::Clock>,
+        Want::absent(),
+    ));
+    let models = |list: &[Value]| {
+        let entry = list.iter().find(|one| one["instanceId"] == "antigravity");
+        entry.expect("listed")["models"].as_array().unwrap().len()
+    };
+    providers.refresh(None).await;
+
+    let plain = json!({"instanceId": "antigravity"});
+    assert_eq!(models(&refresh(&providers, plain).await.unwrap()), 0);
+    let anew = json!({"instanceId": "antigravity", "refreshModels": true});
+    let list = refresh(&providers, anew.clone()).await.unwrap();
+    assert_eq!(models(&list), 1);
+
+    learner.fails.store(true, Ordering::Relaxed);
+    let Err(RpcError::Fail(error)) = refresh(&providers, anew).await else {
+        panic!("the refresh should fail");
+    };
+    let expected = json!({"_tag": "ProviderSetupError", "instanceId": "antigravity",
+        "operation": "refresh-models", "detail": "Sign in first."});
+    assert_eq!(error, expected);
+}
+
 /// A vault that hands out what the test last put there.
 struct Rotating(Mutex<&'static str>);
 
@@ -456,7 +612,10 @@ impl ProviderStatus for Noting {
     async fn check(&self, now: i64) -> Value {
         self.0.seen.lock().unwrap().push(self.1.clone());
         self.0.gate.acquire().await.unwrap().forget();
-        self.pending(now)
+        // As an agent that repeats what it was given in an error.
+        let mut entry = self.pending(now);
+        entry["message"] = format!("Refused with '{}'.", self.1).into();
+        entry
     }
 }
 
@@ -524,6 +683,61 @@ async fn reloading_secrets_does_not_share_the_check_that_runs() {
     answer.unwrap();
 
     assert_eq!(*noted.seen.lock().unwrap(), ["one", "two"]);
+}
+
+/// The list that is kept between runs holds no secret, also when what an agent
+/// says repeats it: an instance that names one is not kept.
+#[tokio::test]
+async fn no_secret_gets_into_the_kept_list() {
+    const SECRET: &str = "made-up-secret-quince";
+    let machine = Machine::new();
+    machine.configure(|instances| {
+        let entry = json!({"driver": "kiro", "enabled": true, "environment": [
+            {"name": "KEY", "value": "", "sensitive": true,
+             "secret": {"provider": "vault", "reference": "key"}},
+        ]});
+        instances.insert("named".to_owned(), entry);
+        // One without a secret, to see that the list is kept at all.
+        let entry = json!({"driver": "kiro", "enabled": true});
+        instances.insert("plain".to_owned(), entry);
+    });
+    let noted = Arc::new(Noted {
+        seen: Mutex::default(),
+        gate: Semaphore::new(Semaphore::MAX_PERMITS),
+    });
+    let vault = Arc::new(Rotating(Mutex::new(SECRET)));
+    let settings = Arc::clone(&machine.settings);
+    let drivers = DriverList(vec![Arc::new(NotingDriver(Arc::clone(&noted)))]);
+    let providers = Providers::new(
+        machine.host(Timeouts::default()),
+        Arc::new(move || Arc::clone(&settings.lock().unwrap())),
+        Arc::new(move || drivers.clone()),
+        || Arc::new(ManualClock::at(NOW)) as Arc<dyn talia_prims::Clock>,
+        Want::ready(Arc::clone(&vault) as Arc<dyn SecretReader>),
+    );
+    let folder = tempfile::tempdir().unwrap();
+    providers.keep_in(folder.path().to_owned());
+    providers.refresh(Some("named")).await;
+    providers.refresh(Some("plain")).await;
+
+    // The check of the named one was made with the secret.
+    assert!(noted.seen.lock().unwrap().iter().any(|with| with == SECRET));
+    let files: Vec<_> = std::fs::read_dir(folder.path())
+        .unwrap()
+        .map(|file| file.unwrap().path())
+        .collect();
+    assert!(
+        files.contains(&folder.path().join("plain.json")),
+        "{files:?}"
+    );
+    assert!(
+        !files.contains(&folder.path().join("named.json")),
+        "{files:?}"
+    );
+    for file in files {
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(!text.contains(SECRET), "{}", file.display());
+    }
 }
 
 /// A vault of which the test changes and locks one secret at a time.

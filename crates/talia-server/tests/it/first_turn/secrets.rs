@@ -1,7 +1,7 @@
 //! A variable that names a secret, all the way from 1Password's command line
 //! (a stand-in for it) into the agent's own process.
 
-use talia_contracts_rpc::{ServerRefreshProvidersRpc, ServerUpdateSettingsRpc};
+use talia_contracts_rpc::ServerRefreshProvidersRpc;
 
 use super::*;
 
@@ -227,10 +227,13 @@ async fn a_vault_that_locks_ends_no_turn_and_a_rotated_secret_does() {
         .call::<ServerRefreshProvidersRpc>(reload.clone())
         .await
         .expect("checked while locked");
-    // A save of the settings looks at every agent's process.
+    // A save of the settings looks at every agent's process. The answer is read
+    // as sent: the typed client has no type for a variable that names a secret
+    // once the contract's schema has decoded it.
     let patch = json!({"patch": {"enableProviderUpdateChecks": false}});
-    let saved = path.client.call::<ServerUpdateSettingsRpc>(patch).await;
-    assert!(saved.is_some(), "{}", path.client.report);
+    let id = path.client.request("server.updateSettings", patch).await;
+    let saved = path.client.next(&id).await;
+    assert_eq!(saved["exit"]["_tag"], "Success", "{}", path.trouble());
     std::fs::remove_file(store.join("locked")).expect("the lock");
     path.client
         .call::<ServerRefreshProvidersRpc>(reload.clone())
@@ -245,8 +248,13 @@ async fn a_vault_that_locks_ends_no_turn_and_a_rotated_secret_does() {
     let end = watch.ended(&mut path.client, &first).await;
     assert_eq!(end, "interrupted", "{}", path.trouble());
 
+    // What ends a turn is named in the log; the run itself shows the message
+    // of its kind of failure.
+    let why = "Provider instance claudeAgent was reconfigured.";
     let second = path.send("second", "wait again").await;
     waiting(&mut watch, &mut path.client, &second).await;
+    let log = server.log.text();
+    assert!(!log.contains(why), "{log}");
     std::fs::write(&secret, ROTATED).expect("a secret");
     path.client
         .call::<ServerRefreshProvidersRpc>(reload)
@@ -254,13 +262,9 @@ async fn a_vault_that_locks_ends_no_turn_and_a_rotated_secret_does() {
         .expect("read again");
     let end = watch.ended(&mut path.client, &second).await;
     assert_eq!(end, "failed", "{}", path.trouble());
-    let told = watch.items.iter().map(talia_json::stringify);
-    let why = "Provider instance claudeAgent was reconfigured.";
-    assert!(
-        told.into_iter().any(|item| item.contains(why)),
-        "{}",
-        path.trouble()
-    );
+    let mut log = server.log.clone();
+    let said = log.wait(|line| line.contains(why).then_some(())).await;
+    assert!(said.is_some(), "{}", path.trouble());
 
     drop(path);
     server.stop().await;

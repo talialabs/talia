@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use talia_claude_cli::Env;
-use talia_prims::js;
+use talia_prims::{app_image, js};
 
 use crate::launch;
 
@@ -160,7 +160,8 @@ pub fn agent_env(host: &Env, own: &[(&str, &str)], variables: &[Variable], home:
     for (name, value) in own {
         set(&mut env, name, *value);
     }
-    strip_app_image(&mut env);
+    // Programs the agent starts must not find an AppImage's libraries.
+    app_image::strip(&mut env);
     for variable in variables {
         match &variable.value {
             None => {
@@ -699,60 +700,6 @@ fn add_install_path(env: &mut Env, home: &Path) {
         |entry: &str| entry.trim_end_matches(['/', '\\']) == install.trim_end_matches(['/', '\\']);
     if !path.split(':').any(same) {
         set(env, "PATH", format!("{path}:{install}"));
-    }
-}
-
-/// `stripAppImageRuntimeEnv`: programs the agent starts must not find the
-/// libraries of an AppImage the server runs from.
-fn strip_app_image(env: &mut Env) {
-    let app_dir = var(env, "APPDIR").map(str::to_owned);
-    if app_dir.is_none() && var(env, "APPIMAGE").is_none() {
-        return;
-    }
-    for name in ["APPIMAGE", "APPDIR", "ARGV0", "OWD"] {
-        env.remove(std::ffi::OsStr::new(name));
-    }
-    let parts = |path: &str| -> Vec<String> {
-        path.split('/')
-            .filter(|part| !part.is_empty() && *part != ".")
-            .map(str::to_owned)
-            .collect()
-    };
-    let Some(app_dir) = app_dir else { return };
-    let app_parts = parts(&app_dir);
-    if app_parts.is_empty() {
-        return;
-    }
-    let inside = |entry: &str| {
-        let entry_parts = parts(entry);
-        entry.starts_with('/') == app_dir.starts_with('/')
-            && !entry_parts.iter().any(|part| part == "..")
-            && entry_parts.starts_with(&app_parts)
-    };
-    for name in [
-        "PATH",
-        "LD_LIBRARY_PATH",
-        "XDG_DATA_DIRS",
-        "GSETTINGS_SCHEMA_DIR",
-    ] {
-        let Some(value) = var(env, name).map(str::to_owned) else {
-            continue;
-        };
-        let separators: &[char] = if name == "LD_LIBRARY_PATH" {
-            &[':', ';']
-        } else {
-            &[':']
-        };
-        let all: Vec<&str> = value.split(separators).collect();
-        let kept: Vec<&str> = all.iter().copied().filter(|entry| !inside(entry)).collect();
-        match kept.as_slice() {
-            kept if kept.len() == all.len() => {}
-            [] => {
-                env.remove(std::ffi::OsStr::new(name));
-            }
-            [""] => set(env, name, ":"),
-            kept => set(env, name, kept.join(":")),
-        }
     }
 }
 

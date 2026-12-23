@@ -7,14 +7,14 @@ use std::sync::{Arc, OnceLock};
 use serde_json::Value;
 use talia_app::{Feature, Need, Registry, ServerOptions, Want};
 use talia_kernel::{
-    Cause, DriverFactory, DriverList, Env, ImportedWork, ProviderStatus, RateLimitReports, Reads,
-    SettingsReader, SettingsWriter, TextGenerator,
+    Cause, CommandStops, DriverFactory, DriverList, Env, ImportedWork, ProviderStatus,
+    RateLimitReports, Reads, SettingsReader, SettingsWriter, TextGenerator,
 };
 use talia_model::ProviderInstanceId;
 use talia_provider::{Continuations, McpSessions, ProviderAdapter};
 
 use crate::adapter::{CodexFactory, DRIVER};
-use crate::host::Host;
+use crate::host::{Host, StoppedCommands};
 use crate::managed::{Logins, Managed, Programs};
 
 /// Adds Codex to the [`DriverList`].
@@ -26,6 +26,8 @@ impl Feature for CodexFeature {
     }
 
     fn register(&self, app: &mut Registry) {
+        let stopped = Arc::new(StoppedCommands::default());
+        app.provides::<dyn CommandStops>(stopped.clone());
         let driver = Driver {
             env: app.needs::<Env>(),
             options: app.needs::<ServerOptions>(),
@@ -38,6 +40,7 @@ impl Feature for CodexFeature {
             settings: app.wants::<dyn SettingsReader>(),
             reads: app.wants::<dyn Reads>(),
             settings_writer: app.wants::<dyn SettingsWriter>(),
+            stopped_commands: stopped,
             factory: OnceLock::new(),
         };
         app.slot::<DriverList>().0.push(Arc::new(driver));
@@ -56,6 +59,7 @@ struct Driver {
     settings: Want<dyn SettingsReader>,
     reads: Want<dyn Reads>,
     settings_writer: Want<dyn SettingsWriter>,
+    stopped_commands: Arc<StoppedCommands>,
     factory: OnceLock<Arc<CodexFactory>>,
 }
 
@@ -67,22 +71,25 @@ impl Driver {
                 programs: Arc::clone(programs),
                 logins: Arc::clone(logins),
             });
-            Arc::new(CodexFactory::new(Host {
-                env: (**self.env.get()).clone(),
-                process_env: std::env::vars_os().collect(),
-                home: std::env::home_dir().unwrap_or_default(),
-                attachments_dir: self.options.get().state_dir.join("attachments"),
-                mcp: self.mcp.get().cloned().unwrap_or_default(),
-                continuations: self.continuations.get().cloned().unwrap_or_default(),
-                rate_limits: self.rate_limits.get().cloned(),
-                imported: self.imported.get().cloned(),
-                managed,
-                state_dir: self.options.get().state_dir.clone(),
-                settings: self.settings.get().cloned(),
-                reads: self.reads.get().cloned(),
-                settings_writer: self.settings_writer.get().cloned(),
-                spawn: Arc::new(talia_codex_client::spawn),
-            }))
+            Arc::new(
+                CodexFactory::new(Host {
+                    env: (**self.env.get()).clone(),
+                    process_env: std::env::vars_os().collect(),
+                    home: std::env::home_dir().unwrap_or_default(),
+                    attachments_dir: self.options.get().state_dir.join("attachments"),
+                    mcp: self.mcp.get().cloned().unwrap_or_default(),
+                    continuations: self.continuations.get().cloned().unwrap_or_default(),
+                    rate_limits: self.rate_limits.get().cloned(),
+                    imported: self.imported.get().cloned(),
+                    managed,
+                    state_dir: self.options.get().state_dir.clone(),
+                    settings: self.settings.get().cloned(),
+                    reads: self.reads.get().cloned(),
+                    settings_writer: self.settings_writer.get().cloned(),
+                    spawn: Arc::new(talia_codex_client::spawn),
+                })
+                .with_stopped_commands(Arc::clone(&self.stopped_commands)),
+            )
         })
     }
 }

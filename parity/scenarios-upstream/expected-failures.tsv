@@ -34,7 +34,6 @@ issues-comment-error-drops-operation-prefix	issues not built
 issues-failed-refresh-keeps-loaded-comments	issues not built
 issues-refresh-discards-pending-older-comments	issues not built
 issues-refresh-ignores-stale-load-more	issues not built
-issues-refresh-reads-new-azure-state	issues not built
 issues-retry-keeps-pending-environment	issues not built
 issues-shortcut-toggles-right-panel	issues not built
 issues-shows-failed-refresh	issues not built

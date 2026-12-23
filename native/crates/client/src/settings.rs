@@ -2,10 +2,70 @@
 //! mean. Here are the server's settings and its providers, as the web app's settings read and change
 //! them: the configuration of `subscribeServerConfig`, and the payloads of `server.updateSettings`.
 
+use std::io;
+
 use serde_json::{Map, Value, json};
 
 use crate::catalog::{self, Catalog};
+use crate::store::Store;
 use crate::wire::{ModelSelection, OptionValue};
+
+/// Light, dark, or as the system is. Kept on this device, as the web app keeps it in the browser.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Appearance {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl Appearance {
+    /// Dark or light; none follows the system.
+    #[must_use]
+    pub fn dark(self) -> Option<bool> {
+        match self {
+            Self::System => None,
+            Self::Light => Some(false),
+            Self::Dark => Some(true),
+        }
+    }
+
+    #[must_use]
+    pub fn of(dark: Option<bool>) -> Self {
+        match dark {
+            None => Self::System,
+            Some(false) => Self::Light,
+            Some(true) => Self::Dark,
+        }
+    }
+}
+
+const APPEARANCE: &str = "appearance";
+
+impl Store {
+    /// What was last chosen on this device.
+    #[must_use]
+    pub fn appearance(&self) -> Appearance {
+        let kept = std::fs::read_to_string(self.folder().join(APPEARANCE));
+        match kept.as_deref().map(str::trim) {
+            Ok("light") => Appearance::Light,
+            Ok("dark") => Appearance::Dark,
+            _ => Appearance::System,
+        }
+    }
+
+    /// # Errors
+    /// When the file cannot be written.
+    pub fn keep_appearance(&self, appearance: Appearance) -> io::Result<()> {
+        std::fs::create_dir_all(self.folder())?;
+        let word = match appearance {
+            Appearance::System => "system",
+            Appearance::Light => "light",
+            Appearance::Dark => "dark",
+        };
+        std::fs::write(self.folder().join(APPEARANCE), word)
+    }
+}
 
 /// The call that brings the configuration and its changes, and what it asks for.
 pub const SUBSCRIBE: &str = "subscribeServerConfig";
@@ -246,7 +306,7 @@ fn provider(value: &Value) -> Provider {
     };
     let (headline, detail, tone) = if !enabled || status == "disabled" {
         let detail = message.clone().unwrap_or_else(|| {
-            "This provider is installed but disabled for new sessions in T3 Code.".to_owned()
+            "This provider is installed but disabled for new sessions in talia.".to_owned()
         });
         ("Disabled", Some(detail), Tone::Plain)
     } else if value["installed"] != json!(true) {
@@ -355,6 +415,18 @@ mod tests {
                 "defaultRuntimeMode": "auto"}
         }}));
         config
+    }
+
+    #[test]
+    fn the_appearance_stays_on_this_device() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::in_home(home.path());
+        assert_eq!(store.appearance(), Appearance::System);
+        for one in [Appearance::Dark, Appearance::Light, Appearance::System] {
+            store.keep_appearance(one).unwrap();
+            assert_eq!(store.appearance(), one);
+            assert_eq!(Appearance::of(one.dark()), one);
+        }
     }
 
     #[test]

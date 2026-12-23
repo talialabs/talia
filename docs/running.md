@@ -121,7 +121,8 @@ is enough to report a problem**; the times in the log are UTC.
 ## Opening it from elsewhere
 
 - The browser stays signed in for thirty days, over restarts too. To sign in another one,
-  start talia again: each start prints a new link.
+  run `talia pair` while talia runs: it prints a new link and a QR code. For a phone or a
+  second computer start talia with `--lan`; `talia serve --lan` prints the QR code too.
 - Without `--port` it is 4773, or a free one when that is taken; the link has the real one, and
   `ssh -L` needs it too. A browser is signed in per port.
 - Only the machine itself can reach talia. `tailscale serve --https=8443 4773` in front of it
@@ -198,6 +199,8 @@ in what both work with:
   (`talia thread start . "fix the test" --wait`), and `talia project add|remove|rename`, also
   while it does not. `talia browser open <url>` in a thread's terminal opens the page in the
   thread's browser, else in the machine's. `talia trace summary` says where the server's time goes.
+  `talia mcp url` prints the address an outside agent on this machine connects to.
+  `talia usage limits`, `tokens` and `cost` print JSON.
 
 ## What agents get
 

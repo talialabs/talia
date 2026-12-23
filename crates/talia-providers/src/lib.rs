@@ -3,6 +3,7 @@
 
 mod adapters;
 mod auto;
+pub mod cache;
 mod claude;
 pub mod config;
 mod disabled;
@@ -34,10 +35,11 @@ use talia_app::{
     ConfigParts, EnvironmentCapabilities, Feature, Phase, Registry, ServerOptions, Want,
 };
 use talia_claude::ClaudeModels;
-use talia_contracts::{DateTimeUtc, ProviderInstanceId, SecretReference};
+use talia_contracts::{DateTimeUtc, ProviderInstanceId, RuntimeMode, SecretReference};
 use talia_kernel::{
-    AgentDownloads, DriverList, Env, InstanceUsage, ProviderSnapshot, ProviderSnapshots,
-    RateLimitReports, SecretReader, Sessions, SettingsReader, UsageReading,
+    AgentDownloads, DriverList, Env, InstanceModes, InstanceUsage, ProviderSnapshot,
+    ProviderSnapshots, RateLimitReports, SecretReader, Sessions, SettingsReader, UsageReading,
+    WorktreeRestore,
 };
 use talia_maintenance::Maintenance;
 use talia_provider::{AdapterCatalog, McpSessions, Secret};
@@ -63,6 +65,19 @@ fn decode<T: DeserializeOwned>(value: Value) -> Option<T> {
 
 fn decoded(list: Vec<Value>) -> Vec<ProviderSnapshot> {
     list.into_iter().filter_map(decode).collect()
+}
+
+/// A thread in a mode its instance does not offer runs in the asking one.
+#[async_trait]
+impl InstanceModes for Snapshots {
+    async fn supported_runtime_modes(&self, instance: &ProviderInstanceId) -> Vec<RuntimeMode> {
+        let found = self.current().into_iter();
+        let mut found = found.filter(|snapshot| snapshot.instance_id == *instance);
+        let modes = found
+            .next()
+            .and_then(|snapshot| snapshot.supported_runtime_modes);
+        modes.flatten().map_or_else(Vec::new, |modes| modes.0)
+    }
 }
 
 #[async_trait]
@@ -173,6 +188,7 @@ impl Feature for ProvidersFeature {
         let models = app.wants::<ClaudeModels>();
         let downloads = app.wants::<dyn AgentDownloads>();
         let reader = app.wants::<dyn SettingsReader>();
+        let worktrees = app.wants::<dyn WorktreeRestore>();
         let settings = settings_of(reader.clone());
         let secrets = app.wants::<dyn SecretReader>();
         let carried = Carried::default();
@@ -205,6 +221,10 @@ impl Feature for ProvidersFeature {
                 providers.look_for_releases(Arc::new(maintenance));
                 providers.releases_sessions(released.clone());
                 providers.carries(carried.clone());
+                providers.keep_in(options.get().base_dir.join("caches"));
+                if let Some(worktrees) = worktrees.get() {
+                    providers.know_worktrees(Arc::clone(worktrees));
+                }
                 providers
             }))
         });
@@ -248,6 +268,7 @@ fn serve(
     reader: Want<dyn SettingsReader>,
 ) {
     app.provides::<dyn ProviderSnapshots>(Arc::new(Snapshots(Arc::clone(&providers))));
+    app.provides::<dyn InstanceModes>(Arc::new(Snapshots(Arc::clone(&providers))));
     app.provides::<dyn RateLimitReports>(Arc::new(Reports(Arc::clone(&providers))));
     app.unary(REFRESH, Refresh(Arc::clone(&providers)));
     let updates = Arc::new(maintain::Updates {

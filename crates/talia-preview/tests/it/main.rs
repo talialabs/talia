@@ -14,6 +14,8 @@ mod open_route;
 mod recording;
 mod reported;
 mod sessions;
+mod sign_in;
 mod stream;
 mod support;
+mod uploads;
 mod window;
