@@ -18,7 +18,7 @@ use crate::github::Transport;
 use crate::tool::{Tool, Unrun};
 
 mod repository;
-pub(crate) use repository::Unpublished;
+pub(crate) use repository::{Unpublished, default_login, parsed, server_of};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_BYTES: usize = 16 * 1024 * 1024;
@@ -275,6 +275,10 @@ impl ForgejoCli {
                 })
             })
             .collect())
+    }
+
+    pub(crate) fn env(&self) -> &HashMap<String, String> {
+        &self.env
     }
 
     /// Whether there is an `fj` to ask.

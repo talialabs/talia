@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use talia_kernel::{SecretReader, read_secret, secret_reference};
 
 use super::{Hosted, Unanswered, Urls, text};
-use crate::github::Method;
+use crate::github::{Method, Transport};
 use crate::gitlab::Unmade;
 use crate::remote::encode_component;
 
@@ -138,6 +138,71 @@ pub(crate) async fn configured(
         Ok(None) => Configured::Nothing,
         Err(Unreadable(provider)) => Configured::Unreadable(provider),
     }
+}
+
+/// What asking who the account is gave.
+pub(crate) enum Asked {
+    /// The API answered: the name it gives the account, if it gives one.
+    User(Option<String>),
+    /// Nothing to ask with, or no usable answer: what is set up.
+    Not(Configured),
+}
+
+/// Who the token is for (`probeAuth`), asked of the API's own address.
+pub(crate) async fn user(
+    settings: &Value,
+    env: &HashMap<String, String>,
+    secrets: Option<&dyn SecretReader>,
+    http: &Transport,
+) -> Asked {
+    let held = match credential(settings, env, secrets).await {
+        Ok(Some(held)) => held,
+        _ => return Asked::Not(configured(settings, env, secrets).await),
+    };
+    let mut headers = HeaderMap::new();
+    headers.insert(ACCEPT, HeaderValue::from_static("application/json"));
+    if let Some(value) = held.header() {
+        headers.insert(AUTHORIZATION, value);
+    }
+    let base = env.get("T3CODE_BITBUCKET_API_BASE_URL");
+    let base = base.map_or(DEFAULT_API, String::as_str);
+    let url = format!("{}/user", base.trim_end_matches('/'));
+    let sent = http.send_following(
+        MAX_REDIRECTS,
+        Method::GET,
+        &url,
+        headers,
+        None,
+        MAX_BYTES,
+        None,
+    );
+    let found = match sent.await {
+        Ok(answer) if (200..300).contains(&answer.status) => {
+            serde_json::from_slice::<Value>(&answer.body).ok()
+        }
+        _ => None,
+    };
+    match found.as_ref().and_then(account_of) {
+        Some(name) => Asked::User(name),
+        None => Asked::Not(configured(settings, env, secrets).await),
+    }
+}
+
+/// The first name the answer gives; `None` where it is not such an answer.
+fn account_of(answer: &Value) -> Option<Option<String>> {
+    let answer = answer.as_object()?;
+    let mut name = None;
+    for key in ["username", "display_name", "account_id"] {
+        let Some(value) = answer.get(key) else {
+            continue;
+        };
+        let value = talia_prims::js::trim(value.as_str()?);
+        if value.is_empty() {
+            return None;
+        }
+        name.get_or_insert_with(|| value.to_owned());
+    }
+    Some(name)
 }
 
 /// `parseBitbucketRepositorySlug`: the last two parts of a name or a URL.

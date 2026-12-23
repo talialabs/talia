@@ -82,7 +82,15 @@ impl Repositories {
                 &remote::normalize_url,
             )
             .await
-            .map_err(|_| failed(UNFINISHED))?;
+            // Upstream says only that it could not finish, and publishing
+            // again would find the name taken.
+            .map_err(|_| {
+                failed(&format!(
+                    "The repository was made at {}, but it could not be added as a remote here. \
+                     Add it with `git remote add`; publishing again would find the name taken.",
+                    created.url
+                ))
+            })?;
         let repository = json!({
             "provider": provider,
             "nameWithOwner": created.name_with_owner,

@@ -349,12 +349,20 @@ approves, ticks a file and merges. All of it against a server of our own, never 
   to is the one GitLab answers with, as upstream. `tests/upstream/publish_gitlab.mjs` records
   upstream's host and calls. Not seen against a GitLab or a real `glab`.
 - Publishing to Forgejo and Bitbucket asks what upstream asks (`publish_forgejo.mjs`,
-  `publish_bitbucket.mjs`). Unlike upstream: a write without a clear answer (no answer, a 5xx or
-  408, a reply that cannot be read) says the repository may have been made; and a name alone
-  goes to a Forgejo server only if it is the host of the `gt` account discovery reports, or to
-  `fj`'s one server when discovery names none (a full URL names its own). The web client says
-  only "your server" for Forgejo, so it sends no host to hold it to. Never run against a Forgejo,
-  a Gitea or Bitbucket.
+  `publish_bitbucket.mjs`). Which Forgejo server discovery shows and publishing asks is chosen
+  as upstream chooses it, from one piece of code (`discovery/forgejo.rs`, `choose_forgejo.mjs`):
+  `fj`'s default login before `gt`, and gt's `default_host` between several `gt` servers. The
+  client shows discovery's host when there is one. Unlike upstream: a name alone is not sent to a
+  server other than the one shown, and with none shown only where there is no other it could be
+  (upstream sends it to gt's default when `gt` is too slow to verify several); a write without a
+  clear answer (no answer, a 5xx or 408, a reply that cannot be read) says the repository may have
+  been made. Never run against a Forgejo, a Gitea or Bitbucket. `fj`'s server is asked over
+  HTTPS when publishing, which no test here speaks, so a publish through `fj` is not tested past
+  the choice of server.
+- Discovery names a Bitbucket token after the account `/user` answers with
+  (`probe_bitbucket.mjs`), so the publish dialog does not offer an email address as a workspace.
+- When the repository was made and the remote cannot be added, the answer says so and where, for
+  every forge. Upstream says only that the operation could not be completed.
 - A read that reuses an `etag` under the app's sign-in is not asked again with the user's own
   credential when refused.
 

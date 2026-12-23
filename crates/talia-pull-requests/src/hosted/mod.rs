@@ -17,9 +17,7 @@ use crate::forgejo::{ForgejoCli, Unpublished};
 use crate::github::{HostSettings, Transport};
 use crate::gitlab::Glab;
 
-pub(crate) use bitbucket::{
-    Configured, configured as bitbucket_configured, slug as bitbucket_slug,
-};
+pub(crate) use bitbucket::{Asked, Configured, slug as bitbucket_slug, user as bitbucket_user};
 
 /// Where a repository is cloned from.
 pub(crate) struct Urls {
@@ -73,7 +71,7 @@ impl Hosted {
         private: bool,
     ) -> Result<Urls, Unpublished> {
         let clock = Arc::clone(&self.clock);
-        let shown = discovery::forgejo_account_host(&self.env, clock, server_cwd).await;
+        let shown = discovery::forgejo_account_host(&self.forgejo, clock, server_cwd).await;
         let shown = shown.as_deref();
         self.forgejo
             .create_repository(cwd, asked, private, shown)
