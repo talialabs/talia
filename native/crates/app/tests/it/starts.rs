@@ -810,3 +810,107 @@ fn a_key_opens_a_new_thread_without_a_project() {
     let draft = main.new_draft().expect("a new thread");
     assert_eq!(draft.row.project_id, project);
 }
+
+/// Writes the `t3.json` that has the project's own command make its new worktrees, and returns
+/// the command. Every run leaves a line of `mark` beside the project.
+fn commands_file(project: &Path, mark: &str) -> String {
+    let create = format!(
+        "git worktree add -q -b \"$T3_WORKTREE_BRANCH\" \"$T3_WORKTREE_PROJECT_PATH\" \
+         \"$T3_WORKTREE_BASE\" && echo {mark} >> ../layout-ran"
+    );
+    let file = json!({"worktreeLayout": {"create": create}});
+    std::fs::write(project.join("t3.json"), file.to_string()).expect("the file");
+    create
+}
+
+/// A new thread that is to work in a new worktree, its message sent.
+fn send_in_a_new_worktree(runtime: &mut Runtime<App>, key: KeyEvent) -> String {
+    let thread = new_thread(runtime);
+    press(runtime, "env-mode");
+    press(runtime, "mode:New worktree");
+    until(runtime, "the base branch", |runtime| {
+        label(runtime, "base-branch").is_some_and(|words| words.ends_with("main"))
+    });
+    runtime.click("message");
+    for letter in "Trim the wick".chars() {
+        runtime.key(Key::Text(letter.to_string()).into());
+    }
+    runtime.key(key);
+    settle(runtime);
+    thread
+}
+
+fn started(runtime: &mut Runtime<App>, thread: &str) {
+    until(runtime, "the thread in its worktree", |runtime| {
+        let row = main_of(runtime).view.shell.thread(thread);
+        row.is_some_and(|row| row.worktree)
+    });
+}
+
+#[test]
+fn a_project_s_commands_run_only_after_a_yes_on_the_real_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let project = home.path().join("project");
+    let ran = home.path().join("layout-ran");
+    let ran = || std::fs::read_to_string(&ran).unwrap_or_default();
+    let worktrees = || git(&project, &["worktree", "list"]).lines().count();
+    git(&project, &["init", "-q", "-b", "main"]);
+    let create = commands_file(&project, "one");
+    git(&project, &["add", "t3.json"]);
+    git(&project, &["commit", "-q", "-m", "first"]);
+    let (mut runtime, server, _) = on_a_real_server(&tokio, &home);
+    let shows = |runtime: &Runtime<App>, words: &str| {
+        let mut all = runtime.elements().into_iter();
+        all.any(|one| one.accessible_name.as_deref() == Some(words))
+    };
+
+    // The question shows the command as the file has it, and Cancel sends nothing.
+    let first = send_in_a_new_worktree(&mut runtime, Key::Enter.into());
+    until(&mut runtime, "the question", |runtime| {
+        element(runtime, "layout-dialog").is_some()
+    });
+    assert!(shows(&runtime, &create));
+    press(&mut runtime, "layout-cancel:1");
+    assert!(element(&runtime, "layout-dialog").is_none());
+    assert_eq!(main_of(&runtime).draft_words(), "Trim the wick");
+    assert!(main_of(&runtime).view.shell.thread(&first).is_none());
+    assert_eq!((ran(), worktrees()), (String::new(), 1));
+
+    // Sent again, it is asked again; after the yes the command makes the worktree.
+    press(&mut runtime, "send");
+    press(&mut runtime, "layout-approve:2");
+    started(&mut runtime, &first);
+    assert_eq!((ran().as_str(), worktrees()), ("one\n", 2));
+
+    // What is approved is not asked about again.
+    let second = send_in_a_new_worktree(&mut runtime, Key::Enter.into());
+    started(&mut runtime, &second);
+    assert_eq!((ran().as_str(), worktrees()), ("one\none\n", 3));
+
+    // Another command is, also when the message was sent in the background.
+    let create = commands_file(&project, "two");
+    let mac = cfg!(target_os = "macos");
+    let background = KeyEvent {
+        key: Key::Enter,
+        mods: Mods {
+            cmd: true,
+            ctrl: !mac,
+            logo: mac,
+            alt: true,
+            ..Mods::default()
+        },
+    };
+    let third = send_in_a_new_worktree(&mut runtime, background);
+    until(&mut runtime, "the question", |runtime| {
+        element(runtime, "layout-dialog").is_some()
+    });
+    assert!(shows(&runtime, &create));
+    assert_eq!(worktrees(), 3);
+    press(&mut runtime, "layout-approve:3");
+    started(&mut runtime, &third);
+    assert_eq!((ran().as_str(), worktrees()), ("one\none\ntwo\n", 4));
+    assert_ne!(main_of(&runtime).thread_id(), Some(third.as_str()));
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
