@@ -243,6 +243,8 @@ mod shortcuts_view;
 pub mod sidebar;
 pub mod sign_in_scenes;
 mod sign_in_view;
+mod snapshot_settings_scenes;
+mod snapshot_settings_view;
 mod snooze_dialog;
 mod snooze_options_view;
 pub mod speaker;
@@ -468,6 +470,7 @@ fn host_in(
     host.on_ready(move |window| {
         let system = notify.then(|| app::alerts::System::new(window.clone(), handle.clone()));
         let menus = menus.clone();
+        let keys = handle.clone();
         handle.update(|app, tx| {
             tx.instant();
             app.notices.system = system;
@@ -476,6 +479,7 @@ fn host_in(
                 let now = std::time::SystemTime::now();
                 talia_native_client::snapshot::sweep(&std::env::temp_dir(), now);
             }
+            app.hotkeys = Some(app::snapshot_keys::system(keys));
             if cfg!(target_os = "macos") {
                 app.menu_bar = Some(Box::new(move |paired, rules| {
                     // Where the menu bar cannot be changed it stays as it is.
@@ -484,6 +488,7 @@ fn host_in(
                 }));
             }
             app.resume();
+            app.sync_snapshot_shortcut();
         });
     })
 }

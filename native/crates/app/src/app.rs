@@ -132,6 +132,8 @@ pub use shortcuts::MenuBar;
 pub mod group_icon;
 pub mod sign_in;
 pub mod snapshot;
+pub(crate) mod snapshot_keys;
+pub mod snapshot_settings;
 pub mod snooze_options;
 pub mod spread;
 pub mod ssh;
@@ -237,6 +239,9 @@ pub struct App {
     parting_drafts: Vec<String>,
     /// The clipboard's picture, for a paste. Tests give their own.
     pub clipboard: fn() -> Option<Picture>,
+    /// Where SnapShots' global shortcut goes; none where there is no app window.
+    pub hotkeys: Option<std::sync::Arc<dyn snapshot_settings::Hotkeys>>,
+    pub snap: snapshot_settings::State,
     /// How this system takes a SnapShot; none where it cannot.
     pub snapshots: Option<std::sync::Arc<dyn talia_native_client::snapshot::Desktop>>,
     /// A capture is under way.
@@ -631,6 +636,8 @@ impl App {
             clipboard: crate::clipboard::picture,
             snapshots: None,
             capturing: std::sync::Arc::default(),
+            hotkeys: None,
+            snap: snapshot_settings::State::default(),
             downloads: None,
             menu_bar: None,
             recent: recent::Recent::default(),
@@ -869,6 +876,8 @@ impl App {
         self.away = !focused;
         if focused {
             self.woke(Wake::Seen);
+            // Screen Recording may have been allowed meanwhile.
+            self.sync_snapshot_shortcut();
         } else {
             self.drop_hints();
         }
@@ -1633,10 +1642,16 @@ impl Main {
             self.pages_reconnected();
             self.device_settings_reconnected();
             self.handoff.connections += 1;
+            // What was asked before there was a connection failed, and is asked again.
+            self.each_pane(|main| {
+                main.forget_linked_issues();
+                main.forget_unread_names();
+            });
         }
         self.report_browser_settings();
         self.forget_started();
         self.bring_back_waiting();
+        self.follow_drafts();
         self.each_pane(|main| {
             main.watch_setup();
             main.watch_queued_edit();
