@@ -534,7 +534,8 @@ pub fn file_tab(app: &App, main: &Main, dark: bool, path: &str, wide: f32) -> El
         .min_h(0.0)
         .child(file);
     if stacked || main.browse.explorer_hidden {
-        return file;
+        // In a row as beside the tree, so what it holds is not moved when the tree comes or goes.
+        return row().grow(1.0).min_h(0.0).child(file);
     }
     row().grow(1.0).min_h(0.0).child(file).child(
         col()
