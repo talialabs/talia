@@ -54,6 +54,8 @@ pub struct State {
     pub editing: Option<super::project::Editing>,
     /// The folder whose `t3.json` was read, and what it offers.
     pub(crate) offered: (String, Vec<Offered>),
+    /// That file cannot be read.
+    pub(crate) offered_invalid: bool,
     /// How many actions were run, by which each run is known again.
     pub(crate) runs: u64,
     /// The address to open once the command of this run is in its terminal: the run's number, the
@@ -1354,6 +1356,7 @@ impl Main {
         }
         if let Some(existing) = self.project_at(path) {
             self.places.adding = None;
+            self.bring_project_back(&existing);
             self.new_thread_in(&existing);
             return;
         }

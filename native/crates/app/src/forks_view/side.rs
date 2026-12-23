@@ -421,6 +421,7 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str, label: &str)
                     seen: main.seen(),
                     code: &main.code_blocks,
                     html: &main.html,
+                    apps: &main.mcp_frame,
                     dark,
                     place: crate::app::html::Place::Side,
                     pane: main.pane(),

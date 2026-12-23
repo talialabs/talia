@@ -514,6 +514,7 @@ pub fn layers(app: &App, main: &Main, dark: bool) -> Vec<El> {
     let mut layers = Vec::new();
     commit_dialog(look, main, &mut layers);
     question(look, main, &mut layers);
+    repositories::picker(look, main, &mut layers);
     layers
 }
 

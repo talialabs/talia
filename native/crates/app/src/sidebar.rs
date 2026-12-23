@@ -127,7 +127,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
             .filter(|(_, section)| shelved || *section != Section::Working)
             .filter_map(|(which, section)| {
                 let threads = these(&|row| row.section == section);
-                let settled = (shelved && matches!(which, Shelf::Settled)).then(|| {
+                let settled = matches!(which, Shelf::Settled).then(|| {
                     let line = app.dragged_to(Marker::SettledHeader);
                     (places.contains(&Marker::SettledHeader), line)
                 });
@@ -408,13 +408,14 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                 let held = { main.row_menu() }
                     .is_some_and(|(row, _, menu)| menu.only_times && row.id == thread.id);
                 let draft = main.unsent_mark(&thread.id);
-                // Rows are arranged only where the pinned and active stand alone: a place is worked
-                // out from the rows beside it.
-                let shelved =
-                    (app.main()).is_some_and(|main| main.device().on("sidebarWorkingShelfEnabled"));
-                let active = shelved && thread.section == Section::Active;
-                let settled = shelved && thread.section == Section::Settled;
-                let (lifted, line) = if shelved && thread.section != Section::Working {
+                // Without a Working section what runs is one of the active.
+                let active = match thread.section {
+                    Section::Active => true,
+                    Section::Working => !app.main().is_none_or(app_tidy::working_shelf),
+                    _ => false,
+                };
+                let settled = thread.section == Section::Settled;
+                let (lifted, line) = if active || settled || thread.section == Section::Snoozed {
                     app.dragged(server, &thread.id)
                 } else {
                     (false, None)
@@ -830,7 +831,8 @@ fn presses(row: El, server: &Arc<str>, thread: &str) -> El {
         app.open_there(&of, tx, |main| main.open_in_tab(&id));
         composer::focus_shown(app, tx);
     });
-    // One drag for both: over the list the row moves, over a message field it is added there.
+    // One drag for all: over the list the row moves, over a message field it is added there, and
+    // elsewhere it goes into the panes (`drag_view::takes_rows`).
     let carried = ThreadDrag {
         server: Arc::clone(server),
         thread: thread.to_owned(),

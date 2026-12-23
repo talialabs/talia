@@ -16,7 +16,9 @@ pub mod browse;
 pub mod browser;
 pub mod browser_draw;
 pub mod browser_extras;
+pub mod browser_float;
 mod calls;
+pub mod carry;
 pub mod changes;
 mod children;
 mod chimes;
@@ -32,6 +34,7 @@ pub mod devices_tools;
 pub mod dictation;
 pub(crate) mod drag;
 pub mod drawing;
+pub mod favicons;
 pub mod file_tools;
 pub mod find;
 pub mod first_run;
@@ -53,10 +56,13 @@ pub mod link;
 pub mod link_menu;
 pub mod linking;
 pub mod links;
+pub mod live_html;
 pub mod machines;
 pub mod many;
+pub mod mcp_frame;
 pub mod mcp_sign_in;
 mod message;
+pub mod model_editor;
 pub mod model_picker;
 pub mod navigate;
 pub mod notices;
@@ -177,6 +183,8 @@ const LOAD: WakeKey = WakeKey::new(94);
 const ADVANCE_AFTER: Millis = 200;
 
 pub struct App {
+    /// The icons of projects, which the looks draw.
+    pub(crate) icons: favicons::Icons,
     pub screen: Screen,
     pub looks: [Look; 2],
     /// The theme that is being made or changed; the app wears it meanwhile.
@@ -352,6 +360,7 @@ pub struct Main {
     pub pages: pages::State,
     /// The pictures of the pages an agent showed.
     pub html: html::State,
+    pub mcp_frame: mcp_frame::State,
     pub palette: palette::State,
     pub pasted: pasted::State,
     pub usage: usage::State,
@@ -374,6 +383,8 @@ pub struct Main {
     pub browser: browser::State,
     pub browser_draw: browser_draw::State,
     pub browser_extras: browser_extras::Kept,
+    /// Each thread's floating browser.
+    pub floats: HashMap<String, browser_float::Float>,
     pub devices: devices::State,
     pub devices_tools: devices_tools::State,
     pub dictation: dictation::State,
@@ -396,6 +407,7 @@ pub struct Main {
     pub thread_menu: thread_menu::State,
     pub archive: archive::State,
     pub tabs: tabs::State,
+    drag: carry::State,
     pub appearance: appearance::State,
     pub shortcuts: shortcuts::State,
     pub notices: notices::State,
@@ -551,6 +563,7 @@ impl Pairing {
 impl App {
     #[must_use]
     pub fn new(store: Store, clock: fn() -> Millis) -> Self {
+        let icons = favicons::Icons::kept_in(store.icons_file());
         Self {
             quitting: None,
             groups: thread_groups::Groups::default(),
@@ -564,7 +577,8 @@ impl App {
             microphone: None,
             microphones: None,
             speaker: None,
-            looks: Look::both(&store.device()),
+            looks: Look::both(&store.device()).map(|look| look.with_icons(&icons)),
+            icons,
             theme_editor: None,
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
@@ -601,13 +615,14 @@ impl App {
 
     /// The colours anew, after a choice of this device.
     pub(crate) fn restyle(&mut self, device: &Device) {
-        self.looks = match &self.theme_editor {
+        let looks = match &self.theme_editor {
             Some(editor) => {
                 let (colors, only) = editor.preview();
                 Look::preview(device, colors, only)
             }
             None => Look::both(device),
         };
+        self.looks = looks.map(|look| look.with_icons(&self.icons));
     }
 
     #[must_use]
@@ -855,6 +870,7 @@ impl App {
                 .chain(main.turn_stop_due(self.now))
                 .chain(background)
                 .chain(main.workflows_changes_at(self.now))
+                .chain(main.subagents_change_at(self.now))
                 .min()
         });
         let pages = main.of_all_panes(|main| main.browser_due());
@@ -867,6 +883,7 @@ impl App {
             .chain(main.side_advance_at())
             .chain(banners.into_iter().flatten())
             .chain(main.offline_changes_at(self.now))
+            .chain(main.icons_due())
             .chain(note)
             .chain(main.access_changes_at(self.now))
             .min()
@@ -1007,6 +1024,7 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
 pub fn setup(app: &mut App, waker: Waker) {
     app.releases.set_waker(waker.clone());
     app.math.set_waker(waker.clone());
+    app.icons.set_waker(waker.clone());
     app.waker = Some(waker);
 }
 
@@ -1027,6 +1045,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         tx.wake_at_unix_key(releases::WAKE, due);
     }
     changed |= app.hear_parked();
+    changed |= app.icons_tick(app.time());
     app.sync_forwards();
     changed |= app.math.changed();
     changed |= app.hear_here();
@@ -1035,6 +1054,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         main.note_time(heard);
         main.note_ways_time(heard);
         main.note_access_time(heard);
+        main.page_time(heard);
         changed |= main.take_news(tx);
         changed |= main.send_held(tx);
         changed |= main.send_approved(tx);
@@ -1185,6 +1205,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         main.close_loose_file_pages();
     }
     changed |= app.files_tick_all(now, tx);
+    changed |= live_html::tick(app, now, tx);
     changed |= alerts::tick(app, now, tx);
     changed |= notices::poll(app, now, tx);
     changed |= app.step_adding();
@@ -1268,6 +1289,7 @@ impl Main {
             read_aloud: read_aloud::State::default(),
             pages: pages::State::default(),
             html: html::State::default(),
+            mcp_frame: mcp_frame::State::default(),
             palette: palette::State::default(),
             pasted: pasted::State::default(),
             usage: usage::State::default(),
@@ -1289,6 +1311,7 @@ impl Main {
             browser: browser::State::default(),
             browser_draw: browser_draw::State::default(),
             browser_extras: browser_extras::Kept::default(),
+            floats: HashMap::new(),
             devices: devices::State::default(),
             devices_tools: devices_tools::State::default(),
             dictation: dictation::State::default(),
@@ -1311,6 +1334,7 @@ impl Main {
             thread_menu: thread_menu::State::default(),
             archive: archive::State::default(),
             tabs: tabs::State::default(),
+            drag: carry::State::default(),
             appearance: appearance::State::default(),
             shortcuts: shortcuts::State::default(),
             notices: notices::State::default(),
@@ -1354,6 +1378,21 @@ impl Main {
         }
     }
 
+    /// What the pages that run ask of the window.
+    fn apply_pages(&mut self, tx: &mut Tx) {
+        if let Some(copied) = self.take_page_copy() {
+            tx.copy(copied);
+        }
+        for (key, by) in self.take_page_scrolls() {
+            tx.scroll_by_f64(key, None, Some(by));
+        }
+        for url in self.open_page_links() {
+            if tx.open_url(&url).is_err() {
+                self.notify(notices::Notice::error("Unable to open link").text(url));
+            }
+        }
+    }
+
     fn take_news(&mut self, tx: &mut Tx) -> bool {
         let Server::Live(client) = &mut self.server else {
             return false;
@@ -1374,6 +1413,7 @@ impl Main {
         if let Some(copied) = self.take_browser_copy() {
             tx.copy(copied);
         }
+        self.apply_pages(tx);
         for url in self.take_forwarded_urls() {
             if tx.open_url(&url).is_err() {
                 self.notify(Notice::error("Unable to open in browser").text(url));
@@ -1474,6 +1514,7 @@ impl Main {
             main.ask_pages();
             if !was {
                 main.voice_reconnected();
+                main.project_page_reconnected();
             }
             main.refold();
             main.follow_background();
@@ -1494,6 +1535,7 @@ impl Main {
         self.each_pane(|main| {
             main.name_relatives();
             main.load_card_pull();
+            main.see_workflow_rows();
         });
         self.every_pane(Self::follow_checkout);
         self.close_gone_tabs(&before);
@@ -1506,6 +1548,8 @@ impl Main {
         self.each_pane(Self::follow_links);
         self.follow_action_form();
         self.settle_moves();
+        // An approval or a question of the thread comes with the view.
+        self.sync_full();
     }
 
     /// The chosen thread, once it is loaded or known to be unreadable.
@@ -1523,8 +1567,10 @@ impl Main {
                 message,
                 sequence,
             } => {
-                self.sending_ended(&thread, &message);
-                self.message_answered(&thread, Some(sequence));
+                if !self.app_message_ended(&thread, &message, Ok(sequence)) {
+                    self.sending_ended(&thread, &message);
+                    self.message_answered(&thread, Some(sequence));
+                }
             }
             Event::NotSent {
                 thread,
@@ -1532,6 +1578,11 @@ impl Main {
                 reason,
                 maybe_arrived,
             } => {
+                let failed = Err((reason.as_str(), maybe_arrived));
+                if self.app_message_ended(&thread, &message, failed) {
+                    self.sync_full();
+                    return;
+                }
                 self.message_answered(&thread, None);
                 self.sending_ended(&thread, &message);
                 self.field.give_back(&thread, message.pictures);
@@ -1560,7 +1611,9 @@ impl Main {
                 self.every_pane(|main| main.device_seen(number, &seen));
             }
             Event::Seen { number, seen } => {
-                self.every_pane(|main| main.browser_seen(number, &seen));
+                if !self.page_socket(number, &seen) {
+                    self.every_pane(|main| main.browser_seen(number, &seen));
+                }
             }
             Event::NotAnswered {
                 thread,
@@ -1587,6 +1640,8 @@ impl Main {
                 self.each_pane(Self::refold);
             }
         }
+        // What it said may wait for the person, under a full screen.
+        self.sync_full();
     }
 
     #[must_use]

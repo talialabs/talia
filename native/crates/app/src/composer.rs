@@ -20,8 +20,8 @@ use crate::field::Menu;
 use crate::look::{COLUMN_PAD, Look, TINY};
 use crate::sidebar::ThreadDrag;
 use crate::{
-    ask, attachments, choose, dictation_view, icons, keys, limits, mentions, pasted_view,
-    queue_view, surfaces,
+    ask, attachments, choose, dictation_view, drag_view, icons, keys, limits, mentions,
+    pasted_view, queue_view, surfaces,
 };
 
 pub const FIELD: &str = "message";
@@ -119,8 +119,6 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
     });
     // The card has the branches' list while it is there.
     let elsewhere = details && main.menu() == Some(Menu::Branch);
-    // Whose field a dropped thread goes into.
-    let into = main.thread_id().map(str::to_owned);
     let written = col()
         .radius(18.0)
         .fill(look.raised)
@@ -180,7 +178,9 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .pr(COLUMN_PAD + 8.0)
         .pb(18.0)
         .pt(6.0)
-        .child(
+        .child(drag_view::field(
+            look,
+            main,
             col()
                 .key("composer")
                 .w_full()
@@ -194,7 +194,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                     }
                 })
                 .on_payload_drop_as(move |app: &mut App, row: &ThreadDrag, _, _: &mut Tx| {
-                    app.drop_on_message(row, into.as_deref());
+                    app.drop_on_message(row, pane);
                 })
                 .child(written)
                 .child(
@@ -208,7 +208,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 )
                 .children(main.suggestions().map(|shown| mentions::view(look, &shown)))
                 .on_key(choose::key),
-        )
+        ))
 }
 
 /// The field's text or caret changed.
