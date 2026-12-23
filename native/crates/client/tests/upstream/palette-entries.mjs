@@ -1,6 +1,6 @@
 // Writes expected/palette-entries.json: every action the web app's command palette can list, in its
 // order, with the words it is found by and the command whose keys stand beside it, read from the web
-// app's own sources with TypeScript's parser. Needs `. scripts/upstream-env.sh`, then
+// app's own sources with TypeScript's parser; and what "Layout…" and "Open beside…" hold. Needs `. scripts/upstream-env.sh`, then
 // `node palette-entries.mjs`.
 import { execFileSync } from "node:child_process";
 import { readdirSync, mkdirSync, writeFileSync } from "node:fs";
@@ -82,8 +82,34 @@ const hosts = order.flatMap((name) => {
 });
 pages["pull-requests"].terms = [...new Set([...hosts, ...pages["pull-requests"].terms])];
 
+// "Open beside…" and "Layout…": what each holds, and what the lists themselves are found by.
+const lists = { layout: [], beside: [] };
+walk(parse("apps/web/src/layout/layoutPaletteItems.tsx"), (node) => {
+  if (!ts.isObjectLiteralExpression(node)) return;
+  const command = property(node, "command");
+  const value = property(node, "value");
+  if (command && ts.isStringLiteralLike(command)) {
+    lists.layout.push({
+      command: command.text,
+      title: words(property(node, "title")),
+      terms: strings(property(node, "searchTerms")),
+    });
+  } else if (value && ts.isStringLiteralLike(value) && property(node, "addonIcon")) {
+    lists[`${value.text.replace("action:", "")}List`] = {
+      title: words(property(node, "title")),
+      terms: strings(property(node, "searchTerms")),
+    };
+  }
+});
+walk(parse("apps/web/src/components/SurfaceLauncher.tsx"), (node) => {
+  if (!ts.isObjectLiteralExpression(node)) return;
+  const [kind, label, shortcut] = ["kind", "label", "shortcut"].map((name) => property(node, name));
+  if (!kind || !shortcut || !ts.isStringLiteralLike(shortcut)) return;
+  lists.beside.push({ kind: kind.text, title: words(label), letter: shortcut.text.toLowerCase() });
+});
+
 mkdirSync(new URL("expected/", import.meta.url), { recursive: true });
 writeFileSync(
   new URL("expected/palette-entries.json", import.meta.url),
-  `${JSON.stringify({ actions, pages }, null, 1)}\n`,
+  `${JSON.stringify({ actions, pages, lists }, null, 1)}\n`,
 );

@@ -99,6 +99,7 @@ mod tests {
                 scripts: Vec::new(),
                 repository_identity: None,
                 tracks_folders: false,
+                pinned: false,
             })],
             threads: rows.collect(),
             loaded: true,

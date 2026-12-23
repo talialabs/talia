@@ -97,12 +97,20 @@ pub struct Project {
     /// `workspace.listFolders`.
     #[serde(default, rename = "trackedFolders", deserialize_with = "any")]
     pub tracks_folders: bool,
+    /// The user pinned it (the server says when); it is offered first.
+    #[serde(default, rename = "pinnedAt", deserialize_with = "is_said")]
+    pub pinned: bool,
 }
 
 /// Whether a list that may be left out has anything in it.
 fn any<'de, D: serde::Deserializer<'de>>(list: D) -> Result<bool, D::Error> {
     let list = Option::<Vec<serde::de::IgnoredAny>>::deserialize(list)?;
     Ok(list.is_some_and(|list| !list.is_empty()))
+}
+
+/// Whether a member that is a value or null is a value.
+fn is_said<'de, D: serde::Deserializer<'de>>(from: D) -> Result<bool, D::Error> {
+    Ok(Option::<serde::de::IgnoredAny>::deserialize(from)?.is_some())
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

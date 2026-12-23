@@ -109,6 +109,39 @@ const DONE: &[(&str, Reach, Run)] = &[
     }),
     ("composer.stash", Reach::Thread, |main, _| main.stash_key()),
     ("commandPalette.toggle", Reach::Everywhere, |_, _| false),
+    ("layout.moveLeft", Reach::List, |main, _| {
+        main.lay_out("layout.moveLeft")
+    }),
+    ("layout.moveRight", Reach::List, |main, _| {
+        main.lay_out("layout.moveRight")
+    }),
+    ("layout.moveUp", Reach::List, |main, _| {
+        main.lay_out("layout.moveUp")
+    }),
+    ("layout.moveDown", Reach::List, |main, _| {
+        main.lay_out("layout.moveDown")
+    }),
+    ("layout.focusFirstColumn", Reach::List, |main, _| {
+        main.lay_out("layout.focusFirstColumn")
+    }),
+    ("layout.focusLastColumn", Reach::List, |main, _| {
+        main.lay_out("layout.focusLastColumn")
+    }),
+    ("layout.cycleColumnWidth", Reach::List, |main, _| {
+        main.lay_out("layout.cycleColumnWidth")
+    }),
+    ("layout.pullLeft", Reach::List, |main, _| {
+        main.lay_out("layout.pullLeft")
+    }),
+    ("layout.pullRight", Reach::List, |main, _| {
+        main.lay_out("layout.pullRight")
+    }),
+    ("workspace.focusNext", Reach::List, |main, tx| {
+        main.focus_area(false, tx)
+    }),
+    ("workspace.focusPrevious", Reach::List, |main, tx| {
+        main.focus_area(true, tx)
+    }),
     ("composer.branch", Reach::Thread, |main, _| {
         commands::branch_menu(main)
     }),
@@ -359,24 +392,15 @@ pub const WAITING: &[&str] = &[
     "composer.host",
     // Its key can also be held while one talks (`useDictationShortcut.ts`); only the button is built.
     "composer.dictation",
-    // Moving and sizing columns, the other workspaces and the list of the keys are not built.
+    // Centring a column, the other workspaces and the list of the keys are not built.
     "layout.centerColumn",
-    "layout.cycleColumnWidth",
-    "layout.focusFirstColumn",
-    "layout.focusLastColumn",
     "layout.focusWorkspaceDown",
     "layout.focusWorkspaceUp",
-    "layout.moveDown",
-    "layout.moveLeft",
-    "layout.moveRight",
     "layout.moveToWorkspaceDown",
     "layout.moveToWorkspaceUp",
-    "layout.moveUp",
     "layout.moveWorkspaceDown",
     "layout.moveWorkspaceUp",
     "layout.overview",
-    "layout.pullLeft",
-    "layout.pullRight",
     "layout.shortcutSheet",
     // The right panel cannot be maximized, and a terminal cannot be split.
     "rightPanel.toggleMaximized",
@@ -387,9 +411,6 @@ pub const WAITING: &[&str] = &[
     "themeEditor.toggle",
     // Nothing keeps what a thread action undid.
     "thread.undo",
-    // The next piece of row 57.
-    "workspace.focusNext",
-    "workspace.focusPrevious",
 ];
 
 fn new_thread(main: &mut Main, tx: &mut Tx) -> bool {

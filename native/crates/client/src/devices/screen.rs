@@ -1,11 +1,11 @@
 //! One device's screen and input, beside the RPC socket, over the server's device hub proxy with the
 //! same session. The input socket is one of [`crate::browser::stream`].
 //!
-//! The pictures of an iOS simulator are the hub's MJPEG stream, which sends a part only when the
-//! screen changes. An Android emulator's are its H.264 video, which arrives on the input socket and
-//! is decoded in [`super::video`]. Where there is neither (a pool), and while the video does not
-//! play, the screenshot call is repeated while the screen is shown: one picture a second. Either way
-//! a picture like the one before is not painted again.
+//! An iOS simulator and a pool's device are seen as H.264 in the hub's `stream.avcc`
+//! ([`super::avcc`]), an Android emulator as H.264 on its input socket; [`super::video`] decodes
+//! both. A simulator whose video cannot be played has the hub's MJPEG stream, which sends a part
+//! only when the screen changes. With none of these, the screenshot call is repeated while the
+//! screen is shown: one picture a second. A picture like the one before is not painted again.
 
 use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -21,6 +21,7 @@ use tokio::sync::{Notify, mpsc, watch};
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, sleep, timeout};
 
+use super::avcc::{Chunk, Config as Avcc, Demuxer};
 use super::input::{self, Protocol, Screen as Config};
 use super::video::{self, Decoding, Told};
 use super::{HostKind, Platform, Target, component};
@@ -53,8 +54,9 @@ const INPUT_ADMITTED: u64 = 0x83;
 /// and returns its size as shown.
 pub type Paint = Arc<dyn Fn(&[u8], u16) -> Option<(u32, u32)> + Send + Sync>;
 
-/// Draws a picture of so many by so many pixels, in RGBA, where the window shows it.
-pub type Draw = Arc<dyn Fn(u32, u32, Vec<u8>) + Send + Sync>;
+/// Draws a picture of so many by so many pixels, in RGBA, turned as [`Paint`] turns, and returns
+/// its size as shown.
+pub type Draw = Arc<dyn Fn(u32, u32, Vec<u8>, u16) -> (u32, u32) + Send + Sync>;
 
 /// Asks the hub for a key frame.
 const KEY_FRAME: &str = r#"{"type":"reset-video","ack":false}"#;
@@ -64,6 +66,8 @@ const KEY_FRAME: &str = r#"{"type":"reset-video","ack":false}"#;
 pub struct Screen {
     pub platform: Platform,
     pub protocol: Protocol,
+    /// The H.264 stream of `stream.avcc`, where there is one.
+    pub avcc: Option<String>,
     /// The MJPEG stream, where there is one.
     pub stream: Option<String>,
     pub shot: String,
@@ -95,6 +99,10 @@ impl Screen {
         };
         let device = component(&target.device);
         let host = component(&target.host);
+        // A pool's devices are all served by serve-sim.
+        let avcc = (protocol == Protocol::Sim).then(|| {
+            format!("/api/device-hub/vendor/serve-sim/helper/{device}/stream.avcc?hostId={host}")
+        });
         // A pool serves no MJPEG.
         let stream = (platform == Platform::Ios && !pool)
             .then(|| format!("{vendor}/helper/{device}/stream.mjpeg?hostId={host}"));
@@ -107,6 +115,7 @@ impl Screen {
         Self {
             platform,
             protocol,
+            avcc,
             stream,
             shot: format!("{vendor}/api/screenshot?device={device}&hostId={host}"),
             input,
@@ -230,10 +239,15 @@ pub(crate) async fn run(
         (Arc::clone(&screen.draw), video),
         Arc::clone(&tell),
     )));
+    let sink = Sink {
+        frames: frames.clone(),
+        videos: videos.clone(),
+        gate: Arc::clone(&gate),
+    };
     let _pictures = Owned(tokio::spawn(pictures(
         Arc::clone(&link),
         screen.clone(),
-        (frames.clone(), gate.subscribe()),
+        sink,
         Arc::clone(&poke),
         Arc::clone(&tell),
     )));
@@ -249,7 +263,7 @@ pub(crate) async fn run(
         tell,
         saving: Vec::new(),
     };
-    input.run(frame).await;
+    input.run().await;
 }
 
 /// Paints the newest picture; those that came meanwhile are skipped.
@@ -261,31 +275,36 @@ async fn paint(
     tell: Tell,
 ) {
     let mut size = None;
+    // What a turn draws again: the video's last picture, while that is what shows.
+    let mut playing: Option<Arc<video::Picture>> = None;
     loop {
-        // Whether it is the video that has a picture.
+        // Whether it is the video that has something to show.
         let changed = tokio::select! {
             changed = frame.changed() => changed.map(|()| false),
-            changed = turned.changed() => changed.map(|()| false),
+            changed = turned.changed() => changed.map(|()| playing.is_some()),
             changed = video.changed() => changed.map(|()| true),
         };
         let Ok(of_video) = changed else { return };
+        let turn = *turned.borrow_and_update();
         let painted = if of_video {
-            let Some(picture) = video.borrow_and_update().clone() else {
+            if let Some(picture) = video.borrow_and_update().clone() {
+                playing = Some(picture);
+            }
+            let Some(picture) = playing.clone() else {
                 continue;
             };
             let draw = Arc::clone(&draw);
             tokio::task::spawn_blocking(move || {
                 let (width, height, rgba) = video::rgba(&picture);
-                draw(width, height, rgba);
-                Some((width, height))
+                Some(draw(width, height, rgba, turn))
             })
             .await
         } else {
             let picture = frame.borrow_and_update().clone();
-            let turn = *turned.borrow_and_update();
             if picture.is_empty() {
                 continue;
             }
+            playing = None;
             let paint = Arc::clone(&paint);
             tokio::task::spawn_blocking(move || paint(&picture, turn)).await
         };
@@ -313,19 +332,34 @@ fn said(tell: &Tell, value: Value) {
 }
 
 /// Gets pictures until it cannot, and then stays: the screen keeps the last one.
-async fn pictures(
-    link: Arc<Link>,
-    screen: Screen,
-    (frames, gate): (watch::Sender<Bytes>, watch::Receiver<Gate>),
-    poke: Arc<Notify>,
-    tell: Tell,
-) {
-    let refused = match &screen.stream {
-        Some(path) => mjpeg(&link, path, &frames).await == Failed::Refused,
-        None => false,
-    };
-    let refused =
-        refused || shots(&link, &screen.shot, &frames, gate, &poke).await == Failed::Refused;
+async fn pictures(link: Arc<Link>, screen: Screen, sink: Sink, poke: Arc<Notify>, tell: Tell) {
+    let mut refused = false;
+    if let Some(path) = &screen.avcc {
+        let pool = screen.stream.is_none();
+        match avcc(&link, path, pool, &sink).await {
+            Ended::Refused => refused = true,
+            Ended::Gone(why) => {
+                said(&tell, json!({"type": "video", "error": why}));
+                return std::future::pending::<()>().await;
+            }
+            Ended::Unplayable(why) => {
+                // Forgotten first: the next picture is drawn even if it is like the last one.
+                sink.frames.send_replace(Bytes::new());
+                sink.gate.send_modify(|gate| gate.playing = false);
+                // MJPEG moves like video, so only screenshots are worth a word.
+                if pool {
+                    said(&tell, json!({"type": "video", "slow": why}));
+                }
+            }
+        }
+    }
+    let frames = sink.frames;
+    if let Some(path) = screen.stream.as_ref().filter(|_| !refused) {
+        refused = mjpeg(&link, path, &frames).await == Failed::Refused;
+    }
+    let refused = refused
+        || shots(&link, &screen.shot, &frames, sink.gate.subscribe(), &poke).await
+            == Failed::Refused;
     if refused {
         tell(Seen::Over {
             code: REFUSED,
@@ -412,6 +446,158 @@ async fn mjpeg(link: &Link, path: &str, frames: &watch::Sender<Bytes>) -> Failed
         }
         sleep(RETRY).await;
     }
+}
+
+/// Where the pictures go.
+struct Sink {
+    frames: watch::Sender<Bytes>,
+    videos: watch::Sender<Option<Arc<video::Picture>>>,
+    gate: Gates,
+}
+
+/// How the video of `stream.avcc` ended for good.
+enum Ended {
+    Refused,
+    /// The device is not there any more: what to say.
+    Gone(String),
+    /// It cannot be played here: why.
+    Unplayable(&'static str),
+}
+
+/// How one answer of the stream ended.
+enum Broke {
+    /// It is over, silent or behind: ask again, which begins with a key frame.
+    Again,
+    /// It could not be decoded.
+    Unread,
+    Ended(Ended),
+}
+
+/// Plays `stream.avcc`, asking again after a break, as `readIosVideo` does.
+async fn avcc(link: &Link, path: &str, pool: bool, sink: &Sink) -> Ended {
+    let mut until = Instant::now() + FIRST_PICTURE;
+    // A simulator has MJPEG to turn to at once; a pool has nothing but this.
+    let patience = if pool { 3 } else { 1 };
+    let mut unread = 0;
+    loop {
+        let none = Ended::Unplayable("no video arrives");
+        let Ok(asked) = tokio::time::timeout_at(until, link.ask(Method::GET, path)).await else {
+            return none;
+        };
+        match asked {
+            Ok(answer) => {
+                let mut shown = false;
+                let broke = play(answer.into_body(), until, &mut shown, sink).await;
+                if shown {
+                    unread = 0;
+                    until = Instant::now() + FIRST_PICTURE;
+                }
+                match broke {
+                    Broke::Ended(ended) => return ended,
+                    Broke::Unread => unread += 1,
+                    Broke::Again => {}
+                }
+                if unread >= patience {
+                    return Ended::Unplayable("the video could not be read");
+                }
+            }
+            Err(Failed::Refused) => return Ended::Refused,
+            // Locked to WebRTC, which this app does not speak.
+            Err(Failed::Other(status)) if status.starts_with("409") => {
+                return Ended::Unplayable("this device sends WebRTC only");
+            }
+            Err(Failed::Other(status)) if pool && status.starts_with("404") => {
+                let why = "This device is no longer available. Open it again to continue.";
+                return Ended::Gone(why.to_owned());
+            }
+            Err(Failed::Other(_)) => {}
+        }
+        if Instant::now() >= until {
+            return none;
+        }
+        sleep(RETRY).await;
+    }
+}
+
+/// Plays one answer. `shown` is set once it has given a picture.
+async fn play(mut body: Incoming, until: Instant, shown: &mut bool, sink: &Sink) -> Broke {
+    let unread = || Broke::Unread;
+    let (tell, mut told) = mpsc::unbounded_channel();
+    let Ok(decoding) = Decoding::start(move |one| drop(tell.send(one))) else {
+        return Broke::Ended(Ended::Unplayable("no thread for the video"));
+    };
+    let mut demuxer = Demuxer::default();
+    let mut config = None;
+    // An answer can stay open after its helper has stopped sending.
+    let mut quiet = until;
+    loop {
+        tokio::select! {
+            next = tokio::time::timeout_at(quiet, body.frame()) => {
+                let Ok(Some(Ok(frame))) = next else {
+                    return Broke::Again;
+                };
+                let Some(bytes) = frame.data_ref() else {
+                    continue;
+                };
+                // Until there is a picture the first deadline stands, whatever else is sent.
+                if *shown {
+                    quiet = Instant::now() + FIRST_PICTURE;
+                }
+                let Ok(chunks) = demuxer.push(bytes, LARGEST_PICTURE) else {
+                    return unread();
+                };
+                for chunk in chunks {
+                    match chunk {
+                        Chunk::Description(record) => {
+                            config = Avcc::read(&record);
+                            if config.is_none() {
+                                return unread();
+                            }
+                        }
+                        Chunk::Picture(key, picture) => {
+                            let Some(config) = &config else {
+                                continue;
+                            };
+                            let Some(unit) = config.access_unit(key, &picture) else {
+                                return unread();
+                            };
+                            if !decoding.feed_unit(key, unit) {
+                                return Broke::Again;
+                            }
+                        }
+                        Chunk::Seed(jpeg) => {
+                            if !sink.gate.borrow().playing {
+                                keep(&sink.frames, jpeg);
+                            }
+                        }
+                        Chunk::End(reason) => {
+                            let why = format!("Device lease ended: {reason}");
+                            return Broke::Ended(Ended::Gone(why));
+                        }
+                    }
+                }
+            }
+            Some(one) = told.recv() => match one {
+                Told::Picture(picture) => {
+                    *shown = true;
+                    sink.gate.send_if_modified(|gate| !std::mem::replace(&mut gate.playing, true));
+                    sink.videos.send_replace(Some(picture));
+                }
+                Told::KeyWanted | Told::Failed(_) => return unread(),
+            },
+        }
+    }
+}
+
+/// One look at the MJPEG stream: serve-sim's helper takes input and says its screen only once
+/// the screen is captured, which `stream.avcc` does not reliably start.
+async fn prime(link: &Link, path: &str) {
+    let look = async {
+        if let Ok(answer) = link.ask(Method::GET, path).await {
+            let _ = answer.into_body().frame().await;
+        }
+    };
+    let _ = timeout(Duration::from_secs(2), look).await;
 }
 
 /// Screenshots while the window is in front and no video plays: more rarely while the screen stands
@@ -657,19 +843,18 @@ struct Input {
 }
 
 impl Input {
-    async fn run(mut self, mut frame: watch::Receiver<Bytes>) {
+    async fn run(mut self) {
         let framing = match self.screen.protocol {
             Protocol::Sim => Framing::Tagged,
             Protocol::Emu => Framing::Video,
         };
-        // serve-sim's helper only speaks once the screen is captured, which the pictures start.
-        if framing == Framing::Tagged {
-            let captured = frame.wait_for(|picture| !picture.is_empty());
-            let captured = timeout(Duration::from_secs(2), captured);
-            tokio::pin!(captured);
+        if let Some(path) = self.screen.stream.clone() {
+            let link = Arc::clone(&self.link);
+            let primed = async move { prime(&link, &path).await };
+            tokio::pin!(primed);
             loop {
                 tokio::select! {
-                    _ = &mut captured => break,
+                    () = &mut primed => break,
                     message = self.inbox.recv() => match message {
                         // There is no socket yet: what was meant for the screen is dropped.
                         Some(message) => {
@@ -795,5 +980,221 @@ mod tests {
         assert!(!keep(&frames, Bytes::from_static(b"one")));
         assert!(keep(&frames, Bytes::from_static(b"two")));
         assert_eq!(frame.borrow().as_ref(), b"two");
+    }
+
+    const SCREEN: &[u8] = include_bytes!("../../../testing/src/screen.h264");
+
+    fn chunk(tag: u8, payload: &[u8]) -> Vec<u8> {
+        let length = u32::try_from(payload.len() + 1).expect("a length");
+        [&length.to_be_bytes()[..], &[tag], payload].concat()
+    }
+
+    /// The made-up screen as `stream.avcc` sends it.
+    fn avcc_of(stream: &[u8]) -> Vec<u8> {
+        let mut starts: Vec<usize> = (0..stream.len().saturating_sub(3))
+            .filter(|at| stream[*at..].starts_with(&[0, 0, 1]))
+            .collect();
+        starts.push(stream.len());
+        let mut out = Vec::new();
+        let (mut sets, mut picture, mut key) = (Vec::new(), Vec::new(), false);
+        let mut flush = |picture: &mut Vec<u8>, key: &mut bool, sets: &[Vec<u8>]| {
+            if picture.is_empty() {
+                return;
+            }
+            if out.is_empty() {
+                let mut record = vec![1, 66, 0, 30, 0xff, 0xe1];
+                for (index, set) in sets.iter().take(2).enumerate() {
+                    if index == 1 {
+                        record.push(1);
+                    }
+                    record.extend(u16::try_from(set.len()).expect("a set").to_be_bytes());
+                    record.extend(set);
+                }
+                out.extend(chunk(1, &record));
+            }
+            out.extend(chunk(if *key { 2 } else { 3 }, picture));
+            picture.clear();
+            *key = false;
+        };
+        for two in starts.windows(2) {
+            let mut unit = &stream[two[0] + 3..two[1]];
+            // The zero of the next four-byte start code.
+            while unit.last() == Some(&0) {
+                unit = &unit[..unit.len() - 1];
+            }
+            match unit[0] & 0x1f {
+                9 => flush(&mut picture, &mut key, &sets),
+                7 | 8 => {
+                    if sets.len() < 2 {
+                        sets.push(unit.to_vec());
+                    }
+                }
+                kind => {
+                    key |= kind == 5;
+                    picture.extend(u32::try_from(unit.len()).expect("a unit").to_be_bytes());
+                    picture.extend(unit);
+                }
+            }
+        }
+        flush(&mut picture, &mut key, &sets);
+        out
+    }
+
+    /// What the stand-in server answers `stream.avcc` with.
+    #[derive(Clone)]
+    struct Avcc {
+        status: &'static str,
+        body: Vec<u8>,
+    }
+
+    /// A server with one MJPEG picture, a screenshot and this video, which stays open. Returns
+    /// its origin and what it was asked.
+    fn server(video: Avcc) -> (String, Arc<Mutex<Vec<String>>>) {
+        use std::io::{Read as _, Write as _};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let origin = format!("http://{}", listener.local_addr().expect("an address"));
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let log = Arc::clone(&asked);
+        std::thread::spawn(move || {
+            for socket in listener.incoming() {
+                let Ok(mut socket) = socket else { return };
+                let (video, log) = (video.clone(), Arc::clone(&log));
+                std::thread::spawn(move || {
+                    let mut request = [0; 4096];
+                    let read = socket.read(&mut request).unwrap_or(0);
+                    let request = String::from_utf8_lossy(&request[..read]).into_owned();
+                    let path = request.split(' ').nth(1).unwrap_or_default();
+                    let (name, _) = path.split_once('?').unwrap_or((path, ""));
+                    let name = name.rsplit('/').next().unwrap_or_default().to_owned();
+                    log.lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .push(name.clone());
+                    let (status, body) = match name.as_str() {
+                        "stream.avcc" => (video.status, video.body),
+                        "stream.mjpeg" => ("200 OK", part("jpeg").into_bytes()),
+                        "screenshot" => ("200 OK", b"png".to_vec()),
+                        _ => ("404 Not Found", Vec::new()),
+                    };
+                    let head = format!("HTTP/1.1 {status}\r\nConnection: close\r\n\r\n");
+                    let _ = socket.write_all(head.as_bytes());
+                    let _ = socket.write_all(&body);
+                    if name == "stream.avcc" && status == "200 OK" {
+                        // Held open until the app hangs up.
+                        let _ = socket.read(&mut [0; 1]);
+                    }
+                });
+            }
+        });
+        (origin, asked)
+    }
+
+    /// Watches a device of the server until something of it matches, and returns what was drawn,
+    /// painted and said until then, and what the server was asked.
+    async fn watch(video: Avcc, kind: HostKind, until: &str) -> (Vec<String>, Vec<String>) {
+        let (origin, asked) = server(video);
+        let (seen, mut all) = mpsc::unbounded_channel::<String>();
+        let (painted, drawn, told) = (seen.clone(), seen.clone(), seen);
+        let target = Target {
+            host: "h".into(),
+            device: "d".into(),
+        };
+        let screen = Screen::of(
+            &target,
+            Platform::Ios,
+            kind,
+            Arc::new(move |bytes, turn| {
+                let bytes = String::from_utf8_lossy(bytes);
+                let _ = painted.send(format!("paint {bytes} {turn}"));
+                Some((1, 1))
+            }),
+            Arc::new(move |width, height, rgba, turn| {
+                assert_eq!(rgba.len(), (width * height * 4) as usize);
+                let _ = drawn.send(format!("draw {width}x{height} {turn}"));
+                (width, height)
+            }),
+        );
+        let session = Session {
+            origin,
+            environment_id: "e".into(),
+            label: "l".into(),
+            token: "t".into(),
+        };
+        let tell: Tell = Arc::new(move |one| {
+            if let Seen::Said(value) = one
+                && value["type"] == "video"
+            {
+                let _ = told.send(format!("said {value}"));
+            }
+        });
+        let (_socket, inbox) = mpsc::unbounded_channel();
+        let running = tokio::spawn(run(session, Trust::default(), screen, inbox, tell));
+        let mut got = Vec::new();
+        let found = timeout(Duration::from_secs(20), async {
+            while let Some(one) = all.recv().await {
+                let found = one.starts_with(until);
+                got.push(one);
+                if found {
+                    break;
+                }
+            }
+        });
+        found
+            .await
+            .unwrap_or_else(|_| panic!("no {until} in {got:?}"));
+        running.abort();
+        let asked = asked.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        (got, asked)
+    }
+
+    fn ok(body: Vec<u8>) -> Avcc {
+        Avcc {
+            status: "200 OK",
+            body,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_simulator_is_seen_as_video() {
+        let body = avcc_of(SCREEN);
+        let (got, asked) = watch(ok(body), HostKind::Local, "draw").await;
+        assert_eq!(
+            got.last().map(String::as_str),
+            Some("draw 96x200 0"),
+            "{got:?}"
+        );
+        assert!(asked.contains(&"stream.avcc".to_owned()), "{asked:?}");
+        assert!(!asked.contains(&"screenshot".to_owned()), "{asked:?}");
+        // The look that lets the simulator take input.
+        assert!(asked.contains(&"stream.mjpeg".to_owned()), "{asked:?}");
+    }
+
+    #[tokio::test]
+    async fn a_simulator_whose_video_is_refused_or_unread_has_mjpeg() {
+        let locked = Avcc {
+            status: "409 Conflict",
+            body: Vec::new(),
+        };
+        let (got, _) = watch(locked, HostKind::Local, "paint jpeg").await;
+        assert!(!got.iter().any(|one| one.starts_with("said")), "{got:?}");
+        let nonsense = [chunk(1, &[9, 9, 9, 9, 9, 9, 9]), chunk(2, &[1, 2])].concat();
+        watch(ok(nonsense), HostKind::Local, "paint jpeg").await;
+    }
+
+    #[tokio::test]
+    async fn a_pool_says_why_it_has_screenshots_and_when_the_lease_is_over() {
+        let locked = Avcc {
+            status: "409 Conflict",
+            body: Vec::new(),
+        };
+        let (got, asked) = watch(locked, HostKind::Simlock, "paint png").await;
+        assert!(
+            got.iter()
+                .any(|one| one.contains("this device sends WebRTC only")),
+            "{got:?}"
+        );
+        assert!(!asked.contains(&"stream.mjpeg".to_owned()), "{asked:?}");
+        let end = chunk(7, br#"{"reason":"it ran out"}"#);
+        let (got, _) = watch(ok(end), HostKind::Simlock, "said").await;
+        assert!(got[0].contains("Device lease ended: it ran out"), "{got:?}");
     }
 }
