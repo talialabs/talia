@@ -890,8 +890,7 @@ impl Tab {
         }
         self.expect_navigation();
         // All of them are on their way before the first wait, so that no release
-        // can follow once the guard is gone. The browser keeps those that a
-        // dialog holds up.
+        // can follow once the guard is gone, and none waits for a dialog.
         let sent: Vec<_> = events
             .into_iter()
             .map(|event| {

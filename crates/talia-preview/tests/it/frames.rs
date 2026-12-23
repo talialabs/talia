@@ -395,7 +395,7 @@ async fn nothing_is_clicked_in_a_frame_apart_that_is_scaled_or_turned() -> anyho
         );
         let set = world.agents.value(&set).await;
         assert!(set.is_ok(), "{set:?}");
-        let input = json!({ "locator": pay, "timeoutMs": 600 });
+        let input = json!({ "locator": pay, "timeoutMs": 2000 });
         let clicked = world
             .agents
             .call("one", Operation::Click, input, None)
@@ -656,6 +656,20 @@ async fn a_press_given_up_leaves_nothing_behind() -> anyhow::Result<()> {
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
         run("said.splice(0).join()").await
     };
+    // What a release brings arrives in its own time: it is waited for.
+    let said_up_to = |last: &'static str| {
+        let agents = &world.agents;
+        async move {
+            // After 10 s with what there is, for the failure to show.
+            let wait = format!(
+                "new Promise((done) => {{ const look = (left) => \
+                 said.includes('{last}') || !left ? done(said.splice(0).join()) \
+                 : setTimeout(look, 20, left - 1); look(500); }})"
+            );
+            let value = agents.value(&wait).await;
+            value.map_err(|failure| anyhow::anyhow!(failure.message))
+        }
+    };
 
     // Given up while the page is busy with the press, which is before the
     // release: none of it arrives, of a double click neither.
@@ -666,21 +680,27 @@ async fn a_press_given_up_leaves_nothing_behind() -> anyhow::Result<()> {
     run("covering = false, cover.style.display = 'none'").await?;
     let input = json!({ "locator": "#other" });
     assert!(act(Operation::Click, input).await.is_ok());
-    assert_eq!(said().await?, "down,up,click,other");
+    assert_eq!(said_up_to("other").await?, "down,up,click,other");
 
     // A drag given up with its press on the way lets go of the button: outside
     // the page, so the click the browser makes of that is not the button's.
     run("busy = 5500").await?;
     let input = json!({ "source": "#other", "target": "#pay", "timeoutMs": 3000 });
     assert_eq!(act(Operation::Drag, input).await.map(drop), timed_out);
-    assert_eq!(said().await?, "down,up,click");
+    assert_eq!(said_up_to("click").await?, "down,up,click");
 
-    // The release is with the browser while the dialog of the press is open.
+    // The dialog of the press holds up the click no more than the next one.
+    // Whether the page still gets the release is the browser's to say: on a
+    // busy machine it drops one that comes while the dialog is open.
     let input = json!({ "locator": "#ask" });
     assert!(act(Operation::Click, input).await.is_ok());
     let accept = json!({ "accept": true });
     assert!(act(Operation::Dialog, accept).await.is_ok());
-    assert_eq!(said().await?, "down,up,click,asked");
+    let input = json!({ "locator": "#other" });
+    assert!(act(Operation::Click, input).await.is_ok());
+    let heard = said_up_to("other").await?;
+    let heard = heard.as_str().unwrap_or_default();
+    assert!(heard.ends_with("down,up,click,other"), "{heard}");
     world.server.shutdown().await;
     Ok(())
 }

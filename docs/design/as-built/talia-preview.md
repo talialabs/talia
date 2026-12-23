@@ -98,7 +98,8 @@ console and network entries are recorded with the page's, as upstream's Playwrig
   else, none of them gets through and the action is tried again. A press that lands in another
   document, as when a frame moves from under the pointer altogether, is not seen by it, and is
   reported as done, as upstream. All events of a click are sent before the first answer is waited
-  for, so an action given up leaves no release to follow once the guard is gone; a guard set up
+  for, as Playwright's click, so an action given up leaves no release to follow once the guard is
+  gone; a dialog that opens on the press can then have Chromium drop the release. A guard set up
   after that stops itself when the action would have ended. What the interceptor says about an
   element in the way stays in the page.
 
