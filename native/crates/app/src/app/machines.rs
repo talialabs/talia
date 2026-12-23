@@ -321,6 +321,7 @@ impl App {
         main.take_up_choices();
         // One that waits to try again does so now.
         main.act(Action::RetryNow);
+        main.dictation_returns();
         // One never shown has yet to open what was open the last time.
         if main.view.shell.loaded {
             main.resume_tabs();

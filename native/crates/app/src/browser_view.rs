@@ -374,6 +374,7 @@ pub(crate) fn page(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can
         room = room.children(
             browser_extras::sign_in(look, main, yours).or_else(|| dialog(look, main, live)),
         );
+        room = crate::browser_mark_view::over(room, look, main, &tab.id);
         room = room.children(file.take());
         room = room.children(browser_extras::overlays(
             look, main, &tab.id, yours, can_save,
@@ -425,6 +426,13 @@ fn takes_input(room: El, live: &Live) -> El {
             }
             if let Some(main) = app.main_mut() {
                 main.browser_mouse(Act::Move, (event.x, event.y), Mouse::None, 0, 0);
+            }
+        })
+        .on_hover_change(|app: &mut App, inside, _: &mut Tx| {
+            if let Some(main) = app.main_mut()
+                && !inside
+            {
+                main.browser_pointer_left();
             }
         })
         .on_wheel(|app: &mut App, event: WheelEvent, _: &mut Tx| {
