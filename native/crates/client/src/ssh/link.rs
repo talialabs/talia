@@ -254,7 +254,13 @@ pub struct Opening {
 }
 
 /// Whether the person's settings refuse a key that is not known, which asking would weaken.
-fn strict(options: &Options, target: &Target) -> bool {
+/// Where `ssh -G` fails or takes too long, the key is asked about. `None` when it was given up.
+fn strict(
+    options: &Options,
+    target: &Target,
+    folder: &Path,
+    mut given_up: impl FnMut() -> bool,
+) -> Option<bool> {
     let mut command = Command::new(&options.ssh);
     if let Some(config) = &options.config {
         command.arg("-F").arg(config);
@@ -264,16 +270,41 @@ fn strict(options: &Options, target: &Target) -> bool {
         command.arg("-p").arg(port.to_string());
     }
     command.arg("--").arg(target.destination());
-    command.stdin(Stdio::null()).stderr(Stdio::null());
-    let Ok(output) = command.output() else {
-        return false;
+    // Into a file: nothing waits on a pipe that something else may hold open.
+    let settings = folder.join("settings");
+    let Ok(out) = std::fs::File::create(&settings) else {
+        return Some(false);
     };
-    String::from_utf8_lossy(&output.stdout).lines().any(|line| {
+    command
+        .stdin(Stdio::null())
+        .stdout(out)
+        .stderr(Stdio::null());
+    let Ok(mut child) = command.spawn() else {
+        return Some(false);
+    };
+    let started = Instant::now();
+    let longest = options.patience.min(Duration::from_secs(20));
+    loop {
+        match child.try_wait() {
+            Ok(None) => {}
+            Ok(Some(_)) => break,
+            Err(_) => return Some(false),
+        }
+        let over = given_up();
+        if over || started.elapsed() > longest {
+            let _ = child.kill();
+            let _ = child.wait();
+            return if over { None } else { Some(false) };
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let said = std::fs::read_to_string(&settings).unwrap_or_default();
+    Some(said.lines().any(|line| {
         matches!(
             line.trim(),
             "stricthostkeychecking yes" | "stricthostkeychecking true"
         )
-    })
+    }))
 }
 
 impl Opening {
@@ -282,6 +313,19 @@ impl Opening {
     /// # Errors
     /// When the program cannot be started.
     pub fn start(options: &Options, target: &Target) -> Result<Self, SshError> {
+        Self::start_unless(options, target, || false)?.ok_or(SshError::Cancelled)
+    }
+
+    /// [`Opening::start`], which reads the person's settings first and waits for that: `None`
+    /// when `given_up` says meanwhile that nobody wants it any more.
+    ///
+    /// # Errors
+    /// When the program cannot be started.
+    pub fn start_unless(
+        options: &Options,
+        target: &Target,
+        given_up: impl FnMut() -> bool,
+    ) -> Result<Option<Self>, SshError> {
         let folder = Folder::new(&options.temp).map_err(failed)?;
         let script = folder.0.join("askpass");
         let words = askpass(&folder.0, std::process::id())
@@ -292,6 +336,9 @@ impl Opening {
             .and_then(|mut file| file.write_all(words.as_bytes()))
             .map_err(failed)?;
 
+        let Some(strict) = strict(options, target, &folder.0, given_up) else {
+            return Ok(None);
+        };
         let mut command = Command::new(&options.ssh);
         if let Some(config) = &options.config {
             command.arg("-F").arg(config);
@@ -302,7 +349,7 @@ impl Opening {
             "BatchMode=no",
             // An unknown key is asked about, or refused where the person's settings say so;
             // never taken by itself.
-            if strict(options, target) {
+            if strict {
                 "StrictHostKeyChecking=yes"
             } else {
                 "StrictHostKeyChecking=ask"
@@ -348,7 +395,7 @@ impl Opening {
             }
         });
         let (said, reading) = collect(err);
-        Ok(Self {
+        Ok(Some(Self {
             link: Some(Link {
                 ssh: options.ssh.clone(),
                 target: target.clone(),
@@ -361,7 +408,12 @@ impl Opening {
             reading: Some(reading),
             asked: HashSet::new(),
             since: Instant::now(),
-        })
+        }))
+    }
+
+    /// Its question waits where nobody can see it yet: the time for an answer starts anew.
+    pub fn wait_on(&mut self) {
+        self.since = Instant::now();
     }
 
     /// Without waiting: connected, a question, the end, or nothing new. After `Ready` or
@@ -621,7 +673,15 @@ impl Link {
     /// # Errors
     /// When the other side cannot be told.
     pub fn stop_server(&self, launcher: &str) -> Result<(), SshError> {
-        self.run(launcher, "stop").map(|_| ())
+        let printed = self.run(launcher, "stop")?;
+        if printed.lines().any(|line| line == "talia-left") {
+            return Err(SshError::Failed(
+                "It could not be told there that the process on record is talia's server, so it \
+                 was left running."
+                    .to_owned(),
+            ));
+        }
+        Ok(())
     }
 
     /// Starts the server there when none runs, and asks it through a door who it is. Its port

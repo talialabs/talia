@@ -6,8 +6,9 @@
 //! A machine's door keeps its address for as long as the app runs: its screen connects to it, and
 //! a connection that is made again leads it there.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -23,7 +24,11 @@ use super::notices::Notice;
 use super::{App, Pairing, Phase, Screen};
 
 /// The key of the answer's field.
-pub(crate) const ANSWER: &str = "ssh-answer";
+/// The key of the answer's field: one for each question, so that what is typed for one machine
+/// is never in the field of another's.
+pub(crate) fn answer_key(id: u32) -> String {
+    format!("ssh-answer:{id}")
+}
 pub(crate) const HOST: &str = "ssh-host";
 
 /// The most suggestions shown.
@@ -39,12 +44,12 @@ pub struct Form {
     pub problem: Option<String>,
 }
 
-/// A question of `ssh` on the screen.
+/// A question of `ssh`.
 pub struct Asked {
-    /// The one that was asked first is shown: it does not change under a finger.
+    /// Which was asked first.
     order: u64,
-    /// It came by itself while somebody typed: it is shown aside, and takes no keys until its
-    /// field is clicked.
+    /// It came by itself while somebody typed, or took the place of one that was answered: it
+    /// is shown aside, and takes no keys until its field is clicked.
     pub quiet: bool,
     pub question: Question,
     pub answer: TextEdit,
@@ -78,6 +83,10 @@ struct Attempt {
     answers: Sender<(u32, String)>,
     heard: Receiver<Heard>,
     asked: Option<Asked>,
+    /// The person asked for this connection, just now.
+    wanted: bool,
+    /// Its question waits behind another one, and uses up none of its time.
+    hidden: Arc<AtomicBool>,
 }
 
 struct Held {
@@ -95,6 +104,10 @@ pub struct State {
     /// One for each machine, so that one that waits for an answer holds up no other.
     attempts: Vec<Attempt>,
     questions: u64,
+    /// The question on the screen. It stays there until it is answered or given up.
+    shown: Option<u32>,
+    /// The machines the person pressed "Connect" for.
+    wanted: HashSet<String>,
     /// What a thread of its own has to tell the person.
     notes: Arc<Mutex<Vec<String>>>,
     held: HashMap<String, Held>,
@@ -111,17 +124,38 @@ impl State {
     /// The question on the screen, and the machine that asks.
     #[must_use]
     pub fn asked(&self) -> Option<(&Asked, String)> {
-        self.attempts
-            .iter()
-            .filter_map(|attempt| Some((attempt.asked.as_ref()?, attempt.target.destination())))
-            .min_by_key(|(asked, _)| asked.order)
+        let attempt = &self.attempts[self.asking(self.shown?)?];
+        Some((attempt.asked.as_ref()?, attempt.target.destination()))
     }
 
-    fn asked_mut(&mut self) -> Option<&mut Asked> {
-        self.attempts
-            .iter_mut()
+    fn question_mut(&mut self, id: u32) -> Option<&mut Asked> {
+        let at = self.asking(id)?;
+        self.attempts[at].asked.as_mut()
+    }
+
+    /// Shows the question that waits, when the one that was shown is over: aside, so that no
+    /// key meant for the last one reaches it.
+    fn show_next(&mut self) {
+        if self.shown.is_some_and(|id| self.asking(id).is_some()) {
+            self.mark_hidden();
+            return;
+        }
+        let next = (self.attempts.iter_mut())
             .filter_map(|attempt| attempt.asked.as_mut())
-            .min_by_key(|asked| asked.order)
+            .min_by_key(|asked| (asked.quiet, asked.order));
+        self.shown = next.map(|asked| {
+            asked.quiet = true;
+            asked.question.id
+        });
+        self.mark_hidden();
+    }
+
+    fn mark_hidden(&self) {
+        for attempt in &self.attempts {
+            let behind =
+                (attempt.asked.as_ref()).is_some_and(|asked| self.shown != Some(asked.question.id));
+            attempt.hidden.store(behind, Ordering::Relaxed);
+        }
     }
 
     /// The attempt whose question is `id`.
@@ -174,6 +208,7 @@ impl State {
     pub(crate) fn assume_asked(&mut self, target: Target, question: Question) {
         let (answers, _) = channel();
         let (_, heard) = channel();
+        self.shown = Some(question.id);
         self.attempts = vec![Attempt {
             purpose: Purpose::Add,
             target,
@@ -185,6 +220,8 @@ impl State {
                 question,
                 answer: TextEdit::new("").secure(),
             }),
+            wanted: true,
+            hidden: Arc::default(),
         }];
     }
 
@@ -214,10 +251,13 @@ fn connect(
     launcher: &str,
     expected: Option<&str>,
     answers: &Receiver<(u32, String)>,
+    hidden: &AtomicBool,
     ask: impl Fn(Question) -> bool,
 ) -> Result<Option<Up>, SshError> {
     let given_up = || matches!(answers.try_recv(), Err(TryRecvError::Disconnected));
-    let mut opening = Opening::start(options, target)?;
+    let Some(mut opening) = Opening::start_unless(options, target, given_up)? else {
+        return Ok(None);
+    };
     let link = loop {
         match opening.step() {
             Step::Ready(link) => break link,
@@ -228,6 +268,9 @@ fn connect(
                 }
             }
             Step::Waiting => match answers.recv_timeout(Duration::from_millis(50)) {
+                Err(RecvTimeoutError::Timeout) if hidden.load(Ordering::Relaxed) => {
+                    opening.wait_on();
+                }
                 // A question that is over is asked again by ssh, or it ends and says why.
                 Ok((id, answer)) => drop(opening.answer(id, &answer)),
                 Err(RecvTimeoutError::Timeout) => {}
@@ -385,6 +428,12 @@ impl App {
         };
         let (options, asked_of) = (self.ssh.options.clone(), target.clone());
         let waker = self.waker.clone();
+        let wanted = match &purpose {
+            Purpose::Add => true,
+            Purpose::Again(id) => self.ssh.wanted.remove(id),
+        };
+        let hidden = Arc::new(AtomicBool::new(false));
+        let behind = Arc::clone(&hidden);
         std::thread::spawn(move || {
             let ask = |question| told(&tell, waker.as_ref(), Heard::Asks(question));
             let result = connect(
@@ -393,6 +442,7 @@ impl App {
                 &launcher,
                 expected.as_deref(),
                 &answered,
+                &behind,
                 ask,
             );
             let heard = match result {
@@ -408,6 +458,8 @@ impl App {
             answers,
             heard,
             asked: None,
+            wanted,
+            hidden,
         });
     }
 
@@ -433,6 +485,7 @@ impl App {
         // Gone with the field: it is kept nowhere here.
         attempt.asked = None;
         let _ = attempt.answers.send((id, answer));
+        self.ssh.show_next();
     }
 
     /// Gives up the connection that asks the question `id`.
@@ -440,17 +493,24 @@ impl App {
         if let Some(at) = self.ssh.asking(id) {
             let attempt = self.ssh.attempts.remove(at);
             self.ssh_failed(&attempt.purpose, &SshError::Cancelled);
+            self.ssh.show_next();
         }
     }
 
-    pub(crate) fn ssh_answer_field(&mut self) -> &mut TextEdit {
-        match self.ssh.asked_mut() {
+    pub(crate) fn ssh_answer_field(&mut self, id: u32) -> &mut TextEdit {
+        match self.ssh.question_mut(id) {
             Some(asked) => &mut asked.answer,
             None => &mut self.nowhere,
         }
     }
 
-    /// Connects a machine again, as the person asks.
+    /// The person presses "Connect": its questions are ones that were asked for.
+    pub fn ssh_connect_asked(&mut self, environment_id: &str) {
+        self.ssh.wanted.insert(environment_id.to_owned());
+        self.ssh_connect(environment_id);
+    }
+
+    /// Connects a machine again.
     pub fn ssh_connect(&mut self, environment_id: &str) {
         self.ssh.trouble.remove(environment_id);
         if !self.ssh.connecting(environment_id) && !self.ssh.linked(environment_id) {
@@ -522,6 +582,10 @@ impl App {
         }
         let link = Arc::new(up.link);
         watch(&link, self.waker.clone());
+        // It is connected: one that still asks for it asks for nothing.
+        self.ssh.attempts.retain(
+            |attempt| !matches!(&attempt.purpose, Purpose::Again(id) if id == environment_id),
+        );
         if let Some(held) = self.ssh.held.get_mut(environment_id) {
             link.lead(&held.door, up.port);
             held.link = Some(link);
@@ -576,6 +640,7 @@ impl App {
         self.ssh.attempts.retain(
             |attempt| !matches!(&attempt.purpose, Purpose::Again(id) if id == environment_id),
         );
+        self.ssh.show_next();
         let saved = Saved::read(&self.store);
         let target = saved.machines.get(environment_id)?.clone();
         let written = Saved::change(&self.store, |all| {
@@ -657,17 +722,27 @@ impl App {
                     self.ssh.questions += 1;
                     let order = self.ssh.questions;
                     let attempt = &mut self.ssh.attempts[at];
-                    let added = attempt.purpose == Purpose::Add;
                     // One that comes by itself takes the keys from nobody.
-                    let quiet = !added && tx.focused().is_some_and(|key| key != ANSWER);
+                    let quiet = !attempt.wanted && tx.text_focused();
+                    let id = question.id;
                     attempt.asked = Some(Asked {
                         order,
                         quiet,
                         question,
                         answer: TextEdit::new("").secure(),
                     });
-                    if !quiet {
-                        tx.focus(ANSWER, false);
+                    // It takes the place of one that is aside and that nobody has begun to
+                    // answer, and of no other.
+                    let stays = self.ssh.asked().is_some_and(|(now, _)| {
+                        let begun = !now.answer.text.is_empty()
+                            || tx.focused() == Some(answer_key(now.question.id).as_str());
+                        now.question.id != id && (!now.quiet || quiet || begun)
+                    });
+                    if !stays {
+                        self.ssh.shown = Some(id);
+                        if !quiet {
+                            tx.focus(answer_key(id), false);
+                        }
                     }
                 }
                 Heard::Failed(error) => {
@@ -711,6 +786,7 @@ impl App {
             self.ssh.due.push_back(id);
             changed = true;
         }
+        self.ssh.show_next();
         while let Some(id) = self.ssh.due.pop_front() {
             changed = true;
             if self.ssh.connecting(&id) {

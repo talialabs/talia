@@ -37,7 +37,7 @@ if settings:
 
 
 def there(command):
-    home = scenario["home"]
+    home = scenario.get("homes", {}).get(destination, scenario["home"])
     env = {"HOME": home, "SHELL": "/bin/sh", "PATH": "/usr/bin:/bin"}
     os.chdir(home)
     os.execve("/bin/sh", ["sh", "-c", " ".join(command)], env)
@@ -47,7 +47,7 @@ if master:
     if scenario.get("says"):
         sys.stderr.write(scenario["says"])
         sys.exit(255)
-    for words, expected in scenario.get("asks", []):
+    for words, expected in scenario.get("asks_of", {}).get(destination, scenario.get("asks", [])):
         asked = subprocess.run(
             [os.environ["SSH_ASKPASS"], words], capture_output=True, text=True
         )

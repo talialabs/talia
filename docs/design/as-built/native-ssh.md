@@ -38,6 +38,12 @@ What gives access, and how it is kept in:
 - The system's `ssh`, one master connection; everything else goes over it and cannot sign in by
   itself (`BatchMode`, `ProxyCommand=false`). An unknown host key is asked about
   (`StrictHostKeyChecking=ask`), or refused where `ssh -G` says the person's settings say `yes`.
+- `ssh -G` has 20 seconds and ends with Cancel. Where it fails or takes longer, an unknown key is
+  asked about, also where the settings say `yes`.
+- A question behind another one uses up none of its three minutes. Each has its own field; one
+  the person asked for comes before one that is aside, and the next after an answer is aside.
+- Where the other machine's `ps` cannot say what the recorded process is, removal leaves it and
+  its record, and says so.
 - Nothing is waited for longer than three minutes (`Options::patience`): the sign-in without a
   word, a question, a command there. A question's script ends when `ssh` or the app does.
 - Questions come through `SSH_ASKPASS`: a script in a folder of mode 0700; the answer goes

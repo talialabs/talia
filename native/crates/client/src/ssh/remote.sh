@@ -32,8 +32,12 @@ serving() {
 
 # Only a server that this app started is stopped.
 if [ "$mode" = stop ]; then
-  if alive && [ -f "$own/server.pid" ] && [ "$(cat "$own/server.pid")" = "$(field pid)" ] &&
-    serving "$(field pid)"; then
+  if alive && [ -f "$own/server.pid" ] && [ "$(cat "$own/server.pid")" = "$(field pid)" ]; then
+    # Not to be told (a `ps` without -p): nothing is killed, and the record stays.
+    if ! serving "$(field pid)"; then
+      echo talia-left
+      exit 0
+    fi
     kill "$(field pid)"
   fi
   rm -f "$own/server.pid"

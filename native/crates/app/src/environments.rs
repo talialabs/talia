@@ -189,7 +189,7 @@ fn entry(app: &App, main: &Main, look: &Look, machine: &Machine) -> El {
                 Button::new("Connect")
                     .variant(ButtonVariant::Ghost)
                     .control_size(ControlSize::Small)
-                    .on_press(move |app: &mut App| app.ssh_connect(&again))
+                    .on_press(move |app: &mut App| app.ssh_connect_asked(&again))
                     .build(&look.kit)
                     .key(format!("ssh-connect:{id}")),
             )

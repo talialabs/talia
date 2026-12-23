@@ -79,15 +79,35 @@ impl Machines {
     }
 
     fn serving(&self) -> Option<u32> {
-        let base = self.folder.path().join("there/.talia");
+        self.serving_in("there")
+    }
+
+    fn serving_in(&self, home: &str) -> Option<u32> {
+        let base = self.folder.path().join(home).join(".talia");
         talia_native_client::first_run::record(&base).map(|record| record.pid)
+    }
+
+    /// A second machine, `box2`, with a password of its own.
+    fn second(&self, password: &str) {
+        let at = self.folder.path();
+        std::fs::create_dir_all(at.join("there2/.local/share/talia-app")).expect("a folder");
+        let talia = at.join("there2/.local/share/talia-app/talia");
+        std::os::unix::fs::symlink(server_program(), talia).expect("a link");
+        let scenario = json!({
+            "home": at.join("there"),
+            "homes": { "box2": at.join("there2") },
+            "asks": [[PASSWORD, ANSWER]],
+            "asks_of": { "box2": [["me@box2's password: ", password]] },
+        });
+        std::fs::write(at.join("scenario.json"), scenario.to_string()).expect("the scenario");
     }
 }
 
 /// No server of a test outlives it.
 impl Drop for Machines {
     fn drop(&mut self) {
-        if let Some(pid) = self.serving() {
+        let servers = [self.serving(), self.serving_in("there2")];
+        for pid in servers.into_iter().flatten() {
             let _ = std::process::Command::new("kill")
                 .arg(pid.to_string())
                 .status();
@@ -120,9 +140,16 @@ fn ask(runtime: &mut Runtime<App>) {
     until(runtime, "the question", asked);
 }
 
+/// The key of the field of the question on the screen.
+fn field(runtime: &Runtime<App>) -> String {
+    let (question, _) = runtime.state.ssh.asked().expect("asked");
+    format!("ssh-answer:{}", question.question.id)
+}
+
 fn answer(runtime: &mut Runtime<App>) {
     runtime.frame(FRAME);
-    runtime.click("ssh-answer");
+    let field = field(runtime);
+    runtime.click(&field);
     enter(runtime, ANSWER);
     crate::settle(runtime);
     assert!(!asked(runtime), "the answer was not taken");
@@ -137,7 +164,8 @@ fn a_machine_is_added_connected_again_after_a_restart_and_removed() {
 
     // Nothing typed is no answer.
     runtime.frame(FRAME);
-    runtime.click("ssh-answer");
+    let empty = field(&runtime);
+    runtime.click(&empty);
     runtime.key(KeyEvent::from(Key::Enter));
     assert!(asked(&runtime));
 
@@ -289,7 +317,14 @@ fn paired_again_by_its_own_address_the_server_is_not_stopped() {
     until(&mut runtime, "the direct connection", connected);
     assert!(!runtime.state.ssh.linked(&id));
     assert!(!over_ssh(&store.machines()[0].origin));
-    // It ran before and runs still.
+    // Watched for a while: nothing tells it to stop, and it runs.
+    let started = std::time::Instant::now();
+    while started.elapsed() < std::time::Duration::from_secs(2) {
+        crate::settle(&mut runtime);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let calls = std::fs::read_to_string(machines.folder.path().join("calls")).expect("calls");
+    assert!(!calls.contains(" stop\\"), "{calls}");
     assert_eq!(machines.serving(), Some(record.pid));
 }
 
@@ -387,4 +422,83 @@ fn a_known_host_on_another_port_is_signed_in_to_on_that_port() {
     until(&mut runtime, "the question", asked);
     let calls = std::fs::read_to_string(machines.folder.path().join("calls")).expect("calls");
     assert!(calls.contains(r#""-p", "2222", "--", "box""#), "{calls}");
+}
+
+#[test]
+fn a_server_that_could_not_be_stopped_is_said_to_run() {
+    let machines = Machines::new();
+    // A `ps` that knows no `-p`, as BusyBox's.
+    let there = machines.folder.path().join("there");
+    std::fs::create_dir_all(there.join("bin")).expect("a folder");
+    std::fs::write(there.join("bin/ps"), "#!/bin/sh\nexit 1\n").expect("a ps");
+    std::fs::set_permissions(there.join("bin/ps"), std::fs::Permissions::from_mode(0o755))
+        .expect("a program");
+    std::fs::write(there.join(".profile"), "PATH=$HOME/bin:$PATH\n").expect("a profile");
+    let store = Store::new(machines.folder.path().join("store"));
+    let mut runtime = machines.open(&store);
+    let id = added(&mut runtime);
+    let pid = machines.serving().expect("a server there");
+    runtime.update(|app, tx| app.remove_machine(&id, tx));
+    let started = std::time::Instant::now();
+    while !(runtime.state.machines.said())
+        .is_some_and(|words| words.contains("could not be stopped"))
+    {
+        assert!(started.elapsed() < PATIENCE, "nothing is said");
+        crate::settle(&mut runtime);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert_eq!(machines.serving(), Some(pid));
+    let kept = std::fs::read_dir(there.join(".talia/ssh-launch"))
+        .expect("the folder")
+        .flatten()
+        .any(|one| one.path().join("server.pid").exists());
+    assert!(kept, "the record is gone");
+}
+
+/// One machine's question is aside, another is added: what is typed for the new one goes to it,
+/// and nothing typed afterwards goes into the older one's field.
+#[test]
+fn what_is_typed_for_one_machine_never_reaches_another_s_question() {
+    let machines = Machines::new();
+    let store = Store::new(machines.folder.path().join("store"));
+    machines.second("the-second-password");
+    let mut runtime = machines.open(&store);
+    let first = added(&mut runtime);
+
+    runtime.frame(FRAME);
+    runtime.click("environments");
+    runtime.click("add-environment");
+    runtime.click("link");
+    runtime.frame(FRAME);
+    machines.break_off();
+    until(&mut runtime, "the first one's question", asked);
+    let older = field(&runtime);
+
+    runtime.frame(FRAME);
+    runtime.click("ssh-open");
+    runtime.frame(FRAME);
+    runtime.click("ssh-host");
+    enter(&mut runtime, "box2");
+    until(&mut runtime, "the second one's question", |runtime| {
+        let asked = runtime.state.ssh.asked();
+        asked.is_some_and(|(_, destination)| destination == "box2")
+    });
+    assert_ne!(field(&runtime), older);
+    // Not clicked: it has the keys, as the one that was asked for.
+    runtime.frame(FRAME);
+    enter(&mut runtime, "the-second-password");
+    crate::settle(&mut runtime);
+
+    assert_eq!(field(&runtime), older);
+    runtime.frame(FRAME);
+    runtime.key(KeyEvent::from(Key::Text("x".to_owned())));
+    runtime.key(KeyEvent::from(Key::Enter));
+    crate::settle(&mut runtime);
+    let (question, _) = runtime.state.ssh.asked().expect("still asked");
+    assert_eq!(question.answer.text.to_string(), "");
+    until(&mut runtime, "the second machine", |runtime| {
+        let shown = runtime.state.machines.current.clone();
+        shown.is_some_and(|id| id != first && runtime.state.ssh.linked(&id))
+    });
+    assert!(!runtime.state.ssh.linked(&first));
 }

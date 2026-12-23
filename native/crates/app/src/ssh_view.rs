@@ -5,7 +5,7 @@ use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 use talia_native_client::ssh::{From as Source, Kind};
 
 use crate::app::App;
-use crate::app::ssh::{ANSWER, Form, HOST};
+use crate::app::ssh::{Form, HOST, answer_key};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::sign_in_view::{alert, strong, words};
 
@@ -156,10 +156,10 @@ pub fn question(app: &App, look: &Look, window: (f32, f32)) -> Option<El> {
                     .label("Response")
                     .width(None)
                     .secure()
-                    .on_edit(|app: &mut App| app.ssh_answer_field())
+                    .on_edit(move |app: &mut App| app.ssh_answer_field(id))
                     .on_submit(move |app: &mut App, _: &mut Tx| app.ssh_answer(id))
                     .build(&look.kit)
-                    .key(ANSWER),
+                    .key(answer_key(id)),
             )
             .child(text(KEPT).font(TINY).color(look.muted).wrap())
     });

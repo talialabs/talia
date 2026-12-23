@@ -293,6 +293,37 @@ fn ssh_is_told_to_do_nothing_but_what_is_asked_of_it() {
     ));
 }
 
+/// Ended from outside, as `ssh` ends what it asked: the script takes its pipe with it.
+#[test]
+fn a_question_s_script_that_is_ended_leaves_nothing() {
+    let scripted = Scripted::new(json!({ "asks": [[PASSWORD, "right"]] }));
+    let target = Target::typed("devbox", "", "").expect("a target");
+    let mut opening = Opening::start(&scripted.options(), &target).expect("started");
+    let started = Instant::now();
+    let script = loop {
+        assert!(started.elapsed() < PATIENCE, "no question");
+        if let Step::Asks(question) = opening.step() {
+            break question.id;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    let temp = scripted.folder.path().join("temp");
+    let asking = || {
+        let mut folders = std::fs::read_dir(&temp).expect("a folder").flatten();
+        folders.any(|one| one.path().join(format!("q.{script}")).exists())
+    };
+    assert!(asking());
+    let ended = std::process::Command::new("kill")
+        .arg(script.to_string())
+        .status()
+        .expect("kill");
+    assert!(ended.success());
+    while asking() {
+        assert!(started.elapsed() < PATIENCE, "the question stayed");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 /// The question's number is its script's, which must end when nobody waits for its answer.
 #[test]
 fn a_question_nobody_answers_ends_with_its_script() {
