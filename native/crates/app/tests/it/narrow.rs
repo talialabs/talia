@@ -85,6 +85,30 @@ fn lines_are_clean(runtime: &Runtime<App>) {
 
 /// The pull request list in a narrow window: the search stays wide enough to type in, and no
 /// button leaves the list. 512 and 640 points are a window of 640 and 800 at 20 px text.
+/// The settings row of the thread rows' editor, and the other rows of its page: where the control
+/// leaves no room for the words it goes under them, as the web app's rows do.
+#[test]
+fn the_words_of_a_settings_row_keep_their_room_on_a_narrow_page() {
+    for width in [512.0, 640.0] {
+        let runtime = crate::scene_in("appearance", (width, 700.0), || scenes::NOW);
+        let all = runtime.elements();
+        for title in ["Sidebar thread rows", "Chat width", "Contrast"] {
+            let at = all
+                .iter()
+                .position(|one| one.text.as_deref() == Some(title));
+            let words = &all[at.unwrap_or_else(|| panic!("no {title} at {width}"))];
+            let (line, _) = words.path.rsplit_once('/').expect("its line");
+            let line = all.iter().find(|one| one.path == line).expect("its line");
+            assert!(
+                holds(line.rect, words.rect),
+                "{title} {:?} leaves {:?} at {width}",
+                words.rect,
+                line.rect
+            );
+        }
+    }
+}
+
 #[test]
 fn the_tools_of_the_pull_request_list_stay_on_a_narrow_page() {
     for width in [512.0, 640.0, 800.0, 1360.0] {

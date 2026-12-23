@@ -3162,6 +3162,689 @@
   ]
  },
  {
+  "name": "a prepared workspace and a bare answer",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "completed",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:00:00.000Z",
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:06.000Z"
+   }
+  ],
+  "attempts": [],
+  "items": [
+   {
+    "id": "u1",
+    "threadId": "t",
+    "type": "user_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 0,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:00.000Z",
+    "updatedAt": "2026-12-21T09:00:00.000Z",
+    "messageId": "u1",
+    "text": "Please look at the garden plan.",
+    "inputIntent": "turn_start",
+    "createdBy": "user",
+    "creationSource": "web",
+    "attachments": []
+   },
+   {
+    "id": "p1",
+    "threadId": "t",
+    "type": "command_execution",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 1,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:01.000Z",
+    "completedAt": "2026-12-21T09:00:01.000Z",
+    "updatedAt": "2026-12-21T09:00:03.000Z",
+    "input": "Preparing workspace",
+    "output": "",
+    "exitCode": 0
+   },
+   {
+    "id": "a1",
+    "threadId": "t",
+    "type": "assistant_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 4,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:04.000Z",
+    "completedAt": "2026-12-21T09:00:06.000Z",
+    "updatedAt": "2026-12-21T09:00:06.000Z",
+    "messageId": "a1",
+    "text": "The beds are laid out.",
+    "streaming": false
+   }
+  ],
+  "rows": [
+   "u1",
+   {
+    "fold": "r1",
+    "label": "Worked for 6s",
+    "ending": "worked",
+    "open": false,
+    "foldable": false,
+    "woken": false,
+    "said": null,
+    "diff": null
+   },
+   "a1"
+  ],
+  "pressed": [
+   "u1",
+   {
+    "fold": "r1",
+    "label": "Worked for 6s",
+    "ending": "worked",
+    "open": true,
+    "foldable": false,
+    "woken": false,
+    "said": null,
+    "diff": null
+   },
+   "a1"
+  ]
+ },
+ {
+  "name": "a prepared workspace before work",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "completed",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:00:00.000Z",
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:40.000Z"
+   }
+  ],
+  "attempts": [],
+  "items": [
+   {
+    "id": "u1",
+    "threadId": "t",
+    "type": "user_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 0,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:00.000Z",
+    "updatedAt": "2026-12-21T09:00:00.000Z",
+    "messageId": "u1",
+    "text": "Please look at the garden plan.",
+    "inputIntent": "turn_start",
+    "createdBy": "user",
+    "creationSource": "web",
+    "attachments": []
+   },
+   {
+    "id": "p1",
+    "threadId": "t",
+    "type": "command_execution",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 1,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:01.000Z",
+    "completedAt": "2026-12-21T09:00:01.000Z",
+    "updatedAt": "2026-12-21T09:00:03.000Z",
+    "input": "Preparing workspace",
+    "output": "",
+    "exitCode": 0
+   },
+   {
+    "id": "c1",
+    "threadId": "t",
+    "type": "command_execution",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 6,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:06.000Z",
+    "completedAt": "2026-12-21T09:00:08.000Z",
+    "updatedAt": "2026-12-21T09:00:08.000Z",
+    "input": "ls beds",
+    "output": "north south",
+    "exitCode": 0
+   },
+   {
+    "id": "a1",
+    "threadId": "t",
+    "type": "assistant_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 30,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:30.000Z",
+    "completedAt": "2026-12-21T09:00:32.000Z",
+    "updatedAt": "2026-12-21T09:00:32.000Z",
+    "messageId": "a1",
+    "text": "The beds are laid out.",
+    "streaming": false
+   }
+  ],
+  "rows": [
+   "u1",
+   {
+    "fold": "r1",
+    "label": "Worked for 40s",
+    "ending": "worked",
+    "open": false,
+    "foldable": true,
+    "woken": false,
+    "said": null,
+    "diff": null
+   },
+   "a1"
+  ],
+  "pressed": [
+   "u1",
+   {
+    "fold": "r1",
+    "label": "Worked for 40s",
+    "ending": "worked",
+    "open": true,
+    "foldable": true,
+    "woken": false,
+    "said": null,
+    "diff": null
+   },
+   "c1",
+   "a1"
+  ]
+ },
+ {
+  "name": "failed after a prepared workspace",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "failed",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:00:00.000Z",
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:50.000Z"
+   }
+  ],
+  "attempts": [],
+  "items": [
+   {
+    "id": "u1",
+    "threadId": "t",
+    "type": "user_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 0,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:00.000Z",
+    "updatedAt": "2026-12-21T09:00:00.000Z",
+    "messageId": "u1",
+    "text": "Please look at the garden plan.",
+    "inputIntent": "turn_start",
+    "createdBy": "user",
+    "creationSource": "web",
+    "attachments": []
+   },
+   {
+    "id": "p1",
+    "threadId": "t",
+    "type": "command_execution",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 1,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:01.000Z",
+    "completedAt": "2026-12-21T09:00:01.000Z",
+    "updatedAt": "2026-12-21T09:00:03.000Z",
+    "input": "Preparing workspace",
+    "output": "",
+    "exitCode": 0
+   },
+   {
+    "id": "x1",
+    "threadId": "t",
+    "type": "error",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 40,
+    "status": "failed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:40.000Z",
+    "completedAt": "2026-12-21T09:00:42.000Z",
+    "updatedAt": "2026-12-21T09:00:42.000Z",
+    "failure": {
+     "class": "provider_error",
+     "message": "The provider closed the connection."
+    },
+    "parentItemId": null
+   }
+  ],
+  "rows": [
+   "u1",
+   {
+    "fold": "r1",
+    "label": "Failed after 50s",
+    "ending": "failed",
+    "open": true,
+    "foldable": false,
+    "woken": false,
+    "said": "The provider closed the connection.",
+    "diff": null
+   }
+  ],
+  "pressed": [
+   "u1",
+   {
+    "fold": "r1",
+    "label": "Failed after 50s",
+    "ending": "failed",
+    "open": false,
+    "foldable": false,
+    "woken": false,
+    "said": "The provider closed the connection.",
+    "diff": null
+   }
+  ]
+ },
+ {
+  "name": "stopped after a prepared workspace",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "interrupted",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:00:00.000Z",
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:01:20.000Z"
+   },
+   {
+    "id": "r2",
+    "ordinal": 2,
+    "status": "completed",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:01:40.000Z",
+    "startedAt": "2026-12-21T09:01:40.000Z",
+    "completedAt": "2026-12-21T09:02:00.000Z"
+   }
+  ],
+  "attempts": [],
+  "items": [
+   {
+    "id": "u1",
+    "threadId": "t",
+    "type": "user_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 0,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:00.000Z",
+    "updatedAt": "2026-12-21T09:00:00.000Z",
+    "messageId": "u1",
+    "text": "Please look at the garden plan.",
+    "inputIntent": "turn_start",
+    "createdBy": "user",
+    "creationSource": "web",
+    "attachments": []
+   },
+   {
+    "id": "p1",
+    "threadId": "t",
+    "type": "command_execution",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 1,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:01.000Z",
+    "completedAt": "2026-12-21T09:00:01.000Z",
+    "updatedAt": "2026-12-21T09:00:03.000Z",
+    "input": "Preparing workspace",
+    "output": "",
+    "exitCode": 0
+   },
+   {
+    "id": "s1",
+    "threadId": "t",
+    "type": "run_interrupt_result",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 75,
+    "status": "interrupted",
+    "title": null,
+    "startedAt": "2026-12-21T09:01:15.000Z",
+    "completedAt": "2026-12-21T09:01:17.000Z",
+    "updatedAt": "2026-12-21T09:01:17.000Z",
+    "message": "Stopped"
+   },
+   {
+    "id": "u2",
+    "threadId": "t",
+    "type": "user_message",
+    "runId": "r2",
+    "nodeId": null,
+    "ordinal": 100,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:01:40.000Z",
+    "completedAt": "2026-12-21T09:01:40.000Z",
+    "updatedAt": "2026-12-21T09:01:40.000Z",
+    "messageId": "u2",
+    "text": "Please look at the garden plan.",
+    "inputIntent": "turn_start",
+    "createdBy": "user",
+    "creationSource": "web",
+    "attachments": []
+   },
+   {
+    "id": "p2",
+    "threadId": "t",
+    "type": "command_execution",
+    "runId": "r2",
+    "nodeId": null,
+    "ordinal": 101,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:01:41.000Z",
+    "completedAt": "2026-12-21T09:01:41.000Z",
+    "updatedAt": "2026-12-21T09:01:43.000Z",
+    "input": "Preparing workspace",
+    "output": "",
+    "exitCode": 0
+   },
+   {
+    "id": "a2",
+    "threadId": "t",
+    "type": "assistant_message",
+    "runId": "r2",
+    "nodeId": null,
+    "ordinal": 110,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:01:50.000Z",
+    "completedAt": "2026-12-21T09:01:52.000Z",
+    "updatedAt": "2026-12-21T09:01:52.000Z",
+    "messageId": "a2",
+    "text": "The beds are laid out.",
+    "streaming": false
+   }
+  ],
+  "rows": [
+   "u1",
+   {
+    "fold": "r1",
+    "label": "Stopped at 1m 15s",
+    "ending": "stopped",
+    "open": false,
+    "foldable": false,
+    "woken": false,
+    "said": null,
+    "diff": null
+   },
+   "u2",
+   {
+    "fold": "r2",
+    "label": "Worked for 20s",
+    "ending": "worked",
+    "open": false,
+    "foldable": false,
+    "woken": false,
+    "said": null,
+    "diff": null
+   },
+   "a2"
+  ],
+  "pressed": [
+   "u1",
+   {
+    "fold": "r1",
+    "label": "Stopped at 1m 15s",
+    "ending": "stopped",
+    "open": true,
+    "foldable": false,
+    "woken": false,
+    "said": null,
+    "diff": null
+   },
+   "u2",
+   {
+    "fold": "r2",
+    "label": "Worked for 20s",
+    "ending": "worked",
+    "open": true,
+    "foldable": false,
+    "woken": false,
+    "said": null,
+    "diff": null
+   },
+   "a2"
+  ]
+ },
+ {
+  "name": "a stop that took the preparation back",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "interrupted",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:00:00.000Z",
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:01:20.000Z"
+   }
+  ],
+  "attempts": [],
+  "items": [
+   {
+    "id": "u1",
+    "threadId": "t",
+    "type": "user_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 0,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:00.000Z",
+    "updatedAt": "2026-12-21T09:00:00.000Z",
+    "messageId": "u1",
+    "text": "Please look at the garden plan.",
+    "inputIntent": "turn_start",
+    "createdBy": "user",
+    "creationSource": "web",
+    "attachments": []
+   },
+   {
+    "id": "p1",
+    "threadId": "t",
+    "type": "command_execution",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 1,
+    "status": "interrupted",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:01.000Z",
+    "completedAt": "2026-12-21T09:00:01.000Z",
+    "updatedAt": "2026-12-21T09:00:03.000Z",
+    "input": "Preparing workspace",
+    "output": "",
+    "exitCode": 0
+   },
+   {
+    "id": "q1",
+    "threadId": "t",
+    "type": "run_interrupt_request",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 2,
+    "status": "cancelled",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:02.000Z",
+    "completedAt": "2026-12-21T09:00:04.000Z",
+    "updatedAt": "2026-12-21T09:00:04.000Z",
+    "message": "Stop"
+   },
+   {
+    "id": "s1",
+    "threadId": "t",
+    "type": "run_interrupt_result",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 3,
+    "status": "cancelled",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:03.000Z",
+    "completedAt": "2026-12-21T09:00:05.000Z",
+    "updatedAt": "2026-12-21T09:00:05.000Z",
+    "message": "Stopped"
+   },
+   {
+    "id": "x1",
+    "threadId": "t",
+    "type": "error",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 4,
+    "status": "cancelled",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:04.000Z",
+    "completedAt": "2026-12-21T09:00:06.000Z",
+    "updatedAt": "2026-12-21T09:00:06.000Z",
+    "failure": {
+     "class": "provider_error",
+     "code": "workspace_preparation_failed",
+     "message": "Cancelled."
+    },
+    "parentItemId": null
+   }
+  ],
+  "rows": [
+   "u1"
+  ],
+  "pressed": [
+   "u1"
+  ]
+ },
+ {
+  "name": "a preparation that failed",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "failed",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:00:00.000Z",
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:30.000Z"
+   }
+  ],
+  "attempts": [],
+  "items": [
+   {
+    "id": "u1",
+    "threadId": "t",
+    "type": "user_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 0,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:00.000Z",
+    "updatedAt": "2026-12-21T09:00:00.000Z",
+    "messageId": "u1",
+    "text": "Please look at the garden plan.",
+    "inputIntent": "turn_start",
+    "createdBy": "user",
+    "creationSource": "web",
+    "attachments": []
+   },
+   {
+    "id": "p1",
+    "threadId": "t",
+    "type": "command_execution",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 1,
+    "status": "failed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:01.000Z",
+    "completedAt": "2026-12-21T09:00:01.000Z",
+    "updatedAt": "2026-12-21T09:00:03.000Z",
+    "input": "Preparing workspace",
+    "output": "",
+    "exitCode": 0
+   },
+   {
+    "id": "x1",
+    "threadId": "t",
+    "type": "error",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 20,
+    "status": "failed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:20.000Z",
+    "completedAt": "2026-12-21T09:00:22.000Z",
+    "updatedAt": "2026-12-21T09:00:22.000Z",
+    "failure": {
+     "class": "provider_error",
+     "code": "workspace_preparation_failed",
+     "message": "No room on the disk."
+    },
+    "parentItemId": null
+   }
+  ],
+  "rows": [
+   "u1",
+   {
+    "fold": "r1",
+    "label": "Failed after 30s",
+    "ending": "failed",
+    "open": true,
+    "foldable": false,
+    "woken": false,
+    "said": "No room on the disk.",
+    "diff": null
+   }
+  ],
+  "pressed": [
+   "u1",
+   {
+    "fold": "r1",
+    "label": "Failed after 30s",
+    "ending": "failed",
+    "open": false,
+    "foldable": false,
+    "woken": false,
+    "said": "No room on the disk.",
+    "diff": null
+   }
+  ]
+ },
+ {
   "name": "narration before a word sent in, and a reply sent aside",
   "runs": [
    {
@@ -3604,5 +4287,129 @@
   ],
   "attempts": [],
   "trouble": "Reconnecting"
+ },
+ {
+  "name": "a workspace being prepared",
+  "running": true,
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "running",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:00:00.000Z",
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": null
+   }
+  ],
+  "items": [
+   {
+    "id": "u1",
+    "threadId": "t",
+    "type": "user_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 0,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:00.000Z",
+    "updatedAt": "2026-12-21T09:00:00.000Z",
+    "messageId": "u1",
+    "text": "Please look at the garden plan.",
+    "inputIntent": "turn_start",
+    "createdBy": "user",
+    "creationSource": "web",
+    "attachments": []
+   },
+   {
+    "id": "p1",
+    "threadId": "t",
+    "type": "command_execution",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 1,
+    "status": "running",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:01.000Z",
+    "completedAt": "2026-12-21T09:00:01.000Z",
+    "updatedAt": "2026-12-21T09:00:03.000Z",
+    "input": "Preparing workspace",
+    "output": "",
+    "exitCode": 0
+   }
+  ],
+  "attempts": [],
+  "trouble": null
+ },
+ {
+  "name": "a prepared workspace and work",
+  "running": true,
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "running",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:00:00.000Z",
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": null
+   }
+  ],
+  "items": [
+   {
+    "id": "u1",
+    "threadId": "t",
+    "type": "user_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 0,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:00.000Z",
+    "updatedAt": "2026-12-21T09:00:00.000Z",
+    "messageId": "u1",
+    "text": "Please look at the garden plan.",
+    "inputIntent": "turn_start",
+    "createdBy": "user",
+    "creationSource": "web",
+    "attachments": []
+   },
+   {
+    "id": "p1",
+    "threadId": "t",
+    "type": "command_execution",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 1,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:01.000Z",
+    "completedAt": "2026-12-21T09:00:01.000Z",
+    "updatedAt": "2026-12-21T09:00:03.000Z",
+    "input": "Preparing workspace",
+    "output": "",
+    "exitCode": 0
+   },
+   {
+    "id": "c1",
+    "threadId": "t",
+    "type": "command_execution",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 4,
+    "status": "failed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:04.000Z",
+    "completedAt": "2026-12-21T09:00:06.000Z",
+    "updatedAt": "2026-12-21T09:00:06.000Z",
+    "input": "cargo test",
+    "output": "north south",
+    "exitCode": 101
+   }
+  ],
+  "attempts": [],
+  "trouble": "Tests failed"
  }
 ]
