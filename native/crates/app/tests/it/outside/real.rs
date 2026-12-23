@@ -118,7 +118,7 @@ fn host_says(name: &str, _: &[(String, Value)]) -> Option<Value> {
 #[test]
 fn a_link_checks_a_request_out_and_what_was_sent_meanwhile_starts_there() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
-    let home = Home::short();
+    let home = Home::new();
     let _host = scripted_gh(&home, host_says);
     let project = home.path().join("project");
     let remote = home.path().join("remote.git");
@@ -255,7 +255,7 @@ fn a_link_checks_a_request_out_and_what_was_sent_meanwhile_starts_there() {
 #[test]
 fn a_link_clones_a_repository_and_puts_its_task_in_the_new_projects_thread() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
-    let home = Home::short();
+    let home = Home::new();
     let source = home.path().join("source");
     let bare = home.path().join("tower.git");
     std::fs::create_dir_all(&source).expect("a folder");
