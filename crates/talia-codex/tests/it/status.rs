@@ -1,5 +1,6 @@
 //! What the settings page is told about an account.
 
+use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -63,6 +64,9 @@ impl Control for Ends {
     }
     async fn wait(&self) -> ExitStatus {
         std::future::pending().await
+    }
+    fn gone(&self) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+        Box::pin(std::future::pending())
     }
     async fn stderr_tail(&self) -> String {
         String::new()
