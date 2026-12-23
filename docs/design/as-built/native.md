@@ -1646,6 +1646,12 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   over a new connection, another failure after 2, 4, 8, 16 and 32 s and then no
   more. Before (finding 284) a login that may only read sent it some sixty times
   a second.
+- The same elsewhere: the streams of terminals, preview events and devices are
+  `Follow::retrying` (a server's failure waits longer each time, up to 30 s), and
+  one that is refused is not followed again over this connection
+  (`Main::after_reconnect`). A refused list of preview tabs, machine load or
+  session check is not asked for again with every change of the view. What never reached the
+  server was not refused (`Main::ended_with`): it is asked for again as before.
 
 ## One list for all servers
 
