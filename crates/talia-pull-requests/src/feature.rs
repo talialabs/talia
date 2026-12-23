@@ -740,8 +740,6 @@ impl Needs {
         // Upstream keeps them in `caches/pull-requests` of the state.
         let kept = options.base_dir.join("caches").join("pull-requests");
         let kept = Arc::new(Kept::new(kept, Arc::clone(&env.clock)));
-        let summaries = Summaries::new(git.clone(), github.clone(), self.projects, clock);
-        let summaries = Arc::new(summaries.with_kept(Arc::clone(&kept)));
         let listing = Listing::new(
             github.clone(),
             git.clone(),
@@ -754,8 +752,11 @@ impl Needs {
         .with_gitlab(glab_env)
         .with_sign_in(Arc::clone(&sign_in))
         .with_notices(Arc::clone(&notices))
-        .with_kept(kept)
+        .with_kept(Arc::clone(&kept))
         .with_store(self.store.get().as_ref().clone());
+        let summaries = Summaries::new(git.clone(), github.clone(), self.projects, clock);
+        let summaries = summaries.with_readings(listing.readings()).with_kept(kept);
+        let summaries = Arc::new(summaries);
         let live = Arc::new(Live::new(Arc::clone(&env.clock), env.uuids.v4()));
         let media = Arc::new(media::of(
             github.clone(),
