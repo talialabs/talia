@@ -635,34 +635,45 @@ async fn a_thread_that_still_works_is_not_rewound() {
     assert_eq!(second.requests("/revert/stage"), 0);
 }
 
-/// A turn whose execution ended before the model read what was steered into
-/// it, and the steer's inbox id.
-async fn steered(second: &mut Second) -> (ProviderTurnId, String) {
+/// A turn whose execution runs.
+async fn running(second: &mut Second) -> ProviderTurnId {
     second.start("one").await;
     let turn = second
         .event(|event| match event {
-            AdapterEvent::TurnUpdated { turn, .. } => Some(*turn),
+            AdapterEvent::TurnUpdated { turn, .. } => Some(turn.id),
             _ => None,
         })
         .await;
     second.execution("session.execution.started");
     second.said("first").await;
+    turn
+}
+
+/// A message into it.
+fn quick(second: &Second, turn: &ProviderTurnId) -> SteerTurn {
     let mut message = start_turn(&second.thread, 1, "and be quick").message;
     message.message_id = serde_json::from_value(json!("steer")).unwrap();
-    let inbox = format!("msg_t3_steer_{SESSION}:steer");
-    let input = SteerTurn {
+    SteerTurn {
         thread_id: serde_json::from_value(json!("thread")).unwrap(),
         run_id: serde_json::from_value(json!("run")).unwrap(),
         provider_thread: second.thread.clone(),
-        provider_turn_id: turn.id.clone(),
+        provider_turn_id: turn.clone(),
         message,
         model_selection: None,
         app_context: Vec::new(),
         requeued_if_unread: false,
-    };
+    }
+}
+
+/// A turn whose execution ended before the model read what was steered into
+/// it, and the steer's inbox id.
+async fn steered(second: &mut Second) -> (ProviderTurnId, String) {
+    let turn = running(second).await;
+    let inbox = format!("msg_t3_steer_{SESSION}:steer");
+    let input = quick(second, &turn);
     second.runtime.steer_turn(input).await.unwrap();
     second.execution("session.execution.succeeded");
-    (turn.id, inbox)
+    (turn, inbox)
 }
 
 #[tokio::test]

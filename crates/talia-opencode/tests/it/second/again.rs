@@ -152,3 +152,59 @@ async fn a_steer_left_in_the_inbox_is_taken_back_by_the_session_after_it() {
     assert!(taken.is_some(), "{inbox} was not taken back");
     assert!(taken < at("/prompt"));
 }
+
+/// Runs `test` where only one file is read at a time, which lets it hold a
+/// steer's.
+fn with_one_reader(test: impl Future<Output = ()>) {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .max_blocking_threads(1)
+        .build()
+        .unwrap();
+    runtime.block_on(test);
+}
+
+/// Holds what reads files until the sender is dropped.
+fn hold_files() -> std::sync::mpsc::Sender<()> {
+    let (held, holds) = std::sync::mpsc::channel();
+    tokio::task::spawn_blocking(move || holds.recv());
+    held
+}
+
+/// Stop is asked for while the files of a steer are read, after the execution
+/// ended: the turn was stopped, whoever ends it.
+#[test]
+fn a_stop_while_a_steer_is_prepared_is_not_a_completed_turn() {
+    with_one_reader(async {
+        let mut second = Second::open().await;
+        let turn = running(&mut second).await;
+        let files = hold_files();
+        let steers = Arc::clone(&second.runtime);
+        let mut steer = steers.steer_turn(quick(&second, &turn));
+        assert!(futures_util::poll!(&mut steer).is_pending());
+        second.execution("session.execution.succeeded");
+        second.said("after").await;
+
+        second.server.idle.store(true, Ordering::Relaxed);
+        second.stall("/interrupt");
+        let stop = InterruptTurn {
+            provider_thread: second.thread.clone(),
+            provider_turn_id: turn,
+            request_runtime_restart: false,
+        };
+        let stops = Arc::clone(&second.runtime);
+        let stop = tokio::spawn(async move { stops.interrupt_turn(stop).await });
+        second.reached_stall().await;
+        drop(files);
+        steer.await.unwrap_err();
+        let ended = second.ended().await;
+        assert!(
+            matches!(ended, TerminalStatus::Interrupted { .. }),
+            "{ended:?}"
+        );
+        second.server.release.notify_one();
+        stop.await.unwrap().unwrap();
+        // It was never sent.
+        assert_eq!(second.requests("/prompt"), 1);
+    });
+}

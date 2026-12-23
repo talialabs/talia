@@ -61,13 +61,16 @@ impl State {
         self.finish(out, native, end);
     }
 
-    /// `endIfSettled`
+    /// `endIfSettled`. A Stop asked for since the execution ended is how the
+    /// turn ended.
     fn end_if_settled(&mut self, out: &mut Out, native: &str) {
         if self.holds_turn(native) {
             return;
         }
         let turn = self.threads.get(native).and_then(|it| it.turn.as_ref());
-        if let Some(end) = turn.and_then(|it| it.held_end.clone()) {
+        let held = turn.and_then(|it| Some((it.held_end.clone()?, it.interrupted)));
+        if let Some((end, stopped)) = held {
+            let end = if stopped { End::Interrupted } else { end };
             self.finish(out, native, end);
         }
     }
