@@ -302,6 +302,7 @@ mod waits_scenes;
 mod warnings_view;
 mod ways_scenes;
 mod ways_view;
+mod webhook_view;
 mod window_frame_scenes;
 mod window_frame_view;
 pub mod workflows_scenes;
