@@ -11,7 +11,12 @@ use talia_native_client::time::Millis;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
 use crate::threads::choose;
-use crate::{scene, settle};
+use crate::{scene, scene_in, scene_timed, settle};
+use std::cell::Cell;
+use talia_native::app::poll;
+use talia_native::app::row_layout::Edit;
+use talia_native::scenes;
+use talia_native_client::row_layout::{Form, Line};
 
 fn asked(runtime: &Runtime<App>, method: &str) -> Vec<Value> {
     let main = runtime.state.main().expect("the main screen");
@@ -628,4 +633,166 @@ fn a_draft_that_comes_back_has_the_pull_request_checked_out_for_it() {
             .into_iter()
             .any(|one| { one.accessible_name.as_deref() == Some("Work in: Current worktree") })
     );
+}
+
+thread_local! {
+    static PASSED: Cell<i64> = const { Cell::new(0) };
+}
+
+fn timed() -> Runtime<App> {
+    scene_timed("marks", || scenes::NOW + PASSED.get())
+}
+
+fn pass(runtime: &mut Runtime<App>, wait: i64) {
+    PASSED.set(PASSED.get() + wait);
+    runtime.update(|app, tx| {
+        poll(app, 0.0, tx);
+    });
+    settle(runtime);
+}
+
+/// Rests the pointer on an element until its card is up.
+fn rest_on(runtime: &mut Runtime<App>, id: &str) {
+    let (x, y) = runtime.find(id).unwrap_or_else(|| panic!("{id} is there"));
+    runtime.pointer_move(x, y);
+    settle(runtime);
+    pass(runtime, 600);
+}
+
+fn labelled(runtime: &Runtime<App>, words: &str) -> bool {
+    let elements = runtime.elements();
+    { elements.iter() }.any(|one| {
+        let said = one.accessible_name.as_deref();
+        one.label.as_deref() == Some(words) || said == Some(words)
+    })
+}
+
+#[test]
+fn a_row_under_a_resting_pointer_says_what_its_thread_does() {
+    let mut runtime = timed();
+    let (x, y) = runtime.find("m4/card").expect("the row of the stack");
+    runtime.pointer_move(x, y);
+    settle(&mut runtime);
+    pass(&mut runtime, 599);
+    assert!(!labelled(&runtime, "Thread details"));
+    pass(&mut runtime, 1);
+    assert!(labelled(&runtime, "Thread details"));
+    assert!(labelled(&runtime, "Stack of 2 pull requests"));
+    // A press takes it away, and it stays away while the pointer rests there.
+    runtime.click("m4/card");
+    settle(&mut runtime);
+    pass(&mut runtime, 700);
+    assert!(!labelled(&runtime, "Thread details"));
+}
+
+#[test]
+fn the_card_of_a_badge_lists_what_it_stands_for_and_opens_it() {
+    let mut runtime = timed();
+    rest_on(&mut runtime, "m4/card/row-pull");
+    assert!(labelled(&runtime, "Pull requests"));
+    let line = "#17 Trim the wick";
+    assert!(labelled(&runtime, line));
+    let (x, y) = runtime
+        .find("card-pull:github.com/keeper/lamp#17")
+        .expect("its line");
+    // The way to the card crosses nothing that takes it away.
+    runtime.pointer_move(x, y);
+    settle(&mut runtime);
+    pass(&mut runtime, 300);
+    runtime.click("card-pull:github.com/keeper/lamp#17");
+    settle(&mut runtime);
+    assert!(matches!(
+        surface(&runtime),
+        Some(Surface::PullRequest { number: 17, .. })
+    ));
+    assert_eq!(runtime.state.main().and_then(Main::thread_id), Some("m4"));
+    assert!(!labelled(&runtime, "Pull requests"));
+
+    rest_on(&mut runtime, "m3/card/row-issue");
+    assert!(labelled(&runtime, "Linked issues"));
+    assert!(labelled(&runtime, "#9 The lamp flickers"));
+}
+
+/// Whether an element of this path is drawn.
+fn drawn(runtime: &Runtime<App>, path: &str) -> bool {
+    { runtime.elements().into_iter() }.any(|one| one.path.ends_with(path))
+}
+
+fn edit(runtime: &mut Runtime<App>, edit: &Edit) {
+    runtime.update(|app, _| app.edit_rows(edit));
+    settle(runtime);
+}
+
+#[test]
+fn a_card_is_drawn_as_the_row_layout_says() {
+    let mut runtime = scene("marks");
+    assert!(drawn(&runtime, "m0/card/row-pull"));
+    assert!(!drawn(&runtime, "m0/card/branch"));
+    edit(
+        &mut runtime,
+        &Edit::Move("pullRequest".into(), Line::Hidden, 0),
+    );
+    assert!(!drawn(&runtime, "m0/card/row-pull"));
+    edit(&mut runtime, &Edit::Move("branch".into(), Line::Bottom, 0));
+    edit(&mut runtime, &Edit::Form("branch".into(), Form::Compact));
+    assert!(drawn(&runtime, "m0/card/branch"));
+    edit(
+        &mut runtime,
+        &Edit::Form("environment".into(), Form::Compact),
+    );
+    assert!(drawn(&runtime, "m0/card/environment"));
+    // The settled lines hide what a card does.
+    edit(&mut runtime, &Edit::Reset);
+    assert!(drawn(&runtime, "m0/card/row-pull"));
+    assert!(!drawn(&runtime, "m0/card/branch"));
+}
+
+#[test]
+fn the_rows_are_arranged_in_the_settings() {
+    let mut runtime = scene_in("appearance", (1200.0, 2400.0), || scenes::NOW);
+    runtime.click("row-customize");
+    settle(&mut runtime);
+    runtime.click("row-item:branch");
+    settle(&mut runtime);
+    runtime.click("row-to-middle");
+    settle(&mut runtime);
+    let layout = |runtime: &Runtime<App>| runtime.state.main().map(Main::row_layout);
+    let now = layout(&runtime).expect("a layout");
+    assert_eq!(now.find("branch").map(|at| at.0), Some(Line::Middle));
+    runtime.click("row-form-compact");
+    settle(&mut runtime);
+    runtime.click("row-same-height");
+    settle(&mut runtime);
+    let now = layout(&runtime).expect("a layout");
+    assert_eq!(
+        now.find("branch").and_then(|at| at.2.form),
+        Some(Form::Compact)
+    );
+    assert!(now.keep[0]);
+    runtime.click("reset-sidebar-row-layout");
+    settle(&mut runtime);
+    assert!(layout(&runtime).expect("a layout").is_default());
+}
+
+#[test]
+fn a_layout_an_agent_set_is_taken_once_and_an_edit_here_wins_over_it() {
+    let mut runtime = scene("marks");
+    let said = json!({"settings": {
+        "defaultSidebarRowLayout": {"hidden": ["projectName"]},
+        "defaultSidebarRowLayoutSetAt": "2026-12-22T10:00:00.000Z",
+    }});
+    runtime.update(|app, _| app.main_mut().expect("the main screen").set_config(&said));
+    runtime.update(|app, tx| {
+        poll(app, 0.0, tx);
+    });
+    settle(&mut runtime);
+    let layout = |runtime: &Runtime<App>| runtime.state.main().map(Main::row_layout);
+    let now = layout(&runtime).expect("a layout");
+    assert_eq!(now.find("projectName").map(|at| at.0), Some(Line::Hidden));
+    edit(&mut runtime, &Edit::Reset);
+    runtime.update(|app, tx| {
+        poll(app, 0.0, tx);
+    });
+    settle(&mut runtime);
+    assert!(layout(&runtime).expect("a layout").is_default());
 }

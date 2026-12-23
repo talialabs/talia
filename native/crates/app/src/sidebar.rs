@@ -10,6 +10,7 @@ use rune::{
 };
 use rune_kit::TextInput;
 use talia_native_client::glance::{self, Link, Mark, Shown};
+use talia_native_client::row_layout::{Item, Layout};
 use talia_native_client::settings::Machine;
 use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::threads::actions::RowAction;
@@ -19,6 +20,7 @@ use talia_native_client::time::{Millis, age, working};
 
 use crate::app::drag::{DISTANCE, Line, Over};
 use crate::app::glance::Marks;
+use crate::app::glance::card::Part;
 use crate::app::one_list::Listed;
 use crate::app::thread_groups::Entry;
 use crate::app::tidy as app_tidy;
@@ -27,6 +29,7 @@ use crate::composer;
 use crate::drafts_view;
 use crate::environments;
 use crate::find_view;
+use crate::glance_card_view;
 use crate::glance_view;
 use crate::icons;
 use crate::keyboard_view;
@@ -34,6 +37,7 @@ use crate::look::{BADGE, BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TIT
 use crate::pages_view;
 use crate::palette_view::keycap;
 use crate::release_view;
+use crate::row_layout_view::{self, Pieces};
 use crate::thread_groups_view;
 use crate::tidy_view;
 use crate::updates_view;
@@ -301,6 +305,7 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
         .all(|it| matches!(it.row.section, Section::Snoozed | Section::Settled));
     let pitch = if one_line { SLIM_PITCH } else { PITCH };
     let keys = Arc::clone(&threads);
+    let heights = Arc::clone(&threads);
     let (keyed, estimated) = (lines.clone(), lines.clone());
     let count = lines.as_ref().map_or(threads.len(), |lines| lines.len());
     let list = col()
@@ -357,6 +362,7 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                 };
                 let snoozable = thread.can_snooze(app.now);
                 let marks = main.row_marks(thread);
+                let layout = app.main().map(Main::row_layout).unwrap_or_default();
                 // While the times are open from the row's clock, its buttons stay.
                 let held = { main.row_menu() }
                     .is_some_and(|(row, _, menu)| menu.only_times && row.id == thread.id);
@@ -405,7 +411,7 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                         dark,
                     ),
                     (lifted, line.map(|line| (line.after, line.verb))),
-                    it.group.is_some(),
+                    (it.group.is_some(), &layout),
                 );
                 let member = it.group.is_some();
                 // A title that is being written is drawn anew with each letter.
@@ -425,7 +431,7 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                             hint: hint.as_deref(),
                             draft,
                         };
-                        let slim = slim(look, row, &when, &marks, title);
+                        let slim = slim(look, row, &when, &marks, title, &layout);
                         let line = col().h(SLIM_PITCH).py(2.0).child(marked(slim));
                         thread_groups_view::member(look, line, member)
                     } else {
@@ -445,13 +451,14 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                             &marks,
                             app.now,
                             title,
+                            &layout,
                             Buttons { snoozable, held },
                         );
                         let card = marked(card);
                         // The card being dragged is fainter where it was.
                         let card = if lifted { card.opacity(0.5) } else { card };
                         let place = col()
-                            .h(PITCH)
+                            .pb(PITCH - CARD - CARD_TOP)
                             .pt(CARD_TOP)
                             .child(card)
                             .children(line.map(|line| drop_line(look, line)));
@@ -470,15 +477,17 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                 }
             },
         );
-    match estimated {
-        Some(lines) => list.virtual_row_estimates(move |_: &App, index| {
-            Some(match lines.get(index) {
-                Some(Entry::Head(_)) => thread_groups_view::HEADING,
-                Some(Entry::Row(_)) | None => pitch,
-            })
-        }),
-        None => list,
-    }
+    let measured = Arc::clone(&heights);
+    list.virtual_row_estimates(move |app: &App, index| {
+        let at = match estimated.as_ref().map(|lines| lines.get(index)) {
+            Some(Some(Entry::Head(_))) => return Some(thread_groups_view::HEADING),
+            Some(Some(Entry::Row(at))) => *at,
+            Some(None) => usize::MAX,
+            None => index,
+        };
+        let card = measured.get(at).filter(|_| !one_line);
+        Some(card.map_or(pitch, |it| app.card_pitch(&it.server, &it.row)))
+    })
 }
 
 /// A card's place in the list, where a dragged row can be let go.
@@ -611,7 +620,12 @@ fn shelf(app: &App, main: &Main, which: Shelf, threads: Threads, dark: bool) -> 
                     Entry::Row(_) => pitch,
                 })
                 .sum(),
-            None => threads.len() as f32 * pitch,
+            None => match which {
+                Shelf::Working => { threads.iter() }
+                    .map(|it| app.card_pitch(&it.server, &it.row))
+                    .sum(),
+                Shelf::Snoozed | Shelf::Settled => threads.len() as f32 * pitch,
+            },
         };
         let more = if hidden > 0 { SLIM_PITCH } else { 0.0 };
         let height = (all + more).min(SHELF);
@@ -683,6 +697,7 @@ fn surface(look: &Look, row: El, it: Row) -> El {
         .fill(fill)
         .hover_fill(hover);
     let row = presses(row, server, &thread.id);
+    let row = glance_card_view::pointed(row, server, &thread.id, Part::Row);
     if chosen {
         row.box_shadow(look.raised_shadow)
     } else {
@@ -701,6 +716,7 @@ fn presses(row: El, server: &Arc<str>, thread: &str) -> El {
     let one = || (Arc::clone(server), thread.to_owned());
     let (of, id) = one();
     let row = row.on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
+        app.close_thread_card();
         app.row_menu_on(&of, |main, now| main.open_row_menu(&id, at, now));
     });
     let (of, id) = one();
@@ -718,6 +734,7 @@ fn presses(row: El, server: &Arc<str>, thread: &str) -> El {
         .drag_threshold(DISTANCE)
         .click_slop(DISTANCE)
         .on_payload_drag_start(|app: &mut App, payload, _: &mut Tx| {
+            app.close_thread_card();
             if let Some(row) = payload.downcast_ref::<ThreadDrag>() {
                 app.lift_row(row);
             }
@@ -725,6 +742,7 @@ fn presses(row: El, server: &Arc<str>, thread: &str) -> El {
         .on_payload_drag_end(|app: &mut App, _, _: &mut Tx| app.end_drag());
     let (of, id) = one();
     row.on_press(move |app: &mut App, tx: &mut Tx| {
+        app.close_thread_card();
         if tidy_view::pressed(app, &of, &id, tx.mods()) {
             return;
         }
@@ -794,6 +812,7 @@ fn card(
     marks: &Marks,
     now: Millis,
     field: Option<El>,
+    layout: &Layout,
     Buttons { snoozable, held }: Buttons,
 ) -> El {
     let Row {
@@ -813,108 +832,80 @@ fn card(
     };
     // While the server writes it another.
     let ink = if thread.retitling { look.muted } else { ink };
-    let top = row()
-        .h(20.0)
-        .gap(6.0)
-        .items_center()
-        .child(badge(look, &thread.project))
-        .child(
-            text(thread.project.as_str())
-                .font(TINY)
-                .color(look.muted)
-                .grow(1.0)
-                .truncate(),
-        )
-        .children(thread.pinned.then(|| unpin(look, server, &thread.id)))
-        // Over how the thread is doing: it is on its way out.
-        .child({
-            let corner = glance_view::corner(
-                look,
-                if when == DELETING {
-                    Shown {
-                        mark: None,
-                        ..shown
-                    }
-                } else {
-                    shown
-                },
-                when,
-                now,
-            );
-            match hint {
-                Some(keys) => jump_hint(look, corner, keys),
-                None if held => corner.opacity(0.0),
-                None => corner.group_opacity(1.0, 0.0),
-            }
-        });
-    // Over the corner, and as much of the line as they need, under the pointer and while the
-    // keyboard is in the row, which a press of the pointer alone does not count as.
-    let top = el()
-        .h(20.0)
-        .child(top.w_full())
-        .children((when != DELETING).then(|| {
-            let buttons = row()
-                .absolute(0.0, 0.0)
-                .w_full()
-                .h(20.0)
-                .justify_end()
-                .child(actions(look, server, thread, snoozable, draft));
-            if hint.is_some() {
-                buttons.opacity(0.0)
-            } else if held {
-                buttons
+    let title = match field {
+        Some(field) => field,
+        None if layout.title_wraps() => text(thread.title.as_str())
+            .font(font)
+            .color(ink)
+            .wrap()
+            .max_lines(2),
+        None => text(thread.title.as_str()).font(font).color(ink).truncate(),
+    };
+    // Over how the thread is doing: it is on its way out.
+    let corner = {
+        let corner = glance_view::corner(
+            look,
+            if when == DELETING {
+                Shown {
+                    mark: None,
+                    ..shown
+                }
             } else {
-                buttons.group_opacity(0.0, 1.0)
-            }
-        }));
+                shown
+            },
+            // A hidden time leaves only the status.
+            if layout.hides(Item::Time) { "" } else { when },
+            now,
+        );
+        let ends = layout.time_in_corner() || layout.hides(Item::Time);
+        match hint {
+            Some(keys) if ends => jump_hint(look, corner, keys),
+            _ if held && ends => corner.opacity(0.0),
+            _ if ends => corner.group_opacity(1.0, 0.0),
+            _ => corner,
+        }
+    };
     let agent = if thread.provider == "claudeAgent" {
         icon(&icons::CLAUDE, 12.0).color(look.claude.alpha(0.6))
     } else {
         icon(&icons::AGENT, 12.0).color(look.muted)
     };
-    let body = col()
-        .h(CARD)
-        .px(10.0)
-        .py(8.0)
-        .child(top)
-        .child(
-            row()
-                .mt(4.0)
-                .h(20.0)
-                .gap(6.0)
-                .items_center()
-                .children(draft.then(|| unsent(look)))
-                .child(match field {
-                    Some(field) => field,
-                    None => text(thread.title.as_str())
-                        .font(font)
-                        .color(ink)
-                        .grow(1.0)
-                        .truncate(),
-                }),
-        )
-        .child(
-            row()
-                .mt(2.0)
-                .h(16.0)
-                .gap(6.0)
-                .items_center()
-                .child(glance_view::machine(look, machine))
-                .child(
-                    text(environment)
-                        .font(TINY)
-                        .color(look.muted)
-                        .grow(1.0)
-                        .truncate(),
-                )
-                .children(glance_view::marks(
-                    look,
-                    (server, &thread.id),
-                    marks,
-                    thread.glance.subagents,
-                ))
-                .child(agent),
-        );
+    // Over the first line, and as much of it as they need, under the pointer and while the
+    // keyboard is in the row, which a press of the pointer alone does not count as.
+    let buttons = (when != DELETING).then(|| {
+        let buttons = row()
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h(20.0)
+            .justify_end()
+            .child(actions(look, server, thread, snoozable, draft));
+        if hint.is_some() {
+            buttons.opacity(0.0)
+        } else if held {
+            buttons
+        } else {
+            buttons.group_opacity(0.0, 1.0)
+        }
+    });
+    let signs = glance_view::marks(look, (server, &thread.id), marks, thread.glance.subagents);
+    let pieces = Pieces {
+        thread,
+        environment,
+        machine: glance_view::machine(look, machine),
+        project_icon: badge(look, &thread.project),
+        title,
+        pen: draft.then(|| unsent(look)),
+        pin: thread.pinned.then(|| unpin(look, server, &thread.id)),
+        status: corner,
+        terminal: signs.terminal,
+        subagents: signs.subagents,
+        pull: signs.pull,
+        issues: signs.issues,
+        agent,
+        buttons,
+    };
+    let (lines, height) = row_layout_view::thread_card(look, layout, marks, pieces);
+    let body = col().min_h(height).px(10.0).py(8.0).child(lines);
     surface(look, body, it)
 }
 
@@ -1030,7 +1021,7 @@ fn unpin(look: &Look, server: &Arc<str>, thread: &str) -> El {
         .on_press(entry)
 }
 
-fn slim(look: &Look, it: Row, when: &str, marks: &Marks, field: Option<El>) -> El {
+fn slim(look: &Look, it: Row, when: &str, marks: &Marks, field: Option<El>, layout: &Layout) -> El {
     let Row {
         thread,
         server,
@@ -1056,7 +1047,7 @@ fn slim(look: &Look, it: Row, when: &str, marks: &Marks, field: Option<El>) -> E
         .px(10.0)
         .gap(10.0)
         .items_center()
-        .child(badge(look, &thread.project))
+        .children((!layout.hides(Item::ProjectIcon)).then(|| badge(look, &thread.project)))
         .children(draft.then(|| unsent(look)))
         .child(match field {
             Some(field) => field,
@@ -1066,7 +1057,7 @@ fn slim(look: &Look, it: Row, when: &str, marks: &Marks, field: Option<El>) -> E
                 .grow(1.0)
                 .truncate(),
         })
-        .children(glance_view::marks(look, (server, &thread.id), marks, 0))
+        .children(glance_view::marks(look, (server, &thread.id), marks, 0).shown(layout))
         .child(
             match slim_action(look, server, thread).filter(|_| when != DELETING && hint.is_none()) {
                 Some(button) => el()

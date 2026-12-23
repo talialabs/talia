@@ -182,7 +182,7 @@ fn returns_in(at: Millis, now: Millis, zone: &TimeZone) -> String {
     }
 }
 
-fn written(at: Millis) -> String {
+pub(crate) fn written(at: Millis) -> String {
     let at = Timestamp::from_millisecond(at).unwrap_or_default();
     at.strftime("%Y-%m-%dT%H:%M:%S%.3fZ").to_string()
 }

@@ -88,6 +88,7 @@ pub mod releases;
 pub mod review;
 pub mod rewind;
 pub mod right;
+pub mod row_layout;
 pub mod saved_views;
 pub mod schedule_form;
 pub mod scheduled;
@@ -1019,6 +1020,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut() {
         main.offline_tick(now);
     }
+    app.follow_agent_rows();
     if let Some(due) = app.glance_tick(now) {
         tx.wake_at_unix_key(MARKS, due);
     }
@@ -1076,6 +1078,13 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= turned;
         if let Some(due) = due {
             tx.wake_at_unix_key(issue_links::WAKE, due);
+        }
+    }
+    if let Some(main) = app.main_mut() {
+        let (turned, due) = main.thread_card_tick(now);
+        changed |= turned;
+        if let Some(due) = due {
+            tx.wake_at_unix_key(glance::card::WAKE, due);
         }
     }
     if let Some(main) = app.main_mut() {

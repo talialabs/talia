@@ -397,10 +397,24 @@ task).
   machine: what the user chose for it, else what it found (`Config::machine`).
   Until its configuration is heard it is a server.
   Missing: another server's drafts (only the shown server's are listed), the
-  hover lists of the badges and the hover card (a press shows the whole list), a
-  configured row layout, the earlier providers of a handed-over thread, "Waiting
-  to sync", `issues.summaries` for GitLab, issue states read again from time to
-  time.
+  earlier providers of a handed-over thread, "Waiting to sync",
+  `issues.summaries` for GitLab, issue states read again from time to time.
+- The hover card (`app/glance/card.rs`, `glance_card_view.rs`; upstream
+  `SidebarThreadTooltip`): a row under a resting pointer (600 ms, at once within
+  400 ms of the last) says title, project, machine, branch, worktree, the note of
+  a heavy agent on a short machine, another branch checked out, model and
+  account, running terminals, the last error, and its pull requests, stacks
+  framed. The badges of pull requests and issues have cards of their own, whose
+  lines open them. Eight lines at most. Where the web app reads each pull request
+  live, the card takes the server's snapshot of the link. Missing: the card from
+  the keyboard's focus.
+- The row layout (`client/src/row_layout.rs`, recorded from the web app's own
+  code; `row_layout_view.rs`): cards follow it, the lines of settled and snoozed
+  threads hide what it hides, and a layout an agent set on a server is taken
+  once. Settings, Appearance, "Sidebar thread rows": press an item for what can be
+  done with it, where the web app drags. A title of two lines is measured, so a
+  card grows with it. Missing: the sample cards of the web app's editor, and
+  draft cards do not follow the layout.
 - Drafts (`app/src/app/threads/drafts.rs`, `drafts_view.rs`; the upstream file is
   `sidebar/SidebarDraftBlock.tsx`): a row for each new thread that something is
   written in, above the threads and not while searching; the latest begun first,
