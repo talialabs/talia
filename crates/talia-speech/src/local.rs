@@ -3,6 +3,7 @@
 //! from upstream's answer by `tests/upstream/record.sh`, and `local_files.json`
 //! from upstream's list of the files each model is made of.
 
+use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, LazyLock};
 
@@ -59,24 +60,118 @@ impl FileData {
 #[derive(Deserialize)]
 struct Clip {
     file: FileData,
+    #[serde(default)]
+    text: String,
 }
 
+/// A voice of a model.
 #[derive(Deserialize)]
-struct Voice {
+pub(crate) struct Voice {
+    #[serde(default)]
+    id: String,
     file: Option<FileData>,
     clip: Option<Clip>,
 }
 
+impl Voice {
+    /// The file a voice is read from.
+    pub(crate) fn file(&self) -> Option<ModelFile> {
+        let file = self.file.as_ref();
+        let file = file.or_else(|| self.clip.as_ref().map(|clip| &clip.file));
+        file.map(FileData::file)
+    }
+
+    /// Whether the voice is a recording the model imitates.
+    pub(crate) fn is_clip(&self) -> bool {
+        self.clip.is_some()
+    }
+}
+
+/// A local model, as `LOCAL_SYNTHESIS_MODELS` has it.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Definition {
+pub(crate) struct Definition {
     id: String,
     file: FileData,
     voices: Vec<Voice>,
     espeak_data: Option<FileData>,
+    #[serde(default)]
+    applies_speed: bool,
+    takes_language: Option<bool>,
+    voice_option: Option<bool>,
+    clip_text: Option<String>,
+    #[serde(default)]
+    options: Map<String, Value>,
+    #[serde(default)]
+    speakable: bool,
 }
 
+/// What stands for a voice where a model lists none.
+static NO_VOICE: Voice = Voice {
+    id: String::new(),
+    file: None,
+    clip: None,
+};
+
 impl Definition {
+    pub(crate) fn id(&self) -> &str {
+        &self.id
+    }
+
+    /// The model itself.
+    pub(crate) fn file(&self) -> ModelFile {
+        self.file.file()
+    }
+
+    pub(crate) fn espeak_data(&self) -> Option<ModelFile> {
+        self.espeak_data.as_ref().map(FileData::file)
+    }
+
+    /// The voice `id`, or the first.
+    pub(crate) fn voice(&self, id: &str) -> &Voice {
+        let named = self.voices.iter().find(|voice| voice.id == id);
+        named.or(self.voices.first()).unwrap_or(&NO_VOICE)
+    }
+
+    /// Whether a request may name a language.
+    pub(crate) fn takes_language(&self) -> bool {
+        self.takes_language != Some(false)
+    }
+
+    /// Whether the text is cleaned before it is read (`supertonicText`).
+    pub(crate) fn speakable(&self) -> bool {
+        self.speakable
+    }
+
+    /// The request's options for the voice `id`, whose file is at `path`.
+    pub(crate) fn options(&self, id: &str, path: Option<&Path>, speed: f64) -> Value {
+        let voice = self.voice(id);
+        let mut options = self.options.clone();
+        match &voice.clip {
+            Some(clip) => {
+                if let Some(key) = &self.clip_text {
+                    options.insert(key.clone(), clip.text.clone().into());
+                }
+            }
+            None => match path {
+                Some(path) => {
+                    let path = path.to_string_lossy().into_owned();
+                    options.insert("voice_embedding_file".to_owned(), path.into());
+                }
+                None if self.voice_option != Some(false) => {
+                    options.insert("voice_id".to_owned(), voice.id.clone().into());
+                }
+                None => {}
+            },
+        }
+        if self.applies_speed {
+            // `String(speed)`.
+            let speed = talia_json::stringify(&json!(speed));
+            options.insert("speed".to_owned(), speed.into());
+        }
+        Value::Object(options)
+    }
+
     /// `modelFiles`.
     fn files(&self) -> Vec<ModelFile> {
         let embeddings = self.voices.iter().filter_map(|voice| voice.file.as_ref());
@@ -113,7 +208,11 @@ impl LocalModels {
         Self(Arc::new(parse(json)))
     }
 
-    fn definition(&self, id: &str) -> Option<&Definition> {
+    /// The model `id`; an empty name means the first.
+    pub(crate) fn definition(&self, id: &str) -> Option<&Definition> {
+        if id.is_empty() {
+            return self.0.models.first();
+        }
         self.0.models.iter().find(|model| model.id == id)
     }
 
@@ -191,6 +290,8 @@ pub(crate) struct Runtime {
     pub engine: Engine,
     /// The library in the engine's folder.
     pub library: &'static str,
+    /// The backend it is asked for first.
+    pub backend: &'static str,
 }
 
 impl Runtime {
@@ -212,9 +313,6 @@ pub(crate) struct Looked<'a> {
     pub transfer: Option<Transfer>,
     /// Why no model runs here, if none does.
     pub unavailable: Option<String>,
-    /// Whether the models are offered to be installed at all; without this the
-    /// page lists none.
-    pub offered: bool,
     /// Whether the client may see where a linked model is.
     pub paths: bool,
 }
@@ -249,7 +347,7 @@ impl Looked<'_> {
     /// The install of the model that times words, where there is an engine for
     /// it.
     pub(crate) fn word_timing(&self) -> Option<Value> {
-        self.runtime.filter(|_| self.offered)?;
+        self.runtime?;
         let aligner = self.models.aligner()?;
         Some(self.install(WORD_TIMING_MODEL_ID, std::slice::from_ref(&aligner), None))
     }
@@ -274,9 +372,6 @@ impl Looked<'_> {
         }
         if !listed.contains_key("install") {
             listed.insert("install".to_owned(), install);
-        }
-        if !self.offered {
-            listed.shift_remove("install");
         }
         Some(Value::Object(listed))
     }
@@ -357,7 +452,7 @@ impl Job {
 
 /// Why no model runs on this machine, if none does.
 pub(crate) fn unsupported_platform() -> Option<String> {
-    platform::synthesis_runtime_size().is_none().then(|| {
+    platform::reading_library().is_none().then(|| {
         format!(
             "Local speech models are not available on {}-{}.",
             platform::os(),

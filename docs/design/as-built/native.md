@@ -165,6 +165,17 @@ with a real page in `app/tests/it/browser.rs`.
 - Missing: sound, input methods, the web app's floating small player.
 - Missing too: the empty tab's list of pages used before.
 
+**Drawing on a page** (`browser_draw*`). The pencil beside the address takes the
+page as it looks; lines and boxes are drawn on it, a comment is written, and "Add
+to message" or "Send" puts a `preview-annotation` record, its chip and the
+painted picture (`preview-annotation-<id>.png`) into the message. The web app
+marks pages only in its desktop app, so the record is its own and the tools are
+the drawing part: no picking of elements, no style changes, no voice, one colour.
+The picture is the whole page as the panel showed it, not a crop. A drawing
+stays with its thread's tab until it is added or thrown away, and goes into
+the message of that thread's pane; a chip taken out of the
+words leaves the picture among the attachments.
+
 ## Devices
 
 A tab of the panel: "+" → Device, as the web app's `components/device`: the
@@ -195,9 +206,19 @@ input messages, the screen's sockets), `app/src/app/devices.rs`,
   tab you closed stays closed.
 - Tried only against made-up pictures: the iOS stream and turning it, Simlock
   and EAS hosts.
-- Missing: the 3D phones and foldables, the floating player, device tools
-  (appearance, text size and the rest), the accessibility overlay, renaming a
-  tab, sound.
+- The tools beside the picture (`client/src/devices/tools.rs` and `hub.rs`,
+  `app/src/app/devices_tools.rs`, `app/src/devices_tools_view.rs`): rotate, light
+  and dark, text size, and the Tools panel (app, appearance and accessibility
+  switches, location, permissions, iOS push and event log, the app in front,
+  element frames over the screen). The choices and the hub's words are held
+  against the web app's code under Node. iOS was tried with made-up data only;
+  element frames with the scripted emulator; two panes showing tools not at all.
+- Missing: fold controls of an Android foldable (`DeviceAndroidFoldControls.tsx`,
+  `deviceFold.ts`: GET and POST of the hub's `serve-emu/api/fold`), the host
+  setup and update boxes (`DeviceHostUpdates.tsx`; `supportsHostRetry` is not
+  read yet; check whether Settings needs `DeviceHostAvailability.tsx` and
+  `DeviceToolVersions.tsx`), the iPhone Duo and 3D views, the floating player,
+  renaming a tab, sound.
 
 ## The frame around it
 

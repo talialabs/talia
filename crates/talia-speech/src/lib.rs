@@ -19,6 +19,7 @@ mod local;
 mod mp3;
 mod platform;
 mod post_process;
+mod reading;
 mod recognizer;
 mod slot;
 mod socket;
