@@ -6,9 +6,9 @@ use talia_native_client::linked::{self, Failure};
 use talia_native_client::thread::Older;
 use talia_native_client::timeline::Row;
 
-use crate::app::linked::Read;
+use crate::app::linked::{Connect, Read};
 use crate::app::right::Surface;
-use crate::app::{App, Main};
+use crate::app::{App, Main, PaneId};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::{icons, pane_view, thread};
 
@@ -31,7 +31,7 @@ pub fn pane(app: &App, main: &Main, dark: bool, machine: &str, thread: &str) -> 
     let via = main.machine_name().to_owned();
     let working = read.view().is_some_and(linked::working);
     let body = match read.view() {
-        Some(_) => conversation(dark, read, machine, thread, main.linked_revision()),
+        Some(_) => conversation(dark, read, main.pane(), main.linked_revision()),
         None => waiting(look, read, machine, thread),
     };
     let warning = read.view().and(read.failure()).map(|failure| {
@@ -46,7 +46,8 @@ pub fn pane(app: &App, main: &Main, dark: bool, machine: &str, thread: &str) -> 
         .child(header(look, main, read))
         .child(body)
         .children(warning)
-        .child(footer(look, read.label(), &via, working))
+        .children(connect_notice(look, read))
+        .child(footer(look, read, &via, working))
 }
 
 /// Its title, the way back to the subagents where it was opened from them, and where it is.
@@ -153,8 +154,89 @@ fn alert(look: &Look, failure: &Failure, ink: rune::Color, machine: &str, thread
     col().px(INSET).py(8.0).child(card)
 }
 
+/// How "Connect to interact" goes.
+fn connect_notice(look: &Look, read: &Read) -> Option<El> {
+    let (title, detail, host) = match read.connect() {
+        Connect::Idle => return None,
+        Connect::Connecting => (format!("Connecting to {}…", read.label()), None, None),
+        Connect::Unreachable(label) => (
+            format!("{label} is not reachable from this device"),
+            Some(
+                "Join a network it is on, such as its Tailscale network, and try again. You can \
+                 keep reading here.",
+            ),
+            None,
+        ),
+        Connect::Code { label, host } => (
+            format!("{label} needs a pairing code"),
+            Some("Create one on it, then add it to this device as an environment."),
+            Some(host.clone()),
+        ),
+    };
+    let detail = detail.map(|detail| text(detail).font(SMALL).color(look.muted).wrap());
+    let enter = host.map(|host| {
+        row().justify_end().child(
+            button(look, "linked-enter-code", "Enter code", false)
+                .on_press(move |app: &mut App| app.pair_by_hand(host.as_deref())),
+        )
+    });
+    let card = col()
+        .role("status")
+        .label(title.clone())
+        .padding(12.0)
+        .gap(6.0)
+        .radius(10.0)
+        .border(1.0, look.line)
+        .child(text(title).font(SMALL_MEDIUM).color(look.text).wrap())
+        .children(detail)
+        .children(enter);
+    Some(
+        col()
+            .key("linked-connect")
+            .px(COLUMN_PAD)
+            .py(4.0)
+            .child(card),
+    )
+}
+
+/// A small bordered button; `off` shows it but takes no press.
+fn button(look: &Look, key: &str, label: &str, off: bool) -> El {
+    row()
+        .key(key)
+        .role("button")
+        .focusable(true)
+        .label(label)
+        .aria_disabled(off)
+        .h(28.0)
+        .px(10.0)
+        .gap(6.0)
+        .radius(8.0)
+        .items_center()
+        .border(1.0, look.line)
+        .hover_fill(look.hover)
+        .child(
+            text(label)
+                .font(SMALL_MEDIUM)
+                .color(if off { look.muted } else { look.text }),
+        )
+}
+
 /// What stands in place of the message field: nothing can be sent from here.
-fn footer(look: &Look, label: &str, via: &str, working: bool) -> El {
+fn footer(look: &Look, read: &Read, via: &str, working: bool) -> El {
+    let label = read.label();
+    let connecting = matches!(read.connect(), Connect::Connecting);
+    let (machine, thread) = read.at();
+    let (machine, thread) = (machine.to_owned(), thread.to_owned());
+    let connect = button(
+        look,
+        "linked-connect-button",
+        "Connect to interact",
+        connecting,
+    );
+    let connect = match connecting {
+        true => connect,
+        false => connect.on_press(move |app: &mut App| app.connect_linked(&machine, &thread)),
+    };
     let bar = row()
         .key("linked-bar")
         .role("group")
@@ -177,7 +259,8 @@ fn footer(look: &Look, label: &str, via: &str, working: bool) -> El {
                 .min_w(0.0)
                 .truncate(),
         )
-        .children(working.then(|| text("Working").font(SMALL).color(look.muted)));
+        .children(working.then(|| text("Working").font(SMALL).color(look.muted)))
+        .child(connect);
     col()
         .key("linked-foot")
         .px(COLUMN_PAD)
@@ -186,11 +269,12 @@ fn footer(look: &Look, label: &str, via: &str, working: bool) -> El {
         .child(bar)
 }
 
-fn conversation(dark: bool, read: &Read, machine: &str, thread: &str, revision: u64) -> El {
+fn conversation(dark: bool, read: &Read, pane: PaneId, revision: u64) -> El {
+    let (machine, thread) = read.at();
     let at = (machine.to_owned(), thread.to_owned());
     let (of_key, of_row, of_height, of_older) = (at.clone(), at.clone(), at.clone(), at.clone());
     let older = read.view().map_or(Older::None, |view| view.older);
-    let count = read.rows.len();
+    let count = read.rows(pane).len();
     let drawn = col()
         .key("rows")
         .role("log")
@@ -207,7 +291,7 @@ fn conversation(dark: bool, read: &Read, machine: &str, thread: &str, revision: 
                 let read = app
                     .main()
                     .and_then(|main| main.linked(&of_key.0, &of_key.1));
-                let row = read.and_then(|read| read.rows.get(index));
+                let row = read.and_then(|read| read.rows(app.main()?.pane()).get(index));
                 row.map_or("", Row::key).into()
             },
             move |app: &App, index| {
@@ -215,10 +299,11 @@ fn conversation(dark: bool, read: &Read, machine: &str, thread: &str, revision: 
                 let Some(read) = main.linked(&of_row.0, &of_row.1) else {
                     return el();
                 };
-                let Some(line) = read.rows.get(index) else {
+                let lines = read.rows(main.pane());
+                let Some(line) = lines.get(index) else {
                     return el();
                 };
-                let tight = read.rows.get(index + 1).is_some_and(|next| match next {
+                let tight = lines.get(index + 1).is_some_and(|next| match next {
                     Row::Item(item) => crate::rows::is_step(item),
                     Row::Group { .. } | Row::Live { .. } => true,
                     _ => false,
@@ -246,7 +331,7 @@ fn conversation(dark: bool, read: &Read, machine: &str, thread: &str, revision: 
         .virtual_rows_version(revision)
         .virtual_row_estimates(move |app: &App, index| {
             let read = app.main()?.linked(&of_height.0, &of_height.1)?;
-            Some(thread::estimate(read.rows.get(index)?))
+            Some(thread::estimate(read.rows(app.main()?.pane()).get(index)?))
         })
         .on_visible_rows(move |app: &mut App, visible| {
             let asks = matches!(older, Older::More);

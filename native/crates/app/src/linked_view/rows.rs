@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use rune::{El, Tx, col, el, icon, row, text};
-use rune_kit::Markdown;
+use rune_kit::{Markdown, MissingImage};
 use talia_native_client::events::{self, Author};
 use talia_native_client::thread::{Item, Kind, Older, Status};
 use talia_native_client::timeline::Row;
@@ -242,6 +242,8 @@ fn markdown(shown: &Shown, key: String, words: &str, streaming: bool) -> El {
         .style(look.markdown.clone())
         .streaming(streaming)
         .selectable(true)
+        // Nothing of it is fetched: an image is its words.
+        .missing_image(MissingImage::AltText)
         .on_link_tx(press);
     code_blocks_view::frames(markdown, look, &key, words, streaming, shown.code)
         .build(&look.kit)
