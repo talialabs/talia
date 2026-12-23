@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock, PoisonError};
 
-use rune::{Color, Pixels, srgb_encode};
+use rune::{Color, Pixels};
 
 /// The side of the tile and the width of a letter's cell in `assets/letters/letters.png`.
 const SIDE: usize = 28;
@@ -70,12 +70,22 @@ fn drawn(monogram: &str, ink: [u8; 3]) -> Option<Pixels> {
     Some(Pixels::from_rgba(SIDE as u32, SIDE as u32, rgba))
 }
 
+/// A part of a [`Color`], which is linear light, as a byte of sRGB.
+fn byte(part: f32) -> u8 {
+    let encoded = if part <= 0.003_130_8 {
+        part * 12.92
+    } else {
+        1.055 * part.powf(1.0 / 2.4) - 0.055
+    };
+    (encoded * 255.0).round() as u8
+}
+
 /// The tile of `monogram` in `ink`; `None` for letters that are not drawn. Each is made once, so
 /// that it keeps one identity.
 pub fn mark(monogram: &str, ink: Color) -> Option<Pixels> {
     type Made = HashMap<(String, [u8; 3]), Option<Pixels>>;
     static MADE: OnceLock<Mutex<Made>> = OnceLock::new();
-    let [r, g, b] = [ink.r, ink.g, ink.b].map(|part| (srgb_encode(part) * 255.0).round() as u8);
+    let [r, g, b] = [ink.r, ink.g, ink.b].map(byte);
     let mut made = MADE
         .get_or_init(Mutex::default)
         .lock()

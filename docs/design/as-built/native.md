@@ -1725,11 +1725,18 @@ request shows that comment or commit (`client/src/link_subject.rs`, from `pullRe
 link opens its issue when a tracker account reaches its workspace and a project reads Linear;
 `issueTrackers.list` is asked once, and only after an answer holds a `linear.app` address.
 
+The two link settings are there: "Open links in" (Settings, Browser) sends a web page to the thread's browser
+where the server has one, and "Open pull requests in talia" (Diff) off leaves a pull request to the same rule.
+A key held with the press still means the computer's browser.
+
+A thread chip with a known project has the sidebar's two letters on the project's colour as its picture
+(`project_mark.rs`; the letters are drawn from `assets/letters`, made by its `make.mjs`), else the chat sign.
+
 Missing:
 
 - Other sites' own icons (the globe stands for them), and `:emoji:` names in a comment's excerpt.
-- A project's picture on a thread chip.
-- The settings that send these links to the browser or open pages inside the app.
+- A project's favicon file: the app loads none anywhere, so the chip, like the sidebar, has the letters.
+  A name whose letters are not A to Z or digits keeps the chat sign on a chip.
 
 ## Workflows page: what stands beside a run
 
