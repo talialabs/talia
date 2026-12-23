@@ -3,7 +3,7 @@
 //! is removed. Words and order are those of the web app's `ProviderInstanceCard` and
 //! `AddProviderInstanceDialog`.
 
-use rune::{Color, El, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{Color, El, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{ButtonVariant, ColorPicker, Select, SelectOption, TextInput};
 use talia_native_client::providers::{self as rules, Control, DRIVERS, Driver, Field};
 use talia_native_client::settings::Provider;
@@ -39,12 +39,16 @@ enum Saves {
     Id,
 }
 
-fn save(main: &mut Main, saves: Saves) {
+/// `asked` by Return or "Save", and not by leaving the field.
+fn save(main: &mut Main, saves: Saves, asked: bool) {
     match saves {
         Saves::Name => main.commit_provider_name(),
         Saves::Config(key) => main.commit_config(key),
         Saves::Env(at) => main.commit_env(at),
-        Saves::Variables => main.commit_variables(),
+        Saves::Variables if asked => main.save_variables(),
+        Saves::Variables => {
+            main.commit_variables();
+        }
         Saves::Nothing | Saves::Label | Saves::Id => {}
     }
 }
@@ -101,15 +105,24 @@ fn input(look: &Look, main: &Main, one: Input) -> Option<El> {
                 let step = main.adding_provider().map_or(0, |one| one.step);
                 main.go_to_step(step + 1);
             }
-            other => save(main, other),
+            other => save(main, other, true),
         }
     };
     field = field.on_submit(submit);
     if !secure && matches!(saves, Saves::Name | Saves::Config(_) | Saves::Variables) {
         field = field.on_blur(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
-                save(main, saves);
+                save(main, saves, false);
             }
+        });
+    }
+    // The server runs what these say: Escape leaves them as they were.
+    if let Saves::Config(config @ ("binaryPath" | "launchArgs")) = saves {
+        field = field.on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
+            event.key == Key::Escape
+                && app
+                    .main_mut()
+                    .is_some_and(|main| main.revert_config(config))
         });
     }
     Some(field.build(&look.kit).key(key))
@@ -239,7 +252,7 @@ fn secret_field(look: &Look, main: &Main, one: Input, saved: bool, clear: Option
             ButtonVariant::Neutral,
             false,
             move |main| {
-                save(main, saves);
+                save(main, saves, true);
             },
         )
         .label(save_name)
@@ -317,9 +330,39 @@ fn config_rows(
                 field
             }
         };
-        rows.push(line(look, field.label, field.about, control));
+        let control = if key == "autoCompactWindow" {
+            window_control(look, main, scope, control)
+        } else {
+            control
+        };
+        rows.push(line(look, field.label, &about(field), control));
     }
     rows
+}
+
+/// What a field's description says, with who runs what is typed.
+fn about(field: &Field) -> String {
+    let runs = match field.key {
+        "binaryPath" => " The server runs this program.",
+        "launchArgs" => " The server runs the program with them.",
+        _ => "",
+    };
+    format!("{}{runs}", field.about)
+}
+
+/// The field, and why what it holds is not saved.
+fn window_control(look: &Look, main: &Main, scope: Scope, field: El) -> El {
+    let typed = main.provider_text(scope, Text::Config("autoCompactWindow"));
+    let wrong = typed.is_some_and(|edit| !rules::is_window(edit.text.trim()));
+    let why = wrong.then(|| {
+        text("Not saved: a whole number from 100000 to 1000000, without commas.")
+            .key("provider-window-error")
+            .role("alert")
+            .font(TINY)
+            .color(look.failed)
+            .wrap()
+    });
+    col().gap(6.0).child(field).children(why)
 }
 
 fn swatch(look: &Look, value: &str) -> El {
@@ -450,6 +493,9 @@ pub(crate) fn name_row(look: &Look, main: &Main, one: &Provider) -> Option<El> {
 
 /// Deleting an instance, or setting a driver's own back to how it began.
 pub(crate) fn actions(look: &Look, main: &Main, one: &Provider) -> Option<El> {
+    if main.removing_provider(&one.instance) {
+        return None;
+    }
     let (instance, driver) = (one.instance.clone(), one.driver.clone());
     if one.instance != one.driver {
         let name = format!("Delete instance {instance}");
@@ -482,6 +528,7 @@ pub(crate) fn actions(look: &Look, main: &Main, one: &Provider) -> Option<El> {
 fn variable_row(look: &Look, main: &Main, row_draft: &RowDraft, number: usize) -> El {
     let id = row_draft.id;
     let saved = row_draft.saved.as_ref();
+    // Also one that is on its way: it can be neither renamed nor unmasked.
     let saved_secret = saved.is_some_and(|one| one.saved_secret);
     let from = saved.and_then(|one| one.from.as_deref());
     let name = row_draft.name.text.trim();
@@ -529,9 +576,15 @@ fn variable_row(look: &Look, main: &Main, row_draft: &RowDraft, number: usize) -
             .font(SMALL)
             .color(look.muted)
     } else if row_draft.sensitive {
-        secret_field(look, main, value, saved_secret, None)
+        secret_field(look, main, value, row_draft.stored, None)
     } else {
-        input(look, main, value).unwrap_or_else(el)
+        // In a row as a secret is, so that the lock does not move the field.
+        row().child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .children(input(look, main, value)),
+        )
     };
     let sensitive = row_draft.sensitive;
     let lock = from.is_none().then(|| {
@@ -610,10 +663,7 @@ fn variables(look: &Look, main: &Main, editor: &Editor) -> El {
         false,
         Main::add_variable,
     );
-    let redacted = editor
-        .rows
-        .iter()
-        .any(|one| one.saved.as_ref().is_some_and(|one| one.saved_secret));
+    let redacted = editor.rows.iter().any(|one| one.stored);
     let note = (!rows.is_empty()).then(|| {
         let words = if redacted {
             "Sensitive values are stored separately and never returned to the app. Enter a new value to rename a saved one or make it plain text."
@@ -873,7 +923,7 @@ fn provider_step(look: &Look, main: &Main) -> Vec<El> {
     let chosen = adding.driver;
     let mut rows = vec![
         text("Provider").font(SMALL).color(look.muted),
-        grid(look, true, chosen),
+        grid(look, true, chosen).key("add-drivers"),
     ];
     rows.extend(several_accounts(look, main, chosen));
     let more = adding.more;
@@ -886,10 +936,11 @@ fn provider_step(look: &Look, main: &Main) -> Vec<El> {
         Main::show_more_drivers,
     )
     .expanded(more);
-    rows.push(row().child(toggle));
+    // The note about several accounts comes and goes above these.
+    rows.push(row().key("add-more-row").child(toggle));
     if more {
         rows.push(text("More providers").font(SMALL).color(look.muted));
-        rows.push(grid(look, false, chosen));
+        rows.push(grid(look, false, chosen).key("add-more-drivers"));
     }
     rows
 }

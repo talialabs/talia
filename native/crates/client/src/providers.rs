@@ -395,9 +395,8 @@ pub fn set_field(entry: &mut Map<String, Value>, field: &Field, value: &str) {
     if (value.is_empty() || default) && !field.keep_empty {
         config.remove(field.key);
     } else if field.key != "autoCompactWindow" || is_window(value) {
+        // A window that is none leaves the saved one.
         config.insert(field.key.to_owned(), value.into());
-    } else if let Some(before) = entry.get("config").and_then(|one| one.get(field.key)) {
-        config.insert(field.key.to_owned(), before.clone());
     }
     if !config.is_empty() {
         entry.insert("config".to_owned(), config.into());
@@ -695,8 +694,8 @@ fn saved_of<'a>(entry: &'a Map<String, Value>, name: &str) -> Option<&'a Value> 
     list.iter().find(|one| one["name"] == name)
 }
 
-/// What one row of the variables' editor says.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// What one row of the variables' editor says. Not `Debug`: a value may be a secret.
+#[derive(Clone, PartialEq, Eq)]
 pub struct Row {
     /// The name it was saved under, when it was.
     pub saved: Option<String>,
@@ -797,13 +796,89 @@ pub fn set_env(entry: &mut Map<String, Value>, field: &EnvField, value: &str) {
     }
 }
 
+/// What `mine` changed of `base`, made on `theirs`: a change that waited for the answer to another
+/// one, on the entry the server turned out to have. A value the server was only said to keep, and
+/// has not, is left out.
+#[must_use]
+pub fn rebase(
+    base: &Map<String, Value>,
+    mine: &Map<String, Value>,
+    theirs: &Map<String, Value>,
+) -> Map<String, Value> {
+    let mut entry = theirs.clone();
+    apply(&mut entry, base, mine, &["config", "environment"]);
+
+    let part = |of: &Map<String, Value>| match of.get("config") {
+        Some(Value::Object(config)) => config.clone(),
+        _ => Map::new(),
+    };
+    let mut config = part(&entry);
+    apply(&mut config, &part(base), &part(mine), &[]);
+    if config.is_empty() {
+        entry.remove("config");
+    } else {
+        entry.insert("config".to_owned(), config.into());
+    }
+
+    let list = |of: &Map<String, Value>| {
+        let all = of.get("environment").and_then(Value::as_array);
+        all.cloned().unwrap_or_default()
+    };
+    let named = |all: &[Value], name: &Value| all.iter().position(|one| one["name"] == *name);
+    let (before, after) = (list(base), list(mine));
+    let mut all = list(&entry);
+    all.retain(|one| {
+        named(&before, &one["name"]).is_none() || named(&after, &one["name"]).is_some()
+    });
+    for one in &after {
+        if before.contains(one) {
+            continue;
+        }
+        let claim = one["valueRedacted"] == true && one["value"] == "";
+        match named(&all, &one["name"]) {
+            Some(at) => all[at] = one.clone(),
+            None if claim => {}
+            None => all.push(one.clone()),
+        }
+    }
+    if all.is_empty() {
+        entry.remove("environment");
+    } else {
+        entry.insert("environment".to_owned(), all.into());
+    }
+    entry
+}
+
+/// Every key of `mine` that differs from `base`, but those in `without`.
+fn apply(
+    entry: &mut Map<String, Value>,
+    base: &Map<String, Value>,
+    mine: &Map<String, Value>,
+    without: &[&str],
+) {
+    let keys: BTreeSet<&String> = base.keys().chain(mine.keys()).collect();
+    for key in keys {
+        if without.contains(&key.as_str()) || base.get(key) == mine.get(key) {
+            continue;
+        }
+        match mine.get(key) {
+            Some(value) => entry.insert(key.clone(), value.clone()),
+            None => entry.remove(key),
+        };
+    }
+}
+
 /// What is asked before an instance is removed (`confirmProviderInstanceRemoval`): the question,
 /// and what it takes with it.
 #[must_use]
 pub fn removal_question(entry: &Map<String, Value>, reset: bool) -> (String, String) {
     let name = instance_name(entry);
-    let mut said = "Its saved settings, including any custom binary path, will be removed.".into();
+    // The web app names only the settings; what else goes cannot be brought back either.
+    let mut said = "Its saved settings, including any custom binary path, will be removed. \
+                    Its keys and variables are deleted."
+        .to_owned();
     if !reset {
+        said.push_str(" Threads that use it need another provider.");
         return (format!("Remove the {name} provider instance?"), said);
     }
     let enabled = entry.get("enabled") != Some(&Value::Bool(false));
@@ -1003,6 +1078,32 @@ mod tests {
     }
 
     #[test]
+    fn a_held_change_is_made_on_what_the_server_has() {
+        let claim = json!({"name": "KEY", "value": "", "sensitive": true, "valueRedacted": true});
+        // A key was sent, and then the name was changed and a variable added.
+        let base = object(json!({"driver": "claudeAgent", "environment": [claim]}));
+        let mine = object(json!({"driver": "claudeAgent", "displayName": "Work",
+            "config": {"homePath": "/w"},
+            "environment": [claim, {"name": "A", "value": "1", "sensitive": false}]}));
+        // The key was refused: it is not claimed, and the rest is made.
+        let theirs = object(json!({"driver": "claudeAgent", "enabled": false}));
+        assert_eq!(
+            Value::from(rebase(&base, &mine, &theirs)),
+            json!({"driver": "claudeAgent", "enabled": false, "displayName": "Work",
+                "config": {"homePath": "/w"},
+                "environment": [{"name": "A", "value": "1", "sensitive": false}]})
+        );
+        // It was taken: it stays as the server has it.
+        let theirs = object(json!({"driver": "claudeAgent", "environment": [claim]}));
+        let made = rebase(&base, &mine, &theirs);
+        assert_eq!(made["environment"][0], claim);
+        assert_eq!(made["environment"][1]["name"], "A");
+        // Taken away while waiting.
+        let none = object(json!({"driver": "claudeAgent"}));
+        assert_eq!(rebase(&base, &none, &theirs), none);
+    }
+
+    #[test]
     fn a_refusal_never_repeats_a_secret() {
         let entry = object(json!({"driver": "opencode",
             "config": {"serverPassword": "pw-invented"},
@@ -1040,6 +1141,12 @@ mod tests {
             removal_question(&entry, false).0,
             "Remove the Work provider instance?"
         );
+        let said = removal_question(&entry, false).1;
+        assert!(
+            said.ends_with("Threads that use it need another provider."),
+            "{said}"
+        );
+        assert!(said.contains("keys and variables are deleted"), "{said}");
         let off = object(json!({"driver": "pi"}));
         let (title, said) = removal_question(&off, true);
         assert_eq!(title, "Reset the Pi provider to its defaults?");

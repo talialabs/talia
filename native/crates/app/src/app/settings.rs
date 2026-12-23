@@ -284,23 +284,6 @@ impl Main {
         });
     }
 
-    /// Takes all settings as the answer of a change said them.
-    pub(super) fn settings_saved(&mut self, settings: Value) {
-        if self.settings.config.saved(settings) {
-            self.settings.reread();
-            self.aim_drafts();
-        }
-    }
-
-    pub fn enable_provider(&mut self, instance: &str, driver: &str, on: bool) {
-        let mut payload = settings::enable(&self.settings.config, instance, driver, on);
-        // On top of a change of this entry that the server has not answered yet.
-        let mut entry = self.provider_entry(instance, driver);
-        entry.insert("enabled".to_owned(), on.into());
-        payload["providerInstanceMutation"]["instance"] = entry.into();
-        self.change_settings(payload);
-    }
-
     /// Follows the server's configuration from now on: every new connection asks again.
     pub fn watch_config(&mut self) {
         let follow = Follow::always(settings::SUBSCRIBE, settings::subscribe());

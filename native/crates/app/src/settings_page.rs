@@ -562,13 +562,23 @@ fn providers(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
             });
         let switch = switch(look, one.enabled)
             .key(format!("enable-{}", one.instance))
-            .label(format!("Enable {}", one.name))
-            .on_press(move |app: &mut App| {
+            .label(format!("Enable {}", one.name));
+        let switch = if main.removing_provider(&one.instance) {
+            switch.aria_disabled(true).opacity(0.5)
+        } else {
+            switch.on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.enable_provider(&instance, &driver, !enabled);
                 }
-            });
-        let line = row().px(10.0).gap(8.0).radius(8.0).items_center();
+            })
+        };
+        // Instances come and go; each row keeps its own switch.
+        let line = row()
+            .key(format!("provider-line-{}", one.instance))
+            .px(10.0)
+            .gap(8.0)
+            .radius(8.0)
+            .items_center();
         let line = if on { line.fill(look.hover) } else { line };
         line.child(entry).child(switch)
     });
@@ -657,13 +667,9 @@ fn detail(look: &Look, main: &Main, one: &Provider) -> El {
         ));
     }
     rows.extend(providers_view::name_row(look, main, one));
-    rows.extend(crate::usage_view::access_setting(
-        look,
-        main,
-        &one.instance,
-        &one.driver,
-        &one.name,
-    ));
+    let access =
+        crate::usage_view::access_setting(look, main, &one.instance, &one.driver, &one.name);
+    rows.extend(access.map(|row| row.key("provider-row-access")));
     col()
         .key("provider-detail")
         .gap(10.0)

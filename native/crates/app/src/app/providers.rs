@@ -5,14 +5,14 @@
 //! A secret lives only in its field (a secure `TextEdit`) and in the request that carries it; the
 //! field is emptied as the request leaves. Nothing here is `Debug`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use rune::TextEdit;
 use rune_kit::Hsv;
 use serde_json::{Map, Value};
 use talia_native_client::providers::{self, Control, Driver, Field, Row, Variable};
 use talia_native_client::settings::{self, UPDATE};
-use talia_native_client::{Call, Refusal};
+use talia_native_client::{Call, NOT_REACHED, Refusal};
 
 use super::Main;
 use super::notices::Notice;
@@ -89,14 +89,20 @@ fn edit_for(field: &Field, value: &str) -> TextEdit {
 /// One row of the variables.
 pub struct RowDraft {
     pub id: u64,
+    /// As the entry that changes are made on has it, what is on its way included.
     pub saved: Option<Variable>,
+    /// The server's settings have it.
+    pub acked: bool,
+    /// The server's settings keep a secret for it.
+    pub stored: bool,
     pub name: TextEdit,
     pub value: TextEdit,
     pub sensitive: bool,
 }
 
 impl RowDraft {
-    fn saved(id: u64, variable: Variable) -> Self {
+    fn saved(id: u64, variable: Variable, theirs: &[Variable]) -> Self {
+        let theirs = theirs.iter().find(|one| one.name == variable.name);
         let value = if variable.sensitive {
             secret()
         } else {
@@ -104,11 +110,18 @@ impl RowDraft {
         };
         Self {
             id,
+            acked: theirs.is_some(),
+            stored: theirs.is_some_and(|one| one.saved_secret),
             name: TextEdit::new(variable.name.clone()),
             value,
             sensitive: variable.sensitive,
             saved: Some(variable),
         }
+    }
+
+    /// Whether the server has it or has been sent it, so that changing it asks the server.
+    fn is_known(&self) -> bool {
+        self.acked || self.saved.is_some()
     }
 
     /// Whether the row holds back every edit of the variables.
@@ -118,8 +131,8 @@ impl RowDraft {
     }
 
     fn row(&self) -> Row {
-        let typed = !self.value.text.is_empty();
-        let kept = self.saved.is_some() && self.sensitive && !typed;
+        // A secret field that is empty keeps what there is.
+        let kept = self.sensitive && self.value.text.is_empty();
         let referenced = self.saved.as_ref().is_some_and(|one| one.from.is_some());
         Row {
             saved: self.saved.as_ref().map(|one| one.name.clone()),
@@ -134,8 +147,9 @@ impl RowDraft {
 pub struct Editor {
     pub instance: String,
     pub driver: String,
-    /// The entry the fields stand for.
+    /// The entry the fields stand for, and the server's own.
     seen: Entry,
+    theirs: Entry,
     pub name: TextEdit,
     pub colour: Colour,
     pub fields: Vec<(&'static str, TextEdit)>,
@@ -156,7 +170,7 @@ fn text_of<'a>(entry: &'a Entry, key: &str) -> &'a str {
 }
 
 impl Editor {
-    fn new(instance: String, driver: String, entry: Entry, rows: &mut u64) -> Self {
+    fn new(instance: String, driver: String, entry: Entry, theirs: Entry, rows: &mut u64) -> Self {
         let mut editor = Self {
             name: TextEdit::new(text_of(&entry, "displayName")),
             colour: Colour::new(text_of(&entry, "accentColor")),
@@ -170,17 +184,19 @@ impl Editor {
             env: env_of(&driver).iter().map(|_| secret()).collect(),
             rows: Vec::new(),
             seen: Entry::new(),
+            theirs: Entry::new(),
             instance,
             driver,
         };
-        editor.variables_of(&entry, rows);
+        editor.variables_of(&entry, &theirs, rows);
         editor.seen = entry;
+        editor.theirs = theirs;
         editor
     }
 
     /// Takes what changed elsewhere, and leaves what somebody is typing.
-    fn reseed(&mut self, entry: Entry, rows: &mut u64) {
-        if self.seen == entry {
+    fn reseed(&mut self, entry: Entry, theirs: Entry, rows: &mut u64) {
+        if self.seen == entry && self.theirs == theirs {
             return;
         }
         if self.name.text == text_of(&self.seen, "displayName") {
@@ -205,11 +221,13 @@ impl Editor {
                 *edit = TextEdit::new(now);
             }
         }
-        self.variables_of(&entry, rows);
+        self.variables_of(&entry, &theirs, rows);
         self.seen = entry;
+        self.theirs = theirs;
     }
 
-    fn variables_of(&mut self, entry: &Entry, ids: &mut u64) {
+    fn variables_of(&mut self, entry: &Entry, theirs: &Entry, ids: &mut u64) {
+        let theirs = providers::variables(theirs, env_of(&self.driver));
         let mut old = std::mem::take(&mut self.rows);
         for variable in providers::variables(entry, env_of(&self.driver)) {
             let at = old.iter().position(|row| match &row.saved {
@@ -218,12 +236,16 @@ impl Editor {
             });
             let Some(at) = at else {
                 *ids += 1;
-                self.rows.push(RowDraft::saved(*ids, variable));
+                self.rows.push(RowDraft::saved(*ids, variable, &theirs));
                 continue;
             };
             let before = old.remove(at);
-            let mut row = RowDraft::saved(before.id, variable);
+            let mut row = RowDraft::saved(before.id, variable, &theirs);
             // What is being typed stays.
+            let sent_as = before.saved.as_ref().map(|one| one.name.as_str());
+            if sent_as.is_some_and(|name| before.name.text.trim() != name) {
+                row.name = before.name;
+            }
             let was = before.saved.as_ref().map(|one| one.value.as_str());
             let typed = if row.sensitive {
                 before.sensitive && !before.value.text.is_empty()
@@ -235,9 +257,14 @@ impl Editor {
             }
             self.rows.push(row);
         }
-        // A row that was never saved stays; one that was removed elsewhere goes.
-        self.rows
-            .extend(old.into_iter().filter(|row| row.saved.is_none()));
+        // A row the server never had stays, also after it refused it; one that was removed
+        // elsewhere goes.
+        let unsent = old.into_iter().filter(|row| !row.acked);
+        self.rows.extend(unsent.map(|row| RowDraft {
+            saved: None,
+            stored: false,
+            ..row
+        }));
     }
 }
 
@@ -281,6 +308,8 @@ impl Draft {
 
 /// The wizard that adds a provider.
 pub struct Adding {
+    /// Which opening of the wizard this is: an answer for an earlier one closes nothing.
+    number: u64,
     pub step: usize,
     pub driver: &'static str,
     pub more: bool,
@@ -340,11 +369,37 @@ pub struct State {
     /// Entries sent and not yet answered, without their secrets: the next change starts from them.
     ahead: HashMap<String, Entry>,
     unanswered: HashMap<String, u32>,
+    /// Instances with an unanswered change that carries a typed secret: the next one waits.
+    secret_out: HashSet<String>,
+    waiting: HashMap<String, Waiting>,
+    /// Instances whose removal is unanswered: nothing is sent for them.
+    removing: HashSet<String>,
+    wizards: u64,
     /// A new instance whose sign-in opens as soon as the server lists it.
     sign_in_next: Option<String>,
     rows: u64,
     open_select: Option<(Scope, &'static str)>,
 }
+
+/// A change that waits for the answer to one with a secret.
+struct Waiting {
+    /// The entry it was first made on, without secrets.
+    base: Entry,
+    /// What it is to be, typed secrets included.
+    mine: Entry,
+    said: Said,
+}
+
+/// Where a change that was refused says so.
+#[derive(Clone, Copy)]
+enum Said {
+    /// A message of this title over the window.
+    Notice(&'static str),
+    /// The line at the head of the settings page.
+    Page,
+}
+
+const UPDATE_FAILED: &str = "Could not update provider instance";
 
 /// A press does not answer a question until a double click would be over, at the least this long.
 const DOUBLE_CLICK: f64 = 0.4;
@@ -370,18 +425,37 @@ impl Main {
         self.providers.open_select
     }
 
-    /// The entry of an instance with what is on its way to the server.
+    /// The entry of an instance with what is on its way to the server, without secrets.
     #[must_use]
     pub fn provider_entry(&self, instance: &str, driver: &str) -> Entry {
-        self.providers
-            .ahead
-            .get(instance)
+        providers::redacted(&self.composing(instance, driver))
+    }
+
+    /// The entry the next change is made on: what waits, else what was sent, else the server's.
+    fn composing(&self, instance: &str, driver: &str) -> Entry {
+        let state = &self.providers;
+        let waiting = state.waiting.get(instance).map(|one| &one.mine);
+        waiting
+            .or_else(|| state.ahead.get(instance))
             .cloned()
             .unwrap_or_else(|| providers::entry(self.server_config(), instance, driver))
     }
 
+    /// Whether the instance is being removed, and so cannot be changed.
+    #[must_use]
+    pub fn removing_provider(&self, instance: &str) -> bool {
+        self.providers.removing.contains(instance)
+    }
+
     /// Makes the fields those of the shown instance, and drops them when no provider is shown.
     pub(super) fn sync_providers(&mut self) {
+        if self.settings_page().is_none() {
+            // What waits is sent only while the settings are open; over the window it is said.
+            if self.providers.waiting.drain().count() > 0 {
+                let why = "Your last change was not sent.";
+                self.say_unsent(Said::Notice(UPDATE_FAILED), why);
+            }
+        }
         if self.settings_page() != Some(Page::Providers) {
             self.providers.editor = None;
             self.providers.adding = None;
@@ -393,15 +467,17 @@ impl Main {
         let picked = self.picked_provider();
         let all = settings::providers(self.server_config());
         let picked = picked.and_then(|id| all.into_iter().find(|one| one.instance == id));
+        let picked = picked.filter(|one| !self.removing_provider(&one.instance));
         let Some(picked) = picked else {
             self.providers.editor = None;
             return;
         };
         let entry = self.provider_entry(&picked.instance, &picked.driver);
+        let theirs = providers::entry(self.server_config(), &picked.instance, &picked.driver);
         let state = &mut self.providers;
         match &mut state.editor {
             Some(editor) if editor.instance == picked.instance => {
-                editor.reseed(entry, &mut state.rows);
+                editor.reseed(entry, theirs, &mut state.rows);
             }
             _ => {
                 state.open_select = None;
@@ -409,6 +485,7 @@ impl Main {
                     picked.instance,
                     picked.driver,
                     entry,
+                    theirs,
                     &mut state.rows,
                 ));
             }
@@ -511,28 +588,99 @@ impl Main {
 
     // The shown instance.
 
-    /// Sends the whole entry of an instance. `failed` is what is said when the server refuses.
-    fn save_entry(&mut self, instance: &str, entry: Entry, failed: &'static str) {
-        if entry == self.provider_entry(instance, text_of(&entry, "driver")) {
+    /// Sends the whole entry of an instance, or holds it until a secret on its way is answered.
+    fn save_entry(&mut self, instance: &str, entry: Entry, said: Said) {
+        let driver = text_of(&entry, "driver").to_owned();
+        if self.removing_provider(instance) || entry == self.composing(instance, &driver) {
             return;
         }
+        let waits = self.providers.waiting.contains_key(instance);
+        if waits || self.providers.secret_out.contains(instance) {
+            let base = self.provider_entry(instance, &driver);
+            let waiting = &mut self.providers.waiting;
+            let one = waiting.entry(instance.to_owned()).or_insert(Waiting {
+                base,
+                mine: Entry::new(),
+                said,
+            });
+            one.mine = entry;
+            one.said = said;
+        } else {
+            self.send_entry(instance, entry, said);
+        }
+        self.sync_providers();
+    }
+
+    fn send_entry(&mut self, instance: &str, entry: Entry, said: Said) {
+        let driver = text_of(&entry, "driver").to_owned();
         let secrets = providers::typed_secrets(&entry);
+        let on = |entry: &Entry| entry.get("enabled") != Some(&Value::Bool(false));
+        let turned_off = !on(&entry) && on(&self.composing(instance, &driver));
+        let mut payload = providers::upsert(instance, entry.clone());
+        if turned_off {
+            // Also what goes with switching it off.
+            let off = settings::enable(self.server_config(), instance, &driver, false);
+            payload["patch"] = off["patch"].clone();
+        }
         let state = &mut self.providers;
         state
             .ahead
             .insert(instance.to_owned(), providers::redacted(&entry));
         *state.unanswered.entry(instance.to_owned()).or_default() += 1;
-        let payload = providers::upsert(instance, entry);
+        let secret = !secrets.is_empty();
+        if secret {
+            state.secret_out.insert(instance.to_owned());
+        }
         let instance = instance.to_owned();
         self.settings_trying();
         self.call(
             Call::change(UPDATE, payload).private(),
             move |main, answer| {
+                let lost = broke(&answer);
                 main.entry_answered(&instance);
-                main.provider_changed(answer, failed, &secrets);
+                if secret {
+                    main.providers.secret_out.remove(&instance);
+                }
+                main.provider_changed(answer, said, &secrets);
+                if secret {
+                    main.send_waiting(&instance, lost);
+                }
             },
         );
+    }
+
+    /// Makes the change that waited, on the entry the server has now. After a broken connection it
+    /// is not sent at all.
+    fn send_waiting(&mut self, instance: &str, lost: bool) {
+        // Its removal decides first.
+        if self.removing_provider(instance) {
+            return;
+        }
+        let Some(waiting) = self.providers.waiting.remove(instance) else {
+            return;
+        };
+        let driver = text_of(&waiting.mine, "driver").to_owned();
+        let gone = instance != driver && !providers::is_saved(self.server_config(), instance);
+        if lost {
+            let why = "The connection broke, so your last change was not sent.";
+            self.say_unsent(waiting.said, why);
+        } else if gone {
+            self.say_unsent(waiting.said, "Your last change was not sent.");
+        } else {
+            let theirs = providers::entry(self.server_config(), instance, &driver);
+            let entry = providers::rebase(&waiting.base, &waiting.mine, &theirs);
+            self.save_entry(instance, entry, waiting.said);
+        }
         self.sync_providers();
+    }
+
+    fn say_unsent(&mut self, said: Said, why: &str) {
+        match said {
+            Said::Notice(title) => {
+                self.notify(Notice::error(title).text(why.to_owned()));
+            }
+            Said::Page => self.settings_failed(why.to_owned()),
+        }
     }
 
     fn entry_answered(&mut self, instance: &str) {
@@ -549,7 +697,7 @@ impl Main {
     fn provider_changed(
         &mut self,
         answer: Result<Value, Refusal>,
-        failed: &str,
+        said: Said,
         secrets: &[String],
     ) -> bool {
         let done = match answer {
@@ -559,7 +707,12 @@ impl Main {
             }
             Err(refusal) => {
                 let words = providers::refusal_words(&refusal.text, secrets);
-                self.notify(Notice::error(failed).text(words));
+                match said {
+                    Said::Notice(title) => {
+                        self.notify(Notice::error(title).text(words));
+                    }
+                    Said::Page => self.settings_failed(words),
+                }
                 false
             }
         };
@@ -567,16 +720,23 @@ impl Main {
         done
     }
 
+    /// The switch of an instance in the list.
+    pub fn enable_provider(&mut self, instance: &str, driver: &str, on: bool) {
+        let mut entry = self.composing(instance, driver);
+        entry.insert("enabled".to_owned(), on.into());
+        self.save_entry(instance, entry, Said::Page);
+    }
+
     /// Changes the shown instance's entry.
     fn edit_shown(&mut self, edit: impl FnOnce(&mut Entry, &mut Editor)) {
         let Some(mut editor) = self.providers.editor.take() else {
             return;
         };
-        let mut entry = self.provider_entry(&editor.instance, &editor.driver);
+        let mut entry = self.composing(&editor.instance, &editor.driver);
         edit(&mut entry, &mut editor);
         let instance = editor.instance.clone();
         self.providers.editor = Some(editor);
-        self.save_entry(&instance, entry, "Could not update provider instance");
+        self.save_entry(&instance, entry, Said::Notice(UPDATE_FAILED));
     }
 
     pub fn commit_provider_name(&mut self) {
@@ -635,6 +795,24 @@ impl Main {
                 providers::set_field(entry, field, &std::mem::replace(edit, secret()).text);
             }
         });
+    }
+
+    /// Puts the saved text back into a field that was being written in. False when it has it.
+    pub fn revert_config(&mut self, key: &'static str) -> bool {
+        let Some(editor) = &self.providers.editor else {
+            return false;
+        };
+        let entry = self.composing(&editor.instance, &editor.driver);
+        let saved = providers::config_value(&entry, key).to_owned();
+        let editor = self.providers.editor.as_mut();
+        let edit = editor.and_then(|one| one.fields.iter_mut().find(|(one, _)| *one == key));
+        match edit {
+            Some((_, edit)) if edit.text != saved => {
+                *edit = TextEdit::new(saved);
+                true
+            }
+            _ => false,
+        }
     }
 
     pub fn clear_config(&mut self, key: &'static str) {
@@ -704,6 +882,8 @@ impl Main {
             editor.rows.push(RowDraft {
                 id,
                 saved: None,
+                acked: false,
+                stored: false,
                 name: TextEdit::new(""),
                 value: secret(),
                 sensitive: true,
@@ -711,11 +891,13 @@ impl Main {
         }
     }
 
-    /// Saves the variables; a row that cannot be saved holds all of them back.
-    pub fn commit_variables(&mut self) {
+    /// Saves the variables. False when a row that cannot be saved holds all of them back.
+    pub fn commit_variables(&mut self) -> bool {
+        let mut sent = true;
         self.edit_shown(|entry, editor| {
             let rows: Vec<Row> = editor.rows.iter().map(RowDraft::row).collect();
-            if !providers::set_variables(entry, env_of(&editor.driver), &rows) {
+            sent = providers::set_variables(entry, env_of(&editor.driver), &rows);
+            if !sent {
                 return;
             }
             for row in &mut editor.rows {
@@ -724,30 +906,66 @@ impl Main {
                 }
             }
         });
+        sent
     }
 
+    /// Return or "Save" in a row: says why nothing was saved.
+    pub fn save_variables(&mut self) {
+        if !self.commit_variables() {
+            self.say_blocked();
+        }
+    }
+
+    fn say_blocked(&mut self) {
+        self.notify(Notice::error("Fix the variable name first"));
+    }
+
+    /// The cross of a row. When that cannot be sent the row is put back: it is still saved.
     pub fn remove_variable(&mut self, id: u64) {
-        if let Some(editor) = &mut self.providers.editor {
-            editor.rows.retain(|one| one.id != id);
+        let Some(editor) = &mut self.providers.editor else {
+            return;
+        };
+        let Some(at) = editor.rows.iter().position(|one| one.id == id) else {
+            return;
+        };
+        let row = editor.rows.remove(at);
+        if self.commit_variables() || !row.is_known() {
+            return;
         }
-        self.commit_variables();
+        if let Some(editor) = &mut self.providers.editor {
+            editor.rows.insert(at, row);
+        }
+        self.say_blocked();
     }
 
+    /// The lock of a row. When that cannot be sent it is put back.
     pub fn toggle_sensitive(&mut self, id: u64) {
-        if let Some(editor) = &mut self.providers.editor
-            && let Some(row) = editor.rows.iter_mut().find(|one| one.id == id)
-        {
-            row.sensitive = !row.sensitive;
-            row.value = if row.sensitive {
-                let mut edit = secret();
-                edit.insert(&row.value.text);
-                edit
-            } else {
-                // What was typed masked is not shown by taking the mask off.
-                TextEdit::new("")
-            };
+        let Some(editor) = &mut self.providers.editor else {
+            return;
+        };
+        let Some(row) = editor.rows.iter_mut().find(|one| one.id == id) else {
+            return;
+        };
+        row.sensitive = !row.sensitive;
+        let value = if row.sensitive {
+            let mut edit = secret();
+            edit.insert(&row.value.text);
+            edit
+        } else {
+            // What was typed masked is not shown by taking the mask off.
+            TextEdit::new("")
+        };
+        let before = std::mem::replace(&mut row.value, value);
+        let known = row.is_known();
+        if self.commit_variables() || !known {
+            return;
         }
-        self.commit_variables();
+        let editor = self.providers.editor.as_mut();
+        if let Some(row) = editor.and_then(|one| one.rows.iter_mut().find(|one| one.id == id)) {
+            row.sensitive = !row.sensitive;
+            row.value = before;
+        }
+        self.say_blocked();
     }
 
     // Removing.
@@ -788,20 +1006,31 @@ impl Main {
             "Could not delete provider instance"
         };
         let payload = providers::remove(&asking.instance);
+        self.providers.removing.insert(asking.instance.clone());
         self.settings_trying();
         self.call(Call::change(UPDATE, payload), move |main, answer| {
-            let done = main.provider_changed(answer, failed, &[]);
-            if done && !asking.reset && main.shown_provider() == Some(&asking.instance) {
+            let lost = broke(&answer);
+            main.providers.removing.remove(&asking.instance);
+            let done = main.provider_changed(answer, Said::Notice(failed), &[]);
+            if !done {
+                main.send_waiting(&asking.instance, lost);
+                return;
+            }
+            main.providers.waiting.remove(&asking.instance);
+            if !asking.reset && main.shown_provider() == Some(&asking.instance) {
                 main.forget_provider();
                 main.sync_providers();
             }
         });
+        self.sync_providers();
     }
 
     // Adding.
 
     pub fn open_add_provider(&mut self) {
+        self.providers.wizards += 1;
         let mut adding = Adding {
+            number: self.providers.wizards,
             step: 0,
             driver: providers::DRIVERS[0].kind,
             more: false,
@@ -897,6 +1126,7 @@ impl Main {
             return;
         }
         adding.saving = true;
+        let number = adding.number;
         let driver = adding.driver();
         let id = adding.draft().id.text.clone();
         let entry = adding.entry();
@@ -913,28 +1143,48 @@ impl Main {
         }
         let secrets = providers::typed_secrets(&entry);
         let payload = providers::create(&id, entry);
+        let secret = !secrets.is_empty();
+        if secret {
+            self.providers.secret_out.insert(id.clone());
+        }
         self.settings_trying();
         self.call(
             Call::change(UPDATE, payload).private(),
             move |main, answer| {
-                if !main.provider_changed(answer, "Could not add provider instance", &secrets) {
-                    if let Some(adding) = &mut main.providers.adding {
-                        adding.saving = false;
+                let lost = broke(&answer);
+                if secret {
+                    main.providers.secret_out.remove(&id);
+                }
+                let said = Said::Notice("Could not add provider instance");
+                let done = main.provider_changed(answer, said, &secrets);
+                // The wizard may have been closed, and another opened.
+                let open = main.providers.adding.as_mut();
+                let open = open.filter(|one| one.number == number);
+                let own = open.is_some();
+                if done && own {
+                    main.providers.adding = None;
+                    if main.settings_page() == Some(Page::Providers) {
+                        main.show_provider(&id);
                     }
-                    return;
+                } else if let Some(adding) = open {
+                    adding.saving = false;
                 }
-                main.providers.adding = None;
-                if main.settings_page() == Some(Page::Providers) {
-                    main.show_provider(&id);
-                }
-                if sign_in {
-                    main.providers.sign_in_next = Some(id);
+                if done && own && sign_in {
+                    main.providers.sign_in_next = Some(id.clone());
                     main.sync_providers();
-                } else {
+                } else if done {
                     let said = format!("{} instance '{id}' was added.", driver.label);
                     main.notify(Notice::success("Provider instance added").text(said));
+                }
+                if secret {
+                    main.send_waiting(&id, lost);
                 }
             },
         );
     }
+}
+
+/// The connection went before the server answered, or there was none.
+fn broke(answer: &Result<Value, Refusal>) -> bool {
+    matches!(answer, Err(refusal) if refusal.tag == NOT_REACHED)
 }

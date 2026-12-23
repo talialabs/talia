@@ -154,6 +154,10 @@ fn a_typed_variable_is_masked_sent_once_and_never_shown() {
     type_in(&mut runtime, &format!("provider-var-name-{id}"), "PASS");
     type_in(&mut runtime, &format!("provider-var-value-{id}"), TYPED);
     assert!(!all_said(&runtime).contains(TYPED));
+    let (first, _) = asked(&runtime);
+    answer(&mut runtime, first, Err("Not connected."));
+    assert_eq!(words_of(&runtime, Scope::Detail, Text::RowName(id)), "PASS");
+    assert_eq!(words_of(&runtime, Scope::Detail, Text::RowValue(id)), TYPED);
     return_key(&mut runtime);
 
     let (number, payload) = asked(&runtime);
@@ -183,6 +187,8 @@ fn a_typed_variable_is_masked_sent_once_and_never_shown() {
         )
     );
     assert!(!all_said(&runtime).contains(TYPED));
+    // A variable the server never had stays.
+    assert_eq!(words_of(&runtime, Scope::Detail, Text::RowName(id)), "PASS");
 }
 
 #[test]
@@ -248,6 +254,271 @@ fn an_instance_is_removed_only_after_the_question() {
         json!({"operation": "remove", "instanceId": "claude_work"})
     );
     assert!(runtime.find("remove-provider").is_none());
+}
+
+/// The row of this variable.
+fn row_id(runtime: &Runtime<App>, name: &str) -> u64 {
+    let editor = main_of(runtime).provider_editor().expect("a card");
+    let row = { editor.rows.iter() }.find(|one| one.name.text == name);
+    row.unwrap_or_else(|| panic!("no row {name}")).id
+}
+
+/// A key is sent for a new variable and not yet answered.
+fn send_a_key(runtime: &mut Runtime<App>) -> u64 {
+    press(runtime, "provider-var-add");
+    let rows = &main_of(runtime).provider_editor().expect("a card").rows;
+    let id = rows.last().expect("the new row").id;
+    type_in(runtime, &format!("provider-var-name-{id}"), "PASS");
+    type_in(runtime, &format!("provider-var-value-{id}"), TYPED);
+    let (first, _) = asked(runtime);
+    for a in actions(runtime) {
+        if let Action::Call { number, call } = a {
+            eprintln!("DBG before {number} {}", call.payload);
+        }
+    }
+    return_key(runtime);
+    for a in actions(runtime) {
+        if let Action::Call { number, call } = a {
+            eprintln!("DBG after {number} {}", call.payload);
+        }
+    }
+    let (number, _) = asked(runtime);
+    assert_ne!(first, number);
+    answer(runtime, first, Ok(as_it_is(runtime)));
+    number
+}
+
+/// The settings the server has, as an answer says them.
+fn as_it_is(runtime: &Runtime<App>) -> Value {
+    main_of(runtime).server_config().settings().clone()
+}
+
+fn rename(runtime: &mut Runtime<App>, to: &str) {
+    type_in(runtime, "provider-name", to);
+    return_key(runtime);
+}
+
+fn saved_variables(payload: &Value) -> &Value {
+    &payload["providerInstanceMutation"]["instance"]["environment"]
+}
+
+fn server_variables() -> Value {
+    json!([
+        {"name": "ANTHROPIC_BASE_URL", "value": "https://api.example.com", "sensitive": false},
+        {"name": "ANTHROPIC_API_KEY", "value": "", "sensitive": true, "valueRedacted": true},
+    ])
+}
+
+#[test]
+fn a_change_waits_for_a_key_and_is_made_on_what_the_server_has() {
+    let mut runtime = tall("providers-second");
+    let key = send_a_key(&mut runtime);
+    let sent = actions(&runtime).len();
+    rename(&mut runtime, "Night");
+    assert_eq!(actions(&runtime).len(), sent, "it was not held");
+
+    answer(&mut runtime, key, Err("No."));
+    let (number, payload) = asked(&runtime);
+    assert_ne!(number, key);
+    let instance = &payload["providerInstanceMutation"]["instance"];
+    assert_eq!(instance["displayName"], "Night");
+    // Neither the refused variable nor a claim that the server keeps it.
+    assert_eq!(saved_variables(&payload), &server_variables());
+}
+
+#[test]
+fn a_change_held_for_a_key_keeps_the_key_the_server_took() {
+    let mut runtime = tall("providers-second");
+    let key = send_a_key(&mut runtime);
+    rename(&mut runtime, "Night");
+    let mut stored = server_variables();
+    let pass = json!({"name": "PASS", "value": "", "sensitive": true, "valueRedacted": true});
+    stored.as_array_mut().expect("a list").push(pass);
+    let entry = json!({"driver": "claudeAgent", "displayName": "Work",
+        "config": {"homePath": "/home/keeper/.claude-work"}, "environment": stored});
+    let settings = json!({"providerInstances": {"claude_work": entry}});
+    answer(&mut runtime, key, Ok(settings));
+    let (_, payload) = asked(&runtime);
+    assert_eq!(saved_variables(&payload), &stored);
+    let instance = &payload["providerInstanceMutation"]["instance"];
+    assert_eq!(instance["displayName"], "Night");
+}
+
+#[test]
+fn a_held_change_is_not_sent_later_after_a_broken_connection_or_closed_settings() {
+    let mut runtime = tall("providers-second");
+    let key = send_a_key(&mut runtime);
+    rename(&mut runtime, "Night");
+    let sent = actions(&runtime).len();
+    let main = runtime.state.main_mut().expect("the main screen");
+    let answer_of_nobody = Err(Refusal {
+        tag: talia_native_client::NOT_REACHED.into(),
+        text: "The connection broke before the server answered.".into(),
+    });
+    main.heard(Event::Answered {
+        number: key,
+        answer: answer_of_nobody,
+    });
+    settle(&mut runtime);
+    assert_eq!(actions(&runtime).len(), sent);
+    let said = main_of(&runtime).notices_said();
+    let unsent = "The connection broke, so your last change was not sent.";
+    assert!(
+        said.iter().any(|one| one.2.as_deref() == Some(unsent)),
+        "{said:?}"
+    );
+
+    let mut runtime = tall("providers-second");
+    let key = send_a_key(&mut runtime);
+    rename(&mut runtime, "Night");
+    let sent = actions(&runtime).len();
+    press(&mut runtime, "close-settings");
+    assert_eq!(
+        toasted(&runtime),
+        toast(
+            "Could not update provider instance",
+            "Your last change was not sent."
+        )
+    );
+    answer(&mut runtime, key, Ok(json!({})));
+    assert_eq!(actions(&runtime).len(), sent);
+}
+
+#[test]
+fn a_switch_stays_off_when_the_name_is_changed_before_the_answer() {
+    let mut runtime = tall("providers-second");
+    press(&mut runtime, "enable-claude_work");
+    let (_, payload) = asked(&runtime);
+    assert_eq!(
+        payload["providerInstanceMutation"]["instance"]["enabled"],
+        false
+    );
+    rename(&mut runtime, "Night");
+    let (_, payload) = asked(&runtime);
+    let instance = &payload["providerInstanceMutation"]["instance"];
+    assert_eq!(instance["displayName"], "Night");
+    assert_eq!(instance["enabled"], false);
+}
+
+/// Presses "Confirm" once a double click is over.
+fn remove_it(runtime: &mut Runtime<App>) -> u64 {
+    press(runtime, "provider-delete");
+    for _ in 0..8 {
+        runtime.frame(0.1);
+    }
+    press(runtime, "remove-confirm");
+    asked(runtime).0
+}
+
+#[test]
+fn nothing_is_sent_for_an_instance_that_is_being_removed() {
+    let mut runtime = tall("providers-second");
+    let key = send_a_key(&mut runtime);
+    rename(&mut runtime, "Night");
+    let removal = remove_it(&mut runtime);
+    let sent = actions(&runtime).len();
+    // Its card cannot be written in, and its switch does nothing.
+    for gone in ["provider-name", "provider-var-add", "provider-delete"] {
+        assert!(runtime.find(gone).is_none(), "{gone}");
+    }
+    press(&mut runtime, "enable-claude_work");
+    let settings = as_it_is(&runtime);
+    answer(&mut runtime, key, Ok(settings));
+    assert_eq!(actions(&runtime).len(), sent);
+    answer(&mut runtime, removal, Ok(json!({})));
+    assert_eq!(actions(&runtime).len(), sent);
+
+    // A removal that is refused gives the card back, and what waited is then made.
+    let mut runtime = tall("providers-second");
+    let key = send_a_key(&mut runtime);
+    rename(&mut runtime, "Night");
+    let removal = remove_it(&mut runtime);
+    let settings = as_it_is(&runtime);
+    answer(&mut runtime, key, Ok(settings));
+    let sent = actions(&runtime).len();
+    answer(&mut runtime, removal, Err("No."));
+    assert_eq!(actions(&runtime).len(), sent + 1);
+    let (_, payload) = asked(&runtime);
+    let instance = &payload["providerInstanceMutation"]["instance"];
+    assert_eq!(instance["displayName"], "Night");
+    assert!(runtime.find("provider-name").is_some());
+}
+
+#[test]
+fn a_cross_or_a_lock_that_cannot_be_sent_is_put_back() {
+    let mut runtime = tall("providers-second");
+    press(&mut runtime, "provider-var-add");
+    let rows = &main_of(&runtime).provider_editor().expect("a card").rows;
+    let bad = rows.last().expect("the new row").id;
+    type_in(&mut runtime, &format!("provider-var-name-{bad}"), "MY-KEY");
+    let key = row_id(&runtime, "ANTHROPIC_API_KEY");
+    let url = row_id(&runtime, "ANTHROPIC_BASE_URL");
+    let sent = actions(&runtime).len();
+    let blocked = toast("Fix the variable name first", "");
+
+    press(&mut runtime, &format!("provider-var-remove-{key}"));
+    assert_eq!(row_id(&runtime, "ANTHROPIC_API_KEY"), key);
+    assert_eq!(toasted(&runtime), blocked);
+    press(&mut runtime, "close");
+
+    press(&mut runtime, &format!("provider-var-sensitive-{url}"));
+    let rows = &main_of(&runtime).provider_editor().expect("a card").rows;
+    let row = rows.iter().find(|one| one.id == url).expect("the row");
+    assert!(!row.sensitive);
+    assert_eq!(row.value.text, "https://api.example.com");
+    assert_eq!(toasted(&runtime), blocked);
+    press(&mut runtime, "close");
+
+    type_in(&mut runtime, &format!("provider-var-value-{key}"), TYPED);
+    return_key(&mut runtime);
+    assert_eq!(toasted(&runtime), blocked);
+    assert_eq!(actions(&runtime).len(), sent);
+}
+
+#[test]
+fn a_wizard_that_was_closed_closes_no_other() {
+    let mut runtime = tall("settings-providers");
+    let open = |runtime: &mut Runtime<App>, label: &str| {
+        press(runtime, "add-provider");
+        press(runtime, "add-driver-claudeAgent");
+        press(runtime, "add-next");
+        type_in(runtime, "add-label", label);
+        press(runtime, "add-next");
+    };
+    open(&mut runtime, "One");
+    press(&mut runtime, "add-instance");
+    let (first, _) = asked(&runtime);
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("add-provider-dialog").is_none());
+
+    open(&mut runtime, "Two");
+    answer(&mut runtime, first, Ok(json!({})));
+    assert!(runtime.find("add-provider-dialog").is_some());
+    assert_eq!(words_of(&runtime, Scope::Add, Text::Name), "Two");
+}
+
+#[test]
+fn escape_in_what_the_server_runs_saves_nothing() {
+    let mut runtime = tall("providers-second");
+    let sent = actions(&runtime).len();
+    for key in ["binaryPath", "launchArgs"] {
+        type_in(&mut runtime, &format!("provider-config-{key}"), "/tmp/half");
+        runtime.key(KeyEvent::from(Key::Escape));
+        settle(&mut runtime);
+        assert_eq!(words_of(&runtime, Scope::Detail, Text::Config(key)), "");
+    }
+    // Leaving the page after that sends nothing either.
+    press(&mut runtime, "close-settings");
+    assert_eq!(actions(&runtime).len(), sent);
+}
+
+#[test]
+fn a_window_that_is_none_says_why_it_is_not_saved() {
+    let mut runtime = tall("providers-second");
+    assert!(runtime.find("provider-window-error").is_none());
+    type_in(&mut runtime, "provider-config-autoCompactWindow", "300,000");
+    assert!(runtime.find("provider-window-error").is_some());
 }
 
 /// Draws as a screen would until `done`. The server needs real time for its part.
@@ -357,6 +628,12 @@ fn a_second_claude_account_is_added_used_and_removed_on_a_real_server() {
     assert!(!stored.contains(TYPED));
     // Nor in any file of the app's home.
     assert!(!holds(&home.path().join("home"), TYPED));
+    // Only the name changes: the server keeps the key, as the turn below shows.
+    rename(&mut runtime, "Day");
+    until(&mut runtime, "the new name", |_| {
+        read(&settings).contains("\"Day\"")
+    });
+    assert!(!read(&settings).contains(TYPED));
 
     // The message that it was added lies over the corner.
     press(&mut runtime, "close");
