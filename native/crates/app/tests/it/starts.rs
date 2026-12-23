@@ -6,11 +6,14 @@ use std::process::Command;
 use rune::{ElementInfo, Runtime};
 use serde_json::json;
 use talia_native::app::{App, Main};
+use talia_native_client::threads::{Mode, Ref};
+use talia_native_client::{Action, Event};
 use talia_native_testing::{Home, PROJECT, call};
 
 use crate::server::until;
-use crate::threads::on_a_real_server;
-use crate::{enter, settle};
+use crate::threads::{asked, on_a_real_server};
+use crate::window::actions;
+use crate::{enter, scene, settle};
 
 fn git(folder: &Path, args: &[&str]) -> String {
     let done = Command::new("git")
@@ -31,6 +34,9 @@ fn git(folder: &Path, args: &[&str]) -> String {
 fn main_of(runtime: &Runtime<App>) -> &Main {
     let main = runtime.state.main().expect("the main screen");
     assert_eq!(main.notice, None);
+    let mut all = runtime.elements().into_iter();
+    let alert = all.find(|one| one.role == "alert" && !one.exiting);
+    assert_eq!(alert.and_then(|one| one.accessible_name), None);
     main
 }
 
@@ -88,6 +94,8 @@ fn a_thread_takes_the_worktree_the_branch_or_no_project_on_the_real_server() {
     let home = Home::new();
     let project = home.path().join("project");
     let oil = home.path().join("oil");
+    git(&project, &["init", "-q", "-b", "main"]);
+    git(&project, &["commit", "-q", "--allow-empty", "-m", "first"]);
     git(&project, &["branch", "topic"]);
     git(&project, &["branch", "wick"]);
     git(
@@ -140,9 +148,14 @@ fn a_thread_takes_the_worktree_the_branch_or_no_project_on_the_real_server() {
     // A new branch of what was typed.
     let thread = new_thread(&mut runtime);
     press(&mut runtime, "branch");
-    until(&mut runtime, "the list", |runtime| {
-        runtime.find("ref:wick").is_some()
-    });
+    until(
+        &mut runtime,
+        "the list, with the keys in its search",
+        |runtime| {
+            let search = element(runtime, "ref-search");
+            runtime.find("ref:wick").is_some() && search.is_some_and(|one| one.caret.is_some())
+        },
+    );
     for letter in "new lamp".chars() {
         runtime.key(rune::Key::Text(letter.to_string()).into());
     }
@@ -223,4 +236,48 @@ fn a_thread_takes_the_worktree_the_branch_or_no_project_on_the_real_server() {
 
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+/// A ref that a worktree holds is looked up there first. What is chosen before that answer comes
+/// counts, and the first pick checks nothing out.
+#[test]
+fn a_pick_that_was_overtaken_checks_nothing_out() {
+    let oil = "/home/keeper/worktrees/oil";
+    let held = || Ref {
+        name: "feat/oil-level".into(),
+        worktree: Some(oil.into()),
+        ..Ref::default()
+    };
+    let other = Ref {
+        name: "main".into(),
+        ..Ref::default()
+    };
+    // The list of the pick was older than a checkout made in the worktree.
+    let moved = json!({"isRepo": true, "refs": [{"name": "wick", "current": true}]});
+    let switches = |runtime: &Runtime<App>| {
+        let all = actions(runtime).iter();
+        all.filter_map(|action| match action {
+            Action::Call { call, .. } if call.method == "vcs.switchRef" => {
+                call.payload["refName"].as_str().map(str::to_owned)
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+    };
+    let overtaken = |then: &dyn Fn(&mut Main)| {
+        let mut runtime = scene("start-modes");
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.pick_ref(held());
+        let (number, call) = asked(&runtime, "vcs.listRefs").expect("a look into the worktree");
+        assert_eq!(call.payload["cwd"], oil);
+        let main = runtime.state.main_mut().expect("the main screen");
+        then(main);
+        let answer = Ok(moved.clone());
+        main.heard(Event::Answered { number, answer });
+        switches(&runtime)
+    };
+    assert_eq!(overtaken(&|main| main.pick_ref(other.clone())), ["main"]);
+    let none: [&str; 0] = [];
+    assert_eq!(overtaken(&|main| main.choose_mode(Mode::Worktree)), none);
+    assert_eq!(overtaken(&|_| {}), ["feat/oil-level"]);
 }

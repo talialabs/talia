@@ -290,6 +290,7 @@ impl Main {
             return;
         }
         let id = draft.row.id.clone();
+        self.drop_picks();
         let taken = { self.threads.drafts.iter() }
             .any(|draft| draft.row.project_id == project && draft.stage == Stage::Writing);
         let Some(project) = self.project(project) else {
@@ -375,6 +376,7 @@ impl Main {
     /// `onEnvModeChange`: a new worktree leaves the taken one, and the switch of the remote is the
     /// setting's again.
     pub fn choose_mode(&mut self, mode: Mode) {
+        self.drop_picks();
         let mut left = false;
         if let Some(draft) = self.open_draft_mut() {
             // The base that stands on the button stays the thread's branch.

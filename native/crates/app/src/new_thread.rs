@@ -181,9 +181,13 @@ fn strip(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
             .hover_fill(look.hover)
             .child(text(words).font(TINY_MEDIUM).color(look.muted))
             .child(icon(&icons::CHEVRON_DOWN, 11.0).color(look.muted))
-            .on_press(move |app: &mut App| {
+            .on_press(move |app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
                     main.open_draft_menu(menu);
+                    // Rune moves the focus to a new field by itself only in a modal.
+                    if main.threads.menu == Some(Menu::Base) {
+                        tx.focus("ref-search", false);
+                    }
                 }
             })
     };
@@ -205,6 +209,7 @@ fn strip(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
         }
     });
     let line = row()
+        .key("strip-line")
         .h(26.0)
         .gap(8.0)
         .items_center()

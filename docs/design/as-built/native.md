@@ -163,6 +163,41 @@ on the right (where the thread runs, its changed lines, the filled context).
 - Not built: snooze, the hover button to settle, "Copy link" and the other
   entries, the menu key.
 
+## Starting a thread in other ways
+
+Row 60 of the audit, begun. `client/src/starts.rs` (rules, checked against the web
+app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
+`app/src/app/starts.rs`, `starts_view.rs`, `starts_scenes.rs`, `new_thread.rs`,
+`tests/it/starts.rs` (one walk through all of it on the real server).
+
+- Without a project ("No project" in the list of projects):
+  `projects.ensureScratch`; the draft moves once the list has that project, and
+  not if another thread or project was chosen since. The row is not there when the
+  server has no `scratchWorkspaceRoot`.
+- "Previous worktree" under "Work in"; the branch list with search, pages, switch
+  and create; the base branch of a new worktree with "Start from remote".
+- Not built, each with its web file under `apps/web/src/`: a new project
+  (`hooks/useNewProject.ts`, `projects.createNew`); a GitHub or GitLab repository
+  found by search and cloned (`CommandPalette.tsx`, `sourceControl.lookupRepository`,
+  `sourceControl.cloneRepository`; the clone's banner exists); from a pull request
+  (`PullRequestThreadDialog.tsx`, `git.resolvePullRequest`,
+  `git.preparePullRequestThread`; the thread from an issue has the picker); the
+  repositories of a project of several (`hooks/useWorktreeRepositoryChoices.ts`,
+  `workspace.listFolders`); the keyboard command `chat.newWithoutProject`.
+- Not built and needing a reviewer of its own, because it decides which commands
+  run on the machine: approving a project's worktree commands
+  (`WorktreeLayoutApprovalDialogHost.tsx`, `worktreeLayoutApproval.ts`,
+  `workspace.layoutCommands`, `workspace.approveLayoutCommands`). What a launch
+  from this app does meanwhile in a project with unapproved commands has not been
+  tried.
+- The settings page "Projects" (row 73, area `project_setup`) is not begun: its
+  files are empty and `NOT_BUILT` hides it.
+- For tests: the folder of `Home::new()` is not a git repository until the test
+  runs `git init`. A draft that holds an earlier worktree writes it into its row
+  (`Draft::hold`), where the message field's lists read the folder.
+- What surprised: Rune's `El::autofocus` moves the focus only in a modal, so a
+  list that opens from a button has to ask with `tx.focus`.
+
 ## Git, editors and pull requests
 
 `client/src/commits.rs` (what is offered, the run of `git.runStackedAction`, its

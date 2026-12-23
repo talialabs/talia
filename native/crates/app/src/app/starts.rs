@@ -4,12 +4,13 @@
 use std::collections::HashMap;
 
 use rune::TextEdit;
-use talia_native_client::Call;
 use talia_native_client::starts::{self, Folder, Previous};
 use talia_native_client::threads::{Mode, Ref, Refs, delete};
 use talia_native_client::wire::Project;
+use talia_native_client::{Call, Refusal};
 
 use super::Main;
+use super::notices::Notice;
 use super::threads::{Draft, Menu};
 
 #[derive(Default)]
@@ -64,6 +65,11 @@ impl Main {
             .is_some_and(|draft| delete::scratch(self.server_config().value(), &draft.row.root))
     }
 
+    /// Says why a start was not made, as the web app's toast does.
+    fn refused(&mut self, title: &str, refusal: &Refusal) {
+        self.notify(Notice::error(title).text(refusal.text.clone()));
+    }
+
     /// Puts the new thread that is open into the folder of threads without a project, which the
     /// server makes the first time.
     pub fn start_without_project(&mut self) {
@@ -91,10 +97,7 @@ impl Main {
                     });
                     main.open_scratch();
                 }
-                Err(refusal) => {
-                    let why = refusal.text;
-                    main.notice = Some(format!("Could not start without a project: {why}"));
-                }
+                Err(refusal) => main.refused("Could not start without a project", &refusal),
             }
         });
     }
@@ -137,6 +140,7 @@ impl Main {
             name,
             ..Ref::default()
         });
+        self.drop_picks();
         if let Some(draft) = self.open_draft_mut() {
             draft.take(Some(previous.path), branch);
         }
@@ -235,7 +239,8 @@ impl Main {
                     }
                     list.refs = Some(page);
                 }
-                Err(refusal) => main.notice = Some(refusal.text),
+                // The web app's list says nothing more than that there are none.
+                Err(_) => {}
             }
         });
     }
@@ -249,16 +254,16 @@ impl Main {
         let Some(draft) = self.new_draft() else {
             return;
         };
-        let id = draft.row.id.clone();
+        let (id, chooses_base) = (draft.row.id.clone(), draft.chooses_base());
+        self.drop_picks();
+        let number = self.starts.picked;
         // A new worktree starts from it: nothing is checked out.
-        if draft.chooses_base() {
+        if chooses_base {
             if let Some(draft) = self.open_draft_mut() {
                 draft.base = Some(picked);
             }
             return;
         }
-        self.starts.picked += 1;
-        let number = self.starts.picked;
         let Some(held) = picked.worktree.clone() else {
             self.go_to_ref(number, id, picked);
             return;
@@ -282,6 +287,11 @@ impl Main {
         });
     }
 
+    /// What an earlier pick still waits for is let go: something else was chosen since.
+    pub(super) fn drop_picks(&mut self) {
+        self.starts.picked += 1;
+    }
+
     /// The draft that a pick was made for, if it is still open and nothing was picked since.
     fn picking(&mut self, number: u64, id: &str) -> Option<&mut Draft> {
         let open = self.new_draft().is_some_and(|draft| draft.row.id == id);
@@ -292,6 +302,10 @@ impl Main {
     }
 
     fn go_to_ref(&mut self, number: u64, id: String, picked: Ref) {
+        // Something else was chosen while the worktree was asked: nothing is checked out.
+        if number != self.starts.picked || self.starts.busy {
+            return;
+        }
         let folders = &self.starts.folders;
         let Some(draft) = self.new_draft().filter(|draft| draft.row.id == id) else {
             return;
@@ -331,10 +345,7 @@ impl Main {
                     }
                     main.reload_refs();
                 }
-                Err(refusal) => {
-                    let why = refusal.text;
-                    main.notice = Some(format!("Failed to switch ref. {why}"));
-                }
+                Err(refusal) => main.refused("Failed to switch ref.", &refusal),
             }
         });
     }
@@ -350,7 +361,7 @@ impl Main {
         }
         let (id, cwd) = (draft.row.id.clone(), draft.folder().to_owned());
         self.threads.menu = None;
-        self.starts.picked += 1;
+        self.drop_picks();
         let number = self.starts.picked;
         self.starts.busy = true;
         let call = Call::change("vcs.createRef", starts::create_ref(&cwd, &name));
@@ -369,10 +380,7 @@ impl Main {
                     }
                     main.reload_refs();
                 }
-                Err(refusal) => {
-                    let why = refusal.text;
-                    main.notice = Some(format!("Failed to create and switch ref. {why}"));
-                }
+                Err(refusal) => main.refused("Failed to create and switch ref.", &refusal),
             }
         });
     }

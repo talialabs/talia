@@ -250,7 +250,6 @@ pub(crate) fn branches(app: &App, look: &Look, main: &Main, draft: &Draft) -> El
         .build(&look.kit)
         .key("ref-search")
         .radius(7.0)
-        .autofocus()
         .on_key_preview(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             let escape = event.key == Key::Escape;
             if escape && let Some(main) = app.main_mut() {

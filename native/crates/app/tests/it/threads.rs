@@ -20,7 +20,7 @@ use crate::window::{actions, main_of};
 use crate::{FRAME, enter, scene, settle};
 
 /// The newest request of a kind, and its number.
-fn asked(runtime: &Runtime<App>, method: &str) -> Option<(u64, Call)> {
+pub(crate) fn asked(runtime: &Runtime<App>, method: &str) -> Option<(u64, Call)> {
     actions(runtime)
         .iter()
         .rev()
