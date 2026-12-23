@@ -3,7 +3,31 @@
 use super::*;
 
 impl Main {
-    /// What the button beside the field does: the next question, or the message.
+    /// Says this of a thread where it is about that thread: over its field now if it is open, and
+    /// otherwise when it is opened, for as long as the words it is about are there.
+    pub(super) fn say_of(&mut self, thread: &str, said: String) {
+        if self.thread_id() == Some(thread) {
+            self.notice = Some(said);
+        } else {
+            self.doubts.insert(thread.to_owned(), said);
+        }
+    }
+
+    /// Says why a message is in its field again, and does not call it unsent when the server may
+    /// have it.
+    pub(super) fn say_not_sent(&mut self, thread: &str, reason: &str, maybe_arrived: bool) {
+        if !maybe_arrived {
+            self.say_of(thread, format!("Not sent. {reason}"));
+            return;
+        }
+        let said = format!(
+            "It is not known whether the message was sent. {reason} Look at the thread before you \
+             send it again."
+        );
+        self.doubts.insert(thread.to_owned(), said.clone());
+        self.say_of(thread, said);
+    }
+
     /// Puts a message that did not arrive back into its thread's field.
     pub(super) fn put_back(&mut self, thread: &str, text: String) {
         if self.put_back_side(thread, &text) {
@@ -33,8 +57,15 @@ impl Main {
 
     /// `queue` has the message wait for the running turn to end.
     pub fn send_as(&mut self, tx: &mut Tx, queue: bool) {
+        if self.dictation_takes_send(queue) {
+            return;
+        }
         if self.asking.is_some() {
             self.advance();
+            return;
+        }
+        // Nothing goes into a thread that is being rewound; the text stays.
+        if self.rewinding() {
             return;
         }
         if self.editing_queued().is_some() {
@@ -50,6 +81,10 @@ impl Main {
         if text.is_empty() && !attached || !self.files_ready() {
             return;
         }
+        // A thread that moved away, or is moving, takes no messages here.
+        if self.handoff_closes_composer() {
+            return;
+        }
         // Nothing works in a folder whose repository is not there yet.
         if self.open_clone().is_some() {
             return;
@@ -58,17 +93,26 @@ impl Main {
             self.launch(tx);
             return;
         }
-        self.leave_quotes();
-        // Another `TextEdit` would lose the keyboard's focus.
-        self.draft.replace_text("");
-        self.notice = None;
-        tx.scroll_to_bottom(SCROLL);
         // A message while approvals wait declines them, as in the web app.
         let waiting: Vec<(String, Reply)> = self
             .approvals()
             .filter(|approval| approval.waiting.reply != Reply::Lost)
             .map(|approval| (approval.request.clone(), approval.waiting.reply))
             .collect();
+        // The words would be the reason of an answer that is already on its way: they stay.
+        if let Some((request, Reply::LiveFeedback)) = waiting.first()
+            && !attached
+            && self.cards.get(request).is_some_and(|card| card.responding)
+        {
+            self.notice = Some("The answer to the approval is still on its way.".into());
+            return;
+        }
+        self.leave_quotes();
+        // Another `TextEdit` would lose the keyboard's focus.
+        self.draft.replace_text("");
+        self.notice = None;
+        self.doubts.remove(&thread);
+        tx.scroll_to_bottom(SCROLL);
         if let Some((request, Reply::LiveFeedback)) = waiting.first()
             && !attached
         {
@@ -93,6 +137,7 @@ impl Main {
             model,
             access,
         };
+        self.message_sent_off(&thread);
         self.sending(&thread, &message);
         self.act(Action::Send { thread, message });
     }

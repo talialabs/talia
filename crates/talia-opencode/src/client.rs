@@ -8,48 +8,19 @@ use http_body_util::{BodyExt as _, Full};
 use hyper::body::{Bytes, Incoming};
 use hyper::header::{AUTHORIZATION, CONTENT_TYPE, HeaderValue};
 use hyper::{Method, Request, Response};
-use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
-use hyper_util::client::legacy::Client as Pool;
-use hyper_util::client::legacy::connect::HttpConnector;
-use hyper_util::rt::TokioExecutor;
 use serde_json::Value;
 use talia_prims::js;
 
-type Connector = HttpsConnector<HttpConnector>;
-
 /// The connections of every server talia speaks to.
 #[derive(Clone)]
-pub struct Http(Pool<Connector, Full<Bytes>>);
+pub struct Http(talia_net::Client<Full<Bytes>>);
 
 impl Default for Http {
-    #[allow(
-        deprecated,
-        reason = "ring: aws-lc-rs is a C library that takes minutes to build"
-    )]
     fn default() -> Self {
-        let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
-        let builder = HttpsConnectorBuilder::new();
-        // Without the system's certificates only plain HTTP works, which is all
-        // a server talia starts itself needs.
-        let connector =
-            match builder.with_provider_and_native_roots(std::sync::Arc::clone(&provider)) {
-                Ok(builder) => builder.https_or_http().enable_http1().build(),
-                Err(error) => {
-                    tracing::warn!(%error, "no TLS for OpenCode servers");
-                    HttpsConnectorBuilder::new()
-                        .with_tls_config(
-                            rustls::ClientConfig::builder_with_provider(provider)
-                                .with_safe_default_protocol_versions()
-                                .expect("ring has the default versions")
-                                .with_root_certificates(rustls::RootCertStore::empty())
-                                .with_no_client_auth(),
-                        )
-                        .https_or_http()
-                        .enable_http1()
-                        .build()
-                }
-            };
-        Self(Pool::builder(TokioExecutor::new()).build(connector))
+        // Without any certificate only plain HTTP works, which is all a server
+        // talia starts itself needs.
+        let connector = talia_net::connector(talia_tls::client_config_or_none());
+        Self(talia_net::client(connector))
     }
 }
 

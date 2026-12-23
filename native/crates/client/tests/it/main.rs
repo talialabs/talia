@@ -1,6 +1,8 @@
 //! The client against the real server with a scripted `claude`.
 
+mod dictation;
 mod glance;
+mod merged;
 mod tls;
 
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -317,10 +319,14 @@ async fn the_card_counts_against_the_base_and_runs_an_action() {
         root: row.root.clone(),
         worktree: row.worktree,
         stop_on_settle: false,
+        tag: 7,
     }));
     until(&mut client, "what the action printed", |view| {
         let run = view.run.as_ref();
-        run.is_some_and(|run| run.detail.output.text.contains("from-the-action-42"))
+        // The run says whose it is once the server has taken the command.
+        run.is_some_and(|run| {
+            run.typed == Some(7) && run.detail.output.text.contains("from-the-action-42")
+        })
     })
     .await;
     client.act(Action::CloseRun);

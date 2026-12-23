@@ -13,7 +13,7 @@ use crate::app::threads::Stage;
 use crate::app::{App, Main, Screen};
 use crate::field::Menu;
 use crate::look::{COLUMN, COLUMN_PAD, Look, TINY};
-use crate::{ask, attachments, choose, icons, keys, limits, mentions, queue_view};
+use crate::{ask, attachments, choose, dictation_view, icons, keys, limits, mentions, queue_view};
 
 pub const FIELD: &str = "message";
 
@@ -74,6 +74,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .children(crate::offline_view::banner(look, main))
         .children(crate::failed::strip(look, main))
         .children(crate::clone_banner::view(look, main))
+        .children(crate::handoff_view::banner(app, look, main))
         .children(crate::sign_in_view::notice(look, main))
         .children(limits::notice(look, main, app.now))
         .children(crate::banners_view::lines(look, main, app.now))
@@ -82,6 +83,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .children(attachments::view(look, main).filter(|_| main.editing_queued().is_none()))
         .children(ask::panel(look, main))
         .children(notice)
+        .children(dictation_view::preview(look, main))
         .child(
             row()
                 // The banner over it comes and goes.
@@ -97,11 +99,18 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
                         .is_none()
                         .then(|| attach(look, is_there)),
                 )
+                .children(dictation_view::button(
+                    look,
+                    main,
+                    is_there && takes_text(main),
+                ))
                 .child(action(look, main)),
         )
         .children(choose::menu(look, main).filter(|_| !elsewhere));
     // The web app's field stands 4 points left of the conversation's words.
+    // By key: a subagent's question can appear between the conversation and this.
     col()
+        .key("under")
         .items_center()
         .pl(COLUMN_PAD)
         .pr(COLUMN_PAD + 8.0)
@@ -142,6 +151,9 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut()
         && main.suggestion_key(event, tx)
     {
+        return true;
+    }
+    if dictation_view::key(app, event, tx) {
         return true;
     }
     if event.key == Key::Escape
@@ -261,12 +273,15 @@ fn action(look: &Look, main: &Main) -> El {
             }
         });
     }
-    // A message waits until the server has its files, and the project its repository.
+    // A message waits until the server has its files, and the project its repository, and none
+    // goes into a thread that is being rewound.
     let held = main.open_clone().and_then(ProjectClone::holds_back);
     // Nor before it is known whether the thread was started.
     let asked = main.new_draft().map(|draft| &draft.stage);
     let asked = matches!(asked, Some(Stage::Asked(_)));
-    let can = has_text && connected && main.files_ready() && held.is_none() && !asked;
+    let moved = main.handoff_closes_composer();
+    let ready = main.files_ready() && held.is_none() && !asked && !main.rewinding();
+    let can = has_text && connected && ready && !moved;
     // Into the turn that runs, or behind it: the "Follow-up behavior".
     let queues = main.follow_up_queues(false);
     let (name, sign) = if editing {
@@ -281,6 +296,7 @@ fn action(look: &Look, main: &Main) -> El {
     let send = round(look, "send", name, sign, can);
     let send = match held {
         Some(why) => send.help(why),
+        None if moved => send.help("This thread moves to another machine, or has moved there."),
         None if !connected => {
             send.help("Reconnecting to the environment. Try again once it is connected.")
         }

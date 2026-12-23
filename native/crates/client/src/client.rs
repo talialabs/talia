@@ -19,7 +19,7 @@ pub use run::{RunView, Script};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use futures_util::{SinkExt as _, StreamExt as _};
 use serde_json::value::RawValue;
@@ -35,6 +35,7 @@ use crate::catalog::{self, Branch, Catalog};
 use crate::commands;
 use crate::connection::{self, Effect, State, step};
 use crate::devices::screen::{self, Screen};
+use crate::dictation;
 use crate::http::{self, HttpError, PROTOCOL};
 use crate::offline::Keeper;
 use crate::output::Detail;
@@ -156,6 +157,8 @@ pub enum Action {
         name: String,
         bytes: Arc<[u8]>,
     },
+    /// Dictation. What it hears are [`Event::Voice`].
+    Voice(dictation::Ask),
     /// Watches a tab of the preview browser. What it says are [`Event::Seen`] with the same number.
     Watch {
         number: u64,
@@ -184,9 +187,15 @@ pub enum Event {
         thread: String,
         message: Outgoing,
         reason: String,
+        /// The server may have the message all the same.
+        maybe_arrived: bool,
     },
-    /// The server has taken the message.
-    Sent { thread: String, message: Outgoing },
+    /// The server has taken the message. A thread shows it from `sequence` on.
+    Sent {
+        thread: String,
+        message: Outgoing,
+        sequence: i64,
+    },
     /// Something else the user asked for did not work.
     Failed { reason: String },
     /// An approval or a question did not take its answer, and can be answered again. `feedback` is a
@@ -196,6 +205,8 @@ pub enum Event {
         request: String,
         feedback: Option<String>,
         reason: String,
+        /// The server may have the answer all the same.
+        maybe_arrived: bool,
     },
     /// The answer to an [`Action::Call`].
     Answered {
@@ -210,6 +221,11 @@ pub enum Event {
     Fetched {
         number: u64,
         file: Result<File, Refusal>,
+    },
+    /// Of an [`Action::Voice`].
+    Voice {
+        number: u64,
+        heard: dictation::Heard,
     },
 }
 
@@ -313,6 +329,7 @@ impl Client {
             shell: ShellFold::default(),
             thread: None,
             details: Details::default(),
+            dictation: dictation::Desk::default(),
             run: None,
             commands: Vec::new(),
             followed: Vec::new(),
@@ -351,6 +368,11 @@ impl Client {
         self.events.try_recv().ok()
     }
 
+    /// Waits for the next event. For tests and scripts.
+    pub async fn next_event(&mut self) -> Option<Event> {
+        self.events.recv().await
+    }
+
     /// Writes what the copy on this computer waits to write, for the app that closes. The receiver
     /// hears when it is on the disk, and at once when there is no worker.
     pub fn keep_now(&mut self) -> std::sync::mpsc::Receiver<()> {
@@ -367,8 +389,7 @@ impl Client {
 
 type Socket = tokio_tungstenite::WebSocketStream<Box<dyn transport::Stream>>;
 
-/// A command without an answer yet. It is sent again after a reconnect: the server knows it by its
-/// id and does it once.
+/// A request without an answer yet. It is sent once, unless it may be asked again.
 struct Command {
     method: &'static str,
     payload: serde_json::Value,
@@ -378,6 +399,9 @@ struct Command {
     origin: Origin,
     /// Sent again when the socket ended before the answer.
     again: bool,
+    /// By the clock on the wall, which a sleeping machine does not stop: a change that may be sent
+    /// again is not sent later than this.
+    until: Option<SystemTime>,
 }
 
 enum Followup {
@@ -405,6 +429,10 @@ enum Origin {
     },
     /// The terminal of a project action, which is typed into once it is open.
     Terminal {
+        terminal: String,
+    },
+    /// The command that was typed into it.
+    Typed {
         terminal: String,
     },
     /// The diff of a folder's branch against its base.
@@ -437,6 +465,7 @@ struct Worker {
     shell: ShellFold,
     thread: Option<ThreadFold>,
     details: Details,
+    dictation: dictation::Desk,
     run: Option<Run>,
     commands: Vec<Command>,
     followed: Vec<Followed>,
@@ -478,6 +507,7 @@ impl Checkout {
     /// The status, with the lines of the diff where there is one.
     fn changes(&self) -> Option<Changes> {
         let mut changes = self.status.clone()?;
+        changes.cwd.clone_from(&self.cwd);
         if let Some((base, insertions, deletions)) = &self.preview {
             changes.base.clone_from(base);
             changes.insertions = *insertions;
@@ -556,7 +586,9 @@ impl Worker {
                         self.open(thread);
                         self.show_kept_thread().await;
                     }
-                    Action::Send { thread, message } => self.not_sent(thread, message, "Not connected."),
+                    Action::Send { thread, message } => {
+                        self.not_sent(thread, message, NOT_CONNECTED, false);
+                    }
                     Action::Branches { .. } => {}
                     Action::Stop { .. }
                     | Action::Queued { .. }
@@ -584,6 +616,7 @@ impl Worker {
                         mime,
                         bytes,
                     } => self.put(number, path, mime, bytes),
+                    Action::Voice(ask) => self.voice(ask),
                     Action::Follow { number, follow } => self.follow_later(number, follow),
                     Action::Unfollow { number } => {
                         self.unfollow(number);
@@ -622,14 +655,14 @@ impl Worker {
                         self.open(thread);
                         self.show_kept_thread().await;
                     }
-                    Action::Send { thread, message } => self.not_sent(thread, message, "Not connected."),
+                    Action::Send { thread, message } => {
+                        self.not_sent(thread, message, NOT_CONNECTED, false);
+                    }
                     Action::Stop { .. }
                     | Action::Queued { .. }
-                    | Action::Branches { .. }
                     | Action::Switch { .. }
-                    | Action::LoadOlder
-                    | Action::RetryNow => {}
-                    Action::Run(_) => self.fail("Not connected."),
+                    | Action::Run(_) => self.fail("Not connected."),
+                    Action::Branches { .. } | Action::LoadOlder | Action::RetryNow => {}
                     Action::Close => {
                         self.give_up();
                         return Err(Closed);
@@ -654,6 +687,7 @@ impl Worker {
                         mime,
                         bytes,
                     } => self.put(number, path, mime, bytes),
+                    Action::Voice(ask) => self.voice(ask),
                     Action::Follow { number, follow } => self.follow_later(number, follow),
                     Action::Unfollow { number } => {
                         self.unfollow(number);
@@ -706,6 +740,11 @@ impl Worker {
         self.details.forget_requests();
         if let Some(run) = &mut self.run {
             run.request = None;
+            // Its terminal was not opened, and is not asked for again.
+            if !run.opened {
+                run.failed("The connection broke before the server answered.");
+                self.publish_run();
+            }
         }
         if let Some(thread) = &mut self.thread
             && thread.view().older == crate::thread::Older::Loading
@@ -793,6 +832,8 @@ impl Worker {
         if let Some(run) = &mut self.run {
             run.attach(link).await?;
         }
+        // Not what has waited too long, say while the machine slept.
+        self.expire();
         for command in &mut self.commands {
             command.send(link).await?;
         }
@@ -900,6 +941,17 @@ impl Worker {
             let _ = events.send(Event::Answered { number, answer });
             wake();
         });
+    }
+
+    /// Dictation, beside the socket.
+    fn voice(&mut self, ask: dictation::Ask) {
+        let wires = dictation::Wires {
+            session: self.session.clone(),
+            trust: self.trust.clone(),
+            events: self.events.clone(),
+            wake: Arc::clone(&self.wake),
+        };
+        self.dictation.take(ask, wires);
     }
 
     /// Sends a file beside the socket.

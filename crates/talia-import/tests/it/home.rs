@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use talia_import::{Import, Report, Result};
+use talia_import::{Import, Progress, Report, Result};
 use talia_kernel::Env;
 use talia_kernel::testing::CountingUuids;
 use talia_prims::ManualClock;
@@ -86,12 +86,20 @@ impl Home {
     }
 
     pub async fn import_with(&self, replace: bool) -> Result<Report> {
+        self.run(replace, Box::new(|_| {})).await
+    }
+
+    pub async fn import_hearing(&self, progress: Progress) -> Result<Report> {
+        self.run(false, progress).await
+    }
+
+    pub async fn run(&self, replace: bool, progress: Progress) -> Result<Report> {
         let import = Import {
             from: self.from(),
             to: self.to(),
             replace,
         };
-        talia_import::import(import, &env(), Box::new(|_| {})).await
+        talia_import::import(import, &env(), progress).await
     }
 
     /// The next import copies what this one made.
@@ -104,14 +112,16 @@ impl Home {
     }
 }
 
-/// Every file and folder below `root` with its bytes.
+/// Every file and folder below `root` with its bytes. A link has its target.
 pub fn contents(root: &Path) -> BTreeMap<PathBuf, Option<Vec<u8>>> {
     let mut found = BTreeMap::new();
     let mut folders = vec![root.to_owned()];
     while let Some(folder) = folders.pop() {
         for entry in std::fs::read_dir(&folder).unwrap().flatten() {
             let path = entry.path();
-            let bytes = if path.is_dir() {
+            let bytes = if let Ok(link) = std::fs::read_link(&path) {
+                Some(link.into_os_string().into_encoded_bytes())
+            } else if path.is_dir() {
                 folders.push(path.clone());
                 None
             } else {
@@ -121,4 +131,17 @@ pub fn contents(root: &Path) -> BTreeMap<PathBuf, Option<Vec<u8>>> {
         }
     }
     found
+}
+
+/// What is not the same in both, or in one only.
+pub fn changed(
+    before: &BTreeMap<PathBuf, Option<Vec<u8>>>,
+    after: &BTreeMap<PathBuf, Option<Vec<u8>>>,
+) -> Vec<PathBuf> {
+    let paths = before.keys().chain(after.keys());
+    let mut changed: Vec<PathBuf> = { paths.filter(|path| before.get(*path) != after.get(*path)) }
+        .cloned()
+        .collect();
+    changed.dedup();
+    changed
 }

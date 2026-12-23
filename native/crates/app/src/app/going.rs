@@ -66,6 +66,7 @@ impl Main {
     }
 
     pub(super) fn switch(&mut self, id: &str) {
+        self.dictation_leaves();
         // The field holds an answer: keep it with its question and take the message back.
         self.park();
         // A queued message being edited leaves the field with its thread.
@@ -82,9 +83,14 @@ impl Main {
         }
         let kept = self.drafts.remove(id).unwrap_or_default();
         self.set_draft_words(&kept);
-        self.notice = None;
+        // What may have arrived is said again for as long as its words are here.
+        if kept.is_empty() && self.field.pictures.get(id).is_none_or(Vec::is_empty) {
+            self.doubts.remove(id);
+        }
+        self.notice = self.doubts.get(id).cloned();
         self.open.clear();
         self.cards.clear();
+        self.rewind.confirm = None;
         self.advance_at = None;
         self.selected = Some(id.to_owned());
         self.swap_queued_edit();

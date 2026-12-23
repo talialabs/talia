@@ -1,6 +1,10 @@
 //! Browsing a project: its tree, going to a file, searching in all files: what is drawn. After the
 //! web app's `FileBrowserPanel.tsx`, `ProjectFilePicker.tsx` and `ProjectContentSearchDialog.tsx`.
 
+mod file;
+
+pub(crate) use file::{find_bar, listing, open as find_in_file};
+
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -460,6 +464,9 @@ pub fn file_buttons(app: &App, main: &Main, path: &str, dark: bool, stacked: boo
                 })
                 .child(icon(&icons::EXTERNAL, 14.0).color(look.muted)),
         );
+    }
+    if !(stacked && main.browse.browsing.as_deref() == Some(path)) {
+        buttons.extend(file::buttons(app, main, path, dark));
     }
     if !stacked {
         let shown = !main.browse.explorer_hidden;
