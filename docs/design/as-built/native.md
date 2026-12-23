@@ -533,8 +533,9 @@ task).
   card grows with it. The editor draws the card being arranged and the web app's
   sample threads (`client/src/glance/preview.rs`, the same mixes by seed as
   upstream, with talia's own name in them; `row_samples_view.rs`), with
-  "Multiple environments" and "Randomize". Missing: the samples' width cannot be
-  dragged, and draft cards do not follow the layout.
+  "Multiple environments" and "Randomize". A draft's card is the same card with
+  what a draft has (project, server, title), its Draft mark where the time would
+  be (`draftCardLines`). Missing: the samples' width cannot be dragged.
 - Drafts (`app/src/app/threads/drafts.rs`, `drafts_view.rs`; the upstream file is
   `sidebar/SidebarDraftBlock.tsx`): a row for each new thread that something is
   written in, above the threads and not while searching; the latest begun first,

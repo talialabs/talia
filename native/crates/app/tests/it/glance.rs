@@ -772,6 +772,55 @@ fn a_card_is_drawn_as_the_row_layout_says() {
     assert!(!drawn(&runtime, "m0/card/branch"));
 }
 
+/// Where the first draft's card writes these words, and the card's height; none where the card
+/// does not write them.
+fn in_draft(runtime: &Runtime<App>, words: &str) -> (Option<[f32; 4]>, f32) {
+    let card = drafts(runtime).swap_remove(0).1;
+    let elements = runtime.elements();
+    let whole = elements.iter().find(|one| one.path == card);
+    let height = whole.expect("the draft's card").rect[3];
+    let within = format!("{card}/");
+    let written = elements
+        .iter()
+        .find(|one| one.path.starts_with(&within) && one.text.as_deref() == Some(words));
+    (written.map(|one| one.rect), height)
+}
+
+#[test]
+fn a_drafts_card_is_drawn_as_the_row_layout_says() {
+    let mut runtime = scene("drafts");
+    let server = main(&runtime).environment.clone();
+    let says = drafts(&runtime).swap_remove(0).0;
+    let top = |runtime: &Runtime<App>, words: &str| in_draft(runtime, words).0.map(|at| at[1]);
+    let title = top(&runtime, &says).expect("what is written");
+    assert!(top(&runtime, "Lighthouse").expect("the project") < title);
+    // The mark stands at the end of the bottom line, where the default card has the time.
+    assert!(top(&runtime, "Draft").expect("the mark") > title);
+    assert_eq!(in_draft(&runtime, &server).1, 78.0);
+
+    edit(
+        &mut runtime,
+        &Edit::Move("projectName".into(), Line::Bottom, 0),
+    );
+    let title = top(&runtime, &says).expect("what is written");
+    assert!(top(&runtime, "Lighthouse").expect("the project") > title);
+
+    edit(
+        &mut runtime,
+        &Edit::Move("environment".into(), Line::Hidden, 0),
+    );
+    edit(
+        &mut runtime,
+        &Edit::Move("projectName".into(), Line::Hidden, 0),
+    );
+    assert_eq!(top(&runtime, &server), None);
+    assert_eq!(top(&runtime, "Lighthouse"), None);
+    // The bottom line has nothing for a draft any more: it folds, and the mark takes the corner.
+    let title = top(&runtime, &says).expect("what is written");
+    assert!(top(&runtime, "Draft").expect("the mark") < title);
+    assert_eq!(in_draft(&runtime, "Draft").1, 60.0);
+}
+
 fn editor() -> Runtime<App> {
     let mut runtime = scene_in("appearance", (1200.0, 2400.0), || scenes::NOW);
     runtime.click("row-customize");
