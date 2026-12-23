@@ -193,6 +193,25 @@ impl Main {
         self.mark_line_comments();
     }
 
+    /// Shift and a press on another number: the comment being written reaches to that line, and
+    /// what was typed stays.
+    pub fn widen_file_comment(&mut self, path: &str, line: u32) {
+        let shown =
+            { self.writing_line_comment() }.is_some_and(|one| one.on_file() && one.path == path);
+        let Some(contents) = self.file_as_shown(path).filter(|_| shown) else {
+            return;
+        };
+        let writing = { self.shown_writing() }.and_then(|at| self.review.writing.get_mut(at));
+        let Some(writing) = writing else {
+            return;
+        };
+        let number = |at: usize| u32::try_from(at + 1).unwrap_or(u32::MAX);
+        let first = number(writing.excerpt.start_index).min(line);
+        let last = number(writing.excerpt.end_index).max(line);
+        writing.excerpt = review::file_excerpt(&contents, first, last);
+        self.mark_line_comments();
+    }
+
     /// The text of a file as it is on the screen: the editor's, where it is in one.
     fn file_as_shown(&self, path: &str) -> Option<Arc<str>> {
         match self.editing(path) {
@@ -303,6 +322,29 @@ impl Main {
         let records = self.review.records.entry(thread.to_owned()).or_default();
         records.retain(|one| one.context_id != record.context_id);
         records.push(record);
+    }
+
+    /// The comments that leave with a thread's draft, and that its way back puts in place again:
+    /// those that `words` link to. The thread keeps those of a message that is on its way, and
+    /// of the field where it holds a queued message or an answer.
+    pub(super) fn take_line_comments(&mut self, thread: &str, words: &str) -> Vec<Record> {
+        let taken = self.linked_line_comments(thread, &[words]);
+        let field = self.pane_of(thread).and_then(|pane| {
+            self.with_pane(pane, |main| {
+                let other = main.own_words_while_editing().is_some() || main.asking.is_some();
+                other.then(|| main.draft_words())
+            })
+        });
+        let mut staying: Vec<&str> = self.sending_words(thread).collect();
+        let field = field.flatten();
+        staying.extend(field.as_deref());
+        let staying = self.linked_line_comments(thread, &staying);
+        if staying.is_empty() {
+            self.review.records.remove(thread);
+        } else {
+            self.review.records.insert(thread.to_owned(), staying);
+        }
+        taken
     }
 
     /// Those of a thread that is gone.

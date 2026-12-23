@@ -578,10 +578,19 @@ fn segment_rows(
             Kind::Unshown => segment[index].status == Status::Running,
             _ => false,
         };
-        // What started the turn is its first line, folded or not.
+        // What started the turn is its first line, folded or not. A card stays in sight, waiting
+        // or answered.
         let stays = matches!(
             segment[index].kind,
-            Kind::Error(_) | Kind::Plan { .. } | Kind::Compaction { .. } | Kind::Wake(_)
+            Kind::Error(_)
+                | Kind::Plan { .. }
+                | Kind::Compaction { .. }
+                | Kind::Wake(_)
+                | Kind::Page(_)
+                | Kind::Secret(_)
+                | Kind::McpSignIn(_)
+                | Kind::Handoff(_)
+                | Kind::Link(_)
         );
         let work = !waits && !stays;
         let kept = in_sight.contains(segment[index].id.as_str());

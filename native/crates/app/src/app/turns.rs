@@ -2,12 +2,12 @@
 //! changes it.
 
 use std::collections::HashMap;
-use std::io::{self, Write as _};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use rune::TextEdit;
 use serde_json::Value;
 use talia_native_client::Call;
+use talia_native_client::browse::write_new;
 use talia_native_client::commands::{self, Delivery};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::thread::{Kind, RunStatus};
@@ -18,14 +18,16 @@ use talia_native_client::turns::queue;
 use talia_native_client::writing;
 
 use super::Main;
+use super::notices::Notice;
 
 #[derive(Default)]
 pub struct State {
     /// The plan whose list of actions is open, by its item.
     pub plan_menu: Option<String>,
     pub plan_save: Option<PlanSave>,
-    /// The path last saved to, offered again.
-    saved_path: String,
+    /// The path each plan was last saved to, by its item: offered again for that plan only, as
+    /// saving replaces the file.
+    saved_paths: HashMap<String, String>,
     /// What the last action on a plan did, by item, and whether it failed.
     pub(super) plan_said: HashMap<String, (String, bool)>,
     /// A request to compact is on its way.
@@ -95,10 +97,10 @@ impl Main {
         let id = self.new_id("command");
         let message = commands::message(&id, &thread, compact::COMMAND, Delivery::Auto);
         self.turns.compacting = true;
-        self.call(Call::command(message), |main, answer| {
+        self.call(Call::command(message), move |main, answer| {
             main.turns.compacting = false;
             if answer.is_err() {
-                main.notice = Some("Failed to compact context.".to_owned());
+                main.say(Some(&thread), "Failed to compact context.");
             }
         });
     }
@@ -153,8 +155,11 @@ impl Main {
     /// Why queued messages cannot be edited now, in the web app's words.
     #[must_use]
     pub fn edit_blocked(&self) -> Option<&'static str> {
-        let asked = self.question().is_some();
-        asked.then_some("Answer the question to edit queued messages")
+        if self.question().is_some() {
+            return Some("Answer the question to edit queued messages");
+        }
+        // The field stays while a key in it is saved.
+        self.keys_block().filter(|_| self.is_saving_keys())
     }
 
     /// Of a thread that is gone.
@@ -192,7 +197,7 @@ impl Main {
 
     /// Leaves the message as it was and puts the thread's own words back.
     pub fn cancel_queued_edit(&mut self) {
-        if self.queued_edit().is_none_or(|edit| edit.saving) {
+        if self.queued_edit().is_none_or(|edit| edit.saving) || self.is_saving_keys() {
             return;
         }
         if let Some(edit) = self.take_queued_edit() {
@@ -240,7 +245,7 @@ impl Main {
             };
             edit.saving = false;
             if answer.is_err() {
-                main.notice = Some("Could not save the edited queued message.".to_owned());
+                main.say(Some(&thread), "Could not save the edited queued message.");
                 return;
             }
             let shown = main.thread_id() == Some(thread.as_str());
@@ -261,7 +266,7 @@ impl Main {
                     main.notice = Some(said.to_owned());
                 }
             } else if shown {
-                main.cancel_queued_edit();
+                main.end_queued_edit();
             } else {
                 // Saved while another thread is open: its own words are still in the drafts.
                 main.turns.edits.remove(&thread);
@@ -299,18 +304,39 @@ impl Main {
         if !gone {
             return;
         }
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
         let Some(edit) = self.take_queued_edit() else {
             return;
         };
         let changed = self.message_words().trim() != edit.original.trim();
         if changed && edit.aside.is_empty() {
-            self.notice = Some("Your unsaved edit was kept in the composer.".to_owned());
+            self.lost_queued_edit(&thread, true);
             return;
         }
         self.set_message_words(edit.aside);
         if changed {
-            self.notice = Some("Your unsaved edit was discarded.".to_owned());
+            self.lost_queued_edit(&thread, false);
         }
+    }
+
+    /// The web app's message of an edit whose queued message is gone.
+    fn lost_queued_edit(&mut self, thread: &str, kept: bool) {
+        let row = self.view.shell.thread(thread);
+        let of = row.map_or_else(String::new, |row| format!(" in “{}”", row.title));
+        let fate = if kept {
+            "kept in the composer"
+        } else {
+            "discarded"
+        };
+        let title = "Queued message is no longer queued";
+        let notice = if kept {
+            Notice::info(title)
+        } else {
+            Notice::warning(title)
+        };
+        self.notify(notice.text(format!("Your unsaved edit{of} was {fate}.")));
     }
 
     /// "Send now": into the turn that runs, or with nothing running as a turn of its own.
@@ -385,7 +411,7 @@ impl Main {
         self.notice = None;
         self.call(Call::command(command), move |main, answer| {
             if let Err(refusal) = answer {
-                main.notice = Some(format!("{failed}. {}", refusal.text));
+                main.notify(Notice::error(failed).text(refusal.text));
             }
         });
     }
@@ -418,7 +444,11 @@ impl Main {
         let Some(text) = self.plan_text(&id) else {
             return;
         };
-        let said = match write_new(folder, &plan::file_name(text), &plan::export(text)) {
+        let said = match write_new(
+            folder,
+            &plan::file_name(text),
+            plan::export(text).as_bytes(),
+        ) {
             Ok(path) => (format!("Downloaded to {}", path.display()), false),
             Err(error) => (format!("Could not download plan: {error}"), true),
         };
@@ -444,16 +474,12 @@ impl Main {
             return;
         };
         let name = plan::file_name(text);
-        let path = if self.turns.saved_path.is_empty() {
-            &name
-        } else {
-            &self.turns.saved_path
-        };
+        let path = self.turns.saved_paths.get(&id).unwrap_or(&name);
         self.turns.plan_save = Some(PlanSave {
+            path: TextEdit::new(path.as_str()),
             item: id,
             root: root.to_owned(),
             contents: plan::export(text),
-            path: TextEdit::new(path),
             name,
             saving: false,
             error: None,
@@ -488,7 +514,8 @@ impl Main {
         save.error = None;
         let payload = plan::write_file(&save.root, &path, &save.contents);
         let item = save.item.clone();
-        self.turns.saved_path = save.path.text.to_string();
+        let typed = save.path.text.to_string();
+        self.turns.saved_paths.insert(item.clone(), typed);
         self.call(
             Call::change("projects.writeFile", payload),
             move |main, answer| main.plan_saved(&item, answer),
@@ -517,30 +544,4 @@ impl Main {
         self.turns.plan_said.insert(item, said);
         self.refold();
     }
-}
-
-/// Writes a file that was not there, as a browser downloads: `name (1).md` when `name.md` is taken.
-fn write_new(folder: &Path, name: &str, contents: &str) -> io::Result<PathBuf> {
-    std::fs::create_dir_all(folder)?;
-    let (stem, ending) = name.rsplit_once('.').unwrap_or((name, "md"));
-    for number in 0..100 {
-        let name = match number {
-            0 => name.to_owned(),
-            number => format!("{stem} ({number}).{ending}"),
-        };
-        let path = folder.join(name);
-        match std::fs::File::options()
-            .write(true)
-            .create_new(true)
-            .open(&path)
-        {
-            Ok(mut file) => {
-                file.write_all(contents.as_bytes())?;
-                return Ok(path);
-            }
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
-            Err(error) => return Err(error),
-        }
-    }
-    Err(io::ErrorKind::AlreadyExists.into())
 }

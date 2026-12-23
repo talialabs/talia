@@ -265,7 +265,7 @@ impl Main {
     }
 
     /// Whether the field takes words now.
-    pub(super) fn takes_quote(&self) -> bool {
+    pub(crate) fn takes_quote(&self) -> bool {
         let asked = self.question().zip(self.ask());
         let Some((asked, ask)) = asked else {
             return true;
@@ -398,7 +398,8 @@ impl Main {
 
 /// The links in a field that are not chips yet become chips; the caret stays where it was.
 pub(crate) fn links_to_chips(edit: &mut TextEdit) {
-    let marks = ["](t3-citation:", "](t3-context:"];
+    // The last is how a saved key's reference ends.
+    let marks = ["](t3-citation:", "](t3-context:", "never print it)"];
     let raw = marks.iter().any(|mark| edit.text.contains(mark));
     if !raw || quotes::chips(&edit.text).is_empty() {
         return;

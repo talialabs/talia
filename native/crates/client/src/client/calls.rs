@@ -2,12 +2,14 @@
 //! The worker knows only their numbers, so that a new request of the app needs nothing new here.
 
 use std::fmt;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use serde_json::value::RawValue;
 use serde_json::{Value, json};
+use tokio::time::Instant;
 
-use super::{COMMAND_TIMEOUT, Ended, Event, Link, Worker, random};
+use super::opened::{ask_again_after, denied};
+use super::{COMMAND_TIMEOUT, Ended, Event, Link, UPLOAD, Worker, random};
 use crate::commands;
 use crate::rpc::{Refusal, RequestId};
 
@@ -137,6 +139,8 @@ pub struct Follow {
     pub payload: Value,
     /// Asked again with every new connection.
     again: bool,
+    /// Asked again after the server has failed it.
+    retry: bool,
 }
 
 impl Follow {
@@ -147,6 +151,17 @@ impl Follow {
             method,
             payload,
             again: true,
+            retry: false,
+        }
+    }
+
+    /// [`Follow::always`] that is also asked again, after a moment, when the server fails it:
+    /// [`News::Ended`] with [`STALLED`], and then [`News::Again`].
+    #[must_use]
+    pub fn retrying(method: &'static str, payload: Value) -> Self {
+        Self {
+            retry: true,
+            ..Self::always(method, payload)
         }
     }
 
@@ -162,7 +177,8 @@ impl Follow {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum News {
-    /// A new connection asks from the start: what came before counts no more.
+    /// Asked from the start once more, on a new connection or after a [`STALLED`] end: what came
+    /// before counts no more.
     Again,
     Values(Vec<Value>),
     /// There is nothing more to come. A [`Follow::once`] whose connection broke ends with
@@ -170,12 +186,19 @@ pub enum News {
     Ended(Option<Refusal>),
 }
 
+/// The tag of an [`News::Ended`] after which there is more: the server failed a [`Follow::retrying`],
+/// which is asked again by itself and then says [`News::Again`].
+pub const STALLED: &str = "Stalled";
+
 pub(super) struct Followed {
     number: u64,
     follow: Follow,
     request: Option<RequestId>,
     /// It was asked before, on another connection.
     asked: bool,
+    /// How often in a row the server has failed it.
+    failed: u32,
+    again_at: Option<Instant>,
 }
 
 pub(super) fn not_reached(text: &str) -> Refusal {
@@ -201,6 +224,8 @@ impl Worker {
                 follow,
                 request: None,
                 asked: false,
+                failed: 0,
+                again_at: None,
             });
         } else {
             let news = News::Ended(Some(not_reached(NOT_CONNECTED)));
@@ -220,6 +245,8 @@ impl Worker {
             follow,
             request: None,
             asked: true,
+            failed: 0,
+            again_at: None,
         });
         let Some(followed) = self.followed.last_mut() else {
             return Ok(());
@@ -239,6 +266,7 @@ impl Worker {
     pub(super) async fn follow_again(&mut self, link: &mut Link) -> Result<(), Ended> {
         let mut again = Vec::new();
         for followed in &mut self.followed {
+            followed.again_at = None;
             let follow = &followed.follow;
             followed.request = Some(link.request(follow.method, &follow.payload).await?);
             if std::mem::replace(&mut followed.asked, true) {
@@ -258,6 +286,11 @@ impl Worker {
         let commands = std::mem::take(&mut self.commands);
         for mut command in commands {
             command.request = None;
+            // Pictures that are sent again are sent within a message's minute, or not at all.
+            if command.method == UPLOAD {
+                command.deadline = Instant::now() + COMMAND_TIMEOUT;
+                command.until = Some(SystemTime::now() + COMMAND_TIMEOUT);
+            }
             // One that may not be asked twice is not kept either, even if it was never written:
             // sent later, it could overwrite what has changed in between.
             if command.again {
@@ -283,10 +316,11 @@ impl Worker {
     }
 
     /// True if the chunk belonged to a stream of the caller's.
-    pub(super) fn follow_values(&self, request: RequestId, values: &[Box<RawValue>]) -> bool {
+    pub(super) fn follow_values(&mut self, request: RequestId, values: &[Box<RawValue>]) -> bool {
         let Some(index) = self.followed(request) else {
             return false;
         };
+        self.followed[index].failed = 0;
         let number = self.followed[index].number;
         let values = values.iter();
         let values = values.filter_map(|value| serde_json::from_str(value.get()).ok());
@@ -300,12 +334,51 @@ impl Worker {
         let Some(index) = self.followed(request) else {
             return false;
         };
-        let number = self.followed.remove(index).number;
-        let news = News::Ended(why.cloned());
+        let followed = &mut self.followed[index];
+        let again = why.filter(|why| followed.follow.retry && !denied(why));
+        let (number, news) = match again {
+            Some(why) => {
+                followed.request = None;
+                followed.again_at = Some(Instant::now() + ask_again_after(followed.failed));
+                followed.failed += 1;
+                let stalled = Refusal {
+                    tag: STALLED.to_owned(),
+                    text: why.text.clone(),
+                };
+                (followed.number, News::Ended(Some(stalled)))
+            }
+            None => {
+                let number = self.followed.remove(index).number;
+                (number, News::Ended(why.cloned()))
+            }
+        };
         self.tell(Event::Streamed { number, news });
         true
+    }
+
+    /// The soonest of the failed streams that are to be asked for again.
+    pub(super) fn follows_again_at(&self) -> Option<Instant> {
+        self.followed.iter().filter_map(|one| one.again_at).min()
+    }
+
+    pub(super) async fn ask_follows_again(&mut self, link: &mut Link) -> Result<(), Ended> {
+        let now = Instant::now();
+        let mut asked = Vec::new();
+        for followed in &mut self.followed {
+            if followed.again_at.is_some_and(|at| at <= now) {
+                followed.again_at = None;
+                let follow = &followed.follow;
+                followed.request = Some(link.request(follow.method, &follow.payload).await?);
+                asked.push(followed.number);
+            }
+        }
+        for number in asked {
+            let news = News::Again;
+            self.tell(Event::Streamed { number, news });
+        }
+        Ok(())
     }
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

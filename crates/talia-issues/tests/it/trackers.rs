@@ -476,6 +476,8 @@ async fn a_key_is_sent_without_the_newline_of_its_file() -> Result<()> {
         authorization: Token::new("lin_api_by_hand\r\n"),
         body: None,
         timeout: Duration::from_secs(30),
+        agent: None,
+        follow: true,
     };
     let answer = Network::shared().send(request).await.unwrap();
     assert_eq!(answer.body, b"lin_api_by_hand");

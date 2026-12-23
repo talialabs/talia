@@ -1,0 +1,489 @@
+{
+ "own": [
+  "codex-acp",
+  "claude-acp",
+  "cursor",
+  "grok-build",
+  "opencode",
+  "opencode-v2",
+  "antigravity-acp",
+  "pi-acp"
+ ],
+ "searches": [
+  {
+   "query": "",
+   "payload": {
+    "query": "",
+    "limit": 512
+   }
+  },
+  {
+   "query": "goose",
+   "payload": {
+    "query": "goose"
+   }
+  },
+  {
+   "query": "two words",
+   "payload": {
+    "query": "two words"
+   }
+  }
+ ],
+ "instances": {
+  "a": {
+   "driver": "acpRegistry",
+   "config": {
+    "agentId": "goose",
+    "distribution": "auto"
+   }
+  },
+  "b": {
+   "driver": "acpRegistry",
+   "config": {
+    "agentId": "local-one",
+    "source": "local"
+   }
+  },
+  "c": {
+   "driver": "codex",
+   "config": {
+    "agentId": "auggie"
+   }
+  },
+  "d": {
+   "driver": "acpRegistry"
+  },
+  "e": {
+   "driver": "acpRegistry",
+   "config": {
+    "agentId": "mine",
+    "source": "registry"
+   }
+  }
+ },
+ "added": [
+  {
+   "id": "goose",
+   "added": true
+  },
+  {
+   "id": "local-one",
+   "added": false
+  },
+  {
+   "id": "auggie",
+   "added": false
+  },
+  {
+   "id": "mine",
+   "added": true
+  },
+  {
+   "id": "none",
+   "added": false
+  }
+ ],
+ "prepared": [
+  {
+   "agent": {
+    "id": "goose",
+    "name": "Goose",
+    "version": "1.0.0",
+    "distribution": "npx",
+    "icon": "https://cdn.agentclientprotocol.com/registry/v1/latest/goose.svg"
+   },
+   "taken": [],
+   "id": "acpRegistry_goose",
+   "config": {
+    "agentId": "goose",
+    "distribution": "auto",
+    "registryIconUrl": "https://cdn.agentclientprotocol.com/registry/v1/latest/goose.svg"
+   }
+  },
+  {
+   "agent": {
+    "id": "goose",
+    "name": "Goose",
+    "version": "1.0.0",
+    "distribution": "npx",
+    "icon": "https://cdn.agentclientprotocol.com/registry/v1/latest/goose.svg"
+   },
+   "taken": [
+    "acpRegistry_goose",
+    "acpRegistry_mine",
+    "acpRegistry_mine_2"
+   ],
+   "id": "acpRegistry_goose_2",
+   "config": {
+    "agentId": "goose",
+    "distribution": "auto",
+    "registryIconUrl": "https://cdn.agentclientprotocol.com/registry/v1/latest/goose.svg"
+   }
+  },
+  {
+   "agent": {
+    "id": "auggie",
+    "name": "  Auggie CLI (beta)  ",
+    "version": "1.0.0",
+    "distribution": "npx",
+    "icon": null
+   },
+   "taken": [],
+   "id": "acpRegistry_auggie_cli_beta",
+   "config": {
+    "agentId": "auggie",
+    "distribution": "auto"
+   }
+  },
+  {
+   "agent": {
+    "id": "auggie",
+    "name": "  Auggie CLI (beta)  ",
+    "version": "1.0.0",
+    "distribution": "npx",
+    "icon": null
+   },
+   "taken": [
+    "acpRegistry_goose",
+    "acpRegistry_mine",
+    "acpRegistry_mine_2"
+   ],
+   "id": "acpRegistry_auggie_cli_beta",
+   "config": {
+    "agentId": "auggie",
+    "distribution": "auto"
+   }
+  },
+  {
+   "agent": {
+    "id": "elsewhere",
+    "name": "Elsewhere",
+    "version": "1.0.0",
+    "distribution": "npx",
+    "icon": "https://example.com/a.svg"
+   },
+   "taken": [],
+   "id": "acpRegistry_elsewhere",
+   "config": {
+    "agentId": "elsewhere",
+    "distribution": "auto"
+   }
+  },
+  {
+   "agent": {
+    "id": "elsewhere",
+    "name": "Elsewhere",
+    "version": "1.0.0",
+    "distribution": "npx",
+    "icon": "https://example.com/a.svg"
+   },
+   "taken": [
+    "acpRegistry_goose",
+    "acpRegistry_mine",
+    "acpRegistry_mine_2"
+   ],
+   "id": "acpRegistry_elsewhere",
+   "config": {
+    "agentId": "elsewhere",
+    "distribution": "auto"
+   }
+  },
+  {
+   "agent": {
+    "id": "plain-http",
+    "name": "Plain",
+    "version": "1.0.0",
+    "distribution": "npx",
+    "icon": "http://cdn.agentclientprotocol.com/a.svg"
+   },
+   "taken": [],
+   "id": "acpRegistry_plain",
+   "config": {
+    "agentId": "plain-http",
+    "distribution": "auto"
+   }
+  },
+  {
+   "agent": {
+    "id": "plain-http",
+    "name": "Plain",
+    "version": "1.0.0",
+    "distribution": "npx",
+    "icon": "http://cdn.agentclientprotocol.com/a.svg"
+   },
+   "taken": [
+    "acpRegistry_goose",
+    "acpRegistry_mine",
+    "acpRegistry_mine_2"
+   ],
+   "id": "acpRegistry_plain",
+   "config": {
+    "agentId": "plain-http",
+    "distribution": "auto"
+   }
+  },
+  {
+   "agent": {
+    "id": "look-alike",
+    "name": "Look alike",
+    "version": "1.0.0",
+    "distribution": "npx",
+    "icon": "https://cdn.agentclientprotocol.com.example.com/a.svg"
+   },
+   "taken": [],
+   "id": "acpRegistry_look_alike",
+   "config": {
+    "agentId": "look-alike",
+    "distribution": "auto"
+   }
+  },
+  {
+   "agent": {
+    "id": "look-alike",
+    "name": "Look alike",
+    "version": "1.0.0",
+    "distribution": "npx",
+    "icon": "https://cdn.agentclientprotocol.com.example.com/a.svg"
+   },
+   "taken": [
+    "acpRegistry_goose",
+    "acpRegistry_mine",
+    "acpRegistry_mine_2"
+   ],
+   "id": "acpRegistry_look_alike",
+   "config": {
+    "agentId": "look-alike",
+    "distribution": "auto"
+   }
+  },
+  {
+   "agent": {
+    "id": "with-port",
+    "name": "Port",
+    "version": "1.0.0",
+    "distribution": "npx",
+    "icon": "https://cdn.agentclientprotocol.com:8443/a.svg"
+   },
+   "taken": [],
+   "id": "acpRegistry_port",
+   "config": {
+    "agentId": "with-port",
+    "distribution": "auto"
+   }
+  },
+  {
+   "agent": {
+    "id": "with-port",
+    "name": "Port",
+    "version": "1.0.0",
+    "distribution": "npx",
+    "icon": "https://cdn.agentclientprotocol.com:8443/a.svg"
+   },
+   "taken": [
+    "acpRegistry_goose",
+    "acpRegistry_mine",
+    "acpRegistry_mine_2"
+   ],
+   "id": "acpRegistry_port",
+   "config": {
+    "agentId": "with-port",
+    "distribution": "auto"
+   }
+  },
+  {
+   "agent": {
+    "id": "with-user",
+    "name": "User",
+    "version": "1.0.0",
+    "distribution": "npx",
+    "icon": "https://someone@cdn.agentclientprotocol.com/a.svg"
+   },
+   "taken": [],
+   "id": "acpRegistry_user",
+   "config": {
+    "agentId": "with-user",
+    "distribution": "auto"
+   }
+  },
+  {
+   "agent": {
+    "id": "with-user",
+    "name": "User",
+    "version": "1.0.0",
+    "distribution": "npx",
+    "icon": "https://someone@cdn.agentclientprotocol.com/a.svg"
+   },
+   "taken": [
+    "acpRegistry_goose",
+    "acpRegistry_mine",
+    "acpRegistry_mine_2"
+   ],
+   "id": "acpRegistry_user",
+   "config": {
+    "agentId": "with-user",
+    "distribution": "auto"
+   }
+  },
+  {
+   "agent": {
+    "id": "upper",
+    "name": "Upper",
+    "version": "1.0.0",
+    "distribution": "npx",
+    "icon": "HTTPS://CDN.AgentClientProtocol.com:443/a.svg"
+   },
+   "taken": [],
+   "id": "acpRegistry_upper",
+   "config": {
+    "agentId": "upper",
+    "distribution": "auto",
+    "registryIconUrl": "https://cdn.agentclientprotocol.com/a.svg"
+   }
+  },
+  {
+   "agent": {
+    "id": "upper",
+    "name": "Upper",
+    "version": "1.0.0",
+    "distribution": "npx",
+    "icon": "HTTPS://CDN.AgentClientProtocol.com:443/a.svg"
+   },
+   "taken": [
+    "acpRegistry_goose",
+    "acpRegistry_mine",
+    "acpRegistry_mine_2"
+   ],
+   "id": "acpRegistry_upper",
+   "config": {
+    "agentId": "upper",
+    "distribution": "auto",
+    "registryIconUrl": "https://cdn.agentclientprotocol.com/a.svg"
+   }
+  },
+  {
+   "agent": {
+    "id": "no-letters",
+    "name": "—",
+    "version": "1.0.0",
+    "distribution": "npx",
+    "icon": null
+   },
+   "taken": [],
+   "id": "",
+   "config": {
+    "agentId": "no-letters",
+    "distribution": "auto"
+   }
+  },
+  {
+   "agent": {
+    "id": "no-letters",
+    "name": "—",
+    "version": "1.0.0",
+    "distribution": "npx",
+    "icon": null
+   },
+   "taken": [
+    "acpRegistry_goose",
+    "acpRegistry_mine",
+    "acpRegistry_mine_2"
+   ],
+   "id": "",
+   "config": {
+    "agentId": "no-letters",
+    "distribution": "auto"
+   }
+  },
+  {
+   "agent": {
+    "id": "long",
+    "name": "A very long name of an agent that goes on past the length an id is cut to",
+    "version": "1.0.0",
+    "distribution": "npx",
+    "icon": null
+   },
+   "taken": [],
+   "id": "acpRegistry_a_very_long_name_of_an_agent_that_goes_on_past_t",
+   "config": {
+    "agentId": "long",
+    "distribution": "auto"
+   }
+  },
+  {
+   "agent": {
+    "id": "long",
+    "name": "A very long name of an agent that goes on past the length an id is cut to",
+    "version": "1.0.0",
+    "distribution": "npx",
+    "icon": null
+   },
+   "taken": [
+    "acpRegistry_goose",
+    "acpRegistry_mine",
+    "acpRegistry_mine_2"
+   ],
+   "id": "acpRegistry_a_very_long_name_of_an_agent_that_goes_on_past_t",
+   "config": {
+    "agentId": "long",
+    "distribution": "auto"
+   }
+  },
+  {
+   "agent": {
+    "id": "mine",
+    "name": "Mine",
+    "version": "1.0.0",
+    "distribution": "npx",
+    "icon": null
+   },
+   "taken": [],
+   "id": "acpRegistry_mine",
+   "config": {
+    "agentId": "mine",
+    "distribution": "auto"
+   }
+  },
+  {
+   "agent": {
+    "id": "mine",
+    "name": "Mine",
+    "version": "1.0.0",
+    "distribution": "npx",
+    "icon": null
+   },
+   "taken": [
+    "acpRegistry_goose",
+    "acpRegistry_mine",
+    "acpRegistry_mine_2"
+   ],
+   "id": "acpRegistry_mine_3",
+   "config": {
+    "agentId": "mine",
+    "distribution": "auto"
+   }
+  }
+ ],
+ "applied": {
+  "agent": {
+   "id": "goose",
+   "name": "Goose",
+   "version": "1.0.0",
+   "distribution": "npx",
+   "icon": "https://cdn.agentclientprotocol.com/registry/v1/latest/goose.svg"
+  },
+  "answer": {
+   "agentId": "goose-renamed",
+   "version": "2.0.0",
+   "distribution": "binary",
+   "prepared": true
+  },
+  "agentAfter": {
+   "id": "goose-renamed",
+   "name": "Goose",
+   "version": "2.0.0",
+   "distribution": "binary",
+   "icon": "https://cdn.agentclientprotocol.com/registry/v1/latest/goose.svg"
+  }
+ }
+}

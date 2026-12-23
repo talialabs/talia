@@ -62,7 +62,7 @@ fn plus(runtime: &mut Runtime<App>, words: &str) {
 }
 
 /// A comment on [`LINE`] that says `words`.
-fn comment(runtime: &mut Runtime<App>, words: &str) {
+pub(crate) fn comment(runtime: &mut Runtime<App>, words: &str) {
     plus(runtime, LINE);
     enter_field(runtime, words);
     runtime.key(command_enter());

@@ -10,6 +10,7 @@ use serde_json::Value;
 use talia_native_client::attached::{self, Attached};
 use talia_native_client::background::{PullNews, Wake};
 use talia_native_client::events::{self, Author, Opens};
+use talia_native_client::pasted;
 use talia_native_client::thread::{Item, Kind};
 
 use crate::app::conversation::Loaded;
@@ -269,6 +270,8 @@ fn own(
             )
         });
         col()
+            // Files that are folded or not come before it, and it stays the same bubble.
+            .key("bubble")
             .role("article")
             .label(name)
             .max_w_frac(0.8)
@@ -328,7 +331,9 @@ fn chipped(
     pictures: &HashMap<String, Loaded>,
 ) -> El {
     let attached = carried(item);
-    let (words, chips) = events::chips(words, context, &attached);
+    let (linked, mut chips) = events::chips(words, context, &attached);
+    // A saved key shows by its name; copying the message keeps the reference.
+    let (words, keys) = pasted::named(&linked, chips.iter_mut().map(|chip| &mut chip.range));
     let spans = chips.iter().map(|chip| {
         let span = Span::new(chip.range.start, chip.range.end)
             .weight(500.0)
@@ -338,8 +343,14 @@ fn chipped(
             _ => span,
         }
     });
-    let spans: Vec<Span> = spans.collect();
-    let mut words = text(words)
+    let keys = keys.into_iter().map(|key| {
+        Span::new(key.start, key.end)
+            .weight(500.0)
+            .bg(look.hover, 2.0)
+    });
+    let mut spans: Vec<Span> = spans.chain(keys).collect();
+    spans.sort_by_key(|span| span.start);
+    let mut words = text(words.into_owned())
         .font(BODY.lh(22.0))
         .color(look.text)
         .wrap_anywhere()
@@ -561,6 +572,8 @@ fn folded(item: &Item, shown: &Shown, words: &str, context: &Value, author: &Aut
     let actions = (shown.open || !matches!(author, Author::Automation(_)))
         .then(|| rows::sent_actions(item, &copied, shown, origin));
     let bubble = col()
+        // Files that are folded or not come before it, and it stays the same bubble.
+        .key("bubble")
         .role("article")
         .label(name)
         // A truncated line has no width of its own: the bubble takes what it may.

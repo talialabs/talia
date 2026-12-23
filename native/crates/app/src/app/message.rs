@@ -28,7 +28,7 @@ impl Main {
     pub(super) fn say_of(&mut self, thread: &str, said: String) {
         let (thread, said) = self.heard_where(thread, said);
         if let Some(pane) = self.pane_of(&thread) {
-            self.in_pane(pane, |main| main.notice = Some(said));
+            self.in_pane(pane, |main| main.say_here(said));
         } else {
             self.doubts.insert(thread, said);
         }
@@ -108,6 +108,11 @@ impl Main {
         if self.dictation_takes_send(queue) {
             return;
         }
+        // Nothing goes while a pasted key waits.
+        if let Some(why) = self.keys_block() {
+            self.notify(Notice::error(why));
+            return;
+        }
         if self.asking.is_some() {
             self.advance();
             return;
@@ -130,6 +135,10 @@ impl Main {
             return false;
         }
         if self.rewinding() {
+            return true;
+        }
+        if let Some(why) = self.keys_block() {
+            self.notify(Notice::error(why));
             return true;
         }
         let text = self.message_to_send();

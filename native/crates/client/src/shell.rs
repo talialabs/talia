@@ -138,6 +138,8 @@ pub struct ThreadRow {
     pub kin: Kin,
     /// The lists show it: not a subagent, a side chat or a workflow's step.
     pub listed: bool,
+    /// Another thread delegated work to it, which keeps it out of a mention's list.
+    pub delegated: bool,
     /// The thread that started it, for a subagent run by its provider's own program. Such a one
     /// takes no messages (`isProviderNativeSubagentThread`).
     pub runs_under: Option<String>,
@@ -172,6 +174,8 @@ pub struct ThreadRow {
     pub group: Option<Arc<crate::thread_groups::Member>>,
     /// Listed first, apart from how it is doing.
     pub pinned: bool,
+    /// When the user last took it out of the settled ones, as the server writes it.
+    pub unsettled_at: Option<String>,
     /// The server and the thread it goes on as, once it has been handed over (`across.rs`).
     pub moved_to: Option<(String, String)>,
     /// Its move to another machine.
@@ -185,6 +189,8 @@ pub struct ThreadRow {
     pub settled: bool,
     /// The server is writing it a new title.
     pub retitling: bool,
+    /// What only its menu needs (`thread_menu.rs`).
+    pub menu: crate::thread_menu::Facts,
     /// No turn is being started or run (`threadRuntimeCanArchive`).
     pub can_archive: bool,
     /// Its newest run ended with something to see (`canMarkLatestRunUnread`).
@@ -209,6 +215,9 @@ pub struct ThreadRow {
     active_at: Option<Millis>,
     /// What the Active list sorts it by (`order.rs`), smallest first.
     pub(crate) active_sort: String,
+    /// The same without a Working section (`activeThreadSortKey`): where the user put it, and
+    /// else when it was made or last taken out of the settled (`activeThreadAnchorTimestampMs`).
+    made_sort: String,
 }
 
 impl ThreadRow {
@@ -234,6 +243,7 @@ impl ThreadRow {
             project_id: "p".to_owned(),
             kin: Kin::default(),
             listed: true,
+            delegated: false,
             runs_under: None,
             asking: None,
             root: String::new(),
@@ -254,10 +264,12 @@ impl ThreadRow {
             group: None,
             server_name: None,
             pinned: false,
+            unsettled_at: None,
             moved_to: None,
             background: None,
             settled: false,
             retitling: false,
+            menu: crate::thread_menu::Facts::default(),
             can_archive: !matches!(state, ThreadState::Working | ThreadState::Starting),
             can_mark_unread: matches!(state, ThreadState::Completed | ThreadState::Failed),
             snooze: None,
@@ -270,6 +282,7 @@ impl ThreadRow {
             active_key: None,
             active_at: None,
             active_sort: order::implied(at),
+            made_sort: order::implied(at),
         }
     }
 
@@ -310,12 +323,24 @@ impl ThreadRow {
     pub fn snoozed(mut self, until: Millis) -> Self {
         self.snooze = Some(Snooze {
             until,
-            written: String::new(),
+            written: crate::usage::iso(until),
             awake: (self.section, self.order),
         });
         self.section = Section::Snoozed;
         self.order = -until;
         self
+    }
+
+    /// Its place among the pinned ones, if it has one.
+    #[must_use]
+    pub fn pin_order(&self) -> Option<&str> {
+        self.pin_key.as_deref()
+    }
+
+    /// Until when it is snoozed, as the server writes it, while its snooze holds.
+    #[must_use]
+    pub fn snoozed_until(&self) -> Option<&str> {
+        self.snooze.as_ref().map(|snooze| snooze.written.as_str())
     }
 
     /// Whether it can be put away for a while (`canSnooze`).
@@ -380,6 +405,23 @@ fn due(row: &ThreadRow, now: Millis) -> bool {
     row.snooze
         .as_ref()
         .is_some_and(|snooze| snooze.until <= now)
+}
+
+/// The list as the web app has it with its Working section switched off
+/// (`sidebarWorkingShelfEnabled`): what runs is in it, and it goes by where the user put a thread or
+/// else when it was made or taken back, not by what came back last. `rows`: the list's and the
+/// section's, in that order.
+#[must_use]
+pub fn without_shelf<Row: AsRef<ThreadRow>>(mut rows: Vec<Row>) -> Vec<Row> {
+    // Stable: the pinned keep their own order.
+    rows.sort_by(|a, b| {
+        let (a, b) = (a.as_ref(), b.as_ref());
+        match (a.pinned, b.pinned) {
+            (false, false) => (&a.made_sort, &a.id).cmp(&(&b.made_sort, &b.id)),
+            (a, b) => b.cmp(&a),
+        }
+    });
+    rows
 }
 
 /// Sections in their order; the pinned first, except among the snoozed, which wake in turn.
@@ -572,6 +614,10 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         .filter(|key| !key.is_empty());
     let active_at = optional(thread.active_order_at.as_ref());
     let active_sort = order::sort_key(active_key.as_deref(), active_at, returned);
+    let made = created
+        .max(optional(thread.unsettled_at.as_ref()))
+        .unwrap_or_default();
+    let made_sort = active_key.clone().unwrap_or_else(|| order::implied(made));
     // `sortInboxThreadsByReturn`, `sortWorkingThreadsBySend` and `sortSettledThreads`.
     let order = match awake {
         _ if pinned => created.unwrap_or_default(),
@@ -638,6 +684,7 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         }),
         worktree: thread.worktree_path.is_some(),
         listed: thread.lineage.is_listed(),
+        delegated: !thread.delegated_from.is_null(),
         runs_under: (thread.lineage.relationship_to_parent.as_deref() == Some("subagent")
             && thread.creation_source.as_deref() == Some("provider"))
         .then(|| thread.lineage.parent_thread_id.clone())
@@ -675,11 +722,13 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             })
         }),
         pinned,
+        unsettled_at: thread.unsettled_at.clone(),
         moved_to: moved_to(thread),
         background: (thread.active_run_id.is_none() && thread.status != "queued")
             .then(|| background::roster(&thread.pending_background_tasks).into()),
         settled: thread.settled_override.as_deref() == Some("settled"),
         retitling: thread.title_regeneration.is_some(),
+        menu: crate::thread_menu::Facts::of(thread),
         can_archive: match thread.status.as_str() {
             "queued" => thread.active_run_id.is_none(),
             status => !matches!(status, "preparing" | "starting" | "running"),
@@ -695,6 +744,7 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         active_key,
         active_at,
         active_sort,
+        made_sort,
         snooze,
         may_be_snoozed: snooze::may_be_snoozed(thread),
         unadopted: snooze::unadopted(thread),
@@ -1274,6 +1324,29 @@ mod tests {
         assert!(fold.apply(item(removed)));
         assert_eq!(ids(&fold.view()), ["one"]);
         assert!(!fold.apply(item(json!({"kind": "from the future"}))));
+    }
+
+    #[test]
+    fn without_the_working_section_threads_go_by_when_they_were_made() {
+        let row = |id: &str, made: Millis, pinned: bool| {
+            let mut row = ThreadRow::sample(id, id, "p", ThreadState::Idle, 0);
+            row.pinned = pinned;
+            row.made_sort = order::implied(made);
+            Arc::new(row)
+        };
+        let listed = without_shelf(vec![
+            row("kept", 1, true),
+            row("old", 2, false),
+            row("working", 3, false),
+        ]);
+        let ids: Vec<&str> = listed.iter().map(|row| row.id.as_str()).collect();
+        assert_eq!(ids, ["kept", "working", "old"]);
+
+        // One the user put above another has the key of that place.
+        let mut placed = ThreadRow::clone(&row("placed", 1, false));
+        placed.made_sort = "0a".to_owned();
+        let listed = without_shelf(vec![row("working", 3, false), Arc::new(placed)]);
+        assert_eq!(listed[0].id, "placed");
     }
 
     #[test]

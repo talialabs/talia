@@ -52,7 +52,7 @@ fn page(app: &mut App, dark: bool, signed_in: bool, install: &Value) {
     auth["methods"] = json!([{"id": "chatgpt", "name": "Sign in with ChatGPT"},
         {"id": "chatgpt-change-account", "name": "Use a different ChatGPT account"}]);
     main.signing(&auth);
-    main.installing(install);
+    main.hear_codex_install(install);
 }
 
 /// The provider's page while Codex is downloaded.

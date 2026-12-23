@@ -233,7 +233,8 @@ fn a_failed_look_leaves_a_sign_that_looks_again() {
 #[test]
 fn the_menu_bar_of_a_release_looks_and_shows_the_answer() {
     let entry = |released| {
-        let items = menu::items(true, released).into_iter();
+        let items =
+            menu::items(true, released, talia_native_client::shortcuts::defaults()).into_iter();
         { items }.find(|item| item.title() == "Check for Updates…")
     };
     assert!(entry(false).is_none());

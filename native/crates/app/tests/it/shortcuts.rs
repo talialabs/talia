@@ -429,12 +429,10 @@ fn a_binding_is_changed_on_the_real_server() {
         main.open_settings(Page::Keybindings);
         main.clear_binding_search();
     });
-    until(&mut runtime, "the page", |runtime| {
-        runtime.state.main().is_some_and(|main| {
-            main.binding_rows()
-                .iter()
-                .any(|row| row.command == "sidebar.toggle")
-        })
+    // Before it the page lists the keys every server begins with.
+    until(&mut runtime, "the server's configuration", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.server_config().loaded())
     });
     let id = line(&runtime, "sidebar.toggle");
     runtime.update(|app, _| {

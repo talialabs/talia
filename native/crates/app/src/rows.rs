@@ -5,6 +5,8 @@ use std::rc::Rc;
 
 use std::collections::HashMap;
 
+use crate::app::html;
+use crate::html_view;
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Markdown};
 use talia_native_client::background::Wake;
@@ -17,14 +19,18 @@ use talia_native_client::work::{self, Action as Did, Sign};
 
 use crate::app::code_blocks;
 use crate::app::conversation::Loaded;
+use crate::app::handoff_request;
+use crate::app::link;
 use crate::app::notices::Notice;
+use crate::app::secrets;
 use crate::app::viewer;
-use crate::app::{App, Aside, Main};
+use crate::app::{App, Aside, Main, PaneId};
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::media;
 use crate::{
-    approval, ask, code_blocks_view, compaction, diff_stat, events_view, forks_view, icons,
-    links_view, navigate_view, plan, printed, subagent, tables, warnings_view,
+    approval, ask, code_blocks_view, compaction, diff_stat, events_view, forks_view, handoff_card,
+    icons, link_card, links_view, mcp_sign_in_card, navigate_view, plan, printed, secret_card,
+    subagent, tables, warnings_view,
 };
 
 /// What a row needs besides itself.
@@ -43,6 +49,18 @@ pub struct Shown<'a> {
     pub seen: &'a viewer::Seen,
     /// Which code blocks do not wrap.
     pub code: &'a code_blocks::State,
+    /// The pictures of shown pages, and whether the window is dark.
+    pub html: &'a html::State,
+    pub dark: bool,
+    /// Where these rows stand, which is how wide a shown page is.
+    pub place: html::Place,
+    /// The pane the row is in, for what a card's field says itself.
+    pub pane: PaneId,
+    /// The forms of the secret cards.
+    pub secrets: &'a secrets::Secrets,
+    /// What the hand-off cards offer.
+    pub handoffs: &'a handoff_request::Handoffs,
+    pub link_cards: &'a link::Links,
     /// The servers the app knows, by which a move names where it came from.
     pub machines: &'a [Machine],
     /// What the links of answers are read against.
@@ -240,6 +258,12 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         Kind::Agent(agent) => subagent::line(item, agent, shown),
         Kind::Approval(approval) if approval.waiting.pending => approval::card(approval, shown),
         Kind::Approval(approval) => approval::answered(approval, item.status == Status::Done, look),
+        Kind::Secret(asked) => secret_card::view(item, asked, shown),
+        Kind::Handoff(asked) => handoff_card::view(item, asked, shown),
+        Kind::Link(asked) => link_card::view(item, asked, shown),
+        Kind::McpSignIn(asked) => {
+            mcp_sign_in_card::view(item, asked, shown.aside.mcp.as_ref(), look)
+        }
         Kind::Question(asked) => {
             let said = { asked.given.iter() }.map(|(_, answer)| answer.as_str());
             let said = said.collect::<Vec<_>>().join(" · ").replace('\n', " ");
@@ -271,6 +295,13 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         } => warning(look, words, *info, *count),
         Kind::Created { .. } => events_view::created(look, item, false, shown.aside.events.opens),
         Kind::Unshown => unshown(look, item.status == Status::Running),
+        Kind::Page(page) => {
+            let spot = html::Spot {
+                pane: shown.links.pane(),
+                place: shown.place,
+            };
+            html_view::row(look, page, shown.html, spot, shown.dark)
+        }
         Kind::Wake(wake) => events_view::woken(item, wake, shown),
         Kind::Compaction { words, failure, .. } => {
             compaction::line(look, words, failure.as_deref())

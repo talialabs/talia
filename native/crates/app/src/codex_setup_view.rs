@@ -129,7 +129,11 @@ pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
     };
     let problem = account.error.as_deref();
     body = body.children(problem.map(|problem| alert(look, problem).key("codex-account-problem")));
-    let mut footer = row().gap(8.0).child(el().grow(1.0));
+    // Its key keeps the buttons in their place once a refusal comes to stand before them.
+    let mut footer = row()
+        .key("codex-account-actions")
+        .gap(8.0)
+        .child(el().grow(1.0));
     footer = if made.is_some() {
         footer.child(button(
             look,

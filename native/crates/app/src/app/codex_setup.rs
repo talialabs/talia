@@ -201,7 +201,7 @@ impl Main {
     }
 
     /// The install's state, for scenes and tests.
-    pub fn installing(&mut self, state: &Value) {
+    pub fn hear_codex_install(&mut self, state: &Value) {
         self.codex_setup.install = Some(Install::read(state));
     }
 

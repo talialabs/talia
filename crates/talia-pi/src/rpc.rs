@@ -18,7 +18,10 @@ use rustix::process::{Pid, Signal, kill_process_group, test_kill_process_group};
 use serde_json::{Value, json};
 use talia_claude_cli::{PROCESS_MARKER, kill_marked};
 use talia_prims::{Clock, js, timeout};
-use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
+use talia_provider::NativeLog;
+use tokio::io::{
+    AsyncBufReadExt as _, AsyncRead, AsyncReadExt as _, AsyncWriteExt as _, BufReader,
+};
 use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::launch::Env;
@@ -169,11 +172,15 @@ impl Connection {
             RpcError::new("spawn", detail)
         })?;
         talia_prims::descriptors::give_back(child.id());
-        let (Some(mut stdin), Some(stdout), Some(mut stderr)) =
+        let (Some(stdin), Some(stdout), Some(mut stderr)) =
             (child.stdin.take(), child.stdout.take(), child.stderr.take())
         else {
             return Err(RpcError::new("spawn", "a pipe is missing"));
         };
+        let native = NativeLog::current();
+        native.environment(command.env);
+        let mut stdin = native.writer("pi.rpc", Box::new(stdin));
+        let stdout = native.reader("pi.rpc", Box::new(stdout));
         let (events, received) = mpsc::unbounded_channel();
         // Never 1 or less: `kill(-1, …)` would reach every process.
         let group = child
@@ -353,7 +360,7 @@ impl Drop for Forgotten<'_> {
 
 /// Reads stdout to its end. Pi's lines end with LF alone: other line ends
 /// stand inside its strings.
-async fn read(stdout: tokio::process::ChildStdout, shared: &Shared) {
+async fn read(stdout: Box<dyn AsyncRead + Send + Unpin>, shared: &Shared) {
     let mut reader = BufReader::new(stdout);
     let mut line = Vec::new();
     let mut dropping = false;

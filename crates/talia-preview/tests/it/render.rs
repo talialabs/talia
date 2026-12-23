@@ -38,7 +38,7 @@ async fn listening() -> anyhow::Result<(u16, Arc<AtomicUsize>)> {
 }
 
 /// The drawing browsers of this test's process: their pids and folders.
-fn drawing() -> Vec<(u32, PathBuf)> {
+pub(crate) fn drawing() -> Vec<(u32, PathBuf)> {
     let marker = format!("talia-html-preview-{}-", std::process::id());
     let Ok(processes) = std::fs::read_dir("/proc") else {
         return Vec::new();
@@ -182,7 +182,7 @@ fn found(folder: &std::path::Path, name: &str) -> usize {
 }
 
 /// Waits, in real time, until `done`.
-async fn until(what: &str, mut done: impl FnMut() -> bool) -> anyhow::Result<()> {
+pub(crate) async fn until(what: &str, mut done: impl FnMut() -> bool) -> anyhow::Result<()> {
     tokio::time::timeout(PATIENCE, async {
         while !done() {
             tokio::time::sleep(std::time::Duration::from_millis(20)).await;
