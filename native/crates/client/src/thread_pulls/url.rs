@@ -139,7 +139,7 @@ pub fn parse(address: &str) -> Option<Parsed> {
     None
 }
 
-pub(super) fn is_bitbucket(host: &str) -> bool {
+pub(crate) fn is_bitbucket(host: &str) -> bool {
     host == "bitbucket.org"
         || host.ends_with(".bitbucket.org")
         || host.split('.').any(|label| label == "bitbucket")

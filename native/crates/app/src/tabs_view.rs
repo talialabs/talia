@@ -1,18 +1,18 @@
 //! Tabs and split panes: several threads, terminals, diffs and pages at once, kept over a restart: what is drawn.
 
 use rune::{
-    El, Key, KeyEvent, PointerPress, ScrollSpec, SurfaceFit, TextStyle, Tx, col, el, icon, row,
-    text,
+    El, Key, KeyEvent, PointerPress, ScrollSpec, SurfaceFit, TextEdit, TextStyle, Tx, col, el,
+    icon, row, text,
 };
-use rune_kit::{Menu, MenuItem};
+use rune_kit::{Menu, MenuItem, TextInput};
 use talia_native_client::tabs::{Direction, Tab};
 
 use crate::app::companions::Held;
 use crate::app::right::Surface;
 use crate::app::tabs::Name;
-use crate::app::{App, Main};
-use crate::look::{COLUMN_PAD, Look, SMALL_MEDIUM, TINY};
-use crate::{composer, drag_view, file_tools_view, icons, project_setup_view, surfaces};
+use crate::app::{App, Main, Screen};
+use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::{composer, drag_view, file_tools_view, icons, pane_view, project_setup_view, surfaces};
 
 /// The list of a new tab, which has the keyboard when it opens.
 pub const NEW_TAB: &str = "new-tab-list";
@@ -189,16 +189,19 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
                 )
                 .children(cross),
         )
-        .child(crate::thread_menu_view::tab_title(
-            look,
-            main,
-            &tab.id,
-            text(name.title.clone().into_owned())
-                .font(font)
-                .color(ink)
-                .max_w(if shown { TITLES.1 } else { TITLES.0 })
-                .truncate(),
-        ))
+        .child(match main.renaming_device(&tab.id) {
+            Some(renaming) => device_name_field(look, &renaming.text),
+            None => crate::thread_menu_view::tab_title(
+                look,
+                main,
+                &tab.id,
+                text(name.title.clone().into_owned())
+                    .font(font)
+                    .color(ink)
+                    .max_w(if shown { TITLES.1 } else { TITLES.0 })
+                    .truncate(),
+            ),
+        })
         .children({ held.as_ref() }.and_then(|held| file_tools_view::mark(look, main, held)));
     let [show, keep, close, menu] = std::array::from_fn(|_| tab.id.clone());
     row()
@@ -213,7 +216,16 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
                 act_there(app, tx, |main| main.show_tab(&show));
             }
         })
-        .on_double_press(move |app: &mut App| act(app, |main| main.keep_tab(&keep)))
+        .on_double_press(move |app: &mut App, tx: &mut Tx| {
+            let mut renames = false;
+            act(app, |main| {
+                renames = main.rename_device_tab(&keep);
+                main.keep_tab(&keep);
+            });
+            if renames {
+                tx.focus_when_shown("device-rename", false);
+            }
+        })
         .on_middle_press(move |app: &mut App, tx: &mut Tx| {
             act_there(app, tx, |main| main.close_tab(&close));
         })
@@ -231,6 +243,46 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
         .child(if shown { face.fill(look.panel) } else { face })
 }
 
+/// A device tab's name as a field: Return and leaving it keep the words, Escape drops them.
+fn device_name_field(look: &Look, name: &TextEdit) -> El {
+    TextInput::new(name)
+        .label("Device tab name")
+        .width(None)
+        .height(22.0)
+        .text_style(SMALL)
+        .select_all_on_focus(true)
+        .on_edit(|app: &mut App| match &mut app.screen {
+            Screen::Main(main) => match main.device_name_text() {
+                Some(text) => text,
+                None => &mut app.nowhere,
+            },
+            Screen::Pairing(_) => &mut app.nowhere,
+        })
+        .on_submit(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.commit_device_rename();
+            }
+        })
+        .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
+            let escape = event.key == Key::Escape;
+            if escape && let Some(main) = app.main_mut() {
+                main.cancel_device_rename();
+            }
+            escape
+        })
+        .on_blur(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.commit_device_rename();
+            }
+        })
+        .build(&look.kit)
+        .key("device-rename")
+        .fill(look.panel)
+        .radius(6.0)
+        .w(120.0)
+        .autofocus()
+}
+
 /// What the menu of a thread begins with when it is its tab's.
 pub fn entries(main: &Main, menu: Menu) -> Menu {
     let Some((tab, _)) = main.tab_menu() else {
@@ -243,6 +295,20 @@ pub fn entries(main: &Main, menu: Menu) -> Menu {
         menu = menu.item(MenuItem::new("Keep open").on_select_tx(
             move |app: &mut App, _: &mut Tx| {
                 act(app, |main| main.keep_tab(&keep));
+            },
+        ));
+    }
+    let device = main.held_of(tab);
+    if device.is_some_and(|held| matches!(held.surface, Surface::Device(Some(_)))) {
+        let id = tab.id.clone();
+        menu = menu.item(MenuItem::new("Rename").key("tab-rename").on_select_tx(
+            move |app: &mut App, tx: &mut Tx| {
+                act_there(app, tx, |main| {
+                    main.close_tab_menu();
+                    main.show_tab(&id);
+                    main.rename_device_tab(&id);
+                });
+                tx.focus_when_shown("device-rename", false);
             },
         ));
     }
@@ -319,7 +385,7 @@ pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .label(format!("Actions for {}", main.tab_name(tab).title))
         .at(at.x, at.y)
         .open(true)
-        .focus_return(composer::FIELD)
+        .focus_return(pane_view::way_back(main, composer::FIELD))
         .on_close(|app: &mut App| act(app, Main::close_tab_menu));
     entries(main, menu).build_overlay(&app.look(dark).kit, layer);
 }

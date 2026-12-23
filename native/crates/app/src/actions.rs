@@ -17,6 +17,7 @@ use crate::app::notices::Notice;
 use crate::app::settings::Page;
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::pane_view;
 use crate::{icons, printed};
 
 pub(crate) const NAME: &str = "action-name";
@@ -645,7 +646,7 @@ pub fn rows(look: &Look, main: &Main) -> Vec<El> {
                 if let Some(main) = app.main_mut() {
                     main.action_form = None;
                     main.toggle_new_action();
-                    tx.focus(NAME, true);
+                    pane_view::focus_now(main, tx, NAME, true);
                 }
             }),
         );
@@ -807,7 +808,7 @@ fn head(look: &Look, main: &Main, first: Option<&ProjectAction>) -> El {
                 .on_press(|app: &mut App, tx: &mut Tx| {
                     if let Some(main) = app.main_mut() {
                         main.toggle_new_action();
-                        tx.focus(NAME, true);
+                        pane_view::focus_now(main, tx, NAME, true);
                     }
                 })
         }
@@ -904,7 +905,7 @@ fn other(look: &Look, index: usize, action: &ProjectAction) -> El {
     .on_press(move |app: &mut App, tx: &mut Tx| {
         if let Some(main) = app.main_mut() {
             main.edit_action(&id, &command);
-            tx.focus(NAME, true);
+            pane_view::focus_now(main, tx, NAME, true);
         }
     });
     let both = row()
@@ -1115,10 +1116,11 @@ fn icon_choices(look: &Look, typed: &Form) -> El {
             .child(icon(icon_of(name), 16.0).color(look.title))
             .child(text(*label).font(TINY).color(look.muted));
         cell.on_press(move |app: &mut App, tx: &mut Tx| {
-            if let Some(form) = app.main_mut().and_then(Main::form) {
+            let Some(main) = app.main_mut() else { return };
+            if let Some(form) = main.form() {
                 name.clone_into(&mut form.icon);
                 form.picking = false;
-                tx.focus("action-icon", true);
+                pane_view::focus_now(main, tx, "action-icon", true);
             }
         })
     };

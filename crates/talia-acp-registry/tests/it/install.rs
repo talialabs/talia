@@ -198,6 +198,24 @@ async fn installs_an_npm_agent_once_and_starts_it() {
     assert!(machine.calls().len() > calls.len());
 }
 
+/// Every request that starts an agent holds the futures of the install by value,
+/// level by level, and in a debug build each level pays for them in stack: with
+/// buffers of the package manager's output in them, "set a provider" ran a
+/// worker's 2 MiB over. The install alone took 1.3 MiB then; it takes 160 KiB.
+#[test]
+fn an_install_fits_a_small_stack() {
+    let small = std::thread::Builder::new().stack_size(512 << 10);
+    let installing = small.spawn(|| {
+        let machine = Machine::new(&[("npm", NPM)]);
+        let env = machine.env();
+        let mut builder = tokio::runtime::Builder::new_current_thread();
+        let runtime = builder.enable_all().build().expect("a runtime");
+        let prepared = machine.agents.prepare("walk-agent", &env);
+        runtime.block_on(prepared).expect("installed");
+    });
+    installing.expect("a thread").join().expect("no panic");
+}
+
 #[tokio::test]
 async fn installs_a_pypi_agent_with_uv() {
     let machine = Machine::new(&[("uv", UV)]);

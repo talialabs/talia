@@ -649,6 +649,7 @@ impl Main {
         let id = &draft.row.id;
         !self.pictures().is_empty()
             || !self.files().is_empty()
+            || self.awaits_checkout(id)
             || draft.checkout.is_some()
             || draft.several.is_some()
             || self.message_context(id, &self.draft_words()).is_some()
@@ -724,6 +725,7 @@ impl Main {
             self.notify(Notice::info("Wait for the dropped thread to be read."));
             return None;
         }
+        self.leave_checkout(id);
         let words = std::mem::take(&mut self.draft);
         let pictures = self.field.take(id);
         let files = self.take_files(id);

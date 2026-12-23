@@ -118,9 +118,12 @@ impl Home {
         let version = version.and_then(|(_, rest)| rest.split_once('"'));
         let (version, _) = version.expect("the version the server looks for");
         let folder = self.path().join("base/tools/chrome-headless-shell");
-        let folder = folder.join(platform).join(version);
+        let folder = folder.join(platform);
         std::fs::create_dir_all(&folder).expect("a folder");
-        std::os::unix::fs::symlink(found, folder.join("chrome-headless-shell")).expect("a link");
+        // The whole folder: on macOS the shell looks for its data beside the path it was started
+        // by, and dies where only the program is linked.
+        let whole = found.parent().expect("the shell's folder");
+        std::os::unix::fs::symlink(whole, folder.join(version)).expect("a link");
         true
     }
 
@@ -244,10 +247,20 @@ impl Server {
             .append(true)
             .open(&errors)
             .expect("a log");
+        let path = server_path(home);
+        // The server takes the `PATH` of a login shell, which may put the system's folders ahead of
+        // the test's own (a Mac does). So git is told its `ssh` outright: the test's, or one that
+        // only fails, and never one that reaches a host.
+        let mut ssh = home.path().join("bin/ssh");
+        if !ssh.is_file() {
+            ssh = home.path().join("absent/ssh");
+            devices::program(&ssh, "#!/bin/sh\nexit 255\n");
+        }
         let mut child = Command::new(program("talia"))
             // Nothing of the shell: it may belong to an agent of a live server.
             .env_clear()
-            .env("PATH", server_path(home))
+            .env("PATH", path)
+            .env("GIT_SSH", ssh)
             .envs(devices::environment(home))
             .envs(flags(home))
             .env("HOME", home.path().join("home"))
