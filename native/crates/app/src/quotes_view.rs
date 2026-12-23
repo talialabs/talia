@@ -8,7 +8,7 @@ use rune::{
 use rune_kit::{Button, ButtonVariant, ControlSize, TextArea};
 use talia_native_client::quotes::{self, Part, Quote};
 
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::{composer, find_view, icons};
 
@@ -193,18 +193,15 @@ pub fn popover(look: &Look, main: &Main) -> Vec<El> {
         .w_full()
         .h_full()
         .on_press(|app: &mut App, tx: &mut Tx| act(app, tx, |main, _| main.close_comment()));
+    let pane = main.pane();
     let field = TextArea::new(&editor.comment)
         .label("Comment on selected text")
         .placeholder("Add an optional comment...")
         .plain()
         .width(None)
         .auto_grow(2, 8)
-        .on_edit(|app: &mut App| match &mut app.screen {
-            Screen::Main(main) => match &mut main.quotes.editor {
-                Some(editor) => &mut editor.comment,
-                None => &mut app.nowhere,
-            },
-            Screen::Pairing(_) => &mut app.nowhere,
+        .on_edit(move |app: &mut App| {
+            app.text_in(pane, |pane| Some(&mut pane.quotes.editor.as_mut()?.comment))
         })
         .on_key_preview(comment_key)
         .on_submit(|app: &mut App, tx: &mut Tx| {

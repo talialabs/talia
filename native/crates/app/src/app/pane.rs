@@ -132,6 +132,20 @@ impl App {
         Some(panes.enter(at))
     }
 
+    /// A text of a pane, for the field that edits it: whoever types gets the text itself, so this
+    /// cannot be done in the pane as a press is.
+    pub fn text_in(
+        &mut self,
+        id: PaneId,
+        text: impl FnOnce(&mut Pane) -> Option<&mut TextEdit>,
+    ) -> &mut TextEdit {
+        let pane = match &mut self.screen {
+            Screen::Main(main) => main.pane_mut(id),
+            Screen::Pairing(_) => None,
+        };
+        pane.and_then(text).unwrap_or(&mut self.nowhere)
+    }
+
     pub(crate) fn leave_pane(&mut self, entered: Entered) {
         let shown = match &mut self.screen {
             Screen::Main(main) => Some(&mut **main),
@@ -256,8 +270,7 @@ impl Main {
         self.panes.open().any(|pane| pane.place == place)
     }
 
-    /// A pane itself, for a field that is typed into. None when it is gone.
-    pub fn pane_mut(&mut self, id: PaneId) -> Option<&mut Pane> {
+    fn pane_mut(&mut self, id: PaneId) -> Option<&mut Pane> {
         let at = self.panes.find(id)?;
         Some(&mut self.panes.all[at])
     }

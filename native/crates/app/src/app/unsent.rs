@@ -14,6 +14,7 @@ use talia_native_client::store::Store;
 use talia_native_client::unsent::{Message, Shelf, Unsent, over_limit};
 
 use super::Main;
+use super::notices::Notice;
 
 /// Writing waits for a pause as long as this one, as the web app's does.
 const PAUSE: Duration = Duration::from_millis(300);
@@ -336,17 +337,16 @@ impl Main {
         };
         let mut said = false;
         if let Some(why) = failure {
-            self.notice = Some(format!("Drafts could not be saved. {why}"));
+            self.notify(Notice::error("Drafts could not be saved").text(why));
             said = true;
         }
         let now = self.unsent_now();
         if self.unsent.kept.as_ref() != Some(&now) {
             let too_much = over_limit(&now);
             if too_much && !self.unsent.warned {
-                self.notice = Some(
-                    "Draft attachment could not be saved locally and may be lost when the app \
-                     quits."
-                        .into(),
+                self.notify(
+                    Notice::warning("Draft attachment could not be saved locally")
+                        .text("It may be lost when the app quits."),
                 );
                 said = true;
             }

@@ -9,7 +9,7 @@ use talia_native_client::preferences::Return;
 
 use talia_native_client::requests::Reply;
 
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::look::{COLUMN, COLUMN_PAD, Look, TINY};
 use crate::{ask, attachments, choose, icons, keys, limits, mentions, queue_view};
@@ -33,16 +33,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .width(None)
         .auto_grow(1, 10)
         .disabled(!is_there || !takes_text(main))
-        .on_edit(move |app: &mut App| {
-            let App {
-                screen, nowhere, ..
-            } = app;
-            let pane = match screen {
-                Screen::Main(main) => main.pane_mut(pane),
-                Screen::Pairing(_) => None,
-            };
-            pane.map_or(nowhere, |pane| &mut pane.draft)
-        })
+        .on_edit(move |app: &mut App| app.text_in(pane, |pane| Some(&mut pane.draft)))
         .on_key_preview(key)
         .on_input_selection(typed)
         // A quoted answer, and another link to what goes with the words, is a chip in the field.

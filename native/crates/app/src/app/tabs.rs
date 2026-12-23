@@ -7,8 +7,8 @@
 use rune::PointerPress;
 use talia_native_client::shell::ShellView;
 use talia_native_client::tabs::{
-    Closed, ClosedTabs, Content, Destination, Ids, Layout, NewTabAt, Open, Pane, Tab, Target,
-    ThreadRef,
+    Closed, ClosedTabs, Content, Destination, Direction, Ids, Layout, NewTabAt, Open, Pane, Tab,
+    Target, ThreadRef,
 };
 
 use super::notices::Notice;
@@ -397,6 +397,17 @@ impl Main {
         }
         let chat = self.chat(thread);
         self.rearrange(|layout, ids| layout.open_kept(chat, ids));
+    }
+
+    /// Opens a thread in a pane of its own beside this one, or brings its tab there.
+    pub fn open_beside(&mut self, thread: &str, side: Direction) {
+        let chat = self.chat(thread);
+        self.rearrange(|layout, ids| {
+            let here = layout.pane().map(|pane| Destination::split(&pane.id, side));
+            if let Some(here) = here {
+                layout.place(chat, &here, ids);
+            }
+        });
     }
 
     pub fn show_tab(&mut self, tab: &str) {
