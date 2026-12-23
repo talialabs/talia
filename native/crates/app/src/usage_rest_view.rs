@@ -118,8 +118,9 @@ fn offering(
     field: El,
     layer: &mut Vec<El>,
 ) -> El {
+    // As it came: a field in a row of its own has no width.
     if names.is_empty() {
-        return row().child(field.grow(1.0).min_w(0.0));
+        return field;
     }
     let id = one.id.clone();
     let key = format!("price-{id}-{part:?}-names");
@@ -170,8 +171,10 @@ fn offering(
         })
         .build(&look.kit, layer);
     row()
+        .grow(1.0)
+        .min_w(0.0)
         .items_center()
-        .child(field.grow(1.0).min_w(0.0))
+        .child(col().grow(1.0).min_w(0.0).child(field))
         .child(trigger)
 }
 
