@@ -146,7 +146,7 @@ impl Editing {
     #[must_use]
     pub fn text(&self, part: Part) -> Option<&TextEdit> {
         let mut choices = self.options.iter().flat_map(|one| &one.choices);
-        let option = |key| self.options.iter().find(move |one| one.key == key);
+        let option = |key: u64| self.options.iter().find(move |one| one.key == key);
         match part {
             Part::Name => Some(&self.name),
             Part::OptionId(key) => option(key).map(|one| &one.id),

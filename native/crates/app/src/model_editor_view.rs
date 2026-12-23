@@ -20,7 +20,7 @@ fn press(app: &mut App, run: impl FnOnce(&mut Main)) {
 }
 
 /// A field of the editor: Enter saves all of it and Escape leaves it.
-fn field(look: &Look, edit: &rune::TextEdit, part: Part, label: &str, hint: &str) -> TextInput<App> {
+fn field(look: &Look, edit: &rune::TextEdit, part: Part, label: &str, hint: &str) -> TextInput {
     TextInput::new(edit)
         .label(label.to_owned())
         .placeholder(hint.to_owned())
