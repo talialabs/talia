@@ -442,6 +442,7 @@ fn an_issue_is_read_commented_closed_and_linked_on_a_real_server() {
         let sent = github.sent("IssueSearchWithStatus");
         sent.is_some_and(|sent| sent["variables"].to_string().contains("lamp"))
     });
+    until(&mut runtime, "what was found", shows(row));
     runtime.click(row);
     until(&mut runtime, "the issue", shows("comment:IC_1"));
 
