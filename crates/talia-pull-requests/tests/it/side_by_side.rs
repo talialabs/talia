@@ -105,7 +105,7 @@ async fn a_host_that_hangs_does_not_keep_another_from_being_asked() -> anyhow::R
     let uuids = Uuids::new(Arc::new(SystemRandom), Arc::clone(&clock) as _);
     let git = GitDriver::new(GitSettings::new(Default::default()), Arc::new(uuids));
     let listing = Listing::new(fake.github(), git, Want::ready(shells), clock)
-        .with_gitcafe(Arc::clone(&api))
+        .with_gitcafe(Arc::clone(&api), Arc::new(crate::gitcafe::Ids))
         .with_hosted(api);
     let listing = Arc::new(listing);
 
@@ -150,7 +150,8 @@ async fn nor_does_it_keep_github_from_being_asked() -> anyhow::Result<()> {
     let shells: Arc<dyn ProjectShells> = Arc::new(Projects(projects));
     let uuids = Uuids::new(Arc::new(SystemRandom), Arc::clone(&clock) as _);
     let git = GitDriver::new(GitSettings::new(Default::default()), Arc::new(uuids));
-    let listing = Listing::new(fake.github(), git, Want::ready(shells), clock).with_gitcafe(api);
+    let listing = Listing::new(fake.github(), git, Want::ready(shells), clock)
+        .with_gitcafe(api, Arc::new(crate::gitcafe::Ids));
     let listing = Arc::new(listing);
 
     let input = json!({ "state": "open" });
