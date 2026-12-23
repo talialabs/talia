@@ -431,6 +431,8 @@ fn what_stands_beside_has_a_width_in_each_thread_or_one_for_all() {
     let first = main_of(&runtime).thread_id().expect("a thread").to_owned();
     surface(&mut runtime, Surface::Diff);
     let start = beside_width(&runtime);
+    // Not half of the room: the web app gives it 45 of 100.
+    assert!((start - 0.45).abs() < 0.002, "{start}");
     widen_beside(&mut runtime, 120.0);
     let wide = beside_width(&runtime);
     assert!(wide > start + 0.07, "{wide} {start}");

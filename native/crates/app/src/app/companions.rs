@@ -28,7 +28,15 @@ pub struct Held {
 
 /// What was put away with its conversation, and how Settings › Layout places it.
 #[derive(Clone, Default, PartialEq)]
-pub(super) struct State(pub PutAway, pub LayoutPrefs);
+pub(super) struct State(pub PutAway, pub LayoutPrefs, Vec<Beside>);
+
+/// How wide what was just put beside a conversation is to be, of the two.
+#[derive(Clone, PartialEq)]
+struct Beside {
+    tab: String,
+    chat: String,
+    share: f64,
+}
 
 fn terminal_of(surface: &str) -> Option<&str> {
     surface.strip_prefix("terminal:")
@@ -125,7 +133,7 @@ impl State {
     /// Opens tabs of a thread beside its conversation, or after those that are there already.
     /// Without `active` a pane that is there keeps showing what it shows.
     fn put(
-        &self,
+        &mut self,
         layout: &mut Layout,
         thread: &ThreadRef,
         surfaces: &[String],
@@ -138,7 +146,8 @@ impl State {
         };
         let chat = layout.chat_of(thread, None);
         let there = front(layout, &tabs_of(layout, thread, kind));
-        let beside = |at| self.1.destination(layout, at, kind);
+        let prefs = self.1.clone();
+        let beside = |at| prefs.destination(layout, at, kind);
         // In the chat's own pane it stands behind the chat, unless the user asked for it.
         let behind =
             there.is_none() && !focus && matches!(chat.map(beside), Some(Destination::Pane { .. }));
@@ -167,8 +176,10 @@ impl State {
         }
     }
 
+    /// A new column gets an even share of the room after the change, so the width is given to it
+    /// after that ([`State::take_sizes`]).
     fn size(
-        &self,
+        &mut self,
         layout: &mut Layout,
         thread: &ThreadRef,
         tab: &str,
@@ -179,7 +190,21 @@ impl State {
             .share(thread, kind)
             .or_else(|| self.1.drawn_share(kind));
         let share = drawn.unwrap_or_else(|| companion_share(kind));
-        layout.share(tab, chat, kind, share, NoRoom::Shrink, 0.0);
+        match kind {
+            Companion::Terminal => layout.share(tab, chat, kind, share, NoRoom::Shrink, 0.0),
+            Companion::Panel => self.2.push(Beside {
+                tab: tab.to_owned(),
+                chat: chat.to_owned(),
+                share,
+            }),
+        }
+    }
+
+    /// Gives what was put beside a conversation its width, once the columns share the room.
+    pub(super) fn take_sizes(&mut self, layout: &mut Layout) {
+        for Beside { tab, chat, share } in std::mem::take(&mut self.2) {
+            layout.share(&tab, &chat, Companion::Panel, share, NoRoom::Shrink, 0.0);
+        }
     }
 
     /// Remembers how large the tabs are beside their conversation.
@@ -814,7 +839,7 @@ impl State {
     }
 
     /// Draws what is on the screen as wide as the switch now says.
-    pub(super) fn take_widths(&self, layout: &mut Layout) {
+    pub(super) fn take_widths(&mut self, layout: &mut Layout) {
         if !self.1.is_attached(Companion::Panel) {
             return;
         }
