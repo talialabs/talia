@@ -213,3 +213,66 @@ fn a_public_sites_icon_is_asked_of_the_service_and_a_private_host_is_not() {
     assert!(look(&mut runtime, "https://example.com/other"));
     assert_eq!(fetches(&runtime).len(), before + 1);
 }
+
+/// The questions for agents' icons: each one's number and address.
+fn agents_asked(runtime: &Runtime<App>) -> Vec<(u64, String)> {
+    let found = fetches(runtime).into_iter();
+    found
+        .filter_map(|(number, source)| match source {
+            Source::AgentIcon(address) => Some((number, address)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn an_agents_icon_is_asked_for_when_it_is_drawn_and_kept_on_the_device() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let registry = "https://cdn.agentclientprotocol.com/registry/v1/latest/";
+    let address = |id: &str| format!("{registry}{id}.svg");
+
+    // A screen without an agent of the registry asks for none.
+    let mut runtime = open(folder.path().to_owned(), "providers-second");
+    tick(&mut runtime);
+    assert_eq!(agents_asked(&runtime), []);
+
+    let mut runtime = open(folder.path().to_owned(), "providers-add-registry");
+    tick(&mut runtime);
+    let asked = agents_asked(&runtime);
+    let addresses: Vec<&str> = asked.iter().map(|(_, one)| one.as_str()).collect();
+    assert_eq!(
+        addresses,
+        [address("goose"), address("auggie"), address("kimi")]
+    );
+
+    let decode = actions(&runtime).iter().find_map(|action| match action {
+        Action::Fetch { number, decode, .. } if *number == asked[0].0 => Some(*decode),
+        _ => None,
+    });
+    let decoded = decode.expect("the first question")(PICTURE);
+    assert!(decoded.is_some(), "the file is a picture");
+    let file = Ok(File {
+        bytes: Arc::from(PICTURE),
+        decoded,
+    });
+    hear(
+        &mut runtime,
+        Event::Fetched {
+            number: asked[0].0,
+            file,
+        },
+    );
+    // Asked once, however often the app draws.
+    tick(&mut runtime);
+    assert_eq!(agents_asked(&runtime).len(), 3);
+
+    // The next start has the one that came and asks for the others only.
+    drop(runtime);
+    let mut runtime = open(folder.path().to_owned(), "providers-add-registry");
+    tick(&mut runtime);
+    let addresses: Vec<String> = agents_asked(&runtime)
+        .into_iter()
+        .map(|(_, one)| one)
+        .collect();
+    assert_eq!(addresses, [address("auggie"), address("kimi")]);
+}

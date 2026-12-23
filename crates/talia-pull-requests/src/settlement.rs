@@ -20,6 +20,7 @@ use talia_prims::{Clock, DateTimeUtc};
 use tokio::sync::broadcast;
 
 use crate::branch::BranchLookup;
+use crate::list::Listing;
 use crate::remote;
 use crate::repository;
 use crate::summary::Summaries;
@@ -52,18 +53,33 @@ impl Settlement {
         }
     }
 
-    /// Publishes a merge made through the server, once GitHub says it
+    /// Publishes a merge made through the server, once its host says it
     /// happened: the action may only have queued it. `input` is the action's.
+    pub async fn confirm_merge_on(&self, listing: &Listing, input: &Value) {
+        match Box::pin(listing.linked_summary(input)).await {
+            Some(Ok(found)) => self.announce(input, &found),
+            Some(Err(_)) => {}
+            None => self.confirm_merge(input).await,
+        }
+    }
+
+    /// The same on GitHub.
     pub async fn confirm_merge(&self, input: &Value) {
         let Ok(reference) = serde_json::from_value::<PullRequestRef>(input.clone()) else {
             return;
         };
-        let Ok(found) = self.summaries.summary(&reference, false).await else {
-            return;
-        };
+        if let Ok(found) = self.summaries.summary(&reference, false).await {
+            self.announce(input, &found);
+        }
+    }
+
+    fn announce(&self, input: &Value, found: &Value) {
         if found["state"] != "merged" {
             return;
         }
+        let Ok(reference) = serde_json::from_value::<PullRequestRef>(input.clone()) else {
+            return;
+        };
         let repository = input["repository"].as_str().unwrap_or_default();
         let merged_at = found["mergedAt"].as_str().map_or_else(
             || DateTimeUtc::now(self.clock.as_ref()).format_iso(),

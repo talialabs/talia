@@ -270,6 +270,7 @@ fn spoken(status: &Value) -> Spoken {
             .map(str::to_owned)
             .collect(),
         detects: status["supportsLanguageDetection"] == true,
+        translates: status["supportsTranslation"] == true,
     }
 }
 

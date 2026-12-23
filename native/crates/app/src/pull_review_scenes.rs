@@ -139,7 +139,7 @@ pub fn talk(app: &mut App, dark: bool) {
     open(app, dark, &talk_detail());
 }
 
-fn open(app: &mut App, dark: bool, detail: &Value) {
+pub(crate) fn open(app: &mut App, dark: bool, detail: &Value) {
     page(app, dark);
     let Some(main) = app.main_mut() else { return };
     let groups = main.pulls.groups();

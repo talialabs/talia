@@ -11,8 +11,10 @@ mod device;
 mod insert;
 mod keys;
 mod models;
+pub mod order;
 mod pcm;
 mod upload;
+pub mod vocabulary;
 
 use std::io;
 use std::sync::Arc;
@@ -116,6 +118,8 @@ pub struct Spoken {
     pub languages: Vec<String>,
     /// It finds by itself which of them it hears.
     pub detects: bool,
+    /// It can write in English what was said in another language.
+    pub translates: bool,
 }
 
 impl Offer {
@@ -213,28 +217,6 @@ pub struct Failure {
     pub message: String,
     /// The recording is kept and [`Ask::Again`] sends it once more.
     pub again: bool,
-}
-
-/// The words the server hears as one, which the app adds by itself: the project's name, unless the
-/// dictionary has it (`resolveSpeechVocabulary`).
-#[must_use]
-pub fn hints(words: &[Value], project: &str) -> Vec<String> {
-    let key = |spelling: &str| spelling.trim().to_lowercase();
-    let known: Vec<String> = words
-        .iter()
-        .flat_map(|word| {
-            let aliases = word["aliases"].as_array().into_iter().flatten();
-            std::iter::once(&word["term"]).chain(aliases)
-        })
-        .filter_map(Value::as_str)
-        .map(key)
-        .collect();
-    let term = project.split_whitespace().collect::<Vec<_>>().join(" ");
-    let fits = !term.is_empty() && term.encode_utf16().count() <= 50;
-    (fits && !known.contains(&key(&term)))
-        .then_some(term)
-        .into_iter()
-        .collect()
 }
 
 /// The project's own dictionary, as the server's settings have it.

@@ -855,23 +855,15 @@ fn remove(file: &Path) -> io::Result<()> {
 /// The vault entries made from this folder.
 const MADE: &str = "keychain-entries";
 
-/// The Developer ID team whose talia may use the Keychain. It is not known yet: until it is
-/// written here, no build does.
-#[cfg_attr(
-    not(any(test, target_os = "macos")),
-    expect(dead_code, reason = "a Mac's")
-)]
-const TEAM: &str = "";
+/// The Developer ID team whose talia may use the Keychain, and whose versions the app installs. It is
+/// not known yet: until it is written here, no build does either.
+pub(crate) const TEAM: &str = "";
 
-/// What a program's signature has to satisfy to use the Keychain: signed by Apple's chain with a
+/// What a program's signature has to satisfy to use the Keychain or to be installed as an update: signed by Apple's chain with a
 /// Developer ID certificate of this team, under talia's identifier. A development certificate, an
 /// ad-hoc signature or none does not, and the Keychain would ask about such a program again after
 /// each build. None for what is not a team id.
-#[cfg_attr(
-    not(any(test, target_os = "macos")),
-    expect(dead_code, reason = "a Mac's")
-)]
-fn requirement(team: &str) -> Option<String> {
+pub(crate) fn requirement(team: &str) -> Option<String> {
     let named = team.len() == 10 && { team.bytes() }
         .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit());
     named.then(|| {
