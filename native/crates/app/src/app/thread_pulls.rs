@@ -142,8 +142,8 @@ impl Main {
     }
 
     pub fn sort_pulls(&mut self, sort: Sort) {
-        self.thread_pulls.sort = sort;
         self.thread_pulls.sorting = false;
+        self.keep_preference(Sort::KEPT, sort.id().into());
     }
 
     /// The repository of the open thread's project.

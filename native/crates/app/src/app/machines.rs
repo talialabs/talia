@@ -699,6 +699,7 @@ impl Main {
         self.take_over_errors(&mut old.notices);
         self.trackers_taken_over(&old.trackers);
         self.return_launches();
+        self.publish_lost(old.publish.lost());
         self.return_rounds();
         self.asks = old.asks;
         for ask in self.asks.values_mut() {
