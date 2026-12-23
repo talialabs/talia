@@ -68,7 +68,8 @@ const CHECKOUT: &str = "checkout";
 /// where git ignores it. Or before that is known. The server never deletes it.
 const CHANGED: &str = "changed";
 /// The repositories of the submodules in [`CHANGED`]. Where git has them they go with
-/// what it knows of the worktree, at the next prune.
+/// what it knows of the worktree, at the next prune. Those of a later checkout are in
+/// `modules-2` and so on, see [`further`].
 const MODULES: &str = "modules";
 /// A link to what git knows of the worktree, before that gets our [`LOCK`] and until it
 /// is gone again.
@@ -78,7 +79,8 @@ const RECORD: &str = "record";
 /// something else in it.
 const LOCK: &str = "an undo of talia moves this checkout";
 /// Before the random part of the name of an [`Aside`]: a ref on the commit that is
-/// checked out in [`CHANGED`], if no branch is. The server never deletes it.
+/// checked out in [`CHANGED`], if no branch is. The server never deletes it, and one of
+/// another commit gets a further name, see [`further`].
 const COMMIT_REFS: &str = "refs/talia/undo/";
 /// The name of `.git` in [`CHANGED`]: it names what the repository knows of the
 /// worktree, which the next checkout there gets. A commit would land in that.
@@ -176,6 +178,18 @@ impl Aside {
 
     fn has(&self, name: &str) -> bool {
         fs::symlink_metadata(self.0.join(name)).is_ok()
+            || (name == MODULES && self.has_further_modules())
+    }
+
+    /// A person can have deleted the first of them.
+    fn has_further_modules(&self) -> bool {
+        let is_one = |it: &fs::DirEntry| {
+            let name = it.file_name();
+            let number = name.to_str().and_then(|name| name.strip_prefix(MODULES));
+            let number = number.and_then(|number| number.strip_prefix('-'));
+            number.is_some_and(|number| number.parse::<usize>().is_ok())
+        };
+        all_in(&self.0).is_ok_and(|all| all.iter().any(is_one))
     }
 
     /// Moves the new checkout from the place of [`FOLDER`]. `clean` is what was in it
@@ -318,8 +332,9 @@ impl Aside {
             && !further.iter().any(|name| self.has(name))
     }
 
-    /// What git still has of the checkout that was at `worktree` and gave way.
-    fn attached(&self, worktree: &Path) -> io::Result<Attached> {
+    /// What git still has of the checkout that was at `worktree` and gave way. `None` if
+    /// that cannot be told now: then all has to stay as it is, for another look.
+    fn attached(&self, worktree: &Path) -> io::Result<Option<Attached>> {
         let (changed, was_at) = (self.0.join(CHANGED), as_git_writes(worktree));
         let link = fs::read_link(self.0.join(RECORD)).ok();
         let git = changed.join(".git");
@@ -339,23 +354,27 @@ impl Aside {
             let is_its = is_record_of(&named, &was_at)
                 || is_record_of(&named, &as_git_writes(&changed))
                 || self.has_locked(&named)?;
-            let is_its = is_its && !self.has_other_locked(&named)?;
-            record = (is_its && !is_used_at(&named, worktree, &was_at)).then_some(named);
+            if is_its && !self.has_other_locked(&named)? {
+                match is_used_at(&named, worktree, &was_at) {
+                    Some(true) => {}
+                    Some(false) => record = Some(named),
+                    None => return Ok(None),
+                }
+            }
         }
-        Ok(Attached {
+        Ok(Some(Attached {
             git,
             named,
             was_at,
             record,
-        })
+        }))
     }
 
     /// Takes [`CHANGED`] from git, see [`GIT_WAS`]. The repositories of its
     /// submodules come here first; the submodules name the place where they were.
     fn detach(&self, attached: Attached) -> io::Result<()> {
         if let Some(record) = &attached.record {
-            let modules = self.0.join(MODULES);
-            unless_gone(move_folder(&record.join("modules"), &modules))?;
+            unless_gone(self.save_modules(&record.join("modules")))?;
         }
         if let Some(git) = attached.git {
             let changed = self.0.join(CHANGED);
@@ -369,6 +388,21 @@ impl Aside {
             fs::rename(git, changed.join(GIT_WAS))?;
         }
         self.unlock()
+    }
+
+    /// Under the first name that is free. A copy that was cut off before `from` was gone
+    /// has everything that is still there: nothing else is deleted for being saved.
+    fn save_modules(&self, from: &Path) -> io::Result<()> {
+        for nth in 1.. {
+            let to = self.0.join(further(MODULES, nth));
+            if !may_be_there(&to) {
+                return move_folder(from, &to);
+            }
+            if is_in(from, &to)? {
+                return fs::remove_dir_all(from);
+            }
+        }
+        Ok(())
     }
 
     /// See [`COMMIT_REFS`].
@@ -592,8 +626,32 @@ fn link_new(from: &Path, to: &Path) -> io::Result<()> {
     fs::remove_file(from)
 }
 
+/// The `nth` name for the same thing, from 1: what has the earlier ones stays.
+fn further(name: &str, nth: usize) -> String {
+    match nth {
+        1 => name.to_owned(),
+        _ => format!("{name}-{nth}"),
+    }
+}
+
+/// Whether a copy, as [`copy_folder`] makes it, has all of the folder.
+fn is_in(folder: &Path, copy: &Path) -> io::Result<bool> {
+    for entry in all_in(folder)? {
+        let (kind, its) = (entry.file_type()?, copy.join(entry.file_name()));
+        let is_in = if kind.is_dir() {
+            fs::symlink_metadata(&its).is_ok_and(|its| its.is_dir()) && is_in(&entry.path(), &its)?
+        } else {
+            !(kind.is_file() || kind.is_symlink()) || is_same(&entry.path(), &its).unwrap_or(false)
+        };
+        if !is_in {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 /// The repository can be on another disk than its worktrees. A copy has its name
-/// once it is whole. With it there, only the source is still to be removed.
+/// once it is whole. `to` is not there.
 fn move_folder(from: &Path, to: &Path) -> io::Result<()> {
     match fs::rename(from, to) {
         Err(error) if error.kind() == ErrorKind::CrossesDevices => copy_whole(from, to),
@@ -602,14 +660,12 @@ fn move_folder(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 fn copy_whole(from: &Path, to: &Path) -> io::Result<()> {
-    if !may_be_there(to) {
-        let part = to.with_extension("part");
-        unless_gone(fs::remove_dir_all(&part))?;
-        copy_folder(from, &part)?;
-        fs::rename(part, to)?;
-        // Before the source goes.
-        sync(to.parent().unwrap_or(to))?;
-    }
+    let part = to.with_extension("part");
+    unless_gone(fs::remove_dir_all(&part))?;
+    copy_folder(from, &part)?;
+    fs::rename(part, to)?;
+    // Before the source goes.
+    sync(to.parent().unwrap_or(to))?;
     fs::remove_dir_all(from)
 }
 
@@ -670,6 +726,17 @@ fn git_folder(file: &Path, was_in: &Path) -> Option<PathBuf> {
     (!named.is_empty()).then(|| resolve_path(was_in, named))
 }
 
+const ABSOLUTE: &str = "--path-format=absolute";
+
+/// What git said to [`ABSOLUTE`] `--git-common-dir`. Before 2.31 it does not know the first
+/// and prints that back, and the path can be relative to `repository`.
+fn common_dir_in(said: &str, repository: &Path) -> PathBuf {
+    let said = said.strip_suffix('\n').unwrap_or(said);
+    let old = said.strip_prefix(ABSOLUTE);
+    let old = old.and_then(|said| said.strip_prefix('\n'));
+    old.map_or_else(|| said.into(), |old| resolve_path(repository, old))
+}
+
 /// A worktree whose folder may be gone, as git writes its path.
 fn as_git_writes(worktree: &Path) -> PathBuf {
     let parent = worktree.parent().map(fs::canonicalize);
@@ -689,11 +756,15 @@ fn is_record_of(record: &Path, was_at: &Path) -> bool {
     })
 }
 
-/// Whether a checkout is at `worktree` that has this record. True in doubt.
-fn is_used_at(record: &Path, worktree: &Path, was_at: &Path) -> bool {
+/// Whether a checkout is at `worktree` that has this record. `None` if its `.git` is
+/// there and does not say, as a folder or one that cannot be read.
+fn is_used_at(record: &Path, worktree: &Path, was_at: &Path) -> Option<bool> {
     let git = worktree.join(".git");
+    if !may_be_there(&git) {
+        return Some(false);
+    }
     let real = |path: &Path| fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
-    may_be_there(&git) && git_folder(&git, was_at).is_none_or(|named| real(&named) == real(record))
+    git_folder(&git, was_at).map(|named| real(&named) == real(record))
 }
 
 /// Empty if there is none.
@@ -1097,16 +1168,42 @@ impl Place {
 async fn detach(git: &GitDriver, aside: &Aside, worktree: &Path) -> Result<(), Cause> {
     let (its, was_at) = (aside.clone(), worktree.to_owned());
     let look = tokio::task::spawn_blocking(move || its.attached(&was_at));
-    let attached = look.await.map_err(cause)?.map_err(cause)?;
+    let Some(attached) = look.await.map_err(cause)?.map_err(cause)? else {
+        return Ok(());
+    };
     if let Some(record) = &attached.record
         && let Head::Commit(commit) = head_of(git, record).await?
     {
-        let keep = ["update-ref", &aside.commit_ref(), &commit];
-        said(run_in(git, record, &keep).await?)?;
+        save_commit(git, record, &aside.commit_ref(), &commit).await?;
     }
     let its = aside.clone();
     let detach = tokio::task::spawn_blocking(move || its.detach(attached));
     detach.await.map_err(cause)?.map_err(cause)
+}
+
+/// Under the first name that is free or has it already.
+async fn save_commit(
+    git: &GitDriver,
+    record: &Path,
+    name: &str,
+    commit: &str,
+) -> Result<(), Cause> {
+    // Lets git refuse to replace anything.
+    let nothing = "0".repeat(commit.len());
+    for nth in 1.. {
+        let name = further(name, nth);
+        let made = run_in(git, record, &["update-ref", &name, commit, &nothing]).await?;
+        if made.exit_code == 0 {
+            break;
+        }
+        let there = run_in(git, record, &["rev-parse", "-q", "--verify", &name]).await?;
+        match there.exit_code {
+            0 if there.stdout.trim() == commit => break,
+            0 => {}
+            _ => return said(made).map(drop),
+        }
+    }
+    Ok(())
 }
 
 /// Runs git with what it has of a worktree, whose folder may be gone.
@@ -1335,11 +1432,10 @@ impl Services {
 
     /// The one that all worktrees of `repository` share.
     async fn git_folder_of(&self, repository: &Path) -> Result<PathBuf, Cause> {
-        let args = ["rev-parse", "--git-common-dir"];
+        let args = ["rev-parse", ABSOLUTE, "--git-common-dir"];
         let common = Invoke::new("CheckpointRollback.commonDir", repository, args);
         let common = self.workflow.git.run(common).await.map_err(cause)?;
-        let common = common.stdout.trim_end_matches('\n');
-        Ok(resolve_path(repository, common))
+        Ok(common_dir_in(&common.stdout, repository))
     }
 
     /// What to say of `error`, with which git made no checkout at `worktree`: git only

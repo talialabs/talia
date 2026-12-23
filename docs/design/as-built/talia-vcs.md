@@ -110,7 +110,7 @@ A removal that a person asked for writes no note. If the server is killed during
 | `merged` | nothing is left to move |
 | `changed` | a new checkout that gave way, with anything in it that git did not put there, or before that is known. Never deleted |
 | `checkout` | such a checkout in which nothing was written since git was asked. Deleted |
-| `modules` | the repositories of the submodules in `changed`, with their branches and stashes |
+| `modules`, `modules-2`, … | the repositories of the submodules in `changed`, with their branches and stashes. The later ones are of a checkout that got the same record of git since |
 | `record` | a link to git's record of the worktree, while our lock is on that |
 | `kept` | the rest of `folder`. Never deleted |
 | `told` | the request whose message named it, written before the message |
@@ -134,7 +134,10 @@ A removal that a person asked for writes no note. If the server is killed during
   what only the record has is saved, since the next prune deletes it: `modules` moves into
   the aside (copied if the repository is on another disk, without sockets and pipes), and if
   no branch is checked out the commit gets the ref `refs/talia/undo/<random>`. Nothing
-  removes that ref: delete it with the folder (`git update-ref -d`). After a kill in
+  removes that ref: delete it with the folder (`git update-ref -d`). A ref of another commit
+  and a `modules` with something else in it are never replaced: the next ones are called
+  `<random>-2` and `modules-2`, and so on. Only if `modules` has all that is still in git's
+  record is it a copy that was cut off, and then only the rest of the source is removed. After a kill in
   between, the next undo or start of a turn in that worktree, of any thread, does all this
   before it prunes, and fails with the reason if it cannot.
 - Until that is done the record has git's `locked` file, so that no prune drops it, not
@@ -151,7 +154,9 @@ A removal that a person asked for writes no note. If the server is killed during
   another aside's lock is on it. Not told apart: a clone put exactly where the repository
   was, with a record of the same name for the same worktree and no lock. If `changed`
   was moved out, commits and `modules` are saved all the same. If it cannot be read, that is
-  an error.
+  an error. If something at the worktree's path has a `.git` that does not say which record
+  it uses (a folder, or not readable), nothing is saved and nothing is unlocked: lock,
+  `record` and `changed/.git` stay for the next look.
 - If the repository was moved, `record` leads nowhere. The record of the same name in the
   project's repository is taken if it has this aside's lock; a clone's has not. If there is
   none, `record` stays until the repository it belongs to is back, and nothing waits for it.
@@ -173,5 +178,10 @@ A removal that a person asked for writes no note. If the server is killed during
   the next one goes on with it, so an undo leaves one `changed`, not five with a
   `node_modules` each. If git made the checkout only in part (a hook failed), the
   attempts after it give the same error without trying again; a new undo does try.
+- Known limit: a program that still runs in the old folder after the merge, such as an editor
+  or a dev server, writes into `folder`. Its edit of a file that the checkout has too is
+  noticed only by the times of the file, and `folder` is then kept. It is not noticed, and is
+  deleted with `folder`, if the clock was set back since the merge, or if the program writes
+  through a memory-mapped file, whose times the system can update later.
 - Not covered: folders that become unreadable or change while they are compared, and a
   clock that was set back between a merge and what is written after it.

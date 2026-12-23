@@ -64,6 +64,18 @@ fn a_lock_goes_only_with_the_one_that_made_it() {
 }
 
 #[test]
+fn an_older_git_repeats_the_option_that_it_does_not_know() {
+    let repository = Path::new("/a/repo/sub");
+    for (said, folder) in [
+        ("/real/repo/.git\n", "/real/repo/.git"),
+        ("--path-format=absolute\n../.git\n", "/a/repo/.git"),
+        ("--path-format=absolute\n/a/repo/.git\n", "/a/repo/.git"),
+    ] {
+        assert_eq!(common_dir_in(said, repository), Path::new(folder), "{said}");
+    }
+}
+
+#[test]
 fn a_path_is_one_word_for_a_shell() {
     let path = "/it's $HOME `x`/a b";
     let command = format!("printf %s {}", quoted(Path::new(path)));
@@ -293,18 +305,33 @@ fn a_copy_has_its_name_once_it_is_whole() {
     assert_eq!(all_in(root.path()).unwrap().len(), 1);
 }
 
-/// The server ended while it removed the source. What is there is whole.
+/// The server ended while it removed the source. What is there is whole, unless it is of
+/// another record: that one has something else, or something more.
 #[test]
 fn a_copy_that_is_there_is_not_made_again() {
-    let root = tempfile::tempdir().unwrap();
-    let (from, to) = (root.path().join("from"), root.path().join("modules"));
+    let it = beside(&[]);
+    let from = it.worktree.with_file_name("from");
+    let to = it.aside.0.join(MODULES);
     write(&from, "sub/HEAD", "x");
     write(&from, "other/HEAD", "x");
     // What git's file monitor leaves has nothing to copy.
     let _socket = std::os::unix::net::UnixListener::bind(from.join("socket")).unwrap();
     copy_folder(&from, &to).unwrap();
     fs::remove_dir_all(from.join("sub")).unwrap();
-    copy_whole(&from, &to).unwrap();
+    it.aside.save_modules(&from).unwrap();
     assert!(to.join("sub/HEAD").exists() && !to.join("socket").exists());
-    assert!(!from.exists());
+    assert!(!from.exists() && !it.aside.0.join("modules-2").exists());
+
+    for (name, contents, saved) in [
+        ("sub/HEAD", "y", "modules-2"),
+        ("sub/new", "x", "modules-3"),
+    ] {
+        write(&from, "other/HEAD", "x");
+        write(&from, name, contents);
+        it.aside.save_modules(&from).unwrap();
+        assert!(!from.exists());
+        let saved = it.aside.0.join(saved).join(name);
+        assert_eq!(fs::read(saved).unwrap(), contents.as_bytes());
+    }
+    assert_eq!(fs::read(to.join("sub/HEAD")).unwrap(), b"x");
 }
