@@ -104,6 +104,7 @@ pub mod quotes;
 pub mod read_aloud;
 pub mod recent;
 pub mod releases;
+pub mod resume;
 pub mod review;
 pub mod rewind;
 pub mod right;
@@ -461,6 +462,7 @@ pub struct Main {
     pub trackers: trackers::State,
     pub secrets_page: secrets_page::State,
     pub upkeep: upkeep::State,
+    pub resume: resume::State,
     access_extras: access_extras::State,
 }
 
@@ -903,6 +905,7 @@ impl App {
             let background = main.background_due(self.now);
             { second.into_iter().chain(main.advance_at) }
                 .chain(main.turn_stop_due(self.now))
+                .chain(main.resume_due(self.now))
                 .chain(background)
                 .chain(main.workflows_changes_at(self.now))
                 .chain(main.subagents_change_at(self.now))
@@ -1260,6 +1263,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
             tx.wake_at_unix_key(pull_edit::WAKE, due);
         }
         changed |= main.tick_git(now);
+        main.each_pane(|main| main.resume_tick(now));
         changed |= main.access_tick(now);
         if let Some(due) = main.browse_tick(now) {
             tx.wake_at_unix_key(browse::WAKE, due);
@@ -1433,6 +1437,7 @@ impl Main {
             trackers: trackers::State::default(),
             secrets_page: secrets_page::State::default(),
             upkeep: upkeep::State::default(),
+            resume: resume::State::default(),
             access_extras: access_extras::State::default(),
         }
     }

@@ -755,7 +755,7 @@ fn providers(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         .children(
             main.server_config()
                 .loaded()
-                .then(|| upkeep_view::providers_advanced(look, main)),
+                .then(|| upkeep_view::providers_advanced(look, main, layer)),
         )
 }
 

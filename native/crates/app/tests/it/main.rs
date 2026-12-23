@@ -53,6 +53,7 @@ mod handoff;
 mod handoff_link;
 mod handoff_request;
 mod html;
+mod idle_compaction;
 mod issue_links;
 mod issues;
 mod kept_words;
