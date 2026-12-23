@@ -303,13 +303,20 @@ task).
 - An ended command opens to its output only when the message that woke the
   agent carries it (codex), as in the web app.
 - A command's words are coloured (`printed::shell_words`), in its open row and
-  here. A script handed to a shell, Python or Node with `-c`, `-e` or a heredoc has its own
-  (`client/src/inline_scripts.rs`, compared with the web app's `embeddedScripts`,
+  here. A script handed to another program has its own language's colours: every
+  program the web app's `embeddedScripts` knows (shells, fish, Python, Node, Bun,
+  Deno, Ruby, Perl, AppleScript and JXA, PowerShell, psql, mysql, sqlite3,
+  duckdb), as an argument, a heredoc or `<<<`, also in double quotes with `\`,
+  and a file written through `cat` or `tee`, by its ending
+  (`client/src/inline_scripts.rs`, compared with the web app's own code,
   `client/tests/upstream/inline-scripts.mjs`). The web app parses the shell; this
-  reads words, quotes and heredocs only, so a script with a `\` in double quotes,
-  a command with `$(…)` beside it and the web app's other programs keep the
-  shell's colours. PowerShell is told only by how a command starts. The row that tells of an
-  ended subagent has "Open subagent" (`events_view::woken`).
+  reads words, quotes, redirections and heredocs only, so a command with `$(…)`
+  or backticks outside single quotes and heredocs keeps the shell's colours
+  throughout. It does not notice a syntax error, at which the web app colours no
+  script. AsciiDoc, Imba, Marko and reStructuredText files written by a command
+  have no colours here. A PowerShell command (told only by how it starts) has no scripts
+  looked for, as in the web app. The row that tells of an ended subagent has
+  "Open subagent" (`events_view::woken`).
 
 - A subagent's row says its model and effort, and more under the pointer
   (`client/src/thread/agent_model.rs`, compared with the web app's code,
@@ -818,8 +825,30 @@ timeline and body previews are held against the web's code by
   collapsed, which it is by default.
 - When a timeline was last looked at is kept in `pull-timeline-seen.json`.
 - Not built in Code: previews of changed images, showing the unchanged lines
-  around a hunk, links to a line, conversations and comments on lines, "Add to
+  around a hunk, links to a line, "Add to
   agent"; the tree and "hide tests" are not kept across starts.
+- Comments on lines (`client/src/pull_code/comments.rs`, held against
+  `resolveDiffReviewAnchor` by `tests/upstream/pull_lines.mjs`;
+  `app/src/app/pull_lines.rs`, `pull_lines_view.rs`, scenes `pull-lines*`) are
+  only held for a review, as in the web app, in `pull-drafts.json` beside its
+  summary. The composer sends them with the review and takes them out when the
+  host has taken it; after a lost answer they stay. Conversations stand under
+  their lines, those without a line above the diff. A comment not yet added to
+  the review is lost at a quit.
+- Unlike the web app, a comment keeps the head of the diff it was written on.
+  It stands under a line only of that diff, and a review of another head (or of
+  a file without the field) needs "Send them as they are". The diff's head is
+  that of the page's read before it: a push between the two reads is not seen.
+  GitLab and Bitbucket post a review's parts one by one: what was sent there
+  is doubted (on disk, from the send on) until the host takes it. A doubted
+  comment goes again only after "Send them as they are"; one found in a new
+  conversation of one's own is taken out, and that is said. The diff is read
+  only after `pullRequests.invalidate`: the server keeps it for minutes.
+- Left out of this version: pictures in the diff.
+- Left out of this version: editing a held comment (remove it and write it again).
+- Left out of this version: completion of names in a comment's field.
+- Left out of this version: dictation in it.
+- Left out of this version: the diff settings changing a tab that is open.
 - Not built in Timeline: "Add to chat", avatars, where it was scrolled to.
 
 ## Project actions
@@ -989,13 +1018,21 @@ compared with the web app's functions (`tests/upstream/`: `mentions.mjs`,
   of a file (with Shift and a line number the comment being written reaches to
   that line), a file or folder from the tree.
 - Another thread: offered by `@` and `#`, "Add to message" on its row, or
-  dragged from the list into the message (also a settled one). A row of another
-  server says that it cannot be added.
-- `@` also offers machines: paired ones and those this server links.
+  dragged from the list into the message (also a settled one). Where the server
+  links other machines, `@` and `#` also offer the threads of those this app is
+  connected to.
+- A thread of another server dragged into the message goes as a chip where this
+  server links that one, else as a file with its transcript (`thread_drop.rs`,
+  `thread_file.rs`; `thread_file.mjs`). The message waits for the file.
+- `@` offers the provider's models first (`model_mentions.mjs`), then threads,
+  machines (paired ones and those this server links), files and projects.
 - `#` offers the project's pull requests (`places/pulls.rs`), then threads.
-- Missing: threads of other machines; copying in the transcript of a thread
-  dragged from another server; `@` rows for models and projects. `#` asks the
-  server once at a time where the web app waits for typing to pause.
+- Differs from the web app: a model is written as words, with no chip; a model
+  that is chosen but hidden is not offered; a transcript's items are written as
+  the server sent them (the web app writes them again from its schema); a new
+  thread whose words name threads stays on this server, with no choice among
+  those that can read them all. `#` asks the server once at a time where the web
+  app waits for typing to pause.
 
 ## An agent that waits for something else
 
@@ -2289,9 +2326,14 @@ A setting is offered only when what it sets exists here. Missing, with whose row
   (`diagnostics_tick`, from the frame).
 - `client/tests/upstream/diagnostics.mjs` records the web app's figures, names, folded trees and
   background-activity patches; the Rust is compared with them.
+- The database notice (`upkeep_view/database.rs`, `app/upkeep/database.rs`,
+  `client/upkeep/database.rs`): a database from before it shrank on its own, with a gibibyte or more
+  that only a rewrite gives back. The rewrite asks first; without the right or the server's offer the
+  command is there to copy. Unlike the web app it names only the machine shown (the web lists all
+  connected ones), and says "talia" for the server. "Dismiss" is kept on the device.
 - Missing: the choice of machines or a project (belongs above the first section; `client/upkeep.rs`
-  reads only the machine's rules), the database notice, the web's
-  feedback row (it goes to another team). "Start from remote" is also still on the Threads page,
+  reads only the machine's rules), the web's feedback row (it goes to another team). "Start from
+  remote" is also still on the Threads page,
   which has the project picker; take it from there when Worktrees has one.
 - Tried against a real server: the "unchanged" rule on a branch that was merged, and a worktree with
   an untracked file. "Pull request is merged" needs a forge and is not tried from this app. The

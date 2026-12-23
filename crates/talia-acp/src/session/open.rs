@@ -96,6 +96,7 @@ pub(super) async fn open(
         history: super::history::History::default(),
         told: HashMap::new(),
         foreground: None,
+        work: super::work::Work::default(),
         skipped_servers: HashMap::new(),
         requests: IndexMap::new(),
         grants: Grants::default(),
@@ -319,6 +320,7 @@ impl Shared {
             runtime.require_advertised_http_mcp();
         }
         runtime.bridge_mcp(bridges, flavor.mcp_over_http());
+        let follows = flavor.follows_work_state() && runtime.initialized()["protocolVersion"] == 2;
         if let Some(startup) = startup {
             runtime.hold_first_prompt(startup);
         }
@@ -336,6 +338,7 @@ impl Shared {
                 state.configured = None;
                 state.told.clear();
                 state.foreground = None;
+                state.work = super::work::Work::new(follows);
                 return Ok(());
             }
         }

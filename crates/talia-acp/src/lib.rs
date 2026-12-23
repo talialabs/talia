@@ -10,6 +10,7 @@
 #![allow(clippy::result_large_err)]
 
 pub mod activity;
+mod chunks;
 pub mod diff;
 pub mod error;
 pub mod flavor;

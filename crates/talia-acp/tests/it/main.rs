@@ -2,6 +2,7 @@
 
 #![allow(clippy::unwrap_used)]
 
+mod chunks;
 mod identity;
 mod noticed;
 mod prompt;
@@ -10,3 +11,4 @@ mod scope;
 mod session;
 mod terminals;
 mod told;
+mod work;
