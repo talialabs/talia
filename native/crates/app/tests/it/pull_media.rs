@@ -4,8 +4,8 @@ use std::collections::HashSet;
 
 use rune::Runtime;
 use serde_json::{Value, json};
-use talia_native::app::{App, Server};
-use talia_native::pull_media_scenes::{ATTACHED, HEAD, OPEN, key};
+use talia_native::app::{App, Main, Server};
+use talia_native::pull_media_scenes::{ATTACHED, BELOW, HEAD, OPEN, key};
 use talia_native::scenes::NOW;
 use talia_native::viewer_scenes::serve;
 use talia_native_client::attached::{File, MOVED, Source};
@@ -363,4 +363,69 @@ fn two_servers_beside_each_other_keep_their_pictures() {
     }
     assert_eq!(here(&runtime), [true, true]);
     assert!(main_of(&runtime).pull_media.held() > 0);
+}
+
+/// A picture of one dot.
+const DOT: &[u8] = &[
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0,
+    1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0x1f, 0x15, 0xc4, 0x89, 0, 0, 0, 10, 0x49, 0x44, 0x41, 0x54,
+    0x78, 0x9c, 0x63, 0, 1, 0, 0, 5, 0, 1, 0x0d, 0x0a, 0x2d, 0xb4, 0, 0, 0, 0, 0x49, 0x45, 0x4e,
+    0x44, 0xae, 0x42, 0x60, 0x82,
+];
+
+/// What a server was asked to get of [`BELOW`].
+fn below_of(main: &Main) -> Vec<u64> {
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scene has no server");
+    };
+    (actions.iter())
+        .filter_map(|action| match action {
+            Action::Fetch {
+                number,
+                source: Source::Media { address, .. },
+                ..
+            } if address == BELOW => Some(*number),
+            _ => None,
+        })
+        .collect()
+}
+
+/// What comes into sight is said to no pane: a picture scrolled into view in the server beside
+/// is that server's, though the keyboard is on the other.
+#[test]
+fn a_picture_scrolled_into_view_beside_is_got_by_its_own_server() {
+    let mut runtime = scene_in("pull-media-two-servers-below", (1600.0, 800.0), || NOW);
+    settle(&mut runtime);
+    let tower = |runtime: &Runtime<App>| {
+        let tower = runtime.state.machines.parked("env-tower").expect("Tower");
+        (below_of(tower), tower.pull_media.watched())
+    };
+    let desk = |runtime: &Runtime<App>| {
+        let desk = main_of(runtime);
+        assert_eq!(desk.environment, "Desk", "the keyboard stays");
+        (below_of(desk), desk.pull_media.watched())
+    };
+    assert_eq!(tower(&runtime), (Vec::new(), 0));
+    // The wheel over the right half of the window, which is Tower's, to the end.
+    runtime.wheel(1300.0, 500.0, -100_000.0);
+    settle(&mut runtime);
+    let (asked, watched) = tower(&runtime);
+    assert_eq!((asked.len(), watched), (1, 1));
+    assert_eq!(desk(&runtime), (Vec::new(), 0));
+    let file = Ok(File {
+        bytes: DOT.into(),
+        decoded: None,
+    });
+    let event = Event::Fetched {
+        number: asked[0],
+        file,
+    };
+    runtime.update(|app, _| app.parked_hears("env-tower", event));
+    until(&mut runtime, "Preview The cut");
+    assert_eq!(desk(&runtime), (Vec::new(), 0));
+    assert_eq!(main_of(&runtime).pull_media.held(), 0);
+    runtime.wheel(1300.0, 500.0, 100_000.0);
+    settle(&mut runtime);
+    assert_eq!(tower(&runtime).1, 0, "let go where it was seen");
+    assert_eq!(desk(&runtime), (Vec::new(), 0));
 }
