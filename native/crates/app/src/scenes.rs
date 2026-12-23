@@ -33,6 +33,7 @@ use crate::background_scenes;
 use crate::browser_scenes;
 use crate::code_blocks_scenes;
 use crate::devices_scenes;
+use crate::devices_tools_scenes;
 use crate::diff_scenes;
 use crate::environments;
 use crate::field::Menu;
@@ -334,6 +335,15 @@ const FIRST: &[(&str, Scene)] = &[
     ("devices-none", |app| devices_scenes::none(app, false)),
     ("device", |app| devices_scenes::screen(app, false)),
     ("device-dark", |app| devices_scenes::screen(app, true)),
+    ("device-tools", |app| {
+        devices_tools_scenes::tools(app, false)
+    }),
+    ("device-tools-dark", |app| {
+        devices_tools_scenes::tools(app, true)
+    }),
+    ("device-tools-phone", |app| {
+        devices_tools_scenes::phone(app, false)
+    }),
     ("diff", |app| diff(app, false, diff_scenes::opened)),
     ("diff-dark", |app| diff(app, true, diff_scenes::opened)),
     ("diff-split", |app| diff(app, false, diff_scenes::split)),

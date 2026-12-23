@@ -14,7 +14,7 @@ use talia_native_client::devices::{
 use crate::app::devices::{DeviceTab, Live, MenuOf};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
-use crate::{icons, settings_page};
+use crate::{devices_tools_view, icons, settings_page};
 
 /// The element of a device's screen, which has the keyboard.
 pub const SCREEN: &str = "device-screen";
@@ -125,7 +125,7 @@ fn button(
 }
 
 /// A button that is a sign.
-fn sign(
+pub(crate) fn sign(
     look: &Look,
     key: &'static str,
     name: &str,
@@ -908,6 +908,7 @@ fn workspace(
         .min_h(0.0)
         .children(error)
         .children(saved)
+        .children(devices_tools_view::error(look, main))
         // By key: the notices come above it.
         .child(
             row()
@@ -916,7 +917,11 @@ fn workspace(
                 .w_full()
                 .min_h(0.0)
                 .child(stage(look, main, device, host, live))
-                .child(rail(look, main, device, kind, live, layer)),
+                .child(rail(look, main, device, kind, live, layer))
+                .on_layout_tx(devices_tools_view::measured)
+                .children(devices_tools_view::panel(
+                    look, main, service, device, layer,
+                )),
         )
 }
 
@@ -1116,7 +1121,7 @@ fn rail(
             press(input::Button::Recents),
         ));
         if kind.runs_commands() {
-            buttons.push(turn_menu(look, main, layer));
+            buttons.push(devices_tools_view::turn(look, main, layer));
         }
     } else if kind != HostKind::Simlock {
         buttons.push(sign(
@@ -1132,6 +1137,7 @@ fn rail(
             },
         ));
     }
+    buttons.extend(devices_tools_view::rail(look, main, kind, layer));
     if kind != HostKind::Simlock {
         let saving = live.is_some_and(|live| live.saving);
         let name = if saving {
@@ -1167,7 +1173,12 @@ fn rail(
     )
 }
 
-fn trigger(look: &Look, key: &'static str, name: &'static str, picture: &'static Icon) -> El {
+pub(crate) fn trigger(
+    look: &Look,
+    key: &'static str,
+    name: &'static str,
+    picture: &'static Icon,
+) -> El {
     el().key(key)
         .role("button")
         .focusable(true)
@@ -1177,34 +1188,6 @@ fn trigger(look: &Look, key: &'static str, name: &'static str, picture: &'static
         .center()
         .hover_fill(look.hover)
         .child(icon(picture, 16.0).color(look.muted))
-}
-
-/// The server does not say which way an emulator stands, so both ways are offered.
-fn turn_menu(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
-    let choose = |words: &'static str, landscape: bool| {
-        MenuItem::new(words)
-            .key(format!("device-turn:{words}"))
-            .on_select(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.devices.menu = None;
-                    main.orient_device(landscape);
-                }
-            })
-    };
-    Menu::new("device-turn-menu")
-        .label("Rotate device")
-        .trigger(trigger(
-            look,
-            "device:rotate",
-            "Rotate device",
-            &icons::TURN,
-        ))
-        .open(main.devices.menu == Some(MenuOf::Turn))
-        .on_toggle(|app: &mut App| toggle(app, MenuOf::Turn))
-        .on_close(close_menu)
-        .item(choose("Portrait", false))
-        .item(choose("Landscape", true))
-        .build(&look.kit, layer)
 }
 
 fn more(look: &Look, main: &Main, kind: HostKind, layer: &mut Vec<El>) -> El {

@@ -1,0 +1,188 @@
+//! The tools of a device: what is read, what each control sends, and what becomes of an answer.
+
+use rune::Runtime;
+use serde_json::{Value, json};
+use talia_native::app::{App, Server};
+use talia_native::devices_tools_scenes::{answers, detail};
+use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
+
+use crate::{scene, settle};
+
+fn calls(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Value)> {
+    let main = runtime.state.main().expect("the main screen");
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let called = |action: &Action| match action {
+        Action::Call { number, call } if call.method == method => {
+            Some((*number, call.payload.clone()))
+        }
+        _ => None,
+    };
+    actions.iter().filter_map(called).collect()
+}
+
+/// What was last asked to be done to the device, without its name.
+fn done(runtime: &Runtime<App>) -> Value {
+    let (_, mut payload) = calls(runtime, "device.action").pop().expect("a call");
+    let body = payload.as_object_mut().expect("an object");
+    assert_eq!(body.remove("hostId"), Some(json!("local")));
+    assert!(body.remove("deviceId").is_some());
+    payload
+}
+
+fn answer(runtime: &mut Runtime<App>, method: &str, value: Value) {
+    runtime.update(|app, _| answers(app.main_mut().expect("the main screen"), method, value));
+    settle(runtime);
+}
+
+fn refuse(runtime: &mut Runtime<App>, refusal: Refusal) {
+    let (number, _) = calls(runtime, "device.action").pop().expect("a call");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.heard(Event::Answered {
+            number,
+            answer: Err(refusal),
+        });
+    });
+    settle(runtime);
+}
+
+fn named(runtime: &Runtime<App>, name: &str) -> bool {
+    let elements = runtime.elements();
+    { elements.iter() }.any(|element| element.accessible_name.as_deref() == Some(name))
+}
+
+fn press(runtime: &mut Runtime<App>, key: &str) {
+    runtime.click(key);
+    settle(runtime);
+}
+
+#[test]
+fn the_rail_turns_the_lights_and_the_text() {
+    let mut runtime = scene("device");
+    // Nothing is known of the device yet: nothing can be changed.
+    press(&mut runtime, "device:appearance");
+    press(&mut runtime, "device:text");
+    press(&mut runtime, "device:rotate");
+    assert!(calls(&runtime, "device.action").is_empty());
+    let (_, asked) = calls(&runtime, "device.detail").pop().expect("a read");
+    assert_eq!(
+        asked,
+        json!({"hostId": "local", "deviceId": "emulator-5554"})
+    );
+    answer(&mut runtime, "device.detail", detail());
+
+    press(&mut runtime, "device:appearance");
+    assert_eq!(
+        done(&runtime),
+        json!({"type": "setAppearance", "value": "dark"})
+    );
+    // One thing at a time.
+    press(&mut runtime, "device:appearance");
+    press(&mut runtime, "device:rotate");
+    assert_eq!(calls(&runtime, "device.action").len(), 1);
+    let mut dark = detail();
+    dark["settings"]["appearance"] = json!("dark");
+    answer(&mut runtime, "device.action", dark);
+    assert!(named(&runtime, "Switch device to light mode"));
+
+    press(&mut runtime, "device:text");
+    press(&mut runtime, "device-text:large");
+    assert_eq!(
+        done(&runtime),
+        json!({"type": "setTextSize", "value": "large"})
+    );
+    answer(&mut runtime, "device.action", detail());
+    press(&mut runtime, "device:rotate");
+    press(&mut runtime, "device-turn:Landscape");
+    assert_eq!(
+        done(&runtime),
+        json!({"type": "setOrientation", "value": "landscape_left"})
+    );
+}
+
+#[test]
+fn the_panel_places_the_device_and_decides_rights() {
+    let mut runtime = scene("device-tools");
+    // Without a place typed there is nothing to set.
+    press(&mut runtime, "device-locate");
+    assert!(calls(&runtime, "device.action").is_empty());
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.devices_tools.latitude = rune::TextEdit::new("59.5");
+        main.devices_tools.longitude = rune::TextEdit::new("18");
+    });
+    settle(&mut runtime);
+    press(&mut runtime, "device-locate");
+    assert_eq!(
+        done(&runtime),
+        json!({"type": "setLocation", "latitude": 59.5, "longitude": 18.0})
+    );
+    answer(&mut runtime, "device.action", detail());
+    // An emulator cannot forget its place, and cannot forget a right.
+    assert!(runtime.find("device-unlocate").is_none());
+    assert!(runtime.find("device-reset").is_none());
+
+    // The app in front, when none is typed.
+    press(&mut runtime, "device-grant");
+    assert_eq!(
+        done(&runtime),
+        json!({"type": "setPermission", "appId": "dev.example.lighthouse",
+               "permission": "camera", "decision": "grant"})
+    );
+    answer(&mut runtime, "device.action", detail());
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.devices_tools.app = rune::TextEdit::new(" dev.other ");
+        main.devices_tools.permission = "motion";
+    });
+    settle(&mut runtime);
+    press(&mut runtime, "device-revoke");
+    assert_eq!(
+        done(&runtime),
+        json!({"type": "setPermission", "appId": "dev.other",
+               "permission": "motion", "decision": "revoke"})
+    );
+}
+
+#[test]
+fn an_iphone_can_forget_its_place_and_needs_an_app_named() {
+    let mut runtime = scene("device-tools-phone");
+    assert!(runtime.find("device-reset").is_some());
+    // No app is in front and none is typed.
+    press(&mut runtime, "device-grant");
+    assert!(calls(&runtime, "device.action").is_empty());
+    press(&mut runtime, "device-unlocate");
+    assert_eq!(done(&runtime), json!({"type": "clearLocation"}));
+    // An iPhone has no menu of ways to stand.
+    assert!(runtime.find("device-orientation").is_none());
+}
+
+#[test]
+fn a_refusal_is_said_and_a_lost_answer_is_not_called_a_failure() {
+    let mut runtime = scene("device");
+    answer(&mut runtime, "device.detail", detail());
+    press(&mut runtime, "device:appearance");
+    refuse(
+        &mut runtime,
+        Refusal {
+            tag: "DeviceOperationError".to_owned(),
+            text: "The emulator did not take it.".to_owned(),
+        },
+    );
+    assert!(named(&runtime, "The emulator did not take it."));
+
+    let reads = calls(&runtime, "device.detail").len();
+    press(&mut runtime, "device:appearance");
+    refuse(
+        &mut runtime,
+        Refusal {
+            tag: NOT_REACHED.to_owned(),
+            text: "The connection was lost.".to_owned(),
+        },
+    );
+    assert!(named(&runtime, "No answer came; it may have been done."));
+    // What the device says now is asked again.
+    assert_eq!(calls(&runtime, "device.detail").len(), reads + 1);
+}

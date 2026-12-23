@@ -191,6 +191,7 @@ impl Main {
             self.call(devices::list_again(), |_, _| {});
         }
         self.watch_device(shown.flatten());
+        self.sync_device_tools();
     }
 
     /// Watches the device of the shown tab while its thread has it open, and nothing else.
@@ -605,19 +606,6 @@ impl Main {
         };
         let message = input::rotate(live.screen);
         self.send_device([message]);
-    }
-
-    /// Turns an emulator upright or on its side.
-    pub fn orient_device(&mut self, landscape: bool) {
-        let Some(live) = self.devices.live.as_ref() else {
-            return;
-        };
-        let (thread, target) = (live.thread.clone(), live.target.clone());
-        self.call(devices::orient(&target, landscape), move |main, answer| {
-            if let Err(refusal) = answer {
-                main.device_failed(&thread, refusal);
-            }
-        });
     }
 
     /// Saves a screenshot of the shown device where downloads go.

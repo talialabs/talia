@@ -46,6 +46,8 @@ mod delete_dialog;
 mod details_card_scenes;
 mod details_card_view;
 pub mod devices_scenes;
+pub mod devices_tools_scenes;
+mod devices_tools_view;
 mod devices_view;
 mod diff_base;
 mod diff_comments;

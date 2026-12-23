@@ -23,6 +23,7 @@ mod covered;
 mod day;
 mod details_card;
 mod devices;
+mod devices_tools;
 mod dictation;
 mod diff_comments;
 mod field;
