@@ -1,0 +1,235 @@
+//! A subagent: its one quiet line under the turn that started it, and, in its own thread, what
+//! stands in place of the message field if it takes no messages.
+
+use rune::{El, Tx, col, el, icon, row, text};
+use rune_kit::Spinner;
+use talia_native_client::shell::Asking;
+use talia_native_client::thread::Item;
+use talia_native_client::thread::agent::{Agent, State, elapsed};
+
+use crate::app::App;
+use crate::icons;
+use crate::look::{COLUMN, COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::rows::Shown;
+
+/// What a subagent's row says that is not in the row itself.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Told {
+    /// Its thread waits for the user.
+    pub attention: Option<&'static str>,
+    /// Its model as the model lists name it, empty while unknown.
+    pub model: String,
+}
+
+fn sign(look: &Look, driver: &str, size: f32) -> El {
+    if driver == "claudeAgent" {
+        icon(&icons::CLAUDE, size).color(look.claude)
+    } else {
+        icon(&icons::AGENT, size).color(look.muted)
+    }
+}
+
+fn state_mark(look: &Look, state: State) -> El {
+    let mark = match state {
+        _ if state.is_live() => Spinner::new().size(12.0).color(look.muted).build(&look.kit),
+        State::Completed => icon(&icons::CHECK, 12.0).color(look.done),
+        State::Failed => icon(&icons::CLOSE, 12.0).color(look.failed),
+        _ => el().size(6.0, 6.0).radius(3.0).fill(look.faint),
+    };
+    el().key("state")
+        .size(14.0, 14.0)
+        .center()
+        .role("img")
+        .label(state.label())
+        .child(mark)
+}
+
+pub fn line(item: &Item, agent: &Agent, shown: &Shown) -> El {
+    let look = shown.look;
+    let told = shown.aside.agent.as_ref();
+    let attention = told.and_then(|told| told.attention);
+    let detail =
+        { agent.detail() }.filter(|detail| *detail != agent.title && detail != agent.state.label());
+    let (second, ink) = match (attention, detail) {
+        (Some(attention), _) => (attention.to_owned(), look.waiting),
+        (None, detail) if agent.state == State::Failed => (detail.unwrap_or_default(), look.failed),
+        (None, detail) => (detail.unwrap_or_default(), look.muted),
+    };
+    let ended = item.completed.filter(|_| !agent.state.is_live());
+    let until = ended.or_else(|| agent.state.is_live().then_some(shown.now));
+    let took = item.started.zip(until);
+    let small = |words: String| {
+        text(words)
+            .font(TINY)
+            .color(look.faint)
+            .font_features([(*b"tnum", 1)])
+    };
+    let model = told.map(|told| told.model.clone()).unwrap_or_default();
+    let line = row()
+        .key("subagent")
+        .h(24.0)
+        .gap(10.0)
+        .pr(6.0)
+        .items_center()
+        .radius(6.0)
+        .child(sign(look, &agent.driver, 14.0))
+        .child(
+            text(agent.title.as_str())
+                .font(SMALL)
+                .color(look.text)
+                .min_w(0.0)
+                .truncate(),
+        )
+        .child(
+            text(second)
+                .font(SMALL)
+                .color(ink)
+                .grow(1.0)
+                .min_w(0.0)
+                .truncate(),
+        )
+        .children((!model.is_empty()).then(|| small(model)))
+        .children(took.map(|(from, to)| small(elapsed(to - from))))
+        .child(state_mark(look, agent.state));
+    let Some(thread) = agent.thread.clone() else {
+        return col().child(line);
+    };
+    // The list gives a row its room below, which must not squeeze the line's fixed height.
+    col().child(
+        line.role("button")
+            .focusable(true)
+            .label(format!("Open {}", agent.title))
+            .hover_fill(look.hover)
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                tx.release_stick_bottom(crate::thread::SCROLL);
+                if let Some(main) = app.main_mut() {
+                    main.open_thread(&thread);
+                }
+            }),
+    )
+}
+
+/// "Show 4 more" under the first few subagents of a turn.
+pub fn more(look: &Look, key: &str, count: usize, open: bool) -> El {
+    let words = if open {
+        "Show less".to_owned()
+    } else {
+        format!("Show {count} more")
+    };
+    let key = key.to_owned();
+    row().pb(8.0).child(
+        row()
+            .key("more")
+            .h(24.0)
+            .ml(18.0)
+            .px(6.0)
+            .gap(4.0)
+            .items_center()
+            .radius(6.0)
+            .role("button")
+            .focusable(true)
+            .label(words.as_str())
+            .expanded(open)
+            .hover_fill(look.hover)
+            .child(text(words).font(TINY).color(look.muted))
+            .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted))
+            .on_press(move |app: &mut App, tx: &mut Tx| crate::rows::toggle(app, tx, &key)),
+    )
+}
+
+/// Over the message field of a thread whose subagent waits for the user: what it asks for, and the
+/// way to where it is answered.
+pub fn asks(look: &Look, asking: &Asking) -> El {
+    let words = if asking.approval {
+        "Pending Approval"
+    } else {
+        "Awaiting Input"
+    };
+    let thread = asking.thread.clone();
+    let open = row()
+        .key("answer-there")
+        .h(28.0)
+        .px(10.0)
+        .items_center()
+        .radius(8.0)
+        .role("button")
+        .focusable(true)
+        .label(format!("Open {}", asking.title))
+        .hover_fill(look.hover)
+        .child(text("Open").font(SMALL_MEDIUM).color(look.text))
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.open_thread(&thread);
+            }
+        });
+    col().items_center().px(COLUMN_PAD).pb(6.0).child(
+        row()
+            .key("subagent-asks")
+            .role("status")
+            .w_full()
+            .max_w(COLUMN)
+            .h(40.0)
+            .px(12.0)
+            .gap(8.0)
+            .items_center()
+            .radius(12.0)
+            .border(1.0, look.line)
+            .child(text(words).font(SMALL_MEDIUM).color(look.waiting))
+            .child(
+                text(asking.title.as_str())
+                    .font(SMALL)
+                    .color(look.text)
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .truncate(),
+            )
+            .child(open),
+    )
+}
+
+/// In place of the message field of a subagent that its provider's program runs: it takes no
+/// messages (`ProviderSubagentBar`).
+pub fn bar(look: &Look, model: &str, driver: &str, parent: &str) -> El {
+    let parent = parent.to_owned();
+    let open = row()
+        .key("open-parent")
+        .h(28.0)
+        .px(10.0)
+        .items_center()
+        .radius(8.0)
+        .role("button")
+        .focusable(true)
+        .label("Open parent")
+        .hover_fill(look.hover)
+        .child(text("Open parent").font(SMALL_MEDIUM).color(look.text))
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.open_thread(&parent);
+            }
+        });
+    col().items_center().px(COLUMN_PAD).pb(12.0).child(
+        row()
+            .key("subagent-bar")
+            .role("group")
+            .label("Subagent")
+            .w_full()
+            .max_w(COLUMN)
+            .h(44.0)
+            .px(12.0)
+            .gap(8.0)
+            .items_center()
+            .radius(12.0)
+            .border(1.0, look.line)
+            .child(sign(look, driver, 16.0))
+            .child(
+                text(model)
+                    .font(SMALL_MEDIUM)
+                    .color(look.text)
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .truncate(),
+            )
+            .child(text("Runs on its own").font(SMALL).color(look.muted))
+            .child(open),
+    )
+}

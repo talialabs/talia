@@ -74,6 +74,8 @@ mod setup_card;
 pub mod sidebar;
 pub mod sign_in_scenes;
 mod sign_in_view;
+pub mod subagent;
+mod subagent_scenes;
 mod tables;
 pub mod terminal_scenes;
 pub mod terminal_view;
