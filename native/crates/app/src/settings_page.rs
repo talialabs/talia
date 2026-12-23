@@ -153,7 +153,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Browser => preferences_view::browser(look, main, &mut layer),
         Page::Tools => tools_view::tools(look, app, main, &mut layer),
         Page::Projects => project_setup_view::page(look, app, main, &mut layer),
-        Page::SourceControl => trackers_view::page(look, main),
+        Page::SourceControl => trackers_view::page(look, main, &mut layer),
         Page::Worktrees => upkeep_view::worktrees(look, app, main, &mut layer),
         Page::Access => access_view::page(look, app, main, &mut layer),
         Page::Secrets => secrets_page_view::page(look, main),

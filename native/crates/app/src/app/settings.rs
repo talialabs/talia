@@ -222,6 +222,9 @@ impl Main {
         self.sync_fields();
         self.sync_sign_in();
         self.sync_scheduled();
+        if matches!(page, Page::Providers | Page::SourceControl) {
+            self.read_secret_rights();
+        }
         if page == Page::Voice {
             self.ask_voice_again();
             self.confirm_reader(None);
@@ -411,6 +414,7 @@ impl Main {
             self.sync_browser();
             self.sync_updates();
             self.fill_upkeep();
+            self.reseed_forge_source();
             self.usage_settings_arrived();
             self.sync_tools();
             self.sync_secrets_page();

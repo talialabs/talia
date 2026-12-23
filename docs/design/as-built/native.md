@@ -136,6 +136,10 @@ A tab below its thread: Ctrl/⌘ J, or a new tab → Terminal. `alacritty_termin
   Acks for it (`client/src/rpc.rs`).
 - `terminal.open` comes before the attach with `resume`: a server that was away
   starts the shell again, but a closed terminal stays closed.
+- A tab splits right or down into up to four parts (`app/terminal/split.rs`), each
+  with its own shell and keyboard focus. The split tabs are kept on the device for
+  each server and thread (`client/src/terminal/kept.rs`); a part whose shell the
+  server no longer has is left out when the app starts again.
 - Not tried: a Mac, an input method, a screen reader over the grid.
 
 ## The preview browser
@@ -707,8 +711,9 @@ is said of a refusal; held against the web's code by
   the rewriting began with; else it shows the new text and waits for a second
   press. "Close with comment" takes a second press, not sooner than 400 ms and
   within 3 s.
-- Not built: comments on lines of the code from this page, editing a comment,
-  the web's two drafts (comment and review summary), "Close with comment".
+- A comment the host lets the viewer edit is rewritten in place, and saved as a
+  description is.
+- Not built: comments on lines of the code from this page.
 
 The Code and Timeline tabs (`pull-code`): `client/src/pull_code*`,
 `client/src/pull_timeline.rs` (order of files, test files, folds, rows of the
@@ -1827,9 +1832,16 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   A picked provider applies once a 1Password path is committed; "Value" takes the reference away
   at once. The check beside a saved path asks `server.checkSecretSource`. The server reads the
   secret; the app holds only the provider's id and the path.
-- Not built: the source select beside the other fields that can read from a provider (forge
-  tokens, voice keys). The check has no "You cannot check secrets on this environment": a refusal
-  is said as "Could not reach the server".
+- The same select and path, from one component (`secret_source_view.rs`), stand beside a
+  provider's server password and API key (the add-provider dialog and the card) and the GitHub
+  host token on Source Control. A session that lacks a right for `server.checkSecretSource` sees
+  the check disabled with "You cannot check secrets on this environment".
+- Managed policy on Tools: a locked server, adding one, and the agents' servers that are off are
+  inert with "Managed by <organization>.". talia's server sends no `managedPolicy`, so this shows
+  only against upstream's.
+- Not built: the select on text generators' API key. The native app has no dialog for a
+  usage-limit source and no editor for an Expo or Simlock device host, so there is nothing to add
+  it to. Voice keys are not here (the web app has no source select on them).
 
 ## Looking closely at pictures
 
@@ -2231,8 +2243,21 @@ numbers count the list as it is drawn. The switch is on the Labs page
 (`labs_view.rs`), with the other two Labs switches this app obeys (Workflows, MCP
 gateway), behind the web app's warning, shown once per device.
 
-Missing: the group's icon, colour and tint, and dragging in a block with
-headings. "Custom…" snooze is offered only when a group's threads are all on one
-server. A failed action on a group says so on each thread, not once with a count.
-The Labs warning is not drawn over the blurred rows. "Background compaction" is
-left off: the server obeys it, this app does not read it.
+A group has the web app's icon, colour and tint: chosen in the create and rename
+dialog, shown on its heading and in the sidebar, the tint behind the Labs "Group
+color background" switch (kept per device). The picker's data and rules are
+recorded from the web app (`thread_groups/group_icon` in the client,
+`tests/upstream/group_icons.mjs`).
+
+In a list with headings, a thread is dragged within its group, into it and out of
+it, and a heading takes its group along, by the web app's rules
+(`thread_groups/drag.rs`, compared with the web app's own functions on 300 made-up
+lists by `tests/upstream/group_drag.mjs`). As for cards, only with the "Working"
+shelf on. The web app also drags to and from Settled and Snoozed, and this app
+does not. An empty Pinned block with no pinned row has no drop target.
+
+Missing: "Custom…" snooze is offered only when a group's threads are all on one
+server, and its refusals are said thread by thread (a preset's are said once, with
+a count). The Labs warning is not drawn over the blurred rows. "Background
+compaction" is left off: the server obeys it, this app does not read it. No group
+command has been tried against a real server.

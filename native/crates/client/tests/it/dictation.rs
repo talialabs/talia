@@ -8,6 +8,7 @@ use base64::Engine as _;
 use base64::prelude::BASE64_STANDARD;
 use futures_util::{SinkExt as _, StreamExt as _};
 use serde_json::{Value, json};
+use talia_native_client::connection::State;
 use talia_native_client::dictation::{
     Ask, Capabilities, Capture, Chosen, Draft, Engine, Failure, Heard, Offer, Options, Provider,
     Spoken, Way, commit, hints, request_body,
@@ -17,8 +18,11 @@ use talia_native_testing::{Home, PATIENCE, Server};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Notify;
+use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::Message as Frame;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
+use tokio_tungstenite::tungstenite::handshake::derive_accept_key;
+use tokio_tungstenite::tungstenite::protocol::Role;
 
 use crate::ONE_AT_A_TIME;
 
@@ -141,6 +145,15 @@ fn the_project_is_hinted_and_the_upload_is_written_as_the_web_app_writes_it() {
     }
 }
 
+/// The server is asked nothing with the session before the client has checked it.
+async fn connected(client: &mut Client) {
+    let open = client.until(|view| matches!(view.connection, State::Connected { .. }));
+    tokio::time::timeout(PATIENCE, open)
+        .await
+        .expect("in time")
+        .expect("connected");
+}
+
 async fn heard(client: &mut Client) -> (u64, Heard) {
     let next = async {
         loop {
@@ -192,7 +205,7 @@ async fn post(session: &Session, path: &str, body: &[u8]) -> (u16, Vec<u8>) {
         "POST {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\
          Authorization: Bearer {}\r\nContent-Type: application/json\r\n\
          Content-Length: {}\r\n\r\n",
-        session.token,
+        talia_native_testing::token_of(session),
         body.len()
     );
     let mut socket = TcpStream::connect(host).await.expect("the server listens");
@@ -230,6 +243,7 @@ async fn the_real_server_is_asked_what_it_offers_and_takes_the_recording() {
         .expect("a description");
     assert!(!environment.environment_id.is_empty());
     let mut client = Client::start(session.clone(), || {}).expect("a thread");
+    connected(&mut client).await;
 
     let capabilities = Capabilities {
         engine: true,
@@ -349,7 +363,7 @@ impl StandIn {
             origin: self.origin.clone(),
             environment_id: "stand-in".to_owned(),
             label: "stand-in".to_owned(),
-            token: "stand-in-token".to_owned(),
+            token: "stand-in-token".into(),
         };
         Client::start(session, || {}).expect("a thread")
     }
@@ -361,37 +375,78 @@ async fn serve(
     uploads: Arc<Mutex<Vec<(u16, Value)>>>,
     held: Held,
 ) {
-    let mut first = [0; 13];
-    if socket.peek(&mut first).await.is_ok() && &first == b"GET /ws/voice" {
-        return live(socket, seen).await;
-    }
-    let mut read = Vec::new();
-    let (head, body) = loop {
-        let mut more = [0; 4096];
-        let Ok(length @ 1..) = socket.read(&mut more).await else {
+    // One request after the other: the client asks which server this is on the connection it then
+    // sends on.
+    loop {
+        let Some((head, body)) = asked(&mut socket).await else {
             return;
+        };
+        let upgrade = header(&head, "sec-websocket-key");
+        if let Some(key) = upgrade {
+            let head_line = head.lines().next().unwrap_or_default().to_owned();
+            let answer = format!(
+                "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\
+                 Connection: Upgrade\r\nSec-WebSocket-Accept: {}\r\n\r\n",
+                derive_accept_key(key.as_bytes())
+            );
+            if socket.write_all(answer.as_bytes()).await.is_err() {
+                return;
+            }
+            let socket = WebSocketStream::from_raw_socket(socket, Role::Server, None).await;
+            // The app's own socket is only held open.
+            if head_line.starts_with("GET /ws/voice") {
+                live(socket, seen).await;
+            } else {
+                socket.for_each(|_| async {}).await;
+            }
+            return;
+        }
+        if answered(&mut socket, head, body, &seen, &uploads, &held)
+            .await
+            .is_none()
+        {
+            return;
+        }
+    }
+}
+
+fn header(head: &str, name: &str) -> Option<String> {
+    head.lines().find_map(|line| {
+        let (of, value) = line.split_once(": ")?;
+        of.eq_ignore_ascii_case(name).then(|| value.to_owned())
+    })
+}
+
+async fn asked(socket: &mut TcpStream) -> Option<(String, Vec<u8>)> {
+    let mut read = Vec::new();
+    loop {
+        let mut more = [0; 4096];
+        let length @ 1.. = socket.read(&mut more).await.ok()? else {
+            return None;
         };
         read.extend_from_slice(&more[..length]);
         let Some(end) = read.windows(4).position(|four| four == b"\r\n\r\n") else {
             continue;
         };
         let head = String::from_utf8_lossy(&read[..end]).into_owned();
-        let length = head.lines().find_map(|line| {
-            let (name, value) = line.split_once(": ")?;
-            name.eq_ignore_ascii_case("content-length")
-                .then(|| value.parse::<usize>().ok())?
-        });
+        let length = header(&head, "content-length").and_then(|value| value.parse::<usize>().ok());
         if read.len() >= end + 4 + length.unwrap_or(0) {
-            break (head, read[end + 4..].to_vec());
+            return Some((head, read[end + 4..].to_vec()));
         }
-    };
+    }
+}
+
+async fn answered(
+    socket: &mut TcpStream,
+    head: String,
+    body: Vec<u8>,
+    seen: &Mutex<Seen>,
+    uploads: &Mutex<Vec<(u16, Value)>>,
+    held: &Mutex<Option<Arc<Hold>>>,
+) -> Option<()> {
     let request = head.lines().next().unwrap_or_default();
     let request = request.trim_end_matches(" HTTP/1.1").to_owned();
-    let authorization = head.lines().find_map(|line| {
-        let (name, value) = line.split_once(": ")?;
-        name.eq_ignore_ascii_case("authorization")
-            .then(|| value.to_owned())
-    });
+    let authorization = header(&head, "authorization");
     let (status, answer) = match request.split('?').next().unwrap_or_default() {
         "GET /api/voice/status" => (
             200,
@@ -415,27 +470,27 @@ async fn serve(
                 None => std::future::pending().await,
             }
         }
-        // The socket of the app itself, which these tests do not need.
+        "GET /.well-known/t3/environment" => (
+            200,
+            json!({"environmentId": "stand-in", "label": "stand-in",
+                   "orchestrationProtocolVersion": 2}),
+        ),
         _ => (404, Value::Null),
     };
-    if !request.starts_with("GET /ws?") && !request.starts_with("GET /.well-known") {
+    if !request.starts_with("GET /.well-known") {
         let kept = (request, authorization.unwrap_or_default(), body);
         seen.lock().expect("a lock").requests.push(kept);
     }
     let answer = answer.to_string();
     let head = format!(
-        "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\
-         Connection: close\r\n\r\n",
+        "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n",
         answer.len()
     );
-    let _ = socket.write_all(head.as_bytes()).await;
-    let _ = socket.write_all(answer.as_bytes()).await;
+    socket.write_all(head.as_bytes()).await.ok()?;
+    socket.write_all(answer.as_bytes()).await.ok()
 }
 
-async fn live(socket: TcpStream, seen: Arc<Mutex<Seen>>) {
-    let Ok(mut socket) = tokio_tungstenite::accept_async(socket).await else {
-        return;
-    };
+async fn live(mut socket: WebSocketStream<TcpStream>, seen: Arc<Mutex<Seen>>) {
     let mut revision = 0;
     while let Some(Ok(frame)) = socket.next().await {
         let answer = match frame {
@@ -464,6 +519,7 @@ async fn live(socket: TcpStream, seen: Arc<Mutex<Seen>>) {
 async fn a_server_with_an_engine_writes_while_the_recording_runs() {
     let server = StandIn::start().await;
     let mut client = server.client();
+    connected(&mut client).await;
     let capabilities = Capabilities {
         engine: true,
         cloud: false,
@@ -530,6 +586,7 @@ async fn what_is_said_and_a_stop_while_the_connection_is_made_are_kept() {
     let held = Arc::new(Hold::default());
     *server.held.lock().expect("a lock") = Some(Arc::clone(&held));
     let mut client = server.client();
+    connected(&mut client).await;
     let capabilities = Capabilities {
         engine: true,
         cloud: false,
@@ -577,6 +634,7 @@ async fn what_is_said_and_a_stop_while_the_connection_is_made_are_kept() {
 async fn a_whole_recording_is_sent_again_when_asked_after_a_refusal() {
     let server = StandIn::start().await;
     let mut client = server.client();
+    connected(&mut client).await;
     // Taken from the end: the refusal first.
     let answers = [
         (200, json!({"text": "written down"})),
@@ -615,6 +673,7 @@ async fn a_whole_recording_is_sent_again_when_asked_after_a_refusal() {
 async fn a_dropped_recording_is_not_sent_and_is_silent() {
     let server = StandIn::start().await;
     let mut client = server.client();
+    connected(&mut client).await;
     start(&client, 1, Way::Cloud(Provider::Openai));
     sound(&client, 1, 3_200);
     voice(&client, Ask::Cancel { number: 1 });
