@@ -90,13 +90,13 @@ fn the_diff_settings_are_what_the_panel_starts_with() {
 
 /// The last change asked of the server: its number and its patch.
 fn asked(runtime: &Runtime<App>) -> (u64, Value) {
-    match actions(runtime).last() {
-        Some(Action::Call { number, call }) => {
-            assert_eq!(call.method, "server.updateSettings");
-            (*number, call.payload["patch"].clone())
-        }
-        other => panic!("no change was asked for: {other:?}"),
-    }
+    let last = { actions(runtime).iter().rev() }.find_map(|action| match action {
+        Action::Call { number, call } => Some((*number, call)),
+        _ => None,
+    });
+    let (number, call) = last.expect("a change was asked for");
+    assert_eq!(call.method, "server.updateSettings");
+    (number, call.payload["patch"].clone())
 }
 
 fn answer(runtime: &mut Runtime<App>, number: u64, answer: Result<Value, Refusal>) {
@@ -497,6 +497,28 @@ fn what_is_typed_for_one_server_is_sent_to_it_when_another_is_shown() {
     drop(runtime);
     tokio.block_on(one.kill());
     tokio.block_on(two.kill());
+}
+
+#[test]
+fn the_switches_of_the_server_are_on_their_pages() {
+    let mut runtime = scene("settings-chat");
+    for (page, id, patch) in [
+        (
+            Page::Labs,
+            "workflows-beta",
+            json!({"workflowsEnabled": true}),
+        ),
+        (
+            Page::Browser,
+            "agent-browser-access",
+            json!({"enableAgentBrowserAccess": false}),
+        ),
+    ] {
+        runtime.update(|app, _| app.main_mut().expect("main").open_settings(page));
+        settle(&mut runtime);
+        click(&mut runtime, &format!("set-{id}"));
+        assert_eq!(asked(&runtime).1, patch, "{id}");
+    }
 }
 
 /// The web app has one store of client settings and one of each list's saved views, for every

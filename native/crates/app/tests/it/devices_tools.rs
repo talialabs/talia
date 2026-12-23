@@ -11,7 +11,7 @@ use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, Server as Talia};
 
 use crate::server::{now, until};
-use crate::{FRAME, enter, scene, settle};
+use crate::{FRAME, beside, enter, scene, settle};
 
 fn calls(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Value)> {
     let main = runtime.state.main().expect("the main screen");
@@ -264,12 +264,9 @@ fn an_emulator_is_read_and_darkened_through_the_server() {
         let main = runtime.state.main();
         main.is_some_and(|main| main.thread().is_some())
     });
-    runtime.update(|app, _| {
-        let main = app.main_mut().expect("the main screen");
-        main.toggle_panel();
-    });
-    runtime.frame(FRAME);
-    runtime.click("open:device");
+    settle(&mut runtime);
+    beside::new_tab(&mut runtime);
+    runtime.click("open:m");
     until(&mut runtime, "the emulator in the list", |runtime| {
         runtime.find("device-name:emulator-5554").is_some()
     });

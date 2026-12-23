@@ -355,7 +355,7 @@ pub fn toolbar(look: &Look, main: &Main, tab: &Tab) -> Option<El> {
     )
 }
 
-/// The menus of the panel's browser, over everything.
+/// The menus of the pane's page, over everything.
 pub fn menus(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let Some(tab) = main
         .page

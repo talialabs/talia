@@ -36,7 +36,7 @@ impl Main {
     /// The table of `text`, which is the whole file when `complete`.
     #[must_use]
     pub fn file_table(&self, path: &str, text: &str, complete: bool) -> Option<Rc<Table>> {
-        let mut read = self.file_tools.table.read.borrow_mut();
+        let mut read = self.table.read.borrow_mut();
         let same = read
             .as_ref()
             .is_some_and(|one| one.path == path && one.complete == complete && one.text == text);
@@ -54,20 +54,17 @@ impl Main {
     /// The first column drawn and the width of the room, as last heard.
     #[must_use]
     pub fn table_place(&self) -> (usize, f32) {
-        (
-            self.file_tools.table.first_column,
-            self.file_tools.table.width,
-        )
+        (self.table.first_column, self.table.width)
     }
 
     pub(crate) fn table_room(&mut self, width: f32) {
-        self.file_tools.table.width = width;
+        self.table.width = width;
     }
 
     /// True when other columns are to be drawn.
     pub(crate) fn table_scrolled(&mut self, first: usize) -> bool {
-        let changed = self.file_tools.table.first_column != first;
-        self.file_tools.table.first_column = first;
+        let changed = self.table.first_column != first;
+        self.table.first_column = first;
         changed
     }
 }

@@ -160,3 +160,8 @@ not compared, its tests read listings written after `fireOpened` and `WorkflowFo
 Pruning is not compared: it needs an hour to pass. Walk steps "a workflow file", "a workflow run" and "a workflow's
 question". Not compared: the route's 405, 413 and 429 answers.
 Not tried: a Node.js other than 26 and this machine's 22.21; macOS.
+
+One difference on purpose: a file without `import` or `export` (the page's template is one) loads as
+CommonJS. Upstream knows that by the name `module.exports` on the loaded module, which Node.js gives
+only since 23, so on Node.js 22 upstream refuses every such file ("The default export is not a
+workflow…"). The host asks the format Node.js loaded the file with, which is the same on both.
