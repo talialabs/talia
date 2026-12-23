@@ -32,13 +32,20 @@ impl Feature for Server {
     }
 }
 
+/// A Mac has no `setsid` program; `perl` does what it does.
+const SETSID: &str = if cfg!(target_os = "macos") {
+    "setsid() { exec /usr/bin/perl -MPOSIX -e 'setsid; exec @ARGV' \"$@\"; }\n"
+} else {
+    ""
+};
+
 /// What `agy` starts in a group of its own ends with it.
 #[tokio::test]
 async fn the_drivers_agent_takes_what_it_started_along() {
     let folder = tempfile::tempdir().unwrap();
     let left = folder.path().join("left");
     let script = format!(
-        "#!/bin/sh\nsetsid sh -c 'echo $$ > \"$1\"; exec sleep 600' sh '{}' &\nexec sleep 600\n",
+        "#!/bin/sh\n{SETSID}setsid sh -c 'echo $$ > \"$1\"; exec sleep 600' sh '{}' &\nexec sleep 600\n",
         left.display()
     );
     let config = json!({
@@ -78,10 +85,10 @@ async fn the_drivers_agent_takes_what_it_started_along() {
     .await;
     // The script never answers; giving the opening up ends the agent.
     opening.abort();
-    let environ = format!("/proc/{pid}/environ");
+    let pid_text = pid.to_string();
     // A killed process can be a zombie for a moment.
     let gone = tokio::time::timeout(std::time::Duration::from_secs(10), async {
-        while std::fs::read(&environ).is_ok_and(|it| !it.is_empty()) {
+        while runs(&pid_text) {
             tokio::task::yield_now().await;
         }
     })
@@ -92,4 +99,14 @@ async fn the_drivers_agent_takes_what_it_started_along() {
         let _ = pid.map(|pid| rustix::process::kill_process(pid, rustix::process::Signal::KILL));
     }
     assert!(gone.is_ok(), "what the agent started is still there");
+}
+
+/// Whether the process is there and has not ended.
+fn runs(pid: &str) -> bool {
+    let said = std::process::Command::new("ps")
+        .args(["-o", "stat=", "-p", pid])
+        .output()
+        .expect("ps");
+    let state = String::from_utf8_lossy(&said.stdout);
+    !state.trim().is_empty() && !state.trim().starts_with('Z')
 }
