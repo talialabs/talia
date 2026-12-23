@@ -2,11 +2,14 @@
 //! it answered (the web app's `ShellCommandBlock`, `CommandOutputPanel` and `V2ItemInspector`).
 
 use rune::{Color, El, ScrollSpec, Span, TextStyle, Tx, col, hex, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::output::{Color as Ink, Detail, Fetch, Style, Styled};
-use talia_native_client::thread::{Tool, ToolKind};
+use talia_native_client::thread::{Item, Status, Tool, ToolKind};
+use talia_native_client::work;
 
 use crate::app::{App, Aside};
 use crate::look::{Look, TINY, TINY_MEDIUM};
+use crate::rows;
 
 /// The lines of a command before "Show more".
 const COMMAND_LINES: usize = 4;
@@ -24,11 +27,12 @@ pub fn opens(tool: &Tool) -> bool {
     }
 }
 
-pub fn body(look: &Look, id: &str, tool: &Tool, aside: &Aside) -> El {
+pub fn body(look: &Look, item: &Item, tool: &Tool, root: Option<&str>, aside: &Aside) -> El {
+    let id = &item.id;
     let detail = aside.details.first().and_then(Option::as_deref);
     match tool.kind {
         ToolKind::Command => command(look, id, tool, aside.whole, detail),
-        ToolKind::Edit => changes(look, tool, detail),
+        ToolKind::Edit => changed(look, item, tool, root, aside.call.as_deref()),
         ToolKind::Other => call(look, tool, detail),
         ToolKind::Search | ToolKind::Web => boxed(look).child(mono(look, &tool.subject)),
     }
@@ -80,7 +84,7 @@ fn command(look: &Look, id: &str, tool: &Tool, whole: bool, detail: Option<&Deta
                 .font(TINY_MEDIUM)
                 .color(look.muted)
                 .on_press(move |app: &mut App, tx: &mut Tx| {
-                    tx.release_stick_bottom(crate::thread::SCROLL);
+                    rows::hold(app, tx);
                     if let Some(main) = app.main_mut() {
                         main.toggle(&key);
                     }
@@ -174,27 +178,66 @@ fn call(look: &Look, tool: &Tool, detail: Option<&Detail>) -> El {
         .children(output)
 }
 
-/// What a file change did. The web app opens its diff panel; until there is one here, the diff is in
-/// the row.
-fn changes(look: &Look, tool: &Tool, detail: Option<&Detail>) -> El {
-    let fetched = detail.filter(|detail| !detail.output.text.is_empty());
-    let diff = fetched
-        .map(|detail| detail.output.text.as_str())
-        .or_else(|| (!tool.output.is_empty()).then_some(tool.output.as_str()));
-    let body = match diff {
-        Some(diff) => col()
+/// What a file change did (the web app's file change in `V2ItemInspector`): the files, how many
+/// lines, the way to its diff in the Diff tab, and for one that failed what it would have changed.
+fn changed(look: &Look, item: &Item, tool: &Tool, root: Option<&str>, thread: Option<&str>) -> El {
+    let (path, lines) = work::changed(tool, root);
+    let named = |words: &str| {
+        text(words)
+            .font(CODE)
+            .color(look.text)
+            .wrap_anywhere()
+            .selectable(true)
+    };
+    let label = work::line(item, root);
+    // Not said twice where the row's own words name the file: the button stands below it.
+    let path = path.filter(|path| {
+        !path.is_empty()
+            && !(work::names_file(&label, path) && (tool.lines.is_some() || thread.is_some()))
+    });
+    let counts = tool.lines.map(|(added, removed)| {
+        row()
+            .key("counts")
+            .role("group")
+            .label(format!("{added} additions, {removed} deletions"))
+            .gap(4.0)
+            .child(text(format!("+{added}")).font(TINY).color(look.added))
+            .child(text(format!("-{removed}")).font(TINY).color(look.removed))
+    });
+    let open = thread.map(|thread| {
+        let (thread, id) = (thread.to_owned(), item.id.clone());
+        Button::new("Open diff")
+            .variant(ButtonVariant::Neutral)
+            .control_size(ControlSize::Small)
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.open_call_diff(&thread, &id);
+                }
+            })
+            .build(&look.kit)
+            .key("open-diff")
+    });
+    let refused = (item.status == Status::Failed && !tool.output.trim().is_empty()).then(|| {
+        col()
             .max_h(320.0)
             .scroll(ScrollSpec {
                 stick_bottom: false,
             })
-            .child(crate::approval::diff(look, diff)),
-        None => match detail.map(|detail| &detail.fetch) {
-            Some(Fetch::Failed(_)) => quiet(look, "Could not load diff."),
-            Some(Fetch::Ready | Fetch::Gone) => quiet(look, "Diff is unavailable."),
-            _ => quiet(look, "Loading diff…"),
-        },
-    };
-    boxed(look).px(12.0).py(10.0).child(body)
+            .child(mono(look, &tool.output).color(look.muted))
+    });
+    let foot = (counts.is_some() || open.is_some()).then(|| {
+        row()
+            .gap(8.0)
+            .items_center()
+            .children(counts)
+            .children(open)
+    });
+    col()
+        .gap(4.0)
+        .children(lines.iter().map(|line| named(line)))
+        .children(path.as_deref().map(named))
+        .children(foot)
+        .children(refused)
 }
 
 /// The sixteen colours of the web app's terminal, in the light and the dark look.

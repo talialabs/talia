@@ -8,6 +8,7 @@ mod activity;
 mod agent_env;
 mod answers;
 mod around;
+mod bitbucket;
 mod branch;
 mod claim;
 mod clone;
