@@ -315,7 +315,9 @@ fn a_workflows_row_of_the_panel_has_its_phases_and_agents() {
     let mut runtime = crate::scene("subagent-panel-workflow");
     let said = |runtime: &Runtime<App>, key: &str| {
         let elements = runtime.elements();
-        let found = elements.iter().find(|one| one.key.as_deref() == Some(key))?;
+        let found = elements
+            .iter()
+            .find(|one| one.key.as_deref() == Some(key))?;
         found.label.clone()
     };
     let fold = "subagent-fold:subagent:node:review";
@@ -323,7 +325,10 @@ fn a_workflows_row_of_the_panel_has_its_phases_and_agents() {
     let tests = "subagent-member-open:subagent:node:review:1";
     let deeper = "subagent-line:thread:deeper";
     // A workflow at work is open, and so is a phase that is.
-    assert_eq!(said(&runtime, fold).as_deref(), Some("Collapse signal-review"));
+    assert_eq!(
+        said(&runtime, fold).as_deref(),
+        Some("Collapse signal-review")
+    );
     assert_eq!(
         said(&runtime, read).as_deref(),
         Some("Collapse Read phase, running")
@@ -353,7 +358,10 @@ fn a_workflows_row_of_the_panel_has_its_phases_and_agents() {
     runtime.click(fold);
     runtime.frame(FRAME);
     assert!(runtime.find(read).is_none());
-    assert_eq!(said(&runtime, fold).as_deref(), Some("Expand signal-review"));
+    assert_eq!(
+        said(&runtime, fold).as_deref(),
+        Some("Expand signal-review")
+    );
     runtime.click(fold);
     runtime.frame(FRAME);
     assert_eq!(
@@ -376,7 +384,10 @@ fn a_workflows_row_of_the_panel_has_its_phases_and_agents() {
         open.workflows = workflows.into();
     });
     runtime.frame(FRAME);
-    assert_eq!(said(&runtime, fold).as_deref(), Some("Collapse signal-review"));
+    assert_eq!(
+        said(&runtime, fold).as_deref(),
+        Some("Collapse signal-review")
+    );
 
     runtime.click(read);
     runtime.frame(FRAME);

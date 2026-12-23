@@ -276,14 +276,7 @@ fn member_line(
 }
 
 /// One subagent: a press opens its thread. `open` is of a workflow's row.
-fn line(
-    app: &App,
-    main: &Main,
-    look: &Look,
-    one: &Line,
-    depth: usize,
-    open: Option<bool>,
-) -> El {
+fn line(app: &App, main: &Main, look: &Look, one: &Line, depth: usize, open: Option<bool>) -> El {
     let child = { one.thread.as_deref() }.and_then(|id| main.view.shell.thread(id));
     let driver = child.map_or("", |child| child.provider.as_str());
     let record = one.record.as_deref().and_then(|id| {

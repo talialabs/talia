@@ -380,13 +380,7 @@ impl<'a> Known<'a> {
 
     /// The threads under each agent of the workflows' rows (`workflowMemberDescendants`), and
     /// what a row's own agents make of it.
-    fn fill(
-        &self,
-        node: &mut Node,
-        root: bool,
-        seen: &mut HashSet<&'a str>,
-        built: &mut Built,
-    ) {
+    fn fill(&self, node: &mut Node, root: bool, seen: &mut HashSet<&'a str>, built: &mut Built) {
         for under in &mut node.under {
             self.fill(under, false, seen, built);
         }
@@ -566,7 +560,9 @@ pub fn overview(
     // A workflow's agents are under its own row, which does not list them here. A record that a
     // later one of its thread speaks for has no row, so its agents have their own.
     let has_row = |workflow: &&Arc<Workflow>| {
-        let spoken = by_thread.iter().filter(|(thread, _)| !gone.contains(*thread));
+        let spoken = by_thread
+            .iter()
+            .filter(|(thread, _)| !gone.contains(*thread));
         let threadless = { kept.iter() }.filter(|record| record.child_thread_id.is_none());
         let mut records = spoken.map(|(_, record)| *record).chain(threadless.copied());
         records.any(|record| record.id == workflow.id)
@@ -646,7 +642,6 @@ pub fn overview(
     lines
 }
 
-/// The rows, and those under the agents of their workflows.
 /// The rows, and those under the agents of their workflows.
 #[must_use]
 pub fn every(lines: &[Line]) -> Vec<&Line> {
