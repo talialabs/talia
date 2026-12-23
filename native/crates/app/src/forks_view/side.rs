@@ -176,6 +176,7 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str) -> El {
                     tight,
                     pictures: main.sent_pictures(),
                     code: &main.code_blocks,
+                    machines: &app.machines.known,
                 };
                 let now =
                     matches!(line, Row::Working { paused: None, .. }).then_some(app.now / 1_000);

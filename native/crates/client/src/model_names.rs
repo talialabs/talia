@@ -34,6 +34,15 @@ pub fn button(driver: &str, name: &str, short: &str, sub: &str) -> String {
     unqualified(&short, sub).to_owned()
 }
 
+/// The short name a model has: the server's, else its name without what its driver already says,
+/// none where that leaves the name as it is.
+pub(crate) fn short(driver: &str, name: &str, short: &str) -> Option<String> {
+    if !short.is_empty() {
+        return Some(short.to_owned());
+    }
+    Some(shortened(driver, name)).filter(|short| short != name)
+}
+
 fn shortened(driver: &str, name: &str) -> String {
     let plain = without_maker(name);
     let family = FAMILIES.iter().find_map(|family| {
@@ -114,7 +123,7 @@ fn names_a_model(name: &str) -> bool {
 }
 
 /// Without a leading sub-provider and what joins it to the rest.
-fn unqualified<'a>(name: &'a str, sub: &str) -> &'a str {
+pub(crate) fn unqualified<'a>(name: &'a str, sub: &str) -> &'a str {
     let sub = sub.trim();
     let Some((head, rest)) = name.split_at_checked(sub.len()) else {
         return name;

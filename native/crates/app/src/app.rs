@@ -36,8 +36,10 @@ mod keeping;
 pub mod keyboard;
 pub mod machines;
 mod message;
+pub mod model_picker;
 pub mod notices;
 pub mod offline;
+pub(crate) mod one_list;
 pub mod outside;
 pub mod pages;
 pub mod palette;
@@ -76,6 +78,7 @@ pub mod usage;
 pub mod ways;
 pub mod window_frame;
 pub mod workflows;
+mod writing;
 
 use notices::Notice;
 use pane::Panes;
@@ -98,8 +101,9 @@ use talia_native_client::thread::{Kind, Older, ThreadView};
 use talia_native_client::threads::snooze::wake_label_changes_in;
 use talia_native_client::time::{Millis, age_changes_in, working_changes_in};
 use talia_native_client::timeline::Row;
-use talia_native_client::{Action, Client, Event, Opened, Session, Store, View};
+use talia_native_client::{Action, Client, Event, Locked, Opened, Session, Store, View};
 
+use crate::events_view;
 use crate::field::Field;
 use crate::look::Look;
 use crate::printed::WHOLE;
@@ -362,6 +366,8 @@ pub struct Aside {
     pub agent: Option<subagent::Told>,
     /// Under an answer that can be forked from: whether its fork is under way.
     pub fork: Option<bool>,
+    /// Of a message, a made thread or what woke the agent.
+    pub events: events_view::Told,
 }
 
 impl PartialEq for Aside {
@@ -377,6 +383,7 @@ impl PartialEq for Aside {
             && self.rewind == other.rewind
             && self.agent == other.agent
             && self.fork == other.fork
+            && self.events == other.events
             && self.details.len() == other.details.len()
             && { self.details.iter().zip(&other.details) }.all(|(one, other)| same(one, other))
     }
@@ -473,15 +480,20 @@ impl App {
         }
         let turn = self.machines.turn;
         self.keep(None, Store::current, move |app, opened, tx| {
-            if app.machines.turn != turn {
-                return;
+            // A vault that said no is not asked again for the other servers.
+            let refused = matches!(&opened, Some(Err(unopened))
+                if matches!(unopened.why, Locked::Refused(_)));
+            if app.machines.turn == turn {
+                if let Some(opened) = opened {
+                    app.show_opened(opened, tx);
+                } else if let Screen::Pairing(pairing) = &mut app.screen
+                    && pairing.phase == Phase::Opening
+                {
+                    pairing.phase = Phase::default();
+                }
             }
-            if let Some(opened) = opened {
-                app.show_opened(opened, tx);
-            } else if let Screen::Pairing(pairing) = &mut app.screen
-                && pairing.phase == Phase::Opening
-            {
-                pairing.phase = Phase::default();
+            if !refused {
+                app.connect_others();
             }
         });
         // One that cannot be moved now is tried again at the next start.
@@ -526,40 +538,43 @@ impl App {
     /// `restore` is false where a screen of this server goes over to the new one: what it holds
     /// is all that the files say.
     fn enter(&mut self, session: Session, restore: bool) {
+        self.machines.current = Some(session.environment_id.clone());
+        self.screen = match self.connected(session, restore) {
+            Ok(main) => Screen::Main(main),
+            Err(error) => Screen::Pairing(Box::new(Pairing::refused("", &error.to_string()))),
+        };
+        self.tell_menu_bar();
+    }
+
+    /// A screen for this session, connecting.
+    fn connected(&self, session: Session, restore: bool) -> std::io::Result<Box<Main>> {
         let waker = self.waker.clone();
         let environment = session.label.clone();
-        self.machines.current = Some(session.environment_id.clone());
         let origin = session.origin.clone();
         let environment_id = session.environment_id.clone();
         let client = Client::start_keeping(session, self.store.clone(), move || {
             if let Some(waker) = &waker {
                 waker();
             }
-        });
-        self.screen = match client {
-            Ok(client) => {
-                let mut main = Main::new(Server::Live(client));
-                main.environment = environment;
-                main.origin.clone_from(&origin);
-                main.sign_in = sign_in::State::at(&origin);
-                main.quotes.environment.clone_from(&environment_id);
-                main.load_scope(self.store.clone(), environment_id.clone());
-                main.load_tabs(self.store.clone(), environment_id.clone());
-                main.load_file_views(self.store.clone());
-                main.set_file_waker(self.waker.clone());
-                main.load_preferences(self.store.clone());
-                main.apply_word_wrap(self.store.word_wrap());
-                main.load_issue_views(self.store.clone());
-                main.load_pull_views(self.store.clone());
-                main.keep_unsent_of(&self.store, &environment_id, restore);
-                main.watch_config();
-                main.watch_clones();
-                main.window_is(!self.away, self.time());
-                Screen::Main(Box::new(main))
-            }
-            Err(error) => Screen::Pairing(Box::new(Pairing::refused("", &error.to_string()))),
-        };
-        self.tell_menu_bar();
+        })?;
+        let mut main = Main::new(Server::Live(client));
+        main.environment = environment;
+        main.origin.clone_from(&origin);
+        main.sign_in = sign_in::State::at(&origin);
+        main.quotes.environment.clone_from(&environment_id);
+        main.load_scope(self.store.clone(), environment_id.clone());
+        main.load_tabs(self.store.clone(), environment_id.clone());
+        main.load_file_views(self.store.clone());
+        main.set_file_waker(self.waker.clone());
+        main.load_preferences(self.store.clone());
+        main.apply_word_wrap(self.store.word_wrap());
+        main.load_issue_views(self.store.clone());
+        main.load_pull_views(self.store.clone());
+        main.keep_unsent_of(&self.store, &environment_id, restore);
+        main.watch_config();
+        main.watch_clones();
+        main.window_is(!self.away, self.time());
+        Ok(Box::new(main))
     }
 
     /// The window got the user's eyes, or lost them.
@@ -615,7 +630,10 @@ impl App {
             return None;
         }
         let next = |then: Millis| self.now + age_changes_in(then, self.now);
-        let ages = { main.view.shell.threads.iter() }
+        let parked = self.machines.parked_screens();
+        let ages = std::iter::once(main)
+            .chain(parked)
+            .flat_map(|main| main.view.shell.threads.iter())
             .map(|row| {
                 let since = talia_native_client::glance::shown(row, None).since;
                 match (&row.snooze, since) {
@@ -789,6 +807,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     }
     changed |= crate::sign_in_view::open_waiting(app, tx);
     let now = (app.clock)();
+    changed |= app.machines.wake_parked(now);
     // Nothing of the server says that a snooze is over.
     if let Some(main) = app.main_mut()
         && main.view.shell.wakes_due(now)
@@ -799,9 +818,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut() {
         main.offline_tick(now);
     }
-    if let Some(main) = app.main_mut()
-        && let Some(due) = main.glance_tick(now)
-    {
+    if let Some(due) = app.glance_tick(now) {
         tx.wake_at_unix_key(MARKS, due);
     }
     let mut visit: Option<Millis> = None;
@@ -1216,7 +1233,8 @@ fn same(old: &Row, new: &Row) -> bool {
     match (old, new) {
         (Row::Item(old), Row::Item(new))
         | (Row::Answer(old), Row::Answer(new))
-        | (Row::Member(old), Row::Member(new)) => Arc::ptr_eq(old, new),
+        | (Row::Member(old), Row::Member(new))
+        | (Row::Card { item: old, .. }, Row::Card { item: new, .. }) => Arc::ptr_eq(old, new),
         (old, new) => old == new,
     }
 }

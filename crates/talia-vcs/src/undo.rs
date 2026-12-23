@@ -12,20 +12,34 @@
 //! have nothing that is only there, and what is in an [`Aside`] says how far an
 //! undo came with it.
 
+use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::io::{self, BufReader, ErrorKind, Read as _};
+use std::io::{self, BufReader, ErrorKind, Read as _, Write as _};
+use std::iter;
+use std::ops::Bound;
 use std::os::unix::ffi::OsStrExt as _;
+use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, PermissionsExt as _, symlink};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use talia_git::{GitDriver, Invoke, NewWorktree, WorktreeSettings};
-use talia_kernel::{Cause, FolderLease, MissingWorktree, ReplacedFolder, cause};
-use talia_model::{Thread, ThreadId};
+use rustix::fs::{CWD, RenameFlags, renameat_with};
+use rustix::io::Errno;
+use talia_git::{
+    CountToo, GitDriver, Invoke, NewWorktree, SubmoduleWork, UnsavedWork, WorktreeSettings,
+    resolve_path,
+};
+use talia_kernel::{
+    Cause, FolderLease, KeptByUndos, MissingWorktree, ReplacedFolder, UndoAttempt, cause,
+};
+use talia_model::{CommandId, Thread, ThreadId};
+use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use crate::feature::{Services, Shared};
 use crate::launches::commands_for_link;
+use crate::restore::exists_or;
 use crate::restore_tasks::Again;
 
 const PREFIX: &str = ".replaced-";
@@ -36,19 +50,52 @@ const RANDOM: usize = 8;
 
 /// A file with the id of the thread whose worktree it is.
 const THREAD: &str = "thread";
+/// A file with the id of the undo that made this. Its next attempt goes on with it.
+const REQUEST: &str = "request";
 /// The folder that was in the place of the worktree.
 const FOLDER: &str = "folder";
 /// A file, once all of [`FOLDER`] that the new checkout lacks was moved there.
-/// What is left are other versions of files that this had. An undo may have
-/// deleted these since: moved again, they would come back.
+/// What is left are the [`SUPERSEDED`].
 const MERGED: &str = "merged";
-/// A new checkout that gave way to [`FOLDER`], as git made it.
+/// A list of the files in [`FOLDER`] of which the worktree had another version
+/// when a merge began, as git writes lists of paths. The undo after it may have
+/// deleted that: moved by a later merge, which only has to bring what could not be
+/// moved before, they would come back. This also goes for a worktree made anew.
+const SUPERSEDED: &str = "superseded";
+/// A new checkout that gave way to [`FOLDER`], and is still as git made it.
 const CHECKOUT: &str = "checkout";
-/// The same with somebody's work in it. The server never deletes it.
+/// The same with something else in it: somebody's work, or what a hook made, also
+/// where git ignores it. Or before that is known. The server never deletes it.
 const CHANGED: &str = "changed";
+/// The repositories of the submodules in [`CHANGED`]. Where git has them they go with
+/// what it knows of the worktree, at the next prune.
+const MODULES: &str = "modules";
+/// A link to what git knows of the worktree, before that gets our [`LOCK`] and until it
+/// is gone again.
+const RECORD: &str = "record";
+/// In git's file `locked`, which keeps a prune from what git knows of a worktree. The
+/// file of a person has something else in it.
+const LOCK: &str = "an undo of talia moves this checkout";
+/// Before the random part of the name of an [`Aside`]: a ref on the commit that is
+/// checked out in [`CHANGED`], if no branch is. The server never deletes it.
+const COMMIT_REFS: &str = "refs/talia/undo/";
+/// The name of `.git` in [`CHANGED`]: it names what the repository knows of the
+/// worktree, which the next checkout there gets. A commit would land in that.
+const GIT_WAS: &str = ".git-was";
+/// A file with what git said, once it made a checkout only in part and that waits
+/// in its place for the last attempt of the undo.
+const FAILED: &str = "failed";
 /// The rest of a [`FOLDER`] with an ignored file that differs from the one in the
-/// worktree, say an `.env` that a hook wrote anew. The server never deletes it.
+/// worktree, say an `.env` that a hook wrote anew. Or all of it, when there could be
+/// no list of the [`SUPERSEDED`]. The server never deletes it.
 const KEPT: &str = "kept";
+/// A file with the id of the undo whose message named this to the person as kept.
+/// From then on [`FOLDER`] becomes [`KEPT`] and is not deleted.
+const TOLD: &str = "told";
+/// A file that does the same, once something in [`FOLDER`] was left out of a merge
+/// that may be nowhere else: beside a folder of the worktree that cannot be read,
+/// or in a repository of its own of which the worktree has another.
+const UNSURE: &str = "unsure";
 
 /// A folder beside the worktree, so that the moves stay on one filesystem:
 /// `.replaced-<name of the worktree>-<random>`.
@@ -76,19 +123,28 @@ pub(crate) fn set_aside(folder: &Path) -> Option<SetAside> {
 /// What earlier undos of this thread set aside and could not finish with, as
 /// when the server was killed. The newest first: its files are the latest.
 async fn earlier_asides(worktree: &Path, thread: &ThreadId) -> Vec<Aside> {
-    let its = SetAside {
-        worktree: worktree.to_owned(),
-        thread: thread.to_string(),
-    };
+    asides(worktree, Some(thread), &[FOLDER, CHECKOUT]).await
+}
+
+/// Those of this thread, or of all, that have one of `any`.
+async fn asides(
+    worktree: &Path,
+    thread: Option<&ThreadId>,
+    any: &'static [&'static str],
+) -> Vec<Aside> {
+    let (worktree, thread) = (worktree.to_owned(), thread.map(ThreadId::to_string));
     let find = move || {
-        let beside = its.worktree.parent().map(fs::read_dir);
+        let is_its = |it: SetAside| {
+            it.worktree == worktree && thread.as_ref().is_none_or(|thread| it.thread == *thread)
+        };
+        let beside = worktree.parent().map(fs::read_dir);
         let Some(Ok(beside)) = beside else {
             return Vec::new();
         };
         let beside = beside.flatten().map(|entry| Aside(entry.path()));
         let mut found: Vec<_> = beside
-            .filter(|aside| aside.has(FOLDER) || aside.has(CHECKOUT))
-            .filter(|aside| set_aside(&aside.0).as_ref() == Some(&its))
+            .filter(|aside| any.iter().any(|name| aside.has(name)))
+            .filter(|aside| set_aside(&aside.0).is_some_and(is_its))
             .collect();
         let made = |aside: &Aside| fs::metadata(aside.0.join(THREAD))?.modified();
         found.sort_by_key(|aside| (made(aside).ok(), aside.0.clone()));
@@ -100,11 +156,17 @@ async fn earlier_asides(worktree: &Path, thread: &ThreadId) -> Vec<Aside> {
 
 impl Aside {
     /// Moves the folder at `worktree` into a new one.
-    fn set(worktree: &Path, thread: &ThreadId, random: &str) -> io::Result<Self> {
+    fn set(
+        worktree: &Path,
+        thread: &ThreadId,
+        request: &CommandId,
+        random: &str,
+    ) -> io::Result<Self> {
         let name = worktree.file_name().unwrap_or_default().to_string_lossy();
         let aside = Self(worktree.with_file_name(format!("{PREFIX}{name}-{random}")));
         fs::create_dir(&aside.0)?;
         let moved = fs::write(aside.0.join(THREAD), thread.as_str())
+            .and_then(|()| fs::write(aside.0.join(REQUEST), request.as_str()))
             .and_then(|()| fs::rename(worktree, aside.0.join(FOLDER)));
         moved.map(|()| aside.clone()).inspect_err(|_| {
             let _ = aside.remove_if_done();
@@ -115,39 +177,220 @@ impl Aside {
         fs::symlink_metadata(self.0.join(name)).is_ok()
     }
 
-    /// Gives [`FOLDER`] its place again. The new checkout there is moved here first.
-    fn put_back(&self, worktree: &Path, is_clean: bool) -> io::Result<()> {
-        let folder = self.0.join(FOLDER);
-        fs::symlink_metadata(&folder)?;
-        let checkout = self.0.join(if is_clean { CHECKOUT } else { CHANGED });
-        unless_gone(fs::rename(worktree, checkout))?;
-        fs::rename(folder, worktree)?;
+    /// Moves the new checkout from the place of [`FOLDER`]. `clean` is what was in it
+    /// when git was asked and it had only git's files: somebody can have worked in it
+    /// since, until it was moved. Git is not asked again, because a submodule names
+    /// the place where it was.
+    fn take_checkout(&self, worktree: &Path, clean: Option<&Listing>) -> io::Result<()> {
+        fs::symlink_metadata(self.0.join(FOLDER))?;
+        let changed = self.0.join(CHANGED);
+        let locked = self.lock(worktree);
+        let moved = locked.and_then(|()| unless_gone(fs::rename(worktree, &changed)));
+        moved.inspect_err(|_| {
+            if let Err(error) = self.unlock() {
+                self.warn(Some(&error));
+            }
+        })?;
+        if clean.is_some_and(|clean| listing(&changed).is_ok_and(|now| now == *clean)) {
+            fs::rename(changed, self.0.join(CHECKOUT))?;
+        }
+        Ok(())
+    }
+
+    /// Keeps every prune from what git knows of the checkout at `worktree`, until
+    /// [`Self::unlock`].
+    fn lock(&self, worktree: &Path) -> io::Result<()> {
+        let was_at = as_git_writes(worktree);
+        let record = git_folder(&worktree.join(".git"), &was_at);
+        let Some(record) = record.filter(|record| is_record_of(record, &was_at)) else {
+            return Ok(());
+        };
+        // First, so that a lock can be found after a kill.
+        symlink(&record, self.0.join(RECORD))?;
+        let new = record.join("talia-lock");
+        write_synced(&new, LOCK.as_bytes())?;
+        match rename_new(&new, &record.join("locked")) {
+            // Of a person: it stays.
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => fs::remove_file(new),
+            done => done,
+        }
+    }
+
+    fn unlock(&self) -> io::Result<()> {
+        let link = self.0.join(RECORD);
+        if let Ok(record) = fs::read_link(&link) {
+            let lock = record.join("locked");
+            let is_ours = fs::read(&lock).map(|by| by == LOCK.as_bytes());
+            unless_gone(is_ours.and_then(|is_ours| match is_ours {
+                true => fs::remove_file(lock),
+                false => Ok(()),
+            }))?;
+        }
+        unless_gone(fs::remove_file(link))
+    }
+
+    /// Gives [`FOLDER`] its place again, where nothing is.
+    fn put_back(&self, worktree: &Path) -> io::Result<()> {
+        fs::rename(self.0.join(FOLDER), worktree)?;
         self.remove_if_done()
+    }
+
+    /// Whether an earlier attempt of `request` made this and got no further than
+    /// the checkout.
+    fn waits_for(&self, request: &CommandId) -> bool {
+        let further = [MERGED, SUPERSEDED, CHECKOUT, CHANGED, TOLD];
+        fs::read_to_string(self.0.join(REQUEST)).is_ok_and(|it| it == request.as_str())
+            && self.has(FOLDER)
+            && !further.iter().any(|name| self.has(name))
+    }
+
+    /// [`CHANGED`], if git still takes it for the worktree that was at `worktree`.
+    fn attached(&self, worktree: &Path) -> Option<Attached> {
+        let changed = self.0.join(CHANGED);
+        let git = changed.join(".git");
+        // A folder is a repository of its own.
+        if !fs::symlink_metadata(&git).is_ok_and(|kind| !kind.is_dir()) {
+            return None;
+        }
+        let was_at = as_git_writes(worktree);
+        let record = git_folder(&git, &was_at);
+        let is_its = record.as_ref().is_some_and(|record| {
+            is_record_of(record, &was_at) && !may_be_there(&worktree.join(".git"))
+        });
+        Some(Attached {
+            changed,
+            was_at,
+            record,
+            is_its,
+        })
+    }
+
+    /// Takes [`CHANGED`] from git, see [`GIT_WAS`]. The repositories of its
+    /// submodules come here first; the submodules name the place where they were.
+    fn detach(&self, attached: &Attached) -> io::Result<()> {
+        let (changed, was_at) = (&attached.changed, &attached.was_at);
+        if let Some(record) = &attached.record {
+            if attached.is_its {
+                let modules = self.0.join(MODULES);
+                unless_gone(move_folder(&record.join("modules"), &modules))?;
+            }
+            if let Err(error) = detach_below(changed, was_at, Path::new(""), record) {
+                self.warn(Some(&error));
+            }
+        }
+        // Last: with it here all of this is done again.
+        fs::rename(changed.join(".git"), changed.join(GIT_WAS))?;
+        self.unlock()
+    }
+
+    /// See [`COMMIT_REFS`].
+    fn commit_ref(&self) -> String {
+        let name = self.0.file_name().unwrap_or_default().to_string_lossy();
+        let random = name.rsplit_once('-').map_or("", |(_, random)| random);
+        format!("{COMMIT_REFS}{random}")
+    }
+
+    /// Before a message names this as kept.
+    fn tell(&self, request: &CommandId) -> io::Result<()> {
+        if !self.has(TOLD) {
+            write_synced(&self.0.join(TOLD), request.as_str().as_bytes())?;
+        }
+        Ok(())
+    }
+
+    /// Whether the message of another undo has named it.
+    fn is_told_by_other(&self, request: &CommandId) -> bool {
+        let told = fs::read_to_string(self.0.join(TOLD));
+        // Empty: the server was killed before the message.
+        told.is_ok_and(|told| !told.is_empty() && told != request.as_str())
     }
 
     fn merge(&self, worktree: &Path) -> io::Result<()> {
         if self.has(MERGED) {
             return Ok(());
         }
+        let folder = self.0.join(FOLDER);
+        if self.has(FOLDER) && self.has(TOLD) {
+            // In the worktree the undo could delete what the person looks for here.
+            fs::rename(&folder, self.0.join(KEPT))?;
+        }
         if self.has(FOLDER) {
-            move_missing(&self.0.join(FOLDER), worktree)?;
+            let superseded = self.note_superseded(worktree).or_else(|error| {
+                // The undo goes on, and the next one could not tell what it deleted.
+                fs::rename(&folder, self.0.join(KEPT))?;
+                Err(error)
+            })?;
+            move_missing(&folder, worktree, Path::new(""), &superseded)?;
         }
         fs::write(self.0.join(MERGED), "")
     }
 
+    /// Those of earlier merges and of now, on disk before anything moves.
+    fn note_superseded(&self, worktree: &Path) -> io::Result<BTreeSet<PathBuf>> {
+        let (list, new) = (self.0.join(SUPERSEDED), self.0.join("superseded.new"));
+        let mut superseded = Superseded {
+            files: self.superseded()?,
+            is_unsure: false,
+        };
+        superseded.find(&self.0.join(FOLDER), worktree, Path::new(""))?;
+        if superseded.is_unsure {
+            write_synced(&self.0.join(UNSURE), b"")?;
+        }
+        let mut paths = Vec::new();
+        for path in &superseded.files {
+            push_path(&mut paths, path);
+        }
+        write_synced(&new, &paths)?;
+        fs::rename(new, list)?;
+        Ok(superseded.files)
+    }
+
+    fn superseded(&self) -> io::Result<BTreeSet<PathBuf>> {
+        let known = match fs::read(self.0.join(SUPERSEDED)) {
+            Err(error) if error.kind() == ErrorKind::NotFound => Vec::new(),
+            known => known?,
+        };
+        Ok(paths_in(&known).map(Path::to_owned).collect())
+    }
+
+    /// Whether a file of [`FOLDER`] is one of the [`SUPERSEDED`], and as it was then. A
+    /// merge changes no ctime of those: it does not move them.
+    fn is_as_noted(&self, path: &Path, superseded: &BTreeSet<PathBuf>) -> io::Result<bool> {
+        if !path.ancestors().any(|it| superseded.contains(it)) {
+            return Ok(false);
+        }
+        let file = fs::symlink_metadata(self.0.join(FOLDER).join(path))?;
+        let list = fs::metadata(self.0.join(SUPERSEDED))?;
+        // The clock has steps: in the same one it may have been written after.
+        Ok((file.ctime(), file.ctime_nsec()) < (list.mtime(), list.mtime_nsec()))
+    }
+
     /// The files here that are not the same in the worktree, as git reads a list
-    /// of paths.
-    fn others(&self, worktree: &Path) -> io::Result<Vec<u8>> {
+    /// of paths. `None` if one of them is not as the merge left it: a program that
+    /// runs in the folder wrote it since.
+    fn others(&self, worktree: &Path) -> io::Result<Option<Vec<u8>>> {
         let mut others = Vec::new();
         if self.has(FOLDER) {
             find_others(&self.0.join(FOLDER), worktree, Path::new(""), &mut others)?;
         }
-        Ok(others)
+        let superseded = self.superseded()?;
+        for path in paths_in(&others) {
+            if !self.is_as_noted(path, &superseded)? {
+                return Ok(None);
+            }
+        }
+        Ok(Some(others))
+    }
+
+    /// Whether [`FOLDER`] is not to be deleted, whatever its files are.
+    fn is_spared(&self) -> bool {
+        (self.has(TOLD) || self.has(UNSURE)) && has_files(&self.0.join(FOLDER)).unwrap_or(true)
     }
 
     fn drop_folder(&self, keeps: bool) -> io::Result<()> {
         let folder = self.0.join(FOLDER);
-        unless_gone(if keeps {
+        // Asked again: it can have been named meanwhile.
+        unless_gone(if keeps || self.is_spared() {
             fs::rename(folder, self.0.join(KEPT))
         } else {
             fs::remove_dir_all(folder)
@@ -157,12 +400,18 @@ impl Aside {
 
     /// Removes what nobody needs once [`FOLDER`] is not here any more.
     fn remove_if_done(&self) -> io::Result<()> {
+        if !self.has(CHANGED) {
+            self.unlock()?;
+        }
         unless_gone(fs::remove_dir_all(self.0.join(CHECKOUT)))?;
-        unless_gone(fs::remove_file(self.0.join(MERGED)))?;
+        for file in [MERGED, SUPERSEDED, UNSURE, REQUEST, FAILED] {
+            unless_gone(fs::remove_file(self.0.join(file)))?;
+        }
         if self.has(KEPT) || self.has(CHANGED) {
             self.warn(None);
             return Ok(());
         }
+        unless_gone(fs::remove_file(self.0.join(TOLD)))?;
         unless_gone(fs::remove_file(self.0.join(THREAD)))?;
         fs::remove_dir(&self.0)
     }
@@ -183,26 +432,316 @@ fn unless_gone(done: io::Result<()>) -> io::Result<()> {
     }
 }
 
-/// Moves what `to` does not have. What it has stays as it is there. What cannot be
-/// moved stays too, and does not keep the rest from it.
-fn move_missing(from: &Path, to: &Path) -> io::Result<()> {
+fn push_path(paths: &mut Vec<u8>, path: &Path) {
+    paths.extend_from_slice(path.as_os_str().as_bytes());
+    paths.push(0);
+}
+
+fn paths_in(paths: &[u8]) -> impl Iterator<Item = &Path> {
+    let paths = paths.split(|byte| *byte == 0).filter(|it| !it.is_empty());
+    paths.map(|it| Path::new(OsStr::from_bytes(it)))
+}
+
+/// What is in a folder: of a file also what tells one that was written since.
+type Listing = BTreeMap<PathBuf, Option<[i128; 5]>>;
+
+fn listing(folder: &Path) -> io::Result<Listing> {
+    let (mut all, mut folders) = (Listing::new(), vec![PathBuf::new()]);
+    while let Some(below) = folders.pop() {
+        for entry in all_in(&folder.join(&below))? {
+            let (path, kind) = (below.join(entry.file_name()), entry.metadata()?);
+            let is_dir = kind.is_dir();
+            let time = |seconds: i64, nanos: i64| (i128::from(seconds) << 32) | i128::from(nanos);
+            let file = [
+                kind.ino().into(),
+                kind.len().into(),
+                kind.mode().into(),
+                time(kind.mtime(), kind.mtime_nsec()),
+                time(kind.ctime(), kind.ctime_nsec()),
+            ];
+            all.insert(path.clone(), (!is_dir).then_some(file));
+            folders.extend(is_dir.then_some(path));
+        }
+    }
+    Ok(all)
+}
+
+/// A rename that replaces nothing.
+fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
+    match renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE) {
+        // Not on every filesystem. A plain rename of a folder replaces no more than
+        // an empty one.
+        Err(Errno::INVAL | Errno::NOSYS | Errno::NOTSUP) => link_new(from, to),
+        done => Ok(done?),
+    }
+}
+
+fn link_new(from: &Path, to: &Path) -> io::Result<()> {
+    if fs::symlink_metadata(from)?.is_dir() {
+        return fs::rename(from, to);
+    }
+    fs::hard_link(from, to)?;
+    fs::remove_file(from)
+}
+
+/// The repository can be on another disk than its worktrees. A copy has its name
+/// once it is whole. With it there, only the source is still to be removed.
+fn move_folder(from: &Path, to: &Path) -> io::Result<()> {
+    match fs::rename(from, to) {
+        Err(error) if error.kind() == ErrorKind::CrossesDevices => copy_whole(from, to),
+        done => done,
+    }
+}
+
+fn copy_whole(from: &Path, to: &Path) -> io::Result<()> {
+    if !may_be_there(to) {
+        let part = to.with_extension("part");
+        unless_gone(fs::remove_dir_all(&part))?;
+        copy_folder(from, &part)?;
+        fs::rename(part, to)?;
+    }
+    fs::remove_dir_all(from)
+}
+
+/// Without sockets and pipes: nothing is in them, and to open one can take forever.
+fn copy_folder(from: &Path, to: &Path) -> io::Result<()> {
+    fs::create_dir(to)?;
+    for entry in all_in(from)? {
+        let (source, target) = (entry.path(), to.join(entry.file_name()));
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            copy_folder(&source, &target)?;
+        } else if kind.is_symlink() {
+            symlink(fs::read_link(source)?, target)?;
+        } else if kind.is_file() {
+            fs::copy(source, target)?;
+        }
+    }
+    Ok(())
+}
+
+fn write_synced(file: &Path, contents: &[u8]) -> io::Result<()> {
+    let mut file = fs::File::create(file)?;
+    file.write_all(contents)?;
+    file.sync_all()
+}
+
+/// True in doubt.
+fn may_be_there(path: &Path) -> bool {
+    !fs::symlink_metadata(path).is_err_and(|error| error.kind() == ErrorKind::NotFound)
+}
+
+/// Whether anything but folders is in it.
+fn has_files(folder: &Path) -> io::Result<bool> {
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        if !entry.file_type()?.is_dir() || has_files(&entry.path())? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn all_in(folder: &Path) -> io::Result<Vec<fs::DirEntry>> {
+    fs::read_dir(folder)?.collect()
+}
+
+/// What a file `.git` that was in the folder `was_in` names.
+fn git_folder(file: &Path, was_in: &Path) -> Option<PathBuf> {
+    let named = fs::read_to_string(file).ok()?;
+    let named = named
+        .strip_prefix("gitdir: ")?
+        .trim_end_matches(['\r', '\n']);
+    (!named.is_empty()).then(|| resolve_path(was_in, named))
+}
+
+/// A worktree whose folder may be gone, as git writes its path.
+fn as_git_writes(worktree: &Path) -> PathBuf {
+    let parent = worktree.parent().map(fs::canonicalize);
+    match (parent, worktree.file_name()) {
+        (Some(Ok(parent)), Some(name)) => parent.join(name),
+        _ => worktree.to_owned(),
+    }
+}
+
+/// Whether git has there what it knows of the worktree at `was_at`.
+fn is_record_of(record: &Path, was_at: &Path) -> bool {
+    let names = fs::read_to_string(record.join("gitdir"));
+    let names = names.map(|names| resolve_path(record, names.trim_end_matches('\n')));
+    names.is_ok_and(|names| names == was_at.join(".git"))
+}
+
+/// See [`Aside::attached`].
+struct Attached {
+    changed: PathBuf,
+    was_at: PathBuf,
+    /// What `.git` names, where git has what it knows of the worktree.
+    record: Option<PathBuf>,
+    /// Not of a worktree made since, which got the same.
+    is_its: bool,
+}
+
+/// Renames each `.git` below that names something in the git folder `of`. What
+/// cannot be renamed does not keep the rest from it.
+fn detach_below(changed: &Path, was_at: &Path, below: &Path, of: &Path) -> io::Result<()> {
     let mut all = Ok(());
-    for entry in fs::read_dir(from)? {
-        all = all.and(entry.and_then(|entry| move_if_missing(&entry, to)));
+    for entry in all_in(&changed.join(below))? {
+        let path = below.join(entry.file_name());
+        let kind = entry.file_type()?;
+        let done = if kind.is_dir() && entry.file_name() != ".git" {
+            detach_below(changed, was_at, &path, of)
+        } else if below.as_os_str().is_empty() || entry.file_name() != ".git" {
+            Ok(())
+        } else {
+            let names = git_folder(&entry.path(), &was_at.join(below));
+            match names.is_some_and(|names| names.starts_with(of)) {
+                true => fs::rename(entry.path(), entry.path().with_file_name(GIT_WAS)),
+                false => Ok(()),
+            }
+        };
+        all = all.and(done);
     }
     all
 }
 
-fn move_if_missing(entry: &fs::DirEntry, to: &Path) -> io::Result<()> {
-    let (source, target) = (entry.path(), to.join(entry.file_name()));
-    match fs::symlink_metadata(&target) {
-        Err(error) if error.kind() == ErrorKind::NotFound => fs::rename(source, target),
-        Err(error) => Err(error),
-        Ok(there) if there.is_dir() && entry.file_type()?.is_dir() => {
-            move_missing(&source, &target)
+/// The files, and the folders that a merge leaves out as a whole.
+struct Superseded {
+    files: BTreeSet<PathBuf>,
+    /// Among them is one that may have files which are nowhere else.
+    is_unsure: bool,
+}
+
+impl Superseded {
+    /// Adds the files `below` of which `to` has another version. A folder that
+    /// cannot be read may have one of everything that `to` has there.
+    fn find(&mut self, from: &Path, to: &Path, below: &Path) -> io::Result<()> {
+        let Ok(entries) = all_in(&from.join(below)) else {
+            return self.add_all(to, below);
+        };
+        for entry in entries {
+            let path = below.join(entry.file_name());
+            match fs::symlink_metadata(to.join(&path)) {
+                Err(error) if error.kind() == ErrorKind::NotFound => {}
+                Err(_) => self.leave_out(path),
+                Ok(there) if there.is_dir() && entry.file_type()?.is_dir() => {
+                    if has_two_repositories(&from.join(&path), &to.join(&path)) {
+                        self.leave_out(path);
+                    } else {
+                        self.find(from, to, &path)?;
+                    }
+                }
+                Ok(_) => {
+                    self.files.insert(path);
+                }
+            }
         }
+        Ok(())
+    }
+
+    fn add_all(&mut self, to: &Path, below: &Path) -> io::Result<()> {
+        let Ok(entries) = all_in(&to.join(below)) else {
+            self.leave_out(below.to_owned());
+            return Ok(());
+        };
+        for entry in entries {
+            let path = below.join(entry.file_name());
+            if entry.file_type()?.is_dir() {
+                self.add_all(to, &path)?;
+            } else {
+                self.files.insert(path);
+            }
+        }
+        Ok(())
+    }
+
+    fn leave_out(&mut self, path: PathBuf) {
+        self.is_unsure = true;
+        self.files.insert(path);
+    }
+}
+
+/// Merged file by file, two repositories are none. Two files `.git` that name the
+/// same one, as in a submodule, are no reason.
+fn has_two_repositories(one: &Path, other: &Path) -> bool {
+    let (one, other) = (one.join(".git"), other.join(".git"));
+    may_be_there(&one) && may_be_there(&other) && !is_same(&one, &other).unwrap_or(false)
+}
+
+/// Moves what `to` does not have and never had. What cannot be moved stays, and
+/// does not keep the rest from it.
+fn move_missing(
+    from: &Path,
+    to: &Path,
+    below: &Path,
+    superseded: &BTreeSet<PathBuf>,
+) -> io::Result<()> {
+    let mut all = Ok(());
+    for entry in fs::read_dir(from.join(below))? {
+        let moved = entry.and_then(|entry| {
+            let path = below.join(entry.file_name());
+            move_if_missing(from, to, &path, entry.file_type()?.is_dir(), superseded)
+        });
+        all = all.and(moved);
+    }
+    all
+}
+
+fn move_if_missing(
+    from: &Path,
+    to: &Path,
+    path: &Path,
+    is_dir: bool,
+    superseded: &BTreeSet<PathBuf>,
+) -> io::Result<()> {
+    if superseded.contains(path) {
+        return Ok(());
+    }
+    match fs::symlink_metadata(to.join(path)) {
+        Err(error) if error.kind() == ErrorKind::NotFound => {
+            move_new(from, to, path, is_dir, superseded)
+        }
+        Err(error) => Err(error),
+        Ok(there) if there.is_dir() && is_dir => move_missing(from, to, path, superseded),
         Ok(_) => Ok(()),
     }
+}
+
+/// Where nothing was a moment ago.
+fn move_new(
+    from: &Path,
+    to: &Path,
+    path: &Path,
+    is_dir: bool,
+    superseded: &BTreeSet<PathBuf>,
+) -> io::Result<()> {
+    let (source, target) = (from.join(path), to.join(path));
+    // What is in a folder comes right after it.
+    let after = (Bound::Excluded(path), Bound::Unbounded);
+    let next = superseded.range::<Path, _>(after).next();
+    let is_made = is_dir && next.is_some_and(|next| next.starts_with(path));
+    let arrived = if is_made {
+        // The undo deleted the folder with these files in it.
+        fs::DirBuilder::new().mode(0o700).create(&target)
+    } else {
+        rename_new(&source, &target)
+    };
+    match arrived {
+        // The agent made it meanwhile.
+        Err(error) if error.kind() == ErrorKind::AlreadyExists => {
+            return move_if_missing(from, to, path, is_dir, superseded);
+        }
+        arrived => arrived?,
+    }
+    if !is_made {
+        return Ok(());
+    }
+    let moved = move_missing(from, to, path, superseded);
+    // It stays if anything came.
+    if fs::remove_dir(&target).is_err() {
+        let mode = fs::metadata(source)?.permissions().mode();
+        fs::set_permissions(target, fs::Permissions::from_mode(mode | 0o700))?;
+    }
+    moved
 }
 
 fn find_others(from: &Path, to: &Path, below: &Path, others: &mut Vec<u8>) -> io::Result<()> {
@@ -212,8 +751,7 @@ fn find_others(from: &Path, to: &Path, below: &Path, others: &mut Vec<u8>) -> io
         if entry.file_type()?.is_dir() {
             find_others(from, to, &path, others)?;
         } else if !is_same(&from.join(&path), &to.join(&path)).unwrap_or(false) {
-            others.extend_from_slice(path.as_os_str().as_bytes());
-            others.push(0);
+            push_path(others, &path);
         }
     }
     Ok(())
@@ -238,33 +776,121 @@ fn is_same(one: &Path, other: &Path) -> io::Result<bool> {
     }
 }
 
+/// The worktrees whose folder goes back just now.
+pub(crate) type GivingBack = Arc<watch::Sender<Vec<PathBuf>>>;
+
+/// Until dropped, a folder goes back to the worktree.
+struct GoingBack {
+    all: GivingBack,
+    worktree: PathBuf,
+}
+
+impl GoingBack {
+    fn new(all: &GivingBack, worktree: &Path) -> Self {
+        all.send_modify(|all| all.push(worktree.to_owned()));
+        Self {
+            all: Arc::clone(all),
+            worktree: worktree.to_owned(),
+        }
+    }
+}
+
+impl Drop for GoingBack {
+    fn drop(&mut self) {
+        self.all.send_modify(|all| {
+            if let Some(at) = all.iter().position(|it| *it == self.worktree) {
+                all.swap_remove(at);
+            }
+        });
+    }
+}
+
 /// Where an undo makes a worktree again.
 struct Place {
     worktree: PathBuf,
     git: GitDriver,
     /// Until every folder is where it belongs.
     _lease: Option<Arc<FolderLease>>,
+    giving_back: GivingBack,
 }
 
 impl Place {
-    /// Whether the checkout has only what git put there.
+    /// Whether the checkout has only what git put there. False in doubt.
     async fn is_clean(&self) -> bool {
         if !tokio::fs::try_exists(&self.worktree).await.unwrap_or(true) {
             return true;
         }
-        let args = ["--no-optional-locks", "status", "--porcelain", "-z"];
-        let status = Invoke::new("CheckpointRollback.isClean", &self.worktree, args);
-        let status = self.git.run(status).await;
-        status.is_ok_and(|status| status.stdout.is_empty())
+        let is_clean = self.has_only_what_git_made().await;
+        is_clean.unwrap_or_else(|error| {
+            tracing::warn!(%error, worktree = %self.worktree.display(), "a new checkout could not be read");
+            false
+        })
     }
 
-    async fn put_back(self: Arc<Self>, aside: Aside) {
+    async fn has_only_what_git_made(&self) -> talia_git::Result<bool> {
+        let work = self.git.unsaved_work(&self.worktree).await?;
+        if !matches!(work, None | Some(UnsavedWork::Submodule)) {
+            return Ok(false);
+        }
+        // Also a `node_modules`, which `ignored_file` passes over.
+        let args = [
+            "--no-optional-locks",
+            "status",
+            "--porcelain",
+            "-z",
+            "--untracked-files=normal",
+            "--ignored",
+        ];
+        let status = Invoke::new("CheckpointRollback.isClean", &self.worktree, args);
+        if !self.git.run(status).await?.stdout.is_empty() {
+            return Ok(false);
+        }
+        if work.is_none() {
+            return Ok(true);
+        }
+        let Ok(real) = tokio::fs::canonicalize(&self.worktree).await else {
+            return Ok(false);
+        };
+        let count = CountToo {
+            ignored: true,
+            snapshots: true,
+        };
+        let submodules = self.git.submodules(&real, count).await;
+        Ok(matches!(submodules, SubmoduleWork::Clean(_)))
+    }
+
+    /// With `next`, another attempt of the undo comes, and gets a checkout that has
+    /// more than git's files as it is: every attempt would leave one otherwise,
+    /// with all that a hook installs in it.
+    async fn put_back(self: Arc<Self>, aside: Aside, next: Option<ForNext>) {
+        let before = Arc::clone(&self).block(|place| listing(&place.worktree));
+        let before = before.await.and_then(Result::ok);
         let is_clean = self.is_clean().await;
-        let work = move |place: &Self| {
-            let done = aside.put_back(&place.worktree, is_clean);
+        let its = aside.clone();
+        let take = move |place: &Self| {
+            if let Some(next) = next.filter(|_| !is_clean) {
+                match next.leave(&its) {
+                    Ok(()) => return Ok(false),
+                    Err(error) => its.warn(Some(&error)),
+                }
+            }
+            let clean = before.as_ref().filter(|_| is_clean);
+            its.take_checkout(&place.worktree, clean).map(|()| true)
+        };
+        match Arc::clone(&self).block(take).await {
+            Some(Ok(true)) => {}
+            Some(Ok(false)) | None => return aside.warn(None),
+            Some(Err(error)) => return aside.warn(Some(&error)),
+        }
+        // The next undo tries this again before git forgets anything.
+        if let Err(error) = detach(&self.git, &aside, &self.worktree).await {
+            aside.warn(Some(&io::Error::other(error.to_string())));
+        }
+        let put_back = move |place: &Self| {
+            let done = aside.put_back(&place.worktree);
             done.unwrap_or_else(|error| aside.warn(Some(&error)));
         };
-        self.block(work).await;
+        self.block(put_back).await;
     }
 
     /// Removes what is left of a folder that was merged.
@@ -274,11 +900,18 @@ impl Place {
             return Ok(());
         }
         let of = aside.clone();
-        let others = Arc::clone(&self).block(move |place| of.others(&place.worktree));
+        // None of them when it is kept anyway.
+        let others = Arc::clone(&self).block(move |place| match of.is_spared() {
+            true => Ok(Some(Vec::new())),
+            false => of.others(&place.worktree),
+        });
         let others = others
             .await
             .unwrap_or_else(|| Err(ErrorKind::Other.into()))?;
-        let keeps = !others.is_empty() && self.has_ignored(&others).await;
+        let keeps = match others {
+            Some(others) => !others.is_empty() && self.has_ignored(&others).await,
+            None => true,
+        };
         let dropped = self.block(move |_| aside.drop_folder(keeps));
         dropped.await.unwrap_or(Ok(()))
     }
@@ -304,11 +937,67 @@ impl Place {
     }
 }
 
+/// Takes [`CHANGED`] of `aside`, which was at `worktree`, from git, with all that is
+/// only in there. Until this has worked our [`LOCK`] keeps git from forgetting it.
+async fn detach(git: &GitDriver, aside: &Aside, worktree: &Path) -> Result<(), Cause> {
+    let (its, was_at) = (aside.clone(), worktree.to_owned());
+    let look = move || match its.attached(&was_at) {
+        None => its.unlock().map(|()| None),
+        attached => Ok(attached),
+    };
+    let look = tokio::task::spawn_blocking(look).await.map_err(cause)?;
+    let Some(attached) = look.map_err(cause)? else {
+        return Ok(());
+    };
+    if attached.is_its
+        && let Some(record) = &attached.record
+    {
+        // The path in `.git` can be relative to where the checkout was.
+        let mut at = OsString::from("--git-dir=");
+        at.push(record);
+        let run = async |args: &[&str]| {
+            let args = iter::once(&*at).chain(args.iter().map(OsStr::new));
+            let ran = Invoke::new("CheckpointRollback.keepCommit", &attached.changed, args);
+            git.run(ran.allow_failure()).await.map_err(cause)
+        };
+        let branch = run(&["symbolic-ref", "-q", "HEAD"]).await?;
+        let done = match branch.exit_code {
+            // No branch is checked out.
+            1 => run(&["update-ref", &aside.commit_ref(), "HEAD"]).await?,
+            _ => branch,
+        };
+        if done.exit_code != 0 {
+            return Err(cause(done.stderr.trim().to_owned()));
+        }
+    }
+    let its = aside.clone();
+    let detach = tokio::task::spawn_blocking(move || its.detach(&attached));
+    detach.await.map_err(cause)?.map_err(cause)
+}
+
+/// What the next attempt of an undo has to know.
+#[derive(Default)]
+struct ForNext {
+    /// Why git made the checkout only in part.
+    failed: Option<String>,
+}
+
+impl ForNext {
+    fn leave(self, aside: &Aside) -> io::Result<()> {
+        match self.failed {
+            Some(why) => fs::write(aside.0.join(FAILED), why),
+            None => Ok(()),
+        }
+    }
+}
+
 /// See [`ReplacedFolder`].
 struct Replaced {
     place: Arc<Place>,
     /// Set aside by this undo, until it is merged.
     own: Option<Aside>,
+    /// If there is another attempt.
+    next: Option<ForNext>,
     /// To merge and to remove. Those of earlier undos never take the place of the
     /// worktree: it may be better than they are, or have been worked in.
     asides: Vec<Aside>,
@@ -353,7 +1042,12 @@ impl Drop for Replaced {
         // Cut off with the server, it goes on in the next undo.
         match tokio::runtime::Handle::try_current() {
             Ok(runtime) => {
-                runtime.spawn(Arc::clone(&self.place).put_back(own));
+                let going_back = GoingBack::new(&self.place.giving_back, &self.place.worktree);
+                let put_back = Arc::clone(&self.place).put_back(own, self.next.take());
+                runtime.spawn(async move {
+                    put_back.await;
+                    drop(going_back);
+                });
             }
             Err(_) => own.warn(None),
         }
@@ -397,12 +1091,79 @@ impl Services {
         is_its.then_some(missing)
     }
 
+    /// See [`WorktreeRestore::kept_by_undos`](talia_kernel::WorktreeRestore). Waits
+    /// for a folder that goes back just now.
+    pub(crate) async fn kept_by_undos(
+        &self,
+        thread: &Thread,
+        request_id: &CommandId,
+        only_new: bool,
+        most: usize,
+    ) -> KeptByUndos {
+        let Some(path) = &thread.worktree_path else {
+            return KeptByUndos::default();
+        };
+        let worktree = Path::new(path.as_str());
+        let mut giving_back = self.giving_back.subscribe();
+        let is_done = |all: &Vec<PathBuf>| !all.iter().any(|it| it == worktree);
+        drop(giving_back.wait_for(is_done).await);
+        let kept = asides(worktree, Some(&thread.id), &[FOLDER, KEPT, CHANGED]).await;
+        let request_id = request_id.clone();
+        let tell = move || {
+            let (known, mut kept): (Vec<_>, Vec<_>) =
+                { kept.into_iter() }.partition(|aside| aside.is_told_by_other(&request_id));
+            if !only_new {
+                kept.extend(known);
+            }
+            let mut found = KeptByUndos::default();
+            for aside in kept {
+                if found.named.len() == most {
+                    found.more += 1;
+                    continue;
+                }
+                match aside.tell(&request_id) {
+                    // The next undo may delete it. Nothing deletes the other two.
+                    Err(error) if aside.has(FOLDER) => aside.warn(Some(&error)),
+                    _ => found.named.push(aside.0.to_string_lossy().into_owned()),
+                }
+            }
+            found
+        };
+        tokio::task::spawn_blocking(tell).await.unwrap_or_default()
+    }
+
+    /// To be done before a checkout is made at `worktree`: the server can have been
+    /// killed before it was. Also for other threads, whose lock would be in the way.
+    pub(crate) async fn detach_changed(
+        &self,
+        repository: &Path,
+        worktree: &Path,
+    ) -> Result<(), Cause> {
+        let asides = asides(worktree, None, &[CHANGED, RECORD]).await;
+        if !asides.is_empty() && !exists_or(repository, true).await {
+            // Its disk is away, and what is there would look as if it were gone.
+            let repository = repository.display();
+            return Err(cause(format!("the repository {repository} is not there")));
+        }
+        for aside in asides {
+            let detached = detach(&self.workflow.git, &aside, worktree).await;
+            detached.map_err(|error| {
+                let aside = aside.0.display();
+                cause(format!(
+                    "what is only in {aside} could not be saved: {error}"
+                ))
+            })?;
+        }
+        Ok(())
+    }
+
     async fn check_out_for_undo(
         &self,
         thread: &Thread,
         missing: MissingWorktree,
         lease: Option<Arc<FolderLease>>,
-        git: &GitDriver,
+        attempt: UndoAttempt,
+        (git, stop): (&GitDriver, &CancellationToken),
     ) -> Result<Option<Replaced>, Cause> {
         let (Some(path), Some(branch)) = (&thread.worktree_path, &thread.branch) else {
             return Ok(None);
@@ -419,17 +1180,47 @@ impl Services {
             return Ok(None);
         };
         let worktree = PathBuf::from(path.as_str());
+        self.detach_changed(Path::new(&project.workspace_root), &worktree)
+            .await?;
+        let mut asides = earlier_asides(&worktree, &thread.id).await;
+        let request = attempt.request_id;
+        let mut own = None;
+        if missing != MissingWorktree::Leftover
+            && let Some(at) = asides.iter().position(|it| it.waits_for(&request))
+        {
+            own = Some(asides.remove(at));
+        }
         let mut replaced = Replaced {
-            asides: earlier_asides(&worktree, &thread.id).await,
-            own: None,
+            asides,
+            own,
+            next: attempt.will_retry.then(ForNext::default),
             place: Arc::new(Place {
                 worktree: worktree.clone(),
                 // Without the stop of the caller: a folder goes back after that.
                 git: self.workflow.git.clone(),
                 _lease: lease,
+                giving_back: Arc::clone(&self.giving_back),
             }),
         };
-        if missing != MissingWorktree::SetAside {
+        let own = replaced.own.clone();
+        let is_there = missing == MissingWorktree::SetAside;
+        let look = move || {
+            let failed = own?.0.join(FAILED);
+            if !is_there {
+                // Of a checkout that is gone.
+                let _ = fs::remove_file(&failed);
+            }
+            fs::read_to_string(failed).ok()
+        };
+        let failure = tokio::task::spawn_blocking(look).await.map_err(cause)?;
+        if is_there {
+            if let Some(why) = failure {
+                if let Some(next) = &mut replaced.next {
+                    next.failed = Some(why.clone());
+                }
+                return Err(cause(why));
+            }
+        } else {
             tracing::warn!(thread = %thread.id, worktree = %path, %branch, ?missing, "recreating the worktree of an undo");
             let repository = &project.workspace_root;
             self.can_check_out(repository, path, branch, git).await?;
@@ -438,18 +1229,21 @@ impl Services {
                 let random = random.chars().filter(|it| *it != '-');
                 let random: String = random.take(RANDOM).collect();
                 let (worktree, thread) = (worktree.clone(), thread.id.clone());
-                let set = move || Aside::set(&worktree, &thread, &random);
+                let set = move || Aside::set(&worktree, &thread, &request, &random);
                 let set = tokio::task::spawn_blocking(set).await.map_err(cause)?;
                 replaced.own = Some(set.map_err(cause)?);
             }
-            for aside in &replaced.asides {
-                // The new checkout has had nothing of it.
-                let gone = tokio::fs::remove_file(aside.0.join(MERGED)).await;
-                unless_gone(gone).map_err(cause)?;
-            }
             // What was set aside goes back when this fails.
-            let made = self.check_out_branch(repository, path, branch, git);
-            made.await?;
+            let made = self.check_out_branch(repository, path, branch, git).await;
+            if let Err(error) = made {
+                if stop.is_cancelled() {
+                    // Not git's fault: the next attempt makes another.
+                    replaced.next = None;
+                } else if let Some(next) = &mut replaced.next {
+                    next.failed = Some(error.to_string());
+                }
+                return Err(error);
+            }
         }
         let is_empty = replaced.own.is_none() && replaced.asides.is_empty();
         Ok((!is_empty).then_some(replaced))
@@ -513,20 +1307,24 @@ impl Shared {
         thread: &Thread,
         missing: MissingWorktree,
         lease: Option<Arc<FolderLease>>,
+        attempt: UndoAttempt,
     ) -> Result<Option<Box<dyn ReplacedFolder>>, Cause> {
         let (services, thread) = (self.clone(), thread.clone());
         let stop = CancellationToken::new();
         let _stopping = stop.clone().drop_guard();
         let made = tokio::spawn(async move {
             let services = services.get();
-            let git = services.workflow.git.with_cancel(stop);
+            let git = services.workflow.git.with_cancel(stop.clone());
             // Also without a folder set aside the lease lasts until git is done.
             let _lease = lease.clone();
             services
-                .check_out_for_undo(&thread, missing, lease, &git)
+                .check_out_for_undo(&thread, missing, lease, attempt, (&git, &stop))
                 .await
         });
         let replaced = made.await.map_err(cause)??;
         Ok(replaced.map(|replaced| Box::new(replaced) as Box<dyn ReplacedFolder>))
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -4,21 +4,137 @@
 use std::sync::Arc;
 
 use talia_contracts::{
+    OrchestrationV2Actor as Actor, OrchestrationV2RunAttemptReason as Reason,
     OrchestrationV2TurnItemAssistantMessagePhase as Phase, OrchestrationV2TurnItemStatus,
+    OrchestrationV2TurnItemUserMessage as UserMessageItem,
+    OrchestrationV2UserMessageInputIntent as Intent,
 };
 use talia_kernel::RecordFilter;
 use talia_model::*;
 use talia_provider::SessionRuntime;
-use talia_rules::{Sender, with_message_sender_note};
+use talia_rules::{PromptMessage, Sender, message_reference, with_message_sender_note};
 
 use crate::starter::{Halt, Start};
 use crate::{notes, prompt, records};
 
+/// What the user and others say in a turn.
+pub(crate) struct Words {
+    pub text: String,
+    pub attachments: Vec<ChatAttachment>,
+    pub carried_steers: Vec<MessageId>,
+}
+
 impl Start {
-    /// The words of the turn: who sent them, and what a program expects back.
-    pub fn user_text(&self, message: &Message, session: &Arc<dyn SessionRuntime>) -> String {
-        let text = prompt::provider_text(message);
-        let text = with_message_sender_note(Sender::of_message(message), &text).into_owned();
+    /// The words of the turn. A message of another thread can be one line that
+    /// says where to read it, and after a restart for a steer the messages that
+    /// the turn before did not read go ahead (`restartSteerPrompt`).
+    pub async fn words(
+        &self,
+        message: &Message,
+        follow_up: &Run,
+        session: &Arc<dyn SessionRuntime>,
+        manual: bool,
+    ) -> Result<Words, Halt> {
+        let features = session.features();
+        let mut attempts = self.records().attempts.iter();
+        let opens_thread = follow_up.ordinal == 1
+            && !attempts.any(|attempt| {
+                attempt.run_id == follow_up.id && attempt.reason == Reason::SteeringRestart
+            });
+        let refers = features.prefers_message_references;
+        let reference = PromptMessage::Message(message);
+        let reference = { refers.then(|| message_reference(reference, opens_thread)) }.flatten();
+        let is_command = |message: &Message| {
+            prompt::is_slash_command(message) || prompt::is_provider_command(message)
+        };
+        let carries = features.restart_steer_receipts
+            && !manual
+            && (reference.is_some() || !is_command(message));
+        let steers = match carries {
+            true => self.unread_steers(message).await?,
+            false => Vec::new(),
+        };
+
+        let text = reference.as_ref().unwrap_or(&message.text);
+        let text = prompt::with_records(text, message.context.as_ref());
+        let text = with_message_sender_note(Sender::of_message(message), &text);
+        let steered = steers.iter().map(|steer| {
+            let reference = PromptMessage::Item(steer);
+            let reference = { refers.then(|| message_reference(reference, false)) }.flatten();
+            let text = reference.as_ref().unwrap_or(&steer.text);
+            let text = prompt::with_records(text, steer.context.as_ref());
+            let text = with_message_sender_note(Sender::of_item(steer), &text).into_owned();
+            (steer.created_by, text)
+        });
+        let parts = steered.chain([(message.created_by, text.into_owned())]);
+        let (mut texts, mut before) = (Vec::new(), None);
+        for (by, text) in parts {
+            texts.push(match (before, by) {
+                (Some(Actor::Agent), Actor::User) => format!("User message:\n{text}"),
+                _ => text,
+            });
+            before = Some(by);
+        }
+        let files = { steers.iter() }.flat_map(|steer| &steer.attachments);
+        if let Some(reference) = reference {
+            let _ = self.reference.set((message.id.clone(), reference));
+        }
+        Ok(Words {
+            text: self.with_schema(texts.join("\n\n"), message, session),
+            attachments: files.chain(&message.attachments).cloned().collect(),
+            carried_steers: steers.iter().map(|it| it.message_id.clone()).collect(),
+        })
+    }
+
+    /// Read after the interrupted turn has settled, so that what it said late of
+    /// a message counts.
+    async fn unread_steers(&self, message: &Message) -> Result<Vec<UserMessageItem>, Halt> {
+        let attempt = &self.starting.attempt;
+        let mut attempts = self.records().attempts.iter();
+        if attempt.reason != Reason::SteeringRestart
+            || !attempts.any(|previous| {
+                previous.run_id == attempt.run_id
+                    && previous.attempt_ordinal + 1 == attempt.attempt_ordinal
+                    && previous.provider_instance_id == attempt.provider_instance_id
+                    && previous.provider_thread_id == attempt.provider_thread_id
+            })
+        {
+            return Ok(Vec::new());
+        }
+        let filter = RecordFilter {
+            turn_item_types: Some(vec!["user_message"]),
+            turn_item_statuses: Some(vec!["pending"]),
+            turn_item_run_ids: Some(vec![Some(attempt.run_id.clone())]),
+            ..RecordFilter::default()
+        };
+        let items = self.read(&[RecordField::TurnItems], filter).await?;
+        let steers = items.turn_items.into_iter().filter_map(|item| match item {
+            TurnItem::UserMessage(item) => Some(*item),
+            _ => None,
+        });
+        let mut steers: Vec<UserMessageItem> = steers
+            .filter(|item| {
+                item.provider_thread_id.as_ref() == Some(&attempt.provider_thread_id)
+                    && item.message_id != message.id
+                    && item.text_omitted.is_none()
+                    && !prompt::is_slash_command_text(&item.text)
+                    && matches!(
+                        item.input_intent,
+                        Intent::Steer | Intent::PromotedQueuedToSteer
+                    )
+            })
+            .collect();
+        steers.sort_by_key(|item| item.ordinal);
+        Ok(steers)
+    }
+
+    /// `text` with what a program expects back.
+    fn with_schema(
+        &self,
+        text: String,
+        message: &Message,
+        session: &Arc<dyn SessionRuntime>,
+    ) -> String {
         let turns = &session.provider_session().capabilities.turns;
         let goals = matches!(session.driver().as_str(), "codex" | "claudeAgent")
             || turns.supports_native_goals.flatten() == Some(true);
