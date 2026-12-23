@@ -256,24 +256,36 @@ fn stacked(runtime: &mut Runtime<App>, mut detail: Value, in_one: bool) {
     detail["capabilities"]["stackActions"] = true.into();
     runtime.state.main_mut().expect("main").refresh_pull();
     read(runtime, detail);
-    let stack = if in_one { json!({}) } else { Value::Null };
+    let stack = if in_one {
+        json!({"number": 7})
+    } else {
+        Value::Null
+    };
     answered(runtime, "pullRequests.stack", Ok(stack));
 }
 
 #[test]
-fn in_a_stack_and_in_the_queue_it_can_still_be_taken_back() {
+fn in_a_stack_switching_off_names_the_stack() {
+    let mut runtime = timed("pull-armed");
+    stacked(&mut runtime, armed(), true);
+    reach(&mut runtime, "pull-auto-off");
+    let mut wanted = reference("disable-auto-merge");
+    wanted["stackNumber"] = 7.into();
+    assert_eq!(sent(&runtime), [wanted]);
+    // What became of it is said from the read.
+    answered(&mut runtime, "pullRequests.runAction", Ok(Value::Null));
+    let mut off = armed();
+    off["autoMergeEnabled"] = false.into();
+    read(&mut runtime, off);
+    assert_eq!(newest(&runtime).0, "Auto-merge disabled");
+
+    // In the queue there is nothing to press.
+    let mut runtime = timed("pull-armed");
     let mut queued = armed();
     queued["mergeQueue"] = json!({"state": "queued", "position": 2});
-    for (detail, words) in [
-        (armed(), "Disable auto-merge"),
-        (queued, "Remove from queue"),
-    ] {
-        let mut runtime = timed("pull-armed");
-        stacked(&mut runtime, detail, true);
-        assert!(says(&runtime, words));
-        reach(&mut runtime, "pull-auto-off");
-        assert_eq!(sent(&runtime), [reference("disable-auto-merge")]);
-    }
+    stacked(&mut runtime, queued, true);
+    assert!(says(&runtime, "take it out in the browser"));
+    assert!(runtime.find("pull-auto-off").is_none());
 
     // Who may not take it back is told why there is no button.
     let mut runtime = timed("pull-armed");
@@ -282,6 +294,26 @@ fn in_a_stack_and_in_the_queue_it_can_still_be_taken_back() {
     stacked(&mut runtime, held, true);
     assert!(says(&runtime, "You need write access on this repository"));
     assert!(runtime.find("pull-auto-off").is_none());
+}
+
+#[test]
+fn while_the_stack_is_not_known_nothing_is_switched_off() {
+    let mut runtime = timed("pull-armed");
+    let mut detail = armed();
+    detail["capabilities"]["stacks"] = true.into();
+    detail["capabilities"]["stackActions"] = true.into();
+    runtime.state.main_mut().expect("main").refresh_pull();
+    read(&mut runtime, detail);
+    assert!(says(&runtime, "Checking stack membership"));
+    reach(&mut runtime, "pull-auto-off");
+    answered(
+        &mut runtime,
+        "pullRequests.stack",
+        Err(refusal("PullRequestOperationError", "No.")),
+    );
+    assert!(says(&runtime, "Couldn't check stack membership"));
+    reach(&mut runtime, "pull-auto-off");
+    assert!(sent(&runtime).is_empty());
 }
 
 #[test]
@@ -346,10 +378,10 @@ fn what_is_on_is_switched_off_with_one_press() {
     reach(&mut runtime, "pull-auto-off");
     assert_eq!(sent(&runtime), [reference("disable-auto-merge")]);
     answered(&mut runtime, "pullRequests.runAction", Ok(Value::Null));
-    assert_eq!(newest(&runtime).0, "Auto-merge disabled");
     let mut off = armed();
     off["autoMergeEnabled"] = false.into();
     read(&mut runtime, off);
+    assert_eq!(newest(&runtime).0, "Auto-merge disabled");
     assert!(runtime.find("pull-auto").is_some());
     assert!(runtime.find("pull-auto-off").is_none());
 }

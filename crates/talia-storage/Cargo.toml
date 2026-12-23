@@ -22,6 +22,7 @@ talia-git = { path = "../talia-git" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }
+talia-provider-logs = { path = "../talia-provider-logs" }
 talia-store = { path = "../talia-store" }
 tokio.workspace = true
 tokio-util = { workspace = true, features = ["rt"] }

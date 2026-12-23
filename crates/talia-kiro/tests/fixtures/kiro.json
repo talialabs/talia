@@ -2931,5 +2931,4775 @@
    "dropped": false,
    "session": "root"
   }
- ]
+ ],
+ "notes": [
+  [
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "session_info_update",
+      "_meta": {
+       "kiro": {
+        "kind": "steering_injected",
+        "messageId": "m1"
+       }
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "session_info_update",
+      "_meta": {
+       "kiro": {
+        "kind": "steering_injected",
+        "messageId": "m1"
+       }
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "D"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "D"
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "o"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "o"
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "n"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "n"
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "e"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "e"
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": " "
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": " "
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "é"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "é"
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "."
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "."
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": " "
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": " "
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "\n"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "\n"
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "\t"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "\t"
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "["
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "S"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "T"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "E"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "E"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "R"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "I"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "N"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "G"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": " "
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "s"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "t"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "e"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "e"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "r"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "-"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "7"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ":"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": " "
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "d"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "o"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": " "
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "["
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "i"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "t"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "]"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "]"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "]"
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": " "
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": " "
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "M"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "M"
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "o"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "o"
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "r"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "r"
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "e"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "e"
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": " "
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": " "
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "["
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "S"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "T"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "E"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "E"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "R"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "I"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "N"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "G"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "x"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "[STEERINGx"
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "]"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "]"
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": " "
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": " "
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "["
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "S"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "T"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": " "
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "[ST "
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "["
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "S"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "T"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "E"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "E"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "R"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "I"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "N"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "G"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": " "
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "s"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "t"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "e"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "e"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "r"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "-"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "8"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ":"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": " "
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "a"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "\n"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "b"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "]"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "　"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "　"
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "["
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "S"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "T"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "E"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "E"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "R"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   }
+  ],
+  [
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "session_info_update",
+      "_meta": {
+       "kiro": {
+        "kind": "steering_injected",
+        "messageId": "m1"
+       }
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "session_info_update",
+      "_meta": {
+       "kiro": {
+        "kind": "steering_injected",
+        "messageId": "m1"
+       }
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "Do"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "Do"
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "ne"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "ne"
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": " é"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": " é"
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ". "
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ". "
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "\n\t"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "\n\t"
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "[S"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "TE"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "ER"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "IN"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "G "
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "st"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "ee"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "r-"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "7:"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": " d"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "o "
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "[i"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "t]"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "] "
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "] "
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "Mo"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "Mo"
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "re"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "re"
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": " ["
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": " "
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "ST"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "EE"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "RI"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "NG"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "x]"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "[STEERINGx]"
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": " ["
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": " "
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "ST"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": " ["
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "[ST "
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "ST"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "EE"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "RI"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "NG"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": " s"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "te"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "er"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "-8"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ": "
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "a\n"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "b]"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "　["
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "　"
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "ST"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "EE"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "R"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   }
+  ],
+  [
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "session_info_update",
+      "_meta": {
+       "kiro": {
+        "kind": "steering_injected",
+        "messageId": "m1"
+       }
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "session_info_update",
+      "_meta": {
+       "kiro": {
+        "kind": "steering_injected",
+        "messageId": "m1"
+       }
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "Done "
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "Done "
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "é. \n\t"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "é. \n\t"
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "[STEE"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "RING "
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "steer"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "-7: d"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "o [it"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "]] Mo"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "] Mo"
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "re [S"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "re "
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "TEERI"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "NGx] "
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "[STEERINGx] "
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "[ST ["
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "[ST "
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "STEER"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "ING s"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "teer-"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "8: a\n"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "b]　[S"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "　"
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "TEER"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   }
+  ],
+  [
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "session_info_update",
+      "_meta": {
+       "kiro": {
+        "kind": "steering_injected",
+        "messageId": "m1"
+       }
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "session_info_update",
+      "_meta": {
+       "kiro": {
+        "kind": "steering_injected",
+        "messageId": "m1"
+       }
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "Done é. \n\t[ST"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "Done é. \n\t"
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "EERING steer-"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "7: do [it]] M"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "] M"
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "ore [STEERING"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "ore "
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "x] [ST [STEER"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "[STEERINGx] [ST "
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "ING steer-8: "
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ""
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "a\nb]　[STEER"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "　"
+      }
+     }
+    }
+   }
+  ],
+  [
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "session_info_update",
+      "_meta": {
+       "kiro": {
+        "kind": "steering_injected",
+        "messageId": "m1"
+       }
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "session_info_update",
+      "_meta": {
+       "kiro": {
+        "kind": "steering_injected",
+        "messageId": "m1"
+       }
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "Done é. \n\t[STEERING steer-7: do [it]] More [STEERINGx] [ST [STEERING steer-8: a\nb]　[STEER"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "Done é.] More [STEERINGx] [ST　"
+      }
+     }
+    }
+   }
+  ],
+  [
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "Done é. \n\t[STEERING steer-7: do [it]] More [STEERINGx] [ST [STEERING steer-8: a\nb]　[STEER"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "Done é. \n\t[STEERING steer-7: do [it]] More [STEERINGx] [ST [STEERING steer-8: a\nb]　[STEER"
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "session_info_update",
+      "_meta": {
+       "kiro": {
+        "kind": "steering_injected",
+        "messageId": "m1"
+       }
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "session_info_update",
+      "_meta": {
+       "kiro": {
+        "kind": "steering_injected",
+        "messageId": "m1"
+       }
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "other",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "Done é. \n\t[STEERING steer-7: do [it]] More [STEERINGx] [ST [STEERING steer-8: a\nb]　[STEER"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "other",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "Done é. \n\t[STEERING steer-7: do [it]] More [STEERINGx] [ST [STEERING steer-8: a\nb]　[STEER"
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "a [STEERING steer-1"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "a"
+      }
+     }
+    }
+   }
+  ],
+  [
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "session_info_update",
+      "_meta": {
+       "kiro": {
+        "kind": "steering_injected",
+        "messageId": "m1"
+       }
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "session_info_update",
+      "_meta": {
+       "kiro": {
+        "kind": "steering_injected",
+        "messageId": "m1"
+       }
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "a [STEE"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "a "
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "session_info_update",
+      "_meta": {
+       "kiro": {
+        "kind": "steering_injected",
+        "messageId": "m1"
+       }
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "session_info_update",
+      "_meta": {
+       "kiro": {
+        "kind": "steering_injected",
+        "messageId": "m1"
+       }
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "RING steer-1: x] b"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "RING steer-1: x] b"
+      }
+     }
+    }
+   }
+  ],
+  [
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "session_info_update",
+      "_meta": {
+       "kiro": {
+        "kind": "steering_injected",
+        "messageId": "m1"
+       }
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "session_info_update",
+      "_meta": {
+       "kiro": {
+        "kind": "steering_injected",
+        "messageId": "m1"
+       }
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "a [STEERING steer-1"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "a"
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "session_info_update",
+      "_meta": {
+       "kiro": {
+        "kind": "steering_cleared"
+       }
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "session_info_update",
+      "_meta": {
+       "kiro": {
+        "kind": "steering_cleared"
+       }
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ": x] b"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": ": x] b"
+      }
+     }
+    }
+   }
+  ],
+  [
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "session_info_update",
+      "_meta": {
+       "kiro": {
+        "kind": "steering_injected",
+        "messageId": "m1"
+       }
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "session_info_update",
+      "_meta": {
+       "kiro": {
+        "kind": "steering_injected",
+        "messageId": "m1"
+       }
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "a ["
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "a "
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_thought_chunk",
+      "content": {
+       "type": "text",
+       "text": "[STEERING steer-1: t]"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_thought_chunk",
+      "content": {
+       "type": "text",
+       "text": "[STEERING steer-1: t]"
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "image",
+       "data": "",
+       "mimeType": "image/png"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "image",
+       "data": "",
+       "mimeType": "image/png"
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "b"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "[b"
+      }
+     }
+    }
+   }
+  ],
+  [
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "session_info_update",
+      "_meta": {
+       "kiro": {
+        "kind": 3
+       }
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "session_info_update",
+      "_meta": {
+       "kiro": {
+        "kind": 3
+       }
+      }
+     }
+    }
+   },
+   {
+    "params": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "x [STEERING steer-1: y]"
+      }
+     }
+    },
+    "shown": {
+     "sessionId": "root",
+     "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+       "type": "text",
+       "text": "x [STEERING steer-1: y]"
+      }
+     }
+    }
+   }
+  ]
+ ],
+ "seen": [
+  {
+   "update": {
+    "sessionUpdate": "session_info_update",
+    "_meta": {
+     "kiro": {
+      "kind": "steering_injected",
+      "messageId": "m1"
+     }
+    }
+   },
+   "injected": "m1",
+   "started": false
+  },
+  {
+   "update": {
+    "sessionUpdate": "session_info_update",
+    "_meta": {
+     "kiro": {
+      "kind": "steering_injected"
+     }
+    }
+   },
+   "injected": null,
+   "started": false
+  },
+  {
+   "update": {
+    "sessionUpdate": "session_info_update",
+    "_meta": {
+     "kiro": {
+      "kind": "steering_injected",
+      "messageId": 4
+     }
+    }
+   },
+   "injected": null,
+   "started": false
+  },
+  {
+   "update": {
+    "sessionUpdate": "session_info_update",
+    "_meta": {
+     "kiro": {
+      "kind": "steering_cleared",
+      "messageId": "m1"
+     }
+    }
+   },
+   "injected": null,
+   "started": false
+  },
+  {
+   "update": {
+    "sessionUpdate": "session_info_update",
+    "_meta": {
+     "kiro": {
+      "kind": "turn_start"
+     }
+    }
+   },
+   "injected": null,
+   "started": true
+  },
+  {
+   "update": {
+    "sessionUpdate": "session_info_update",
+    "_meta": {
+     "kiro": {
+      "kind": "user_message_id_assigned",
+      "userMessageId": "u1"
+     }
+    }
+   },
+   "injected": null,
+   "started": false
+  },
+  {
+   "update": {
+    "sessionUpdate": "session_info_update",
+    "_meta": {
+     "kiro": {}
+    }
+   },
+   "injected": null,
+   "started": false
+  },
+  {
+   "update": {
+    "sessionUpdate": "session_info_update"
+   },
+   "injected": null,
+   "started": false
+  },
+  {
+   "update": {
+    "sessionUpdate": "agent_message_chunk",
+    "_meta": {
+     "kiro": {
+      "kind": "steering_injected",
+      "messageId": "no"
+     }
+    }
+   },
+   "injected": null,
+   "started": true
+  },
+  {
+   "update": {
+    "sessionUpdate": "agent_message",
+    "_meta": {
+     "kiro": {
+      "kind": "steering_injected",
+      "messageId": "no"
+     }
+    }
+   },
+   "injected": null,
+   "started": true
+  },
+  {
+   "update": {
+    "sessionUpdate": "agent_thought_chunk",
+    "_meta": {
+     "kiro": {
+      "kind": "steering_injected",
+      "messageId": "no"
+     }
+    }
+   },
+   "injected": null,
+   "started": true
+  },
+  {
+   "update": {
+    "sessionUpdate": "agent_thought",
+    "_meta": {
+     "kiro": {
+      "kind": "steering_injected",
+      "messageId": "no"
+     }
+    }
+   },
+   "injected": null,
+   "started": true
+  },
+  {
+   "update": {
+    "sessionUpdate": "tool_call",
+    "_meta": {
+     "kiro": {
+      "kind": "steering_injected",
+      "messageId": "no"
+     }
+    }
+   },
+   "injected": null,
+   "started": true
+  },
+  {
+   "update": {
+    "sessionUpdate": "tool_call_update",
+    "_meta": {
+     "kiro": {
+      "kind": "steering_injected",
+      "messageId": "no"
+     }
+    }
+   },
+   "injected": null,
+   "started": true
+  },
+  {
+   "update": {
+    "sessionUpdate": "tool_call_content_chunk",
+    "_meta": {
+     "kiro": {
+      "kind": "steering_injected",
+      "messageId": "no"
+     }
+    }
+   },
+   "injected": null,
+   "started": true
+  },
+  {
+   "update": {
+    "sessionUpdate": "plan_update",
+    "_meta": {
+     "kiro": {
+      "kind": "steering_injected",
+      "messageId": "no"
+     }
+    }
+   },
+   "injected": null,
+   "started": true
+  },
+  {
+   "update": {
+    "sessionUpdate": "plan",
+    "_meta": {
+     "kiro": {
+      "kind": "steering_injected",
+      "messageId": "no"
+     }
+    }
+   },
+   "injected": null,
+   "started": false
+  },
+  {
+   "update": {
+    "sessionUpdate": "usage_update",
+    "_meta": {
+     "kiro": {
+      "kind": "steering_injected",
+      "messageId": "no"
+     }
+    }
+   },
+   "injected": null,
+   "started": false
+  },
+  {
+   "update": {
+    "sessionUpdate": "user_message_chunk",
+    "_meta": {
+     "kiro": {
+      "kind": "steering_injected",
+      "messageId": "no"
+     }
+    }
+   },
+   "injected": null,
+   "started": false
+  },
+  {
+   "update": {
+    "sessionUpdate": "available_commands_update",
+    "_meta": {
+     "kiro": {
+      "kind": "steering_injected",
+      "messageId": "no"
+     }
+    }
+   },
+   "injected": null,
+   "started": false
+  }
+ ],
+ "answers": [
+  {
+   "answer": {
+    "queued": true,
+    "messageId": "m1"
+   },
+   "asked": {
+    "method": "_session/steer",
+    "params": {
+     "sessionId": "s",
+     "message": "more"
+    }
+   },
+   "id": "m1"
+  },
+  {
+   "answer": {
+    "queued": true,
+    "messageId": ""
+   },
+   "asked": {
+    "method": "_session/steer",
+    "params": {
+     "sessionId": "s",
+     "message": "more"
+    }
+   },
+   "id": ""
+  },
+  {
+   "answer": {
+    "queued": true
+   },
+   "asked": {
+    "method": "_session/steer",
+    "params": {
+     "sessionId": "s",
+     "message": "more"
+    }
+   },
+   "code": -32603,
+   "error": "Kiro did not queue the steering message."
+  },
+  {
+   "answer": {
+    "queued": false,
+    "messageId": "m1"
+   },
+   "asked": {
+    "method": "_session/steer",
+    "params": {
+     "sessionId": "s",
+     "message": "more"
+    }
+   },
+   "code": -32603,
+   "error": "Kiro did not queue the steering message."
+  },
+  {
+   "answer": {
+    "queued": "true",
+    "messageId": "m1"
+   },
+   "asked": {
+    "method": "_session/steer",
+    "params": {
+     "sessionId": "s",
+     "message": "more"
+    }
+   },
+   "code": -32603,
+   "error": "Kiro did not queue the steering message."
+  },
+  {
+   "answer": {},
+   "asked": {
+    "method": "_session/steer",
+    "params": {
+     "sessionId": "s",
+     "message": "more"
+    }
+   },
+   "code": -32603,
+   "error": "Kiro did not queue the steering message."
+  },
+  {
+   "answer": null,
+   "asked": {
+    "method": "_session/steer",
+    "params": {
+     "sessionId": "s",
+     "message": "more"
+    }
+   },
+   "code": -32603,
+   "error": "Kiro did not queue the steering message."
+  }
+ ],
+ "greetings": [
+  {
+   "initialize": {
+    "protocolVersion": 1,
+    "agentCapabilities": {
+     "_meta": {
+      "kiro": {
+       "extensionMethods": [
+        "_kiro/session/compact"
+       ]
+      }
+     }
+    }
+   },
+   "compacts": true
+  },
+  {
+   "initialize": {
+    "protocolVersion": 1,
+    "agentCapabilities": {
+     "_meta": {
+      "kiro": {
+       "extensionMethods": [
+        "_other",
+        "_kiro/session/compact"
+       ]
+      }
+     }
+    }
+   },
+   "compacts": true
+  },
+  {
+   "initialize": {
+    "protocolVersion": 1,
+    "agentCapabilities": {
+     "_meta": {
+      "kiro": {
+       "extensionMethods": [
+        "_kiro/session/compact",
+        3
+       ]
+      }
+     }
+    }
+   },
+   "compacts": false
+  },
+  {
+   "initialize": {
+    "protocolVersion": 1,
+    "agentCapabilities": {
+     "_meta": {
+      "kiro": {
+       "extensionMethods": [
+        "_other"
+       ]
+      }
+     }
+    }
+   },
+   "compacts": false
+  },
+  {
+   "initialize": {
+    "protocolVersion": 1,
+    "agentCapabilities": {
+     "_meta": {
+      "kiro": {
+       "extensionMethods": "_kiro/session/compact"
+      }
+     }
+    }
+   },
+   "compacts": false
+  },
+  {
+   "initialize": {
+    "protocolVersion": 1,
+    "agentCapabilities": {
+     "_meta": {
+      "kiro": {}
+     }
+    }
+   },
+   "compacts": false
+  },
+  {
+   "initialize": {
+    "protocolVersion": 1,
+    "agentCapabilities": {}
+   },
+   "compacts": false
+  }
+ ],
+ "compactions": [
+  {
+   "answer": {
+    "success": true
+   },
+   "asked": {
+    "method": "_kiro/session/compact",
+    "params": {
+     "sessionId": "s"
+    }
+   },
+   "error": null
+  },
+  {
+   "answer": {
+    "success": false
+   },
+   "asked": {
+    "method": "_kiro/session/compact",
+    "params": {
+     "sessionId": "s"
+    }
+   },
+   "code": -32603,
+   "error": "Kiro could not compact the conversation."
+  },
+  {
+   "answer": {
+    "success": "true"
+   },
+   "asked": {
+    "method": "_kiro/session/compact",
+    "params": {
+     "sessionId": "s"
+    }
+   },
+   "code": -32603,
+   "error": "Kiro could not compact the conversation."
+  },
+  {
+   "answer": {},
+   "asked": {
+    "method": "_kiro/session/compact",
+    "params": {
+     "sessionId": "s"
+    }
+   },
+   "code": -32603,
+   "error": "Kiro could not compact the conversation."
+  },
+  {
+   "answer": null,
+   "asked": {
+    "method": "_kiro/session/compact",
+    "params": {
+     "sessionId": "s"
+    }
+   },
+   "code": -32603,
+   "error": "Kiro could not compact the conversation."
+  }
+ ],
+ "forks": [
+  {
+   "initialize": {
+    "protocolVersion": 1,
+    "agentCapabilities": {
+     "sessionCapabilities": {
+      "fork": {
+       "_meta": {
+        "kiro": {
+         "messageId": true
+        }
+       }
+      }
+     }
+    }
+   },
+   "forks": true
+  },
+  {
+   "initialize": {
+    "protocolVersion": 1,
+    "agentCapabilities": {
+     "sessionCapabilities": {
+      "fork": {
+       "_meta": {
+        "kiro": {
+         "messageId": false
+        }
+       }
+      }
+     }
+    }
+   },
+   "forks": false
+  },
+  {
+   "initialize": {
+    "protocolVersion": 1,
+    "agentCapabilities": {
+     "sessionCapabilities": {
+      "fork": {
+       "_meta": {
+        "kiro": {
+         "messageId": "true"
+        }
+       }
+      }
+     }
+    }
+   },
+   "forks": false
+  },
+  {
+   "initialize": {
+    "protocolVersion": 1,
+    "agentCapabilities": {
+     "sessionCapabilities": {
+      "fork": {}
+     }
+    }
+   },
+   "forks": false
+  },
+  {
+   "initialize": {
+    "protocolVersion": 1,
+    "agentCapabilities": {
+     "sessionCapabilities": {}
+    }
+   },
+   "forks": false
+  }
+ ],
+ "turnIds": [
+  {
+   "update": {
+    "sessionUpdate": "session_info_update",
+    "_meta": {
+     "kiro": {
+      "kind": "user_message_id_assigned",
+      "userMessageId": "u1"
+     }
+    }
+   },
+   "id": "u1"
+  },
+  {
+   "update": {
+    "sessionUpdate": "session_info_update",
+    "_meta": {
+     "kiro": {
+      "kind": "user_message_id_assigned"
+     }
+    }
+   },
+   "id": null
+  },
+  {
+   "update": {
+    "sessionUpdate": "session_info_update",
+    "_meta": {
+     "kiro": {
+      "kind": "user_message_id_assigned",
+      "userMessageId": 2
+     }
+    }
+   },
+   "id": null
+  },
+  {
+   "update": {
+    "sessionUpdate": "session_info_update",
+    "_meta": {
+     "kiro": {
+      "kind": "turn_start",
+      "userMessageId": "u1"
+     }
+    }
+   },
+   "id": null
+  },
+  {
+   "update": {
+    "sessionUpdate": "session_info_update",
+    "_meta": {
+     "kiro": {}
+    }
+   },
+   "id": null
+  },
+  {
+   "update": {
+    "sessionUpdate": "agent_message_chunk",
+    "_meta": {
+     "kiro": {
+      "kind": "user_message_id_assigned",
+      "userMessageId": "u1"
+     }
+    }
+   },
+   "id": null
+  }
+ ],
+ "forkMeta": {
+  "kiro": {
+   "messageId": "u1"
+  }
+ }
 }
