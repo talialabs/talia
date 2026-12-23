@@ -190,7 +190,10 @@ fn look(env: &Env) -> Result<Helper, String> {
         .read_to_string(&mut text)
         .map_err(|error| error.to_string())?;
     let current = same(installed, bundle).map_err(|error| error.to_string())?;
-    if !current || text != entry(&executable.to_string_lossy()) {
+    let entry_is_ours = text == entry(&executable.to_string_lossy());
+    // An update of talia: the entry that gave the leave still names the same path, so the new
+    // program takes the old one's place and nothing has to be asked again.
+    if !entry_is_ours || (!current && put_program(env, &executable).is_err()) {
         return Ok(says(
             HelperStatus::UpdateRequired,
             "Update the bundled capture helper to continue.",
@@ -254,6 +257,25 @@ pub fn take(env: &Env, _ask: &Ask) -> Result<Taken, Failure> {
     })();
     std::fs::remove_dir_all(&folder).ok();
     taken
+}
+
+/// Copies `bundle` into `staging` and puts it at `executable` whole.
+fn copy_program(bundle: &Path, staging: &Path, executable: &Path) -> std::io::Result<()> {
+    let staged = staging.join(EXECUTABLE);
+    std::fs::copy(bundle, &staged)?;
+    std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o755))?;
+    std::fs::rename(&staged, executable)
+}
+
+/// The installed program, brought to the one of now.
+fn put_program(env: &Env, executable: &Path) -> std::io::Result<()> {
+    let missing = || std::io::Error::from(std::io::ErrorKind::NotFound);
+    let bundle = source(env).ok_or_else(missing)?;
+    let folder = executable.parent().ok_or_else(missing)?;
+    let staging = fresh(folder, ".install-")?;
+    let done = copy_program(&bundle, &staging, executable);
+    std::fs::remove_dir_all(&staging).ok();
+    done
 }
 
 /// Puts the helper and its entry in place.
@@ -324,10 +346,7 @@ fn write(env: &Env, executable: &Path, desktop: &Path) -> Result<(), String> {
         staging.file_name().unwrap_or_default().to_string_lossy()
     ));
     let done = (|| {
-        let staged = staging.join(EXECUTABLE);
-        std::fs::copy(&bundle, &staged)?;
-        std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o755))?;
-        std::fs::rename(&staged, executable)?;
+        copy_program(&bundle, &staging, executable)?;
         let text = entry(&executable.to_string_lossy());
         let mut file = std::fs::OpenOptions::new()
             .write(true)

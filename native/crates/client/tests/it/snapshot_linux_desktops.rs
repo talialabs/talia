@@ -809,8 +809,17 @@ fn the_kde_helper_is_installed_checked_updated_and_removed() {
     )));
     assert!(text.contains("X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2\n"));
     // Another build of the app: the copy is old.
+    // Only the program differs, so it is put in place without asking.
     helper("echo '{\"ready\":true}' # newer");
+    assert_eq!(status(), setup::HelperStatus::Ready);
+    let copy = std::fs::read_to_string(&executable).expect("the copy");
+    assert!(copy.contains("# newer"));
+    // An entry that is not the one of now still asks for the press, and nothing is replaced.
+    std::fs::write(&entry, text.replace("NoDisplay=true\n", "")).expect("write");
+    helper("echo '{\"ready\":true}' # newest");
     assert_eq!(status(), setup::HelperStatus::UpdateRequired);
+    let copy = std::fs::read_to_string(&executable).expect("the copy");
+    assert!(copy.contains("# newer"));
     helper("echo 'error: NoAuthorized' >&2; exit 1");
     perform(&place.env, Action::InstallKdeHelper).expect("installed again");
     let refused = kde::state(&place.env);
