@@ -10,6 +10,7 @@ use talia_app::Want;
 use talia_contracts_rpc::{PullRequestRef, PullRequestSummary};
 use talia_kernel::{Cause, ProjectFolders};
 use talia_model::ProjectId;
+use talia_pull_requests::github::GitHubError;
 use talia_pull_requests::{Locator, Summaries};
 
 use crate::branch::{git, git_driver};
@@ -49,6 +50,83 @@ async fn a_pull_request_is_asked_for_and_read_as_upstream_does() -> anyhow::Resu
             }
             (ours, theirs) => panic!("{name}: ours {ours:?}, upstream {theirs:?}"),
         }
+    }
+    Ok(())
+}
+
+/// Reads the pull requests 1 to `count` at the same moment.
+async fn together(fake: &Fake, count: u64) -> Vec<Value> {
+    let github = fake.github();
+    let repository = |name: &str| Locator {
+        host: "github.com".to_owned(),
+        owner: "example".to_owned(),
+        name: name.to_owned(),
+    };
+    let warm = repository("warm");
+    let repo = repository("repo");
+    let ticking = async || {
+        loop {
+            fake.clock.advance(Duration::from_millis(1)).await;
+            tokio::task::yield_now().await;
+        }
+    };
+    // Who is signed in is known before, as for a sweep after the first.
+    tokio::select! {
+        biased;
+        _ = github.batched_summary(&warm, 1) => {}
+        () = ticking() => {}
+    }
+    fake.server.take_seen();
+    let reads = futures_util::future::join_all(
+        (1..=count).map(|number| github.batched_summary(&repo, number)),
+    );
+    let read = tokio::select! {
+        biased;
+        read = reads => read,
+        () = ticking() => unreachable!("it ticks for ever"),
+    };
+    read.into_iter()
+        .map(|read| match read {
+            Ok(found) => json!({ "number": found["number"] }),
+            Err(GitHubError::NotFound { .. }) => json!({ "reason": "not-found" }),
+            Err(error) => panic!("{error}"),
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn reads_of_the_same_moment_share_a_request_as_upstreams_do() -> anyhow::Result<()> {
+    let recorded = include_str!("../upstream/expected/summary_batch.json");
+    let recorded: Value = serde_json::from_str(recorded)?;
+    for (name, count) in [("three", 3), ("thirty", 30)] {
+        let case = &recorded[name];
+        let fake = Fake::start().await?;
+        let one = recorded["three"]["answer"]["data"]["_0_repository"].clone();
+        let answer = case["answer"].clone();
+        fake.server.handle(move |seen| {
+            if !answer.is_null() {
+                return Some(Answer::ok(&answer));
+            }
+            let mut data = json!({ "rateLimit": { "cost": 1 } });
+            for (name, number) in seen.body["variables"].as_object().unwrap() {
+                if let Some(alias) = name.strip_suffix("_number") {
+                    let mut found = one.clone();
+                    found["pullRequest"]["number"] = number.clone();
+                    data[format!("{alias}_repository")] = found;
+                }
+            }
+            Some(Answer::ok(&json!({ "data": data })))
+        });
+        let read = together(&fake, count).await;
+        assert_eq!(json!(read), case["results"]["ok"], "{name}");
+        let mut sent: Vec<Value> = fake
+            .server
+            .take_seen()
+            .into_iter()
+            .map(|s| s.body)
+            .collect();
+        sent.sort_by_key(|body| std::cmp::Reverse(body["query"].to_string().len()));
+        assert_eq!(json!(sent), case["requests"], "{name}");
     }
     Ok(())
 }

@@ -2,30 +2,46 @@
 //! methods here. Nothing here waits: the server is on a thread of its own ([`talia_native_client`])
 //! and [`poll`] takes what it has published.
 
+pub mod access;
 pub mod activity;
 pub mod alerts;
+pub mod appearance;
+pub mod archive;
 mod asked;
 pub mod background;
+pub mod browse;
 pub mod browser;
 mod calls;
 pub mod changes;
 pub mod code_blocks;
 pub mod commits;
 pub mod conversation;
+pub mod details_card;
 pub mod devices;
 pub mod dictation;
+pub mod file_tools;
 pub mod find;
+pub mod first_run;
 mod fold;
+pub mod forges;
 pub mod forks;
+pub mod glance;
 mod going;
 pub mod issue_links;
 pub mod issues;
 pub mod keyboard;
 pub mod machines;
 mod message;
+pub mod notices;
+pub mod offline;
+pub mod outside;
 pub mod pages;
+pub mod palette;
 pub mod places;
+pub mod preferences;
 pub mod project;
+pub mod project_setup;
+pub mod providers;
 pub mod pulls;
 pub mod quotes;
 pub mod read_aloud;
@@ -35,14 +51,26 @@ pub mod saved_views;
 pub mod schedule_form;
 pub mod scheduled;
 pub mod settings;
+pub mod shortcuts;
 pub mod sign_in;
+pub mod starts;
+pub mod tabs;
 pub mod terminal;
+pub mod thread_menu;
+pub mod thread_pulls;
 pub mod threads;
+pub mod tidy;
+pub mod tools;
 mod trial;
 pub mod turns;
+pub mod unsent;
+pub mod updates;
+pub mod upkeep;
 pub mod usage;
+pub mod window_frame;
 pub mod workflows;
 
+use notices::Notice;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -51,7 +79,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use rune::{Latest, TextEdit, Tx, WakeKey, Waker};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::http::pair_blocking;
+use talia_native_client::offline::sweep_later as sweep_copies;
 use talia_native_client::output::Detail;
+use talia_native_client::preferences::Device;
 use talia_native_client::requests::{self, Answer, Approval, Asked, Decision, Reply};
 use talia_native_client::send::{Outgoing, Picture};
 use talia_native_client::shell::{Section, ThreadRow, ThreadState};
@@ -199,11 +229,13 @@ pub struct Main {
     pub code_blocks: code_blocks::State,
     pub read_aloud: read_aloud::State,
     pub pages: pages::State,
+    pub palette: palette::State,
     pub usage: usage::State,
     pub workflows: workflows::State,
     pub issues: issues::State,
     pub pulls: pulls::State,
     pub issue_links: issue_links::State,
+    pub thread_pulls: thread_pulls::State,
     pub browser: browser::State,
     pub devices: devices::State,
     pub dictation: dictation::State,
@@ -218,6 +250,31 @@ pub struct Main {
     pub terminal: terminal::State,
     pub threads: threads::State,
     pub turns: turns::State,
+    pub unsent: unsent::State,
+    pub glance: glance::State,
+    pub tidy: tidy::State,
+    pub thread_menu: thread_menu::State,
+    pub archive: archive::State,
+    pub tabs: tabs::State,
+    pub appearance: appearance::State,
+    pub window_frame: window_frame::State,
+    pub shortcuts: shortcuts::State,
+    pub notices: notices::State,
+    pub offline: offline::State,
+    pub first_run: first_run::State,
+    pub outside: outside::State,
+    pub updates: updates::State,
+    pub starts: starts::State,
+    pub browse: browse::State,
+    pub file_tools: file_tools::State,
+    pub details_card: details_card::State,
+    pub preferences: preferences::State,
+    pub providers: providers::State,
+    pub project_setup: project_setup::State,
+    pub forges: forges::State,
+    pub access: access::State,
+    pub tools: tools::State,
+    pub upkeep: upkeep::State,
 }
 
 /// What was done on an approval card.
@@ -324,7 +381,7 @@ impl App {
             downloads: None,
             menu_bar: None,
             microphone: None,
-            looks: [Look::new(false), Look::new(true)],
+            looks: Look::both(&store.device()),
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
             no_diff: rune_kit::diff::DiffState::default(),
@@ -341,6 +398,11 @@ impl App {
     #[must_use]
     pub fn time(&self) -> Millis {
         (self.clock)()
+    }
+
+    /// The colours anew, after a choice of this device.
+    pub(crate) fn restyle(&mut self, device: &Device) {
+        self.looks = Look::both(device);
     }
 
     #[must_use]
@@ -374,20 +436,23 @@ impl App {
 
     /// After the first frame: goes on with the session of the last time.
     pub fn resume(&mut self) {
+        sweep_copies(&self.store);
         if let Some(session) = self.store.load() {
-            self.enter(session);
+            self.enter(session, true);
         }
         self.read_machines();
     }
 
-    fn enter(&mut self, session: Session) {
+    /// `restore` is false where a screen of this server goes over to the new one: what it holds
+    /// is all that the files say.
+    fn enter(&mut self, session: Session, restore: bool) {
         let waker = self.waker.clone();
         let environment = session.label.clone();
         self.machines.current = Some(session.environment_id.clone());
         let origin = session.origin.clone();
         let session_of = session.clone();
         let environment_id = session.environment_id.clone();
-        let client = Client::start(session, move || {
+        let client = Client::start_keeping(session, self.store.clone(), move || {
             if let Some(waker) = &waker {
                 waker();
             }
@@ -403,13 +468,18 @@ impl App {
                 main.address = Some((origin.clone(), environment_id.clone()));
                 main.sign_in = sign_in::State::at(&origin);
                 main.quotes.environment.clone_from(&environment_id);
-                main.load_scope(self.store.clone(), environment_id);
+                main.load_scope(self.store.clone(), environment_id.clone());
+                main.load_file_views(self.store.clone());
+                main.set_file_waker(self.waker.clone());
+                main.load_preferences(self.store.clone());
+                main.apply_word_wrap(self.store.word_wrap());
                 main.load_issue_views(self.store.clone());
                 main.load_pull_views(self.store.clone());
                 let chosen = self.store.voice_choice(&session_of.environment_id);
                 let microphone = self.microphone.clone();
                 main.dictation =
                     dictation::State::of(&session_of, microphone, self.waker.clone(), chosen);
+                main.keep_unsent_of(&self.store, &environment_id, restore);
                 main.watch_config();
                 main.watch_clones();
                 Screen::Main(Box::new(main))
@@ -456,10 +526,13 @@ impl App {
         }
         let next = |then: Millis| self.now + age_changes_in(then, self.now);
         let ages = { main.view.shell.threads.iter() }
-            .map(|row| match (&row.snooze, row.since) {
-                (Some(snooze), _) => self.now + wake_label_changes_in(snooze.until, self.now),
-                (None, Some(since)) => self.now + working_changes_in(self.now - since),
-                (None, None) => next(row.at),
+            .map(|row| {
+                let since = talia_native_client::glance::shown(row, None).since;
+                match (&row.snooze, since) {
+                    (Some(snooze), _) => self.now + wake_label_changes_in(snooze.until, self.now),
+                    (None, Some(since)) => self.now + working_changes_in(self.now - since),
+                    (None, None) => next(row.at),
+                }
             })
             .min();
         let counts = main.works_since().is_some() || main.setup_since().is_some();
@@ -472,6 +545,7 @@ impl App {
         { ages.into_iter().chain(second).chain(git).chain(tasks) }
             .chain(main.advance_at)
             .chain(background)
+            .chain(main.offline_changes_at(self.now))
             .chain(main.browser_due())
             .chain(note)
             .min()
@@ -502,6 +576,15 @@ impl App {
     }
 }
 
+/// Before the app is gone: what was typed last is written, and each server's copy.
+pub fn quit(app: &mut App, _tx: &mut Tx) {
+    if let Some(main) = app.main_mut() {
+        main.flush_unsent();
+    }
+    app.flush_parked();
+    app.keep_before_quit();
+}
+
 pub fn setup(app: &mut App, waker: Waker) {
     app.waker = Some(waker);
 }
@@ -524,6 +607,9 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         Arc::make_mut(&mut main.view.shell).wake(now);
         changed = true;
     }
+    if let Some(main) = app.main_mut() {
+        main.offline_tick(now);
+    }
     if let Some(main) = app.main_mut()
         && main.advance_at.is_some_and(|due| due <= now)
     {
@@ -539,6 +625,11 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         tx.wake_at_unix_key(find::WAKE, due);
     }
     if let Some(main) = app.main_mut()
+        && let Some(due) = main.palette_tick(now)
+    {
+        tx.wake_at_unix_key(palette::WAKE, due);
+    }
+    if let Some(main) = app.main_mut()
         && let Some(due) = main.visit(now)
     {
         tx.wake_at_unix_key(VISIT, due);
@@ -552,16 +643,22 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     }
     if let Some(main) = app.main_mut() {
         changed |= main.code_blocks.expire(now);
+        changed |= main.file_pictures_arrived();
         changed |= main.issues_tick(now);
         changed |= main.pulls_tick(now);
         changed |= main.tick_git(now);
     }
     changed |= alerts::tick(app, now, tx);
+    changed |= notices::poll(app, now, tx);
     activity::tick(app, now, tx);
     if let Some(main) = app.main_mut() {
         changed |= main.tick_dictation(now, tx);
     }
     changed |= app.next_change().is_some_and(|due| due <= now);
+    // After whatever changed: it looks for itself whether there is something to write.
+    if let Some(main) = app.main_mut() {
+        changed |= main.keep_unsent();
+    }
     if changed {
         app.now = now;
     }
@@ -580,6 +677,7 @@ impl Main {
             origin: String::new(),
             closing: None,
             view: View {
+                retry_in: std::time::Duration::ZERO,
                 connection: Connection::START,
                 shell: Arc::default(),
                 thread: None,
@@ -624,11 +722,13 @@ impl Main {
             code_blocks: code_blocks::State::default(),
             read_aloud: read_aloud::State::default(),
             pages: pages::State::default(),
+            palette: palette::State::default(),
             usage: usage::State::default(),
             workflows: workflows::State::default(),
             issues: issues::State::default(),
             pulls: pulls::State::default(),
             issue_links: issue_links::State::default(),
+            thread_pulls: thread_pulls::State::default(),
             browser: browser::State::default(),
             devices: devices::State::default(),
             dictation: dictation::State::default(),
@@ -643,6 +743,31 @@ impl Main {
             terminal: terminal::State::default(),
             threads: threads::State::default(),
             turns: turns::State::default(),
+            unsent: unsent::State::default(),
+            glance: glance::State::default(),
+            tidy: tidy::State::default(),
+            thread_menu: thread_menu::State::default(),
+            archive: archive::State::default(),
+            tabs: tabs::State::default(),
+            appearance: appearance::State::default(),
+            window_frame: window_frame::State::default(),
+            shortcuts: shortcuts::State::default(),
+            notices: notices::State::default(),
+            offline: offline::State::default(),
+            first_run: first_run::State::default(),
+            outside: outside::State::default(),
+            updates: updates::State::default(),
+            starts: starts::State::default(),
+            browse: browse::State::default(),
+            file_tools: file_tools::State::default(),
+            details_card: details_card::State::default(),
+            preferences: preferences::State::default(),
+            providers: providers::State::default(),
+            project_setup: project_setup::State::default(),
+            forges: forges::State::default(),
+            access: access::State::default(),
+            tools: tools::State::default(),
+            upkeep: upkeep::State::default(),
         }
     }
 
@@ -691,9 +816,7 @@ impl Main {
             tx.settle();
             tx.scroll_to_bottom_instant(SCROLL);
         }
-        if self.selected.is_none()
-            && let Some(first) = self.first_to_open()
-        {
+        if let Some(first) = self.thread_to_open() {
             // Nobody left a thread: what was just said stays.
             let said = self.notice.take();
             self.switch(&first);
@@ -714,14 +837,20 @@ impl Main {
 
     /// [`Main::show`] before there is a window.
     pub fn show_at_once(&mut self, mut view: View) {
+        self.connection_changes(&view);
         // The catalog is the configuration's, not the client's.
         if view.catalog.providers.is_empty() {
             view.catalog = Arc::clone(&self.view.catalog);
         }
         self.view = view;
+        if !matches!(self.view.connection, Connection::Connected { .. }) {
+            self.forget_runs();
+        }
         self.forget_started();
+        self.bring_back_waiting();
         self.launch_again();
         self.watch_setup();
+        self.watch_queued_edit();
         self.settle_requests();
         self.load_pictures();
         self.load_shown_file();
@@ -731,10 +860,12 @@ impl Main {
         self.reveal_thread();
         self.follow_diff();
         self.open_added_project();
+        self.open_scratch();
         self.load_linked_issues();
         self.open_fork();
         self.name_relatives();
         self.follow_checkout();
+        self.sync_archive();
         self.sync_browser();
         self.sync_devices();
     }
@@ -750,17 +881,21 @@ impl Main {
     /// What happened once on the server.
     pub fn heard(&mut self, event: Event) {
         match event {
+            Event::Sent { thread, message } => self.sending_ended(&thread, &message),
             Event::NotSent {
                 thread,
                 message,
                 reason,
             } => {
+                self.sending_ended(&thread, &message);
                 self.notice = Some(format!("Not sent. {reason}"));
                 self.field.give_back(&thread, message.pictures);
                 self.give_files_back(&thread, message.files);
                 self.put_back(&thread, message.text);
             }
-            Event::Failed { reason } => self.notice = Some(reason),
+            Event::Failed { reason } => {
+                self.notify(Notice::error(reason));
+            }
             Event::Voice { number, heard } => self.voice_heard(number, heard),
             Event::Answered { number, answer } => self.answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),

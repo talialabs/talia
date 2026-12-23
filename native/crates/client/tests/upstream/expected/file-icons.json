@@ -1,0 +1,588 @@
+{
+ "languages": [
+  {
+   "language": "bash",
+   "file": "file.sh",
+   "icon": "file-tree-builtin-bash",
+   "token": "bash"
+  },
+  {
+   "language": "c",
+   "file": "file.c",
+   "icon": "file-tree-builtin-c",
+   "token": "c"
+  },
+  {
+   "language": "clojure",
+   "file": "file.clojure",
+   "icon": "file-tree-builtin-default",
+   "token": "default"
+  },
+  {
+   "language": "cpp",
+   "file": "file.cpp",
+   "icon": "file-tree-builtin-cpp",
+   "token": "cpp"
+  },
+  {
+   "language": "csharp",
+   "file": "file.cs",
+   "icon": "t3-file-icon-csharp",
+   "token": null
+  },
+  {
+   "language": "css",
+   "file": "file.css",
+   "icon": "file-tree-builtin-css",
+   "token": "css"
+  },
+  {
+   "language": "dart",
+   "file": "file.dart",
+   "icon": "t3-file-icon-dart",
+   "token": null
+  },
+  {
+   "language": "diff",
+   "file": "file.diff",
+   "icon": "t3-file-icon-diff",
+   "token": null
+  },
+  {
+   "language": "dockerfile",
+   "file": "Dockerfile",
+   "icon": "file-tree-builtin-docker",
+   "token": "docker"
+  },
+  {
+   "language": "elixir",
+   "file": "file.ex",
+   "icon": "t3-file-icon-elixir",
+   "token": null
+  },
+  {
+   "language": "erlang",
+   "file": "file.erlang",
+   "icon": "file-tree-builtin-default",
+   "token": "default"
+  },
+  {
+   "language": "fish",
+   "file": "file.fish",
+   "icon": "file-tree-builtin-bash",
+   "token": "bash"
+  },
+  {
+   "language": "go",
+   "file": "file.go",
+   "icon": "file-tree-builtin-go",
+   "token": "go"
+  },
+  {
+   "language": "graphql",
+   "file": "file.graphql",
+   "icon": "file-tree-builtin-graphql",
+   "token": "graphql"
+  },
+  {
+   "language": "haskell",
+   "file": "file.hs",
+   "icon": "t3-file-icon-haskell",
+   "token": null
+  },
+  {
+   "language": "html",
+   "file": "file.html",
+   "icon": "file-tree-builtin-html",
+   "token": "html"
+  },
+  {
+   "language": "ini",
+   "file": "file.ini",
+   "icon": "file-tree-builtin-text",
+   "token": "text"
+  },
+  {
+   "language": "java",
+   "file": "file.java",
+   "icon": "t3-file-icon-java",
+   "token": null
+  },
+  {
+   "language": "javascript",
+   "file": "file.js",
+   "icon": "file-tree-builtin-javascript",
+   "token": "javascript"
+  },
+  {
+   "language": "js",
+   "file": "file.js",
+   "icon": "file-tree-builtin-javascript",
+   "token": "javascript"
+  },
+  {
+   "language": "json",
+   "file": "file.json",
+   "icon": "file-tree-builtin-json",
+   "token": "json"
+  },
+  {
+   "language": "jsonc",
+   "file": "file.jsonc",
+   "icon": "file-tree-builtin-json",
+   "token": "json"
+  },
+  {
+   "language": "jsx",
+   "file": "file.jsx",
+   "icon": "file-tree-builtin-react",
+   "token": "react"
+  },
+  {
+   "language": "kotlin",
+   "file": "file.kt",
+   "icon": "t3-file-icon-kotlin",
+   "token": null
+  },
+  {
+   "language": "lua",
+   "file": "file.lua",
+   "icon": "t3-file-icon-lua",
+   "token": null
+  },
+  {
+   "language": "makefile",
+   "file": "file.makefile",
+   "icon": "file-tree-builtin-default",
+   "token": "default"
+  },
+  {
+   "language": "markdown",
+   "file": "file.md",
+   "icon": "file-tree-builtin-markdown",
+   "token": "markdown"
+  },
+  {
+   "language": "md",
+   "file": "file.md",
+   "icon": "file-tree-builtin-markdown",
+   "token": "markdown"
+  },
+  {
+   "language": "mdx",
+   "file": "file.mdx",
+   "icon": "file-tree-builtin-markdown",
+   "token": "markdown"
+  },
+  {
+   "language": "mermaid",
+   "file": "file.mermaid",
+   "icon": "file-tree-builtin-default",
+   "token": "default"
+  },
+  {
+   "language": "nix",
+   "file": "file.nix",
+   "icon": "file-tree-builtin-default",
+   "token": "default"
+  },
+  {
+   "language": "objc",
+   "file": "file.objc",
+   "icon": "file-tree-builtin-default",
+   "token": "default"
+  },
+  {
+   "language": "ocaml",
+   "file": "file.ocaml",
+   "icon": "file-tree-builtin-default",
+   "token": "default"
+  },
+  {
+   "language": "perl",
+   "file": "file.perl",
+   "icon": "file-tree-builtin-default",
+   "token": "default"
+  },
+  {
+   "language": "php",
+   "file": "file.php",
+   "icon": "t3-file-icon-php",
+   "token": null
+  },
+  {
+   "language": "plaintext",
+   "file": "file.txt",
+   "icon": "file-tree-builtin-text",
+   "token": "text"
+  },
+  {
+   "language": "powershell",
+   "file": "file.ps1",
+   "icon": "t3-file-icon-powershell",
+   "token": null
+  },
+  {
+   "language": "proto",
+   "file": "file.proto",
+   "icon": "file-tree-builtin-default",
+   "token": "default"
+  },
+  {
+   "language": "python",
+   "file": "file.py",
+   "icon": "file-tree-builtin-python",
+   "token": "python"
+  },
+  {
+   "language": "py",
+   "file": "file.py",
+   "icon": "file-tree-builtin-python",
+   "token": "python"
+  },
+  {
+   "language": "r",
+   "file": "file.r",
+   "icon": "t3-file-icon-r",
+   "token": null
+  },
+  {
+   "language": "ruby",
+   "file": "file.rb",
+   "icon": "file-tree-builtin-ruby",
+   "token": "ruby"
+  },
+  {
+   "language": "rust",
+   "file": "file.rs",
+   "icon": "file-tree-builtin-rust",
+   "token": "rust"
+  },
+  {
+   "language": "rs",
+   "file": "file.rs",
+   "icon": "file-tree-builtin-rust",
+   "token": "rust"
+  },
+  {
+   "language": "scala",
+   "file": "file.scala",
+   "icon": "t3-file-icon-scala",
+   "token": null
+  },
+  {
+   "language": "scss",
+   "file": "file.scss",
+   "icon": "file-tree-builtin-sass",
+   "token": "sass"
+  },
+  {
+   "language": "sh",
+   "file": "file.sh",
+   "icon": "file-tree-builtin-bash",
+   "token": "bash"
+  },
+  {
+   "language": "shell",
+   "file": "file.sh",
+   "icon": "file-tree-builtin-bash",
+   "token": "bash"
+  },
+  {
+   "language": "shellscript",
+   "file": "file.sh",
+   "icon": "file-tree-builtin-bash",
+   "token": "bash"
+  },
+  {
+   "language": "sql",
+   "file": "file.sql",
+   "icon": "file-tree-builtin-database",
+   "token": "database"
+  },
+  {
+   "language": "svelte",
+   "file": "file.svelte",
+   "icon": "file-tree-builtin-svelte",
+   "token": "svelte"
+  },
+  {
+   "language": "swift",
+   "file": "file.swift",
+   "icon": "file-tree-builtin-swift",
+   "token": "swift"
+  },
+  {
+   "language": "terraform",
+   "file": "file.terraform",
+   "icon": "file-tree-builtin-default",
+   "token": "default"
+  },
+  {
+   "language": "text",
+   "file": "file.text",
+   "icon": "file-tree-builtin-default",
+   "token": "default"
+  },
+  {
+   "language": "toml",
+   "file": "file.toml",
+   "icon": "t3-file-icon-toml",
+   "token": null
+  },
+  {
+   "language": "ts",
+   "file": "file.ts",
+   "icon": "file-tree-builtin-typescript",
+   "token": "typescript"
+  },
+  {
+   "language": "tsx",
+   "file": "file.tsx",
+   "icon": "file-tree-builtin-react",
+   "token": "react"
+  },
+  {
+   "language": "txt",
+   "file": "file.txt",
+   "icon": "file-tree-builtin-text",
+   "token": "text"
+  },
+  {
+   "language": "typescript",
+   "file": "file.ts",
+   "icon": "file-tree-builtin-typescript",
+   "token": "typescript"
+  },
+  {
+   "language": "vue",
+   "file": "file.vue",
+   "icon": "file-tree-builtin-vue",
+   "token": "vue"
+  },
+  {
+   "language": "xml",
+   "file": "file.xml",
+   "icon": "t3-file-icon-xml",
+   "token": null
+  },
+  {
+   "language": "yaml",
+   "file": "file.yml",
+   "icon": "file-tree-builtin-yml",
+   "token": "yml"
+  },
+  {
+   "language": "yml",
+   "file": "file.yml",
+   "icon": "file-tree-builtin-yml",
+   "token": "yml"
+  },
+  {
+   "language": "zig",
+   "file": "file.zig",
+   "icon": "file-tree-builtin-zig",
+   "token": "zig"
+  },
+  {
+   "language": "zsh",
+   "file": "file.zsh",
+   "icon": "file-tree-builtin-bash",
+   "token": "bash"
+  },
+  {
+   "language": "console",
+   "file": "file.console",
+   "icon": "file-tree-builtin-default",
+   "token": "default"
+  },
+  {
+   "language": "constructor",
+   "file": "file.constructor",
+   "icon": "file-tree-builtin-default",
+   "token": "default"
+  }
+ ],
+ "paths": [
+  {
+   "path": "src/main.rs",
+   "icon": "file-tree-builtin-rust",
+   "token": "rust"
+  },
+  {
+   "path": "a/b/retry.spec.ts",
+   "icon": "t3-file-icon-typescript-test",
+   "token": null
+  },
+  {
+   "path": "x.test.tsx",
+   "icon": "t3-file-icon-typescript-test",
+   "token": null
+  },
+  {
+   "path": "Dockerfile",
+   "icon": "file-tree-builtin-docker",
+   "token": "docker"
+  },
+  {
+   "path": "docker-compose.yml",
+   "icon": "file-tree-builtin-docker",
+   "token": "docker"
+  },
+  {
+   "path": "package.json",
+   "icon": "file-tree-builtin-npm",
+   "token": null
+  },
+  {
+   "path": "tsconfig.json",
+   "icon": "file-tree-builtin-typescript",
+   "token": null
+  },
+  {
+   "path": ".gitignore",
+   "icon": "file-tree-builtin-git",
+   "token": "git"
+  },
+  {
+   "path": "README.md",
+   "icon": "file-tree-builtin-markdown",
+   "token": "markdown"
+  },
+  {
+   "path": "CLAUDE.md",
+   "icon": "file-tree-builtin-claude",
+   "token": "claude"
+  },
+  {
+   "path": "AGENTS.md",
+   "icon": "t3-file-icon-agents",
+   "token": null
+  },
+  {
+   "path": "notes.unknownext",
+   "icon": "file-tree-builtin-default",
+   "token": "default"
+  },
+  {
+   "path": "noext",
+   "icon": "file-tree-builtin-default",
+   "token": "default"
+  },
+  {
+   "path": "Makefile",
+   "icon": "file-tree-builtin-default",
+   "token": "default"
+  },
+  {
+   "path": "photo.PNG",
+   "icon": "file-tree-builtin-image",
+   "token": "image"
+  },
+  {
+   "path": "clip.mp4",
+   "icon": "t3-file-icon-video",
+   "token": null
+  },
+  {
+   "path": "song.mp3",
+   "icon": "file-tree-builtin-default",
+   "token": "default"
+  },
+  {
+   "path": "report.pdf",
+   "icon": "t3-file-icon-pdf",
+   "token": null
+  },
+  {
+   "path": "sheet.xlsx",
+   "icon": "t3-file-icon-spreadsheet",
+   "token": null
+  },
+  {
+   "path": "vite.config.ts",
+   "icon": "file-tree-builtin-vite",
+   "token": "vite"
+  },
+  {
+   "path": "eslint.config.js",
+   "icon": "file-tree-builtin-eslint",
+   "token": "eslint"
+  },
+  {
+   "path": "next.config.mjs",
+   "icon": "file-tree-builtin-nextjs",
+   "token": "nextjs"
+  },
+  {
+   "path": "a.d.ts",
+   "icon": "file-tree-builtin-typescript",
+   "token": "typescript"
+  },
+  {
+   "path": "lib.so",
+   "icon": "file-tree-builtin-default",
+   "token": "default"
+  },
+  {
+   "path": "x.constructor",
+   "icon": "file-tree-builtin-default",
+   "token": "default"
+  },
+  {
+   "path": "Cargo.toml",
+   "icon": "t3-file-icon-toml",
+   "token": null
+  },
+  {
+   "path": "Cargo.lock",
+   "icon": "file-tree-builtin-default",
+   "token": "default"
+  },
+  {
+   "path": "go.mod",
+   "icon": "file-tree-builtin-default",
+   "token": "default"
+  },
+  {
+   "path": "style.module.scss",
+   "icon": "file-tree-builtin-sass",
+   "token": "sass"
+  },
+  {
+   "path": "icon.svg",
+   "icon": "file-tree-builtin-svg",
+   "token": "svg"
+  },
+  {
+   "path": "x.heic",
+   "icon": "file-tree-builtin-image",
+   "token": "image"
+  },
+  {
+   "path": "archive.tar.gz",
+   "icon": "file-tree-builtin-zip",
+   "token": "zip"
+  },
+  {
+   "path": "main.tf",
+   "icon": "file-tree-builtin-terraform",
+   "token": "terraform"
+  },
+  {
+   "path": "schema.graphql",
+   "icon": "file-tree-builtin-graphql",
+   "token": "graphql"
+  },
+  {
+   "path": "data.sqlite",
+   "icon": "file-tree-builtin-database",
+   "token": "database"
+  },
+  {
+   "path": "font.woff2",
+   "icon": "file-tree-builtin-font",
+   "token": "font"
+  }
+ ]
+}

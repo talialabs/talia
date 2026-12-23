@@ -23,6 +23,8 @@ png = "0.18"
 regex = { version = "1.12", default-features = false, features = ["perf", "std", "unicode-gencat", "unicode-perl", "unicode-script"] }
 # Only the tests make certificates.
 rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"] }
+# Already there for TLS; the names of the offline copy's files are digests.
+ring = "0.17"
 # TLS with ring and the system's certificates, as the server has it: no C toolchain beyond the
 # compiler that links, on macOS and on Linux.
 rustls = { version = "0.23.48", default-features = false, features = ["ring", "std", "tls12"] }
@@ -32,6 +34,11 @@ base64 = "0.22.1"
 futures-util = { version = "0.3.34", default-features = false, features = ["std", "sink"] }
 getrandom = "0.4.4"
 http-body-util = "0.1.5"
+# What the server's search ranking needs, which the command palette shares with it.
+icu_normalizer = "2.4.0"
+icu_properties = "2.4.0"
+regress = { version = "0.12.0", features = ["utf16"] }
+talia-prims = { path = "../crates/talia-prims" }
 hyper = { version = "1.13.1", features = ["client", "http1"] }
 hyper-util = { version = "0.1.21", features = ["tokio"] }
 jiff = "1.1.0"

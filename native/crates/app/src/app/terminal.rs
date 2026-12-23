@@ -3,6 +3,7 @@
 //! it is known how large it is. It is followed until the tab is closed, whichever tab or thread is
 //! shown meanwhile.
 
+use crate::app::notices::Notice;
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 
@@ -53,6 +54,10 @@ enum Gesture {
 
 #[derive(Default)]
 pub struct State {
+    /// The lines that "Run in terminal" waits to type, until their shell is open.
+    to_run: HashMap<Id, String>,
+    /// The lines that were given up instead: their terminals say so.
+    unrun: HashMap<Id, String>,
     terms: HashMap<Id, Term>,
     /// The server's terminals, of all threads.
     listed: Vec<Listed>,
@@ -191,7 +196,11 @@ impl Main {
                 }
                 main.terminal.known = true;
             }
-            News::Again => main.terminal.known = false,
+            // A new connection, and this comes before anything it answers.
+            News::Again => {
+                main.terminal.known = false;
+                main.forget_runs();
+            }
             News::Ended(_) => main.terminal.metadata = None,
         });
         self.terminal.metadata = Some(number);
@@ -199,9 +208,12 @@ impl Main {
 
     /// A new terminal of the open thread, in a tab of its own.
     pub fn new_terminal(&mut self) {
-        let Some(thread) = self.thread_id().map(str::to_owned) else {
-            return;
-        };
+        self.add_terminal();
+    }
+
+    /// The id of the terminal that [`Main::new_terminal`] opens.
+    fn add_terminal(&mut self) -> Option<String> {
+        let thread = self.thread_id().map(str::to_owned)?;
         self.follow_terminals();
         let suffix = (!self.terminal.known).then(|| self.uuid());
         let open = self.tabs_of_thread().iter().filter_map(|tab| match tab {
@@ -215,7 +227,41 @@ impl Main {
             .filter(|(of, _)| *of == thread)
             .map(|(_, id)| id.as_str());
         let id = wire::next_id(open.chain(listed).chain(held), suffix.as_deref());
-        self.open_surface(Surface::Terminal(id));
+        self.open_surface(Surface::Terminal(id.clone()));
+        Some(id)
+    }
+
+    /// Runs a line of a code block in a new terminal, as the web app's "Run in terminal". The
+    /// line is typed when the shell is open, and never later by itself: see
+    /// [`Main::forget_runs`].
+    pub fn run_in_terminal(&mut self, command: &str) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let Some(terminal) = self.add_terminal() else {
+            return;
+        };
+        let id = (thread, terminal);
+        self.terminal.to_run.insert(id, command.to_owned());
+        let connected = matches!(self.view.connection, Connection::Connected { .. });
+        // No shell can be opened now.
+        if !connected || self.terminal_place().is_none() {
+            self.forget_runs();
+        }
+    }
+
+    /// Gives up the lines that wait for their shells: the connection was lost, or their thread
+    /// or server was left.
+    pub(super) fn forget_runs(&mut self) {
+        let waiting = std::mem::take(&mut self.terminal.to_run);
+        self.terminal.unrun.extend(waiting);
+    }
+
+    /// What the open thread's terminal says of a line that was not run in it.
+    #[must_use]
+    pub fn terminal_unrun(&self, terminal: &str) -> Option<String> {
+        let command = self.terminal.unrun.get(&self.term_id(terminal)?)?;
+        Some(format!("The command was not run: {command}"))
     }
 
     /// Random, in the form of a UUID, which is what may follow a terminal's number.
@@ -311,11 +357,17 @@ impl Main {
             };
             if let Err(refusal) = answer {
                 term.problem = Some(refusal.text);
+                if let Some(command) = main.terminal.to_run.remove(&id) {
+                    main.terminal.unrun.insert(id, command);
+                }
                 return;
             }
             term.opened = true;
             let size = term.told;
-            main.attach_terminal(id, &place, size);
+            main.attach_terminal(id.clone(), &place, size);
+            if let Some(command) = main.terminal.to_run.remove(&id) {
+                main.terminal_input(&id, format!("{command}\r"));
+            }
         });
     }
 
@@ -503,6 +555,7 @@ impl Main {
 
     /// Typed or pasted: the screen goes to its end and nothing stays selected.
     fn terminal_input(&mut self, id: &Id, data: String) {
+        self.terminal.unrun.remove(id);
         let Some(term) = self.term_mut(id) else {
             return;
         };
@@ -793,9 +846,9 @@ impl Main {
     fn refuses_close(&mut self) -> bool {
         let connected = matches!(self.view.connection, Connection::Connected { .. });
         if !connected {
-            self.notice = Some(
-                "Not connected: the terminal stays open until its shell can be ended.".to_owned(),
-            );
+            self.notify(Notice::warning(
+                "Not connected: the terminal stays open until its shell can be ended.",
+            ));
         }
         !connected
     }
@@ -816,6 +869,9 @@ impl Main {
             self.terminal.closing = None;
         }
         self.terminal.areas.remove(&id);
+        // A terminal opened later under this id is another one.
+        self.terminal.to_run.remove(&id);
+        self.terminal.unrun.remove(&id);
         let Some(term) = self.terminal.terms.remove(&id) else {
             return;
         };
@@ -832,12 +888,12 @@ impl Main {
         // Never sent twice: by then the id can be another client's new shell.
         self.call(Call::change("terminal.close", payload), |main, answer| {
             if let Err(refusal) = answer {
-                main.notice = Some(if refusal.tag == NOT_REACHED {
+                main.notify(Notice::error(if refusal.tag == NOT_REACHED {
                     "The server did not answer: the terminal's shell may still be running."
                         .to_owned()
                 } else {
                     refusal.text
-                });
+                }));
             }
         });
     }

@@ -18,6 +18,7 @@ use crate::list::{
     Cursor, Listing, Repository, author_filter, cursor_at, entry, matches_filters, parse_cursor,
     unsent,
 };
+use crate::summary::{ReadFailure, Reason};
 use crate::talk::LABEL_REFUSAL;
 
 /// Forgejo's default page limit.
@@ -752,6 +753,41 @@ impl Listing {
         let detail = detail.map_err(|error| unavailable(&error, "detail"))?;
         self.hold(key, detail.clone());
         Ok(detail)
+    }
+
+    /// A pull request as the sync of linked ones reads it, never an earlier
+    /// answer.
+    pub(crate) async fn forgejo_summary(
+        &self,
+        gt: &ForgejoCli,
+        repository: &Repository,
+        number: u64,
+    ) -> Result<Value, ReadFailure> {
+        let read = async {
+            let forge = Forge::new(gt, repository).await?;
+            let pull = forge.get(&forge.pull(number)).await?;
+            let mut fields = fields(&pull).ok_or_else(invalid)?;
+            for (name, from) in [
+                ("updatedAt", "updated_at"),
+                ("closedAt", "closed_at"),
+                ("mergedAt", "merged_at"),
+            ] {
+                fields.insert(name.to_owned(), iso(&pull[from]));
+            }
+            fields.insert("provider".to_owned(), json!("forgejo"));
+            fields.insert("number".to_owned(), json!(number));
+            Ok(Value::Object(fields))
+        };
+        read.await.map_err(|error: ForgejoError| ReadFailure {
+            reason: match &error {
+                ForgejoError::Missing | ForgejoError::WrongCli(_) => Reason::MissingTool,
+                ForgejoError::NotFound => Reason::NotFound,
+                error if requirement(error).is_some() => Reason::Unauthenticated,
+                _ => Reason::Failed,
+            },
+            detail: error.to_string(),
+            operation: "summary",
+        })
     }
 
     async fn forgejo_read(

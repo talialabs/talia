@@ -82,6 +82,9 @@ pub struct Project {
     /// Its actions, as the server has them: what is not read here goes back unchanged.
     #[serde(default)]
     pub scripts: Vec<serde_json::Value>,
+    /// The repository it is a checkout of; the server may say so only later.
+    #[serde(default)]
+    pub repository_identity: Option<crate::thread_pulls::identity::Identity>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -128,6 +131,8 @@ pub struct Thread {
     pub issues: Vec<crate::issues::Link>,
     pub unsettled_at: Option<String>,
     pub last_visited_at: Option<String>,
+    /// When and how often it was opened.
+    pub opens: Option<serde_json::Value>,
     pub created_at: String,
     pub updated_at: String,
     pub settled_override: Option<String>,
@@ -137,11 +142,25 @@ pub struct Thread {
     pub pinned_at: Option<String>,
     /// Set while the server is writing a new title.
     pub title_regeneration: Option<serde_json::Value>,
-    pub pull_requests: Vec<crate::commits::pulls::Link>,
+    pub pull_requests: Vec<crate::thread_pulls::Link>,
     pub linked_pull_request: Option<crate::commits::pulls::Linked>,
     pub branch_pull_request: Option<crate::commits::pulls::Linked>,
     /// Where the user put it among the pinned ones.
     pub pin_order_key: Option<String>,
+    // What a row of the list says (`glance.rs`).
+    pub goal: Option<Goal>,
+    pub has_actionable_proposed_plan: bool,
+    pub running_subagent_count: Option<u64>,
+    /// When the work that goes on began; absent from a server that does not say.
+    #[serde(deserialize_with = "said")]
+    pub activity_run_started_at: Option<Option<String>>,
+}
+
+/// The goal a thread's agent works on.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Goal {
+    pub status: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -315,7 +334,14 @@ pub struct Sent {
     pub id: String,
     pub role: String,
     pub text: String,
+    /// The turn it is of.
+    pub run_id: Option<String>,
     pub attachments: Vec<serde::de::IgnoredAny>,
+    /// Quoted text, comments and the like, and who of a guest wrote it.
+    pub context: Value,
+    /// Set for what a finished task or a watch sends by itself.
+    pub delegated_completion: Value,
+    pub notification: Value,
 }
 
 /// One turn of that agent, of which only what it says about the context is read.
@@ -451,6 +477,8 @@ pub struct Run {
     pub completed_at: Option<String>,
     /// Whether the run waits for a word from the user, as after Stop.
     pub queue_held: Option<bool>,
+    /// Its place among the runs that wait, once one was moved.
+    pub queue_position: Option<i64>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -538,6 +566,10 @@ pub struct TurnItem {
     pub outcome: Value,
     pub detail: Value,
 
+    // A Stop of a turn (`run_interrupt_request`).
+    pub unresponsive_at: Option<String>,
+    pub updated_at: Option<String>,
+
     // A compaction of the context.
     pub before_token_count: Option<u64>,
     pub after_token_count: Option<u64>,
@@ -554,7 +586,8 @@ pub struct TurnItem {
 
     // Notices.
     pub message: Option<String>,
-    pub failure: Option<Failure>,
+    /// An object on an `error` item, words on a card that failed.
+    pub failure: Value,
     pub steps: Option<Vec<Step>>,
 }
 

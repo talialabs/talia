@@ -333,6 +333,35 @@ fn picks_are_written_when_the_person_leaves_with_the_picker_open() {
     }
 }
 
+#[test]
+fn a_reaction_counts_at_once_and_is_taken_back_when_refused() {
+    let mut runtime = scene("issue");
+    press(&mut runtime, "reaction::rocket");
+    let sent = asked(&runtime, "issues.react");
+    assert_eq!(
+        (&sent["content"], &sent["reacted"]),
+        (&json!("rocket"), &json!(false))
+    );
+    assert!(sent.get("subjectId").is_none());
+    assert!(says(&runtime, "rocket, 1"));
+    press(&mut runtime, "react-add:c1");
+    press(&mut runtime, "react:eyes");
+    let sent = asked(&runtime, "issues.react");
+    assert_eq!(
+        (&sent["subjectId"], &sent["reacted"]),
+        (&json!("c1"), &json!(true))
+    );
+    assert!(runtime.find("issue-menu").is_none());
+    assert!(says(&runtime, "eyes, 2"));
+    let refused = Refusal {
+        tag: "IssueOperationError".to_owned(),
+        text: r#"{"_tag":"IssueOperationError","operation":"react","detail":"No."}"#.to_owned(),
+    };
+    answer(&mut runtime, "issues.react", Err(refused));
+    assert!(says(&runtime, "eyes, 1"));
+    assert!(says(&runtime, "The reaction could not be saved"));
+}
+
 /// The invented GitHub on a socket: the answers of the server's issue tests, and what was asked.
 pub(crate) struct GitHub {
     asked: Arc<Mutex<Vec<(String, Value)>>>,

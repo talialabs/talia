@@ -15,6 +15,7 @@ use talia_native_client::dictation::{
 use talia_native_client::time::Millis;
 use talia_native_client::{Action, Session, sign_in};
 
+use super::notices::Notice;
 use super::quotes::written_before;
 use super::{App, Main};
 use crate::microphone::{Hear, Recording};
@@ -141,7 +142,7 @@ impl App {
         if let Err(error) = self.store.keep_voice_choice(&environment, chosen)
             && let Some(main) = self.main_mut()
         {
-            main.notice = Some(format!("Voice choice not saved: {error}"));
+            main.notify(Notice::error(format!("Voice choice not saved: {error}")));
         }
     }
 }

@@ -152,6 +152,7 @@ fn sign(surface: &Surface) -> &'static Icon {
         Surface::Issue { .. } => &icons::CIRCLE_DOT,
         Surface::Browser(_) => &icons::GLOBE,
         Surface::Device(_) => &icons::PHONE,
+        Surface::PullRequests => &icons::LINK,
     }
 }
 
@@ -228,6 +229,7 @@ fn body(app: &App, main: &Main, dark: bool, surface: &Surface, wide: f32) -> El 
         Surface::Device(tab) => crate::devices_view::view(look, main, tab.as_ref()),
         Surface::Issue { id, .. } => crate::issues_view::issue(app, main, dark, id, true),
         Surface::PullRequest { .. } => crate::git_actions::pull::view(look, main),
+        Surface::PullRequests => crate::thread_pulls_view::panel(app, main, dark),
     }
 }
 
@@ -306,6 +308,7 @@ fn launcher_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         Some('s') if main.side_chats_offered() && main.side_chat_unavailable().is_none() => {
             Surface::Side(String::new())
         }
+        Some('l') if main.links_pulls() => Surface::PullRequests,
         Some('p') if main.thread_pull().is_some() => {
             main.open_pull();
             return true;
@@ -349,6 +352,11 @@ fn launcher(look: &Look, main: &Main) -> El {
         letter: "M",
         unavailable: None,
     };
+    let linked = main.links_pulls().then_some(Opens {
+        surface: Surface::PullRequests,
+        letter: "L",
+        unavailable: None,
+    });
     let side = main.side_chats_offered().then(|| Opens {
         surface: Surface::Side(String::new()),
         letter: "S",
@@ -358,6 +366,7 @@ fn launcher(look: &Look, main: &Main) -> El {
         .chain(terminal)
         .chain([diff])
         .chain(pull)
+        .chain(linked)
         .chain([devices])
         .chain(side);
     let rows = offered.map(|one| {
@@ -411,7 +420,7 @@ fn launcher(look: &Look, main: &Main) -> El {
         .child(col().w_full().max_w(440.0).gap(2.0).children(rows))
 }
 
-/// The web app's `diff.toggle`, `rightPanel.toggle` and `rightPanel.close`.
+/// The letters of the launcher, Escape for the open list, and copying the diff's selected lines.
 pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if launcher_key(app, event, tx) {
         return true;
@@ -421,33 +430,17 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         let open = app.main_mut().and_then(|main| main.changes.menu.take());
         return open.is_some();
     }
-    let Some(typed) = keys::letter(event) else {
-        return false;
-    };
-    if !(mods.cmd || mods.ctrl) || mods.shift {
+    if keys::letter(event) != Some('c') || !(mods.cmd || mods.ctrl) || mods.shift || mods.alt {
         return false;
     }
     let Some(main) = app.main_mut() else {
         return false;
     };
-    match (typed, mods.alt) {
-        ('d', false) => toggle_diff(main),
-        // Lines of the diff that are selected, while nothing else has taken the key.
-        ('c', false) => {
-            let shown = main.surface() == Some(&Surface::Diff);
-            let Some(lines) = main.changes.diff.selected_text().filter(|_| shown) else {
-                return false;
-            };
-            tx.copy(lines);
-        }
-        ('b', true) => toggle(main, tx),
-        ('w', false) => {
-            let Some(id) = main.surface().map(Surface::id) else {
-                return false;
-            };
-            main.close_surface(&id);
-        }
-        _ => return false,
-    }
+    // Lines of the diff that are selected, while nothing else has taken the key.
+    let shown = main.surface() == Some(&Surface::Diff);
+    let Some(lines) = main.changes.diff.selected_text().filter(|_| shown) else {
+        return false;
+    };
+    tx.copy(lines);
     true
 }

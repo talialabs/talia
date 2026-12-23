@@ -10,7 +10,7 @@ use talia_native_client::quotes::{self, Part, Quote};
 
 use crate::app::{App, Main, Screen};
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
-use crate::{composer, icons, thread};
+use crate::{composer, find_view, icons};
 
 /// The key of the comment's field.
 pub const COMMENT: &str = "citation-comment";
@@ -217,6 +217,7 @@ pub fn popover(look: &Look, main: &Main) -> Vec<El> {
     let long = editor.too_long();
     let limit = long.then(|| {
         text("Comments can contain up to 8,000 characters.")
+            .key("citation-limit")
             .role("alert")
             .font(TINY)
             .color(look.failed)
@@ -290,7 +291,8 @@ pub fn popover(look: &Look, main: &Main) -> Vec<El> {
         .on_escape(|app: &mut App, tx: &mut Tx| act(app, tx, |main, _| main.cancel_comment()))
         .child(field)
         .children(limit)
-        .child(footer);
+        // What comes after a part that is only sometimes there has a key of its own.
+        .child(footer.key("citation-footer"));
     vec![scrim, panel]
 }
 
@@ -385,24 +387,14 @@ fn card(look: &Look, at: usize, quote: Quote) -> El {
         .children(comment)
 }
 
-/// To the answer a quote is from.
+/// To the answer a quote is from, in this thread or in another, as a search's result goes to its
+/// message.
 fn go(main: &mut Main, thread: &str, message: &str, tx: &mut Tx) {
-    if main.thread_id() != Some(thread) {
-        if main.view.shell.thread(thread).is_some() {
-            main.open_thread(thread);
-        }
+    if main.thread_id() != Some(thread) && main.view.shell.thread(thread).is_none() {
         return;
     }
-    let item = main.thread().and_then(|thread| {
-        let found = |item: &&_| {
-            let item: &std::sync::Arc<talia_native_client::thread::Item> = item;
-            item.message.as_deref() == Some(message)
-        };
-        thread.items.iter().find(found).map(|item| item.id.clone())
-    });
-    if let Some(item) = item {
-        tx.scroll_into_view_in(thread::SCROLL, item);
-    }
+    main.open_at(thread, Some(message.to_owned()));
+    find_view::show(main, tx);
 }
 
 /// The words of a sent message that quotes: its text, with a card where each link stands. `None`
