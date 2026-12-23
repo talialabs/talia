@@ -19,7 +19,9 @@ pub(crate) enum Unrun {
     Missing,
     /// It printed more than it may.
     TooMuch,
-    /// It did not start, or did not end in time.
+    /// It could not be started.
+    Unstarted,
+    /// It did not end in time, or its output was lost.
     Failed,
 }
 
@@ -77,6 +79,7 @@ impl Tool<'_> {
         let done = talia_prims::timeout(clock, self.timeout, run(spec)).await;
         done.ok_or(Unrun::Failed)?.map_err(|error| match error {
             RunError::Spawn(error) if error.kind() == io::ErrorKind::NotFound => Unrun::Missing,
+            RunError::Spawn(_) => Unrun::Unstarted,
             RunError::OutputLimit { .. } => Unrun::TooMuch,
             _ => Unrun::Failed,
         })

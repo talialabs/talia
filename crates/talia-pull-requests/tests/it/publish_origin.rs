@@ -28,6 +28,7 @@ case "$*" in
   "auth token")
     n=$(cat "$here/turn" 2>/dev/null || echo 1)
     echo $((n + 1)) > "$here/turn"
+    [ -f "$here/exit" ] && { cat "$here/token-$n"; exit 1; }
     [ -f "$here/token-$n" ] || { echo 'Error: not authenticated' >&2; exit 1; }
     cat "$here/token-$n" ;;
   *) exit 9 ;;
@@ -226,6 +227,82 @@ async fn an_origin_that_cannot_be_reached_is_said_to_be_unclear() -> anyhow::Res
     fake.base = format!("http://{closed}");
     let told = detail(origin.publish(&fake, "octo/made", "private").await);
     assert!(told.contains("may already have been made"), "{told}");
+    Ok(())
+}
+
+/// A 408 or an answer that names no repository leaves open whether there is one.
+#[tokio::test]
+async fn an_origin_answer_that_says_nothing_is_said_to_be_unclear() -> anyhow::Result<()> {
+    let fake = Fake::start().await?;
+    let answers = [json!({ "status": 408, "body": {} }), json!({ "body": {} })];
+    for (index, answer) in answers.into_iter().enumerate() {
+        let origin = Origin::new(&fake, &format!("origin-nothing-{index}"), &json!(["one"]))?;
+        queue(&fake, &json!([answer]));
+        let told = detail(origin.publish(&fake, "octo/made", "private").await);
+        assert!(told.contains("may already have been made"), "{told}");
+        assert_eq!(sent(&fake).as_array().unwrap().len(), 1);
+    }
+    Ok(())
+}
+
+/// Only one line from an `origin` that is content is a token.
+#[tokio::test]
+async fn an_origin_that_prints_no_token_sends_nothing() -> anyhow::Result<()> {
+    let fake = Fake::start().await?;
+    for (folder, token, fails) in [
+        ("origin-lines", "invented-one\ninvented-two", false),
+        ("origin-exit", "invented-one", true),
+    ] {
+        let origin = Origin::new(&fake, folder, &json!([token]))?;
+        if fails {
+            std::fs::write(origin.home.join("exit"), "")?;
+        }
+        let told = detail(origin.publish(&fake, "octo/made", "private").await);
+        assert_eq!(told, "The source control operation could not be completed.");
+        assert_eq!(sent(&fake), json!([]), "{folder}");
+    }
+    Ok(())
+}
+
+/// A repository that Origin says is still open to others is asked again, and
+/// is not pushed to.
+#[tokio::test]
+async fn an_origin_repository_that_stays_open_is_not_pushed_to() -> anyhow::Result<()> {
+    let fake = Fake::start().await?;
+    let origin = Origin::new(&fake, "origin-open", &json!(["one"]))?;
+    let bare = to_push(&origin.home)?;
+    let made = json!({ "name": "made", "cloneUrl": bare, "visibility": "internal" });
+    let made = json!({ "body": made });
+    queue(&fake, &json!([made, made, made, made]));
+    let told = detail(origin.publish(&fake, "octo/made", "private").await);
+    assert!(told.contains("could not make it private"), "{told}");
+    assert_eq!(sent(&fake).as_array().unwrap().len(), 4);
+    assert!(lines(&bare, &["for-each-ref"]).is_empty());
+    Ok(())
+}
+
+/// A client that leaves drops its request; the repository becomes private all
+/// the same.
+#[tokio::test]
+async fn an_origin_repository_becomes_private_without_its_client() -> anyhow::Result<()> {
+    let fake = Fake::start().await?;
+    let origin = Origin::new(&fake, "origin-left", &json!(["one"]))?;
+    let (asked, mut requests) = tokio::sync::mpsc::unbounded_channel();
+    fake.server.handle(move |seen| {
+        let _ = asked.send(seen.method.to_string());
+        Some(Answer {
+            status: 200,
+            headers: Vec::new(),
+            body: json!({ "name": "made" }).to_string(),
+        })
+    });
+    tokio::select! {
+        biased;
+        first = requests.recv() => assert_eq!(first.as_deref(), Some("POST")),
+        done = origin.publish(&fake, "octo/made", "private") => panic!("{done:?}"),
+    }
+    // The publish is dropped here.
+    assert_eq!(requests.recv().await.as_deref(), Some("PATCH"));
     Ok(())
 }
 

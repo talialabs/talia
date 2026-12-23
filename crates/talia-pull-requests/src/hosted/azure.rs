@@ -7,7 +7,7 @@ use std::sync::{Arc, LazyLock};
 use regex::Regex;
 use serde_json::Value;
 
-use super::{Hosted, Unanswered, Urls, text};
+use super::{Hosted, Unanswered, Urls, text, transport_safe};
 use crate::azure::{Az, MAX_BYTES, Unmade, option, scope_of};
 
 static UUID: LazyLock<Option<Regex>> =
@@ -116,8 +116,15 @@ impl Hosted {
 
     /// Azure DevOps's `createRepository`. The organization is that of a full
     /// URL, else of the checkout's Azure remote, else the default of `az`. `az`
-    /// takes no visibility: the project decides who sees its repositories.
-    pub(crate) async fn create_on_azure(&self, cwd: &str, asked: &str) -> Result<Urls, Unanswered> {
+    /// takes no visibility: the project decides who sees its repositories. One
+    /// asked to be private in a public project is not handed on to be pushed
+    /// to, which upstream does.
+    pub(crate) async fn create_on_azure(
+        &self,
+        cwd: &str,
+        asked: &str,
+        private: bool,
+    ) -> Result<Urls, Unanswered> {
         // Upstream reads the last two parts of anything: an organization typed
         // before the project is dropped, and the password of a URL that is not
         // Azure's can become an argument others on this machine can read.
@@ -137,9 +144,19 @@ impl Hosted {
             Unmade::Placeless => Unanswered::told(PLACELESS),
             Unmade::Unsure => Unanswered::told(UNSURE),
         })?;
-        let made = serde_json::from_str(&made).ok();
-        let made = made.as_ref().and_then(cloned_from);
-        made.ok_or_else(|| Unanswered::told(UNSURE))
+        let made: Value = serde_json::from_str(&made).map_err(|_| Unanswered::told(UNSURE))?;
+        let urls = cloned_from(&made).ok_or_else(|| Unanswered::told(UNSURE))?;
+        let visibility = made["project"]["visibility"].as_str();
+        if private && visibility.is_some_and(|it| it.eq_ignore_ascii_case("public")) {
+            return Err(Unanswered::told(format!(
+                "Created {}, but its project on Azure DevOps is public, so everyone can see what \
+                 is in it. Nothing was pushed. If that is what you want, add it with \
+                 `git remote add origin {}` and push.",
+                transport_safe(&urls.name_with_owner),
+                transport_safe(&urls.url)
+            )));
+        }
+        Ok(urls)
     }
 }
 

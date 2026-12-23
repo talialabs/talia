@@ -41,10 +41,11 @@ enum Failed {
     Unread,
 }
 
+#[derive(Clone)]
 pub(crate) struct OriginCli {
     env: HashMap<String, String>,
     clock: Arc<dyn Clock>,
-    http: Transport,
+    http: Arc<Transport>,
     api: String,
 }
 
@@ -57,7 +58,7 @@ impl OriginCli {
         Self {
             env,
             clock,
-            http: Transport::default(),
+            http: Arc::default(),
             api: API.to_owned(),
         }
     }
@@ -165,7 +166,9 @@ impl OriginCli {
     }
 
     /// Cursor Origin's `createRepository`: the repository is made and then made
-    /// private, since Origin shows a new one to the whole team.
+    /// private, since Origin shows a new one to the whole team. Both happen in
+    /// a task of their own: a request is dropped when its client leaves, and a
+    /// repository that is still to be made private must not be left then.
     pub(crate) async fn create(
         &self,
         cwd: &str,
@@ -181,12 +184,26 @@ impl OriginCli {
         if parts.len() > 2 || parts.iter().any(unfit) {
             return Err(Unanswered::told(MISNAMED));
         }
-        let session = &mut Session::default();
+        let mut session = Session::default();
         let (owner, name) = match parts[..] {
             [owner, name] => (owner.to_owned(), name),
-            _ => (self.namespace(session, cwd).await?, asked),
+            _ => (self.namespace(&mut session, cwd).await?, asked),
         };
-        let repositories = format!("/v1/origin/repos/{}", encode_component(&owner));
+        let (cli, cwd, name) = (self.clone(), cwd.to_owned(), name.to_owned());
+        let made = tokio::spawn(async move { cli.make(session, &cwd, &owner, &name).await });
+        made.await.unwrap_or_else(|_| Err(Unanswered::told(UNSURE)))
+    }
+
+    /// Makes `owner/name` and makes it private.
+    async fn make(
+        &self,
+        mut session: Session,
+        cwd: &str,
+        owner: &str,
+        name: &str,
+    ) -> Result<Urls, Unanswered> {
+        let session = &mut session;
+        let repositories = format!("/v1/origin/repos/{}", encode_component(owner));
         let body = json!({ "name": name });
         let made = self.api(session, cwd, Method::POST, &repositories, Some(&body));
         let made = made.await.map_err(|failed| match failed {
@@ -201,6 +218,8 @@ impl OriginCli {
         let path = format!("{repositories}/{}", encode_component(name));
         let hidden = self.make_private(session, cwd, &path, &full).await;
         hidden.ok_or_else(|| {
+            // Whoever asked may have left.
+            tracing::warn!("a new Cursor Origin repository could not be made private");
             Unanswered::told(format!(
                 "Created {}, but could not make it private, so your Cursor team can still see it. \
                  Set it to private on cursor.com.",
@@ -220,13 +239,18 @@ impl OriginCli {
         for tried in 1..=TRIES {
             let answer = self.api(session, cwd, Method::PATCH, path, Some(&body));
             match answer.await {
-                Ok(answer) => {
+                // An answer may say that the change was not applied.
+                Ok(answer)
+                    if answer["visibility"]
+                        .as_str()
+                        .is_none_or(|it| it == "private") =>
+                {
                     if let Some(urls) = cloned_from(&answer, full) {
                         return Some(urls);
                     }
                 }
                 Err(Failed::Unsigned | Failed::Status(401 | 429)) => return None,
-                Err(_) => {}
+                _ => {}
             }
             if tried < TRIES {
                 self.clock.sleep(APART).await;
