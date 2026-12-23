@@ -53,6 +53,7 @@ pub const SCOPED_PAGES: &[Page] = &[
     Page::SourceControl,
     Page::Worktrees,
     Page::Maintenance,
+    Page::Voice,
 ];
 
 /// What a typed setting's value says in its field.
@@ -153,6 +154,7 @@ impl Main {
         self.commit_upkeep();
         self.preferences.scope = project;
         self.preferences.fields.clear();
+        self.wipe_shared_words();
         self.sync_fields();
         self.upkeep_scope_changed();
     }
