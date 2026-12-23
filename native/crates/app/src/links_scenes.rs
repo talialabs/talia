@@ -121,6 +121,31 @@ pub(crate) fn folded(app: &mut App, dark: bool) {
     main.show_at_once(view);
 }
 
+const PATHS: &str = "Done. The change is at `src/lamp.rs:12` and the reasons are in \
+`docs/notes.md`.
+
+- The tide tables: `data/tides.csv`
+- Your own settings: `~/.config/lamp/settings.toml`
+- Not files: `cargo test`, `and/or`, `example.com/index.html`, `lamp.rs`";
+
+/// An answer that names files in code.
+pub(crate) fn paths(app: &mut App, dark: bool) {
+    answered(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let config = json!({"homeDirectory": "/home/keeper"});
+    main.configured(&json!({"version": 1, "type": "snapshot", "config": config}));
+    let items = vec![
+        user("ask", "r0", "Where does the lamp fix stand?"),
+        answer("paths", "r0", PATHS),
+    ];
+    let mut view = main.view.clone();
+    view.thread = Some(Arc::new(thread_of(
+        items,
+        &[("r1", RunStatus::Completed)],
+    )));
+    main.show_at_once(view);
+}
+
 /// The right-click menu of a link of [`folded`], opened at a point.
 pub(crate) fn menu(app: &mut App, dark: bool, address: &str, at: PointerPress) {
     folded(app, dark);
