@@ -930,7 +930,7 @@ mod tests {
         let main = app.main().expect("the screen");
         assert_eq!(sent(main, "threadHandoff.start"), 0);
         let there = app.machines.parked_main("env-reef").expect("Reef");
-        assert_eq!(sent(there, "projects.clone"), 0);
+        assert_eq!(sent(there, "projectClone.start"), 0);
     }
 
     #[test]
