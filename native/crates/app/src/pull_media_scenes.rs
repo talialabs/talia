@@ -151,11 +151,18 @@ pub const BELOW: &str = "https://pictures.invalid/below.png";
 /// of a long conversation.
 fn below(app: &mut App) {
     two(app, |app, tower| {
-        let mut comments: Vec<Value> = (0..30)
-            .map(|number| comment(number, "The lamp is lit again after the cut."))
+        // The server sends the oldest first and the page shows the newest first: the first of
+        // ten is the last in sight.
+        let mut comments: Vec<Value> = (1..10)
+            .map(|number| {
+                comment(
+                    number,
+                    &"The lamp is lit again after the cut.\n\n".repeat(8),
+                )
+            })
             .collect();
         if tower {
-            comments.push(comment(30, &format!("![The cut]({BELOW})")));
+            comments.insert(0, comment(0, &format!("![The cut]({BELOW})")));
         }
         let mut activity = activity();
         activity["comments"] = json!(comments);
