@@ -339,6 +339,7 @@ impl Summaries {
         sweep: bool,
     ) -> Result<Value, ReadFailure> {
         let (github, number) = (&self.github, reference.number);
+        let observed = self.clock.now_millis();
         let found = match sweep {
             true => github.batched_summary(repository, number).await?,
             false => {
@@ -346,7 +347,6 @@ impl Summaries {
                 read.await?
             }
         };
-        let observed = self.clock.now_millis();
         Ok(wire_summary(reference, &found, observed))
     }
 
