@@ -15,6 +15,11 @@ use crate::scenes::tools;
 
 /// The menu of a row, and a pinned row.
 pub(crate) fn row_menu(app: &mut App, dark: bool) {
+    menu_of(app, dark, "t4");
+}
+
+/// The menu opens where the thread's row is.
+fn menu_of(app: &mut App, dark: bool, thread: &str) {
     tools(app, dark);
     let now = app.now;
     let Some(main) = app.main_mut() else { return };
@@ -23,23 +28,46 @@ pub(crate) fn row_menu(app: &mut App, dark: bool) {
         Arc::make_mut(row).pinned = true;
     }
     main.view.shell = Arc::new(shell);
-    main.open_row_menu("t3", PointerPress { x: 120.0, y: 290.0 }, now);
+    main.open_row_menu(thread, PointerPress { x: 120.0, y: 290.0 }, now);
 }
 
-/// A thread on the snoozed shelf, and the times of "Snooze" beside the menu of another.
-pub(crate) fn snooze(app: &mut App, dark: bool) {
-    row_menu(app, dark);
+/// The snoozed shelf, open, with a thread on it.
+pub(crate) fn snoozed_shelf(app: &mut App, dark: bool) {
+    tools(app, dark);
+    put_to_sleep(app);
+}
+
+/// The finished thread goes to the shelf, which is opened.
+fn put_to_sleep(app: &mut App) {
     let now = app.now;
+    // By the real clock the snooze would be over before the window is drawn.
+    app.stop_time(now);
     let Some(main) = app.main_mut() else { return };
     let mut shell = (*main.view.shell).clone();
-    let shown = shell.threads.iter_mut().filter(|row| row.id != "t3");
-    if let Some(row) = shown.last() {
+    if let Some(row) = shell.threads.iter_mut().find(|row| row.id == "t4") {
         let asleep = (**row).clone().snoozed(now + 3 * 60 * 60_000);
         *row = Arc::new(asleep);
     }
     main.view.shell = Arc::new(shell);
     main.snoozed_open = Some(true);
-    main.show_submenu(Submenu::Snooze, true);
+}
+
+/// A thread on the snoozed shelf, and the times of "Snooze" beside the menu of another.
+pub(crate) fn snooze(app: &mut App, dark: bool) {
+    // Not the thread that goes to the shelf: the one that moves up into its place.
+    menu_of(app, dark, "t5");
+    put_to_sleep(app);
+    if let Some(main) = app.main_mut() {
+        main.show_submenu(Submenu::Snooze, true);
+    }
+}
+
+/// A row with its buttons, and the times its clock opens.
+pub(crate) fn row_buttons(app: &mut App, dark: bool) {
+    tools(app, dark);
+    let now = app.now;
+    let Some(main) = app.main_mut() else { return };
+    main.open_snooze_menu("t4", (232.0, 282.0), now);
 }
 
 /// "Custom…" of those times.
@@ -47,7 +75,7 @@ pub(crate) fn custom_snooze(app: &mut App, dark: bool) {
     tools(app, dark);
     let now = app.now;
     let Some(main) = app.main_mut() else { return };
-    main.open_snooze_form("t3", now);
+    main.open_snooze_form("t4", now);
 }
 
 /// The question before a thread is deleted.

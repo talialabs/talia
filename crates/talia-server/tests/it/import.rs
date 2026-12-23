@@ -1,0 +1,239 @@
+//! `talia import` as a person runs it, on the home of a T3 Code with an
+//! Antigravity that has been used and signed in to.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::process::{Output, Stdio};
+
+use serde_json::json;
+use talia_contracts_rpc::{OrchestrationSubscribeShellRpc, ServerGetUsageSummaryRpc};
+use talia_prims::{Clock as _, DateTimeUtc, SystemClock};
+use talia_store::rusqlite::Connection;
+use talia_store::{Options, StateDir, Store};
+
+use crate::busy;
+use crate::client::Client;
+use crate::server::{Home, Server, path};
+
+/// `sha256` of "antigravity", the id of the first account.
+const PROFILE: &str = "providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp";
+const CONVERSATION: &str = "11111111-1111-4111-8111-111111111111";
+const DELETED: &str = "22222222-2222-4222-8222-222222222222";
+const OPEN: &str = "33333333-3333-4333-8333-333333333333";
+const LOGIN: &str = "a-login-that-stays";
+
+fn now() -> i64 {
+    SystemClock::new().now_millis()
+}
+
+fn write(path: &Path, text: &str) {
+    std::fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
+    std::fs::write(path, text).expect("a file");
+}
+
+/// The state folder of the T3 Code.
+async fn used_home(source: &Path) -> PathBuf {
+    let state = source.join("userdata");
+    let store = Store::open(Options::new(StateDir::new(&state))).await;
+    store.expect("a database").close().await;
+    let profile = state.join(PROFILE);
+    write(&profile.join("antigravity-oauth-token"), LOGIN);
+    let conversations = profile.join("conversations");
+    std::fs::create_dir_all(&conversations).expect("a folder");
+    Connection::open(conversations.join(format!("{CONVERSATION}.db")))
+        .and_then(|database| database.execute_batch("CREATE TABLE said (words TEXT)"))
+        .expect("a conversation");
+    // What was used in a conversation that is gone is only here.
+    let deleted = conversations.join(format!("{DELETED}.db"));
+    let request = json!([
+        now(),
+        0,
+        1,
+        1200,
+        0,
+        0,
+        34,
+        0,
+        "antigravity:11:a",
+        0,
+        4,
+        2,
+        []
+    ]);
+    let read = json!({"version": 3, "strings": ["gemini-3.1-pro", DELETED], "databases": {
+        deleted.to_str().expect("a path"): {"f": "as it was", "m": [], "c": [request]},
+    }});
+    write(
+        &state.join("usage-antigravity-cache-v1.json"),
+        &read.to_string(),
+    );
+    // No price list is fetched.
+    let prices = json!({"fetchedAtMs": now(), "document": {"gemini-3.1-pro": {
+        "litellm_provider": "gemini", "input_cost_per_token": 1e-6, "output_cost_per_token": 5e-6,
+    }}});
+    write(&state.join("usage-model-rates.json"), &prices.to_string());
+    let settings = json!({"defaultAutoPull": true, "providerInstances": {
+        "antigravity": {"driver": "antigravity", "enabled": true, "usageAccess": "allowed"},
+    }});
+    write(&state.join("settings.json"), &settings.to_string());
+    state
+}
+
+async fn import(home: &Home, source: &Path) -> Output {
+    tokio::process::Command::new(env!("CARGO_BIN_EXE_talia"))
+        .env_clear()
+        .env("PATH", path())
+        .env("HOME", home.path().join("home"))
+        .arg("import")
+        .arg("--from")
+        .arg(source)
+        .arg("--to")
+        .arg(home.base_dir())
+        .stdin(Stdio::null())
+        .output()
+        .await
+        .expect("the import runs")
+}
+
+/// Every file below `folder` with its checksum. Not read here: a process that closes
+/// a file gives up the locks its SQLite has on it.
+async fn checksums(folder: &Path) -> String {
+    let done = tokio::process::Command::new("find")
+        .arg(folder)
+        .args(["-type", "f", "-exec", "cksum", "{}", ";"])
+        .output()
+        .await
+        .expect("the checksums");
+    let told = String::from_utf8_lossy(&done.stdout);
+    let mut lines: Vec<&str> = told.lines().collect();
+    assert!(!lines.is_empty(), "{}", folder.display());
+    lines.sort();
+    lines.join("\n")
+}
+
+/// Every file below `folder` with its bytes.
+fn files(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    let mut found = BTreeMap::new();
+    for entry in std::fs::read_dir(folder).expect("a folder").flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            found.extend(files(&path));
+        } else {
+            found.insert(path.clone(), std::fs::read(&path).expect("a file"));
+        }
+    }
+    found
+}
+
+#[tokio::test]
+async fn antigravity_comes_along_with_its_usage_and_without_its_login() {
+    let home = Home::new();
+    let source = home.path().join("source");
+    let state = used_home(&source).await;
+    // `agy` is at work in this one, and the words are only in its log.
+    let conversations = state.join(PROFILE).join("conversations");
+    let at_work = Connection::open(conversations.join(format!("{OPEN}.db"))).expect("a database");
+    let words = "PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0;
+         CREATE TABLE said (words TEXT); INSERT INTO said VALUES ('still open');";
+    at_work.execute_batch(words).expect("a conversation");
+    let before = checksums(&source).await;
+    let done = import(&home, &source).await;
+    let said = String::from_utf8_lossy(&done.stdout).into_owned();
+    let progress = String::from_utf8_lossy(&done.stderr).into_owned();
+    assert!(done.status.success(), "{progress}");
+    assert_eq!(checksums(&source).await, before, "the source changed");
+    drop(at_work);
+
+    assert!(!said.contains(LOGIN) && !progress.contains(LOGIN), "{said}");
+    for sentence in [
+        "Antigravity: 2 conversations were copied",
+        "Sign in again in Settings > Providers:\n    Antigravity\n",
+        "\"Automatically pull\"",
+    ] {
+        assert!(said.contains(sentence), "{said}");
+    }
+    let copy = home.state_dir().join(PROFILE);
+    for (path, bytes) in files(&home.base_dir()) {
+        let mut parts = bytes.windows(LOGIN.len());
+        let has_login = parts.any(|part| part == LOGIN.as_bytes());
+        assert!(!has_login, "{} has the login", path.display());
+    }
+    let conversation = format!("conversations/{CONVERSATION}.db");
+    assert_eq!(
+        std::fs::read(copy.join(&conversation)).expect("the copy"),
+        std::fs::read(state.join(PROFILE).join(&conversation)).expect("the source"),
+    );
+
+    let open = Connection::open(copy.join(format!("conversations/{OPEN}.db")));
+    let said = open.and_then(|open| {
+        open.query_row("SELECT words FROM said", [], |row| row.get::<_, String>(0))
+    });
+    assert_eq!(said.expect("the words"), "still open");
+
+    let server = Server::start(&home).await;
+    let mut client = Client::connect(&server).await;
+    let day = |millis: i64| {
+        let at = DateTimeUtc::from_millis(millis);
+        at.expect("a time").format_iso_date()
+    };
+    let around = 24 * 60 * 60 * 1000;
+    let input = json!({"sinceDay": day(now() - around), "untilDay": day(now() + around),
+                       "timeZone": "UTC", "awaitRefresh": true});
+    // The second one reads what the first one left.
+    for _ in 0..2 {
+        let summary = client
+            .call::<ServerGetUsageSummaryRpc>(input.clone())
+            .await
+            .expect("the usage");
+        let summary = serde_json::to_string(&summary).expect("JSON");
+        assert!(
+            summary.contains("gemini-3.1-pro") && summary.contains("1200"),
+            "{summary}"
+        );
+    }
+    drop(client);
+    server.stop().await;
+}
+
+/// One record that cannot be read refuses neither the import nor the start of
+/// the server on it, and the thread it belongs to does not go on.
+#[tokio::test]
+async fn a_thread_that_cannot_be_read_whole_is_there_and_at_rest() {
+    let home = Home::new();
+    let source = home.path().join("source");
+    let state = StateDir::new(source.join("userdata"));
+    let store = Store::open(Options::new(state.clone())).await;
+    store.expect("a database").close().await;
+    {
+        let database = Connection::open(state.database()).expect("the database");
+        busy::load(&database);
+        let broken = "UPDATE orchestration_v2_projection_runs SET payload_json = '{}'
+             WHERE thread_id = 'parity-asking' AND status = 'running'";
+        assert_eq!(database.execute(broken, []).expect("a broken record"), 1);
+    }
+    let before = checksums(&source).await;
+    let done = import(&home, &source).await;
+    let said = String::from_utf8_lossy(&done.stdout).into_owned();
+    let progress = String::from_utf8_lossy(&done.stderr).into_owned();
+    assert!(done.status.success(), "{progress}");
+    assert_eq!(checksums(&source).await, before, "the source changed");
+    let named = "  Parity thread (parity-asking): one of its turns cannot be read\n";
+    assert!(said.contains(named), "{said}");
+
+    let server = Server::start(&home).await;
+    let mut client = Client::connect(&server).await;
+    let listed = client
+        .open::<OrchestrationSubscribeShellRpc>(json!({"requestCompletionMarker": true}))
+        .await;
+    let listed = serde_json::to_string(&listed.expect("the thread list").1).expect("JSON");
+    for thread in ["parity-asking", "parity-talk", "parity-tree"] {
+        assert!(listed.contains(thread), "{thread}: {listed}");
+    }
+    drop(client);
+    server.stop().await;
+    let database = Connection::open(home.state_dir().join("statev2.sqlite")).expect("the copy");
+    let at_work = "SELECT COUNT(*) FROM orchestration_v2_projection_runs WHERE status IN
+         ('queued', 'preparing', 'starting', 'running', 'waiting')";
+    let at_work: i64 = { database.query_row(at_work, [], |row| row.get(0)) }.expect("a number");
+    assert_eq!(at_work, 0);
+}
