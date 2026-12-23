@@ -1,6 +1,7 @@
 //! A terminal's screen, from what a program wrote into it, and what keys, the mouse and a paste
 //! write back. The reading of escape sequences is Alacritty's (`alacritty_terminal`, Apache-2.0).
 
+use crate::outside::link::visible;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use alacritty_terminal::event::{Event, EventListener, WindowSize};
@@ -637,10 +638,11 @@ impl Vt {
         if concealed {
             text = seen;
         }
+        // Nor do letters that show as nothing: nobody saw them either.
         Some(context::Selection {
-            text,
+            text: visible(&text),
             row,
-            rows: rows.join("\n"),
+            rows: visible(&rows.join("\n")),
         })
     }
 
@@ -936,6 +938,15 @@ mod tests {
         let mut vt = Vt::new(Size::new(20, 4));
         let _ = vt.feed(output);
         vt
+    }
+
+    #[test]
+    fn letters_that_show_as_nothing_are_not_taken_from_a_selection() {
+        let mut vt = vt("ru\u{200B}n\u{E0052}\u{E0055}\u{E004E} it\r\n");
+        vt.select_all();
+        let taken = vt.selection().expect("a selection");
+        assert_eq!(taken.text.trim_end(), "run it");
+        assert_eq!(taken.rows.trim_end(), "run it");
     }
 
     #[test]
