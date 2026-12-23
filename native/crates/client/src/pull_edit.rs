@@ -5,6 +5,7 @@ use icu_normalizer::DecomposingNormalizerBorrowed;
 use serde::Deserialize;
 
 use crate::commits::pulls::Detail;
+use crate::lenient;
 
 /// How many names one write takes (`PULL_REQUEST_CHANGE_BATCH_LIMIT`).
 pub const BATCH: usize = 25;
@@ -22,6 +23,7 @@ pub struct Label {
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct Labels {
+    #[serde(deserialize_with = "lenient::rows")]
     pub candidates: Vec<Label>,
     pub truncated: bool,
 }
@@ -49,6 +51,7 @@ impl Person {
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct People {
+    #[serde(deserialize_with = "lenient::rows")]
     pub candidates: Vec<Person>,
     pub truncated: bool,
 }
