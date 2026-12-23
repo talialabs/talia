@@ -385,8 +385,11 @@ fn name(look: &Look, index: usize, file: &File, narrow: bool) -> El {
         };
         row()
             .gap(6.0)
-            .child(count(format!("+{}", grouped(entry.additions)), look.done))
-            .child(count(format!("-{}", grouped(entry.deletions)), look.failed))
+            .child(count(format!("+{}", grouped(entry.additions)), look.added))
+            .child(count(
+                format!("-{}", grouped(entry.deletions)),
+                look.removed,
+            ))
     });
     row()
         .key(format!("file:{index}"))
@@ -426,8 +429,8 @@ fn name(look: &Look, index: usize, file: &File, narrow: bool) -> El {
 
 fn status(look: &Look, entry: &Changed) -> (&'static Icon, rune::Color) {
     match entry.change_type.as_deref() {
-        Some("new") => (&icons::FILE_ADDED, look.done),
-        Some("deleted") => (&icons::FILE_REMOVED, look.failed),
+        Some("new") => (&icons::FILE_ADDED, look.added),
+        Some("deleted") => (&icons::FILE_REMOVED, look.removed),
         _ => (&icons::FILE_CHANGED, look.working),
     }
 }

@@ -1,11 +1,12 @@
 //! The dialog that makes or edits a scheduled task: what is typed, what is chosen, and the save.
 
+use crate::app::notices::Notice;
 use rune::TextEdit;
 use serde_json::json;
-use talia_native_client::Call;
 use talia_native_client::schedule_form::{self, Form, Mode, Place, Typed};
 use talia_native_client::threads::{self as start, Refs};
 use talia_native_client::wire::ModelSelection;
+use talia_native_client::{Call, NOT_REACHED};
 
 use super::Main;
 
@@ -41,7 +42,8 @@ pub struct Editor {
     open: Option<List>,
     /// The default branch of the form's project, once it is asked for.
     default_base: Option<String>,
-    saving: bool,
+    /// The number of the save that is under way.
+    saving: Option<u64>,
     error: Option<String>,
 }
 
@@ -59,7 +61,7 @@ impl Editor {
             path: line(typed.path),
             open: None,
             default_base: None,
-            saving: false,
+            saving: None,
             error: None,
         }
     }
@@ -101,7 +103,7 @@ impl Editor {
 
     #[must_use]
     pub fn saving(&self) -> bool {
-        self.saving
+        self.saving.is_some()
     }
 
     #[must_use]
@@ -265,7 +267,10 @@ impl Main {
         if self.edited_task_is_gone() {
             return;
         }
-        let Some(editor) = self.task_editor_mut().filter(|editor| !editor.saving) else {
+        let Some(editor) = self
+            .task_editor_mut()
+            .filter(|editor| editor.saving.is_none())
+        else {
             return;
         };
         let typed = editor.typed();
@@ -276,19 +281,41 @@ impl Main {
                 return;
             }
         };
-        editor.saving = true;
+        self.scheduled.saves += 1;
+        let save = self.scheduled.saves;
+        let Some(editor) = self.task_editor_mut() else {
+            return;
+        };
+        editor.saving = Some(save);
         editor.error = None;
+        let title = payload["title"].as_str().unwrap_or_default().to_owned();
         let call = Call::change(schedule_form::UPSERT, payload);
-        self.call(call, |main, answer| {
-            let Some(editor) = main.task_editor_mut().filter(|editor| editor.saving) else {
-                return;
-            };
-            match answer {
-                // The list says what was saved.
-                Ok(_) => main.close_task_editor(),
-                Err(refusal) => {
-                    editor.saving = false;
-                    editor.error = Some(format!("Could not save scheduled task: {}", refusal.text));
+        self.call(call, move |main, answer| {
+            let refused = answer.err().map(|refusal| {
+                // A new task has no id yet: saved again, it would stand twice.
+                if refusal.tag == NOT_REACHED {
+                    "No answer came; it may have been saved. Look at the list first.".to_owned()
+                } else {
+                    format!("Could not save scheduled task: {}", refusal.text)
+                }
+            });
+            match main
+                .task_editor_mut()
+                .filter(|one| one.saving == Some(save))
+            {
+                Some(editor) => match refused {
+                    // The list says what was saved.
+                    None => main.close_task_editor(),
+                    Some(said) => {
+                        editor.saving = None;
+                        editor.error = Some(said);
+                    }
+                },
+                // The dialog was closed meanwhile.
+                None => {
+                    if let Some(said) = refused {
+                        main.notify(Notice::error(format!("\"{title}\": {said}")));
+                    }
                 }
             }
         });

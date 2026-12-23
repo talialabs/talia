@@ -102,7 +102,7 @@ struct Request {
 }
 
 /// What was read of one rollout so far.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct State {
     model: Option<Arc<str>>,
     speed: Speed,
