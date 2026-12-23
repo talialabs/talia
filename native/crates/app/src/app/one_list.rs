@@ -1,0 +1,426 @@
+//! The threads of every paired server in one list, as the web app has them
+//! (`talia_native_client::shell::across`): what is in it, and the way from a row to its server's
+//! screen. A press on a row, its menu, the questions about its thread and the filter by project are
+//! done on the screen of the row's server, whether or not that one is shown.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+use rune::{TextEdit, Tx};
+use talia_native_client::connection::State as Connection;
+use talia_native_client::keyboard;
+use talia_native_client::shell::across::merged;
+use talia_native_client::shell::groups::{Group, groups};
+use talia_native_client::shell::{Section, ThreadRow};
+use talia_native_client::time::Millis;
+
+use super::{App, Main, Screen};
+use crate::composer;
+
+/// Where a key goes in the list.
+#[derive(Clone, Copy)]
+pub(crate) enum Go {
+    Next { back: bool },
+    Number(usize),
+}
+
+/// A row of the sidebar's list.
+#[derive(Clone)]
+pub(crate) struct Listed {
+    /// The environment of its server.
+    pub server: Arc<str>,
+    /// That server is not the one shown.
+    pub there: bool,
+    pub row: Arc<ThreadRow>,
+    /// The thread's id; with its server where two servers have one of that id.
+    pub key: String,
+}
+
+/// What rows call their projects where that is not the project's own title, by server and project.
+#[derive(Default)]
+pub(crate) struct Names(HashMap<String, HashMap<String, String>>);
+
+impl Names {
+    /// What a row calls this project, where that is not its own title.
+    pub(crate) fn title(&self, server: &str, project: &str) -> Option<&str> {
+        let name = self.0.get(server)?.get(project)?;
+        Some(name)
+    }
+
+    /// The row as the list of all servers draws it.
+    pub(crate) fn named(&self, server: &str, row: &Arc<ThreadRow>) -> Arc<ThreadRow> {
+        match self.0.get(server).and_then(|of| of.get(&row.project_id)) {
+            Some(name) => {
+                let mut row = ThreadRow::clone(row);
+                row.project.clone_from(name);
+                Arc::new(row)
+            }
+            None => Arc::clone(row),
+        }
+    }
+}
+
+impl App {
+    /// The environment of the shown server; empty where none is saved.
+    pub(crate) fn shown_server(&self) -> &str {
+        self.machines.current.as_deref().unwrap_or_default()
+    }
+
+    /// The screen of a server, shown or not.
+    pub(crate) fn server_screen(&self, server: &str) -> Option<&Main> {
+        if server == self.shown_server() {
+            self.main()
+        } else {
+            self.machines.parked(server)
+        }
+    }
+
+    pub(crate) fn server_mut(&mut self, server: &str) -> Option<&mut Main> {
+        if server == self.shown_server() {
+            self.main_mut()
+        } else {
+            self.machines.parked_main(server)
+        }
+    }
+
+    /// Every server's screen with its environment, `main` for the shown one, which comes first.
+    pub(crate) fn every_screen<'a>(
+        &'a self,
+        main: &'a Main,
+    ) -> impl Iterator<Item = (&'a str, &'a Main)> {
+        std::iter::once((self.shown_server(), main)).chain(self.machines.every_parked_by_id())
+    }
+
+    /// The server on whose screen something is up, such as a question about a thread.
+    pub(crate) fn screen_with<'a>(
+        &'a self,
+        main: &'a Main,
+        up: impl Fn(&Main) -> bool,
+    ) -> Option<(Arc<str>, &'a Main)> {
+        let found = self.every_screen(main).find(|(_, screen)| up(screen));
+        found.map(|(server, screen)| (Arc::from(server), screen))
+    }
+
+    /// What a field on a server's screen holds, to write in it.
+    pub(crate) fn text_on(
+        &mut self,
+        server: &str,
+        field: impl FnOnce(&mut Main) -> Option<&mut TextEdit>,
+    ) -> &mut TextEdit {
+        let main = if server == self.machines.current.as_deref().unwrap_or_default() {
+            match &mut self.screen {
+                Screen::Main(main) => Some(&mut **main),
+                Screen::Pairing(_) => None,
+            }
+        } else {
+            self.machines.parked_main(server)
+        };
+        match main.and_then(field) {
+            Some(text) => text,
+            None => &mut self.nowhere,
+        }
+    }
+
+    /// Does something on a server's screen and shows that server.
+    pub(crate) fn open_there(&mut self, server: &str, tx: &mut Tx, act: impl FnOnce(&mut Main)) {
+        if server == self.shown_server() {
+            if let Some(main) = self.main_mut() {
+                act(main);
+            }
+            return;
+        }
+        self.carry_view(server);
+        let Some(there) = self.machines.parked_main(server) else {
+            return;
+        };
+        // What was open there the last time is opened first, so that this goes over it.
+        if there.view.shell.loaded {
+            there.resume_tabs();
+        }
+        act(there);
+        self.switch_machine(server, tx);
+    }
+
+    /// The window's list stays as it is when another server is shown: its search, its open
+    /// shelves and whether the sidebar is there.
+    pub(super) fn carry_view(&mut self, to: &str) {
+        let Screen::Main(main) = &self.screen else {
+            return;
+        };
+        let shelves = (main.working_open, main.snoozed_open, main.settled_open);
+        let (hidden, search) = (main.sidebar_hidden, main.search.clone());
+        let highlight = main.highlight();
+        if let Some(there) = self.machines.parked_main(to) {
+            (there.working_open, there.snoozed_open, there.settled_open) = shelves;
+            there.sidebar_hidden = hidden;
+            there.search = search;
+            there.set_highlight(highlight);
+        }
+    }
+
+    /// Opens a row's menu on its server's screen. Only one menu is open in the window.
+    pub(crate) fn row_menu_on(&mut self, server: &str, open: impl FnOnce(&mut Main, Millis)) {
+        let now = self.now;
+        if let Some(main) = self.main_mut() {
+            main.close_row_menu();
+            main.close_menu();
+        }
+        for main in self.machines.every_parked() {
+            main.close_row_menu();
+        }
+        if let Some(main) = self.server_mut(server) {
+            open(main, now);
+        }
+    }
+
+    /// Whether the list is narrowed to projects chosen on any server.
+    pub(crate) fn narrowed(&self, main: &Main) -> bool {
+        self.every_screen(main)
+            .any(|(_, screen)| !screen.scoped_projects().is_empty())
+    }
+
+    /// Whether more than one server is saved.
+    pub(crate) fn several_servers(&self) -> bool {
+        self.machines.every_parked_by_id().next().is_some()
+    }
+
+    /// The projects of every server, the copies of one repository as one.
+    pub(crate) fn project_groups<'a>(&'a self, main: &'a Main) -> Vec<Group<'a>> {
+        let lists = self
+            .every_screen(main)
+            .map(|(server, screen)| (server, &screen.view.shell.projects[..]));
+        groups(lists, self.shown_server())
+    }
+
+    /// With one server each project keeps its own title.
+    pub(crate) fn project_names(&self, main: &Main) -> Names {
+        let mut names = Names::default();
+        if !self.several_servers() {
+            return names;
+        }
+        for group in self.project_groups(main) {
+            for &member in &group.members {
+                let title = group.title_of(member);
+                if title != member.project.title {
+                    let of = names.0.entry(member.server.to_owned()).or_default();
+                    of.insert(member.project.id.clone(), title.to_owned());
+                }
+            }
+        }
+        names
+    }
+
+    /// What the list is narrowed to, as the list of projects calls it.
+    pub(crate) fn scoped_titles(&self, main: &Main) -> Vec<String> {
+        if !self.several_servers() {
+            let scoped = main.scoped_projects();
+            return scoped.iter().map(|one| one.title.clone()).collect();
+        }
+        let scoped: HashSet<(&str, &str)> = self
+            .every_screen(main)
+            .flat_map(|(server, screen)| {
+                let projects = screen.scoped_projects().into_iter();
+                projects.map(move |one| (server, one.id.as_str()))
+            })
+            .collect();
+        let chosen = self.project_groups(main).into_iter().filter(|group| {
+            let mut members = group.members.iter();
+            members.any(|one| scoped.contains(&(one.server, one.project.id.as_str())))
+        });
+        chosen.map(|group| group.label).collect()
+    }
+
+    /// The list, with `main` the shown server's screen.
+    pub(crate) fn one_list(&self, main: &Main) -> Vec<Listed> {
+        let current = self.shown_server();
+        let narrowed = self.narrowed(main);
+        let lists = self
+            .every_screen(main)
+            .map(|(server, main)| (server, &main.view.shell.threads[..]));
+        let placed = merged(lists, |server, row| {
+            let screen = if server == current {
+                Some(main)
+            } else {
+                self.machines.parked(server)
+            };
+            screen.is_some_and(|screen| screen.lists(&row.project_id, narrowed))
+        });
+        let names = self.project_names(main);
+        let mut ids: HashMap<&str, usize> = HashMap::new();
+        for it in &placed {
+            *ids.entry(&it.row.id).or_default() += 1;
+        }
+        let mut listed: Vec<(Arc<str>, Arc<ThreadRow>)> = { placed.iter() }
+            .map(|it| (Arc::from(it.server), Arc::clone(it.row)))
+            .collect();
+        self.dragging.arrange(&mut listed);
+        { listed.into_iter() }
+            .map(|(server, row)| Listed {
+                there: *server != *current,
+                key: if ids[row.id.as_str()] > 1 {
+                    format!("{server}:{}", row.id)
+                } else {
+                    row.id.clone()
+                },
+                row: names.named(&server, &row),
+                server,
+            })
+            .collect()
+    }
+
+    /// With more than one server, `thread.next`, `thread.previous` and `thread.jump` go by the
+    /// list as the sidebar has it, a folded shelf left out (`orderedThreadKeys`).
+    pub(super) fn go_in_list(&mut self, to: Go, tx: &mut Tx) -> bool {
+        let Screen::Main(main) = &self.screen else {
+            return false;
+        };
+        let all = self.one_list(main);
+        let open = |it: &Listed| !it.there && main.thread_id() == Some(it.row.id.as_str());
+        let unfolded = |section, asked: Option<bool>| {
+            asked.unwrap_or_else(|| all.iter().any(|it| it.row.section == section && open(it)))
+        };
+        let working = unfolded(Section::Working, main.working_open);
+        let snoozed = unfolded(Section::Snoozed, main.snoozed_open);
+        let settled = unfolded(Section::Settled, main.settled_open);
+        let listed: Vec<&Listed> = { all.iter() }
+            .filter(|it| match it.row.section {
+                Section::Active => true,
+                Section::Working => working,
+                Section::Snoozed => snoozed,
+                Section::Settled => settled,
+                Section::Unlisted => false,
+            })
+            .collect();
+        let found = match to {
+            Go::Number(number) => number.checked_sub(1).and_then(|at| listed.get(at)),
+            Go::Next { back } => {
+                let keys: Vec<String> = listed.iter().map(|it| it.key.clone()).collect();
+                let current = listed.iter().find(|it| open(it)).map(|it| it.key.as_str());
+                let current = current.or(main.thread_id());
+                let key = keyboard::adjacent(&keys, current, back);
+                key.and_then(|key| listed.iter().find(|it| it.key == key))
+            }
+        };
+        let Some(it) = found else {
+            return false;
+        };
+        let (server, thread) = (Arc::clone(&it.server), it.row.id.clone());
+        self.open_there(&server, tx, |main| main.open_thread(&thread));
+        composer::focus_shown(self, tx);
+        true
+    }
+
+    /// Keeps the servers that are not shown in step with the window: its open shelves, so that
+    /// they ask for what their drawn rows need, and its search and the palette's, so that each
+    /// searches its own messages. Returns when to look again for a search.
+    pub(super) fn follow_list(&mut self, now: Millis) -> Option<Millis> {
+        let Screen::Main(main) = &mut self.screen else {
+            return None;
+        };
+        let shelves = (main.working_open, main.snoozed_open, main.settled_open);
+        let search = main.search.text.clone();
+        let asked = main.palette_query();
+        let mut due = [main.search_changed(now), main.search_tick(now)]
+            .into_iter()
+            .flatten()
+            .min();
+        for there in self.machines.every_parked() {
+            (there.working_open, there.snoozed_open, there.settled_open) = shelves;
+            // One that is not connected is asked once it is.
+            if !matches!(there.view.connection, Connection::Connected { .. }) {
+                continue;
+            }
+            if there.search.text != search {
+                there.search.replace_text(search.clone());
+            }
+            let next = [
+                there.search_changed(now),
+                there.search_tick(now),
+                there.palette_beside(&asked, now),
+            ];
+            due = due.into_iter().chain(next.into_iter().flatten()).min();
+        }
+        due
+    }
+
+    /// A thread that is opened and that the filter hides ends the filter, also the one of another
+    /// server. With one server [`Main::reveal_thread`] has done it.
+    pub(super) fn reveal_across(&mut self) {
+        let Screen::Main(main) = &self.screen else {
+            return;
+        };
+        if self.machines.every_parked_by_id().next().is_none() {
+            return;
+        }
+        let Some(open) = main.thread_row() else {
+            return;
+        };
+        let place = (self.shown_server().to_owned(), open.id.clone());
+        if self.machines.revealed.as_ref() == Some(&place) {
+            return;
+        }
+        let project = open.project_id.clone();
+        self.machines.revealed = Some(place);
+        let Screen::Main(main) = &self.screen else {
+            return;
+        };
+        if !main.lists(&project, self.narrowed(main)) {
+            self.set_scope_everywhere(&[]);
+        }
+    }
+
+    /// Narrows the list to `only`, or with none of them shows every project.
+    pub(crate) fn set_scope_everywhere(&mut self, only: &[(Arc<str>, String)]) -> Option<Millis> {
+        let now = self.time();
+        let shown = self.shown_server().to_owned();
+        let mut due = None;
+        let main = match &mut self.screen {
+            Screen::Main(main) => Some((shown.as_str(), &mut **main)),
+            Screen::Pairing(_) => None,
+        };
+        for (server, main) in main.into_iter().chain(self.machines.parked_mut()) {
+            let elsewhere = server != shown;
+            let projects: Vec<String> = { only.iter() }
+                .filter(|(of, _)| **of == *server)
+                .map(|(_, id)| id.clone())
+                .collect();
+            // Another server without a filter has none to take away, and nothing to write.
+            if elsewhere && projects.is_empty() && main.scoped_projects().is_empty() {
+                continue;
+            }
+            due = due.into_iter().chain(main.set_scope(projects, now)).min();
+        }
+        due
+    }
+
+    /// Brings what a server that is not shown has to say of a press to the screen that is shown.
+    pub(super) fn bring_notices(&mut self) {
+        // Behind the pairing screen they wait where they are.
+        if self.main().is_none() {
+            return;
+        }
+        let mut said = Vec::new();
+        for (_, main) in self.machines.parked_mut() {
+            let server = main.environment.clone();
+            let notices = main.take_plain_notices().into_iter();
+            said.extend(notices.map(|notice| notice.said_of(&server)));
+        }
+        if let Some(main) = self.main_mut() {
+            for notice in said {
+                main.notify(notice);
+            }
+        }
+    }
+
+    /// Asks what the rows need and nobody has, of every server that is connected. Returns when to
+    /// look again.
+    pub(super) fn glance_tick(&mut self, now: Millis) -> Option<Millis> {
+        let shown = match &mut self.screen {
+            Screen::Main(main) => Some(&mut **main),
+            Screen::Pairing(_) => None,
+        };
+        { shown.into_iter().chain(self.machines.every_parked()) }
+            .filter_map(|main| main.glance_tick(now))
+            .min()
+    }
+}

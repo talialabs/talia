@@ -123,6 +123,23 @@ async fn a_copy_compacted_in_the_background_keeps_the_process() {
     assert_eq!(world.agent(0).closes(), 1);
 }
 
+/// A copy that is neither applied nor discarded holds it only for so long.
+#[tokio::test]
+async fn a_copy_nobody_takes_holds_its_process_for_four_hours() {
+    let world = World::new();
+    let thread = provider_thread(P1, "thread:1", S);
+    world
+        .store
+        .seed(event("thread:1", "provider-thread.updated", &thread));
+    let session = world.open("thread:1", S).await;
+    let prepared = session.prepare_compaction(&thread, &selection()).await;
+    assert!(prepared.unwrap().is_some());
+    world.clock.advance(Duration::from_secs(3 * 60 * 60)).await;
+    assert_eq!(world.agent(0).closes(), 0);
+    world.clock.advance(Duration::from_secs(2 * 60 * 60)).await;
+    assert_eq!(world.agent(0).closes(), 1);
+}
+
 #[tokio::test]
 async fn a_held_turn_keeps_the_session() {
     let world = World::new();

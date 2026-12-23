@@ -1,6 +1,8 @@
 //! The files that define a server's workflows: what `workflows.getDefinition` answers, and what
 //! saving and deleting one say.
 
+use std::ops::Range;
+
 use serde_json::{Value, json};
 
 pub const GET: &str = "workflows.getDefinition";
@@ -60,6 +62,24 @@ impl Problem {
             None => self.message.clone(),
         }
     }
+}
+
+/// Where the `line`th line of `source` is, from 1 as problems count, without its end.
+#[must_use]
+pub fn line_range(source: &str, line: u64) -> Option<Range<usize>> {
+    let skipped = usize::try_from(line.checked_sub(1)?).ok()?;
+    let mut start = 0;
+    for (index, whole) in source.split_inclusive('\n').enumerate() {
+        if index == skipped {
+            let words = whole.trim_end_matches(['\n', '\r']);
+            return Some(start..start + words.len());
+        }
+        start += whole.len();
+    }
+    // What follows the last line's end is a line too, an empty one.
+    let count = source.split_inclusive('\n').count();
+    let open = source.is_empty() || source.ends_with('\n');
+    (open && skipped == count).then_some(start..start)
 }
 
 fn problems(value: &Value) -> Vec<Problem> {
@@ -152,5 +172,17 @@ mod tests {
         .unwrap();
         assert_eq!(files.files[0].workflows, ["ship"]);
         assert_eq!(files.files[0].problems[0].said(), "Line 3: bad");
+    }
+
+    #[test]
+    fn a_problems_line_is_found_in_the_source() {
+        let source = "one\r\nzwöi\n\nfour";
+        let line = |number| line_range(source, number).map(|range| &source[range]);
+        assert_eq!(line(1), Some("one"));
+        assert_eq!(line(2), Some("zwöi"));
+        assert_eq!(line(3), Some(""));
+        assert_eq!(line(4), Some("four"));
+        assert_eq!((line(0), line(5)), (None, None));
+        assert_eq!(line_range("a\n", 2), Some(2..2));
     }
 }

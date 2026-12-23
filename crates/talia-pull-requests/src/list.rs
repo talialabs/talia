@@ -774,15 +774,16 @@ impl Listing {
 
     /// A cheap read of whether anything a watch reports may have changed, or
     /// `None` where it cannot say.
-    pub(crate) async fn watch_fingerprint(
+    pub async fn watch_fingerprint(
         &self,
         input: &Value,
     ) -> Result<Option<Fingerprint>, ReadFailure> {
-        // Only GitHub's are read.
-        if self.on_gitlab(input).await.is_some()
-            || self.on_forgejo(input).await.is_some()
-            || self.on_bitbucket(input).await.is_some()
-        {
+        if let Some((glab, repository)) = self.on_gitlab(input).await {
+            let number = input["number"].as_u64().unwrap_or_default();
+            return self.gitlab_fingerprint(glab, &repository, number).await;
+        }
+        // Forgejo's and Bitbucket's are not read.
+        if self.on_forgejo(input).await.is_some() || self.on_bitbucket(input).await.is_some() {
             return Ok(None);
         }
         let repository = self.addressed(input).await;
@@ -1908,6 +1909,7 @@ fn fingerprint(pr: &Value) -> Option<Fingerprint> {
     }
     let contexts = &pr["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["contexts"];
     Some(Fingerprint {
+        covers_detail: false,
         status: [
             text(&pr["state"]),
             text(&pr["mergeable"]),

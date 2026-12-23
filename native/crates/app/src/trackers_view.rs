@@ -215,7 +215,8 @@ fn token(look: &Look, label: &str, form: &Form) -> El {
 
 fn save(look: &Look, main: &Main, label: &str, form: &Form) -> El {
     let label = if form.saving { "Saving…" } else { label };
-    let off = form.saving || main.changing() || form.token.text.trim().is_empty();
+    let account = !matches!(form.of, Target::Host(_));
+    let off = form.saving || main.locked(account).is_some() || form.token.text.trim().is_empty();
     button(
         look,
         "save-token",
@@ -233,11 +234,18 @@ fn remove(look: &Look, main: &Main, label: &str, removal: Removal) -> El {
         &key,
         label,
         ButtonVariant::Ghost,
-        main.changing(),
+        main.locked(removal.is_account()).is_some(),
         move |main| {
             main.ask_forget(removal.clone());
         },
     )
+}
+
+/// Beside the buttons that are off: why they are.
+fn why_locked(look: &Look, main: &Main, account: bool) -> Option<El> {
+    let why = main.locked(account)?;
+    let line = col().grow(1.0).min_w(0.0).child(words(look, why));
+    Some(line.key("locked"))
 }
 
 fn host_form(look: &Look, main: &Main, keyed: &trackers::Keyed, form: &Form) -> El {
@@ -309,7 +317,9 @@ fn host_form(look: &Look, main: &Main, keyed: &trackers::Keyed, form: &Form) -> 
         .child(
             row()
                 .key("token-save")
+                .gap(8.0)
                 .justify_end()
+                .children(why_locked(look, main, false))
                 .child(save(look, main, "Save", form)),
         )
 }
@@ -406,6 +416,7 @@ fn account(look: &Look, main: &Main, one: &Account) -> El {
                     .key("token-save")
                     .gap(8.0)
                     .justify_end()
+                    .children(why_locked(look, main, true))
                     .children(disconnect)
                     .child(save(look, main, label, form)),
             )
@@ -441,6 +452,7 @@ fn new_account(look: &Look, main: &Main, first: &Account, form: &Form) -> El {
                     .key("token-save")
                     .gap(8.0)
                     .justify_end()
+                    .children(why_locked(look, main, true))
                     .child(cancel)
                     .child(save(look, main, "Connect", form)),
             ),
@@ -495,15 +507,24 @@ pub fn question(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
             (format!("Disconnect {name}? {lose}"), "Disconnect")
         }
     };
-    let changing = main.changing();
+    let locked = main.locked(asked.is_account());
     let answer = |key: String, label: &str, variant, yes: bool| {
         let asked = asked.clone();
-        button(look, &key, label, variant, yes && changing, move |main| {
-            main.answer_forget(&asked, yes);
-        })
+        button(
+            look,
+            &key,
+            label,
+            variant,
+            yes && locked.is_some(),
+            move |main| {
+                main.answer_forget(&asked, yes);
+            },
+        )
     };
-    let content = col().gap(14.0).child(words(look, ask)).child(
+    let why = locked.map(|why| words(look, why).key("locked"));
+    let content = col().gap(14.0).child(words(look, ask)).children(why).child(
         row()
+            .key("answers")
             .gap(8.0)
             .justify_end()
             .child(answer(
