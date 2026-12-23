@@ -468,6 +468,45 @@ fn a_local_agents_program_and_arguments_are_set_up_on_its_card() {
     assert_eq!(arguments(&runtime), [added]);
 }
 
+#[test]
+fn an_installed_program_is_added_as_a_local_agent() {
+    let mut runtime = tall("providers-add-registry");
+    let step = |runtime: &Runtime<App>| main_of(runtime).adding_provider().expect("open").step;
+    let instance = |payload: &Value| payload["providerInstanceMutation"]["instance"].clone();
+    press(&mut runtime, "registry-local");
+    press(&mut runtime, "add-next");
+    assert_eq!(step(&runtime), 0, "there is no program yet");
+    assert!(runtime.find("add-agent-error").is_some());
+    type_in(&mut runtime, "add-config-commandPath", "dsh");
+    press(&mut runtime, "add-arg-add");
+    let id = main_of(&runtime).adding_provider().expect("open").arguments[0].0;
+    type_in(&mut runtime, &format!("add-arg-{id}"), "acp");
+    press(&mut runtime, "add-next");
+    assert_eq!(step(&runtime), 1);
+    press(&mut runtime, "add-instance");
+    let (_, payload) = asked(&runtime);
+    assert_eq!(instance(&payload)["driver"], "acpRegistry");
+    assert_eq!(instance(&payload)["displayName"], "Local ACP");
+    assert_eq!(
+        instance(&payload)["config"],
+        json!({"source": "local", "commandPath": "dsh", "commandArgs": ["acp"]})
+    );
+}
+
+#[test]
+fn an_agent_is_typed_in_by_its_registry_id() {
+    let mut runtime = tall("providers-add-registry");
+    let instance = |payload: &Value| payload["providerInstanceMutation"]["instance"].clone();
+    press(&mut runtime, "registry-manual");
+    type_in(&mut runtime, "add-config-agentId", "devin");
+    press(&mut runtime, "add-next");
+    type_in(&mut runtime, "add-label", "Night shift");
+    press(&mut runtime, "add-instance");
+    let (_, payload) = asked(&runtime);
+    assert_eq!(instance(&payload)["displayName"], "Night shift");
+    assert_eq!(instance(&payload)["config"], json!({"agentId": "devin"}));
+}
+
 /// The settings the server has, as an answer says them.
 pub(crate) fn as_it_is(runtime: &Runtime<App>) -> Value {
     main_of(runtime).server_config().settings().clone()

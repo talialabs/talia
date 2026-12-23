@@ -405,6 +405,10 @@ pub struct Adding {
     pub attempted: bool,
     pub saving: bool,
     pub registry: Registry,
+    /// The agent's settings are typed instead of picked by the search.
+    pub manual: bool,
+    /// A local command's arguments, one to a row.
+    pub arguments: Vec<(u64, TextEdit)>,
 }
 
 impl Adding {
@@ -422,6 +426,54 @@ impl Adding {
         self.driver == providers::REGISTRY.kind
     }
 
+    /// Whether what is being added runs an installed program.
+    #[must_use]
+    pub fn of_local_command(&self) -> bool {
+        self.manual
+            && self.of_registry()
+            && providers::is_local(&providers::REGISTRY, &self.entry())
+    }
+
+    /// What is missing before an agent can be added.
+    #[must_use]
+    pub fn selection_error(&self) -> Option<&'static str> {
+        if !self.of_registry() {
+            return None;
+        }
+        let entry = self.entry();
+        let missing = |key| providers::config_value(&entry, key).trim().is_empty();
+        if self.of_local_command() {
+            return missing("commandPath").then_some("Executable is required.");
+        }
+        let named = if self.manual {
+            !missing("agentId")
+        } else {
+            self.registry.picked.is_some()
+        };
+        (!named).then_some("Select an ACP or configure one manually.")
+    }
+
+    /// The agent's settings instead of the search, empty or for an installed program.
+    fn type_agent(&mut self, local: bool) {
+        let kind = providers::REGISTRY.kind;
+        let colour = self.drafts.remove(kind).map(|draft| draft.colour);
+        let mut draft = Draft::new(&providers::REGISTRY);
+        draft.label = TextEdit::new(if local { "Local ACP" } else { "" });
+        let source = draft.fields.iter_mut().find(|(key, _)| *key == "source");
+        if local && let Some((_, source)) = source {
+            *source = TextEdit::new("local");
+        }
+        if let Some(colour) = colour {
+            draft.colour = colour;
+        }
+        self.drafts.insert(kind, draft);
+        self.driver = kind;
+        self.manual = true;
+        self.registry.picked = None;
+        self.arguments.clear();
+        self.attempted = false;
+    }
+
     /// Goes on to the identity of the prepared agent, under its name and an id of its own.
     pub(crate) fn take_agent(&mut self, agent: Agent, taken: &BTreeSet<String>) {
         let kind = providers::REGISTRY.kind;
@@ -436,6 +488,8 @@ impl Adding {
         self.drafts.insert(kind, draft);
         self.driver = kind;
         self.registry.picked = Some(agent);
+        self.manual = false;
+        self.arguments.clear();
         self.attempted = false;
         self.step = 1;
     }
@@ -454,6 +508,7 @@ impl Adding {
 
     fn choose(&mut self, driver: &'static Driver) {
         self.driver = driver.kind;
+        self.manual = false;
         self.drafts
             .entry(driver.kind)
             .or_insert_with(|| Draft::new(driver));
@@ -465,9 +520,22 @@ impl Adding {
     pub fn entry(&self) -> Entry {
         let mut entry = self.draft().entry(self.driver());
         if self.of_registry()
+            && !self.manual
             && let Some(agent) = &self.registry.picked
         {
             entry.insert("config".to_owned(), agent.config());
+        }
+        if self.of_registry() && self.manual {
+            if providers::is_local(&providers::REGISTRY, &entry) {
+                let typed = self.arguments.iter().map(|one| one.1.text.clone());
+                providers::set_arguments(&mut entry, typed.collect());
+            }
+            // Only what was typed: an empty agent id is not one that was emptied.
+            if let Some(config) = entry.get_mut("config").and_then(Value::as_object_mut)
+                && config.get("agentId").and_then(Value::as_str) == Some("")
+            {
+                config.remove("agentId");
+            }
         }
         entry
     }
@@ -676,8 +744,14 @@ impl Main {
                 }
             }
             Scope::Add => {
-                let draft = self.providers.adding.as_ref()?.draft();
+                let adding = self.providers.adding.as_ref()?;
+                let draft = adding.draft();
                 match which {
+                    Text::Argument(id) => adding
+                        .arguments
+                        .iter()
+                        .find(|one| one.0 == id)
+                        .map(|one| &one.1),
                     Text::Name => Some(&draft.label),
                     Text::Id => Some(&draft.id),
                     Text::Hex => Some(&draft.colour.hex),
@@ -734,7 +808,12 @@ impl Main {
                 }
             }
             Scope::Add => {
-                let draft = self.providers.adding.as_mut()?.draft_mut()?;
+                let adding = self.providers.adding.as_mut()?;
+                if let Text::Argument(id) = which {
+                    let row = adding.arguments.iter_mut().find(|one| one.0 == id);
+                    return row.map(|one| &mut one.1);
+                }
+                let draft = adding.draft_mut()?;
                 match which {
                     Text::Name => Some(&mut draft.label),
                     Text::Id => Some(&mut draft.id),
@@ -916,20 +995,33 @@ impl Main {
         });
     }
 
-    pub fn add_argument(&mut self) {
-        self.providers.rows += 1;
-        let id = self.providers.rows;
-        if let Some(editor) = &mut self.providers.editor {
-            editor.arguments.push((id, TextEdit::new("")));
+    /// The argument rows of the shown card, which saves them, or of the wizard.
+    fn argument_rows(&mut self, scope: Scope) -> Option<&mut Vec<(u64, TextEdit)>> {
+        let state = &mut self.providers;
+        match scope {
+            Scope::Detail => state.editor.as_mut().map(|one| &mut one.arguments),
+            Scope::Add => state.adding.as_mut().map(|one| &mut one.arguments),
         }
-        self.commit_arguments();
     }
 
-    pub fn remove_argument(&mut self, id: u64) {
-        if let Some(editor) = &mut self.providers.editor {
-            editor.arguments.retain(|one| one.0 != id);
+    pub fn add_argument(&mut self, scope: Scope) {
+        self.providers.rows += 1;
+        let id = self.providers.rows;
+        if let Some(rows) = self.argument_rows(scope) {
+            rows.push((id, TextEdit::new("")));
         }
-        self.commit_arguments();
+        if scope == Scope::Detail {
+            self.commit_arguments();
+        }
+    }
+
+    pub fn remove_argument(&mut self, scope: Scope, id: u64) {
+        if let Some(rows) = self.argument_rows(scope) {
+            rows.retain(|one| one.0 != id);
+        }
+        if scope == Scope::Detail {
+            self.commit_arguments();
+        }
     }
 
     pub fn commit_provider_name(&mut self) {
@@ -1253,6 +1345,8 @@ impl Main {
             attempted: false,
             saving: false,
             registry: Registry::default(),
+            manual: false,
+            arguments: Vec::new(),
         };
         adding.choose(&providers::DRIVERS[0]);
         self.providers.open_select = None;
@@ -1271,6 +1365,28 @@ impl Main {
         {
             adding.choose(driver);
             self.follow_label();
+        }
+    }
+
+    /// "Enter manually" and "Local ACP command": the agent is typed in instead of searched for.
+    pub fn configure_agent(&mut self, local: bool) {
+        let Some(adding) = &mut self.providers.adding else {
+            return;
+        };
+        if adding.registry.preparing.is_some() {
+            return;
+        }
+        adding.type_agent(local);
+        self.providers.open_select = None;
+        self.follow_label();
+    }
+
+    /// "Search registry", the way back from typing an agent in.
+    pub fn search_agents(&mut self) {
+        if let Some(adding) = &mut self.providers.adding {
+            adding.manual = false;
+            adding.attempted = false;
+            self.providers.open_select = None;
         }
     }
 
@@ -1324,9 +1440,16 @@ impl Main {
         if adding.saving || adding.registry.preparing.is_some() {
             return;
         }
-        // The registry's agents have no configuration step: past the identity they are added.
+        if step > 0 && adding.selection_error().is_some() {
+            adding.attempted = true;
+            adding.step = 0;
+            return;
+        }
+        // The registry's agents have no configuration step: past the identity they are added,
+        // and one of the registry itself is then signed in to.
         if adding.of_registry() && step > 1 {
-            self.add_provider(true);
+            let sign_in = !adding.of_local_command();
+            self.add_provider(sign_in);
             return;
         }
         if wrong && adding.step <= 1 && step > 1 {
@@ -1348,8 +1471,9 @@ impl Main {
             return;
         }
         adding.attempted = true;
-        if wrong {
-            adding.step = 1;
+        let missing = adding.selection_error().is_some();
+        if wrong || missing {
+            adding.step = usize::from(!missing);
             return;
         }
         adding.saving = true;

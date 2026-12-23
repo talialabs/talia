@@ -10,6 +10,7 @@ use crate::app::notices::Notice;
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::sign_in_view::button;
 
 fn search_field(app: &mut App) -> &mut TextEdit {
     match &mut app.screen {
@@ -89,6 +90,19 @@ fn agent_row(look: &Look, main: &Main, agent: &Agent, preparing: Option<&str>) -
         .child(add)
 }
 
+/// The line above the registry, between the drivers and it.
+pub(crate) fn divider(look: &Look) -> El {
+    let rule = || el().h(1.0).grow(1.0).fill(look.line);
+    let words = text("Or choose from ACP Registry");
+    row()
+        .key("registry-divider")
+        .gap(10.0)
+        .items_center()
+        .child(rule())
+        .child(words.font(TINY).color(look.muted))
+        .child(rule())
+}
+
 /// "Or choose from ACP Registry", under the other drivers.
 pub(crate) fn search(look: &Look, main: &Main) -> Vec<El> {
     let Some(adding) = main.adding_provider() else {
@@ -98,18 +112,6 @@ pub(crate) fn search(look: &Look, main: &Main) -> Vec<El> {
         return Vec::new();
     }
     let registry = &adding.registry;
-    let rule = || el().h(1.0).grow(1.0).fill(look.line);
-    let divider = row()
-        .key("registry-divider")
-        .gap(10.0)
-        .items_center()
-        .child(rule())
-        .child(
-            text("Or choose from ACP Registry")
-                .font(TINY)
-                .color(look.muted),
-        )
-        .child(rule());
     let field = TextInput::new(&registry.search)
         .label("Search ACP Registry")
         .placeholder("Search agents…")
@@ -135,7 +137,25 @@ pub(crate) fn search(look: &Look, main: &Main) -> Vec<El> {
         .build(&look.kit)
         .key("registry-search")
         .radius(8.0);
-    let mut rows = vec![divider, field];
+    let preparing = registry.preparing.is_some();
+    let typed = |key, label, local| {
+        button(
+            look,
+            key,
+            label,
+            ButtonVariant::Neutral,
+            preparing,
+            move |main| main.configure_agent(local),
+        )
+    };
+    let line = row()
+        .key("registry-search-row")
+        .gap(8.0)
+        .items_center()
+        .child(col().grow(1.0).min_w(0.0).child(field))
+        .child(typed("registry-manual", "Enter manually", false))
+        .child(typed("registry-local", "Local ACP command", true));
+    let mut rows = vec![divider(look), line];
     let wrong = registry.prepare_error.as_ref();
     if let Some(words) = wrong.or(registry.search_error.as_ref()) {
         let words = text(words.clone()).font(SMALL).color(look.failed).wrap();
