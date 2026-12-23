@@ -98,6 +98,7 @@ pub mod pdf;
 pub mod pins;
 pub mod places;
 pub mod preferences;
+mod pressure;
 mod proactive;
 pub mod project;
 pub mod project_setup;
@@ -117,6 +118,7 @@ pub mod pull_media;
 pub mod pull_review;
 pub(crate) mod pull_sharing;
 pub mod pull_stack;
+pub mod pull_stacks;
 pub mod pull_talk;
 pub mod pull_timeline;
 pub mod pulls;
@@ -125,6 +127,8 @@ pub mod quotes;
 pub mod read_aloud;
 pub mod recent;
 pub mod releases;
+pub mod rename;
+mod rest;
 pub mod restore;
 pub mod restoring;
 pub mod resume;
@@ -147,6 +151,7 @@ pub mod sign_in;
 pub mod small_menu;
 pub mod snapshot;
 pub(crate) mod snapshot_keys;
+pub mod snapshot_linux;
 pub mod snapshot_settings;
 pub mod snooze_options;
 pub mod spread;
@@ -234,6 +239,8 @@ const LOAD: WakeKey = WakeKey::new(94);
 const BESIDE: WakeKey = WakeKey::new(159);
 /// A command of the iPhone Duo's hinge that is not answered.
 const HINGE: WakeKey = WakeKey::new(180);
+/// A timed hide of a machine's warning ends.
+const PRESSURE: WakeKey = WakeKey::new(251);
 /// How long a chosen answer is shown before the next question, as in the web app.
 const ADVANCE_AFTER: Millis = 200;
 
@@ -246,6 +253,8 @@ pub struct App {
     pub looks: [Look; 2],
     /// The dark look while "Black chrome" has its place in [`Self::looks`].
     black: bool,
+    /// How often the looks were made anew.
+    restyles: u64,
     /// How glyphs are to be drawn, until the next poll tells the window: only a Mac has the choice.
     smoothing: Option<FontSmoothing>,
     /// The theme that is being made or changed; the app wears it meanwhile.
@@ -300,6 +309,7 @@ pub struct App {
     waker: Option<Waker>,
     /// The paired servers. Here and not in [`Main`]: it stays when another one is shown.
     pub machines: machines::State,
+    renaming: Option<rename::Renaming>,
     /// The servers side by side on the window.
     pub(crate) window: beside::Window,
     profile_deletions: Vec<browser_settings_profiles::Deletion>,
@@ -335,6 +345,8 @@ pub struct App {
     pub(crate) sharing: pull_sharing::State,
     /// New threads spread by load.
     pub(crate) spread: spread::State,
+    /// The warning of a strained machine.
+    pub(crate) pressure: pressure::State,
     pub ssh: ssh::State,
 }
 
@@ -687,6 +699,7 @@ impl App {
             quitting: None,
             groups: thread_groups::Groups::default(),
             spread: spread::State::default(),
+            pressure: pressure::State::load(&store),
             ssh: ssh::State::default(),
             screen: Screen::Pairing(Box::default()),
             clipboard: crate::clipboard::picture,
@@ -702,6 +715,7 @@ impl App {
             speaker: None,
             looks: Look::both(&store.device()).map(|look| look.with_icons(&icons)),
             black: false,
+            restyles: 0,
             smoothing: None,
             icons,
             theme_editor: None,
@@ -729,6 +743,7 @@ impl App {
             keeper: None,
             waker: None,
             machines: machines::State::default(),
+            renaming: None,
             window: beside::Window::default(),
             profile_deletions: Vec::new(),
             notices: alerts::Device::default(),
@@ -770,6 +785,10 @@ impl App {
         if self.black {
             looks[1] = Look::chrome(device).with_icons(&self.icons);
         }
+        self.restyles += 1;
+        for look in &mut looks {
+            look.stamp = self.restyles;
+        }
         self.looks = looks;
         self.smoothing = smoothing(device);
     }
@@ -792,6 +811,12 @@ impl App {
     }
 
     #[must_use]
+    /// A switch of this device, also while no server is connected.
+    pub(crate) fn device_on(&self, key: &str) -> bool {
+        self.main()
+            .map_or_else(|| self.store.device().on(key), |main| main.device().on(key))
+    }
+
     pub fn main(&self) -> Option<&Main> {
         let drawn = { self.window.drawing() }.and_then(|at| self.machines.at(at));
         drawn.map_or_else(|| self.front_main(), |(_, main)| Some(main))
@@ -1158,12 +1183,12 @@ impl App {
                     let file = main.definition_file().map_or("", |open| open.name.as_str());
                     file.to_owned()
                 });
-                let secret = main.unsendable_secret();
-                let secret = secret.map(|name| format!("the typed secret of {name}"));
+                let secrets = main.unsendable_secrets().into_iter();
+                let secrets = secrets.map(|name| format!("the typed secret of {name}"));
                 let server = (self.machines.known.iter())
                     .find(|one| one.environment_id == id)
                     .map_or("this server", |one| one.label.as_str());
-                (file.into_iter().chain(secret)).map(move |what| format!("{what} on {server}"))
+                (file.into_iter().chain(secrets)).map(move |what| format!("{what} on {server}"))
             })
             .collect();
         let unsaved = !drafts.is_empty();
@@ -1267,6 +1292,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         asked
     });
     changed |= app.take_pairing();
+    changed |= app.tend_linked(tx);
     let (again, told) = app.releases_tick(app.time());
     changed |= told;
     changed |= app.updater_tick(tx);
@@ -1286,6 +1312,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.tend_server_themes();
     changed |= app.relay_handoff_links();
     changed |= app.relay_adoptions();
+    changed |= app.relay_sought(tx);
     changed |= app.settle_profile_deletions();
     changed |= app.relay_thread_files();
     changed |= app.tend_welcome();
@@ -1307,6 +1334,11 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     });
     changed |= app.machines.wake_parked(now);
     app.follow_agent_rows();
+    let (over, due) = app.pressure_tick(now);
+    changed |= over;
+    if let Some(due) = due {
+        tx.wake_at_unix_key(PRESSURE, due);
+    }
     if let Some(due) = app.glance_tick(now) {
         tx.wake_at_unix_key(MARKS, due);
     }
@@ -1428,6 +1460,7 @@ impl Main {
             wakes.at(VISIT, main.visit(now));
         });
         self.every_pane(|main| {
+            main.forget_failed_visit();
             main.send_due_size(now);
             // A file's page follows what was written, read or closed since.
             main.sync_file_page();
@@ -1453,6 +1486,11 @@ impl Main {
         let (turned, due) = self.link_card_tick(now);
         changed |= turned;
         wakes.at(links::WAKE, due);
+        self.every_pane(|main| {
+            let (turned, due) = main.pull_size_tick(now);
+            changed |= turned;
+            wakes.at(pull_stacks::WAKE, due);
+        });
         let (turned, due) = self.checkout_tick(now);
         changed |= turned;
         wakes.at(starts::pull::WAKE, due);

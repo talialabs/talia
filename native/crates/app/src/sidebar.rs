@@ -32,6 +32,7 @@ use crate::app::palette::Page;
 use crate::app::thread_groups::Entry;
 use crate::app::tidy as app_tidy;
 use crate::app::{App, Main, Screen};
+use crate::broadcast_view;
 use crate::composer;
 use crate::drafts_view;
 use crate::environments;
@@ -46,11 +47,11 @@ use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pages_view;
 use crate::palette_view::keycap;
 use crate::project_setup_view::icon;
-use crate::release_view;
 use crate::row_layout_view::{self, Pieces};
 use crate::thread_groups_view;
 use crate::tidy_view;
 use crate::updates_view;
+use crate::{pressure_view, release_view};
 
 /// The key of the field that renames a thread.
 /// The head of the list, to go back to.
@@ -198,7 +199,12 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         .child(
             pages_view::footer(app, look, main)
                 .key("footer")
-                .children(release_view::sign(app, main, look)),
+                .children(pressure_view::foot(
+                    app,
+                    main,
+                    look,
+                    release_view::sign(app, main, look),
+                )),
         )
         .on_drop_files(tidy_view::dropped)
         .on_drop_hover(tidy_view::held_over)
@@ -225,9 +231,10 @@ fn header(look: &Look, main: &Main, wide: f32) -> El {
             &icons::SIDEBAR,
             "Hide sidebar",
             true,
-            |app, _| {
+            |app, tx| {
                 if let Some(main) = app.main_mut() {
                     main.sidebar_hidden = true;
+                    main.move_panels(tx);
                 }
             },
         ))
@@ -259,7 +266,12 @@ fn rail(main: &Main, look: &Look) -> El {
         .key("sidebar")
         .w(RAIL)
         .h_full()
-        .pt(40.0)
+        // Without the window's buttons there is nothing to stand below.
+        .pt(if main.window_controls_hidden() {
+            12.0
+        } else {
+            40.0
+        })
         .items_center()
         .window_drag()
         .child(tool(
@@ -268,9 +280,10 @@ fn rail(main: &Main, look: &Look) -> El {
             &icons::SIDEBAR,
             "Show sidebar",
             true,
-            |app, _| {
+            |app, tx| {
                 if let Some(main) = app.main_mut() {
                     main.sidebar_hidden = false;
+                    main.move_panels(tx);
                 }
             },
         ))
@@ -417,7 +430,7 @@ fn cards(
                 let key = keys.get(at).map(|it| it.key.clone());
                 key.unwrap_or_default().into()
             },
-            move |app: &App, index| {
+            broadcast_view::rows(move |app: &App, index| {
                 let entry = lines.as_ref().map(|lines| lines.get(index));
                 // Under headings, where a group's thread has a short row.
                 let headed = entry.is_some();
@@ -663,9 +676,13 @@ fn cards(
                 };
                 match renaming {
                     Some(_) => draw(Some(title)),
-                    None => memo(&it.key, version, || draw(None)),
+                    None => memo(
+                        &it.key,
+                        (version, broadcast_view::on(app), look.stamp),
+                        || broadcast_view::shown(app, draw(None)),
+                    ),
                 }
-            },
+            }),
         );
     // As they were where every card is as tall as the others.
     if estimated.is_none() && !arranged {
@@ -945,7 +962,10 @@ pub(crate) fn surface(look: &Look, row: El, it: Row) -> El {
         ..
     } = it;
     let (fill, hover) = if chosen {
-        (look.card, look.card)
+        // The open row's face is laid over below; under the pointer it stays as it is.
+        let face = look.finishes.as_ref().map(|all| all.open.middle());
+        let face = face.unwrap_or(look.card);
+        (face, face)
     } else if draft {
         // Something of it is written and not sent.
         (look.waiting.alpha(0.04), look.hover)
@@ -967,11 +987,7 @@ pub(crate) fn surface(look: &Look, row: El, it: Row) -> El {
         .hover_fill(hover);
     let row = presses(look, row, server, &thread.id);
     let row = glance_card_view::pointed(row, server, &thread.id, CardPart::Row);
-    if chosen {
-        row.box_shadow(look.raised_shadow)
-    } else {
-        row
-    }
+    if chosen { look.open_face(row) } else { row }
 }
 
 /// What a row that is dragged carries: the thread it stands for, and its server.
@@ -1524,9 +1540,13 @@ pub(crate) fn jump_hint(look: &Look, slot: El, keys: &str) -> El {
     )
 }
 
-/// A plain button of this app.
+/// A plain button of this app. Tab reaches it, and Return and Space press it.
 pub fn button(look: &Look, key: &str, words: &str, press: fn(&mut App, &mut Tx)) -> El {
     el().key(key)
+        .role("button")
+        .label(words)
+        .focusable(true)
+        .press_on_return()
         .self_start()
         .h(28.0)
         .px(10.0)

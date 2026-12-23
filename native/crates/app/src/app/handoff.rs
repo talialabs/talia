@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use rune::Tx;
 use serde_json::Value;
+use talia_native_client::background;
 use talia_native_client::commits::refusal_words;
 use talia_native_client::handoff::{self, Handoff, Link, Target};
 use talia_native_client::shell::ThreadRow;
@@ -135,6 +136,18 @@ impl Main {
             && self.handoff.may_move != Some(false)
             && Handoff::may_start(row.handoff.as_deref());
         offered.then(|| !row.is_running() && !self.handoff.moving.contains_key(&row.id))
+    }
+
+    /// Whether the warning of a strained machine offers "Move": the server says what blocks a
+    /// move (`hostReportsMoveBlockers`), and nothing blocks this one now (`threadCanMoveNow`).
+    #[must_use]
+    pub(crate) fn can_move_now(&self, row: &ThreadRow) -> bool {
+        let capabilities = &self.server_config().value()["environment"]["capabilities"];
+        let mut tasks = row.background.iter().flat_map(|tasks| tasks.iter());
+        capabilities["threadHandoffBlocked"] == true
+            && self.continue_elsewhere(row) == Some(true)
+            && !row.move_blocked
+            && !tasks.any(|task| task.kind == Some(background::Kind::Subagent))
     }
 
     pub fn ask_move(&mut self, thread: &str) {
@@ -503,7 +516,7 @@ impl App {
 
     /// The user who moved a thread makes it theirs where it landed, when this app has its own
     /// connection there (`peerLinks.ts`, `start`); else the thread offers that itself. A failure
-    /// says nothing, as there. True when something was sent.
+    /// says nothing, as there, but for a session that may not. True when something was sent.
     pub(super) fn relay_adoptions(&mut self) -> bool {
         let mut arrived = Vec::new();
         for server in self.all_servers() {
@@ -514,7 +527,11 @@ impl App {
         let mut sent = false;
         for (environment, thread) in arrived {
             if let Some(there) = self.server_mut(&environment) {
-                there.call(handoff::adopt(&thread), |_, _| {});
+                there.call(handoff::adopt(&thread), |main, answer| {
+                    if let Err(refusal) = answer {
+                        main.say_denied("Could not make it a normal thread", &refusal);
+                    }
+                });
                 sent = true;
             }
         }

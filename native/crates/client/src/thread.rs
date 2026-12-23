@@ -2,6 +2,7 @@
 
 pub mod agent;
 pub mod agent_model;
+mod latest;
 mod limit;
 pub mod panel;
 pub mod task_line;
@@ -107,6 +108,9 @@ pub struct RunTimes {
     /// A stop was asked for in the run, or landed in it (`interruptedRunIds`), whatever became of
     /// the run: that of a stopped subagent stands in a turn that goes on to its end.
     pub stop_asked: bool,
+    /// The thread stands at a usage limit with this run (`usageLimitRunId`): the rows that said so
+    /// are left out, so the run has to say it.
+    pub limited: bool,
     /// Its workspace could not be prepared, or was stopped while it was, and that can be tried
     /// again.
     pub retry_preparation: bool,
@@ -651,6 +655,18 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
     }
 }
 
+/// The preparation of a run's workspace, which the web app gives no row: the command that ran it,
+/// however it ended, and what a stop of it took back (`turnItemIsWorkspacePreparation`). A failure
+/// of it stays, with its Retry. Upstream shows one with `deferredWork`, which is never asked for.
+fn preparation_step(item: &TurnItem) -> bool {
+    match (item.kind.as_str(), item.status.as_str()) {
+        ("command_execution", _) => item.input == "Preparing workspace",
+        ("run_interrupt_request" | "run_interrupt_result", "cancelled") => true,
+        ("error", "cancelled") => item.failure["code"] == "workspace_preparation_failed",
+        _ => false,
+    }
+}
+
 /// An item with what decides about its place.
 #[derive(Clone, Debug)]
 struct Entry {
@@ -799,7 +815,11 @@ impl Entry {
         let refusal = limit::Refusal::of(&item);
         let list = task_list(&item);
         let limit = item.kind == "error" && item.failure["class"] == "usage_limit";
-        let kind = kind(&mut item, local);
+        let kind = if preparation_step(&item) {
+            None
+        } else {
+            kind(&mut item, local)
+        };
         let message = item.message_id.take();
         let interrupt = item.kind == "run_interrupt_request";
         let asked = item.started_at.as_ref().or(item.updated_at.as_ref());
@@ -1651,11 +1671,12 @@ impl ThreadFold {
             .filter(|entry| {
                 let kind = entry.wire.kind.as_str();
                 matches!(kind, "run_interrupt_request" | "run_interrupt_result")
+                    && entry.wire.status != "cancelled"
                     && self.is_visible(entry, starting)
             })
             .filter_map(|entry| entry.wire.run.as_deref())
             .collect();
-        let repeats = limit::repeats(
+        let (limited, repeats) = limit::repeats(
             &self.runs,
             &self.entries,
             &self.sessions,
@@ -1673,6 +1694,7 @@ impl ThreadFold {
             runs: { self.runs.iter() }
                 .map(|run| RunTimes {
                     stop_asked: stops.contains(run.id.as_str()),
+                    limited: limited.as_deref() == Some(run.id.as_str()),
                     retry_preparation: self.retries_preparation(run),
                     ..run_times(run)
                 })
@@ -1696,12 +1718,7 @@ impl ThreadFold {
             tasks: self.tasks(),
             task_line: self.task_line(),
             resume: self.resume(),
-            stamps: Arc::new(
-                self.entries
-                    .iter()
-                    .map(|entry| entry.stamp.clone())
-                    .collect(),
-            ),
+            stamps: Arc::new(self.stamps()),
         }
     }
 
@@ -1862,6 +1879,38 @@ impl ThreadFold {
             return Arc::new(item);
         }
         Arc::clone(item)
+    }
+
+    /// Each item's times, and the superseded attempt it was made in: that of its node, or of the
+    /// provider's turn it came in.
+    fn stamps(&self) -> crate::timeline::Stamps {
+        let superseded: Vec<_> = (self.attempts.iter())
+            .filter(|attempt| attempt.status == "superseded")
+            .map(|attempt| {
+                let of = crate::timeline::Superseded {
+                    id: attempt.id.clone(),
+                    ended: attempt
+                        .completed_at
+                        .as_deref()
+                        .and_then(crate::time::millis),
+                };
+                (attempt, Arc::new(of))
+            })
+            .collect();
+        (self.entries.iter())
+            .map(|entry| {
+                let (id, mut stamp) = entry.stamp.clone();
+                let wire = &entry.wire;
+                stamp.attempt = { superseded.iter() }
+                    .find(|(attempt, _)| {
+                        wire.run.as_ref() == Some(&attempt.run_id)
+                            && (wire.node.as_ref() == Some(&attempt.root_node_id)
+                                || wire.turn.is_some() && wire.turn == attempt.provider_turn_id)
+                    })
+                    .map(|(_, of)| Arc::clone(of));
+                (id, stamp)
+            })
+            .collect()
     }
 
     fn run_stop(&self) -> Option<RunStop> {
@@ -2043,6 +2092,7 @@ fn run_times(run: &Run) -> RunTimes {
         started: optional(run.started_at.as_ref()).or(optional(run.requested_at.as_ref())),
         completed: optional(run.completed_at.as_ref()),
         stop_asked: false,
+        limited: false,
         retry_preparation: false,
     }
 }

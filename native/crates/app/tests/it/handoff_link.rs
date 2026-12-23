@@ -194,3 +194,42 @@ fn a_move_that_arrives_is_taken_over_where_it_landed() {
         .collect();
     assert_eq!(taken, [&json!({"threadId": "thread:import:t1"})]);
 }
+
+#[test]
+fn a_move_that_may_not_be_taken_over_says_why_where_the_person_is() {
+    let mut runtime = two_servers();
+    choose_far(&mut runtime);
+    press(&mut runtime, "Link and move");
+    make_code(&mut runtime, code());
+    heard(&mut runtime, LINK, Ok(json!({})));
+    let departed = json!({"state": "departed", "environmentId": "env-far",
+        "threadId": "thread:import:t1"});
+    heard(&mut runtime, START, Ok(departed));
+    let why = "The authenticated token is missing required scope: orchestration:operate.";
+    runtime.update(|app, _| {
+        let far = app.scripted_aside("env-far").expect("Far");
+        let Server::Scripted(actions) = &far.server else {
+            panic!("a scripted server");
+        };
+        let number = actions.iter().find_map(|action| match action {
+            Action::Call { number, call } if call.method == "threadHandoff.adopt" => Some(*number),
+            _ => None,
+        });
+        let number = number.expect("taken over");
+        let answer = Err(Refusal {
+            tag: "EnvironmentAuthorizationError".to_owned(),
+            text: why.to_owned(),
+        });
+        far.heard(Event::Answered { number, answer });
+    });
+    runtime.frame(crate::FRAME);
+    settle(&mut runtime);
+    let said = runtime.state.main().expect("the screen").notices_said();
+    let text = format!("Far: {why}");
+    assert!(
+        said.iter().any(|(_, title, words)| {
+            title == "Could not make it a normal thread" && words.as_deref() == Some(&text)
+        }),
+        "{said:?}"
+    );
+}

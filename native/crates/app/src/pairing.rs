@@ -37,6 +37,8 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
         })
         .on_submit(|app: &mut App, _: &mut Tx| app.pair())
         .build(&look.kit)
+        // It carries a pairing code, which the web app's own field for one masks.
+        .data(crate::broadcast_view::Mask::Field)
         .key(FIELD);
     // Not for a field that a link filled: a Return on its way would connect to where it leads.
     let field = if pairing.filled.is_none() {

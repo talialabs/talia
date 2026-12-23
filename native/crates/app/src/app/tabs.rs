@@ -724,6 +724,10 @@ impl Main {
     /// With the first list of threads: opens what was open the last time. True when that was a
     /// thread.
     pub(super) fn resume_tabs(&mut self) -> bool {
+        linked::State::keeping_gone_to(self, Self::resume_kept_tabs)
+    }
+
+    fn resume_kept_tabs(&mut self) -> bool {
         let kept = std::mem::take(&mut self.tabs.kept);
         if self.view.shell.copied {
             self.tabs.unsure = true;
@@ -1011,7 +1015,7 @@ impl Main {
             self.close_page();
             return true;
         }
-        if self.close_picked() {
+        if self.close_picked() || self.close_shown_panel_tab() {
             return true;
         }
         let tab = self.shown_tab().map(|tab| tab.id.clone());

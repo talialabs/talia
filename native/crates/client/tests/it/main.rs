@@ -1,6 +1,7 @@
 //! The client against the real server with a scripted `claude`.
 
 mod approval_text;
+mod broadcast;
 mod comment_help;
 mod composer_tokens;
 mod device_settings;
@@ -21,6 +22,11 @@ mod raw_audio;
 mod returns;
 #[cfg(unix)]
 mod snapshot;
+#[cfg(unix)]
+mod snapshot_linux;
+mod snapshot_linux_desktops;
+#[cfg(all(unix, not(target_os = "macos")))]
+mod snapshot_linux_system;
 mod spread;
 mod ssh;
 mod thread_groups;

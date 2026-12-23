@@ -11,12 +11,12 @@ use talia_contracts_rpc::{
 };
 use talia_prims::{Clock as _, DateTimeUtc, SystemClock};
 use talia_store::rusqlite::Connection;
-use talia_store::{Options, StateDir, Store};
+use talia_store::{Options, OwnerLock, StateDir, Store};
 
 use crate::busy;
 use crate::client::Client;
 use crate::first_turn::use_fake_claude;
-use crate::server::{Home, Server, path};
+use crate::server::{Home, PATIENCE, Server, command, path};
 
 /// `sha256` of "antigravity", the id of the first account.
 const PROFILE: &str = "providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp";
@@ -82,8 +82,9 @@ async fn used_home(source: &Path) -> PathBuf {
     state
 }
 
-async fn import(home: &Home, source: &Path) -> Output {
-    tokio::process::Command::new(env!("CARGO_BIN_EXE_talia"))
+fn import_command(home: &Home, source: &Path) -> tokio::process::Command {
+    let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_talia"));
+    command
         .env_clear()
         .env("PATH", path())
         .env("HOME", home.path().join("home"))
@@ -93,10 +94,13 @@ async fn import(home: &Home, source: &Path) -> Output {
         .arg(source)
         .arg("--to")
         .arg(home.base_dir())
-        .stdin(Stdio::null())
-        .output()
-        .await
-        .expect("the import runs")
+        .stdin(Stdio::null());
+    command
+}
+
+async fn import(home: &Home, source: &Path) -> Output {
+    let ran = import_command(home, source).output().await;
+    ran.expect("the import runs")
 }
 
 /// Every file below `folder` with its checksum. Not read here: a process that closes
@@ -318,4 +322,89 @@ async fn a_thread_that_was_moving_stays_and_nothing_starts_for_it() {
              WHERE payload_json ->> '$.text' LIKE '%the move failed%'";
         assert_eq!(count(told, thread), 0, "{thread}");
     }
+}
+
+/// An import of a T3 Code home that stands still before its end, and what it
+/// says: its `settings.json` is a pipe that nothing has written to yet.
+async fn import_under_way(
+    home: &Home,
+) -> (tokio::process::Child, crate::server::Log, PathBuf, PathBuf) {
+    let source = home.path().join("source");
+    let state = StateDir::new(source.join("userdata"));
+    let store = Store::open(Options::new(state.clone())).await;
+    store.expect("a database").close().await;
+    let settings = state.path().join("settings.json");
+    let made = tokio::process::Command::new("mkfifo")
+        .arg(&settings)
+        .status();
+    assert!(made.await.expect("mkfifo runs").success());
+    let mut import = import_command(home, &source)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .expect("the import starts");
+    let mut log = crate::server::Log::follow(import.stderr.take().expect("a pipe"));
+    let copying = log.wait(|line| line.starts_with("Copying attachments").then_some(()));
+    let copying = tokio::time::timeout(PATIENCE, copying).await;
+    assert!(copying.ok().flatten().is_some(), "{}", log.text());
+    (import, log, source, settings)
+}
+
+/// A server that started here would have made `userdata` its own, and the
+/// import would end with nothing to show for it.
+#[tokio::test]
+async fn no_server_starts_on_a_folder_while_an_import_runs_into_it() {
+    let home = Home::new();
+    let (mut import, log, _, settings) = import_under_way(&home).await;
+
+    let refused = tokio::time::timeout(PATIENCE, command(&home).output()).await;
+    let refused = refused.expect("no waiting").expect("the server runs");
+    let said = String::from_utf8_lossy(&refused.stderr);
+    assert_eq!(refused.status.code(), Some(78), "{said}");
+    assert!(
+        said.contains("`talia import` is copying data into") && said.lines().count() == 1,
+        "{said}"
+    );
+    // A server of another version asks only for this.
+    let owned = OwnerLock::acquire(&StateDir::new(home.state_dir()));
+    assert!(owned.is_err(), "the data is not owned");
+
+    tokio::fs::write(&settings, "{}")
+        .await
+        .expect("the settings");
+    let ended = tokio::time::timeout(PATIENCE, import.wait()).await;
+    let ended = ended.expect("the import ends").expect("a status");
+    assert!(ended.success(), "{}", log.text());
+    Server::start(&home).await.stop().await;
+}
+
+#[tokio::test]
+async fn what_a_killed_import_held_does_not_stop_a_server() {
+    let home = Home::new();
+    let (mut import, ..) = import_under_way(&home).await;
+    import.kill().await.expect("killed");
+    assert!(home.state_dir().join("server-owner.sqlite").exists());
+
+    Server::start(&home).await.stop().await;
+}
+
+#[tokio::test]
+async fn an_import_into_the_folder_of_a_running_server_is_refused_at_once() {
+    let home = Home::new();
+    let source = home.path().join("source");
+    let state = StateDir::new(source.join("userdata"));
+    let store = Store::open(Options::new(state)).await;
+    store.expect("a database").close().await;
+    let server = Server::start(&home).await;
+
+    let done = import(&home, &source).await;
+
+    let said = String::from_utf8_lossy(&done.stderr);
+    assert_eq!(done.status.code(), Some(1), "{said}");
+    assert!(
+        said.starts_with("Nothing was imported. A talia is running on"),
+        "{said}"
+    );
+    server.stop().await;
 }

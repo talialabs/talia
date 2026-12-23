@@ -10,6 +10,12 @@
 //! Each record is also in the runtime directory of the user, in a folder named
 //! after the slice. That one stays when the state directory is moved away with
 //! its server running, so a server at the same path finds it.
+//!
+//! A record names its slice. One of another slice, for example in a copy of a
+//! state directory, says nothing about this one. Nor does one of another process
+//! namespace that is only in the state directory: a container or a WSL
+//! distribution that was started again has the same boot and another namespace,
+//! and its runtime directory is new.
 
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -30,6 +36,9 @@ struct Record {
     boot: String,
     /// In another namespace the id means another process.
     pid_namespace: String,
+    /// The slice of its agents. An earlier version named none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    slice: Option<String>,
 }
 
 /// In the folder of the records: the process id and the start of the last server
@@ -122,6 +131,8 @@ pub(crate) struct Owners {
     pub folder: PathBuf,
     /// The same records in the runtime directory, if there is one.
     pub runtime: Option<PathBuf>,
+    /// The slice of this server's agents.
+    pub slice: String,
 }
 
 /// The records of servers that are gone.
@@ -179,6 +190,7 @@ impl Owners {
             pid_namespace: std::fs::read_link(self.proc.join("self/ns/pid"))?
                 .display()
                 .to_string(),
+            slice: Some(self.slice.clone()),
         })
     }
 
@@ -228,10 +240,23 @@ impl Owners {
             }
             let doubt = |why: String| format!("{}: {why}", path.display());
             let text = std::fs::read_to_string(&path).map_err(|it| doubt(it.to_string()))?;
-            let record: Record = serde_json::from_str(&text).map_err(|it| doubt(it.to_string()))?;
+            let mut record: Record =
+                serde_json::from_str(&text).map_err(|it| doubt(it.to_string()))?;
+            if record.slice.as_ref().is_some_and(|it| *it != self.slice) {
+                continue;
+            }
+            record.slice.clone_from(&me.slice);
             if record != me && record.boot == me.boot {
                 if record.pid_namespace != me.pid_namespace {
-                    return Err(doubt("a server in another container".to_owned()));
+                    // Its process id means nothing here. A server that shares
+                    // the runtime directory has its record there too, which is
+                    // looked at in its turn. Without one nothing can be told.
+                    let runtime = self.runtime.as_deref();
+                    if runtime.is_none_or(|runtime| path.parent() == Some(runtime)) {
+                        return Err(doubt("a server in another container".to_owned()));
+                    }
+                    // Nor is it a server that is gone.
+                    continue;
                 }
                 let now = started(&self.proc, record.pid).map_err(|it| doubt(it.to_string()))?;
                 if now.as_ref() == Some(&record.start_time) {

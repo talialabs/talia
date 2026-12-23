@@ -121,7 +121,7 @@ impl State {
             return None;
         }
         if self.work.follows
-            && let Some(follow) = self.follow_child(session, params, out, now)
+            && let Some(follow) = self.follow_child(flavor, session, params, out, now)
         {
             return follow;
         }

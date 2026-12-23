@@ -1,7 +1,9 @@
 //! The themes of the page Appearance (`ThemeSettings.tsx`, `ThemeImportDialog.tsx`) and the theme
 //! editor, which lies over the window so that what it changes is seen (`ThemeEditorPanel.tsx`).
 
-use rune::{Color, El, FileDialogOptions, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
+use rune::{
+    Color, El, FileDialogOptions, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text,
+};
 use rune_kit::{Button, ButtonVariant, ControlSize, TextArea, TextInput};
 use talia_native_client::theme_preview::Colors;
 use talia_native_client::themes::{self, Mode, Theme};
@@ -11,7 +13,9 @@ use crate::app::theme_previews::CLASSIC;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE, painted};
+use crate::opened::opened;
 use crate::settings_page::{CONTENT, card, heading, switch};
+use crate::theme_collections;
 use crate::theme_previews::{self, Half};
 use crate::theme_search_view;
 
@@ -26,14 +30,19 @@ fn button(words: &str, variant: ButtonVariant) -> Button {
 }
 
 /// A button that does `act` to the app.
-fn act(look: &Look, key: String, words: &str, act: impl Fn(&mut App) + Clone + 'static) -> El {
+pub(crate) fn act(
+    look: &Look,
+    key: String,
+    words: &str,
+    act: impl Fn(&mut App) + Clone + 'static,
+) -> El {
     button(words, ButtonVariant::Neutral)
         .on_press(act)
         .build(&look.kit)
         .key(key)
 }
 
-fn save_file(id: String) -> impl Fn(&mut App, &mut Tx) + Clone {
+pub(crate) fn save_file(id: String) -> impl Fn(&mut App, &mut Tx) + Clone {
     move |_: &mut App, tx: &mut Tx| {
         let id = id.clone();
         let options = FileDialogOptions {
@@ -79,8 +88,27 @@ fn halves(look: &Look, key: &str, id: &str, theme: &Theme, picked: [bool; 2]) ->
         .children(circles)
 }
 
+/// The theme worn in light and in dark mode, by what the device keeps of the choice.
+type Worn = [Option<String>; 2];
+
+fn worn_now(main: &Main) -> Worn {
+    Mode::BOTH.map(|mode| {
+        themes::chosen(main.device(), mode)?;
+        let held = main.device().value(themes::half(mode));
+        held.as_str().map(str::to_owned)
+    })
+}
+
 /// One theme: its colours, its name, and what can be done with it. `id` is "" for the app's own.
-fn entry(look: &Look, main: &Main, id: &str, theme: &Theme, installed: bool, width: f32) -> El {
+fn entry(
+    look: &Look,
+    main: &Main,
+    on: &Worn,
+    id: &str,
+    theme: &Theme,
+    installed: bool,
+    width: f32,
+) -> El {
     let key = if id.is_empty() { "t3-code" } else { id }.to_owned();
     // The own look's card turns to the classic colours, and is then the classic theme's.
     let classic = id.is_empty() && main.classic_shown();
@@ -97,11 +125,7 @@ fn entry(look: &Look, main: &Main, id: &str, theme: &Theme, installed: bool, wid
     } else {
         theme.label.clone()
     };
-    let worn = Mode::BOTH.map(|mode| {
-        let held = main.device().value(themes::half(mode));
-        let held = held.as_str().unwrap_or_default();
-        themes::chosen(main.device(), mode).map_or(id.is_empty(), |_| held == id)
-    });
+    let worn = [0, 1].map(|at| on[at].as_deref().map_or(id.is_empty(), |held| held == id));
     let in_use = match worn {
         [true, true] => Some("In use"),
         [true, false] => Some("In use in light mode"),
@@ -145,6 +169,12 @@ fn entry(look: &Look, main: &Main, id: &str, theme: &Theme, installed: bool, wid
         )
         .on_press(move |app: &mut App| app.choose_theme(&chosen));
     let removing = main.theme_imports().removing.as_deref() == Some(id);
+    // The question takes the button's place, and the button the question's: the keyboard goes
+    // with them.
+    let (ask, keep) = (
+        format!("theme-remove-{key}"),
+        format!("theme-remove-no-{key}"),
+    );
     let actions = if removing {
         let gone = id.to_owned();
         vec![
@@ -154,11 +184,20 @@ fn entry(look: &Look, main: &Main, id: &str, theme: &Theme, installed: bool, wid
                 .build(&look.kit)
                 .key(format!("theme-remove-yes-{key}"))
                 .label(format!("Remove {label}")),
-            act(look, format!("theme-remove-no-{key}"), "Keep", |app| {
-                if let Some(main) = app.main_mut() {
-                    main.ask_to_remove_theme(None);
-                }
-            }),
+            // It has the keyboard, so that a second press of the key that asked says no.
+            opened(
+                button("Keep", ButtonVariant::Neutral)
+                    .on_press(move |app: &mut App, tx: &mut Tx| {
+                        if let Some(main) = app.main_mut() {
+                            main.ask_to_remove_theme(None);
+                            tx.focus_when_shown(ask.as_str(), false);
+                        }
+                    })
+                    .build(&look.kit)
+                    .key(keep.clone())
+                    .press_on_return(),
+                keep,
+            ),
         ]
     } else {
         let mut actions = Vec::new();
@@ -191,12 +230,16 @@ fn entry(look: &Look, main: &Main, id: &str, theme: &Theme, installed: bool, wid
         if installed {
             let gone = id.to_owned();
             actions.push(
-                act(look, format!("theme-remove-{key}"), "Remove", move |app| {
-                    if let Some(main) = app.main_mut() {
-                        main.ask_to_remove_theme(Some(&gone));
-                    }
-                })
-                .label(format!("Remove {}", theme.label)),
+                button("Remove", ButtonVariant::Neutral)
+                    .on_press(move |app: &mut App, tx: &mut Tx| {
+                        if let Some(main) = app.main_mut() {
+                            main.ask_to_remove_theme(Some(&gone));
+                            tx.focus_when_shown(keep.as_str(), false);
+                        }
+                    })
+                    .build(&look.kit)
+                    .key(ask)
+                    .label(format!("Remove {}", theme.label)),
             );
         }
         actions
@@ -535,15 +578,25 @@ pub(crate) fn section(look: &Look, main: &Main) -> El {
     let installed = themes::installed(main.device());
     let width = (CONTENT - 2.0 * 16.0 - 2.0 - (ACROSS - 1) as f32 * 8.0) / ACROSS as f32;
     let own = own_look();
-    let mut cards = vec![entry(look, main, "", &own, false, width)];
+    let on = worn_now(main);
+    let mut cards = vec![entry(look, main, &on, "", &own, false, width)];
     // The classic colours are not a card of their own: the own look's turns to them.
     let built = themes::built_in()
         .iter()
         .filter(|theme| theme.id != CLASSIC);
-    cards.extend(built.map(|theme| entry(look, main, &theme.id, theme, false, width)));
+    cards.extend(built.map(|theme| entry(look, main, &on, &theme.id, theme, false, width)));
     let published = themes::published(main.device());
-    cards.extend((published.iter()).map(|theme| entry(look, main, &theme.id, theme, false, width)));
-    cards.extend((installed.iter()).map(|theme| entry(look, main, &theme.id, theme, true, width)));
+    cards.extend(
+        (published.iter()).map(|theme| entry(look, main, &on, &theme.id, theme, false, width)),
+    );
+    cards.extend(
+        theme_collections::groups(&installed)
+            .into_iter()
+            .map(|group| match group.as_slice() {
+                [theme] => entry(look, main, &on, &theme.id, theme, true, width),
+                group => theme_collections::card(look, main, group, width),
+            }),
+    );
     let mut rows = Vec::new();
     let mut cards = cards.into_iter();
     loop {
@@ -572,6 +625,20 @@ pub(crate) fn section(look: &Look, main: &Main) -> El {
 
 fn name_field(app: &mut App) -> &mut TextEdit {
     app.theme_name()
+}
+
+fn filter_field(app: &mut App) -> &mut TextEdit {
+    app.theme_filter()
+}
+
+/// Escape empties a filter that has words, and only then closes the editor.
+fn filter_key(app: &mut App, event: &KeyEvent, _: &mut Tx) -> bool {
+    let filter = app.theme_filter();
+    if event.key != Key::Escape || filter.text.is_empty() {
+        return false;
+    }
+    *filter = TextEdit::new("");
+    true
 }
 
 fn color_field(mode: Mode, role: &'static str) -> impl for<'a> Fn(&'a mut App) -> &'a mut TextEdit {
@@ -628,7 +695,11 @@ pub(crate) fn editor(app: &App, dark: bool, height: f32) -> Option<El> {
     };
     let name = TextInput::new(&editor.name)
         .label("Theme name")
-        .placeholder("My theme")
+        .placeholder(if editor.editing.is_some() {
+            "Theme name"
+        } else {
+            "e.g. Rosewood"
+        })
         .width(None)
         .autofocus()
         .on_edit(name_field)
@@ -682,15 +753,45 @@ pub(crate) fn editor(app: &App, dark: bool, height: f32) -> Option<El> {
             ),
     ];
     if advanced {
+        let filter = TextInput::new(&editor.filter)
+            .label("Filter colors")
+            .placeholder("Filter colors")
+            .width(None)
+            .leading_icon(&icons::SEARCH)
+            .leading_icon_size(14.0)
+            .on_edit(filter_field)
+            .build(&look.kit)
+            .key("theme-filter")
+            .on_key_preview(filter_key);
+        body.push(filter);
+        let query = editor.filter.text.trim().to_lowercase();
+        let mut none = true;
         for (group, roles) in GROUPS {
+            let mut rows = roles.iter();
+            let rows: Vec<El> = rows
+                .by_ref()
+                .filter(|(_, name)| name.to_lowercase().contains(&query))
+                .filter_map(|(role, name)| color(look, editor, mode, role, name))
+                .collect();
+            if rows.is_empty() {
+                continue;
+            }
+            none = false;
             body.push(
                 text(group)
                     .key(format!("group-{group}"))
                     .font(TINY)
                     .color(look.muted),
             );
-            let rows = roles.iter();
-            body.extend(rows.filter_map(|(role, name)| color(look, editor, mode, role, name)));
+            body.extend(rows);
+        }
+        if none {
+            body.push(
+                text("No matches.")
+                    .key("theme-filter-none")
+                    .font(TINY)
+                    .color(look.muted),
+            );
         }
     } else {
         body.push(
@@ -725,7 +826,7 @@ pub(crate) fn editor(app: &App, dark: bool, height: f32) -> Option<El> {
             },
         ));
     let foot = row().key("theme-editor-foot").px(14.0).py(10.0).child(
-        button("Save theme", ButtonVariant::Contrast)
+        button(app.theme_save_words(mode), ButtonVariant::Contrast)
             .on_press(move |app: &mut App| app.save_theme(mode))
             .build(&look.kit)
             .key("theme-save")

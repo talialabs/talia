@@ -210,7 +210,11 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("composer.sendBackground", Reach::Thread, |main, tx| {
         send_on(main, tx, Then::New)
     }),
-    ("composer.stash", Reach::Thread, |main, _| main.stash_key()),
+    // In another field, such as a file's editor, ⌘S is that field's, and the message stays.
+    ("composer.stash", Reach::Thread, |main, tx| {
+        let elsewhere = tx.text_focused() && !tx.focus_within(composer::FIELD);
+        !elsewhere && main.stash_key()
+    }),
     ("commandPalette.toggle", Reach::Everywhere, |_, _| false),
     // Done in [`press`]: which machines have the project is the whole app's.
     ("composer.cycleHost", Reach::Thread, |_, _| false),
@@ -403,8 +407,9 @@ const DONE: &[(&str, Reach, Run)] = &[
         Reach::Thread,
         surfaces::toggle_fill,
     ),
-    ("sidebar.toggle", Reach::Everywhere, |main, _| {
+    ("sidebar.toggle", Reach::Everywhere, |main, tx| {
         main.sidebar_hidden = !main.sidebar_hidden;
+        main.move_panels(tx);
         true
     }),
     ("layout.fill", Reach::List, tabs_view::fill),
@@ -488,7 +493,8 @@ const DONE: &[(&str, Reach, Run)] = &[
         commands::steer_queued(main)
     }),
     ("thread.stop", Reach::Thread, |main, _| commands::stop(main)),
-    ("threadPanel.toggle", Reach::Thread, |main, _| {
+    ("threadPanel.toggle", Reach::Thread, |main, tx| {
+        main.move_panels(tx);
         commands::toggle_details(main)
     }),
     ("usage.cost", Reach::List, |main, tx| {
