@@ -192,6 +192,9 @@ fn approval(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
         _ => "Approve",
     };
     let head = main.pull_page()?.seen_head().map(str::to_owned);
+    // The question is that of one page of one server: the same button of a page beside it is
+    // elsewhere too, and leaves that page's own question.
+    let (pane, own) = (main.keyboard_pane(), page.clone());
     let button = Button::new(words)
         .variant(ButtonVariant::Neutral)
         .disabled(matches!(offered, Approval::Sending | Approval::Unsure))
@@ -204,11 +207,11 @@ fn approval(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
         .min_w(140.0)
         .key("pull-head-approve")
         // The question ends with a press anywhere else.
-        .on_any_press(|app: &mut App, _, at, _| {
-            if at.x < 0.0 || at.y < 0.0 || at.x > at.w || at.y > at.h {
-                act(app, |main| {
-                    main.disarm_pull_approval();
-                });
+        .on_any_press(move |app: &mut App, _, at, _| {
+            if (at.x < 0.0 || at.y < 0.0 || at.x > at.w || at.y > at.h)
+                && let Some(main) = app.main_with_mut(pane)
+            {
+                main.disarm_pull_approval_of(&own);
             }
         });
     Some(helped(button))

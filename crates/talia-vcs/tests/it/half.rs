@@ -290,6 +290,27 @@ async fn a_worktree_that_is_being_made_is_waited_for() -> Result<()> {
     let said = tokio::time::timeout(Duration::from_secs(10), asked).await??;
     let still = "This worktree is still being made. Try again when it is done.";
     assert_eq!(said.as_deref(), Some(still));
+    // Nor is it removed with a command named.
+    let there = at.clone();
+    let removal = remove(&server, &there);
+    tokio::pin!(removal);
+    let said = loop {
+        let looks = async {
+            for _ in 0..20 {
+                server.restores.unfinished(server.root.as_ref()).await;
+            }
+        };
+        tokio::select! {
+            said = &mut removal => break said?,
+            () = looks => {}
+        }
+        // In small steps, so that no git command of the removal runs into its
+        // own limit.
+        tokio::time::pause();
+        tokio::time::advance(Duration::from_secs(2)).await;
+        tokio::time::resume();
+    };
+    assert_eq!(said.as_deref(), Some(still));
 
     let restores = server.restores.clone();
     let asked = tokio::spawn(async move { restores.unfinished(&at).await });
@@ -425,5 +446,122 @@ async fn the_command_works_for_a_bare_repository_that_git_must_be_told_of() -> R
     assert!(said.contains(&named), "{said}");
     run_the_command(&server, &said)?;
     assert!(!at.exists());
+    Ok(())
+}
+
+/// What the removal of the worktree at `at` says, when somebody asks for it
+/// with its thread.
+async fn remove(server: &Server, at: &Path) -> Result<Option<String>> {
+    let cwd = format!("{}/repo", server.root);
+    let payload = json!({ "cwd": cwd, "path": at.to_str(), "force": true });
+    let exit = server.call("vcs.removeWorktree", payload).await;
+    let said = exit["cause"][0]["error"]["message"].as_str();
+    ensure!(said.is_some() || exit["_tag"] == "Success", "{exit}");
+    Ok(said.map(str::to_owned))
+}
+
+#[tokio::test]
+async fn the_removal_of_a_half_worktree_names_the_command_that_works() -> Result<()> {
+    let server = server().await?;
+    killed(&server, "one")?;
+    let at = Path::new(&server.root).join(folder("one"));
+
+    let said = remove(&server, &at).await?.context("it is removed")?;
+    assert!(said.starts_with(UNFINISHED), "{said}");
+    let command = format!(
+        "`git -C '{}/repo' worktree remove -f -f '{}'` removes it. ",
+        server.root,
+        at.display()
+    );
+    assert!(said.contains(&command), "{said}");
+    assert!(at.exists());
+
+    run_the_command(&server, &said)?;
+    assert!(!at.exists());
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_removal_of_a_locked_worktree_names_no_command() -> Result<()> {
+    let server = server().await?;
+    let at = Path::new(&server.root).join(folder("one"));
+    server.sh(&format!(
+        "git -C repo worktree add -q -b one ../{}",
+        folder("one")
+    ))?;
+    for (lock, sentence) in [
+        ("", "The worktree is locked, so it stays."),
+        (
+            "--reason 'on a stick'",
+            "The worktree is locked, so it stays. Lock reason: on a stick",
+        ),
+        // Latin-1.
+        (
+            "--reason \"$(printf 'caf\\351')\"",
+            "The worktree is locked, so it stays. Lock reason: caf\u{fffd}",
+        ),
+    ] {
+        server.sh(&format!(
+            "git -C repo worktree lock {lock} ../{}",
+            folder("one")
+        ))?;
+        // With nothing unsaved, and with something.
+        for work in ["true", "echo mine > kept"] {
+            server.sh(&format!("cd {}; {work}", folder("one")))?;
+            let said = remove(&server, &at).await?;
+            assert_eq!(said.as_deref(), Some(sentence));
+        }
+        server.sh(&format!(
+            "rm {0}/kept; git -C repo worktree unlock ../{0}",
+            folder("one")
+        ))?;
+    }
+
+    // Unlocked and with unsaved work: the sentence as it was.
+    server.sh(&format!("echo mine > {}/kept", folder("one")))?;
+    let said = remove(&server, &at).await?.context("it is removed")?;
+    assert!(said.ends_with("`git worktree remove --force`."), "{said}");
+    Ok(())
+}
+
+/// A kill between the end of the checkout and the unlock.
+#[tokio::test]
+async fn the_removal_of_a_whole_worktree_locked_in_making_names_the_unlock() -> Result<()> {
+    let server = server().await?;
+    for (name, reason) in [("one", "t3-create-test"), ("two", "initializing")] {
+        for dirty in [false, true] {
+            let name = format!("{name}-{dirty}");
+            let at = Path::new(&server.root).join(folder(&name));
+            server.sh(&format!(
+                "git -C repo worktree add -q -b {name} --lock --reason {reason} ../{}",
+                folder(&name)
+            ))?;
+            if dirty {
+                server.sh(&format!("echo mine > {}/kept", folder(&name)))?;
+            }
+
+            let said = remove(&server, &at).await?.context("it is removed")?;
+            let expected = format!(
+                "The worktree is locked, so it stays. Lock reason: {reason}. If its making \
+                 was cut off, make sure that git and its hooks have stopped and save your \
+                 work, then run `git -C '{}/repo' worktree unlock '{}'` and delete it again.",
+                server.root,
+                at.display()
+            );
+            assert_eq!(said, expected);
+            assert!(at.exists());
+
+            run_the_command(&server, &said)?;
+            let said = remove(&server, &at).await?;
+            if dirty {
+                let said = said.context("unsaved work went")?;
+                assert!(said.ends_with("`git worktree remove --force`."), "{said}");
+                assert!(at.join("kept").exists());
+            } else {
+                assert_eq!(said, None);
+                assert!(!at.exists());
+            }
+        }
+    }
     Ok(())
 }

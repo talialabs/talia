@@ -868,6 +868,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         main.with_pane(pane, |main| {
             browser_extras_more::menus(app, main, dark, &mut browser);
             pages_view::panel_menu(app, main, dark, &mut browser);
+            pulls_stack_view::overlays(app, main, dark, &mut browser);
             pull_head_view::menus(app, main, dark, &mut browser);
             browser_style_view::menus(app, main, dark, &mut browser);
         });

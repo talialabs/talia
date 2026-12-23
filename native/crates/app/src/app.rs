@@ -128,6 +128,7 @@ pub mod read_aloud;
 pub mod recent;
 pub mod releases;
 pub mod rename;
+mod rest;
 pub mod restore;
 pub mod restoring;
 pub mod resume;
@@ -1485,6 +1486,11 @@ impl Main {
         let (turned, due) = self.link_card_tick(now);
         changed |= turned;
         wakes.at(links::WAKE, due);
+        self.every_pane(|main| {
+            let (turned, due) = main.pull_size_tick(now);
+            changed |= turned;
+            wakes.at(pull_stacks::WAKE, due);
+        });
         let (turned, due) = self.checkout_tick(now);
         changed |= turned;
         wakes.at(starts::pull::WAKE, due);

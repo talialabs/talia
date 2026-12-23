@@ -57,9 +57,11 @@ to 1,060 turns, MB:
 | Bounded snapshots | nothing more than before |
 
 With both put right (clean refs, bounded snapshots, four threads at work, a
-browser open) memory in use is level: 60 to 63 MB from message 100 to 1,340. The
-pools around it still grow, by 16 to 20 MB for each 1,000 messages; resident and
-swapped went from 145 to 164 MB. Why is not known.
+browser open; 2,110 messages in 100 minutes, one run) resident and swapped went
+from 145 to 166 MB, and flattened: 4 MB for each 1,000 messages in the second
+half. Memory in use went from 60 to 64 MB, 2.3 for each 1,000 messages (0.9 either
+way). The threads grew to 7 MB meanwhile. What the small growth is, is not known;
+a slow leak of that size is not ruled out.
 
 ## Why nothing gives it back yet
 

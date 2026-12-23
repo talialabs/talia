@@ -196,6 +196,51 @@ fn closing_an_issue_and_linking_it_ask_the_server() {
 }
 
 #[test]
+fn a_session_that_may_not_write_is_offered_no_change_to_an_issue() {
+    const CHANGES: [&str; 6] = [
+        "issue-edit-title",
+        "issue-edit-body",
+        "issue-labels",
+        "issue-assignees",
+        "react-add:c1",
+        "issue-link",
+    ];
+    let mut runtime = scene("issue");
+    for key in CHANGES {
+        assert!(runtime.find(key).is_some(), "no {key}");
+    }
+    note_session(&mut runtime, &["orchestration:read"]);
+    for key in CHANGES {
+        assert!(runtime.find(key).is_none(), "{key} stands");
+    }
+    // A detail read afterwards is no more open.
+    press(&mut runtime, "issue-actions");
+    assert!(runtime.find("move:Close as completed").is_none());
+    press(&mut runtime, "issue-reload");
+    answer(&mut runtime, "issues.detail", Ok(issues_scenes::detail()));
+    for key in CHANGES {
+        assert!(runtime.find(key).is_none(), "{key} is back");
+    }
+    press(&mut runtime, "issue-comment");
+    comment(&mut runtime, "Seen it too");
+    assert!(main_of(&runtime).issues.comment.text.is_empty());
+    let mut elements = runtime.elements().into_iter();
+    let send = elements.find(|one| one.key.as_deref() == Some("issue-send"));
+    assert!(send.expect("the button").disabled);
+
+    // Writing to the forge and linking to a thread are two different rights.
+    note_session(&mut runtime, &["source-control:write"]);
+    assert!(runtime.find("issue-edit-title").is_some());
+    assert!(runtime.find("issue-link").is_none());
+}
+
+fn note_session(runtime: &mut Runtime<App>, permissions: &[&str]) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.note_pull_session(&json!({"authenticated": true, "permissions": permissions}));
+    settle(runtime);
+}
+
+#[test]
 fn a_linked_issue_opens_beside_its_thread() {
     let mut runtime = scene("issue-linked");
     press(
