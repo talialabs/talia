@@ -12,7 +12,7 @@ use crate::app::browser::{ADDRESS, Area, Live, PAGE, Pressed};
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
-use crate::{browser_extras, browser_extras_more, icons, pane_view};
+use crate::{browser_draw_view, browser_extras, browser_extras_more, icons, pane_view};
 
 /// The server's close code for a browser that cannot run.
 const UNAVAILABLE: u16 = 4500;
@@ -27,6 +27,9 @@ pub fn view(look: &Look, main: &Main, tab: &str, can_save: bool) -> El {
             .center()
             .child(text("Opening the browser…").font(SMALL).color(look.muted));
     };
+    if let Some(drawing) = browser_draw_view::view(look, main, &tab.id) {
+        return drawing;
+    }
     let live = main.page.live.as_ref().filter(|live| live.tab == tab.id);
     col()
         .grow(1.0)
@@ -241,6 +244,7 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>) -> El {
                 .min_w(0.0)
                 .child(field),
         )
+        .children(browser_draw_view::button(look, main, &tab.id))
         .child(browser_extras_more::more(look, main, tab))
 }
 

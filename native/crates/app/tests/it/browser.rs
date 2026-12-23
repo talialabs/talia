@@ -187,7 +187,7 @@ fn named(runtime: &Runtime<App>, name: &str) -> bool {
 }
 
 /// Serves one page to whoever asks, for as long as the test runs.
-fn small_page() -> u16 {
+pub(crate) fn small_page() -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
     let port = listener.local_addr().expect("an address").port();
     std::thread::spawn(move || {

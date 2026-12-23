@@ -14,6 +14,7 @@ use talia_native_client::tabs::{
     Closed, ClosedTabs, Content, Destination, Direction, Ids, Layout, NewTabAt, Open, Pane, Tab,
     Target, ThreadRef,
 };
+use talia_native_client::thread::agent;
 
 use super::companions::{self, Held};
 use super::notices::Notice;
@@ -269,8 +270,24 @@ impl Main {
         self.rearrange(|layout, ids| layout.focus_pane(place, ids));
     }
 
+    /// What is open, with the keyboard where the next change would be made; none until it is shown.
+    pub(super) fn layout_as_it_is(&self) -> Option<Layout> {
+        let mut layout = self.tabs.layout.clone().filter(|_| !self.tabs.kept)?;
+        let mut count = 0;
+        focus(&mut layout, &self.place, &mut |kind| {
+            count += 1;
+            format!("{kind}-as-it-is-{count}")
+        });
+        Some(layout)
+    }
+
+    /// The thread the keyboard's pane would open a new tab from.
+    pub(super) fn tab_context(&self) -> Option<Target> {
+        self.thread_id().map(|id| self.target(id))
+    }
+
     /// [`Main::arrange`], after which the thread of the tab with the keyboard is shown.
-    fn rearrange(&mut self, change: impl FnOnce(&mut Layout, Ids)) {
+    pub(super) fn rearrange(&mut self, change: impl FnOnce(&mut Layout, Ids)) {
         self.rearrange_with(|_, layout, ids| change(layout, ids));
     }
 
@@ -471,8 +488,11 @@ impl Main {
                 title: match &held.surface {
                     Surface::Terminal(terminal) => self.title_of(&held.thread, terminal),
                     Surface::Browser(tab) => self.browser_title(&held.thread, tab),
-                    Surface::Side(chat) => { self.view.shell.thread(chat) }
-                        .map_or_else(|| held.surface.title(), |row| row.title.clone()),
+                    Surface::Side(chat) => match self.view.shell.thread(chat) {
+                        Some(row) if row.kin.agent => agent::title(&row.title),
+                        Some(row) => row.title.clone(),
+                        None => held.surface.title(),
+                    },
                     other => other.title(),
                 }
                 .into(),
@@ -942,7 +962,7 @@ impl Main {
         true
     }
 
-    /// The menu of a tab. For a thread of the list it is the menu of its row too.
+    /// The menu of a tab. For a thread of the list it is the thread's menu too.
     pub fn open_tab_menu(&mut self, tab: &str, at: PointerPress, now: Millis) {
         let thread = { self.tab_pane().into_iter() }
             .flat_map(|pane| &pane.tabs)
@@ -951,8 +971,9 @@ impl Main {
                 Content::Chat(target) => Some(id_of(target).to_owned()),
                 _ => None,
             });
-        if let Some(thread) = thread {
-            self.open_row_menu(&thread, at, now);
+        match thread {
+            Some(thread) => self.open_title_menu(&thread, Some(at), now),
+            None => self.close_row_menu(),
         }
         self.tabs.menu = Some((tab.to_owned(), at));
     }

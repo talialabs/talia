@@ -151,12 +151,29 @@ fn open(main: &mut Main, letter: char) -> Option<String> {
     None
 }
 
-/// Opens it in the place of the new tab.
-fn choose(main: &mut Main, letter: char, tx: &mut Tx) {
-    match main.from_launcher(|main| open(main, letter)).flatten() {
+/// What can be opened beside the conversation now: the letter and the name.
+pub(crate) fn beside(main: &Main) -> Vec<(char, &'static str)> {
+    let offers = offers(main).into_iter();
+    offers.map(|one| (one.letter, one.title)).collect()
+}
+
+/// Opens what a letter of [`beside`] stands for.
+pub(crate) fn open_beside(main: &mut Main, letter: char, tx: &mut Tx) {
+    let made = open(main, letter);
+    give_keyboard(main, made, tx);
+}
+
+fn give_keyboard(main: &Main, made: Option<String>, tx: &mut Tx) {
+    match made {
         Some(field) => tx.focus_when_shown(field, false),
         None => tabs_view::focus(main, tx),
     }
+}
+
+/// Opens it in the place of the new tab.
+fn choose(main: &mut Main, letter: char, tx: &mut Tx) {
+    let made = main.from_launcher(|main| open(main, letter)).flatten();
+    give_keyboard(main, made, tx);
 }
 
 /// "Open for <thread>": what a new tab opens besides a thread.

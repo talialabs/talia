@@ -166,13 +166,11 @@ fn a_terminal_stays_below_and_the_diff_beside() {
     let id = terminal(&mut runtime);
     assert_eq!(column(&runtime), (0, 2));
     assert_eq!(beside::shown(&runtime), ["diff"]);
-    // Its key works from the terminal too, for the thread.
+    // In the terminal the key of the changes means something else (`terminal.split`).
+    runtime.click(&format!("screen:{id}"));
+    settle(&mut runtime);
     command(&mut runtime, 'd');
-    // Off a Mac, Control with a letter belongs to the shell.
-    assert_eq!(
-        beside::shown(&runtime).is_empty(),
-        cfg!(target_os = "macos")
-    );
+    assert_eq!(beside::shown(&runtime), ["diff"]);
     assert!(
         shown(&runtime)
             .iter()
@@ -286,6 +284,27 @@ fn a_page_the_agent_opens_waits_behind_what_is_shown() {
     assert_eq!(beside::shown(&runtime), before);
     assert!(beside::tab(&runtime, "browser:tab-9").is_some());
     assert_eq!(main_of(&runtime).surface(), None, "the conversation has it");
+}
+
+#[test]
+fn a_terminal_with_the_keyboard_leaves_the_app_its_keys() {
+    let mut runtime = scene("tools");
+    command(&mut runtime, 'j');
+    let first = held(&runtime).expect("a terminal");
+    let focused = |runtime: &Runtime<App>, id: &str| {
+        let elements = runtime.elements();
+        let focused = elements.iter().find(|one| one.focused);
+        focused.is_some_and(|one| one.path.contains(id))
+    };
+    assert!(focused(&runtime, &first));
+    // Also off a Mac, where Control with a letter is otherwise the shell's.
+    command(&mut runtime, 'n');
+    let second = held(&runtime).expect("another terminal");
+    assert_ne!(first, second);
+    assert!(focused(&runtime, &second));
+    command(&mut runtime, 'j');
+    assert_eq!(held(&runtime), None);
+    assert_eq!(main_of(&runtime).panes().len(), 1);
 }
 
 #[test]

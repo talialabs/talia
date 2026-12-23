@@ -127,6 +127,7 @@ fn a_download_is_saved_where_downloads_go() {
     let main = runtime.state.main().expect("the main screen");
     let saved = Saving::Saved("/home/keeper/Downloads/lamp-hours (1).csv".into());
     assert_eq!(main.browser_extras.offered[0].state, saved);
+    assert!(main.browser_extras.offered[0].seen, "its card was drawn");
     runtime.click("browser-download:dismiss:d1");
     assert!(runtime.find("browser-download:d1").is_none());
 }
@@ -138,11 +139,11 @@ fn a_sign_in_takes_a_name_and_a_password() {
         runtime.find("browser-dialog").is_none(),
         "one dialog, not two"
     );
-    runtime.click("browser-username");
+    runtime.click("browser-username:who");
     for letter in "ann".chars() {
         runtime.key(rune::Key::Text(letter.to_string()).into());
     }
-    runtime.click("browser-password");
+    runtime.click("browser-password:who");
     enter(&mut runtime, "tide");
     settle(&mut runtime);
     let told = actions(&runtime)
@@ -366,13 +367,21 @@ fn a_file_is_given_one_is_saved_and_a_password_lets_in() {
     runtime.click("browser-address");
     enter(&mut runtime, &format!("localhost:{port}/secret"));
     until(&mut runtime, "the question", |runtime| {
-        runtime.find("browser-username").is_some()
+        let main = runtime.state.main();
+        main.and_then(|main| main.browser_sign_in()).is_some()
     });
-    runtime.click("browser-username");
+    // The fields are each question's own.
+    let main = runtime.state.main().expect("the main screen");
+    let challenge = main
+        .browser_sign_in()
+        .expect("a question")
+        .challenge
+        .clone();
+    runtime.click(&format!("browser-username:{challenge}"));
     for letter in "ann".chars() {
         runtime.key(rune::Key::Text(letter.to_string()).into());
     }
-    runtime.click("browser-password");
+    runtime.click(&format!("browser-password:{challenge}"));
     enter(&mut runtime, "tide");
     until(&mut runtime, "the page behind it", |runtime| {
         named(runtime, "Inside")
@@ -547,7 +556,10 @@ fn shows(runtime: &Runtime<App>, words: &str) -> bool {
 #[test]
 fn the_dialogs_files_go_only_to_the_picker_it_was_opened_for() {
     let mut runtime = scene("browser-files");
-    assert!(shows(&runtime, "at http://localhost:5173"), "who asks");
+    assert!(
+        shows(&runtime, "http://localhost:5173 asks for"),
+        "who asks"
+    );
     runtime.click("browser-files:choose");
     say(
         &mut runtime,
@@ -622,7 +634,7 @@ fn a_fourth_download_takes_no_place_of_one_that_is_not_done() {
 #[test]
 fn a_second_question_empties_the_fields_and_an_old_press_answers_nothing() {
     let mut runtime = scene("browser-sign-in");
-    runtime.click("browser-password");
+    runtime.click("browser-password:who");
     runtime.key(rune::Key::Text("zxqv".to_string()).into());
     settle(&mut runtime);
     assert!(!shows(&runtime, "zxqv"), "masked");

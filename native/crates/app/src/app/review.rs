@@ -107,6 +107,10 @@ impl Main {
                 let title = format!("Turn {}", turn.ordinal);
                 section(format!("turn:{}", turn.run), title)
             }
+            Scope::Call => {
+                let (thread, item) = self.diff_call()?;
+                section(format!("tool-call:{thread}:{item}"), "Tool call".to_owned())
+            }
         }
     }
 
@@ -300,6 +304,29 @@ impl Main {
         records.push(record);
     }
 
+    /// The comments that leave with a thread's draft, and that its way back puts in place again:
+    /// those that `words` link to. The thread keeps those of a message that is on its way, and
+    /// of the field where it holds a queued message or an answer.
+    pub(super) fn take_line_comments(&mut self, thread: &str, words: &str) -> Vec<Record> {
+        let taken = self.linked_line_comments(thread, &[words]);
+        let field = self.pane_of(thread).and_then(|pane| {
+            self.with_pane(pane, |main| {
+                let other = main.own_words_while_editing().is_some() || main.asking.is_some();
+                other.then(|| main.draft_words())
+            })
+        });
+        let mut staying: Vec<&str> = self.sending_words(thread).collect();
+        let field = field.flatten();
+        staying.extend(field.as_deref());
+        let staying = self.linked_line_comments(thread, &staying);
+        if staying.is_empty() {
+            self.review.records.remove(thread);
+        } else {
+            self.review.records.insert(thread.to_owned(), staying);
+        }
+        taken
+    }
+
     /// Those of a thread that is gone.
     pub(super) fn forget_line_comments(&mut self, thread: &str) {
         self.review.records.remove(thread);
@@ -347,6 +374,25 @@ impl Main {
         let records = self.review.records.get(self.thread_id()?)?;
         let record = records.iter().find(|record| record.context_id == id)?;
         self.chip_is_there(record).then_some(record)
+    }
+
+    /// A press on a comment's chip in the message field: its card, where it was pressed.
+    pub(super) fn peek_line_comment(&mut self, link: &str, at: [f32; 2]) -> bool {
+        let records = self.thread_id().and_then(|id| self.review.records.get(id));
+        let found = { records.into_iter().flatten() }.find(|record| record.link() == link);
+        let Some(id) = found.map(|record| record.context_id.clone()) else {
+            return false;
+        };
+        self.close_comment();
+        self.quotes.peek = Some((id, at));
+        true
+    }
+
+    /// The comment whose card is open, while its chip is in the message.
+    #[must_use]
+    pub fn peeked_line_comment(&self) -> Option<(&Record, [f32; 2])> {
+        let (id, at) = self.quotes.peek.as_ref()?;
+        Some((self.line_comment(id)?, *at))
     }
 
     /// The bin of a comment's card, and "Undo".

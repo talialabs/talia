@@ -76,6 +76,7 @@ impl Main {
 
     /// Asks what the rows that are drawn need and nobody has. Returns when to look again.
     pub fn glance_tick(&mut self, now: Millis) -> Option<Millis> {
+        self.drafts_tick();
         if !self.view.shell.loaded || Link::of(&self.view.connection).is_some() {
             return None;
         }

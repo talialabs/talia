@@ -73,7 +73,9 @@ fn strip(app: &App, main: &Main, dark: bool) -> Option<El> {
         })
         .child(icon(&icons::PLUS, 14.0).color(look.muted));
     let actions = match main.surface() {
-        Some(Surface::Side(thread)) if main.side_chat(thread).is_some() => {
+        Some(Surface::Side(thread))
+            if main.side_chat(thread).is_some() && !main.side_is_agent(thread) =>
+        {
             Some(crate::forks_view::side_actions(look, main, thread))
         }
         _ => None,
@@ -107,7 +109,10 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
     let sign = match name.project {
         _ if tab.content.is_launcher() => icon(&icons::SQUARE_DASHED, 14.0).color(look.muted),
         _ if held.is_some() => {
-            let sign = held.as_ref().map(|held| surfaces::sign(&held.surface));
+            let sign = held.as_ref().map(|held| match &held.surface {
+                Surface::Side(thread) if main.side_is_agent(thread) => &icons::AGENT,
+                surface => surfaces::sign(surface),
+            });
             el().children(sign.map(|sign| icon(sign, 14.0).color(look.muted)))
         }
         _ if name.draft => icon(&icons::SQUARE_PEN, 14.0).color(look.muted),
@@ -162,13 +167,16 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
                 )
                 .children(cross),
         )
-        .child(
+        .child(crate::thread_menu_view::tab_title(
+            look,
+            main,
+            &tab.id,
             text(name.title.clone().into_owned())
                 .font(font)
                 .color(ink)
                 .max_w(if shown { TITLES.1 } else { TITLES.0 })
                 .truncate(),
-        )
+        ))
         .children({ held.as_ref() }.and_then(|held| file_tools_view::mark(look, main, held)));
     let [show, keep, close, menu] = std::array::from_fn(|_| tab.id.clone());
     row()
@@ -179,7 +187,9 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
         .a11y_selected(shown)
         .hover_group()
         .on_press(move |app: &mut App, tx: &mut Tx| {
-            act_there(app, tx, |main| main.show_tab(&show));
+            if !(shown && crate::thread_menu_view::press_title(app, tx, &show)) {
+                act_there(app, tx, |main| main.show_tab(&show));
+            }
         })
         .on_double_press(move |app: &mut App| act(app, |main| main.keep_tab(&keep)))
         .on_middle_press(move |app: &mut App, tx: &mut Tx| {
@@ -270,7 +280,8 @@ pub fn entries(main: &Main, menu: Menu) -> Menu {
 
 /// The menu of a tab that is no thread of the list; that of a thread is `row_menu`'s.
 pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
-    let Some((tab, at)) = main.tab_menu().filter(|_| main.row_menu().is_none()) else {
+    let other = main.row_menu().is_none() && main.title_menu().is_none();
+    let Some((tab, at)) = main.tab_menu().filter(|_| other) else {
         return;
     };
     let menu = Menu::new(MENU)
