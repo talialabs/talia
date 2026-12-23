@@ -20,8 +20,7 @@ use crate::tanstack::{Client, unavailable, unclear};
 
 const NO_LOG: &str =
     "This check did not run on TanStack Source CI, which holds no log for it. Open its url.";
-const NO_RERUN: &str =
-    "This check did not run on TanStack Source CI, so it cannot be re-run here.";
+const NO_RERUN: &str = "This check did not run on TanStack Source CI, so it cannot be re-run here.";
 
 /// The terminal's colour codes, which CI logs keep.
 static ANSI: LazyLock<Option<Regex>> =
@@ -80,9 +79,10 @@ async fn job_log(
     let head = read(1, 1).await?;
     let steps = head.header("x-log-steps");
     let steps: Option<Vec<Step>> = steps.and_then(|steps| serde_json::from_str(steps).ok());
-    let total = steps.iter().flatten().fold(0, |total: i64, step| {
-        total.saturating_add(step.lines)
-    });
+    let total = steps
+        .iter()
+        .flatten()
+        .fold(0, |total: i64, step| total.saturating_add(step.lines));
     let wanted = i64::try_from(lines).unwrap_or(i64::MAX);
     let from = total.saturating_sub(wanted).saturating_add(1).max(1);
     let body = if total <= 1 {

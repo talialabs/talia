@@ -234,6 +234,10 @@ impl Listing {
             self.azure_act(pages, method, &repository, input).await?;
             return Ok(repository.root);
         }
+        if let Some((pages, repository)) = self.on_origin(input).await {
+            waited_for(self.origin_act(pages, method, &repository, input)).await?;
+            return Ok(repository.root);
+        }
         if let Some((glab, repository)) = self.on_gitlab(input).await {
             let root = repository.root.clone();
             self.gitlab_act(glab, &repository, method, input).await?;
@@ -299,6 +303,7 @@ impl Listing {
             let refused = self.azure_act(pages, method, &repository, input).await;
             return refused.map(|()| Value::Null);
         }
+        self.origin_lacks(method, input).await?;
         let repository = self.addressed(input).await?;
         let listed = match Target::new(method, repository, input) {
             Ok(target) if method == "labelCandidates" => self.label_choices(&target).await,

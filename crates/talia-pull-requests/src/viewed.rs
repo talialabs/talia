@@ -52,6 +52,7 @@ impl Listing {
         if let Some((host, repository)) = self.ticked_here(input).await {
             return self.files_viewed_here(host, &repository, input).await;
         }
+        self.origin_lacks("filesViewed", input).await?;
         let repository = self.addressed(input).await?;
         // The ticks are one account's.
         let key = format!("{} {}", key(input), repository.login);
@@ -82,6 +83,7 @@ impl Listing {
         if let Some((host, repository)) = self.ticked_here(input).await {
             return waited_for(self.set_files_viewed_here(host, &repository, input)).await;
         }
+        self.origin_lacks("setFilesViewed", input).await?;
         let repository = self.addressed(input).await?;
         let done = match Target::new("setFilesViewed", repository, input) {
             Ok(target) => self.tick(&target, input).await,

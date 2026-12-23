@@ -204,7 +204,12 @@ impl Checkouts {
                 if forge.is_github()
                     || matches!(
                         forge.kind(),
-                        "gitlab" | "forgejo" | "bitbucket" | "azure-devops" | "tanstack-source"
+                        "gitlab"
+                            | "forgejo"
+                            | "bitbucket"
+                            | "azure-devops"
+                            | "tanstack-source"
+                            | "cursor-origin"
                     ) =>
             {
                 Ok(github.as_ref())
@@ -291,7 +296,7 @@ impl Checkouts {
         let requests = self.requests(cwd);
         let own = requests.forge().await?;
         let owner = requests.forge_of(&pull.url).await?;
-        if matches!(owner.kind(), "bitbucket" | "azure-devops") {
+        if matches!(owner.kind(), "bitbucket" | "azure-devops" | "cursor-origin") {
             let detail = "This host publishes no ref for a change request's head.";
             let cwd = cwd.to_string_lossy();
             return Err(manager("changeRequestHeadRef", &cwd, detail, None, None));
@@ -969,6 +974,7 @@ mod tests {
             "https://forgejo.example.test/group/sub/app/pulls/4",
             "https://bitbucket.org/group/sub/app/pull-requests/4",
             "https://dev.azure.com/group/sub/app/pullrequest/4",
+            "https://cursor.com/codebase/group/sub/app/pull/4",
         ] {
             let repository = repository_url_of(url).expect("a repository");
             assert!(

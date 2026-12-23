@@ -115,13 +115,12 @@ fn the_threads_of_every_server_are_in_one_list_and_a_press_goes_to_its_server() 
         Connection::Connected { .. }
     ));
     settle(&mut runtime);
-    // A press that cannot be sent to its server fails at once, and says so where it is seen.
+    // A settle that cannot be sent to its server waits for it, and its row says so.
     runtime.click("two/card/row-settle");
     // The answer comes from the connection's own thread, which no count of frames waits for.
-    until(&mut runtime, "the notice", |runtime| {
-        let said = runtime.state.main().expect("the screen").notices_said();
-        said.iter()
-            .any(|(_, title, _)| title == "Failed to settle thread")
+    until(&mut runtime, "the waiting change", |runtime| {
+        let kept = runtime.state.machines.parked(&id_b).expect("beside");
+        (kept.view.shell.thread("two")).is_some_and(|row| row.pending)
     });
     assert_eq!(runtime.state.machines.current.as_ref(), Some(&id_a));
     drop(runtime);

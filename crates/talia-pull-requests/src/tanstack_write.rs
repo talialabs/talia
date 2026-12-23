@@ -8,7 +8,8 @@ use serde_json::{Map, Value, json};
 use crate::act::{Refused, access_refusal, is_head_sha, moved};
 use crate::hosted::Api;
 use crate::list::{Listing, Repository};
-use crate::tanstack::{Client, encode_component, unavailable, unclear};
+use crate::remote::encode_component;
+use crate::tanstack::{Client, unavailable, unclear};
 use crate::tanstack_json::{Label, Pull, State};
 
 /// What TanStack Source can be told to do with a pull request.
@@ -110,9 +111,13 @@ fn blank(text: &str) -> bool {
     talia_prims::js::trim(text).is_empty()
 }
 
+const ONE_SIDE: &str = "TanStack Source holds a comment on several lines only when they run down \
+                        one side of the diff. Nothing was sent.";
+
 /// Where a remark of a review goes: the side and line of the diff
-/// (`toReviewComment`).
-fn line_comment(draft: &Value, commit: &str) -> Value {
+/// (`toReviewComment`). `None` for a range the host cannot hold, which
+/// upstream shortens to its last line.
+fn line_comment(draft: &Value, commit: &str) -> Option<Value> {
     let line = |position: &Value| {
         let (side, field) = match position["kind"].as_str() {
             Some("added") => ("new", "newLine"),
@@ -128,15 +133,17 @@ fn line_comment(draft: &Value, commit: &str) -> Value {
     comment.insert("path".to_owned(), draft["path"].clone());
     comment.insert("side".to_owned(), json!(side));
     comment.insert("line".to_owned(), json!(end));
-    if let Some((from, start)) = start.map(line)
-        && from == side
-        && start < end
-    {
-        comment.insert("startLine".to_owned(), json!(start));
+    if let Some((from, start)) = start.map(line) {
+        if from != side || start > end {
+            return None;
+        }
+        if start < end {
+            comment.insert("startLine".to_owned(), json!(start));
+        }
     }
     comment.insert("commitId".to_owned(), json!(commit));
     comment.insert("body".to_owned(), draft["body"].clone());
-    Value::Object(comment)
+    Some(Value::Object(comment))
 }
 
 /// The pull request a write is for.
@@ -278,7 +285,10 @@ impl Written<'_> {
                 );
             };
             let lines = comments.iter().map(|draft| line_comment(draft, head));
-            review["comments"] = lines.collect();
+            let Some(lines) = lines.collect::<Option<Vec<_>>>() else {
+                return self.refuse(ONE_SIDE);
+            };
+            review["comments"] = lines.into();
         }
         let path = format!("{}/reviews", self.pull_path()?);
         self.send("POST", path, Some(review)).await
@@ -298,7 +308,9 @@ impl Written<'_> {
         }
         let method = input["mergeMethod"].as_str();
         if let Some(method) = method.filter(|method| !MERGE_METHODS.contains(method)) {
-            return self.refuse(format!("This host cannot merge with the {method} strategy."));
+            return self.refuse(format!(
+                "This host cannot merge with the {method} strategy."
+            ));
         }
         let update = input["updateMethod"].as_str();
         if let Some(method) = update.filter(|method| !UPDATE_METHODS.contains(method)) {
