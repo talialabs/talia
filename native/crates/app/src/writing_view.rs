@@ -180,6 +180,14 @@ pub fn pasted(app: &mut App, content: &ClipboardContent, _: &mut Tx) -> bool {
     if thread.is_some_and(|thread| picture_of(main, content, &thread)) {
         return true;
     }
+    // A quote's hidden comment from another program is shown, not folded into a chip.
+    if main.question().is_none()
+        && let Some(words) = crate::app::quotes::foreign(content.text())
+    {
+        main.paste_linked(&words);
+        main.typed(now);
+        return true;
+    }
     // An answer to a question is only text.
     let linked = match main.question() {
         Some(_) => None,

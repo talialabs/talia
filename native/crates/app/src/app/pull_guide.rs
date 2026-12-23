@@ -48,6 +48,8 @@ pub struct Page {
     starting: Option<u64>,
     /// "Technical details" of a failed run are unfolded.
     pub why_open: bool,
+    /// The list of stops is open, where the tab is too narrow to keep it beside.
+    pub rail_open: bool,
 }
 
 impl Page {
@@ -360,6 +362,13 @@ impl Main {
         }
     }
 
+    /// "Stop 1 of 3" in a narrow tab: the list of stops, of the page it was drawn for.
+    pub fn toggle_pull_guide_rail(&mut self, page: &str) {
+        if let Some(held) = self.pull_guide.pages.get_mut(page) {
+            held.rail_open = !held.rail_open;
+        }
+    }
+
     /// Goes to this stop; the one left behind on the way forward has been read.
     pub fn choose_pull_stop(&mut self, to: usize) {
         let Some(at) = self.guide_at() else {
@@ -370,6 +379,10 @@ impl Main {
             progress.seen.insert(progress.position);
         }
         progress.position = to;
+        let page = self.pull_key();
+        if let Some(held) = page.and_then(|page| self.pull_guide.pages.get_mut(&page)) {
+            held.rail_open = false;
+        }
         self.want_guide_files();
     }
 
