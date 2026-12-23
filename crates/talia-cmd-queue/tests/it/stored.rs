@@ -95,7 +95,7 @@ fn filter_json(filter: &RecordFilter) -> Value {
         turn_item_request_ids => "turnItemRequestIds",
         message_roles => "messageRoles", message_ids => "messageIds",
         message_run_ids => "messageRunIds", node_ids => "nodeIds", node_run_id => "nodeRunId",
-        stop_run_ids => "stopRunIds", run_statuses => "runStatuses",
+        stop_run_ids => "stopRunIds", run_ids => "runIds", run_statuses => "runStatuses",
         runtime_request_statuses => "runtimeRequestStatuses",
         provider_thread_ids => "providerThreadIds", provider_turn_ids => "providerTurnIds",
         provider_turn_attempt_ids => "providerTurnAttemptIds",
@@ -147,7 +147,7 @@ fn keeps(filter: &Value, list: &str, row: &Value) -> bool {
                 && one_of("messageRunIds", "runId")
         }
         "nodes" => one_of("nodeIds", "id") && is("nodeRunId", "runId"),
-        "runs" => one_of("runStatuses", "status"),
+        "runs" => one_of("runStatuses", "status") && one_of("runIds", "id"),
         "attempts" => one_of("attemptIds", "id"),
         "runtimeRequests" => one_of("runtimeRequestStatuses", "status"),
         "providerThreads" => one_of("providerThreadIds", "id"),
