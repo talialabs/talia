@@ -9,7 +9,7 @@ use std::time::Duration;
 use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 use talia_model::*;
-use talia_provider::{AdapterError, McpCapability, OpenAdapterSession, OpenSession};
+use talia_provider::{AdapterError, McpCapability, NativeLog, OpenAdapterSession, OpenSession};
 use tokio::sync::{Mutex, mpsc};
 use tokio_util::sync::CancellationToken;
 
@@ -216,6 +216,7 @@ pub(crate) async fn open(
         shown,
         wake,
         ended: CancellationToken::new(),
+        native: NativeLog::current(),
         instance,
     });
     pump::spawn(Arc::clone(&shared), received);
@@ -319,7 +320,7 @@ impl Shared {
             state.epoch += 1;
             (state.epoch, state.inbox.clone())
         };
-        let (connection, session_mcp) = start(
+        let starting = start(
             &self.instance,
             &self.thread_id,
             &self.environment,
@@ -327,9 +328,13 @@ impl Shared {
             &self.runtime_mode,
             epoch,
             inbox,
-        )
-        .await
-        .map_err(|error| self.protocol(error.to_string()))?;
+        );
+        let (connection, session_mcp) = self
+            .native
+            .clone()
+            .during(starting)
+            .await
+            .map_err(|error| self.protocol(error.to_string()))?;
         let mut state = self.state.lock().await;
         *self
             .connection

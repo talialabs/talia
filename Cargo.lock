@@ -4177,13 +4177,18 @@ dependencies = [
 name = "talia-provider-logs"
 version = "0.0.0"
 dependencies = [
+ "futures-util",
  "regex",
  "serde_json",
  "sha2",
+ "talia-app",
  "talia-json",
+ "talia-kernel",
  "talia-prims",
+ "talia-provider",
  "tempfile",
  "tokio",
+ "tokio-util",
  "tracing",
 ]
 

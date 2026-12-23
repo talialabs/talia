@@ -17,6 +17,21 @@ const VARIABLES: &[&str] = &["env", "environment", "headers", "http_headers"];
 /// The ends of the names [`Redactor::scrub`] takes beside those of
 /// [`sensitive`].
 const ALSO_SENSITIVE: &[&str] = &["passwd", "cookie", "credential", "credentials"];
+/// A variable or header whose name has one of these is a secret wherever its
+/// value turns up.
+const SECRET_NAMES: &[&str] = &[
+    "key",
+    "token",
+    "secret",
+    "passw",
+    "credential",
+    "cookie",
+    "authorization",
+];
+/// A shorter value is left where it is: it would take too much else with it.
+const SHORTEST: usize = 6;
+/// How deep [`secrets`] looks.
+const DEPTH: usize = 64;
 
 /// Whether the letters and digits of `key` end with one of `ends`.
 fn named(key: &str, ends: &[&str]) -> bool {
@@ -34,6 +49,146 @@ fn sensitive(key: &str) -> bool {
         key,
         &["authorization", "apikey", "token", "password", "secret"],
     )
+}
+
+/// The name of the variable or header that a key of Codex's configuration sets
+/// (`shell_environment_policy.set.NAME`, `mcp_servers.x.env.NAME`).
+fn dotted_variable(key: &str) -> Option<&str> {
+    let marks = [
+        "shell_environment_policy.set.",
+        ".env.",
+        ".http_headers.",
+        ".headers.",
+    ];
+    marks
+        .iter()
+        .find_map(|mark| key.split_once(mark).map(|(_, name)| name))
+}
+
+/// A header that says what is sent and not who sends it. Any other that a
+/// user's configuration adds is taken for a credential.
+fn plain_header(name: &str) -> bool {
+    [
+        "accept",
+        "accept-encoding",
+        "accept-language",
+        "connection",
+        "content-length",
+        "content-type",
+        "host",
+        "user-agent",
+    ]
+    .iter()
+    .any(|plain| name.eq_ignore_ascii_case(plain))
+}
+
+/// The server's own variables say which thread a command is of, and nothing
+/// secret.
+fn kept_variable(name: &str) -> bool {
+    name.starts_with("T3CODE_") && !sensitive(name)
+}
+
+/// Whether the value of a variable or header of this name is a secret.
+fn secret_name(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    SECRET_NAMES.iter().any(|part| name.contains(part))
+        || (name.contains("auth") && !name.contains("author"))
+}
+
+fn found(value: &str, into: &mut Vec<String>) {
+    let token = value.split_once(' ').and_then(|(scheme, token)| {
+        let scheme = scheme.to_ascii_lowercase();
+        matches!(scheme.as_str(), "bearer" | "basic" | "token").then(|| token.trim())
+    });
+    for value in [Some(value), token].into_iter().flatten() {
+        let plain =
+            value.chars().all(|one| one.is_ascii_digit()) || [REMOVED, HIDDEN].contains(&value);
+        if value.len() >= SHORTEST && !plain {
+            into.push(value.to_owned());
+        }
+    }
+}
+
+fn found_in(value: &Value, into: &mut Vec<String>) {
+    if let Some(value) = value.as_str() {
+        found(value, into);
+    }
+}
+
+/// The values of `value` that its names say are secret, so that they can be
+/// taken out where nothing says it: a tool that prints one.
+pub(crate) fn secrets(value: &Value, into: &mut Vec<String>) {
+    walk(value, 0, into);
+}
+
+fn walk(value: &Value, depth: usize, into: &mut Vec<String>) {
+    if depth > DEPTH {
+        return;
+    }
+    match value {
+        Value::String(text) if bearer(text) => found(text, into),
+        Value::Array(items) => {
+            for item in items {
+                walk(item, depth + 1, into);
+            }
+        }
+        Value::Object(map) => {
+            // A variable as instance settings hold it.
+            let marked = map.get("sensitive").and_then(Value::as_bool) == Some(true);
+            let named = map.get("name").and_then(Value::as_str);
+            if let Some(value) = map.get("value")
+                && (marked || named.is_some_and(secret_name))
+            {
+                found_in(value, into);
+            }
+            for (key, nested) in map {
+                if sensitive(key) || named_secret(key) {
+                    found_in(nested, into);
+                }
+                if let Some(name) = dotted_variable(key)
+                    && !kept_variable(name)
+                {
+                    found_in(nested, into);
+                }
+                if VARIABLES.contains(&key.as_str()) {
+                    let headers = key.ends_with("headers");
+                    let secret = |name: &str| secret_name(name) || (headers && !plain_header(name));
+                    match nested {
+                        Value::Object(variables) => {
+                            for (name, value) in variables {
+                                if secret(name) {
+                                    found_in(value, into);
+                                }
+                            }
+                        }
+                        Value::Array(items) => {
+                            // A header as a list holds it.
+                            for item in items.iter().filter(|_| headers) {
+                                if item["name"].as_str().is_some_and(secret)
+                                    && let Some(value) = item.get("value")
+                                {
+                                    found_in(value, into);
+                                }
+                            }
+                            let pairs = items.iter().filter_map(Value::as_str);
+                            for (name, value) in pairs.filter_map(|one| one.split_once('=')) {
+                                if secret_name(name) {
+                                    found(value, into);
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                walk(nested, depth + 1, into);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn named_secret(key: &str) -> bool {
+    named(key, ALSO_SENSITIVE)
 }
 
 /// A map of variables or headers keeps its names. A list of them, each with a
@@ -107,6 +262,9 @@ pub fn redact(value: &Value) -> Value {
             let cleaned = map.iter().map(|(key, nested)| {
                 let kept = match nested {
                     _ if sensitive(key) => REMOVED.into(),
+                    _ if dotted_variable(key).is_some_and(|name| !kept_variable(name)) => {
+                        REMOVED.into()
+                    }
                     _ if VARIABLES.contains(&key.as_str()) => variables(nested),
                     _ => redact(nested),
                 };

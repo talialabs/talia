@@ -387,6 +387,76 @@ for (const files of retentionCases) {
   fs.rmSync(folder, { recursive: true });
 }
 
-const recorded = { persisted, bounded, redacted, threads, lines, sinks, retention };
+// --- which thread a frame of Codex's one app-server is of ---
+
+// The router is not exported, so it is cut out of the adapter's source.
+const adapter = fs.readFileSync(
+  path.join(server, "src/orchestration-v2/Adapters/CodexAdapter.ts"),
+  "utf8",
+);
+const cut = (from, to) => {
+  const [start, end] = [adapter.indexOf(from), adapter.indexOf(to)];
+  if (start < 0 || end < start) throw new Error(`no ${from}`);
+  return adapter.slice(start, end);
+};
+const cutFolder = scratch();
+const cutFile = path.join(cutFolder, "router.ts");
+fs.writeFileSync(
+  cutFile,
+  [
+    "const ThreadId = { make: (id) => id };",
+    'const CODEX_THREAD_ENV_CONFIG_KEY = "shell_environment_policy.set.T3CODE_THREAD_ID";',
+    cut("function readCodexProtocolPath", "/** Codex sets this on every command"),
+    cut("function makeCodexProtocolThreadRouter", "export function makeCodexAppServerProtocolLogger"),
+    "export { makeCodexProtocolThreadRouter };",
+  ].join("\n"),
+);
+const { makeCodexProtocolThreadRouter } = await import(pathToFileURL(cutFile).href);
+fs.rmSync(cutFolder, { recursive: true });
+
+const configured = (thread) => ({ "shell_environment_policy.set.T3CODE_THREAD_ID": thread });
+const out = (frame) => ["outgoing", frame];
+const into = (frame) => ["incoming", frame];
+const frames = [
+  out({ id: 1, method: "initialize", params: { clientInfo: {} } }),
+  into({ id: 1, result: {} }),
+  out({ id: 2, method: "thread/start", params: { config: configured("thread-a") } }),
+  into({ method: "thread/started", params: { thread: { id: "native-a" } } }),
+  into({ id: 2, result: { thread: { id: "native-a" } } }),
+  into({ method: "turn/started", params: { threadId: "native-a" } }),
+  out({ id: 3, method: "thread/start", params: { config: configured("thread-b") } }),
+  into({ id: 3, result: { thread: { id: "native-b" } } }),
+  out({ id: 4, method: "turn/start", params: { threadId: "native-b" } }),
+  into({ id: 4, result: {} }),
+  into({ id: 4, result: {} }),
+  // A request of the server with an id of the client's.
+  into({ id: 4, method: "item/commandExecution/requestApproval", params: { threadId: "native-a" } }),
+  out({ id: 4, result: { decision: "accept" } }),
+  into({
+    method: "thread/started",
+    params: {
+      thread: {
+        id: "native-child",
+        source: { subAgent: { thread_spawn: { parent_thread_id: "native-a" } } },
+      },
+    },
+  }),
+  into({ method: "item/started", params: { threadId: "native-child" } }),
+  into({ method: "item/started", params: { threadId: "native-unknown" } }),
+  into({ method: "account/updated", params: {} }),
+  into({ method: "account/updated" }),
+  out({ id: "5", method: "turn/interrupt", params: { threadId: "native-a" } }),
+  into({ id: "5", result: {} }),
+  into({ id: 9, result: {} }),
+  into({ result: {} }),
+];
+const route = makeCodexProtocolThreadRouter();
+const routed = frames.map(([direction, frame]) => ({
+  direction,
+  frame,
+  thread: route(direction, frame),
+}));
+
+const recorded = { persisted, bounded, redacted, threads, lines, sinks, retention, routed };
 fs.mkdirSync(path.join(here, "../upstream"), { recursive: true });
 fs.writeFileSync(path.join(here, "../upstream/logs.json"), `${JSON.stringify(recorded, null, 1)}\n`);

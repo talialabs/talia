@@ -11,7 +11,7 @@ use std::time::Duration;
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 use talia_model::*;
-use talia_provider::{AdapterError, AdapterEvent, OpenAdapterSession, OpenSession};
+use talia_provider::{AdapterError, AdapterEvent, NativeLog, OpenAdapterSession, OpenSession};
 use tokio::sync::{Mutex, Notify, mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
@@ -250,6 +250,7 @@ pub(crate) async fn open(
         asked: Arc::default(),
         samplers: StdMutex::default(),
         ended: CancellationToken::new(),
+        native: NativeLog::current(),
         instance: Arc::clone(&instance),
     });
     pump::spawn(Arc::clone(&shared), 0, events);
@@ -347,7 +348,7 @@ impl Shared {
             host: &self.instance.host,
             thread: &self.thread_id,
         };
-        let (connection, events) = start.spawn(None).await?;
+        let (connection, events) = self.native.clone().during(start.spawn(None)).await?;
         {
             let mut state = self.state.lock().await;
             *self

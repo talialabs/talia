@@ -9,7 +9,9 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
-use talia_provider_logs::{Limits, Stream, bound, redact, should_persist, thread_log_path};
+use talia_provider_logs::{
+    CodexThreads, Limits, Stream, bound, redact, should_persist, thread_log_path,
+};
 
 use crate::support::{Logs, NOW, untimed};
 
@@ -116,6 +118,16 @@ fn the_files_have_upstreams_names() {
         let path = thread_log_path(Path::new("/logs/provider/events.log"), thread);
         let name = path.file_name().unwrap().to_str().unwrap();
         assert_eq!(name, case["file"].as_str().unwrap(), "{thread:?}");
+    }
+}
+
+#[test]
+fn codexs_frames_go_to_upstreams_threads() {
+    let mut threads = CodexThreads::default();
+    for case in recorded("routed") {
+        let outgoing = case["direction"] == "outgoing";
+        let thread = threads.route(outgoing, &case["frame"]);
+        assert_eq!(json!(thread), case["thread"], "{case}");
     }
 }
 

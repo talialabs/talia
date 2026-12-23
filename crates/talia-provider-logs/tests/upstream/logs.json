@@ -1488,5 +1488,234 @@
     "events.b.log"
    ]
   }
+ ],
+ "routed": [
+  {
+   "direction": "outgoing",
+   "frame": {
+    "id": 1,
+    "method": "initialize",
+    "params": {
+     "clientInfo": {}
+    }
+   },
+   "thread": null
+  },
+  {
+   "direction": "incoming",
+   "frame": {
+    "id": 1,
+    "result": {}
+   },
+   "thread": null
+  },
+  {
+   "direction": "outgoing",
+   "frame": {
+    "id": 2,
+    "method": "thread/start",
+    "params": {
+     "config": {
+      "shell_environment_policy.set.T3CODE_THREAD_ID": "thread-a"
+     }
+    }
+   },
+   "thread": "thread-a"
+  },
+  {
+   "direction": "incoming",
+   "frame": {
+    "method": "thread/started",
+    "params": {
+     "thread": {
+      "id": "native-a"
+     }
+    }
+   },
+   "thread": null
+  },
+  {
+   "direction": "incoming",
+   "frame": {
+    "id": 2,
+    "result": {
+     "thread": {
+      "id": "native-a"
+     }
+    }
+   },
+   "thread": "thread-a"
+  },
+  {
+   "direction": "incoming",
+   "frame": {
+    "method": "turn/started",
+    "params": {
+     "threadId": "native-a"
+    }
+   },
+   "thread": "thread-a"
+  },
+  {
+   "direction": "outgoing",
+   "frame": {
+    "id": 3,
+    "method": "thread/start",
+    "params": {
+     "config": {
+      "shell_environment_policy.set.T3CODE_THREAD_ID": "thread-b"
+     }
+    }
+   },
+   "thread": "thread-b"
+  },
+  {
+   "direction": "incoming",
+   "frame": {
+    "id": 3,
+    "result": {
+     "thread": {
+      "id": "native-b"
+     }
+    }
+   },
+   "thread": "thread-b"
+  },
+  {
+   "direction": "outgoing",
+   "frame": {
+    "id": 4,
+    "method": "turn/start",
+    "params": {
+     "threadId": "native-b"
+    }
+   },
+   "thread": "thread-b"
+  },
+  {
+   "direction": "incoming",
+   "frame": {
+    "id": 4,
+    "result": {}
+   },
+   "thread": "thread-b"
+  },
+  {
+   "direction": "incoming",
+   "frame": {
+    "id": 4,
+    "result": {}
+   },
+   "thread": null
+  },
+  {
+   "direction": "incoming",
+   "frame": {
+    "id": 4,
+    "method": "item/commandExecution/requestApproval",
+    "params": {
+     "threadId": "native-a"
+    }
+   },
+   "thread": "thread-a"
+  },
+  {
+   "direction": "outgoing",
+   "frame": {
+    "id": 4,
+    "result": {
+     "decision": "accept"
+    }
+   },
+   "thread": "thread-a"
+  },
+  {
+   "direction": "incoming",
+   "frame": {
+    "method": "thread/started",
+    "params": {
+     "thread": {
+      "id": "native-child",
+      "source": {
+       "subAgent": {
+        "thread_spawn": {
+         "parent_thread_id": "native-a"
+        }
+       }
+      }
+     }
+    }
+   },
+   "thread": "thread-a"
+  },
+  {
+   "direction": "incoming",
+   "frame": {
+    "method": "item/started",
+    "params": {
+     "threadId": "native-child"
+    }
+   },
+   "thread": "thread-a"
+  },
+  {
+   "direction": "incoming",
+   "frame": {
+    "method": "item/started",
+    "params": {
+     "threadId": "native-unknown"
+    }
+   },
+   "thread": null
+  },
+  {
+   "direction": "incoming",
+   "frame": {
+    "method": "account/updated",
+    "params": {}
+   },
+   "thread": null
+  },
+  {
+   "direction": "incoming",
+   "frame": {
+    "method": "account/updated"
+   },
+   "thread": null
+  },
+  {
+   "direction": "outgoing",
+   "frame": {
+    "id": "5",
+    "method": "turn/interrupt",
+    "params": {
+     "threadId": "native-a"
+    }
+   },
+   "thread": "thread-a"
+  },
+  {
+   "direction": "incoming",
+   "frame": {
+    "id": "5",
+    "result": {}
+   },
+   "thread": "thread-a"
+  },
+  {
+   "direction": "incoming",
+   "frame": {
+    "id": 9,
+    "result": {}
+   },
+   "thread": null
+  },
+  {
+   "direction": "incoming",
+   "frame": {
+    "result": {}
+   },
+   "thread": null
+  }
  ]
 }

@@ -970,6 +970,7 @@ impl World {
             mcp: Want::ready(Arc::clone(&credentials) as _),
             agent_servers: Want::ready(Arc::new(Servers(Arc::clone(&adapter.behaviour))) as _),
             viewers: Want::ready(Arc::new(Viewed(Arc::clone(&adapter.behaviour))) as _),
+            native_log: Want::absent(),
         });
         Self {
             clock,

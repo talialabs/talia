@@ -8,8 +8,12 @@ use http_body_util::{BodyExt as _, Full};
 use hyper::body::{Bytes, Incoming};
 use hyper::header::{AUTHORIZATION, CONTENT_TYPE, HeaderValue};
 use hyper::{Method, Request, Response};
-use serde_json::Value;
+use serde_json::{Value, json};
 use talia_prims::js;
+use talia_provider::NativeLog;
+
+/// What the native provider log calls this.
+const PROTOCOL: &str = "opencode.http";
 
 /// The connections of every server talia speaks to.
 #[derive(Clone)]
@@ -75,6 +79,8 @@ pub struct Client {
     base: String,
     authorization: Option<HeaderValue>,
     directory: String,
+    /// That of the session this client is made for.
+    native: NativeLog,
 }
 
 impl Client {
@@ -87,6 +93,17 @@ impl Client {
             base: base.trim_end_matches('/').to_owned(),
             authorization,
             directory: directory.to_owned(),
+            native: NativeLog::current(),
+        }
+    }
+
+    /// Records an event of the stream.
+    pub(crate) fn heard(&self, event: &Value) {
+        if self.native.is_recording() {
+            // As upstream's logger sees one, which is how its passing updates
+            // are known (`shouldPersistProviderEvent`).
+            let named = json!({ "type": event["type"], "payload": event });
+            self.native.received(PROTOCOL, &named);
         }
     }
 
@@ -112,12 +129,16 @@ impl Client {
             let joint = if url.contains('?') { '&' } else { '?' };
             url = format!("{url}{joint}directory={folder}");
         }
-        let mut request = Request::builder().method(method).uri(&url);
+        let mut request = Request::builder().method(method.clone()).uri(&url);
         if !read {
             request = request.header("x-opencode-directory", folder);
         }
         if let Some(authorization) = &self.authorization {
             request = request.header(AUTHORIZATION, authorization);
+        }
+        if self.native.is_recording() {
+            let asked = json!({ "method": method.as_str(), "path": path, "body": body });
+            self.native.sent(PROTOCOL, &asked);
         }
         let bytes = match body {
             Some(body) => {
@@ -152,6 +173,17 @@ impl Client {
         let bytes = bytes
             .map_err(|_| ClientError::without_answer("fetch failed"))?
             .to_bytes();
+        if self.native.is_recording() {
+            let answered = serde_json::from_slice::<Value>(&bytes)
+                .unwrap_or_else(|_| String::from_utf8_lossy(&bytes).into());
+            let answered = json!({
+                "method": method.as_str(),
+                "path": path,
+                "status": status.as_u16(),
+                "body": answered,
+            });
+            self.native.received(PROTOCOL, &answered);
+        }
         if html {
             return Err(ClientError {
                 message: HTML.to_owned(),

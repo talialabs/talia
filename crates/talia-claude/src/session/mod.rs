@@ -31,7 +31,7 @@ use talia_claude_events::{Action, ClaudeEvents, Config, ProcessExit, ProcessId, 
 use talia_contracts::McpStartupFailureSignIn;
 use talia_model::*;
 use talia_provider::{
-    AdapterError, AdapterEvent, ContinuationDelivery, ContinuationRequest, MCP_SERVER,
+    AdapterError, AdapterEvent, ContinuationDelivery, ContinuationRequest, MCP_SERVER, NativeLog,
     OpenAdapterSession, OpenSession,
 };
 use tokio::sync::{Notify, mpsc, watch};
@@ -121,6 +121,8 @@ struct Shared {
     adapter: Arc<Adapter>,
     session: ProviderSession,
     session_id: ProviderSessionId,
+    /// Where what passes to and from the CLI is recorded.
+    native: NativeLog,
     files: Arc<Files>,
     transcripts: Transcripts,
     offered: Arc<offered::Offered>,
@@ -186,6 +188,7 @@ pub(crate) fn open(
         transcripts: Transcripts::new(adapter.instance.env.clone()),
         session,
         session_id: input.provider_session_id.clone(),
+        native: NativeLog::current(),
         files,
         offered,
         state: Mutex::new(State {

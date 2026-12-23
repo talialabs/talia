@@ -5,8 +5,11 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io;
+use std::os::unix::fs::PermissionsExt as _;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 use std::time::Duration;
 
 use serde_json::Value;
@@ -15,9 +18,9 @@ use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 
 use crate::record::{self, MAX_RECORD, Stream};
-use crate::redact::{Redactor, redact};
+use crate::redact::{Redactor, redact, secrets};
 use crate::retention::{self, Rules};
-use crate::sink::Sink;
+use crate::sink::{Sink, create_folder};
 
 const MEBIBYTE: usize = 1024 * 1024;
 const FLUSH_BYTES: usize = MEBIBYTE;
@@ -25,6 +28,8 @@ const FLUSH_RECORDS: usize = 512;
 /// Room for what arrives while a batch waits for the one being written.
 const MAX_BYTES_WAITING: usize = 2 * FLUSH_BYTES;
 const MAX_RECORDS_WAITING: usize = 2 * FLUSH_RECORDS;
+/// Of the values that are taken out wherever they are; the oldest go.
+const MAX_HIDDEN: usize = 2_000;
 
 /// How large the files may get and how long records wait; upstream's by
 /// default.
@@ -71,6 +76,10 @@ struct Shared {
     /// The batch is large enough to go now, or the store closes.
     full: Notify,
     redactor: Redactor,
+    /// Secrets seen so far, as a record writes them, the oldest first.
+    hidden: RwLock<Vec<String>>,
+    /// That a record could not be cleaned was said.
+    failed: AtomicBool,
     clock: Arc<dyn Clock>,
 }
 
@@ -106,7 +115,8 @@ impl Store {
             retained_at: clock.now_millis(),
         };
         let writer = tokio::task::spawn_blocking(move || {
-            fs::create_dir_all(&writer.folder)?;
+            create_folder(&writer.folder)?;
+            fs::set_permissions(&writer.folder, fs::Permissions::from_mode(0o700))?;
             writer.retain(writer.retained_at);
             Ok::<_, io::Error>(writer)
         })
@@ -117,6 +127,8 @@ impl Store {
             arrived: Notify::new(),
             full: Notify::new(),
             redactor,
+            hidden: RwLock::default(),
+            failed: AtomicBool::new(false),
             clock,
         });
         let task = tokio::spawn(run(Arc::clone(&shared), writer));
@@ -129,6 +141,17 @@ impl Store {
     /// Records `event` for `thread`, without waiting. What is secret by name
     /// ([`redact`]) or by its look is taken out first.
     pub fn write(&self, stream: Stream, thread: Option<&str>, event: &Value) {
+        // A record that cannot be cleaned is not written, and whoever records
+        // goes on.
+        let taken = catch_unwind(AssertUnwindSafe(|| self.take(stream, thread, event)));
+        if taken.is_err() && !self.shared.failed.swap(true, Ordering::Relaxed) {
+            tracing::warn!("a provider event could not be redacted and was dropped");
+        }
+    }
+
+    fn take(&self, stream: Stream, thread: Option<&str>, event: &Value) {
+        // Also of a record that is not kept: what it named may come again.
+        self.hide(event);
         if !record::should_persist(stream, event) {
             return;
         }
@@ -165,10 +188,50 @@ impl Store {
         }
     }
 
+    /// What `value` names as secret is taken out of every record from now on,
+    /// also where nothing names it.
+    pub fn hide(&self, value: &Value) {
+        let mut found = Vec::new();
+        secrets(value, &mut found);
+        if found.is_empty() {
+            return;
+        }
+        let written = found.into_iter().map(|secret| {
+            let quoted = talia_json::stringify(&Value::String(secret));
+            quoted[1..quoted.len() - 1].to_owned()
+        });
+        let hidden = &self.shared.hidden;
+        let mut hidden = hidden.write().unwrap_or_else(PoisonError::into_inner);
+        for secret in written {
+            if !hidden.contains(&secret) {
+                hidden.push(secret);
+            }
+        }
+        let over = hidden.len().saturating_sub(MAX_HIDDEN);
+        hidden.drain(..over);
+    }
+
+    fn without_hidden(&self, mut payload: String) -> String {
+        let hidden = &self.shared.hidden;
+        let hidden = hidden.read().unwrap_or_else(PoisonError::into_inner);
+        let mut found: Vec<&String> = hidden
+            .iter()
+            .filter(|secret| payload.contains(secret.as_str()))
+            .collect();
+        // One that holds another goes first.
+        found.sort_by_key(|secret| std::cmp::Reverse(secret.len()));
+        for secret in found {
+            payload = payload.replace(secret.as_str(), "<redacted>");
+        }
+        payload
+    }
+
     /// `[<time>] <stream>: <record>`.
     fn line(&self, stream: Stream, event: &Value) -> String {
-        let written =
-            |value: &Value| talia_json::stringify(&self.shared.redactor.scrub(&redact(value)));
+        let written = |value: &Value| {
+            let cleaned = self.shared.redactor.scrub(&redact(value));
+            self.without_hidden(talia_json::stringify(&cleaned))
+        };
         let mut payload = written(&record::bound(event));
         // Escaping can make a string longer than it was.
         if payload.len() > MAX_RECORD {

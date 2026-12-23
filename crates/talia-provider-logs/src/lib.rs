@@ -8,12 +8,16 @@
 //! task writes, and are dropped and counted when it cannot keep up; a write
 //! that fails, a full disk among them, is a warning and nothing more.
 
+mod feature;
+mod native;
 mod record;
 mod redact;
 mod retention;
 mod sink;
 mod store;
 
+pub use feature::ProviderLogsFeature;
+pub use native::{CodexThreads, Sink};
 pub use record::{Stream, bound, should_persist, summarize, thread_log_path};
 pub use redact::{Redactor, redact};
 pub use store::{Limits, Store};

@@ -11,12 +11,17 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+futures-util.workspace = true
 regex.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+talia-app = { path = "../talia-app" }
 talia-json = { path = "../talia-json" }
+talia-kernel = { path = "../talia-kernel" }
 talia-prims = { path = "../talia-prims" }
+talia-provider = { path = "../talia-provider" }
 tokio.workspace = true
+tokio-util.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]

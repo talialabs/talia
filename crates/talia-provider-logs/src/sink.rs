@@ -6,13 +6,31 @@
 //! Its calls block; `store.rs` makes them off the async threads.
 
 use std::ffi::OsString;
-use std::fs::{self, OpenOptions};
+use std::fs::{self, DirBuilder, File, OpenOptions, Permissions};
 use std::io::{self, ErrorKind, Write as _};
+use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
 const STAGED: &str = ".rotating";
+
+/// Makes what is missing of `folder`, for the owner alone.
+pub(crate) fn create_folder(folder: &Path) -> io::Result<()> {
+    DirBuilder::new().recursive(true).mode(0o700).create(folder)
+}
+
+/// For writing, readable by the owner alone when it is made here.
+fn private() -> OpenOptions {
+    let mut options = OpenOptions::new();
+    options.create(true).mode(0o600);
+    options
+}
+
+fn write_private(path: &Path, content: &[u8]) -> io::Result<()> {
+    let mut file: File = private().write(true).truncate(true).open(path)?;
+    file.write_all(content)
+}
 
 /// The file a leftover of a rotation belongs to (`rotationSidecarBase`).
 pub(crate) fn sidecar_base(name: &str) -> Option<&str> {
@@ -57,7 +75,11 @@ pub(crate) struct Sink {
 impl Sink {
     /// The sink of the file at `path`, whose folder is made if it has gone.
     pub(crate) fn open(path: PathBuf, max_bytes: u64, max_files: u32) -> io::Result<Self> {
-        fs::create_dir_all(path.parent().unwrap_or(Path::new(".")))?;
+        create_folder(path.parent().unwrap_or(Path::new(".")))?;
+        // One that was there with another mode. A link is left as it is.
+        if fs::symlink_metadata(&path).is_ok_and(|found| found.is_file()) {
+            fs::set_permissions(&path, Permissions::from_mode(0o600))?;
+        }
         let mut sink = Self {
             path,
             max_bytes,
@@ -101,10 +123,7 @@ impl Sink {
             self.needs_recovery = !rotated;
             self.size = 0;
         }
-        let mut file = OpenOptions::new()
-            .append(true)
-            .create(true)
-            .open(&self.path)?;
+        let mut file = private().append(true).open(&self.path)?;
         file.write_all(bytes)?;
         self.size += length;
         Ok(())
@@ -180,7 +199,7 @@ impl Sink {
         let journal = with(&self.path, ".rotating.json");
         let draft = with(&journal, ".tmp");
         let plan = json!({ "oldest": self.max_files, "backups": backups });
-        fs::write(&draft, talia_json::stringify(&plan))?;
+        write_private(&draft, talia_json::stringify(&plan).as_bytes())?;
         fs::rename(draft, journal)?;
         for index in backups {
             fs::rename(self.backup(index), self.target(index, self.max_files))?;
