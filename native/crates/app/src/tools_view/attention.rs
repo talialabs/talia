@@ -40,7 +40,7 @@ pub(super) fn failures(look: &Look, main: &Main) -> Option<El> {
 }
 
 /// The project as the row names it: its title, or its folder when another has the same title.
-fn checkout(main: &Main, project: &str) -> String {
+pub(super) fn checkout(main: &Main, project: &str) -> String {
     let projects = &main.view.shell.projects;
     let Some(one) = projects.iter().find(|one| one.id == project) else {
         return project.to_owned();

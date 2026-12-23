@@ -1104,7 +1104,10 @@ runs their logic.
   every project that has servers is listed, with its folder. They are signed in,
   signed out and removed, not added or edited, as in the web app.
 - "Added", "Saved", "Removed", "Signed in" and "Signed out" are toasts.
-- Missing: remembered Codex approvals, what a managed policy locks.
+- What Codex was told to always allow is folded away at the end: the tool, the
+  project and the provider of each, "Revoke" and "Reset all".
+- Missing: what a managed policy locks, and the page does not ask whether this
+  connection may write the settings (a refused change says so).
 
 ## The list of models
 
