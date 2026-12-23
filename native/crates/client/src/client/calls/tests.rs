@@ -385,6 +385,7 @@ async fn what_the_actions_send_is_in_the_contracts() {
         Action::Stop { thread: thread() },
         Action::Run(crate::client::Script {
             thread: thread(),
+            terminal: "term-1".to_owned(),
             name: "Test".to_owned(),
             command: "make test".to_owned(),
             cwd: "/repo/tree".to_owned(),
