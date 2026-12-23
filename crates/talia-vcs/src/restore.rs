@@ -11,8 +11,11 @@ use sha2::{Digest, Sha256};
 use talia_git::{
     GitDriver, NewWorktree, WorktreeEvent, WorktreeProgress, resolve_path, worktrees_directory,
 };
-use talia_kernel::{Cause, FolderLease, MissingWorktree, ReplacedFolder, WorktreeRestore, cause};
-use talia_model::Thread;
+use talia_kernel::{
+    Cause, FolderLease, KeptByUndos, MissingWorktree, ReplacedFolder, UndoAttempt, WorktreeRestore,
+    cause,
+};
+use talia_model::{CommandId, Thread};
 use tokio_util::sync::CancellationToken;
 
 use crate::broadcaster::real_folder;
@@ -32,6 +35,13 @@ const SUBMODULES_PENDING: &str = "t3-submodules-pending";
 pub(crate) enum RestoreError {
     #[error("Could not recreate the worktree for branch '{branch}' at {path}.")]
     Failed {
+        branch: String,
+        path: String,
+        source: Cause,
+    },
+    /// Says why: it goes on only once a person has done something about it.
+    #[error("Could not recreate the worktree for branch '{branch}' at {path}: {source}")]
+    NotSaved {
         branch: String,
         path: String,
         source: Cause,
@@ -259,7 +269,7 @@ impl Services {
         }
     }
 
-    fn imported_home(&self) -> Option<PathBuf> {
+    pub(crate) fn imported_home(&self) -> Option<PathBuf> {
         self.imported.as_ref()?.home()
     }
 
@@ -386,6 +396,13 @@ impl Services {
             return Ok(true);
         }
         let cwd = Path::new(&project.workspace_root);
+        // An undo that the server was killed in can have left one.
+        let saved = self.detach_changed(cwd, worktree).await;
+        saved.map_err(|source| RestoreError::NotSaved {
+            branch: branch.clone(),
+            path: path.clone(),
+            source,
+        })?;
         let recreated = self.check_out_again(cwd, worktree, &branch, git).await;
         if recreated.is_err() && exists_or(&worktree.join(".git"), false).await {
             // A failed hook leaves a checkout that can be used once it is set up.
@@ -534,6 +551,18 @@ impl WorktreeRestore for Shared {
         self.restore_with(thread, Some(lease)).await
     }
 
+    async fn kept_by_undos(
+        &self,
+        thread: &Thread,
+        request_id: &CommandId,
+        only_new: bool,
+        most: usize,
+    ) -> KeptByUndos {
+        let services = self.get();
+        let kept = services.kept_by_undos(thread, request_id, only_new, most);
+        kept.await
+    }
+
     async fn missing_for_undo(
         &self,
         thread: &Thread,
@@ -548,8 +577,9 @@ impl WorktreeRestore for Shared {
         thread: &Thread,
         missing: MissingWorktree,
         lease: Option<Arc<FolderLease>>,
+        attempt: UndoAttempt,
     ) -> Result<Option<Box<dyn ReplacedFolder>>, Cause> {
-        self.make_again(thread, missing, lease).await
+        self.make_again(thread, missing, lease, attempt).await
     }
 
     async fn needs_set_up(&self, thread: &Thread) -> bool {
