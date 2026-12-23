@@ -1,6 +1,7 @@
 //! Threads side by side: opened and closed with keys and menus, and which one has the keyboard.
 
 use rune::{Key, KeyEvent, Mods, Runtime};
+use talia_native::app::pages::Page;
 use talia_native::app::{App, PaneId};
 use talia_native_client::Action;
 
@@ -272,4 +273,50 @@ fn the_rows_of_each_pane_scroll_by_themselves() {
     });
     settle(&mut runtime);
     assert_eq!(pinned(&runtime), [Some(false), Some(true)]);
+}
+
+/// How many message fields are drawn.
+fn fields(runtime: &Runtime<App>) -> usize {
+    let elements = runtime.elements();
+    let fields = { elements.iter() }.filter(|one| one.path.ends_with("/message"));
+    fields.count()
+}
+
+#[test]
+fn a_pane_fills_the_window_until_every_pane_is_asked_for() {
+    let mut runtime = scene("beside-streaming");
+    assert_eq!(fields(&runtime), 2);
+    let front = main_of(&runtime).pane();
+    let [_, _, half, _] = rect(&runtime, &inside(&runtime, front, "message"));
+    tab_menu(&mut runtime, "Fill the window");
+    assert_eq!(fields(&runtime), 1);
+    assert_eq!(main_of(&runtime).panes().len(), 2);
+    let [_, _, whole, _] = rect(&runtime, &inside(&runtime, front, "message"));
+    assert!(whole > half, "{whole} > {half}");
+    // The other pane has not filled anything: the keyboard goes there, and both are shown.
+    key(&mut runtime, Key::Right, true, false);
+    assert_ne!(main_of(&runtime).pane(), front);
+    assert_eq!(fields(&runtime), 2);
+    // Back in the one that fills.
+    key(&mut runtime, Key::Left, true, false);
+    assert_eq!(fields(&runtime), 1);
+    tab_menu(&mut runtime, "Show every pane");
+    assert_eq!(fields(&runtime), 2);
+    key(&mut runtime, Key::Text("f".to_owned()), true, false);
+    assert_eq!(fields(&runtime), 1);
+    key(&mut runtime, Key::Text("f".to_owned()), true, false);
+    assert_eq!(fields(&runtime), 2);
+}
+
+#[test]
+fn behind_a_page_the_keyboard_stays_in_its_pane() {
+    let mut runtime = scene("beside-streaming");
+    let front = main_of(&runtime).pane();
+    runtime.update(|app, _| app.main_mut().expect("main").open_page(Page::Issues));
+    settle(&mut runtime);
+    key(&mut runtime, Key::Right, true, false);
+    key(&mut runtime, Key::Text("f".to_owned()), true, false);
+    let main = main_of(&runtime);
+    assert_eq!((main.pane(), main.page()), (front, Some(Page::Issues)));
+    assert!(!main.is_filled());
 }

@@ -1,0 +1,799 @@
+//! Looking closely at pictures: those of the thread and those of the message being written, one at
+//! a time over the window, and those an answer names, which are shown in it (`ExpandedImageDialog`,
+//! `ChatMarkdownMedia`): the state, and what changes it.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use rune::{Image, Pixels};
+use talia_native_client::attached::{self, Decoded, Source};
+use talia_native_client::pictures::{self, Media, Named};
+use talia_native_client::send::Picture;
+use talia_native_client::thread::{Item, Kind, Tool};
+use talia_native_client::{Call, NOT_REACHED, Refusal, file_link};
+
+use super::conversation::decode;
+use super::drawing::Drawing;
+use super::file_tools::{Shown, whole};
+use super::notices::Notice;
+use super::{Main, PaneId};
+
+/// The pixels of a tile of the strip.
+const THUMBNAIL: (u32, u32) = (112, 72);
+/// Tiles this far to each side are got with the picture.
+const NEAR: usize = 8;
+
+/// Where a picture of the gallery is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Origin {
+    /// Of a sent message, by its attachment.
+    Attachment(String),
+    /// One an answer names.
+    Named { item: String, source: String },
+    /// One a tool answered with.
+    Output { item: String, index: usize },
+    /// A file a tool looked at.
+    Viewed { item: String, path: String },
+    /// Of the message being written.
+    Draft(Arc<[u8]>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Entry {
+    pub origin: Origin,
+    pub name: String,
+}
+
+/// The picture at its own size, or as large as is kept of it.
+pub struct Full {
+    pub shown: Shown,
+    /// For the clipboard.
+    pub image: Image,
+}
+
+/// What is here of one picture.
+#[derive(Default)]
+pub struct Tile {
+    asked: bool,
+    failed: bool,
+    pub file: Option<Arc<[u8]>>,
+    pub thumbnail: Option<Pixels>,
+    pub full: Option<Full>,
+    making: bool,
+}
+
+impl Tile {
+    #[must_use]
+    pub fn failed(&self) -> bool {
+        self.failed
+    }
+}
+
+pub struct Open {
+    /// The pane it was opened from, whose thread it shows.
+    pub pane: PaneId,
+    /// So that what comes late goes to the viewer that asked.
+    number: u64,
+    pub entries: Vec<Entry>,
+    pub at: usize,
+    pub tiles: Vec<Tile>,
+    /// What is being drawn on the shown one.
+    pub drawing: Option<Drawing>,
+}
+
+impl Open {
+    #[must_use]
+    pub fn entry(&self) -> &Entry {
+        &self.entries[self.at]
+    }
+
+    #[must_use]
+    pub fn tile(&self) -> &Tile {
+        &self.tiles[self.at]
+    }
+
+    /// Whether it is one of the message being written.
+    #[must_use]
+    pub fn draft(&self) -> bool {
+        matches!(self.entry().origin, Origin::Draft(_))
+    }
+}
+
+/// A picture an answer names, shown in it.
+pub enum Answer {
+    Loading,
+    Ready(Image),
+    Failed,
+}
+
+/// The viewer, over the window.
+#[derive(Default)]
+pub struct State {
+    open: Option<Open>,
+    opened: u64,
+}
+
+/// What a pane has of the pictures, videos and sounds its thread names.
+#[derive(Default)]
+pub struct Seen {
+    /// By source.
+    answers: HashMap<String, Answer>,
+    /// Videos and sounds an answer names: the address the server gave, once it is there.
+    played: HashMap<String, Option<String>>,
+    /// Pictures that are being decoded.
+    decoding: Vec<Image>,
+    /// Rows are drawn again when it changes.
+    version: u64,
+}
+
+fn thumbnail(file: &[u8]) -> Option<Decoded> {
+    decode(file, THUMBNAIL.0, THUMBNAIL.1).or_else(|| whole(file))
+}
+
+/// The pictures of a tool call: the file it looked at and those it answered with. `fetched` is
+/// how many its whole item holds, once that was got.
+pub(crate) fn tool_entries(item: &Item, tool: &Tool, fetched: usize) -> Vec<Entry> {
+    let viewed = tool.viewed.iter().map(|path| Entry {
+        name: name_of(path, ""),
+        origin: Origin::Viewed {
+            item: item.id.clone(),
+            path: path.clone(),
+        },
+    });
+    let answered = (0..tool.pictures.max(fetched)).map(|index| Entry {
+        name: format!("{} image {}", tool.title, index + 1),
+        origin: Origin::Output {
+            item: item.id.clone(),
+            index,
+        },
+    });
+    viewed.chain(answered).collect()
+}
+
+/// The key a tool's picture is kept under, among the sources of an answer: none of those can be it.
+pub(crate) fn tool_key(origin: &Origin) -> String {
+    match origin {
+        Origin::Output { item, index } => format!("\0{item}:{index}"),
+        Origin::Viewed { item, path } => format!("\0{item}:{path}"),
+        _ => String::new(),
+    }
+}
+
+/// The key an attached video or sound is kept under.
+pub(crate) fn attached_key(id: &str) -> String {
+    format!("\0attachment:{id}")
+}
+
+/// The name a source is known by: of a file, its last part.
+pub(crate) fn name_of(source: &str, alt: &str) -> String {
+    if !alt.is_empty() {
+        return alt.to_owned();
+    }
+    if source.starts_with("data:") {
+        return "image".to_owned();
+    }
+    let path = &source[..source.find(['?', '#']).unwrap_or(source.len())];
+    let name = path.trim_end_matches('/').rsplit('/').next();
+    let name = file_link::decode(name.unwrap_or_default());
+    if name.is_empty() {
+        "image".to_owned()
+    } else {
+        name
+    }
+}
+
+/// A source of an answer that is shown as a picture.
+fn pictured(source: &str, cwd: Option<&str>) -> bool {
+    match (pictures::media(source), pictures::named(source, cwd)) {
+        (_, Named::Blocked) => false,
+        (Some(Media::Picture), _) => true,
+        // An address of the web without an ending is taken for a picture, as a browser does.
+        (None, Named::Web(_) | Named::Data(_)) => true,
+        _ => false,
+    }
+}
+
+impl Seen {
+    #[must_use]
+    pub fn picture(&self, source: &str) -> Option<&Image> {
+        match self.answers.get(source)? {
+            Answer::Ready(image) => Some(image),
+            Answer::Loading | Answer::Failed => None,
+        }
+    }
+
+    #[must_use]
+    pub fn failed(&self, source: &str) -> bool {
+        matches!(self.answers.get(source), Some(Answer::Failed))
+    }
+
+    /// Where a video or a sound of an answer is played from, once the server has said.
+    #[must_use]
+    pub fn played(&self, source: &str) -> Option<&str> {
+        self.played.get(source)?.as_deref()
+    }
+}
+
+impl Main {
+    #[must_use]
+    pub fn seen(&self) -> &Seen {
+        &self.seen
+    }
+
+    fn folder_of_thread(&self) -> Option<String> {
+        let row = self.thread_row()?;
+        Some(row.cwd.clone()).filter(|cwd| !cwd.is_empty())
+    }
+
+    /// The pictures of one item, in the order they are shown.
+    fn pictures_of(&self, item: &Item, cwd: Option<&str>) -> Vec<Entry> {
+        let mut entries = Vec::new();
+        match &item.kind {
+            Kind::User { attachments, .. } => {
+                let attached = attached::attached(attachments);
+                entries.extend(
+                    attached
+                        .into_iter()
+                        .filter(|one| one.picture)
+                        .map(|one| Entry {
+                            origin: Origin::Attachment(one.id),
+                            name: one.name,
+                        }),
+                );
+            }
+            Kind::Assistant { text, .. } | Kind::Plan { text, .. } if text.contains("![") => {
+                for source in pictures::sources(text) {
+                    if pictured(&source, cwd) {
+                        entries.push(Entry {
+                            name: name_of(&source, ""),
+                            origin: Origin::Named {
+                                item: item.id.clone(),
+                                source,
+                            },
+                        });
+                    }
+                }
+            }
+            Kind::Tool(tool) => {
+                let fetched = self.own_detail(&item.id);
+                let count = fetched.map_or(0, |detail| detail.pictures);
+                entries.extend(tool_entries(item, tool, count));
+            }
+            _ => {}
+        }
+        entries
+    }
+
+    /// All of the thread's, the oldest first.
+    #[must_use]
+    pub fn gallery(&self) -> Vec<Entry> {
+        let Some(thread) = self.thread() else {
+            return Vec::new();
+        };
+        let cwd = self.folder_of_thread();
+        let items = thread.items.iter();
+        items
+            .flat_map(|item| self.pictures_of(item, cwd.as_deref()))
+            .collect()
+    }
+
+    /// Opens a picture of the thread over the window.
+    pub fn open_picture(&mut self, origin: &Origin) {
+        let entries = self.gallery();
+        let at = entries.iter().position(|entry| entry.origin == *origin);
+        if let Some(at) = at {
+            self.open_viewer(entries, at);
+        }
+    }
+
+    /// Opens a picture of the message being written, among the others of it.
+    pub fn open_draft_picture(&mut self, index: usize) {
+        let entries: Vec<Entry> = (self.pictures().iter())
+            .map(|picture| Entry {
+                origin: Origin::Draft(Arc::clone(&picture.bytes)),
+                name: picture.name.clone(),
+            })
+            .collect();
+        if index < entries.len() {
+            self.open_viewer(entries, index);
+        }
+    }
+
+    fn open_viewer(&mut self, entries: Vec<Entry>, at: usize) {
+        self.viewer.opened += 1;
+        let tiles = entries.iter().map(|_| Tile::default()).collect();
+        self.viewer.open = Some(Open {
+            pane: self.pane(),
+            number: self.viewer.opened,
+            entries,
+            at,
+            tiles,
+            drawing: None,
+        });
+        self.look_at(at);
+    }
+
+    #[must_use]
+    pub fn viewer(&self) -> Option<&Open> {
+        self.viewer.open.as_ref()
+    }
+
+    pub(super) fn viewer_mut(&mut self) -> Option<&mut Open> {
+        self.viewer.open.as_mut()
+    }
+
+    /// The shown picture of the message was drawn on: it is another now.
+    pub(super) fn viewed_replaced(&mut self, origin: Origin, name: String) {
+        let Some(open) = &mut self.viewer.open else {
+            return;
+        };
+        let at = open.at;
+        open.entries[at] = Entry { origin, name };
+        open.tiles[at] = Tile::default();
+        open.drawing = None;
+        self.look_at(at);
+    }
+
+    pub fn close_viewer(&mut self) {
+        self.viewer.open = None;
+    }
+
+    /// The next or the one before, around the ends.
+    pub fn step_picture(&mut self, by: isize) {
+        let Some(open) = &self.viewer.open else {
+            return;
+        };
+        let count = open.entries.len();
+        let at = (open.at + count).wrapping_add_signed(by) % count.max(1);
+        self.look_at(at);
+    }
+
+    /// Shows the picture `at` and gets what is not here of it and of those beside it.
+    pub fn look_at(&mut self, at: usize) {
+        let Some(open) = &mut self.viewer.open else {
+            return;
+        };
+        if at >= open.entries.len() {
+            return;
+        }
+        if at != open.at
+            && let Some(drawing) = &open.drawing
+        {
+            // What was drawn is not lost by looking elsewhere: Done or Cancel first.
+            if drawing.dirty() {
+                return;
+            }
+            open.drawing = None;
+        }
+        open.at = at;
+        // Only the shown one and its neighbours keep their pixels: they are large.
+        for (index, tile) in open.tiles.iter_mut().enumerate() {
+            if index.abs_diff(at) > 1 {
+                tile.full = None;
+            }
+        }
+        let number = open.number;
+        let count = open.entries.len();
+        let wanted: Vec<(usize, Origin)> = (at.saturating_sub(NEAR)..count.min(at + NEAR + 1))
+            .filter(|index| !open.tiles[*index].asked)
+            .map(|index| (index, open.entries[index].origin.clone()))
+            .collect();
+        for (index, origin) in wanted {
+            if let Some(tile) = self.tile(number, index) {
+                tile.asked = true;
+            }
+            self.picture_file(origin, move |main, file| {
+                main.keep_tile(number, index, file)
+            });
+        }
+        self.make_full(number, at.saturating_sub(1)..count.min(at + 2));
+    }
+
+    fn tile(&mut self, number: u64, index: usize) -> Option<&mut Tile> {
+        let open = self.viewer.open.as_mut()?;
+        (open.number == number)
+            .then(|| open.tiles.get_mut(index))
+            .flatten()
+    }
+
+    fn keep_tile(&mut self, number: u64, index: usize, file: Result<Arc<[u8]>, Refusal>) {
+        let Some(tile) = self.tile(number, index) else {
+            return;
+        };
+        match file {
+            Ok(file) => {
+                tile.file = Some(Arc::clone(&file));
+                self.get_file(Source::File(file), thumbnail, move |main, made| {
+                    let pixels = made
+                        .ok()
+                        .and_then(|made| made.decoded)
+                        .map(|made| Pixels::from_rgba(made.size.0, made.size.1, made.rgba));
+                    if let Some(tile) = main.tile(number, index) {
+                        tile.thumbnail = pixels;
+                    }
+                });
+                let Some(open) = &self.viewer.open else {
+                    return;
+                };
+                if open.at.abs_diff(index) <= 1 {
+                    self.make_full(number, index..index + 1);
+                }
+            }
+            // Asked again when it is looked at the next time.
+            Err(refusal) if refusal.tag == NOT_REACHED => {
+                tile.asked = false;
+                tile.failed = true;
+            }
+            Err(_) => tile.failed = true,
+        }
+    }
+
+    fn make_full(&mut self, number: u64, which: std::ops::Range<usize>) {
+        for index in which {
+            let Some(tile) = self.tile(number, index) else {
+                continue;
+            };
+            let Some(file) = tile.file.clone() else {
+                continue;
+            };
+            if tile.full.is_some() || tile.making {
+                continue;
+            }
+            tile.making = true;
+            let bytes = Arc::clone(&file);
+            self.get_file(Source::File(file), whole, move |main, made| {
+                let image = main.cached_image(Arc::clone(&bytes));
+                main.seen.decoding.push(image.clone());
+                let Some(tile) = main.tile(number, index) else {
+                    return;
+                };
+                tile.making = false;
+                match made.ok().and_then(|made| made.decoded) {
+                    Some(decoded) => {
+                        tile.failed = false;
+                        tile.full = Some(Full {
+                            shown: Shown::of(decoded),
+                            image,
+                        });
+                    }
+                    None => tile.failed = true,
+                }
+            });
+        }
+    }
+
+    /// The picture that is shown, for zooming.
+    pub(crate) fn viewed_shown(&mut self) -> Option<&mut Shown> {
+        let open = self.viewer.open.as_mut()?;
+        let tile = open.tiles.get_mut(open.at)?;
+        tile.full.as_mut().map(|full| &mut full.shown)
+    }
+
+    /// The bytes of a picture, from wherever it is.
+    fn picture_file(
+        &mut self,
+        origin: Origin,
+        then: impl FnOnce(&mut Self, Result<Arc<[u8]>, Refusal>) + 'static,
+    ) {
+        match origin {
+            Origin::Draft(bytes) => then(self, Ok(bytes)),
+            Origin::Attachment(id) => self.asked_file(attached::ask(&id), then),
+            Origin::Named { source, .. } => self.named_file(&source, then),
+            Origin::Viewed { path, .. } => {
+                // A literal path, not a destination of Markdown.
+                let path = path.strip_prefix("file://").unwrap_or(&path);
+                let cwd = self.folder_of_thread().unwrap_or_default();
+                let relative = !path.starts_with('/');
+                let path = talia_native_client::file_tools::absolute(&cwd, path);
+                self.host_file(&path, relative, then);
+            }
+            Origin::Output { item, index } => match self.thread_id().map(str::to_owned) {
+                Some(thread) => {
+                    self.asked_file(pictures::output_address(&thread, &item, index), then);
+                }
+                None => then(self, Err(no_file())),
+            },
+        }
+    }
+
+    fn named_file(
+        &mut self,
+        source: &str,
+        then: impl FnOnce(&mut Self, Result<Arc<[u8]>, Refusal>) + 'static,
+    ) {
+        let cwd = self.folder_of_thread();
+        match pictures::named(source, cwd.as_deref()) {
+            Named::Web(address) => self.get_file(
+                Source::Web(address),
+                |_| None,
+                move |main, file| then(main, file.map(|file| file.bytes)),
+            ),
+            Named::Data(bytes) => then(self, Ok(bytes.into())),
+            Named::File { path, relative } => self.host_file(&path, relative, then),
+            Named::Blocked => then(self, Err(no_file())),
+        }
+    }
+
+    fn host_file(
+        &mut self,
+        path: &str,
+        relative: bool,
+        then: impl FnOnce(&mut Self, Result<Arc<[u8]>, Refusal>) + 'static,
+    ) {
+        match self.thread_id().map(str::to_owned) {
+            Some(thread) => {
+                self.asked_file(pictures::file_address(&thread, path, relative), then);
+            }
+            None => then(self, Err(no_file())),
+        }
+    }
+
+    /// Asks where the file is, and gets it.
+    fn asked_file(
+        &mut self,
+        call: Call,
+        then: impl FnOnce(&mut Self, Result<Arc<[u8]>, Refusal>) + 'static,
+    ) {
+        self.call(call, move |main, answer| {
+            let address = answer.and_then(|answer| {
+                let address = attached::address(&answer).map(str::to_owned);
+                address.ok_or_else(no_file)
+            });
+            match address {
+                Ok(address) => main.get_file(
+                    Source::Path(address),
+                    |_| None,
+                    move |main, file| then(main, file.map(|file| file.bytes)),
+                ),
+                Err(refusal) => then(main, Err(refusal)),
+            }
+        });
+    }
+
+    // What an answer names, in the answer.
+
+    #[must_use]
+    pub fn viewer_version(&self) -> u64 {
+        self.seen.version
+    }
+
+    /// Gets what the answer `item` names and is not here: its row is on screen, as a page's
+    /// pictures are got when they are scrolled to.
+    pub fn want_answer_media(&mut self, item: &str) {
+        let Some(thread) = self.thread() else {
+            return;
+        };
+        let item = thread.items.iter().find(|one| one.id == item);
+        let Some(Kind::Assistant { text, .. } | Kind::Plan { text, .. }) =
+            item.map(|item| &item.kind)
+        else {
+            return;
+        };
+        let cwd = self.folder_of_thread();
+        for source in pictures::sources(text) {
+            match pictures::media(&source) {
+                Some(Media::Video | Media::Audio) => self.want_played(&source, cwd.as_deref()),
+                _ if pictured(&source, cwd.as_deref()) => {
+                    let origin = Origin::Named {
+                        item: String::new(),
+                        source: source.clone(),
+                    };
+                    self.want_picture(source, origin);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// The pictures of the tool call `item`, in the order they are shown.
+    #[must_use]
+    pub fn tool_pictures(&self, item: &str) -> Vec<Entry> {
+        let Some(thread) = self.thread() else {
+            return Vec::new();
+        };
+        let item = thread.items.iter().find(|one| one.id == item);
+        let item = item.filter(|item| matches!(item.kind, Kind::Tool(_)));
+        item.map_or_else(Vec::new, |item| self.pictures_of(item, None))
+    }
+
+    /// Gets the pictures of an open tool call.
+    pub fn want_tool_media(&mut self, item: &str) {
+        for entry in self.tool_pictures(item) {
+            self.want_picture(tool_key(&entry.origin), entry.origin);
+        }
+    }
+
+    fn want_picture(&mut self, key: String, origin: Origin) {
+        if self.seen.answers.contains_key(&key) {
+            return;
+        }
+        self.seen.answers.insert(key.clone(), Answer::Loading);
+        let thread = self.thread_id().map(str::to_owned);
+        self.picture_file(origin, move |main, file| {
+            // Another thread is open now.
+            if main.thread_id().map(str::to_owned) != thread {
+                return;
+            }
+            match file {
+                Ok(file) => {
+                    let image = main.cached_image(file);
+                    main.seen.decoding.push(image.clone());
+                    main.seen.answers.insert(key, Answer::Ready(image));
+                }
+                Err(refusal) if refusal.tag == NOT_REACHED => {
+                    main.seen.answers.remove(&key);
+                }
+                Err(_) => {
+                    main.seen.answers.insert(key, Answer::Failed);
+                }
+            }
+            main.seen.version += 1;
+        });
+    }
+
+    fn want_played(&mut self, source: &str, cwd: Option<&str>) {
+        if self.seen.played.contains_key(source) {
+            return;
+        }
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let source = source.to_owned();
+        match pictures::named(&source, cwd) {
+            Named::Web(address) => {
+                self.seen.played.insert(source, Some(address));
+                self.seen.version += 1;
+            }
+            Named::File { path, relative } => {
+                let call = pictures::file_address(&thread, &path, relative);
+                self.play_from(source, call);
+            }
+            Named::Data(_) | Named::Blocked => {}
+        }
+    }
+
+    /// The same for a video or a sound that was sent with a message.
+    pub fn want_attached_media(&mut self, id: &str) {
+        let key = attached_key(id);
+        if !self.seen.played.contains_key(&key) {
+            self.play_from(key, attached::ask(id));
+        }
+    }
+
+    /// Asks where `key` is played from.
+    fn play_from(&mut self, key: String, call: Call) {
+        self.seen.played.insert(key.clone(), None);
+        let origin = self.origin.clone();
+        self.call(call, move |main, answer| {
+            let address = answer.ok();
+            match address.as_ref().and_then(attached::address) {
+                Some(path) => {
+                    let address = format!("{}{path}", origin.trim_end_matches('/'));
+                    main.seen.played.insert(key, Some(address));
+                }
+                // Asked again when its row is drawn anew.
+                None => {
+                    main.seen.played.remove(&key);
+                }
+            }
+            main.seen.version += 1;
+        });
+    }
+
+    /// True when a picture was decoded since this was last asked.
+    pub(crate) fn answer_pictures_arrived(&mut self) -> bool {
+        let before = self.seen.decoding.len();
+        self.seen.decoding.retain(|image| !image.is_ready());
+        let arrived = self.seen.decoding.len() < before;
+        if arrived {
+            self.seen.version += 1;
+        }
+        arrived
+    }
+
+    /// Another thread is open in the pane: its pictures are forgotten, they are large.
+    pub(super) fn forget_viewed(&mut self) {
+        let pane = self.pane();
+        if (self.viewer.open.as_ref()).is_some_and(|open| open.pane == pane) {
+            self.viewer.open = None;
+        }
+        self.seen.answers.clear();
+        self.seen.played.clear();
+        self.seen.decoding.clear();
+    }
+
+    // What is done with the shown one.
+
+    /// Adds the shown picture to the message being written (`AttachPreviewFileButton`).
+    pub fn attach_viewed(&mut self) {
+        let Some(open) = &self.viewer.open else {
+            return;
+        };
+        let Some(file) = open.tile().file.clone() else {
+            return;
+        };
+        let name = attached_name(&open.entry().name, &file);
+        if let Some(picture) = Picture::new(&name, file.to_vec()) {
+            let before = self.pictures().len();
+            self.attach(picture);
+            if self.pictures().len() > before {
+                self.notify(Notice::success("Added to chat").text(name));
+            }
+        } else {
+            let before = self.files().len();
+            self.attach_file(&name, file.to_vec());
+            if self.files().len() > before {
+                self.notify(Notice::success("Added to chat").text(name));
+            }
+        }
+    }
+
+    /// The name the shown picture is saved under, with its bytes.
+    #[must_use]
+    pub fn saved_picture(&self) -> Option<(String, Arc<[u8]>)> {
+        let open = self.viewer.open.as_ref()?;
+        let file = open.tile().file.clone()?;
+        Some((attached_name(&open.entry().name, &file), file))
+    }
+
+    /// Writes the picture where the dialog said.
+    pub fn save_picture_to(&mut self, path: &std::path::Path, bytes: Arc<[u8]>) {
+        let failed = |why: &str| Notice::error("Could not save image").text(why);
+        let name = path.file_name().and_then(|name| name.to_str());
+        let (Some(folder), Some(name)) = (path.parent(), name) else {
+            self.notify(failed("That is no name for a file."));
+            return;
+        };
+        let (folder, name): (PathBuf, String) = (folder.to_owned(), name.to_owned());
+        self.save_file(folder, name, bytes, move |main, saved| match saved {
+            Ok(path) => {
+                let path = path.as_str().unwrap_or_default();
+                main.notify(Notice::success("File downloaded").text(path));
+            }
+            Err(refusal) => {
+                main.notify(failed(&refusal.text));
+            }
+        });
+    }
+}
+
+fn no_file() -> Refusal {
+    Refusal {
+        tag: String::new(),
+        text: "The file is unavailable.".to_owned(),
+    }
+}
+
+/// The picture's name with an ending that fits its bytes, as a file's name.
+fn attached_name(name: &str, file: &[u8]) -> String {
+    let name: String = (name.chars())
+        .map(|c| if "/\\:".contains(c) { '-' } else { c })
+        .collect();
+    let ending = match file {
+        [0x89, b'P', b'N', b'G', ..] => "png",
+        [0xFF, 0xD8, 0xFF, ..] => "jpg",
+        [b'G', b'I', b'F', b'8', ..] => "gif",
+        [
+            b'R',
+            b'I',
+            b'F',
+            b'F',
+            _,
+            _,
+            _,
+            _,
+            b'W',
+            b'E',
+            b'B',
+            b'P',
+            ..,
+        ] => "webp",
+        _ => "svg",
+    };
+    if pictures::media(&name) == Some(Media::Picture) {
+        name
+    } else {
+        format!("{name}.{ending}")
+    }
+}

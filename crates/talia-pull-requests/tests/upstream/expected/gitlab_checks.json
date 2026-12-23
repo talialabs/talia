@@ -1,0 +1,6659 @@
+[
+ {
+  "name": "one check a job, in every state",
+  "method": "detail",
+  "input": {
+   "provider": "gitlab",
+   "host": "gitlab.com",
+   "projectId": "app",
+   "repository": "acme/group/app",
+   "number": 4
+  },
+  "answer": {
+   "ok": {
+    "state": "open",
+    "checks": [
+     {
+      "name": "build / compile",
+      "status": "success",
+      "description": "success",
+      "url": "https://gitlab.com/acme/group/app/-/jobs/1"
+     },
+     {
+      "name": "build / flaky",
+      "status": "pending",
+      "description": "running",
+      "url": "https://gitlab.com/acme/group/app/-/jobs/3"
+     },
+     {
+      "name": "test / unit",
+      "status": "failure",
+      "description": "failed",
+      "url": "https://gitlab.com/acme/group/app/-/jobs/4"
+     },
+     {
+      "name": "test / allowed",
+      "status": "neutral",
+      "description": "failed",
+      "url": "https://gitlab.com/acme/group/app/-/jobs/5"
+     },
+     {
+      "name": "test / stopped",
+      "status": "cancelled",
+      "description": "canceled",
+      "url": "https://gitlab.com/acme/group/app/-/jobs/6"
+     },
+     {
+      "name": "test / stopped-allowed",
+      "status": "neutral",
+      "description": "canceling",
+      "url": "https://gitlab.com/acme/group/app/-/jobs/7"
+     },
+     {
+      "name": "test / by-hand",
+      "status": "neutral",
+      "description": "manual",
+      "url": "https://gitlab.com/acme/group/app/-/jobs/8"
+     },
+     {
+      "name": "test / left-out",
+      "status": "skipped",
+      "description": "skipped",
+      "url": "https://gitlab.com/acme/group/app/-/jobs/9"
+     },
+     {
+      "name": "test / queued",
+      "status": "pending",
+      "description": "created",
+      "url": "https://gitlab.com/acme/group/app/-/jobs/10"
+     },
+     {
+      "name": "test / new-to-us",
+      "status": "pending",
+      "description": "warping",
+      "url": "https://gitlab.com/acme/group/app/-/jobs/11"
+     },
+     {
+      "name": "outside / external",
+      "status": "success",
+      "description": null,
+      "url": "https://ci.example.test/run/12"
+     },
+     {
+      "name": "outside / trigger",
+      "status": "failure",
+      "description": "Downstream pipeline",
+      "url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+     },
+     {
+      "name": "outside / nowhere",
+      "status": "success",
+      "description": null,
+      "url": null
+     },
+     {
+      "name": "many",
+      "status": "pending",
+      "description": "running stage",
+      "url": "https://gitlab.com/acme/group/app/-/pipelines/900#many"
+     },
+     {
+      "name": "empty",
+      "status": "neutral",
+      "description": "manual stage",
+      "url": "https://gitlab.com/acme/group/app/-/pipelines/900#empty"
+     }
+    ]
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "api",
+     "projects/acme%2Fgroup%2Fapp/merge_requests/4?include_diverged_commits_count=true"
+    ],
+    "reply": {
+     "id": 104,
+     "iid": 4,
+     "title": "Change 4",
+     "description": "What change 4 does.",
+     "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/4",
+     "author": {
+      "id": 2,
+      "username": "author-one",
+      "name": "Author One",
+      "avatar_url": "https://example.test/a.png"
+     },
+     "source_branch": "feature/4",
+     "target_branch": "main",
+     "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "state": "opened",
+     "draft": false,
+     "has_conflicts": false,
+     "merge_status": "can_be_merged",
+     "detailed_merge_status": "mergeable",
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-02T00:00:04.000Z",
+     "merged_at": null,
+     "closed_at": null,
+     "labels": [],
+     "reviewers": [],
+     "assignees": [],
+     "source_project_id": 7,
+     "target_project_id": 7,
+     "project_id": 7,
+     "diff_refs": {
+      "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+     },
+     "user_notes_count": 1,
+     "references": {
+      "full": "acme/group/app!4"
+     },
+     "head_pipeline": {
+      "id": 900,
+      "project_id": 7,
+      "status": "running",
+      "source": "merge_request_event",
+      "web_url": "https://gitlab.com/acme/group/app/-/pipelines/900"
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      userPermissions { adminMergeRequest }\\n      labels(first: 100) { nodes { title color description } }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "data": {
+      "project": {
+       "mergeRequest": {
+        "userPermissions": {
+         "adminMergeRequest": true
+        },
+        "labels": {
+         "nodes": [
+          {
+           "title": "bug",
+           "color": "#d73a4a",
+           "description": ""
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      headPipeline {\\n        path\\n        project { id }\\n        stages(first: 100) {\\n          nodes {\\n            name\\n            status\\n            detailedStatus { label detailsPath }\\n            jobs(first: 100) {\\n              nodes {\\n                id name status allowFailure retried webPath detailedStatus { label detailsPath }\\n                downstreamPipeline { status path }\\n              }\\n              pageInfo { hasNextPage }\\n            }\\n          }\\n          pageInfo { hasNextPage }\\n        }\\n      }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "data": {
+      "project": {
+       "mergeRequest": {
+        "headPipeline": {
+         "path": "/acme/group/app/-/pipelines/900",
+         "project": {
+          "id": "gid://gitlab/Project/7"
+         },
+         "stages": {
+          "nodes": [
+           {
+            "name": "build",
+            "status": "SUCCESS",
+            "detailedStatus": {
+             "label": "success stage",
+             "detailsPath": "/acme/group/app/-/pipelines/900#build"
+            },
+            "jobs": {
+             "nodes": [
+              {
+               "id": "gid://gitlab/Ci::Build/1",
+               "name": "compile",
+               "status": "SUCCESS",
+               "allowFailure": false,
+               "retried": false,
+               "webPath": "/acme/group/app/-/jobs/1",
+               "detailedStatus": {
+                "label": "success",
+                "detailsPath": "/acme/group/app/-/jobs/1"
+               },
+               "downstreamPipeline": null
+              },
+              {
+               "id": "gid://gitlab/Ci::Build/2",
+               "name": "flaky",
+               "status": "FAILED",
+               "allowFailure": false,
+               "retried": true,
+               "webPath": "/acme/group/app/-/jobs/2",
+               "detailedStatus": {
+                "label": "failed",
+                "detailsPath": "/acme/group/app/-/jobs/2"
+               },
+               "downstreamPipeline": null
+              },
+              {
+               "id": "gid://gitlab/Ci::Build/3",
+               "name": "flaky",
+               "status": "RUNNING",
+               "allowFailure": false,
+               "retried": false,
+               "webPath": "/acme/group/app/-/jobs/3",
+               "detailedStatus": {
+                "label": "running",
+                "detailsPath": "/acme/group/app/-/jobs/3"
+               },
+               "downstreamPipeline": null
+              }
+             ],
+             "pageInfo": {
+              "hasNextPage": false
+             }
+            }
+           },
+           {
+            "name": "test",
+            "status": "FAILED",
+            "detailedStatus": {
+             "label": "failed stage",
+             "detailsPath": "/acme/group/app/-/pipelines/900#test"
+            },
+            "jobs": {
+             "nodes": [
+              {
+               "id": "gid://gitlab/Ci::Build/4",
+               "name": "unit",
+               "status": "FAILED",
+               "allowFailure": false,
+               "retried": false,
+               "webPath": "/acme/group/app/-/jobs/4",
+               "detailedStatus": {
+                "label": "failed",
+                "detailsPath": "/acme/group/app/-/jobs/4"
+               },
+               "downstreamPipeline": null
+              },
+              {
+               "id": "gid://gitlab/Ci::Build/5",
+               "name": "allowed",
+               "status": "FAILED",
+               "allowFailure": true,
+               "retried": false,
+               "webPath": "/acme/group/app/-/jobs/5",
+               "detailedStatus": {
+                "label": "failed",
+                "detailsPath": "/acme/group/app/-/jobs/5"
+               },
+               "downstreamPipeline": null
+              },
+              {
+               "id": "gid://gitlab/Ci::Build/6",
+               "name": "stopped",
+               "status": "CANCELED",
+               "allowFailure": false,
+               "retried": false,
+               "webPath": "/acme/group/app/-/jobs/6",
+               "detailedStatus": {
+                "label": "canceled",
+                "detailsPath": "/acme/group/app/-/jobs/6"
+               },
+               "downstreamPipeline": null
+              },
+              {
+               "id": "gid://gitlab/Ci::Build/7",
+               "name": "stopped-allowed",
+               "status": "CANCELING",
+               "allowFailure": true,
+               "retried": false,
+               "webPath": "/acme/group/app/-/jobs/7",
+               "detailedStatus": {
+                "label": "canceling",
+                "detailsPath": "/acme/group/app/-/jobs/7"
+               },
+               "downstreamPipeline": null
+              },
+              {
+               "id": "gid://gitlab/Ci::Build/8",
+               "name": "by-hand",
+               "status": "MANUAL",
+               "allowFailure": false,
+               "retried": false,
+               "webPath": "/acme/group/app/-/jobs/8",
+               "detailedStatus": {
+                "label": "manual",
+                "detailsPath": "/acme/group/app/-/jobs/8"
+               },
+               "downstreamPipeline": null
+              },
+              {
+               "id": "gid://gitlab/Ci::Build/9",
+               "name": "left-out",
+               "status": "SKIPPED",
+               "allowFailure": false,
+               "retried": false,
+               "webPath": "/acme/group/app/-/jobs/9",
+               "detailedStatus": {
+                "label": "skipped",
+                "detailsPath": "/acme/group/app/-/jobs/9"
+               },
+               "downstreamPipeline": null
+              },
+              {
+               "id": "gid://gitlab/Ci::Build/10",
+               "name": "queued",
+               "status": "CREATED",
+               "allowFailure": false,
+               "retried": false,
+               "webPath": "/acme/group/app/-/jobs/10",
+               "detailedStatus": {
+                "label": "created",
+                "detailsPath": "/acme/group/app/-/jobs/10"
+               },
+               "downstreamPipeline": null
+              },
+              {
+               "id": "gid://gitlab/Ci::Build/11",
+               "name": "new-to-us",
+               "status": "WARPING",
+               "allowFailure": false,
+               "retried": false,
+               "webPath": "/acme/group/app/-/jobs/11",
+               "detailedStatus": {
+                "label": "warping",
+                "detailsPath": "/acme/group/app/-/jobs/11"
+               },
+               "downstreamPipeline": null
+              }
+             ],
+             "pageInfo": {
+              "hasNextPage": false
+             }
+            }
+           },
+           {
+            "name": "outside",
+            "status": "SUCCESS",
+            "detailedStatus": {
+             "label": "success stage",
+             "detailsPath": "/acme/group/app/-/pipelines/900#outside"
+            },
+            "jobs": {
+             "nodes": [
+              {
+               "id": "gid://gitlab/GenericCommitStatus/12",
+               "name": "external",
+               "status": "SUCCESS",
+               "allowFailure": false,
+               "retried": false,
+               "webPath": null,
+               "detailedStatus": {
+                "label": null,
+                "detailsPath": "https://ci.example.test/run/12"
+               },
+               "downstreamPipeline": null
+              },
+              {
+               "id": "gid://gitlab/Ci::Bridge/13",
+               "name": "trigger",
+               "status": "SUCCESS",
+               "allowFailure": false,
+               "retried": false,
+               "webPath": "/acme/group/app/-/jobs/13",
+               "detailedStatus": {
+                "label": "success",
+                "detailsPath": "/acme/group/app/-/jobs/13"
+               },
+               "downstreamPipeline": {
+                "status": "FAILED",
+                "path": "/acme/group/other/-/pipelines/5"
+               }
+              },
+              {
+               "id": "gid://gitlab/Ci::Build/14",
+               "name": "nowhere",
+               "status": "SUCCESS",
+               "allowFailure": false,
+               "retried": false,
+               "webPath": null,
+               "detailedStatus": null,
+               "downstreamPipeline": null
+              }
+             ],
+             "pageInfo": {
+              "hasNextPage": false
+             }
+            }
+           },
+           {
+            "name": "many",
+            "status": "RUNNING",
+            "detailedStatus": {
+             "label": "running stage",
+             "detailsPath": "/acme/group/app/-/pipelines/900#many"
+            },
+            "jobs": {
+             "nodes": [
+              {
+               "id": "gid://gitlab/Ci::Build/15",
+               "name": "one",
+               "status": "SUCCESS",
+               "allowFailure": false,
+               "retried": false,
+               "webPath": "/acme/group/app/-/jobs/15",
+               "detailedStatus": {
+                "label": "success",
+                "detailsPath": "/acme/group/app/-/jobs/15"
+               },
+               "downstreamPipeline": null
+              }
+             ],
+             "pageInfo": {
+              "hasNextPage": true
+             }
+            }
+           },
+           {
+            "name": "empty",
+            "status": "MANUAL",
+            "detailedStatus": {
+             "label": "manual stage",
+             "detailsPath": "/acme/group/app/-/pipelines/900#empty"
+            },
+            "jobs": {
+             "nodes": [],
+             "pageInfo": {
+              "hasNextPage": false
+             }
+            }
+           }
+          ],
+          "pageInfo": {
+           "hasNextPage": false
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iids: [String!]) {\\n  project(fullPath: $fullPath) {\\n    mergeRequests(iids: $iids, first: 100) {\\n      nodes { iid diffStatsSummary { additions deletions } }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iids\":[\"4\"]}}",
+    "reply": {
+     "data": {
+      "metadata": {
+       "enterprise": false
+      },
+      "project": {
+       "mergeRequests": {
+        "nodes": [
+         {
+          "iid": "4",
+          "diffStatsSummary": {
+           "additions": 1,
+           "deletions": 1
+          }
+         },
+         {
+          "iid": "3",
+          "diffStatsSummary": {
+           "additions": 1,
+           "deletions": 1
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "projects/acme%2Fgroup%2Fapp?license=false"
+    ],
+    "reply": {
+     "id": 7,
+     "path": "app",
+     "path_with_namespace": "acme/group/app",
+     "default_branch": "main",
+     "merge_method": "merge",
+     "squash_option": "default_off",
+     "permissions": {
+      "project_access": {
+       "access_level": 40
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "user"
+    ],
+    "reply": {
+     "id": 1,
+     "username": "octo",
+     "name": "Octo",
+     "avatar_url": ""
+    }
+   }
+  ]
+ },
+ {
+  "name": "a branch's pipeline, of which GitLab shows no stages",
+  "method": "detail",
+  "input": {
+   "provider": "gitlab",
+   "host": "gitlab.com",
+   "projectId": "app",
+   "repository": "acme/group/app",
+   "number": 4
+  },
+  "answer": {
+   "ok": {
+    "state": "open",
+    "checks": [
+     {
+      "name": "Pipeline",
+      "status": "success",
+      "description": "push",
+      "url": "https://gitlab.com/acme/group/app/-/pipelines/900"
+     }
+    ]
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "api",
+     "projects/acme%2Fgroup%2Fapp/merge_requests/4?include_diverged_commits_count=true"
+    ],
+    "reply": {
+     "id": 104,
+     "iid": 4,
+     "title": "Change 4",
+     "description": "What change 4 does.",
+     "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/4",
+     "author": {
+      "id": 2,
+      "username": "author-one",
+      "name": "Author One",
+      "avatar_url": "https://example.test/a.png"
+     },
+     "source_branch": "feature/4",
+     "target_branch": "main",
+     "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "state": "opened",
+     "draft": false,
+     "has_conflicts": false,
+     "merge_status": "can_be_merged",
+     "detailed_merge_status": "mergeable",
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-02T00:00:04.000Z",
+     "merged_at": null,
+     "closed_at": null,
+     "labels": [],
+     "reviewers": [],
+     "assignees": [],
+     "source_project_id": 7,
+     "target_project_id": 7,
+     "project_id": 7,
+     "diff_refs": {
+      "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+     },
+     "user_notes_count": 1,
+     "references": {
+      "full": "acme/group/app!4"
+     },
+     "head_pipeline": {
+      "id": 900,
+      "project_id": 7,
+      "status": "success",
+      "source": "push",
+      "web_url": "https://gitlab.com/acme/group/app/-/pipelines/900"
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      userPermissions { adminMergeRequest }\\n      labels(first: 100) { nodes { title color description } }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "data": {
+      "project": {
+       "mergeRequest": {
+        "userPermissions": {
+         "adminMergeRequest": true
+        },
+        "labels": {
+         "nodes": [
+          {
+           "title": "bug",
+           "color": "#d73a4a",
+           "description": ""
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      headPipeline {\\n        path\\n        project { id }\\n        stages(first: 100) {\\n          nodes {\\n            name\\n            status\\n            detailedStatus { label detailsPath }\\n            jobs(first: 100) {\\n              nodes {\\n                id name status allowFailure retried webPath detailedStatus { label detailsPath }\\n                downstreamPipeline { status path }\\n              }\\n              pageInfo { hasNextPage }\\n            }\\n          }\\n          pageInfo { hasNextPage }\\n        }\\n      }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "data": {
+      "project": {
+       "mergeRequest": {
+        "headPipeline": {
+         "path": "/acme/group/app/-/pipelines/900",
+         "project": {
+          "id": "gid://gitlab/Project/7"
+         },
+         "stages": {
+          "nodes": [],
+          "pageInfo": {
+           "hasNextPage": false
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "projects/7/pipelines/900/bridges?per_page=100"
+    ],
+    "reply": []
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iids: [String!]) {\\n  project(fullPath: $fullPath) {\\n    mergeRequests(iids: $iids, first: 100) {\\n      nodes { iid diffStatsSummary { additions deletions } }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iids\":[\"4\"]}}",
+    "reply": {
+     "data": {
+      "metadata": {
+       "enterprise": false
+      },
+      "project": {
+       "mergeRequests": {
+        "nodes": [
+         {
+          "iid": "4",
+          "diffStatsSummary": {
+           "additions": 1,
+           "deletions": 1
+          }
+         },
+         {
+          "iid": "3",
+          "diffStatsSummary": {
+           "additions": 1,
+           "deletions": 1
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "projects/acme%2Fgroup%2Fapp?license=false"
+    ],
+    "reply": {
+     "id": 7,
+     "path": "app",
+     "path_with_namespace": "acme/group/app",
+     "default_branch": "main",
+     "merge_method": "merge",
+     "squash_option": "default_off",
+     "permissions": {
+      "project_access": {
+       "access_level": 40
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "user"
+    ],
+    "reply": {
+     "id": 1,
+     "username": "octo",
+     "name": "Octo",
+     "avatar_url": ""
+    }
+   }
+  ]
+ },
+ {
+  "name": "stages that are not all there",
+  "method": "detail",
+  "input": {
+   "provider": "gitlab",
+   "host": "gitlab.com",
+   "projectId": "app",
+   "repository": "acme/group/app",
+   "number": 4
+  },
+  "answer": {
+   "ok": {
+    "state": "open",
+    "checks": [
+     {
+      "name": "Pipeline",
+      "status": "failure",
+      "description": "merge_request_event",
+      "url": "https://gitlab.com/acme/group/app/-/pipelines/900"
+     },
+     {
+      "name": "deploy",
+      "status": "failure",
+      "description": "Downstream pipeline",
+      "url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+     },
+     {
+      "name": "docs",
+      "status": "neutral",
+      "description": "Downstream pipeline",
+      "url": null
+     }
+    ]
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "api",
+     "projects/acme%2Fgroup%2Fapp/merge_requests/4?include_diverged_commits_count=true"
+    ],
+    "reply": {
+     "id": 104,
+     "iid": 4,
+     "title": "Change 4",
+     "description": "What change 4 does.",
+     "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/4",
+     "author": {
+      "id": 2,
+      "username": "author-one",
+      "name": "Author One",
+      "avatar_url": "https://example.test/a.png"
+     },
+     "source_branch": "feature/4",
+     "target_branch": "main",
+     "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "state": "opened",
+     "draft": false,
+     "has_conflicts": false,
+     "merge_status": "can_be_merged",
+     "detailed_merge_status": "mergeable",
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-02T00:00:04.000Z",
+     "merged_at": null,
+     "closed_at": null,
+     "labels": [],
+     "reviewers": [],
+     "assignees": [],
+     "source_project_id": 7,
+     "target_project_id": 7,
+     "project_id": 7,
+     "diff_refs": {
+      "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+     },
+     "user_notes_count": 1,
+     "references": {
+      "full": "acme/group/app!4"
+     },
+     "head_pipeline": {
+      "id": 900,
+      "project_id": 7,
+      "status": "failed",
+      "source": "merge_request_event",
+      "web_url": "https://gitlab.com/acme/group/app/-/pipelines/900"
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      userPermissions { adminMergeRequest }\\n      labels(first: 100) { nodes { title color description } }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "data": {
+      "project": {
+       "mergeRequest": {
+        "userPermissions": {
+         "adminMergeRequest": true
+        },
+        "labels": {
+         "nodes": [
+          {
+           "title": "bug",
+           "color": "#d73a4a",
+           "description": ""
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      headPipeline {\\n        path\\n        project { id }\\n        stages(first: 100) {\\n          nodes {\\n            name\\n            status\\n            detailedStatus { label detailsPath }\\n            jobs(first: 100) {\\n              nodes {\\n                id name status allowFailure retried webPath detailedStatus { label detailsPath }\\n                downstreamPipeline { status path }\\n              }\\n              pageInfo { hasNextPage }\\n            }\\n          }\\n          pageInfo { hasNextPage }\\n        }\\n      }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "data": {
+      "project": {
+       "mergeRequest": {
+        "headPipeline": {
+         "path": "/acme/group/app/-/pipelines/900",
+         "project": {
+          "id": "gid://gitlab/Project/7"
+         },
+         "stages": {
+          "nodes": [
+           {
+            "name": "build",
+            "status": "SUCCESS",
+            "detailedStatus": {
+             "label": "success stage",
+             "detailsPath": "/acme/group/app/-/pipelines/900#build"
+            },
+            "jobs": {
+             "nodes": [
+              {
+               "id": "gid://gitlab/Ci::Build/1",
+               "name": "compile",
+               "status": "SUCCESS",
+               "allowFailure": false,
+               "retried": false,
+               "webPath": "/acme/group/app/-/jobs/1",
+               "detailedStatus": {
+                "label": "success",
+                "detailsPath": "/acme/group/app/-/jobs/1"
+               },
+               "downstreamPipeline": null
+              }
+             ],
+             "pageInfo": {
+              "hasNextPage": false
+             }
+            }
+           }
+          ],
+          "pageInfo": {
+           "hasNextPage": true
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "projects/7/pipelines/900/bridges?per_page=100"
+    ],
+    "reply": [
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "docs",
+      "allow_failure": true,
+      "downstream_pipeline": {
+       "id": 6,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": null
+      }
+     },
+     {
+      "name": "not-started",
+      "allow_failure": false,
+      "downstream_pipeline": null
+     }
+    ]
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iids: [String!]) {\\n  project(fullPath: $fullPath) {\\n    mergeRequests(iids: $iids, first: 100) {\\n      nodes { iid diffStatsSummary { additions deletions } }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iids\":[\"4\"]}}",
+    "reply": {
+     "data": {
+      "metadata": {
+       "enterprise": false
+      },
+      "project": {
+       "mergeRequests": {
+        "nodes": [
+         {
+          "iid": "4",
+          "diffStatsSummary": {
+           "additions": 1,
+           "deletions": 1
+          }
+         },
+         {
+          "iid": "3",
+          "diffStatsSummary": {
+           "additions": 1,
+           "deletions": 1
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "projects/acme%2Fgroup%2Fapp?license=false"
+    ],
+    "reply": {
+     "id": 7,
+     "path": "app",
+     "path_with_namespace": "acme/group/app",
+     "default_branch": "main",
+     "merge_method": "merge",
+     "squash_option": "default_off",
+     "permissions": {
+      "project_access": {
+       "access_level": 40
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "user"
+    ],
+    "reply": {
+     "id": 1,
+     "username": "octo",
+     "name": "Octo",
+     "avatar_url": ""
+    }
+   }
+  ]
+ },
+ {
+  "name": "stages with errors",
+  "method": "detail",
+  "input": {
+   "provider": "gitlab",
+   "host": "gitlab.com",
+   "projectId": "app",
+   "repository": "acme/group/app",
+   "number": 4
+  },
+  "answer": {
+   "ok": {
+    "state": "open",
+    "checks": [
+     {
+      "name": "Pipeline",
+      "status": "pending",
+      "description": "merge_request_event",
+      "url": "https://gitlab.com/acme/group/app/-/pipelines/900"
+     },
+     {
+      "name": "deploy",
+      "status": "failure",
+      "description": "Downstream pipeline",
+      "url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+     },
+     {
+      "name": "docs",
+      "status": "neutral",
+      "description": "Downstream pipeline",
+      "url": null
+     }
+    ]
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "api",
+     "projects/acme%2Fgroup%2Fapp/merge_requests/4?include_diverged_commits_count=true"
+    ],
+    "reply": {
+     "id": 104,
+     "iid": 4,
+     "title": "Change 4",
+     "description": "What change 4 does.",
+     "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/4",
+     "author": {
+      "id": 2,
+      "username": "author-one",
+      "name": "Author One",
+      "avatar_url": "https://example.test/a.png"
+     },
+     "source_branch": "feature/4",
+     "target_branch": "main",
+     "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "state": "opened",
+     "draft": false,
+     "has_conflicts": false,
+     "merge_status": "can_be_merged",
+     "detailed_merge_status": "mergeable",
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-02T00:00:04.000Z",
+     "merged_at": null,
+     "closed_at": null,
+     "labels": [],
+     "reviewers": [],
+     "assignees": [],
+     "source_project_id": 7,
+     "target_project_id": 7,
+     "project_id": 7,
+     "diff_refs": {
+      "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+     },
+     "user_notes_count": 1,
+     "references": {
+      "full": "acme/group/app!4"
+     },
+     "head_pipeline": {
+      "id": 900,
+      "project_id": 7,
+      "status": "running",
+      "source": "merge_request_event",
+      "web_url": "https://gitlab.com/acme/group/app/-/pipelines/900"
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      userPermissions { adminMergeRequest }\\n      labels(first: 100) { nodes { title color description } }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "data": {
+      "project": {
+       "mergeRequest": {
+        "userPermissions": {
+         "adminMergeRequest": true
+        },
+        "labels": {
+         "nodes": [
+          {
+           "title": "bug",
+           "color": "#d73a4a",
+           "description": ""
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      headPipeline {\\n        path\\n        project { id }\\n        stages(first: 100) {\\n          nodes {\\n            name\\n            status\\n            detailedStatus { label detailsPath }\\n            jobs(first: 100) {\\n              nodes {\\n                id name status allowFailure retried webPath detailedStatus { label detailsPath }\\n                downstreamPipeline { status path }\\n              }\\n              pageInfo { hasNextPage }\\n            }\\n          }\\n          pageInfo { hasNextPage }\\n        }\\n      }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "errors": [
+      {
+       "message": "no"
+      }
+     ],
+     "data": {
+      "project": {
+       "mergeRequest": {
+        "headPipeline": {
+         "path": "/acme/group/app/-/pipelines/900",
+         "project": {
+          "id": "gid://gitlab/Project/7"
+         },
+         "stages": {
+          "nodes": [
+           {
+            "name": "build",
+            "status": "SUCCESS",
+            "detailedStatus": {
+             "label": "success stage",
+             "detailsPath": "/acme/group/app/-/pipelines/900#build"
+            },
+            "jobs": {
+             "nodes": [
+              {
+               "id": "gid://gitlab/Ci::Build/1",
+               "name": "compile",
+               "status": "SUCCESS",
+               "allowFailure": false,
+               "retried": false,
+               "webPath": "/acme/group/app/-/jobs/1",
+               "detailedStatus": {
+                "label": "success",
+                "detailsPath": "/acme/group/app/-/jobs/1"
+               },
+               "downstreamPipeline": null
+              }
+             ],
+             "pageInfo": {
+              "hasNextPage": false
+             }
+            }
+           }
+          ],
+          "pageInfo": {
+           "hasNextPage": false
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "projects/7/pipelines/900/bridges?per_page=100"
+    ],
+    "reply": [
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "docs",
+      "allow_failure": true,
+      "downstream_pipeline": {
+       "id": 6,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": null
+      }
+     },
+     {
+      "name": "not-started",
+      "allow_failure": false,
+      "downstream_pipeline": null
+     }
+    ]
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iids: [String!]) {\\n  project(fullPath: $fullPath) {\\n    mergeRequests(iids: $iids, first: 100) {\\n      nodes { iid diffStatsSummary { additions deletions } }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iids\":[\"4\"]}}",
+    "reply": {
+     "data": {
+      "metadata": {
+       "enterprise": false
+      },
+      "project": {
+       "mergeRequests": {
+        "nodes": [
+         {
+          "iid": "4",
+          "diffStatsSummary": {
+           "additions": 1,
+           "deletions": 1
+          }
+         },
+         {
+          "iid": "3",
+          "diffStatsSummary": {
+           "additions": 1,
+           "deletions": 1
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "projects/acme%2Fgroup%2Fapp?license=false"
+    ],
+    "reply": {
+     "id": 7,
+     "path": "app",
+     "path_with_namespace": "acme/group/app",
+     "default_branch": "main",
+     "merge_method": "merge",
+     "squash_option": "default_off",
+     "permissions": {
+      "project_access": {
+       "access_level": 40
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "user"
+    ],
+    "reply": {
+     "id": 1,
+     "username": "octo",
+     "name": "Octo",
+     "avatar_url": ""
+    }
+   }
+  ]
+ },
+ {
+  "name": "a stage read GitLab does not answer",
+  "method": "detail",
+  "input": {
+   "provider": "gitlab",
+   "host": "gitlab.com",
+   "projectId": "app",
+   "repository": "acme/group/app",
+   "number": 4
+  },
+  "answer": {
+   "ok": {
+    "state": "open",
+    "checks": [
+     {
+      "name": "Pipeline",
+      "status": "success",
+      "description": "merge_request_event",
+      "url": "https://gitlab.com/acme/group/app/-/pipelines/900"
+     },
+     {
+      "name": "deploy",
+      "status": "failure",
+      "description": "Downstream pipeline",
+      "url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+     },
+     {
+      "name": "docs",
+      "status": "neutral",
+      "description": "Downstream pipeline",
+      "url": null
+     }
+    ]
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "api",
+     "projects/acme%2Fgroup%2Fapp/merge_requests/4?include_diverged_commits_count=true"
+    ],
+    "reply": {
+     "id": 104,
+     "iid": 4,
+     "title": "Change 4",
+     "description": "What change 4 does.",
+     "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/4",
+     "author": {
+      "id": 2,
+      "username": "author-one",
+      "name": "Author One",
+      "avatar_url": "https://example.test/a.png"
+     },
+     "source_branch": "feature/4",
+     "target_branch": "main",
+     "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "state": "opened",
+     "draft": false,
+     "has_conflicts": false,
+     "merge_status": "can_be_merged",
+     "detailed_merge_status": "mergeable",
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-02T00:00:04.000Z",
+     "merged_at": null,
+     "closed_at": null,
+     "labels": [],
+     "reviewers": [],
+     "assignees": [],
+     "source_project_id": 7,
+     "target_project_id": 7,
+     "project_id": 7,
+     "diff_refs": {
+      "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+     },
+     "user_notes_count": 1,
+     "references": {
+      "full": "acme/group/app!4"
+     },
+     "head_pipeline": {
+      "id": 900,
+      "project_id": 7,
+      "status": "success",
+      "source": "merge_request_event",
+      "web_url": "https://gitlab.com/acme/group/app/-/pipelines/900"
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      userPermissions { adminMergeRequest }\\n      labels(first: 100) { nodes { title color description } }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "data": {
+      "project": {
+       "mergeRequest": {
+        "userPermissions": {
+         "adminMergeRequest": true
+        },
+        "labels": {
+         "nodes": [
+          {
+           "title": "bug",
+           "color": "#d73a4a",
+           "description": ""
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      headPipeline {\\n        path\\n        project { id }\\n        stages(first: 100) {\\n          nodes {\\n            name\\n            status\\n            detailedStatus { label detailsPath }\\n            jobs(first: 100) {\\n              nodes {\\n                id name status allowFailure retried webPath detailedStatus { label detailsPath }\\n                downstreamPipeline { status path }\\n              }\\n              pageInfo { hasNextPage }\\n            }\\n          }\\n          pageInfo { hasNextPage }\\n        }\\n      }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "fail": true
+    }
+   },
+   {
+    "args": [
+     "api",
+     "projects/7/pipelines/900/bridges?per_page=100"
+    ],
+    "reply": [
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "docs",
+      "allow_failure": true,
+      "downstream_pipeline": {
+       "id": 6,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": null
+      }
+     },
+     {
+      "name": "not-started",
+      "allow_failure": false,
+      "downstream_pipeline": null
+     }
+    ]
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iids: [String!]) {\\n  project(fullPath: $fullPath) {\\n    mergeRequests(iids: $iids, first: 100) {\\n      nodes { iid diffStatsSummary { additions deletions } }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iids\":[\"4\"]}}",
+    "reply": {
+     "data": {
+      "metadata": {
+       "enterprise": false
+      },
+      "project": {
+       "mergeRequests": {
+        "nodes": [
+         {
+          "iid": "4",
+          "diffStatsSummary": {
+           "additions": 1,
+           "deletions": 1
+          }
+         },
+         {
+          "iid": "3",
+          "diffStatsSummary": {
+           "additions": 1,
+           "deletions": 1
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "projects/acme%2Fgroup%2Fapp?license=false"
+    ],
+    "reply": {
+     "id": 7,
+     "path": "app",
+     "path_with_namespace": "acme/group/app",
+     "default_branch": "main",
+     "merge_method": "merge",
+     "squash_option": "default_off",
+     "permissions": {
+      "project_access": {
+       "access_level": 40
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "user"
+    ],
+    "reply": {
+     "id": 1,
+     "username": "octo",
+     "name": "Octo",
+     "avatar_url": ""
+    }
+   }
+  ]
+ },
+ {
+  "name": "a fork's pipeline",
+  "method": "detail",
+  "input": {
+   "provider": "gitlab",
+   "host": "gitlab.com",
+   "projectId": "app",
+   "repository": "acme/group/app",
+   "number": 4
+  },
+  "answer": {
+   "ok": {
+    "state": "open",
+    "checks": [
+     {
+      "name": "Pipeline",
+      "status": "neutral",
+      "description": "merge_request_event",
+      "url": "https://gitlab.com/acme/group/app/-/pipelines/900"
+     },
+     {
+      "name": "deploy",
+      "status": "failure",
+      "description": "Downstream pipeline",
+      "url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+     },
+     {
+      "name": "docs",
+      "status": "neutral",
+      "description": "Downstream pipeline",
+      "url": null
+     }
+    ]
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "api",
+     "projects/acme%2Fgroup%2Fapp/merge_requests/4?include_diverged_commits_count=true"
+    ],
+    "reply": {
+     "id": 104,
+     "iid": 4,
+     "title": "Change 4",
+     "description": "What change 4 does.",
+     "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/4",
+     "author": {
+      "id": 2,
+      "username": "author-one",
+      "name": "Author One",
+      "avatar_url": "https://example.test/a.png"
+     },
+     "source_branch": "feature/4",
+     "target_branch": "main",
+     "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "state": "opened",
+     "draft": false,
+     "has_conflicts": false,
+     "merge_status": "can_be_merged",
+     "detailed_merge_status": "mergeable",
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-02T00:00:04.000Z",
+     "merged_at": null,
+     "closed_at": null,
+     "labels": [],
+     "reviewers": [],
+     "assignees": [],
+     "source_project_id": 7,
+     "target_project_id": 7,
+     "project_id": 7,
+     "diff_refs": {
+      "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+     },
+     "user_notes_count": 1,
+     "references": {
+      "full": "acme/group/app!4"
+     },
+     "head_pipeline": {
+      "id": 900,
+      "project_id": 99,
+      "status": "manual",
+      "source": "merge_request_event",
+      "web_url": "https://gitlab.com/acme/group/app/-/pipelines/900"
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      userPermissions { adminMergeRequest }\\n      labels(first: 100) { nodes { title color description } }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "data": {
+      "project": {
+       "mergeRequest": {
+        "userPermissions": {
+         "adminMergeRequest": true
+        },
+        "labels": {
+         "nodes": [
+          {
+           "title": "bug",
+           "color": "#d73a4a",
+           "description": ""
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      headPipeline {\\n        path\\n        project { id }\\n        stages(first: 100) {\\n          nodes {\\n            name\\n            status\\n            detailedStatus { label detailsPath }\\n            jobs(first: 100) {\\n              nodes {\\n                id name status allowFailure retried webPath detailedStatus { label detailsPath }\\n                downstreamPipeline { status path }\\n              }\\n              pageInfo { hasNextPage }\\n            }\\n          }\\n          pageInfo { hasNextPage }\\n        }\\n      }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "fail": true
+    }
+   },
+   {
+    "args": [
+     "api",
+     "projects/99/pipelines/900/bridges?per_page=100"
+    ],
+    "reply": [
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "docs",
+      "allow_failure": true,
+      "downstream_pipeline": {
+       "id": 6,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": null
+      }
+     },
+     {
+      "name": "not-started",
+      "allow_failure": false,
+      "downstream_pipeline": null
+     }
+    ]
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iids: [String!]) {\\n  project(fullPath: $fullPath) {\\n    mergeRequests(iids: $iids, first: 100) {\\n      nodes { iid diffStatsSummary { additions deletions } }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iids\":[\"4\"]}}",
+    "reply": {
+     "data": {
+      "metadata": {
+       "enterprise": false
+      },
+      "project": {
+       "mergeRequests": {
+        "nodes": [
+         {
+          "iid": "4",
+          "diffStatsSummary": {
+           "additions": 1,
+           "deletions": 1
+          }
+         },
+         {
+          "iid": "3",
+          "diffStatsSummary": {
+           "additions": 1,
+           "deletions": 1
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "projects/acme%2Fgroup%2Fapp?license=false"
+    ],
+    "reply": {
+     "id": 7,
+     "path": "app",
+     "path_with_namespace": "acme/group/app",
+     "default_branch": "main",
+     "merge_method": "merge",
+     "squash_option": "default_off",
+     "permissions": {
+      "project_access": {
+       "access_level": 40
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "user"
+    ],
+    "reply": {
+     "id": 1,
+     "username": "octo",
+     "name": "Octo",
+     "avatar_url": ""
+    }
+   }
+  ]
+ },
+ {
+  "name": "a full page of started pipelines",
+  "method": "detail",
+  "input": {
+   "provider": "gitlab",
+   "host": "gitlab.com",
+   "projectId": "app",
+   "repository": "acme/group/app",
+   "number": 4
+  },
+  "answer": {
+   "ok": {
+    "state": "open",
+    "checks": [
+     {
+      "name": "Pipeline",
+      "status": "pending",
+      "description": "merge_request_event",
+      "url": "https://gitlab.com/acme/group/app/-/pipelines/900"
+     }
+    ]
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "api",
+     "projects/acme%2Fgroup%2Fapp/merge_requests/4?include_diverged_commits_count=true"
+    ],
+    "reply": {
+     "id": 104,
+     "iid": 4,
+     "title": "Change 4",
+     "description": "What change 4 does.",
+     "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/4",
+     "author": {
+      "id": 2,
+      "username": "author-one",
+      "name": "Author One",
+      "avatar_url": "https://example.test/a.png"
+     },
+     "source_branch": "feature/4",
+     "target_branch": "main",
+     "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "state": "opened",
+     "draft": false,
+     "has_conflicts": false,
+     "merge_status": "can_be_merged",
+     "detailed_merge_status": "mergeable",
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-02T00:00:04.000Z",
+     "merged_at": null,
+     "closed_at": null,
+     "labels": [],
+     "reviewers": [],
+     "assignees": [],
+     "source_project_id": 7,
+     "target_project_id": 7,
+     "project_id": 7,
+     "diff_refs": {
+      "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+     },
+     "user_notes_count": 1,
+     "references": {
+      "full": "acme/group/app!4"
+     },
+     "head_pipeline": {
+      "id": 900,
+      "project_id": 7,
+      "status": "running",
+      "source": "merge_request_event",
+      "web_url": "https://gitlab.com/acme/group/app/-/pipelines/900"
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      userPermissions { adminMergeRequest }\\n      labels(first: 100) { nodes { title color description } }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "data": {
+      "project": {
+       "mergeRequest": {
+        "userPermissions": {
+         "adminMergeRequest": true
+        },
+        "labels": {
+         "nodes": [
+          {
+           "title": "bug",
+           "color": "#d73a4a",
+           "description": ""
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      headPipeline {\\n        path\\n        project { id }\\n        stages(first: 100) {\\n          nodes {\\n            name\\n            status\\n            detailedStatus { label detailsPath }\\n            jobs(first: 100) {\\n              nodes {\\n                id name status allowFailure retried webPath detailedStatus { label detailsPath }\\n                downstreamPipeline { status path }\\n              }\\n              pageInfo { hasNextPage }\\n            }\\n          }\\n          pageInfo { hasNextPage }\\n        }\\n      }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "fail": true
+    }
+   },
+   {
+    "args": [
+     "api",
+     "projects/7/pipelines/900/bridges?per_page=100"
+    ],
+    "reply": [
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     },
+     {
+      "name": "deploy",
+      "allow_failure": false,
+      "downstream_pipeline": {
+       "id": 5,
+       "project_id": 7,
+       "status": "failed",
+       "source": "merge_request_event",
+       "web_url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+      }
+     }
+    ]
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iids: [String!]) {\\n  project(fullPath: $fullPath) {\\n    mergeRequests(iids: $iids, first: 100) {\\n      nodes { iid diffStatsSummary { additions deletions } }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iids\":[\"4\"]}}",
+    "reply": {
+     "data": {
+      "metadata": {
+       "enterprise": false
+      },
+      "project": {
+       "mergeRequests": {
+        "nodes": [
+         {
+          "iid": "4",
+          "diffStatsSummary": {
+           "additions": 1,
+           "deletions": 1
+          }
+         },
+         {
+          "iid": "3",
+          "diffStatsSummary": {
+           "additions": 1,
+           "deletions": 1
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "projects/acme%2Fgroup%2Fapp?license=false"
+    ],
+    "reply": {
+     "id": 7,
+     "path": "app",
+     "path_with_namespace": "acme/group/app",
+     "default_branch": "main",
+     "merge_method": "merge",
+     "squash_option": "default_off",
+     "permissions": {
+      "project_access": {
+       "access_level": 40
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "user"
+    ],
+    "reply": {
+     "id": 1,
+     "username": "octo",
+     "name": "Octo",
+     "avatar_url": ""
+    }
+   }
+  ]
+ },
+ {
+  "name": "started pipelines GitLab does not answer",
+  "method": "detail",
+  "input": {
+   "provider": "gitlab",
+   "host": "gitlab.com",
+   "projectId": "app",
+   "repository": "acme/group/app",
+   "number": 4
+  },
+  "answer": {
+   "ok": {
+    "state": "open",
+    "checks": [
+     {
+      "name": "Pipeline",
+      "status": "cancelled",
+      "description": "merge_request_event",
+      "url": "https://gitlab.com/acme/group/app/-/pipelines/900"
+     }
+    ]
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "api",
+     "projects/acme%2Fgroup%2Fapp/merge_requests/4?include_diverged_commits_count=true"
+    ],
+    "reply": {
+     "id": 104,
+     "iid": 4,
+     "title": "Change 4",
+     "description": "What change 4 does.",
+     "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/4",
+     "author": {
+      "id": 2,
+      "username": "author-one",
+      "name": "Author One",
+      "avatar_url": "https://example.test/a.png"
+     },
+     "source_branch": "feature/4",
+     "target_branch": "main",
+     "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "state": "opened",
+     "draft": false,
+     "has_conflicts": false,
+     "merge_status": "can_be_merged",
+     "detailed_merge_status": "mergeable",
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-02T00:00:04.000Z",
+     "merged_at": null,
+     "closed_at": null,
+     "labels": [],
+     "reviewers": [],
+     "assignees": [],
+     "source_project_id": 7,
+     "target_project_id": 7,
+     "project_id": 7,
+     "diff_refs": {
+      "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+     },
+     "user_notes_count": 1,
+     "references": {
+      "full": "acme/group/app!4"
+     },
+     "head_pipeline": {
+      "id": 900,
+      "project_id": 7,
+      "status": "canceled",
+      "source": "merge_request_event",
+      "web_url": "https://gitlab.com/acme/group/app/-/pipelines/900"
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      userPermissions { adminMergeRequest }\\n      labels(first: 100) { nodes { title color description } }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "data": {
+      "project": {
+       "mergeRequest": {
+        "userPermissions": {
+         "adminMergeRequest": true
+        },
+        "labels": {
+         "nodes": [
+          {
+           "title": "bug",
+           "color": "#d73a4a",
+           "description": ""
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      headPipeline {\\n        path\\n        project { id }\\n        stages(first: 100) {\\n          nodes {\\n            name\\n            status\\n            detailedStatus { label detailsPath }\\n            jobs(first: 100) {\\n              nodes {\\n                id name status allowFailure retried webPath detailedStatus { label detailsPath }\\n                downstreamPipeline { status path }\\n              }\\n              pageInfo { hasNextPage }\\n            }\\n          }\\n          pageInfo { hasNextPage }\\n        }\\n      }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "fail": true
+    }
+   },
+   {
+    "args": [
+     "api",
+     "projects/7/pipelines/900/bridges?per_page=100"
+    ],
+    "reply": {
+     "fail": true
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iids: [String!]) {\\n  project(fullPath: $fullPath) {\\n    mergeRequests(iids: $iids, first: 100) {\\n      nodes { iid diffStatsSummary { additions deletions } }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iids\":[\"4\"]}}",
+    "reply": {
+     "data": {
+      "metadata": {
+       "enterprise": false
+      },
+      "project": {
+       "mergeRequests": {
+        "nodes": [
+         {
+          "iid": "4",
+          "diffStatsSummary": {
+           "additions": 1,
+           "deletions": 1
+          }
+         },
+         {
+          "iid": "3",
+          "diffStatsSummary": {
+           "additions": 1,
+           "deletions": 1
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "projects/acme%2Fgroup%2Fapp?license=false"
+    ],
+    "reply": {
+     "id": 7,
+     "path": "app",
+     "path_with_namespace": "acme/group/app",
+     "default_branch": "main",
+     "merge_method": "merge",
+     "squash_option": "default_off",
+     "permissions": {
+      "project_access": {
+       "access_level": 40
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "user"
+    ],
+    "reply": {
+     "id": 1,
+     "username": "octo",
+     "name": "Octo",
+     "avatar_url": ""
+    }
+   }
+  ]
+ },
+ {
+  "name": "a pipeline without its project",
+  "method": "detail",
+  "input": {
+   "provider": "gitlab",
+   "host": "gitlab.com",
+   "projectId": "app",
+   "repository": "acme/group/app",
+   "number": 4
+  },
+  "answer": {
+   "ok": {
+    "state": "open",
+    "checks": [
+     {
+      "name": "Pipeline",
+      "status": "skipped",
+      "description": "merge_request_event",
+      "url": "https://gitlab.com/acme/group/app/-/pipelines/900"
+     }
+    ]
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "api",
+     "projects/acme%2Fgroup%2Fapp/merge_requests/4?include_diverged_commits_count=true"
+    ],
+    "reply": {
+     "id": 104,
+     "iid": 4,
+     "title": "Change 4",
+     "description": "What change 4 does.",
+     "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/4",
+     "author": {
+      "id": 2,
+      "username": "author-one",
+      "name": "Author One",
+      "avatar_url": "https://example.test/a.png"
+     },
+     "source_branch": "feature/4",
+     "target_branch": "main",
+     "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "state": "opened",
+     "draft": false,
+     "has_conflicts": false,
+     "merge_status": "can_be_merged",
+     "detailed_merge_status": "mergeable",
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-02T00:00:04.000Z",
+     "merged_at": null,
+     "closed_at": null,
+     "labels": [],
+     "reviewers": [],
+     "assignees": [],
+     "source_project_id": 7,
+     "target_project_id": 7,
+     "project_id": 7,
+     "diff_refs": {
+      "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+     },
+     "user_notes_count": 1,
+     "references": {
+      "full": "acme/group/app!4"
+     },
+     "head_pipeline": {
+      "id": 900,
+      "project_id": null,
+      "status": "skipped",
+      "source": "merge_request_event",
+      "web_url": "https://gitlab.com/acme/group/app/-/pipelines/900"
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      userPermissions { adminMergeRequest }\\n      labels(first: 100) { nodes { title color description } }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "data": {
+      "project": {
+       "mergeRequest": {
+        "userPermissions": {
+         "adminMergeRequest": true
+        },
+        "labels": {
+         "nodes": [
+          {
+           "title": "bug",
+           "color": "#d73a4a",
+           "description": ""
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iids: [String!]) {\\n  project(fullPath: $fullPath) {\\n    mergeRequests(iids: $iids, first: 100) {\\n      nodes { iid diffStatsSummary { additions deletions } }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iids\":[\"4\"]}}",
+    "reply": {
+     "data": {
+      "metadata": {
+       "enterprise": false
+      },
+      "project": {
+       "mergeRequests": {
+        "nodes": [
+         {
+          "iid": "4",
+          "diffStatsSummary": {
+           "additions": 1,
+           "deletions": 1
+          }
+         },
+         {
+          "iid": "3",
+          "diffStatsSummary": {
+           "additions": 1,
+           "deletions": 1
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "projects/acme%2Fgroup%2Fapp?license=false"
+    ],
+    "reply": {
+     "id": 7,
+     "path": "app",
+     "path_with_namespace": "acme/group/app",
+     "default_branch": "main",
+     "merge_method": "merge",
+     "squash_option": "default_off",
+     "permissions": {
+      "project_access": {
+       "access_level": 40
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "user"
+    ],
+    "reply": {
+     "id": 1,
+     "username": "octo",
+     "name": "Octo",
+     "avatar_url": ""
+    }
+   }
+  ]
+ },
+ {
+  "name": "no pipeline",
+  "method": "detail",
+  "input": {
+   "provider": "gitlab",
+   "host": "gitlab.com",
+   "projectId": "app",
+   "repository": "acme/group/app",
+   "number": 4
+  },
+  "answer": {
+   "ok": {
+    "state": "open",
+    "checks": []
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "api",
+     "projects/acme%2Fgroup%2Fapp/merge_requests/4?include_diverged_commits_count=true"
+    ],
+    "reply": {
+     "id": 104,
+     "iid": 4,
+     "title": "Change 4",
+     "description": "What change 4 does.",
+     "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/4",
+     "author": {
+      "id": 2,
+      "username": "author-one",
+      "name": "Author One",
+      "avatar_url": "https://example.test/a.png"
+     },
+     "source_branch": "feature/4",
+     "target_branch": "main",
+     "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "state": "opened",
+     "draft": false,
+     "has_conflicts": false,
+     "merge_status": "can_be_merged",
+     "detailed_merge_status": "mergeable",
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-02T00:00:04.000Z",
+     "merged_at": null,
+     "closed_at": null,
+     "labels": [],
+     "reviewers": [],
+     "assignees": [],
+     "source_project_id": 7,
+     "target_project_id": 7,
+     "project_id": 7,
+     "diff_refs": {
+      "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+     },
+     "user_notes_count": 1,
+     "references": {
+      "full": "acme/group/app!4"
+     },
+     "head_pipeline": null
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      userPermissions { adminMergeRequest }\\n      labels(first: 100) { nodes { title color description } }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "data": {
+      "project": {
+       "mergeRequest": {
+        "userPermissions": {
+         "adminMergeRequest": true
+        },
+        "labels": {
+         "nodes": [
+          {
+           "title": "bug",
+           "color": "#d73a4a",
+           "description": ""
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iids: [String!]) {\\n  project(fullPath: $fullPath) {\\n    mergeRequests(iids: $iids, first: 100) {\\n      nodes { iid diffStatsSummary { additions deletions } }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iids\":[\"4\"]}}",
+    "reply": {
+     "data": {
+      "metadata": {
+       "enterprise": false
+      },
+      "project": {
+       "mergeRequests": {
+        "nodes": [
+         {
+          "iid": "4",
+          "diffStatsSummary": {
+           "additions": 1,
+           "deletions": 1
+          }
+         },
+         {
+          "iid": "3",
+          "diffStatsSummary": {
+           "additions": 1,
+           "deletions": 1
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "projects/acme%2Fgroup%2Fapp?license=false"
+    ],
+    "reply": {
+     "id": 7,
+     "path": "app",
+     "path_with_namespace": "acme/group/app",
+     "default_branch": "main",
+     "merge_method": "merge",
+     "squash_option": "default_off",
+     "permissions": {
+      "project_access": {
+       "access_level": 40
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "user"
+    ],
+    "reply": {
+     "id": 1,
+     "username": "octo",
+     "name": "Octo",
+     "avatar_url": ""
+    }
+   }
+  ]
+ },
+ {
+  "name": "signed out at the stages",
+  "method": "detail",
+  "input": {
+   "provider": "gitlab",
+   "host": "gitlab.com",
+   "projectId": "app",
+   "repository": "acme/group/app",
+   "number": 4
+  },
+  "answer": {
+   "error": {
+    "_tag": "PullRequestUnavailableError",
+    "reason": "cli-unauthenticated",
+    "provider": "gitlab",
+    "requirement": "GitLab CLI is not authenticated. Run `glab auth login` and retry.",
+    "cause": {
+     "_tag": "PullRequestProviderError",
+     "provider": "gitlab",
+     "operation": "getChangeRequest",
+     "reason": "unauthenticated",
+     "detail": "GitLab CLI is not authenticated. Run `glab auth login` and retry.",
+     "cause": {
+      "_tag": "GitLabCliAuthenticationError",
+      "operation": "execute",
+      "command": "glab",
+      "cwd": "/work/app",
+      "cause": "glab auth login"
+     }
+    }
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "api",
+     "projects/acme%2Fgroup%2Fapp/merge_requests/4?include_diverged_commits_count=true"
+    ],
+    "reply": {
+     "id": 104,
+     "iid": 4,
+     "title": "Change 4",
+     "description": "What change 4 does.",
+     "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/4",
+     "author": {
+      "id": 2,
+      "username": "author-one",
+      "name": "Author One",
+      "avatar_url": "https://example.test/a.png"
+     },
+     "source_branch": "feature/4",
+     "target_branch": "main",
+     "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "state": "opened",
+     "draft": false,
+     "has_conflicts": false,
+     "merge_status": "can_be_merged",
+     "detailed_merge_status": "mergeable",
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-02T00:00:04.000Z",
+     "merged_at": null,
+     "closed_at": null,
+     "labels": [],
+     "reviewers": [],
+     "assignees": [],
+     "source_project_id": 7,
+     "target_project_id": 7,
+     "project_id": 7,
+     "diff_refs": {
+      "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+     },
+     "user_notes_count": 1,
+     "references": {
+      "full": "acme/group/app!4"
+     },
+     "head_pipeline": {
+      "id": 900,
+      "project_id": 7,
+      "status": "running",
+      "source": "merge_request_event",
+      "web_url": "https://gitlab.com/acme/group/app/-/pipelines/900"
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      userPermissions { adminMergeRequest }\\n      labels(first: 100) { nodes { title color description } }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "data": {
+      "project": {
+       "mergeRequest": {
+        "userPermissions": {
+         "adminMergeRequest": true
+        },
+        "labels": {
+         "nodes": [
+          {
+           "title": "bug",
+           "color": "#d73a4a",
+           "description": ""
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      headPipeline {\\n        path\\n        project { id }\\n        stages(first: 100) {\\n          nodes {\\n            name\\n            status\\n            detailedStatus { label detailsPath }\\n            jobs(first: 100) {\\n              nodes {\\n                id name status allowFailure retried webPath detailedStatus { label detailsPath }\\n                downstreamPipeline { status path }\\n              }\\n              pageInfo { hasNextPage }\\n            }\\n          }\\n          pageInfo { hasNextPage }\\n        }\\n      }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "signedOut": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "signed out at the started pipelines",
+  "method": "detail",
+  "input": {
+   "provider": "gitlab",
+   "host": "gitlab.com",
+   "projectId": "app",
+   "repository": "acme/group/app",
+   "number": 4
+  },
+  "answer": {
+   "error": {
+    "_tag": "PullRequestUnavailableError",
+    "reason": "cli-unauthenticated",
+    "provider": "gitlab",
+    "requirement": "GitLab CLI is not authenticated. Run `glab auth login` and retry.",
+    "cause": {
+     "_tag": "PullRequestProviderError",
+     "provider": "gitlab",
+     "operation": "getChangeRequest",
+     "reason": "unauthenticated",
+     "detail": "GitLab CLI is not authenticated. Run `glab auth login` and retry.",
+     "cause": {
+      "_tag": "GitLabCliAuthenticationError",
+      "operation": "execute",
+      "command": "glab",
+      "cwd": "/work/app",
+      "cause": "glab auth login"
+     }
+    }
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "api",
+     "projects/acme%2Fgroup%2Fapp/merge_requests/4?include_diverged_commits_count=true"
+    ],
+    "reply": {
+     "id": 104,
+     "iid": 4,
+     "title": "Change 4",
+     "description": "What change 4 does.",
+     "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/4",
+     "author": {
+      "id": 2,
+      "username": "author-one",
+      "name": "Author One",
+      "avatar_url": "https://example.test/a.png"
+     },
+     "source_branch": "feature/4",
+     "target_branch": "main",
+     "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "state": "opened",
+     "draft": false,
+     "has_conflicts": false,
+     "merge_status": "can_be_merged",
+     "detailed_merge_status": "mergeable",
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-02T00:00:04.000Z",
+     "merged_at": null,
+     "closed_at": null,
+     "labels": [],
+     "reviewers": [],
+     "assignees": [],
+     "source_project_id": 7,
+     "target_project_id": 7,
+     "project_id": 7,
+     "diff_refs": {
+      "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+     },
+     "user_notes_count": 1,
+     "references": {
+      "full": "acme/group/app!4"
+     },
+     "head_pipeline": {
+      "id": 900,
+      "project_id": 7,
+      "status": "running",
+      "source": "merge_request_event",
+      "web_url": "https://gitlab.com/acme/group/app/-/pipelines/900"
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      userPermissions { adminMergeRequest }\\n      labels(first: 100) { nodes { title color description } }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "data": {
+      "project": {
+       "mergeRequest": {
+        "userPermissions": {
+         "adminMergeRequest": true
+        },
+        "labels": {
+         "nodes": [
+          {
+           "title": "bug",
+           "color": "#d73a4a",
+           "description": ""
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      headPipeline {\\n        path\\n        project { id }\\n        stages(first: 100) {\\n          nodes {\\n            name\\n            status\\n            detailedStatus { label detailsPath }\\n            jobs(first: 100) {\\n              nodes {\\n                id name status allowFailure retried webPath detailedStatus { label detailsPath }\\n                downstreamPipeline { status path }\\n              }\\n              pageInfo { hasNextPage }\\n            }\\n          }\\n          pageInfo { hasNextPage }\\n        }\\n      }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "fail": true
+    }
+   },
+   {
+    "args": [
+     "api",
+     "projects/7/pipelines/900/bridges?per_page=100"
+    ],
+    "reply": {
+     "signedOut": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "the checks alone",
+  "method": "checks",
+  "input": {
+   "provider": "gitlab",
+   "host": "gitlab.com",
+   "projectId": "app",
+   "repository": "acme/group/app",
+   "number": 4
+  },
+  "answer": {
+   "ok": {
+    "state": "open",
+    "checks": [
+     {
+      "name": "build / compile",
+      "status": "success",
+      "description": "success",
+      "url": "https://gitlab.com/acme/group/app/-/jobs/1"
+     },
+     {
+      "name": "build / flaky",
+      "status": "pending",
+      "description": "running",
+      "url": "https://gitlab.com/acme/group/app/-/jobs/3"
+     },
+     {
+      "name": "test / unit",
+      "status": "failure",
+      "description": "failed",
+      "url": "https://gitlab.com/acme/group/app/-/jobs/4"
+     },
+     {
+      "name": "test / allowed",
+      "status": "neutral",
+      "description": "failed",
+      "url": "https://gitlab.com/acme/group/app/-/jobs/5"
+     },
+     {
+      "name": "test / stopped",
+      "status": "cancelled",
+      "description": "canceled",
+      "url": "https://gitlab.com/acme/group/app/-/jobs/6"
+     },
+     {
+      "name": "test / stopped-allowed",
+      "status": "neutral",
+      "description": "canceling",
+      "url": "https://gitlab.com/acme/group/app/-/jobs/7"
+     },
+     {
+      "name": "test / by-hand",
+      "status": "neutral",
+      "description": "manual",
+      "url": "https://gitlab.com/acme/group/app/-/jobs/8"
+     },
+     {
+      "name": "test / left-out",
+      "status": "skipped",
+      "description": "skipped",
+      "url": "https://gitlab.com/acme/group/app/-/jobs/9"
+     },
+     {
+      "name": "test / queued",
+      "status": "pending",
+      "description": "created",
+      "url": "https://gitlab.com/acme/group/app/-/jobs/10"
+     },
+     {
+      "name": "test / new-to-us",
+      "status": "pending",
+      "description": "warping",
+      "url": "https://gitlab.com/acme/group/app/-/jobs/11"
+     },
+     {
+      "name": "outside / external",
+      "status": "success",
+      "description": null,
+      "url": "https://ci.example.test/run/12"
+     },
+     {
+      "name": "outside / trigger",
+      "status": "failure",
+      "description": "Downstream pipeline",
+      "url": "https://gitlab.com/acme/group/other/-/pipelines/5"
+     },
+     {
+      "name": "outside / nowhere",
+      "status": "success",
+      "description": null,
+      "url": null
+     },
+     {
+      "name": "many",
+      "status": "pending",
+      "description": "running stage",
+      "url": "https://gitlab.com/acme/group/app/-/pipelines/900#many"
+     },
+     {
+      "name": "empty",
+      "status": "neutral",
+      "description": "manual stage",
+      "url": "https://gitlab.com/acme/group/app/-/pipelines/900#empty"
+     }
+    ]
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "api",
+     "projects/acme%2Fgroup%2Fapp/merge_requests/4?include_diverged_commits_count=true"
+    ],
+    "reply": {
+     "id": 104,
+     "iid": 4,
+     "title": "Change 4",
+     "description": "What change 4 does.",
+     "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/4",
+     "author": {
+      "id": 2,
+      "username": "author-one",
+      "name": "Author One",
+      "avatar_url": "https://example.test/a.png"
+     },
+     "source_branch": "feature/4",
+     "target_branch": "main",
+     "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "state": "opened",
+     "draft": false,
+     "has_conflicts": false,
+     "merge_status": "can_be_merged",
+     "detailed_merge_status": "mergeable",
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-02T00:00:04.000Z",
+     "merged_at": null,
+     "closed_at": null,
+     "labels": [],
+     "reviewers": [],
+     "assignees": [],
+     "source_project_id": 7,
+     "target_project_id": 7,
+     "project_id": 7,
+     "diff_refs": {
+      "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+     },
+     "user_notes_count": 1,
+     "references": {
+      "full": "acme/group/app!4"
+     },
+     "head_pipeline": {
+      "id": 900,
+      "project_id": 7,
+      "status": "running",
+      "source": "merge_request_event",
+      "web_url": "https://gitlab.com/acme/group/app/-/pipelines/900"
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      userPermissions { adminMergeRequest }\\n      labels(first: 100) { nodes { title color description } }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "data": {
+      "project": {
+       "mergeRequest": {
+        "userPermissions": {
+         "adminMergeRequest": true
+        },
+        "labels": {
+         "nodes": [
+          {
+           "title": "bug",
+           "color": "#d73a4a",
+           "description": ""
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      headPipeline {\\n        path\\n        project { id }\\n        stages(first: 100) {\\n          nodes {\\n            name\\n            status\\n            detailedStatus { label detailsPath }\\n            jobs(first: 100) {\\n              nodes {\\n                id name status allowFailure retried webPath detailedStatus { label detailsPath }\\n                downstreamPipeline { status path }\\n              }\\n              pageInfo { hasNextPage }\\n            }\\n          }\\n          pageInfo { hasNextPage }\\n        }\\n      }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "data": {
+      "project": {
+       "mergeRequest": {
+        "headPipeline": {
+         "path": "/acme/group/app/-/pipelines/900",
+         "project": {
+          "id": "gid://gitlab/Project/7"
+         },
+         "stages": {
+          "nodes": [
+           {
+            "name": "build",
+            "status": "SUCCESS",
+            "detailedStatus": {
+             "label": "success stage",
+             "detailsPath": "/acme/group/app/-/pipelines/900#build"
+            },
+            "jobs": {
+             "nodes": [
+              {
+               "id": "gid://gitlab/Ci::Build/1",
+               "name": "compile",
+               "status": "SUCCESS",
+               "allowFailure": false,
+               "retried": false,
+               "webPath": "/acme/group/app/-/jobs/1",
+               "detailedStatus": {
+                "label": "success",
+                "detailsPath": "/acme/group/app/-/jobs/1"
+               },
+               "downstreamPipeline": null
+              },
+              {
+               "id": "gid://gitlab/Ci::Build/2",
+               "name": "flaky",
+               "status": "FAILED",
+               "allowFailure": false,
+               "retried": true,
+               "webPath": "/acme/group/app/-/jobs/2",
+               "detailedStatus": {
+                "label": "failed",
+                "detailsPath": "/acme/group/app/-/jobs/2"
+               },
+               "downstreamPipeline": null
+              },
+              {
+               "id": "gid://gitlab/Ci::Build/3",
+               "name": "flaky",
+               "status": "RUNNING",
+               "allowFailure": false,
+               "retried": false,
+               "webPath": "/acme/group/app/-/jobs/3",
+               "detailedStatus": {
+                "label": "running",
+                "detailsPath": "/acme/group/app/-/jobs/3"
+               },
+               "downstreamPipeline": null
+              }
+             ],
+             "pageInfo": {
+              "hasNextPage": false
+             }
+            }
+           },
+           {
+            "name": "test",
+            "status": "FAILED",
+            "detailedStatus": {
+             "label": "failed stage",
+             "detailsPath": "/acme/group/app/-/pipelines/900#test"
+            },
+            "jobs": {
+             "nodes": [
+              {
+               "id": "gid://gitlab/Ci::Build/4",
+               "name": "unit",
+               "status": "FAILED",
+               "allowFailure": false,
+               "retried": false,
+               "webPath": "/acme/group/app/-/jobs/4",
+               "detailedStatus": {
+                "label": "failed",
+                "detailsPath": "/acme/group/app/-/jobs/4"
+               },
+               "downstreamPipeline": null
+              },
+              {
+               "id": "gid://gitlab/Ci::Build/5",
+               "name": "allowed",
+               "status": "FAILED",
+               "allowFailure": true,
+               "retried": false,
+               "webPath": "/acme/group/app/-/jobs/5",
+               "detailedStatus": {
+                "label": "failed",
+                "detailsPath": "/acme/group/app/-/jobs/5"
+               },
+               "downstreamPipeline": null
+              },
+              {
+               "id": "gid://gitlab/Ci::Build/6",
+               "name": "stopped",
+               "status": "CANCELED",
+               "allowFailure": false,
+               "retried": false,
+               "webPath": "/acme/group/app/-/jobs/6",
+               "detailedStatus": {
+                "label": "canceled",
+                "detailsPath": "/acme/group/app/-/jobs/6"
+               },
+               "downstreamPipeline": null
+              },
+              {
+               "id": "gid://gitlab/Ci::Build/7",
+               "name": "stopped-allowed",
+               "status": "CANCELING",
+               "allowFailure": true,
+               "retried": false,
+               "webPath": "/acme/group/app/-/jobs/7",
+               "detailedStatus": {
+                "label": "canceling",
+                "detailsPath": "/acme/group/app/-/jobs/7"
+               },
+               "downstreamPipeline": null
+              },
+              {
+               "id": "gid://gitlab/Ci::Build/8",
+               "name": "by-hand",
+               "status": "MANUAL",
+               "allowFailure": false,
+               "retried": false,
+               "webPath": "/acme/group/app/-/jobs/8",
+               "detailedStatus": {
+                "label": "manual",
+                "detailsPath": "/acme/group/app/-/jobs/8"
+               },
+               "downstreamPipeline": null
+              },
+              {
+               "id": "gid://gitlab/Ci::Build/9",
+               "name": "left-out",
+               "status": "SKIPPED",
+               "allowFailure": false,
+               "retried": false,
+               "webPath": "/acme/group/app/-/jobs/9",
+               "detailedStatus": {
+                "label": "skipped",
+                "detailsPath": "/acme/group/app/-/jobs/9"
+               },
+               "downstreamPipeline": null
+              },
+              {
+               "id": "gid://gitlab/Ci::Build/10",
+               "name": "queued",
+               "status": "CREATED",
+               "allowFailure": false,
+               "retried": false,
+               "webPath": "/acme/group/app/-/jobs/10",
+               "detailedStatus": {
+                "label": "created",
+                "detailsPath": "/acme/group/app/-/jobs/10"
+               },
+               "downstreamPipeline": null
+              },
+              {
+               "id": "gid://gitlab/Ci::Build/11",
+               "name": "new-to-us",
+               "status": "WARPING",
+               "allowFailure": false,
+               "retried": false,
+               "webPath": "/acme/group/app/-/jobs/11",
+               "detailedStatus": {
+                "label": "warping",
+                "detailsPath": "/acme/group/app/-/jobs/11"
+               },
+               "downstreamPipeline": null
+              }
+             ],
+             "pageInfo": {
+              "hasNextPage": false
+             }
+            }
+           },
+           {
+            "name": "outside",
+            "status": "SUCCESS",
+            "detailedStatus": {
+             "label": "success stage",
+             "detailsPath": "/acme/group/app/-/pipelines/900#outside"
+            },
+            "jobs": {
+             "nodes": [
+              {
+               "id": "gid://gitlab/GenericCommitStatus/12",
+               "name": "external",
+               "status": "SUCCESS",
+               "allowFailure": false,
+               "retried": false,
+               "webPath": null,
+               "detailedStatus": {
+                "label": null,
+                "detailsPath": "https://ci.example.test/run/12"
+               },
+               "downstreamPipeline": null
+              },
+              {
+               "id": "gid://gitlab/Ci::Bridge/13",
+               "name": "trigger",
+               "status": "SUCCESS",
+               "allowFailure": false,
+               "retried": false,
+               "webPath": "/acme/group/app/-/jobs/13",
+               "detailedStatus": {
+                "label": "success",
+                "detailsPath": "/acme/group/app/-/jobs/13"
+               },
+               "downstreamPipeline": {
+                "status": "FAILED",
+                "path": "/acme/group/other/-/pipelines/5"
+               }
+              },
+              {
+               "id": "gid://gitlab/Ci::Build/14",
+               "name": "nowhere",
+               "status": "SUCCESS",
+               "allowFailure": false,
+               "retried": false,
+               "webPath": null,
+               "detailedStatus": null,
+               "downstreamPipeline": null
+              }
+             ],
+             "pageInfo": {
+              "hasNextPage": false
+             }
+            }
+           },
+           {
+            "name": "many",
+            "status": "RUNNING",
+            "detailedStatus": {
+             "label": "running stage",
+             "detailsPath": "/acme/group/app/-/pipelines/900#many"
+            },
+            "jobs": {
+             "nodes": [
+              {
+               "id": "gid://gitlab/Ci::Build/15",
+               "name": "one",
+               "status": "SUCCESS",
+               "allowFailure": false,
+               "retried": false,
+               "webPath": "/acme/group/app/-/jobs/15",
+               "detailedStatus": {
+                "label": "success",
+                "detailsPath": "/acme/group/app/-/jobs/15"
+               },
+               "downstreamPipeline": null
+              }
+             ],
+             "pageInfo": {
+              "hasNextPage": true
+             }
+            }
+           },
+           {
+            "name": "empty",
+            "status": "MANUAL",
+            "detailedStatus": {
+             "label": "manual stage",
+             "detailsPath": "/acme/group/app/-/pipelines/900#empty"
+            },
+            "jobs": {
+             "nodes": [],
+             "pageInfo": {
+              "hasNextPage": false
+             }
+            }
+           }
+          ],
+          "pageInfo": {
+           "hasNextPage": false
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "the checks of a merged one",
+  "method": "checks",
+  "input": {
+   "provider": "gitlab",
+   "host": "gitlab.com",
+   "projectId": "app",
+   "repository": "acme/group/app",
+   "number": 4
+  },
+  "answer": {
+   "ok": {
+    "state": "merged",
+    "checks": [
+     {
+      "name": "Pipeline",
+      "status": "success",
+      "description": "merge_request_event",
+      "url": "https://gitlab.com/acme/group/app/-/pipelines/900"
+     }
+    ]
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "api",
+     "projects/acme%2Fgroup%2Fapp/merge_requests/4?include_diverged_commits_count=true"
+    ],
+    "reply": {
+     "id": 104,
+     "iid": 4,
+     "title": "Change 4",
+     "description": "What change 4 does.",
+     "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/4",
+     "author": {
+      "id": 2,
+      "username": "author-one",
+      "name": "Author One",
+      "avatar_url": "https://example.test/a.png"
+     },
+     "source_branch": "feature/4",
+     "target_branch": "main",
+     "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "state": "merged",
+     "draft": false,
+     "has_conflicts": false,
+     "merge_status": "can_be_merged",
+     "detailed_merge_status": "mergeable",
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-02T00:00:04.000Z",
+     "merged_at": null,
+     "closed_at": null,
+     "labels": [],
+     "reviewers": [],
+     "assignees": [],
+     "source_project_id": 7,
+     "target_project_id": 7,
+     "project_id": 7,
+     "diff_refs": {
+      "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+     },
+     "user_notes_count": 1,
+     "references": {
+      "full": "acme/group/app!4"
+     },
+     "head_pipeline": {
+      "id": 900,
+      "project_id": 7,
+      "status": "success",
+      "source": "merge_request_event",
+      "web_url": "https://gitlab.com/acme/group/app/-/pipelines/900"
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      userPermissions { adminMergeRequest }\\n      labels(first: 100) { nodes { title color description } }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "data": {
+      "project": {
+       "mergeRequest": {
+        "userPermissions": {
+         "adminMergeRequest": true
+        },
+        "labels": {
+         "nodes": [
+          {
+           "title": "bug",
+           "color": "#d73a4a",
+           "description": ""
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      state sourceBranch diffHeadSha\\n      sourceProject { fullPath }\\n      userPermissions { removeSourceBranch }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "data": {
+      "project": {
+       "mergeRequest": {
+        "userPermissions": {
+         "adminMergeRequest": true
+        },
+        "labels": {
+         "nodes": [
+          {
+           "title": "bug",
+           "color": "#d73a4a",
+           "description": ""
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      headPipeline {\\n        path\\n        project { id }\\n        stages(first: 100) {\\n          nodes {\\n            name\\n            status\\n            detailedStatus { label detailsPath }\\n            jobs(first: 100) {\\n              nodes {\\n                id name status allowFailure retried webPath detailedStatus { label detailsPath }\\n                downstreamPipeline { status path }\\n              }\\n              pageInfo { hasNextPage }\\n            }\\n          }\\n          pageInfo { hasNextPage }\\n        }\\n      }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "fail": true
+    }
+   },
+   {
+    "args": [
+     "api",
+     "projects/7/pipelines/900/bridges?per_page=100"
+    ],
+    "reply": []
+   }
+  ]
+ },
+ {
+  "name": "the checks of one that is not there",
+  "method": "checks",
+  "input": {
+   "provider": "gitlab",
+   "host": "gitlab.com",
+   "projectId": "app",
+   "repository": "acme/group/app",
+   "number": 4
+  },
+  "answer": {
+   "error": {
+    "_tag": "PullRequestOperationError",
+    "operation": "checks",
+    "detail": "GitLab CLI command failed.",
+    "cause": {
+     "_tag": "PullRequestProviderError",
+     "provider": "gitlab",
+     "operation": "getChangeRequestChecks",
+     "reason": "failed",
+     "detail": "GitLab CLI command failed.",
+     "cause": {
+      "_tag": "GitLabCliCommandError",
+      "operation": "execute",
+      "command": "glab",
+      "cwd": "/work/app",
+      "cause": "404 Not Found"
+     }
+    }
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "api",
+     "projects/acme%2Fgroup%2Fapp/merge_requests/4?include_diverged_commits_count=true"
+    ],
+    "reply": {
+     "fail": true
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      userPermissions { adminMergeRequest }\\n      labels(first: 100) { nodes { title color description } }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "data": {
+      "project": {
+       "mergeRequest": {
+        "userPermissions": {
+         "adminMergeRequest": true
+        },
+        "labels": {
+         "nodes": [
+          {
+           "title": "bug",
+           "color": "#d73a4a",
+           "description": ""
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "the checks, signed out",
+  "method": "checks",
+  "input": {
+   "provider": "gitlab",
+   "host": "gitlab.com",
+   "projectId": "app",
+   "repository": "acme/group/app",
+   "number": 4
+  },
+  "answer": {
+   "error": {
+    "_tag": "PullRequestUnavailableError",
+    "reason": "cli-unauthenticated",
+    "provider": "gitlab",
+    "requirement": "GitLab CLI is not authenticated. Run `glab auth login` and retry.",
+    "cause": {
+     "_tag": "PullRequestProviderError",
+     "provider": "gitlab",
+     "operation": "getChangeRequestChecks",
+     "reason": "unauthenticated",
+     "detail": "GitLab CLI is not authenticated. Run `glab auth login` and retry.",
+     "cause": {
+      "_tag": "GitLabCliAuthenticationError",
+      "operation": "execute",
+      "command": "glab",
+      "cwd": "/work/app",
+      "cause": "glab auth login"
+     }
+    }
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "api",
+     "projects/acme%2Fgroup%2Fapp/merge_requests/4?include_diverged_commits_count=true"
+    ],
+    "reply": {
+     "signedOut": true
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      userPermissions { adminMergeRequest }\\n      labels(first: 100) { nodes { title color description } }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "signedOut": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "a running pipeline",
+  "method": "watchFingerprint",
+  "input": {
+   "provider": "gitlab",
+   "host": "gitlab.com",
+   "projectId": "app",
+   "repository": "acme/group/app",
+   "number": 4
+  },
+  "answer": {
+   "ok": {
+    "status": "opened CAN_BE_MERGED CI_STILL_RUNNING false bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb gid://gitlab/Ci::Pipeline/900 RUNNING 3/0/1 alpha:CREATED::,zeta:SUCCESS:gid://gitlab/Ci::Pipeline/2:FAILED",
+    "remarks": "4 2026-01-03T00:00:00Z",
+    "coversDetail": true
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      state mergeStatusEnum detailedMergeStatus conflicts diffHeadSha\\n      userPermissions { updateMergeRequest }\\n      headPipeline {\\n        id status\\n        succeeded: jobs(retried: false, statuses: [SUCCESS]) { count }\\n        failed: jobs(retried: false, statuses: [FAILED]) { count }\\n        stopped: jobs(retried: false, statuses: [CANCELED, SKIPPED]) { count }\\n        jobs(jobKind: BRIDGE, retried: false, first: 100) {\\n          pageInfo { hasNextPage }\\n          nodes { name status downstreamPipeline { id status } }\\n        }\\n      }\\n      userNotesCount\\n      notes(filter: ONLY_COMMENTS, last: 100) {\\n        nodes { lastEditedAt lastEditedBy { username } resolved }\\n      }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "data": {
+      "project": {
+       "mergeRequest": {
+        "state": "opened",
+        "mergeStatusEnum": "CAN_BE_MERGED",
+        "detailedMergeStatus": "CI_STILL_RUNNING",
+        "conflicts": false,
+        "diffHeadSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "userPermissions": {
+         "updateMergeRequest": true
+        },
+        "headPipeline": {
+         "id": "gid://gitlab/Ci::Pipeline/900",
+         "status": "RUNNING",
+         "succeeded": {
+          "count": 3
+         },
+         "failed": {
+          "count": 0
+         },
+         "stopped": {
+          "count": 1
+         },
+         "jobs": {
+          "pageInfo": {
+           "hasNextPage": false
+          },
+          "nodes": [
+           {
+            "name": "zeta",
+            "status": "SUCCESS",
+            "downstreamPipeline": {
+             "id": "gid://gitlab/Ci::Pipeline/2",
+             "status": "FAILED"
+            }
+           },
+           null,
+           {
+            "name": "alpha",
+            "status": "CREATED",
+            "downstreamPipeline": null
+           }
+          ]
+         }
+        },
+        "userNotesCount": 4,
+        "notes": {
+         "nodes": [
+          {
+           "lastEditedAt": "2026-01-02T00:00:00Z",
+           "lastEditedBy": {
+            "username": "a"
+           },
+           "resolved": false
+          },
+          {
+           "lastEditedAt": "2026-01-05T00:00:00Z",
+           "lastEditedBy": {
+            "username": "a"
+           },
+           "resolved": true
+          },
+          {
+           "lastEditedAt": "2026-01-06T00:00:00Z",
+           "lastEditedBy": null,
+           "resolved": false
+          },
+          {
+           "lastEditedAt": "2026-01-03T00:00:00Z",
+           "lastEditedBy": {
+            "username": "b"
+           },
+           "resolved": null
+          },
+          null
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "no pipeline and no comment count",
+  "method": "watchFingerprint",
+  "input": {
+   "provider": "gitlab",
+   "host": "gitlab.com",
+   "projectId": "app",
+   "repository": "acme/group/app",
+   "number": 4
+  },
+  "answer": {
+   "ok": {
+    "status": "opened CAN_BE_MERGED CI_STILL_RUNNING false bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb   // ",
+    "remarks": " ",
+    "coversDetail": true
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      state mergeStatusEnum detailedMergeStatus conflicts diffHeadSha\\n      userPermissions { updateMergeRequest }\\n      headPipeline {\\n        id status\\n        succeeded: jobs(retried: false, statuses: [SUCCESS]) { count }\\n        failed: jobs(retried: false, statuses: [FAILED]) { count }\\n        stopped: jobs(retried: false, statuses: [CANCELED, SKIPPED]) { count }\\n        jobs(jobKind: BRIDGE, retried: false, first: 100) {\\n          pageInfo { hasNextPage }\\n          nodes { name status downstreamPipeline { id status } }\\n        }\\n      }\\n      userNotesCount\\n      notes(filter: ONLY_COMMENTS, last: 100) {\\n        nodes { lastEditedAt lastEditedBy { username } resolved }\\n      }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "data": {
+      "project": {
+       "mergeRequest": {
+        "state": "opened",
+        "mergeStatusEnum": "CAN_BE_MERGED",
+        "detailedMergeStatus": "CI_STILL_RUNNING",
+        "conflicts": false,
+        "diffHeadSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "userPermissions": {
+         "updateMergeRequest": true
+        },
+        "headPipeline": null,
+        "userNotesCount": null,
+        "notes": {
+         "nodes": []
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "not yet known to merge",
+  "method": "watchFingerprint",
+  "input": {
+   "provider": "gitlab",
+   "host": "gitlab.com",
+   "projectId": "app",
+   "repository": "acme/group/app",
+   "number": 4
+  },
+  "answer": {
+   "ok": {
+    "status": "opened CHECKING CI_STILL_RUNNING false bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb gid://gitlab/Ci::Pipeline/900 RUNNING 3/0/1 alpha:CREATED::,zeta:SUCCESS:gid://gitlab/Ci::Pipeline/2:FAILED",
+    "remarks": "4 2026-01-03T00:00:00Z",
+    "coversDetail": false
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      state mergeStatusEnum detailedMergeStatus conflicts diffHeadSha\\n      userPermissions { updateMergeRequest }\\n      headPipeline {\\n        id status\\n        succeeded: jobs(retried: false, statuses: [SUCCESS]) { count }\\n        failed: jobs(retried: false, statuses: [FAILED]) { count }\\n        stopped: jobs(retried: false, statuses: [CANCELED, SKIPPED]) { count }\\n        jobs(jobKind: BRIDGE, retried: false, first: 100) {\\n          pageInfo { hasNextPage }\\n          nodes { name status downstreamPipeline { id status } }\\n        }\\n      }\\n      userNotesCount\\n      notes(filter: ONLY_COMMENTS, last: 100) {\\n        nodes { lastEditedAt lastEditedBy { username } resolved }\\n      }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "data": {
+      "project": {
+       "mergeRequest": {
+        "state": "opened",
+        "mergeStatusEnum": "CHECKING",
+        "detailedMergeStatus": "CI_STILL_RUNNING",
+        "conflicts": false,
+        "diffHeadSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "userPermissions": {
+         "updateMergeRequest": true
+        },
+        "headPipeline": {
+         "id": "gid://gitlab/Ci::Pipeline/900",
+         "status": "RUNNING",
+         "succeeded": {
+          "count": 3
+         },
+         "failed": {
+          "count": 0
+         },
+         "stopped": {
+          "count": 1
+         },
+         "jobs": {
+          "pageInfo": {
+           "hasNextPage": false
+          },
+          "nodes": [
+           {
+            "name": "zeta",
+            "status": "SUCCESS",
+            "downstreamPipeline": {
+             "id": "gid://gitlab/Ci::Pipeline/2",
+             "status": "FAILED"
+            }
+           },
+           null,
+           {
+            "name": "alpha",
+            "status": "CREATED",
+            "downstreamPipeline": null
+           }
+          ]
+         }
+        },
+        "userNotesCount": 4,
+        "notes": {
+         "nodes": [
+          {
+           "lastEditedAt": "2026-01-02T00:00:00Z",
+           "lastEditedBy": {
+            "username": "a"
+           },
+           "resolved": false
+          },
+          {
+           "lastEditedAt": "2026-01-05T00:00:00Z",
+           "lastEditedBy": {
+            "username": "a"
+           },
+           "resolved": true
+          },
+          {
+           "lastEditedAt": "2026-01-06T00:00:00Z",
+           "lastEditedBy": null,
+           "resolved": false
+          },
+          {
+           "lastEditedAt": "2026-01-03T00:00:00Z",
+           "lastEditedBy": {
+            "username": "b"
+           },
+           "resolved": null
+          },
+          null
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "not yet known to merge, to who cannot update it",
+  "method": "watchFingerprint",
+  "input": {
+   "provider": "gitlab",
+   "host": "gitlab.com",
+   "projectId": "app",
+   "repository": "acme/group/app",
+   "number": 4
+  },
+  "answer": {
+   "ok": {
+    "status": "opened UNCHECKED CI_STILL_RUNNING false bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb gid://gitlab/Ci::Pipeline/900 RUNNING 3/0/1 alpha:CREATED::,zeta:SUCCESS:gid://gitlab/Ci::Pipeline/2:FAILED",
+    "remarks": "4 2026-01-03T00:00:00Z",
+    "coversDetail": true
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      state mergeStatusEnum detailedMergeStatus conflicts diffHeadSha\\n      userPermissions { updateMergeRequest }\\n      headPipeline {\\n        id status\\n        succeeded: jobs(retried: false, statuses: [SUCCESS]) { count }\\n        failed: jobs(retried: false, statuses: [FAILED]) { count }\\n        stopped: jobs(retried: false, statuses: [CANCELED, SKIPPED]) { count }\\n        jobs(jobKind: BRIDGE, retried: false, first: 100) {\\n          pageInfo { hasNextPage }\\n          nodes { name status downstreamPipeline { id status } }\\n        }\\n      }\\n      userNotesCount\\n      notes(filter: ONLY_COMMENTS, last: 100) {\\n        nodes { lastEditedAt lastEditedBy { username } resolved }\\n      }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "data": {
+      "project": {
+       "mergeRequest": {
+        "state": "opened",
+        "mergeStatusEnum": "UNCHECKED",
+        "detailedMergeStatus": "CI_STILL_RUNNING",
+        "conflicts": false,
+        "diffHeadSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "userPermissions": {
+         "updateMergeRequest": false
+        },
+        "headPipeline": {
+         "id": "gid://gitlab/Ci::Pipeline/900",
+         "status": "RUNNING",
+         "succeeded": {
+          "count": 3
+         },
+         "failed": {
+          "count": 0
+         },
+         "stopped": {
+          "count": 1
+         },
+         "jobs": {
+          "pageInfo": {
+           "hasNextPage": false
+          },
+          "nodes": [
+           {
+            "name": "zeta",
+            "status": "SUCCESS",
+            "downstreamPipeline": {
+             "id": "gid://gitlab/Ci::Pipeline/2",
+             "status": "FAILED"
+            }
+           },
+           null,
+           {
+            "name": "alpha",
+            "status": "CREATED",
+            "downstreamPipeline": null
+           }
+          ]
+         }
+        },
+        "userNotesCount": 4,
+        "notes": {
+         "nodes": [
+          {
+           "lastEditedAt": "2026-01-02T00:00:00Z",
+           "lastEditedBy": {
+            "username": "a"
+           },
+           "resolved": false
+          },
+          {
+           "lastEditedAt": "2026-01-05T00:00:00Z",
+           "lastEditedBy": {
+            "username": "a"
+           },
+           "resolved": true
+          },
+          {
+           "lastEditedAt": "2026-01-06T00:00:00Z",
+           "lastEditedBy": null,
+           "resolved": false
+          },
+          {
+           "lastEditedAt": "2026-01-03T00:00:00Z",
+           "lastEditedBy": {
+            "username": "b"
+           },
+           "resolved": null
+          },
+          null
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "not yet known to merge, with conflicts",
+  "method": "watchFingerprint",
+  "input": {
+   "provider": "gitlab",
+   "host": "gitlab.com",
+   "projectId": "app",
+   "repository": "acme/group/app",
+   "number": 4
+  },
+  "answer": {
+   "ok": {
+    "status": "opened   true  gid://gitlab/Ci::Pipeline/900 RUNNING 3/0/1 alpha:CREATED::,zeta:SUCCESS:gid://gitlab/Ci::Pipeline/2:FAILED",
+    "remarks": "4 2026-01-03T00:00:00Z",
+    "coversDetail": true
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      state mergeStatusEnum detailedMergeStatus conflicts diffHeadSha\\n      userPermissions { updateMergeRequest }\\n      headPipeline {\\n        id status\\n        succeeded: jobs(retried: false, statuses: [SUCCESS]) { count }\\n        failed: jobs(retried: false, statuses: [FAILED]) { count }\\n        stopped: jobs(retried: false, statuses: [CANCELED, SKIPPED]) { count }\\n        jobs(jobKind: BRIDGE, retried: false, first: 100) {\\n          pageInfo { hasNextPage }\\n          nodes { name status downstreamPipeline { id status } }\\n        }\\n      }\\n      userNotesCount\\n      notes(filter: ONLY_COMMENTS, last: 100) {\\n        nodes { lastEditedAt lastEditedBy { username } resolved }\\n      }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "data": {
+      "project": {
+       "mergeRequest": {
+        "state": "opened",
+        "mergeStatusEnum": null,
+        "detailedMergeStatus": null,
+        "conflicts": true,
+        "diffHeadSha": null,
+        "userPermissions": {
+         "updateMergeRequest": true
+        },
+        "headPipeline": {
+         "id": "gid://gitlab/Ci::Pipeline/900",
+         "status": "RUNNING",
+         "succeeded": {
+          "count": 3
+         },
+         "failed": {
+          "count": 0
+         },
+         "stopped": {
+          "count": 1
+         },
+         "jobs": {
+          "pageInfo": {
+           "hasNextPage": false
+          },
+          "nodes": [
+           {
+            "name": "zeta",
+            "status": "SUCCESS",
+            "downstreamPipeline": {
+             "id": "gid://gitlab/Ci::Pipeline/2",
+             "status": "FAILED"
+            }
+           },
+           null,
+           {
+            "name": "alpha",
+            "status": "CREATED",
+            "downstreamPipeline": null
+           }
+          ]
+         }
+        },
+        "userNotesCount": 4,
+        "notes": {
+         "nodes": [
+          {
+           "lastEditedAt": "2026-01-02T00:00:00Z",
+           "lastEditedBy": {
+            "username": "a"
+           },
+           "resolved": false
+          },
+          {
+           "lastEditedAt": "2026-01-05T00:00:00Z",
+           "lastEditedBy": {
+            "username": "a"
+           },
+           "resolved": true
+          },
+          {
+           "lastEditedAt": "2026-01-06T00:00:00Z",
+           "lastEditedBy": null,
+           "resolved": false
+          },
+          {
+           "lastEditedAt": "2026-01-03T00:00:00Z",
+           "lastEditedBy": {
+            "username": "b"
+           },
+           "resolved": null
+          },
+          null
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "more jobs than GitLab counts",
+  "method": "watchFingerprint",
+  "input": {
+   "provider": "gitlab",
+   "host": "gitlab.com",
+   "projectId": "app",
+   "repository": "acme/group/app",
+   "number": 4
+  },
+  "answer": {
+   "ok": {
+    "status": "opened CAN_BE_MERGED CI_STILL_RUNNING false bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb gid://gitlab/Ci::Pipeline/900 RUNNING /1001/ ",
+    "remarks": "4 2026-01-03T00:00:00Z",
+    "coversDetail": false
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      state mergeStatusEnum detailedMergeStatus conflicts diffHeadSha\\n      userPermissions { updateMergeRequest }\\n      headPipeline {\\n        id status\\n        succeeded: jobs(retried: false, statuses: [SUCCESS]) { count }\\n        failed: jobs(retried: false, statuses: [FAILED]) { count }\\n        stopped: jobs(retried: false, statuses: [CANCELED, SKIPPED]) { count }\\n        jobs(jobKind: BRIDGE, retried: false, first: 100) {\\n          pageInfo { hasNextPage }\\n          nodes { name status downstreamPipeline { id status } }\\n        }\\n      }\\n      userNotesCount\\n      notes(filter: ONLY_COMMENTS, last: 100) {\\n        nodes { lastEditedAt lastEditedBy { username } resolved }\\n      }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "data": {
+      "project": {
+       "mergeRequest": {
+        "state": "opened",
+        "mergeStatusEnum": "CAN_BE_MERGED",
+        "detailedMergeStatus": "CI_STILL_RUNNING",
+        "conflicts": false,
+        "diffHeadSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "userPermissions": {
+         "updateMergeRequest": true
+        },
+        "headPipeline": {
+         "id": "gid://gitlab/Ci::Pipeline/900",
+         "status": "RUNNING",
+         "succeeded": null,
+         "failed": {
+          "count": 1001
+         },
+         "stopped": null,
+         "jobs": {
+          "pageInfo": {
+           "hasNextPage": false
+          },
+          "nodes": []
+         }
+        },
+        "userNotesCount": 4,
+        "notes": {
+         "nodes": [
+          {
+           "lastEditedAt": "2026-01-02T00:00:00Z",
+           "lastEditedBy": {
+            "username": "a"
+           },
+           "resolved": false
+          },
+          {
+           "lastEditedAt": "2026-01-05T00:00:00Z",
+           "lastEditedBy": {
+            "username": "a"
+           },
+           "resolved": true
+          },
+          {
+           "lastEditedAt": "2026-01-06T00:00:00Z",
+           "lastEditedBy": null,
+           "resolved": false
+          },
+          {
+           "lastEditedAt": "2026-01-03T00:00:00Z",
+           "lastEditedBy": {
+            "username": "b"
+           },
+           "resolved": null
+          },
+          null
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "as many jobs as GitLab counts",
+  "method": "watchFingerprint",
+  "input": {
+   "provider": "gitlab",
+   "host": "gitlab.com",
+   "projectId": "app",
+   "repository": "acme/group/app",
+   "number": 4
+  },
+  "answer": {
+   "ok": {
+    "status": "opened CAN_BE_MERGED CI_STILL_RUNNING false bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb gid://gitlab/Ci::Pipeline/900 RUNNING /1000/ ",
+    "remarks": "4 2026-01-03T00:00:00Z",
+    "coversDetail": true
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      state mergeStatusEnum detailedMergeStatus conflicts diffHeadSha\\n      userPermissions { updateMergeRequest }\\n      headPipeline {\\n        id status\\n        succeeded: jobs(retried: false, statuses: [SUCCESS]) { count }\\n        failed: jobs(retried: false, statuses: [FAILED]) { count }\\n        stopped: jobs(retried: false, statuses: [CANCELED, SKIPPED]) { count }\\n        jobs(jobKind: BRIDGE, retried: false, first: 100) {\\n          pageInfo { hasNextPage }\\n          nodes { name status downstreamPipeline { id status } }\\n        }\\n      }\\n      userNotesCount\\n      notes(filter: ONLY_COMMENTS, last: 100) {\\n        nodes { lastEditedAt lastEditedBy { username } resolved }\\n      }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "data": {
+      "project": {
+       "mergeRequest": {
+        "state": "opened",
+        "mergeStatusEnum": "CAN_BE_MERGED",
+        "detailedMergeStatus": "CI_STILL_RUNNING",
+        "conflicts": false,
+        "diffHeadSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "userPermissions": {
+         "updateMergeRequest": true
+        },
+        "headPipeline": {
+         "id": "gid://gitlab/Ci::Pipeline/900",
+         "status": "RUNNING",
+         "succeeded": null,
+         "failed": {
+          "count": 1000
+         },
+         "stopped": null,
+         "jobs": {
+          "pageInfo": {
+           "hasNextPage": false
+          },
+          "nodes": []
+         }
+        },
+        "userNotesCount": 4,
+        "notes": {
+         "nodes": [
+          {
+           "lastEditedAt": "2026-01-02T00:00:00Z",
+           "lastEditedBy": {
+            "username": "a"
+           },
+           "resolved": false
+          },
+          {
+           "lastEditedAt": "2026-01-05T00:00:00Z",
+           "lastEditedBy": {
+            "username": "a"
+           },
+           "resolved": true
+          },
+          {
+           "lastEditedAt": "2026-01-06T00:00:00Z",
+           "lastEditedBy": null,
+           "resolved": false
+          },
+          {
+           "lastEditedAt": "2026-01-03T00:00:00Z",
+           "lastEditedBy": {
+            "username": "b"
+           },
+           "resolved": null
+          },
+          null
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "more started pipelines than one page",
+  "method": "watchFingerprint",
+  "input": {
+   "provider": "gitlab",
+   "host": "gitlab.com",
+   "projectId": "app",
+   "repository": "acme/group/app",
+   "number": 4
+  },
+  "answer": {
+   "ok": {
+    "status": "opened CAN_BE_MERGED CI_STILL_RUNNING false bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb gid://gitlab/Ci::Pipeline/900 RUNNING /0/ ",
+    "remarks": "4 2026-01-03T00:00:00Z",
+    "coversDetail": false
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      state mergeStatusEnum detailedMergeStatus conflicts diffHeadSha\\n      userPermissions { updateMergeRequest }\\n      headPipeline {\\n        id status\\n        succeeded: jobs(retried: false, statuses: [SUCCESS]) { count }\\n        failed: jobs(retried: false, statuses: [FAILED]) { count }\\n        stopped: jobs(retried: false, statuses: [CANCELED, SKIPPED]) { count }\\n        jobs(jobKind: BRIDGE, retried: false, first: 100) {\\n          pageInfo { hasNextPage }\\n          nodes { name status downstreamPipeline { id status } }\\n        }\\n      }\\n      userNotesCount\\n      notes(filter: ONLY_COMMENTS, last: 100) {\\n        nodes { lastEditedAt lastEditedBy { username } resolved }\\n      }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "data": {
+      "project": {
+       "mergeRequest": {
+        "state": "opened",
+        "mergeStatusEnum": "CAN_BE_MERGED",
+        "detailedMergeStatus": "CI_STILL_RUNNING",
+        "conflicts": false,
+        "diffHeadSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "userPermissions": {
+         "updateMergeRequest": true
+        },
+        "headPipeline": {
+         "id": "gid://gitlab/Ci::Pipeline/900",
+         "status": "RUNNING",
+         "succeeded": null,
+         "failed": {
+          "count": 0
+         },
+         "stopped": null,
+         "jobs": {
+          "pageInfo": {
+           "hasNextPage": true
+          },
+          "nodes": []
+         }
+        },
+        "userNotesCount": 4,
+        "notes": {
+         "nodes": [
+          {
+           "lastEditedAt": "2026-01-02T00:00:00Z",
+           "lastEditedBy": {
+            "username": "a"
+           },
+           "resolved": false
+          },
+          {
+           "lastEditedAt": "2026-01-05T00:00:00Z",
+           "lastEditedBy": {
+            "username": "a"
+           },
+           "resolved": true
+          },
+          {
+           "lastEditedAt": "2026-01-06T00:00:00Z",
+           "lastEditedBy": null,
+           "resolved": false
+          },
+          {
+           "lastEditedAt": "2026-01-03T00:00:00Z",
+           "lastEditedBy": {
+            "username": "b"
+           },
+           "resolved": null
+          },
+          null
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "no merge request",
+  "method": "watchFingerprint",
+  "input": {
+   "provider": "gitlab",
+   "host": "gitlab.com",
+   "projectId": "app",
+   "repository": "acme/group/app",
+   "number": 4
+  },
+  "answer": {
+   "ok": null
+  },
+  "asked": [
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      state mergeStatusEnum detailedMergeStatus conflicts diffHeadSha\\n      userPermissions { updateMergeRequest }\\n      headPipeline {\\n        id status\\n        succeeded: jobs(retried: false, statuses: [SUCCESS]) { count }\\n        failed: jobs(retried: false, statuses: [FAILED]) { count }\\n        stopped: jobs(retried: false, statuses: [CANCELED, SKIPPED]) { count }\\n        jobs(jobKind: BRIDGE, retried: false, first: 100) {\\n          pageInfo { hasNextPage }\\n          nodes { name status downstreamPipeline { id status } }\\n        }\\n      }\\n      userNotesCount\\n      notes(filter: ONLY_COMMENTS, last: 100) {\\n        nodes { lastEditedAt lastEditedBy { username } resolved }\\n      }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "data": {
+      "project": {
+       "mergeRequest": null
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "no project",
+  "method": "watchFingerprint",
+  "input": {
+   "provider": "gitlab",
+   "host": "gitlab.com",
+   "projectId": "app",
+   "repository": "acme/group/app",
+   "number": 4
+  },
+  "answer": {
+   "ok": null
+  },
+  "asked": [
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      state mergeStatusEnum detailedMergeStatus conflicts diffHeadSha\\n      userPermissions { updateMergeRequest }\\n      headPipeline {\\n        id status\\n        succeeded: jobs(retried: false, statuses: [SUCCESS]) { count }\\n        failed: jobs(retried: false, statuses: [FAILED]) { count }\\n        stopped: jobs(retried: false, statuses: [CANCELED, SKIPPED]) { count }\\n        jobs(jobKind: BRIDGE, retried: false, first: 100) {\\n          pageInfo { hasNextPage }\\n          nodes { name status downstreamPipeline { id status } }\\n        }\\n      }\\n      userNotesCount\\n      notes(filter: ONLY_COMMENTS, last: 100) {\\n        nodes { lastEditedAt lastEditedBy { username } resolved }\\n      }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "data": {
+      "project": null
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "an answer of another shape",
+  "method": "watchFingerprint",
+  "input": {
+   "provider": "gitlab",
+   "host": "gitlab.com",
+   "projectId": "app",
+   "repository": "acme/group/app",
+   "number": 4
+  },
+  "answer": {
+   "error": {
+    "_tag": "PullRequestOperationError",
+    "operation": "watchFingerprint",
+    "detail": "GitLab CLI returned an unreadable getMergeRequestWatchFingerprint response.",
+    "cause": {
+     "_tag": "PullRequestProviderError",
+     "provider": "gitlab",
+     "operation": "getChangeRequestWatchFingerprint",
+     "reason": "failed",
+     "detail": "GitLab CLI returned an unreadable getMergeRequestWatchFingerprint response.",
+     "cause": {
+      "_tag": "GitLabMergeRequestReadError",
+      "command": "glab",
+      "cwd": "/work/app",
+      "operation": "getMergeRequestWatchFingerprint",
+      "cause": {
+       "_id": "Cause",
+       "reasons": [
+        {
+         "_tag": "Fail",
+         "error": {
+          "_tag": "SchemaError",
+          "message": "Missing key\n  at [\"data\"][\"project\"][\"mergeRequest\"][\"userPermissions\"]"
+         }
+        }
+       ]
+      }
+     }
+    }
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      state mergeStatusEnum detailedMergeStatus conflicts diffHeadSha\\n      userPermissions { updateMergeRequest }\\n      headPipeline {\\n        id status\\n        succeeded: jobs(retried: false, statuses: [SUCCESS]) { count }\\n        failed: jobs(retried: false, statuses: [FAILED]) { count }\\n        stopped: jobs(retried: false, statuses: [CANCELED, SKIPPED]) { count }\\n        jobs(jobKind: BRIDGE, retried: false, first: 100) {\\n          pageInfo { hasNextPage }\\n          nodes { name status downstreamPipeline { id status } }\\n        }\\n      }\\n      userNotesCount\\n      notes(filter: ONLY_COMMENTS, last: 100) {\\n        nodes { lastEditedAt lastEditedBy { username } resolved }\\n      }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "data": {
+      "project": {
+       "mergeRequest": {
+        "state": "opened",
+        "mergeStatusEnum": "CAN_BE_MERGED",
+        "detailedMergeStatus": "CI_STILL_RUNNING",
+        "conflicts": false,
+        "diffHeadSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "headPipeline": {
+         "id": "gid://gitlab/Ci::Pipeline/900",
+         "status": "RUNNING",
+         "succeeded": {
+          "count": 3
+         },
+         "failed": {
+          "count": 0
+         },
+         "stopped": {
+          "count": 1
+         },
+         "jobs": {
+          "pageInfo": {
+           "hasNextPage": false
+          },
+          "nodes": [
+           {
+            "name": "zeta",
+            "status": "SUCCESS",
+            "downstreamPipeline": {
+             "id": "gid://gitlab/Ci::Pipeline/2",
+             "status": "FAILED"
+            }
+           },
+           null,
+           {
+            "name": "alpha",
+            "status": "CREATED",
+            "downstreamPipeline": null
+           }
+          ]
+         }
+        },
+        "userNotesCount": 4,
+        "notes": {
+         "nodes": [
+          {
+           "lastEditedAt": "2026-01-02T00:00:00Z",
+           "lastEditedBy": {
+            "username": "a"
+           },
+           "resolved": false
+          },
+          {
+           "lastEditedAt": "2026-01-05T00:00:00Z",
+           "lastEditedBy": {
+            "username": "a"
+           },
+           "resolved": true
+          },
+          {
+           "lastEditedAt": "2026-01-06T00:00:00Z",
+           "lastEditedBy": null,
+           "resolved": false
+          },
+          {
+           "lastEditedAt": "2026-01-03T00:00:00Z",
+           "lastEditedBy": {
+            "username": "b"
+           },
+           "resolved": null
+          },
+          null
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "a failed read",
+  "method": "watchFingerprint",
+  "input": {
+   "provider": "gitlab",
+   "host": "gitlab.com",
+   "projectId": "app",
+   "repository": "acme/group/app",
+   "number": 4
+  },
+  "answer": {
+   "error": {
+    "_tag": "PullRequestOperationError",
+    "operation": "watchFingerprint",
+    "detail": "GitLab CLI command failed.",
+    "cause": {
+     "_tag": "PullRequestProviderError",
+     "provider": "gitlab",
+     "operation": "getChangeRequestWatchFingerprint",
+     "reason": "failed",
+     "detail": "GitLab CLI command failed.",
+     "cause": {
+      "_tag": "GitLabCliCommandError",
+      "operation": "execute",
+      "command": "glab",
+      "cwd": "/work/app",
+      "cause": "404 Not Found"
+     }
+    }
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!) {\\n  project(fullPath: $fullPath) {\\n    mergeRequest(iid: $iid) {\\n      state mergeStatusEnum detailedMergeStatus conflicts diffHeadSha\\n      userPermissions { updateMergeRequest }\\n      headPipeline {\\n        id status\\n        succeeded: jobs(retried: false, statuses: [SUCCESS]) { count }\\n        failed: jobs(retried: false, statuses: [FAILED]) { count }\\n        stopped: jobs(retried: false, statuses: [CANCELED, SKIPPED]) { count }\\n        jobs(jobKind: BRIDGE, retried: false, first: 100) {\\n          pageInfo { hasNextPage }\\n          nodes { name status downstreamPipeline { id status } }\\n        }\\n      }\\n      userNotesCount\\n      notes(filter: ONLY_COMMENTS, last: 100) {\\n        nodes { lastEditedAt lastEditedBy { username } resolved }\\n      }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"4\"}}",
+    "reply": {
+     "fail": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "a list of every state",
+  "method": "list",
+  "input": {
+   "state": "open"
+  },
+  "answer": {
+   "ok": [
+    {
+     "number": 9,
+     "checksState": "pending"
+    },
+    {
+     "number": 8,
+     "checksState": "pending"
+    },
+    {
+     "number": 7,
+     "checksState": "pending"
+    },
+    {
+     "number": 6,
+     "checksState": null
+    },
+    {
+     "number": 5,
+     "checksState": null
+    },
+    {
+     "number": 4,
+     "checksState": "failing"
+    },
+    {
+     "number": 3,
+     "checksState": "failing"
+    },
+    {
+     "number": 2,
+     "checksState": "failing"
+    },
+    {
+     "number": 14,
+     "checksState": null
+    },
+    {
+     "number": 13,
+     "checksState": "pending"
+    },
+    {
+     "number": 12,
+     "checksState": "pending"
+    },
+    {
+     "number": 11,
+     "checksState": "pending"
+    },
+    {
+     "number": 10,
+     "checksState": "pending"
+    },
+    {
+     "number": 1,
+     "checksState": "passing"
+    }
+   ]
+  },
+  "asked": [
+   {
+    "args": [
+     "api",
+     "user"
+    ],
+    "reply": {
+     "id": 1,
+     "username": "octo",
+     "name": "Octo",
+     "avatar_url": ""
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"{ metadata { version } }\",\"variables\":{}}",
+    "reply": {
+     "data": {}
+    }
+   },
+   {
+    "args": [
+     "api",
+     "projects/acme%2Fgroup%2Fapp/merge_requests?state=opened&order_by=updated_at&sort=desc&with_labels_details=true&per_page=100&page=1"
+    ],
+    "reply": [
+     {
+      "id": 101,
+      "iid": 1,
+      "title": "Change 1",
+      "description": "What change 1 does.",
+      "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/1",
+      "author": {
+       "id": 2,
+       "username": "author-one",
+       "name": "Author One",
+       "avatar_url": "https://example.test/a.png"
+      },
+      "source_branch": "feature/1",
+      "target_branch": "main",
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "state": "opened",
+      "draft": false,
+      "has_conflicts": false,
+      "merge_status": "can_be_merged",
+      "detailed_merge_status": "mergeable",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-02T00:00:01.000Z",
+      "merged_at": null,
+      "closed_at": null,
+      "labels": [],
+      "reviewers": [],
+      "assignees": [],
+      "source_project_id": 7,
+      "target_project_id": 7,
+      "project_id": 7,
+      "diff_refs": {
+       "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "user_notes_count": 1,
+      "references": {
+       "full": "acme/group/app!1"
+      }
+     },
+     {
+      "id": 102,
+      "iid": 2,
+      "title": "Change 2",
+      "description": "What change 2 does.",
+      "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/2",
+      "author": {
+       "id": 2,
+       "username": "author-one",
+       "name": "Author One",
+       "avatar_url": "https://example.test/a.png"
+      },
+      "source_branch": "feature/2",
+      "target_branch": "main",
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "state": "opened",
+      "draft": false,
+      "has_conflicts": false,
+      "merge_status": "can_be_merged",
+      "detailed_merge_status": "mergeable",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-02T00:00:02.000Z",
+      "merged_at": null,
+      "closed_at": null,
+      "labels": [],
+      "reviewers": [],
+      "assignees": [],
+      "source_project_id": 7,
+      "target_project_id": 7,
+      "project_id": 7,
+      "diff_refs": {
+       "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "user_notes_count": 1,
+      "references": {
+       "full": "acme/group/app!2"
+      }
+     },
+     {
+      "id": 103,
+      "iid": 3,
+      "title": "Change 3",
+      "description": "What change 3 does.",
+      "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/3",
+      "author": {
+       "id": 2,
+       "username": "author-one",
+       "name": "Author One",
+       "avatar_url": "https://example.test/a.png"
+      },
+      "source_branch": "feature/3",
+      "target_branch": "main",
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "state": "opened",
+      "draft": false,
+      "has_conflicts": false,
+      "merge_status": "can_be_merged",
+      "detailed_merge_status": "mergeable",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-02T00:00:03.000Z",
+      "merged_at": null,
+      "closed_at": null,
+      "labels": [],
+      "reviewers": [],
+      "assignees": [],
+      "source_project_id": 7,
+      "target_project_id": 7,
+      "project_id": 7,
+      "diff_refs": {
+       "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "user_notes_count": 1,
+      "references": {
+       "full": "acme/group/app!3"
+      }
+     },
+     {
+      "id": 104,
+      "iid": 4,
+      "title": "Change 4",
+      "description": "What change 4 does.",
+      "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/4",
+      "author": {
+       "id": 2,
+       "username": "author-one",
+       "name": "Author One",
+       "avatar_url": "https://example.test/a.png"
+      },
+      "source_branch": "feature/4",
+      "target_branch": "main",
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "state": "opened",
+      "draft": false,
+      "has_conflicts": false,
+      "merge_status": "can_be_merged",
+      "detailed_merge_status": "mergeable",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-02T00:00:04.000Z",
+      "merged_at": null,
+      "closed_at": null,
+      "labels": [],
+      "reviewers": [],
+      "assignees": [],
+      "source_project_id": 7,
+      "target_project_id": 7,
+      "project_id": 7,
+      "diff_refs": {
+       "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "user_notes_count": 1,
+      "references": {
+       "full": "acme/group/app!4"
+      }
+     },
+     {
+      "id": 105,
+      "iid": 5,
+      "title": "Change 5",
+      "description": "What change 5 does.",
+      "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/5",
+      "author": {
+       "id": 2,
+       "username": "author-one",
+       "name": "Author One",
+       "avatar_url": "https://example.test/a.png"
+      },
+      "source_branch": "feature/5",
+      "target_branch": "main",
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "state": "opened",
+      "draft": false,
+      "has_conflicts": false,
+      "merge_status": "can_be_merged",
+      "detailed_merge_status": "mergeable",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-02T00:00:05.000Z",
+      "merged_at": null,
+      "closed_at": null,
+      "labels": [],
+      "reviewers": [],
+      "assignees": [],
+      "source_project_id": 7,
+      "target_project_id": 7,
+      "project_id": 7,
+      "diff_refs": {
+       "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "user_notes_count": 1,
+      "references": {
+       "full": "acme/group/app!5"
+      }
+     },
+     {
+      "id": 106,
+      "iid": 6,
+      "title": "Change 6",
+      "description": "What change 6 does.",
+      "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/6",
+      "author": {
+       "id": 2,
+       "username": "author-one",
+       "name": "Author One",
+       "avatar_url": "https://example.test/a.png"
+      },
+      "source_branch": "feature/6",
+      "target_branch": "main",
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "state": "opened",
+      "draft": false,
+      "has_conflicts": false,
+      "merge_status": "can_be_merged",
+      "detailed_merge_status": "mergeable",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-02T00:00:06.000Z",
+      "merged_at": null,
+      "closed_at": null,
+      "labels": [],
+      "reviewers": [],
+      "assignees": [],
+      "source_project_id": 7,
+      "target_project_id": 7,
+      "project_id": 7,
+      "diff_refs": {
+       "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "user_notes_count": 1,
+      "references": {
+       "full": "acme/group/app!6"
+      }
+     },
+     {
+      "id": 107,
+      "iid": 7,
+      "title": "Change 7",
+      "description": "What change 7 does.",
+      "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/7",
+      "author": {
+       "id": 2,
+       "username": "author-one",
+       "name": "Author One",
+       "avatar_url": "https://example.test/a.png"
+      },
+      "source_branch": "feature/7",
+      "target_branch": "main",
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "state": "opened",
+      "draft": false,
+      "has_conflicts": false,
+      "merge_status": "can_be_merged",
+      "detailed_merge_status": "mergeable",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-02T00:00:07.000Z",
+      "merged_at": null,
+      "closed_at": null,
+      "labels": [],
+      "reviewers": [],
+      "assignees": [],
+      "source_project_id": 7,
+      "target_project_id": 7,
+      "project_id": 7,
+      "diff_refs": {
+       "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "user_notes_count": 1,
+      "references": {
+       "full": "acme/group/app!7"
+      }
+     },
+     {
+      "id": 108,
+      "iid": 8,
+      "title": "Change 8",
+      "description": "What change 8 does.",
+      "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/8",
+      "author": {
+       "id": 2,
+       "username": "author-one",
+       "name": "Author One",
+       "avatar_url": "https://example.test/a.png"
+      },
+      "source_branch": "feature/8",
+      "target_branch": "main",
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "state": "opened",
+      "draft": false,
+      "has_conflicts": false,
+      "merge_status": "can_be_merged",
+      "detailed_merge_status": "mergeable",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-02T00:00:08.000Z",
+      "merged_at": null,
+      "closed_at": null,
+      "labels": [],
+      "reviewers": [],
+      "assignees": [],
+      "source_project_id": 7,
+      "target_project_id": 7,
+      "project_id": 7,
+      "diff_refs": {
+       "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "user_notes_count": 1,
+      "references": {
+       "full": "acme/group/app!8"
+      }
+     },
+     {
+      "id": 109,
+      "iid": 9,
+      "title": "Change 9",
+      "description": "What change 9 does.",
+      "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/9",
+      "author": {
+       "id": 2,
+       "username": "author-one",
+       "name": "Author One",
+       "avatar_url": "https://example.test/a.png"
+      },
+      "source_branch": "feature/9",
+      "target_branch": "main",
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "state": "opened",
+      "draft": false,
+      "has_conflicts": false,
+      "merge_status": "can_be_merged",
+      "detailed_merge_status": "mergeable",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-02T00:00:09.000Z",
+      "merged_at": null,
+      "closed_at": null,
+      "labels": [],
+      "reviewers": [],
+      "assignees": [],
+      "source_project_id": 7,
+      "target_project_id": 7,
+      "project_id": 7,
+      "diff_refs": {
+       "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "user_notes_count": 1,
+      "references": {
+       "full": "acme/group/app!9"
+      }
+     },
+     {
+      "id": 110,
+      "iid": 10,
+      "title": "Change 10",
+      "description": "What change 10 does.",
+      "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/10",
+      "author": {
+       "id": 2,
+       "username": "author-one",
+       "name": "Author One",
+       "avatar_url": "https://example.test/a.png"
+      },
+      "source_branch": "feature/10",
+      "target_branch": "main",
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "state": "opened",
+      "draft": false,
+      "has_conflicts": false,
+      "merge_status": "can_be_merged",
+      "detailed_merge_status": "mergeable",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-02T00:00:010.000Z",
+      "merged_at": null,
+      "closed_at": null,
+      "labels": [],
+      "reviewers": [],
+      "assignees": [],
+      "source_project_id": 7,
+      "target_project_id": 7,
+      "project_id": 7,
+      "diff_refs": {
+       "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "user_notes_count": 1,
+      "references": {
+       "full": "acme/group/app!10"
+      }
+     },
+     {
+      "id": 111,
+      "iid": 11,
+      "title": "Change 11",
+      "description": "What change 11 does.",
+      "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/11",
+      "author": {
+       "id": 2,
+       "username": "author-one",
+       "name": "Author One",
+       "avatar_url": "https://example.test/a.png"
+      },
+      "source_branch": "feature/11",
+      "target_branch": "main",
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "state": "opened",
+      "draft": false,
+      "has_conflicts": false,
+      "merge_status": "can_be_merged",
+      "detailed_merge_status": "mergeable",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-02T00:00:011.000Z",
+      "merged_at": null,
+      "closed_at": null,
+      "labels": [],
+      "reviewers": [],
+      "assignees": [],
+      "source_project_id": 7,
+      "target_project_id": 7,
+      "project_id": 7,
+      "diff_refs": {
+       "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "user_notes_count": 1,
+      "references": {
+       "full": "acme/group/app!11"
+      }
+     },
+     {
+      "id": 112,
+      "iid": 12,
+      "title": "Change 12",
+      "description": "What change 12 does.",
+      "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/12",
+      "author": {
+       "id": 2,
+       "username": "author-one",
+       "name": "Author One",
+       "avatar_url": "https://example.test/a.png"
+      },
+      "source_branch": "feature/12",
+      "target_branch": "main",
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "state": "opened",
+      "draft": false,
+      "has_conflicts": false,
+      "merge_status": "can_be_merged",
+      "detailed_merge_status": "mergeable",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-02T00:00:012.000Z",
+      "merged_at": null,
+      "closed_at": null,
+      "labels": [],
+      "reviewers": [],
+      "assignees": [],
+      "source_project_id": 7,
+      "target_project_id": 7,
+      "project_id": 7,
+      "diff_refs": {
+       "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "user_notes_count": 1,
+      "references": {
+       "full": "acme/group/app!12"
+      }
+     },
+     {
+      "id": 113,
+      "iid": 13,
+      "title": "Change 13",
+      "description": "What change 13 does.",
+      "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/13",
+      "author": {
+       "id": 2,
+       "username": "author-one",
+       "name": "Author One",
+       "avatar_url": "https://example.test/a.png"
+      },
+      "source_branch": "feature/13",
+      "target_branch": "main",
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "state": "opened",
+      "draft": false,
+      "has_conflicts": false,
+      "merge_status": "can_be_merged",
+      "detailed_merge_status": "mergeable",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-02T00:00:013.000Z",
+      "merged_at": null,
+      "closed_at": null,
+      "labels": [],
+      "reviewers": [],
+      "assignees": [],
+      "source_project_id": 7,
+      "target_project_id": 7,
+      "project_id": 7,
+      "diff_refs": {
+       "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "user_notes_count": 1,
+      "references": {
+       "full": "acme/group/app!13"
+      }
+     },
+     {
+      "id": 114,
+      "iid": 14,
+      "title": "Change 14",
+      "description": "What change 14 does.",
+      "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/14",
+      "author": {
+       "id": 2,
+       "username": "author-one",
+       "name": "Author One",
+       "avatar_url": "https://example.test/a.png"
+      },
+      "source_branch": "feature/14",
+      "target_branch": "main",
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "state": "opened",
+      "draft": false,
+      "has_conflicts": false,
+      "merge_status": "can_be_merged",
+      "detailed_merge_status": "mergeable",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-02T00:00:014.000Z",
+      "merged_at": null,
+      "closed_at": null,
+      "labels": [],
+      "reviewers": [],
+      "assignees": [],
+      "source_project_id": 7,
+      "target_project_id": 7,
+      "project_id": 7,
+      "diff_refs": {
+       "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "user_notes_count": 1,
+      "references": {
+       "full": "acme/group/app!14"
+      }
+     }
+    ]
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iids: [String!]) {\\n  metadata { enterprise }\\n  project(fullPath: $fullPath) {\\n    mergeRequests(iids: $iids, first: 100) {\\n      nodes { iid approved approvedBy(first: 1) { nodes { username } }\\n  reviewers(first: 20) { nodes { username mergeRequestInteraction { reviewState } } }\\n  headPipeline { status } }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iids\":[\"1\",\"2\",\"3\",\"4\",\"5\",\"6\",\"7\",\"8\",\"9\",\"10\",\"11\",\"12\",\"13\",\"14\"]}}",
+    "reply": {
+     "data": {
+      "project": {
+       "mergeRequests": {
+        "nodes": [
+         {
+          "iid": "1",
+          "headPipeline": {
+           "status": "SUCCESS"
+          }
+         },
+         {
+          "iid": "2",
+          "headPipeline": {
+           "status": "FAILED"
+          }
+         },
+         {
+          "iid": "3",
+          "headPipeline": {
+           "status": "CANCELED"
+          }
+         },
+         {
+          "iid": "4",
+          "headPipeline": {
+           "status": "CANCELING"
+          }
+         },
+         {
+          "iid": "5",
+          "headPipeline": {
+           "status": "SKIPPED"
+          }
+         },
+         {
+          "iid": "6",
+          "headPipeline": {
+           "status": "MANUAL"
+          }
+         },
+         {
+          "iid": "7",
+          "headPipeline": {
+           "status": "CREATED"
+          }
+         },
+         {
+          "iid": "8",
+          "headPipeline": {
+           "status": "PENDING"
+          }
+         },
+         {
+          "iid": "9",
+          "headPipeline": {
+           "status": "RUNNING"
+          }
+         },
+         {
+          "iid": "10",
+          "headPipeline": {
+           "status": "PREPARING"
+          }
+         },
+         {
+          "iid": "11",
+          "headPipeline": {
+           "status": "SCHEDULED"
+          }
+         },
+         {
+          "iid": "12",
+          "headPipeline": {
+           "status": "WAITING_FOR_RESOURCE"
+          }
+         },
+         {
+          "iid": "13",
+          "headPipeline": {
+           "status": "WAITING_FOR_CALLBACK"
+          }
+         },
+         {
+          "iid": "14",
+          "headPipeline": null
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  ]
+ }
+]

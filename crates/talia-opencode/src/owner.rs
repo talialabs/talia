@@ -90,6 +90,15 @@ impl Owner {
         })
     }
 
+    /// Whether a server is up. One that is being started or ended counts.
+    pub fn is_running(&self) -> bool {
+        let Ok(state) = self.state.try_lock() else {
+            return true;
+        };
+        let server = state.server.as_ref();
+        server.is_some_and(|server| server.serving.exited().is_none())
+    }
+
     async fn release(&self, server: &Arc<Owned>) {
         let mut state = self.state.lock().await;
         let current = state.server.as_ref();
