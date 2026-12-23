@@ -1,0 +1,215 @@
+//! Links of answers: what opens where, the chips of thread links and the cards.
+
+use std::cell::Cell;
+
+use rune::{Env, Runtime};
+use serde_json::{Value, json};
+use talia_native::app::App;
+use talia_native::app::right::Surface;
+use talia_native::{SIZE, host_with};
+use talia_native_client::client::Event;
+use talia_native_client::{Action, Store};
+use talia_native_testing::{Home, Server, call};
+
+use crate::server::{now, until};
+use crate::window::{actions, main_of};
+use crate::{FRAME, enter, scene, scene_timed, settle};
+
+const PULL: &str = "https://github.com/harbour/lighthouse/pull/44";
+const ISSUE: &str = "https://github.com/harbour/lighthouse/issues/41";
+const PAGE: &str = "https://example.com/tides";
+
+fn click(runtime: &mut Runtime<App>, key: &str) {
+    assert!(runtime.find(key).is_some(), "no {key}");
+    runtime.click(key);
+    settle(runtime);
+}
+
+fn says(runtime: &Runtime<App>, words: &str) -> bool {
+    let mut elements = runtime.elements().into_iter();
+    elements.any(|one| {
+        one.accessible_name.is_some_and(|name| name.contains(words))
+    })
+}
+
+/// The requests of this method.
+fn asked(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Value)> {
+    let calls = actions(runtime).iter().filter_map(|action| match action {
+        Action::Call { number, call } if call.method == method => {
+            Some((*number, call.payload.clone()))
+        }
+        _ => None,
+    });
+    calls.collect()
+}
+
+fn answer(runtime: &mut Runtime<App>, number: u64, value: Value) {
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.heard(Event::Answered {
+            number,
+            answer: Ok(value),
+        });
+    });
+    settle(runtime);
+}
+
+/// The pointer onto a link, as a person rests it.
+fn rest_on(runtime: &mut Runtime<App>, url: &str) {
+    let (x, y) = runtime.find(url).unwrap_or_else(|| panic!("no {url}"));
+    runtime.pointer_move(x, y);
+    runtime.frame(FRAME);
+}
+
+#[test]
+fn a_pull_request_link_opens_beside_the_thread() {
+    let mut runtime = scene("links");
+    click(&mut runtime, PULL);
+    let surface = main_of(&runtime).surface().cloned();
+    assert_eq!(
+        surface,
+        Some(Surface::PullRequest {
+            project: Some("p1".into()),
+            host: Some("github.com".into()),
+            repository: "harbour/lighthouse".into(),
+            number: 44,
+        })
+    );
+    assert!(runtime.take_url_requests().is_empty());
+}
+
+#[test]
+fn an_issue_link_opens_the_issue_and_a_page_the_browser() {
+    let mut runtime = scene("links");
+    click(&mut runtime, ISSUE);
+    let surface = main_of(&runtime).surface().cloned();
+    assert!(
+        matches!(&surface, Some(Surface::Issue { key, .. }) if key == "41"),
+        "{surface:?}"
+    );
+    assert!(runtime.take_url_requests().is_empty());
+    click(&mut runtime, PAGE);
+    assert_eq!(runtime.take_url_requests(), [PAGE]);
+}
+
+#[test]
+fn a_thread_link_says_the_threads_title_and_opens_it() {
+    let mut runtime = scene("links");
+    let title = {
+        let shell = &main_of(&runtime).view.shell;
+        shell.thread("t4").expect("t4").title.clone()
+    };
+    assert!(says(&runtime, &title), "no chip with {title}");
+    assert!(says(&runtime, "Thread no longer available"));
+    assert_eq!(asked(&runtime, "orchestration.getThreadLinkMetadata").len(), 1);
+    click(&mut runtime, "t3-thread://v1/t4");
+    assert_eq!(main_of(&runtime).thread_id(), Some("t4"));
+}
+
+#[test]
+fn with_command_held_a_link_goes_to_the_browser() {
+    let mut runtime = scene("links");
+    runtime.physical_input(rune::PhysicalInput::Key {
+        key: rune::PhysicalKeyCode::SuperLeft,
+        mods: rune::Mods::CMD,
+        pressed: true,
+        repeat: false,
+        text: None,
+        consumed_mods: rune::Mods::default(),
+    });
+    settle(&mut runtime);
+    let before = main_of(&runtime).surface().cloned();
+    click(&mut runtime, PULL);
+    assert_eq!(runtime.take_url_requests(), [PULL]);
+    assert_eq!(main_of(&runtime).surface().cloned(), before);
+}
+
+thread_local! {
+    static CLOCK: Cell<i64> = const { Cell::new(talia_native::scenes::NOW) };
+}
+
+fn later(runtime: &mut Runtime<App>, millis: i64) {
+    CLOCK.with(|clock| clock.set(clock.get() + millis));
+    for _ in 0..4 {
+        runtime.update(|app, tx| {
+            talia_native::app::poll(app, 0.0, tx);
+        });
+        runtime.frame(FRAME);
+    }
+}
+
+#[test]
+fn a_card_asks_the_server_once_and_only_for_the_link_under_the_pointer() {
+    let mut runtime = scene_timed("links", || CLOCK.with(Cell::get));
+    assert!(asked(&runtime, "pullRequests.preview").is_empty());
+    rest_on(&mut runtime, PULL);
+    assert!(asked(&runtime, "pullRequests.preview").is_empty(), "too soon");
+    later(&mut runtime, 400);
+    let calls = asked(&runtime, "pullRequests.preview");
+    assert_eq!(calls.len(), 1);
+    assert_eq!(
+        calls[0].1,
+        json!({"projectId": "p1", "host": "github.com",
+               "repository": "harbour/lighthouse", "number": 44})
+    );
+    answer(
+        &mut runtime,
+        calls[0].0,
+        json!({"projectId": "p1", "repository": "harbour/lighthouse", "number": 44,
+               "title": "Keep the lamp's state on disk", "url": PULL,
+               "author": {"login": "juno", "name": "Juno Berg"}, "state": "merged",
+               "isDraft": false, "createdAt": "2026-12-21T09:00:00.000Z"}),
+    );
+    assert!(says(&runtime, "Keep the lamp's state on disk"));
+    assert!(says(&runtime, "Juno Berg (@juno)") && says(&runtime, "Merged"));
+    // Away and back: the card goes, and is there again without asking.
+    runtime.pointer_move(2.0, 2.0);
+    runtime.frame(FRAME);
+    later(&mut runtime, 200);
+    assert!(!says(&runtime, "Juno Berg (@juno)"));
+    rest_on(&mut runtime, PULL);
+    later(&mut runtime, 400);
+    assert!(says(&runtime, "Juno Berg (@juno)"));
+    assert_eq!(asked(&runtime, "pullRequests.preview").len(), 1);
+}
+
+/// The one call these links make that the app did not make before, against the server: an
+/// archived thread is not in the list, so its title has to be asked for.
+#[test]
+fn an_archived_threads_title_is_asked_of_the_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "two", "Old lamp notes").await;
+        let archive = json!({
+            "type": "thread.archive", "commandId": "archive-two", "threadId": "two",
+        });
+        call(&session, "orchestration.dispatchCommand", &archive).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "opening the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+    runtime.click("message");
+    enter(
+        &mut runtime,
+        "see <t3-thread://v1/two> and <t3-thread://v1/nowhere>",
+    );
+    until(&mut runtime, "the titles", |runtime| {
+        says(runtime, "You said: see Old lamp notes and Thread no longer available")
+    });
+    drop(runtime);
+    tokio.block_on(server.kill());
+}

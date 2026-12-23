@@ -1,7 +1,6 @@
 //! One row of a thread. A row is built from its [`Row`] alone, so that `memo` can keep it: what else
 //! it depends on belongs into the version in `thread.rs`.
 
-use crate::app::notices::Notice;
 use std::rc::Rc;
 
 use std::collections::HashMap;
@@ -22,9 +21,8 @@ use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::media;
 use crate::app::Main;
 use crate::{
-    links_view,
-    approval, ask, code_blocks_view, compaction, diff_stat, forks_view, icons, plan, printed,
-    quotes_view, subagent, tables,
+    approval, ask, code_blocks_view, compaction, diff_comments, diff_stat, forks_view, icons,
+    links_view, plan, printed, quotes_view, subagent, tables,
 };
 
 /// What a row needs besides itself.
@@ -194,8 +192,16 @@ fn item_row(item: &Item, shown: &Shown) -> El {
     let look = shown.look;
     match &item.kind {
         Kind::User {
-            text, attachments, ..
-        } => user(look, text, &attached::attached(attachments), shown.pictures),
+            text,
+            attachments,
+            context,
+            ..
+        } => {
+            let words = diff_comments::labelled(text);
+            let attached = attached::attached(attachments);
+            user(look, &words, &attached, shown.pictures)
+                .children(diff_comments::sent(look, context))
+        }
         Kind::Assistant { text, streaming } => {
             said(look, &item.id, text, *streaming, shown.links).pb(10.0)
         }

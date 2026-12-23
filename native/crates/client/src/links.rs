@@ -147,6 +147,26 @@ impl ThreadLink {
     }
 }
 
+/// What `pullRequests.preview` says.
+#[derive(Clone, Debug, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Preview {
+    pub repository: String,
+    pub number: u64,
+    pub title: String,
+    pub author: Option<Author>,
+    pub state: String,
+    pub is_draft: bool,
+    pub created_at: String,
+}
+
+#[derive(Clone, Debug, Default, serde::Deserialize)]
+#[serde(default)]
+pub struct Author {
+    pub login: String,
+    pub name: Option<String>,
+}
+
 /// A thread link in Markdown: where it stands, its address and what was written for it.
 struct Found {
     range: Range<usize>,

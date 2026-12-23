@@ -2,9 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use serde_json::json;
-
-use talia_native_client::background::{self, Line, RunStop, STOP_AGAIN_AFTER, STOP_FAILED, Work};
+use talia_native_client::background::{self, Line, STOP_AGAIN_AFTER, STOP_FAILED, Work};
 use talia_native_client::time::Millis;
 use talia_native_client::{Action, Call};
 
@@ -16,8 +14,6 @@ pub struct State {
     open: HashSet<(String, bool)>,
     /// The Stop sent last, by thread.
     stops: HashMap<String, Stop>,
-    /// Threads whose Force stop is on its way.
-    forcing: HashSet<String>,
     /// Items whose output is asked for because open details show it.
     followed: HashSet<String>,
 }
@@ -77,42 +73,6 @@ impl Main {
         let mut listed = user.iter().chain(&own).flat_map(|line| &line.tasks);
         now < stop.asked + STOP_AGAIN_AFTER
             && listed.any(|shown| stop.tasks.contains(&shown.task.id))
-    }
-
-    /// A Stop the agent has not finished, if it says something the user needs to see.
-    #[must_use]
-    pub fn run_stop(&self) -> Option<RunStop> {
-        let stop = self.thread()?.work.run_stop()?;
-        // A Stop of background work matters only while that work is still pending.
-        let over = stop.background && self.background_lines() == (None, None);
-        (!over).then_some(stop)
-    }
-
-    #[must_use]
-    pub fn force_stopping(&self) -> bool {
-        let id = self.thread_id().unwrap_or_default();
-        self.background.forcing.contains(id)
-    }
-
-    /// Kills the processes of an agent that does not answer Stop. The turn is named, so that a
-    /// press that comes late cannot end a newer one.
-    pub fn force_stop(&mut self) {
-        let Some(stop) = self.run_stop().filter(|stop| stop.unresponsive) else {
-            return;
-        };
-        let Some(thread) = self.thread_id().map(str::to_owned) else {
-            return;
-        };
-        if !self.background.forcing.insert(thread.clone()) {
-            return;
-        }
-        self.notice = None;
-        let payload = json!({"threadId": thread, "runId": stop.run});
-        let call = Call::change("orchestration.forceStopThread", payload);
-        self.call(call, move |main, answer| {
-            main.background.forcing.remove(&thread);
-            main.notice = background::forced(&answer);
-        });
     }
 
     /// Stops the open thread's background work, all of it: the web app has no Stop for one.
@@ -196,10 +156,6 @@ impl Main {
         let again = { self.background.stops.get(id) }
             .map(|stop| stop.asked + STOP_AGAIN_AFTER)
             .filter(|at| *at > now);
-        let stopped = self.run_stop().and_then(|stop| stop.asked).map(|asked| {
-            let past = (now - asked).max(0);
-            now + 1_000 - past % 1_000
-        });
-        counted.chain(again).chain(stopped).min()
+        counted.chain(again).min()
     }
 }

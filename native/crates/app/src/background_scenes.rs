@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use serde_json::json;
-use talia_native_client::background::{Halt, Piece, RunState, Task, Work};
+use talia_native_client::background::{Piece, RunState, Task, Work};
 use talia_native_client::output::{Detail, Fetch, Styled};
 use talia_native_client::thread::{RunStatus, ThreadView};
 
@@ -44,7 +44,6 @@ fn thread(pieces: Vec<Arc<Piece>>, tasks: &[serde_json::Value]) -> ThreadView {
                 .collect(),
         )],
         active_agent: None,
-        halts: Vec::new(),
         runs: vec![RunState {
             id: "r1".into(),
             ordinal: 1,
@@ -101,19 +100,4 @@ pub(crate) fn stopping(app: &mut App) {
     if let Some(main) = app.main_mut() {
         main.stop_background(NOW);
     }
-}
-
-/// A Stop the agent does not answer.
-pub(crate) fn unanswered(app: &mut App) {
-    let piece = command("serve", "running", "pnpm dev --port 4000", 83_000);
-    let mut view = thread(vec![piece], &[]);
-    let work = Arc::make_mut(&mut view.work);
-    "running".clone_into(&mut work.runs[0].status);
-    work.halts = vec![Halt {
-        run: Some("r1".into()),
-        unresponsive: true,
-        asked: Some(NOW - 12_000),
-        ..Halt::default()
-    }];
-    show(app, false, view);
 }

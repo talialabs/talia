@@ -7,14 +7,15 @@ use std::collections::HashMap;
 
 use rune::WakeKey;
 use talia_native_client::issues::{self, Detail, Reference};
-use talia_native_client::links::{self, Project, Pull, ThreadLink};
+use talia_native_client::links::{self, Preview, Project, Pull, ThreadLink};
 use talia_native_client::thread::Kind;
 use talia_native_client::thread_pulls::identity::Identity;
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, NOT_REACHED};
 
-use super::{Main, Surface};
-use crate::rows::Row;
+use super::Main;
+use super::right::Surface;
+use talia_native_client::timeline::Row;
 
 /// Wakes the window when a card opens or goes.
 pub const WAKE: WakeKey = WakeKey::new(85);
@@ -28,26 +29,6 @@ pub enum Read<T> {
     Asking,
     Ready(T),
     Failed,
-}
-
-/// What `pullRequests.preview` says.
-#[derive(Clone, Debug, Default, serde::Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct Preview {
-    pub repository: String,
-    pub number: u64,
-    pub title: String,
-    pub author: Option<Author>,
-    pub state: String,
-    pub is_draft: bool,
-    pub created_at: String,
-}
-
-#[derive(Clone, Debug, Default, serde::Deserialize)]
-#[serde(default)]
-pub struct Author {
-    pub login: String,
-    pub name: Option<String>,
 }
 
 /// What a link names, as far as its card goes.
@@ -152,6 +133,7 @@ impl Main {
                 .view
                 .shell
                 .thread(&id)
+                .map(|row| &**row)
                 .or_else(|| self.threads.row(&id))
             {
                 return Some((id, row.title.clone(), Some(row.project_id.clone())));
@@ -288,12 +270,18 @@ impl Main {
         }
     }
 
+    /// For scenes, which set the server's address after the thread is shown.
+    pub(crate) fn follow_links_now(&mut self) {
+        self.links.scanned.clear();
+        self.follow_links();
+    }
+
     /// Looks through the answers that are new or have changed for threads the list does not hold,
     /// and asks the server for them, once.
     pub(super) fn follow_links(&mut self) {
         let mut wanted = Vec::new();
         for entry in &self.rows {
-            let Row::Item(item) = &entry.row else {
+            let (Row::Item(item) | Row::Answer(item)) = &entry.row else {
                 continue;
             };
             let Kind::Assistant { text: words, .. } = &item.kind else {

@@ -5,12 +5,12 @@
 use std::collections::{BTreeSet, hash_map::DefaultHasher};
 use std::hash::{Hash as _, Hasher as _};
 
-use rune::{Color, El, Icon, PillStyle, Tx, col, el, icon, row, text};
+use rune::{Color, El, Icon, PillStyle, Tx, col, icon, row, text};
 use rune_kit::{HoverCard, Markdown, Placement};
 use talia_native_client::issues::{Actor, ago};
-use talia_native_client::links as read;
+use talia_native_client::links::{self as read, Preview};
 
-use crate::app::links::{Followed, Named, Preview, Read, WAKE};
+use crate::app::links::{Followed, Named, Read, WAKE};
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
 use crate::issues_view::{avatar, state_sign};
@@ -140,7 +140,7 @@ pub fn card(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                 }
             });
         })
-        .child(body.p(6.0))
+        .child(body.px(6.0).py(4.0))
         .build_overlay(&look.kit, layer);
 }
 
@@ -289,7 +289,7 @@ fn thread(look: &Look, main: &Main, link: &read::ThreadLink) -> Option<El> {
                     .truncate(),
             )
             .children(project.map(|words| line(look, &icons::FOLDER, words)))
-            .children(branch.map(|words| line(look, &icons::GIT_BRANCH, words)))
+            .children(branch.map(|words| line(look, &icons::BRANCH, words)))
             .children(
                 model
                     .filter(|words| !words.is_empty())

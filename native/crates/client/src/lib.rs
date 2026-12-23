@@ -67,6 +67,7 @@ pub mod reactions;
 pub mod read_aloud;
 pub mod requests;
 pub mod retry;
+pub mod review;
 pub mod rewind;
 pub mod rpc;
 pub mod saved_views;
@@ -109,5 +110,5 @@ pub use client::{
 };
 pub use pairing::Pairing;
 pub use rpc::Refusal;
-pub use store::{Machine, Session, Store};
+pub use store::{Locked, Machine, Opened, Session, Store, Unopened, Vault};
 pub use transport::Trust;
