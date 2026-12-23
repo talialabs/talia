@@ -93,23 +93,41 @@ impl Main {
         let Some(detail) = self.pull_page().and_then(|page| page.detail.as_ref()) else {
             return;
         };
-        let (_, term) = pull_ask::terms(&detail.url);
         let (prompt, records) = pull_ask::guide_stop(detail, shown.number, stop, index, question);
-        let what = asked_words(term, &prompt);
+        self.ask_from_guide(page, &prompt, records);
+    }
+
+    /// What the review guide asks goes into the thread beside the page, else a new one in the
+    /// project, which keeps the guide beside it. Whether a composer got it.
+    pub(super) fn ask_from_guide(
+        &mut self,
+        page: &str,
+        prompt: &str,
+        records: [Record; 2],
+    ) -> bool {
+        let Some(shown) = self.shown_pull().filter(|shown| shown.key == page) else {
+            return false;
+        };
+        let Some(detail) = self.pull_page().and_then(|page| page.detail.as_ref()) else {
+            return false;
+        };
+        let (_, term) = pull_ask::terms(&detail.url);
+        let what = asked_words(term, prompt);
         if self.hands_off() {
-            if let Some(thread) = self.thread_id().map(str::to_owned) {
-                self.write_for_thread(&thread, &prompt, records.into(), &what);
-            }
-            return;
+            let Some(thread) = self.thread_id().map(str::to_owned) else {
+                return false;
+            };
+            self.write_for_thread(&thread, prompt, records.into(), &what);
+            return true;
         }
         let words = |name: &str| shown.payload[name].as_str().map(str::to_owned);
         let (Some(project), Some(repository)) = (words("projectId"), words("repository")) else {
-            return;
+            return false;
         };
         let Some(thread) = self.asked_thread(&project) else {
-            return;
+            return false;
         };
-        self.write_for_thread(&thread, &prompt, records.into(), &what);
+        self.write_for_thread(&thread, prompt, records.into(), &what);
         self.open_surface(Surface::PullRequest {
             project: Some(project),
             host: words("host"),
@@ -117,6 +135,7 @@ impl Main {
             number: shown.number,
         });
         self.choose_pull_tab(Tab::Guide);
+        true
     }
 
     /// A new thread on the pull request: the checkout dialog, with its address, asks where.
@@ -155,6 +174,37 @@ impl Main {
             records.insert(0, reference);
         }
         self.write_for_thread(&thread, "", records, "Read it over, then send.");
+    }
+
+    /// "Add to agent" beside lines of the diff: what was written about them into the message of
+    /// the thread beside the page, else of a new one, with their chip and the pull request's.
+    pub fn add_lines_to_agent(&mut self, page: &str) {
+        let Some((project, number)) = self.pull_asked(page) else {
+            return;
+        };
+        let Some(detail) = self.pull_page().and_then(|page| page.detail.as_ref()) else {
+            return;
+        };
+        let Some((words, path, excerpt)) = self.pull_written(page) else {
+            return;
+        };
+        let prompt = pull_ask::request(words);
+        let lines = pull_ask::selection(detail, number, path, excerpt);
+        let reference = pull_ask::reference(detail, number);
+        let thread = if self.hands_off() {
+            self.thread_id().map(str::to_owned)
+        } else {
+            self.asked_thread(&project)
+        };
+        // Without a thread the words stay where they are.
+        let Some(thread) = thread else { return };
+        let there = self.own_draft_words_of(&thread);
+        let mut records = vec![lines];
+        if !there.contains(&format!("]({})", reference.href())) {
+            records.insert(0, reference);
+        }
+        self.end_pull_comment(page);
+        self.write_for_thread(&thread, &prompt, records, "Read it over, then send.");
     }
 
     fn own_draft_words_of(&mut self, thread: &str) -> String {

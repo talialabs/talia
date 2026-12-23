@@ -7,6 +7,8 @@ use serde::Deserialize;
 use serde_json::value::RawValue;
 use serde_json::{Value, json};
 
+use crate::refusals;
+
 /// Named in the server's list of signed-in devices, which reads the system from it.
 pub(crate) const AGENT: &str = if cfg!(target_os = "macos") {
     "talia-desktop (Macintosh)"
@@ -49,6 +51,8 @@ pub enum Message {
 pub struct Refusal {
     /// `_tag` of the contract's error, or empty for a defect.
     pub tag: String,
+    /// What it says. Of the errors that [`refusals::read`] names the JSON of their fields, which
+    /// `commits::refusal_words` and the pages of their own put into words.
     pub text: String,
 }
 
@@ -186,9 +190,18 @@ impl Conversation {
     }
 }
 
+/// What an error says: its own `message`, or the words for its fields. Only of the few whose
+/// fields are read elsewhere ([`refusals::read`]) it is their JSON.
 pub(crate) fn said(value: &Value) -> String {
-    let text = value.as_str().or_else(|| value["message"].as_str());
-    text.map_or_else(|| talia_json::stringify(value), str::to_owned)
+    if let Some(text) = value.as_str().or_else(|| value["message"].as_str()) {
+        return text.to_owned();
+    }
+    let tag = value["_tag"].as_str().unwrap_or_default();
+    if refusals::read(value) {
+        talia_json::stringify(value)
+    } else {
+        refusals::words(tag, value)
+    }
 }
 
 /// What a refusal says whose request the server only interrupted: it is stopping.
@@ -201,10 +214,15 @@ fn answer(exit: Exit) -> Result<Option<Box<RawValue>>, Refusal> {
     let error = exit.cause.iter().find_map(|cause| cause.get("error"));
     let defect = exit.cause.iter().find_map(|cause| cause.get("defect"));
     Err(match (error, defect) {
-        (Some(error), _) => Refusal {
-            tag: error["_tag"].as_str().unwrap_or_default().to_owned(),
-            text: said(error),
-        },
+        (Some(error), _) => {
+            let tag = error["_tag"].as_str().unwrap_or_default().to_owned();
+            // Why a linked thread could not be read is in its other fields.
+            let text = match tag == crate::linked::NOT_READ {
+                true => talia_json::stringify(error),
+                false => said(error),
+            };
+            Refusal { tag, text }
+        }
         (None, Some(defect)) => Refusal {
             tag: String::new(),
             text: said(defect),

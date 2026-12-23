@@ -5,6 +5,7 @@ mod actions;
 mod as_stored;
 mod cache;
 mod change_requests;
+mod checkout_cache;
 mod checkpoints;
 mod clone;
 mod core;
@@ -34,6 +35,7 @@ pub use actions::{
 };
 pub use as_stored::{AsStored, AsStoredList, all_but};
 pub use change_requests::{Refresh, Refreshed};
+pub use checkout_cache::{CheckoutCache, CheckoutCloner, native_cloner};
 pub use checkpoints::{
     CHECKPOINT_DIFF_MAX_OUTPUT_BYTES, CHECKPOINT_REFS_PREFIX, Capture, CheckpointDiff,
     CheckpointRange, DiffFormat, Restore, RestoredFiles, SavedFolder, SlowStaging, Submodules,

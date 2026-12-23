@@ -343,7 +343,9 @@ async fn a_package_whose_program_does_not_run_is_said_so_and_nothing_changes() {
             "#!/bin/sh\necho first >&2\necho broken >&2\nexit 1\n",
             "it ended with exit code 1, and said last: broken",
         ),
-        ("#!/bin/sh\nkill -SEGV $$\n", "it was ended by signal 11"),
+        // Not a signal that dumps core: a crash reporter would start on it, and
+        // disturb the tests that look at the processes of the machine.
+        ("#!/bin/sh\nkill -KILL $$\n", "it was ended by signal 9"),
         ("#!/bin/sh\n", "it printed nothing"),
         // As a program for another processor.
         ("\u{7f}ELF", "Exec format error"),

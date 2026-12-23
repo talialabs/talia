@@ -1,9 +1,13 @@
 //! The message field: several lines, pictures, and what it does while a turn runs.
 
 use rune::{ClipboardContent, ClipboardImage, Key, KeyEvent, Mods, Runtime};
+use serde_json::json;
+use std::sync::Arc;
 use talia_native::app::App;
 use talia_native_client::Action;
 use talia_native_client::send::Picture;
+use talia_native_client::shell::ShellFold;
+use talia_native_client::wire::ShellItem;
 
 use crate::window::{actions, main_of};
 use crate::{FRAME, enter, scene, settle};
@@ -296,4 +300,45 @@ fn a_link_pasted_into_a_side_chat_keeps_its_address() {
         "see [the manual](https://example.com/manual) now"
     );
     assert_eq!(words(&runtime), "");
+}
+
+#[test]
+fn a_card_that_waits_after_its_turn_leaves_the_field_idle() {
+    let mut runtime = scene("tools");
+    // The server lists such a card as a question, whatever became of the run.
+    let mut hears = |status: &str| {
+        let at = "2026-03-01T10:00:00Z";
+        let item = json!({"kind": "snapshot", "snapshot": {
+            "schemaVersion": 1, "snapshotSequence": 1, "archivedThreads": [],
+            "projects": [{"id": "p1", "title": "Lighthouse", "workspaceRoot": "/work/lighthouse"}],
+            "threads": [{
+                "id": "t1", "projectId": "p1", "title": "Fog signal starts too late",
+                "status": status,
+                "activityRunStatus": (status != "completed").then_some(status),
+                "modelSelection": {"instanceId": "claudeAgent", "model": "claude-opus-5-5"},
+                "runtimeMode": "full-access", "interactionMode": "default",
+                "createdAt": at, "updatedAt": at,
+                "pendingRuntimeRequest": {"id": "card", "kind": "user_input", "createdAt": at},
+            }],
+        }});
+        let item = serde_json::from_value::<ShellItem>(item).expect("a snapshot");
+        let mut fold = ShellFold::default();
+        fold.apply(item);
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let mut view = main.view.clone();
+            view.shell = Arc::new(fold.view());
+            main.show_at_once(view);
+        });
+        settle(&mut runtime);
+        let elements = runtime.elements();
+        let stops = elements
+            .iter()
+            .any(|one| one.key.as_deref() == Some("stop"));
+        let mut fields = runtime.accessibility_tree().nodes.into_iter();
+        let adds = fields.any(|(_, node)| node.placeholder() == Some("Add to what it is doing"));
+        (stops, adds)
+    };
+    assert_eq!(hears("waiting"), (true, true));
+    assert_eq!(hears("completed"), (false, false));
 }

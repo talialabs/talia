@@ -177,6 +177,7 @@ impl Moves {
             home: home.unwrap_or_default(),
             submodules: None,
             refresh_index_before_returning: false,
+            checkout_cache: None,
         });
         let parent = parent.ok_or_else(|| {
             refused(
