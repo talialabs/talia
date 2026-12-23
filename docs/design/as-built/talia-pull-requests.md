@@ -31,7 +31,7 @@ requests and pages that read and write.
   only). `gt`'s `ssh_host` is not read, an SSH address of a `gt` server mounted below a path
   has to name the path, and Git Cafe and Cursor Origin are not looked up. A saved Bitbucket
   token may name a secret. Not built: discovery does not ask Bitbucket's `/user`, so a token
-  shows as `unknown`; Bitbucket's rate limit is not remembered; lookups are not held to four
+  shows as `unknown`; a lookup does not heed the pages' pause after Bitbucket's 429; lookups are not held to four
   programs at once.
 - A forge's program (`tool.rs`) leads its own process group, ended whole on timeout or
   cancel, with its output limited while it is read.
@@ -73,7 +73,18 @@ requests and pages that read and write.
   (`changeBreakdown` is null). The token is Settings' or `T3CODE_BITBUCKET_*`; it goes to the API's
   origin and no other, and a redirect or next page that names another is refused.
   `bitbucket.org` is read without a checkout of the repository. As upstream,
-  `T3CODE_BITBUCKET_API_BASE_URL` points all of it elsewhere.
+  `T3CODE_BITBUCKET_API_BASE_URL` points all of it elsewhere. The hover preview is read from the
+  held detail or from the pull request alone.
+- A check's log and running its pipeline again, for the agents' tools (`bitbucket_logs.rs`). A
+  re-run is one POST; a pipeline with variables is refused, as upstream. A finished log is
+  followed to the server that stores it, without the token (`Bitbucket::log`).
+- Files ticked as viewed there (`viewed_here.rs`): Bitbucket keeps none, so this server does, in
+  `pull_request_files_viewed`, by the account signed in and the blob each file had. A file whose
+  blob changed reads `dismissed`. The head's blobs are held for a minute, without upstream's
+  serving of an older answer while it reads again.
+- After a 429 from Bitbucket, reads that nobody waits for are not asked until the time it named,
+  or 30 s and doubling (`bitbucket.rs`, the same memory as GitHub's, `github/limits.rs`). The
+  detail, conversation and checks of an open page, and every change, still go out.
 - Writing to them (`bitbucket_write.rs`, below).
 - On a Bitbucket remote (`branch/bitbucket.rs`): the git menu opens a pull request against the
   repository's development branch, or its main one (a draft is opened as a plain one, as
@@ -237,7 +248,7 @@ next rebase begins, an hour after it was last used. Not seen against GitHub itse
 As `BitbucketPullRequestApi.ts` has it: merge (merge commit, squash, fast-forward) and decline;
 comment, approve, ask for changes, comments on lines, replies, resolving; reviewers; a title, a
 description and one's own comments. `capabilities`, `viewerPermissions` and the list's `actions`
-say what upstream says, less the files ticked as viewed.
+say what upstream says.
 
 What changes something there, each one request: `POST pullrequests`, `.../comments`,
 `comments/{id}/resolve`, `approve`, `request-changes`, `merge`, `decline`; `PUT pullrequests/{n}`
@@ -256,7 +267,7 @@ What changes something there, each one request: `POST pullrequests`, `.../commen
 
 Proof: `it::bitbucket` compares the requests and answers with upstream's and counts what
 arrives after a redirect or an error. The walk's `a pull request on Bitbucket` comments,
-approves and merges. All of it against a server of our own, never Bitbucket itself.
+approves, ticks a file and merges. All of it against a server of our own, never Bitbucket itself.
 
 ## Missing, against `PullRequestService.ts`
 
@@ -274,9 +285,11 @@ approves and merges. All of it against a server of our own, never Bitbucket itse
 - `fj`: a server mounted under a path is not found. Upstream resolves an SSH remote's web
   address from the account (`webUrl`); here such a project's host has no port, so a pull request
   link that has one is not taken for the project's. `gt`'s `ssh_host` setting is not read.
-- On Bitbucket: files are not ticked as viewed, logs of checks are neither read nor re-run,
-  there is no hover preview or review guide, and a rate limit is not remembered. Before a merge or a decline that names a head, only the pull request is read,
-  where upstream reads its whole detail. A watch on one of its pull requests is not tested.
+- A list does not fill the hover previews of its rows, as upstream's does; a preview is read
+  when asked.
+- On Bitbucket: before a merge or a decline that names a head, only the pull request is read,
+  where upstream reads its whole detail. A review guide of a pull request from a fork finds no
+  head (Bitbucket names it with a short hash and keeps no ref for it, for upstream too).
 - Azure DevOps has only the lookup.
 - `publishHost` names no host, so GitLab's publish goes to `glab`'s default one and a client
   that names another is refused.
