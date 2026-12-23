@@ -379,11 +379,14 @@ task).
   duckdb), as an argument, a heredoc or `<<<`, also in double quotes with `\`,
   and a file written through `cat` or `tee`, by its ending
   (`client/src/inline_scripts.rs`, compared with the web app's own code,
-  `client/tests/upstream/inline-scripts.mjs`). The web app parses the shell; this
-  reads words, quotes, redirections and heredocs only, so a command with `$(…)`
-  or backticks outside single quotes and heredocs keeps the shell's colours
-  throughout. It does not notice a syntax error, at which the web app colours no
-  script. AsciiDoc, Imba, Marko and reStructuredText files written by a command
+  `client/tests/upstream/inline-scripts.mjs`). The commands inside `$(…)`, `<(…)`,
+  `>(…)`, backticks, `$((…))`, `${…}` and unquoted heredocs have their scripts
+  too. The web app parses the shell; this reads words, quotes, substitutions,
+  redirections and heredocs. It does not notice most syntax errors, at which the
+  web app colours no script; an unfinished quote, substitution or heredoc it does.
+  `$(echo case)` it reads, where the web app's parser fails and colours nothing.
+  A command over 256 KiB keeps the shell's colours, and so does one nested over
+  256 substitutions deep (the web app has no limit of length). AsciiDoc, Imba, Marko and reStructuredText files written by a command
   have no colours here. A PowerShell command (told only by how it starts) has no scripts
   looked for, as in the web app. The row that tells of an ended subagent has
   "Open subagent" (`events_view::woken`).
