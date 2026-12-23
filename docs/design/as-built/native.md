@@ -34,6 +34,10 @@ What `native/` does with a thread. The layout of the workspace is in
 - Rune reads only text from the clipboard, so a pasted picture is read with
   `arboard`. On a Mac, Command-V may go to the Edit menu before the field sees
   it: nobody has tried.
+- A covered window of Rune's burns a core once a late fallback font (emoji,
+  CJK) has arrived: it keeps asking for a redraw that a covered window never
+  makes. `native/vendor/rune-host` is Rune's crate with that one condition
+  repaired, put in its place by `[patch]`; its README says when to delete it.
 
 ## Keys and the menu bar
 
