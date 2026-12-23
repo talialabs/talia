@@ -83,7 +83,7 @@ fn markdown_is_shown_as_source_or_as_a_page() {
     assert!(runtime.find("lines").is_none());
     runtime.click("view-source");
     settle(&mut runtime);
-    assert!(runtime.find("lines").is_some());
+    assert!(runtime.find("editor").is_some());
     assert!(!main_of(&runtime).renders_markdown(path));
     runtime.click("view-rendered");
     settle(&mut runtime);
@@ -210,7 +210,7 @@ fn a_picture_and_a_page_come_from_a_real_server() {
         main.open_surface(Surface::File("notes.md".to_owned()));
     });
     until(&mut runtime, "the switch", |runtime| {
-        runtime.find("view-rendered").is_some() && runtime.find("lines").is_some()
+        runtime.find("view-rendered").is_some() && runtime.find("editor").is_some()
     });
     runtime.click("view-rendered");
     until(&mut runtime, "the page", |runtime| {
@@ -222,8 +222,10 @@ fn a_picture_and_a_page_come_from_a_real_server() {
     tokio.block_on(server.kill());
 }
 
+/// A letter is in the field with the next frame.
 fn typed(runtime: &mut Runtime<App>, letter: &str) {
     runtime.key(KeyEvent::from(Key::Text(letter.to_owned())));
+    settle(runtime);
 }
 
 #[test]
@@ -274,6 +276,18 @@ fn a_file_is_edited_on_the_disk_and_a_change_made_meanwhile_is_asked_about() {
     open(&mut runtime);
     caret(&mut runtime, 0);
     typed(&mut runtime, "X");
+    eprintln!(
+        "DEBUG {:?}",
+        main_of(&runtime)
+            .editing("notes.txt")
+            .map(|e| (e.edit.text.clone(), e.edit.focus))
+    );
+    for one in runtime.elements() {
+        eprintln!(
+            "DEBUG {:?} {:?} {:?}",
+            one.label, one.accessible_name, one.role
+        );
+    }
     assert!(says(&runtime, "Not saved yet"));
     until(&mut runtime, "the write", |_| {
         disk() == "\u{feff}Xone\r\ntwo"
