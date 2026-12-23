@@ -6,6 +6,7 @@
 //! sends it there unless `NO_PROXY` names it.
 
 use std::net::IpAddr;
+use std::sync::Once;
 
 use base64::Engine as _;
 use base64::prelude::BASE64_STANDARD;
@@ -81,15 +82,7 @@ impl Proxies {
         let either = |name: &str| variable(name).or_else(|| variable(&name.to_ascii_uppercase()));
         let named = |name: &str| {
             let value = either(name).filter(|value| !value.is_empty())?;
-            let proxy = read(&value);
-            if proxy.is_err() {
-                // Without the value, which can hold a password.
-                tracing::warn!(
-                    "the proxy that {} names cannot be used: requests it would serve fail",
-                    name.to_ascii_uppercase()
-                );
-            }
-            Some(proxy)
+            Some(read(&value))
         };
         let http = named("http_proxy");
         let https = named("https_proxy").or_else(|| http.clone());
@@ -128,7 +121,19 @@ impl Proxies {
         }
         match proxy {
             Ok(proxy) => Way::Through(proxy),
-            Err(()) => Way::Barred,
+            Err(()) => {
+                // Said at a request: the log is not there yet when the
+                // variables are read. Without the value, which can hold a
+                // password.
+                static SAID: Once = Once::new();
+                SAID.call_once(|| {
+                    tracing::warn!(
+                        "a proxy that HTTP_PROXY or HTTPS_PROXY names cannot be used: \
+                         the requests it would serve fail"
+                    );
+                });
+                Way::Barred
+            }
         }
     }
 
