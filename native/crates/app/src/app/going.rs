@@ -4,6 +4,7 @@ use super::*;
 
 impl Main {
     pub fn open_thread(&mut self, id: &str) {
+        self.chose_thread();
         // A side chat is shown beside its thread, as a tab of its panel.
         if let Some(parent) = self.side_parent(id) {
             self.open_thread(&parent);

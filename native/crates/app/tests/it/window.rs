@@ -11,6 +11,17 @@ pub(crate) fn main_of(runtime: &Runtime<App>) -> &Main {
     runtime.state.main().expect("the main screen")
 }
 
+/// The title and the text of the newest message over the window.
+pub(crate) fn toasted(runtime: &Runtime<App>) -> Option<(String, String)> {
+    let newest = main_of(runtime).notices_said().into_iter().next();
+    newest.map(|(_, title, text)| (title, text.unwrap_or_default()))
+}
+
+/// What [`toasted`] answers for a message of this title and text.
+pub(crate) fn toast(title: &str, text: &str) -> Option<(String, String)> {
+    Some((title.to_owned(), text.to_owned()))
+}
+
 pub(crate) fn actions(runtime: &Runtime<App>) -> &[Action] {
     match &main_of(runtime).server {
         Server::Scripted(actions) => actions,

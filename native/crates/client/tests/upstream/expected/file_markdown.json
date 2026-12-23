@@ -1,0 +1,428 @@
+{
+ "masked": [
+  {
+   "text": "---\ntitle: a\n---\n\nbody\n",
+   "masked": "   \n        \n   \n\nbody\n"
+  },
+  {
+   "text": "---\r\ntitle: a\r\nlist:\r\n  - b\r\n...\r\nbody",
+   "masked": "   \r\n        \r\n     \r\n     \r\n   \r\nbody"
+  },
+  {
+   "text": "---\n---\nbody",
+   "masked": "   \n   \nbody"
+  },
+  {
+   "text": "--- \t\nx\n--- \nbody",
+   "masked": "     \n \n    \nbody"
+  },
+  {
+   "text": "﻿---\nx\n---\n",
+   "masked": "    \n \n   \n"
+  },
+  {
+   "text": "---\rx\r---\rbody",
+   "masked": "   \r \r   \rbody"
+  },
+  {
+   "text": "---\nx\n---",
+   "masked": "   \n \n   "
+  },
+  {
+   "text": "---\nnever closed\n",
+   "masked": "---\nnever closed\n"
+  },
+  {
+   "text": "text\n---\nx\n---\n",
+   "masked": "text\n---\nx\n---\n"
+  },
+  {
+   "text": "----\nx\n---\n",
+   "masked": "----\nx\n---\n"
+  },
+  {
+   "text": "---x\ny\n---\n",
+   "masked": "---x\ny\n---\n"
+  },
+  {
+   "text": "---\nx\n----\ny\n---z\nw\n---\nbody",
+   "masked": "   \n \n    \n \n    \n \n   \nbody"
+  },
+  {
+   "text": "",
+   "masked": ""
+  },
+  {
+   "text": "---",
+   "masked": "---"
+  },
+  {
+   "text": "---\n",
+   "masked": "---\n"
+  }
+ ],
+ "links": [
+  {
+   "file": "lamp.md",
+   "href": "other.md",
+   "target": "/work/app/other.md"
+  },
+  {
+   "file": "lamp.md",
+   "href": "./other.md",
+   "target": "/work/app/other.md"
+  },
+  {
+   "file": "lamp.md",
+   "href": "../other.md",
+   "target": "/work/other.md"
+  },
+  {
+   "file": "lamp.md",
+   "href": "../../other.md:4",
+   "target": "/other.md:4"
+  },
+  {
+   "file": "lamp.md",
+   "href": "sub/other.md#L12",
+   "target": "/work/app/sub/other.md:12"
+  },
+  {
+   "file": "lamp.md",
+   "href": "art/a%20b.md",
+   "target": "/work/app/art/a b.md"
+  },
+  {
+   "file": "lamp.md",
+   "href": "/work/app/src/main.rs:3",
+   "target": "/work/app/src/main.rs:3"
+  },
+  {
+   "file": "lamp.md",
+   "href": "/tmp/notes.txt",
+   "target": "/tmp/notes.txt"
+  },
+  {
+   "file": "docs/lamp.md",
+   "href": "other.md",
+   "target": "/work/app/docs/other.md"
+  },
+  {
+   "file": "docs/lamp.md",
+   "href": "./other.md",
+   "target": "/work/app/docs/other.md"
+  },
+  {
+   "file": "docs/lamp.md",
+   "href": "../other.md",
+   "target": "/work/app/other.md"
+  },
+  {
+   "file": "docs/lamp.md",
+   "href": "../../other.md:4",
+   "target": "/work/other.md:4"
+  },
+  {
+   "file": "docs/lamp.md",
+   "href": "sub/other.md#L12",
+   "target": "/work/app/docs/sub/other.md:12"
+  },
+  {
+   "file": "docs/lamp.md",
+   "href": "art/a%20b.md",
+   "target": "/work/app/docs/art/a b.md"
+  },
+  {
+   "file": "docs/lamp.md",
+   "href": "/work/app/src/main.rs:3",
+   "target": "/work/app/src/main.rs:3"
+  },
+  {
+   "file": "docs/lamp.md",
+   "href": "/tmp/notes.txt",
+   "target": "/tmp/notes.txt"
+  },
+  {
+   "file": "docs/deep/er/lamp.md",
+   "href": "other.md",
+   "target": "/work/app/docs/deep/er/other.md"
+  },
+  {
+   "file": "docs/deep/er/lamp.md",
+   "href": "./other.md",
+   "target": "/work/app/docs/deep/er/other.md"
+  },
+  {
+   "file": "docs/deep/er/lamp.md",
+   "href": "../other.md",
+   "target": "/work/app/docs/deep/other.md"
+  },
+  {
+   "file": "docs/deep/er/lamp.md",
+   "href": "../../other.md:4",
+   "target": "/work/app/docs/other.md:4"
+  },
+  {
+   "file": "docs/deep/er/lamp.md",
+   "href": "sub/other.md#L12",
+   "target": "/work/app/docs/deep/er/sub/other.md:12"
+  },
+  {
+   "file": "docs/deep/er/lamp.md",
+   "href": "art/a%20b.md",
+   "target": "/work/app/docs/deep/er/art/a b.md"
+  },
+  {
+   "file": "docs/deep/er/lamp.md",
+   "href": "/work/app/src/main.rs:3",
+   "target": "/work/app/src/main.rs:3"
+  },
+  {
+   "file": "docs/deep/er/lamp.md",
+   "href": "/tmp/notes.txt",
+   "target": "/tmp/notes.txt"
+  }
+ ],
+ "pictures": [
+  {
+   "file": "lamp.md",
+   "src": "a.png",
+   "path": "/work/app/a.png"
+  },
+  {
+   "file": "lamp.md",
+   "src": "./a.png",
+   "path": "/work/app/./a.png"
+  },
+  {
+   "file": "lamp.md",
+   "src": "../art/a.png",
+   "path": "/work/app/../art/a.png"
+  },
+  {
+   "file": "lamp.md",
+   "src": "art/a%20b.png",
+   "path": "/work/app/art/a b.png"
+  },
+  {
+   "file": "lamp.md",
+   "src": "a.png?raw=1#x",
+   "path": "/work/app/a.png"
+  },
+  {
+   "file": "lamp.md",
+   "src": "<art/a b.png>",
+   "path": "/work/app/art/a b.png"
+  },
+  {
+   "file": "lamp.md",
+   "src": "/work/app/a.png",
+   "path": "/work/app/a.png"
+  },
+  {
+   "file": "lamp.md",
+   "src": "/tmp/a.png",
+   "path": "/tmp/a.png"
+  },
+  {
+   "file": "lamp.md",
+   "src": "https://example.test/a.png",
+   "path": null
+  },
+  {
+   "file": "lamp.md",
+   "src": "//example.test/a.png",
+   "path": null
+  },
+  {
+   "file": "lamp.md",
+   "src": "data:image/png;base64,AA==",
+   "path": null
+  },
+  {
+   "file": "lamp.md",
+   "src": "#a",
+   "path": null
+  },
+  {
+   "file": "lamp.md",
+   "src": "?a",
+   "path": null
+  },
+  {
+   "file": "lamp.md",
+   "src": "",
+   "path": null
+  },
+  {
+   "file": "lamp.md",
+   "src": "~/a.png",
+   "path": null
+  },
+  {
+   "file": "lamp.md",
+   "src": "mailto:a@example.test",
+   "path": null
+  },
+  {
+   "file": "docs/lamp.md",
+   "src": "a.png",
+   "path": "/work/app/docs/a.png"
+  },
+  {
+   "file": "docs/lamp.md",
+   "src": "./a.png",
+   "path": "/work/app/docs/./a.png"
+  },
+  {
+   "file": "docs/lamp.md",
+   "src": "../art/a.png",
+   "path": "/work/app/docs/../art/a.png"
+  },
+  {
+   "file": "docs/lamp.md",
+   "src": "art/a%20b.png",
+   "path": "/work/app/docs/art/a b.png"
+  },
+  {
+   "file": "docs/lamp.md",
+   "src": "a.png?raw=1#x",
+   "path": "/work/app/docs/a.png"
+  },
+  {
+   "file": "docs/lamp.md",
+   "src": "<art/a b.png>",
+   "path": "/work/app/docs/art/a b.png"
+  },
+  {
+   "file": "docs/lamp.md",
+   "src": "/work/app/a.png",
+   "path": "/work/app/a.png"
+  },
+  {
+   "file": "docs/lamp.md",
+   "src": "/tmp/a.png",
+   "path": "/tmp/a.png"
+  },
+  {
+   "file": "docs/lamp.md",
+   "src": "https://example.test/a.png",
+   "path": null
+  },
+  {
+   "file": "docs/lamp.md",
+   "src": "//example.test/a.png",
+   "path": null
+  },
+  {
+   "file": "docs/lamp.md",
+   "src": "data:image/png;base64,AA==",
+   "path": null
+  },
+  {
+   "file": "docs/lamp.md",
+   "src": "#a",
+   "path": null
+  },
+  {
+   "file": "docs/lamp.md",
+   "src": "?a",
+   "path": null
+  },
+  {
+   "file": "docs/lamp.md",
+   "src": "",
+   "path": null
+  },
+  {
+   "file": "docs/lamp.md",
+   "src": "~/a.png",
+   "path": null
+  },
+  {
+   "file": "docs/lamp.md",
+   "src": "mailto:a@example.test",
+   "path": null
+  },
+  {
+   "file": "docs/deep/er/lamp.md",
+   "src": "a.png",
+   "path": "/work/app/docs/deep/er/a.png"
+  },
+  {
+   "file": "docs/deep/er/lamp.md",
+   "src": "./a.png",
+   "path": "/work/app/docs/deep/er/./a.png"
+  },
+  {
+   "file": "docs/deep/er/lamp.md",
+   "src": "../art/a.png",
+   "path": "/work/app/docs/deep/er/../art/a.png"
+  },
+  {
+   "file": "docs/deep/er/lamp.md",
+   "src": "art/a%20b.png",
+   "path": "/work/app/docs/deep/er/art/a b.png"
+  },
+  {
+   "file": "docs/deep/er/lamp.md",
+   "src": "a.png?raw=1#x",
+   "path": "/work/app/docs/deep/er/a.png"
+  },
+  {
+   "file": "docs/deep/er/lamp.md",
+   "src": "<art/a b.png>",
+   "path": "/work/app/docs/deep/er/art/a b.png"
+  },
+  {
+   "file": "docs/deep/er/lamp.md",
+   "src": "/work/app/a.png",
+   "path": "/work/app/a.png"
+  },
+  {
+   "file": "docs/deep/er/lamp.md",
+   "src": "/tmp/a.png",
+   "path": "/tmp/a.png"
+  },
+  {
+   "file": "docs/deep/er/lamp.md",
+   "src": "https://example.test/a.png",
+   "path": null
+  },
+  {
+   "file": "docs/deep/er/lamp.md",
+   "src": "//example.test/a.png",
+   "path": null
+  },
+  {
+   "file": "docs/deep/er/lamp.md",
+   "src": "data:image/png;base64,AA==",
+   "path": null
+  },
+  {
+   "file": "docs/deep/er/lamp.md",
+   "src": "#a",
+   "path": null
+  },
+  {
+   "file": "docs/deep/er/lamp.md",
+   "src": "?a",
+   "path": null
+  },
+  {
+   "file": "docs/deep/er/lamp.md",
+   "src": "",
+   "path": null
+  },
+  {
+   "file": "docs/deep/er/lamp.md",
+   "src": "~/a.png",
+   "path": null
+  },
+  {
+   "file": "docs/deep/er/lamp.md",
+   "src": "mailto:a@example.test",
+   "path": null
+  }
+ ]
+}

@@ -532,7 +532,7 @@ impl Main {
             Call::read("server.refreshProviders", payload),
             |main, answer| {
                 if let Err(refusal) = answer {
-                    main.notice = Some(refusal.text);
+                    main.notify(crate::app::notices::Notice::error(refusal.text));
                 }
             },
         );

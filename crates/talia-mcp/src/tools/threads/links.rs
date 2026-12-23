@@ -6,6 +6,8 @@ use std::sync::LazyLock;
 use regex::{Captures, Regex};
 use talia_prims::js;
 
+use crate::caller::Caller;
+
 const V1_PREFIX: &str = "t3-thread://v1/";
 const V2_PREFIX: &str = "t3-thread://v2/";
 const HOSTED_APP: &str = "https://app.t3.codes";
@@ -42,6 +44,33 @@ fn hosted_segment(id: &str) -> String {
         .collect()
 }
 
+/// `hostedThreadLink`: the web address of a thread at `origin`.
+fn hosted_link(origin: &str, environment_id: &str, thread_id: &str) -> String {
+    let origin = url::Url::parse(origin).map_or_else(
+        |_| "http://localhost".to_owned(),
+        |url| url.origin().ascii_serialization(),
+    );
+    let (environment, thread) = (hosted_segment(environment_id), hosted_segment(thread_id));
+    format!("{origin}/threads/{environment}/{thread}")
+}
+
+/// `threadLinkFor` (`McpInvocationContext.ts`): a client signed in from outside
+/// cannot open a `t3-thread://` link, so it gets the thread's web address at the
+/// origin it reached this server at, as upstream does where its hosted app may
+/// not connect. A linked environment reads links as the agents here do.
+pub(crate) fn thread_link_for(
+    caller: &Caller,
+    environment_id: &str,
+    thread_id: &str,
+    title: &str,
+) -> String {
+    if caller.outside().is_some_and(|client| !client.linked) {
+        let origin = caller.origin.as_deref().unwrap_or_default();
+        return hosted_link(origin, environment_id, thread_id);
+    }
+    thread_link(environment_id, thread_id, title)
+}
+
 fn unsafe_in_href(text: &str) -> bool {
     text.chars()
         .any(|c| js::is_js_whitespace(c) || c.is_control() || matches!(c, '<' | '>' | '\\'))
@@ -49,8 +78,7 @@ fn unsafe_in_href(text: &str) -> bool {
 
 fn href(environment_id: &str, thread_id: &str) -> String {
     if environment_id.contains('/') || unsafe_in_href(environment_id) || unsafe_in_href(thread_id) {
-        let (environment, thread) = (hosted_segment(environment_id), hosted_segment(thread_id));
-        return format!("{HOSTED_APP}/threads/{environment}/{thread}");
+        return hosted_link(HOSTED_APP, environment_id, thread_id);
     }
     format!("{V2_PREFIX}{environment_id}/{thread_id}")
 }
@@ -183,4 +211,29 @@ pub(crate) fn candidates(thread_id: &str, environment_id: &str) -> Vec<String> {
                 .flat_map(|id| std::iter::once(id.to_owned()).chain(suggested(id))),
         )
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::http::{HeaderMap, HeaderName};
+    use serde_json::Value;
+
+    use super::*;
+
+    #[test]
+    fn a_web_link_is_upstreams_at_the_origin_of_the_request() {
+        let cases = include_str!("../../../tests/fixtures/thread_links.json");
+        let cases: Vec<Value> = serde_json::from_str(cases).unwrap();
+        for case in cases {
+            let mut headers = HeaderMap::new();
+            for (name, value) in case["headers"].as_object().unwrap() {
+                let name = HeaderName::try_from(name).unwrap();
+                headers.insert(name, value.as_str().unwrap().parse().unwrap());
+            }
+            let origin = crate::http::origin(&headers).unwrap_or_default();
+            let of = |key: &str| case[key].as_str().unwrap();
+            let link = hosted_link(&origin, of("environmentId"), of("threadId"));
+            assert_eq!(link, of("link"), "{case}");
+        }
+    }
 }
