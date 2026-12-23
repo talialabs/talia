@@ -8,6 +8,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use talia_agent_scope::AgentScopes;
 use talia_app::{EnvironmentCapabilities, Feature, Registry, Want};
 use talia_kernel::{
     CommandHandler, Decide, DelegationHooks, DispatchError, Dispatcher, EffectRequest, Env,
@@ -200,6 +201,7 @@ impl Feature for CmdControl {
             dispatcher: app.needs::<dyn Dispatcher>(),
             sessions: app.wants::<dyn Sessions>(),
             shells: app.wants::<dyn ThreadShells>(),
+            scopes: app.wants::<AgentScopes>(),
         };
         app.provides::<dyn ThreadForceStop>(Arc::new(force_stop.clone()));
         app.unary("orchestration.forceStopThread", move |request| {

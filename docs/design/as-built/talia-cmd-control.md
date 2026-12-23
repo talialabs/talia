@@ -30,12 +30,13 @@ starts next, in a new process. Naming a run that is no longer the active one
 gives `superseded` and touches nothing. `threadForceStop` is announced in
 `/.well-known/t3/environment`.
 
-- Upstream first kills the systemd scope the agent runs in and then answers
-  `killed`. talia starts no scopes, so it takes upstream's other branch and
-  answers `released`. The processes are killed all the same, also those in
-  groups of their own.
+- As upstream, it first kills the systemd scope the agent runs in and then answers
+  `killed`. Scopes are off by default (`talia-agent-scope`), and an agent that
+  serves several threads has none that is the thread's: the answer is then
+  `released`. The processes are killed all the same, also those in groups of
+  their own.
 - Proof: `parity/scenarios/14-force-stop.mjs` against upstream, and
-  `first_turn/force_stop.rs` in `talia-server`.
+  `first_turn/force_stop.rs` and `first_turn/scopes.rs` in `talia-server`.
 - Missing: the MCP tool for it, and the limits for agents that call it.
 
 ## What is missing

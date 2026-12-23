@@ -8,6 +8,8 @@ use talia_app::Feature;
 /// cloud machine's private network.
 pub fn features(private_network_only: bool) -> Vec<Box<dyn Feature>> {
     vec![
+        // The first to start and the last to stop: it holds the agents of all others.
+        Box::new(talia_agent_scope::AgentScopeFeature),
         Box::new(talia_auth::AuthFeature::default()),
         Box::new(talia_settings::Settings),
         Box::new(talia_fold::Fold),
