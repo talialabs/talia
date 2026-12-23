@@ -51,7 +51,7 @@ pub(crate) fn behind(look: &Look, main: &Main, page: &Page, detail: &Detail) -> 
                 .key(key);
             // The other button of the two must not take the question back before it is asked.
             if rebase {
-                ends_question(button, "update-branch")
+                ends_question(button, main, "update-branch")
             } else {
                 button
             }
@@ -86,13 +86,15 @@ fn said_beside(look: &Look, key: &str, words: String) -> El {
     col().key(key).child(words.role("status"))
 }
 
-/// A question ends with a press anywhere else.
-fn ends_question(button: El, action: &'static str) -> El {
+/// A question ends with a press anywhere else. It is that of one page of one server: the same
+/// button of a page beside it is elsewhere too, and leaves that page's own question.
+fn ends_question(button: El, main: &Main, action: &'static str) -> El {
+    let (pane, page) = (main.keyboard_pane(), main.pull_key().unwrap_or_default());
     button.on_any_press(move |app: &mut App, _, at, _| {
-        if at.x < 0.0 || at.y < 0.0 || at.x > at.w || at.y > at.h {
-            act(app, |main| {
-                main.disarm_pull_question(action);
-            });
+        if (at.x < 0.0 || at.y < 0.0 || at.x > at.w || at.y > at.h)
+            && let Some(main) = app.main_with_mut(pane)
+        {
+            main.disarm_pull_question(&page, action);
         }
     })
 }
@@ -179,7 +181,7 @@ pub(crate) fn auto_merge(look: &Look, main: &Main, page: &Page, detail: &Detail)
     let button = if off {
         button
     } else {
-        ends_question(button, "enable-auto-merge")
+        ends_question(button, main, "enable-auto-merge")
     };
     let button = match named {
         Some(named) => button.label(named),
@@ -253,7 +255,7 @@ pub(crate) fn approve(look: &Look, main: &Main, page: &Page, detail: &Detail) ->
         col()
             .key("pull-approve")
             .gap(6.0)
-            .child(row().child(ends_question(button, ACTION)))
+            .child(row().child(ends_question(button, main, ACTION)))
             .children(question),
     )
 }
@@ -355,7 +357,7 @@ pub(crate) fn more(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Op
                 // As wide either way, so that the confirming press lands on it.
                 .min_w(if again.is_empty() { 0.0 } else { 180.0 })
                 .key(format!("pull-do:{action}"));
-            ends_question(button, action)
+            ends_question(button, main, action)
         })
         .collect();
     let row = row()

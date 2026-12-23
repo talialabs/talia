@@ -48,6 +48,8 @@ const said = (id, run, second, text = "The beds are laid out.") =>
 const thought = (id, run, second) => item("reasoning", id, run, second, { text: "Which bed first?", streaming: false });
 const command = (id, run, second, rest = {}) =>
   item("command_execution", id, run, second, { input: "ls beds", output: "north south", exitCode: 0, ...rest });
+const preparation = (id, run, second, status = "completed") =>
+  command(id, run, second, { input: "Preparing workspace", output: "", status, completedAt: at(second) });
 const edit = (id, run, second) =>
   item("file_change", id, run, second, { fileName: "plan.md", additions: 4, deletions: 1, changes: [] });
 const tool = (id, run, second, toolName) =>
@@ -294,6 +296,58 @@ const CASES = [
       said("a2", "r2", 350),
     ],
   })),
+  // The preparation of a run's workspace is in every turn and has no row, whatever became of it.
+  {
+    name: "a prepared workspace and a bare answer",
+    runs: [run("r1", 1, 0, 6)],
+    items: [user("u1", "r1", 0), preparation("p1", "r1", 1), said("a1", "r1", 4)],
+  },
+  {
+    name: "a prepared workspace before work",
+    runs: [run("r1", 1, 0, 40)],
+    items: [user("u1", "r1", 0), preparation("p1", "r1", 1), command("c1", "r1", 6), said("a1", "r1", 30)],
+  },
+  {
+    name: "failed after a prepared workspace",
+    runs: [run("r1", 1, 0, 50, "failed")],
+    items: [
+      user("u1", "r1", 0),
+      preparation("p1", "r1", 1),
+      error("x1", "r1", 40, { class: "provider_error", message: "The provider closed the connection." }),
+    ],
+  },
+  {
+    name: "stopped after a prepared workspace",
+    runs: [run("r1", 1, 0, 80, "interrupted"), run("r2", 2, 100, 120)],
+    items: [
+      user("u1", "r1", 0),
+      preparation("p1", "r1", 1),
+      stopped("s1", "r1", 75),
+      user("u2", "r2", 100),
+      preparation("p2", "r2", 101),
+      said("a2", "r2", 110),
+    ],
+  },
+  {
+    name: "a stop that took the preparation back",
+    runs: [run("r1", 1, 0, 80, "interrupted")],
+    items: [
+      user("u1", "r1", 0),
+      preparation("p1", "r1", 1, "interrupted"),
+      { ...item("run_interrupt_request", "q1", "r1", 2), message: "Stop", status: "cancelled" },
+      { ...stopped("s1", "r1", 3), status: "cancelled" },
+      { ...error("x1", "r1", 4, { class: "provider_error", code: "workspace_preparation_failed", message: "Cancelled." }), status: "cancelled" },
+    ],
+  },
+  {
+    name: "a preparation that failed",
+    runs: [run("r1", 1, 0, 30, "failed")],
+    items: [
+      user("u1", "r1", 0),
+      preparation("p1", "r1", 1, "failed"),
+      error("x1", "r1", 20, { class: "provider_error", code: "workspace_preparation_failed", message: "No room on the disk." }),
+    ],
+  },
   {
     name: "narration before a word sent in, and a reply sent aside",
     runs: [run("r1", 1, 0, 100)],
@@ -327,6 +381,8 @@ const RUNNING = [
       }),
     ],
   ],
+  ["a workspace being prepared", [preparation("p1", "r1", 1, "running")]],
+  ["a prepared workspace and work", [preparation("p1", "r1", 1), tests("c1", 4, { status: "failed", exitCode: 101 })]],
 ].map(([name, items]) => ({
   name,
   running: true,

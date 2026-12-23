@@ -146,7 +146,7 @@ async fn snapshot(
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(_) => return Err(index_failed()),
     };
-    // With no index, each file that git did not write yet would travel as deleted.
+    // Again for where no restores are: with no index, as above.
     if stat.is_none()
         && let Some(why) = talia_vcs::unfinished_worktree(top).await
     {
@@ -512,6 +512,14 @@ impl Moves {
         // The root first, so every check of the whole tree covers its siblings.
         let top_name = repo.path(cwd, &["rev-parse", "--show-toplevel"]).await?;
         let top = Path::new(&top_name);
+        // With no index each file that git did not write yet would travel as
+        // deleted. Asked of the restores, which wait while they make the
+        // worktree and name no command for one that they are still making.
+        if let Some(restores) = self.services.restores.get()
+            && let Some(why) = restores.unfinished(top).await
+        {
+            return Err(Refusal::refused(why));
+        }
         let tip = repo.out(top, &["rev-parse", "HEAD"]).await?;
         // A retry confirming an import skips them: the attempt that sent it
         // already found them clean.

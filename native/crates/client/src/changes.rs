@@ -4,6 +4,7 @@
 
 pub mod base;
 pub mod commits;
+pub mod repositories;
 pub mod tool;
 pub mod tree;
 
@@ -13,6 +14,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::time::{Millis, optional};
+
+/// `CHECKPOINT_DIFF_TRUNCATED_MARKER`: the server ends a patch it has cut with this.
+const TRUNCATED: &str = "\n\n[truncated]";
 
 /// What the server says of one snapshot of the files, of which only the counts are read.
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -281,8 +285,7 @@ pub fn turn(thread: &str, ordinal: u32, ignore_whitespace: bool) -> Value {
 #[must_use]
 pub fn read_turn(answer: &Value) -> Option<(&str, bool)> {
     let patch = answer.get("diff")?.as_str()?;
-    // `CHECKPOINT_DIFF_TRUNCATED_MARKER`.
-    let whole = patch.strip_suffix("\n\n[truncated]");
+    let whole = patch.strip_suffix(TRUNCATED);
     Some((whole.unwrap_or(patch), whole.is_some()))
 }
 

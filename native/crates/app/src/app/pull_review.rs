@@ -314,6 +314,7 @@ impl Main {
     pub fn note_pull_session(&mut self, session: &Value) {
         self.pull_review.may_write = Some(pull_review::may_write(session));
         self.pull_review.may_operate = Some(pull_review::may_operate(session));
+        self.lock_issues(!self.pull_may_write());
     }
 
     /// The forge may have something new to say of this one.

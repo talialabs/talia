@@ -89,6 +89,7 @@ mod mcp_sign_in;
 mod menu_clicks;
 mod menu_keys;
 mod models;
+mod mouseless;
 mod names;
 mod narrow;
 mod navigate;
@@ -99,6 +100,7 @@ mod one_list;
 mod opened_fields;
 mod outside;
 mod page_files;
+mod page_panel;
 mod pages;
 mod palette;
 mod palette_rest;
@@ -107,6 +109,7 @@ mod pasted;
 mod pdf;
 mod places;
 mod preferences;
+mod pressure;
 mod proactive;
 mod project_account;
 mod project_setup;
@@ -160,6 +163,7 @@ mod sign_in;
 mod sign_in_terminal;
 mod small_menus;
 mod snapshot;
+mod snapshot_desktops;
 mod split;
 mod spread;
 mod ssh;
@@ -275,6 +279,14 @@ fn settle(runtime: &mut Runtime<App>) {
         }
     }
     panic!("the window never comes to rest");
+}
+
+/// Types `text`.
+fn enter_text(runtime: &mut Runtime<App>, text: &str) {
+    for letter in text.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(runtime);
 }
 
 fn enter(runtime: &mut Runtime<App>, text: &str) {
