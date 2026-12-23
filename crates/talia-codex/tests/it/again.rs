@@ -425,3 +425,67 @@ async fn a_stop_ends_the_subagents_of_the_first_turn_too() {
     assert_eq!(names(&play.ended().await), ["interrupted"]);
     assert!(!play.runtime.has_background_work(None).await);
 }
+
+/// Codex goes on with a goal, or says what became of it.
+async fn goal(play: &mut Play, turn: &str, status: &str) {
+    let goal = json!({
+        "threadId": "native", "objective": "Green tests", "status": status,
+        "tokenBudget": null, "tokensUsed": 0, "timeUsedSeconds": 0, "createdAt": 1,
+        "updatedAt": 1,
+    });
+    let params = json!({ "threadId": "native", "turnId": turn, "goal": goal });
+    play.says("thread/goal/updated", params).await;
+}
+
+/// The turn ends well with an active goal, and Codex begins the next by itself.
+async fn goes_on(play: &mut Play, turn: &str, next: &str) {
+    goal(play, turn, "active").await;
+    play.ends("native", turn, "completed", Value::Null).await;
+    let started = json!({ "id": next, "items": [], "status": "inProgress", "startedAt": 1 });
+    let params = json!({ "threadId": "native", "turn": started });
+    play.says("turn/started", params).await;
+    goal(play, next, "complete").await;
+}
+
+/// The modes "goal-progress", "first-in-goal" and "progress-before-goal".
+#[tokio::test]
+async fn a_turn_of_a_goal_is_tried_again_too() {
+    // The turn that Codex goes on after, and whether it or the next one works.
+    for (goal_after, works_before) in [(1, false), (0, false), (1, true)] {
+        let mut play = Play::new().await;
+        play.start("go", "turn-0").await;
+        records(&mut play, "turn-0").await;
+        for index in 0..3 {
+            let mut turn = format!("turn-{index}");
+            if index == goal_after {
+                if works_before {
+                    works(&mut play, &turn).await;
+                }
+                goes_on(&mut play, &turn, "follow-up").await;
+                turn = "follow-up".to_owned();
+                if index == 0 {
+                    works(&mut play, &turn).await;
+                }
+            }
+            if index > 0 && !(works_before && index == goal_after) {
+                works(&mut play, &turn).await;
+            }
+            if index == 2 {
+                play.ends("native", &turn, "completed", Value::Null).await;
+                break;
+            }
+            play.fails(&turn, &late()).await;
+            assert_eq!(
+                play.ended().await,
+                [],
+                "{goal_after} {works_before} {index}"
+            );
+            play.passes(2_000 << index).await;
+            play.begins(&format!("turn-{}", index + 1)).await;
+            settle().await;
+        }
+        assert_eq!(names(&play.ended().await), ["completed"]);
+        let rows = [(1, 2, Status::Completed), (2, 2, Status::Completed)];
+        assert_eq!(play.retries().await, rows);
+    }
+}

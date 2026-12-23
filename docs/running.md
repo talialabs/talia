@@ -420,6 +420,12 @@ installs of the development tools.)
   task's folder is gone, as in T3 Code, but not while the rest of the folder holds work that is
   saved nowhere else: a command that begins with an empty folder would delete it. What is gone
   then comes back as plain checkouts.
+- **What the server says of itself** has one thing more: it was installed as `talia`
+  (`capabilities.serverInstallation`), so talia's own apps do not offer `npx t3@…` as its update.
+  Apps of T3 Code do not know that kind and read it as nothing said. One that is newer than the
+  version talia names still offers that command, which would install T3 Code beside talia: do not
+  run it, and update talia as [Updating](#updating) says. The web app that talia serves has the
+  version talia names and offers nothing.
 
 ## What does not work yet
 
