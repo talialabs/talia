@@ -307,7 +307,7 @@ task).
 - On the desktop, Return on a focused button does not press it unless it has
   `press_on_return`; the dialog's buttons do.
 - Not built: the toast for a new title that fails later (only a refused command
-  is said), dismissing "Woke" from the clock button, the link to the settings of
+  is said), the link to the settings of
   the listed times, the menu's entries for groups, moving a thread and guests.
 
 Not built yet (audit rows 53 and 65, none of it started here):
@@ -1196,3 +1196,20 @@ Missing:
 - A card for a link to one comment or commit shows the pull request only.
 - Issues of a tracker that is not the repository's forge (Linear).
 - The settings that send these links to the browser or open pages inside the app.
+
+## Getting around in a long thread
+
+- The button to the end (which names a waiting approval), previous and next turn,
+  the overview of the user's messages at the left and find in the thread (⌘F) are
+  `navigate_view.rs` over `app/navigate.rs`, one state for each pane. What the web
+  app computes for them is `client/src/navigate.rs`, compared with its code under
+  Node (`client/tests/upstream/navigate.mjs`).
+- An overlay finds its anchor by one exact key, which must be the pane's own:
+  they are placed by a line above and one below the conversation.
+- `scroll_key_to` reaches a row that is not mounted. `Runtime::click` first lands
+  every motion, which takes a scrolled-up conversation to its end: a test there
+  presses with the pointer.
+- "Woke" is put away from the alarm that the row's clock becomes. "Discard draft"
+  is not built: the sidebar lists no drafts.
+- Find's words are marked in what is drawn as text. Not looked into: a hit in a
+  part that is folded inside its row, such as a long message's hidden rest.
