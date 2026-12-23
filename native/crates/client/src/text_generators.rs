@@ -1,6 +1,7 @@
 //! Text generators: model APIs that only write short text, such as thread titles. What the web
 //! app's `TextGeneratorsSettings` and `textGenerators.ts` decide about them, and what is sent.
 
+use crate::providers::Reference;
 use serde_json::{Map, Value, json};
 use url::Url;
 
@@ -119,6 +120,13 @@ impl Generator {
             .get("apiKey")
             .cloned()
             .unwrap_or_else(|| "".into())
+    }
+
+    /// Where the key is read from, when it is read from a secret provider.
+    #[must_use]
+    pub fn key_reference(&self) -> Option<Reference> {
+        let held = self.entry.get("apiKey")?;
+        held.get("provider").map(|_| Reference::read(held))
     }
 
     #[must_use]

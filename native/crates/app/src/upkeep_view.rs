@@ -5,6 +5,7 @@
 use rune::{Color, El, Key, KeyEvent, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, SelectOption, TextArea, TextInput};
 use talia_native_client::time::Millis;
+use talia_native_client::tools;
 use talia_native_client::upkeep::{self, Age, Entry, Flag, Keep, Naming, Report};
 
 use crate::app::settings::{Choice, Page};
@@ -14,9 +15,32 @@ use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::preferences_view::marked;
 use crate::settings_page::{Pick, card, heading, pick, setting, switch};
+use crate::tools_view::managed;
 
 mod background;
 mod diagnostics;
+mod providers;
+
+pub(crate) use providers::rows as providers_advanced;
+
+/// Why an organization's policy keeps the settings of a row as they are, if it does.
+fn policy(main: &Main, paths: &[&str]) -> Option<String> {
+    let config = main.server_config().value();
+    paths.iter().find_map(|path| tools::managed(config, path))
+}
+
+/// The same for a rule of the cleanup, which a lock on a project's rules covers too.
+fn rule_policy(main: &Main, key: &str) -> Option<String> {
+    policy(main, &["worktreeCleanup", &format!("storageCleanup.{key}")])
+}
+
+/// A control of a locked row: it takes no press and no typing, and says who decides.
+fn locked(control: El, why: Option<&str>) -> El {
+    match why {
+        Some(_) => managed(control, why).read_only(true),
+        None => control,
+    }
+}
 
 pub(crate) fn worktrees(look: &Look, _app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     let page = col().key("settings-worktrees").gap(16.0);
@@ -91,7 +115,10 @@ fn updates(look: &Look, main: &Main) -> El {
         ),
         (checks, "Check provider versions"),
         "Reset provider update checks to default",
-        Main::set_checks_providers,
+        (
+            policy(main, &["enableProviderUpdateChecks"]),
+            Main::set_checks_providers,
+        ),
     );
     let going_on = update_row(
         look,
@@ -102,7 +129,10 @@ fn updates(look: &Look, main: &Main) -> El {
         ),
         (goes_on, "Continue threads after restarts"),
         "Reset continue threads after restarts to default",
-        Main::set_continues_threads,
+        (
+            policy(main, &["continueThreadsAfterServerUpdate"]),
+            Main::set_continues_threads,
+        ),
     );
     section(
         look,
@@ -122,9 +152,9 @@ fn update_row(
     (title, about): (&str, &str),
     (on, label): (bool, &str),
     reset: &'static str,
-    set: fn(&mut Main, bool),
+    (why, set): (Option<String>, fn(&mut Main, bool)),
 ) -> El {
-    let back = (!on).then(|| {
+    let back = (!on && why.is_none()).then(|| {
         back_to(look, &format!("reset-{key}"), reset, move |main| {
             set(main, true);
         })
@@ -138,6 +168,7 @@ fn update_row(
                     set(main, !on);
                 }
             });
+    let control = locked(control, why.as_deref());
     setting(look, title, about, back, vec![control])
 }
 
@@ -178,7 +209,8 @@ fn creation(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
         rows.push(location(look, main));
     }
     let remote = settings["newWorktreesStartFromOrigin"] != false;
-    let reset = (!remote).then(|| {
+    let why = policy(main, &["newWorktreesStartFromOrigin"]);
+    let reset = (!remote && why.is_none()).then(|| {
         back_to(
             look,
             "reset-start-from-remote",
@@ -201,7 +233,7 @@ fn creation(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
          differs. Otherwise uses the same-named branch on origin. Uses your local branch if that \
          remote branch is missing.",
         reset,
-        vec![control],
+        vec![locked(control, why.as_deref())],
     );
     rows.push(marked(look, main, "start-from-origin", from));
     let open = main.creation_open();
@@ -248,7 +280,8 @@ fn submodules(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         },
         |main, id| main.set_submodules(id.into()),
     );
-    let reset = set.is_some().then(|| {
+    let why = policy(main, &["worktreeSubmodules"]);
+    let reset = (set.is_some() && why.is_none()).then(|| {
         back_to(
             look,
             "reset-submodules",
@@ -261,7 +294,7 @@ fn submodules(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         "Submodules",
         "How new worktrees populate git submodules.",
         reset,
-        vec![select],
+        vec![locked(select, why.as_deref())],
     );
     marked(look, main, "worktree-submodules", row)
 }
@@ -388,7 +421,8 @@ fn location(look: &Look, main: &Main) -> El {
     let set = main.upkeep_settings()["worktreesDirectory"]
         .as_str()
         .is_some_and(|folder| !folder.is_empty());
-    let reset = set.then(|| {
+    let why = policy(main, &["worktreesDirectory"]);
+    let reset = (set && why.is_none()).then(|| {
         back(
             look,
             "reset-worktree-location",
@@ -415,7 +449,7 @@ fn location(look: &Look, main: &Main) -> El {
          ~/worktrees. Existing worktrees stay where they are. Leave empty to use the \
          server's data folder.",
         reset,
-        vec![field],
+        vec![locked(field, why.as_deref())],
     );
     marked(look, main, "storage-worktrees-location", row)
 }
@@ -446,7 +480,8 @@ fn branches(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
             }
         },
     );
-    let reset = (mode != Naming::default()).then(|| {
+    let why = policy(main, &["branchNamingMode"]);
+    let reset = (mode != Naming::default() && why.is_none()).then(|| {
         back(
             look,
             "reset-branch-naming",
@@ -462,6 +497,7 @@ fn branches(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
     } else {
         "Choose how new worktree branches are named from your first message."
     };
+    let select = locked(select, why.as_deref());
     let naming = setting(look, "Worktree branch naming", about, reset, vec![select]);
     let mut rows = vec![marked(look, main, "worktree-branch-naming", naming)];
     match mode {
@@ -469,7 +505,8 @@ fn branches(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
             let changed = settings["branchNamePrefix"]
                 .as_str()
                 .is_some_and(|prefix| prefix != upkeep::PREFIX);
-            let reset = changed.then(|| {
+            let why = policy(main, &["branchNamePrefix"]);
+            let reset = (changed && why.is_none()).then(|| {
                 back(
                     look,
                     "reset-branch-prefix",
@@ -491,7 +528,7 @@ fn branches(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
                     "Branch prefix",
                     "For example, t3 or t3/ produces t3/add-search. Leave empty for no prefix.",
                     reset,
-                    vec![field],
+                    vec![locked(field, why.as_deref())],
                 )
                 .key("row-branch-prefix"),
             );
@@ -506,7 +543,8 @@ fn instructions(look: &Look, main: &Main) -> El {
     let set = main.upkeep_settings()["branchNameInstructions"]
         .as_str()
         .is_some_and(|words| !words.is_empty());
-    let reset = set.then(|| {
+    let why = policy(main, &["branchNameInstructions"]);
+    let reset = (set && why.is_none()).then(|| {
         back(
             look,
             "reset-branch-instructions",
@@ -542,7 +580,7 @@ fn instructions(look: &Look, main: &Main) -> El {
             reset,
             Vec::new(),
         ))
-        .child(col().px(16.0).pb(14.0).child(field))
+        .child(col().px(16.0).pb(14.0).child(locked(field, why.as_deref())))
 }
 
 /// The row of a head that opens and closes what is below it.
@@ -583,6 +621,8 @@ fn flag_row(look: &Look, main: &Main, flag: Flag) -> El {
                 main.set_cleanup_flag(flag, !on);
             }
         });
+    let why = rule_policy(main, flag.key());
+    let control = locked(control, why.as_deref());
     setting(look, flag.title(), flag.about(), None, vec![control])
         .key(format!("row-{}", flag.key()))
 }
@@ -647,6 +687,15 @@ fn age_row(look: &Look, main: &Main, layer: &mut Vec<El>, age: Age) -> El {
                 .child(text(unit).font(SMALL).color(look.muted)),
         );
     }
+    let why = match age {
+        Age::Inactive | Age::Settled => rule_policy(main, age.key()),
+        // Not a rule a project has.
+        Age::Artifacts | Age::Logs => policy(main, &[&format!("storageCleanup.{}", age.key())]),
+    };
+    let controls = controls
+        .into_iter()
+        .map(|control| locked(control, why.as_deref()))
+        .collect();
     setting(look, age.title(), age.about(), None, controls)
         .key(format!("row-{}", age.key()))
         .on_focus_within_change(move |app: &mut App, within: bool, _: &mut Tx| {
@@ -681,12 +730,13 @@ fn keep_row(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
             }
         },
     );
+    let why = rule_policy(main, "worktreeKeepWhen");
     let row = setting(
         look,
         "Keep worktrees with local changes",
         keep.about(),
         None,
-        vec![select],
+        vec![locked(select, why.as_deref())],
     );
     marked(look, main, "storage-worktree-keep-when", row)
 }

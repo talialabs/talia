@@ -14,7 +14,7 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use talia_app::{
     ConfigParts, Environment, EnvironmentCapabilities, Feature, Need, Phase, Registry, RpcError,
-    RpcRequest, ServedAddress, ServerOptions, WelcomeTargets,
+    RpcRequest, ServedAddress, ServerOptions, ServerUpdates, WelcomeTargets,
 };
 use talia_kernel::{Env, LifecycleNotices};
 use talia_prims::DateTimeUtc;
@@ -168,13 +168,15 @@ impl Feature for ConfigFeature {
         let environment = app.needs::<dyn Environment>();
         let targets = app.wants::<dyn WelcomeTargets>();
         let env = app.needs::<Env>();
+        let updates = app.wants::<dyn ServerUpdates>();
         app.on_start(Phase::Welcome, move |_stop| {
-            let (lifecycle, options, environment, targets, env) = (
+            let (lifecycle, options, environment, targets, env, updates) = (
                 lifecycle.clone(),
                 options.clone(),
                 environment.clone(),
                 targets.clone(),
                 env.clone(),
+                updates.clone(),
             );
             async move {
                 let descriptor = environment.get().descriptor().await?;
@@ -194,7 +196,11 @@ impl Feature for ConfigFeature {
                     payload.extend(targets.targets().await);
                 }
                 lifecycle.publish("welcome", welcome)?;
-                let ready = json!({ "at": now(&env), "environment": descriptor });
+                let mut ready = json!({ "at": now(&env), "environment": descriptor });
+                // A client that asked for an update waits for this.
+                if let Some(outcome) = updates.get().and_then(|updates| updates.outcome()) {
+                    ready["updateOutcome"] = outcome;
+                }
                 lifecycle.publish("ready", ready)?;
                 Ok(())
             }

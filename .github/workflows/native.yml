@@ -17,6 +17,9 @@ on:
       mac:
         description: Whether a Mac builds and packages it too ("false" leaves it out; there are few of them)
         default: "true"
+      named:
+        description: Only these tests of the app, names or parts of names with spaces between them, and nothing else
+        default: ""
   pull_request:
     paths: ["native/**", "crates/talia-thread-stream/src/command_output/**", ".github/workflows/native.yml"]
 
@@ -38,7 +41,7 @@ jobs:
   # but the app's own tests; parts 1 and 2 each take every second one of those.
   parts:
     # A later try is for the Mac only.
-    if: ${{ !inputs.attempt || inputs.attempt == '1' }}
+    if: ${{ (!inputs.attempt || inputs.attempt == '1') && !inputs.named }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -83,17 +86,45 @@ jobs:
           cargo test --locked --no-fail-fast -p talia-native --test it -- --exact "${names[@]}"
         working-directory: native
 
+  # For somebody who is still writing: a few tests, without the lint and, where none of them asks for it, the server.
+  named:
+    if: ${{ inputs.named }}
+    runs-on: ubuntu-latest
+    env:
+      NAMED: ${{ inputs.named }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: check
+          save-if: false
+          workspaces: |
+            native
+            .
+      - run: cargo test --locked -p talia-native --test it --no-run
+        working-directory: native
+      - name: The tests
+        run: |
+          read -ra names <<< "$NAMED"
+          cargo test --locked -p talia-native --test it -- --list --format terse "${names[@]}" | sed -n 's/: test$//p' > "$RUNNER_TEMP/mine"
+          cat "$RUNNER_TEMP/mine"
+          test -s "$RUNNER_TEMP/mine"
+          if grep -q real "$RUNNER_TEMP/mine"; then (cd .. && cargo build -p talia-server --bins --locked); fi
+          cargo test --locked --no-fail-fast -p talia-native --test it -- "${names[@]}"
+        working-directory: native
+
   # One name for the three, which tools wait for.
   check:
     needs: parts
-    if: ${{ always() && (!inputs.attempt || inputs.attempt == '1') }}
+    if: ${{ always() && (!inputs.attempt || inputs.attempt == '1') && !inputs.named }}
     runs-on: ubuntu-latest
     steps:
       - run: test "${{ needs.parts.result }}" = success
 
   mac:
     # Empty after a push.
-    if: ${{ inputs.mac != 'false' }}
+    if: ${{ inputs.mac != 'false' && !inputs.named }}
     runs-on: macos-15
     # The server inside the app alone took 43 minutes here as it is released.
     timeout-minutes: 100

@@ -32,6 +32,7 @@ pub(crate) struct Chosen {
 
 #[derive(Default)]
 pub struct Field {
+    pub(crate) coming: crate::app::settings_chat::Coming,
     pub(crate) pictures: HashMap<String, Vec<Picture>>,
     pub(crate) chosen: HashMap<String, Chosen>,
 }
@@ -141,9 +142,11 @@ impl Main {
     }
 
     pub fn attach_to(&mut self, thread: &str, picture: Picture) {
-        if !self.room_for(thread) {
-            return;
-        }
+        self.take_picture(thread, &picture.name, picture.bytes.to_vec());
+    }
+
+    /// The picture is ready: it is shown with the message and goes with it.
+    pub(super) fn put_picture(&mut self, thread: &str, picture: Picture) {
         self.make_thumbnail(&picture);
         self.field
             .pictures
@@ -263,7 +266,7 @@ impl Main {
             self.start_model_list();
         }
         if self.menu == Some(Menu::Branch)
-            && let Some(cwd) = self.thread_row().map(|row| row.cwd.clone())
+            && let Some(cwd) = self.menu_row().map(|row| row.cwd.clone())
         {
             self.act(Action::Branches { cwd });
         }
@@ -277,8 +280,14 @@ impl Main {
     /// None for a folder that has no branches.
     #[must_use]
     pub fn branch(&self) -> Option<&str> {
-        let thread = self.thread_row()?;
-        let checkout = self.own_changes();
+        self.branch_of(self.thread_row()?)
+    }
+
+    /// The same for a thread that works in the pane's folder: its own, or a side chat of it.
+    pub(crate) fn branch_of<'a>(&'a self, thread: &'a ThreadRow) -> Option<&'a str> {
+        // What is known of a checkout is of the pane's thread's folder alone.
+        let here = self.thread_row().is_some_and(|row| row.cwd == thread.cwd);
+        let checkout = self.own_changes().filter(|_| here);
         let found = { thread.branch.as_deref() }.or_else(|| checkout?.branch.as_deref());
         found.or_else(|| checkout.map(|_| "Branch"))
     }
@@ -384,9 +393,7 @@ impl Main {
 
     /// Checks the branch out in the thread's folder, at once.
     pub fn choose_branch(&mut self, branch: &str) {
-        let target = self
-            .thread_row()
-            .map(|row| (row.id.clone(), row.cwd.clone()));
+        let target = self.menu_row().map(|row| (row.id.clone(), row.cwd.clone()));
         if let Some((thread, cwd)) = target {
             let branch = branch.to_owned();
             self.act(Action::Switch {

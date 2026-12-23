@@ -623,6 +623,17 @@ mod tests {
             }
             assert_eq!(background::row(settings).0, case["option"], "{settings}");
             let own = |patch: Value| patch["patch"]["backgroundActivity"].clone();
+            let health = Interval::ProviderHealth;
+            assert_eq!(
+                own(background::reset_interval(settings, health)),
+                case["healthReset"],
+                "{settings}"
+            );
+            assert_eq!(
+                json!(background::default_seconds(settings, health)),
+                case["healthDefault"],
+                "{settings}"
+            );
             for policy in case["policies"].as_array().unwrap() {
                 let profile = Profile::read(policy[0].as_str().unwrap()).unwrap();
                 assert_eq!(

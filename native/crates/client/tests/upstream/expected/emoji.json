@@ -1,0 +1,90 @@
+[
+ {
+  "line": "",
+  "shown": ""
+ },
+ {
+  "line": "no colons",
+  "shown": "no colons"
+ },
+ {
+  "line": ":tada:",
+  "shown": "🎉"
+ },
+ {
+  "line": ":tada::rocket:",
+  "shown": "🎉🚀"
+ },
+ {
+  "line": ":tada:tada:",
+  "shown": "🎉tada:"
+ },
+ {
+  "line": ":+1: :-1:",
+  "shown": "👍 👎"
+ },
+ {
+  "line": "a :smile: b",
+  "shown": "a 😄 b"
+ },
+ {
+  "line": ":nothing_here:",
+  "shown": ":nothing_here:"
+ },
+ {
+  "line": ":SMILE:",
+  "shown": ":SMILE:"
+ },
+ {
+  "line": "::smile::",
+  "shown": ":😄:"
+ },
+ {
+  "line": ": smile :",
+  "shown": ": smile :"
+ },
+ {
+  "line": "10:30:00",
+  "shown": "10:30:00"
+ },
+ {
+  "line": ":heart_eyes:x",
+  "shown": "😍x"
+ },
+ {
+  "line": "x:sparkles:",
+  "shown": "x✨"
+ },
+ {
+  "line": ":white_check_mark: done",
+  "shown": "✅ done"
+ },
+ {
+  "line": ":a:b:smile:",
+  "shown": "🅰️b😄"
+ },
+ {
+  "line": ":100:",
+  "shown": "💯"
+ },
+ {
+  "line": "港 :fire: 港",
+  "shown": "港 🔥 港"
+ },
+ {
+  "line": ":smile",
+  "shown": ":smile"
+ },
+ {
+  "line": "smile:",
+  "shown": "smile:"
+ },
+ {
+  "line": ":::",
+  "shown": ":::"
+ },
+ {
+  "line": ":t-rex:",
+  "shown": "🦖"
+ }
+]

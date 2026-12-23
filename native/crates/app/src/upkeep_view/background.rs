@@ -4,7 +4,7 @@ use rune::{El, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, SelectOption, TextInput};
 use talia_native_client::upkeep::background::{self, Interval, Pause, Profile};
 
-use super::{Field, back_to, edited, input_events, section};
+use super::{Field, back_to, edited, input_events, locked, policy, section};
 use crate::app::settings::Choice;
 use crate::app::{App, Main};
 use crate::icons;
@@ -51,7 +51,8 @@ pub(super) fn rows(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
             .key("background-configure")
             .label("Configure advanced background activity")
     });
-    let reset = background::changed(settings).then(|| {
+    let why = policy(main, &["backgroundActivity"]);
+    let reset = (background::changed(settings) && why.is_none()).then(|| {
         back_to(
             look,
             "reset-background",
@@ -59,13 +60,18 @@ pub(super) fn rows(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
             |main| main.choose_background_profile(Profile::Balanced),
         )
     });
-    let controls = [Some(select), configure].into_iter().flatten().collect();
+    let controls = [Some(select), configure]
+        .into_iter()
+        .flatten()
+        .map(|control| locked(control, why.as_deref()))
+        .collect();
     let profile = setting(look, "Background activity", &about, reset, controls).help(
         "This shared policy gates background work such as Git refreshes and provider health \
              probes after their individual intervals elapse.",
     );
     let awake = main.keeps_awake();
-    let reset = (!awake).then(|| {
+    let awake_why = policy(main, &["keepAwakeWhileAgentsWork"]);
+    let reset = (!awake && awake_why.is_none()).then(|| {
         back_to(
             look,
             "reset-keep-awake",
@@ -87,9 +93,10 @@ pub(super) fn rows(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         "Stop the computer from going to sleep while agents are working, and let it sleep once \
          they finish. Closing a laptop lid still puts it to sleep.",
         reset,
-        vec![control],
+        vec![locked(control, awake_why.as_deref())],
     );
-    if main.background_dialog_open() {
+    // A policy that arrives while the dialog is open closes it.
+    if main.background_dialog_open() && why.is_none() {
         dialog(look, main, layer);
     }
     section(
@@ -104,17 +111,40 @@ pub(super) fn rows(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
 }
 
 fn interval(look: &Look, main: &Main, interval: Interval) -> El {
+    let name = interval.title().to_lowercase();
+    let less = format!("Decrease {name}");
+    let typed = format!("{} in seconds", interval.title());
+    let more = format!("Increase {name}");
+    let controls = stepper(look, main, interval, [&less, &typed, &more], false);
+    setting(
+        look,
+        interval.title(),
+        interval.about(),
+        None,
+        vec![controls],
+    )
+    .key(format!("row-interval-{}", interval as usize))
+}
+
+/// The buttons and the field of one interval, with its unit. `names` say what the first button,
+/// the field and the second button do; `off` is a session that may not change it.
+pub(super) fn stepper(
+    look: &Look,
+    main: &Main,
+    interval: Interval,
+    [less, typed, more]: [&str; 3],
+    off: bool,
+) -> El {
     let field = Field::Interval(interval);
     let (fewest, _) = interval.bounds();
     let at_fewest = main.background_activity().seconds(interval) <= fewest;
     let step = |up: bool| {
-        let (sign, verb) = if up {
-            (&icons::PLUS, "Increase")
+        let (sign, verb, name) = if up {
+            (&icons::PLUS, "Increase", more)
         } else {
-            (&icons::MINUS, "Decrease")
+            (&icons::MINUS, "Decrease", less)
         };
-        let disabled = !up && at_fewest;
-        let name = format!("{verb} {}", interval.title().to_lowercase());
+        let disabled = off || (!up && at_fewest);
         let square = rune::el()
             .key(format!("{verb}-{}", interval as usize))
             .size(24.0, 24.0)
@@ -139,7 +169,8 @@ fn interval(look: &Look, main: &Main, interval: Interval) -> El {
         }
     };
     let input = TextInput::new(main.upkeep_field(field))
-        .label(format!("{} in seconds", interval.title()))
+        .label(typed.to_owned())
+        .disabled(off)
         .width(Some(72.0))
         .height(28.0)
         .text_style(SMALL)
@@ -175,14 +206,7 @@ fn interval(look: &Look, main: &Main, interval: Interval) -> El {
         .child(input)
         .child(step(true))
         .child(text(unit).font(SMALL).color(look.muted));
-    setting(
-        look,
-        interval.title(),
-        interval.about(),
-        None,
-        vec![controls],
-    )
-    .key(format!("row-interval-{}", interval as usize))
+    if off { controls.opacity(0.5) } else { controls }
 }
 
 fn dialog(look: &Look, main: &Main, layer: &mut Vec<El>) {

@@ -14,6 +14,7 @@ use axum::http::{Method, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use serde_json::{Value, json};
 use talia_model::*;
+use talia_prims::ManualClock;
 use talia_provider::{
     AdapterEvent, AdapterEvents, ContinuationRequest, Continuations, Disposition, EnsureThread,
     InterruptTurn, McpSession, McpSessions, McpTools, RequestResponse, RollbackTarget,
@@ -21,13 +22,14 @@ use talia_provider::{
 };
 use tokio::sync::{Notify, broadcast, mpsc};
 
-use super::fake::{open, policy, selection, start_turn};
+use super::fake::{Place, open, policy, selection, start_turn};
 
 mod again;
 mod beside;
 mod goals;
 mod left;
 mod lists;
+mod reconnect;
 mod user_tools;
 mod wakes;
 
@@ -59,6 +61,39 @@ struct World {
     models: Vec<Value>,
     /// The error the next removals of an MCP server are answered with.
     mcp_removal: Option<&'static str>,
+    /// What it says runs.
+    active: Vec<&'static str>,
+    /// The status the next so many questions for that are answered with.
+    active_fails: Option<(u16, usize)>,
+    /// What the session's history has, the newest first.
+    history: Vec<Value>,
+    /// The session is not in its store.
+    forgotten: bool,
+    /// What waits for an answer.
+    permissions: Vec<Value>,
+    forms: Vec<Value>,
+    /// Every read, with what it asks for.
+    reads: Vec<String>,
+}
+
+impl World {
+    /// A page of the history: what follows the cursor, which names a place.
+    fn page(&self, asked: &str) -> Value {
+        let value = |name: &str| {
+            let named = asked.split('&').filter_map(|it| it.split_once('='));
+            named.clone().find(|it| it.0 == name).map(|it| it.1)
+        };
+        // Either the order is asked for or the cursor has it.
+        assert!(!(value("order").is_some() && value("cursor").is_some()));
+        let from: usize = value("cursor").map_or(0, |it| it.parse().unwrap());
+        let limit: usize = value("limit").map_or(50, |it| it.parse().unwrap());
+        let all = self.history.iter();
+        let all = all.filter(|it| value("type").is_none_or(|kind| it["type"] == *kind));
+        let rest: Vec<&Value> = all.skip(from).collect();
+        let next = (rest.len() > limit).then(|| (from + limit).to_string());
+        let page = &rest[..limit.min(rest.len())];
+        json!({"data": page, "cursor": { "next": next }})
+    }
 }
 
 #[derive(Clone)]
@@ -90,8 +125,8 @@ impl Server {
         self.world.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// A shell, or all it wrote.
-    fn shell(&self, id: &str) -> (StatusCode, Value) {
+    /// A shell, or what it wrote since `cursor`.
+    fn shell(&self, id: &str, cursor: usize) -> (StatusCode, Value) {
         let world = self.world();
         let (id, wants_output) = match id.strip_suffix("/output") {
             Some(id) => (id, true),
@@ -103,6 +138,7 @@ impl Server {
         };
         let output = shell["output"].as_str().unwrap_or_default();
         let size = output.len();
+        let output = &output[cursor.min(size)..];
         let read = json!({"output": output, "cursor": size, "size": size, "truncated": false});
         let info = json!({
             "id": id, "status": shell["status"], "exit": shell["exit"],
@@ -113,17 +149,23 @@ impl Server {
     }
 
     /// The answer about what the server keeps; `None` leaves it to the script.
-    fn keep(&self, method: &Method, path: &str, body: &Value) -> Option<(StatusCode, Value)> {
+    fn keep(&self, method: &Method, uri: &Uri, body: &Value) -> Option<(StatusCode, Value)> {
+        let path = uri.path();
         if let Some(id) = path.strip_prefix("/api/shell/")
             && method == Method::GET
         {
-            return Some(self.shell(id));
+            let mut asked = uri.query().unwrap_or_default().split('&');
+            let cursor = asked.find_map(|it| it.strip_prefix("cursor="));
+            return Some(self.shell(id, cursor.map_or(0, |it| it.parse().unwrap())));
         }
         if method == Method::DELETE && path.starts_with("/api/experimental/mcp/") {
             let tag = self.world().mcp_removal?;
             return Some((StatusCode::INTERNAL_SERVER_ERROR, json!({ "_tag": tag })));
         }
         let rest = path.strip_prefix("/api/session/")?;
+        if rest == "active" {
+            return None;
+        }
         let (id, rest) = rest.split_once('/').unwrap_or((rest, ""));
         let mut world = self.world();
         let done = |data: Value| Some((StatusCode::OK, json!({ "data": data })));
@@ -160,6 +202,12 @@ impl Server {
                 None
             }
             ("GET", "inbox") => done(json!(world.inbox)),
+            ("GET", "permission") => done(json!(world.permissions)),
+            ("GET", "form") => done(json!(world.forms)),
+            ("GET", "message") if world.forgotten => {
+                let gone = json!({"_tag": "SessionNotFoundError", "message": "gone"});
+                Some((StatusCode::NOT_FOUND, gone))
+            }
             ("DELETE", rest) if rest.starts_with("inbox/") => {
                 let gone = rest.trim_start_matches("inbox/").replace("%3A", ":");
                 world.inbox.retain(|it| it["id"] != gone);
@@ -189,18 +237,8 @@ impl Server {
 
 async fn answer(State(server): State<Server>, method: Method, uri: Uri, body: Bytes) -> Response {
     let path = uri.path();
-    if path == "/api/event" {
-        let events = server.events.subscribe();
-        let stream = futures_util::stream::unfold(events, |mut events| async move {
-            let event = events.recv().await.ok()?;
-            if event["type"] == "end-stream" {
-                return None;
-            }
-            let frame = format!("data: {event}\n\n");
-            Some((Ok::<_, std::convert::Infallible>(frame), events))
-        });
-        let kind = [(header::CONTENT_TYPE, "text/event-stream")];
-        return (kind, Body::from_stream(stream)).into_response();
+    if method == Method::GET {
+        server.world().reads.push(uri.to_string());
     }
     let body: Value = serde_json::from_slice(&body).unwrap_or_default();
     if method != Method::GET {
@@ -219,6 +257,19 @@ async fn answer(State(server): State<Server>, method: Method, uri: Uri, body: By
         server.stalled.store(true, Ordering::Relaxed);
         server.release.notified().await;
     }
+    if path == "/api/event" {
+        let events = server.events.subscribe();
+        let stream = futures_util::stream::unfold(events, |mut events| async move {
+            let event = events.recv().await.ok()?;
+            if event["type"] == "end-stream" {
+                return None;
+            }
+            let frame = format!("data: {event}\n\n");
+            Some((Ok::<_, std::convert::Infallible>(frame), events))
+        });
+        let kind = [(header::CONTENT_TYPE, "text/event-stream")];
+        return (kind, Body::from_stream(stream)).into_response();
+    }
     let deleted = server.deleted.load(Ordering::Relaxed);
     if path.ends_with("/prompt") && server.hangs.swap(false, Ordering::Relaxed) {
         std::future::pending::<()>().await;
@@ -234,7 +285,7 @@ async fn answer(State(server): State<Server>, method: Method, uri: Uri, body: By
             json!({"_tag": "UnknownError"}),
         );
     }
-    let kept = server.keep(&method, path, &body);
+    let kept = server.keep(&method, &uri, &body);
     if let Some((status, value)) = kept {
         return json(status, value);
     }
@@ -267,7 +318,24 @@ async fn answer(State(server): State<Server>, method: Method, uri: Uri, body: By
             json(StatusCode::OK, json!({ "data": jobs }))
         }
         ("GET", path) if path.starts_with("/api/fs/read/") => "not really".into_response(),
-        ("GET", "/api/session/active") => json(StatusCode::OK, json!({"data": {}})),
+        ("GET", "/api/session/active") => {
+            let mut world = server.world();
+            if let Some((status, times)) = &mut world.active_fails
+                && *times > 0
+            {
+                *times -= 1;
+                let status = StatusCode::from_u16(*status).unwrap();
+                return json(status, json!({"message": "Recovering"}));
+            }
+            let active: serde_json::Map<String, Value> = { world.active.iter() }
+                .map(|id| ((*id).to_owned(), json!({"type": "running"})))
+                .collect();
+            json(StatusCode::OK, json!({ "data": active }))
+        }
+        ("GET", path) if path.ends_with("/message") => {
+            let asked = uri.query().unwrap_or_default();
+            json(StatusCode::OK, server.world().page(asked))
+        }
         ("GET", "/api/model") => {
             let models = server.world().models.clone();
             json(StatusCode::OK, json!({ "data": models }))
@@ -296,6 +364,23 @@ async fn answer(State(server): State<Server>, method: Method, uri: Uri, body: By
     }
 }
 
+/// An `opencode` that does nothing but say that it listens at `url`, until it
+/// is killed.
+fn program(home: &std::path::Path, url: &str) -> std::path::PathBuf {
+    let program = home.join("opencode");
+    let script = format!(
+        "#!/bin/sh
+case \"$1\" in --version) echo 2.3.4; exit;; esac
+echo \"opencode server listening on {url}\"
+exec /usr/bin/tail -f /dev/null
+"
+    );
+    std::fs::write(&program, script).unwrap();
+    let runs = std::os::unix::fs::PermissionsExt::from_mode(0o755);
+    std::fs::set_permissions(&program, runs).unwrap();
+    program
+}
+
 /// A session of the driver on the fake, with one thread.
 pub struct Second {
     server: Server,
@@ -305,7 +390,8 @@ pub struct Second {
     offers: mpsc::UnboundedReceiver<ContinuationRequest>,
     thread: ProviderThread,
     runs: i64,
-    url: String,
+    config: Value,
+    clock: ManualClock,
     home: tempfile::TempDir,
 }
 
@@ -315,6 +401,12 @@ impl Second {
     }
 
     async fn with(mcp: Arc<McpSessions>) -> Self {
+        Self::on(mcp, false).await
+    }
+
+    /// `owned`: talia starts the server, whose process here only says where
+    /// the test's own listens.
+    async fn on(mcp: Arc<McpSessions>, owned: bool) -> Self {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         let server = Server {
@@ -334,10 +426,21 @@ impl Second {
         let app = Router::new().fallback(answer).with_state(server.clone());
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let home = tempfile::tempdir().unwrap();
+        let config = if owned {
+            json!({ "binaryPath": program(home.path(), &url) })
+        } else {
+            json!({ "serverUrl": url })
+        };
+        let clock = ManualClock::at(0);
         let continuations = Arc::new(Continuations::default());
         let offers = continuations.requests().unwrap();
         let switch = Arc::new(AtomicBool::new(false));
-        let (runtime, events, thread) = open(&url, home.path(), &switch, continuations, mcp).await;
+        let place = Place {
+            config: config.clone(),
+            home: home.path(),
+            clock: &clock,
+        };
+        let (runtime, events, thread) = open(&place, &switch, continuations, mcp).await;
         Self {
             server,
             runtime,
@@ -345,7 +448,8 @@ impl Second {
             offers,
             thread,
             runs: 0,
-            url,
+            config,
+            clock,
             home,
         }
     }
@@ -559,37 +663,6 @@ async fn a_prompt_that_hangs_does_not_hold_up_the_next_turn() {
         TerminalStatus::Completed { .. }
     ));
     hanging.abort();
-}
-
-#[tokio::test]
-async fn a_broken_event_stream_ends_the_sessions_own() {
-    let mut second = Second::open().await;
-    second.start("one").await;
-    second.push("end-stream", json!({}));
-    assert!(matches!(second.ended().await, TerminalStatus::Failed(_)));
-    // Whoever holds the session hears that it is over, and opens another.
-    let over = async { while second.events.recv().await.is_some() {} };
-    let over = tokio::time::timeout(Duration::from_secs(20), over);
-    over.await.expect("the session never ended");
-}
-
-#[tokio::test]
-async fn a_stream_that_breaks_while_a_turn_is_set_up_starts_none() {
-    let mut second = Second::open().await;
-    second.stall("/model");
-    let turn = start_turn(&second.thread, 1, "one");
-    let runtime = Arc::clone(&second.runtime);
-    let started = tokio::spawn(async move { runtime.start_turn(turn).await });
-    second.reached_stall().await;
-    second.push("end-stream", json!({}));
-    let over = async { while second.events.recv().await.is_some() {} };
-    let over = tokio::time::timeout(Duration::from_secs(20), over);
-    over.await.expect("the session never ended");
-    second.server.release.notify_one();
-    let started = tokio::time::timeout(Duration::from_secs(20), started);
-    let started = started.await.expect("the start never returned").unwrap();
-    started.unwrap_err();
-    assert_eq!(second.requests("/prompt"), 0);
 }
 
 #[tokio::test]

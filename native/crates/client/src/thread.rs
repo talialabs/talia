@@ -130,6 +130,8 @@ pub struct Item {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Kind {
+    /// The app of an MCP server that a call shows, after the call's own row.
+    App(Box<crate::mcp_frame::Shown>),
     User {
         text: String,
         /// Its pictures and files, as the server stores them.
@@ -592,6 +594,8 @@ struct Entry {
     source: Option<String>,
     wire: Wire,
     item: Option<Arc<Item>>,
+    /// The app the call shows, as an item of its own.
+    app: Option<Arc<Item>>,
     /// Of an item that can go on after its turn.
     piece: Option<Arc<Piece>>,
 }
@@ -687,11 +691,26 @@ fn files(item: &TurnItem) -> Vec<File> {
     }
 }
 
+/// The app of a call, as the web app's timeline puts it after the call (`mcpAppFromToolItem`).
+fn shown_app(item: &TurnItem) -> Option<crate::mcp_frame::Shown> {
+    if item.kind != "dynamic_tool" {
+        return None;
+    }
+    let name = item.tool_name.as_deref()?;
+    Some(crate::mcp_frame::Shown {
+        app: crate::mcp_frame::of(name, &item.output)?,
+        thread: item.thread_id.clone(),
+        item: item.id.clone(),
+        side: None,
+    })
+}
+
 impl Entry {
     fn new(mut item: TurnItem, local: bool) -> Self {
         let (native, files) = (Native::of(&item), files(&item));
         let preparation = Preparation::of(&item);
         let piece = Piece::of(&item).map(Arc::new);
+        let app = shown_app(&item);
         let kind = kind(&mut item, local);
         let message = item.message_id.take();
         let interrupt = item.kind == "run_interrupt_request";
@@ -716,7 +735,19 @@ impl Entry {
             native,
             files,
         };
+        let app = app.map(|app| {
+            Arc::new(Item {
+                id: format!("mcp-app:{}", item.id),
+                run: wire.run.clone(),
+                status: Status::read(&wire.status),
+                started: optional(item.started_at.as_ref()),
+                completed: optional(item.completed_at.as_ref()),
+                kind: Kind::App(Box::new(app)),
+                message: None,
+            })
+        });
         Self {
+            app,
             ordinal: item.ordinal,
             local,
             source: None,
@@ -1488,11 +1519,12 @@ impl ThreadFold {
     #[must_use]
     pub fn view(&self) -> ThreadView {
         let starting = self.starting();
-        let items = self.entries.iter().filter_map(|entry| {
-            let item = entry.item.as_ref()?;
-            self.is_visible(entry, starting)
-                .then(|| self.with_tail(item))
-        });
+        let items = (self.entries.iter())
+            .filter(|entry| self.is_visible(entry, starting))
+            .flat_map(|entry| {
+                let item = entry.item.as_ref().map(|item| self.with_tail(item));
+                item.into_iter().chain(entry.app.clone())
+            });
         ThreadView {
             id: self.id.clone(),
             items: once(items).into(),
