@@ -39,6 +39,13 @@ pub(crate) enum RestoreError {
         path: String,
         source: Cause,
     },
+    /// Says why: it goes on only once a person has done something about it.
+    #[error("Could not recreate the worktree for branch '{branch}' at {path}: {source}")]
+    NotSaved {
+        branch: String,
+        path: String,
+        source: Cause,
+    },
     #[error(
         "Could not recreate branch '{branch}' at {path}: the project workspace has no commit to start it from."
     )]
@@ -388,10 +395,14 @@ impl Services {
             forget(&mark).await.map_err(|error| failed(cause(error)))?;
             return Ok(true);
         }
-        // An undo that the server was killed in can have left one.
-        let saved = self.detach_changed(worktree, &thread.id).await;
-        saved.map_err(failed)?;
         let cwd = Path::new(&project.workspace_root);
+        // An undo that the server was killed in can have left one.
+        let saved = self.detach_changed(cwd, worktree).await;
+        saved.map_err(|source| RestoreError::NotSaved {
+            branch: branch.clone(),
+            path: path.clone(),
+            source,
+        })?;
         let recreated = self.check_out_again(cwd, worktree, &branch, git).await;
         if recreated.is_err() && exists_or(&worktree.join(".git"), false).await {
             // A failed hook leaves a checkout that can be used once it is set up.

@@ -13,9 +13,10 @@
 //! undo came with it.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::{self, BufReader, ErrorKind, Read as _, Write as _};
+use std::iter;
 use std::ops::Bound;
 use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, PermissionsExt as _, symlink};
@@ -38,6 +39,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::feature::{Services, Shared};
 use crate::launches::commands_for_link;
+use crate::restore::exists_or;
 use crate::restore_tasks::Again;
 
 const PREFIX: &str = ".replaced-";
@@ -68,6 +70,12 @@ const CHANGED: &str = "changed";
 /// The repositories of the submodules in [`CHANGED`]. Where git has them they go with
 /// what it knows of the worktree, at the next prune.
 const MODULES: &str = "modules";
+/// A link to what git knows of the worktree, before that gets our [`LOCK`] and until it
+/// is gone again.
+const RECORD: &str = "record";
+/// In git's file `locked`, which keeps a prune from what git knows of a worktree. The
+/// file of a person has something else in it.
+const LOCK: &str = "an undo of talia moves this checkout";
 /// Before the random part of the name of an [`Aside`]: a ref on the commit that is
 /// checked out in [`CHANGED`], if no branch is. The server never deletes it.
 const COMMIT_REFS: &str = "refs/talia/undo/";
@@ -115,24 +123,28 @@ pub(crate) fn set_aside(folder: &Path) -> Option<SetAside> {
 /// What earlier undos of this thread set aside and could not finish with, as
 /// when the server was killed. The newest first: its files are the latest.
 async fn earlier_asides(worktree: &Path, thread: &ThreadId) -> Vec<Aside> {
-    asides(worktree, thread, &[FOLDER, CHECKOUT]).await
+    asides(worktree, Some(thread), &[FOLDER, CHECKOUT]).await
 }
 
-/// Those of this thread that have one of `any`.
-async fn asides(worktree: &Path, thread: &ThreadId, any: &'static [&'static str]) -> Vec<Aside> {
-    let its = SetAside {
-        worktree: worktree.to_owned(),
-        thread: thread.to_string(),
-    };
+/// Those of this thread, or of all, that have one of `any`.
+async fn asides(
+    worktree: &Path,
+    thread: Option<&ThreadId>,
+    any: &'static [&'static str],
+) -> Vec<Aside> {
+    let (worktree, thread) = (worktree.to_owned(), thread.map(ThreadId::to_string));
     let find = move || {
-        let beside = its.worktree.parent().map(fs::read_dir);
+        let is_its = |it: SetAside| {
+            it.worktree == worktree && thread.as_ref().is_none_or(|thread| it.thread == *thread)
+        };
+        let beside = worktree.parent().map(fs::read_dir);
         let Some(Ok(beside)) = beside else {
             return Vec::new();
         };
         let beside = beside.flatten().map(|entry| Aside(entry.path()));
         let mut found: Vec<_> = beside
             .filter(|aside| any.iter().any(|name| aside.has(name)))
-            .filter(|aside| set_aside(&aside.0).as_ref() == Some(&its))
+            .filter(|aside| set_aside(&aside.0).is_some_and(is_its))
             .collect();
         let made = |aside: &Aside| fs::metadata(aside.0.join(THREAD))?.modified();
         found.sort_by_key(|aside| (made(aside).ok(), aside.0.clone()));
@@ -172,11 +184,49 @@ impl Aside {
     fn take_checkout(&self, worktree: &Path, clean: Option<&Listing>) -> io::Result<()> {
         fs::symlink_metadata(self.0.join(FOLDER))?;
         let changed = self.0.join(CHANGED);
-        unless_gone(fs::rename(worktree, &changed))?;
+        let locked = self.lock(worktree);
+        let moved = locked.and_then(|()| unless_gone(fs::rename(worktree, &changed)));
+        moved.inspect_err(|_| {
+            if let Err(error) = self.unlock() {
+                self.warn(Some(&error));
+            }
+        })?;
         if clean.is_some_and(|clean| listing(&changed).is_ok_and(|now| now == *clean)) {
             fs::rename(changed, self.0.join(CHECKOUT))?;
         }
         Ok(())
+    }
+
+    /// Keeps every prune from what git knows of the checkout at `worktree`, until
+    /// [`Self::unlock`].
+    fn lock(&self, worktree: &Path) -> io::Result<()> {
+        let was_at = as_git_writes(worktree);
+        let record = git_folder(&worktree.join(".git"), &was_at);
+        let Some(record) = record.filter(|record| is_record_of(record, &was_at)) else {
+            return Ok(());
+        };
+        // First, so that a lock can be found after a kill.
+        symlink(&record, self.0.join(RECORD))?;
+        let new = record.join("talia-lock");
+        write_synced(&new, LOCK.as_bytes())?;
+        match rename_new(&new, &record.join("locked")) {
+            // Of a person: it stays.
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => fs::remove_file(new),
+            done => done,
+        }
+    }
+
+    fn unlock(&self) -> io::Result<()> {
+        let link = self.0.join(RECORD);
+        if let Ok(record) = fs::read_link(&link) {
+            let lock = record.join("locked");
+            let is_ours = fs::read(&lock).map(|by| by == LOCK.as_bytes());
+            unless_gone(is_ours.and_then(|is_ours| match is_ours {
+                true => fs::remove_file(lock),
+                false => Ok(()),
+            }))?;
+        }
+        unless_gone(fs::remove_file(link))
     }
 
     /// Gives [`FOLDER`] its place again, where nothing is.
@@ -202,18 +252,10 @@ impl Aside {
         if !fs::symlink_metadata(&git).is_ok_and(|kind| !kind.is_dir()) {
             return None;
         }
-        // As git wrote the paths.
-        let parent = worktree.parent().map(fs::canonicalize);
-        let was_at = match (parent, worktree.file_name()) {
-            (Some(Ok(parent)), Some(name)) => parent.join(name),
-            _ => worktree.to_owned(),
-        };
+        let was_at = as_git_writes(worktree);
         let record = git_folder(&git, &was_at);
         let is_its = record.as_ref().is_some_and(|record| {
-            let names = fs::read_to_string(record.join("gitdir"));
-            let names = names.map(|names| resolve_path(record, names.trim_end_matches('\n')));
-            names.is_ok_and(|names| names == was_at.join(".git"))
-                && !may_be_there(&worktree.join(".git"))
+            is_record_of(record, &was_at) && !may_be_there(&worktree.join(".git"))
         });
         Some(Attached {
             changed,
@@ -237,7 +279,8 @@ impl Aside {
             }
         }
         // Last: with it here all of this is done again.
-        fs::rename(changed.join(".git"), changed.join(GIT_WAS))
+        fs::rename(changed.join(".git"), changed.join(GIT_WAS))?;
+        self.unlock()
     }
 
     /// See [`COMMIT_REFS`].
@@ -310,8 +353,20 @@ impl Aside {
         Ok(paths_in(&known).map(Path::to_owned).collect())
     }
 
+    /// Whether a file of [`FOLDER`] is one of the [`SUPERSEDED`], and as it was then. A
+    /// merge changes no ctime of those: it does not move them.
+    fn is_as_noted(&self, path: &Path, superseded: &BTreeSet<PathBuf>) -> io::Result<bool> {
+        if !path.ancestors().any(|it| superseded.contains(it)) {
+            return Ok(false);
+        }
+        let file = fs::symlink_metadata(self.0.join(FOLDER).join(path))?;
+        let list = fs::metadata(self.0.join(SUPERSEDED))?;
+        // The clock has steps: in the same one it may have been written after.
+        Ok((file.ctime(), file.ctime_nsec()) < (list.mtime(), list.mtime_nsec()))
+    }
+
     /// The files here that are not the same in the worktree, as git reads a list
-    /// of paths. `None` if the merge knew nothing of one of them: a program that
+    /// of paths. `None` if one of them is not as the merge left it: a program that
     /// runs in the folder wrote it since.
     fn others(&self, worktree: &Path) -> io::Result<Option<Vec<u8>>> {
         let mut others = Vec::new();
@@ -319,9 +374,12 @@ impl Aside {
             find_others(&self.0.join(FOLDER), worktree, Path::new(""), &mut others)?;
         }
         let superseded = self.superseded()?;
-        let is_known = |path: &Path| path.ancestors().any(|it| superseded.contains(it));
-        let are_known = paths_in(&others).all(is_known);
-        Ok(are_known.then_some(others))
+        for path in paths_in(&others) {
+            if !self.is_as_noted(path, &superseded)? {
+                return Ok(None);
+            }
+        }
+        Ok(Some(others))
     }
 
     /// Whether [`FOLDER`] is not to be deleted, whatever its files are.
@@ -342,6 +400,9 @@ impl Aside {
 
     /// Removes what nobody needs once [`FOLDER`] is not here any more.
     fn remove_if_done(&self) -> io::Result<()> {
+        if !self.has(CHANGED) {
+            self.unlock()?;
+        }
         unless_gone(fs::remove_dir_all(self.0.join(CHECKOUT)))?;
         for file in [MERGED, SUPERSEDED, UNSURE, REQUEST, FAILED] {
             unless_gone(fs::remove_file(self.0.join(file)))?;
@@ -424,7 +485,7 @@ fn link_new(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 /// The repository can be on another disk than its worktrees. A copy has its name
-/// once it is whole.
+/// once it is whole. With it there, only the source is still to be removed.
 fn move_folder(from: &Path, to: &Path) -> io::Result<()> {
     match fs::rename(from, to) {
         Err(error) if error.kind() == ErrorKind::CrossesDevices => copy_whole(from, to),
@@ -433,13 +494,16 @@ fn move_folder(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 fn copy_whole(from: &Path, to: &Path) -> io::Result<()> {
-    let part = to.with_extension("part");
-    unless_gone(fs::remove_dir_all(&part))?;
-    copy_folder(from, &part)?;
-    fs::rename(part, to)?;
+    if !may_be_there(to) {
+        let part = to.with_extension("part");
+        unless_gone(fs::remove_dir_all(&part))?;
+        copy_folder(from, &part)?;
+        fs::rename(part, to)?;
+    }
     fs::remove_dir_all(from)
 }
 
+/// Without sockets and pipes: nothing is in them, and to open one can take forever.
 fn copy_folder(from: &Path, to: &Path) -> io::Result<()> {
     fs::create_dir(to)?;
     for entry in all_in(from)? {
@@ -449,7 +513,7 @@ fn copy_folder(from: &Path, to: &Path) -> io::Result<()> {
             copy_folder(&source, &target)?;
         } else if kind.is_symlink() {
             symlink(fs::read_link(source)?, target)?;
-        } else {
+        } else if kind.is_file() {
             fs::copy(source, target)?;
         }
     }
@@ -489,6 +553,22 @@ fn git_folder(file: &Path, was_in: &Path) -> Option<PathBuf> {
         .strip_prefix("gitdir: ")?
         .trim_end_matches(['\r', '\n']);
     (!named.is_empty()).then(|| resolve_path(was_in, named))
+}
+
+/// A worktree whose folder may be gone, as git writes its path.
+fn as_git_writes(worktree: &Path) -> PathBuf {
+    let parent = worktree.parent().map(fs::canonicalize);
+    match (parent, worktree.file_name()) {
+        (Some(Ok(parent)), Some(name)) => parent.join(name),
+        _ => worktree.to_owned(),
+    }
+}
+
+/// Whether git has there what it knows of the worktree at `was_at`.
+fn is_record_of(record: &Path, was_at: &Path) -> bool {
+    let names = fs::read_to_string(record.join("gitdir"));
+    let names = names.map(|names| resolve_path(record, names.trim_end_matches('\n')));
+    names.is_ok_and(|names| names == was_at.join(".git"))
 }
 
 /// See [`Aside::attached`].
@@ -858,22 +938,36 @@ impl Place {
 }
 
 /// Takes [`CHANGED`] of `aside`, which was at `worktree`, from git, with all that is
-/// only in there. Until this has worked nothing may prune the repository.
+/// only in there. Until this has worked our [`LOCK`] keeps git from forgetting it.
 async fn detach(git: &GitDriver, aside: &Aside, worktree: &Path) -> Result<(), Cause> {
     let (its, was_at) = (aside.clone(), worktree.to_owned());
-    let look = tokio::task::spawn_blocking(move || its.attached(&was_at));
-    let Some(attached) = look.await.map_err(cause)? else {
+    let look = move || match its.attached(&was_at) {
+        None => its.unlock().map(|()| None),
+        attached => Ok(attached),
+    };
+    let look = tokio::task::spawn_blocking(look).await.map_err(cause)?;
+    let Some(attached) = look.map_err(cause)? else {
         return Ok(());
     };
-    if attached.is_its {
-        let args = ["symbolic-ref", "-q", "HEAD"];
-        let branch = Invoke::new("CheckpointRollback.branch", &attached.changed, args);
-        let branch = git.run(branch.allow_failure()).await.map_err(cause)?;
-        if branch.exit_code != 0 {
-            let name = aside.commit_ref();
-            let args = ["update-ref", name.as_str(), "HEAD"];
-            let keep = Invoke::new("CheckpointRollback.keepCommit", &attached.changed, args);
-            git.run(keep).await.map_err(cause)?;
+    if attached.is_its
+        && let Some(record) = &attached.record
+    {
+        // The path in `.git` can be relative to where the checkout was.
+        let mut at = OsString::from("--git-dir=");
+        at.push(record);
+        let run = async |args: &[&str]| {
+            let args = iter::once(&*at).chain(args.iter().map(OsStr::new));
+            let ran = Invoke::new("CheckpointRollback.keepCommit", &attached.changed, args);
+            git.run(ran.allow_failure()).await.map_err(cause)
+        };
+        let branch = run(&["symbolic-ref", "-q", "HEAD"]).await?;
+        let done = match branch.exit_code {
+            // No branch is checked out.
+            1 => run(&["update-ref", &aside.commit_ref(), "HEAD"]).await?,
+            _ => branch,
+        };
+        if done.exit_code != 0 {
+            return Err(cause(done.stderr.trim().to_owned()));
         }
     }
     let its = aside.clone();
@@ -1013,7 +1107,7 @@ impl Services {
         let mut giving_back = self.giving_back.subscribe();
         let is_done = |all: &Vec<PathBuf>| !all.iter().any(|it| it == worktree);
         drop(giving_back.wait_for(is_done).await);
-        let kept = asides(worktree, &thread.id, &[FOLDER, KEPT, CHANGED]).await;
+        let kept = asides(worktree, Some(&thread.id), &[FOLDER, KEPT, CHANGED]).await;
         let request_id = request_id.clone();
         let tell = move || {
             let (known, mut kept): (Vec<_>, Vec<_>) =
@@ -1038,13 +1132,20 @@ impl Services {
         tokio::task::spawn_blocking(tell).await.unwrap_or_default()
     }
 
-    /// To be done before a prune: the server can have been killed before it was.
+    /// To be done before a checkout is made at `worktree`: the server can have been
+    /// killed before it was. Also for other threads, whose lock would be in the way.
     pub(crate) async fn detach_changed(
         &self,
+        repository: &Path,
         worktree: &Path,
-        thread: &ThreadId,
     ) -> Result<(), Cause> {
-        for aside in asides(worktree, thread, &[CHANGED]).await {
+        let asides = asides(worktree, None, &[CHANGED, RECORD]).await;
+        if !asides.is_empty() && !exists_or(repository, true).await {
+            // Its disk is away, and what is there would look as if it were gone.
+            let repository = repository.display();
+            return Err(cause(format!("the repository {repository} is not there")));
+        }
+        for aside in asides {
             let detached = detach(&self.workflow.git, &aside, worktree).await;
             detached.map_err(|error| {
                 let aside = aside.0.display();
@@ -1079,7 +1180,8 @@ impl Services {
             return Ok(None);
         };
         let worktree = PathBuf::from(path.as_str());
-        self.detach_changed(&worktree, &thread.id).await?;
+        self.detach_changed(Path::new(&project.workspace_root), &worktree)
+            .await?;
         let mut asides = earlier_asides(&worktree, &thread.id).await;
         let request = attempt.request_id;
         let mut own = None;

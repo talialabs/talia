@@ -198,3 +198,19 @@ fn a_copy_has_its_name_once_it_is_whole() {
     assert!(!to.join("old").exists());
     assert_eq!(all_in(root.path()).unwrap().len(), 1);
 }
+
+/// The server ended while it removed the source. What is there is whole.
+#[test]
+fn a_copy_that_is_there_is_not_made_again() {
+    let root = tempfile::tempdir().unwrap();
+    let (from, to) = (root.path().join("from"), root.path().join("modules"));
+    write(&from, "sub/HEAD", "x");
+    write(&from, "other/HEAD", "x");
+    // What git's file monitor leaves has nothing to copy.
+    let _socket = std::os::unix::net::UnixListener::bind(from.join("socket")).unwrap();
+    copy_folder(&from, &to).unwrap();
+    fs::remove_dir_all(from.join("sub")).unwrap();
+    copy_whole(&from, &to).unwrap();
+    assert!(to.join("sub/HEAD").exists() && !to.join("socket").exists());
+    assert!(!from.exists());
+}
