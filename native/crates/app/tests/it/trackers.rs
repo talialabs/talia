@@ -36,10 +36,20 @@ fn answer(runtime: &mut Runtime<App>, method: &str, value: Result<Value, Refusal
     settle(runtime);
 }
 
+/// Presses `key`, turning the wheel until it is in the window.
 fn press(runtime: &mut Runtime<App>, key: &str) {
-    assert!(runtime.find(key).is_some(), "no {key}");
-    runtime.click(key);
-    settle(runtime);
+    for _ in 0..30 {
+        let Some((_, y)) = runtime.find(key) else {
+            panic!("no {key}");
+        };
+        if runtime.try_click(key).is_ok() {
+            settle(runtime);
+            return;
+        }
+        runtime.wheel(800.0, 450.0, if y > 450.0 { -120.0 } else { 120.0 });
+        settle(runtime);
+    }
+    panic!("{key} did not come into the window");
 }
 
 /// Everything the window says, and everything the app would print of it.
@@ -52,6 +62,14 @@ fn says(runtime: &Runtime<App>, words: &str) -> bool {
     elements
         .filter_map(|one| one.accessible_name)
         .any(|name| name.contains(words))
+}
+
+/// Types without sending.
+fn enter_quietly(runtime: &mut Runtime<App>, text: &str) {
+    for letter in text.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(runtime);
 }
 
 fn type_token(runtime: &mut Runtime<App>, token: &str) {
@@ -662,7 +680,76 @@ fn a_token_is_kept_by_a_real_server_and_taken_away_again() {
     assert!(asked.iter().all(|one| one == ITS_OWN), "{asked:?}");
 }
 
-/// What the test above rests on: what a server asks GitHub goes to the wall and no further.
+#[test]
+fn bitbuckets_credentials_and_the_offer_switch_are_taken_by_a_real_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    quiet_gh(&home);
+    let wall = Wall::new();
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start_with(&home, 0, &wall.variables()).await;
+        let link = server.pairing_url.clone();
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    let shows = |key: &'static str| move |runtime: &Runtime<App>| runtime.find(key).is_some();
+    until(&mut runtime, "the settings", shows("open-settings"));
+    runtime.click("open-settings");
+    until(&mut runtime, "the sections", shows("nav-source-control"));
+    runtime.click("nav-source-control");
+    until(&mut runtime, "Bitbucket", shows("host:bitbucket"));
+
+    press(&mut runtime, "host:bitbucket");
+    press(&mut runtime, "field:apiToken");
+    enter_quietly(&mut runtime, SECRET);
+    press(&mut runtime, "field:email");
+    enter_quietly(&mut runtime, "mira@example.com");
+    press(&mut runtime, "save-token");
+    let saved = "remove:fields:bitbucket:email+apiToken:mira@example.com";
+    until(&mut runtime, "the saved credentials", shows(saved));
+    until(&mut runtime, "the list from after them", |runtime| {
+        main_of(runtime).locked(false).is_none()
+    });
+    assert!(!shown(&runtime).contains(SECRET));
+    let base = home.path().join("base");
+    let kept = holding(&base, SECRET);
+    assert!(kept.len() == 1 && kept[0].contains("secrets"), "{kept:?}");
+
+    press(&mut runtime, saved);
+    press(
+        &mut runtime,
+        "remove-yes:fields:bitbucket:email+apiToken:mira@example.com",
+    );
+    until(&mut runtime, "the credentials gone", |runtime| {
+        runtime.find(saved).is_none()
+    });
+    assert!(holding(&base, SECRET).is_empty());
+
+    until(&mut runtime, "the list from after that", |runtime| {
+        main_of(runtime).locked(false).is_none()
+    });
+    press(&mut runtime, "offer:github");
+    until(&mut runtime, "the switch kept", |_| {
+        !holding(&base, "offeredSourceControlProviders").is_empty()
+    });
+    drop(runtime);
+    tokio.block_on(server.kill());
+    // Bitbucket may be asked about what was saved for it, and stops at the wall.
+    let asked = wall.asked();
+    assert!(
+        asked
+            .iter()
+            .all(|one| one == ITS_OWN || one == "api.bitbucket.org:443"),
+        "{asked:?}"
+    );
+}
+
+/// What the tests above rest on: what a server asks GitHub goes to the wall and no further.
 #[test]
 fn a_server_in_a_test_asks_the_wall_and_not_github() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
