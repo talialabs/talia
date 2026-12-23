@@ -10,11 +10,14 @@ const URL_MOST: usize = 2_048;
 const TAG_MOST: usize = 255;
 const SHORT_MOST: usize = 2_048;
 const TEXT_MOST: usize = 4_000;
+/// What is read of any field at all: taking the tokens out costs more than its length, and the
+/// server is another machine's, which may be older and send the page's text uncut.
+const RAW_MOST: usize = 32_000;
 
 /// The record's element; none where the page named no address or tag.
 #[must_use]
 pub fn element(raw: &Value) -> Option<Value> {
-    let words = |value: &Value| value.as_str().map(str::to_owned);
+    let words = |value: &Value| value.as_str().map(|text| start(text).to_owned());
     let url = words(&raw["pageUrl"]).unwrap_or_default();
     let origin = origin(url.trim());
     let cut = |text: &str| without_asset_token(text, origin);
@@ -31,10 +34,10 @@ pub fn element(raw: &Value) -> Option<Value> {
         (!text.is_empty()).then(|| truncated(text, SHORT_MOST))
     };
     let lines = |value: &Value| {
-        let text = cut(value.as_str().unwrap_or_default()).replace("\r\n", "\n");
+        let text = cut(start(value.as_str().unwrap_or_default())).replace("\r\n", "\n");
         truncated(text.trim_matches('\n'), TEXT_MOST)
     };
-    let title = raw["pageTitle"].as_str().map(str::trim);
+    let title = raw["pageTitle"].as_str().map(|title| start(title).trim());
     let source = &raw["source"];
     let number = |value: &Value| value.as_u64().filter(|one| *one < (1 << 53));
     let source = source.is_object().then(|| {
@@ -55,6 +58,18 @@ pub fn element(raw: &Value) -> Option<Value> {
         "source": source,
         "styles": lines(&raw["styles"]),
     }))
+}
+
+fn start(text: &str) -> &str {
+    text.char_indices()
+        .nth(RAW_MOST)
+        .map_or(text, |(end, _)| &text[..end])
+}
+
+/// A page's own address as a record keeps it: without the token of a file talia opened.
+#[must_use]
+pub fn page_url(url: &str) -> String {
+    without_asset_token(url, origin(url))
 }
 
 /// `location.origin` of an address on the web; none of another.
@@ -202,5 +217,24 @@ mod tests {
         assert_eq!(element(&raw).unwrap().get("cookie"), None);
         assert_eq!(place(&raw, (200, 400)), Some(((20.0, 40.0), (80.0, 120.0))));
         assert_eq!(place(&json!({}), (200, 400)), None);
+    }
+
+    #[test]
+    fn a_page_of_an_opened_file_keeps_no_token_and_a_huge_text_is_read_in_part() {
+        let token = "eyJ2IjoxfQ.c2lnbmF0dXJl";
+        let url = format!("http://127.0.0.1:3773/api/assets/{token}/shots/a.html");
+        assert!(!super::page_url(&url).contains(token));
+        assert_eq!(
+            super::page_url("http://127.0.0.1:5173/x"),
+            "http://127.0.0.1:5173/x"
+        );
+        let huge = "/api/assets/".repeat(400_000);
+        let raw = serde_json::json!({ "pageUrl": url, "tagName": "p", "htmlPreview": huge });
+        let element = super::element(&raw);
+        assert!(element.is_some_and(|one| {
+            one["htmlPreview"]
+                .as_str()
+                .is_some_and(|text| text.len() <= 4_100)
+        }));
     }
 }

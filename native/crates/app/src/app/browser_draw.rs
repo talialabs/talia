@@ -126,7 +126,7 @@ impl Main {
             return;
         };
         let sheet = Sheet {
-            url: page.url.clone(),
+            url: picked::page_url(&page.url),
             title: Some(page.title.clone()).filter(|title| !title.is_empty()),
             picture: Pixels::from_rgba(width, height, rgba.clone()),
             size: (width, height),
@@ -328,7 +328,8 @@ impl Main {
         }
         self.end_element_pick();
         self.notify(Notice::error(
-            "This machine's server cannot pick elements. Update talia there.",
+            "The page did not answer: it may be busy. If it is not, talia on this machine's \
+             server cannot pick elements yet: update it there.",
         ));
     }
 

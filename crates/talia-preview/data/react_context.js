@@ -1,7 +1,8 @@
 // Made by react_context.mjs from react-grab 0.1.44 (MIT, react_context.LICENSE). Do not edit.
 async function () {
 const context = (await window.__taliaReactGrab?.getElementContext(this)) ?? {};
-const text = (value, most) => (typeof value === "string" ? value.slice(0, most) : null);
+const text = (value, most) =>
+  typeof value === "string" ? value.slice(0, most).toWellFormed() : null;
 const number = (value) => (Number.isSafeInteger(value) ? value : null);
 // The first frame that names a file: the element's own often names none.
 const frame = context.stack?.find((one) => one.fileName) ?? context.stack?.[0];
@@ -17,7 +18,13 @@ const named = () => {
   return null;
 };
 return {
-  componentName: text(context.componentName ?? named(), 4096),
+  // Of the same frame as the file and line: the first with a file may be a parent's.
+  componentName: text(
+    (frame?.fileName && /^[A-Z]/.test(frame.functionName ?? "") ? frame.functionName : null) ??
+      context.componentName ??
+      named(),
+    4096,
+  ),
   source: frame
     ? {
         functionName: text(frame.functionName, 4096),

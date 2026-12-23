@@ -112,6 +112,24 @@ fn a_picked_element_goes_into_the_message_and_escape_ends_picking() {
 }
 
 #[test]
+fn picking_ends_once_the_page_is_no_longer_yours_to_control() {
+    let mut runtime = scene("browser");
+    settle(&mut runtime);
+    press_button(&mut runtime);
+    say(&mut runtime, json!({"type": "picking"}));
+    assert!(picking(&runtime));
+    say(
+        &mut runtime,
+        json!({"type": "control", "controller": "agent", "canOperate": true}),
+    );
+    assert!(!picking(&runtime));
+    // What comes late of the picking that ended is not taken as a pick.
+    let element = json!({"pageUrl": "http://localhost:5173/", "tagName": "button"});
+    say(&mut runtime, json!({"type": "picked", "element": element}));
+    assert!(!words(&runtime).contains("preview-annotation"));
+}
+
+#[test]
 fn a_server_that_says_nothing_is_said_to_be_too_old_to_pick() {
     static CLOCK: AtomicI64 = AtomicI64::new(0);
     CLOCK.store(scenes::NOW, Ordering::SeqCst);

@@ -130,6 +130,14 @@ impl Shared {
     fn receive(&self, message: &[u8]) {
         let Ok(mut message) = serde_json::from_slice::<Value>(message) else {
             tracing::warn!("the browser sent a message that is no JSON");
+            // Half a character in a page's text is one: who waits for the answer must hear.
+            let waiting = answered(message).and_then(|id| self.lock().pending.remove(&id));
+            if let Some((method, reply)) = waiting {
+                let _ = reply.send(Err(CdpError::Refused {
+                    method,
+                    message: "an answer that cannot be read".to_owned(),
+                }));
+            }
             return;
         };
         if let Some(id) = message["id"].as_u64() {
@@ -162,6 +170,13 @@ impl Shared {
             let _ = listener.send(Event { method, params });
         }
     }
+}
+
+/// The call a message answers, read from its start, where Chrome writes it.
+fn answered(message: &[u8]) -> Option<u64> {
+    let digits = message.strip_prefix(b"{\"id\":")?;
+    let end = digits.iter().position(|byte| !byte.is_ascii_digit())?;
+    std::str::from_utf8(&digits[..end]).ok()?.parse().ok()
 }
 
 /// One browser. Cloning shares it.
@@ -423,5 +438,19 @@ mod tests {
         connection.closed().cancelled().await;
         assert!(events.recv().await.is_none());
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod unreadable_tests {
+    use super::answered;
+
+    #[test]
+    fn an_answer_that_is_no_json_still_names_its_call() {
+        assert_eq!(
+            answered(br#"{"id":42,"result":{"value":"\ud800"}}"#),
+            Some(42)
+        );
+        assert_eq!(answered(br#"{"method":"Page.frameAttached"}"#), None);
     }
 }

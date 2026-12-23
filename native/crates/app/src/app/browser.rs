@@ -803,6 +803,14 @@ impl Main {
                 }
                 if !control.yours() {
                     live.held = 0;
+                    // The server has ended picking with the hold of the page.
+                    let number = Some(live.number());
+                    if self.browser_draw.picking == number {
+                        self.browser_draw.picking = None;
+                    }
+                    if self.browser_draw.asked.map(|(one, _)| one) == number {
+                        self.browser_draw.asked = None;
+                    }
                 }
                 if control.controller == Controller::You {
                     live.pointer = None;
