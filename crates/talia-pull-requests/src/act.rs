@@ -3,6 +3,7 @@
 
 use serde_json::{Map, Value, json};
 
+use crate::bitbucket::waited_for;
 use crate::detail::{Pull, allowed_actions, can_write};
 use crate::github::{Context, GitHubError, GraphQlRequest, Method, RestRequest};
 use crate::list::{Listing, Repository};
@@ -212,7 +213,7 @@ impl Listing {
         blank(method, input).map_err(|refused| refused.0)?;
         if let Some((api, repository)) = self.on_bitbucket(input).await {
             let root = repository.root.clone();
-            self.bitbucket_act(method, api, &repository, input).await?;
+            waited_for(self.bitbucket_act(method, api, &repository, input)).await?;
             return Ok(root);
         }
         if method == "setLabels"
@@ -266,7 +267,7 @@ impl Listing {
                 let detail = "This host cannot change the labels on a change request.";
                 return Err(Refused::say(method, detail).0);
             }
-            return self.bitbucket_candidates(api, &repository, input).await;
+            return waited_for(self.bitbucket_candidates(api, &repository, input)).await;
         }
         if let Some((pages, repository)) = self.on_azure(input).await {
             // Azure DevOps names nobody and no label to choose from: both are

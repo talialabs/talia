@@ -13,6 +13,7 @@ mod azure_diff;
 mod azure_json;
 mod azure_page;
 mod bitbucket;
+mod bitbucket_logs;
 mod bitbucket_page;
 mod bitbucket_write;
 mod branch;
@@ -62,6 +63,7 @@ mod sync;
 mod talk;
 mod tool;
 mod viewed;
+mod viewed_here;
 mod watch;
 
 pub use activity::reactions;

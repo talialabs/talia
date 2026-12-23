@@ -8,6 +8,7 @@ use futures_util::future::join;
 use serde_json::{Map, Value, json};
 
 use crate::answers::About;
+use crate::bitbucket::waited_for;
 use crate::detail::{limited, nodes, trimmed};
 use crate::github::{Context, GitHubError, GraphQlRequest};
 use crate::list::{Listing, Repository};
@@ -96,7 +97,8 @@ impl Listing {
             if let Some(held) = self.held(&key, TTL_MS, TTL_MS) {
                 return Ok(held);
             }
-            let activity = self.bitbucket_activity(api, &repository, input).await?;
+            let read = self.bitbucket_activity(api, &repository, input);
+            let activity = waited_for(read).await?;
             self.hold_about(key, About::of(&repository, number), activity.clone());
             return Ok(activity);
         }

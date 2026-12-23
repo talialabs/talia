@@ -338,6 +338,22 @@ async fn each_case_goes_as_upstreams_did() {
     assert!(!root.path().join("injected").exists());
 }
 
+/// Nothing of a guide is one forge's: Bitbucket gives a short hash and has no
+/// ref for a pull request, so the head comes with its branch.
+#[tokio::test]
+async fn a_guide_of_a_bitbucket_pull_request_is_written() {
+    let (root, recorded) = world();
+    let head = recorded["head"].as_str().unwrap();
+    let short = json!({ "provider": "bitbucket", "headSha": &head[..12] });
+    let each = json!({ "name": "bitbucket", "set": { "detail": short, "stack": null } });
+    let case = case(root.path(), &recorded, &each).await;
+    case.generate().await.unwrap();
+    case.settled().await;
+    let read = case.get().await.unwrap();
+    assert_eq!(read["guide"]["headSha"], &head[..12], "{read}");
+    assert_eq!(case.model.asked.lock().unwrap().len(), 1);
+}
+
 #[tokio::test]
 async fn a_second_ask_finds_the_run_and_a_stopping_server_ends_it() {
     let (root, recorded) = world();

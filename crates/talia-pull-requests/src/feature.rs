@@ -754,7 +754,8 @@ impl Needs {
         .with_gitlab(glab_env)
         .with_sign_in(Arc::clone(&sign_in))
         .with_notices(Arc::clone(&notices))
-        .with_kept(kept);
+        .with_kept(kept)
+        .with_store(self.store.get().as_ref().clone());
         let live = Arc::new(Live::new(Arc::clone(&env.clock), env.uuids.v4()));
         let media = Arc::new(media::of(
             github.clone(),
@@ -1066,6 +1067,9 @@ impl PullRequestActions for Shared {
             "threadComments" => listing.thread_comments(&input).await,
             "reviewerCandidates" => listing.choices(method, &input).await,
             "checkLogs" => {
+                if let Some(read) = listing.bitbucket_check_logs(&input).await {
+                    return read;
+                }
                 let detail = listing.detail(&strict(input.clone())).await?;
                 let checks = detail["checks"].as_array().map(Vec::as_slice);
                 listing.check_logs(&input, checks.unwrap_or_default()).await
@@ -1073,11 +1077,16 @@ impl PullRequestActions for Shared {
             "rerunChecks" => {
                 // A failed job read a while ago may have run again since.
                 listing.invalidate();
-                let detail = listing.detail(&strict(input.clone())).await?;
-                let checks = detail["checks"].as_array().map(Vec::as_slice);
-                let done = listing
-                    .rerun_checks(&input, checks.unwrap_or_default())
-                    .await;
+                let done = match listing.bitbucket_rerun_checks(&input).await {
+                    Some(done) => done,
+                    None => {
+                        let detail = listing.detail(&strict(input.clone())).await?;
+                        let checks = detail["checks"].as_array().map(Vec::as_slice);
+                        listing
+                            .rerun_checks(&input, checks.unwrap_or_default())
+                            .await
+                    }
+                };
                 // A failure can follow a run that already started again.
                 self.changed(&input, "checks-rerun").await;
                 done
