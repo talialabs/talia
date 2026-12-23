@@ -40,6 +40,8 @@ ring = "0.17"
 # compiler that links, on macOS and on Linux.
 rustls = { version = "0.23.48", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-platform-verifier = "0.7"
+# Opens the list of licences that is kept compressed; already there for the pictures (MIT or Apache-2.0).
+flate2 = "1.1"
 # The Keychain of a Mac. Already compiled there for the certificates.
 security-framework = "3"
 # The user's own id and waiting on a socket with a limit (the socket `talia app` asks on), and the

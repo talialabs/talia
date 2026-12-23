@@ -137,7 +137,7 @@ fn tile(look: &Look, tile: &Tile) -> El {
                 .then(|| icon(&icons::TRENDING, 12.0).color(ink)),
         )
         .child(
-            text(format!("{}%", tile.left))
+            text(format!("{}%", limits::share_shown(tile.left)))
                 .font(SMALL_MEDIUM)
                 .color(ink),
         )

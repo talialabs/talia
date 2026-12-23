@@ -4,6 +4,7 @@
 #![allow(clippy::unwrap_used)]
 
 mod chance;
+mod stack;
 mod support;
 mod text;
 mod time;

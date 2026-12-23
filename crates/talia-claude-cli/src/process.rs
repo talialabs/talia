@@ -264,9 +264,15 @@ async fn read_stderr(
 }
 
 /// Kills every process whose environment carries the marker. It reads `/proc`,
-/// so it blocks.
+/// or asks a Mac ([`talia_mac`]), so it blocks.
 pub fn kill_marked(marker: &str) {
-    let wanted = format!("{PROCESS_MARKER}={marker}").into_bytes();
+    let line = format!("{PROCESS_MARKER}={marker}");
+    if cfg!(target_os = "macos") {
+        // But an app that the agent opened, as upstream has it.
+        talia_mac::end_marked(&line);
+        return;
+    }
+    let wanted = line.into_bytes();
     let Ok(entries) = std::fs::read_dir("/proc") else {
         return;
     };

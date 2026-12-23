@@ -8,6 +8,7 @@
 //! - [`requests`] are approvals and questions; [`output`] is what a command or a tool printed.
 //! - [`client`] runs all of that on a thread of its own and publishes the newest [`View`]s.
 
+pub mod about_licenses;
 pub mod access;
 pub mod acp_registry;
 pub mod activity;
@@ -27,6 +28,7 @@ pub mod changes;
 pub mod client;
 pub mod code_blocks;
 pub mod codex_setup;
+pub mod command_link;
 pub mod commands;
 pub mod commits;
 pub mod connection;
@@ -68,6 +70,7 @@ pub mod link_request;
 pub mod link_subject;
 pub mod linking;
 pub mod links;
+pub mod local_env;
 pub mod machines;
 pub mod many;
 pub mod mcp_apps;
@@ -113,6 +116,7 @@ pub mod requests;
 pub mod retry;
 pub mod review;
 pub mod rewind;
+pub mod row_layout;
 pub mod rpc;
 pub mod saved_views;
 pub mod schedule_form;
