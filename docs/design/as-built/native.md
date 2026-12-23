@@ -148,7 +148,15 @@ on the right (where the thread runs, its changed lines, the filled context).
 - A new thread is launched with its first message
   (`orchestration.launchThread`), in the project's folder or a new worktree,
   whose setup is shown above the answer.
-- Right-click on a row: pin, settle, mark unread, rename, archive, delete.
+- A row's word, the time it counts, whether the row steps back and whether it
+  is on the "Working" shelf: `client/src/glance.rs`, compared with the web
+  app's own code (`client/tests/upstream/glance.mjs`, scenes `states*`). The
+  status itself is `alerts::list_status`, which the notifications use too: keep
+  one. The word is not stored in the row, because it depends on the connection
+  and on what a subagent asks (`glance::shown` at drawing time).
+  Missing: "Monitoring" (the web app has no such word in the row), "Woke" (needs
+  snooze), pull request, linked issue, terminal, worktree and machine marks,
+  drafts.
 - Side chats, subagents and workflow steps are in no list
   (`Section::Unlisted`), except while one waits for an approval or an answer:
   the parent's row does not say it yet, as it does in the web app. A deletion
