@@ -21,6 +21,9 @@ pub struct Checkpoint {
     pub run_id: Option<String>,
     /// Which turn of the thread it follows.
     pub app_run_ordinal: Option<u32>,
+    pub scope_id: String,
+    pub ordinal_within_scope: u32,
+    pub conversation_only: Option<bool>,
     /// `ready`, `missing`, `error` or `stale`.
     pub status: String,
     /// Only the first ones when `files_total` is there.
