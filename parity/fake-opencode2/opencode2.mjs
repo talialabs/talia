@@ -1031,7 +1031,9 @@ function sessionRoute(method, path, body, query) {
     delay(50).then(async () => {
       tell(sessionID, "session.execution.started", {});
       tell(sessionID, "session.compaction.started", { reason: "manual", recent: "" });
-      await delay(50);
+      // Upstream drops the running compaction when its end arrives before it is
+      // stored (ProviderCommitBatch.ts `coalesce`); a busy machine takes more than 50 ms.
+      await delay(500);
       tell(sessionID, "session.compaction.ended", { reason: "manual", text: "What was said, in short.", recent: "" });
       await delay(20);
       tell(sessionID, "session.execution.succeeded", {});
