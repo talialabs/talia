@@ -740,3 +740,144 @@ async fn a_stream_that_breaks_while_a_turn_is_set_up_starts_none() {
     assert!(format!("{refused:?}").contains(RECONNECTING), "{refused:?}");
     assert_eq!(second.requests("/prompt"), 0);
 }
+
+/// An execution ended before the gap, and the turn waited for a steer to be
+/// read. Another one runs since.
+#[tokio::test]
+async fn a_turn_that_runs_again_is_not_over_when_its_steer_is_dropped() {
+    let mut second = Second::open().await;
+    let (_, inbox) = steered(&mut second).await;
+    second.said("second").await;
+    second.went_on(Vec::new());
+    second.server.world().active = vec![SESSION];
+    second.lose();
+    second.back().await;
+    let dropped = json!({"sessionID": SESSION, "inboxID": inbox});
+    second.push("session.inbox.cancelled", dropped);
+    second.push(
+        "session.text.ended",
+        json!({
+            "sessionID": SESSION, "assistantMessageID": "msg_after", "ordinal": 0,
+            "text": "Arrived after.",
+        }),
+    );
+    second.execution("session.execution.succeeded");
+    let (seen, status, _) = second.rest().await;
+    assert!(
+        matches!(status, TerminalStatus::Completed { .. }),
+        "{status:?}"
+    );
+    let words = said(&seen);
+    assert_eq!(words.last().unwrap(), "Arrived after.");
+}
+
+/// Nobody hears the end of the execution that Stop ended: the first one after
+/// the gap is the next turn's.
+#[tokio::test]
+async fn a_stop_whose_end_is_missed_does_not_take_the_next_turns() {
+    let mut second = Second::open().await;
+    let turn = running(&mut second).await;
+    second.unavailable(503, 1);
+    second.lose();
+    second.until_read("/api/session/active", 1).await;
+    second.stop(turn, false).await;
+    let (_, status, _) = second.rest().await;
+    assert!(matches!(status, TerminalStatus::Interrupted { .. }));
+    second.clock.advance(Duration::from_secs(2)).await;
+    second
+        .event(|event| (phases(&[event]) == [None]).then_some(()))
+        .await;
+    second.runs = 1;
+    second.start("two").await;
+    second.execution("session.execution.started");
+    second.execution("session.execution.succeeded");
+    let (_, status, _) = second.rest().await;
+    assert!(
+        matches!(status, TerminalStatus::Completed { .. }),
+        "{status:?}"
+    );
+}
+
+/// The run of a wake never comes, and nothing else names the subagent it
+/// started.
+#[tokio::test]
+async fn what_a_lost_wake_started_is_stopped() {
+    let mut second = Second::open().await;
+    running(&mut second).await;
+    second.launched("execute", json!({"jobID": "job_1"}));
+    second.over().await;
+    let ended = json!({"source": "codemode", "jobID": "job_1", "state": "completed"});
+    second.reported("inbox_1", ended);
+    second.execution("session.execution.started");
+    let created = json!({"sessionID": "ses_a", "parentID": SESSION, "title": "Sleep"});
+    second.push("session.created", created);
+    let offer = tokio::time::timeout(Duration::from_secs(20), second.offers.recv());
+    offer.await.unwrap().unwrap();
+    second.server.world().active = vec!["ses_a"];
+    second.lose();
+    second.back().await;
+    second.until_requested("/ses_a/interrupt", 1).await;
+    second.until_beside(false).await;
+}
+
+#[tokio::test]
+async fn a_retry_goes_on_as_the_history_has_it() {
+    let retry = json!({
+        "attempt": 2, "at": 5000, "error": {"type": "unknown", "message": "Overloaded."},
+    });
+    let of = |events: &[AdapterEvent]| {
+        let rows = rows(events).into_iter();
+        let mut rows = rows.filter(|it| it["retry"].is_object());
+        rows.next_back()
+            .map(|it| (it["status"].clone(), it["retry"].clone()))
+    };
+    for announced in [true, false] {
+        let mut second = Second::open().await;
+        running(&mut second).await;
+        let mut response = answered(json!([]));
+        if announced {
+            let mut data = retry.clone();
+            data["sessionID"] = SESSION.into();
+            second.push("session.retry.scheduled", data);
+            // It answers since.
+            response = answered(json!([text("Sent while down.")]));
+        } else {
+            response["retry"] = retry.clone();
+        }
+        second.went_on(vec![response]);
+        second.server.world().active = vec![SESSION];
+        second.lose();
+        let seen = second.back().await;
+        let (status, shown) = of(&seen).expect("no retry was shown");
+        assert_eq!(status, if announced { "completed" } else { "running" });
+        assert_eq!(shown["attempt"], 1);
+        let left = if announced { 4999 } else { 5000 };
+        assert_eq!(shown["retryDelayMs"], left);
+    }
+}
+
+/// A prompt of another client that waited before the gap: an execution may
+/// have begun with it unheard, so it does not say where a later one begins.
+#[tokio::test]
+async fn a_prompt_from_before_the_gap_does_not_begin_the_history_of_a_wake() {
+    let mut second = Second::open().await;
+    let payload = json!({"text": "first?", "files": []});
+    let item = json!({"type": "user", "payload": payload});
+    let waits = json!({"sessionID": SESSION, "inboxID": "msg_a", "item": item});
+    second.push("session.inbox.enqueued", waits);
+    second.lose();
+    second.back().await;
+    second.execution("session.execution.started");
+    let read = json!({"sessionID": SESSION, "inboxID": "msg_a"});
+    second.push("session.inbox.delivered", read);
+    second.execution("session.execution.succeeded");
+    let offer = tokio::time::timeout(Duration::from_secs(20), second.offers.recv());
+    let offer = offer.await.unwrap().unwrap();
+    second.go_on(&offer).await;
+    let (seen, _, _) = second.rest().await;
+    let turn = seen.iter().rev().find_map(|event| match event {
+        AdapterEvent::TurnUpdated { turn, .. } => Some(serde_json::to_value(turn).unwrap()),
+        _ => None,
+    });
+    assert_ne!(turn.unwrap()["nativeTurnRef"]["nativeId"], "msg_a");
+}
