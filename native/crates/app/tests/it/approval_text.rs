@@ -173,7 +173,8 @@ fn the_diff_beside_approve_is_drawn_to_its_last_line() {
         let cut = words
             .concat()
             .contains("characters in the middle are not shown.");
-        assert_eq!(cut, bytes > 100_000, "{bytes}");
+        // Past 100,000 characters the middle is left out, and said.
+        assert_eq!(cut, diff.len() > 100_000, "{bytes}");
         in_sight(&runtime, "approve");
     }
 }
