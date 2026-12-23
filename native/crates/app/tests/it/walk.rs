@@ -404,6 +404,20 @@ const EXPECTED: &[(&str, &str)] = &[
         "the file goes into the message, which is behind the file until every pane is shown again",
     ),
     (
+        "button \"Shortcut permissions\"",
+        "a thread of its own asks the desktop (`snapshot_linux.rs`), and no scene has one",
+    ),
+    ("button \"Install extension\"", "the same"),
+    (
+        "button \"Install helper\" after button \"Set up KDE Plasma capture\"",
+        "the same",
+    ),
+    (
+        "button \"Review changes\" after button \"Cancel\"",
+        "the same",
+    ),
+    ("button \"Save shortcut\"", "the same"),
+    (
         "button \"Reset zoom\"",
         "it shows the zoom, and a page that stands at 100 % already has nothing to reset, as in the \
          web app",
