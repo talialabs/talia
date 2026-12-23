@@ -182,12 +182,12 @@ impl Main {
     /// The setting "Open pull requests in talia".
     #[must_use]
     pub fn opens_pulls_here(&self) -> bool {
-        self.chosen("pull-request-links-open-in-app") == true
+        self.chosen("pullRequestLinksOpenInApp") == true
     }
 
     /// Takes a web page into the thread's browser, where "Open links in" says so and there is one.
     pub fn take_into_browser(&mut self, url: &str) -> bool {
-        let here = self.chosen("browser-link-target") == "app"
+        let here = self.chosen("browserLinkTarget") == "app"
             && web(url)
             && self.thread_id().is_some()
             && self.browser_supported();
@@ -197,8 +197,8 @@ impl Main {
         here
     }
 
-    fn chosen(&self, id: &str) -> serde_json::Value {
-        preferences::setting(id).map_or(serde_json::Value::Null, |one| self.setting_value(one))
+    fn chosen(&self, key: &str) -> serde_json::Value {
+        preferences::setting(key).map_or(serde_json::Value::Null, |one| self.setting_value(one))
     }
 
     /// The id of the thread a link names, if there is one: of the list, or as the server said.
