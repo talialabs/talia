@@ -198,6 +198,21 @@ async fn installs_an_npm_agent_once_and_starts_it() {
     assert!(machine.calls().len() > calls.len());
 }
 
+#[test]
+fn small_stack_probe() {
+    let size = std::env::var("T_STACK").map_or(1 << 20, |text| text.parse::<usize>().unwrap());
+    let thread = std::thread::Builder::new().stack_size(size).spawn(|| {
+        let mut builder = tokio::runtime::Builder::new_current_thread();
+        let runtime = builder.enable_all().build().expect("a runtime");
+        let machine = Machine::new(&[("npm", NPM)]);
+        let env = machine.env();
+        runtime.block_on(async {
+            machine.agents.prepare("walk-agent", &env).await.expect("installed");
+        });
+    });
+    thread.expect("started").join().expect("no panic");
+}
+
 #[tokio::test]
 async fn installs_a_pypi_agent_with_uv() {
     let machine = Machine::new(&[("uv", UV)]);
