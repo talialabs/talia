@@ -52,6 +52,8 @@ pub const SCOPED_PAGES: &[Page] = &[
     Page::Threads,
     Page::Browser,
     Page::SourceControl,
+    Page::Worktrees,
+    Page::Maintenance,
     Page::Voice,
 ];
 
@@ -148,6 +150,24 @@ impl Main {
         )
     }
 
+    /// Switches the joining of checkouts off, or on in the way it was last on
+    /// (`projectGroupingModeFromToggle`).
+    pub fn set_project_grouping(&mut self, on: bool) {
+        let mode = if on {
+            let last = self.preferences.device.value(groups::LAST_MODE);
+            let last = last.as_str().and_then(Mode::of_id);
+            last.filter(|mode| *mode != Mode::Separate)
+                .unwrap_or_default()
+        } else {
+            let was = self.grouping_rules().mode;
+            if was != Mode::Separate {
+                self.keep_preference(groups::LAST_MODE, was.id().into());
+            }
+            Mode::Separate
+        };
+        self.keep_preference(groups::MODE, mode.id().into());
+    }
+
     /// Gives a checkout its own rule; with none it follows the device's.
     pub fn set_grouping_rule(&mut self, checkout: &str, mode: Option<Mode>) {
         self.change_preference(groups::OVERRIDES, |kept| {
@@ -174,10 +194,13 @@ impl Main {
 
     pub fn set_settings_scope(&mut self, project: Option<String>) {
         self.commit_typed();
+        // What was typed there is for whom the page was about until now.
+        self.commit_upkeep();
         self.preferences.scope = project;
         self.preferences.fields.clear();
         self.wipe_shared_words();
         self.sync_fields();
+        self.upkeep_scope_changed();
     }
 
     /// Forgets for whom the pages were and what was typed, when the settings close.
@@ -307,6 +330,12 @@ impl Main {
             main.release_project_entry(&project, number);
         });
         self.sync_fields();
+        self.fill_upkeep();
+    }
+
+    /// Whether a project's entry is sent and not answered yet.
+    pub(super) fn project_entries_on_their_way(&self) -> bool {
+        !self.preferences.sent.is_empty()
     }
 
     /// Holds the entry of a patch until the server has answered, so that every page builds its

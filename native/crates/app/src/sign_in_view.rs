@@ -4,7 +4,7 @@
 
 use rune::{Color, El, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Select, SelectOption, TextInput};
-use talia_native_client::sign_in::{self, Account, Auth, Step, Subject};
+use talia_native_client::sign_in::{self, Account, Auth, Sign, Step, Subject, Way};
 use talia_native_client::usage;
 
 use crate::app::codex_setup;
@@ -1005,42 +1005,66 @@ pub fn dialogs(look: &Look, main: &Main, window: (f32, f32)) -> Vec<El> {
     all
 }
 
-/// "Claude is not signed in on devbox", above the message field, with the way to sign in.
+/// "Claude is not signed in on devbox", and what else keeps a provider from being used, above the
+/// message field with the way on.
 pub fn notice(look: &Look, main: &Main) -> Option<El> {
-    let notice = main.signed_out_notice()?;
-    let action = match notice.set_up {
-        Some(label) => {
+    let notice = main.provider_notice()?;
+    let instance = notice.instance.clone();
+    let page = move |main: &mut Main| {
+        main.open_settings(Page::Providers);
+        main.show_provider(&instance);
+    };
+    let mut actions = Vec::new();
+    match notice.way {
+        Some(Way::SetUp(label)) => actions.push(button(
+            look,
+            "signed-out-set-up",
+            &label,
+            ButtonVariant::Contrast,
+            false,
+            page,
+        )),
+        way => {
+            actions.extend(way.map(|way| match way {
+                Way::Terminal => button(
+                    look,
+                    "provider-terminal",
+                    "Open terminal",
+                    ButtonVariant::Ghost,
+                    false,
+                    Main::open_terminal,
+                ),
+                _ => button(
+                    look,
+                    "provider-setup",
+                    "Provider setup",
+                    ButtonVariant::Ghost,
+                    false,
+                    page,
+                ),
+            }));
             let instance = notice.instance.clone();
-            button(
-                look,
-                "signed-out-set-up",
-                &label,
-                ButtonVariant::Contrast,
-                false,
-                move |main| {
-                    main.open_settings(Page::Providers);
-                    main.show_provider(&instance);
-                },
-            )
-        }
-        None => {
-            let instance = notice.instance.clone();
-            button(
+            actions.push(button(
                 look,
                 "signed-out-refresh",
                 "Refresh",
                 ButtonVariant::Ghost,
                 false,
                 move |main| main.refresh_provider(&instance),
-            )
+            ));
         }
+    }
+    let (mark, ink) = match notice.sign {
+        Sign::Setup => (&icons::INFO, look.working),
+        Sign::Error => (&icons::ERROR, look.failed),
+        Sign::SignedOut | Sign::NoModels | Sign::Warning => (&icons::WARNING, look.waiting),
     };
     let key = notice.key.clone();
     let dismiss = el()
         .key("signed-out-dismiss")
         .role("button")
         .focusable(true)
-        .label("Dismiss the signed-out notice")
+        .label(notice.dismiss)
         .size(22.0, 22.0)
         .radius(6.0)
         .center()
@@ -1060,7 +1084,7 @@ pub fn notice(look: &Look, main: &Main) -> Option<El> {
             .py(8.0)
             .gap(10.0)
             .items_center()
-            .child(icon(&icons::INFO, 14.0).color(look.waiting))
+            .child(icon(mark, 14.0).color(ink))
             .child(
                 col()
                     .grow(1.0)
@@ -1074,7 +1098,7 @@ pub fn notice(look: &Look, main: &Main) -> Option<El> {
                     )
                     .child(text(notice.words).font(TINY).color(look.muted).wrap()),
             )
-            .child(action)
+            .children(actions)
             .child(dismiss),
     )
 }
