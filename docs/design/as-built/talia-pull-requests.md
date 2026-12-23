@@ -2,7 +2,7 @@
 
 Pull requests on GitHub: the login, the reads and writes, and which thread they belong to. On
 GitLab there are a checkout's merge requests and pages that read and act; on Forgejo and Gitea a
-checkout's pull requests and pages that read and change labels; on Bitbucket a checkout's pull
+checkout's pull requests and pages that read and act; on Bitbucket a checkout's pull
 requests and pages that read and write; on Azure DevOps the reads, opening one and acting on it.
 
 ## What exists
@@ -77,7 +77,14 @@ requests and pages that read and write; on Azure DevOps the reads, opening one a
 - The pull request pages of a Forgejo or Gitea project, over `gt` (`forgejo.rs`,
   `forgejo_page.rs`, `forgejo_checks.rs`): the list (carried on from page to page), a pull
   request with its statuses and the ones the branch requires, its conversation with reactions,
-  its changes, and its labels, which are changed. Held against `record.sh forgejo`.
+  its changes and its labels. Held against `record.sh forgejo`.
+  What a person does there (`forgejo_act.rs`): comment and rewrite one, review with line
+  comments, merge now or once checks pass, draft and ready (a WIP title), close, reopen, update
+  the branch, title and body, reviewers, reactions, labels. Held against `record.sh forgejo_act`.
+  Unlike upstream: a write the server did not clearly turn down (no answer, 5xx) says it may
+  have been done, a merge is looked up then and counts only at the head the person saw, and a
+  comment id that is not a number is refused. A `runAction` answers no summary, so the client
+  reads again. Not seen against a real Forgejo, `gt` or `fj`.
 - On a Forgejo remote, over `gt` (`forgejo_branch.rs`): the git menu opens a pull request (a
   draft by its `WIP:` title) and finds the open one, a branch's status names it, and one is
   opened as a thread (`gt pr checkout`, or its `refs/pull/<n>/head`). An address of another
@@ -310,7 +317,7 @@ approves, ticks a file and merges. All of it against a server of our own, never 
   errors name why (more than one pull request with the head, a list too long).
 - GitLab pages read neither a file GitLab withholds nor instances too old for `/diffs`.
   Nothing done on one has run against a GitLab: a script plays `glab`.
-- Forgejo pages change nothing but labels. There is no hover preview or line counts, and `gt`
+- Forgejo has no hover preview or line counts, and `gt`
   is asked who is signed in before each read. A branch's pull request is looked for in ten pages
   of fifty; publishing to Forgejo is not built, nor is its pull request template read.
 - `fj`: a server mounted under a path is not found. Upstream resolves an SSH remote's web
@@ -406,6 +413,5 @@ When the lookup of a branch's pull request fails, storage clean-up shows why in 
 
 ## Next on these forges, not begun
 
-- Forgejo and Gitea writes, hover preview, line counts, a branch's pull request past ten pages and its template: upstream is `ForgejoPullRequestProvider.ts`, `ForgejoSourceControlProvider.ts` and `forgejoChangeRequestTemplate.ts`; record them as `record.sh forgejo` and `gitlab_act` do.
-- A thread from a Forgejo pull request is probably refused (not tried): `Checkouts::provider` in `talia-git-actions/src/prepare.rs` takes GitHub, GitLab and Bitbucket only.
+- Forgejo and Gitea hover preview, line counts, a branch's pull request past ten pages and its template: upstream is `ForgejoPullRequestProvider.ts`, `ForgejoSourceControlProvider.ts` and `forgejoChangeRequestTemplate.ts`; record them as `record.sh forgejo` does.
 - Publishing: `publish.rs` needs Forgejo's `createRepository` (`ForgejoSourceControlProvider.ts`) and a `publishHost` that names the host (GitLab's reads the remotes and `glab`'s login), so that `expectedHost` can be confirmed and a self-hosted GitLab chosen.

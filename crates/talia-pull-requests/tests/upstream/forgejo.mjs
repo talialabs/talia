@@ -38,12 +38,12 @@ const project = {
   scripts: [],
 };
 
-const REPO = "repos/acme/app";
-const HEAD = "b".repeat(40);
-const BASE = "a".repeat(40);
-const author = { login: "author-one", full_name: "Author One", avatar_url: "https://example.test/a.png" };
-const me = { login: "octo", full_name: "", avatar_url: "" };
-const repository = {
+export const REPO = "repos/acme/app";
+export const HEAD = "b".repeat(40);
+export const BASE = "a".repeat(40);
+export const author = { login: "author-one", full_name: "Author One", avatar_url: "https://example.test/a.png" };
+export const me = { login: "octo", full_name: "", avatar_url: "" };
+export const repository = {
   full_name: "acme/app",
   permissions: { push: true, admin: false },
   allow_merge_commits: true,
@@ -54,7 +54,7 @@ const repository = {
 const bug = { id: 1, name: "bug", color: "d73a4a", description: "" };
 const docs = { id: 2, name: "docs", color: "0075ca", description: "Words" };
 const team = { id: 9, name: "team/alpha", color: "ededed", description: "Whose it is" };
-const pull = (number, over = {}) => ({
+export const pull = (number, over = {}) => ({
   number,
   title: `Change ${number}`,
   body: `What change ${number} does.`,
@@ -80,8 +80,8 @@ const pull = (number, over = {}) => ({
   requested_reviewers: null,
   ...over,
 });
-const FOUR = pull(4, { labels: [bug, team], requested_reviewers: [me, null] });
-const THREE = pull(3, {
+export const FOUR = pull(4, { labels: [bug, team], requested_reviewers: [me, null] });
+export const THREE = pull(3, {
   title: "WIP: Change 3",
   user: me,
   mergeable: false,
@@ -97,7 +97,7 @@ const MERGED = pull(2, {
 });
 const CLOSED = pull(1, { state: "closed", closed_at: "2026-01-02T00:00:01Z" });
 
-const comment = (id, body, over = {}) => ({
+export const comment = (id, body, over = {}) => ({
   id,
   body,
   user: author,
@@ -263,7 +263,7 @@ export const serve = ({ change, viewed } = {}) => {
 };
 
 const listed = { state: "open" };
-const reference = { provider: "forgejo", host: HOST, projectId: "app", repository: "acme/app", number: 4 };
+export const reference = { provider: "forgejo", host: HOST, projectId: "app", repository: "acme/app", number: 4 };
 const carried = { ...listed, limit: 1, cursors: { [`${HOST} acme/app`]: "2026-01-02T00:00:04.000Z|1|4" } };
 const CASES = [
   { name: "the open ones", method: "list", input: listed },
@@ -285,51 +285,53 @@ const CASES = [
   { name: "a label that is not there", method: "setLabels", input: { ...reference, labels: ["nothing"], applied: true } },
 ];
 
-const recorded = [];
-for (const test of CASES) {
-  // Each case starts with nothing held.
-  const upstream = serve();
-  paged = test.paged === true;
-  broken = test.broken === true;
-  const said = await upstream.call((pullRequests) => pullRequests[test.method](test.input, test.options));
-  recorded.push({ ...test, answer: said, asked: upstream.taken() });
-  console.log(test.name, said.error ? JSON.stringify(said.error).slice(0, 300) : "ok");
-  await upstream.dispose();
-}
-writeExpected("forgejo", recorded);
-
-// Files ticked as viewed, which the server keeps for this host.
-const VIEW_DIFF = [
-  "diff --git a/src/a.ts b/src/a.ts\nindex 1111111..2222222 100644\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-one\n+two\n",
-  "diff --git a/src/b.ts b/src/b.ts\nindex 3333333..4444444 100644\n--- a/src/b.ts\n+++ b/src/b.ts\n@@ -1 +1 @@\n-one\n+two\n",
-  "diff --git a/src/gone.ts b/src/gone.ts\ndeleted file mode 100644\nindex 5555555..0000000\n--- a/src/gone.ts\n+++ /dev/null\n@@ -1 +0,0 @@\n-was\n",
-].join("");
-const scope = { provider: "forgejo", host: HOST, repository: `${HOST}/acme/app`, number: 4, viewer: "octo" };
-const mark = (path, revision) => ({ ...scope, path, revision });
-const MARKS = [mark("src/a.ts", "2222222"), mark("src/b.ts", "3333333"), mark("src/gone.ts", ""), mark("old.ts", null), mark("not-in-it.ts", "7777777")];
-const seen = { method: "filesViewed", input: reference };
-const tick = (files) => ({ method: "setFilesViewed", input: { ...reference, files } });
-const unshown = (path) => ({ path, viewed: true });
-const patched = (reply) => (method, path) => (path === `${REPO}/pulls/4.diff` ? reply : undefined);
-const patch = patched({ text: VIEW_DIFF });
-const VIEWED = [
-  { name: "ticked and unticked", change: patch, steps: [tick([unshown("src/a.ts"), { path: "src/b.ts", viewed: true, revision: "abc1234" }, unshown("src/gone.ts"), unshown("not-in-it.ts")]), seen, tick([{ path: "src/a.ts", viewed: false }]), seen] },
-  { name: "the head moved", marks: MARKS, change: patch, steps: [seen] },
-  { name: "the patch cannot be read", marks: MARKS, change: patched({ status: 500, body: {} }), steps: [seen, tick([unshown("new.ts")]), seen] },
-  { name: "the reader cannot be told", change: (method, path) => (path === "user" ? { status: 401, body: {} } : undefined), steps: [seen, tick([unshown("src/a.ts")])] },
-];
-const viewed = [];
-for (const { change, marks = [], ...test } of VIEWED) {
-  const rows = structuredClone(marks);
-  const reader = serve({ change, viewed: tickStore(rows) });
-  const steps = [];
-  for (const step of test.steps) {
-    const answered = await reader.call((pullRequests) => pullRequests[step.method](step.input));
-    if (answered.error) delete answered.error.cause;
-    steps.push({ ...step, answer: answered });
-    console.log(test.name, step.method, JSON.stringify(answered).slice(0, 300));
+if (process.argv[1].endsWith("/forgejo.mjs")) {
+  const recorded = [];
+  for (const test of CASES) {
+    // Each case starts with nothing held.
+    const upstream = serve();
+    paged = test.paged === true;
+    broken = test.broken === true;
+    const said = await upstream.call((pullRequests) => pullRequests[test.method](test.input, test.options));
+    recorded.push({ ...test, answer: said, asked: upstream.taken() });
+    console.log(test.name, said.error ? JSON.stringify(said.error).slice(0, 300) : "ok");
+    await upstream.dispose();
   }
-  await reader.dispose();
-  viewed.push({ name: test.name, marks, steps, rows, asked: reader.taken() });
+  writeExpected("forgejo", recorded);
+
+  // Files ticked as viewed, which the server keeps for this host.
+  const VIEW_DIFF = [
+    "diff --git a/src/a.ts b/src/a.ts\nindex 1111111..2222222 100644\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-one\n+two\n",
+    "diff --git a/src/b.ts b/src/b.ts\nindex 3333333..4444444 100644\n--- a/src/b.ts\n+++ b/src/b.ts\n@@ -1 +1 @@\n-one\n+two\n",
+    "diff --git a/src/gone.ts b/src/gone.ts\ndeleted file mode 100644\nindex 5555555..0000000\n--- a/src/gone.ts\n+++ /dev/null\n@@ -1 +0,0 @@\n-was\n",
+  ].join("");
+  const scope = { provider: "forgejo", host: HOST, repository: `${HOST}/acme/app`, number: 4, viewer: "octo" };
+  const mark = (path, revision) => ({ ...scope, path, revision });
+  const MARKS = [mark("src/a.ts", "2222222"), mark("src/b.ts", "3333333"), mark("src/gone.ts", ""), mark("old.ts", null), mark("not-in-it.ts", "7777777")];
+  const seen = { method: "filesViewed", input: reference };
+  const tick = (files) => ({ method: "setFilesViewed", input: { ...reference, files } });
+  const unshown = (path) => ({ path, viewed: true });
+  const patched = (reply) => (method, path) => (path === `${REPO}/pulls/4.diff` ? reply : undefined);
+  const patch = patched({ text: VIEW_DIFF });
+  const VIEWED = [
+    { name: "ticked and unticked", change: patch, steps: [tick([unshown("src/a.ts"), { path: "src/b.ts", viewed: true, revision: "abc1234" }, unshown("src/gone.ts"), unshown("not-in-it.ts")]), seen, tick([{ path: "src/a.ts", viewed: false }]), seen] },
+    { name: "the head moved", marks: MARKS, change: patch, steps: [seen] },
+    { name: "the patch cannot be read", marks: MARKS, change: patched({ status: 500, body: {} }), steps: [seen, tick([unshown("new.ts")]), seen] },
+    { name: "the reader cannot be told", change: (method, path) => (path === "user" ? { status: 401, body: {} } : undefined), steps: [seen, tick([unshown("src/a.ts")])] },
+  ];
+  const viewed = [];
+  for (const { change, marks = [], ...test } of VIEWED) {
+    const rows = structuredClone(marks);
+    const reader = serve({ change, viewed: tickStore(rows) });
+    const steps = [];
+    for (const step of test.steps) {
+      const answered = await reader.call((pullRequests) => pullRequests[step.method](step.input));
+      if (answered.error) delete answered.error.cause;
+      steps.push({ ...step, answer: answered });
+      console.log(test.name, step.method, JSON.stringify(answered).slice(0, 300));
+    }
+    await reader.dispose();
+    viewed.push({ name: test.name, marks, steps, rows, asked: reader.taken() });
+  }
+  writeExpected("forgejo_viewed", viewed);
 }
-writeExpected("forgejo_viewed", viewed);
