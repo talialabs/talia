@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use talia_native::app::pages::Page;
 use talia_native::app::{App, Main};
 use talia_native::issues_scenes;
+use talia_native::pull_checks_scenes;
 use talia_native::pull_head_scenes::detail;
 use talia_native::pull_review_scenes::{talk_activity, talk_detail};
 use talia_native::scenes::NOW;
@@ -285,18 +286,15 @@ fn a_checkout_here_switches_the_repository_and_a_lost_answer_may_have_done_it() 
     assert!(main_of(&runtime).new_draft().is_some());
 }
 
-/// Goes back to the pull requests and opens the page of `number`, of which a checkout may be
-/// asked as of the one before.
-fn turn_to(runtime: &mut Runtime<App>, number: u64) -> Value {
+/// Goes back to the pull requests and opens the page of `number`, which the host says is `of`.
+fn turn_to(runtime: &mut Runtime<App>, number: u64, mut of: Value) {
     let main = runtime.state.main_mut().expect("the main screen");
     main.open_page(Page::Pulls);
     settle(runtime);
     press(runtime, &row(number));
-    let mut other = detail();
-    other["url"] = format!("https://github.com/Harbour/Lighthouse/pull/{number}").into();
-    reply(runtime, "pullRequests.detail", Ok(other.clone()));
+    of["url"] = format!("https://github.com/Harbour/Lighthouse/pull/{number}").into();
+    reply(runtime, "pullRequests.detail", Ok(of));
     reply(runtime, "pullRequests.activity", Ok(talk_activity()));
-    other["url"].clone()
 }
 
 fn open_thread(runtime: &Runtime<App>) -> String {
@@ -311,18 +309,22 @@ fn what_is_asked_of_another_pull_request_does_not_land_in_a_checkout() {
     let url = detail()["url"].clone();
     reply(&mut runtime, PREPARE, Ok(prepared(&url)));
     let checked_out = open_thread(&runtime);
-    turn_to(&mut runtime, 42);
+    turn_to(&mut runtime, 42, detail());
     pick(&mut runtime, "pull-explain");
     assert_ne!(open_thread(&runtime), checked_out);
-    // One that is still being checked out, the other way round.
-    turn_to(&mut runtime, 42);
+    // One that is still being checked out, the other way round: a failing check of the other is
+    // handed on while the answer is out.
+    turn_to(&mut runtime, 42, detail());
     pick(&mut runtime, "pull-checkout-worktree");
     assert_eq!(asked(&runtime, PREPARE).len(), 2);
     let preparing = open_thread(&runtime);
-    turn_to(&mut runtime, 44);
-    pick(&mut runtime, "pull-explain");
+    turn_to(&mut runtime, 44, pull_checks_scenes::detail());
+    press(&mut runtime, "pull-checks");
+    press(&mut runtime, "pull-fix:1");
     assert_ne!(open_thread(&runtime), preparing);
     assert_ne!(open_thread(&runtime), checked_out);
+    let words = main_of(&runtime).draft_words();
+    assert!(words.contains("Fix the failing check"), "{words}");
 }
 
 #[test]
