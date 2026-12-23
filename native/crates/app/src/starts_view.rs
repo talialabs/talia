@@ -3,7 +3,6 @@
 
 mod approval;
 mod create;
-mod publish;
 mod pull;
 mod repositories;
 
@@ -64,7 +63,6 @@ fn switch_line(
 pub(crate) fn dialog(app: &App, main: &Main, dark: bool, high: f32, layer: &mut Vec<El>) {
     pull::dialog(app, main, dark, layer);
     create::dialog(app, main, dark, layer);
-    publish::dialog(app, main, dark, high, layer);
     approval::dialog(app, main, dark, high, layer);
 }
 

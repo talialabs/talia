@@ -142,21 +142,17 @@ pub fn beside(look: &Look, main: &Main, branch: El) -> El {
             look.muted
         })
     });
-    // With no origin the branch can be published instead.
-    let publishes = !busy
-        && main.can_publish()
-        && repository(main).is_some_and(|status| status.ref_name.is_some());
     let push = match why {
-        _ if publishes => push
-            .label("Publish repository")
+        _ if main.can_publish() && !busy => square("git-push-button", "Publish repository")
             .focusable(true)
             .hover_fill(look.hover)
             .help("Publish repository")
             .on_press(|app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    main.open_publish();
+                    main.open_publish_dialog();
                 }
-            }),
+            })
+            .child(icon(&icons::PUSH_CLOUD, 14.0).color(look.muted)),
         Some(why) => push.aria_disabled(true).help(why),
         None => push
             .focusable(true)
@@ -419,16 +415,10 @@ fn menu(look: &Look, main: &Main, status: &Status) -> El {
                 .as_ref()
                 .map(|item| choice(look, "git-sync", &icons::SYNC, item, None, Main::sync)),
         )
-        .children(main.can_publish().then(|| {
-            let item = Item {
-                label: "Publish repository...".to_owned(),
-                why: main
-                    .git_busy()
-                    .then(|| "Git action in progress.".to_owned()),
-            };
-            let sign = &icons::PUSH_CLOUD;
-            choice(look, "git-publish", sign, &item, None, Main::open_publish)
-        }))
+        .children(
+            main.can_publish()
+                .then(|| publish_row(look, main.git_busy())),
+        )
         .children(detached.map(|words| warning(words, look.waiting)))
         .children(behind.map(|words| warning(words, look.waiting)))
         .children(
@@ -441,6 +431,36 @@ fn menu(look: &Look, main: &Main, status: &Status) -> El {
             };
             main.commits.menu = false;
             true
+        })
+}
+
+/// The list's last row for a repository with no place to push to.
+fn publish_row(look: &Look, busy: bool) -> El {
+    let line = row()
+        .key("git-publish")
+        .role("menuitem")
+        .label("Publish repository...")
+        .h(28.0)
+        .px(8.0)
+        .gap(8.0)
+        .radius(7.0)
+        .items_center()
+        .child(icon(&icons::PUSH_CLOUD, 14.0).color(look.muted))
+        .child(
+            text("Publish repository...")
+                .font(TINY_MEDIUM)
+                .color(if busy { look.faint } else { look.text })
+                .grow(1.0),
+        );
+    if busy {
+        return line.aria_disabled(true);
+    }
+    line.focusable(true)
+        .hover_fill(look.hover)
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.open_publish_dialog();
+            }
         })
 }
 

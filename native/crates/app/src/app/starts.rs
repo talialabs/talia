@@ -3,7 +3,6 @@
 
 pub(crate) mod approval;
 pub(crate) mod create;
-pub(crate) mod publish;
 pub(crate) mod pull;
 mod repositories;
 
@@ -39,8 +38,6 @@ pub struct State {
     pub pulls: pull::Pulls,
     /// A new project, or a repository looked up to clone it.
     pub making: create::Making,
-    /// The dialog that publishes the open folder, and the publishes that run.
-    pub publishing: publish::State,
     pub approval: approval::State,
     /// The repositories of the projects of several, by the project's id.
     pub repositories: HashMap<String, talia_native_client::starts::repositories::Folders>,

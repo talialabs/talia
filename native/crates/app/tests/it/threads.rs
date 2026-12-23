@@ -522,7 +522,7 @@ fn an_opened_thread_can_be_written_to_at_once() {
 }
 
 /// The row of a thread in the sidebar.
-fn row_of(runtime: &Runtime<App>, thread: &str) -> [f32; 4] {
+pub(crate) fn row_of(runtime: &Runtime<App>, thread: &str) -> [f32; 4] {
     let card = format!("{thread}/card");
     let elements = runtime.elements();
     let found = elements.iter().find(|one| one.path.ends_with(&card));
@@ -1512,14 +1512,16 @@ fn a_side_chat_has_no_row_and_the_thread_above_leads_to_its_question_on_the_real
     });
     settle(&mut runtime);
     assert_eq!(aside(&runtime), Some(Section::Unlisted));
-    let open = runtime.elements().iter().find_map(|one| {
-        let it = one.label.as_deref() == Some("Open An aside");
-        it.then_some(one.rect)
-    });
-    let [x, y, w, h] = open.expect("the way to the side chat");
-    press_at(&mut runtime, x + w / 2.0, y + h / 2.0);
+    // The approval is a card of the thread above, which leads to the side chat it is from.
     until(&mut runtime, "the card", |runtime| {
-        runtime.find("approve").is_some()
+        let mut elements = runtime.elements().into_iter();
+        let card = elements.any(|one| one.label.as_deref() == Some("Approval from An aside"));
+        card && runtime.find("open-child").is_some()
+    });
+    settle(&mut runtime);
+    runtime.click("open-child");
+    until(&mut runtime, "the side chat beside", |runtime| {
+        runtime.find("side-field-thread-aside").is_some() && runtime.find("approve").is_some()
     });
     runtime.click("approve");
     until(&mut runtime, "the answer to be heard", |runtime| {

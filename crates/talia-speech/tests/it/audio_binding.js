@@ -3,7 +3,7 @@
 // library is made up. A model's file says how it behaves, and every call that
 // matters is written beside the library, so that two runs can be compared.
 // The upstream recording uses this file too (tests/upstream/record-reading.mjs).
-const { appendFileSync, readFileSync } = require("node:fs");
+const { appendFileSync, readFileSync, writeFileSync } = require("node:fs");
 const { basename, dirname, join } = require("node:path");
 
 const load = (libraryPath) => {
@@ -106,6 +106,11 @@ const load = (libraryPath) => {
         const { audio, text, language, options } = request;
         note(model, "align", text, language, options, audio.frames, audio.rate, audio.samples[0]);
         if (model.broken) return fail("the made-up aligner broke");
+        // A native call that takes long, and says which process is in it.
+        if (/stall/i.test(text)) {
+          writeFileSync(join(folder, "align.pid"), String(process.pid));
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20_000);
+        }
         // Each word an equal share of the audio, with a gap at both ends.
         const words = text.split(" ");
         const share = Math.floor(audio.frames / words.length);

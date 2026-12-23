@@ -34,7 +34,7 @@ const UNAVAILABLE: Reason = "unavailable";
 const MISSING: Reason = "missing-model";
 
 /// A process and the model it has loaded.
-struct Worker {
+pub(crate) struct Worker {
     child: Child,
     model: Option<String>,
     languages: Vec<String>,
@@ -70,9 +70,9 @@ impl Resident {
     }
 
     /// Ends the process, after whoever uses it; with `only`, when it holds
-    /// that model.
-    async fn end(&self, only: Option<&str>) {
-        let mut held = self.0.held.lock().await;
+    /// that model. Until what is returned is dropped, none is started.
+    async fn end(&self, only: Option<&str>) -> Quiet {
+        let mut held = Arc::clone(&self.0.held).lock_owned().await;
         let holds = |only| {
             held.as_ref()
                 .is_some_and(|w| w.model.as_deref() == Some(only))
@@ -80,12 +80,21 @@ impl Resident {
         if only.is_none_or(holds) {
             *held = None;
         }
+        held
     }
 }
+
+/// A [`Resident`] nobody can use while this is kept.
+pub(crate) type Quiet = OwnedMutexGuard<Option<Worker>>;
 
 impl Drop for Turn {
     fn drop(&mut self) {
         let turn = self.resident.0.turns.fetch_add(1, Ordering::SeqCst) + 1;
+        // A question that was given up leaves a process that cannot answer:
+        // it goes now, with what it holds.
+        if self.held.as_mut().is_some_and(|w| !w.child.alive()) {
+            *self.held = None;
+        }
         if self.held.is_none() || tokio::runtime::Handle::try_current().is_err() {
             return;
         }
@@ -113,20 +122,21 @@ pub(crate) struct Readers {
 }
 
 impl Readers {
-    /// Lets the speaking model `id` go, after what it reads.
-    pub(crate) async fn unload(&self, id: &str) {
+    /// Lets the model `id` go, after what it does. Keep what is returned
+    /// until its files are gone: a reading that waits would load them again.
+    pub(crate) async fn unload(&self, id: &str) -> Quiet {
         if id == WORD_TIMING_MODEL_ID {
-            self.timing.end(None).await;
+            self.timing.end(None).await
         } else {
-            self.speaking.end(Some(id)).await;
+            self.speaking.end(Some(id)).await
         }
     }
 
     /// The server is ending: what runs is given up and nothing more is loaded.
     pub(crate) async fn close(&self) {
         self.closing.cancel();
-        self.speaking.end(None).await;
-        self.timing.end(None).await;
+        drop(self.speaking.end(None).await);
+        drop(self.timing.end(None).await);
     }
 }
 
@@ -135,7 +145,8 @@ struct Ground {
     node: std::ffi::OsString,
     host: PathBuf,
     /// The library in the engine's folder, and `koffi` beside it: both are
-    /// named by their path, and nothing else is looked for.
+    /// named by their path. [`Runtime::ready`] has seen that no file of the
+    /// folder is missing, so `koffi` finds its binary there too.
     library: PathBuf,
     koffi: PathBuf,
     backend: &'static str,
@@ -147,10 +158,6 @@ impl Ground {
         let koffi = root.join("node_modules/koffi/package.json");
         if !runtime.ready() {
             return Err(MISSING);
-        }
-        if !koffi.is_file() {
-            tracing::warn!("the engine of reading aloud is not whole");
-            return Err(UNAVAILABLE);
         }
         let node = speech.node_program().await.map_err(|reason| {
             tracing::warn!(%reason, "no local model can read aloud");
@@ -356,14 +363,6 @@ async fn speak(speech: &Speech, request: &Request, out: &mpsc::Sender<Part>) -> 
         () = readers.closing.cancelled() => Err(UNAVAILABLE),
         spoken = say(&mut turn, &ground, &voice, definition, request, out) => spoken,
     };
-    // Whatever left the process unusable ends it.
-    if turn
-        .held
-        .as_mut()
-        .is_some_and(|worker| !worker.child.alive())
-    {
-        *turn.held = None;
-    }
     spoken
 }
 
@@ -681,5 +680,21 @@ mod tests {
         assert_eq!(language("PT", &has), Some("pt-BR"));
         assert_eq!(language("pt-br", &has), Some("pt-BR"));
         assert_eq!(language("auto", &has), None);
+    }
+
+    #[tokio::test]
+    async fn no_reading_gets_a_model_that_is_being_removed() {
+        let readers = Readers::default();
+        let clock: Arc<dyn Clock> = Arc::new(talia_prims::clock::ManualClock::at(0));
+        let removing = readers.unload("kokoro-82m").await;
+        let next = readers.speaking.turn(clock, &readers.closing);
+        tokio::pin!(next);
+        tokio::select! {
+            biased;
+            _ = &mut next => panic!("a reading started during the removal"),
+            () = tokio::task::yield_now() => {}
+        }
+        drop(removing);
+        assert!(next.await.is_some());
     }
 }

@@ -1,0 +1,17 @@
+[
+  {
+    "language": "de-DE",
+    "formulas": [
+      { "tex": "a+b", "display": false },
+      { "tex": "a+b", "display": false },
+      { "tex": "a+b", "display": true },
+      { "tex": "\\bad", "display": false },
+      { "tex": "nomath", "display": false }
+    ]
+  },
+  { "language": "de", "formulas": [{ "tex": "c", "display": false }] },
+  { "language": "FR-ca", "formulas": [{ "tex": "c", "display": false }] },
+  { "language": "xx", "formulas": [{ "tex": "d", "display": false }] },
+  { "language": "fr", "formulas": [{ "tex": "e", "display": true }] },
+  { "language": "en", "formulas": [] }
+]

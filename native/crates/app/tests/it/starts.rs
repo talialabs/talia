@@ -510,7 +510,7 @@ fn a_new_project_is_made_once_and_published() {
     let published = sent(&runtime, "sourceControl.publishRepository");
     assert_eq!(
         published.last().expect("a publish").1,
-        json!({"cwd": root, "provider": "github", "repository": "keeper/the-lamp-room",
+        json!({"cwd": root, "provider": "github", "repository": "github.com/keeper/the-lamp-room",
             "visibility": "private"})
     );
     let main = runtime.state.main().expect("the main screen");
@@ -522,9 +522,23 @@ fn a_new_project_is_made_once_and_published() {
         Err(refused("The name is taken.")),
     );
     assert_eq!(said(&runtime, "Could not create the GitHub repository"), 1);
+    let words = "The name is taken. keeper/the-lamp-room may have been created";
+    assert!(
+        runtime
+            .elements()
+            .into_iter()
+            .any(|one| { one.accessible_name.is_some_and(|name| name.contains(words)) })
+    );
     // The notice is the one place to publish it again.
     let before = sent(&runtime, "sourceControl.publishRepository").len();
     press(&mut runtime, "action");
+    // It looks first: a folder with a remote by now is not published again.
+    assert_eq!(
+        sent(&runtime, "sourceControl.publishRepository").len(),
+        before
+    );
+    let status = json!({"isRepo": true, "hasPrimaryRemote": false});
+    heard(&mut runtime, "vcs.refreshStatus", Ok(status));
     let again = sent(&runtime, "sourceControl.publishRepository");
     assert_eq!(again.len(), before + 1);
     assert_eq!(again[before].1, again[before - 1].1);
@@ -581,93 +595,6 @@ fn the_keys_reach_every_way_to_add_a_project() {
     runtime.key(KeyEvent::from(Key::Enter));
     settle(&mut runtime);
     assert!(element(&runtime, "lookup-repository").is_some());
-}
-
-#[test]
-fn a_folder_with_no_origin_is_published_once_and_says_what_came_of_it() {
-    let mut runtime = scene("start-publish");
-    // The field is named for what the host calls the first part of a repository's path.
-    assert!(
-        runtime.elements().into_iter().any(|one| {
-            one.role == "textbox" && one.accessible_name.as_deref() == Some("Owner")
-        })
-    );
-    press(&mut runtime, "publish-go");
-    // While it runs there is no second press, and the form says what was sent.
-    assert!(element(&runtime, "publish-go").expect("it").disabled);
-    runtime.click("publish-go");
-    for key in ["publish-public", "publish-https", "publish-host:gitlab"] {
-        assert!(element(&runtime, key).expect("it").disabled, "{key}");
-        runtime.click(key);
-    }
-    runtime.click("publish-name");
-    type_in(&mut runtime, "x");
-    let main = main_of(&runtime);
-    // Commit and push wait for it.
-    assert!(main.git_busy());
-    let dialog = main.starts.publishing.dialog.as_ref().expect("the dialog");
-    assert!(!dialog.public && !dialog.https);
-    assert_eq!(dialog.name.text, "lighthouse");
-    let sent_once = sent(&runtime, "sourceControl.publishRepository");
-    assert_eq!(sent_once.len(), 1);
-    assert_eq!(
-        sent_once[0].1,
-        json!({"cwd": "/work/lighthouse", "provider": "github",
-            "repository": "keeper/lighthouse", "visibility": "private",
-            "remoteName": "origin", "protocol": "ssh"})
-    );
-    let no = refused("The name is taken.");
-    heard(&mut runtime, "sourceControl.publishRepository", Err(no));
-    assert_eq!(
-        label(&runtime, "publish-error").as_deref(),
-        Some("Publish failed. The name is taken.")
-    );
-    press(&mut runtime, "publish-public");
-    press(&mut runtime, "publish-https");
-    press(&mut runtime, "publish-go");
-    let again = sent(&runtime, "sourceControl.publishRepository");
-    assert_eq!(again.len(), 2);
-    assert_eq!(again[1].1["visibility"], "public");
-    assert_eq!(again[1].1["protocol"], "https");
-    // A lost answer is not a failure that is safe to try again.
-    let lost = Refusal {
-        tag: NOT_REACHED.to_owned(),
-        text: "The connection broke before the server answered.".to_owned(),
-    };
-    heard(&mut runtime, "sourceControl.publishRepository", Err(lost));
-    assert_eq!(
-        label(&runtime, "publish-error").as_deref(),
-        Some(
-            "No answer from the server. The server did not answer. The repository may have been \
-             created: check GitHub before you publish again."
-        )
-    );
-    // Once the folder has its `origin`, there is no press that would make a second repository.
-    let folder_has_origin = |runtime: &mut Runtime<App>, yes: bool| {
-        let local = json!({"isRepo": true, "refName": "feat/fog-signal",
-            "hasPrimaryRemote": yes, "workingTree": {"files": []}});
-        runtime.update(|app, _| {
-            let main = app.main_mut().expect("the main screen");
-            main.heard_git(&json!({"_tag": "snapshot", "local": local, "remote": null}));
-        });
-        settle(runtime);
-    };
-    folder_has_origin(&mut runtime, true);
-    assert!(element(&runtime, "publish-go").expect("it").disabled);
-    folder_has_origin(&mut runtime, false);
-    press(&mut runtime, "publish-go");
-    let answer = json!({"repository": {"provider": "github",
-            "nameWithOwner": "keeper/lighthouse",
-            "url": "https://github.com/keeper/lighthouse"},
-        "remoteName": "origin", "remoteUrl": "https://github.com/keeper/lighthouse.git",
-        "branch": "feat/fog-signal", "status": "pushed"});
-    heard(&mut runtime, "sourceControl.publishRepository", Ok(answer));
-    assert_eq!(
-        label(&runtime, "publish-done").as_deref(),
-        Some("feat/fog-signal is now live on GitHub. keeper/lighthouse")
-    );
-    press(&mut runtime, "publish-finish");
-    assert!(element(&runtime, "publish-dialog").is_none());
 }
 
 #[test]
@@ -810,24 +737,12 @@ fn a_command_that_runs_past_its_box_says_so_outside_it() {
 }
 
 #[test]
-fn the_buttons_of_the_dialogs_stay_in_the_smallest_window() {
-    let long = "start-commands-long";
-    let dialogs = [
-        (long, ["layout-title", "layout-buttons"]),
-        ("start-publish", ["publish-head", "publish-buttons"]),
-    ];
-    for (name, keys) in dialogs {
-        let mut runtime = scene_in(name, (640.0, 420.0), || talia_native::scenes::NOW);
-        if name == "start-publish" {
-            press(&mut runtime, "publish-advanced");
-            press(&mut runtime, "publish-go");
-            let no = refused("The name is taken. Pick another one, or delete the old one first.");
-            heard(&mut runtime, "sourceControl.publishRepository", Err(no));
-        }
-        for key in keys {
-            let [_, y, _, h] = element(&runtime, key).expect(key).rect;
-            assert!(y >= 0.0 && y + h <= 420.0, "{key}: {y} + {h}");
-        }
+fn the_buttons_of_the_dialog_of_commands_stay_in_the_smallest_window() {
+    let small = (640.0, 420.0);
+    let runtime = scene_in("start-commands-long", small, || talia_native::scenes::NOW);
+    for key in ["layout-title", "layout-buttons"] {
+        let [_, y, _, h] = element(&runtime, key).expect(key).rect;
+        assert!(y >= 0.0 && y + h <= small.1, "{key}: {y} + {h}");
     }
 }
 

@@ -93,7 +93,7 @@ pub fn discovery() -> Call {
 }
 
 /// Whether the pickers offer a host: only GitHub until the settings turn others on.
-pub(super) fn offered(settings: &Value, host: &Host) -> bool {
+fn offered(settings: &Value, host: &Host) -> bool {
     let set = &settings["offeredSourceControlProviders"][host.kind];
     set.as_bool().unwrap_or(host.kind == "github")
 }
@@ -260,6 +260,13 @@ pub fn create(name: &str) -> Call {
 /// `sourceControl.publishRepository`, private, for a project just made.
 #[must_use]
 pub fn publish(cwd: &str, host: &Host, repository: &str) -> Call {
+    // With the host in front, a server set to another one (`GH_HOST`) still makes it on GitHub.
+    // Only an `owner/name` can carry it: a bare name would be read as the owner.
+    let repository = if host.kind == "github" && repository.split('/').count() == 2 {
+        format!("github.com/{repository}")
+    } else {
+        repository.to_owned()
+    };
     let payload = json!({
         "cwd": cwd, "provider": host.kind, "repository": repository, "visibility": "private",
     });
