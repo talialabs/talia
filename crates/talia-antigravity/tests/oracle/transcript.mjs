@@ -1,6 +1,6 @@
 // Writes tests/fixtures/transcript.json: what upstream reads out of the record
-// `agy` keeps of a subagent, and which record it takes for which call. A
-// `read` case is a profile: files below `antigravity-acp/brain` and the rows of
+// `agy` keeps of a subagent, which record it takes for which call, and what it
+// says the helpers of that call did. A `read` case is a profile: files below `antigravity-acp/brain` and the rows of
 // the parent's database.
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -246,6 +246,24 @@ const readCases = [
   read("a child whose session the call said", transcript(A, says("A", 1)), { childSessionId: A }),
   read("a session that is no id", transcript(A, says("A", 1)), { childSessionId: "../x" }),
   read("an empty transcript", transcript(A), { childSessionId: A }),
+  read("the steps of a child", {
+    ...record(A),
+    ...launched(A),
+    ...transcript(
+      A,
+      step(0, "SYSTEM_MESSAGE", { content: "Read A" }),
+      planner(1, { content: "c".repeat(5_000), status: "DONE", tool_calls: [call("run_command", text({ CommandLine: "x".repeat(2_000) })), call("none"), call("odd", "a string")] }),
+      step(2, "ERROR_MESSAGE", { error: "boom", status: "ERROR" }),
+      step(3, "CHECKPOINT"),
+      step(4, "SYSTEM_MESSAGE", { content: "Read A" }),
+    ),
+  }),
+  read("a child with more than is read", {
+    ...record(A),
+    ...launched(A),
+    ...transcript(A, ...Array.from({ length: 300 }, (_, i) => result(i, "r".repeat(1_000)))),
+  }),
+  read("a child with a record and no transcript", { ...record(A), ...launched(A) }),
   read("a long transcript", transcript(A, ...Array.from({ length: 400 }, (_, i) => result(i, "r".repeat(1_000))), planner(400, { content: "end" })), { childSessionId: A }),
   read("a batch by its planner step", bothSaid, auto, [plannerStep(3, ["p1", "invoke_subagent"], ["x", "other"]), invokeStep(4, "p0", one), invokeStep(5, "p1", two)]),
   read("a planner step with two calls", bothSaid, auto, [plannerStep(3, ["p1", "invoke_subagent"], ["p2", "invoke_subagent"]), invokeStep(5, "p1", two)]),
@@ -281,8 +299,9 @@ const answer = async ({ name, files, rows, query }) => {
     database.close();
   }
   const found = await Effect.runPromise(Work.readAntigravitySubagentTranscript({ profileDirectory: root, ...query }));
+  const children = await Effect.runPromise(Work.readAntigravityChildWork({ profileDirectory: root, ...query }));
   fs.rmSync(root, { recursive: true, force: true });
-  return { name, files, rows, query, found: plain(found) };
+  return { name, files, rows, query, found: plain(found), children: plain(children) };
 };
 
 const out = { entries, reads: [] };

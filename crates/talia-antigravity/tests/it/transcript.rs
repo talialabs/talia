@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use talia_acp::flavor::{EntryContent, SiblingLaunch, TranscriptEntry, TranscriptQuery};
 use talia_acp::model::CallStatus;
 use talia_acp::testing::{Agent, Session, settle, soon};
+use talia_antigravity::child_work::child_work;
 use talia_antigravity::transcript::{Options, subagent_transcript, transcript_entries};
 use talia_provider::AdapterEvent;
 
@@ -213,6 +214,9 @@ fn a_call_is_matched_with_its_record_as_upstream_matches_it() {
                 .collect(),
             finalize: asked["finalize"] == true,
         };
+        // `orchestration.getNativeChildWork` answers from the same records.
+        let children = child_work(&root, &query);
+        assert_eq!(json!(children), case["children"], "{}", case["name"]);
         let read = subagent_transcript(&root, &query);
         let entries: Vec<Value> = read.entries.iter().map(shown).collect();
         assert_eq!(json!(entries), case["found"]["entries"], "{}", case["name"]);
