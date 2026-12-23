@@ -2,6 +2,7 @@
 
 use rune::{Key, KeyEvent, PointerButton, Runtime};
 use talia_native::app::App;
+use talia_native::app::pulls::Chosen;
 use talia_native::pulls_scenes;
 
 use crate::pulls::{heard, press, row};
@@ -126,4 +127,32 @@ fn the_key_that_closes_a_tab_closes_the_shown_one_of_the_panel_first() {
     settle(&mut runtime);
     assert!(runtime.find("pulls-beside").is_none());
     assert!(runtime.find("pull-list").is_some());
+}
+
+#[test]
+fn the_panel_of_the_issues_page_holds_issues_and_pull_requests() {
+    let issue = |number: u64| format!("github github.com harbour/lighthouse {number}");
+    let mut runtime = scene("issue");
+    assert_eq!(tabs(&runtime), ["#41*"]);
+    press(&mut runtime, &format!("issue:{}", issue(38)));
+    assert_eq!(tabs(&runtime), ["#41", "#38*"]);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_pull_in_panel(Chosen {
+        project: "p1".to_owned(),
+        host: "github.com".to_owned(),
+        repository: "Harbour/Lighthouse".to_owned(),
+        number: 44,
+    });
+    settle(&mut runtime);
+    assert_eq!(tabs(&runtime), ["#41", "#38", "#44*"]);
+    heard(&mut runtime, "pullRequests.detail", pulls_scenes::detail());
+    assert!(runtime.find("pull-page").is_some());
+    assert!(runtime.find("issue-detail").is_none());
+    press(&mut runtime, &format!("panel-tab:{}", issue(41)));
+    assert_eq!(tabs(&runtime), ["#41*", "#38", "#44"]);
+    assert!(runtime.find("issue-detail").is_some());
+    assert!(runtime.find("pull-page").is_none());
+    press(&mut runtime, "panel-tab:github.com:Harbour/Lighthouse#44");
+    press(&mut runtime, "issue-close");
+    assert_eq!(tabs(&runtime), ["#41", "#38*"]);
 }
