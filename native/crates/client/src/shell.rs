@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
+use crate::alerts::Facts;
 use crate::time::{Millis, optional};
 use crate::wire::{Location, ModelSelection, Project, ShellItem, ShellSnapshot, Thread};
 
@@ -125,6 +126,8 @@ pub struct ThreadRow {
     /// When the running turn began.
     pub since: Option<Millis>,
     pub marks: Watermarks,
+    /// What decides whether it is worth telling (`alerts.rs`).
+    pub facts: Facts,
     /// The pull request its card names.
     pub pull: Option<crate::commits::pulls::PullRef>,
     /// Listed first, apart from how it is doing.
@@ -172,6 +175,7 @@ impl ThreadRow {
             at,
             since: (state == ThreadState::Working).then_some(at),
             marks: Watermarks::default(),
+            facts: Facts::default(),
             pull: None,
             pinned: false,
             settled: false,
@@ -368,6 +372,7 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             visited: thread.last_visited_at.clone(),
             completed: thread.latest_run_completed_at.clone(),
         },
+        facts: Facts::of(thread),
         pinned,
         settled: thread.settled_override.as_deref() == Some("settled"),
         can_archive: match thread.status.as_str() {

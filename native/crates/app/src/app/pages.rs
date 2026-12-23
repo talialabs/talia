@@ -8,6 +8,7 @@ use super::*;
 /// A page that exists.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
+    Usage,
     Issues,
     Workflows,
 }
@@ -29,6 +30,8 @@ impl Main {
         self.threads.menu = None;
         self.pages.open = Some(page);
         match page {
+            // `open_usage` asks for its numbers itself: it is told what time it is.
+            Page::Usage => {}
             Page::Issues => self.issues_opened(),
             // Followed by `sync_workflows`, which also stops when it is left.
             Page::Workflows => {}
