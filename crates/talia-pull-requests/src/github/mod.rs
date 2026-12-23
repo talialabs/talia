@@ -7,12 +7,14 @@ mod app;
 mod batch;
 mod credentials;
 mod errors;
+mod events;
 mod limits;
 mod pulls;
 pub(crate) mod rows;
 mod summary;
 mod transport;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
@@ -29,8 +31,8 @@ use tokio::sync::{OnceCell, Semaphore};
 pub use transport::{Answer, Transport};
 
 pub use credentials::{
-    Credential, GhProcess, HostSettings, NoSettings, environment_token, host_accounts_for,
-    is_github_host, normalize_host,
+    Credential, GhProcess, HostSettings, NoSettings, decoded_settings, environment_token,
+    host_accounts_for, is_github_host, normalize_host,
 };
 pub(crate) use errors::ACCESS_HINT_STAKES;
 pub use errors::{CredentialError, GitHubError, Source, credential_access_hint, retry_hint};
@@ -301,6 +303,9 @@ struct Inner {
     socket: OnceCell<Option<PathBuf>>,
     /// The last `etag` and answer of each polled REST read.
     validators: Mutex<IndexMap<String, Validator>>,
+    /// Until when a change stream is not asked for again: an account's on a
+    /// host, or one pull request's.
+    paused_feeds: Mutex<HashMap<String, i64>>,
     app: OnceLock<app::App>,
     batches: batch::Batches,
 }
@@ -423,6 +428,7 @@ impl GitHub {
             http: transport::Transport::default(),
             socket: OnceCell::new(),
             validators: Mutex::default(),
+            paused_feeds: Mutex::default(),
             app: OnceLock::new(),
             batches: batch::Batches::default(),
         }))
@@ -457,7 +463,7 @@ impl GitHub {
         }
         let credentials = &self.0.credentials;
         if self.app_for(host).is_some()
-            && credentials.saved(host)?.is_none()
+            && credentials.saved(host).await?.is_none()
             && !credentials.ruled(host, repository).await
         {
             match self.app_token(host).await {
@@ -475,6 +481,20 @@ impl GitHub {
             }
         }
         self.own_credential(host, repository).await
+    }
+
+    /// [`crate::AgentLogins`]'s token: never the app's sign-in.
+    pub(crate) async fn token_for_agent(
+        &self,
+        host: &str,
+        repository: &str,
+    ) -> Option<talia_provider::Secret> {
+        self.0.credentials.for_agent(host, repository).await
+    }
+
+    /// A variable of the server's environment, as `gh` is run with it.
+    pub(crate) fn variable(&self, name: &str) -> Option<String> {
+        self.0.credentials.env(name)
     }
 
     /// The same without the app's sign-in.

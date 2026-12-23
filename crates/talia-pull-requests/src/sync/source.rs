@@ -10,6 +10,7 @@ use talia_kernel::{Cause, DispatchOptions, EventFilter, Reactor};
 use talia_model::{
     CommandId, EventBody, InternalCommand, RunStatus, StoredEvent, Thread, ThreadId, TurnItem,
 };
+use talia_rules::{TurnItemFields, WorkStatus};
 use talia_settlement::closes_a_pull_request;
 use talia_store::{Error, Store};
 

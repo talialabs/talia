@@ -31,16 +31,25 @@ fn decoded(reference: &Value) -> Result<PullRequestRef, ReadFailure> {
     })
 }
 
+impl Listing {
+    /// A linked pull request as its host has it now, or `None` for one that is
+    /// neither on GitLab nor on Forgejo.
+    pub async fn linked_summary(&self, reference: &Value) -> Option<Result<Value, ReadFailure>> {
+        let number = reference["number"].as_u64().unwrap_or_default();
+        if let Some((glab, repository)) = self.on_gitlab(reference).await {
+            return Some(self.gitlab_summary(glab, &repository, number).await);
+        }
+        let (gt, repository) = self.on_forgejo(reference).await?;
+        Some(self.forgejo_summary(gt, &repository, number).await)
+    }
+}
+
 impl ProjectReads<'_> {
     pub(crate) async fn summary(&self, reference: &Value) -> Result<Value, ReadFailure> {
-        let number = reference["number"].as_u64().unwrap_or_default();
-        if !is_github(reference) {
-            if let Some((glab, repository)) = self.listing.on_gitlab(reference).await {
-                return self.listing.gitlab_summary(glab, &repository, number).await;
-            }
-            if let Some((gt, repository)) = self.listing.on_forgejo(reference).await {
-                return self.listing.forgejo_summary(gt, &repository, number).await;
-            }
+        if !is_github(reference)
+            && let Some(summary) = self.listing.linked_summary(reference).await
+        {
+            return summary;
         }
         self.summaries.linked(&decoded(reference)?).await
     }

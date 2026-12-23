@@ -82,7 +82,7 @@ impl World {
         let mut threads = self.threads.lock().unwrap();
         MemoryOverlay.apply(threads.get_mut(id.as_str()).unwrap(), &events);
         for event in events {
-            let _ = self.events.send((id.clone(), event.body));
+            let _ = self.events.send((id.clone(), event.body.clone()));
         }
         Ok(())
     }
@@ -200,6 +200,23 @@ async fn calm(syncer: &Arc<Syncer>, events: &mut UnboundedReceiver<(ThreadId, Ev
         syncer.follow(&id, &body).await;
         while let Ok((id, body)) = events.try_recv() {
             syncer.follow(&id, &body).await;
+        }
+    }
+}
+
+/// A summary against upstream's: what the sync and the thread read of it.
+/// Upstream's says who wrote it and for whom; ours says a little more.
+pub fn same_summary(ours: &Value, theirs: &Value) {
+    if theirs["error"].is_object() {
+        for name in ["reason", "detail", "operation"] {
+            assert_eq!(ours["error"][name], theirs["error"][name], "{name}: {ours}");
+        }
+        return;
+    }
+    let unread = ["observedAt", "projectId", "repository", "headSha"];
+    for (name, theirs) in theirs["ok"].as_object().unwrap() {
+        if !unread.contains(&name.as_str()) {
+            assert_eq!(ours["ok"].get(name), Some(theirs), "{name}: {ours}");
         }
     }
 }
@@ -364,11 +381,8 @@ async fn pull_requests_are_read_and_threads_told_as_upstream_does() {
         for (at, theirs) in theirs.iter().enumerate() {
             let ours = ours.get(at).map(plain).unwrap_or_default();
             let name = &case["name"];
-            assert_eq!(
-                serde_json::to_string_pretty(&ours).unwrap(),
-                serde_json::to_string_pretty(&plain(theirs)).unwrap(),
-                "{name}, entry {at}"
-            );
+            let theirs = plain(theirs);
+            assert_eq!(ours, theirs, "{name}, entry {at}: {ours:#}\n{theirs:#}");
         }
         assert_eq!(ours.len(), theirs.len(), "{}: {ours:#?}", case["name"]);
     }

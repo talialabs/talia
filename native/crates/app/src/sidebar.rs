@@ -12,14 +12,17 @@ use rune_kit::TextInput;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::shell::{Section, ThreadRow, ThreadState};
 use talia_native_client::threads::actions::RowAction;
+use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::time::{Millis, age, working};
 
 use crate::app::{App, Main, Screen};
 use crate::composer;
+use crate::environments;
+use crate::find_view;
 use crate::icons;
+use crate::keyboard_view;
 use crate::look::{BADGE, BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
-use crate::project_menu;
-use crate::settings_page;
+use crate::pages_view;
 
 pub const WIDTH: f32 = 256.0;
 /// The key of the field that renames a thread.
@@ -49,35 +52,27 @@ type Threads = Arc<[Arc<ThreadRow>]>;
 pub fn view(app: &App, main: &Main, dark: bool) -> El {
     let look = app.look(dark);
     if main.sidebar_hidden {
-        return rail(look);
+        return rail(main, look);
     }
-    let all = &main.view.shell.threads;
+    let all: Vec<&Arc<ThreadRow>> = { main.view.shell.threads.iter() }
+        .filter(|row| row.section != Section::Unlisted && main.in_scope(&row.project_id))
+        .collect();
     let these = |keep: &dyn Fn(&ThreadRow) -> bool| -> Threads {
-        all.iter().filter(|row| keep(row)).cloned().collect()
+        all.iter()
+            .filter(|row| keep(row))
+            .map(|row| Arc::clone(row))
+            .collect()
     };
-    let query = main.search.text.trim().to_lowercase();
-    let searching = !query.is_empty();
-    let listed = if searching {
-        these(&|row| {
-            row.section != Section::Unlisted
-                && (row.title.to_lowercase().contains(&query)
-                    || row.project.to_lowercase().contains(&query))
-        })
-    } else {
-        these(&|row| row.section == Section::Active)
-    };
-    let nothing = if searching {
-        "No threads found"
-    } else if all.iter().all(|row| row.section == Section::Unlisted) && main.view.shell.loaded {
-        "No threads yet."
-    } else {
-        ""
-    };
-    let list = if listed.is_empty() && !nothing.is_empty() {
-        col()
-            .pt(24.0)
-            .px(4.0)
-            .child(text(nothing).font(SMALL).color(look.muted).wrap())
+    let searching = !main.thread_query().is_empty();
+    let listed = these(&|row| row.section == Section::Active);
+    // Nothing runs, waits or is listed, and a settled thread says it only under a filter.
+    let none = main.view.shell.loaded
+        && all.iter().all(|row| row.section == Section::Settled)
+        && (all.is_empty() || !main.scoped_projects().is_empty());
+    let list = if searching {
+        find_view::results(app, main, dark)
+    } else if none {
+        find_view::no_threads(look, main)
     } else {
         cards("threads", listed, dark)
     };
@@ -85,6 +80,7 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
         col().px(8.0).children(
             [
                 (Shelf::Working, Section::Working),
+                (Shelf::Snoozed, Section::Snoozed),
                 (Shelf::Settled, Section::Settled),
             ]
             .into_iter()
@@ -117,7 +113,8 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
         )
         .children(shelves)
         .child(connection(look, &main.view.connection))
-        .child(settings_page::footer(look))
+        .child(environments::switcher(app, main, dark))
+        .child(pages_view::footer(look, main))
 }
 
 /// The row with the window's buttons on the left (macOS), and the way back and forth.
@@ -166,7 +163,7 @@ fn header(look: &Look, main: &Main) -> El {
         ))
 }
 
-fn rail(look: &Look) -> El {
+fn rail(main: &Main, look: &Look) -> El {
     col()
         .key("sidebar")
         .w(RAIL)
@@ -186,6 +183,7 @@ fn rail(look: &Look) -> El {
                 }
             },
         ))
+        .child(environments::sign(main, look))
 }
 
 /// A button that is only its icon.
@@ -226,12 +224,14 @@ fn search(look: &Look, main: &Main) -> El {
         .leading_icon(&icons::SEARCH)
         .leading_icon_size(14.0)
         .clear_button_label("Clear search")
+        .on_change(find_view::changed)
         .on_edit(|app: &mut App| match &mut app.screen {
             Screen::Main(main) => &mut main.search,
             Screen::Pairing(_) => &mut app.nowhere,
         })
         .build(&look.kit)
-        .key("search")
+        .key(find_view::FIELD)
+        .on_key_preview(keyboard_view::search_key)
         .fill(look.panel)
         .radius(8.0);
     let new = tool(
@@ -247,18 +247,7 @@ fn search(look: &Look, main: &Main) -> El {
             }
         },
     );
-    let projects = tool(
-        look,
-        project_menu::BUTTON,
-        &icons::FOLDER,
-        "Projects",
-        true,
-        |app, _| {
-            if let Some(main) = app.main_mut() {
-                main.toggle_projects();
-            }
-        },
-    );
+    let projects = find_view::scope_button(look, main);
     row()
         .px(8.0)
         .pt(4.0)
@@ -270,7 +259,10 @@ fn search(look: &Look, main: &Main) -> El {
 }
 
 fn cards(key: &str, threads: Threads, dark: bool) -> El {
-    let settled = threads.iter().all(|row| row.section == Section::Settled);
+    // The shelves of those that rest have a line for each.
+    let one_line = threads
+        .iter()
+        .all(|row| matches!(row.section, Section::Snoozed | Section::Settled));
     let keys = Arc::clone(&threads);
     col()
         .key(key)
@@ -278,7 +270,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
         .growth(GrowthSpec::default())
         .virtual_rows(
             threads.len(),
-            if settled { SLIM_PITCH } else { PITCH },
+            if one_line { SLIM_PITCH } else { PITCH },
             move |_: &App, index| {
                 let id = keys.get(index).map(|row| row.id.clone());
                 id.unwrap_or_default().into()
@@ -294,6 +286,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                 } else {
                     when(thread, app.now)
                 };
+                let snoozable = thread.can_snooze(app.now);
                 let version = (
                     (
                         &thread.title,
@@ -303,10 +296,11 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                         &main.environment,
                     ),
                     (
-                        thread.state as u8,
+                        thread.shown_state() as u8,
                         thread.section as u8,
                         thread.pinned,
-                        settled,
+                        (thread.settled, thread.retitling, snoozable),
+                        one_line,
                         chosen,
                         dark,
                     ),
@@ -318,7 +312,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                     None => el(),
                 };
                 let draw = |title: Option<El>| {
-                    if settled {
+                    if one_line {
                         col()
                             .h(SLIM_PITCH)
                             .py(2.0)
@@ -331,6 +325,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                             &when,
                             chosen,
                             title,
+                            snoozable,
                         ))
                     }
                 };
@@ -345,8 +340,12 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
 /// What a row says while its thread is being deleted.
 const DELETING: &str = "Deleting…";
 
-/// What the corner of a card counts: how long the turn has run, or how old the newest thing is.
+/// What the corner of a card counts: how long the turn has run, how long a snoozed thread sleeps,
+/// or how old the newest thing is.
 fn when(thread: &ThreadRow, now: Millis) -> String {
+    if let Some(snooze) = &thread.snooze {
+        return wake_label(snooze.until, now);
+    }
     match thread.since {
         Some(since) => working(now - since),
         None => age(thread.at, now),
@@ -356,6 +355,7 @@ fn when(thread: &ThreadRow, now: Millis) -> String {
 #[derive(Clone, Copy)]
 enum Shelf {
     Working,
+    Snoozed,
     Settled,
 }
 
@@ -367,6 +367,7 @@ fn shelf(look: &Look, main: &Main, which: Shelf, threads: Threads, dark: bool) -
     }
     let (name, asked) = match which {
         Shelf::Working => ("Working", main.working_open),
+        Shelf::Snoozed => ("Snoozed", main.snoozed_open),
         Shelf::Settled => ("Settled", main.settled_open),
     };
     let chosen = threads
@@ -377,6 +378,8 @@ fn shelf(look: &Look, main: &Main, which: Shelf, threads: Threads, dark: bool) -
     let press: fn(&mut App, &mut Tx) = match (which, open) {
         (Shelf::Working, true) => |app, _| set_shelf(app, Shelf::Working, false),
         (Shelf::Working, false) => |app, _| set_shelf(app, Shelf::Working, true),
+        (Shelf::Snoozed, true) => |app, _| set_shelf(app, Shelf::Snoozed, false),
+        (Shelf::Snoozed, false) => |app, _| set_shelf(app, Shelf::Snoozed, true),
         (Shelf::Settled, true) => |app, _| set_shelf(app, Shelf::Settled, false),
         (Shelf::Settled, false) => |app, _| set_shelf(app, Shelf::Settled, true),
     };
@@ -402,7 +405,7 @@ fn shelf(look: &Look, main: &Main, which: Shelf, threads: Threads, dark: bool) -
     let body = if open {
         let pitch = match which {
             Shelf::Working => PITCH,
-            Shelf::Settled => SLIM_PITCH,
+            Shelf::Snoozed | Shelf::Settled => SLIM_PITCH,
         };
         #[expect(clippy::cast_precision_loss, reason = "a height in points")]
         let height = (count as f32 * pitch).min(SHELF);
@@ -423,6 +426,7 @@ fn set_shelf(app: &mut App, which: Shelf, open: bool) {
     if let Some(main) = app.main_mut() {
         match which {
             Shelf::Working => main.working_open = Some(open),
+            Shelf::Snoozed => main.snoozed_open = Some(open),
             Shelf::Settled => main.settled_open = Some(open),
         }
     }
@@ -438,16 +442,22 @@ fn surface(look: &Look, row: El, thread: &ThreadRow, chosen: bool) -> El {
     let row = row
         .key("card")
         .role("listitem")
-        .label(format!("{}, {}", thread.title, spoken(thread.state)))
+        .label(format!(
+            "{}, {}",
+            thread.title,
+            spoken(thread.shown_state())
+        ))
         .focus_selected(chosen)
+        .hover_group()
         .radius(8.0)
         .fill(fill)
         .hover_fill(hover)
         .on_secondary_press({
             let id = id.clone();
             move |app: &mut App, at: PointerPress, _: &mut Tx| {
+                let now = app.now;
                 if let Some(main) = app.main_mut() {
-                    main.open_row_menu(&id, at);
+                    main.open_row_menu(&id, at, now);
                 }
             }
         })
@@ -514,16 +524,22 @@ fn card(
     when: &str,
     chosen: bool,
     field: Option<El>,
+    snoozable: bool,
 ) -> El {
     // A title the user need not look at now is lighter (`shouldRecedeThreadListRow`).
     let receded = !chosen
-        && !matches!(thread.state, ThreadState::NeedsInput)
-        && !matches!(thread.state, ThreadState::Completed | ThreadState::Failed);
+        && !matches!(thread.shown_state(), ThreadState::NeedsInput)
+        && !matches!(
+            thread.shown_state(),
+            ThreadState::Completed | ThreadState::Failed
+        );
     let (font, ink) = if receded {
         (BODY, look.title.alpha(0.75))
     } else {
         (TITLE, look.title)
     };
+    // While the server writes it another.
+    let ink = if thread.retitling { look.muted } else { ink };
     let top = row()
         .h(20.0)
         .gap(6.0)
@@ -538,15 +554,31 @@ fn card(
         )
         .children(thread.pinned.then(|| unpin(look, &thread.id)))
         // Over how the thread is doing: it is on its way out.
-        .child(corner(
-            look,
-            if when == DELETING {
-                ThreadState::Idle
-            } else {
-                thread.state
-            },
-            when,
-        ));
+        .child(
+            corner(
+                look,
+                if when == DELETING {
+                    ThreadState::Idle
+                } else {
+                    thread.shown_state()
+                },
+                when,
+            )
+            .group_opacity(1.0, 0.0),
+        );
+    // Over the corner, and as much of the line as they need, on the pointer's arrival.
+    let top = el()
+        .h(20.0)
+        .child(top.w_full())
+        .children((when != DELETING).then(|| {
+            row()
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h(20.0)
+                .justify_end()
+                .group_opacity(0.0, 1.0)
+                .child(actions(look, thread, snoozable))
+        }));
     let agent = if thread.provider == "claudeAgent" {
         icon(&icons::CLAUDE, 12.0).color(look.claude.alpha(0.6))
     } else {
@@ -586,6 +618,76 @@ fn card(
     surface(look, body, thread, chosen)
 }
 
+/// "Snooze thread" and "Settle" on a card (`SidebarThreadRow`).
+fn actions(look: &Look, thread: &ThreadRow, snoozable: bool) -> El {
+    let id = thread.id.clone();
+    let snooze = snoozable.then(|| {
+        small(look, "row-snooze", "Snooze thread")
+            .w(20.0)
+            .child(icon(&icons::CLOCK, 12.0).color(look.muted))
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                // From the keyboard there is no point to open at: beside the list's head.
+                let at = tx
+                    .press_point()
+                    .map_or((24.0, 120.0), |point| (point.window_x, point.window_y));
+                let now = app.now;
+                if let Some(main) = app.main_mut() {
+                    main.open_snooze_menu(&id, at, now);
+                }
+            })
+    });
+    let settle = (!thread.settled).then(|| {
+        small(look, "row-settle", "Settle thread")
+            .gap(4.0)
+            .px(6.0)
+            .child(icon(&icons::CHECK, 12.0).color(look.muted))
+            .child(text("Settle").font(TINY).color(look.muted))
+            .on_press(row_entry(&thread.id, RowAction::Settle))
+    });
+    row()
+        .gap(2.0)
+        .radius(6.0)
+        .fill(look.raised)
+        .children(snooze)
+        .children(settle)
+}
+
+/// "Un-settle thread" or "Wake thread now", where a line says how old or how long asleep.
+fn slim_action(look: &Look, thread: &ThreadRow) -> Option<El> {
+    let (words, sign, action) = match thread.section {
+        Section::Snoozed => ("Wake thread now", &icons::ALARM_OFF, RowAction::Wake),
+        Section::Settled => ("Un-settle thread", &icons::UNDO, RowAction::Unsettle),
+        _ => return None,
+    };
+    let button = small(look, "row-back", words)
+        .w(20.0)
+        .fill(look.raised)
+        .child(icon(sign, 14.0).color(look.muted))
+        .on_press(row_entry(&thread.id, action));
+    Some(button)
+}
+
+fn small(look: &Look, key: &str, words: &str) -> El {
+    row()
+        .key(key.to_owned())
+        .role("button")
+        .focusable(true)
+        .label(words)
+        .center()
+        .h(20.0)
+        .radius(4.0)
+        .hover_fill(look.hover)
+}
+
+fn row_entry(thread: &str, action: RowAction) -> impl Fn(&mut App) + 'static {
+    let id = thread.to_owned();
+    move |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.row_action(&id, action);
+        }
+    }
+}
+
 /// The mark of a pinned thread, which takes it off again (`SidebarThreadRow`).
 fn unpin(look: &Look, thread: &str) -> El {
     let id = thread.to_owned();
@@ -623,11 +725,33 @@ fn slim(look: &Look, thread: &ThreadRow, when: &str, chosen: bool, field: Option
             Some(field) => field,
             None => text(thread.title.as_str())
                 .font(font)
-                .color(ink)
+                .color(if thread.retitling { look.faint } else { ink })
                 .grow(1.0)
                 .truncate(),
         })
-        .child(text(when).font(TINY).color(look.faint));
+        .child(
+            match slim_action(look, thread).filter(|_| when != DELETING) {
+                Some(button) => el()
+                    .min_w(20.0)
+                    .child(
+                        row()
+                            .h(20.0)
+                            .items_center()
+                            .justify_end()
+                            .group_opacity(1.0, 0.0)
+                            .child(text(when).font(TINY).color(look.faint)),
+                    )
+                    .child(
+                        row()
+                            .absolute(0.0, 0.0)
+                            .w_full()
+                            .justify_end()
+                            .group_opacity(0.0, 1.0)
+                            .child(button),
+                    ),
+                None => text(when).font(TINY).color(look.faint),
+            },
+        );
     surface(look, line, thread, chosen)
 }
 
@@ -639,6 +763,7 @@ fn corner(look: &Look, state: ThreadState, when: &str) -> El {
         ThreadState::Working => (look.working, &icons::RUNNING, "Working"),
         ThreadState::Starting => (look.working, &icons::RUNNING, "Setting up"),
         ThreadState::Failed => (look.failed, &icons::FAILED, "Failed"),
+        ThreadState::Woke => (look.working, &icons::ALARM, "Woke"),
         ThreadState::Completed => (look.done, &icons::DONE, "Done"),
         ThreadState::Idle => return text(when).font(TINY).color(look.faint),
     };
@@ -709,6 +834,7 @@ fn spoken(state: ThreadState) -> &'static str {
         ThreadState::Working => "working",
         ThreadState::Starting => "connecting",
         ThreadState::Failed => "failed",
+        ThreadState::Woke => "woke from snooze",
         ThreadState::Completed => "completed",
         ThreadState::Idle => "idle",
     }
@@ -756,7 +882,7 @@ fn connection(look: &Look, state: &Connection) -> El {
                         }
                     }))
                     .child(button(look, "pair-again", "Pair again", |app, _| {
-                        app.pair_again();
+                        app.add_machine();
                     })),
             ),
         ),
@@ -764,7 +890,7 @@ fn connection(look: &Look, state: &Connection) -> El {
             "Not connected",
             reason,
             Some(if *pair_again {
-                button(look, "pair-again", "Pair again", |app, _| app.pair_again())
+                button(look, "pair-again", "Pair again", |app, _| app.add_machine())
             } else {
                 button(look, "retry", "Try now", |app, _| {
                     if let Some(main) = app.main_mut() {

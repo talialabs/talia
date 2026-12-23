@@ -174,7 +174,17 @@ fn answer_of(answer: &GraphQlAnswer, at: usize, host: &str) -> Result<Value, Git
     let problems = answer.problems.iter();
     let own = GraphQlAnswer {
         data: Value::Null,
-        problems: problems.filter(|it| of_this(&it.path)).cloned().collect(),
+        problems: problems
+            .filter(|it| of_this(&it.path))
+            .cloned()
+            .map(|mut it| {
+                // By the name it has when it is asked for alone.
+                if let Some(first) = it.path.as_mut().and_then(|path| path.first_mut()) {
+                    *first = json!("repository");
+                }
+                it
+            })
+            .collect(),
         date: answer.date,
         status: answer.status,
         host: answer.host.clone(),

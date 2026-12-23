@@ -4,6 +4,7 @@
 mod account;
 mod act;
 mod activity;
+mod agent_env;
 mod around;
 mod branch;
 mod breakdown;
@@ -48,6 +49,7 @@ mod viewed;
 mod watch;
 
 pub use activity::reactions;
+pub use agent_env::AgentLogins;
 pub use branch::BranchLookup;
 pub use clone::Repositories;
 pub use discovery::{Claims, Discovery};
@@ -63,4 +65,4 @@ pub use settlement::Settlement;
 pub use sign_in::SignIn;
 pub use summary::{ReadFailure, Reason, Summaries};
 pub use sync::{LinkedThreads, SyncHost, Syncer};
-pub use watch::{Fingerprint, WatchHost, WatchedThreads, Watcher};
+pub use watch::{Feeds, Fingerprint, WatchHost, WatchedThreads, Watcher};

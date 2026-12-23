@@ -605,8 +605,8 @@ impl Listing {
         &self,
         input: &Value,
     ) -> Result<Option<Fingerprint>, ReadFailure> {
-        // GitLab has no cheap read of what changed.
-        if self.on_gitlab(input).await.is_some() {
+        // GitLab's and Forgejo's are not read.
+        if self.on_gitlab(input).await.is_some() || self.on_forgejo(input).await.is_some() {
             return Ok(None);
         }
         let repository = self.addressed(input).await;
