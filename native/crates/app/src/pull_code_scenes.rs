@@ -8,13 +8,6 @@ use crate::{issues_scenes, pulls_scenes, scenes};
 
 pub const ALL: &[(&str, scenes::Scene)] = &[
     ("pull-code", |app| code(app, false)),
-    ("pull-code-folded", |app| {
-        code(app, false);
-        if let Some(main) = app.main_mut() {
-            // As the web app starts: every file folded.
-            main.keep_preference("diffFilesCollapsed", true.into());
-        }
-    }),
     ("pull-code-dark", |app| code(app, true)),
     ("pull-code-tree", |app| tree(app, false)),
 ];
