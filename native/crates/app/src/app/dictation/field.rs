@@ -474,6 +474,8 @@ mod tests {
             send: None,
             left: false,
             note: None,
+            edit: None,
+            line: Vec::new(),
             aimed: Some(Aimed {
                 field: Field::Draft,
                 at: At {
