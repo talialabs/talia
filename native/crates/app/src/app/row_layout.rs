@@ -3,6 +3,7 @@
 
 use rune::Key;
 use serde_json::Value;
+use talia_native_client::glance::preview::seed_of;
 use talia_native_client::row_layout::{Form, KEPT, KEPT_AT, Layout, Line, edited_at, newest_agent};
 use talia_native_client::shell::ThreadRow;
 
@@ -18,6 +19,16 @@ impl Main {
 }
 
 impl App {
+    /// Whether some project has copies on more than one machine
+    /// (`projectGroupsSpanEnvironments`).
+    pub(crate) fn projects_span_machines(&self, main: &Main) -> bool {
+        let groups = self.project_groups(main);
+        let mut servers =
+            { groups.iter() }.flat_map(|group| group.members.iter().map(|member| member.server));
+        let first = servers.next();
+        servers.any(|server| Some(server) != first)
+    }
+
     /// The place a card takes in the list before it has been measured.
     pub(crate) fn card_pitch(&self, server: &str, thread: &ThreadRow) -> f32 {
         let layout = self.main().map(Main::row_layout).unwrap_or_default();
@@ -51,6 +62,10 @@ pub struct Editor {
     mark: Option<(Line, usize)>,
     /// What the last move did, for a screen reader.
     said: String,
+    /// Whether the samples run on more than one machine, once chosen.
+    several: Option<bool>,
+    /// Of the mix of sample threads; without one they are the fixed ones.
+    seed: Option<u32>,
 }
 
 /// The spacer of the shelf, which adds one where it is let go.
@@ -90,6 +105,27 @@ impl Main {
     #[must_use]
     pub(crate) fn row_editor_said(&self) -> &str {
         &self.glance.editor.said
+    }
+
+    /// Whether the samples run on more than one machine: as chosen, else as the projects do.
+    #[must_use]
+    pub(crate) fn row_samples_several(&self, spans: bool) -> bool {
+        self.glance.editor.several.unwrap_or(spans)
+    }
+
+    pub(crate) fn set_row_samples_several(&mut self, several: bool) {
+        self.glance.editor.several = Some(several);
+    }
+
+    #[must_use]
+    pub(crate) fn row_samples_seed(&self) -> Option<u32> {
+        self.glance.editor.seed
+    }
+
+    /// "Randomize": a new mix of sample threads.
+    pub(crate) fn shuffle_row_samples(&mut self) {
+        let id = self.new_id("rows");
+        self.glance.editor.seed = Some(seed_of(&id));
     }
 
     pub(crate) fn lift_row_item(&mut self, key: &str) {

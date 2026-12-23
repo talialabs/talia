@@ -31,6 +31,7 @@ pub struct State {
     hosts: Vec<Provider>,
     /// What the server says of this session: none until it has, or where it cannot.
     may_write: Option<bool>,
+    may_operate: Option<bool>,
     session_asked: bool,
 }
 
@@ -262,6 +263,12 @@ impl Main {
         self.pull_review.may_write != Some(false)
     }
 
+    /// Whether this session may have an agent work, as writing a review guide does.
+    #[must_use]
+    pub fn pull_may_operate(&self) -> bool {
+        self.pull_review.may_operate != Some(false)
+    }
+
     /// Asks once what this session may do.
     pub(crate) fn check_pull_session(&mut self) {
         if std::mem::replace(&mut self.pull_review.session_asked, true) {
@@ -277,6 +284,7 @@ impl Main {
     /// What `/api/auth/session` said.
     pub fn note_pull_session(&mut self, session: &Value) {
         self.pull_review.may_write = Some(pull_review::may_write(session));
+        self.pull_review.may_operate = Some(pull_review::may_operate(session));
     }
 
     /// The forge may have something new to say of this one.

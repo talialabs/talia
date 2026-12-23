@@ -22,7 +22,7 @@ use crate::{FRAME, enter, scene, settle};
 const SCREEN: &str = "screen:term-1";
 
 /// The payloads of the calls of one method that the app has asked for.
-fn calls(runtime: &Runtime<App>, method: &str) -> Vec<Value> {
+pub(crate) fn calls(runtime: &Runtime<App>, method: &str) -> Vec<Value> {
     let main = runtime.state.main().expect("the main screen");
     let Server::Scripted(actions) = &main.server else {
         panic!("a scripted server");
@@ -1376,6 +1376,33 @@ fn two_parts_are_two_shells_of_the_server_and_come_back_after_a_restart() {
     real.run("echo again-$WHO", "again-left");
     real.use_part(&second);
     real.run("echo again-${WHO:-right}", "again-right");
+    real.end();
+}
+
+/// Nothing moves here when the server's list comes, so nothing is measured a second time.
+#[test]
+fn split_shells_are_read_and_typed_into_right_after_a_restart() {
+    let mut real = Real::new();
+    let first = real.id.clone();
+    real.run("export WHO=left; echo who-$WHO", "who-left");
+    real.runtime.update(|app, _| {
+        app.main_mut().expect("main").split_terminal(false);
+    });
+    until(&mut real.runtime, "the second part", |runtime| {
+        parts(runtime).0.len() == 2
+    });
+    let second = parts(&real.runtime).0[1].clone();
+    real.use_part(&second);
+    real.run("export WHO=right; echo who-$WHO", "who-right");
+    real.restart();
+    for (part, who) in [(&first, "left"), (&second, "right")] {
+        real.id.clone_from(part);
+        real.until_shown(&format!("who-{who}"));
+    }
+    real.use_part(&first);
+    real.run("echo again-$WHO", "again-left");
+    real.use_part(&second);
+    real.run("echo again-$WHO", "again-right");
     real.end();
 }
 

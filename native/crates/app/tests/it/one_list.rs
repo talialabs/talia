@@ -1,13 +1,15 @@
 //! The one list of the threads of every server.
 
 use std::net::TcpListener;
+use std::time::{Duration, Instant};
 
 use rune::{Env, Key, KeyEvent, Runtime};
 use talia_native::app::App;
+use talia_native::app::settings::Page;
 use talia_native::{SIZE, host_with};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::{Session, Store};
-use talia_native_testing::{Home, PROJECT, Server};
+use talia_native_testing::{Home, PATIENCE, PROJECT, Server, call};
 
 use crate::keyboard::{letter, step};
 use crate::machines::open;
@@ -128,6 +130,17 @@ fn the_threads_of_every_server_are_in_one_list_and_a_press_goes_to_its_server() 
     tokio.block_on(a.kill());
 }
 
+/// Presses it once it takes a press: a row on its way out still answers `find`, and the one that
+/// comes back may not be there yet.
+fn press_once_live(runtime: &mut Runtime<App>, key: &str) {
+    let start = Instant::now();
+    while let Err(error) = runtime.try_click(key) {
+        assert!(start.elapsed() < PATIENCE, "{error}");
+        runtime.frame(FRAME);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 #[test]
 fn what_is_done_to_a_row_of_another_server_is_done_there() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
@@ -156,14 +169,14 @@ fn what_is_done_to_a_row_of_another_server_is_done_there() {
         runtime.find("one/card/row-settle").is_some() && runtime.find("undo-last").is_none()
     });
     assert_eq!(open(&runtime), Some("two"));
-    runtime.click("one/card/row-settle");
+    press_once_live(&mut runtime, "one/card/row-settle");
     until(&mut runtime, "it is settled", |runtime| {
         runtime.find("one/card").is_none()
     });
     stays(&runtime);
     runtime.click("Settled");
     settle(&mut runtime);
-    runtime.click("one/card/row-back");
+    press_once_live(&mut runtime, "one/card/row-back");
     until(&mut runtime, "it is back", |runtime| {
         runtime.find("one/card/row-settle").is_some()
     });
@@ -226,6 +239,142 @@ fn what_is_done_to_a_row_of_another_server_is_done_there() {
     // The words stay in the field over there.
     let shown = runtime.state.main().expect("the screen");
     assert_eq!(&*shown.search.text, "Renamed");
+
+    drop(runtime);
+    tokio.block_on(async {
+        a.kill().await;
+        b.kill().await;
+    });
+}
+
+/// Two servers may have a project of one id: a found thread has the icon of its own one.
+#[test]
+fn a_found_thread_has_the_icon_of_its_own_servers_project() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let (a, session_a, link_a) = serve_signed_in(&tokio, &first, "one", "First thread");
+    let (b, session_b, link_b) = serve_signed_in(&tokio, &second, "two", "Second thread");
+    tokio.block_on(async {
+        for (session, emoji) in [(&session_a, "🦀"), (&session_b, "🐝")] {
+            let change = serde_json::json!({
+                "type": "project.update", "commandId": "command-icon", "projectId": PROJECT,
+                "projectIcon": {"kind": "emoji", "emoji": emoji},
+            });
+            call(session, "projects.mutate", &change).await;
+        }
+    });
+    let store = Store::in_home(&own.path().join("home"));
+    pair_both(&store, &link_a, &link_b);
+    let mut runtime = started(&store);
+    until(&mut runtime, "both servers' threads", |runtime| {
+        open(runtime) == Some("two") && runtime.find("one/card").is_some()
+    });
+    runtime.click("search");
+    settle(&mut runtime);
+    for letter in "thread".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    let drawn = |runtime: &Runtime<App>, row: &str, emoji: &str| {
+        let mut elements = runtime.elements().into_iter();
+        elements.any(|one| one.path.contains(row) && format!("{one:?}").contains(emoji))
+    };
+    until(&mut runtime, "both rows with their icons", |runtime| {
+        drawn(runtime, "found:one", "🦀") && drawn(runtime, "found:two", "🐝")
+    });
+    assert!(!drawn(&runtime, "found:one", "🐝"));
+
+    drop(runtime);
+    tokio.block_on(async {
+        a.kill().await;
+        b.kill().await;
+    });
+}
+
+/// The settings page's list has the projects of both, and a press goes to the project's server.
+#[test]
+fn a_project_of_another_server_is_set_up_from_the_list() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let (a, link_a) = serve(&tokio, &first, "one", "First thread");
+    let (b, link_b) = serve(&tokio, &second, "two", "Second thread");
+    let store = Store::in_home(&own.path().join("home"));
+    let (id_a, id_b) = pair_both(&store, &link_a, &link_b);
+    let mut runtime = started(&store);
+    until(&mut runtime, "both servers' threads", |runtime| {
+        open(runtime) == Some("two") && runtime.find("one/card").is_some()
+    });
+    let main = runtime.state.main_mut().expect("the screen");
+    main.open_settings(Page::Projects);
+    let theirs = format!("open-project-{id_a}:{PROJECT}");
+    until(&mut runtime, "the other server's project", |runtime| {
+        runtime.find(&theirs).is_some()
+    });
+    assert!(runtime.find(&format!("open-project-{PROJECT}")).is_some());
+    assert_eq!(runtime.state.machines.current.as_ref(), Some(&id_b));
+    runtime.click(&theirs);
+    until(&mut runtime, "its page on its server", |runtime| {
+        runtime.find("project-name").is_some()
+    });
+    assert_eq!(runtime.state.machines.current.as_ref(), Some(&id_a));
+    // The settings did not stay open on the server that was left.
+    let left = runtime.state.machines.parked(&id_b).expect("beside");
+    assert!(left.settings_page().is_none());
+
+    drop(runtime);
+    tokio.block_on(async {
+        a.kill().await;
+        b.kill().await;
+    });
+}
+
+/// The page lists the checkouts of the project; one kept separate leaves it, and comes back when it
+/// follows the device again.
+#[test]
+fn a_checkout_has_its_own_grouping_rule() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    checkout(&first);
+    checkout(&second);
+    let (a, link_a) = serve(&tokio, &first, "one", "First thread");
+    let (b, link_b) = serve(&tokio, &second, "two", "Second thread");
+    let store = Store::in_home(&own.path().join("home"));
+    let (_, id_b) = pair_both(&store, &link_a, &link_b);
+    let mut runtime = started(&store);
+    until(&mut runtime, "both servers' threads", |runtime| {
+        open(runtime) == Some("two") && runtime.find("one/card").is_some()
+    });
+    let main = runtime.state.main_mut().expect("the screen");
+    main.open_settings(Page::Projects);
+    main.open_project_page(PROJECT);
+    until(&mut runtime, "both checkouts of the project", |runtime| {
+        runtime.find("checkout-grouping-1-trigger").is_some()
+    });
+    let rules = |store: &Store| store.device().value("sidebarProjectGroupingOverrides");
+
+    // The first is the shown server's.
+    // The checkouts are near the end of the page.
+    runtime.wheel(800.0, 450.0, -2000.0);
+    settle(&mut runtime);
+    runtime.click("checkout-grouping-0-trigger");
+    settle(&mut runtime);
+    runtime.click("checkout-grouping-0-option-separate");
+    settle(&mut runtime);
+    let kept = rules(&store);
+    let kept = kept.as_object().expect("overrides");
+    assert_eq!(kept.values().collect::<Vec<_>>(), ["separate"]);
+    assert!(kept.keys().all(|key| key.starts_with(&format!("{id_b}:"))));
+    // It is a project of its own, so its page no longer lists the other checkout.
+    assert!(runtime.find("checkout-grouping-0-trigger").is_some());
+    assert!(runtime.find("checkout-grouping-1-trigger").is_none());
+
+    runtime.wheel(800.0, 450.0, -2000.0);
+    settle(&mut runtime);
+    runtime.click("checkout-grouping-0-trigger");
+    settle(&mut runtime);
+    runtime.click("checkout-grouping-0-option-inherit");
+    settle(&mut runtime);
+    assert!(runtime.find("checkout-grouping-1-trigger").is_some());
+    assert!(rules(&store).as_object().is_none_or(|kept| kept.is_empty()));
 
     drop(runtime);
     tokio.block_on(async {

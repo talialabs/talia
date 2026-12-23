@@ -21,7 +21,7 @@ pub fn column<T: rusqlite::types::FromSql>(
 
 /// Binds the parameters a statement names and leaves out the others, so that
 /// statements built from shared SQL take one list of values.
-fn bound<'conn>(
+pub(crate) fn bound<'conn>(
     conn: &'conn Connection,
     sql: &str,
     params: &[(&str, Value)],

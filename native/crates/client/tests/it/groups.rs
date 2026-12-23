@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use talia_native_client::shell::groups::{Member, groups};
+use talia_native_client::shell::groups::{Member, Rules, groups};
 use talia_native_client::wire::Project;
 
 fn named(member: Member<'_>) -> String {
@@ -32,7 +32,12 @@ fn the_projects_of_two_servers_are_grouped_as_the_web_app_groups_them() {
             })
             .collect();
         let lists = servers.iter().map(|(server, list)| (*server, &list[..]));
-        let found: Vec<Value> = groups(lists, preferred)
+        let settings = &case["settings"];
+        let rules = Rules::read(
+            &settings["sidebarProjectGroupingMode"],
+            &settings["sidebarProjectGroupingOverrides"],
+        );
+        let found: Vec<Value> = groups(lists, preferred, &rules)
             .iter()
             .map(|group| {
                 let mut members: Vec<Value> = group
@@ -53,6 +58,9 @@ fn the_projects_of_two_servers_are_grouped_as_the_web_app_groups_them() {
             let members = group["members"].as_array_mut().expect("members");
             members.sort_by_key(|one| one["project"].to_string());
         }
-        assert_eq!(found, expected, "{name}, seen from {preferred}");
+        assert_eq!(
+            found, expected,
+            "{name}, seen from {preferred}, by {settings}"
+        );
     }
 }
