@@ -522,6 +522,11 @@ const FIRST: &[(&str, Scene)] = &[
     ("files-dark", |app| mentions(app, true, "Look at @sig")),
     ("commands", |app| mentions(app, false, "/")),
     ("skills", |app| mentions(app, false, "$")),
+    ("side-commands", |app| {
+        tools(app, false);
+        forks_scenes::offers_side_chats(app);
+        mentions(app, false, "/");
+    }),
     ("attached", |app| attached(app, false)),
     ("attached-dark", |app| attached(app, true)),
     ("add-project", |app| adding_project(app, false, None)),
