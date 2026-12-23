@@ -23,6 +23,8 @@ const RECORDS_MAX: usize = 100;
 const ELEMENTS_MAX: usize = 50;
 pub const CHANGES_MAX: usize = 200;
 const SHORT_MAX: usize = 2_048;
+/// How much of an earlier font's name a change's line says: what it became must fit behind it.
+const FONT_NAME_MAX: usize = 200;
 const VALUE_MAX: usize = 8_000;
 const TRUNCATED: &str = "\n… truncated …";
 /// The web app's colour of a drawing, where its theme names none.
@@ -149,7 +151,7 @@ pub fn record(annotation: &Annotation) -> Value {
         // A font's name is the page's own words: quoted, they stay a value.
         let before = match before {
             Some(words) if change.property == "font-family" => {
-                Value::from(picked::one_row(words)).to_string()
+                Value::from(truncated(&picked::one_row(words), FONT_NAME_MAX)).to_string()
             }
             words => words.unwrap_or("(unset)").to_owned(),
         };

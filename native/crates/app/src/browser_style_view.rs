@@ -184,6 +184,11 @@ fn choice(look: &Look, main: &Main, panel: &Panel, name: &'static str, field: Fi
 
 /// The lists of the selects, over everything.
 pub fn menus(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
+    // This is asked for every pane, and the panel is the window's: only the pane that is marked
+    // has its lists, and none has them once the marking has ended.
+    if !main.mark_selects() {
+        return;
+    }
     let Some(panel) = main.style_panel() else {
         return;
     };
@@ -296,11 +301,23 @@ fn colour(look: &Look, main: &Main, panel: &Panel, name: &'static str, field: Fi
                 main.pick_style_colour(field, colour);
             }
         };
+        let keep = move |app: &mut App, colour, tx: &mut Tx| {
+            pick(app, colour, tx);
+            if let Some(main) = app.main_mut() {
+                main.keep_style_colour();
+            }
+        };
+        let cancel = move |app: &mut App, _, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.cancel_style_colour(field);
+            }
+        };
         ColorPicker::new(chosen)
             .label(name)
             .size(220.0, 90.0)
             .on_change(pick)
-            .on_commit(pick)
+            .on_commit(keep)
+            .on_cancel(cancel)
             .build(&look.kit)
             .key(format!("browser-style-picker-{name}"))
     });

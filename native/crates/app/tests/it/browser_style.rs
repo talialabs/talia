@@ -7,14 +7,15 @@ use std::sync::{Arc, Mutex};
 use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::{App, Server};
-use talia_native::{SIZE, host_with};
+use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::browser_draw::styles::Field;
+use talia_native_client::tabs::Direction;
 use talia_native_client::{Action, Store};
 use talia_native_testing::{Home, Server as Talia};
 
 use crate::browser_pick::say;
 use crate::server::{now, until};
-use crate::{FRAME, beside, enter, scene, settle};
+use crate::{FRAME, beside, enter, scene, scene_in, settle};
 
 /// The properties that were set on the page, in the order they were sent.
 fn sets(runtime: &Runtime<App>) -> Vec<(String, String)> {
@@ -88,8 +89,8 @@ fn place(runtime: &Runtime<App>, key: &str) -> Option<[f32; 4]> {
         .map(|one| one.rect)
 }
 
-/// Scrolls the panel until the whole control is in it, and presses it.
-fn press(runtime: &mut Runtime<App>, key: &str) {
+/// Scrolls the panel until the whole control is in it.
+fn show(runtime: &mut Runtime<App>, key: &str) {
     for _ in 0..40 {
         let (Some(panel), Some(control)) = (place(runtime, "browser-style"), place(runtime, key))
         else {
@@ -103,6 +104,10 @@ fn press(runtime: &mut Runtime<App>, key: &str) {
         runtime.wheel(x + width / 2.0, top + height / 2.0, by);
         settle(runtime);
     }
+}
+
+fn press(runtime: &mut Runtime<App>, key: &str) {
+    show(runtime, key);
     runtime.click(key);
     settle(runtime);
 }
@@ -187,6 +192,92 @@ fn the_panels_controls_set_looks_on_the_page() {
 
 /// The card's own words for its looks, spaced as nothing that rewrites them would space them.
 const WRITTEN: &str = "width:100vw;  height:100vh; background:#e8702a; color: black";
+
+fn how_many(runtime: &Runtime<App>, key: &str) -> usize {
+    let all = runtime.elements().into_iter();
+    all.filter(|one| one.key.as_deref() == Some(key)).count()
+}
+
+#[test]
+fn beside_another_pane_a_list_is_drawn_once_and_goes_with_the_marking() {
+    let mut runtime = scene_in("browser-style", (2400.0, 900.0), || scenes::NOW);
+    let main = runtime.state.main_mut().expect("the main screen");
+    let marked = main.pane();
+    main.open_beside("t3", Direction::Right);
+    settle(&mut runtime);
+    runtime
+        .state
+        .main_mut()
+        .expect("the main screen")
+        .focus_pane(marked);
+    settle(&mut runtime);
+    press(&mut runtime, "browser-style-weight-trigger");
+    assert_eq!(how_many(&runtime, "browser-style-weight-option-700"), 1);
+    runtime.click("browser-style-weight-option-700");
+    settle(&mut runtime);
+    assert_eq!(sets(&runtime), pairs(&[("font-weight", "700")]));
+
+    // A list that is open when the marking ends leaves nothing over the window.
+    press(&mut runtime, "browser-style-weight-trigger");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.end_element_pick();
+    settle(&mut runtime);
+    assert_eq!(how_many(&runtime, "browser-style-weight-option-700"), 0);
+}
+
+#[test]
+fn a_picker_is_closed_by_another_element_and_a_drag_given_up_leaves_no_black() {
+    let mut runtime = scene("browser-style");
+    settle(&mut runtime);
+    // No border colour at all: given up, a drag of its picker leaves it so.
+    page_says(&mut runtime, "rgb(255, 255, 255)", "rgba(0, 0, 0, 0)", 0);
+    press(&mut runtime, "browser-style-swatch-Border color");
+    show(&mut runtime, "square");
+    let [x, y, width, height] = place(&runtime, "square").expect("the picker");
+    runtime.pointer_down(x + width / 2.0, y + height / 2.0);
+    settle(&mut runtime);
+    assert_eq!(sets(&runtime).len(), 1);
+    runtime.key(KeyEvent::from(Key::Escape));
+    runtime.pointer_up(x + width / 2.0, y + height / 2.0);
+    settle(&mut runtime);
+    let last = sets(&runtime).pop().expect("a change");
+    assert_eq!(last, pairs(&[("border-color", "rgba(0, 0, 0, 0)")])[0]);
+    assert_eq!(said(&runtime, Field::BorderColor), "rgba(0, 0, 0, 0)");
+    let main = runtime.state.main().expect("the main screen");
+    assert_eq!(main.style_alpha(Field::BorderColor), Some(0.0));
+    assert!(main.picking_element());
+
+    // The picker is the element's: it goes when another is selected, and so does its colour.
+    assert!(runtime.find("browser-style-picker-Border color").is_some());
+    let looks = json!({"border-color": "rgb(255, 0, 0)", "rectWidth": 20, "rectHeight": 10});
+    let another = json!({
+        "type": "selection", "view": [600, 760], "changes": 1, "styles": looks,
+        "elements": [{"id": "element_b", "rect": {"x": 1, "y": 1, "width": 20, "height": 10}}],
+    });
+    say(&mut runtime, another);
+    assert!(runtime.find("browser-style-picker-Border color").is_none());
+    assert_eq!(swatch(&runtime, Field::BorderColor), "#ff0000");
+}
+
+#[test]
+fn in_a_low_window_the_looks_scroll_and_the_buttons_stay_in_sight() {
+    let mut runtime = scene_in("browser-style", (1360.0, 420.0), || scenes::NOW);
+    let [_, top, _, height] = place(&runtime, "browser-page").expect("the page");
+    assert!(height < 330.0, "{height}");
+    for key in [
+        "browser-mark-cancel",
+        "browser-mark-add",
+        "browser-mark-send",
+    ] {
+        let [_, y, _, tall] = place(&runtime, key).expect(key);
+        assert!(y >= top && y + tall <= top + height, "{key}: {y} {tall}");
+    }
+    // The last control is still to be had.
+    press(&mut runtime, "browser-style-Gap");
+    enter(&mut runtime, " 2px");
+    settle(&mut runtime);
+    assert_eq!(sets(&runtime), pairs(&[("gap", "normal 2px")]));
+}
 
 /// Serves a page of one card, and keeps what the card says of itself: its `style` attribute and
 /// what its size, colour and padding come to, each time the attribute changes.

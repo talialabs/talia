@@ -326,7 +326,6 @@ fn token_length(text: &str, slash: &str, dot: &str) -> Option<usize> {
 mod tests {
     use super::*;
 
-    /// Upstream's own answers: `tests/upstream/browser_picked.mjs`.
     #[test]
     fn a_pages_names_are_one_line() {
         let raw = json!({
@@ -340,6 +339,7 @@ mod tests {
         assert_eq!(made["source"]["fileName"], "x y.tsx");
     }
 
+    /// Upstream's own answers: `tests/upstream/browser_picked.mjs`.
     #[test]
     fn what_the_page_tells_is_held_as_upstream_holds_it() {
         let recorded = include_str!("../../tests/upstream/expected/browser_picked.json");

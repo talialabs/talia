@@ -89,6 +89,8 @@ pub struct State {
     changes: u64,
     /// The colour whose picker is open.
     picker: Option<Field>,
+    /// What the colour was before the picker was taken hold of.
+    before: Option<Before>,
     /// The choice whose list is open: the font or the weight.
     list: Option<Field>,
 }
@@ -106,9 +108,18 @@ impl Default for State {
             edited: [false; 3],
             changes: 0,
             picker: None,
+            before: None,
             list: None,
         }
     }
+}
+
+/// A colour control as it was: its words, swatch and opacity, and whether it had been set.
+struct Before {
+    words: String,
+    swatch: Hsv,
+    alpha: Option<f64>,
+    edited: bool,
 }
 
 /// The colour controls and their CSS properties, by the place of their swatch.
@@ -199,6 +210,9 @@ impl Main {
         let state = &mut self.browser_style;
         state.panel = styles::shown(&state.looks).map(|shown| Panel::new(&shown));
         state.edited = [false; 3];
+        // A picker that is open is another element's.
+        state.picker = None;
+        state.before = None;
         state.follow_page();
     }
 
@@ -333,6 +347,7 @@ impl Main {
     pub fn toggle_style_picker(&mut self, field: Field) {
         let open = self.browser_style.picker == Some(field);
         self.browser_style.picker = (!open).then_some(field);
+        self.browser_style.before = None;
         self.browser_style.follow_page();
     }
 
@@ -341,12 +356,39 @@ impl Main {
         let Some(at) = swatch(field) else {
             return;
         };
+        let state = &mut self.browser_style;
+        if state.before.is_none() {
+            state.before = state.panel.as_ref().map(|panel| Before {
+                words: panel.says(field).to_owned(),
+                swatch: state.swatches[at],
+                alpha: state.alphas[at],
+                edited: state.edited[at],
+            });
+        }
         self.browser_style.swatches[at] = colour;
         self.browser_style.alphas[at] = Some(1.0);
         let words = colour.hex();
         if (self.browser_style.panel.as_ref()).is_some_and(|panel| panel.says(field) != words) {
             self.set_style(field, &words);
         }
+    }
+
+    /// The picker was let go of: what it came to stays.
+    pub fn keep_style_colour(&mut self) {
+        self.browser_style.before = None;
+    }
+
+    /// A drag of the picker was given up. The picker knows the colour only as red, green and
+    /// blue, so that none at all would come back as black: the words from before are set again.
+    pub fn cancel_style_colour(&mut self, field: Field) {
+        let (Some(at), Some(before)) = (swatch(field), self.browser_style.before.take()) else {
+            return;
+        };
+        self.set_style(field, &before.words);
+        let state = &mut self.browser_style;
+        state.swatches[at] = before.swatch;
+        state.alphas[at] = before.alpha;
+        state.edited[at] = before.edited;
     }
 
     /// The arrows of a number field: one up or down, inside the field's range.

@@ -3626,7 +3626,11 @@ the page has (upstream's stay black until one is set), a struck circle for none
 and "?" for one that cannot be read here (`lab()`); more than 200 changes are said
 to be left out; the earlier name of a font is quoted in the record; a component,
 function or file name of a picked element is held to one line. As upstream, a
-value the page refuses is still listed as a change.
+value the page refuses is still listed as a change. An untouched colour
+field follows the page (upstream's stays as read). After the first selected
+element is taken out, the colours show the next one while the other fields still
+show the old one. A typed value is cut at 200, and so is an earlier font name in
+the record. In a low pane the looks scroll and the buttons stay.
 
 
 ## The review guide of a pull request
