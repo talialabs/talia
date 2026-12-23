@@ -28,6 +28,11 @@ pub enum Row {
         /// The last of them went wrong.
         failed: bool,
     },
+    /// A thread the turn made, shown again under its answer.
+    Card {
+        key: String,
+        item: Arc<Item>,
+    },
     /// The same while the turn runs: the latest step stands for all of them.
     Live {
         key: String,
@@ -56,7 +61,49 @@ pub enum Row {
         paused: Option<Millis>,
         /// What it works at is compacting the context.
         compacting: bool,
+        /// What the turn warns of; they stand on this line while it runs.
+        warnings: Vec<Warning>,
     },
+}
+
+/// One warning of the running turn (`WorkingWindowWarning`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Warning {
+    pub id: String,
+    pub title: Option<String>,
+    pub words: String,
+    /// How often the turn said it.
+    pub count: u32,
+}
+
+/// Takes the running turn's warnings out of the rows (`isWorkingWindowWarning`): what only
+/// informs and what one can answer stays where it was said.
+fn take_warnings(rows: &mut Vec<Row>, run: &str) -> Vec<Warning> {
+    let mut warnings = Vec::new();
+    rows.retain(|row| {
+        let Row::Item(item) = row else { return true };
+        let Kind::Notice {
+            words,
+            info: false,
+            sign_in: false,
+            count,
+            title,
+        } = &item.kind
+        else {
+            return true;
+        };
+        if item.run.as_deref() != Some(run) {
+            return true;
+        }
+        warnings.push(Warning {
+            id: item.id.clone(),
+            title: title.clone(),
+            words: words.clone(),
+            count: *count,
+        });
+        false
+    });
+    warnings
 }
 
 impl Row {
@@ -67,6 +114,7 @@ impl Row {
             Self::Older(_) => "older",
             Self::Item(item) | Self::Answer(item) | Self::Member(item) => &item.id,
             Self::Fold { key, .. }
+            | Self::Card { key, .. }
             | Self::Group { key, .. }
             | Self::Live { key, .. }
             | Self::More { key, .. } => key,
@@ -180,6 +228,7 @@ pub fn rows_with(
         );
     }
     if let Some(run) = latest.filter(|run| run.status == RunStatus::Running) {
+        let warnings = take_warnings(&mut rows, &run.id);
         // It heads the turn: under the message that began it, above the work, as in the web app.
         let of_turn = |row: &Row| match row {
             Row::Item(item) | Row::Answer(item) => item.run.as_ref() == Some(&run.id),
@@ -196,6 +245,7 @@ pub fn rows_with(
                 since: run.started,
                 paused: paused_since(thread, asks),
                 compacting: compacting(thread, &run.id),
+                warnings,
             },
         );
     }
@@ -457,6 +507,19 @@ fn segment_rows(
         .iter()
         .rposition(|item| matches!(item.kind, Kind::Assistant { .. }));
     let in_sight = agents_in_sight(segment, asking);
+    // Under the answer stands a card for each thread the turn made.
+    let cards = |rows: &mut Vec<Row>| {
+        let made = segment
+            .iter()
+            .filter(|item| answer.is_some() && is_created(item));
+        rows.extend(made.map(|item| Row::Card {
+            key: format!("card:{}", item.id),
+            item: Arc::clone(item),
+        }));
+    };
+    // What was made after the answer has only its card.
+    let after =
+        |index: usize| is_created(&segment[index]) && answer.is_some_and(|answer| index > answer);
     let hides = |index: usize| {
         let waits = match &segment[index].kind {
             Kind::Approval(approval) => approval.waiting.pending,
@@ -467,14 +530,23 @@ fn segment_rows(
         // What started the turn is its first line, folded or not.
         let stays = matches!(
             segment[index].kind,
-            Kind::Error(_) | Kind::Plan { .. } | Kind::Compaction { .. } | Kind::Wake(_)
+            Kind::Error(_)
+                | Kind::Plan { .. }
+                | Kind::Compaction { .. }
+                | Kind::Wake(_)
+                | Kind::Page(_)
         );
         let work = !waits && !stays;
         let kept = in_sight.contains(segment[index].id.as_str());
         work && !kept && answer.is_none_or(|answer| index < answer)
     };
     if !(0..segment.len()).any(hides) {
-        return all(rows);
+        let flat = segment
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| !after(*index));
+        rows.extend(flat.map(|(_, item)| Row::Item(Arc::clone(item))));
+        return cards(rows);
     }
     let key = format!("fold:{}", segment[0].id);
     let is_open = open.contains(&key);
@@ -488,10 +560,15 @@ fn segment_rows(
         diff,
     });
     for (index, item) in segment.iter().enumerate().skip(woke) {
-        if is_open || !hides(index) {
+        if !after(index) && (is_open || !hides(index)) {
             rows.push(Row::Item(Arc::clone(item)));
         }
     }
+    cards(rows);
+}
+
+fn is_created(item: &Item) -> bool {
+    matches!(item.kind, Kind::Created { .. })
 }
 
 fn fold_label(segment: &[Arc<Item>], run: Option<&RunTimes>, continued: bool) -> String {
@@ -520,6 +597,7 @@ fn fold_label(segment: &[Arc<Item>], run: Option<&RunTimes>, continued: bool) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::events::Author;
     use crate::requests::{Approval, Waiting};
     use crate::thread::{Status, ToolKind};
 
@@ -541,6 +619,9 @@ mod tests {
             attachments: Vec::new(),
             context: serde_json::Value::Null,
             retried: false,
+            author: Author::You,
+            fresh: false,
+            script: None,
         };
         item(id, run, kind)
     }
@@ -565,6 +646,9 @@ mod tests {
             omitted: false,
             description: String::new(),
             declined: false,
+            pictures: 0,
+            viewed: None,
+            changes: Vec::new(),
         });
         item(id, run, kind)
     }
@@ -586,6 +670,7 @@ mod tests {
                     status: *status,
                     started: Some(0),
                     completed: (*status != RunStatus::Running).then_some(1_600),
+                    retry_preparation: false,
                 })
                 .collect(),
             older: Older::None,
@@ -757,6 +842,9 @@ mod tests {
                 attachments: Vec::new(),
                 context: serde_json::Value::Null,
                 retried: false,
+                author: Author::You,
+                fresh: false,
+                script: None,
             };
             item(id, run, kind)
         };
@@ -803,7 +891,8 @@ mod tests {
             Some(&Row::Working {
                 since: Some(0),
                 paused: Some(300),
-                compacting: false
+                compacting: false,
+                warnings: Vec::new()
             })
         );
         // Even in a turn that is over, what still waits is not folded away.

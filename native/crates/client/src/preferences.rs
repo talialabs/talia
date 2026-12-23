@@ -42,6 +42,9 @@ pub const BUILT: &[&str] = &[
     "hide-whitespace-changes",
     "default-diff-file-state",
     "diff-color-scheme",
+    // Secrets
+    "secret-providers",
+    "secret-providers-add",
 ];
 
 /// A setting as the search knows it.

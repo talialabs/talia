@@ -135,7 +135,7 @@ fn relative(look: &Look, line: &Line, merge: Option<&Merge>) -> El {
         .hover_fill(look.hover)
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.open_thread(&thread);
+                main.open_related(&thread);
             }
         })
         .child(sign)

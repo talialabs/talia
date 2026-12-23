@@ -43,6 +43,7 @@ const SECONDS = {
   "the issue trackers": 20,
   "the issues of GitLab": 14,
   "the issues of Forgejo": 14,
+  "the issues of GitCafe and TanStack Source": 25,
   "every settings page": 130,
 };
 

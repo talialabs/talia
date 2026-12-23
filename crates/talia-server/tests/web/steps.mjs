@@ -31,6 +31,7 @@ import { ISSUES, issues } from "../../../talia-issues/tests/upstream/page-github
 import { LINEAR, serveLinear } from "../../../talia-issues/tests/upstream/page-linear.mjs";
 import { GITLAB, glabRuns, writeGlab } from "../../../talia-issues/tests/upstream/page-gitlab.mjs";
 import { FORGEJO, gtRuns, writeGt } from "../../../talia-issues/tests/upstream/page-forgejo.mjs";
+import { GITCAFE, serveHosted, TANSTACK } from "../../../talia-issues/tests/upstream/page-hosted.mjs";
 import { PAGE, replies, servePage } from "../../../talia-pull-requests/tests/upstream/page-github.mjs";
 import { PUBLISH, publishing, writeSignedInGh } from "../../../talia-pull-requests/tests/upstream/page-publish.mjs";
 import { MERGE, mergeRuns, writeMergeGlab } from "../../../talia-pull-requests/tests/upstream/page-merge.mjs";
@@ -145,6 +146,11 @@ const LOOKS = {
       await page.getByRole("option", { name: "Approve" }).click();
       await page.getByRole("button", { name: "Submit review" }).click();
     },
+    closeIssue: async (page) => {
+      await page.getByRole("button", { name: /^Issue state, Open/ }).first().click();
+      await page.getByRole("menuitem", { name: "Closed" }).click();
+      await page.getByRole("button", { name: /^Issue state, Closed/ }).first().waitFor();
+    },
     /** The terminal is below the conversation, so both are in sight. */
     conversationTab: async () => {},
     showConversation: async () => {},
@@ -223,6 +229,11 @@ const LOOKS = {
     approve: async (page) => {
       await page.getByRole("button", { name: "Approve", exact: true }).first().click();
       await page.getByRole("button", { name: "Confirm approve?" }).first().click();
+    },
+    closeIssue: async (page) => {
+      await page.getByRole("button", { name: "Actions", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Closed" }).click();
+      await page.getByText("Closed", { exact: true }).first().waitFor();
     },
     /** In the headline, which only a screen reader hears. */
     draftOf: (page, project) => page.getByRole("heading", { name: `What should we build in ${project}?`, exact: true }),
@@ -3182,6 +3193,21 @@ async function voiceSettings(walk) {
   assert.equal(await page.getByText("can’t transcribe audio").count(), 0);
   await settle();
   await shoot("voice-settings");
+  // Reading aloud with a model there: the same machine runs one, so its models
+  // are offered, with the one that times words.
+  await page.getByRole("combobox", { name: "Read-aloud provider", exact: true }).click();
+  // A model on an environment is named by the environment; this is the only one.
+  await page.getByRole("group", { name: "On an environment" }).getByRole("option").click();
+  const voices = page.getByRole("region", { name: "Read-aloud models", exact: true });
+  await voices.getByRole("button", { name: "Download" }).first().waitFor();
+  await page.getByText("Word timing", { exact: true }).waitFor();
+  assert.equal(await page.getByText("cannot run here").count(), 0);
+  await settle();
+  await voices.scrollIntoViewIfNeeded();
+  await shoot("voice-settings-read-aloud");
+  // Off again, so later steps see replies as before.
+  await page.getByRole("combobox", { name: "Read-aloud provider", exact: true }).click();
+  await page.getByRole("option", { name: "Off", exact: true }).click();
 }
 
 const SETTINGS = [
@@ -3207,11 +3233,21 @@ const LOADING =
 const BROKEN =
   /\w+\.\w+ is not available on this server yet|Defect|SchemaError|_tag|\[object |\bundefined\b|\bNaN\b|An error occurred|went wrong|Unknown request|Failed to|Could not/;
 
-/** What the calls that failed said, from the server's trace file. */
-function tracedFailures(sandbox) {
+/** The records of the server's trace file. */
+function traced(sandbox) {
   const file = join(sandbox.base, "userdata", "logs", "server.trace.ndjson");
-  const records = readFileSync(file, "utf8").split("\n").filter(Boolean);
-  return records.map((line) => JSON.parse(line).exit).flatMap((exit) => (exit._tag === "Failure" ? [exit.cause] : []));
+  return readFileSync(file, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));
+}
+
+/**
+ * What the calls that failed said: the server's own in their `exit`, those that
+ * the web app sent in their `status`, as OpenTelemetry has it.
+ */
+function tracedFailures(sandbox) {
+  return traced(sandbox).flatMap(({ exit, status }) => {
+    if (exit?._tag === "Failure") return [exit.cause];
+    return status?.code === "2" ? [status.message ?? "Failure"] : [];
+  });
 }
 
 /**
@@ -3276,8 +3312,12 @@ async function everySettingsPage(walk) {
   // The redesigned app has one page more.
   for (const name of walk.look === "redesign" ? [...SETTINGS, "layout"] : SETTINGS) {
     await visit(name);
-    // The calls made so far are in the server's trace file, which the page reads.
-    if (name === "diagnostics") await page.getByText(/ws\.rpc\./).first().waitFor();
+    // The calls made so far are in the server's trace file, which the page reads. Its
+    // lists have ten places, which after a long walk the web app's own spans fill.
+    if (name === "diagnostics") {
+      assert.ok(traced(sandbox).some((record) => record.name.startsWith("ws.rpc.")), "no call is in the trace file");
+      await page.getByRole("heading", { name: "Top Span Names" }).waitFor();
+    }
     await check(name);
     if (name === "tools") {
       await page.getByText("walk-server").first().waitFor();
@@ -4595,6 +4635,71 @@ async function forgejoIssues(walk) {
   } finally {
     git("remote", "remove", "origin");
     rmSync(join(sandbox.bin, "gt"));
+  }
+}
+
+/**
+ * The issues of a project on GitCafe and then on TanStack Source, whose hosts a
+ * proxy stands for: GitCafe's are read; TanStack Source's are also commented on
+ * and closed. Their logins are what `cafe` and `src` hand out.
+ */
+async function hostedIssues(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const git = (...args) => execFileSync("git", args, { cwd: sandbox.project, env: sandbox.env, encoding: "utf8" });
+  const unbind = () => git("remote").includes("origin") && git("remote", "remove", "origin");
+  const hosted = await serveHosted(sandbox.dir, sandbox.bin);
+  writeNoSsh(sandbox.bin);
+  Object.assign(sandbox.env, hosted.env);
+  try {
+    for (const [forge, tracker] of [[GITCAFE, "gitcafe"], [TANSTACK, "tanstack-source"]]) {
+      unbind();
+      git("remote", "add", "origin", forge.remote);
+      // The server reads where the repository is from as it starts.
+      await walk.restart();
+      const before = walk.calls.list.length;
+      await page.goto(`${origin}/issues`);
+      await page.getByText(forge.row, { exact: true }).first().waitFor();
+      await settle();
+      await shoot(`${tracker}-issues`);
+      await page.getByText(forge.row, { exact: true }).first().click();
+      await page.getByText(forge.body, { exact: true }).first().waitFor();
+      await page.getByText(forge.remark, { exact: true }).first().waitFor();
+      await settle();
+      await shoot(`${tracker}-issue`);
+      if (forge === TANSTACK) {
+        await LOOKS[walk.look].openIssueComment(page);
+        await page.getByPlaceholder("Leave a comment").fill(TANSTACK.said);
+        await page.getByRole("button", { name: "Comment", exact: true }).last().click();
+        await page.getByText(TANSTACK.said, { exact: true }).first().waitFor();
+        await LOOKS[walk.look].closeIssue(page);
+        await settle();
+        await shoot("tanstack-source-issue-closed");
+        const sent = hosted.asked.filter((line) => !line.startsWith("GET "));
+        const at = "source.tanstack.com /api/v1/repos/acme/app/issues/9";
+        assert.deepEqual(sent, [`POST ${at}/comments`, `PATCH ${at}`]);
+      }
+      // The page may read again the issue of another host that a step before
+      // left open, which this repository no longer has.
+      const failed = walk.calls.list
+        .slice(before)
+        .filter(({ method, payload }) => method !== "issues.detail" || payload.tracker === tracker)
+        .filter(({ method, status }) => method.startsWith("issues.") && (status === "FAILS" || status === "missing"))
+        .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
+      assert.deepEqual(failed, [], "every call of the page is answered");
+      await LOOKS[walk.look].closePanel(page);
+      await page.goto(origin);
+    }
+    for (const program of ["cafe ", "src "]) {
+      assert.ok(hosted.runs().some((run) => run.startsWith(program)), `${program}was asked for a token`);
+    }
+    assert.ok(!readFileSync(sandbox.serverLog, "utf8").includes("walk-token"), "the token is in the log");
+  } finally {
+    unbind();
+    for (const name of Object.keys(hosted.env)) delete sandbox.env[name];
+    for (const program of ["cafe", "src"]) rmSync(join(sandbox.bin, program), { force: true });
+    hosted.close();
+    await walk.restart();
+    await page.goto(origin);
   }
 }
 
@@ -7163,6 +7268,7 @@ const STEPS = [
   { name: "the issues page", run: issuesPage, needs: ["a tool, a stop and an answer"] },
   { name: "the issues of GitLab", run: gitlabIssues, needs: ["add a project"] },
   { name: "the issues of Forgejo", run: forgejoIssues, needs: ["add a project"] },
+  { name: "the issues of GitCafe and TanStack Source", run: hostedIssues, needs: ["add a project"] },
   { name: "the issue trackers", run: issueTrackers, needs: ["add a project"] },
   { name: "the parts of a pull request page", run: pullRequestParts, needs: ["add a project"] },
   { name: "a pull request on Bitbucket", run: bitbucketPullRequest, needs: ["add a project"] },
