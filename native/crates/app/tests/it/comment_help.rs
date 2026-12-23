@@ -7,10 +7,10 @@ use talia_native::app::comment_help::Field;
 use talia_native::app::pull_code::Tab;
 use talia_native::app::pull_edit::Part;
 use talia_native::{comment_help_scenes, dictation_scenes, issues_scenes, scenes};
-use talia_native_client::dictation::{Ask, Heard};
+use talia_native_client::dictation::{Ask, Failure, Heard};
 
 use crate::pulls::{asked, press, says};
-use crate::window::main_of;
+use crate::window::{main_of, toasted};
 use crate::{scene, scene_timed, settle};
 
 const OPTIONS: &str = "pullRequests.filterOptions";
@@ -235,4 +235,134 @@ fn a_recording_is_dropped_with_its_field_and_by_escape() {
         Some(String::new())
     );
     assert_eq!(draft(&runtime), "");
+}
+
+const COMMENT: &str = "pullRequests.comment";
+
+/// The page of [`speaking`], with a clock that [`pass`] turns.
+fn speaking_in_time(name: &str) -> Runtime<App> {
+    let mut runtime = timed(name);
+    let main = runtime.state.main_mut().expect("the main screen");
+    dictation_scenes::able(main, dictation_scenes::microphone());
+    settle(&mut runtime);
+    runtime
+}
+
+/// Records into the comment and presses Send while it records.
+fn send_while_recording(runtime: &mut Runtime<App>, words: &str) {
+    typed(runtime, "pull-draft", words);
+    reach(runtime, "dictate:pull-draft");
+    reach(runtime, "pull-send");
+    assert!(asked(runtime, COMMENT).is_empty());
+}
+
+fn said(runtime: &Runtime<App>) -> String {
+    toasted(runtime).map(|(title, _)| title).unwrap_or_default()
+}
+
+#[test]
+fn a_waiting_send_is_not_made_of_no_words() {
+    let mut runtime = speaking("pull-help");
+    send_while_recording(&mut runtime, "Seen.");
+    told(&mut runtime, Heard::Transcript(String::new()));
+    assert!(asked(&runtime, COMMENT).is_empty());
+    assert_eq!(said(&runtime), "Not sent: no speech was heard.");
+    assert_eq!(draft(&runtime), "Seen.");
+
+    let mut runtime = speaking("pull-help");
+    send_while_recording(&mut runtime, "Seen.");
+    told(
+        &mut runtime,
+        Heard::Failed(Failure {
+            message: "The provider refused.".to_owned(),
+            again: true,
+        }),
+    );
+    assert!(
+        said(&runtime).starts_with("Not sent: "),
+        "{}",
+        said(&runtime)
+    );
+    // Words that a retry brings are for the person to send.
+    reach(&mut runtime, "dictate:pull-draft");
+    told(&mut runtime, Heard::Transcript("Again.".to_owned()));
+    assert_eq!(draft(&runtime), "Seen. Again.");
+    assert!(asked(&runtime, COMMENT).is_empty());
+}
+
+#[test]
+fn a_waiting_send_can_be_cancelled_and_does_not_wait_for_ever() {
+    let mut runtime = speaking_in_time("pull-help");
+    send_while_recording(&mut runtime, "Seen.");
+    reach(&mut runtime, "dictate-cancel:pull-draft");
+    assert!(cancelled(&runtime));
+    told(&mut runtime, Heard::Transcript("Too late.".to_owned()));
+    assert!(asked(&runtime, COMMENT).is_empty());
+    assert_eq!(draft(&runtime), "Seen.");
+
+    reach(&mut runtime, "dictate:pull-draft");
+    reach(&mut runtime, "pull-send");
+    pass(&mut runtime, 61_000);
+    told(&mut runtime, Heard::Transcript("Slowly.".to_owned()));
+    assert_eq!(draft(&runtime), "Seen. Slowly.");
+    assert!(asked(&runtime, COMMENT).is_empty());
+    assert!(
+        said(&runtime).starts_with("Not sent yet"),
+        "{}",
+        said(&runtime)
+    );
+}
+
+#[test]
+fn return_with_the_command_key_sends_once_the_words_are_there() {
+    let mut runtime = speaking("pull-help");
+    typed(&mut runtime, "pull-draft", "Seen.");
+    reach(&mut runtime, "dictate:pull-draft");
+    runtime.key(KeyEvent {
+        key: Key::Enter,
+        mods: Mods {
+            cmd: true,
+            ctrl: true,
+            ..Mods::default()
+        },
+    });
+    settle(&mut runtime);
+    assert!(asked(&runtime, COMMENT).is_empty());
+    told(&mut runtime, Heard::Transcript("Twice.".to_owned()));
+    let sent = asked(&runtime, COMMENT);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["body"], "Seen. Twice.");
+}
+
+#[test]
+fn close_with_comment_goes_after_the_words() {
+    let mut runtime = speaking_in_time("pull-help");
+    reach(&mut runtime, "dictate:pull-draft");
+    reach(&mut runtime, "pull-comment-close");
+    assert!(says(&runtime, "Confirm close?"));
+    pass(&mut runtime, 800);
+    reach(&mut runtime, "pull-comment-close");
+    assert!(asked(&runtime, COMMENT).is_empty());
+    told(&mut runtime, Heard::Transcript("Done with it.".to_owned()));
+    let sent = asked(&runtime, COMMENT);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["body"], "Done with it.");
+}
+
+#[test]
+fn a_recording_ends_with_a_reply_that_is_folded_away() {
+    let mut runtime = speaking("pull-help");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.toggle_pull_unfolded("t2");
+    main.toggle_pull_reply("t2");
+    settle(&mut runtime);
+    reach(&mut runtime, "dictate:pull-reply");
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert!(main.field_is_held(Field::Reply));
+    main.toggle_pull_unfolded("t2");
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(&mut runtime);
+    assert!(cancelled(&runtime));
 }

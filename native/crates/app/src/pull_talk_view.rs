@@ -243,10 +243,6 @@ fn remark(look: &Look, main: &Main, detail: &Detail, one: &Remark, key: &str) ->
         .children(reactions(look, main, &one.id, &one.reactions, can))
 }
 
-fn reply(page: String, thread: String) -> impl Fn(&mut App, &mut Tx) {
-    move |app: &mut App, _: &mut Tx| act(app, |main| send_reply(main, &page, &thread))
-}
-
 /// Sends the reply, or has it sent once what is being said is written.
 fn send_reply(main: &mut Main, page: &str, thread: &str) {
     let press = Press::Reply {
@@ -369,17 +365,19 @@ pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread) ->
             // Return is a new line; with the command key it sends, as in the web app.
             .return_inserts_newline(true)
             .disabled(busy)
-            .on_edit(reply_field)
-            .on_submit(reply(page.clone(), id.clone()));
-        let field = comment_help_view::field(look, main, Field::Reply, REPLY, field);
+            .on_edit(reply_field);
+        let send = {
+            let (page, thread) = (page.clone(), id.clone());
+            move |app: &mut App| act(app, |main| send_reply(main, &page, &thread))
+        };
+        let field =
+            comment_help_view::sending_field(look, main, Field::Reply, REPLY, field, send.clone());
         let empty = main.pull_reply().text.trim().is_empty();
+        let held = main.field_is_held(Field::Reply);
         let send = Button::new(if busy { "Sending..." } else { "Send reply" })
             .variant(ButtonVariant::Contrast)
-            .disabled(busy || (empty && !main.field_is_held(Field::Reply)))
-            .on_press({
-                let (page, thread) = (page.clone(), id.clone());
-                move |app: &mut App| act(app, |main| send_reply(main, &page, &thread))
-            })
+            .disabled(busy || main.field_prepares(Field::Reply) || (empty && !held))
+            .on_press(send)
             .build(&look.kit)
             .key("pull-reply-send");
         col().key("pull-reply-box").gap(6.0).child(field).child(
@@ -521,13 +519,11 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
         .auto_grow(3, 10)
         .return_inserts_newline(true)
         .disabled(busy)
-        .on_edit(draft_field)
-        .on_submit({
-            let send = send_with();
-            move |app: &mut App, _: &mut Tx| send(app)
-        });
-    let field = comment_help_view::field(look, main, Field::Draft, DRAFT, field);
+        .on_edit(draft_field);
+    let field =
+        comment_help_view::sending_field(look, main, Field::Draft, DRAFT, field, send_with());
     let dictated = main.field_is_held(Field::Draft);
+    let preparing = main.field_prepares(Field::Draft);
     let advisory = (mode == Some("approve")
         && detail.viewer_permissions.approval_advisory == Some(true))
     .then(|| {
@@ -549,10 +545,12 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
     .variant(ButtonVariant::Contrast)
     .disabled(
         // While it records, the button sends what will have been said.
-        busy || !mode.is_some_and(|mode| {
-            let body = &main.pull_draft().text;
-            dictated || pull_talk::can_send_review(mode, body, held, &detail.provider)
-        }) || (!plain && main.pull_review_held_back()),
+        busy || preparing
+            || !mode.is_some_and(|mode| {
+                let body = &main.pull_draft().text;
+                dictated || pull_talk::can_send_review(mode, body, held, &detail.provider)
+            })
+            || (!plain && main.pull_review_held_back()),
     )
     .on_press(send_with())
     .build(&look.kit)
@@ -569,7 +567,9 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
             let page = page.clone();
             Button::new(words)
                 .variant(ButtonVariant::Neutral)
-                .disabled(busy || dictated || main.pull_draft().text.trim().is_empty())
+                .disabled(
+                    busy || preparing || (!dictated && main.pull_draft().text.trim().is_empty()),
+                )
                 .on_press(move |app: &mut App| {
                     let now = app.time();
                     act(app, |main| main.comment_and(&page, action, now));

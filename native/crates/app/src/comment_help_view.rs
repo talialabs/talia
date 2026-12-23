@@ -1,5 +1,7 @@
 //! A markdown field of a pull request's page with its list after `@`, `#` and `!`.
 
+use std::rc::Rc;
+
 use rune::{El, Icon, Key, KeyEvent, Tx, col, el, icon, row, text};
 use rune_kit::TextArea;
 use talia_native_client::comment_help::Completion;
@@ -43,7 +45,8 @@ pub fn microphone(look: &Look, main: &Main, field: Field, key: &'static str) -> 
         ),
         None => ("Start voice input", ""),
     };
-    let off = other || (matches!(phase, Some(Phase::Transcribing)) && !cleaning);
+    let submits = shown.is_none() && main.field_submits(field);
+    let off = other || submits || (matches!(phase, Some(Phase::Transcribing)) && !cleaning);
     let button = el()
         .key(format!("dictate:{key}"))
         .role("button")
@@ -74,18 +77,65 @@ pub fn microphone(look: &Look, main: &Main, field: Field, key: &'static str) -> 
             .color(look.muted)
             .wrap()
     });
+    // While it opens the microphone, its own button is the way out.
+    let cancel = matches!(phase, Some(Phase::Recording | Phase::Transcribing)).then(|| {
+        el().key(format!("dictate-cancel:{key}"))
+            .role("button")
+            .focusable(true)
+            .label("Cancel voice input")
+            .help("Cancel voice input")
+            .size(28.0, 28.0)
+            .radius(8.0)
+            .center()
+            .hover_fill(look.hover)
+            .child(icon(&icons::CLOSE, 12.0).color(look.muted))
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.cancel_field_dictation(field);
+                    tx.focus(key, false);
+                }
+            })
+    });
     Some(
         row()
             .key(format!("comment-dictation:{key}"))
             .items_center()
             .gap(6.0)
             .child(button)
+            .children(cancel)
             .children(words),
     )
 }
 
 /// The field `area`, which has the key `key`, with what helps with writing in it.
 pub fn field(look: &Look, main: &Main, field: Field, key: &'static str, area: TextArea) -> El {
+    helped(look, main, field, key, area, None)
+}
+
+/// A [`field`] with a Send, which Return with the command key is too. A field that holds still for
+/// dictation does not hear that by itself.
+pub fn sending_field(
+    look: &Look,
+    main: &Main,
+    field: Field,
+    key: &'static str,
+    area: TextArea,
+    send: impl Fn(&mut App) + 'static,
+) -> El {
+    let send = Rc::new(send);
+    let submit = Rc::clone(&send);
+    let area = area.on_submit(move |app: &mut App, _: &mut Tx| submit(app));
+    helped(look, main, field, key, area, Some(send))
+}
+
+fn helped(
+    look: &Look,
+    main: &Main,
+    field: Field,
+    key: &'static str,
+    area: TextArea,
+    send: Option<Rc<dyn Fn(&mut App)>>,
+) -> El {
     let area = area
         .read_only(main.field_is_held(field))
         .on_input_selection(move |app: &mut App, _: &mut Tx| {
@@ -108,6 +158,13 @@ pub fn field(look: &Look, main: &Main, field: Field, key: &'static str, area: Te
         })
         // Before the field's own keys: Escape closes the list and leaves the field.
         .on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
+            let mods = event.mods;
+            let sends = event.key == Key::Enter && mods.cmd && !mods.shift && !mods.alt;
+            let held = || app.main().is_some_and(|main| main.field_is_held(field));
+            if let Some(send) = send.as_ref().filter(|_| sends && held()) {
+                send(app);
+                return true;
+            }
             app.main_mut().is_some_and(|main| {
                 let dropped = event.key == Key::Escape && main.cancel_field_dictation(field);
                 dropped || main.help_key(field, event)

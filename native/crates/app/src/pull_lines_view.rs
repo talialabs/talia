@@ -218,7 +218,6 @@ fn field(look: &Look, main: &Main, writing: &Writing) -> El {
         .auto_grow(2, 8)
         // Return begins a line; with ⌘ or Ctrl it is "Add to review".
         .return_inserts_newline(true)
-        .on_submit(|app: &mut App, _: &mut Tx| act(app, add_to_review))
         .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
             let escape = event.key == Key::Escape;
             if escape {
@@ -233,8 +232,11 @@ fn field(look: &Look, main: &Main, writing: &Writing) -> El {
             }
             .unwrap_or(&mut app.nowhere)
         });
-    let area = comment_help_view::field(look, main, Field::Line, FIELD, area);
-    let add = button("Add to review", ButtonVariant::Contrast, empty)
+    let area = comment_help_view::sending_field(look, main, Field::Line, FIELD, area, |app| {
+        act(app, add_to_review)
+    });
+    let off = empty || main.field_prepares(Field::Line);
+    let add = button("Add to review", ButtonVariant::Contrast, off)
         .on_press(|app: &mut App| act(app, add_to_review))
         .build(&look.kit)
         .key("pull-line-add");

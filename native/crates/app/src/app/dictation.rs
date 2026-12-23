@@ -1064,6 +1064,7 @@ impl Main {
     /// The server is put aside: whichever pane records stops.
     pub(super) fn dictation_parks(&mut self) {
         if (self.dictation.run.as_ref()).is_some_and(|run| run.aimed.is_some()) {
+            self.field_send_dropped("you left this server.");
             self.cancel_dictation();
         }
         self.where_dictated(Self::dictation_leaves);
@@ -1082,7 +1083,11 @@ impl Main {
         }
         self.dictation.told.append(&mut old.dictation.told);
         self.dictation.enable = old.dictation.enable.take();
-        let run = old.dictation.run.take()?;
+        let mut run = old.dictation.run.take()?;
+        // A Send pressed before the new pairing does not go out on the new connection.
+        if run.aimed.as_mut().is_some_and(field::Aimed::forget_send) {
+            self.notify(Notice::error("Not sent: the server was paired again."));
+        }
         match run.phase {
             Phase::Transcribing => {
                 let client = match std::mem::replace(&mut old.server, Server::Scripted(Vec::new()))
@@ -1166,7 +1171,16 @@ impl Main {
         let pane = self.pane_of(&run.thread).unwrap_or_else(|| self.pane());
         self.in_pane(pane, |main| match heard {
             Heard::Transcript(words) if run.note.is_some() => main.comment_dictated(run, words),
-            Heard::Transcript(words) if run.aimed.is_some() => main.field_dictated(run, words),
+            Heard::Transcript(words) if run.aimed.is_some() => {
+                // Never into `dictation.run`: another recording may be in it by now.
+                if let Some(Run {
+                    phase: Phase::Failed { message, .. },
+                    ..
+                }) = main.field_dictated(run, words)
+                {
+                    main.notify(Notice::error(message));
+                }
+            }
             Heard::Transcript(words) if !words.trim().is_empty() => {
                 main.dictated_aside(&run, words);
                 if run.left {
@@ -1342,7 +1356,7 @@ impl Main {
             return;
         }
         if run.aimed.is_some() {
-            self.field_dictated(run, transcript);
+            self.dictation.run = self.field_dictated(run, transcript);
             return;
         }
         if transcript.trim().is_empty() {
@@ -1463,6 +1477,7 @@ impl Main {
         if run.is_some_and(|run| run.aimed.is_some()) {
             // A pull request's field that is gone takes no words.
             if self.field_recording_hidden() {
+                self.field_send_dropped("the field you were dictating into is gone.");
                 self.cancel_dictation();
                 changed = true;
             }
