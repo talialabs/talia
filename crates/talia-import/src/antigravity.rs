@@ -114,7 +114,9 @@ fn in_brain(name: &str, kind: fs::FileType) -> Part {
     }
 }
 
-const PLACES: &[(&str, fn(&str, fs::FileType) -> Part)] = &[
+type PartOf = fn(&str, fs::FileType) -> Part;
+
+const PLACES: &[(&str, PartOf)] = &[
     ("conversations", in_conversations),
     ("annotations", in_annotations),
     ("brain", in_brain),
@@ -188,7 +190,7 @@ impl Profile {
 
     fn had_login(&self) -> bool {
         let is_there = |name: &&str| self.data.join(name).symlink_metadata().is_ok();
-        LOGINS.iter().any(|name| is_there(&name))
+        LOGINS.iter().any(is_there)
     }
 
     fn bytes(&self) -> u64 {
