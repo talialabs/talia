@@ -3382,8 +3382,21 @@ on another system there is no row. The server drops `source` when it saves the f
 - Upstream's default shortcut is both Shift keys, which this app's host cannot hear: ours is
   Control+Shift+2.
 
-Missing: app text and the app's icon, "Copy snapshot", Linux, bringing a picture back with its
-`source` when a sent message is rewound.
+- "Include app text in snapshots" (on unless switched off): with Accessibility allowed, `mac_text.rs`
+  reads the captured app's window through `osascript` (upstream uses `xa11y`) and `app_text.rs`
+  puts `accessibleText` and `accessibility` on the source by upstream's rules, checked against its
+  code (`tests/upstream/snapshot_text.mjs`). Without the leave the picture goes alone and a notice
+  says why. The text is printed nowhere; the tile says whether it is there and the opened picture
+  shows it. An element tree is cut at 40 levels (upstream 512): talia reads no JSON deeper than 128.
+- The app's icon (64 px, from the lookup) is on the tile.
+- "Animate snapshots": the tile comes into the draft scaled and faded in, not when the system asks
+  for less motion. Upstream's desktop flies the picture from the captured window across the screen
+  to the tile: that overlay is not built.
+- A Mac's set-up has "Test capture and continue" (the picture is thrown away), and is opened again
+  at the start when the app was ended during it.
+
+Missing: the flight over the screen, "Copy snapshot", Linux (it says it only has the picture),
+bringing a picture back with its `source` when a sent message is rewound.
 
 Not verified: nothing here has taken a picture of a real screen, and the lookup script has not run
 against a real window list. No real global shortcut was registered, no sound heard and no flash
@@ -3405,6 +3418,10 @@ What a person must try on a real Mac, in this order:
 8. ⌘C, F5 and ⌘K are refused in the recorder.
 9. Switch off, or quit talia: the chord reaches other apps again.
 10. On the pairing screen, and with Settings open, the press says where it went or why not.
+11. Allow Accessibility; take a picture of a text editor and of Chrome: the opened picture shows their
+    words and elements (the frames on the pixels). Which role names `xa11y` would give, and whether
+    Chrome and Electron apps show their pages without being asked to, could not be confirmed.
+12. The app's icon is on the tile. "Test capture and continue" with and without the leaves.
 
 ## Picking an element on a page
 
