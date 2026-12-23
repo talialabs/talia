@@ -332,7 +332,7 @@ fn report(look: &Look, main: &Main) -> Option<El> {
                     .children(why(Some(at)))
             }))
             .children(why(None))
-            .child(row().child(dismiss)),
+            .child(row().key("pull-stack-report-end").child(dismiss)),
     )
 }
 
