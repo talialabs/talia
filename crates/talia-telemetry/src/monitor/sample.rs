@@ -125,10 +125,59 @@ fn label(name: &str, arguments: &[String]) -> String {
 /// `/proc` of Linux, with the arithmetic `sysinfo` does on it.
 #[derive(Clone, Debug, Default)]
 pub struct ProcSampler {
-    pub proc: Procfs,
+    proc: Procfs,
+    last: Times,
+}
+
+/// What a reading keeps for the average processor use of the next one, as the
+/// sidecar's `System` does.
+#[derive(Clone, Debug, Default)]
+struct Times {
+    /// Ticks of all processors together.
+    machine: u64,
+    /// When each process started and the ticks it had used.
+    processes: HashMap<u32, (u64, u64)>,
 }
 
 impl ProcSampler {
+    pub fn new(proc: Procfs) -> Self {
+        Self {
+            proc,
+            last: Times::default(),
+        }
+    }
+
+    /// The ticks of all processors so far, and how many processors there are.
+    fn machine_ticks(&self) -> (u64, u32) {
+        let text = std::fs::read_to_string(self.proc.path("stat")).unwrap_or_default();
+        let mut ticks = 0;
+        let mut processors = 0;
+        for line in text.lines().filter_map(|line| line.strip_prefix("cpu")) {
+            if let Some(all) = line.strip_prefix(' ') {
+                let fields = all.split_ascii_whitespace();
+                ticks = fields.filter_map(|field| field.parse::<u64>().ok()).sum();
+            } else {
+                processors += 1;
+            }
+        }
+        (ticks, processors)
+    }
+
+    /// `compute_cpu_usage`: the share of one processor the process had since the
+    /// last reading, and 0 where that one did not see it run.
+    #[allow(clippy::cast_precision_loss)]
+    fn cpu_percent(&self, stat: &Stat, machine: u64, processors: u32) -> f64 {
+        let spent = machine.saturating_sub(self.last.machine);
+        match self.last.processes.get(&stat.pid) {
+            Some(&(start, used)) if start == stat.start_ticks && used > 0 && spent > 0 => {
+                let each = spent as f64 / f64::from(processors.max(1));
+                let percent = stat.cpu_ticks.saturating_sub(used) as f64 / each * 100.0;
+                percent.min(f64::from(processors.max(1)) * 100.0)
+            }
+            _ => 0.0,
+        }
+    }
+
     fn process(&self, stat: &Stat, start_secs: u64, uptime: u64, ticks: u64) -> RawProcess {
         let page = rustix::param::page_size() as u64;
         let name = truncated(stat.name.clone());
@@ -168,8 +217,7 @@ impl ProcSampler {
             command: label(&name, &arguments),
             name,
             status: status(stat.state),
-            // Upstream reads this only where it has no earlier sample to
-            // compare with.
+            // Read only where there is no earlier sample to compare with.
             cpu_percent: 0.0,
             cpu_time_ms: stat.cpu_ticks.saturating_mul(1_000) / ticks,
             resident_bytes,
@@ -215,11 +263,22 @@ impl Sampler for ProcSampler {
             .map(|stat| (stat.pid, stat.parent, start(stat)))
             .collect();
         let by_pid: HashMap<u32, &Stat> = table.iter().map(|stat| (stat.pid, stat)).collect();
+        let (machine, processors) = self.machine_ticks();
         let processes: Vec<RawProcess> = tracked(&rows, server_pid)
             .iter()
             .filter_map(|pid| by_pid.get(pid))
-            .map(|stat| self.process(stat, start(stat), uptime, ticks))
+            .map(|stat| RawProcess {
+                cpu_percent: self.cpu_percent(stat, machine, processors),
+                ..self.process(stat, start(stat), uptime, ticks)
+            })
             .collect();
+        self.last = Times {
+            machine,
+            processes: table
+                .iter()
+                .map(|stat| (stat.pid, (stat.start_ticks, stat.cpu_ticks)))
+                .collect(),
+        };
         Ok(Reading {
             scanned: table.len() as u64,
             inaccessible: 0,

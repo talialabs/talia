@@ -8,18 +8,21 @@ use std::sync::Arc;
 use serde_json::{Map, Value};
 use talia_app::{Need, RpcError, RpcRequest, RpcSink, Streaming as _};
 use talia_contracts::ChatAttachment;
-use talia_kernel::EventSink;
+use talia_kernel::{EventSink, SinkError, cause};
 use talia_model::{EventBody, Thread, ThreadId, TurnItem, TurnItemId};
 use talia_store::Store;
 use talia_store::rusqlite::{Connection, OptionalExtension as _, params_from_iter};
 use talia_timeline::history::{HistoryRequest, history_page};
 use talia_timeline::paging::Cursor;
 use talia_timeline::{Item, WireOptions};
+use tokio::task::JoinSet;
+
+use crate::backlog::Backlog;
 
 use crate::command_output::{CommandOutputHub, SubscribeCommandOutput};
 use crate::encode::Encoder;
 use crate::input::Input;
-use crate::subscribe::{Paced, subscription};
+use crate::subscribe::{live, subscription};
 use crate::{Live, StreamError};
 
 /// The compact forms the guest page asked for, as the owner's client does.
@@ -52,7 +55,10 @@ pub struct SharedThread {
 
 /// The events after the snapshot.
 pub struct SharedLive {
-    events: Paced,
+    backlog: Arc<Backlog>,
+    /// Takes each event as it comes, also while the guest takes others. Ends
+    /// only with why the stream failed, and stops when this is dropped.
+    filling: JoinSet<SinkError>,
     encoder: Encoder,
 }
 
@@ -69,8 +75,19 @@ impl SharedLive {
     /// The next events, merged where a later one replaces an earlier one.
     /// `None` when the stream ended.
     pub async fn next(&mut self) -> Result<Option<Vec<SharedEvent>>, StreamError> {
-        let events = self.events.next().await?;
-        Ok(events.map(|events| events.into_iter().map(SharedEvent).collect()))
+        tokio::select! {
+            biased;
+            Some(failed) = self.filling.join_next() => {
+                let failed = failed.map_err(|error| SinkError::Stream {
+                    thread_id: None,
+                    cause: Some(cause(error)),
+                });
+                Err(failed.unwrap_or_else(|error| error).into())
+            }
+            events = self.backlog.next() => {
+                Ok(events.map(|events| events.into_iter().map(SharedEvent).collect()))
+            }
+        }
     }
 
     /// The events as the guest's page reads them.
@@ -184,12 +201,17 @@ impl SharedThreads {
         let mut encoder = Encoder::new(&input);
         let snapshot = encoder.snapshot(response.fields, &response.projection);
         let events = self.sink.get().subscribe(subscription(thread_id, sequence));
+        let backlog = Arc::new(Backlog::default());
+        let mut filling = JoinSet::new();
+        let (held, id) = (Arc::clone(&backlog), thread_id.clone());
+        filling.spawn(async move { held.fill(events, &id, live).await });
         Ok(SharedThread {
             shown: shown.collect(),
             thread: response.projection.thread,
             snapshot,
             live: SharedLive {
-                events: Paced::new(events),
+                backlog,
+                filling,
                 encoder,
             },
         })

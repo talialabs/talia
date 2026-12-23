@@ -18,4 +18,7 @@ env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS HOME="$home" "$node" "$here/f
   env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS HOME="$home" TMPDIR="$home" \
     "$node" --no-warnings --input-type=module - "$here/intake-cases.json" \
     "$here/expected/intake.json" <"$here/intake.mjs"
+  env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS HOME="$home" TMPDIR="$home" \
+    "$node" --no-warnings --input-type=module - "$here/app-icons-cases.json" \
+    "$here/expected/app-icons.json" <"$here/app-icons.mjs"
 )
