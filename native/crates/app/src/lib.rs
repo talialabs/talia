@@ -84,6 +84,7 @@ pub mod kit;
 pub mod limits;
 pub mod look;
 mod media;
+pub mod navigate_scenes;
 pub mod navigate_view;
 pub mod mentions;
 pub mod menu;
