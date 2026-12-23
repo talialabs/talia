@@ -41,6 +41,14 @@ pub enum Surface {
     PullRequests,
     /// Every subagent the thread has started.
     Subagents,
+    /// A thread of a linked machine, read through the server. See [`crate::app::linked`].
+    Linked {
+        machine: String,
+        thread: String,
+        /// What the machine is called, and the thread when it was opened.
+        label: String,
+        title: Option<String>,
+    },
 }
 
 impl Surface {
@@ -72,6 +80,9 @@ impl Surface {
             Self::Issue { id, .. } => format!("issue:{id}"),
             Self::PullRequests => "pull-requests".to_owned(),
             Self::Subagents => "subagents".to_owned(),
+            Self::Linked {
+                machine, thread, ..
+            } => format!("linked:{machine}/{thread}"),
         }
     }
 
@@ -89,6 +100,7 @@ impl Surface {
             })),
             Self::Issue { key, .. } => Some(json!({ "key": key })),
             Self::Attachment { name, .. } => Some(json!({ "name": name })),
+            Self::Linked { label, title, .. } => Some(json!({ "label": label, "title": title })),
             Self::Device(Some(tab)) => Some(json!({
                 "host": tab.target.host, "device": tab.target.device,
                 "platform": tab.platform.wire(), "name": tab.name,
@@ -112,6 +124,18 @@ impl Surface {
             },
             Some((kind, rest)) => match kind {
                 "side" => Self::Side(rest.to_owned()),
+                "linked" => {
+                    let (machine, thread) = rest.split_once('/')?;
+                    if machine.is_empty() || thread.is_empty() {
+                        return None;
+                    }
+                    Self::Linked {
+                        machine: machine.to_owned(),
+                        thread: thread.to_owned(),
+                        label: words("label")?,
+                        title: words("title"),
+                    }
+                }
                 "terminal" => Self::Terminal(rest.to_owned()),
                 "file" => Self::File(rest.to_owned()),
                 "browser" => Self::Browser(rest.to_owned()),
@@ -164,6 +188,9 @@ impl Surface {
             Self::Issue { key, .. } => key.clone(),
             Self::PullRequests => "Linked items".to_owned(),
             Self::Subagents => "Subagents".to_owned(),
+            Self::Linked { label, title, .. } => {
+                talia_native_client::linked::title("", title.as_deref(), label)
+            }
         }
     }
 }
