@@ -438,13 +438,12 @@ impl Repositories {
             .ok_or(None)
     }
 
-    /// The host of the folder's repository, else the one `gh` is told to use.
     /// The address of the folder's primary remote, if it has one.
-    async fn primary_url(&self, cwd: &Path) -> Option<String> {
+    pub(crate) async fn primary_url(&self, cwd: &Path) -> Option<String> {
         let name = self.git.primary_remote_name(cwd).await.ok()?;
         let key = format!("remote.{name}.url");
         let args = ["config", "--get", &key];
-        let invoke = Invoke::new("GitCafeSourceControlProvider.resolveTarget", cwd, &args)
+        let invoke = Invoke::new("GitCafeSourceControlProvider.resolveTarget", cwd, args)
             .allow_failure()
             .timeout(Duration::from_secs(5));
         let url = self.git.run(invoke).await.ok()?.stdout;
@@ -452,6 +451,7 @@ impl Repositories {
         (!url.is_empty()).then(|| url.to_owned())
     }
 
+    /// The host of the folder's repository, else the one `gh` is told to use.
     async fn host_of(&self, cwd: &Path) -> String {
         let run = async |args: &[&str]| {
             let invoke = Invoke::new("GitHubSourceControlProvider.resolveRepository", cwd, args)

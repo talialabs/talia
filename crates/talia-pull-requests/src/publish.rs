@@ -280,7 +280,7 @@ impl Repositories {
         private: bool,
     ) -> Result<Created, String> {
         let api = self.api.as_ref().ok_or_else(|| UNFINISHED.to_owned())?;
-        let remote = self.primary_remote_url(cwd).await;
+        let remote = self.primary_url(cwd).await;
         let at = gitcafe_repository::asked(asked, remote.as_deref())
             .ok_or_else(|| UNFINISHED.to_owned())?;
         let key = talia_prims::uuid::v4(self.random.as_ref());
@@ -297,19 +297,6 @@ impl Repositories {
             ssh_url: made.ssh_url(),
             name_with_owner: made.repository,
         })
-    }
-
-    async fn primary_remote_url(&self, cwd: &Path) -> Option<String> {
-        let name = self.git.primary_remote_name(cwd).await.ok()?;
-        let key = format!("remote.{name}.url");
-        let read = Invoke::new(
-            "GitCafeSourceControlProvider.resolveTarget",
-            cwd,
-            ["config", "--get", &key],
-        );
-        let done = self.git.run(read.allow_failure()).await.ok()?;
-        let url = talia_prims::js::trim(&done.stdout);
-        (!url.is_empty()).then(|| url.to_owned())
     }
 
     /// TanStack Source's `createRepository`. An error is what the reader is
