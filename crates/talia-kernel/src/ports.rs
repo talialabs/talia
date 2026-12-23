@@ -1871,6 +1871,24 @@ pub trait DelegatedTasks: Send + Sync {
         arguments: serde_json::Map<String, serde_json::Value>,
     ) -> Result<serde_json::Value, AgentToolFailure>;
 
+    /// Stops what the tasks of `thread_id` started, for an agent that stopped
+    /// that thread, under the agent's modes `limit` (`stopDelegatedTasks` under
+    /// `DispatchModeLimit`): a helper its user raised above them goes on. The
+    /// failure names it.
+    async fn stop_delegated_tasks(
+        &self,
+        thread_id: &ThreadId,
+        command_id: CommandId,
+        reason: String,
+        limit: (RuntimeMode, ProviderInteractionMode),
+    ) -> Result<(), AgentToolFailure> {
+        let _ = (thread_id, command_id, reason, limit);
+        Err(AgentToolFailure {
+            code: "orchestration_error",
+            message: "The operation could not be completed.".to_owned(),
+        })
+    }
+
     /// `orchestrator_capabilities`: the agents and models the thread
     /// `caller` may delegate to, under the modes it holds its own threads to.
     /// A linked environment has no thread here.
@@ -3437,8 +3455,9 @@ pub trait PullRequestCheckout: Send + Sync {
 /// `talia-vcs`; the tools are `talia-mcp`'s.
 #[async_trait]
 pub trait ThreadWorktrees: Send + Sync {
-    /// Moves a thread into a new worktree. It goes on to its end when the call
-    /// is dropped.
+    /// Moves a thread into a new worktree. A dropped call cancels the move as
+    /// long as the thread was not moved, and what it made is taken back; from
+    /// the move on it goes on to its end.
     async fn handoff(
         &self,
         handoff: WorktreeHandoff,
