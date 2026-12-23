@@ -12,8 +12,8 @@
 
 use talia_native_client::layout_prefs::LayoutPrefs;
 use talia_native_client::tabs::{
-    At, Companion, Content, Destination, Ids, Layout, NewTabAt, NoRoom, Open, Placement,
-    PutAway, Tab, Target, ThreadRef, companion_share,
+    At, Companion, Content, Destination, Ids, Layout, NewTabAt, NoRoom, Open, Placement, PutAway,
+    Tab, Target, ThreadRef, companion_share,
 };
 
 use super::right::Surface;
@@ -137,7 +137,8 @@ impl State {
         let there = front(layout, &tabs_of(layout, thread, kind));
         let beside = |at| self.1.destination(layout, at, kind);
         // In the chat's own pane it stands behind the chat, unless the user asked for it.
-        let behind = there.is_none() && !focus && matches!(chat.map(beside), Some(Destination::Pane { .. }));
+        let behind =
+            there.is_none() && !focus && matches!(chat.map(beside), Some(Destination::Pane { .. }));
         let placement = match (there, chat) {
             (Some(at), _) => Placement::After(layout.tab_at(at).id.clone()),
             (None, Some(at)) => Placement::At(beside(at)),

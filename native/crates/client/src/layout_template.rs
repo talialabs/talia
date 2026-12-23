@@ -703,7 +703,8 @@ mod tests {
     }
 
     fn edit(template: &Template, name: &str, args: &[Value]) -> Template {
-        let at = |index: usize| usize::try_from(args[index].as_u64().expect("an index")).unwrap_or(0);
+        let at =
+            |index: usize| usize::try_from(args[index].as_u64().expect("an index")).unwrap_or(0);
         let share = |index: usize| args[index].as_f64().expect("a share");
         let side = |name: &str| match name {
             "left" => Direction::Left,
@@ -732,9 +733,10 @@ mod tests {
 
     #[test]
     fn the_edits_of_the_panes_are_the_web_apps() {
-        let walks: Vec<Vec<Value>> =
-            serde_json::from_str(include_str!("../tests/upstream/expected/layout-template.json"))
-                .expect("the recording");
+        let walks: Vec<Vec<Value>> = serde_json::from_str(include_str!(
+            "../tests/upstream/expected/layout-template.json"
+        ))
+        .expect("the recording");
         for (walk, steps) in walks.iter().enumerate() {
             let mut template = Template::default();
             for (step, one) in steps.iter().enumerate() {
@@ -760,7 +762,11 @@ mod tests {
                 let recorded = one["panes"].as_array().expect("its panes");
                 assert_eq!(paths.len(), recorded.len(), "{here}");
                 for (path, wanted) in paths.into_iter().zip(recorded) {
-                    assert_eq!(template.is_only_chat(path), wanted["onlyChat"] == true, "{here}");
+                    assert_eq!(
+                        template.is_only_chat(path),
+                        wanted["onlyChat"] == true,
+                        "{here}"
+                    );
                     assert_eq!(template.can_span(path), wanted["spans"] == true, "{here}");
                     let measure = template.measure(path).map(|(axis, share)| {
                         let axis = match axis {

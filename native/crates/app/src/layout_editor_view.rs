@@ -2,9 +2,7 @@
 //! can be dragged, a menu on each pane, and kinds of pane to drag onto it.
 
 use rune::{Cursor, Drag, El, Icon, Key, KeyEvent, Phase, Tx, col, el, icon, row, text};
-use rune_kit::{
-    Button, ButtonVariant, ControlSize, Placement, Popover, SegmentedControl, Slider,
-};
+use rune_kit::{Button, ButtonVariant, ControlSize, Placement, Popover, SegmentedControl, Slider};
 use talia_native_client::layout_template::{
     Axis, Divider, Frame, PaneKind, PaneSlot, Path, Span, Template, slots,
 };
@@ -147,7 +145,9 @@ fn canvas(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         .radius(8.0)
         .border(1.0, look.line)
         .fill(look.window)
-        .on_layout(|app: &mut App, rect: [f32; 4]| with(app, |main| main.layout_editor.canvas = rect))
+        .on_layout(|app: &mut App, rect: [f32; 4]| {
+            with(app, |main| main.layout_editor.canvas = rect)
+        })
         .children(drawn)
 }
 
@@ -188,8 +188,12 @@ fn pane(look: &Look, main: &Main, slot: &PaneSlot, inner: (f64, f64)) -> El {
         PaneKind::Files | PaneKind::Browser => &[0.6, 0.45, 0.55],
     };
     let [left, top, width, height] = boxed(slot.frame, inner);
-    let bars = { widths.iter() }
-        .map(|part| el().w((width - 16.0).max(0.0) * part).h(4.0).radius(2.0).fill(look.line));
+    let bars = { widths.iter() }.map(|part| {
+        el().w((width - 16.0).max(0.0) * part)
+            .h(4.0)
+            .radius(2.0)
+            .fill(look.line)
+    });
     placed([left, top, width, height])
         .key(pane_key(path))
         .radius(6.0)
@@ -229,13 +233,21 @@ fn divider(look: &Look, at: usize, line: &Divider, inner: (f64, f64), dragged: b
         ]
     };
     let grip = el()
-        .size(if level { 28.0 } else { 4.0 }, if level { 4.0 } else { 28.0 })
+        .size(
+            if level { 28.0 } else { 4.0 },
+            if level { 4.0 } else { 28.0 },
+        )
         .radius(2.0)
         .fill(if dragged { look.text } else { look.faint });
     let (back, forward, name, cursor) = if level {
         (Key::Up, Key::Down, "Resize panes", Cursor::ResizeRow)
     } else {
-        (Key::Left, Key::Right, "Resize columns", Cursor::ResizeColumn)
+        (
+            Key::Left,
+            Key::Right,
+            "Resize columns",
+            Cursor::ResizeColumn,
+        )
     };
     placed(strip)
         .key(format!("layout-divider-{at}"))
@@ -316,11 +328,20 @@ fn feedback(
         let (middle, centre) = (left + wide / 2.0, top + high / 2.0);
         for (side, grip) in [
             (Direction::Left, [left + 6.0, centre - 10.0, 4.0, 20.0]),
-            (Direction::Right, [left + wide - 10.0, centre - 10.0, 4.0, 20.0]),
+            (
+                Direction::Right,
+                [left + wide - 10.0, centre - 10.0, 4.0, 20.0],
+            ),
             (Direction::Up, [middle - 10.0, top + 22.0, 20.0, 4.0]),
-            (Direction::Down, [middle - 10.0, top + high - 10.0, 20.0, 4.0]),
+            (
+                Direction::Down,
+                [middle - 10.0, top + high - 10.0, 20.0, 4.0],
+            ),
         ] {
-            let on = at == Some(talia_native_client::layout_template::Drop::Split(slot.path, side));
+            let on = at
+                == Some(talia_native_client::layout_template::Drop::Split(
+                    slot.path, side,
+                ));
             drawn.push(bar(grip, on));
         }
     }
@@ -498,11 +519,16 @@ fn menu(look: &Look, main: &Main, template: &Template, path: Path, layer: &mut V
             .width(176.0)
             .value_text(said.clone())
             .on_change(|app: &mut App, value: f32, done: bool| {
-                with(app, |main| main.set_pane_size(f64::from(value) / 100.0, done));
+                with(app, |main| {
+                    main.set_pane_size(f64::from(value) / 100.0, done)
+                });
             })
             .build(&look.kit);
         let said = el().w(36.0).child(text(said).font(TINY).color(look.text));
-        section(name, row().gap(8.0).items_center().child(slider).child(said))
+        section(
+            name,
+            row().gap(8.0).items_center().child(slider).child(said),
+        )
     });
     let action = |sign: &'static Icon,
                   words: &str,

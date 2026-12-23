@@ -98,7 +98,11 @@ fn the_terminal_opens_where_the_page_says_and_still_does_after_a_restart() {
     // As the web app draws it first: below the chat, 36 of the column.
     command(&mut runtime, 'j', false);
     assert_eq!(terminals(&runtime), [false, true]);
-    assert!(close_to(columns(&runtime)[0][1], 0.36), "{:?}", columns(&runtime));
+    assert!(
+        close_to(columns(&runtime)[0][1], 0.36),
+        "{:?}",
+        columns(&runtime)
+    );
     command(&mut runtime, 'j', false);
     assert_eq!(terminals(&runtime), [false]);
 
@@ -181,7 +185,10 @@ fn a_new_tab_goes_where_the_page_says() {
     choose(&mut runtime, "layout-new-tab-position", 1);
     let titles = |runtime: &Runtime<App>| {
         let pane = main_of(runtime).tab_pane().expect("a pane");
-        pane.tabs.iter().map(|tab| tab.id.clone()).collect::<Vec<_>>()
+        pane.tabs
+            .iter()
+            .map(|tab| tab.id.clone())
+            .collect::<Vec<_>>()
     };
     command(&mut runtime, 't', false);
     command(&mut runtime, 't', false);
@@ -213,13 +220,21 @@ fn a_drawn_size_is_the_size_and_forgets_what_was_dragged() {
     });
     settle(&mut runtime);
     command(&mut runtime, 'j', false);
-    assert!(close_to(columns(&runtime)[0][1], 0.5), "{:?}", columns(&runtime));
+    assert!(
+        close_to(columns(&runtime)[0][1], 0.5),
+        "{:?}",
+        columns(&runtime)
+    );
     command(&mut runtime, 'j', false);
     drop(runtime);
     let mut runtime = kept(&folder);
     assert_eq!(main_of(&runtime).layout_prefs().template, half);
     command(&mut runtime, 'j', false);
-    assert!(close_to(columns(&runtime)[0][1], 0.5), "{:?}", columns(&runtime));
+    assert!(
+        close_to(columns(&runtime)[0][1], 0.5),
+        "{:?}",
+        columns(&runtime)
+    );
 }
 
 /// The panes as they are drawn: by column, each with its kind.
@@ -269,7 +284,10 @@ fn the_picture_of_the_panes_is_edited_taken_back_and_kept() {
     assert_eq!(drawn(&runtime), [vec![Chat, Terminal], vec![Files]]);
     click(&mut runtime, "layout-reset");
     assert_eq!(drawn(&runtime), [vec![Chat, Terminal]]);
-    assert_eq!(main_of(&runtime).layout_prefs().template, Template::default());
+    assert_eq!(
+        main_of(&runtime).layout_prefs().template,
+        Template::default()
+    );
 }
 
 /// The share of a pane in its column.

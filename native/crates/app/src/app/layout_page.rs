@@ -56,10 +56,7 @@ impl Editor {
         } else {
             606.0
         };
-        (
-            f64::from(width - around),
-            f64::from(CANVAS_HEIGHT - around),
-        )
+        (f64::from(width - around), f64::from(CANVAS_HEIGHT - around))
     }
 }
 

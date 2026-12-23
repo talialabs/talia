@@ -120,7 +120,9 @@ impl Offers {
             && (seen.subagents_active || pulls.is_none())
             && ids.iter().any(|id| !offered.subagents.contains(*id))
         {
-            offered.subagents.extend(ids.iter().map(|&id| id.to_owned()));
+            offered
+                .subagents
+                .extend(ids.iter().map(|&id| id.to_owned()));
             open = (untouched && !has(Open::Subagents)).then_some(Open::Subagents);
         }
         if open.is_none() && new_pulls && !link_waits && offered.pulls != pulls {
@@ -195,7 +197,11 @@ mod tests {
         }
     }
 
-    fn seen<'a>(running: Option<&'a str>, completed: Option<&'a str>, turns: &'a [Turn]) -> Seen<'a> {
+    fn seen<'a>(
+        running: Option<&'a str>,
+        completed: Option<&'a str>,
+        turns: &'a [Turn],
+    ) -> Seen<'a> {
         Seen {
             thread: "a",
             running,
@@ -242,10 +248,16 @@ mod tests {
         let (mut offers, mut watch) = (Offers::default(), None);
         let mut thread = seen(None, None, &[]);
         thread.pulls = vec!["h/o/r#1".to_owned()];
-        assert_eq!(offers.look(&mut watch, &thread, |_| false), Some(Open::Pull));
+        assert_eq!(
+            offers.look(&mut watch, &thread, |_| false),
+            Some(Open::Pull)
+        );
         assert_eq!(offers.look(&mut watch, &thread, |_| false), None);
         thread.pulls.push("h/o/r#2".to_owned());
-        assert_eq!(offers.look(&mut watch, &thread, |_| false), Some(Open::Pulls));
+        assert_eq!(
+            offers.look(&mut watch, &thread, |_| false),
+            Some(Open::Pulls)
+        );
         thread.subagents = vec!["s1"];
         thread.subagents_active = true;
         assert_eq!(

@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use talia_native_client::proactive::{Offers, Open, Seen, Watch, KEY};
+use talia_native_client::proactive::{KEY, Offers, Open, Seen, Watch};
 use talia_native_client::thread::RunStatus;
 use talia_native_client::thread_pulls;
 
