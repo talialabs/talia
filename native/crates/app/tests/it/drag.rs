@@ -749,6 +749,12 @@ fn a_narrow_window_shows_only_the_pane_with_the_keyboard() {
         (fields.count(), frames(runtime).len())
     };
     assert_eq!(shown(&runtime), (1, 1));
+    // It has all the room that the panes have.
+    let ([alone], all) = (&*frames(&runtime), main_of(&runtime).panes_frame()) else {
+        panic!("one pane");
+    };
+    assert_eq!(Some(alone.frame), all);
+    assert!(alone.frame.right > 600.0, "{:?}", alone.frame);
     let first = frames(&runtime)[0].pane.clone();
     // The other one is gone to, not opened again.
     let other = both.contains("t1*!").then_some("t3").unwrap_or("t1");

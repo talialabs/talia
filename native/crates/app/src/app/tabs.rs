@@ -184,6 +184,12 @@ impl Main {
             let front = front.and_then(|pane| shown.get(&pane.id));
             for column in &mut columns {
                 column.panes.retain(|(pane, _)| Some(pane) == front);
+                // Alone it has all the room: a share below one would leave some empty.
+                column.width = 1.0;
+                column
+                    .panes
+                    .iter_mut()
+                    .for_each(|(_, height)| *height = 1.0);
             }
             columns.retain(|column| !column.panes.is_empty());
         }
