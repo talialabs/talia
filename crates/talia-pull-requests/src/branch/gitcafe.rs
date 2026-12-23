@@ -49,11 +49,21 @@ fn refused(operation: &'static str, reference: Option<&str>, detail: &str) -> Fo
     }
 }
 
+/// What upstream reads one pull request under, for a list and a checkout too.
+const ONE: &str = "getChangeRequest";
+
 /// The host, or what it answered, is why.
-fn answered(operation: &'static str, reference: Option<&str>, error: &ApiError) -> ForgeFailure {
+fn answered(
+    operation: &'static str,
+    reference: Option<&str>,
+    host: &str,
+    error: &ApiError,
+) -> ForgeFailure {
+    let detail = &error.detail;
+    let message = format!("GitCafe {operation} failed on {host}: {detail}");
     ForgeFailure {
-        cause: Some(("GitCafeApiError", error.detail.clone())),
-        ..refused(operation, reference, &error.detail)
+        cause: Some(("GitCafeApiError", message)),
+        ..refused(operation, reference, detail)
     }
 }
 
@@ -244,7 +254,8 @@ impl BranchLookup {
         let selector = trim(selector);
         let target = self.hosted.as_ref().zip(at::of_remote(url));
         let (api, target) = target.ok_or_else(|| refused(OPERATION, Some(selector), NO_REMOTE))?;
-        let api_failed = |error: ApiError| answered(OPERATION, Some(selector), &error);
+        let host = target.host;
+        let api_failed = move |error: ApiError| answered(OPERATION, Some(selector), host, &error);
         // `owner:branch` names the branch of a fork.
         let (owner, branch) = match selector.split_once(':') {
             Some((owner, branch))
@@ -284,7 +295,8 @@ impl BranchLookup {
                 }
                 // A row does not say whose fork it is from.
                 let pull = pull_of(api, &target, row.number).await;
-                let pull = pull.map_err(api_failed)?;
+                let pull = pull
+                    .map_err(|error| answered(ONE, Some(selector), host, &error))?;
                 if owner.is_none_or(|owner| pull.head_owner.as_deref() == Some(owner)) {
                     found.push(pull);
                 }
@@ -299,15 +311,15 @@ impl BranchLookup {
         Ok(found)
     }
 
-    /// The pull request a number or a page's address means (`getPull`).
+    /// The pull request a number or a page's address means (`getPull`), refused
+    /// as [`ONE`] whatever wanted it.
     async fn cafe_named(
         &self,
         cwd: &str,
         repo: &Repo<'_>,
         reference: &str,
-        operation: &'static str,
     ) -> Result<(HeadPullRequest, Target), ForgeFailure> {
-        let failed = |detail: &str| refused(operation, Some(reference), detail);
+        let failed = |detail: &str| refused(ONE, Some(reference), detail);
         let api = self.hosted.as_ref().ok_or_else(|| failed(NO_REMOTE))?;
         let (target, number) = match at::of_pull_url(reference) {
             Some((Some(target), number)) => (target, number),
@@ -319,7 +331,8 @@ impl BranchLookup {
             }
         };
         let pull = pull_of(api, &target, number).await;
-        let pull = pull.map_err(|error| answered(operation, Some(reference), &error))?;
+        let host = target.host;
+        let pull = pull.map_err(|error| answered(ONE, Some(reference), host, &error))?;
         Ok((pull, target))
     }
 
@@ -349,8 +362,7 @@ impl BranchLookup {
         repo: &Repo<'_>,
         reference: &str,
     ) -> Result<NamedPullRequest, ForgeFailure> {
-        const OPERATION: &str = "getChangeRequest";
-        let (found, _) = self.cafe_named(cwd, repo, reference, OPERATION).await?;
+        let (found, _) = self.cafe_named(cwd, repo, reference).await?;
         Ok(NamedPullRequest {
             number: found.number,
             title: found.title,
@@ -376,7 +388,8 @@ impl BranchLookup {
         let target = self.cafe_target(cwd, repo).await;
         let (api, target) = target.map_err(|detail| refused(OPERATION, None, detail))?;
         let found = at::repository(api, &target).await;
-        let found = found.map_err(|error| answered(OPERATION, None, &error))?;
+        let host = target.host;
+        let found = found.map_err(|error| answered(OPERATION, None, host, &error))?;
         Ok(found.default_branch)
     }
 
@@ -396,7 +409,8 @@ impl BranchLookup {
         const OPERATION: &str = "createChangeRequest";
         let target = self.cafe_target(cwd, repo).await;
         let (api, target) = target.map_err(|detail| refused(OPERATION, Some(selector), detail))?;
-        let api_failed = |error: ApiError| answered(OPERATION, Some(selector), &error);
+        let host = target.host;
+        let api_failed = move |error: ApiError| answered(OPERATION, Some(selector), host, &error);
         let (owner, branch) = match selector.split_once(':') {
             Some((owner, branch)) => (Some(owner), branch),
             None => (None, selector),
@@ -455,7 +469,8 @@ impl BranchLookup {
         let target = resolve(repository, Some(&on));
         let target = target.ok_or_else(|| refused(OPERATION, None, NAMED))?;
         let found = at::repository(api, &target).await;
-        found.map_err(|error| answered(OPERATION, None, &error))?;
+        let host = target.host;
+        found.map_err(|error| answered(OPERATION, None, host, &error))?;
         Ok(CloneUrls {
             https: target.url(),
             ssh: target.ssh_url(),
@@ -507,7 +522,7 @@ impl BranchLookup {
         let folder = Path::new(cwd);
         let failed_git = |error: talia_git::Error| not_checked_out(reference, &error);
         let failed = |detail: &str| refused(CHECKOUT, Some(reference), detail);
-        let (pull, target) = self.cafe_named(cwd, repo, reference, CHECKOUT).await?;
+        let (pull, target) = self.cafe_named(cwd, repo, reference).await?;
         let source = pull.head_repository.as_deref().and_then(at::path);
         let source = Target {
             host: target.host,

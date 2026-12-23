@@ -381,9 +381,19 @@ async fn where_to_clone_from_is_asked_and_a_missing_repository_named() {
     assert_eq!(home.stand.take(), theirs(wanted));
     let missing = case(&cases, "no such repository");
     let refused = lookup.clone_urls(&cwd, "git.cafe", "acme/none").await;
-    let detail = refused.unwrap_err().detail;
-    assert_eq!(json!(detail), missing["answer"]["error"]["detail"]);
+    let refused = refused.unwrap_err();
+    assert_eq!(json!(refused.detail), missing["answer"]["error"]["detail"]);
+    let cause = refused.cause.map(|(_, message)| message);
+    assert_eq!(json!(cause), missing["answer"]["error"]["cause"]);
     assert_eq!(home.stand.take(), theirs(missing));
+    // One pull request is asked for under one name, whatever wanted it.
+    let gone = case(&cases, "a checkout of none");
+    let refused = lookup.check_out(&cwd, "99").await.unwrap_err();
+    assert_eq!(json!(refused.operation), gone["answer"]["error"]["operation"]);
+    assert_eq!(json!(refused.detail), gone["answer"]["error"]["detail"]);
+    let cause = refused.cause.map(|(_, message)| message);
+    assert_eq!(json!(cause), gone["answer"]["error"]["cause"]);
+    assert_eq!(home.stand.take(), theirs(gone));
 
     // The Add-project dialog, which is told of a repository that is not there.
     let folder = home.folder.clone();
