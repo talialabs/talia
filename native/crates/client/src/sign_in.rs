@@ -18,6 +18,16 @@ pub const RESPOND: &str = "provider.auth.respond";
 pub const COMPLETE: &str = "provider.auth.complete";
 pub const CANCEL: &str = "provider.auth.cancel";
 pub const LOGOUT: &str = "provider.auth.logout";
+/// Forgets one saved way to sign in.
+pub const REMOVE_METHOD: &str = "provider.auth.removeMethod";
+
+/// Where the server runs Codex itself it signs in to ChatGPT, and keeps the accounts it knows:
+/// this way signs in the last one again,
+pub const CHATGPT: &str = "chatgpt";
+/// this one takes another account. A Codex of the user's own has `chatgpt` too, never this.
+pub const OTHER_ACCOUNT: &str = "chatgpt-change-account";
+/// One saved account's way starts so.
+const PROFILE: &str = "chatgpt-profile:";
 
 /// What is said when a call fails and says nothing.
 pub const FAILED: &str = "Provider sign-in failed. Try again.";
@@ -99,10 +109,28 @@ pub enum Phase {
     Cancelled,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Method {
     pub id: String,
     pub name: String,
+    /// The account it signs in, where the server says.
+    pub email: Option<String>,
+    /// It is a saved account that was never used, and may be forgotten.
+    pub can_remove: bool,
+}
+
+/// Without whose account it is, so that a state can be logged.
+impl fmt::Debug for Method {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Method")
+            .field("id", &self.id)
+            .finish_non_exhaustive()
+    }
+}
+
+#[must_use]
+pub fn remove_method(id: &str, method: &str) -> Value {
+    json!({ "instanceId": id, "methodId": method })
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -214,6 +242,8 @@ impl Auth {
                         Some(Method {
                             id: string(&method["id"])?,
                             name: string(&method["name"])?,
+                            email: string(&method["accountEmail"]),
+                            can_remove: method["canRemove"] == json!(true),
                         })
                     })
                     .collect()
@@ -228,6 +258,27 @@ impl Auth {
             self.phase,
             Phase::Starting | Phase::Waiting | Phase::Verifying
         )
+    }
+
+    /// The accounts are ChatGPT's, kept by the server.
+    #[must_use]
+    pub fn has_chatgpt_accounts(&self) -> bool {
+        self.ways().any(|way| way.id == OTHER_ACCOUNT)
+    }
+
+    /// The accounts the server has saved, the one in use or used last first.
+    pub fn saved_accounts(&self) -> impl Iterator<Item = &Method> {
+        self.ways().filter(|way| way.id.starts_with(PROFILE))
+    }
+
+    /// The address of one way's account, where the server says it.
+    #[must_use]
+    pub fn email_of(&self, method: &str) -> Option<&str> {
+        self.ways().find(|way| way.id == method)?.email.as_deref()
+    }
+
+    fn ways(&self) -> impl Iterator<Item = &Method> {
+        self.methods.iter().flatten()
     }
 
     /// Whether there is a field for what the provider's page shows.
@@ -346,6 +397,37 @@ impl Account<'_> {
             && self.subject.enabled
             && self.subject.installed
             && self.auth.is_some()
+    }
+
+    /// The line under "ChatGPT account" (`CodexSetupSection`); `asked` is the way that was last
+    /// chosen. None where somebody is signed in and nothing is under way.
+    #[must_use]
+    pub fn chatgpt_description(&self, asked: Option<&str>) -> Option<String> {
+        let auth = self.auth?;
+        if auth.active() || matches!(auth.phase, Phase::Failed | Phase::Cancelled) {
+            let email = asked.and_then(|way| auth.email_of(way));
+            return Some(match email.filter(|_| auth.phase == Phase::Waiting) {
+                Some(email) => format!("Continue as {email} on OpenAI."),
+                None => auth
+                    .message
+                    .clone()
+                    .unwrap_or_else(|| "Finish signing in in your browser.".to_owned()),
+            });
+        }
+        (!self.signed_in()).then(|| {
+            auth.email_of(CHATGPT)
+                .unwrap_or("Use your ChatGPT subscription.")
+                .to_owned()
+        })
+    }
+
+    /// Signed out here, but the provider could not be told: the server says so.
+    #[must_use]
+    pub fn signed_out_locally(&self) -> Option<&str> {
+        let auth = self.auth.filter(|auth| auth.phase == Phase::Idle)?;
+        auth.message
+            .as_deref()
+            .filter(|message| message.starts_with("Signed out locally."))
     }
 
     #[must_use]
@@ -534,6 +616,30 @@ mod tests {
     fn state(phase: &str) -> Value {
         json!({"instanceId": "work", "phase": phase, "flowId": "f-1", "authorizationUrl": null,
             "expiresAt": null, "message": null})
+    }
+
+    #[test]
+    fn chatgpt_accounts_are_told_from_the_users_own_codex() {
+        let mut own = state("idle");
+        own["methods"] = json!([{"id": "chatgpt", "name": "ChatGPT account"},
+            {"id": "apiKey", "name": "API key"}]);
+        assert!(!Auth::read(&own).has_chatgpt_accounts());
+
+        let mut held = state("idle");
+        held["methods"] = json!([
+            {"id": "chatgpt", "name": "Sign in with ChatGPT", "accountEmail": "a@example.com"},
+            {"id": "chatgpt-change-account", "name": "Use a different ChatGPT account"},
+            {"id": "chatgpt-profile:c1", "name": "a@example.com · Work",
+             "accountEmail": "a@example.com", "canRemove": false},
+            {"id": "chatgpt-profile:c2", "name": "ChatGPT account · New", "canRemove": true}]);
+        let auth = Auth::read(&held);
+        assert!(auth.has_chatgpt_accounts());
+        let saved: Vec<_> = auth.saved_accounts().map(|way| way.can_remove).collect();
+        assert_eq!(saved, [false, true]);
+        assert_eq!(auth.email_of(CHATGPT), Some("a@example.com"));
+        assert_eq!(auth.email_of("chatgpt-profile:c2"), None);
+        // Nobody's address reaches a log.
+        assert!(!format!("{auth:?}").contains("example.com"));
     }
 
     #[test]

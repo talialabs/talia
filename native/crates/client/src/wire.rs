@@ -149,6 +149,7 @@ pub struct Thread {
     pub title_regeneration: Option<serde_json::Value>,
     pub pull_requests: Vec<crate::thread_pulls::Link>,
     pub linked_pull_request: Option<crate::commits::pulls::Linked>,
+    pub handoff: Option<crate::handoff::Handoff>,
     pub branch_pull_request: Option<crate::commits::pulls::Linked>,
     /// Where the user put it among the pinned ones.
     pub pin_order_key: Option<String>,
@@ -305,6 +306,10 @@ pub struct Projection {
     pub attempts: Vec<Attempt>,
     pub turn_items: Vec<TurnItem>,
     pub visible_turn_items: Vec<VisibleItem>,
+    /// Read where each kind is shown: rows by [`crate::thread::agent`], workflows by
+    /// [`crate::workflows::tool`].
+    #[serde(default)]
+    pub subagents: Vec<Value>,
     #[serde(default)]
     pub provider_threads: Vec<ProviderThread>,
     #[serde(default)]
@@ -317,8 +322,6 @@ pub struct Projection {
     pub checkpoints: Vec<crate::changes::Checkpoint>,
     #[serde(default)]
     pub runtime_requests: Vec<RuntimeRequest>,
-    #[serde(default)]
-    pub subagents: Vec<crate::thread::agent::Record>,
 }
 
 /// A message of the conversation, as far as the queue needs it.

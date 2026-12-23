@@ -48,6 +48,8 @@ type Run = fn(&mut Main, &mut Tx) -> bool;
 
 /// The commands this app has. `thread.jump.1` to `9` stand together as `thread.jump`.
 const DONE: &[(&str, Reach, Run)] = &[
+    // Over the file that is shown; there is no search in the conversation yet.
+    ("chat.find", Reach::Thread, browse_view::find_in_file),
     ("thread.copyReference", Reach::Thread, |main, tx| {
         let target = main.reference();
         if let Some(target) = &target {
@@ -168,7 +170,6 @@ const DONE: &[(&str, Reach, Run)] = &[
 /// The default commands whose function the app does not have. Their keys do nothing here.
 pub const WAITING: &[&str] = &[
     "appearance.cycle",
-    "chat.find",
     "composer.branch",
     "composer.decreaseEffort",
     "composer.dictation",

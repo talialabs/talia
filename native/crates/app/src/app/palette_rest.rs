@@ -15,8 +15,10 @@ use super::*;
 impl Main {
     /// The link that opens a thread from anywhere.
     fn link_of(&self, thread: &str) -> Option<String> {
-        let (origin, environment) = self.address.as_ref()?;
-        Some(thread_link(origin, environment, thread))
+        let link = || thread_link(&self.origin, &self.quotes.environment, thread);
+        Some(&self.origin)
+            .filter(|origin| !origin.is_empty())
+            .map(|_| link())
     }
 
     /// What `thread.copyReference` copies now; none without a thread in front.

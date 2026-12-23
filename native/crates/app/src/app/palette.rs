@@ -60,6 +60,7 @@ pub enum Command {
     SearchFiles,
     Pulls,
     Issues,
+    Workflows,
     Usage,
     Settings(Settings),
     ProjectSettings(String),
@@ -447,6 +448,17 @@ impl Main {
             "Open issues",
             &["issues", "issue", "bugs", "tracker", "github", "triage"],
         ));
+        if self.workflows_on() {
+            let terms = [
+                "workflows",
+                "workflow",
+                "runs",
+                "automation",
+                "definitions",
+                "schedule",
+            ];
+            offers.push(action(Command::Workflows, "Open workflows", &terms));
+        }
         let terms = [
             "usage",
             "use",

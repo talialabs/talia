@@ -134,12 +134,19 @@ impl Files {
             })
     }
 
-    /// `projects.writeFile`.
+    /// `projects.writeFile`. talia takes one more field, `expected`: the SHA-256,
+    /// in hex, of the contents as the client last read them. If the file has others
+    /// by now nothing is written, and the error is a `ProjectFileChangedError`.
     pub async fn write_file(&self, payload: &Value) -> Result<Value, RpcError> {
         let request = write::Request {
             cwd: text(payload, "cwd")?,
             path: text(payload, "relativePath")?,
             contents: text(payload, "contents")?,
+            // Never overlooked: whoever sends it counts on it.
+            expected: match payload.get("expected") {
+                None => None,
+                Some(_) => Some(text(payload, "expected")?),
+            },
         };
         let (cwd, path) = (request.cwd.clone(), request.path.clone());
         let refused = |error: FileError| {

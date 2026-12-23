@@ -40,6 +40,7 @@ const PRESENT: &[(&str, &str)] = &[
 const ELSEWHERE: &[&str] = &[
     "action:copy-thread-link",
     "action:open-thread-pull-requests",
+    "action:workflows",
 ];
 
 /// The entries whose function the app does not have, or that stand elsewhere.
@@ -66,7 +67,6 @@ const ABSENT: &[&str] = &[
     "action:terminal-split-vertical",
     "action:toggle-boring-sidebar",
     "action:use-in-another-app",
-    "action:workflows",
     "action:workspace-focus:${direction}",
     "action:design-system",
     "action:project-pin",
@@ -103,7 +103,7 @@ fn opened() -> Runtime<App> {
         let main = app.main_mut().expect("the main screen");
         let config = json!({"scratchWorkspaceRoot": "/home/keeper/scratch", "settings": {}});
         main.set_config(&config);
-        main.address = Some(("https://box.example".to_owned(), "env-1".to_owned()));
+        main.origin = "https://box.example".to_owned();
     });
     settle(&mut runtime);
     chord(&mut runtime, 'k', false);
@@ -277,10 +277,7 @@ fn the_threads_link_is_copied_from_the_palette_and_by_its_key() {
     let mut runtime = opened();
     pick(&mut runtime, "Copy thread");
     let link = copied(&mut runtime).expect("something copied");
-    assert!(
-        link.starts_with("https://box.example/threads/env-1/"),
-        "{link}"
-    );
+    assert!(link.starts_with("https://box.example/threads/"), "{link}");
     let mut again = opened();
     press(&mut again, Key::Escape);
     chord(&mut again, 'c', true);
@@ -367,4 +364,33 @@ fn typed(runtime: &mut Runtime<App>, words: &str) {
 
 fn copied(runtime: &mut Runtime<App>) -> Option<String> {
     runtime.take_copy_request().map(|write| write.to_string())
+}
+
+#[test]
+fn workflows_are_listed_only_where_the_server_runs_them() {
+    let (_, terms, _) = web("action:workflows");
+    let mut runtime = opened();
+    let there = main_of(&runtime).workflows_on();
+    assert_eq!(place(&runtime, "Open workflows").is_some(), there);
+    if !there {
+        press(&mut runtime, Key::Escape);
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let config = json!({"settings": {"workflowsEnabled": true}});
+            main.set_config(&config);
+        });
+        settle(&mut runtime);
+        chord(&mut runtime, 'k', false);
+    }
+    for term in &terms {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let input = main.palette_input().expect("the field");
+            *input = rune::TextEdit::new(term);
+            main.palette_changed(NOW);
+        });
+        assert!(place(&runtime, "Open workflows").is_some(), "by {term:?}");
+    }
+    pick(&mut runtime, "Open workflows");
+    assert_eq!(main_of(&runtime).page(), Some(Page::Workflows));
 }
