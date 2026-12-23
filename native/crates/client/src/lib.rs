@@ -49,6 +49,7 @@ mod js;
 pub mod keyboard;
 pub mod limits;
 pub mod machines;
+pub mod many;
 pub mod model_list;
 pub mod model_names;
 mod model_search;
