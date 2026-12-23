@@ -68,6 +68,17 @@ version: 2.x goes here, 1.x as before (`versionProbe.ts`).
 - `v2/catalog.rs`: the loader waits out a location that activates its plugins
   (503) and reads until two answers agree, as upstream's.
 
+- The lists OpenCode changes by itself (`v2/watch.rs`): until its discovery
+  ends it answers with a startup snapshot. `model.updated` reads the server's
+  models and those of each folder asked about again (a burst once, after
+  250ms) and publishes them without a check (`restate`, `rescan_instance_workspace`);
+  a later `skill.updated` of a listed folder reads it again, and the
+  `command.updated` with `skill.updated` that ends a folder's first scan is
+  covered by the read that waits for it. The watch holds no server, so one
+  talia started still idles out; its stream then ends it, as 45s of silence
+  does, and the next read starts another. It ends too when the instance's
+  settings change or nobody shows the instance. A session reads a folder's
+  list again (`v2/session/models.rs`), and once more if it changed while read.
 - A thread (`v2/session/`): streamed text and reasoning, tool calls, the list of
   steps, retries, failures, token usage, `/compact` and slash commands, Stop,
   permission requests and questions, the same session after a restart of talia,
@@ -159,12 +170,34 @@ nothing of one.
 
 Missing: the event stream's reconnect inside a session (a lost stream fails the
 session, and with it the images that are still made are looked for again:
-`reconcile` and `recoverImages`, `adapter.ts` 4052-4361); the watch on
-`model.updated` and `skill.updated` that republishes a list by itself;
-after an update, upstream stops and restarts the user's registered background
-service (`OpenCode2Service.ts`), which talia does not do.
+`reconcile` and `recoverImages`, `adapter.ts` 4052-4361).
 
-Proof: `tests/fixtures/catalog2.json` (`tests/oracle/catalog2.mjs`) and
+After an update, a configured server that is the registered background service
+(`opencode serve --service`) and another release than the program is replaced
+(`v2/service/`: `OpenCode2Service.ts` and the client it uses). It is the user's
+process. Nothing happens unless the program is an OpenCode 2, the registration
+answers with its own process id, the server URL is its listener, and the
+program is found. Then the old one hands its persistent terminals over (or is
+told to end them), gets SIGTERM, after 5s SIGKILL, and `serve --service` is
+started with the instance's environment and what `service.json` of the
+configuration adds. If it does not stop, nothing is started; if the new one
+does not come up within 2 minutes, none runs. The person is told nothing
+either way (it is logged); the check that follows reports what runs. What
+differs: the new service has a process group but not a session of its own, and
+gets no variable of talia's own run that the instance's programs do not get.
+There is no Windows, so no refusal of a shell shim.
+
+Differences in the watch: a list published by it is not written to the status
+cache until the next check; a session does not wait for a list another of its
+threads is reading, and does not read a list again when a turn ends without
+knowing its model's window (upstream does both). `talia-providers`' `restate`
+now expires the folders when the models change, as `mergeProviderSnapshot` does.
+
+Proof: `tests/it/service.rs` against what upstream does to real processes
+(`tests/oracle/service2.mjs`, `tests/fixtures/service2.json`) and
+`80-opencode2-update.mjs`; `tests/it/watch.rs` (the watch cases of upstream's `status.test.ts`),
+`tests/it/second/lists.rs` and the last step of
+`63-opencode2-providers.mjs`; `tests/fixtures/catalog2.json` (`tests/oracle/catalog2.mjs`) and
 `parity/scenarios/63-opencode2-providers.mjs`, `64-opencode2-thread.mjs`,
 `72-opencode2-subagents.mjs`, `73-opencode2-undo.mjs`,
 `78-opencode2-steer.mjs`, `79-opencode2-user-tools.mjs`,

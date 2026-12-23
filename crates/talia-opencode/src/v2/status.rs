@@ -1,9 +1,8 @@
 //! What the provider list says about an instance whose OpenCode is 2.x
 //! (`checkOpenCode2` of `status.ts`, and the folder's lists of `driver.ts`).
 
-use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -13,6 +12,7 @@ use talia_prims::{js, timeout};
 
 use super::api::{Api, Failure};
 use super::catalog::{Names, Source, provider_models};
+use super::watch;
 use crate::adapter::Instance;
 use crate::catalog::with_custom;
 use crate::client::Events;
@@ -28,32 +28,16 @@ pub(crate) struct Checked {
     pub models: Vec<Value>,
 }
 
-/// The folders whose scan talia has seen end, on the server at `url`: one is
-/// announced only once.
-#[derive(Default)]
-pub(crate) struct Scans(Mutex<(String, HashSet<String>)>);
-
-impl Scans {
-    fn seen(&self, url: &str, directory: &str) -> bool {
-        let mut scans = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if scans.0 != url {
-            *scans = (url.to_owned(), HashSet::new());
-        }
-        scans.1.contains(directory)
-    }
-
-    fn note(&self, url: &str, directory: &str) {
-        let mut scans = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if scans.0 == url {
-            scans.1.insert(directory.to_owned());
-        }
-    }
+pub(crate) fn ready(version: &str, count: usize) -> String {
+    let plural = if count == 1 { "" } else { "s" };
+    format!("OpenCode {version} lists {count} model{plural}.")
 }
 
-pub(crate) async fn check(instance: &Instance, version: &str) -> Checked {
+pub(crate) async fn check(instance: &Arc<Instance>, version: &str) -> Checked {
     let folder = instance.host.cwd.display().to_string();
     let listed = async {
         let server = instance.v2.connect(&folder, &instance.env).await?;
+        watch::follow(instance, &server.api, server.external, None);
         let source = Source {
             api: &server.api,
             // An external server may not have this machine's folders.
@@ -83,16 +67,12 @@ pub(crate) async fn check(instance: &Instance, version: &str) -> Checked {
             "warning",
             "OpenCode 2 is running, but it did not list any models yet.".to_owned(),
         ),
-        Ok(listed) => {
-            let count = listed.len();
-            let plural = if count == 1 { "" } else { "s" };
-            Checked {
-                status: "ready",
-                signed_in: true,
-                message: format!("OpenCode {version} lists {count} model{plural}."),
-                models: provider_models(&listed),
-            }
-        }
+        Ok(listed) => Checked {
+            status: "ready",
+            signed_in: true,
+            message: ready(version, listed.len()),
+            models: provider_models(&listed),
+        },
     }
 }
 
@@ -183,36 +163,51 @@ async fn scanned(events: &mut Events, directory: &str) {
 
 /// `loadOpenCode2Workspace`: until its scan ends a location lists only
 /// built-ins, so a folder not seen before is read, waited for and read again.
+/// And `listOpenCode2Workspace` around it: the folder is followed from then on.
 async fn workspace(
-    instance: &Instance,
+    instance: &Arc<Instance>,
     api: &Api,
-    directory: &str,
+    cwd: &str,
 ) -> Result<(Vec<Value>, Vec<Value>), Failure> {
+    let directory = &resolved(cwd);
     // Subscribed before the read: no event from before it is sent.
-    let events = api.events().await.ok();
-    let read = || async {
+    let (_, events) = tokio::join!(watch::follow_scans(instance, api), api.events());
+    let events = events.ok();
+    let watch = &instance.watch;
+    let was_listed = watch.is_listed(directory);
+    let mut updates_before = 0;
+    let mut read = async || {
+        updates_before = watch.skill_updates(directory);
         tokio::try_join!(
             api.list("/api/skill", Some(directory)),
             api.list("/api/command", Some(directory)),
         )
     };
-    let first = read().await?;
-    let seen = instance.scans.seen(&api.base, directory);
-    let Some(mut events) = events.filter(|_| !seen) else {
-        instance.scans.note(&api.base, directory);
-        return Ok(first);
-    };
-    let limit = probe_timeout(WORKSPACE_TIMEOUT, &instance.env);
-    let clock = &*instance.host.env.clock;
-    let _ = timeout(clock, limit, scanned(&mut events, directory)).await;
+    let mut found = read().await?;
+    let seen = watch.scanned(&api.base, directory);
+    if let Some(mut events) = events.filter(|_| !seen) {
+        let limit = probe_timeout(WORKSPACE_TIMEOUT, &instance.env);
+        let clock = &*instance.host.env.clock;
+        let _ = timeout(clock, limit, scanned(&mut events, directory)).await;
+        found = read().await?;
+    }
     // A folder loaded before talia listened never announces its scan.
-    instance.scans.note(&api.base, directory);
-    read().await
+    watch.note_scanned(&api.base, directory);
+    watch.list(directory, cwd);
+    // The listener reads a listed folder again itself; a first read may miss
+    // what was announced meanwhile.
+    if !was_listed
+        && watch.skill_updates(directory) != updates_before
+        && let Some(snapshots) = instance.host.snapshots.get()
+    {
+        snapshots.rescan_instance_workspace(&instance.id, cwd);
+    }
+    Ok(found)
 }
 
 /// `snapshotForCwd` of a second generation.
 pub(crate) async fn folder(
-    instance: &Instance,
+    instance: &Arc<Instance>,
     cwd: &str,
     machine: &Value,
 ) -> Option<FolderCatalog> {
@@ -227,19 +222,29 @@ pub(crate) async fn folder(
         env: &instance.env,
         clock,
     };
-    let directory = resolved(cwd);
-    let listed = workspace(instance, &server.api, &directory);
+    let models = async {
+        let settled = models.settled().await;
+        let folder = Some((cwd, settled.as_deref()));
+        watch::follow(instance, &server.api, server.external, folder);
+        settled
+    };
+    let listed = workspace(instance, &server.api, cwd);
     let limit = 2 * probe_timeout(WORKSPACE_TIMEOUT, &instance.env);
-    let (models, listed) = tokio::join!(models.settled(), timeout(clock, limit, listed));
+    let (models, listed) = tokio::join!(models, timeout(clock, limit, listed));
     let (skill_list, command_list) = listed?.ok()?;
     let custom = &instance.settings.custom_models;
-    let models = models.map(|listed| Value::Array(with_custom(provider_models(&listed), custom)));
+    let entries = |listed: Vec<_>| Value::Array(with_custom(provider_models(&listed), custom));
+    let models = models.map(&entries);
     let models_pending = models.is_none();
+    // What the watch published while this folder was read is what the machine
+    // lists now; a folder with the same names none of its own.
+    let published = instance.watch.latest().map(&entries);
+    let machine_models = published.as_ref().unwrap_or(&machine["models"]);
     Some(FolderCatalog {
         skills: Value::Array(skills(&skill_list)),
         slash_commands: Value::Array(commands(&command_list)),
         pending: false,
-        models: models.filter(|models| *models != machine["models"]),
+        models: models.filter(|models| models != machine_models),
         models_pending,
     })
 }

@@ -6,6 +6,7 @@ mod background;
 mod goals;
 mod history;
 mod images;
+mod models;
 mod place;
 mod shells;
 mod steer;
@@ -40,6 +41,7 @@ use self::background::Reported;
 use self::goals::Goal;
 use self::history::HistoryError;
 use self::images::Image;
+use self::models::{Model, Models};
 use self::place::Place;
 use self::shells::{Ended, Shell};
 use self::subagents::{Call, CallKey, Child};
@@ -105,13 +107,6 @@ pub(crate) fn capabilities(probed: &str) -> ProviderCapabilities {
     value["turns"]["supportsNativeGoals"] = version::native_goals(probed).into();
     talia_contracts::stored::as_written(|| serde_json::from_value(value))
         .expect("the embedded capabilities are generated and tested")
-}
-
-/// What one folder's models take, by `provider/model`.
-#[derive(Clone, Default)]
-struct Model {
-    window: Option<i64>,
-    variants: Vec<String>,
 }
 
 /// A permission or a form, by OpenCode's id.
@@ -250,7 +245,7 @@ struct Shared {
     connection: Connection,
     opened: ProviderSession,
     state: Mutex<State>,
-    models: Mutex<HashMap<String, HashMap<String, Model>>>,
+    models: Models,
     /// A session of OpenCode is set up by one at a time (`sessionGates`).
     gates: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     ended: CancellationToken,
@@ -334,7 +329,7 @@ pub(crate) async fn open(
             known_shells: IndexMap::new(),
             replaying: HeldShells::default(),
         }),
-        models: Mutex::default(),
+        models: Models::default(),
         gates: Mutex::default(),
         ended: CancellationToken::new(),
         order: tokio::sync::Mutex::default(),
@@ -665,6 +660,10 @@ impl Shared {
         let _one = self.order.lock().await;
         let kind = event["type"].as_str().unwrap_or_default();
         let data = &event["data"];
+        if kind == "model.updated" {
+            self.models_changed(event["location"]["directory"].as_str());
+            return;
+        }
         if matches!(kind, "shell.created" | "shell.exited" | "shell.deleted") {
             self.shell_event(kind, data).await;
             return;
@@ -863,8 +862,7 @@ impl Shared {
 
     /// The tokens a model of a folder takes, if its list has been read.
     fn listed_window(&self, directory: &str, slug: &str) -> Option<i64> {
-        let models = self.models.lock().unwrap_or_else(PoisonError::into_inner);
-        models.get(directory)?.get(slug)?.window
+        self.models.listed(directory, slug)?.window
     }
 
     /// The model OpenCode says the session uses, on its thread.
@@ -1074,43 +1072,32 @@ impl Shared {
 
     /// The models of a folder, read once it lists any.
     async fn model(&self, directory: &str, slug: &str) -> Option<Model> {
-        {
-            let models = self.models.lock().unwrap_or_else(PoisonError::into_inner);
-            if let Some(listed) = models.get(directory) {
-                return listed.get(slug).cloned();
-            }
+        let clock = &*self.instance.host.env.clock;
+        let api = self.api();
+        self.models.model(api, clock, directory, slug).await
+    }
+
+    /// `model.updated`: what was read may be the older list.
+    fn models_changed(self: &Arc<Self>, directory: Option<&str>) {
+        for directory in self.models.changed(directory) {
+            let shared = Arc::clone(self);
+            tokio::spawn(async move {
+                let clock = &*shared.instance.host.env.clock;
+                let api = shared.api();
+                shared.models.refresh(api, clock, &directory).await;
+                // A turn that runs reports what its model takes by the newer list.
+                shared.update(|state, _| {
+                    for thread in state.threads.values_mut() {
+                        if let Some(turn) = &mut thread.turn
+                            && models::same_folder(&thread.directory, &directory)
+                            && let Some(listed) = shared.models.listed(&directory, &turn.model)
+                        {
+                            turn.window = listed.window;
+                        }
+                    }
+                });
+            });
         }
-        let read = self.api().list("/api/model", Some(directory));
-        let read = timeout(&*self.instance.host.env.clock, INVENTORY, read).await;
-        let listed: HashMap<String, Model> = read?
-            .ok()?
-            .iter()
-            .filter_map(|model| {
-                let provider = model["providerID"].as_str()?;
-                let id = model["id"].as_str()?;
-                let limit = &model["limit"];
-                let variants = model["variants"].as_array().into_iter().flatten();
-                Some((
-                    format!("{provider}/{id}"),
-                    Model {
-                        window: limit["input"]
-                            .as_i64()
-                            .or_else(|| limit["context"].as_i64()),
-                        variants: variants
-                            .filter_map(|it| it["id"].as_str().map(str::to_owned))
-                            .collect(),
-                    },
-                ))
-            })
-            .collect();
-        // A cold server answers with an empty list: it is not kept.
-        if listed.is_empty() {
-            return None;
-        }
-        let found = listed.get(slug).cloned();
-        let mut models = self.models.lock().unwrap_or_else(PoisonError::into_inner);
-        models.insert(directory.to_owned(), listed);
-        found
     }
 
     /// The rules of a thread's session under `policy` (`rulesFor`).

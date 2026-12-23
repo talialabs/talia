@@ -27,6 +27,7 @@ mod again;
 mod beside;
 mod goals;
 mod left;
+mod lists;
 mod user_tools;
 mod wakes;
 
@@ -52,6 +53,8 @@ struct World {
     goal: Option<Value>,
     /// How many reads of the scripts fail.
     deaf: usize,
+    /// The models of the folder.
+    models: Vec<Value>,
     /// The error the next removals of an MCP server are answered with.
     mcp_removal: Option<&'static str>,
 }
@@ -255,6 +258,10 @@ async fn answer(State(server): State<Server>, method: Method, uri: Uri, body: By
         }
         ("GET", path) if path.starts_with("/api/fs/read/") => "not really".into_response(),
         ("GET", "/api/session/active") => json(StatusCode::OK, json!({"data": {}})),
+        ("GET", "/api/model") => {
+            let models = server.world().models.clone();
+            json(StatusCode::OK, json!({ "data": models }))
+        }
         ("GET", "/api/skill") => json(StatusCode::OK, json!({"data": [{"id": "parity-review"}]})),
         ("GET", "/api/command") => json(StatusCode::OK, json!({"data": [{"name": "parity"}]})),
         ("GET", _) => json(StatusCode::OK, json!({"data": [], "cursor": {}})),

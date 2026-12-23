@@ -2247,6 +2247,9 @@ pub trait ProviderStatus: Send + Sync {
     /// Brings an entry up to date with what has happened since it was made,
     /// without asking the agent.
     fn restate(&self, _shown: &mut serde_json::Value) {}
+    /// What the driver has to do once an update of its program has run, before
+    /// the check that verifies it (`ProviderInstance.afterUpdate`).
+    async fn after_update(&self) {}
     /// Asks the agent. With `usageLimits` when the account's are known.
     async fn check(&self, now: i64) -> serde_json::Value;
     /// The limits alone (`ServerProviderUsageLimits`), for when somebody asks
