@@ -547,6 +547,11 @@ fn more(look: &Look, main: &Main, tab: &Code) -> Vec<El> {
     rows
 }
 
+fn close_menus(main: &mut Main) {
+    main.pull_code.menu = None;
+    main.pull_code.more = false;
+}
+
 /// The list that is open over the tab, and what closes it on a press beside it.
 fn menus(look: &Look, main: &Main, tab: &Code) -> Vec<El> {
     if !main.is_front() {
@@ -577,12 +582,7 @@ fn menus(look: &Look, main: &Main, tab: &Code) -> Vec<El> {
         .w_full()
         .h_full()
         .anchored_backdrop(pane_view::way_back(main, anchor))
-        .on_press(|app: &mut App| {
-            act(app, |main| {
-                main.pull_code.menu = None;
-                main.pull_code.more = false;
-            });
-        });
+        .on_press(|app: &mut App| act(app, close_menus));
     let list = col()
         .key("pull-code-menu")
         .role("menu")
@@ -604,6 +604,7 @@ fn menus(look: &Look, main: &Main, tab: &Code) -> Vec<El> {
         .fill(look.raised)
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
+        .on_escape(|app: &mut App, _: &mut Tx| act(app, close_menus))
         .children(rows);
     vec![scrim, list]
 }

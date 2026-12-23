@@ -768,3 +768,46 @@ fn a_comment_being_written_keeps_the_new_thread_where_it_is() {
         "{said:?}"
     );
 }
+
+/// The server that is asked for the words is this one: the thread stays until they are there.
+#[test]
+fn a_new_thread_is_not_moved_by_hand_before_its_spoken_words_are_written() {
+    let mut runtime = scene("spread");
+    let mic = crate::raw_audio::armed(&mut runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut config = main.server_config().value().clone();
+    let heard = talia_native::dictation_scenes::config();
+    config["environment"]["capabilities"] = heard["environment"]["capabilities"].clone();
+    main.set_config(&config);
+    let openai = talia_native_client::dictation::Provider::Openai;
+    talia_native::dictation_scenes::offered(main, false, vec![openai]);
+    poll(&mut runtime);
+    runtime.state.main_mut().expect("main").press_dictation();
+    settle(&mut runtime);
+    poll(&mut runtime);
+    assert_eq!(mic.open.get(), 1);
+    let choose = |runtime: &mut Runtime<App>| {
+        runtime.update(|app, tx| app.choose_machine("env-tower", tx));
+        settle(runtime);
+        poll(runtime);
+    };
+    // While it records, and while the words are written down.
+    choose(&mut runtime);
+    assert_eq!(shown(&runtime), "Desk");
+    assert_eq!(mic.open.get(), 1);
+    let waits = |one: &String| one.starts_with("Wait for the words of your recording.");
+    let said_then = said(&runtime);
+    assert!(said_then.iter().any(waits), "{said_then:?}");
+    runtime.state.main_mut().expect("main").finish_dictation();
+    choose(&mut runtime);
+    assert_eq!(shown(&runtime), "Desk");
+    let main = runtime.state.main_mut().expect("main");
+    let words = talia_native_client::dictation::Heard::Transcript("sound it".to_owned());
+    talia_native::dictation_scenes::told(main, words);
+    settle(&mut runtime);
+    poll(&mut runtime);
+    // Refused, not moved by hand: the machine is still the app's to choose, and takes the words.
+    loads(&mut runtime, 0.9, 0.1);
+    assert_eq!(shown(&runtime), "Tower");
+    assert_eq!(self::words(&runtime), "sound it");
+}
