@@ -24,7 +24,6 @@ icu_properties.workspace = true
 indexmap.workspace = true
 regex.workspace = true
 rustix = { workspace = true, features = ["process"] }
-rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -43,6 +42,7 @@ talia-rules = { path = "../talia-rules" }
 talia-settlement = { path = "../talia-settlement" }
 talia-shell = { path = "../talia-shell" }
 talia-store = { path = "../talia-store" }
+talia-tls = { path = "../talia-tls" }
 talia-vcs = { path = "../talia-vcs" }
 tempfile.workspace = true
 thiserror.workspace = true

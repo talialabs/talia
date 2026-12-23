@@ -2,7 +2,7 @@
 //! certificates, following redirects as `fetch` does.
 
 use std::path::Path;
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use http_body_util::{BodyExt, Full};
@@ -36,19 +36,13 @@ type Pool = Client<HttpsConnector<HttpConnector>, Full<Bytes>>;
 #[derive(Default)]
 pub struct Transport(OnceLock<Result<Pool, String>>);
 
-#[allow(
-    deprecated,
-    reason = "ring: aws-lc-rs is a C library that takes minutes to build"
-)]
 fn connect() -> Result<Pool, String> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
     let mut http = HttpConnector::new();
     // `https` is the wrapper's to take.
     http.enforce_http(false);
     http.set_connect_timeout(Some(CONNECT_TIMEOUT));
     let connector = HttpsConnectorBuilder::new()
-        .with_provider_and_native_roots(provider)
-        .map_err(|error| error.to_string())?
+        .with_tls_config(talia_tls::client_config().map_err(|error| error.to_string())?)
         // Tests point the client at a plain local server.
         .https_or_http()
         .enable_http1()
