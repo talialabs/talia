@@ -260,13 +260,18 @@ impl Parser {
         let node = match letter {
             '0'..='9' => {
                 let mut number = letter.to_string();
-                while let Some(next) = self.peek() {
+                loop {
+                    // TeX takes digits with spaces between as one number.
+                    let before = self.at;
+                    self.blanks();
+                    let Some(next) = self.peek() else { break };
                     let decimal = next == '.'
                         && self
                             .letters
                             .get(self.at + 1)
                             .is_some_and(char::is_ascii_digit);
                     if !next.is_ascii_digit() && !decimal {
+                        self.at = before;
                         break;
                     }
                     number.push(next);
@@ -288,7 +293,13 @@ impl Parser {
             ')' | ']' => Node::Close(letter),
             '|' => Node::Bar,
             '\'' => Node::Prime,
-            '{' => Node::Group(self.deeper(|parser| parser.sequence(Some('}')))?),
+            '{' => {
+                let inner = self.deeper(|parser| parser.sequence(Some('}')))?;
+                if inner.iter().any(|node| matches!(node, Node::Open(_))) {
+                    return None;
+                }
+                Node::Group(inner)
+            }
             '\\' => return self.command(),
             _ => return None,
         };
@@ -323,7 +334,12 @@ impl Parser {
             return Some(Some(node));
         }
         if let Some((_, said)) = SIGNS.iter().find(|(one, _)| *one == name) {
-            return Some(Some(Node::Sign(said)));
+            let dots = *said == "dot dot dot";
+            return Some(Some(if dots {
+                Node::Name((*said).to_owned())
+            } else {
+                Node::Sign(said)
+            }));
         }
         if let Some((_, said)) = FUNCTIONS.iter().find(|(one, _)| *one == name) {
             return Some(Some(Node::Function(said)));
@@ -370,7 +386,7 @@ impl Parser {
                 .to_owned(),
             ),
             "hat" | "tilde" | "dot" => {
-                let [Node::Letter(letter)] = self.argument()?.try_into().ok()? else {
+                let [Node::Letter(letter)] = &*self.argument()? else {
                     return None;
                 };
                 let mark = if name == "dot" { "dot above" } else { &name };
@@ -426,7 +442,7 @@ fn matching(nodes: &[Node]) -> Option<usize> {
                 let wanted = closing(open.pop()?);
                 if open.is_empty() {
                     // A half-open interval.
-                    return Some(index).filter(|_| matches!(letter, ')' | ']'));
+                    return matches!(letter, ')' | ']').then_some(index);
                 }
                 if wanted != *letter {
                     return None;
@@ -499,8 +515,7 @@ const SMALL: [&str; 20] = [
     "nineteen",
 ];
 const PARTS: [&str; 11] = [
-    "", "first", "half", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth",
-    "tenth",
+    "", "first", "half", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth",
 ];
 
 /// `11th`, `21st`.
@@ -540,16 +555,15 @@ impl Said {
         self.words.push(words.into());
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one arm a kind of thing that is said"
-    )]
     fn sequence(&mut self, nodes: &[Node]) -> Option<()> {
         let mut at = 0;
         // Whether what was said last is a thing, so that a minus after it takes away.
         let mut after_thing = false;
         // Whether it is one that a bracket after it multiplies.
         let mut bracket_before = false;
+        let mut fraction_before = false;
+        // Whether brackets were just said, so that a thing after them multiplies.
+        let mut closed = false;
         while at < nodes.len() {
             let rest = &nodes[at..];
             let node = &rest[0];
@@ -564,6 +578,9 @@ impl Said {
                     | Node::Big(_)
                     | Node::Function(_)
             ) || matches!(node, Node::Sign("factorial" | "percent sign"));
+            if closed && matches!(node, Node::Number(_) | Node::Letter(_)) {
+                self.say("times");
+            }
             match node {
                 Node::Number(number) => {
                     // A whole number before a fraction of numbers: "2 and one half".
@@ -586,9 +603,10 @@ impl Said {
                 Node::Plus => self.say(if after_thing { "plus" } else { "positive" }),
                 Node::Minus => self.say(if after_thing { "minus" } else { "negative" }),
                 Node::PlusMinus => self.say("plus or minus"),
-                Node::Prime => self.say("prime"),
+                // A number's prime is a length in feet.
+                Node::Prime => return None,
                 Node::Open(open) => {
-                    if bracket_before {
+                    if bracket_before || fraction_before {
                         self.say("times");
                     }
                     let close = matching(rest)?;
@@ -612,11 +630,14 @@ impl Said {
                         self.big(name, low.as_deref(), high.as_deref())?;
                         after_thing = false;
                         bracket_before = false;
+                        fraction_before = false;
+                        closed = false;
                         at += 1;
                         continue;
                     }
                     if let Node::Function(name) = **base {
-                        taken += self.function(name, low.as_deref(), high.as_deref(), &rest[1..])?;
+                        taken +=
+                            self.function(name, low.as_deref(), high.as_deref(), &rest[1..])?;
                     } else {
                         self.scripted(base, low.as_deref(), high.as_deref())?;
                         // `f_1(x)`: what is said of its bracket is not written out here.
@@ -644,8 +665,15 @@ impl Said {
                     _ => return None,
                 }),
             }
-            after_thing = thing || taken > 1;
-            bracket_before = matches!(node, Node::Number(_)) || matches!(node, Node::Open('('));
+            // The engine takes a plus after a factorial as a sign of what follows.
+            after_thing = (thing || taken > 1) && *node != Node::Sign("factorial");
+            bracket_before = matches!(node, Node::Number(_) | Node::Open('('));
+            fraction_before = matches!(node, Node::Fraction(..));
+            closed = matches!(node, Node::Open(_))
+                && self
+                    .words
+                    .last()
+                    .is_some_and(|last| last.starts_with("close "));
             at += taken;
         }
         Some(())
@@ -653,10 +681,20 @@ impl Said {
 
     /// What a letter does with the bracket after it; how many nodes that took.
     fn application(&mut self, name: &str, after: &[Node]) -> Option<usize> {
-        let primes = after.iter().take_while(|node| **node == Node::Prime).count();
+        let primes = after
+            .iter()
+            .take_while(|node| **node == Node::Prime)
+            .count();
         let after = &after[primes..];
         for _ in 0..primes {
             self.say("prime");
+        }
+        if functional(name)
+            && after
+                .first()
+                .is_some_and(|next| atom(next) || matches!(next, Node::Script { .. }))
+        {
+            return None;
         }
         let Some(Node::Open(open)) = after.first() else {
             return Some(primes);
@@ -667,10 +705,10 @@ impl Said {
         if !round && !(single(inner).is_some() && after[close] == Node::Close(']')) {
             return None;
         }
-        if single(inner).is_some() {
+        if single(inner).is_some() || matches!(inner, [Node::Function(_), one] if atom(one)) {
             self.say("of");
             self.sequence(inner)?;
-        } else if functional(name) {
+        } else if functional(name) || inner.contains(&Node::Sign("comma")) {
             self.say("of");
             self.bracketed('(', inner, &after[close])?;
         } else if matches!(name, "n" | "c") {
@@ -688,9 +726,14 @@ impl Said {
         };
         // Brackets around one thing are not said.
         if open == '(' && *close == ')' && single(inner).is_some() {
+            // Not around a function's letter.
+            if matches!(inner, [Node::Letter(name)] if functional(name)) {
+                return None;
+            }
             return self.sequence(inner);
         }
-        if inner.is_empty() {
+        // Around a product of letters they sometimes are.
+        if inner.iter().all(atom) {
             return None;
         }
         self.say(if open == '(' {
@@ -708,7 +751,14 @@ impl Said {
     }
 
     fn fraction(&mut self, over: &[Node], under: &[Node]) -> Option<()> {
-        if over.iter().chain(under).any(|n| matches!(n, Node::Fraction(..))) {
+        if over
+            .iter()
+            .chain(under)
+            .any(|n| matches!(n, Node::Fraction(..)))
+        {
+            return None;
+        }
+        if integer(under) == Some(1) {
             return None;
         }
         if let Some(words) = ratio(over, under) {
@@ -730,15 +780,17 @@ impl Said {
 
     fn scripted(&mut self, base: &Node, low: Option<&[Node]>, high: Option<&[Node]>) -> Option<()> {
         match base {
+            // A power of a function's letter is read in several other ways.
+            Node::Letter(name) if high.is_some() && functional(name) => return None,
             Node::Letter(name) | Node::Name(name) => self.say(name.as_str()),
             Node::Number(number) if low.is_none() => self.say(number.as_str()),
             Node::Root(None, _) if low.is_none() => self.sequence(std::slice::from_ref(base))?,
             _ => return None,
         }
         if let Some(low) = low {
-            let plain = low.iter().all(|node| {
-                atom(node) || matches!(node, Node::Plus | Node::Minus | Node::Text(_))
-            });
+            let plain = low
+                .iter()
+                .all(|node| atom(node) || matches!(node, Node::Plus | Node::Minus | Node::Text(_)));
             let function = matches!(low, [Node::Function("max")]);
             if !plain && !function || low.is_empty() {
                 return None;
@@ -759,6 +811,7 @@ impl Said {
     fn power(&mut self, high: &[Node]) -> Option<()> {
         match high {
             [Node::Prime] => return None,
+            [Node::Letter(name)] if functional(name) => return None,
             [Node::Letter(name)] => self.say(format!("to the {name}-th power")),
             [Node::Minus, Node::Number(number)] if !number.contains('.') => {
                 self.say(format!("to the negative {number} power"));
@@ -777,9 +830,25 @@ impl Said {
                 if high.is_empty() {
                     return None;
                 }
-                let nested = high
+                if high
                     .iter()
-                    .any(|node| matches!(node, Node::Script { high: Some(_), .. }));
+                    .any(|node| matches!(node, Node::Letter(name) if functional(name)))
+                {
+                    return None;
+                }
+                let inner = high.iter().filter_map(|node| match node {
+                    Node::Script { high, .. } => high.as_deref(),
+                    _ => None,
+                });
+                let squares = inner.clone().all(|high| integer(high) == Some(2));
+                // A power within is an exponent of its own only in a sum, unless it is a square.
+                let sum = high
+                    .iter()
+                    .any(|node| matches!(node, Node::Plus | Node::Minus));
+                let nested = inner.count() > 0 && sum;
+                if !nested && !squares {
+                    return None;
+                }
                 let plain = high.iter().all(|node| {
                     atom(node)
                         || matches!(
@@ -829,7 +898,7 @@ impl Said {
                 }
                 _ => return None,
             }
-            return atom(first).then_some(0);
+            return (atom(first) || matches!(first, Node::Script { .. })).then_some(0);
         }
         if let Some(high) = high {
             self.say(name);
@@ -845,7 +914,15 @@ impl Said {
             if matches!(name, "max" | "min") {
                 self.say(format!("{name} of"));
                 self.bracketed('(', inner, &after[close])?;
-            } else if !inner.is_empty() && inner.iter().all(atom) {
+            } else if matches!(
+                (name, inner),
+                (_, [Node::Number(_) | Node::Letter(_)])
+                    | ("log", [Node::Letter(_), Node::Letter(_)])
+                    | (
+                        "sine" | "cosine" | "tangent",
+                        [Node::Number(_), Node::Letter(_)]
+                    )
+            ) {
                 self.say(name);
                 self.sequence(inner)?;
             } else if matches!(name, "sine" | "cosine" | "tangent") {
@@ -857,6 +934,10 @@ impl Said {
             return Some(close + 1);
         }
         if !atom(first) && !matches!(first, Node::Script { .. }) {
+            return None;
+        }
+        // Of several things written together the engine says it otherwise.
+        if after.get(1).is_some_and(atom) {
             return None;
         }
         self.say(name);
