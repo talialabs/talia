@@ -528,13 +528,23 @@ the network. No real host was asked.
 - No viewed ticks (upstream's provider has none). A linked pull request's stack is not synced.
 - Publishing (`gitcafe_repository.rs`): one request to make the repository, then its admission is
   asked every half second for 30 seconds. Unlike upstream the reader is told when it may have been
-  made, and that GitCafe has it but it is blocked or still being made. Discovery asks `cafe` with
-  the token saved in Settings (`discovery/gitcafe.rs`). Expectations:
-  `tests/upstream/gitcafe_publish.mjs`.
-- Missing: a branch's own pull
-  request, one opened as a thread ("Check out" says so), acting (merge, review, close and the rest),
+  made, and that GitCafe has it but it is blocked or still being made, and nothing is pushed to a
+  repository other than the one asked for. Discovery asks `cafe` with the token saved in Settings
+  (`discovery/gitcafe.rs`). Expectations: `tests/upstream/gitcafe_publish.mjs`.
+- Missing: acting (merge, review, close and the rest),
   `ci_logs` and `ci_rerun`, and the label and author menus, though the filters work.
 - A host that answers "too many requests" is not left alone afterwards, as upstream leaves it.
+
+## GitCafe: a checkout's pull request (`branch/gitcafe.rs`, `gitcafe_repository.rs`)
+
+A branch's own pull request (a fork's by `owner:branch`), one named by number or page, opening
+one, checking one out as a thread (a fork's as `pr-<n>/<branch>`), the default branch and the
+addresses to clone, the Add-project lookup too. `tests/it/gitcafe_branch.rs` replays the `forge`
+cases of `tests/upstream/gitcafe.mjs` against a stand-in and a repository on disk; no real host
+was asked. The `cafe` CLI is not run. As upstream: GitCafe is not told of a draft, and there is
+no forced checkout. Unlike upstream: a branch's list stops after 10 pages, an opening with no
+clear answer says that it may have been done, and a branch name from the host that git could
+read as an option or a refspec is refused.
 
 ## TanStack Source: pull request pages, acting and publishing
 

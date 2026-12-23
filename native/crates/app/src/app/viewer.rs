@@ -215,6 +215,13 @@ pub(crate) fn name_of(source: &str, alt: &str) -> String {
     }
 }
 
+/// The pictures, videos and sounds that words name. A chip of a sent message is none of them.
+fn named_by(words: &str) -> Vec<String> {
+    let mut sources = pictures::sources(words);
+    sources.retain(|source| !source.starts_with("t3-context:"));
+    sources
+}
+
 /// A source of an answer that is shown as a picture.
 fn pictured(source: &str, cwd: Option<&str>) -> bool {
     match (pictures::media(source), pictures::named(source, cwd)) {
@@ -638,13 +645,13 @@ impl Main {
             return;
         };
         let item = thread.items.iter().find(|one| one.id == item);
-        let Some(Kind::Assistant { text, .. } | Kind::Plan { text, .. }) =
+        let Some(Kind::Assistant { text, .. } | Kind::Plan { text, .. } | Kind::User { text, .. }) =
             item.map(|item| &item.kind)
         else {
             return;
         };
         let cwd = self.folder_of(beside);
-        for source in pictures::sources(text) {
+        for source in named_by(text) {
             match pictures::media(&source) {
                 Some(Media::Video | Media::Audio) => {
                     self.want_played(beside, &source, cwd.as_deref());
@@ -862,12 +869,12 @@ impl Main {
             return;
         };
         let item_of = thread.items.iter().find(|one| one.id == item);
-        let Some(Kind::Assistant { text, .. } | Kind::Plan { text, .. }) =
+        let Some(Kind::Assistant { text, .. } | Kind::Plan { text, .. } | Kind::User { text, .. }) =
             item_of.map(|item| &item.kind)
         else {
             return;
         };
-        let keys = pictures::sources(text);
+        let keys = named_by(text);
         if self.forget_failed(beside, keys.into_iter()) {
             self.want_answer_media_of(beside, item);
         }

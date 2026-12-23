@@ -205,6 +205,11 @@ impl BranchLookup {
         forge.is_some_and(|forge| forge.kind == "bitbucket")
     }
 
+    async fn on_cafe(&self, cwd: &str, repo: &Repo<'_>, remote: Option<&str>) -> bool {
+        let forge = self.forge(cwd, repo, remote).await;
+        forge.is_some_and(|forge| forge.kind == super::gitcafe::KIND)
+    }
+
     async fn on_tanstack(&self, cwd: &str, repo: &Repo<'_>, remote: Option<&str>) -> bool {
         let forge = self.forge(cwd, repo, remote).await;
         forge.is_some_and(|forge| forge.kind == "tanstack-source")
@@ -310,6 +315,7 @@ impl PullRequestCreation for BranchLookup {
         let tanstack = self
             .on_tanstack(cwd, &repo, head.remote_name.as_deref())
             .await;
+        let cafe = self.on_cafe(cwd, &repo, head.remote_name.as_deref()).await;
         let origin = self
             .origin_forge(cwd, &repo, head.remote_name.as_deref())
             .await;
@@ -332,6 +338,16 @@ impl PullRequestCreation for BranchLookup {
                     .bitbucket_list(&repo, &selector, Wanted::Open, PAGE)
                     .await
                     .map_err(|error| super::bitbucket::not_listed(&selector, &error))?;
+                let found = listed.into_iter().find(|pr| {
+                    head::matches(pr, &context) && base.is_none_or(|base| pr.base_ref == base)
+                });
+                if let Some(found) = found {
+                    return Ok(Some(opened(found)));
+                }
+                continue;
+            }
+            if cafe {
+                let listed = self.cafe_list(&repo, &selector, Wanted::Open, PAGE).await?;
                 let found = listed.into_iter().find(|pr| {
                     head::matches(pr, &context) && base.is_none_or(|base| pr.base_ref == base)
                 });
@@ -435,6 +451,9 @@ impl PullRequestCreation for BranchLookup {
         if self.on_tanstack(cwd, &repo, None).await {
             return self.tanstack_default_branch(cwd, &repo).await;
         }
+        if self.on_cafe(cwd, &repo, None).await {
+            return self.cafe_default_branch(cwd, &repo).await;
+        }
         if let Some(remote) = self.on_forgejo(cwd, &repo, None).await {
             let found = self.gt.default_branch(cwd, &remote).await;
             return found.map_err(|error| of_forgejo(OPERATION, None, &error));
@@ -533,6 +552,12 @@ impl BranchLookup {
             let from = head.repository.as_deref().filter(|_| head.cross_repository);
             return self
                 .tanstack_create(cwd, &repo, &selector, from, base, title, body, draft)
+                .await;
+        }
+        if self.on_cafe(cwd, &repo, None).await {
+            let from = head.repository.as_deref().filter(|_| head.cross_repository);
+            return self
+                .cafe_create(cwd, &repo, &selector, from, base, title, body)
                 .await;
         }
         if let Some(remote) = self.on_forgejo(cwd, &repo, None).await {

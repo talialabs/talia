@@ -480,6 +480,9 @@ fn two_drafts() -> Runtime<App> {
     };
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
+        // The workflows are a tab of their own: a file is opened beside a conversation.
+        main.back_from_page();
+        assert!(main.thread_id().is_some());
         main.open_surface(Surface::File(path.to_owned()));
     });
     settle(&mut runtime);
