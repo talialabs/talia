@@ -15,12 +15,16 @@ use crate::{FRAME, enter, scene, settle};
 mod lineage;
 mod side;
 
-/// The newest request of the app, by its number.
+/// The newest request of the app, by its number. What it follows is none.
 fn asked(runtime: &Runtime<App>) -> (u64, Value) {
-    let Some(Action::Call { number, call }) = actions(runtime).last() else {
-        panic!("{:?}", actions(runtime).last());
-    };
-    (*number, call.payload.clone())
+    let asked = actions(runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Call { number, call } => Some((*number, call.payload.clone())),
+            _ => None,
+        });
+    asked.unwrap_or_else(|| panic!("{:?}", actions(runtime).last()))
 }
 
 fn answered(runtime: &mut Runtime<App>, number: u64, answer: Result<Value, Refusal>) {
@@ -178,7 +182,10 @@ fn a_thread_is_forked_on_the_real_server() {
     // Back through the card, and what the fork did goes to the source.
     runtime.click(&format!("relative-{fork}"));
     until(&mut runtime, "the fork and its button", |runtime| {
-        open(runtime, &fork) && answers(runtime).len() == 2 && runtime.find("merge-back").is_some()
+        // Off until the fork's run has ended, which is told after its answer.
+        let ready = { runtime.elements().into_iter() }
+            .any(|one| one.key.as_deref() == Some("merge-back") && !one.disabled);
+        open(runtime, &fork) && answers(runtime).len() == 2 && ready
     });
     runtime.click("merge-back");
     until(&mut runtime, "merged back", |runtime| open(runtime, "one"));

@@ -11,24 +11,27 @@ use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
+use crate::calls;
 use crate::connector::{Connector, NO_CONNECTION, State};
 use crate::files::{Chosen, Files, Told, Word};
-use crate::relay_client::RelayClient;
+use crate::relay_client::{RelayClient, Variables};
 use crate::setting::Setting;
 
 /// How often the setting is looked at.
 const LOOK: Duration = Duration::from_secs(2);
 
-type Variables = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
-
 /// Runs the tunnel that is set up, and provides [`PublicHost`].
 pub struct TunnelFeature {
     allowed: bool,
+    variables: Variables,
 }
 
 impl Default for TunnelFeature {
     fn default() -> Self {
-        Self { allowed: true }
+        Self {
+            allowed: true,
+            variables: Arc::new(variable),
+        }
     }
 }
 
@@ -37,7 +40,17 @@ impl TunnelFeature {
     /// a pairing code, as with a test session.
     #[must_use]
     pub fn closed() -> Self {
-        Self { allowed: false }
+        Self {
+            allowed: false,
+            ..Self::default()
+        }
+    }
+
+    /// Takes the environment from `variables`, for tests.
+    #[must_use]
+    pub fn reading(mut self, variables: Variables) -> Self {
+        self.variables = variables;
+        self
     }
 }
 
@@ -222,6 +235,7 @@ impl Feature for TunnelFeature {
         let env = app.needs::<Env>();
         let public = Arc::new(Public::default());
         app.provides::<dyn PublicHost>(public.clone());
+        calls::register(app, Arc::clone(&self.variables));
         if !self.allowed {
             app.on_start(Phase::Welcome, move |_| {
                 let clock = Arc::clone(&env.get().clock);
@@ -237,6 +251,7 @@ impl Feature for TunnelFeature {
         let running: Arc<Mutex<Option<JoinHandle<()>>>> = Arc::default();
         let stop = CancellationToken::new();
         let (task, token) = (Arc::clone(&running), stop.clone());
+        let variables = Arc::clone(&self.variables);
         app.on_start(Phase::Welcome, move |_| {
             let options = Arc::clone(options.get());
             let files = Files::of(&options.state_dir);
@@ -249,7 +264,7 @@ impl Feature for TunnelFeature {
                 files,
                 options,
                 env: (**env.get()).clone(),
-                variables: Arc::new(variable),
+                variables: Arc::clone(&variables),
                 public: Arc::clone(&public),
             };
             let (task, token) = (Arc::clone(&task), token.clone());

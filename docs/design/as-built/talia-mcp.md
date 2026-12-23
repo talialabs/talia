@@ -218,7 +218,7 @@ Proof: `parity/scenarios/54-mcp-agent-sign-in.mjs` (Claude, the same answers as 
 
 `apps.rs` is `mcpApps.toolInfo`, `.callTool`, `.readResource` and `.updateModelContext` (`McpAppRequests.ts`) and the notes apps leave for the model (`McpAppModelContext.ts`, table `mcp_app_model_context`), which `AppContextNotes` hands to each turn (`talia-run`) and steer (`talia-session-effects`). An app is a tool item whose output holds `t3McpApp`; its requests go to the live session of the item's provider thread (`SessionRuntime::mcp_apps`) and never start one.
 
-Compared with upstream: `tests/upstream/TaliaMcpApps.test.ts` plays `apps-scenarios.py` through upstream's two services and `it::apps` plays the same here (`wire/apps.json`). In a browser: the walk step "an MCP app in a thread". The app's document is served by `talia-web` (`mcp_app.rs`). Only Claude sessions serve apps here (`talia-claude`); upstream's Codex does too.
+Compared with upstream: `tests/upstream/TaliaMcpApps.test.ts` plays `apps-scenarios.py` through upstream's two services and `it::apps` plays the same here (`wire/apps.json`). In a browser: the walk step "an MCP app in a thread". The app's document is served by `talia-web` (`mcp_app.rs`). Claude and Codex sessions serve apps (`talia-claude`, `talia-codex`); both keep the document with `talia_claude::snapshot_mcp_app`. What an app may do is checked here, the same for both.
 
 ## The tools for the servers
 
@@ -250,7 +250,6 @@ talia-server's `first_turn/agent_tools.rs`.
 - A local image of a page is checked and then opened by name (`page/files.rs`), much as upstream does: one swapped for a pipe in between holds a thread for good. It takes a full-access thread.
 - The rest of preview; the rest of devices (interaction, recording).
 - The methods for events and skills.
-- MCP apps of Codex sessions.
 - For Codex: ending a turn while a delegated task will still wake the thread (`talia-claude` does it).
 - Forge detection: tools for forges count as listed for every project, as upstream does while it does not know.
 - `schedule_task` decodes the fields of each schedule kind itself (`decoded_schedule`), since the advertised schema lists them all as optional; it names one problem at a time. A webhook schedule is passed on as it is.

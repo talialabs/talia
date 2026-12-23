@@ -12,9 +12,11 @@ workspace = true
 
 [dependencies]
 async-trait.workspace = true
+base64.workspace = true
 rustix = { workspace = true, features = ["fs"] }
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 talia-app = { path = "../talia-app" }
 talia-contracts = { path = "../talia-contracts" }
 talia-fold = { path = "../talia-fold" }
@@ -27,6 +29,7 @@ talia-reads = { path = "../talia-reads" }
 talia-recovery = { path = "../talia-recovery" }
 talia-rules = { path = "../talia-rules" }
 talia-schema = { path = "../talia-schema" }
+talia-shell = { path = "../talia-shell" }
 talia-store = { path = "../talia-store" }
 thiserror.workspace = true
 tokio.workspace = true

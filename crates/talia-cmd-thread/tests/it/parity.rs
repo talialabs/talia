@@ -211,8 +211,17 @@ async fn decide(name: &str, answer: &Value, busy: bool) -> Decided {
         sessions: Want::ready(Arc::new(sessions)),
         compactions: Want::absent(),
     };
-    // Only the server sends a move of the workspace.
-    let command = if answer["command"]["type"] == "thread.workspace.move" {
+    // Only the server sends these.
+    let internal = [
+        "thread.workspace.move",
+        "thread.guest-share.open",
+        "thread.guest-share.redeem",
+        "thread.guest-message.submit",
+    ];
+    let command = if internal
+        .iter()
+        .any(|kind| answer["command"]["type"] == *kind)
+    {
         let command: InternalCommand =
             serde_json::from_value(answer["command"].clone()).expect("a command");
         Command::from(command)
