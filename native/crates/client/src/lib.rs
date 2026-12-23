@@ -51,6 +51,7 @@ pub mod file_look;
 pub mod file_tools;
 pub mod find;
 pub mod first_run;
+pub mod footnotes;
 pub mod forges;
 pub mod forks;
 pub mod glance;
