@@ -4,7 +4,7 @@
 
 pub mod about;
 pub mod access;
-mod acp_registry;
+pub mod acp_registry;
 pub mod activity;
 pub mod alerts;
 pub mod appearance;
