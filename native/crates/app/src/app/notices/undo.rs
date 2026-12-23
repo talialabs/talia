@@ -14,6 +14,7 @@ use talia_native_client::time::Millis;
 use super::Notice;
 use crate::app::Main;
 use crate::app::settings::Page;
+use crate::app::threads::Draft;
 use crate::app::threads::drafts::Discarded;
 
 struct Entry {
@@ -144,6 +145,13 @@ impl Main {
         undos
             .list
             .retain(|entry| entry.thread != thread || !claims.contains(&entry.done.claim()));
+    }
+
+    /// The new thread of that id that was thrown away and can still come back.
+    pub(in crate::app) fn discarded_draft_mut(&mut self, id: &str) -> Option<&mut Draft> {
+        let list = self.notices.undos.list.iter_mut();
+        let mut kept = list.filter_map(|entry| entry.kept.as_deref_mut());
+        kept.find_map(|one| one.new_thread_mut(id))
     }
 
     /// The offer, with what was thrown away, goes over to the screen that takes this one's

@@ -484,3 +484,70 @@ fn an_upload_from_before_the_discard_does_not_spoil_the_file() {
     });
     assert!(main(&runtime).files_ready());
 }
+
+/// The folder's branches were answered while the draft was thrown away: it still gets them.
+#[test]
+fn a_draft_that_comes_back_knows_the_branches_of_its_folder() {
+    let mut runtime = scene("tools");
+    press(&mut runtime, "new-thread");
+    let id = main(&runtime).thread_id().expect("a new one").to_owned();
+    enter(&mut runtime, "Light the lamp");
+    settle(&mut runtime);
+    let (number, _) = crate::threads::asked(&runtime, "vcs.listRefs").expect("asked");
+    change(&mut runtime, |main| main.open_thread("t1"));
+    discard(&mut runtime, "Light the lamp");
+    let answer = Ok(serde_json::json!({"isRepo": true, "hasPrimaryRemote": false, "refs": []}));
+    change(&mut runtime, |main| {
+        main.heard(Event::Answered { number, answer })
+    });
+    change(&mut runtime, |main| {
+        assert!(main.undo_last_thread_action());
+    });
+    change(&mut runtime, |main| main.open_thread(&id));
+    let (again, _) = crate::threads::asked(&runtime, "vcs.listRefs").expect("asked");
+    let draft = main(&runtime).new_draft().expect("the draft");
+    assert!(draft.refs.is_some() || again != number, "never asked again");
+}
+
+/// The checkout of a pull request was answered while the draft was thrown away.
+#[test]
+fn a_draft_that_comes_back_has_the_pull_request_checked_out_for_it() {
+    let mut runtime = scene("tools");
+    press(&mut runtime, "new-thread");
+    let id = main(&runtime).thread_id().expect("a new one").to_owned();
+    enter(&mut runtime, "Light the lamp");
+    let address = "https://github.com/keeper/lamp/pull/42";
+    change(&mut runtime, |main| main.open_checkout(address));
+    let status = serde_json::json!({"isRepo": true, "workingTree": {"files": []}});
+    reply(&mut runtime, "vcs.refreshStatus", Ok(status));
+    let found = serde_json::json!({"pullRequest": {"number": 42, "title": "Trim the wick",
+        "url": address, "baseBranch": "main", "headBranch": "wick-trim", "state": "open"}});
+    reply(&mut runtime, "git.resolvePullRequest", Ok(found));
+    change(&mut runtime, |main| main.confirm_checkout(false));
+    let method = "git.preparePullRequestThread";
+    let (number, _) = crate::threads::asked(&runtime, method).expect("asked");
+    change(&mut runtime, |main| main.open_thread("t1"));
+    let of = id.clone();
+    change(&mut runtime, |main| main.discard_draft(&of));
+    let prepared = serde_json::json!({"branch": "wick-trim", "worktreePath": "/w/wick-trim",
+        "pullRequest": {"url": address}});
+    change(&mut runtime, |main| {
+        main.heard(Event::Answered {
+            number,
+            answer: Ok(prepared),
+        });
+    });
+    change(&mut runtime, |main| {
+        assert!(main.undo_last_thread_action());
+    });
+    change(&mut runtime, |main| main.open_thread(&id));
+    let refs = serde_json::json!({"isRepo": true, "hasPrimaryRemote": false,
+        "refs": [{"name": "main", "current": true, "isDefault": true}]});
+    reply(&mut runtime, "vcs.listRefs", Ok(refs));
+    assert!(
+        runtime
+            .elements()
+            .into_iter()
+            .any(|one| { one.accessible_name.as_deref() == Some("Work in: Current worktree") })
+    );
+}

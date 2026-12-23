@@ -51,6 +51,15 @@ pub(crate) struct Discarded {
     new: Option<New>,
 }
 
+impl Discarded {
+    /// The new thread that was thrown away, if it is this one: what is answered for it meanwhile
+    /// is for its way back.
+    pub(crate) fn new_thread_mut(&mut self, id: &str) -> Option<&mut Draft> {
+        let new = self.new.as_mut().filter(|_| self.thread == id);
+        new.map(|new| &mut *new.draft)
+    }
+}
+
 /// The new thread itself, which goes with its words.
 struct New {
     draft: Box<Draft>,
@@ -267,6 +276,7 @@ impl Main {
             .new
             .filter(|new| !started || new.draft.unconfirmed.is_some());
         let open = new.as_ref().is_some_and(|new| new.open);
+        let writes = new.is_some() && !started;
         if let Some(new) = new {
             self.threads.drafts.push(*new.draft);
             if let Some(chosen) = new.chosen {
@@ -299,10 +309,13 @@ impl Main {
         if started {
             self.settle_unanswered();
         }
+        // Its folder's branches may have been answered while it was away.
+        if writes {
+            self.ask_refs(&id);
+        }
         if open && !started && self.thread_id().is_none() {
             self.give_tab_to(&id);
             self.open_thread(&id);
-            self.ask_refs(&id);
         } else if let Some(pane) = self.pane_of(&id) {
             self.in_pane(pane, Self::mark_line_comments);
         }
