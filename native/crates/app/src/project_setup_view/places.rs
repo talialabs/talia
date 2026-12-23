@@ -46,11 +46,9 @@ pub(super) fn repositories(look: &Look, main: &Main, project: &wire::Project) ->
         vec![add],
     )];
     if places.tracked.is_some() && tracked.is_empty() {
-        rows.push(note(
-            look,
-            "Repositories inside this folder are part of the project as soon as they are there. \
-             Add a folder to bring in one from somewhere else.",
-        ));
+        let words = "Repositories inside this folder are part of the project as soon as they are \
+                     there. Add a folder to bring in one from somewhere else.";
+        rows.push(note(look, words).key("folders-none"));
     }
     for folder in tracked {
         let mut controls = Vec::new();
@@ -76,7 +74,8 @@ pub(super) fn repositories(look: &Look, main: &Main, project: &wire::Project) ->
             controls.push(remove.label(format!("Remove {} from the project", folder.name)));
         }
         let shown = folders::shown_path(&folder.path, &project.workspace_root);
-        rows.push(setting(look, &folder.name, shown, None, controls));
+        let line = setting(look, &folder.name, shown, None, controls);
+        rows.push(line.key(format!("folder-of-{}", folder.path)));
     }
     for folder in &places.suggested {
         let (project_id, offered) = (id.clone(), folder.clone());
@@ -91,10 +90,11 @@ pub(super) fn repositories(look: &Look, main: &Main, project: &wire::Project) ->
         .label(format!("Add {} to the project", folder.name));
         let from = text("In workspace file").font(TINY).color(look.muted);
         let shown = folders::shown_path(&folder.path, &project.workspace_root);
-        rows.push(setting(look, &folder.name, shown, None, vec![from, add]));
+        let line = setting(look, &folder.name, shown, None, vec![from, add]);
+        rows.push(line.key(format!("offered-{}", folder.path)));
     }
     if let Some(problem) = &places.problem {
-        rows.push(note(look, problem));
+        rows.push(note(look, problem).key("folders-problem"));
     }
     vec![heading(look, "Repositories"), card(look, rows)]
 }
@@ -146,7 +146,10 @@ fn command_row(look: &Look, one: &Declared, off: bool) -> El {
                 .color(look.text)
                 .wrap(),
         );
-    col().child(head).child(written)
+    col()
+        .key(format!("command-of-{}", one.kind))
+        .child(head)
+        .child(written)
 }
 
 /// Nothing for a project that declares no commands, as most do.

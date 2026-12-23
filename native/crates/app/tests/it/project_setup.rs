@@ -3,7 +3,7 @@
 use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
-use talia_native::{SIZE, host_with};
+use talia_native::{host_with, scenes};
 use talia_native_client::settings::defaults;
 use talia_native_client::shell::Access;
 use talia_native_client::{Action, Event, Store};
@@ -11,7 +11,7 @@ use talia_native_testing::{Home, PROJECT, Server};
 
 use crate::server::until;
 use crate::window::{actions, main_of};
-use crate::{FRAME, enter, scene, settle};
+use crate::{FRAME, enter, settle};
 
 /// The last request of this method, with its number.
 fn asked(runtime: &Runtime<App>, method: &str) -> (u64, Value) {
@@ -31,8 +31,18 @@ fn entry(payload: &Value) -> &Value {
     &payload["patch"]["projectSettingsOverrides"]["p1"]
 }
 
+/// Tall enough for the whole of a project's page.
+const TALL: (f32, f32) = (1360.0, 2000.0);
+
 fn page_of_p1() -> Runtime<App> {
-    let mut runtime = scene("projects");
+    let folder = std::env::temp_dir().join("talia-native-no-session-here");
+    let host = host_with(Store::new(folder), || scenes::NOW);
+    let mut runtime = host.headless_runtime(TALL, Env::new(false, 1.0));
+    let (_, fill) = { scenes::ALL.iter() }
+        .find(|(scene, _)| *scene == "projects")
+        .expect("a scene");
+    fill(&mut runtime.state);
+    settle(&mut runtime);
     runtime.click("open-project-p1");
     settle(&mut runtime);
     runtime
@@ -332,7 +342,7 @@ fn a_new_thread_takes_what_the_project_was_set_to() {
     });
     let store = Store::in_home(&home.path().join("home"));
     let host = host_with(store, talia_native::clock);
-    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    let mut runtime = host.headless_runtime_with_on_ready(TALL, Env::new(false, 1.0));
     runtime.frame(FRAME);
     runtime.click("link");
     enter(&mut runtime, &link);

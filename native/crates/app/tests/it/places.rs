@@ -525,7 +525,7 @@ fn a_real_server_adds_a_folder_and_a_clone_as_projects() {
     });
     let store = Store::in_home(&theirs);
     let host = host_with(store, talia_native::clock);
-    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    let mut runtime = host.headless_runtime_with_on_ready(TALL, Env::new(false, 1.0));
     runtime.frame(crate::FRAME);
     runtime.click("link");
     crate::enter(&mut runtime, &link);
@@ -641,9 +641,31 @@ fn said(runtime: &Runtime<App>) -> Vec<String> {
     said.map(|(_, title, _)| format!("{title}")).collect()
 }
 
+/// Tall enough for the whole of a project's page.
+const TALL: (f32, f32) = (1360.0, 2000.0);
+
+/// [`timed_scene`]'s field, with a server that has said what it is set to, and room for a
+/// project's page.
+fn tall_field() -> Runtime<App> {
+    let folder = std::env::temp_dir().join("talia-native-no-session-here");
+    let host = host_with(Store::new(folder), || scenes::NOW + LATER.get());
+    let mut runtime = host.headless_runtime(TALL, Env::new(false, 1.0));
+    let (_, fill) = { scenes::ALL.iter() }
+        .find(|(scene, _)| *scene == "field")
+        .expect("a scene");
+    fill(&mut runtime.state);
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.set_config(&json!({"settings": {}}));
+        }
+    });
+    settle(&mut runtime);
+    runtime
+}
+
 /// The page of the scene's first project.
 fn project_page() -> Runtime<App> {
-    let mut runtime = timed_scene("field");
+    let mut runtime = tall_field();
     runtime.click("project-list");
     settle(&mut runtime);
     runtime.click("manage:p1");
@@ -852,7 +874,7 @@ fn a_model_of_another_provider_goes_with_the_next_message_in_a_mode_it_takes() {
 
 #[test]
 fn a_double_click_on_remove_does_not_answer_the_question() {
-    let mut runtime = timed_scene("field");
+    let mut runtime = tall_field();
     // A project without a listed thread, whose question is the shortest.
     runtime.update(|app, _| {
         if let Some(main) = app.main_mut() {

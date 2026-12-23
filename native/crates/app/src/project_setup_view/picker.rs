@@ -58,10 +58,16 @@ pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
                 .fill(look.hover)
                 .children(tabs),
         )
-        .child(col().key("icon-pane").child(pane))
+        // Each pane by its own key: the three are built differently.
+        .child(
+            col()
+                .key(format!("icon-pane-{}", picker.tab as u8))
+                .child(pane),
+        )
         .children((picker.tab != Tab::Emoji).then(|| colors(look, picker)))
         .child(
             row()
+                .key("icon-footer")
                 .gap(8.0)
                 .items_center()
                 .child(chosen(look, &shown, 28.0))

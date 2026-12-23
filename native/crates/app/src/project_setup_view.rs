@@ -160,12 +160,17 @@ fn detail(
             }),
     );
     // The folder without a project has no folders of its own and is not removed by hand.
+    // Each part by its key: the commands come later than the page.
+    let part = |key: &'static str, rows: Vec<El>| {
+        (!rows.is_empty()).then(|| col().key(key).gap(10.0).children(rows))
+    };
     let mut below = Vec::new();
     if !main.is_scratch(project) {
-        below.extend(places::repositories(look, main, project));
-        below.extend(places::worktree(look, main));
+        let folders = places::repositories(look, main, project);
+        below.extend(part("project-repositories", folders));
+        below.extend(part("project-worktree", places::worktree(look, main)));
     }
-    below.extend(places::danger(look, project));
+    below.extend(part("project-danger", places::danger(look, project)));
     col()
         .key(format!("project-{id}"))
         .gap(10.0)
