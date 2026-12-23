@@ -438,7 +438,10 @@ pub fn found(answer: &Value) -> Vec<Found> {
         .iter()
         .map(|server| Found {
             name: text(&server["name"]),
-            transport: server.get("transport").filter(|one| one.is_object()).cloned(),
+            transport: server
+                .get("transport")
+                .filter(|one| one.is_object())
+                .cloned(),
             dropped: strings(&server["dropped"]),
             sources: list(&server["sources"])
                 .iter()
@@ -877,7 +880,11 @@ pub fn problem(form: &Form, taken: &BTreeSet<String>) -> Option<Problem> {
     let mut seen = BTreeSet::new();
     for (at, variable) in form.variables.iter().enumerate() {
         let name = variable.name.trim();
-        if name.is_empty() || name.chars().any(|c| c.is_whitespace() || c == '=' || c == ':') {
+        if name.is_empty()
+            || name
+                .chars()
+                .any(|c| c.is_whitespace() || c == '=' || c == ':')
+        {
             return Some(Problem::VariableName {
                 at,
                 duplicate: false,
@@ -944,7 +951,11 @@ fn oauth(form: &Form) -> Option<Value> {
 #[must_use]
 pub fn config(form: &Form, enabled: bool) -> Value {
     let name = form.name.trim();
-    let variables: Vec<Value> = form.variables.iter().map(|one| variable(name, one)).collect();
+    let variables: Vec<Value> = form
+        .variables
+        .iter()
+        .map(|one| variable(name, one))
+        .collect();
     let transport = match form.kind {
         Kind::Command => {
             let args = match &form.saved_args {

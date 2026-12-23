@@ -254,10 +254,7 @@ fn a_typed_value_is_in_no_text() {
         ..Form::default()
     };
     let said = "Refused lamp-oil-7 and wick-9 and lamp-oil-7.";
-    assert_eq!(
-        without_secrets(said, &form),
-        "Refused ••• and ••• and •••."
-    );
+    assert_eq!(without_secrets(said, &form), "Refused ••• and ••• and •••.");
 
     let config = config(&form, true);
     let call = save("files", &config);

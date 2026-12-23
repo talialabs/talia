@@ -38,7 +38,6 @@ pub enum Page {
 /// Pages the web app has and this app does not show yet: whoever builds one takes its line away.
 const NOT_BUILT: &[Page] = &[
     Page::Keybindings,
-    Page::Tools,
     Page::Projects,
     Page::SourceControl,
     Page::Worktrees,
@@ -192,6 +191,7 @@ impl Main {
         self.close_menu();
         self.sync_sign_in();
         self.sync_scheduled();
+        self.sync_tools();
     }
 
     pub fn close_settings(&mut self) {
@@ -201,6 +201,7 @@ impl Main {
         self.settings.choosing = None;
         self.close_sign_in();
         self.sync_scheduled();
+        self.sync_tools();
     }
 
     #[must_use]
@@ -256,14 +257,22 @@ impl Main {
         self.settings.problem = None;
         let call = Call::change(settings::UPDATE, payload);
         self.call(call, |main, answer| match answer {
-            Ok(settings) => {
-                if main.settings.config.saved(settings) {
-                    main.settings.reread();
-                    main.aim_drafts();
-                }
-            }
+            Ok(settings) => main.take_settings(settings),
             Err(refusal) => main.settings.problem = Some(refusal.text),
         });
+    }
+
+    /// The answer of a change of the settings: all of them.
+    pub(super) fn take_settings(&mut self, settings: Value) {
+        if self.settings.config.saved(settings) {
+            self.settings.reread();
+            self.aim_drafts();
+            self.sync_tools();
+        }
+    }
+
+    pub(super) fn clear_settings_problem(&mut self) {
+        self.settings.problem = None;
     }
 
     pub fn enable_provider(&mut self, instance: &str, driver: &str, on: bool) {
@@ -297,6 +306,7 @@ impl Main {
             self.sync_sign_in();
             self.sync_browser();
             self.usage_settings_arrived();
+            self.sync_tools();
         }
     }
 
