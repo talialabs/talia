@@ -698,6 +698,7 @@ impl Main {
         if self.view.shell.loaded {
             self.resume_tabs();
         }
+        self.gone_while_away();
         if self.thread_id().is_none()
             && let Some(first) = self.thread_to_open()
         {

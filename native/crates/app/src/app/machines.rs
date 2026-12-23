@@ -285,6 +285,19 @@ impl App {
         self.machines.parked_main(environment_id)
     }
 
+    /// For tests: another connection takes the place of the shown one, as after pairing again. It
+    /// has said nothing yet.
+    #[doc(hidden)]
+    pub fn replace_scripted(&mut self) {
+        let Screen::Main(shown) = &mut self.screen else {
+            return;
+        };
+        let mut new = Box::new(Main::new(Server::Scripted(Vec::new())));
+        new.tabs_as_kept_by(shown);
+        let old = std::mem::replace(shown, new);
+        shown.take_over(*old);
+    }
+
     /// Puts the shown server aside.
     pub(super) fn park(&mut self) {
         let Some(id) = self.machines.current.take() else {
@@ -837,6 +850,7 @@ impl App {
             // A merge that was confirmed there is not sent late either.
             main.note_time(now);
             changed |= main.hear_while_away();
+            main.gone_while_away();
             changed |= main.hear_pictures();
         }
         changed
@@ -848,6 +862,7 @@ impl Main {
     pub(super) fn take_over(&mut self, mut old: Main) {
         // What its connections have said by now goes over with the rest.
         old.hear_while_away();
+        self.take_over_keyboard(&mut old);
         // A recording that still runs ends here, so that its words come with the rest.
         old.close_microphones();
         old.hear_closing();
@@ -990,7 +1005,6 @@ impl Main {
         if let Some(view) = news {
             events = self.hear_refused(&view, events);
             self.show_at_once(view);
-            self.gone_while_away();
         }
         for event in events {
             self.heard(event);

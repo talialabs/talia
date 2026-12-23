@@ -252,8 +252,12 @@ fn a_turn_with_an_approval_is_read_out_in_order() {
     runtime.frame(FRAME);
     runtime.click("link");
     enter(&mut runtime, &link);
+    // It is there before the list is, and takes nothing until a thread is open.
     until(&mut runtime, "the message field", |runtime| {
-        runtime.find("message").is_some() && idle(runtime)
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread_id().is_some())
+            && runtime.find("message").is_some()
+            && idle(runtime)
     });
     let setting = preferences::setting("screenReaderAnnouncements").expect("a setting");
     runtime.update(move |app, _| app.set_setting(setting, json!("everything")));
