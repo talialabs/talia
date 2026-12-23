@@ -1093,6 +1093,9 @@ impl PullRequestActions for Shared {
             "activity" => listing.activity(&input).await,
             "diff" => listing.diff(&input).await,
             "stack" => listing.stack(&input).await,
+            // A merge there lands the layers below on its own
+            // (`mergeLandsStack`): it is sent with no stack to pin.
+            "mergeLandsStack" => Ok(listing.on_tanstack(&input).await.is_some().into()),
             "freshStack" => listing.fresh_stack(&input).await,
             "linkStack" => {
                 let shared = self.clone();
@@ -1107,6 +1110,9 @@ impl PullRequestActions for Shared {
                 if let Some(read) = listing.bitbucket_check_logs(&input).await {
                     return read;
                 }
+                if let Some(read) = listing.tanstack_check_logs(&input).await {
+                    return read;
+                }
                 let detail = listing.detail(&strict(input.clone())).await?;
                 let checks = detail["checks"].as_array().map(Vec::as_slice);
                 listing.check_logs(&input, checks.unwrap_or_default()).await
@@ -1114,15 +1120,16 @@ impl PullRequestActions for Shared {
             "rerunChecks" => {
                 // A failed job read a while ago may have run again since.
                 listing.invalidate();
-                let done = match listing.bitbucket_rerun_checks(&input).await {
-                    Some(done) => done,
-                    None => {
-                        let detail = listing.detail(&strict(input.clone())).await?;
-                        let checks = detail["checks"].as_array().map(Vec::as_slice);
-                        listing
-                            .rerun_checks(&input, checks.unwrap_or_default())
-                            .await
-                    }
+                let done = if let Some(done) = listing.bitbucket_rerun_checks(&input).await {
+                    done
+                } else if let Some(done) = listing.tanstack_rerun_checks(&input).await {
+                    done
+                } else {
+                    let detail = listing.detail(&strict(input.clone())).await?;
+                    let checks = detail["checks"].as_array().map(Vec::as_slice);
+                    listing
+                        .rerun_checks(&input, checks.unwrap_or_default())
+                        .await
                 };
                 // A failure can follow a run that already started again.
                 self.changed(&input, "checks-rerun").await;

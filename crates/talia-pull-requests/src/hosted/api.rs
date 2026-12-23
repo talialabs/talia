@@ -113,6 +113,35 @@ impl Api {
         path: &str,
         body: Option<&Value>,
     ) -> Result<String, ApiError> {
+        let sent = self.answered(forge, host, method, path, body, None);
+        let answer = sent.await?;
+        Ok(String::from_utf8_lossy(&answer.body).into_owned())
+    }
+
+    /// A successful answer to a read of `accept`, with its headers, under the
+    /// same rules as `request`.
+    /// # Errors
+    /// As `request`.
+    pub async fn response(
+        &self,
+        forge: Forge,
+        host: &str,
+        path: &str,
+        accept: &'static str,
+    ) -> Result<HttpResponse, ApiError> {
+        let accept = Some(accept);
+        self.answered(forge, host, "GET", path, None, accept).await
+    }
+
+    async fn answered(
+        &self,
+        forge: Forge,
+        host: &str,
+        method: &'static str,
+        path: &str,
+        body: Option<&Value>,
+        accept: Option<&'static str>,
+    ) -> Result<HttpResponse, ApiError> {
         let Some(own) = forge.host(host) else {
             let product = forge.label();
             let hosts = forge.hosts().join(" and ");
@@ -146,8 +175,11 @@ impl Api {
                 agent: Some("talia"),
                 follow: false,
             };
-            let answer = self.http.send(request).await;
-            let answer = answer.map_err(|_| ApiError {
+            let sent = match accept {
+                Some(accept) => self.http.send_accepting(request, accept).await,
+                None => self.http.send(request).await,
+            };
+            let answer = sent.map_err(|_| ApiError {
                 unclear: true,
                 status: None,
                 ..unreachable()
@@ -159,7 +191,7 @@ impl Api {
             hops += 1;
         };
         if (200..300).contains(&answer.status) {
-            return Ok(String::from_utf8_lossy(&answer.body).into_owned());
+            return Ok(answer);
         }
         if answer.status == 401 {
             self.logins.invalidate(forge, own, &login);
