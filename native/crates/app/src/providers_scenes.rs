@@ -45,6 +45,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("providers-models-dark", |app| models(app, true)),
     ("providers-models-add", |app| adding(app, false)),
     ("providers-models-add-dark", |app| adding(app, true)),
+    ("providers-model-edit", |app| editing(app, false)),
+    ("providers-model-edit-dark", |app| editing(app, true)),
     ("generators", |app| generators(app, false)),
     ("generators-dark", |app| generators(app, true)),
     ("generators-add", |app| new_generator(app, false)),
@@ -303,6 +305,17 @@ pub(crate) fn models(app: &mut App, dark: bool) {
     if let Some(main) = app.main_mut() {
         main.set_config(&with_models());
     }
+}
+
+/// An added model with its name and options open: one with choices and one on or off.
+fn editing(app: &mut App, dark: bool) {
+    models(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    main.toggle_model_editor("claude-lantern-preview");
+    main.add_model_option(Some("effort"));
+    main.add_model_option(Some("fastMode"));
 }
 
 /// The list with an id being added that is built in.

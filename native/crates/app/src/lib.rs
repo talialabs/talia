@@ -150,6 +150,7 @@ pub mod project_menu;
 mod project_setup_scenes;
 mod project_setup_view;
 mod provider_models_view;
+mod model_editor_view;
 mod provider_setup_view;
 mod providers_scenes;
 mod providers_view;

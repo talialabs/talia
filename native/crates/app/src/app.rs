@@ -69,6 +69,7 @@ pub mod places;
 pub mod preferences;
 pub mod project;
 pub mod project_setup;
+pub mod model_editor;
 pub mod provider_models;
 pub mod provider_setup;
 pub mod providers;

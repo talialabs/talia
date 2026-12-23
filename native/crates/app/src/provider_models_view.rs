@@ -10,6 +10,7 @@ use crate::app::providers::{Scope, Text};
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY};
+use crate::model_editor_view;
 use crate::providers_view::lens;
 use crate::settings_page::{card, heading, switch};
 use crate::sign_in_view::button;
@@ -76,7 +77,7 @@ fn shown(look: &Look, line: &Row) -> El {
     }
 }
 
-fn model_row(look: &Look, line: &Row, favourite: bool, filtering: bool) -> El {
+fn model_row(look: &Look, line: &Row, favourite: bool, filtering: bool, open: bool) -> El {
     let slug = line.model.slug.clone();
     let name = line.model.name.clone();
     let star = {
@@ -126,6 +127,14 @@ fn model_row(look: &Look, line: &Row, favourite: bool, filtering: bool) -> El {
             act(look, sign, key, format!("Move {name} {way}"), hint, run)
         })
     });
+    let edit = line.model.custom.then(|| {
+        let slug = slug.clone();
+        let key = format!("model-edit-{slug}");
+        let said = format!("Edit {slug}");
+        let run: Run = Box::new(move |main| main.toggle_model_editor(&slug));
+        let hint = "Edit name and options";
+        act(look, &icons::PENCIL, key, said, hint, Some(run)).expanded(open)
+    });
     let remove = line.model.custom.then(|| {
         let slug = slug.clone();
         let key = format!("model-remove-{slug}");
@@ -149,6 +158,7 @@ fn model_row(look: &Look, line: &Row, favourite: bool, filtering: bool) -> El {
         .child(star)
         .child(words)
         .children(moving.into_iter().flatten())
+        .children(edit)
         .children(remove)
         .child(shown(look, line));
     if line.hidden {
@@ -228,7 +238,13 @@ fn head(look: &Look, main: &Main, instance: &str, driver: &str) -> Option<El> {
 }
 
 /// The lines the filter leaves, each part under its name.
-fn list(look: &Look, main: &Main, instance: &str, driver: &str) -> Option<El> {
+fn list(
+    look: &Look,
+    main: &Main,
+    layer: &mut Vec<El>,
+    instance: &str,
+    driver: &str,
+) -> Option<El> {
     let editor = main.provider_editor()?;
     let models = main.instance_models(instance, driver);
     let chosen = main.model_preferences(instance);
@@ -270,12 +286,23 @@ fn list(look: &Look, main: &Main, instance: &str, driver: &str) -> Option<El> {
                 );
             }
         }
+        let editing = editor.models.editing.as_ref();
+        let open = editing.is_some_and(|editing| editing.slug == one.model.slug);
         lines.push(model_row(
             look,
             one,
             one.group == Group::Favourite,
             filtering,
+            open,
         ));
+        if one.model.custom {
+            lines.extend(model_editor_view::editor(
+                look,
+                main,
+                layer,
+                &one.model.slug,
+            ));
+        }
     }
     Some(
         col()
@@ -358,11 +385,16 @@ fn form(look: &Look, main: &Main, driver: &str) -> Option<El> {
 }
 
 /// The "Models" section of the shown instance, for a driver the app knows.
-pub(crate) fn section(look: &Look, main: &Main, one: &Provider) -> Option<El> {
+pub(crate) fn section(
+    look: &Look,
+    main: &Main,
+    layer: &mut Vec<El>,
+    one: &Provider,
+) -> Option<El> {
     talia_native_client::providers::driver(&one.driver)?;
     let rows: Vec<El> = [
         head(look, main, &one.instance, &one.driver),
-        list(look, main, &one.instance, &one.driver),
+        list(look, main, layer, &one.instance, &one.driver),
         form(look, main, &one.driver),
     ]
     .into_iter()

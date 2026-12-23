@@ -18,6 +18,7 @@ use talia_native_client::{Call, NOT_REACHED, Refusal};
 
 use super::Main;
 use super::acp_registry::Registry;
+use super::model_editor;
 use super::notices::Notice;
 use super::provider_models::{Choices, Models};
 use super::settings::Page;
@@ -50,6 +51,8 @@ pub enum Text {
     Env(usize),
     RowName(u64),
     RowValue(u64),
+    /// A field of an added model's name and options.
+    Edited(model_editor::Part),
     /// The path of a secret provider, for either kind of variable.
     EnvRef(usize),
     RowRef(u64),
@@ -606,6 +609,7 @@ impl Main {
                     Text::Env(at) => editor.env.get(at),
                     Text::ModelFilter => Some(&editor.models.filter),
                     Text::NewModel => editor.models.adding.as_ref().map(|one| &one.input),
+                    Text::Edited(part) => editor.models.editing.as_ref()?.text(part),
                     Text::RowName(id) => editor
                         .rows
                         .iter()
@@ -656,6 +660,7 @@ impl Main {
                     Text::Env(at) => editor.env.get_mut(at),
                     Text::ModelFilter => Some(&mut editor.models.filter),
                     Text::NewModel => editor.models.adding.as_mut().map(|one| &mut one.input),
+                    Text::Edited(part) => editor.models.editing.as_mut()?.text_mut(part),
                     Text::RowName(id) => editor
                         .rows
                         .iter_mut()

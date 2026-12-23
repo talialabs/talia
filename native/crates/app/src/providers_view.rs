@@ -1012,7 +1012,7 @@ pub(crate) fn sections(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Prov
         "Environment",
         vec![variables(look, main, layer, &sources, editor)],
     ));
-    sections.extend(crate::provider_models_view::section(look, main, one));
+    sections.extend(crate::provider_models_view::section(look, main, layer, one));
     sections
 }
 

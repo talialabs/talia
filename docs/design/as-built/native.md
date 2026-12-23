@@ -923,8 +923,10 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   compared with the web app's code; `app/provider_models.rs`,
   `provider_models_view.rs`). What is hidden, the order and the stars are shown
   with what is still on its way; an own model is part of the instance's entry.
-  Not built: an own model's name and options (the web app's pencil), moving a
-  legacy browser's favourites into the settings.
+  The pencil of an own model opens its name and options (`client/src/model_editor.rs`,
+  compared with the web app's code; `app/model_editor.rs`, `model_editor_view.rs`);
+  the editor stays until the server has what was saved. The web app also moves
+  favourites a browser kept into the settings; this app never kept any of its own.
 - A Codex the server installs (`config.setupMode` `managed`, `client/src/codex_setup.rs`, compared with the web
   app's code; `app/codex_setup.rs`, `codex_setup_view.rs`). Its "ChatGPT account" card installs before it signs in,
   shows the download, cancels it, offers "Update Codex" and "Use existing CLI"; "Runtime" shows the three paths the
