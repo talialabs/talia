@@ -167,6 +167,19 @@ pub async fn decide_sending(
     set_up: impl FnOnce(&mut Decide<'_>),
     message: Arc<dyn CommandHandler>,
 ) -> Decided {
+    let services = services(answer);
+    decide_with(answer, command, stored, set_up, message, services).await
+}
+
+/// The same, with other services than the recording's sessions alone.
+pub async fn decide_with(
+    answer: &Value,
+    command: Command,
+    stored: Stored,
+    set_up: impl FnOnce(&mut Decide<'_>),
+    message: Arc<dyn CommandHandler>,
+    services: Services,
+) -> Decided {
     let now: Timestamp = serde_json::from_value(answer["now"].clone()).unwrap();
     let env = Env {
         clock: Arc::new(ManualClock::at(now.epoch_millis())),
@@ -182,9 +195,7 @@ pub async fn decide_sending(
     let lock = locks.thread(command.thread_id().clone()).await;
     let mut cx = Decide::new(&lock, &env, &reads, &overlay, &commands);
     set_up(&mut cx);
-    let result = Control::new(services(answer))
-        .decide(&mut cx, &command)
-        .await;
+    let result = Control::new(services).decide(&mut cx, &command).await;
     let own_reads = stored.own.lock().unwrap().clone();
     Decided {
         outcome: result.map(|()| cx.plan),

@@ -407,6 +407,26 @@ impl GitDriver {
         cwd: &Path,
         options: RemoteStatusOptions,
     ) -> Result<RemoteStatusDetails> {
+        self.read_status_details_remote(cwd, options, false).await
+    }
+
+    /// [`Self::status_details_remote`] after the whole fetch, not only the few
+    /// seconds a status waits (`AwaitStatusFetch`): for who acts on the answer
+    /// and asks only once.
+    pub async fn status_details_remote_fetched(
+        &self,
+        cwd: &Path,
+        options: RemoteStatusOptions,
+    ) -> Result<RemoteStatusDetails> {
+        self.read_status_details_remote(cwd, options, true).await
+    }
+
+    async fn read_status_details_remote(
+        &self,
+        cwd: &Path,
+        options: RemoteStatusOptions,
+        wait_for_fetch: bool,
+    ) -> Result<RemoteStatusDetails> {
         const OPERATION: &str = "GitVcsDriver.statusDetailsRemote.branch";
         let exec = Exec::new(
             OPERATION,
@@ -458,7 +478,7 @@ impl GitDriver {
                 ""
             };
             match self
-                .refresh_upstream_if_stale(cwd, Some(known), false)
+                .refresh_upstream_if_stale(cwd, Some(known), wait_for_fetch)
                 .await
             {
                 Err(error) if error.is_cancelled() => return Err(error),

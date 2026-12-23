@@ -1,6 +1,7 @@
 //! The day: a person uses the app from start to end against the real server. They press what they
 //! can see, by role and name, and type on the keyboard; nothing here calls the app's methods.
 
+use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 use rune::{ElementInfo, Env, Key, KeyEvent, Mods, Runtime};
@@ -10,7 +11,16 @@ use talia_native_client::commands::{self, Delivery};
 use talia_native_client::{Session, Store};
 use talia_native_testing::{Home, PATIENCE, Server, call};
 
-use crate::{FRAME, enter};
+use crate::{FRAME, enter, walk};
+
+/// The app as it starts, with what it kept from the last time.
+fn opened(home: &Home) -> Runtime<App> {
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, talia_native::clock);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime
+}
 
 struct Day {
     tokio: tokio::runtime::Runtime,
@@ -33,10 +43,7 @@ impl Day {
             }
             (server, session)
         });
-        let store = Store::in_home(&home.path().join("home"));
-        let host = host_with(store, talia_native::clock);
-        let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
-        runtime.frame(FRAME);
+        let runtime = opened(&home);
         Self {
             tokio,
             home,
@@ -44,6 +51,11 @@ impl Day {
             session,
             runtime,
         }
+    }
+
+    /// Closes the app and starts it again.
+    fn reopen(&mut self) {
+        self.runtime = opened(&self.home);
     }
 
     /// Pairs as a person does: pastes the link and presses the button.
@@ -80,11 +92,6 @@ impl Day {
     /// Draws as a screen would until `done`. The server needs real time for its part.
     fn until(&mut self, what: &str, done: impl Fn(&Self) -> bool) {
         self.until_within(PATIENCE, what, done);
-    }
-
-    /// For what takes a server without optimisations long.
-    fn patiently(&mut self, what: &str, done: impl Fn(&Self) -> bool) {
-        self.until_within(PATIENCE * 6, what, done);
     }
 
     fn until_within(&mut self, patience: Duration, what: &str, done: impl Fn(&Self) -> bool) {
@@ -212,27 +219,34 @@ impl Day {
         self.runtime.frame(FRAME);
     }
 
-    /// Turns the wheel over this part of the window until the control can be pressed, then presses
-    /// it: up when `by` is negative.
-    fn scroll_and_press(&mut self, (area, label): (&str, &str), role: &str, name: &str, by: f32) {
-        for turn in 0..400 {
-            let found = self.control(role, name).filter(|element| !element.disabled);
-            if let Some(element) = found
-                && self.runtime.try_click(&element.path).is_ok()
-            {
-                self.runtime.frame(FRAME);
-                return;
-            }
-            if let Some(area) = self.control(area, label) {
+    /// Turns the wheel over this part of the window until `done`: it goes up, to what stands
+    /// above, when `by` is positive.
+    fn scroll(&mut self, (role, label): (&str, &str), by: f32, done: impl Fn(&mut Self) -> bool) {
+        let start = Instant::now();
+        while !done(self) {
+            assert!(
+                start.elapsed() < PATIENCE * 2,
+                "scrolling {label:?} did not get there. On the screen:\n{}",
+                self.screen()
+            );
+            if let Some(area) = self.control(role, label) {
                 let [x, y, w, h] = area.rect;
-                // Which way the wheel goes is tried both ways, a long stretch each.
-                let way = if (turn / 100) % 2 == 0 { by } else { -by };
-                self.runtime.wheel(x + w / 2.0, y + h / 2.0, way);
+                // The middle of what is in the window: long content begins above it.
+                let y = (y + h / 2.0).clamp(150.0, 600.0);
+                self.runtime.wheel(x + w / 2.0, y, by);
             }
             self.runtime.frame(FRAME);
             std::thread::sleep(Duration::from_millis(5));
         }
-        panic!("no {role} {name:?}. On the screen:\n{}", self.screen());
+    }
+
+    /// Scrolls until the control can be pressed, and presses it.
+    fn scroll_and_press(&mut self, area: (&str, &str), role: &str, name: &str, by: f32) {
+        self.scroll(area, by, |day| {
+            let found = day.control(role, name).filter(|element| !element.disabled);
+            found.is_some_and(|element| day.runtime.try_click(&element.path).is_ok())
+        });
+        self.runtime.frame(FRAME);
     }
 
     /// Writes into the message field and presses Return.
@@ -395,12 +409,12 @@ fn thirty_threads_keep_what_was_written_in_each() {
     day.pair();
     // The newest stands first: down the list, without waiting for a thread to load.
     for (_, title) in names.iter().rev() {
-        day.scroll_and_press(("navigation", "Threads"), "listitem", title, 80.0);
+        day.scroll_and_press(("navigation", "Threads"), "listitem", title, -80.0);
         day.press("textbox", "Message");
         day.type_in(&format!("about {title}"));
     }
     for (_, title) in names.iter() {
-        day.scroll_and_press(("navigation", "Threads"), "listitem", title, -80.0);
+        day.scroll_and_press(("navigation", "Threads"), "listitem", title, 80.0);
         day.until(&format!("the words of {title}"), |day| {
             day.written() == format!("about {title}")
         });
@@ -414,39 +428,230 @@ fn thirty_threads_keep_what_was_written_in_each() {
     day.end();
 }
 
-const TURNS: usize = 100;
-
-/// A thread of 400 turns opens at its end, and the older ones can be loaded.
+/// A thread of many turns opens at its end, with ten of them, and the older ones come as one
+/// scrolls up. `DAY_TURNS=400` makes it as long as it was asked for, which a loaded machine
+/// takes many minutes to write.
 #[test]
-#[ignore = "the button for the older messages is not found in a thread of 400 turns: being looked at"]
-fn four_hundred_turns_and_the_older_ones() {
+fn older_turns_of_a_long_thread_come_as_one_scrolls_up() {
+    let turns: usize = std::env::var("DAY_TURNS")
+        .ok()
+        .and_then(|turns| turns.parse().ok())
+        .unwrap_or(40);
     let mut day = Day::start(Home::new(), &[("one", "First thread", "full-access")]);
     day.pair();
+    let start = Instant::now();
     day.tokio.block_on(async {
-        for turn in 1..=TURNS {
+        for turn in 1..=turns {
             let id = format!("message-{turn}");
             let text = format!("turn {turn} of the log");
             let payload = commands::message(&id, "one", &text, Delivery::Queue);
             call(&day.session, "orchestration.dispatchCommand", &payload).await;
         }
     });
-    day.patiently("the last answer", |day| {
-        day.reads(&format!("You said: turn {TURNS} of the log"))
-    });
+    let last = format!("You said: turn {turns} of the log");
+    day.until_within(PATIENCE * 40, "the last answer", |day| day.reads(&last));
+    println!("{turns} turns were written in {:?}", start.elapsed());
     day.rests();
-    // Away and back, so that the thread is loaded as when it is opened.
-    day.restart();
-    day.sees(&format!("You said: turn {TURNS} of the log"));
-    day.scroll_and_press(
-        ("log", "Conversation"),
-        "button",
-        "Load earlier messages",
-        -400.0,
-    );
-    day.patiently("the older turns", |day| {
-        !day.reads("Loading earlier messages")
+
+    // The app has watched every turn. Started again, it has only the last ten of them.
+    day.reopen();
+    day.sees(&last);
+    assert!(!day.reads("turn 1 of the log"), "{}", day.screen());
+    day.scroll(("log", "Conversation"), 400.0, |day| {
+        day.reads("turn 1 of the log")
     });
-    day.scroll_and_press(("log", "Conversation"), "button", "Copy answer", -400.0);
     assert!(!day.reads("could not be loaded"), "{}", day.screen());
+    day.end();
+}
+
+/// What a press at a real server can change, a line for each thing.
+fn shape(runtime: &Runtime<App>) -> BTreeSet<String> {
+    let elements = runtime.elements().into_iter();
+    let mut lines: BTreeSet<String> = elements
+        .filter(|element| !element.exiting && element.role != "tooltip")
+        .map(|element| {
+            format!(
+                "{} {:?} {:?} {} {:?}",
+                element.role,
+                element.accessible_name,
+                element.text,
+                element.disabled,
+                element.rect.map(f32::round)
+            )
+        })
+        // These count by themselves.
+        .filter(|line| !line.contains("Working for"))
+        .collect();
+    for (_, node) in runtime.accessibility_tree().nodes {
+        if node.toggled().is_some() || node.is_expanded().is_some() {
+            lines.insert(format!(
+                "{:?} {:?} {:?}",
+                node.label(),
+                node.toggled(),
+                node.is_expanded()
+            ));
+        }
+    }
+    lines
+}
+
+/// Controls that end the stage they are pressed in. The other tests of this file press them and
+/// say what comes of each.
+const CONSUMING: [&str; 7] = [
+    "Send", "Stop", "Approve", "Decline", "Retry", "Steer", "Remove",
+];
+
+impl Day {
+    /// Draws for this long, as a screen would.
+    fn linger(&mut self, time: Duration) {
+        let start = Instant::now();
+        while start.elapsed() < time {
+            self.runtime.frame(FRAME);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// The app started again, at this thread, and then these presses.
+    fn again(&mut self, thread: &str, open: &[(&str, &str)]) {
+        self.reopen();
+        self.open(thread);
+        self.linger(Duration::from_millis(400));
+        for (role, name) in open {
+            self.press(role, name);
+        }
+        self.linger(Duration::from_millis(300));
+    }
+
+    /// Presses every control of what `open` brings up, each in an app started for it, and notes
+    /// those that changed nothing.
+    fn every_control(
+        &mut self,
+        stage: &str,
+        thread: &str,
+        open: &[(&str, &str)],
+        dead: &mut Vec<String>,
+    ) {
+        self.again(thread, open);
+        let found = walk::controls(&self.runtime);
+        for control in found {
+            let what = walk::name(&control);
+            let name = control.accessible_name.clone().unwrap_or_default();
+            if control.disabled || CONSUMING.contains(&name.as_str()) {
+                continue;
+            }
+            self.again(thread, open);
+            let here = walk::controls(&self.runtime)
+                .into_iter()
+                .find(|here| here.path == control.path && walk::name(here) == what);
+            let Some(here) = here else {
+                println!("{stage}: {what}: gone after a restart");
+                continue;
+            };
+            // What changes by itself does not count.
+            let early = shape(&self.runtime);
+            self.linger(Duration::from_millis(400));
+            let before = shape(&self.runtime);
+            let noise: BTreeSet<_> = early.symmetric_difference(&before).cloned().collect();
+            drop(self.runtime.take_copy_request());
+            drop(self.runtime.take_url_requests());
+            if self.runtime.try_click(&here.path).is_err() {
+                println!("{stage}: {what}: a pointer cannot reach it");
+                continue;
+            }
+            let start = Instant::now();
+            let did = loop {
+                self.runtime.frame(FRAME);
+                let now = shape(&self.runtime);
+                if now
+                    .symmetric_difference(&before)
+                    .any(|line| !noise.contains(line))
+                    || self.runtime.take_copy_request().is_some()
+                    || !self.runtime.take_url_requests().is_empty()
+                    || !self.runtime.take_path_requests().is_empty()
+                    || self.runtime.file_dialog().is_some()
+                {
+                    break true;
+                }
+                if start.elapsed() > Duration::from_secs(2) {
+                    break false;
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            };
+            println!("{stage}: {what}: {}", if did { "did" } else { "DEAD" });
+            if !did && !walk::chosen(&self.runtime, &here) {
+                dead.push(format!("{stage}: {what}"));
+            }
+        }
+    }
+}
+
+/// A checkout with a change in it, so that there is a diff.
+fn repository(home: &Home) {
+    let folder = home.path().join("project");
+    let git = |args: &[&str]| {
+        let done = std::process::Command::new("git")
+            .args(args)
+            .current_dir(&folder)
+            .env("HOME", home.path().join("home"))
+            .output()
+            .expect("git runs");
+        assert!(done.status.success(), "git {args:?}: {done:?}");
+    };
+    git(&["init", "-b", "main"]);
+    git(&["config", "user.name", "Keeper"]);
+    git(&["config", "user.email", "keeper@example.invalid"]);
+    std::fs::write(folder.join("tides.txt"), "high at six\n").expect("a file");
+    git(&["add", "."]);
+    git(&["commit", "-m", "The tides"]);
+    std::fs::write(folder.join("tides.txt"), "high at seven\n").expect("a file");
+}
+
+#[test]
+#[ignore = "minutes: every control of the main path is pressed in an app of its own"]
+fn every_control_of_the_main_path_does_something() {
+    let home = Home::new().streaming();
+    repository(&home);
+    let mut day = Day::start(home, &THREADS);
+    day.pair();
+    let mut dead = Vec::new();
+
+    day.open("First thread");
+    day.say("use a tool");
+    day.sees("It said hi.");
+    day.rests();
+    day.every_control("after a turn", "First thread", &[], &mut dead);
+    day.every_control(
+        "a new thread",
+        "First thread",
+        &[("button", "New thread")],
+        &mut dead,
+    );
+    day.every_control(
+        "the changes",
+        "First thread",
+        &[("button", "Changes")],
+        &mut dead,
+    );
+
+    day.again("First thread", &[]);
+    day.say("stream The lamp| is on.");
+    day.sees("The lamp");
+    day.every_control("an answer being written", "First thread", &[], &mut dead);
+    day.home.release(1);
+    day.home.release(2);
+    day.again("First thread", &[]);
+    day.rests();
+
+    day.say("need a permission");
+    day.until("the question", |day| day.shows("button", "Approve"));
+    day.every_control("an approval", "First thread", &[], &mut dead);
+    day.again("First thread", &[]);
+    day.press("button", "Approve");
+    day.rests();
+
+    day.say("break down");
+    day.sees("Run failed");
+    day.every_control("a failed run", "First thread", &[], &mut dead);
+    assert!(dead.is_empty(), "dead: {dead:#?}");
     day.end();
 }

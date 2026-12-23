@@ -78,9 +78,9 @@ download). While none is there, a session is refused with a sentence.
   `codex` has its home in `<state>/providers/codex/<id>/shadow`.
 - The models are those OpenAI lists for the account (`status/managed.rs`), with what
   the running Codex says of those it knows.
-- A newer release of the server's own Codex is said, but with `canUpdate: false`:
-  `server.updateProvider` does not install it yet (`talia-install`'s setup page
-  does). Upstream says `true`.
+- The check says nothing of newer releases: it names the program it ran
+  (`ProviderStatus::program`), and `talia-maintenance` offers the update of the
+  one that the server installed.
 - A turn names no service tier, and Codex is not told about agents of its own: they
   are off, as OpenAI refuses them with a shared subscription.
 - Whatever starts a `codex` (a session, a check, the skills of a folder, a title) gets
@@ -195,8 +195,7 @@ its turn asks for a new one (`ProviderContinuation`), as Codex tells nobody.
 Proof: parity scenarios `45-codex-subagents` (one, one inside another with a
 request, one spoken to again, before and after a restart, Stop),
 `46-codex-late-subagent`, `47-codex-undo-subagent`; walk step "a subagent of
-Codex". Not covered by any: several at once in one `wait`, a subagent that fails,
-`resumeAgent` and `closeAgent` of older models.
+Codex"; and `49-codex-agent-tools` for the tools of older models.
 
 ## The provider list, short texts and `/compact`
 
@@ -232,34 +231,54 @@ cases, and parity scenario `48-codex-overloaded`. Scenario `49-codex-agent-tools
 compares one wait for two subagents, one that fails, `closeAgent` and
 `resumeAgent`.
 
+## Goals
+
+`/goal` never reaches Codex as a prompt: `session/goals.rs` asks for the goal
+(`thread/goal/get`, `set`, `clear`) and `events/goals.rs` keeps what is known of it.
+Codex goes on with an active goal in turns it starts itself, milliseconds after
+the last one, with the settings of the turn before. So:
+
+- A new goal is set paused, the first turn is this server's, and then the goal is
+  made active. Nobody sees the states between (`Hidden`).
+- A turn that ends well while the goal is active says nothing yet. The next turn
+  joins the run; without one in five seconds the goal is paused and the run ends.
+  When a delegated task will wake the thread (`goal_may_wait`), the goal pauses at
+  once with `resumeOnWake`, and the message that wakes the thread makes it active.
+- A Stop pauses the goal first, for one second at most, and then ends the turn that
+  runs by then.
+- A turn of a goal that no run owns is stopped and its goal paused. After a restart
+  Codex starts one as soon as the thread is loaded. That one is stopped too, but the
+  goal stays active for the run that was cut off (`Load`), whose prompt names it.
+  When that run ends without a turn, `end_restart_load` pauses the goal
+  (`talia-cmd-queue`). A Stop between two tries of such a run does not do that yet.
+
+Proof: `tests/it/goals.rs`, parity scenarios `50-codex-goals` and
+`51-codex-goal-restart`. A goal that waits for a delegated
+task is only in `tests/it/goals.rs`. Codex tells of a changed goal right behind its
+answer; when that is handled first, a thread is shown twice, in upstream too.
+
+## What the person may write next
+
+After a run that a person started, Codex is asked for their next message in a turn it
+forgets (`thread/sample`, `session/suggest.rs`), if the setting is on. Codex writes no
+file about it, so its tokens go to `<state>/usage/codex-samples`, where `talia-usage`
+reads them. Proof: parity scenario `52-codex-suggestion`.
+
 ## What is missing
 
-- Goals, `/feedback`, prompt suggestions (`thread/sample`).
 - A question of an MCP server that needs text from a person is cancelled, as
   upstream does. `talia-mcp` asks for no approval of its own, so upstream's
   branch that lets such a card answer the elicitation is left out. The old `execCommandApproval` and `applyPatchApproval`
   requests are answered with "method not found".
-- Whether there is a newer Codex, installing and updating it (`canInstall` is
-  false), and refusing to run a version that is rated broken. Newer manifests are
+- Whether there is a newer Codex, installing and updating it, and refusing to run a version that is rated broken. Newer manifests are
   not fetched. Redeeming a reset credit. A `codex login` in a terminal is noticed
   at the next check only. A check stops Codex at once, even while it still
   fetches plugins.
 - Reading the config again after servers were removed. Giving the context back after a compaction by Codex before 0.171. MCP apps.
   Audio as audio. Embeds of generated images are simplified.
 
-Order the coordinator set for what is left: goals, prompt suggestions and
-`/feedback`, then the rest and the recorded sessions (see Proof).
-
 Where to begin, in `CodexAdapter.ts` of the pin:
 
-- Goals: 1181–1262, 6300–6385, 7980–8100 (what holds a turn open), 9500–9640,
-  9955–9990. `talia-rules` has `parse_goal_command` and
-  `goal_command_stops_active_run`. Add `goal` and `feedback` to `commands()` in
-  `status.rs`, then drop the filter in scenario 44 and the line about
-  `slashCommands` in `parity/ignored.tsv`.
-- Prompt suggestions: `samplePromptSuggestion`. The stand-in for Codex does not
-  answer `thread/sample`, and `codexRecords` in `parity/lib/run/state.mjs`
-  leaves the calls out.
 - The context after an old compaction: 8812–8825.
 - Old approvals: 7526–7668. Reading the config again: 2751–2770 and 9181–9200.
   `thread/inject_items`: 10046. Archiving threads: about 10290.

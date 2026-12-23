@@ -14,6 +14,7 @@ use tokio::sync::watch;
 
 use crate::approvals::ApprovalRequests;
 use crate::input::Secret;
+use crate::pages::KeptPage;
 
 /// The name every adapter registers the server under.
 pub const MCP_SERVER: &str = "t3-code";
@@ -103,6 +104,8 @@ pub struct McpSessions {
     waiting: Mutex<HashSet<(ThreadId, String)>>,
     /// What the server's own tools ask the person behind a thread.
     pub approvals: ApprovalRequests,
+    /// What `html_render` showed each thread, while its session is this one.
+    pages: Mutex<HashMap<ThreadId, Vec<KeptPage>>>,
 }
 
 impl McpSessions {
@@ -117,8 +120,17 @@ impl McpSessions {
     pub fn set(&self, session: McpSession) {
         let thread_id = session.thread_id.clone();
         self.waiting().retain(|(thread, _)| *thread != thread_id);
-        self.approvals.forget_thread(&thread_id);
-        self.sessions().insert(thread_id, Arc::new(session));
+        let mut sessions = self.sessions();
+        let known = sessions.get(&thread_id);
+        if known.is_none_or(|known| known.credential_id != session.credential_id) {
+            self.pages().remove(&thread_id);
+            self.approvals.forget_thread(&thread_id);
+        }
+        sessions.insert(thread_id, Arc::new(session));
+    }
+
+    pub(crate) fn pages(&self) -> MutexGuard<'_, HashMap<ThreadId, Vec<KeptPage>>> {
+        self.pages.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn waiting(&self) -> MutexGuard<'_, HashSet<(ThreadId, String)>> {
@@ -149,6 +161,7 @@ impl McpSessions {
         if current.is_some_and(|session| session.credential_id == credential_id) {
             sessions.remove(thread_id);
             self.approvals.forget_thread(thread_id);
+            self.pages().remove(thread_id);
         }
     }
 

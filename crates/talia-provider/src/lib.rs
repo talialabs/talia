@@ -7,17 +7,23 @@
 
 mod approvals;
 mod apps;
+mod compaction;
 mod continuation;
 mod error;
 mod event;
 pub mod failure;
 mod input;
 mod mcp;
+mod pages;
 mod session;
 mod sign_in;
 
 pub use approvals::{ApprovalRequest, ApprovalRequests, KeptApproval};
 pub use apps::{AppContextNotes, McpApps};
+pub use compaction::{
+    BackgroundCompactions, CompactionSource, CompactionStart, DroppedCompaction,
+    PreparedCompaction, ReadyCompaction,
+};
 pub use continuation::{ContinuationDelivery, ContinuationRequest, Continuations};
 pub use error::{AdapterError, KnownFailure, NativeSessionLoadFailed, OutcomeUnknown, find_cause};
 pub use event::{

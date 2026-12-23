@@ -10,8 +10,8 @@ use talia_native::app::changes::{Phase, Scope};
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main};
 use talia_native::{SIZE, diff_scenes, host_with};
-use talia_native_client::Store;
 use talia_native_client::changes::{Totals, Turn};
+use talia_native_client::{Event, Store};
 use talia_native_testing::{Home, PATIENCE, Server};
 
 use crate::server::{command_of, now, until};
@@ -190,6 +190,43 @@ fn a_file_of_the_diff_is_asked_for_when_it_is_opened() {
 }
 
 #[test]
+fn a_read_that_overtakes_another_waits_for_answers_of_its_own() {
+    let mut runtime = scene("panel");
+    let number = |runtime: &Runtime<App>| {
+        let asked = diff_scenes::asked(main_of(runtime), PREVIEW);
+        asked.expect("a request").0
+    };
+    let patch = || json!({"sources": [{"kind": "branch-range", "diff": PATCH}]});
+    let late = |runtime: &mut Runtime<App>, number: u64| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let answer = Ok(patch());
+            main.heard(Event::Answered { number, answer });
+        });
+        settle(runtime);
+    };
+    press(&mut runtime, "Expand notes.txt");
+    let first = number(&runtime);
+    press(&mut runtime, "Expand README.md");
+    let second = number(&runtime);
+    assert_eq!(main_of(&runtime).diff_waits(), 2);
+
+    // Read again before either patch has arrived: the list, and after it both patches anew.
+    press(&mut runtime, "More diff actions");
+    press(&mut runtime, "Refresh diff");
+    late(&mut runtime, first);
+    late(&mut runtime, second);
+    assert_eq!(main_of(&runtime).diff_waits(), 3);
+    answer(&mut runtime, PREVIEW, diff_scenes::listed());
+    assert_eq!(main_of(&runtime).diff_waits(), 2);
+    // The two were asked for one after the other.
+    let last = number(&runtime);
+    late(&mut runtime, last - 1);
+    late(&mut runtime, last);
+    assert!(main_of(&runtime).diff_is_settled());
+}
+
+#[test]
 fn the_scope_is_chosen_from_a_list() {
     let mut runtime = scene("panel");
     press(&mut runtime, "Diff scope: Branch changes");
@@ -267,6 +304,18 @@ fn a_turn_is_read_as_one_patch() {
         "orchestration.getTurnDiff",
         json!({"diff": PATCH}),
     );
+
+    // A patch the server cut short says so.
+    press(&mut runtime, "More diff actions");
+    press(&mut runtime, "Refresh diff");
+    let cut = format!("{PATCH}\n\n[truncated]");
+    answer(
+        &mut runtime,
+        "orchestration.getTurnDiff",
+        json!({"diff": cut}),
+    );
+    assert!(runtime.find("diff-cut").is_some());
+    assert_eq!(paths(&runtime), ["notes.txt"]);
 
     press(&mut runtime, "Diff scope: Latest turn");
     press(&mut runtime, "Turn");
@@ -421,6 +470,34 @@ fn the_diff_of_a_real_checkout_and_of_a_turn() {
     until_shown(&mut runtime, "what the turn changed", |runtime| {
         paths(runtime) == ["wick.txt"] && lines(runtime, 0) == Some((1, 0))
     });
+
+    // The next turn's diff takes its place without a thing being pressed in the tab.
+    runtime.click("message");
+    enter(&mut runtime, "write oil.txt");
+    until_shown(&mut runtime, "what the second turn changed", |runtime| {
+        paths(runtime) == ["oil.txt"] && lines(runtime, 0) == Some((1, 0))
+    });
+
+    // The working tree's diff follows the agent too: a new file, then more of an open one.
+    press(&mut runtime, "Diff scope: Latest turn");
+    press(&mut runtime, "Working tree");
+    until_shown(&mut runtime, "the working tree", |runtime| {
+        paths(runtime) == ["lamp.txt", "oil.txt", "wick.txt"]
+    });
+    press(&mut runtime, "Expand lamp.txt");
+    until_shown(&mut runtime, "the lines of the lamp", |runtime| {
+        lines(runtime, 0) == Some((1, 1))
+    });
+    runtime.click("message");
+    enter(&mut runtime, "write lamp.txt");
+    until_shown(&mut runtime, "the line the agent added", |runtime| {
+        lines(runtime, 0) == Some((2, 1))
+    });
+    runtime.click("message");
+    enter(&mut runtime, "write glass.txt");
+    until_shown(&mut runtime, "the file the agent made", |runtime| {
+        paths(runtime) == ["glass.txt", "lamp.txt", "oil.txt", "wick.txt"]
+    });
     drop(runtime);
     tokio.block_on(server.kill());
 }
@@ -466,7 +543,8 @@ fn selected_lines_are_copied_with_the_keys_and_the_menu() {
     runtime.pointer_move(from_x, to_y);
     runtime.pointer_up(from_x, to_y);
     settle(&mut runtime);
-    let mut keys = KeyEvent::from(Key::Text("c".to_owned()));
+    // As a keyboard gives it.
+    let mut keys = KeyEvent::from(Key::Command('c'));
     keys.mods.cmd = true;
     runtime.key(keys);
     settle(&mut runtime);
@@ -651,4 +729,135 @@ fn a_commit_of_the_branch_is_shown_and_left() {
     press(&mut runtime, "Commits");
     press(&mut runtime, "Sound the signal at once");
     assert_eq!(main_of(&runtime).diff_scope(), Scope::Branch);
+}
+
+/// Draws until all that was asked for is there. Without optimisations, beside every other test,
+/// that takes minutes, so no time is set for the whole: it fails when for a long while nothing more
+/// has arrived, which is longer than a request is given.
+fn read_to_the_end(runtime: &mut Runtime<App>, slowest: &mut Duration) {
+    let mut least = usize::MAX;
+    let mut since = Instant::now();
+    loop {
+        let waits = main_of(runtime).diff_waits();
+        if waits == 0 {
+            return;
+        }
+        if waits < least {
+            (least, since) = (waits, Instant::now());
+        }
+        let stalled = since.elapsed();
+        assert!(stalled < Duration::from_secs(120), "{waits} still unread");
+        let frame = Instant::now();
+        runtime.frame(FRAME);
+        *slowest = (*slowest).max(frame.elapsed());
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+/// A diff of 300 files and one patch of 20,000 lines, all of it opened.
+#[test]
+fn a_large_diff_is_read_whole() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let folder = home.path().join("project");
+    std::fs::create_dir_all(folder.join("many")).expect("the project's folder");
+    let git = |args: &[&str]| {
+        let identity = ["-c", "user.name=A", "-c", "user.email=a@b.invalid"];
+        let status = std::process::Command::new("git")
+            .args(identity)
+            .args(args)
+            .current_dir(&folder)
+            .env("HOME", home.path().join("home"))
+            .status();
+        assert!(status.is_ok_and(|status| status.success()), "git {args:?}");
+    };
+    let write = |name: &str, text: String| {
+        std::fs::write(folder.join(name), text).expect("a file of the project");
+    };
+    let lines = |count: usize| -> String {
+        { 1..=count }
+            .map(|line| format!("let reading_{line} = lamp.read();\n"))
+            .collect()
+    };
+    git(&["init", "--quiet", "--initial-branch=main"]);
+    write("start.txt", "off\n".to_owned());
+    git(&["add", "."]);
+    git(&["commit", "--quiet", "--message=start"]);
+    git(&["switch", "--quiet", "--create", "fog"]);
+    for file in 0..300 {
+        write(&format!("many/{file:03}.rs"), lines(20));
+    }
+    write("long.rs", lines(20_000));
+    // Over the server's mebibyte for one file.
+    write("huge.rs", lines(40_000));
+    git(&["add", "."]);
+    git(&["commit", "--quiet", "--message=much"]);
+
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the checkout", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some() && main.view.changes.is_some())
+    });
+    runtime.click("changes");
+    until(&mut runtime, "the files of the branch", |runtime| {
+        paths(runtime).len() == 302
+    });
+
+    let asked = Instant::now();
+    press(&mut runtime, "More diff actions");
+    press(&mut runtime, "Expand all files");
+    let mut slowest = Duration::ZERO;
+    read_to_the_end(&mut runtime, &mut slowest);
+    let unread = |runtime: &Runtime<App>| {
+        let files = main_of(runtime).diff_files();
+        files.iter().filter(|file| file.patch().is_none()).count()
+    };
+    assert_eq!(unread(&runtime), 0);
+    let read = asked.elapsed();
+    // What the view draws: every file, whole but the one the server cut.
+    let drawn = |runtime: &Runtime<App>| {
+        let main = main_of(runtime);
+        let cut: Vec<&str> = { main.diff_files().iter() }
+            .filter(|file| file.cut)
+            .map(|file| file.entry.path.as_str())
+            .collect();
+        assert_eq!(cut, ["huge.rs"]);
+        let files = main.changes.diff.files();
+        let lines = files.iter().map(rune_kit::diff::FileDiff::additions);
+        (files.len(), lines.sum::<usize>())
+    };
+    let (files, lines_drawn) = drawn(&runtime);
+    assert_eq!(files, 302);
+    assert!((26_000..66_000).contains(&lines_drawn), "{lines_drawn}");
+    // With all of it there, a frame after a scroll is what a person waits for.
+    press(&mut runtime, "Show file tree");
+    assert!(says(&runtime, "Partial diff preview"));
+    let frame = Instant::now();
+    press(&mut runtime, "Split diff view");
+    let split = frame.elapsed();
+    println!("read in {read:?}, slowest frame {slowest:?}, split in {split:?}");
+
+    // Read again, the same is there once.
+    press(&mut runtime, "More diff actions");
+    press(&mut runtime, "Refresh diff");
+    let start = Instant::now();
+    let mut again = Duration::ZERO;
+    read_to_the_end(&mut runtime, &mut again);
+    println!("read again in {:?}", start.elapsed());
+    assert_eq!(drawn(&runtime), (files, lines_drawn));
+    drop(runtime);
+    tokio.block_on(server.kill());
 }
