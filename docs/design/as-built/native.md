@@ -274,8 +274,12 @@ task).
 - An ended command opens to its output only when the message that woke the
   agent carries it (codex), as in the web app.
 - A command's words are coloured (`printed::shell_words`), in its open row and
-  here. A script inside one, such as a heredoc's, keeps the shell's colours, and
-  PowerShell is told only by how a command starts. The row that tells of an
+  here. A script handed to a shell, Python or Node with `-c` or `-e` has its own
+  (`client/src/inline_scripts.rs`, compared with the web app's `embeddedScripts`,
+  `client/tests/upstream/inline-scripts.mjs`). The web app parses the shell; this
+  reads words and quotes only, so a heredoc, a script with a `\` in double quotes,
+  a command with `$(…)` beside it and the web app's other programs keep the
+  shell's colours. PowerShell is told only by how a command starts. The row that tells of an
   ended subagent has "Open subagent" (`events_view::woken`).
 
 - A subagent's row says its model and effort, and more under the pointer
@@ -1862,9 +1866,12 @@ are picked in the page's header. Details are in
   presses with the pointer.
 - "Woke" is put away from the alarm that the row's clock becomes. "Discard draft"
   is not built: the sidebar lists no drafts.
-- Find's words are marked in answers and plans where their Markdown is made, and
-  in the other rows' plain text. Not marked: a question card's Markdown, and a
-  part that is folded inside its row, such as a long message's hidden rest.
+- Find's words are marked in what the server searches: answers and plans where
+  their Markdown is made, the words of a message and the answers of a question
+  card as plain text. A row whose hit may be folded inside it (a long message,
+  what an agent or a task sent, an answered question) is opened for the hit and
+  stays open; a long plan shows whole while there are words in the field. The
+  script at the head of a workflow's thread is not opened for a hit.
 
 ## The connection after a wake, a lost stream, a large write
 

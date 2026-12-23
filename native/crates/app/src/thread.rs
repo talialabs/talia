@@ -197,6 +197,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
     // The find in the thread marks its words, and the hit it is at.
     let find = main.navigate.find.as_ref();
     let words = find.and_then(|find| find.marked());
+    let typed = find.is_some_and(|find| find.typed());
     let at = find
         .filter(|find| find.row.as_deref() == Some(entry.row.key()))
         .and_then(|find| find.hit.as_ref().map(|hit| hit.occurrence));
@@ -206,6 +207,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         card.map(|(_, watch)| (watch.revision, app.now / 1_000)),
         found,
         words.map(str::to_owned),
+        typed,
         at,
     );
     memo(entry.row.key(), deps, || {
@@ -214,13 +216,6 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
             find_view::mark(shown.look, row)
         } else {
             row
-        };
-        // An answer and a plan are marked where their Markdown is made (`rows::said`).
-        let marks_itself = matches!(&entry.row, Row::Item(item) | Row::Answer(item)
-            if matches!(item.kind, Kind::Assistant { .. } | Kind::Plan { .. }));
-        let row = match words {
-            Some(words) if !marks_itself => navigate_view::mark(shown.look, row, words, at),
-            _ => row,
         };
         // With and without the card: its coming must not move the message's buttons.
         let card =
