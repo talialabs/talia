@@ -409,6 +409,13 @@ pub fn rows_folded(
         .iter()
         .rfind(|run| run.status != RunStatus::Held);
     let turns = times::Turns::of(thread);
+    // A steer not read yet has begun no reply: it waits below the work (`pendingSteerPredicate`).
+    let unsettled = latest.filter(|run| run.status == RunStatus::Running);
+    let (unread, shown): (Vec<_>, Vec<_>) = shown.into_iter().partition(|item| {
+        matches!(item.kind, Kind::User { steer: Some(_), .. })
+            && item.status == Status::Running
+            && unsettled.is_some_and(|run| item.run.as_deref() == Some(&*run.id))
+    });
     // A segment is what follows one message of the user within one turn.
     let mut items = &shown[..];
     if by_turn {
@@ -535,6 +542,7 @@ pub fn rows_folded(
     {
         rows.splice(at + 1..at + 1, under);
     }
+    rows.extend(unread.into_iter().map(Row::Item));
     rows
 }
 
@@ -929,6 +937,7 @@ mod tests {
 
     fn user(id: &str, run: &str) -> Arc<Item> {
         let kind = Kind::User {
+            steer: None,
             text: id.into(),
             attachments: Vec::new(),
             context: serde_json::Value::Null,
@@ -1296,6 +1305,7 @@ mod tests {
     fn a_compaction_shows_as_work_until_it_is_over_and_then_as_a_line() {
         let asked = |id: &str, run: &str| {
             let kind = Kind::User {
+                steer: None,
                 text: "/compact".into(),
                 attachments: Vec::new(),
                 context: serde_json::Value::Null,

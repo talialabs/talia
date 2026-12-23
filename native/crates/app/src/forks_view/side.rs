@@ -417,6 +417,8 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str, label: &str)
                     aside: &aside,
                     root: main.view.shell.thread(&of_row).map(|row| &*row.root),
                     tight,
+                    joined: (index.checked_sub(1).and_then(|at| chat.rows.get(at)))
+                        .is_some_and(rows::is_own),
                     pictures: main.sent_pictures(),
                     seen: main.seen(),
                     code: &main.code_blocks,
