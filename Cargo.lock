@@ -5071,6 +5071,7 @@ dependencies = [
  "talia-prims",
  "talia-provider",
  "talia-providers",
+ "talia-terminal",
  "talia-tls",
  "tempfile",
  "thiserror 2.0.21",

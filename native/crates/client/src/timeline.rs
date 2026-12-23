@@ -269,6 +269,30 @@ fn shown_items(thread: &ThreadView, calls: Calls, asking: &HashSet<String>) -> V
         .collect()
 }
 
+/// Without the call that delegated a task where the card of that child stands in the same turn
+/// (`withoutSubagentDelegationRows`). It is not counted in a line of steps either.
+pub(crate) fn without_delegation_rows(mut items: Vec<Arc<Item>>) -> Vec<Arc<Item>> {
+    let children: HashSet<(String, String)> = items
+        .iter()
+        .filter_map(|item| match &item.kind {
+            Kind::Agent(agent) if agent.app_owned => Some((item.run.clone()?, agent.id.clone())),
+            _ => None,
+        })
+        .collect();
+    if children.is_empty() {
+        return items;
+    }
+    items.retain(|item| {
+        let task = match &item.kind {
+            Kind::Tool(tool) => tool.own.as_ref().and_then(|call| call.task()),
+            _ => None,
+        };
+        let child = item.run.clone().zip(task.map(str::to_owned));
+        !child.is_some_and(|child| children.contains(&child))
+    });
+    items
+}
+
 /// The last reply of each turn that no longer runs, and the first reply to a message sent into a
 /// running turn when the turn said more after it (`deriveInFlightSteerAnswerIds`).
 fn final_answers(thread: &ThreadView) -> HashSet<&str> {
@@ -356,7 +380,7 @@ pub fn rows_shown(
     asking: &HashSet<String>,
     calls: Calls,
 ) -> Vec<Row> {
-    let shown = shown_items(thread, calls, asking);
+    let shown = without_delegation_rows(shown_items(thread, calls, asking));
     let mut rows = Vec::with_capacity(shown.len() + 2);
     if thread.older != Older::None {
         rows.push(Row::Older(thread.older));
@@ -896,6 +920,8 @@ mod tests {
             pictures: 0,
             viewed: None,
             changes: Vec::new(),
+            own: None,
+            other: None,
         });
         item(id, run, kind)
     }

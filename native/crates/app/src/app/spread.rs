@@ -657,6 +657,8 @@ impl Main {
         let id = &draft.row.id;
         !self.pictures().is_empty()
             || !self.files().is_empty()
+            // A move would cut the person off.
+            || self.is_dictating_for(id)
             || self.awaits_checkout(id)
             || draft.checkout.is_some()
             || draft.several.is_some()
@@ -736,9 +738,12 @@ impl Main {
             return None;
         }
         self.leave_checkout(id);
+        self.finish_recording_of(id);
         let words = std::mem::take(&mut self.draft);
         let pictures = self.field.take(id);
         let files = self.take_files(id);
+        // The other machine is sent the recording anew: this one's copy goes.
+        self.release_recordings(&files);
         let chosen = self.field.chosen.remove(id);
         let placed = self.remove_draft(id)?;
         self.drafts.remove(id);

@@ -524,13 +524,17 @@ impl Listing {
             return Ok(held);
         }
         let mark = self.mark(&about);
+        let observed_at = self.clock.now_millis();
         let (core, viewer) = join(
             self.core(repository, number, true),
             self.viewer(&repository.host),
         )
         .await;
         let detail = match core {
-            Ok(core) => self.shape(repository, number, &core, viewer.ok()).await,
+            Ok(core) => {
+                self.shape(repository, number, &core, viewer.ok(), observed_at)
+                    .await
+            }
             Err(failure) => Err(failure),
         };
         let detail = detail.map_err(|failure| {
@@ -628,13 +632,17 @@ impl Listing {
             self.see(&key, about, mark, &detail, || ());
             return Ok(detail);
         }
+        let observed_at = self.clock.now_millis();
         let (core, viewer) = join(
             self.core(&repository, number, false),
             self.viewer(&repository.host),
         )
         .await;
         let core = core?;
-        let detail = self.shape(&repository, number, &core, viewer.ok()).await?;
+        let viewer = viewer.ok();
+        let detail = self
+            .shape(&repository, number, &core, viewer, observed_at)
+            .await?;
         self.see(&key, about.clone(), mark, &detail, || {
             self.hold_about(key.clone(), about, detail.clone());
             self.seed_checks(&repository, number, &detail);
@@ -1196,6 +1204,7 @@ impl Listing {
         number: u64,
         found: &Value,
         viewer: Option<String>,
+        observed_at: i64,
     ) -> Result<Value, ReadFailure> {
         let pr = &found["pullRequest"];
         let observed = self.observed(repository, number, found, true).await?;
@@ -1363,7 +1372,7 @@ impl Listing {
         put("baseBranch", pr["baseRefName"].clone());
         put("createdAt", pr["createdAt"].clone());
         put("updatedAt", pr["updatedAt"].clone());
-        put("observedAt", json!(self.clock.now_millis()));
+        put("observedAt", json!(observed_at));
         put("mergedAt", json!(trimmed(&pr["mergedAt"])));
         if let Some(sha) = trimmed(&pr["mergeCommit"]["oid"]) {
             put("mergeCommitSha", json!(sha));

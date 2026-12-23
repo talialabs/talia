@@ -12,7 +12,7 @@ mod lineage;
 mod side;
 mod subagents;
 
-pub use lineage::{Line, Merge, Section};
+pub use lineage::{Agent, Agents, Group, Line, Merge, Section};
 pub use side::{Chat, SideLine};
 
 #[derive(Default)]
