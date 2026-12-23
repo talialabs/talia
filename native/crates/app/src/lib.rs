@@ -669,6 +669,11 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         }
         Screen::Main(main) => main,
     };
+    // The Mac's alone, and in full screen they are the system's.
+    if cfg!(target_os = "macos") {
+        let shown = !main.window_controls_hidden() || cx.is_full_screen();
+        cx.set_titlebar(Titlebar::new(44.0).controls(shown));
+    }
     if pane_view::loses_focus(app) {
         cx.no_focus_rescue();
     }

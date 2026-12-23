@@ -146,6 +146,11 @@ pub fn changed(now: &Now) -> Vec<(&'static str, Put)> {
         "Snooze options",
         Put::Server(snooze_options::KEY, snooze_options::written(&offered)),
     );
+    list.add(
+        device.on(preferences::HIDE_WINDOW_CONTROLS),
+        "Hide window controls",
+        Put::Forget(vec![preferences::HIDE_WINDOW_CONTROLS]),
+    );
     list.add(!now.word_wrap, "Word wrap", Put::WordWrap);
     list.add(
         device.on(layout_prefs::SHARED_WIDTH),

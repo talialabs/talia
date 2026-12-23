@@ -4,6 +4,7 @@
 
 use serde_json::Value;
 use talia_native_client::appearance::{Face, kept};
+use talia_native_client::preferences::HIDE_WINDOW_CONTROLS;
 
 use super::{App, Main};
 
@@ -90,5 +91,14 @@ impl App {
         main.close_appearance_list();
         let device = main.device().clone();
         self.restyle(&device);
+    }
+}
+
+impl Main {
+    /// Whether the window's own buttons are put away: the sidebar is collapsed, and the setting
+    /// says they go with it.
+    #[must_use]
+    pub fn window_controls_hidden(&self) -> bool {
+        self.sidebar_hidden && self.device().on(HIDE_WINDOW_CONTROLS)
     }
 }

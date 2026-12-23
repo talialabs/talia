@@ -3645,3 +3645,17 @@ are left out of the thread (`client/src/thread/limit.rs`, compared with upstream
 strip. The rows are back once another run executes, and putting the limit's strip away brings none of
 them back. Where the strip is narrow its buttons take a second line. Missing: the web app's folded
 turn says "Limited at" (and "Failed after") where this app says "Worked for".
+
+## Four settings of the web app: effort, panel width, machine name, window buttons
+
+"Effort display" draws the composer's effort as bars (`client/src/catalog.rs`, compared with
+upstream's `resolveEffortGlyph` in `tests/upstream/effort_bars.mjs`). "Shared panel width" keeps one
+width of the right panel for every thread; off, each thread keeps its own (`app/companions.rs`,
+`client/src/tabs/kept.rs`). "Rename environment" sends the server's `environmentName`; it is opened
+from the list of environments and from the heading of the connections page (`app/rename.rs`,
+`rename_view.rs`). "Hide window controls when the sidebar is collapsed" is shown on a Mac only, and
+has not been seen on a real Mac window.
+
+Not built: "Environment identification". In the web app it chooses the artwork or the version pill
+of a server whose version is a Dev or Nightly one, and nothing else. This app draws neither, and a
+talia server is neither, so the row would do nothing.

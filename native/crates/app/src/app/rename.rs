@@ -1,6 +1,7 @@
 //! "Rename environment" (`RenameEnvironmentDialog.tsx`): the name a server says it has, which
 //! every device then shows. An empty one gives it its machine's name again.
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -39,7 +40,7 @@ enum Sent {
 
 /// The dialog, as it is drawn.
 pub(crate) struct Shown<'a> {
-    pub text: &'a TextEdit,
+    pub text: Cow<'a, TextEdit>,
     /// Why this machine cannot be renamed now.
     pub blocked: Option<&'static str>,
     pub saving: bool,
@@ -82,6 +83,15 @@ impl App {
     }
 
     pub(crate) fn rename_text(&mut self) -> &mut TextEdit {
+        // What is about to be typed goes over the name as it is drawn.
+        let now = (self.renaming.as_ref())
+            .filter(|one| !one.typed)
+            .map(|one| (self.called(&one.environment), one.text.text.clone()));
+        if let (Some(renaming), Some((now, held))) = (&mut self.renaming, now)
+            && now != held
+        {
+            renaming.text = TextEdit::new(now);
+        }
         // Asked for only while the dialog's field is drawn.
         match &mut self.renaming {
             Some(renaming) => &mut renaming.text,
@@ -137,8 +147,15 @@ impl App {
         let blocked = self.blocked(&renaming.environment);
         let changed =
             renaming.typed && renaming.text.text.trim() != self.called(&renaming.environment);
+        // A name that was not typed follows a rename made elsewhere.
+        let called = self.called(&renaming.environment);
+        let text = if renaming.typed || renaming.text.text == called {
+            Cow::Borrowed(&renaming.text)
+        } else {
+            Cow::Owned(TextEdit::new(called))
+        };
         Some(Shown {
-            text: &renaming.text,
+            text,
             blocked,
             saving,
             can_save: !saving && blocked.is_none() && changed,

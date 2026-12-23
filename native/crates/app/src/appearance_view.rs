@@ -10,7 +10,7 @@ use talia_native_client::appearance::{
     Width,
 };
 use talia_native_client::layout_prefs::SHARED_WIDTH;
-use talia_native_client::preferences::Device;
+use talia_native_client::preferences::{Device, HIDE_WINDOW_CONTROLS};
 
 use crate::app::appearance::Open;
 use crate::app::{App, Main};
@@ -23,7 +23,7 @@ use crate::themes_view;
 
 /// Under the choice of light and dark.
 pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
-    let rows = vec![
+    let mut rows = vec![
         marked(
             look,
             main,
@@ -38,6 +38,11 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
         ),
         marked(look, main, "chat-width", width(look, main, layer)),
     ];
+    // As the web app: only a Mac has these buttons in the window.
+    if cfg!(target_os = "macos") {
+        let row = hide_window_controls(look, main.device());
+        rows.insert(1, marked(look, main, "hide-window-controls", row));
+    }
     let interface = section(look, main, layer, "appearance", "Interface", rows);
     // A search can lead to a font that only shows with fonts of their own.
     let apart = appearance::separate(main.device())
@@ -427,6 +432,22 @@ fn advanced(look: &Look, unfolded: bool) -> El {
                 main.unfold_typography();
             }
         })
+}
+
+fn hide_window_controls(look: &Look, device: &Device) -> El {
+    let on = device.on(HIDE_WINDOW_CONTROLS);
+    let switch = switch(look, on)
+        .key("set-hide-window-controls")
+        .focusable(true)
+        .label("Hide window controls when the sidebar is collapsed")
+        .on_press(move |app: &mut App| app.set_look(HIDE_WINDOW_CONTROLS, (!on).into()));
+    setting(
+        look,
+        "Hide window controls when the sidebar is collapsed",
+        "They come back when you expand the sidebar.",
+        None,
+        vec![switch],
+    )
 }
 
 fn shared_width(look: &Look, device: &Device) -> El {

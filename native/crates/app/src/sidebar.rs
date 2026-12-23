@@ -265,7 +265,12 @@ fn rail(main: &Main, look: &Look) -> El {
         .key("sidebar")
         .w(RAIL)
         .h_full()
-        .pt(40.0)
+        // Without the window's buttons there is nothing to stand below.
+        .pt(if main.window_controls_hidden() {
+            12.0
+        } else {
+            40.0
+        })
         .items_center()
         .window_drag()
         .child(tool(
