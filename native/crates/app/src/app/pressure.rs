@@ -77,7 +77,8 @@ impl App {
         }
     }
 
-    /// Whether a timed hide has ended since the last look, and when the next one does.
+    /// Whether there is something new to draw, since a timed hide has ended or the list has to
+    /// close, and when the next hide ends.
     pub(super) fn pressure_tick(&mut self, now: Millis) -> (bool, Option<Millis>) {
         let looked = self.pressure.looked;
         let ends = || {
@@ -89,6 +90,13 @@ impl App {
         if over {
             self.pressure.looked = now;
         }
-        (over, next)
+        // The list does not come back by itself when the trouble does, or the sidebar.
+        let gone = self.pressure.open
+            && (self.main())
+                .is_none_or(|main| main.sidebar_hidden || self.strained(main).is_empty());
+        if gone {
+            self.pressure.open = false;
+        }
+        (over || gone, next)
     }
 }

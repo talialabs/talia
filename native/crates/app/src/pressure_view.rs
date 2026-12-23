@@ -12,9 +12,11 @@ use crate::release_view::foot_button;
 
 /// The key of the sign.
 const SIGN: &str = "host-pressure";
+/// And of its list.
+const LIST: &str = "pressure-list";
 
-/// What goes at the right end of the sidebar's foot: the warning, and after it what `release`
-/// has there.
+/// What goes at the right end of the sidebar's foot: what `release` has there, and after it the
+/// warning.
 pub fn foot(app: &App, main: &Main, look: &Look, mut release: Vec<El>) -> Vec<El> {
     let shown = app.strained(main);
     let Some(words) = pressure::sign_words(&shown) else {
@@ -25,17 +27,18 @@ pub fn foot(app: &App, main: &Main, look: &Look, mut release: Vec<El>) -> Vec<El
         .help(words)
         .expanded(app.pressure.open)
         .child(icon(&icons::WARNING, 16.0).color(look.waiting))
-        .on_press(|app: &mut App| app.pressure.open = !app.pressure.open);
-    // One gap pushes both to the end.
-    match release.pop() {
-        Some(last) => release.extend([sign, last]),
-        None => {
-            if !pages_view::covered(main) {
-                release.push(el().key("pressure-gap").grow(1.0));
+        .on_press(|app: &mut App, tx: &mut Tx| {
+            app.pressure.open = !app.pressure.open;
+            // The keyboard goes into the list, where Tab reaches its lines and Escape closes it.
+            if app.pressure.open {
+                tx.focus_when_shown(LIST, false);
             }
-            release.push(sign);
-        }
+        });
+    // One gap pushes both to the end; `release` brings its own.
+    if release.is_empty() && !pages_view::covered(main) {
+        release.push(el().key("pressure-gap").grow(1.0));
     }
+    release.push(sign);
     release
 }
 
@@ -62,7 +65,8 @@ pub fn overlays(app: &App, main: &Main, dark: bool) -> Vec<El> {
         .anchored_backdrop(SIGN.to_owned())
         .on_press(close);
     let mut list = col()
-        .key("pressure-list")
+        .key(LIST)
+        .focusable(true)
         .role("dialog")
         .label(pressure::sign_words(&shown).unwrap_or_default())
         .anchored(SIGN.to_owned(), Side::Top, Align::End, 4.0)
@@ -76,7 +80,10 @@ pub fn overlays(app: &App, main: &Main, dark: bool) -> Vec<El> {
         .fill(look.raised)
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
-        .on_escape(|app: &mut App, _: &mut Tx| close(app));
+        .on_escape(|app: &mut App, tx: &mut Tx| {
+            close(app);
+            tx.focus(SIGN, true);
+        });
     if let [one] = &shown[..] {
         list = list
             .children(explanations(look, &one.kinds, Some(one)))
@@ -116,18 +123,11 @@ fn explanations(look: &Look, kinds: &[Kind], one: Option<&Strained>) -> Vec<El> 
 /// One of several machines: its name, its own problems, and its agents.
 fn machine(app: &App, main: &Main, look: &Look, one: &Strained, several: bool) -> El {
     let titles = several.then(|| {
-        let mut titles: Vec<String> = Vec::new();
-        for &kind in &one.kinds {
-            let title = pressure::title(kind, None);
-            if !titles.contains(&title) {
-                titles.push(title);
-            }
-        }
-        col().pt(2.0).children(
-            titles
-                .into_iter()
-                .map(|title| text(title).font(TINY).color(look.muted)),
-        )
+        let titles = one.kinds.iter().map(|&kind| pressure::title(kind, None));
+        let line = titles.collect::<Vec<_>>().join(" · ");
+        col()
+            .pt(2.0)
+            .child(text(line).font(TINY).color(look.muted).wrap())
     });
     let macos = pressure::macos_words(&one.pressure)
         .filter(|_| one.kinds.contains(&Kind::Memory))
@@ -220,7 +220,7 @@ fn line(look: &Look, server: &str, screen: &Main, at: usize, agent: Agent) -> El
                 });
             });
     }
-    let movable = row_of.and_then(|row| screen.continue_elsewhere(row)) == Some(true);
+    let movable = row_of.is_some_and(|row| screen.can_move_now(row));
     let moves = thread.clone().filter(|_| movable).map(|thread| {
         let server = server.to_owned();
         word(look, format!("{key}:move"), "Move", format!("Move {name}")).on_press(
