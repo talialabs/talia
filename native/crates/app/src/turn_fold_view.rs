@@ -46,6 +46,9 @@ pub(crate) fn view(
             .role("button")
             .label(said)
             .expanded(open)
+            .focusable(true)
+            .press_on_return()
+            .keyboard_focus_only()
             .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, tx, &toggles))
             .child(chevron(look, open));
     }
@@ -119,6 +122,9 @@ pub(crate) fn working(look: &Look, words: String, history: Option<&History>) -> 
     line.role("button")
         .label(name)
         .expanded(open)
+        .focusable(true)
+        .press_on_return()
+        .keyboard_focus_only()
         .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, tx, &key))
         .child(chevron(look, open))
 }

@@ -1,0 +1,88 @@
+//! What the agent did can be read without a mouse: the folds, "Show more" of a command, the shelf
+//! heads and "Projects" are reached by Tab, and a mouse press on them moves no caret.
+
+use rune::{Key, PhysicalKeyCode, Runtime};
+use talia_native::app::App;
+
+use crate::held_keys::{has_the_keyboard, stroke, tab_to};
+use crate::machines::draft;
+use crate::{enter_text, scene, settle};
+
+const PRESSES: [PhysicalKeyCode; 2] = [PhysicalKeyCode::Enter, PhysicalKeyCode::Space];
+
+/// Where the control with the keyboard is, how high, and whether it is open.
+fn focused(runtime: &Runtime<App>) -> (String, f32, Option<bool>) {
+    let elements = runtime.elements();
+    let one = elements.iter().find(|element| element.focused);
+    let one = one.expect("a control with the keyboard");
+    (one.path.clone(), one.rect[1], one.expanded)
+}
+
+fn hold(runtime: &mut Runtime<App>, code: PhysicalKeyCode) {
+    for _ in 0..5 {
+        stroke(runtime, code, true);
+    }
+}
+
+#[test]
+fn a_fold_is_opened_by_return_and_space_once_and_keeps_the_keyboard_where_it_is() {
+    for (name, key) in [
+        ("turn-fold", "fold"),
+        ("turn-fold", "history"),
+        ("environments", "fold"),
+        ("environments", "Settled"),
+        ("output", "more-command"),
+    ] {
+        for code in PRESSES {
+            let mut runtime = scene(name);
+            tab_to(&mut runtime, key);
+            let (path, top, open) = focused(&runtime);
+            let was = open.unwrap_or_else(|| panic!("{name} {key} does not say if it is open"));
+            stroke(&mut runtime, code, false);
+            hold(&mut runtime, code);
+            let now = focused(&runtime);
+            assert_eq!(now.0, path, "{name} {key} {code:?}");
+            assert_eq!(now.2, Some(!was), "{name} {key} {code:?}");
+            // The command's sign stands under the command, which grows.
+            if key != "more-command" {
+                assert!((now.1 - top).abs() < 0.5, "{name} {key}: {top} {}", now.1);
+            }
+            stroke(&mut runtime, code, false);
+            assert_eq!(focused(&runtime).2, Some(was), "{name} {key} {code:?}");
+        }
+    }
+}
+
+#[test]
+fn projects_opens_by_return_and_space_and_escape_brings_the_keyboard_back() {
+    for code in PRESSES {
+        let mut runtime = scene("environments");
+        tab_to(&mut runtime, "project-list");
+        stroke(&mut runtime, code, false);
+        hold(&mut runtime, code);
+        assert!(runtime.find("project-list-menu").is_some(), "{code:?}");
+        runtime.key(Key::Escape.into());
+        settle(&mut runtime);
+        assert!(runtime.find("project-list-menu").is_none());
+        assert!(has_the_keyboard(&runtime, "project-list"), "{code:?}");
+    }
+}
+
+#[test]
+fn a_mouse_press_on_them_leaves_the_caret_in_the_message() {
+    for (name, key) in [
+        ("turn-fold", "fold"),
+        ("turn-fold", "history"),
+        ("environments", "fold"),
+        ("environments", "Settled"),
+        ("offline-banner", "retry"),
+    ] {
+        let mut runtime = scene(name);
+        runtime.click("message");
+        enter_text(&mut runtime, "half");
+        runtime.click(key);
+        settle(&mut runtime);
+        enter_text(&mut runtime, "way");
+        assert_eq!(draft(&runtime), "halfway", "{name} {key}");
+    }
+}
