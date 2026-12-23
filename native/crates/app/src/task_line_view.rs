@@ -90,7 +90,12 @@ pub fn view(look: &Look, main: &Main, narrow: bool) -> Option<El> {
             .pr(13.0)
             .pb(8.0)
             .gap(8.0)
-            .children(steps.iter().map(|step| item(look, step)))
+            .children(
+                steps
+                    .iter()
+                    .enumerate()
+                    .map(|(at, step)| item(look, at, step)),
+            )
     });
     Some(
         col()
@@ -114,7 +119,7 @@ fn bars(look: &Look, steps: &[Step], narrow: bool) -> El {
     let running = look.link.alpha(0.85);
     let pending = look.muted.alpha(0.15);
     // The web app has 8 more points between the bars and the count.
-    let held = row().pr(8.0).items_center();
+    let held = row().key("task-bars").pr(8.0).items_center();
     #[allow(
         clippy::cast_precision_loss,
         reason = "the steps of a list are a handful"
@@ -152,7 +157,7 @@ fn bars(look: &Look, steps: &[Step], narrow: bool) -> El {
     )
 }
 
-fn item(look: &Look, step: &Step) -> El {
+fn item(look: &Look, at: usize, step: &Step) -> El {
     let (sign, sign_ink, ink) = match step.status {
         Progress::Completed => (&icons::CIRCLE_CHECK, look.done, look.muted),
         Progress::Running => (&icons::CIRCLE, look.link, look.text),
@@ -169,8 +174,14 @@ fn item(look: &Look, step: &Step) -> El {
         (Some(after), Progress::Completed | Progress::Pending) => format!("{name}, {after}"),
         _ => name,
     };
+    // Some providers give a step no id: its place tells it from the others.
+    let key = if step.id.is_empty() {
+        format!("step-at:{at}")
+    } else {
+        format!("step:{}", step.id)
+    };
     row()
-        .key(format!("step:{}", step.id))
+        .key(key)
         .role("listitem")
         .label(name)
         .gap(8.0)

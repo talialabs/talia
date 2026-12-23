@@ -13,7 +13,18 @@ pub const ALL: &[(&str, Scene)] = &[
     ("task-line-long", |app| task_line(app, false, &MANY, false)),
     ("task-line-done", |app| task_line(app, false, &DONE, false)),
     ("task-line-over", |app| task_line(app, false, &THREE, true)),
+    ("task-line-open", |app| open(app, false, &THREE)),
+    ("task-line-open-dark", |app| open(app, true, &THREE)),
+    ("task-line-open-long", |app| open(app, false, &MANY)),
 ];
+
+/// The same, pressed.
+fn open(app: &mut App, dark: bool, steps: &[(&str, Progress)]) {
+    task_line(app, dark, steps, false);
+    if let Some(main) = app.main_mut() {
+        main.toggle_task_line("plan-1");
+    }
+}
 
 const THREE: [(&str, Progress); 3] = [
     ("Read the logbook", Progress::Completed),
