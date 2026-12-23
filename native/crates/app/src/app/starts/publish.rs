@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 use rune::TextEdit;
 use serde_json::Value;
+use talia_native_client::NOT_REACHED;
 use talia_native_client::starts::projects::{self, Host};
 use talia_native_client::starts::publish::{self, Published, Request};
 
@@ -34,8 +35,15 @@ pub struct Dialog {
     pub remote: TextEdit,
     /// The machine name the folder gives a host that has no fixed one: none while it is asked.
     asked: Option<(&'static str, Option<Option<String>>)>,
-    pub error: Option<String>,
+    pub error: Option<Failure>,
     pub done: Option<Published>,
+}
+
+/// Why the dialog has not finished.
+#[derive(Clone)]
+pub struct Failure {
+    pub title: &'static str,
+    pub why: String,
 }
 
 /// What the dialog shows of its host.
@@ -90,7 +98,10 @@ impl Main {
                 Ok(answer) => main.starts.making.hosts = Some(answer),
                 Err(refusal) => {
                     if let Some(dialog) = &mut main.starts.publishing.dialog {
-                        dialog.error = Some(refusal.text);
+                        dialog.error = Some(Failure {
+                            title: "Publish failed",
+                            why: refusal.text,
+                        });
                     }
                 }
             }
@@ -223,24 +234,45 @@ impl Main {
         state.running.insert(cwd.clone());
         self.call(call, move |main, answer| {
             main.starts.publishing.running.remove(&cwd);
+            // A lost answer is no refusal: the repository may be there.
+            let lost = matches!(&answer, Err(refusal)
+                if refusal.tag == NOT_REACHED && !refusal.never_sent());
             let answer = answer.map_err(|refusal| refusal.text).and_then(|answer| {
                 let none = "The server's answer names no repository.".to_owned();
                 Published::read(&answer, host).ok_or(none)
+            });
+            let answer = answer.map_err(|why| {
+                if !lost {
+                    let title = "Publish failed";
+                    return Failure { title, why };
+                }
+                Failure {
+                    title: "No answer from the server",
+                    why: format!(
+                        "The server did not answer. The repository may have been created: \
+                         check {} before you publish again.",
+                        host.label
+                    ),
+                }
             });
             let dialog = main.starts.publishing.dialog.as_mut();
             if let Some(dialog) = dialog.filter(|dialog| dialog.number == number) {
                 match answer {
                     Ok(done) => dialog.done = Some(done),
-                    Err(why) => dialog.error = Some(why),
+                    Err(failure) => dialog.error = Some(failure),
                 }
                 return;
             }
             // The dialog was closed: the outcome is still the person's business.
             main.notify(match answer {
                 Ok(done) => Notice::success(done.title()).text(done.name),
-                Err(why) => {
-                    let title = format!("Could not publish to {}", host.label);
-                    Notice::error(title).text(why)
+                Err(failure) => {
+                    let title = if lost {
+                        format!("No answer while publishing to {}", host.label)
+                    } else {
+                        format!("Could not publish to {}", host.label)
+                    };
+                    Notice::error(title).text(failure.why)
                 }
             });
         });

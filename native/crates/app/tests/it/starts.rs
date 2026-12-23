@@ -626,6 +626,20 @@ fn a_folder_with_no_origin_is_published_once_and_says_what_came_of_it() {
     let again = sent(&runtime, "sourceControl.publishRepository");
     assert_eq!(again[1].1["visibility"], "public");
     assert_eq!(again[1].1["protocol"], "https");
+    // A lost answer is not a failure that is safe to try again.
+    let lost = Refusal {
+        tag: talia_native_client::NOT_REACHED.to_owned(),
+        text: "The connection broke before the server answered.".to_owned(),
+    };
+    heard(&mut runtime, "sourceControl.publishRepository", Err(lost));
+    assert_eq!(
+        label(&runtime, "publish-error").as_deref(),
+        Some(
+            "No answer from the server. The server did not answer. The repository may have been \
+             created: check GitHub before you publish again."
+        )
+    );
+    press(&mut runtime, "publish-go");
     let answer = json!({"repository": {"provider": "github",
             "nameWithOwner": "keeper/lighthouse",
             "url": "https://github.com/keeper/lighthouse"},

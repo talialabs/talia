@@ -297,15 +297,16 @@ fn form(look: &Look, main: &Main, dialog: &Dialog, shown: &Shown) -> Vec<El> {
             remote,
         ));
     }
-    if let Some(why) = dialog.error.as_ref().filter(|_| !shown.running) {
+    if let Some(failure) = dialog.error.as_ref().filter(|_| !shown.running) {
+        let (title, why) = (failure.title, failure.why.clone());
         rows.push(
             col()
                 .key("publish-error")
                 .role("alert")
-                .label(format!("Publish failed. {why}"))
+                .label(format!("{title}. {why}"))
                 .gap(2.0)
-                .child(text("Publish failed").font(SMALL_MEDIUM).color(look.failed))
-                .child(text(why.clone()).font(TINY).color(look.failed).wrap()),
+                .child(text(title).font(SMALL_MEDIUM).color(look.failed))
+                .child(text(why).font(TINY).color(look.failed).wrap()),
         );
     }
     let words = if shown.running {
