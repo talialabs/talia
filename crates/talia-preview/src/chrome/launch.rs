@@ -314,6 +314,17 @@ printf '{"id":1,"result":{"product":"%s","userAgent":"%s"}}\000' "$1" "$$" >&4
 while read -r _ <&3; do :; done
 "#;
 
+    fn asked(systemd: &Scripted, scopes: AgentScopes) -> Launch {
+        Launch {
+            executable: systemd.program("browser", BROWSER).expect("a program"),
+            user_data_dir: systemd.dir().join("profile"),
+            sandbox: true,
+            environment: systemd.env().into_iter().collect(),
+            user_agent: None,
+            scopes,
+        }
+    }
+
     #[tokio::test]
     async fn a_browser_in_a_scope_keeps_its_pipes_and_its_id() {
         let folder = tempfile::tempdir().expect("a folder");
@@ -321,14 +332,7 @@ while read -r _ <&3; do :; done
         let clock = Arc::new(SystemClock::new());
         let uuids = Arc::new(Uuids::new(Arc::new(SystemRandom), clock.clone()));
         let host = systemd.host(clock, uuids);
-        let asked = Launch {
-            executable: systemd.program("browser", BROWSER).expect("a program"),
-            user_data_dir: folder.path().join("profile"),
-            sandbox: true,
-            environment: systemd.env().into_iter().collect(),
-            user_agent: None,
-            scopes: AgentScopes::on(move || host.clone()),
-        };
+        let asked = asked(&systemd, AgentScopes::on(move || host.clone()));
         let running = launch(&asked).await.expect("a browser");
         assert_eq!(running.product, ARGUMENTS[0]);
         let group = running.group.expect("a group").as_raw_nonzero();
@@ -339,5 +343,33 @@ while read -r _ <&3; do :; done
         });
         assert_eq!(browsers.count(), 1);
         running.close_within(Duration::ZERO).await;
+        // It is ended by its group as always. systemd is asked for nothing.
+        let calls = systemd.calls().expect("the calls");
+        let ends = |call: &&Vec<String>| ["stop", "kill"].contains(&&*call[2]);
+        assert_eq!(calls.iter().find(ends), None);
+    }
+
+    #[tokio::test]
+    async fn turned_off_the_browser_itself_is_started() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let systemd = Scripted::new(folder.path()).expect("the scripts");
+        let asked = asked(&systemd, AgentScopes::default());
+        let running = launch(&asked).await.expect("a browser");
+        let id = &running.user_agent;
+        let line = std::fs::read_to_string(format!("/proc/{id}/cmdline")).expect("its command");
+        let profile = format!("--user-data-dir={}", asked.user_data_dir.display());
+        let executable = asked.executable.display().to_string();
+        let expected = ["/bin/sh", &executable].into_iter();
+        let expected: Vec<_> = expected
+            .chain(ARGUMENTS.iter().copied())
+            .chain([&*profile])
+            .collect();
+        let words: Vec<_> = line.trim_end_matches('\0').split('\0').collect();
+        assert_eq!(words, expected);
+        running.close_within(Duration::ZERO).await;
+        assert_eq!(
+            systemd.calls().expect("the calls"),
+            Vec::<Vec<String>>::new()
+        );
     }
 }

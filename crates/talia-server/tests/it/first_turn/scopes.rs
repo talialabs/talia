@@ -1,7 +1,7 @@
 //! Agents in scopes, with the whole server. The systemd is two scripts.
 
 use talia_agent_scope::scripted::{Scripted, Unit};
-use talia_contracts_rpc::OrchestrationForceStopThreadRpc as ForceStop;
+use talia_contracts_rpc::{OrchestrationForceStopThreadRpc as ForceStop, TerminalOpenRpc};
 
 use super::delegated::said;
 use super::*;
@@ -179,6 +179,49 @@ async fn a_killed_agent_may_say_that_it_failed_before_it_is_stopped() {
     let after = path.send("after", "Are you there?").await;
     let end = watch.ended(&mut path.client, &after).await;
     assert_eq!(end, "completed", "{}", path.trouble());
+    drop(path);
+    server.stop().await;
+    assert_eq!(processes_in(home.path()), Vec::<String>::new());
+}
+
+/// Its terminals are in scopes too, of the slice that no start clears.
+#[tokio::test]
+async fn a_terminal_outlives_a_force_stop() {
+    let home = Home::new();
+    use_fake_claude(&home);
+    let (server, systemd) = spawn_with_scopes(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    path.create_project_and_thread().await;
+    let terminal = json!({
+        "threadId": THREAD, "terminalId": "term-1",
+        "cwd": home.project().display().to_string(),
+        "env": {"T3CODE_TERMINAL_SHELL": "/bin/sh"},
+    });
+    let open = path.client.call::<TerminalOpenRpc>(terminal).await;
+    let shell = open.expect("a terminal").pid.expect("a process");
+    let calls = systemd.calls().expect("the calls");
+    let is_terminal = |word: &String| word.starts_with("--unit=talia-terminal-");
+    let scope = calls.iter().find(|call| call.iter().any(is_terminal));
+    let slice = format!("--slice={}", talia_agent_scope::names::AGENTS_SLICE);
+    assert!(scope.is_some_and(|call| call.contains(&slice)), "{calls:?}");
+
+    let mut watch = Watch::open(&home, &mut path.client).await;
+    let run = path.send("first", "Please stop listening").await;
+    let deaf = |items: &[Value]| said(items) == ["Not listening."];
+    watch.until(&mut path.client, "the text", deaf).await;
+    let scope = scope_of_claude(&systemd);
+    let running = unit("active", "success");
+    systemd.unit(&scope, &running).expect("the unit");
+    let stop = json!({"threadId": THREAD, "runId": run});
+    let stopped = path.client.call::<ForceStop>(stop).await;
+    assert_eq!(json!(stopped.expect("an answer"))["outcome"], "killed");
+    let kill = ["systemctl", "--user", "kill", "--signal=SIGKILL", &scope];
+    assert_eq!(ends(&systemd), [kill.map(str::to_owned)]);
+    assert!(Path::new(&format!("/proc/{shell}")).exists());
     drop(path);
     server.stop().await;
     assert_eq!(processes_in(home.path()), Vec::<String>::new());

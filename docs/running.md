@@ -356,8 +356,9 @@ in what both work with:
   started in.
 - `talia methods` lists which of the web app's calls are built, answered by a placeholder or
   missing (`--missing`, `--placeholder`).
-- On Linux with systemd, `TALIA_AGENT_SCOPES=1` in the server's environment gives the agents a limit on
-  their memory (all but 4 GB, on a small machine three quarters) and ends all they started with them. It is off by
+- On Linux with systemd, `TALIA_AGENT_SCOPES=1` in the server's environment gives the agents, the
+  terminals and the preview's browser together a limit on their memory (all but 4 GB, on a small machine three
+  quarters) and ends all that an agent started with it. It is off by
   default because it is untried on a real systemd: `docs/design/agent-scopes-trial.md` says how to try and undo it.
   A container of an agent that reaches a memory limit of its own then ends that whole agent.
 - `talia --help` lists the other options.

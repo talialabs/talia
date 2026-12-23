@@ -24,7 +24,11 @@ uses two scripts (`src/scripted.sh`) in a folder that is the whole `PATH`.
   terminal's scope: it ends with its last process. It lies in `app-talia-agents.slice` itself, not in the slice of
   the state directory, so the clean-up at the next start cannot reach it, and no thread owns it, so a force stop
   cannot either (`leftovers::terminals_that_survive_are_in_another_slice`). The browser's is in that slice: it ends
-  with the browser, and one that a killed server left is stopped at the next start.
+  with the browser, and one that a killed server left is stopped at the next start. The browser of one picture
+  (`talia-preview/src/render`) has none, as upstream's.
+- What somebody left running in a terminal is treated as without scopes: closing it ends the processes of its
+  session but for those that ignore the hang-up (`nohup`) or have a session of their own, and no scope is stopped
+  (`talia-terminal/tests/it/scope.rs`).
 - Asked by `talia-run` ("Killed: out of memory."), `talia-sessions` (`clear` before a thread gets another agent),
   `talia-cmd-control` (force stop) and `talia-host` (`groups()`: what the agents use, for the host's pressure).
 
@@ -41,8 +45,8 @@ the slice of all servers, which is never stopped.
 ## When systemd does not answer
 
 One limit for everything at the server's start (15 s, then scopes are off until the next start), one for what an
-agent waits for before it starts (5 s, then it starts without a scope), one for the looks at a scope that ended
-(5 s). Not covered: the `systemd-run` that becomes the agent. It asks again right after the short scope was made,
+agent, a terminal or the browser waits for before it starts (5 s, then it starts without a scope; upstream gives a
+terminal 15 s and then fails to open it), one for the looks at a scope that ended (5 s). Not covered: the `systemd-run` that becomes the agent. It asks again right after the short scope was made,
 and if systemd hangs just then, the agent does not start, as upstream's. Nothing can take over from it: the agent
 has to keep its process id.
 
@@ -51,6 +55,9 @@ systemd-oomd watches for the user; `set-property --runtime` does not. A test hol
 
 ## Known, and as upstream
 
+- A program in a terminal that is killed for its memory takes the whole terminal with it (`OOMPolicy=stop`), but no
+  other terminal. A terminal whose processes were told to stay goes on after the end of the server also where a
+  service manager ends everything in the server's own group.
 - A container of an agent that reaches its *own* memory limit counts as the scope's (`OOMPolicy=stop`): the whole
   agent ends with "Killed: out of memory.".
 - Force stop kills the agent before it ends the turn in the records. If the end of the agent is stored first, the
@@ -64,7 +71,9 @@ systemd-oomd watches for the user; `set-property --runtime` does not. A test hol
 `tests/upstream/record.sh` runs upstream's own `AgentScope` under Node on `scenarios.json` with scripted
 `systemd-run` and `systemctl`; `tests/expected/scopes.json` holds its answers and every call it made. The Rust
 runs the same scenarios with the same scripts, and only the names may differ. `tests/it/leftovers.rs` and
-`off.rs` test what is talia's own. In `talia-server`, `first_turn/scopes.rs` runs the whole server.
+`off.rs` test what is talia's own. In `talia-server`, `first_turn/scopes.rs` runs the whole server. With the switch
+off, `turned_off_*` in `talia-terminal` and `talia-preview` look at the process itself: started directly, with the same
+arguments, and the scripts not called; `talia-host` then reads the agents from their processes.
 
 ## Different from upstream on purpose
 
@@ -81,13 +90,6 @@ runs the same scenarios with the same scripts, and only the names may differ. `t
 
 ## Missing
 
-- Terminals, the preview's browser and the resource view are written (`feat/agent-scope-rest`) and only half
-  checked: the tests of `talia-host`, `talia-terminal` and `talia-preview` pass. Not run: lint, the tests of
-  `talia-server`, the walk steps of a terminal, the preview and the memory warning. No review yet.
-- A test that Claude's compaction in the background leaves the thread's scope alone is written and was never
-  compiled: branch `feat/agent-scope-compaction-test`, on `next`.
-- Antigravity, once joined with `next`: its message about a release that is too old names `command.program`, which
-  in a scope is `systemd-run`. `talia-acp` has to hand `refusal` the command from before the wrap.
 - The raised OOM score of `git`. Cursor and the service of OpenCode 2, which upstream wraps too, talia does not have.
 - A `claude` that is a script of JavaScript, which `node` or `bun` runs, is not wrapped.
 - Keeping a session while a server that its agent started still listens.

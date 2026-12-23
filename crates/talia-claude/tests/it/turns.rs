@@ -920,14 +920,16 @@ async fn a_copy_of_the_session_does_not_take_the_threads_scope() {
         let has = |call: &Vec<String>, it: &str| call.iter().any(|word| word == it);
         calls.iter().any(|call| has(call, verb) && has(call, unit))
     };
-    // The copy's scope goes with its CLI, the agent's stays.
-    soon("the end of the copy's scope", async {
-        while !asked("stop", copy) {
+    // Once the copy's CLI is gone, what may be left in its scope is looked at.
+    // The scripts know no such scope, so there is nothing to stop. The agent's
+    // is not looked at, as it would be if the thread had another one now.
+    soon("the look at the copy's scope", async {
+        while !asked("show", copy) {
             tokio::time::sleep(std::time::Duration::from_millis(2)).await;
         }
     })
     .await;
-    assert!(!asked("stop", agent));
+    assert!(!asked("show", agent) && !asked("stop", agent));
     // Without the file the kernel has for it, systemd is asked.
     let running = Unit {
         kill_file: false,

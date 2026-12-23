@@ -183,6 +183,11 @@ impl Processes {
 #[cfg(test)]
 mod tests {
     use std::path::Path;
+    use std::sync::Arc;
+
+    use talia_agent_scope::scripted::{Scripted, Unit};
+    use talia_agent_scope::{AgentGroup, Launch, names};
+    use talia_prims::{SystemClock, SystemRandom, Uuids};
 
     use super::*;
 
@@ -238,5 +243,83 @@ mod tests {
                 ("terminal", Some("thread:b"), 2 * 4096, Some(60_000)),
             ]
         );
+    }
+
+    /// A server with one Claude below it, seen by its processes.
+    fn here(proc: &Path, scopes: Want<AgentScopes>) -> Here {
+        process(proc, 10, &[], 0, 1, "11");
+        let claude = ["T3CODE_CLAUDE_CLI=one", "T3CODE_THREAD_ID=thread:a"];
+        process(proc, 11, &claude, 100, 10, "");
+        Here {
+            processes: Processes::at(proc.to_owned(), 10, 100, 4096),
+            scopes,
+        }
+    }
+
+    #[tokio::test]
+    async fn without_scopes_agents_are_their_processes() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let off = Want::ready(Arc::new(AgentScopes::default()));
+        for scopes in [off, Want::absent()] {
+            let here = here(folder.path(), scopes);
+            assert_eq!(here.groups().await, None);
+            let found = here.read();
+            assert_eq!(found.len(), 1);
+            assert_eq!(found[0].thread_id.as_deref(), Some("thread:a"));
+        }
+    }
+
+    #[tokio::test]
+    async fn with_scopes_agents_are_the_groups_in_the_servers_slice() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let systemd = Scripted::new(&folder.path().join("systemd")).expect("the scripts");
+        systemd.program("agent", "").expect("a program");
+        let clock = Arc::new(SystemClock::new());
+        let uuids = Arc::new(Uuids::new(Arc::new(SystemRandom), clock.clone()));
+        let host = systemd.host(clock, uuids);
+        let scopes = AgentScopes::on(move || host.clone());
+        let here = here(
+            &folder.path().join("proc"),
+            Want::ready(Arc::new(scopes.clone())),
+        );
+        // Before the first agent the slice is not there: then the processes.
+        assert_eq!(here.groups().await, None);
+
+        let env = systemd.env();
+        let mut units = Vec::new();
+        for (name, survives_restart) in [("claude", false), ("terminal", true)] {
+            let launch = Launch {
+                command: "agent",
+                args: &[],
+                name,
+                thread: (name == "claude").then_some("thread:a"),
+                env: &env,
+                survives_restart,
+                shared: false,
+            };
+            units.extend(scopes.wrap(launch).await.unit);
+        }
+        let slice = format!("/user.slice/{}", names::AGENTS_SLICE);
+        let owned = names::owned_slice(&systemd.state_dir().display().to_string());
+        let group = |path: String| Unit {
+            group: Some(path),
+            ..Unit::default()
+        };
+        let agents = format!("{slice}/{owned}/{}", units[0]);
+        let made = [
+            (names::AGENTS_SLICE, group(slice.clone())),
+            (&units[0], group(agents.clone())),
+            (&units[1], group(format!("{slice}/{}", units[1]))),
+        ];
+        for (name, unit) in made {
+            systemd.unit(name, &unit).expect("a unit");
+        }
+        // As upstream: what a person runs in a terminal is no agent.
+        let scopes = vec![AgentGroup {
+            path: agents,
+            thread: Some("thread:a".to_owned()),
+            agent: "claude".to_owned(),
+        }];
+        assert_eq!(here.groups().await, Some(AgentGroups { slice, scopes }));
     }
 }
