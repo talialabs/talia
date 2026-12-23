@@ -3,7 +3,6 @@
 use std::cell::Cell;
 
 use rune::{ClipboardContent, Env, Key, KeyEvent, Mods, Runtime};
-use talia_native::app::right::Surface;
 use talia_native::app::threads::Stage;
 use talia_native::app::{App, Screen, Server as Shown};
 use talia_native::{SIZE, host_with};
@@ -522,8 +521,8 @@ fn a_paste_goes_only_to_the_shell_it_was_asked_for() {
     settle(&mut runtime);
     answer_all(&mut runtime);
     let main = runtime.state.main().expect("main");
-    let tab = main.surface().map(Surface::id);
-    assert!(main.terminal("term-1").is_some(), "{tab:?}");
+    let shown = main.held_terminal();
+    assert!(main.terminal("term-1").is_some(), "{shown:?}");
 
     runtime.update(|app, _| app.main_mut().expect("main").open_thread(&first));
     settle(&mut runtime);
