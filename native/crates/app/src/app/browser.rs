@@ -7,6 +7,7 @@
 use crate::app::notices::Notice;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use rune::{Key, KeyEvent, Pixels, TextEdit};
 use serde_json::Value;
@@ -119,7 +120,6 @@ pub struct State {
     servers: Vec<LocalServer>,
     /// The stream of local servers, while somebody looks at their list.
     servers_stream: Option<u64>,
-    watches: u64,
     /// What the page copied, for the clipboard.
     pub(super) copied: Option<String>,
     pub(super) records: super::browser_record::State,
@@ -504,10 +504,11 @@ impl Main {
         });
     }
 
-    /// A number for an [`Action::Watch`]: one count for all who watch a socket.
+    /// A number for an [`Action::Watch`]: one count for all who watch a socket, of every server.
+    /// A page that runs has its number in its key, and two servers can be on the window.
     pub fn watch_number(&mut self) -> u64 {
-        self.browser.watches += 1;
-        self.browser.watches
+        static WATCHES: AtomicU64 = AtomicU64::new(0);
+        WATCHES.fetch_add(1, Ordering::Relaxed) + 1
     }
 
     /// Opens the socket of the tab that is shown, and closes the one before.

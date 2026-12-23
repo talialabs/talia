@@ -725,10 +725,15 @@ impl Listing {
         Some((glab, self.of_kind("gitlab", input).await?))
     }
 
-    /// The same for Forgejo and Gitea.
+    /// The same for Forgejo and Gitea, whose public host, codeberg.org, is
+    /// read without a checkout of it too.
     pub(crate) async fn on_forgejo(&self, input: &Value) -> Option<(&ForgejoCli, Repository)> {
         let gt = self.gt.as_ref()?;
-        Some((gt, self.of_kind("forgejo", input).await?))
+        let repository = match self.of_kind("forgejo", input).await {
+            Some(repository) => repository,
+            None => self.on_public_host(input, "codeberg.org").await?,
+        };
+        Some((gt, repository))
     }
 
     /// The same for Bitbucket, whose public host is read without a checkout of

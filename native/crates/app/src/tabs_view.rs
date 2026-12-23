@@ -7,6 +7,7 @@ use rune::{
 use rune_kit::{Menu, MenuItem, TextInput};
 use talia_native_client::tabs::{Content, Direction, Tab};
 
+use crate::app::beside::Ask;
 use crate::app::companions::Held;
 use crate::app::pages::Page;
 use crate::app::right::Surface;
@@ -40,6 +41,9 @@ fn act_there(app: &mut App, tx: &mut Tx, change: impl FnOnce(&mut Main)) {
 
 /// The keyboard goes where the shown tab wants it.
 pub fn focus(main: &Main, tx: &mut Tx) {
+    if main.beside.behind {
+        return;
+    }
     if main.with_pane(main.keyboard_pane(), Main::on_new_tab) == Some(true) {
         tx.focus_when_shown_in(main.keyboard_key(), NEW_TAB, false);
     } else {
@@ -52,8 +56,14 @@ pub fn top(app: &App, main: &Main, dark: bool) -> El {
     row()
         .h(pages_view::bar(main))
         .items_end()
+        .pr(if main.under_card_button() {
+            BUTTON
+        } else {
+            0.0
+        })
         .window_drag()
         .children(strip(app, main, dark))
+        .children(crate::beside_view::name(app, main, dark))
 }
 
 /// What the details card's button takes of the window's corner.
@@ -96,11 +106,6 @@ fn strip(app: &App, main: &Main, dark: bool) -> Option<El> {
         .grow(1.0)
         .min_w(0.0)
         .items_end()
-        .pr(if main.under_card_button() {
-            BUTTON
-        } else {
-            0.0
-        })
         .child(strip_view::row_of(look, main, tabs.collect()))
         .child(drag_view::plus(main, add))
         .children(actions);
@@ -168,7 +173,7 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
             .child(icon(&icons::CLOSE, 12.0).color(look.muted))
     });
     // Of several panes only the one with the keyboard has strong tabs.
-    let ink = match (main.is_front(), shown) {
+    let ink = match (main.is_front() && !main.beside.behind, shown) {
         (true, true) => look.text,
         (true, false) | (false, true) => look.muted,
         (false, false) => look.faint,
@@ -240,18 +245,33 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
             let now = app.now;
             act(app, |main| main.open_tab_menu(&menu, at, now));
         })
-        .help(match (ghost, name.project) {
-            (true, Some(project)) => {
-                format!("{project} / {}\nDouble-click to keep open", name.title)
-            }
-            (_, Some(project)) => format!("{project} / {}", name.title),
-            _ => name.title.clone().into_owned(),
-        })
+        .help(with_status(
+            main,
+            held.as_ref(),
+            match (ghost, name.project) {
+                (true, Some(project)) => {
+                    format!("{project} / {}\nDouble-click to keep open", name.title)
+                }
+                (_, Some(project)) => format!("{project} / {}", name.title),
+                _ => name.title.clone().into_owned(),
+            },
+        ))
         .child(if shown {
             strip_view::shown(&tab.id, face.fill(look.panel))
         } else {
             face
         })
+}
+
+/// The words of a tab, with what a terminal's tab says of its shells.
+fn with_status(main: &Main, held: Option<&Held>, mut words: String) -> String {
+    if let Some(Held { thread, surface }) = held
+        && let Surface::Terminal(tab) = surface
+    {
+        words.push('\n');
+        words.push_str(main.terminal_tab_status(thread, tab));
+    }
+    words
 }
 
 /// A device tab's name as a field: Return and leaving it keep the words, Escape drops them.
@@ -445,8 +465,20 @@ pub fn held(app: &App, main: &Main, dark: bool, held: &Held, wide: f32) -> El {
 }
 
 /// A new tab: the projects a thread can be started in (`NewTabLauncher`).
-pub fn new_tab(app: &App, main: &Main, dark: bool) -> El {
+/// The widest the rows of a new tab become.
+const ROWS: f32 = 440.0;
+
+pub fn new_tab(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     let look = app.look(dark);
+    let room = (wide - 2.0 * COLUMN_PAD).min(ROWS);
+    let launcher = surfaces::launcher(look, main, room);
+    let (launcher, cells) = launcher.unzip();
+    // Its rows as they stand, for the arrow keys.
+    let mut keys: Vec<Vec<String>> = (main.view.shell.projects.iter())
+        .map(|project| vec![format!("start:{}", project.id)])
+        .collect();
+    keys.extend(cells.into_iter().flatten());
+    keys.push(vec!["start-add".to_owned()]);
     let here = main.thread_row().map(|row| row.project_id.clone());
     let projects = main.pickable_projects().into_iter().map(|project| {
         let id = project.id.clone();
@@ -498,9 +530,17 @@ pub fn new_tab(app: &App, main: &Main, dark: bool) -> El {
         .label("New tab")
         .focusable(true)
         .w_full()
-        .max_w(440.0)
+        .max_w(ROWS)
         .gap(2.0)
         .py(24.0)
+        .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+            let next = surfaces::neighbour(&keys, tx.focused(), event).map(str::to_owned);
+            let there = next.is_some();
+            if let (Some(next), Some(main)) = (next, app.main()) {
+                pane_view::focus_now(main, tx, &next, false);
+            }
+            there
+        })
         .child(
             row()
                 .px(10.0)
@@ -508,7 +548,7 @@ pub fn new_tab(app: &App, main: &Main, dark: bool) -> El {
                 .child(text("Start a thread in").font(TINY).color(look.muted)),
         )
         .children(projects)
-        .children(surfaces::launcher(look, main).map(|open| {
+        .children(launcher.map(|open| {
             col()
                 .gap(2.0)
                 .child(el().mx(10.0).my(4.0).h(1.0).fill(look.line))
@@ -556,6 +596,7 @@ fn line(look: &Look, key: String, name: &str) -> El {
     row()
         .key(key)
         .role("button")
+        .press_on_return()
         .focusable(true)
         .label(name.to_owned())
         .h(34.0)
@@ -582,9 +623,14 @@ pub fn split(main: &mut Main, tx: &mut Tx, side: Direction) -> bool {
 
 /// The keyboard goes to the pane beside, above or below.
 pub fn go(main: &mut Main, tx: &mut Tx, direction: Direction) -> bool {
-    let went = main.go_to_pane(direction);
-    if went {
+    if main.go_to_pane(direction) {
         focus(main, tx);
+    } else if main.beside.shares && main.page() != Some(Page::Usage) {
+        match direction {
+            Direction::Left => main.ask_window(Ask::Go { back: true }),
+            Direction::Right => main.ask_window(Ask::Go { back: false }),
+            Direction::Up | Direction::Down => {}
+        }
     }
     // Also at the edge: the keys mean nothing else.
     true
