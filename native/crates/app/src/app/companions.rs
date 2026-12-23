@@ -112,10 +112,13 @@ impl State {
         }
     }
 
-    fn share(&self, kind: Companion) -> Option<f64> {
+    /// How large the user left it: what stands beside has one width for all threads, or one for
+    /// each ("Shared panel width").
+    fn share(&self, thread: &ThreadRef, kind: Companion) -> Option<f64> {
         match kind {
             Companion::Terminal => self.0.share,
-            Companion::Panel => self.0.panel_share,
+            Companion::Panel if self.1.shared_width => self.0.panel_share,
+            Companion::Panel => self.0.panel_shares.get(&thread.thread).copied(),
         }
     }
 
@@ -160,12 +163,21 @@ impl State {
         if let (None, Some(chat), Some(first)) = (there, chat, first)
             && self.1.is_attached(kind)
         {
-            self.size(layout, &first, &chat, kind);
+            self.size(layout, thread, &first, &chat, kind);
         }
     }
 
-    fn size(&self, layout: &mut Layout, tab: &str, chat: &str, kind: Companion) {
-        let drawn = self.share(kind).or_else(|| self.1.drawn_share(kind));
+    fn size(
+        &self,
+        layout: &mut Layout,
+        thread: &ThreadRef,
+        tab: &str,
+        chat: &str,
+        kind: Companion,
+    ) {
+        let drawn = self
+            .share(thread, kind)
+            .or_else(|| self.1.drawn_share(kind));
         let share = drawn.unwrap_or_else(|| companion_share(kind));
         layout.share(tab, chat, kind, share, NoRoom::Shrink, 0.0);
     }
@@ -177,11 +189,14 @@ impl State {
         if let (Some(chat), Some(tab)) = (chat, tab) {
             let (tab, chat) = (&layout.tab_at(tab).id, &layout.tab_at(chat).id);
             let share = layout.share_of(tab, chat, kind, NoRoom::Shrink);
-            let kept = match kind {
-                Companion::Terminal => &mut self.0.share,
-                Companion::Panel => &mut self.0.panel_share,
-            };
-            *kept = share.or(*kept);
+            let Some(share) = share else { return };
+            match kind {
+                Companion::Terminal => self.0.share = Some(share),
+                Companion::Panel if self.1.shared_width => self.0.panel_share = Some(share),
+                Companion::Panel => {
+                    self.0.panel_shares.insert(thread.thread.clone(), share);
+                }
+            }
         }
     }
 
@@ -390,7 +405,7 @@ impl State {
             left = rest;
         }
         if self.1.is_attached(kind) {
-            self.size(layout, &shown, &talk, kind);
+            self.size(layout, thread, &shown, &talk, kind);
         }
         layout.focus_tab(&shown, ids);
     }
@@ -738,7 +753,7 @@ impl Main {
             }
             layout.open(launcher, Open::NewColumn, NewTabAt::AfterCurrent, ids);
             if let Some(tab) = layout.tab().map(|tab| tab.id.clone()) {
-                companions.size(layout, &tab, &talk, Companion::Panel);
+                companions.size(layout, &thread, &tab, &talk, Companion::Panel);
             }
         });
     }
@@ -777,6 +792,43 @@ impl Main {
 }
 
 impl State {
+    /// The threads that have something standing beside their conversation on the screen.
+    fn beside_shown(layout: &Layout) -> Vec<ThreadRef> {
+        let mut threads = Vec::new();
+        for tab in layout.visible() {
+            if let Content::Surface { thread, surface } = &tab.content
+                && kind_of(surface) == Companion::Panel
+                && !threads.contains(thread)
+            {
+                threads.push(thread.clone());
+            }
+        }
+        threads
+    }
+
+    /// Remembers the widths on the screen, before "Shared panel width" is switched.
+    pub(super) fn measure_widths(&mut self, layout: &Layout) {
+        for thread in Self::beside_shown(layout) {
+            self.measure(layout, &thread, Companion::Panel);
+        }
+    }
+
+    /// Draws what is on the screen as wide as the switch now says.
+    pub(super) fn take_widths(&self, layout: &mut Layout) {
+        if !self.1.is_attached(Companion::Panel) {
+            return;
+        }
+        for thread in Self::beside_shown(layout) {
+            let tabs = tabs_of(layout, &thread, Companion::Panel);
+            let chat = layout.chat_of(&thread, None);
+            if let (Some(tab), Some(chat)) = (front(layout, &tabs), chat) {
+                let tab = layout.tab_at(tab).id.clone();
+                let chat = layout.tab_at(chat).id.clone();
+                self.size(layout, &thread, &tab, &chat, Companion::Panel);
+            }
+        }
+    }
+
     /// The user puts away what stands beside a conversation.
     fn fold(&mut self, layout: &mut Layout, thread: &ThreadRef, ids: Ids) {
         self.measure(layout, thread, Companion::Panel);

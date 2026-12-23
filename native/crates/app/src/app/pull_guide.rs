@@ -44,6 +44,8 @@ pub struct Page {
     reading: Option<u64>,
     /// The press under way.
     starting: Option<u64>,
+    /// "Technical details" of a failed run are unfolded.
+    pub why_open: bool,
 }
 
 impl Page {
@@ -335,6 +337,13 @@ impl Main {
                     .text(format!("#{}: {why}", shown.number)),
             );
         });
+    }
+
+    /// "Technical details", of the page it was drawn for.
+    pub fn toggle_pull_guide_why(&mut self, page: &str) {
+        if let Some(held) = self.pull_guide.pages.get_mut(page) {
+            held.why_open = !held.why_open;
+        }
     }
 
     /// Goes to this stop; the one left behind on the way forward has been read.

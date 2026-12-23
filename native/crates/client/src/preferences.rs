@@ -49,6 +49,7 @@ pub const BUILT: &[&str] = &[
     "color-scheme",
     "theme",
     "setting-appearance-contrast",
+    "shared-panel-width",
     "chat-width",
     "interface-font",
     "prompt-font",
@@ -56,6 +57,8 @@ pub const BUILT: &[&str] = &[
     "terminal-font",
     "separate-fonts",
     "effort-display",
+    #[cfg(target_os = "macos")]
+    "font-smoothing",
     "math-rendering",
     "word-wrap",
     // General

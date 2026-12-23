@@ -6,37 +6,39 @@ use rune::{El, col, el, icon, row, text};
 use rune_kit::{Select, SelectOption, Slider};
 use serde_json::{Value, json};
 use talia_native_client::appearance::{
-    self, CHAT_WIDTH, CONTRAST, CONTRAST_RANGE, CONTRAST_STEP, Face, SEPARATE, Width,
+    self, CHAT_WIDTH, CONTRAST, CONTRAST_RANGE, CONTRAST_STEP, FONT_SMOOTHING, Face, SEPARATE,
+    Width,
 };
+use talia_native_client::layout_prefs::SHARED_WIDTH;
 use talia_native_client::preferences::Device;
 
 use crate::app::appearance::Open;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY};
-use crate::preferences_view::{appearance as table, marked};
+use crate::preferences_view::{marked, section};
 use crate::row_layout_view;
 use crate::settings_page::{card, heading, setting, switch};
 use crate::themes_view;
 
 /// Under the choice of light and dark.
 pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
-    let interface = col()
-        .key("appearance-interface")
-        .gap(10.0)
-        .child(heading(look, "Interface"))
-        .child(card(
+    let rows = vec![
+        marked(
             look,
-            vec![
-                marked(
-                    look,
-                    main,
-                    "setting-appearance-contrast",
-                    contrast(look, main),
-                ),
-                marked(look, main, "chat-width", width(look, main, layer)),
-            ],
-        ));
+            main,
+            "setting-appearance-contrast",
+            contrast(look, main),
+        ),
+        marked(
+            look,
+            main,
+            "shared-panel-width",
+            shared_width(look, main.device()),
+        ),
+        marked(look, main, "chat-width", width(look, main, layer)),
+    ];
+    let interface = section(look, main, layer, "appearance", "Interface", rows);
     // A search can lead to a font that only shows with fonts of their own.
     let apart = appearance::separate(main.device())
         || matches!(main.marked_setting(), Some("prompt-font" | "terminal-font"));
@@ -49,11 +51,20 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
         fonts.push(font(look, main, layer, Face::Terminal, apart));
     }
     fonts.push(marked(look, main, "word-wrap", word_wrap(look, app)));
-    let unfolded = main.typography_unfolded() || main.marked_setting() == Some("separate-fonts");
+    let unfolded = main.typography_unfolded()
+        || matches!(
+            main.marked_setting(),
+            Some("separate-fonts" | "font-smoothing")
+        );
     fonts.push(advanced(look, unfolded));
     if unfolded {
         let row = separate_fonts(look, main.device());
         fonts.push(marked(look, main, "separate-fonts", row));
+        // As the web app: only a Mac has a smoothing of its own to leave.
+        if cfg!(target_os = "macos") {
+            let row = font_smoothing(look, main.device());
+            fonts.push(marked(look, main, "font-smoothing", row));
+        }
     }
     let typography = col()
         .key("appearance-typography")
@@ -72,7 +83,6 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
         .child(interface)
         .child(typography)
         .child(row_layout_view::settings(look, app, main))
-        .child(table(look, main, layer))
 }
 
 /// The arrow that takes a choice back.
@@ -417,6 +427,54 @@ fn advanced(look: &Look, unfolded: bool) -> El {
                 main.unfold_typography();
             }
         })
+}
+
+fn shared_width(look: &Look, device: &Device) -> El {
+    let on = device.on(SHARED_WIDTH);
+    let reset = on.then(|| {
+        back(
+            look,
+            "shared-panel-width",
+            "Reset shared panel width to default",
+            |app| app.set_look(SHARED_WIDTH, Value::Null),
+        )
+    });
+    let switch = switch(look, on)
+        .key("set-shared-panel-width")
+        .focusable(true)
+        .label("Use the same right panel width in every thread")
+        .on_press(move |app: &mut App| app.set_look(SHARED_WIDTH, (!on).into()));
+    setting(
+        look,
+        "Shared panel width",
+        "Use one right panel width in every thread. When off, each thread keeps its own width.",
+        reset,
+        vec![switch],
+    )
+}
+
+fn font_smoothing(look: &Look, device: &Device) -> El {
+    let on = appearance::font_smoothing(device);
+    let reset = (!on).then(|| {
+        back(
+            look,
+            "font-smoothing",
+            "Reset font smoothing to default",
+            |app| app.set_look(FONT_SMOOTHING, Value::Null),
+        )
+    });
+    let switch = switch(look, on)
+        .key("set-font-smoothing")
+        .focusable(true)
+        .label("Font smoothing")
+        .on_press(move |app: &mut App| app.set_look(FONT_SMOOTHING, (!on).into()));
+    setting(
+        look,
+        "Font smoothing",
+        "Use thinner grayscale text smoothing instead of the macOS default.",
+        reset,
+        vec![switch],
+    )
 }
 
 fn separate_fonts(look: &Look, device: &Device) -> El {

@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 
 use crate::appearance::{self, Face, Width};
 use crate::details_card::items;
+use crate::layout_prefs;
 use crate::preferences::{self, Device};
 use crate::row_layout::{self, Layout};
 use crate::upkeep::background;
@@ -97,6 +98,11 @@ pub fn changed(now: &Now) -> Vec<(&'static str, Put)> {
     list.add(!now.follows_system, "Follow system", Put::FollowSystem);
     list.add(light != dark, "Theme mix", Put::Forget(halves));
     list.add(
+        appearance::black_chrome(device),
+        "Black chrome",
+        Put::Forget(vec![appearance::BLACK_CHROME]),
+    );
+    list.add(
         appearance::contrast(device) != appearance::CONTRAST_RANGE.2,
         "Contrast",
         Put::Forget(vec![appearance::CONTRAST]),
@@ -107,6 +113,7 @@ pub fn changed(now: &Now) -> Vec<(&'static str, Put)> {
         "Chat width",
         Put::Forget(vec![appearance::CHAT_WIDTH]),
     );
+    list.device("Effort display", "effortDisplay");
     list.device("Render math", "mathRenderingEnabled");
     let start = alerts::Preferences::default();
     list.add(
@@ -140,10 +147,20 @@ pub fn changed(now: &Now) -> Vec<(&'static str, Put)> {
         Put::Server(snooze_options::KEY, snooze_options::written(&offered)),
     );
     list.add(!now.word_wrap, "Word wrap", Put::WordWrap);
+    list.add(
+        device.on(layout_prefs::SHARED_WIDTH),
+        "Shared panel width",
+        Put::Forget(vec![layout_prefs::SHARED_WIDTH]),
+    );
     list.font("Interface font", Face::Interface);
     list.font("Prompt font", Face::Prompt);
     list.font("Code font", Face::Code);
     list.font("Terminal font", Face::Terminal);
+    list.add(
+        !appearance::font_smoothing(device),
+        "Font smoothing",
+        Put::Forget(vec![appearance::FONT_SMOOTHING]),
+    );
     list.add(
         !Layout::resolve(&device.value(row_layout::KEPT)).is_default(),
         "Sidebar thread rows",
@@ -266,7 +283,9 @@ mod tests {
         device.set("diffLayout", json!("split"));
         device.set(appearance::CONTRAST, json!(120));
         device.set(themes::DARK, json!("t3:ember"));
+        device.set(appearance::BLACK_CHROME, json!(true));
         device.set(Face::Code.size_key(), json!(15));
+        device.set(appearance::FONT_SMOOTHING, json!(false));
         let server =
             json!({"enableProviderUpdateChecks": false, "defaultThreadEnvMode": "worktree"});
         let mut held = now(&device, &server);
@@ -277,9 +296,11 @@ mod tests {
             [
                 "Follow system",
                 "Theme mix",
+                "Black chrome",
                 "Contrast",
                 "In-app notifications",
                 "Code font",
+                "Font smoothing",
                 "Diff layout",
                 "Provider update checks",
                 "New thread mode",
