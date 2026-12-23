@@ -1,5 +1,6 @@
 //! What upstream's hub and thread feeder did (`tests/upstream/record.sh`), done
 //! here with the same input.
+#![allow(clippy::unwrap_used)]
 
 mod hub;
 mod threads;
