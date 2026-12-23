@@ -41,7 +41,7 @@ fn opener(home: &Home) -> PathBuf {
     bin
 }
 
-fn command(home: &Home, cwd: &Path, args: &[&str]) -> Command {
+pub(crate) fn command(home: &Home, cwd: &Path, args: &[&str]) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_talia"));
     command
         .env_clear()
@@ -130,7 +130,19 @@ fn worktree_container(container: &Path) {
 /// A server with real sign-in, the scripted `claude` and one project; and the
 /// cookie of who signed in.
 async fn server(home: &Home) -> (Server, String) {
+    server_with(home, json!({})).await
+}
+
+/// [`server`] with more in its settings.
+async fn server_with(home: &Home, more: Value) -> (Server, String) {
     use_fake_claude(home);
+    let file = home.state_dir().join("settings.json");
+    let mut settings: Value =
+        serde_json::from_slice(&std::fs::read(&file).expect("the settings")).expect("JSON");
+    for (key, value) in more.as_object().expect("keys") {
+        settings[key] = value.clone();
+    }
+    std::fs::write(&file, settings.to_string()).expect("the settings");
     started(home).await
 }
 
@@ -184,6 +196,8 @@ fn normalize(home: &Home, text: &str) -> String {
         ),
         (r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z", "<time>"),
         (r"trace [0-9a-f]{32}", "trace <id>"),
+        // A workflow run's id.
+        (r"\b[0-9a-f]{32}\b", "<run>"),
         (r#""(hostId|volumeId|revision)":"[^"]*""#, r#""$1":"<$1>""#),
         (r#""scanDurationMs":\d+"#, r#""scanDurationMs":0"#),
         (r"\d+(\.\d+)? (KiB|MiB|GiB)", "<size>"),
@@ -374,7 +388,10 @@ async fn compare(home: &Home, server: Option<&(Server, String)>, scenario: &str,
         } else {
             normalize(home, &ran.stdout)
         };
-        assert_eq!(stdout, expected["stdout"], "{told}");
+        // A run that has just started may or may not have got to its step.
+        if step["unsettled"] != true {
+            assert_eq!(stdout, expected["stdout"], "{told}");
+        }
         assert_eq!(normalize(home, &ran.stderr), expected["stderr"], "{told}");
 
         for (name, from) in step["save"].as_object().into_iter().flatten() {
@@ -386,9 +403,12 @@ async fn compare(home: &Home, server: Option<&(Server, String)>, scenario: &str,
             let value = match from.as_str() {
                 Some("stderr-thread") => after(&ran.stderr, "Thread "),
                 Some("added") => after(&ran.stdout, "Added project "),
-                Some(field) => serde_json::from_str::<Value>(&ran.stdout)
+                Some(path) => serde_json::from_str::<Value>(&ran.stdout)
                     .ok()
-                    .and_then(|printed| Some(printed.get(field)?.as_str()?.to_owned())),
+                    .and_then(|printed| {
+                        let pointer = format!("/{}", path.replace('.', "/"));
+                        Some(printed.pointer(&pointer)?.as_str()?.to_owned())
+                    }),
                 None => None,
             };
             saved.insert(name.clone(), value.expect("what the step saves"));
@@ -401,7 +421,7 @@ async fn compare(home: &Home, server: Option<&(Server, String)>, scenario: &str,
     }
 }
 
-fn database(home: &Home) -> Connection {
+pub(crate) fn database(home: &Home) -> Connection {
     Connection::open_with_flags(
         home.state_dir().join("statev2.sqlite"),
         OpenFlags::SQLITE_OPEN_READ_ONLY,
@@ -424,7 +444,7 @@ fn open_sessions(home: &Home) -> Vec<String> {
         .collect()
 }
 
-fn count(home: &Home, query: &str) -> i64 {
+pub(crate) fn count(home: &Home, query: &str) -> i64 {
     database(home)
         .query_row(query, [], |row| row.get(0))
         .expect("a count")
@@ -441,6 +461,43 @@ async fn thread_and_browser_commands_print_what_upstreams_print() {
         opened.contains("https://example.test/page BROWSER=\n"),
         "{opened}"
     );
+    server.0.stop().await;
+}
+
+#[tokio::test]
+async fn workflow_commands_print_what_upstreams_print() {
+    let home = Home::new();
+    folders(&home);
+    let definitions = home.base_dir().join("workflows");
+    std::fs::create_dir_all(&definitions).expect("a folder");
+    std::fs::write(
+        definitions.join("idle.ts"),
+        include_str!("../commands/workflow.ts"),
+    )
+    .expect("the definition");
+    let server = server_with(&home, json!({ "workflowsEnabled": true })).await;
+    // The definitions are read beside the start.
+    let read = async {
+        while talia(&home, &["workflow", "store", "set", "ready", "1"])
+            .await
+            .code
+            != 0
+        {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+    };
+    tokio::time::timeout(crate::server::PATIENCE, read)
+        .await
+        .expect("the workflow is read");
+    let deleted = talia(&home, &["workflow", "store", "delete", "ready"]).await;
+    assert_eq!(deleted.code, 0, "{}", deleted.stderr);
+    compare(
+        &home,
+        Some(&server),
+        "workflow.json",
+        "workflow.expected.json",
+    )
+    .await;
     server.0.stop().await;
 }
 

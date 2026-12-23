@@ -4,6 +4,7 @@ use super::*;
 
 impl Main {
     pub fn open_thread(&mut self, id: &str) {
+        self.close_page();
         if self.thread_id() == Some(id) {
             return;
         }
@@ -46,6 +47,7 @@ impl Main {
                 };
                 to.push(left);
             }
+            self.close_page();
             self.switch(&id);
             return;
         }
@@ -76,5 +78,7 @@ impl Main {
         self.refold();
         self.threads.menu = None;
         self.act(Action::Open(self.streamed_thread(id)));
+        self.watch_setup();
+        self.load_shown_pull();
     }
 }

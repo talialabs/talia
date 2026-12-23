@@ -1,30 +1,43 @@
-//! Keys that no control takes: the digits of a question, and Return and Escape for an approval.
+//! Keys that no control takes: the shortcuts, the digits of a question, and Return and Escape for
+//! an approval.
 
 use rune::{Key, KeyEvent, Tx};
 use talia_native_client::requests::{Decision, Reply};
 
 use crate::app::App;
-use crate::{ask, composer, right_panel};
+use crate::{ask, composer, git_actions, keyboard_view, right_panel, terminal_view};
+
+/// The one character of a key, in lower case. A keyboard gives a letter typed with ⌘ or Ctrl as a
+/// command and any other as text, so whatever matches a shortcut asks here.
+#[must_use]
+pub fn letter(event: &KeyEvent) -> Option<char> {
+    let mut typed = match &event.key {
+        Key::Command(c) => return Some(c.to_ascii_lowercase()),
+        Key::Text(text) => text.chars(),
+        _ => return None,
+    };
+    let first = typed.next()?;
+    typed.next().is_none().then(|| first.to_ascii_lowercase())
+}
+
+/// `chat.new`: a thread is begun and its message field has the keyboard.
+pub(crate) fn new_thread(app: &mut App, tx: &mut Tx) {
+    if let Some(main) = app.main_mut() {
+        main.new_thread();
+        composer::focus(tx);
+    }
+}
 
 pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
-    if ask::key(app, event, tx) || right_panel::key(app, event) {
+    if ask::key(app, event, tx)
+        || terminal_view::toggle_key(app, event, tx)
+        || right_panel::key(app, event, tx)
+        || git_actions::key(app, event)
+        || keyboard_view::key(app, event, tx)
+    {
         return true;
     }
     let mods = event.mods;
-    // `chat.new`, wherever the keyboard is.
-    let new = |typed: &str| {
-        typed.eq_ignore_ascii_case("n") && !mods.shift
-            || typed.eq_ignore_ascii_case("o") && mods.shift
-    };
-    if mods.cmd
-        && !mods.alt
-        && matches!(&event.key, Key::Text(typed) if new(typed))
-        && let Some(main) = app.main_mut()
-    {
-        main.new_thread();
-        composer::focus(tx);
-        return true;
-    }
     // Only while nothing has the keyboard: in the field and on a button they mean something else.
     if tx.focused().is_some() || mods.cmd || mods.alt || mods.shift {
         return false;
@@ -38,7 +51,7 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     };
     // An approval behind the settings page is not answered by a key pressed on the page.
-    if main.settings_page().is_some() {
+    if main.settings_page().is_some() || main.page().is_some() {
         return false;
     }
     let Some((request, decision)) = main
