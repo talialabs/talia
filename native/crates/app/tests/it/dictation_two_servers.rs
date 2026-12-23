@@ -233,3 +233,32 @@ fn the_recording_of_a_marks_comment_goes_into_the_mark() {
     let comment = main.mark_comment(&thread, "tab-1").expect("a comment");
     assert_eq!(comment.text.to_string(), "Make it bluer.");
 }
+
+/// The marking ends before its words are written down: they are not cancelled with it.
+#[test]
+fn the_words_of_a_mark_that_ends_after_its_server_was_left_stay_in_a_message() {
+    let mut runtime = marking_scene();
+    browser_scenes::on_two_servers(&mut runtime.state);
+    let main = runtime.state.main_mut().expect("the main screen");
+    dictation_scenes::able(main, dictation_scenes::microphone());
+    settle(&mut runtime);
+    start(&mut runtime);
+    say(&mut runtime, selection(1));
+    press(&mut runtime, "dictate:browser-mark-comment");
+    assert!(desk(&mut runtime).is_recording());
+    leave(&mut runtime, true);
+    assert_eq!(finished(&mut runtime), 1);
+    // The marked page is left for another thread.
+    assert!(desk(&mut runtime).picking_element());
+    desk(&mut runtime).open_thread("t2");
+    settle(&mut runtime);
+    poll(&mut runtime);
+    assert!(!desk(&mut runtime).picking_element());
+    heard(&mut runtime, Heard::Transcript("Make it bluer.".to_owned()));
+    let notices = desk(&mut runtime).notices_said();
+    let words = notices.iter().filter_map(|(_, _, text)| text.as_deref());
+    assert!(
+        words.clone().any(|text| text == "Make it bluer."),
+        "{notices:?}"
+    );
+}
