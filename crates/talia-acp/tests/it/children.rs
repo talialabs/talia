@@ -164,8 +164,12 @@ async fn a_child_works_on_when_the_turn_completes_and_takes_more_on_a_later_one(
     let events = session.until(over).await;
     assert_eq!(states(&events), ["running"]);
     assert!(session.runtime.has_background_work(None).await);
-    // Between the turns.
-    says(&agent, "Still looking. ");
+    // Between the turns, when nothing would write words that are held back.
+    says(&agent, "Still ");
+    says(&agent, "looking.");
+    settle().await;
+    let heard = ("assistant_message".to_owned(), "Still looking.".to_owned());
+    assert!(items(&session.rest().await, true).contains(&heard));
     finished(&agent);
     settle().await;
     let events = session.rest().await;

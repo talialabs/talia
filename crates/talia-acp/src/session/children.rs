@@ -488,13 +488,20 @@ impl State {
             {
                 child.held.push(params.clone());
             }
-            return card.is_some();
+            return card.is_some() && self.turn.is_none();
         };
         let (at, owner) = (at.clone(), owner.clone());
         let updates = parse(params);
+        let running = self.turn.as_ref().is_some_and(|it| it.id == owner);
         self.with_owner(&owner, out, now, |turn, emit| {
             for update in updates {
                 turn.subagent_update(emit, &at, update);
+            }
+            // Nothing else writes what a kept turn holds back.
+            if !running {
+                for subagent in turn.subagents.values_mut() {
+                    subagent.flush(emit);
+                }
             }
         });
         false
