@@ -164,6 +164,9 @@ pub struct Thread {
     pub pending_runtime_request: Option<PendingRequest>,
     /// How many items its timeline has.
     pub item_count: u64,
+    /// The account its latest work ran on, and the ones it has run on.
+    pub provider_instance_id: Option<String>,
+    pub provider_instance_history: Vec<String>,
     pub latest_user_message_at: Option<String>,
     /// Who handed this work to the thread, for one that another delegated.
     pub delegated_from: Value,

@@ -471,17 +471,26 @@ task).
   answer is asked again on a new connection. The worktree is not on the row
   by default there either: only in its hover card. A press on a mark of a row of
   another server shows that server.
+  A server with `gitLabIssueSummaries` is asked for GitLab's issues together
+  (`issues.summaries`, a tracker project at a time, 64 keys). An issue read on
+  its page updates its row's mark.
+- "Waiting to sync" (`client/src/threads/outbox.rs`, `app/src/app/outbox.rs`;
+  upstream `threadTriageOutboxStore`): only settle and snooze wait, and only when the
+  command never went out for want of a connection. One per thread, kept per
+  server in `queued.json`, sent once with its first command id when the list is
+  live, dropped unsent if the thread changed, and Undo takes it back without a
+  word to the server. The row says "Pending".
 - A card, of a thread or a draft, names its server with the icon of its kind of
   machine: what the user chose for it, else what it found (`Config::machine`).
   Until its configuration is heard it is a server.
-  Missing: another server's drafts (only the shown server's are listed), the
-  earlier providers of a handed-over thread, "Waiting to sync",
-  `issues.summaries` for GitLab, issue states read again from time to time.
+  Missing: another server's drafts (only the shown server's are listed), issue
+  states read again from time to time.
 - The hover card (`app/glance/card.rs`, `glance_card_view.rs`; upstream
   `SidebarThreadTooltip`): a row under a resting pointer (600 ms, at once within
   400 ms of the last) says title, project, machine, branch, worktree, the note of
   a heavy agent on a short machine, another branch checked out, model and
-  account, running terminals, the last error, and its pull requests, stacks
+  account, what it was handed off from, running terminals, the last error, and
+  its pull requests, stacks
   framed. The badges of pull requests and issues have cards of their own, whose
   lines open them. Eight lines at most. Where the web app reads each pull request
   live, the card takes the server's snapshot of the link. Missing: the card from
@@ -623,7 +632,13 @@ The rest of the details card (audit row 65; `app/details_card.rs`, `details_card
 - "Other repositories..." under the list adds a tracked repository by hand, where the thread changes tracked folders
   in place and the session may read folders. Pins are the app's own, per thread, gone when it quits (the web app: when
   the page is reloaded). "Remove from this thread" drops the pin: no call, no file touched.
-- Not built yet: the worktrees of a task folder. The settings page has
+- A worktree thread whose folder is a task folder (`workspace.taskFolder`) lists that folder's worktrees, changed
+  ones first, then what it changed inside the folder; never a pin or a repository outside it. "Other
+  repositories..." asks `workspace.addTaskFolderRepository` once, with no question first, as the web app; the row says
+  "Adding a worktree of ..." and a refusal is shown in the server's words. It needs `source-control:write`. The app
+  removes no worktree. The branch row still shows where the task folder's project folder is no repository (the web
+  app hides it).
+- The settings page has
   no row for the card's parts, the web app's has one. In the palette, a typed port is offered for the shown server only.
 
 ## The archive
@@ -2401,7 +2416,7 @@ A setting is offered only when what it sets exists here. Missing, with whose row
 - Labs: only workflows, MCP gateway and guest links have something here to switch.
 - About: welcome page. Not drawn: update track (talia's releases have one track), mobile app,
   privacy policy (talia has no text of one).
-- Connections: local and remote environments, load balancing, pull request sharing (78).
+- Connections: local and remote environments, load balancing (78).
 
 ## Settings, Layout and Diffs
 
@@ -2445,6 +2460,25 @@ A setting is offered only when what it sets exists here. Missing, with whose row
   answer was lost, and a connection that is away, show it as open until the server says how it is.
 - Not drawn, they are the hosted account service's: approval of new devices, webhooks while the
   server is offline, agent activity.
+
+## Settings: pull request sharing
+
+- On the page of machines, folded, with two machines or more. It lends one machine's access to a
+  code host to another, so every machine is "Off" until chosen, and both ends need "Read PRs" for a
+  read and "Read and act" for a write. Choices are in `pull-request-routing.json` of the app's
+  store, tied to the machine's saved address, and read again for every call. Removing a machine
+  forgets its choice. No token leaves its machine: the other one is asked over this app's own
+  connection to it.
+- The rules are `client/pull_sharing/route.rs` (the web app's `pullRequestRouting.ts`), checked
+  against calls recorded from the web app's own code (`tests/upstream/pull_routing.mjs`).
+  `app/pull_sharing.rs` holds back a screen's pull request calls while any machine is trusted.
+  A write goes to one machine, and on to the next only when it was refused before it was sent.
+- Trust is held against the address the machine's **screen** talks to, not the saved list's: pairing
+  moves the screen first, and a save that fails leaves the list at the old address.
+- A write leaves within 15 s of the press or not at all (`route::SEND_WITHIN`, and the screens that
+  read first check it themselves): a question that waited through the computer's sleep must not send
+  a merge hours later. Its probes are asked once.
+- Not as the web: two calls at once each ask which account is signed in.
 
 ## Settings: Worktrees, Maintenance and Diagnostics (`upkeep`)
 

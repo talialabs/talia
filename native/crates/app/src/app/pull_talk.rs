@@ -140,6 +140,8 @@ struct Write {
     partly: Option<Vec<String>>,
     /// The summary was first doubted by this send.
     doubts_summary: bool,
+    /// When it was pressed, where the host is read before the words go.
+    pressed: Option<Millis>,
 }
 
 impl Main {
@@ -550,6 +552,11 @@ impl Main {
             return;
         };
         let kind = kind.to_owned();
+        self.note_time(now);
+        let write = Write {
+            pressed: Some(now),
+            ..write
+        };
         let payload = json!({ "reference": write.shown.payload });
         // Not `Call::read`, which would be asked again and send the words long after the press.
         let call = Call::change(pulls::INVALIDATE, payload).within(WITHIN);
@@ -598,6 +605,13 @@ impl Main {
                 main.close_rewrite(&at);
                 main.reread_pull(write.shown);
                 return;
+            }
+            if write
+                .pressed
+                .is_some_and(|at| main.pressed_too_long_ago(at))
+            {
+                let why = "Reading it again took more than 15 seconds.";
+                return main.rewrite_unread(&write, why);
             }
             let mut payload = write.shown.payload.clone();
             payload["commentId"] = at.1.clone().into();
@@ -725,6 +739,7 @@ impl Main {
             hint,
             partly: None,
             doubts_summary: false,
+            pressed: None,
         })
     }
 
