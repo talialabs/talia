@@ -3505,7 +3505,13 @@ sets it on every selected element and keeps what was there, and ending the
 picking puts it back. What the controls show and set is checked against
 upstream's own panel run under Node (`tests/upstream/browser_styles.mjs`). As
 upstream, there is no undo of one change: taking an element out of the selection
-restores it. The colour picker is Rune's, not the system's.
+restores it. A list that scrolls keeps its bar in sight. Differs: the colour
+picker is Rune's, not the system's; a swatch shows the colour its field names and
+the page has (upstream's stay black until one is set), a struck circle for none
+and "?" for one that cannot be read here (`lab()`); more than 200 changes are said
+to be left out; the earlier name of a font is quoted in the record; a component,
+function or file name of a picked element is held to one line. As upstream, a
+value the page refuses is still listed as a change.
 
 
 ## The review guide of a pull request
