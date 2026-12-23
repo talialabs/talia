@@ -4684,6 +4684,7 @@ dependencies = [
  "talia-contracts-rpc",
  "talia-json",
  "talia-kernel",
+ "talia-model",
  "talia-prims",
  "talia-settings",
  "tempfile",
