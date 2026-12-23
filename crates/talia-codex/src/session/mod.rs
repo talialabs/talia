@@ -95,6 +95,10 @@ impl Failed {
         }
     }
 
+    fn is_unknown_method(&self) -> bool {
+        { self.refusal() }.is_some_and(|error| error.code == codes::METHOD_NOT_FOUND)
+    }
+
     /// Unloading a thread ends what ran in it.
     fn is_thread_not_found(&self) -> bool {
         self.refusal().is_some_and(|error| {

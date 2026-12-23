@@ -6,6 +6,7 @@ mod agents;
 mod approvals;
 mod commands;
 mod failures;
+mod history;
 mod replies;
 mod settings;
 mod threads;

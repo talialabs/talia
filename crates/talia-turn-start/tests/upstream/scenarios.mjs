@@ -1097,6 +1097,24 @@ export function scenarios(capabilities) {
       handoff(2, told("native-1", "injected", ["turn-item:user:1"], ["turn-item:error:1"])),
       ...last(3),
     ], { agent: { injects: "yes" } }),
+    // The start after the injection failed: only what came since goes in.
+    scenario("injected-then-missed", 4, [
+      threads(loaded()),
+      answered(1),
+      missed(2),
+      missed(3),
+      handoff(3, told("native-1", "injected", ["turn-item:user:2", "turn-item:error:2"], [])),
+      ...last(4),
+    ], { agent: { injects: "yes" } }),
+    // Nobody knows whether the injection arrived: a new session is told it all.
+    scenario("injected-uncertain", 4, [
+      threads(loaded()),
+      answered(1),
+      missed(2),
+      missed(3),
+      handoff(3, told("native-1", "pending", ["turn-item:user:2", "turn-item:error:2"], [])),
+      ...last(4),
+    ], { agent: { injects: "yes" } }),
     scenario("injected-start-refused", 3, [threads(loaded()), answered(1), missed(2), ...last(3)], {
       agent: { injects: "yes", start: ["refused"] },
     }),

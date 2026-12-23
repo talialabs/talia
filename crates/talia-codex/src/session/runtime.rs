@@ -87,6 +87,7 @@ impl SessionRuntime for CodexSession {
             apply_model_selection: true,
             apply_thread_title: true,
             unload_thread: true,
+            inject_history: true,
             prefers_message_references: true,
             restart_steer_receipts: self.0.version().tells_read_steers,
             reports_steer_acceptance: true,
@@ -146,6 +147,22 @@ impl SessionRuntime for CodexSession {
             provider_thread,
             run,
             refused_before_prompt: false,
+            cause: Some(cause(error)),
+        })
+    }
+
+    async fn inject_history(
+        &self,
+        thread: &ProviderThread,
+        messages: Vec<HistoricalMessage>,
+        context: String,
+    ) -> Result<bool, AdapterError> {
+        let injected = self.0.inject(thread, &messages, &context).await;
+        injected.map_err(|error| AdapterError::Protocol {
+            driver: driver(),
+            detail: "Failed to inject historical context".to_owned(),
+            reason: None,
+            payload: None,
             cause: Some(cause(error)),
         })
     }
