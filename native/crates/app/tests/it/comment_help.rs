@@ -4,8 +4,10 @@ use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::comment_help::Field;
+use talia_native::app::pull_code::Tab;
 use talia_native::app::pull_edit::Part;
-use talia_native::{comment_help_scenes, issues_scenes, scenes};
+use talia_native::{comment_help_scenes, dictation_scenes, issues_scenes, scenes};
+use talia_native_client::dictation::{Ask, Heard};
 
 use crate::pulls::{asked, press, says};
 use crate::window::main_of;
@@ -165,4 +167,65 @@ fn a_host_that_completes_nothing_opens_no_list() {
     typed(&mut runtime, "pull-draft", "@mi #1");
     assert!(asked(&runtime, OPTIONS).is_empty());
     assert!(!says(&runtime, "Searching users..."));
+}
+
+/// The page of a device that can be dictated to, with a made-up microphone.
+fn speaking(name: &str) -> Runtime<App> {
+    let mut runtime = scene(name);
+    let main = runtime.state.main_mut().expect("the main screen");
+    dictation_scenes::able(main, dictation_scenes::microphone());
+    settle(&mut runtime);
+    runtime
+}
+
+fn told(runtime: &mut Runtime<App>, heard: Heard) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    dictation_scenes::told(main, heard);
+    settle(runtime);
+}
+
+fn cancelled(runtime: &Runtime<App>) -> bool {
+    let asks = dictation_scenes::asked(main_of(runtime));
+    asks.iter().any(|ask| matches!(ask, Ask::Cancel { .. }))
+}
+
+#[test]
+fn a_comment_is_dictated_and_sent_only_by_the_button() {
+    let mut runtime = speaking("pull-help");
+    press(&mut runtime, "dictate:pull-draft");
+    told(&mut runtime, Heard::Transcript("Seen.".to_owned()));
+    assert_eq!(draft(&runtime), "Seen.");
+    assert!(asked(&runtime, "pullRequests.comment").is_empty());
+
+    // Pressed while it records, the button sends once the words are there, once.
+    press(&mut runtime, "dictate:pull-draft");
+    press(&mut runtime, "pull-send");
+    assert!(asked(&runtime, "pullRequests.comment").is_empty());
+    told(&mut runtime, Heard::Transcript("Twice.".to_owned()));
+    let sent = asked(&runtime, "pullRequests.comment");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["body"], "Seen. Twice.");
+}
+
+#[test]
+fn a_recording_is_dropped_with_its_field_and_by_escape() {
+    let mut runtime = speaking("pull-help-lines");
+    press(&mut runtime, "dictate:pull-line-comment");
+    key(&mut runtime, Key::Escape);
+    assert!(cancelled(&runtime));
+    // The comment is still there.
+    assert!(main_of(&runtime).pull_writing().is_some());
+    press(&mut runtime, "dictate:pull-line-comment");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.choose_pull_tab(Tab::Summary);
+    settle(&mut runtime);
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(&mut runtime);
+    assert!(!main_of(&runtime).field_is_held(Field::Line));
+    told(&mut runtime, Heard::Transcript("Too late.".to_owned()));
+    let main = main_of(&runtime);
+    assert_eq!(main.pull_writing().map(|one| one.text.text.to_string()), Some(String::new()));
+    assert_eq!(draft(&runtime), "");
 }

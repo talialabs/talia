@@ -1,17 +1,93 @@
 //! A markdown field of a pull request's page with its list after `@`, `#` and `!`.
 
-use rune::{El, Icon, KeyEvent, Tx, col, el, icon, row, text};
+use rune::{El, Icon, Key, KeyEvent, Tx, col, el, icon, row, text};
 use rune_kit::TextArea;
 use talia_native_client::comment_help::Completion;
 
 use crate::app::comment_help::{Field, List};
+use crate::app::dictation::Phase;
 use crate::app::{App, Main};
-use crate::icons;
+use crate::{dictation_view, icons};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+
+/// The microphone of a field, and what is happening beside it; none where this app cannot record
+/// or has nowhere to send the sound, or the field takes no dictation.
+pub fn microphone(look: &Look, main: &Main, field: Field, key: &'static str) -> Option<El> {
+    if !Main::field_takes_speech(field) {
+        return None;
+    }
+    let shown = main.dictating_field(field);
+    if shown.is_none() && main.voice_way().is_none() {
+        return None;
+    }
+    let other = main.field_waits_for_another(field);
+    let cleaning = shown.as_ref().is_some_and(|shown| shown.cleaning);
+    let phase = shown.as_ref().map(|shown| shown.phase);
+    let (name, said) = match phase {
+        Some(Phase::Preparing) => ("Cancel voice input", "Waiting for microphone access"),
+        Some(Phase::Recording) => ("Finish voice input", "Recording"),
+        Some(Phase::Transcribing) if cleaning => ("Skip cleanup", "Cleaning up…"),
+        Some(Phase::Transcribing) => ("Transcribing", "Transcribing…"),
+        Some(Phase::Failed { message, again }) => {
+            let name = if *again {
+                "Retry transcription"
+            } else {
+                "Record again"
+            };
+            (name, message.as_str())
+        }
+        Some(Phase::Silent { .. }) => ("Start voice input", "No speech heard"),
+        None if other => (
+            "Start voice input",
+            "Another voice recording is already active.",
+        ),
+        None => ("Start voice input", ""),
+    };
+    let off = other || (matches!(phase, Some(Phase::Transcribing)) && !cleaning);
+    let button = el()
+        .key(format!("dictate:{key}"))
+        .role("button")
+        .focusable(true)
+        .label(name)
+        .help(if said.is_empty() { name } else { said }.to_owned())
+        .aria_disabled(off)
+        .size(28.0, 28.0)
+        .radius(8.0)
+        .center()
+        .hover_fill(look.hover)
+        .child(dictation_view::sign(look, shown.as_ref()));
+    let button = if off {
+        button
+    } else {
+        button.on_press(move |app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.press_field_dictation(field);
+                tx.focus(key, false);
+            }
+        })
+    };
+    let words = (shown.is_some() && !said.is_empty()).then(|| {
+        text(said.to_owned())
+            .key("dictation-said")
+            .role("status")
+            .font(TINY)
+            .color(look.muted)
+            .wrap()
+    });
+    Some(
+        row()
+            .key(format!("comment-dictation:{key}"))
+            .items_center()
+            .gap(6.0)
+            .child(button)
+            .children(words),
+    )
+}
 
 /// The field `area`, which has the key `key`, with what helps with writing in it.
 pub fn field(look: &Look, main: &Main, field: Field, key: &'static str, area: TextArea) -> El {
     let area = area
+        .read_only(main.field_is_held(field))
         .on_input_selection(move |app: &mut App, _: &mut Tx| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
@@ -32,10 +108,16 @@ pub fn field(look: &Look, main: &Main, field: Field, key: &'static str, area: Te
         })
         // Before the field's own keys: Escape closes the list and leaves the field.
         .on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
-            app.main_mut()
-                .is_some_and(|main| main.help_key(field, event))
+            app.main_mut().is_some_and(|main| {
+                let dropped = event.key == Key::Escape && main.cancel_field_dictation(field);
+                dropped || main.help_key(field, event)
+            })
         })
         .child(area)
+        .children(
+            main.dictating_field(field)
+                .and_then(|shown| dictation_view::live(look, shown)),
+        )
         .children(
             main.help_list(field)
                 .map(|list| suggestions(look, field, &list, over)),

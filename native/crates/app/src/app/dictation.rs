@@ -30,11 +30,13 @@ use crate::microphone::{Hear, Opened, REFUSED, Recording};
 use crate::speaker::Speaker;
 
 mod comment;
+mod field;
 mod key_form;
 mod mic_test;
 mod words;
 
 use comment::{Note, Then};
+pub use field::Press;
 pub use key_form::KeyForm;
 pub use mic_test::{MicTest, Played, SECONDS as TEST_SECONDS, Taking, TestPhase};
 pub use words::{Book, SHARED as SHARED_WORDS};
@@ -184,6 +186,8 @@ struct Run {
     left: bool,
     /// The words are for the comment on a quote, not for the message field.
     note: Option<Note>,
+    /// They are for a markdown field of a pull request's page.
+    aimed: Option<field::Aimed>,
     /// The dictionary to clean the words with; none when they are not to be cleaned.
     clean: Option<Clean>,
     /// The words as they were heard, while they are being cleaned.
@@ -666,6 +670,12 @@ impl Main {
     /// `composer.dictation`: a recording begins, or the one that runs is written down. False where
     /// there is nothing to dictate with.
     pub(super) fn dictation_by_key(&mut self) -> bool {
+        // In a field of a pull request's page it is that field's.
+        if let Some(field) = self.help_focused_field().filter(|one| Self::field_takes_speech(*one))
+        {
+            self.press_field_dictation(field);
+            return true;
+        }
         match self.dictation.run.as_ref().map(|run| &run.phase) {
             Some(Phase::Recording) => self.finish_dictation(),
             Some(Phase::Preparing | Phase::Transcribing) => {}
@@ -763,7 +773,7 @@ impl Main {
             start: written_before(&self.draft, start).len(),
             end: written_before(&self.draft, end).len(),
         };
-        self.begin(thread, way, captured, captured_words, None);
+        self.begin(thread, way, captured, captured_words, None, None);
     }
 
     fn begin(
@@ -773,6 +783,7 @@ impl Main {
         captured: Draft,
         captured_words: Draft,
         note: Option<Note>,
+        aimed: Option<field::Aimed>,
     ) {
         let number = self.dictation.number();
         self.dictation.run = Some(Run {
@@ -790,6 +801,7 @@ impl Main {
             send: None,
             left: false,
             note,
+            aimed,
             clean: None,
             raw: None,
         });
@@ -847,11 +859,21 @@ impl Main {
         let cleans = self.dictation.device.cleanup;
         let config = self.settings.config().value();
         let row = self.thread_row();
-        let project = row.map_or("", |row| row.project_id.as_str());
+        // A pull request's field has its project's words.
+        let run = self.dictation.run.as_ref();
+        let aimed = run.and_then(|run| run.aimed.as_ref());
+        let aimed = aimed.map(|aimed| aimed.project.clone());
+        let project = (aimed.as_deref())
+            .unwrap_or_else(|| row.map_or("", |row| row.project_id.as_str()));
         let shared = project_words(config, project);
         let shared: Vec<Word> = serde_json::from_value(shared.into()).unwrap_or_default();
         let device = &self.dictation.device;
-        let title = row.map_or("", |row| row.project.as_str());
+        let title = match &aimed {
+            Some(id) => (self.view.shell.projects.iter())
+                .find(|one| one.id == *id)
+                .map_or("", |one| one.title.as_str()),
+            None => row.map_or("", |row| row.project.as_str()),
+        };
         let cue = if cleans { device.cue.trim() } else { "" }.to_owned();
         let (words, hints) = vocabulary(&shared, &device.words, &[&cue, title]);
         let words_sent: Vec<Value> = words
@@ -1042,6 +1064,9 @@ impl Main {
 
     /// The server is put aside: whichever pane records stops.
     pub(super) fn dictation_parks(&mut self) {
+        if (self.dictation.run.as_ref()).is_some_and(|run| run.aimed.is_some()) {
+            self.cancel_dictation();
+        }
         self.where_dictated(Self::dictation_leaves);
         self.wipe_key_form();
         self.wipe_words();
@@ -1142,6 +1167,7 @@ impl Main {
         let pane = self.pane_of(&run.thread).unwrap_or_else(|| self.pane());
         self.in_pane(pane, |main| match heard {
             Heard::Transcript(words) if run.note.is_some() => main.comment_dictated(run, words),
+            Heard::Transcript(words) if run.aimed.is_some() => main.field_dictated(run, words),
             Heard::Transcript(words) if !words.trim().is_empty() => {
                 main.dictated_aside(&run, words);
                 if run.left {
@@ -1228,7 +1254,9 @@ impl Main {
                     message: failure.message.clone(),
                     again: failure.again,
                 };
-                if let Some(note) = &mut run.note {
+                if run.aimed.is_some() {
+                    self.field_dictation_failed(&failure.message);
+                } else if let Some(note) = &mut run.note {
                     note.then = Then::Stay;
                     // No popover to say it, and none to try again from.
                     if self.dictating_comment().is_none() {
@@ -1312,6 +1340,10 @@ impl Main {
         run.open = None;
         if run.note.is_some() {
             self.comment_dictated(run, transcript);
+            return;
+        }
+        if run.aimed.is_some() {
+            self.field_dictated(run, transcript);
             return;
         }
         if transcript.trim().is_empty() {
@@ -1428,7 +1460,14 @@ impl Main {
         let opening = opening.is_some_and(|run| run.permission.is_some());
         let shown = self.dictating().is_some() || self.dictating_comment().is_some();
         let unseen = self.settings_page().is_some() || self.page().is_some() || !shown;
-        if (self.is_recording() || opening) && unseen {
+        let run = self.dictation.run.as_ref();
+        if run.is_some_and(|run| run.aimed.is_some()) {
+            // A pull request's field that is gone takes no words.
+            if self.field_recording_hidden() {
+                self.cancel_dictation();
+                changed = true;
+            }
+        } else if (self.is_recording() || opening) && unseen {
             self.finish_dictation();
             changed = true;
         }
@@ -1511,6 +1550,7 @@ mod tests {
             send: None,
             left: false,
             note: None,
+            aimed: None,
             clean: None,
             raw: None,
         });

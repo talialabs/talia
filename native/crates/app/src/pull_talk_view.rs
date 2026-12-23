@@ -8,6 +8,7 @@ use talia_native_client::reactions::Reaction;
 
 use crate::app::comment_help::Field;
 use crate::app::commits::pulls::Page;
+use crate::app::dictation::Press;
 use crate::app::{App, Main, Screen};
 use crate::git_actions::pull::{card, heading, pulled, quiet, waiting};
 use crate::issues_view::{Reacting, reaction_bar};
@@ -243,7 +244,18 @@ fn remark(look: &Look, main: &Main, detail: &Detail, one: &Remark, key: &str) ->
 }
 
 fn reply(page: String, thread: String) -> impl Fn(&mut App, &mut Tx) {
-    move |app: &mut App, _: &mut Tx| act(app, |main| main.send_pull_reply(&page, &thread))
+    move |app: &mut App, _: &mut Tx| act(app, |main| send_reply(main, &page, &thread))
+}
+
+/// Sends the reply, or has it sent once what is being said is written.
+fn send_reply(main: &mut Main, page: &str, thread: &str) {
+    let press = Press::Reply {
+        page: page.to_owned(),
+        thread: thread.to_owned(),
+    };
+    if !main.field_send_waits(Field::Reply, press) {
+        main.send_pull_reply(page, thread);
+    }
 }
 
 fn small_button(look: &Look, key: String, words: &str, busy: bool) -> El {
@@ -360,12 +372,13 @@ pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread) ->
             .on_edit(reply_field)
             .on_submit(reply(page.clone(), id.clone()));
         let field = comment_help_view::field(look, main, Field::Reply, REPLY, field);
+        let empty = main.pull_reply().text.trim().is_empty();
         let send = Button::new(if busy { "Sending..." } else { "Send reply" })
             .variant(ButtonVariant::Contrast)
-            .disabled(busy || main.pull_reply().text.trim().is_empty())
+            .disabled(busy || (empty && !main.field_is_held(Field::Reply)))
             .on_press({
                 let (page, thread) = (page.clone(), id.clone());
-                move |app: &mut App| act(app, |main| main.send_pull_reply(&page, &thread))
+                move |app: &mut App| act(app, |main| send_reply(main, &page, &thread))
             })
             .build(&look.kit)
             .key("pull-reply-send");
@@ -373,7 +386,9 @@ pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread) ->
             .key("pull-reply-box")
             .gap(6.0)
             .child(field)
-            .child(row().child(send))
+            .child(row().gap(6.0).child(send).children(
+                comment_help_view::microphone(look, main, Field::Reply, REPLY),
+            ))
     });
     block
         .children(comments)
@@ -447,7 +462,14 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
         move |app: &mut App| {
             let Some(mode) = mode else { return };
             act(app, |main| {
-                main.send_pull_review(&page, mode, head.as_deref())
+                let press = Press::Review {
+                    page: page.clone(),
+                    mode,
+                    head: head.clone(),
+                };
+                if !main.field_send_waits(Field::Draft, press) {
+                    main.send_pull_review(&page, mode, head.as_deref())
+                }
             });
         }
     };
@@ -501,6 +523,7 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
             move |app: &mut App, _: &mut Tx| send(app)
         });
     let field = comment_help_view::field(look, main, Field::Draft, DRAFT, field);
+    let dictated = main.field_is_held(Field::Draft);
     let advisory = (mode == Some("approve")
         && detail.viewer_permissions.approval_advisory == Some(true))
     .then(|| {
@@ -521,9 +544,10 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
     })
     .variant(ButtonVariant::Contrast)
     .disabled(
+        // While it records, the button sends what will have been said.
         busy || !mode.is_some_and(|mode| {
             let body = &main.pull_draft().text;
-            pull_talk::can_send_review(mode, body, held, &detail.provider)
+            dictated || pull_talk::can_send_review(mode, body, held, &detail.provider)
         }) || (!plain && main.pull_review_held_back()),
     )
     .on_press(send_with())
@@ -541,7 +565,7 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
             let page = page.clone();
             Button::new(words)
                 .variant(ButtonVariant::Neutral)
-                .disabled(busy || main.pull_draft().text.trim().is_empty())
+                .disabled(busy || dictated || main.pull_draft().text.trim().is_empty())
                 .on_press(move |app: &mut App| {
                     let now = app.time();
                     act(app, |main| main.comment_and(&page, action, now));
@@ -594,7 +618,8 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
                     .flex_wrap()
                     .gap(8.0)
                     .child(send)
-                    .children(also),
+                    .children(also)
+                    .children(comment_help_view::microphone(look, main, Field::Draft, DRAFT)),
             ),
     )
 }

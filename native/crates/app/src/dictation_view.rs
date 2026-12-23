@@ -84,7 +84,7 @@ pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
     Some(row().key("dictation").child(button).child(status(said)))
 }
 
-fn sign(look: &Look, shown: Option<&Dictating<'_>>) -> El {
+pub(crate) fn sign(look: &Look, shown: Option<&Dictating<'_>>) -> El {
     match shown.map(|shown| (shown.phase, shown.levels)) {
         Some((Phase::Recording, levels)) => bars(look, levels),
         Some((Phase::Preparing | Phase::Transcribing, _)) => {
@@ -214,7 +214,7 @@ pub fn preview(look: &Look, main: &Main) -> Option<El> {
     live(look, main.dictating()?).map(|words| words.mx(12.0).mt(10.0))
 }
 
-fn live(look: &Look, shown: Dictating<'_>) -> Option<El> {
+pub(crate) fn live(look: &Look, shown: Dictating<'_>) -> Option<El> {
     let Dictating { phase, partial, .. } = shown;
     if !matches!(phase, Phase::Recording | Phase::Transcribing) {
         return None;

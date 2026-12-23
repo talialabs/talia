@@ -106,7 +106,7 @@ impl Main {
             then: Then::Stay,
         };
         self.cancel_dictation();
-        self.begin(thread, way, captured.clone(), captured, Some(note));
+        self.begin(thread, way, captured.clone(), captured, Some(note), None);
     }
 
     /// "Save" and "Save and send" while the comment is being dictated: it is done once it has the

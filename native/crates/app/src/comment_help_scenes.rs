@@ -2,10 +2,11 @@
 //! tests.
 
 use serde_json::{Value, json};
+use talia_native_client::dictation::Heard;
 
 use crate::app::comment_help::Field;
 use crate::app::{App, Main};
-use crate::{issues_scenes, pull_code_scenes, pull_review_scenes, scenes};
+use crate::{dictation_scenes, issues_scenes, pull_code_scenes, pull_review_scenes, scenes};
 
 pub const ALL: &[(&str, scenes::Scene)] = &[
     ("pull-help", |app| page(app, false)),
@@ -13,6 +14,7 @@ pub const ALL: &[(&str, scenes::Scene)] = &[
     ("pull-mention-dark", |app| mention(app, true)),
     ("pull-reference", |app| reference(app, false)),
     ("pull-help-lines", |app| lines(app, false)),
+    ("pull-dictation", |app| dictation(app, false)),
 ];
 
 /// A pull request on a host that completes logins and references.
@@ -41,6 +43,19 @@ pub fn options() -> Value {
         {"reference": "#9", "kind": "issue", "number": 9,
             "title": "A log for the keeper", "state": "closed"},
     ]})
+}
+
+/// A comment on the page while it is dictated.
+fn dictation(app: &mut App, dark: bool) {
+    page(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    dictation_scenes::able(main, dictation_scenes::microphone());
+    main.press_field_dictation(Field::Draft);
+    let heard = Heard::Partial {
+        committed: "Once more after ".to_owned(),
+        tentative: "the storm".to_owned(),
+    };
+    dictation_scenes::told(main, heard);
 }
 
 /// The page with its fields, none of them focused.
