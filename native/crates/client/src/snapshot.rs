@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 
 use crate::Refusal;
 
+pub mod linux;
 pub mod mac;
 
 /// The most of a name, as the contract bounds it.
@@ -40,6 +41,9 @@ pub enum Failure {
     Refused,
     #[error("The active window is not available for capture.")]
     NoWindow,
+    /// Something has to be set up first; the words say what (`CaptureSetupRequiredError`).
+    #[error("{0} Open Settings → SnapShots to continue setup.")]
+    Setup(String),
     /// What went wrong underneath is for the log; a person is told the web app's words.
     #[error("Could not capture the active window.")]
     Failed(String),
@@ -75,12 +79,27 @@ pub trait Desktop: std::fmt::Debug + Send + Sync {
     fn can_flash(&self) -> bool {
         false
     }
+
+    /// The Linux desktop, whose page has a set-up of its own. None elsewhere.
+    fn linux(&self) -> Option<&linux::Env> {
+        None
+    }
 }
 
-/// The way of the system this app runs on. A Mac only: no other system has SnapShots here.
+/// The way of the system this app runs on: a Mac, or a Linux session on Wayland.
 #[must_use]
 pub fn desktop() -> Option<Box<dyn Desktop>> {
-    cfg!(target_os = "macos").then(|| Box::new(mac::Mac::system()) as Box<dyn Desktop>)
+    if cfg!(target_os = "macos") {
+        return Some(Box::new(mac::Mac::system()));
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let env = linux::Env::from_process();
+        if linux::wayland(&env) {
+            return Some(Box::new(linux::Linux { env }));
+        }
+    }
+    None
 }
 
 /// What the files a capture writes are called.

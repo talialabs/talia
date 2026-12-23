@@ -53,6 +53,9 @@ rustix = { version = "1.1.7", features = ["event", "fs", "process"] }
 # As the server unpacks its releases.
 tar = { version = "0.4.44", default-features = false }
 rune-markdown = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c" }
+# The session bus of Linux, for SnapShots (the portal, Niri, KDE, GNOME): already compiled for the
+# accessibility tree and the notifications.
+rune-dbus = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c" }
 base64 = "0.22.1"
 futures-util = { version = "0.3.34", default-features = false, features = ["std", "sink"] }
 getrandom = "0.4.4"
