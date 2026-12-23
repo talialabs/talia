@@ -214,12 +214,13 @@ fn hosts(runtime: &Runtime<App>, kind: Kind) -> Vec<Value> {
     main.cloud_hosts(kind)
 }
 
-fn shows(runtime: &mut Runtime<App>, key: &str) {
-    until(runtime, key, |runtime| runtime.find(key).is_some());
-}
-
+/// Presses it once it is there and can be pressed.
 fn press(runtime: &mut Runtime<App>, key: &str) {
-    shows(runtime, key);
+    until(runtime, key, |runtime| {
+        let mut all = runtime.elements().into_iter();
+        let off = all.any(|one| one.key.as_deref() == Some(key) && one.disabled);
+        runtime.find(key).is_some() && !off
+    });
     runtime.click(key);
     runtime.frame(FRAME);
 }
@@ -443,9 +444,8 @@ fn usage_of_two_real_servers_is_added_up_and_an_own_price_is_saved_on_both() {
             "the sum: {:?}",
             figure(&runtime)
         );
-        if runtime.find("usage-grant").is_some() {
-            runtime.click("usage-grant");
-        }
+        // Not there, or off while the last answer is saved: the next round.
+        let _ = runtime.try_click("usage-grant");
         runtime.frame(FRAME);
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
