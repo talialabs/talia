@@ -11,6 +11,7 @@ use talia_native::app::{App, Server};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::attached::{File, Source};
 use talia_native_client::threads::actions::archive;
+use talia_native_client::upkeep::Age;
 use talia_native_client::{Action, Event, Machine, Refusal, Store};
 use talia_native_testing::{Home, PROJECT, Server as Talia, call};
 
@@ -1238,4 +1239,145 @@ fn picking_another_machine_shows_the_page_there_and_drops_the_question() {
 fn one_machine_is_not_picked() {
     let runtime = scene("settings-maintenance");
     assert!(runtime.find("settings-machine-trigger").is_none());
+}
+
+/// Project "p1" given 100 days of inactivity by typing them, after the rule was off: what was sent,
+/// and the server's settings before any of it.
+fn typed_100_in_a_project() -> (Runtime<App>, Value) {
+    let mut runtime = scene("settings-maintenance");
+    let before = main_of(&runtime).server_config().settings().clone();
+    pick_project(&mut runtime, Some("p1"));
+    choose_mode(&mut runtime, "custom");
+    click(&mut runtime, "age-inactive-trigger");
+    runtime.key(KeyEvent::from(Key::Home));
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    click(&mut runtime, "age-inactive-trigger");
+    runtime.key(KeyEvent::from(Key::End));
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    click(&mut runtime, "days-inactive");
+    runtime.key(KeyEvent::from(Key::End));
+    for _ in 0..4 {
+        runtime.key(KeyEvent::from(Key::Backspace));
+    }
+    type_in(&mut runtime, "100");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime).len(), 3, "{:?}", asked(&runtime));
+    (runtime, before)
+}
+
+/// The settings after the server has taken this change of the project.
+fn after_it(settings: &mut Value, payload: &Value) -> Value {
+    settings["projectSettingsOverrides"]["p1"] =
+        payload["patch"]["projectSettingsOverrides"]["p1"].clone();
+    settings.clone()
+}
+
+fn news(runtime: &mut Runtime<App>, settings: Value) {
+    let event = json!({"version": 1, "type": "settingsUpdated", "payload": {"settings": settings}});
+    runtime.update(|app, _| app.main_mut().expect("the main screen").configured(&event));
+    settle(runtime);
+}
+
+fn answered(runtime: &mut Runtime<App>, number: u64, settings: Value) {
+    let answer = Ok(settings);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.heard(Event::Answered { number, answer });
+    });
+    settle(runtime);
+}
+
+fn inactive_field(runtime: &Runtime<App>) -> String {
+    let field = main_of(runtime).upkeep_field(Field::Days(Age::Inactive));
+    field.text.clone()
+}
+
+/// The field shows the 100 days that hold, and Return in it sends nothing more.
+fn holds_100(runtime: &mut Runtime<App>) {
+    let rule = main_of(runtime).cleanup_rules().age(Age::Inactive);
+    assert_eq!(rule, Some(100));
+    assert_eq!(inactive_field(runtime), "100");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(runtime);
+    assert_eq!(asked(runtime).len(), 3, "{:?}", asked(runtime));
+}
+
+#[test]
+fn a_typed_age_of_a_project_stays_when_the_answer_comes_before_the_news() {
+    let (mut runtime, mut settings) = typed_100_in_a_project();
+    for (number, _, payload) in asked(&runtime) {
+        let now = after_it(&mut settings, &payload);
+        answered(&mut runtime, number, now);
+    }
+    holds_100(&mut runtime);
+}
+
+#[test]
+fn a_typed_age_of_a_project_stays_when_the_news_comes_before_the_answer() {
+    let (mut runtime, mut settings) = typed_100_in_a_project();
+    for (number, _, payload) in asked(&runtime) {
+        let now = after_it(&mut settings, &payload);
+        news(&mut runtime, now.clone());
+        answered(&mut runtime, number, now);
+    }
+    holds_100(&mut runtime);
+}
+
+#[test]
+fn a_refused_age_of_a_project_leaves_the_field_with_what_holds() {
+    let (mut runtime, mut settings) = typed_100_in_a_project();
+    let calls = asked(&runtime);
+    for (number, _, payload) in &calls[..2] {
+        let now = after_it(&mut settings, payload);
+        answered(&mut runtime, *number, now);
+    }
+    refuse(&mut runtime, calls[2].0, "not allowed");
+    assert_eq!(main_of(&runtime).cleanup_rules().age(Age::Inactive), None);
+    assert_ne!(inactive_field(&runtime), "100");
+}
+
+#[test]
+fn return_in_a_field_nobody_typed_in_saves_nothing_over_a_rule() {
+    let mut runtime = scene("settings-maintenance");
+    click(&mut runtime, "age-inactive-trigger");
+    runtime.key(KeyEvent::from(Key::End));
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    click(&mut runtime, "days-inactive");
+    // As a field that was left behind the rule would be.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.upkeep_field_mut(Field::Days(Age::Inactive))
+            .replace_text("8".to_owned());
+    });
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert!(asked(&runtime).is_empty(), "{:?}", asked(&runtime));
+}
+
+#[test]
+fn a_number_typed_for_a_project_is_dropped_when_its_rules_are_taken_away_elsewhere() {
+    let mut runtime = scene("settings-maintenance");
+    let mut settings = main_of(&runtime).server_config().settings().clone();
+    pick_project(&mut runtime, Some("p1"));
+    choose_mode(&mut runtime, "custom");
+    let (number, _, payload) = asked(&runtime)[0].clone();
+    let now = after_it(&mut settings, &payload);
+    answered(&mut runtime, number, now);
+    click(&mut runtime, "age-inactive-trigger");
+    runtime.key(KeyEvent::from(Key::End));
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    click(&mut runtime, "days-inactive");
+    type_in(&mut runtime, "1");
+    let sent = asked(&runtime).len();
+    // Another client turns the project's cleanup off.
+    settings["projectSettingsOverrides"]["p1"] = json!({"worktreeCleanup": {"mode": "off"}});
+    news(&mut runtime, settings);
+    pick_project(&mut runtime, None);
+    assert_eq!(asked(&runtime).len(), sent, "{:?}", asked(&runtime));
 }

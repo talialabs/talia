@@ -301,6 +301,13 @@ impl Main {
 
     /// Puts the server's values into every field nobody has typed in.
     pub(super) fn fill_upkeep(&mut self) {
+        // A project without rules of its own has no fields of age. A number typed before another
+        // client took them away is dropped: saved later, it would give the project rules again.
+        if self.cleanup_mode().is_some_and(|mode| mode != Mode::Custom) {
+            for age in [Age::Inactive, Age::Settled] {
+                self.upkeep.drafts[Field::Days(age).at()].typed = false;
+            }
+        }
         for field in Field::ALL {
             if self.upkeep.drafts[field.at()].typed {
                 continue;
@@ -375,9 +382,13 @@ impl Main {
         }
     }
 
-    /// Return in a field of days saves what it shows, typed or not.
+    /// Return in a field of days saves what was typed there. While there is no rule it saves the
+    /// number shown, typed or not; where there is one, an untyped field only repeats it, and saving
+    /// that could bring back an older number.
     pub fn submit_days(&mut self, age: Age) {
-        self.upkeep.drafts[Field::Days(age).at()].typed = true;
+        if self.cleanup_rules().age(age).is_none() {
+            self.upkeep.drafts[Field::Days(age).at()].typed = true;
+        }
         self.upkeep_commit(Field::Days(age));
     }
 

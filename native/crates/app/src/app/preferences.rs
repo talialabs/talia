@@ -277,7 +277,6 @@ impl Main {
         let project = project.to_owned();
         self.change_settings_then(payload, move |main| {
             main.release_project_entry(&project, number);
-            main.fill_upkeep();
         });
         self.sync_fields();
         self.fill_upkeep();

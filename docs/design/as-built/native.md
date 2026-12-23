@@ -2288,6 +2288,9 @@ A setting is offered only when what it sets exists here. Missing, with whose row
   window to it and opens the same page there. A question that waits to be confirmed is dropped when
   the machine or the project changes, so it cannot delete somewhere else.
 - Unlike the web app there is no "All machines" and no level of one checkout.
+- Missing: Inherit does not say which rules of the machine then hold (nor does the web app); a
+  project's save that is lost with the connection says only the error; two machines of the same name
+  are told apart only in the open list.
 - Missing: the web's feedback row (talia sends no feedback). "Start from remote" is also still on
   the Threads page.
 - Tried against a real server: the "unchanged" rule on a branch that was merged, and a worktree with
