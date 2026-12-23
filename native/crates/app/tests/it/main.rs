@@ -116,6 +116,7 @@ mod reader;
 mod real_rows;
 mod releases;
 mod requests;
+mod restoring;
 mod rewind;
 mod scheduled;
 mod secrets;
