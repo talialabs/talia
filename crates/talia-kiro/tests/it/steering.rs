@@ -282,6 +282,32 @@ async fn a_message_with_a_file_is_not_steered() {
     );
 }
 
+/// Stop must not wait for a steer: one that Kiro has not answered would keep
+/// the turn running for ever. Upstream's `steerTurn` takes no permit that
+/// `interruptTurn` waits for, and both outboxes let a Stop pass a steer.
+#[tokio::test]
+async fn a_stop_does_not_wait_for_a_steer_kiro_never_answers() {
+    let (mut session, prompt) = running().await;
+    said(&session, "Working.");
+    let _steered = steer(&mut session);
+    let _unanswered = session.agent.heard("_session/steer").await;
+    let stop = session.stop();
+    // Far past every bound that a steer or a Stop has.
+    for _ in 0..60 {
+        session.clock.advance(Duration::from_secs(10)).await;
+        settle().await;
+    }
+    assert_eq!(
+        session.agent.count("session/cancel"),
+        1,
+        "ten minutes after Stop the agent was not told to stop"
+    );
+    session
+        .agent
+        .reply(&prompt, json!({"stopReason": "cancelled"}));
+    soon("the Stop", stop).await.unwrap().unwrap();
+}
+
 /// Kiro can drop a cancel sent just after the prompt, so Stop holds it until
 /// Kiro runs the prompt, or two seconds have passed since it was sent.
 #[tokio::test]
