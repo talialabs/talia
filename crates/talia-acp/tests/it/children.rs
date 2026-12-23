@@ -690,3 +690,48 @@ async fn a_new_process_shows_a_child_of_the_old_one_when_it_is_given_more() {
         assert_eq!(states(&events), ["running", "completed"]);
     }
 }
+
+#[tokio::test]
+async fn a_child_that_takes_up_work_again_starts_its_words_anew() {
+    let agent = second_version();
+    let mut session = open(&agent).await;
+    announced(&agent, "running");
+    delegated(&agent, "d1", "Look at it.");
+    says(&agent, "It is fine.");
+    finished(&agent);
+    idle(&agent);
+    session.until(over).await;
+
+    go_on(&agent, &mut session).await;
+    announced(&agent, "running");
+    delegated(&agent, "d2", "Look again.");
+    // Under the id of the first one, as an agent may.
+    says(&agent, "Still fine.");
+    finished(&agent);
+    idle(&agent);
+    let events = session.until(over).await;
+    let heard = ("assistant_message".to_owned(), "Still fine.".to_owned());
+    assert!(
+        items(&events, true).contains(&heard),
+        "{:?}",
+        items(&events, true)
+    );
+}
+
+#[tokio::test]
+async fn what_a_child_said_is_written_when_a_message_takes_the_place_of_the_turn() {
+    let agent = second_version();
+    let mut session = open(&agent).await;
+    announced(&agent, "running");
+    delegated(&agent, "d1", "Look at it.");
+    says(&agent, "It is ");
+    says(&agent, "fine.");
+    settle().await;
+    let events = replaced(&agent, &mut session).await;
+    let heard = ("assistant_message".to_owned(), "It is fine.".to_owned());
+    assert!(
+        items(&events, true).contains(&heard),
+        "{:?}",
+        items(&events, true)
+    );
+}
