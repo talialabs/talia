@@ -102,6 +102,10 @@ impl Main {
             }
             Files::Up => {}
         }
+        // A thread that moved away, or is moving, takes no messages here.
+        if self.handoff_closes_composer() {
+            return true;
+        }
         // Nothing works in a folder whose repository is not there yet.
         if self.open_clone().is_some() {
             return true;
