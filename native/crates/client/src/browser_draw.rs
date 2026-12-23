@@ -7,6 +7,7 @@
 use serde_json::{Value, json};
 
 pub mod picked;
+pub mod place;
 
 use crate::review::one_line;
 use crate::send::Picture;

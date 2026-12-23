@@ -41,8 +41,6 @@ pub mod background_view;
 mod banners_view;
 mod browse_scenes;
 mod browse_view;
-pub mod browser_draw_scenes;
-mod browser_draw_view;
 mod browser_extras;
 mod browser_extras_more;
 pub mod browser_extras_scenes;
