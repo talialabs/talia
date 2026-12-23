@@ -12,7 +12,7 @@ use talia_native_client::browser_settings;
 use talia_native_client::preferences::{self, Control, Device, Held, Item, Return, Setting};
 use talia_native_client::settings::Config;
 use talia_native_client::thread_pulls::Sort;
-use talia_native_client::{Store, settings};
+use talia_native_client::{Store, limits, settings, time};
 
 use super::settings::Page;
 use super::{App, Main};
@@ -303,6 +303,12 @@ impl Main {
             if setting.key == browser_settings::ENGINE {
                 self.keep_preference(browser_settings::CUSTOM_URL, Value::Null);
             }
+            let own = &preferences::INSTRUCTIONS;
+            if setting.id == "source-control-writing-style"
+                && !preferences::is_default(own, &self.setting_value(own))
+            {
+                self.change_setting(own, own.default.json());
+            }
             self.change_setting(setting, setting.default.json());
         }
     }
@@ -434,6 +440,8 @@ impl Main {
     /// Gives the parts of the app what they keep of the choices.
     fn apply_preferences(&mut self) {
         let device = &self.preferences.device;
+        time::use_format(device.value("timestampFormat").as_str().unwrap_or_default());
+        limits::use_consumed(device.on("usageLimitsShowUsed"));
         let split = device.value("diffLayout") == "split";
         let spaces = !device.on("diffIgnoreWhitespace");
         let expanded = !device.on("diffFilesCollapsed");
@@ -448,6 +456,8 @@ impl Main {
         self.diff_defaults(split, spaces, expanded);
         self.sync_browser_fields();
         self.report_browser_settings();
+        // What the rows are made of may have changed, in every pane.
+        self.each_pane(Self::refold);
     }
 
     /// Whether a message that is sent now waits for the running turn; `other` asks for the

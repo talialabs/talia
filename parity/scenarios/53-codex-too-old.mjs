@@ -6,6 +6,10 @@ export default {
   title: "a codex that is too old",
   priority: 2,
   codex: true,
+  // Upstream takes the first checkpoint in a child of the run's start
+  // (`RunExecutionService.forkBaseline`), which is interrupted when the refused
+  // session ends that start before git is done. talia finishes it.
+  racingRefs: { "/ordinal/0": "upstream writes it only when git is quicker than the refusal" },
   async run(t) {
     await t.connect();
     const old = { name: "FAKE_CODEX_VERSION", value: "0.148.0", sensitive: false };

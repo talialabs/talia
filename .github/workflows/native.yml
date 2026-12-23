@@ -37,8 +37,8 @@ env:
   CARGO_BUILD_JOBS: 4
 
 jobs:
-  # In three parts at once: on one machine the tests alone had grown to 23 minutes. Part 0 has the lint and everything
-  # but the app's own tests; parts 1 and 2 each take every second one of those.
+  # In five parts at once: on one machine the tests alone had grown to 23 minutes. Part 0 has the lint and everything
+  # but the app's own tests; parts 1 to 4 each take every fourth one of those.
   parts:
     # A later try is for the Mac only.
     if: ${{ (!inputs.attempt || inputs.attempt == '1') && !inputs.named }}
@@ -46,7 +46,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [0, 1, 2]
+        # `main` gets what the complete runs tested before; part 0 checks it once more and saves the cache.
+        part: ${{ fromJSON(github.event_name == 'push' && '[0]' || '[0, 1, 2, 3, 4]') }}
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
@@ -74,12 +75,12 @@ jobs:
           cargo test --locked --no-fail-fast -p talia-native --lib --bins || failed=1
           exit $failed
         working-directory: native
-      - name: Every second test of the app
+      - name: Every fourth test of the app
         if: matrix.part != 0
         run: |
           cargo test --locked -p talia-native --test it --no-run
           cargo test --locked -p talia-native --test it -- --list --format terse | sed -n 's/: test$//p' > "$RUNNER_TEMP/all"
-          awk -v part=${{ matrix.part }} 'NR % 2 == part % 2' "$RUNNER_TEMP/all" > "$RUNNER_TEMP/mine"
+          awk -v part=${{ matrix.part }} 'NR % 4 == part % 4' "$RUNNER_TEMP/all" > "$RUNNER_TEMP/mine"
           echo "$(wc -l < "$RUNNER_TEMP/mine") of $(wc -l < "$RUNNER_TEMP/all") tests"
           test "$(wc -l < "$RUNNER_TEMP/mine")" -gt 100
           mapfile -t names < "$RUNNER_TEMP/mine"
@@ -110,8 +111,13 @@ jobs:
           cargo test --locked -p talia-native --test it -- --list --format terse "${names[@]}" | sed -n 's/: test$//p' > "$RUNNER_TEMP/mine"
           cat "$RUNNER_TEMP/mine"
           test -s "$RUNNER_TEMP/mine"
-          if grep -q real "$RUNNER_TEMP/mine"; then (cd .. && cargo build -p talia-server --bins --locked); fi
-          cargo test --locked --no-fail-fast -p talia-native --test it -- "${names[@]}"
+          tests() { cargo test --locked --no-fail-fast -p talia-native --test it -- "${names[@]}" 2>&1 | tee "$RUNNER_TEMP/out"; return "${PIPESTATUS[0]}"; }
+          server() { (cd .. && cargo build -p talia-server --bins --locked); }
+          if grep -q real "$RUNNER_TEMP/mine"; then server; fi
+          tests && exit 0
+          # Not every test that needs a server says so in its name.
+          grep -q "is missing: run native/scripts/server-programs" "$RUNNER_TEMP/out" || exit 1
+          server && tests
         working-directory: native
 
   # One name for the three, which tools wait for.

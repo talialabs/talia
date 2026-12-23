@@ -87,8 +87,10 @@ pub struct Machine {
 impl Machine {
     fn real() -> Self {
         let hostname = std::fs::read_to_string("/proc/sys/kernel/hostname")
-            .or_else(|_| std::fs::read_to_string("/etc/hostname"))
-            .unwrap_or_default();
+            .or_else(|_| std::fs::read_to_string("/etc/hostname"));
+        #[cfg(target_os = "macos")]
+        let hostname = hostname.or_else(|_| talia_mac::host_name());
+        let hostname = hostname.unwrap_or_default();
         Self {
             home: std::env::var_os("HOME").unwrap_or_default().into(),
             env: std::env::vars_os().collect(),

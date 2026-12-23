@@ -1,10 +1,10 @@
 //! A project's mark as a picture, for where only a picture can stand (the pill of a thread link):
-//! the sidebar's two letters on a tile of the project's colour.
+//! the sidebar's two letters on a tile of the project's colour, or the drawing that was chosen.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock, PoisonError};
 
-use rune::{Color, Pixels};
+use rune::{Color, Icon, Pixels, SvgRasterOptions};
 
 /// The side of the tile and the width of a letter's cell in `assets/letters/letters.png`.
 const SIDE: usize = 28;
@@ -80,6 +80,34 @@ fn byte(part: f32) -> u8 {
     (encoded * 255.0).round() as u8
 }
 
+/// The side a drawing is made at: it is shown at under half of it, on screens of up to two.
+const DRAWING: u32 = 56;
+
+fn rasterized(icon: &Icon, [r, g, b]: [u8; 3]) -> Option<Pixels> {
+    let side = icon.view;
+    let file = format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {side} {side}" color="#{r:02x}{g:02x}{b:02x}">{}</svg>"##,
+        icon.body
+    );
+    let options = SvgRasterOptions::new(DRAWING);
+    let (width, height, rgba) = rune::svg_rgba_with_options(file.as_bytes(), &options).ok()?;
+    Some(Pixels::from_rgba(width, height, rgba))
+}
+
+/// The drawing `icon` in `ink`. Each is made once, so that it keeps one identity.
+pub fn drawing(icon: &'static Icon, ink: Color) -> Option<Pixels> {
+    type Made = HashMap<(&'static str, [u8; 3]), Option<Pixels>>;
+    static MADE: OnceLock<Mutex<Made>> = OnceLock::new();
+    let ink = [ink.r, ink.g, ink.b].map(byte);
+    let mut made = MADE
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    made.entry((icon.name, ink))
+        .or_insert_with(|| rasterized(icon, ink))
+        .clone()
+}
+
 /// The tile of `monogram` in `ink`; `None` for letters that are not drawn. Each is made once, so
 /// that it keeps one identity.
 pub fn mark(monogram: &str, ink: Color) -> Option<Pixels> {
@@ -109,5 +137,23 @@ mod tests {
         assert!(mark("G2", ink).is_some());
         // Letters that are not drawn leave the chat's sign.
         assert!(mark("港", ink).is_none());
+    }
+
+    #[test]
+    fn a_drawing_is_made_in_its_ink() {
+        static BOX: Icon = Icon {
+            name: "box",
+            view: 24.0,
+            body: r#"<g fill="none" stroke="currentColor" stroke-width="6"><path d="M0 0h24v24H0z"/></g>"#,
+        };
+        let red = Color::srgb(0xff_0000);
+        let drawn = drawing(&BOX, red).unwrap();
+        assert_eq!(drawn.size(), (56, 56));
+        assert_eq!(drawing(&BOX, red).unwrap().signature(), drawn.signature());
+        assert_ne!(
+            drawing(&BOX, Color::WHITE).unwrap().signature(),
+            drawn.signature()
+        );
+        assert_eq!(drawn.rgba()[..4], [0xff, 0, 0, 0xff]);
     }
 }

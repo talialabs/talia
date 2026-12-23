@@ -146,7 +146,7 @@ impl State {
         let Some(grace) = flavor.reply_verify_grace() else {
             return;
         };
-        if flavor.follows_work_state() {
+        if self.work.follows {
             return;
         }
         let Some(turn) = self.turn.as_mut() else {

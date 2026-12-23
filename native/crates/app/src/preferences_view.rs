@@ -20,14 +20,17 @@ use crate::window_frame_view;
 pub(crate) fn general(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     let notifications = alerts_view::settings(look, app, main, layer);
     let sidebar = section(look, main, layer, "general", "Sidebar", Vec::new());
+    // The question about quitting stands last, as in the web app.
     let quit = window_frame_view::confirmation(look, app, main, layer);
-    let asked = section(look, main, layer, "general", "Confirmations", vec![quit]);
+    let asked = section_then(look, main, layer, "general", "Confirmations", vec![quit]);
+    let display = section(look, main, layer, "general", "Display", Vec::new());
     col()
         .key("settings-general")
         .gap(16.0)
         .child(notifications)
         .child(sidebar)
         .child(asked)
+        .child(display)
 }
 
 pub(crate) fn chat(look: &Look, _app: &App, main: &Main, layer: &mut Vec<El>) -> El {
@@ -62,8 +65,27 @@ pub(crate) fn section(
     layer: &mut Vec<El>,
     web: &str,
     name: &str,
-    mut rows: Vec<El>,
+    rows: Vec<El>,
 ) -> El {
+    let table = table_rows(look, main, layer, web, name);
+    titled(look, name, rows.into_iter().chain(table).collect())
+}
+
+/// [`section`], with the given rows after the table's.
+fn section_then(
+    look: &Look,
+    main: &Main,
+    layer: &mut Vec<El>,
+    web: &str,
+    name: &str,
+    rows: Vec<El>,
+) -> El {
+    let table = table_rows(look, main, layer, web, name);
+    titled(look, name, table.into_iter().chain(rows).collect())
+}
+
+/// The table's rows of that section of a page.
+fn table_rows(look: &Look, main: &Main, layer: &mut Vec<El>, web: &str, name: &str) -> Vec<El> {
     let shown = |one: &&Setting| {
         let holds = |key| preferences::setting(key);
         one.page == web
@@ -74,13 +96,16 @@ pub(crate) fn section(
                 .and_then(holds)
                 .is_none_or(|other| !main.setting_value(other).is_null())
     };
-    rows.extend(
-        TABLE
-            .iter()
-            .filter(shown)
-            .map(|one| entry(look, main, layer, one)),
-    );
+    let mut rows: Vec<El> = TABLE
+        .iter()
+        .filter(shown)
+        .map(|one| entry(look, main, layer, one))
+        .collect();
     rows.extend(browser_settings_view::after(look, main, web, name));
+    rows
+}
+
+fn titled(look: &Look, name: &str, rows: Vec<El>) -> El {
     col()
         .key(format!("section-{name}"))
         .gap(10.0)
@@ -212,6 +237,12 @@ pub(crate) fn entry(look: &Look, main: &Main, layer: &mut Vec<El>, one: &'static
     let changed = !preferences::is_default(one, &value) && one.with != Some(one.key)
         || one.key == browser_settings::ENGINE
             && main.device().value(browser_settings::CUSTOM_URL).as_str() > Some("");
+    // The writing style's arrow also stands for its own instructions, drawn under it.
+    let instructed = one.id == "source-control-writing-style" && {
+        let kept = main.setting_value(&preferences::INSTRUCTIONS);
+        !preferences::is_default(&preferences::INSTRUCTIONS, &kept)
+    };
+    let changed = changed || instructed;
     let settings = main.held_settings();
     let back = match main.settings_scope() {
         Some(project) if server && preferences::scoped(one.key) => {
