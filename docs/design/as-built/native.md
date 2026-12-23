@@ -1658,6 +1658,12 @@ keybindings.json". Also said, as in the web app: a queued message cannot take
 `/side` with it, a long paste became a file (and which key keeps it in the
 words), a switch of the checkout that failed.
 
+Over the message field, the chosen provider that cannot be used as it stands is
+said with the way on (`client/src/sign_in.rs`, recorded from the web app's
+`ProviderStatusBanner.tsx`): not installed or signed out ("Set up …"), a version
+known to be broken or unsupported, no models, unavailable, limited ("Provider
+setup" or "Open terminal", and "Refresh").
+
 `tests/it/names.rs` goes over every scene: whatever can be pressed has a name, a
 field a name or a placeholder, a list its rows, and a dialog holds the keyboard.
 The hover card and what stands within one pane are no such dialogs: the window
