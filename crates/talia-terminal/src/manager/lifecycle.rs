@@ -9,6 +9,7 @@ use talia_contracts::{NonBlankString, lit};
 use talia_contracts_rpc as wire;
 use talia_contracts_rpc::TerminalSessionSnapshot;
 use talia_contracts_rpc::{TerminalAttachStreamEvent as Event, TerminalSessionStatus as Status};
+use talia_prims::meter;
 use tokio::runtime::Handle;
 
 use super::session::{CLIENT_BUFFER_BYTES, Deltas, Key, Session, activity};
@@ -331,6 +332,8 @@ impl Inner {
                 workers: self.runtime.clone(),
             }
         };
+        // Upstream has no other value here: it has no restart of its own.
+        meter::count(&meter::TERMINAL_SESSIONS, &[("lifecycle", "started")]);
         let started = tokio::task::spawn_blocking(move || spec.run())
             .await
             .unwrap_or_else(|error| Err(error.to_string()));

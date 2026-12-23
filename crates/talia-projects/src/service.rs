@@ -18,6 +18,7 @@ use talia_kernel::{
     Cause, Dispatcher, Env, ForgeLogins, KeyedLocks, ProjectSettings, ProjectSettingsChange,
 };
 use talia_prims::DateTimeUtc;
+use talia_prims::meter;
 use talia_store::{Store, rusqlite};
 use tokio::sync::{Mutex, watch};
 
@@ -628,6 +629,22 @@ impl Projects {
     /// a retry is told. `change` goes to the settings just before the first
     /// commit; if that fails nothing is committed.
     pub(crate) async fn commit(
+        &self,
+        command_id: &CommandId,
+        project_id: &str,
+        command: Command,
+        change: Option<ProjectSettingsChange>,
+    ) -> Result<(), ProjectError> {
+        meter::measured(
+            &meter::COMMANDS,
+            Some(&meter::COMMAND_DURATION),
+            vec![("commandType", command.kind().to_owned())],
+            self.plan_and_commit(command_id, project_id, command, change),
+        )
+        .await
+    }
+
+    async fn plan_and_commit(
         &self,
         command_id: &CommandId,
         project_id: &str,

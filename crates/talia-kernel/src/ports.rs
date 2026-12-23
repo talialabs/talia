@@ -2418,6 +2418,24 @@ pub trait ThreadViewers: Send + Sync {
     fn is_viewed(&self, thread_id: &ThreadId) -> bool;
 }
 
+/// How the server exports one signal (`traces`, `metrics` or `logs`), for the
+/// check of a collector's address. Not `Debug`: the address and the headers can
+/// hold secrets.
+pub struct SignalExport {
+    /// Where it goes now; `None` when it is not exported.
+    pub url: Option<String>,
+    /// Sent with each export to `url`, and nowhere else.
+    pub headers: Vec<(String, String)>,
+    /// `http/protobuf` instead of `http/json`.
+    pub protobuf: bool,
+}
+
+/// What the server exports of itself (`config.otlp*Export`). Always `wants`:
+/// without it nothing is exported. `talia-host`.
+pub trait Exporting: Send + Sync {
+    fn signal(&self, signal: &str) -> SignalExport;
+}
+
 /// Told of an agent command that a person stops from outside its turn
 /// (`AgentCommandStopWatcher` of `preview/PortScanner.ts`), so that its end
 /// asks for no turn. Always `wants`. `talia-codex`, the only agent that names
