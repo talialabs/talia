@@ -13,12 +13,14 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+use futures_util::StreamExt as _;
 use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
 use talia_kernel::{
     DispatchOptions, Dispatched, Dispatcher, ProviderSnapshots, Reads, RecordFilter,
-    ServerLaunches, WorkflowLaunch,
+    ServerLaunches, WorkflowLaunch, WorktreeRestore,
 };
+use talia_kernel::{Env, LinkedEnvironments};
 use talia_model::{ClientCommand, RecordField, Run, RunStatus, ThreadId, ThreadRecords, TurnItem};
 use talia_shell::ProjectShells;
 use tokio::task::AbortHandle;
@@ -26,6 +28,8 @@ use tokio::task::AbortHandle;
 use crate::definitions::END_STEP;
 use crate::engine::{Engine, RunError, locked};
 use crate::host::Answer;
+use crate::linked::{There, Tries, Unstopped};
+use crate::references;
 use crate::runs::Open;
 use crate::store;
 use crate::waits::token;
@@ -38,6 +42,9 @@ pub(crate) struct Agents {
     pub(crate) reads: Arc<dyn Reads>,
     pub(crate) providers: Option<Arc<dyn ProviderSnapshots>>,
     pub(crate) projects: Arc<dyn ProjectShells>,
+    pub(crate) worktrees: Option<Arc<dyn WorktreeRestore>>,
+    /// The user's other environments, for a step that names one.
+    pub(crate) linked: Option<Arc<dyn LinkedEnvironments>>,
     /// This server's environment id.
     pub(crate) environment: String,
 }
@@ -63,8 +70,12 @@ impl Turns {
 
 /// How often a turn under way is looked at.
 const POLL: Duration = Duration::from_millis(200);
+/// How long the link from an agent's thread to its issue may take.
+const ISSUE_LINK_TIMEOUT: Duration = Duration::from_secs(30);
 /// How long a stop may take.
 const STOP_TIMEOUT: Duration = Duration::from_secs(30);
+/// How many turns, and how many cancelled runs, are stopped at a time.
+const STOP_CONCURRENCY: usize = 4;
 /// How long the answer of a turn found over, past its step's time, is read.
 const ENDED_READ: Duration = Duration::from_secs(5);
 /// The name of the reason a stop gives.
@@ -124,6 +135,8 @@ struct Watch {
     step: String,
     thread: ThreadId,
     turn: String,
+    /// The linked environment the turn is in; `None` for this one.
+    environment: Option<String>,
     started_at: Option<i64>,
     timeout_ms: Option<i64>,
     quiet_ms: Option<i64>,
@@ -147,6 +160,7 @@ impl Watch {
             step: watch["step"].as_str()?.to_owned(),
             thread: ThreadId::new(turn["threadId"].as_str()?).ok()?,
             turn: turn["turnId"].as_str()?.to_owned(),
+            environment: turn["environment"].as_str().map(str::to_owned),
             started_at: millis(&watch["startedAt"]),
             timeout_ms: millis(&watch["timeoutMs"]),
             quiet_ms: millis(&watch["quietMs"]),
@@ -294,8 +308,20 @@ impl Agents {
             .find_thread(&thread)
             .await
             .map_err(|error| format!("Could not read the thread to continue: {error}"))?;
-        if found.is_none_or(|thread| thread.deleted_at.is_some()) {
+        let Some(found) = found.filter(|thread| thread.deleted_at.is_none()) else {
             return Err(missing());
+        };
+        // Turn start would fail on its own after the send; a replay keeps its
+        // answer. A compaction needs no workspace.
+        let prompt = asked.fields["prompt"].as_str().unwrap_or_default();
+        if !talia_rules::is_compaction_command(prompt, &[])
+            && let Some(worktrees) = &self.worktrees
+            && let Err(error) = worktrees.restore(&found).await
+        {
+            let runs = self.runs(&thread).await?;
+            if !runs.iter().any(|run| run.user_message_id.as_str() == id) {
+                return Err(format!("Could not send to the thread: {error}"));
+            }
         }
         let mut command = json!({
             "type": "message.dispatch",
@@ -317,6 +343,90 @@ impl Agents {
             .map_err(|error| format!("Could not send to the thread: {error}"))?;
         let turn = self.turn_of(&thread, id).await?;
         Ok((thread.to_string(), turn))
+    }
+
+    fn there<'a>(&'a self, env: &'a Env, environment: &'a str) -> Result<There<'a>, String> {
+        let links = self.linked.as_ref();
+        let links = links.ok_or("This server has no linked environments.")?;
+        Ok(There {
+            links,
+            env,
+            environment,
+        })
+    }
+
+    /// A step's turn in a linked environment: a thread of its own there, or one
+    /// continued.
+    async fn start_there(
+        &self,
+        env: &Env,
+        environment: &str,
+        id: &str,
+        asked: &Asked,
+    ) -> Result<(String, String), String> {
+        let there = self.there(env, environment)?;
+        let fields = &asked.fields;
+        if let Some(thread) = fields["thread"].as_str() {
+            if ["workspace", "runtimeMode", "interactionMode"]
+                .iter()
+                .any(|key| !fields[*key].is_null())
+            {
+                return Err(LAUNCH_ON_CONTINUE.to_owned());
+            }
+            return there
+                .send(thread, &fields["prompt"], &fields["outputSchema"], id)
+                .await;
+        }
+        let origin = json!({
+            "environmentId": self.environment,
+            "runId": asked.run_id,
+            "workflow": fields["workflow"],
+            "step": asked.step,
+        });
+        there.launch(fields, origin, id).await
+    }
+
+    async fn look_there(
+        &self,
+        env: &Env,
+        environment: &str,
+        watch: &Watch,
+        quiet_ms: Option<i64>,
+    ) -> Result<Ended, String> {
+        let there = self.there(env, environment)?;
+        let thread = watch.thread.as_str();
+        let ended = there.result(thread, &watch.turn, quiet_ms).await?;
+        Ok(Ended {
+            ending: ended.ending,
+            detail: ended.detail,
+            reply: ended.reply,
+            output: ended.output,
+        })
+    }
+
+    /// Stops the turn a step started, wherever it is.
+    async fn interrupt_at(
+        &self,
+        env: &Env,
+        environment: Option<&str>,
+        thread: &ThreadId,
+        turn: &str,
+        tries: Tries,
+    ) -> Result<bool, Unstopped> {
+        let again = |reason| Unstopped {
+            reason,
+            is_final: false,
+        };
+        match environment {
+            None => {
+                let stopped = self.interrupt(thread, turn, env.clock.now_millis()).await;
+                stopped.map_err(again)
+            }
+            Some(environment) => {
+                let there = self.there(env, environment).map_err(again)?;
+                there.interrupt(thread.as_str(), turn, tries).await
+            }
+        }
     }
 
     /// Starts a thread of the step's own.
@@ -733,32 +843,35 @@ impl Engine {
             return Err("The run has ended.".to_owned());
         }
         let id = id_of(&format!("{run_id}/{step}/{key}"));
+        let mut elsewhere = None;
         let started = match &self.agents {
             None => Err("This server has no agents to start.".to_owned()),
             Some(agents) => {
                 let environment = text(&asked.fields["environment"]);
                 if !environment.is_empty() && environment != agents.environment {
-                    Err(
-                        "Agent steps in a linked environment are not built in this server. \
-                         Drop `environment`."
-                            .to_owned(),
-                    )
-                } else if asked.fields["thread"].is_null() {
-                    agents.launch(self, &id, &asked).await
-                } else {
-                    agents.send(&id, &asked).await
+                    elsewhere = Some(environment);
+                }
+                match &elsewhere {
+                    Some(there) => agents.start_there(&self.env, there, &id, &asked).await,
+                    None if asked.fields["thread"].is_null() => {
+                        agents.launch(self, &id, &asked).await
+                    }
+                    None => agents.send(&id, &asked).await,
                 }
             }
         };
         let (turn, thread) = match started {
-            Ok((thread, turn)) => (
-                json!({
+            Ok((thread, turn)) => {
+                let mut started = json!({
                     "threadId": thread,
                     "turnId": turn,
                     "startedAt": self.env.clock.now_millis(),
-                }),
-                Some((thread, turn)),
-            ),
+                });
+                if let Some(environment) = &elsewhere {
+                    started["environment"] = environment.as_str().into();
+                }
+                (started, Some((thread, turn)))
+            }
             // For a step that takes failure as an answer, this is one.
             Err(reason) if asked.fields["onFailure"] == "return" => (
                 json!({ "threadId": "", "turnId": "", "failed": reason }),
@@ -766,10 +879,17 @@ impl Engine {
             ),
             Err(reason) => return Ok(json!({ "failed": reason })),
         };
+        let issue = &asked.fields["issue"];
+        if let Some((thread, _)) = &thread
+            && elsewhere.is_none()
+            && !issue.is_null()
+        {
+            self.show_issue(run_id, &step, thread.clone(), issue.clone());
+        }
         let journaled = turn.clone();
         self.write(run_id, move |run| {
             if let Some((thread, turn)) = &thread {
-                run.step_thread(&step, thread, turn)?;
+                run.step_thread(&step, thread, elsewhere.as_deref(), turn)?;
             }
             // A run that ended meanwhile has no replay.
             if run.unfinished()? {
@@ -871,11 +991,15 @@ impl Engine {
         let turn = text(&take(fields, "turnId"));
         let returns = take(fields, "onFailure") == "return";
         let thread = ThreadId::new(text(&take(fields, "threadId"))).ok();
+        let environment = take(fields, "environment");
+        let environment = environment.as_str();
         let mut stopped = Ok(false);
         if let (Some(agents), Some(thread)) = (&self.agents, thread) {
             for _ in 0..3 {
-                let now = self.env.clock.now_millis();
-                stopped = agents.interrupt(&thread, &turn, now).await;
+                stopped = agents
+                    .interrupt_at(&self.env, environment, &thread, &turn, Tries::Again)
+                    .await
+                    .map_err(|unstopped| unstopped.reason);
                 if stopped.is_ok() {
                     break;
                 }
@@ -923,6 +1047,77 @@ impl Engine {
         Ok(())
     }
 
+    /// Shows on an agent's thread the issue its job is about (`showIssue`). A
+    /// slow or unreachable tracker must not hold the step up or cost it its
+    /// agent, so this goes beside it and only warns.
+    fn show_issue(self: &Arc<Self>, run_id: &str, step: &str, thread: String, issue: Value) {
+        let engine = Arc::clone(self);
+        let (run_id, step) = (run_id.to_owned(), step.to_owned());
+        tokio::spawn(async move {
+            let link = engine.link_issue(&run_id, &step, &thread, issue);
+            let limit = engine.env.clock.sleep(ISSUE_LINK_TIMEOUT);
+            let linked = tokio::select! {
+                linked = link => linked,
+                () = limit => Err("The tracker did not answer in time.".to_owned()),
+            };
+            if let Err(error) = linked {
+                tracing::warn!(thread, %error, "a workflow agent's thread was not linked to its issue");
+            }
+        });
+    }
+
+    async fn link_issue(
+        &self,
+        run_id: &str,
+        step: &str,
+        thread: &str,
+        issue: Value,
+    ) -> Result<(), String> {
+        let (Some(forge), Some(agents)) = (&self.forge, &self.agents) else {
+            return Ok(());
+        };
+        let mut touched = None;
+        let read = json!({ "address": issue });
+        let detail = forge.call("issues.read", &read, &mut touched).await;
+        let detail = detail.map_err(|refused| refused.to_string())?;
+        self.touched(run_id, step, touched).await;
+        let uuid = self.env.uuids.v4();
+        let mut command = json!({
+            "type": "thread.issue.link",
+            "commandId": format!("server:thread-issue-link:{thread}:{uuid}"),
+            "threadId": thread,
+            "source": "agent",
+        });
+        for field in [
+            "projectId",
+            "tracker",
+            "host",
+            "scope",
+            "key",
+            "url",
+            "displayKey",
+            "title",
+        ] {
+            if !detail[field].is_null() {
+                command[field] = detail[field].clone();
+            }
+        }
+        agents.dispatch(command).await.map(|_| ())
+    }
+
+    /// Keeps against the step the pull requests its agent's thread linked while
+    /// it worked (`noteLinked`).
+    async fn note_linked(&self, run_id: &str, agents: &Agents, watch: &Watch) {
+        let Ok(Some(thread)) = agents.reads.find_thread(&watch.thread).await else {
+            return;
+        };
+        let links = talia_fold::pull_request_links(&thread);
+        let project = thread.project_id.to_string();
+        for reference in references::linked(&project, &links, watch.started_at) {
+            self.touched(run_id, &watch.step, Some(reference)).await;
+        }
+    }
+
     /// The turn's result given to its wait, or its thread stopped when the
     /// step's time is up. Ends without one when the wait is gone.
     async fn settle(self: &Arc<Self>, run_id: &str, name: &str) -> talia_store::Result<()> {
@@ -948,6 +1143,9 @@ impl Engine {
                 return Ok(());
             };
             if let Some(end) = self.settled(&agents, &watch, &mut quiet).await {
+                if watch.environment.is_none() {
+                    self.note_linked(run_id, &agents, &watch).await;
+                }
                 let woke = json!({ "expired": false, "value": end });
                 let name = name.to_owned();
                 self.write(run_id, move |run| run.wait_claimed(&name, &woke))
@@ -968,7 +1166,29 @@ impl Engine {
             .filter(|(started, limit)| now >= started.saturating_add(*limit));
         let looked = match late {
             Some((_, limit)) => self.stop_late(agents, watch, limit).await.map(Some),
-            None => agents.look(watch, watch.quiet_ms, quiet, now).await,
+            None => match &watch.environment {
+                None => agents.look(watch, watch.quiet_ms, quiet, now).await,
+                Some(environment) => {
+                    // One long wait, left when the step's time is up so that
+                    // the next look finds it late.
+                    let left = watch
+                        .started_at
+                        .zip(watch.timeout_ms)
+                        .map(|(started, limit)| started.saturating_add(limit) - now);
+                    let time_up = async {
+                        match left.and_then(|left| u64::try_from(left).ok()) {
+                            Some(left) => self.env.clock.sleep(Duration::from_millis(left)).await,
+                            None => std::future::pending().await,
+                        }
+                    };
+                    tokio::select! {
+                        ended = agents.look_there(&self.env, environment, watch, watch.quiet_ms) => {
+                            ended.map(Some)
+                        }
+                        () = time_up => Ok(None),
+                    }
+                }
+            },
         };
         match looked {
             Ok(ended) => ended.map(|ended| json!({ "result": ended.json() })),
@@ -982,8 +1202,17 @@ impl Engine {
     async fn stop_late(&self, agents: &Agents, watch: &Watch, limit: i64) -> Result<Ended, String> {
         let mut stopped = Ok(false);
         for _ in 0..3 {
-            let now = self.env.clock.now_millis();
-            stopped = agents.interrupt(&watch.thread, &watch.turn, now).await;
+            let environment = watch.environment.as_deref();
+            stopped = agents
+                .interrupt_at(
+                    &self.env,
+                    environment,
+                    &watch.thread,
+                    &watch.turn,
+                    Tries::Again,
+                )
+                .await
+                .map_err(|unstopped| unstopped.reason);
             if stopped.is_ok() {
                 break;
             }
@@ -999,8 +1228,17 @@ impl Engine {
         if stopped == Some(false) {
             let mut quiet = Quiet::default();
             let now = self.env.clock.now_millis();
+            let look = async {
+                match &watch.environment {
+                    None => agents.look(watch, None, &mut quiet, now).await,
+                    Some(environment) => agents
+                        .look_there(&self.env, environment, watch, None)
+                        .await
+                        .map(Some),
+                }
+            };
             let read = tokio::select! {
-                read = agents.look(watch, None, &mut quiet, now) => Some(read),
+                read = look => Some(read),
                 () = self.env.clock.sleep(ENDED_READ) => None,
             };
             if let Some(Some(ended)) = read.transpose()? {
@@ -1032,7 +1270,8 @@ impl Engine {
     // ---- what a cancel stops
 
     /// Stops the turns of a cancelled run's agent steps and closes its steps.
-    /// Called again by the sweep for what it could not.
+    /// Each is asked once, `STOP_CONCURRENCY` at a time; the loop of
+    /// [`Engine::recover_cancels`] asks again for what is left.
     pub(crate) async fn stop_turns(&self, run_id: &str) -> talia_store::Result<()> {
         // A start under way can still record its turn after the run is cancelled.
         let idle_before = !locked(&self.turns).starting.contains_key(run_id);
@@ -1041,24 +1280,50 @@ impl Engine {
             .store
             .read(move |conn| store::running_threads(conn, &id))
             .await?;
-        let mut stopped = Vec::new();
-        for (step, thread, turn) in running {
-            let Some(agents) = &self.agents else { break };
-            let done = match ThreadId::new(thread.as_str()) {
-                Ok(id) => {
-                    let now = self.env.clock.now_millis();
-                    let turn = turn.as_deref().unwrap_or_default();
-                    tokio::select! {
-                        done = agents.interrupt(&id, turn, now) => done.is_ok(),
-                        () = self.env.clock.sleep(STOP_TIMEOUT) => false,
-                    }
-                }
-                Err(_) => true,
-            };
-            if done {
-                stopped.push((step, thread, turn));
+        let stopped: Vec<_> = match &self.agents {
+            Some(agents) => {
+                futures_util::stream::iter(running)
+                    .map(|(step, thread, turn, environment)| async move {
+                        let id = ThreadId::new(thread.as_str()).ok();
+                        let done = match id {
+                            Some(id) => {
+                                let turn = turn.as_deref().unwrap_or_default();
+                                let environment = environment.as_deref();
+                                let stop = agents.interrupt_at(
+                                    &self.env,
+                                    environment,
+                                    &id,
+                                    turn,
+                                    Tries::Once,
+                                );
+                                tokio::select! {
+                                    done = stop => match done {
+                                        Ok(_) => true,
+                                        Err(refused) if refused.is_final => {
+                                            tracing::warn!(
+                                                run = run_id,
+                                                step,
+                                                error = refused.reason,
+                                                "Workflow agent stop refused"
+                                            );
+                                            true
+                                        }
+                                        Err(_) => false,
+                                    },
+                                    () = self.env.clock.sleep(STOP_TIMEOUT) => false,
+                                }
+                            }
+                            None => true,
+                        };
+                        done.then_some((step, thread, turn))
+                    })
+                    .buffer_unordered(STOP_CONCURRENCY)
+                    .filter_map(|stopped| async move { stopped })
+                    .collect()
+                    .await
             }
-        }
+            None => Vec::new(),
+        };
         let idle = idle_before && !locked(&self.turns).starting.contains_key(run_id);
         self.write(run_id, move |run| {
             run.steps_cancelled(END_STEP, &stopped, idle)
@@ -1072,10 +1337,22 @@ impl Engine {
             .store
             .read(move |conn| store::cancels_cut_short(conn, END_STEP))
             .await?;
-        for run_id in cut_short {
-            self.stop_turns(&run_id).await?;
+        let failed: Vec<RunError> = futures_util::stream::iter(cut_short)
+            .map(|run_id| async move {
+                if locked(&self.cancelling).contains(&run_id) {
+                    return None;
+                }
+                let stopped = self.stop_turns(&run_id).await;
+                stopped.err().map(RunError::from)
+            })
+            .buffer_unordered(STOP_CONCURRENCY)
+            .filter_map(|error| async move { error })
+            .collect()
+            .await;
+        match failed.into_iter().next() {
+            Some(error) => Err(error),
+            None => Ok(()),
         }
-        Ok(())
     }
 }
 

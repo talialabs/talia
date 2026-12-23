@@ -13,16 +13,24 @@ use rune::{App as Host, AppSpec, Cx, El, Titlebar, Tx, row};
 use talia_native_client::Store;
 use talia_native_client::time::Millis;
 
+mod access_scenes;
+mod access_view;
 pub mod actions;
 pub mod add_project;
 mod alerts_scenes;
 mod alerts_view;
 pub mod app;
+mod appearance_scenes;
+mod appearance_view;
 pub mod approval;
+pub mod archive_scenes;
+mod archive_view;
 pub mod ask;
 pub mod attachments;
 pub mod background_scenes;
 pub mod background_view;
+mod browse_scenes;
+mod browse_view;
 pub mod browser_scenes;
 mod browser_view;
 pub mod choose;
@@ -33,6 +41,8 @@ mod code_blocks_view;
 pub mod compaction;
 pub mod composer;
 mod delete_dialog;
+mod details_card_scenes;
+mod details_card_view;
 pub mod devices_scenes;
 mod devices_view;
 mod diff_base;
@@ -43,12 +53,21 @@ mod diff_tree;
 pub mod environments;
 pub mod failed;
 pub mod field;
+mod file_icons;
+mod file_tools_scenes;
+mod file_tools_view;
 mod file_view;
 mod find_scenes;
 pub mod find_view;
+mod first_run_scenes;
+mod first_run_view;
+mod forges_scenes;
+mod forges_view;
 mod forks_scenes;
 mod forks_view;
 pub mod git_actions;
+mod glance_scenes;
+mod glance_view;
 pub mod icons;
 mod issue_links_scenes;
 pub mod issue_links_view;
@@ -63,14 +82,26 @@ mod media;
 pub mod mentions;
 pub mod menu;
 pub mod new_thread;
+mod notices_scenes;
+mod notices_view;
+mod offline_scenes;
+mod offline_view;
+mod outside_scenes;
+mod outside_view;
 pub mod pages_view;
 pub mod pairing;
 mod palette_scenes;
 pub mod palette_view;
 pub mod panel;
 pub mod plan;
+mod preferences_scenes;
+mod preferences_view;
 pub mod printed;
 pub mod project_menu;
+mod project_setup_scenes;
+mod project_setup_view;
+mod providers_scenes;
+mod providers_view;
 pub mod pulls_scenes;
 pub mod pulls_view;
 mod queue_view;
@@ -89,26 +120,44 @@ mod scheduled_view;
 pub mod settings_page;
 pub mod settings_scenes;
 mod setup_card;
+mod shortcuts_scenes;
+mod shortcuts_view;
 pub mod sidebar;
 pub mod sign_in_scenes;
 mod sign_in_view;
 mod snooze_dialog;
+mod starts_scenes;
+mod starts_view;
 pub mod subagent;
 mod subagent_scenes;
 mod tables;
+mod tabs_scenes;
+mod tabs_view;
 pub mod terminal_scenes;
 pub mod terminal_view;
 pub mod thread;
+mod thread_menu_scenes;
+mod thread_menu_view;
 mod thread_pulls_scenes;
 pub mod thread_pulls_view;
 mod threads_scenes;
+mod tidy_scenes;
+mod tidy_view;
+mod tools_scenes;
+mod tools_view;
 pub mod turns_scenes;
+mod updates_scenes;
+mod updates_view;
+mod upkeep_scenes;
+mod upkeep_view;
 mod usage_chart;
 mod usage_limits_view;
 mod usage_model_view;
 pub mod usage_scenes;
 pub mod usage_view;
 mod waits_scenes;
+mod window_frame_scenes;
+mod window_frame_view;
 
 use app::{App, Screen};
 
@@ -159,6 +208,7 @@ fn host_in(
         app
     })
     .on_key_capture(keyboard_view::capture)
+    .on_quit(app::quit)
     .titlebar(Titlebar::new(44.0));
     // Only a Mac has a menu bar of its own here.
     let host = if cfg!(target_os = "macos") {
@@ -239,7 +289,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
     thread_pulls_view::menus(app, main, dark, &mut menus);
-    code_blocks_view::menu(app, main, dark, &mut menus);
+    code_blocks_view::layers(app, main, dark, cx.window_size(), &mut menus);
     if details {
         issue_links_view::hover_card(app, main, dark, &mut menus);
     }
@@ -256,6 +306,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                 }
                 main.set_viewing(focused);
                 main.visit(now);
+                main.notices_focus(focused, now);
             }
         })
         .w_full()
@@ -295,4 +346,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(terminal_view::layers(app, main, dark))
         .children(git_actions::layers(app, main, dark))
         .children(questions)
+        .children(notices_view::view(app, main, dark, width))
+        // Last, so that it renames nothing when it comes and goes.
+        .children(code_blocks_view::picture(look, main))
 }

@@ -1,6 +1,7 @@
 //! One row of a thread. A row is built from its [`Row`] alone, so that `memo` can keep it: what else
 //! it depends on belongs into the version in `thread.rs`.
 
+use crate::app::notices::Notice;
 use std::rc::Rc;
 
 use std::collections::HashMap;
@@ -453,10 +454,10 @@ fn markdown(
             if let (false, Some(main)) = (opened, app.main_mut())
                 && (page || !main.open_link(url))
             {
-                main.notice = Some(format!("This link cannot be opened here: {url}"));
+                main.notify(Notice::error("Unable to open link").text(url.to_string()));
             }
         });
-    code_blocks_view::frames(markdown, look, &key, words, code)
+    code_blocks_view::frames(markdown, look, &key, words, streaming, code)
         .build(&look.kit)
         // It makes itself a group, and a selection would end with the message.
         .selection_group(false)
@@ -578,8 +579,8 @@ fn tool_row(item: &Item, tool: &Tool, shown: &Shown) -> El {
                 .gap(6.0)
                 .items_center()
                 .justify_end()
-                .child(text(format!("+{added}")).font(TINY).color(look.done))
-                .child(text(format!("−{removed}")).font(TINY).color(look.failed)),
+                .child(text(format!("+{added}")).font(TINY).color(look.added))
+                .child(text(format!("−{removed}")).font(TINY).color(look.removed)),
         );
     }
     row

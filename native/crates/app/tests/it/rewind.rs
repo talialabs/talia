@@ -11,6 +11,7 @@ use talia_native::{SIZE, host_with, rewind_scenes, scenes};
 use talia_native_client::attached::File;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::rewind::{self, Failure};
+use talia_native_client::send::Outgoing;
 use talia_native_client::thread::{Item, Kind, Queued, ThreadView};
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Session, Store};
 use talia_native_testing::{Home, PROJECT, Server, call};
@@ -593,6 +594,14 @@ fn what_arrives_for_a_try_that_failed_is_not_the_next_ones() {
     assert_eq!(rollbacks(&runtime).len(), 1);
 }
 
+fn last_sent(runtime: &Runtime<App>) -> Outgoing {
+    let message = { actions(runtime).iter().rev() }.find_map(|action| match action {
+        Action::Send { message, .. } => Some(message.clone()),
+        _ => None,
+    });
+    message.expect("sent")
+}
+
 #[test]
 fn a_message_on_its_way_holds_a_rewind_back() {
     let mut runtime = scene("rewind");
@@ -609,10 +618,12 @@ fn a_message_on_its_way_holds_a_rewind_back() {
     assert!(off(&runtime, "again/sent/edit-from-here"));
 
     // Taken by the server, and not yet in the thread.
-    runtime.update(|app, _| {
+    let message = last_sent(&runtime);
+    runtime.update(move |app, _| {
         let main = app.main_mut().expect("main");
         main.heard(Event::Sent {
             thread: "t1".into(),
+            message,
             sequence: 50,
         });
     });
@@ -633,11 +644,7 @@ fn a_message_on_its_way_holds_a_rewind_back() {
     });
     settle(&mut runtime);
     assert!(off(&runtime, "again/sent/edit-from-here"));
-    let message = { actions(&runtime).iter().rev() }.find_map(|action| match action {
-        Action::Send { message, .. } => Some(message.clone()),
-        _ => None,
-    });
-    let message = message.expect("sent");
+    let message = last_sent(&runtime);
     runtime.update(move |app, _| {
         let main = app.main_mut().expect("main");
         main.heard(Event::NotSent {

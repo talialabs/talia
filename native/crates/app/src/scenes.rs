@@ -61,7 +61,63 @@ const MINUTE: Millis = 60_000;
 /// Fills the state of an app that has just started.
 pub type Scene = fn(&mut App);
 
-pub const ALL: &[(&str, Scene)] = &[
+const PARTS: &[&[(&str, Scene)]] = &[
+    FIRST,
+    crate::glance_scenes::ALL,
+    crate::tidy_scenes::ALL,
+    crate::thread_menu_scenes::ALL,
+    crate::archive_scenes::ALL,
+    crate::tabs_scenes::ALL,
+    crate::appearance_scenes::ALL,
+    crate::window_frame_scenes::ALL,
+    crate::shortcuts_scenes::ALL,
+    crate::notices_scenes::ALL,
+    crate::offline_scenes::ALL,
+    crate::first_run_scenes::ALL,
+    crate::outside_scenes::ALL,
+    crate::updates_scenes::ALL,
+    crate::starts_scenes::ALL,
+    crate::browse_scenes::ALL,
+    crate::file_tools_scenes::ALL,
+    crate::details_card_scenes::ALL,
+    crate::preferences_scenes::ALL,
+    crate::providers_scenes::ALL,
+    crate::project_setup_scenes::ALL,
+    crate::forges_scenes::ALL,
+    crate::access_scenes::ALL,
+    crate::tools_scenes::ALL,
+    crate::upkeep_scenes::ALL,
+];
+
+pub const ALL: &[(&str, Scene)] = &joined::<{ count() }>();
+
+const fn count() -> usize {
+    let (mut part, mut sum) = (0, 0);
+    while part < PARTS.len() {
+        sum += PARTS[part].len();
+        part += 1;
+    }
+    sum
+}
+
+const fn joined<const COUNT: usize>() -> [(&'static str, Scene); COUNT] {
+    let mut all = [FIRST[0]; COUNT];
+    let (mut part, mut at) = (0, 0);
+    while part < PARTS.len() {
+        let mut one = 0;
+        while one < PARTS[part].len() {
+            all[at] = PARTS[part][one];
+            one += 1;
+            at += 1;
+        }
+        part += 1;
+    }
+    all
+}
+
+/// The scenes of this file and of the parts that came first. New parts have theirs in a file of
+/// their own, named in `PARTS`.
+const FIRST: &[(&str, Scene)] = &[
     ("environments", |app| environments::scene(app, false)),
     ("environments-dark", |app| environments::scene(app, true)),
     ("light", |app| tools(app, false)),
@@ -202,6 +258,7 @@ pub const ALL: &[(&str, Scene)] = &[
         background_scenes::open(app, true)
     }),
     ("background-stopping", background_scenes::stopping),
+    ("background-unanswered", background_scenes::unanswered),
     ("code", |app| code_blocks_scenes::code(app, false)),
     ("code-dark", |app| code_blocks_scenes::code(app, true)),
     ("code-unwrapped", |app| {
@@ -218,6 +275,12 @@ pub const ALL: &[(&str, Scene)] = &[
         code_blocks_scenes::diagram(app, false, true)
     }),
     ("diagram-wrong", code_blocks_scenes::wrong_diagram),
+    ("diagram-arriving", code_blocks_scenes::arriving_diagram),
+    ("diagram-large", |app| {
+        code_blocks_scenes::large_diagram(app, false)
+    }),
+    ("diff-block", |app| code_blocks_scenes::diff(app, false)),
+    ("diff-block-dark", |app| code_blocks_scenes::diff(app, true)),
     ("table", |app| code_blocks_scenes::table(app, false, false)),
     ("table-menu", |app| {
         code_blocks_scenes::table(app, false, true)
@@ -451,6 +514,7 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
     main.environment = "This machine".into();
     main.open_thread(&thread.id);
     main.show_at_once(View {
+        retry_in: std::time::Duration::ZERO,
         connection: Connection::Connected { failures: 0 },
         shell: Arc::new(shell(first)),
         thread: Some(Arc::new(thread)),
@@ -632,6 +696,8 @@ fn shell(first: ThreadState) -> ShellView {
             ),
         ],
         loaded: true,
+        copied: false,
+        removals: 0,
         sequence: Some(40),
     }
 }
@@ -848,7 +914,7 @@ fn cloning(app: &mut App, dark: bool, phase: &str) {
 }
 
 /// Answers the last request of this kind, as the server would.
-fn answer_call(main: &mut Main, method: &str, value: serde_json::Value) {
+pub(crate) fn answer_call(main: &mut Main, method: &str, value: serde_json::Value) {
     let Server::Scripted(actions) = &main.server else {
         return;
     };

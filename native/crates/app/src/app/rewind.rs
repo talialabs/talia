@@ -86,6 +86,8 @@ impl State {
     pub(super) fn take_over(&mut self, old: State) {
         self.attempts = old.attempts;
         self.errors = old.errors;
+        // The closing connection still says what became of them.
+        self.on_way = old.on_way;
         for (thread, mut tries) in old.pending {
             let before = tries.len();
             // One that still gets its attachments has thrown nothing away, and will not now.

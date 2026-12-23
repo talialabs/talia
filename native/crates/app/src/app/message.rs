@@ -27,7 +27,8 @@ impl Main {
     }
 
     pub fn send(&mut self, tx: &mut Tx) {
-        self.send_as(tx, false);
+        let queue = self.follow_up_queues(false);
+        self.send_as(tx, queue);
     }
 
     /// `queue` has the message wait for the running turn to end.
@@ -94,6 +95,7 @@ impl Main {
             access,
         };
         self.message_sent_off(&thread);
+        self.sending(&thread, &message);
         self.act(Action::Send { thread, message });
     }
 
