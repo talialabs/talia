@@ -12,7 +12,7 @@ use talia_native_client::{Action, Store, Wake};
 use talia_native_testing::{Home, Server, call};
 
 use crate::server::{now, until};
-use crate::{FRAME, enter, scene};
+use crate::{FRAME, enter, scene, settle};
 
 fn start(store: &Store) -> Runtime<App> {
     let host = host_with(store.clone(), now);
@@ -303,8 +303,10 @@ fn wakes(runtime: &Runtime<App>) -> Vec<Wake> {
 fn the_window_seen_again_and_another_network_wake_the_connection() {
     let mut runtime = scene("tools");
     runtime.window_focus(false);
+    settle(&mut runtime);
     assert_eq!(wakes(&runtime), []);
     runtime.window_focus(true);
+    settle(&mut runtime);
     assert_eq!(wakes(&runtime), [Wake::Seen]);
     let wifi = NetworkStatus::new(true, false, false, NetworkKind::Wifi);
     let metered = NetworkStatus::new(true, true, false, NetworkKind::Wifi);
