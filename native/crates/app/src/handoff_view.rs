@@ -87,7 +87,7 @@ fn machine(look: &Look, dialog: &Dialog, target: &Target) -> El {
         look,
         format!("handoff-machine:{id}"),
         &target.label,
-        target.about(),
+        target.about().as_deref(),
         on,
         target
             .open()
@@ -133,9 +133,17 @@ fn found_project(app: &App, look: &Look, dialog: &Dialog) -> Option<El> {
         .project_id
         .as_ref()
         .filter(|_| !target.project_selection_required)?;
-    let there = app.machines.parked(&target.environment_id)?;
-    let project = there.view.shell.projects.iter().find(|one| one.id == *id)?;
-    let words = format!("Into the project {}", project.title);
+    // Its name is known where that machine has been open since the app started.
+    let there = app.machines.parked(&target.environment_id);
+    let project =
+        there.and_then(|there| there.view.shell.projects.iter().find(|one| one.id == *id));
+    let words = match project {
+        Some(project) => format!("Into the project {}", project.title),
+        None if app.paired_with(&target.environment_id) => {
+            "Into the project there with the same repository".to_owned()
+        }
+        None => return None,
+    };
     Some(
         col()
             .key("handoff-into")

@@ -2,6 +2,7 @@
 //! sent, and what the answers mean (`threadHandoff.*`, `peerLinks.list`; the web app's
 //! `state/peerLinks.ts`).
 
+use std::borrow::Cow;
 use std::time::Duration;
 
 use serde::{Deserialize, Deserializer};
@@ -91,14 +92,17 @@ impl Target {
 
     /// What is said below its name.
     #[must_use]
-    pub fn about(&self) -> Option<&str> {
+    pub fn about(&self) -> Option<Cow<'_, str>> {
+        let reason = self.reason.as_deref();
         if self.project_selection_required && self.choices().is_empty() {
-            return Some(
-                "No project there is offered for this thread. Add the repository as a project \
-                 there and try again, or move the thread in the web app.",
-            );
+            let said = "No project there is offered for this thread. Add the repository as a \
+                        project there and try again, or move the thread in the web app.";
+            return Some(match reason {
+                Some(reason) => format!("{reason} {said}").into(),
+                None => said.into(),
+            });
         }
-        self.reason.as_deref()
+        reason.map(Cow::Borrowed)
     }
 }
 
@@ -327,10 +331,9 @@ mod tests {
         one.project_selection_required = true;
         assert!(!one.open());
         assert_eq!(chosen(std::slice::from_ref(&one), Some("a")), None);
-        assert!(
-            one.about()
-                .is_some_and(|about| about.contains("Add the repository"))
-        );
+        assert!(one.about().is_some_and(|about| {
+            about.starts_with("Choose the destination") && about.contains("Add the repository")
+        }));
         one.project_choices = Some(vec![Project::default()]);
         assert!(one.open());
     }

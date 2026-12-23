@@ -14,11 +14,21 @@ use super::notices::Notice;
 use super::settings::Page;
 use super::{App, Main, links};
 
-/// Of a request that was sent and not answered: nothing says whether it was done.
+/// Of a move under way here whose request was not answered: the server goes on finding out.
 pub(crate) const UNSURE: &str = "Not known yet whether it arrived; this machine keeps checking.";
+/// Of a request without an answer and nothing here that says it arrived.
+const LOOK: &str = "Not known yet whether it arrived. Look at the thread once connected.";
 
 fn unanswered(refusal: &Refusal) -> bool {
     refusal.tag == NOT_REACHED && !refusal.never_sent()
+}
+
+/// A move that was sent and never answered.
+struct Unsure {
+    /// The move the row had before, if it was a second try.
+    before: Option<String>,
+    /// The move it became, once the row shows one.
+    id: Option<String>,
 }
 
 #[derive(Default)]
@@ -34,8 +44,8 @@ pub struct State {
     listed: u64,
     /// Moves this app sent that have no answer yet, by thread, with the machine's name.
     moving: HashMap<String, String>,
-    /// Threads whose move was sent and never answered.
-    unsure: HashSet<String>,
+    /// Unanswered moves, by thread.
+    unsure: HashMap<String, Unsure>,
     /// Whether this session may move threads, once the server has said.
     may_move: Option<bool>,
     /// And whether it may link and forget machines.
@@ -201,19 +211,46 @@ impl Main {
             {
                 return;
             }
-            if state == "departing" || unanswered(&refusal) {
-                main.handoff.unsure.insert(thread);
+            let departing = state == "departing";
+            if unanswered(&refusal) {
+                main.handoff
+                    .unsure
+                    .insert(thread, Unsure { before, id: None });
+                main.settle_moves();
                 main.notify(
                     Notice::warning(format!("No answer about moving “{title}” to {label}"))
-                        .text(UNSURE),
+                        .text(if departing { UNSURE } else { LOOK })
+                        .stays(),
                 );
                 return;
             }
-            main.notify(
-                Notice::error(format!("Could not move “{title}” to {label}"))
-                    .text(refusal_words(&refusal)),
-            );
+            let words = refusal_words(&refusal);
+            // The row comes a little after the answer: a move that began may yet be said to
+            // have failed, so nothing is claimed about how it ends.
+            let notice = if departing {
+                Notice::error(format!("Moving “{title}” to {label} ran into a problem"))
+                    .text(format!("{words}; the thread shows how it stands"))
+            } else {
+                Notice::error(format!("Could not move “{title}” to {label}")).text(words)
+            };
+            main.notify(notice.stays());
         });
+    }
+
+    /// Ties an unanswered move to the one the row shows, and forgets it once that one is no
+    /// longer under way. Called on every news of the threads.
+    pub(super) fn settle_moves(&mut self) {
+        let mut unsure = std::mem::take(&mut self.handoff.unsure);
+        unsure.retain(|thread, one| {
+            let Some(row) = self.handoff_of(thread) else {
+                return one.id.is_none();
+            };
+            if one.id.is_none() && Some(&row.handoff_id) != one.before.as_ref() {
+                one.id = Some(row.handoff_id.clone());
+            }
+            { one.id.as_ref() }.is_none_or(|id| *id == row.handoff_id && row.state == "departing")
+        });
+        self.handoff.unsure = unsure;
     }
 
     fn handoff_of(&self, thread: &str) -> Option<&Handoff> {
@@ -231,8 +268,11 @@ impl Main {
     /// The open thread's move was sent and no answer came.
     #[must_use]
     pub fn move_unsure(&self) -> bool {
-        self.thread_id()
-            .is_some_and(|thread| self.handoff.unsure.contains(thread))
+        let unsure = self
+            .thread_id()
+            .and_then(|thread| self.handoff.unsure.get(thread));
+        let open = self.open_handoff().map(|one| &one.handoff_id);
+        unsure.is_some_and(|one| one.id.as_ref() == open)
     }
 
     /// Linking and forgetting are shown, until the server says this session may not.
@@ -292,12 +332,16 @@ impl Main {
                 Ok(_) => {}
                 Err(refusal) if unanswered(&refusal) => {
                     main.notify(
-                        Notice::warning("No answer about keeping the thread here").text(UNSURE),
+                        Notice::warning("No answer about keeping the thread here")
+                            .text(LOOK)
+                            .stays(),
                     );
                 }
                 Err(refusal) => {
                     main.notify(
-                        Notice::error("Could not cancel the move").text(refusal_words(&refusal)),
+                        Notice::error("Could not cancel the move")
+                            .text(refusal_words(&refusal))
+                            .stays(),
                     );
                 }
             }
