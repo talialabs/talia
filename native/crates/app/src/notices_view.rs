@@ -3,7 +3,8 @@
 //! in `app/notices.rs`.
 
 use rune::{
-    Edge, El, Icon, Key, KeyEvent, LiveRegion, ScrollSpec, Transition, Tx, col, el, icon, row, text,
+    Edge, El, Icon, Key, KeyEvent, LiveRegion, ScrollSpec, Transition, Tx, col, el, icon, row,
+    row_reverse, text,
 };
 use talia_native_client::notices::{Hold, VISIBLE, is_long};
 
@@ -123,25 +124,28 @@ pub fn undo(app: &App, look: &Look, main: &Main) -> Option<El> {
             app.undo_newest();
         })
         .child(text("Undo").font(TINY_MEDIUM).color(look.text));
+    // Reversed and wrapped: what does not fit goes to a second line, which is cut away, so that
+    // no word is cut in the middle. The empty first child lets "Undo" go there too.
     Some(
-        row()
+        row_reverse()
             .key("undo-notice")
             .role("group")
             .label(format!("{}, Undo", done.summary(count)))
             .grow(1.0)
             .min_w(0.0)
             .h(24.0)
-            .gap(4.0)
+            .flex_wrap()
+            .clip_rounded(0.0)
             .items_center()
-            .justify_end()
+            .child(el().w(0.0).h(24.0))
+            .child(button)
             .child(
                 text(done.short(count))
+                    .key("undo-summary")
                     .font(TINY)
                     .color(look.muted)
-                    .truncate()
-                    .min_w(0.0),
-            )
-            .child(button),
+                    .mr(4.0),
+            ),
     )
 }
 
