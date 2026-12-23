@@ -10,7 +10,7 @@ use crate::app::pages::Page as Shown;
 use crate::app::palette::{Command, Entry, Page, Shape};
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::{composer, find_view, icons, sidebar};
+use crate::{browse_view, composer, find_view, icons, sidebar};
 
 const FIELD: &str = "palette-input";
 const WIDTH: f32 = 576.0;
@@ -27,7 +27,7 @@ pub fn toggle(main: &mut Main, now: Millis, tx: &mut Tx) {
 
 fn close(main: &mut Main, tx: &mut Tx) {
     main.close_palette();
-    composer::focus(tx);
+    composer::focus(main, tx);
 }
 
 fn input(app: &mut App) -> &mut TextEdit {
@@ -93,10 +93,24 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
     match command {
         Command::NewThread(project) => main.new_thread_in(&project),
         Command::AddProject => main.open_add_project(),
+        Command::WithoutProject => {
+            main.new_without_project();
+        }
+        Command::GoToFile => browse_view::toggle_picker(main, tx),
+        Command::SearchFiles => browse_view::toggle_search(main, tx),
+        Command::Pulls => main.open_page(Shown::Pulls),
+        Command::Workflows => main.open_page(Shown::Workflows),
         Command::Issues => main.open_page(Shown::Issues),
         Command::Usage => main.open_usage(now),
         Command::Settings(page) => main.open_settings(page),
         Command::ProjectSettings(project) => main.edit_project(&project),
+        Command::Copy { value, done } => {
+            tx.copy(value.clone());
+            main.copied_reference(done, &value);
+        }
+        Command::LinkPull => main.open_link_dialog(),
+        Command::LinkedItems => main.open_pulls(),
+        Command::RestartSession(thread) => main.restart_agent_session(&thread),
         Command::Act(thread, action) => main.row_action(&thread, action),
         Command::Thread(thread, message) => {
             main.open_at(&thread, message);
@@ -190,6 +204,11 @@ fn keys_of(main: &Main, command: &str) -> Option<String> {
 fn sign_of(command: &Command) -> &'static Icon {
     match command {
         Command::NewThread(_) | Command::ChooseProject => &icons::SQUARE_PEN,
+        Command::WithoutProject => &icons::MESSAGE_SQUARE,
+        Command::GoToFile => &icons::FILE,
+        Command::SearchFiles => &icons::SEARCH,
+        Command::Pulls => &icons::PULL_REQUEST,
+        Command::Workflows => &icons::WORKFLOW,
         Command::AddProject => &icons::FOLDER_PLUS,
         Command::Issues => &icons::CIRCLE_DOT,
         Command::Usage => &icons::CHART,
@@ -201,6 +220,9 @@ fn sign_of(command: &Command) -> &'static Icon {
         },
         Command::Settings(_) => &icons::SETTINGS,
         Command::ProjectSettings(_) | Command::Project(_) => &icons::FOLDER,
+        Command::Copy { .. } => &icons::LINK,
+        Command::LinkPull | Command::LinkedItems => &icons::PULL_REQUEST,
+        Command::RestartSession(_) => &icons::RESET,
         Command::Act(_, action) => match action {
             RowAction::Pin => &icons::PIN,
             RowAction::Unpin => &icons::PIN_OFF,
@@ -271,7 +293,7 @@ fn time(look: &Look, words: &str) -> El {
         .child(text(words.to_owned()).font(TINY).color(look.faint))
 }
 
-fn keycap(look: &Look, words: &str) -> El {
+pub(crate) fn keycap(look: &Look, words: &str) -> El {
     el().px(5.0)
         .h(18.0)
         .min_w(18.0)
@@ -377,7 +399,7 @@ fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit:
     if lit { line.fill(look.hover) } else { line }
 }
 
-fn hint(look: &Look, keys: &[&str], does: &str) -> El {
+pub(crate) fn hint(look: &Look, keys: &[&str], does: &str) -> El {
     row()
         .gap(4.0)
         .items_center()

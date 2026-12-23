@@ -43,6 +43,12 @@ const SHELF: f32 = 4.0 * PITCH;
 
 type Threads = Arc<[Listed]>;
 
+/// What it takes of the window's width now.
+#[must_use]
+pub fn width(main: &Main) -> f32 {
+    if main.sidebar_hidden { RAIL } else { WIDTH }
+}
+
 pub fn view(app: &App, main: &Main, dark: bool) -> El {
     let look = app.look(dark);
     if main.sidebar_hidden {
@@ -133,7 +139,7 @@ fn header(look: &Look, main: &Main) -> El {
         .child(tool(look, "back", &icons::BACK, "Back", back, |app, tx| {
             if let Some(main) = app.main_mut() {
                 main.go(true);
-                composer::focus(tx);
+                composer::focus(main, tx);
             }
         }))
         .child(tool(
@@ -145,7 +151,7 @@ fn header(look: &Look, main: &Main) -> El {
             |app, tx| {
                 if let Some(main) = app.main_mut() {
                     main.go(false);
-                    composer::focus(tx);
+                    composer::focus(main, tx);
                 }
             },
         ))
@@ -231,7 +237,7 @@ fn search(app: &App, look: &Look, main: &Main) -> El {
         |app, tx| {
             if let Some(main) = app.main_mut() {
                 main.new_thread();
-                composer::focus(tx);
+                composer::focus(main, tx);
             }
         },
     );
@@ -497,12 +503,12 @@ fn presses(row: El, server: &Arc<str>, thread: &str) -> El {
     let (of, id) = one();
     let row = row.on_middle_press(move |app: &mut App, tx: &mut Tx| {
         app.open_there(&of, tx, |main| main.open_in_tab(&id));
-        composer::focus(tx);
+        composer::focus_shown(app, tx);
     });
     let (of, id) = one();
     row.on_press(move |app: &mut App, tx: &mut Tx| {
         app.open_there(&of, tx, |main| main.open_row(&id));
-        composer::focus(tx);
+        composer::focus_shown(app, tx);
     })
 }
 
@@ -526,14 +532,14 @@ fn title_field(look: &Look, server: &Arc<str>, title: &TextEdit) -> El {
         .on_submit(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.server_mut(&sent) {
                 main.commit_rename();
-                composer::focus(tx);
+                composer::focus_shown(app, tx);
             }
         })
         .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             let escape = event.key == Key::Escape;
             if escape && let Some(main) = app.server_mut(&dropped) {
                 main.cancel_rename();
-                composer::focus(tx);
+                composer::focus_shown(app, tx);
             }
             escape
         })

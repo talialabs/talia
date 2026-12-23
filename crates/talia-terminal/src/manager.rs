@@ -20,6 +20,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use talia_agent_scope::AgentScopes;
 use talia_contracts_rpc::{TerminalAttachStreamEvent, TerminalSessionStatus};
 use talia_kernel::{Env, FolderLeases, KeyedLocks, ScriptShell};
 use talia_prims::DateTimeUtc;
@@ -59,6 +60,8 @@ pub struct Config {
     pub kill_grace: Duration,
     /// How often the shells are looked at for running commands.
     pub subprocess_poll: Duration,
+    /// Where shells run with a limit on their memory, if that is turned on.
+    pub scopes: AgentScopes,
 }
 
 impl Config {
@@ -77,6 +80,7 @@ impl Config {
             history_byte_limit: 8 * 1024 * 1024,
             kill_grace: Duration::from_secs(1),
             subprocess_poll: Duration::from_secs(1),
+            scopes: AgentScopes::default(),
         }
     }
 }

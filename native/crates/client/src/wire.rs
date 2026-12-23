@@ -40,7 +40,10 @@ pub enum ShellItem {
     #[serde(rename = "cursor")]
     Cursor { sequence: i64 },
     #[serde(rename = "project.updated")]
-    ProjectUpdated { sequence: i64, project: Box<Project> },
+    ProjectUpdated {
+        sequence: i64,
+        project: Box<Project>,
+    },
     #[serde(rename = "project.removed", rename_all = "camelCase")]
     ProjectRemoved { sequence: i64, project_id: String },
     #[serde(rename = "thread.updated")]
@@ -655,6 +658,13 @@ pub struct NativeRef {
 pub struct FileOperation {
     pub path: String,
     pub operation: Option<String>,
+    /// Where a moved file was.
+    #[serde(rename = "oldPath")]
+    pub old_path: Option<String>,
+    #[serde(rename = "fileType")]
+    pub file_type: Option<String>,
+    #[serde(rename = "mimeType")]
+    pub mime_type: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

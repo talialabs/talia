@@ -9,9 +9,9 @@ use std::sync::Arc;
 use rune::{TextEdit, Tx};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::keyboard;
-use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::shell::across::merged;
 use talia_native_client::shell::groups::{Group, groups};
+use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::time::Millis;
 
 use super::{App, Main, Screen};
@@ -302,7 +302,7 @@ impl App {
         };
         let (server, thread) = (Arc::clone(&it.server), it.row.id.clone());
         self.open_there(&server, tx, |main| main.open_thread(&thread));
-        composer::focus(tx);
+        composer::focus_shown(self, tx);
         true
     }
 
@@ -391,6 +391,10 @@ impl App {
 
     /// Brings what a server that is not shown has to say of a press to the screen that is shown.
     pub(super) fn bring_notices(&mut self) {
+        // Behind the pairing screen they wait where they are.
+        if self.main().is_none() {
+            return;
+        }
         let mut said = Vec::new();
         for (_, main) in self.machines.parked_mut() {
             let server = main.environment.clone();

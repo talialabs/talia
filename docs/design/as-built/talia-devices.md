@@ -19,7 +19,10 @@ Upstream: `apps/server/src/device` and `packages/contracts/src/device.ts`.
 - The agents' tools `device_list`, `device_open`, `device_screenshot` and `device_close`
   (`tools.rs`, `service/agent.rs`), with the launcher agents drive a device by (`shim.rs` and
   upstream's `agentDeviceLauncher.mjs`). `tests/upstream/record-tools.sh` records upstream's
-  answers, `tests/it/agents.rs` replays them. A deleted or archived thread's sessions close.
+  answers, `tests/it/agents.rs` replays them. A deleted or archived thread's claims are
+  released by the effect `terminal.cleanup`, which `talia-terminal` runs and tries again while a
+  release fails (`ThreadDeviceClaims`); the devices stay booted and a billed session runs on to
+  its limit, as upstream's does.
 
 - Another machine as a host over SSH (`src/ssh/`): the hosts of the `deviceHosts` setting, added,
   replaced and stopped as it changes; `device.testHost`; the hub and agent daemon started there
@@ -91,12 +94,14 @@ file).
 ## Where it differs
 
 - A hub that does not leave within 30 s of `SIGTERM` is killed, so that the server can always
-  stop. Upstream waits without end.
+  stop. Upstream waits without end. Deliberate, and stays.
 - serve-sim's settings (`/vendor/serve-sim/api`) name the hub's token, which runs commands
   through the hub for whoever has it. Upstream passes it to any reader; here `execToken` is cut
-  out, and settings that cannot be shown to lack the token are not passed on.
-- A host is this machine when its address can be bound to here, not by listing interfaces
-  (an IPv6 link-local address is therefore not recognised).
+  out, and settings that cannot be shown to lack the token are not passed on. Deliberate, and
+  stays.
+- A host is this machine when its address can be bound to here, not by listing interfaces; an
+  IPv6 link-local address cannot be bound by name, so that one is looked for in the list
+  (`getifaddrs`). No test runs that listing, and it was not tried on a Mac.
 - A failed command's output also has `hubToken` cut out.
 - Stopping the server, or dropping a host, gives up the connect or install in progress, and a
   stop of the helpers is given 30 s in all. Upstream interrupts its reconnect but waits for a
@@ -106,7 +111,9 @@ file).
   (`talia-secrets`); one that cannot be read is refused with upstream's message and never
   replaced by another account's.
 - A redirect of a Simlock gateway, Expo or a preview host is not followed; upstream's `fetch`
-  follows it.
+  follows it. `fetch` drops `authorization` and `cookie` when a redirect leaves the origin, but
+  not `expo-session`, so following it as upstream does would take an Expo login to whatever
+  host the answer names.
 - A server that stops gives the sessions at Expo the same 30 s. One not confirmed stopped by
   then is in the record for the next server.
 - The config file an agent's launcher has for an Expo session, with its daemon's token, is
@@ -128,8 +135,6 @@ real `node`, and checks nothing without one).
   `ssh`, a second machine, a gateway or Expo, and the server has no way to be pointed at a
   fake Expo.
 - No launcher for Windows.
-- A close that fails when a thread is deleted or archived is not tried again (upstream's effect
-  worker retries it); the other sessions of the thread still close.
 
 ## Surprises
 

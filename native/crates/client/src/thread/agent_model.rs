@@ -119,9 +119,8 @@ fn dotted(name: &str) -> String {
 /// What a selection says for one option, `ultracode` as the effort it stands for.
 fn stated<'a>(selection: &'a ModelSelection, id: &str, model: Option<&Model>) -> Option<&'a Value> {
     let value = &selection.options.iter().find(|one| one.id == id)?.value;
-    let switch = |model: &Model| {
-        { model.traits.iter() }.any(|one| one.id == "ultracode" && !one.select)
-    };
+    let switch =
+        |model: &Model| { model.traits.iter() }.any(|one| one.id == "ultracode" && !one.select);
     if id == "effort" && value == "ultracode" && model.is_some_and(switch) {
         static XHIGH: std::sync::LazyLock<Value> = std::sync::LazyLock::new(|| "xhigh".into());
         return Some(&XHIGH);
@@ -148,9 +147,8 @@ fn listed_effort(model: &Model, selection: &ModelSelection) -> Option<String> {
                 .find(|choice| choice.is_default)
                 .and_then(|choice| choice.value.as_str()),
         };
-        let found = chosen.and_then(|chosen| {
-            { one.choices.iter() }.find(|choice| choice.value == chosen)
-        });
+        let found =
+            chosen.and_then(|chosen| { one.choices.iter() }.find(|choice| choice.value == chosen));
         match found {
             Some(choice) => Some(choice.label.clone()),
             None => (one.id == "variant").then(|| "Unknown".to_owned()),

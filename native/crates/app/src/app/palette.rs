@@ -7,12 +7,14 @@ use std::sync::Arc;
 
 use rune::{TextEdit, WakeKey};
 use talia_native_client::Call;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::find::{self, Match};
 use talia_native_client::palette::{self as rank, By, Choice, Groups, Hit, Kind};
+use talia_native_client::palette_rest::Target;
 use talia_native_client::settings::Appearance;
-use talia_native_client::connection::State as Connection;
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::shell::groups::Group as Repository;
+use talia_native_client::thread_pulls;
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::time::{Millis, age, millis};
 
@@ -29,6 +31,8 @@ pub struct State {
     open: Option<Palette>,
     /// What this server finds in its messages for the palette of another, which is shown.
     beside: Searcher,
+    /// The threads whose agent session is being restarted.
+    pub(super) restarting: HashSet<String>,
 }
 
 /// What the palette lists from every server, where more than one is saved.
@@ -81,10 +85,23 @@ pub enum Command {
     AddProject,
     ChooseAppearance,
     Appearance(Appearance),
+    WithoutProject,
+    GoToFile,
+    SearchFiles,
+    Pulls,
     Issues,
+    Workflows,
     Usage,
     Settings(Settings),
     ProjectSettings(String),
+    /// Puts `value` on the clipboard and says `done`.
+    Copy {
+        value: String,
+        done: &'static str,
+    },
+    LinkPull,
+    LinkedItems,
+    RestartSession(String),
     /// Of the open thread.
     Act(String, RowAction),
     /// A thread, and the message of it to go to.
@@ -389,7 +406,7 @@ impl Main {
     }
 
     /// The thread the user sees; none while the settings or a page are in front.
-    fn thread_in_front(&self) -> Option<&str> {
+    pub(super) fn thread_in_front(&self) -> Option<&str> {
         let covered = self.settings_page().is_some() || self.page().is_some();
         self.thread_id().filter(|_| !covered)
     }
@@ -443,7 +460,7 @@ impl Main {
                 &["new thread", "chat", "create", "draft"],
             );
             title.clone_into(&mut new.entry.strong);
-            offers.push(new);
+            offers.push(new.keys("chat.newLocal"));
             offers.push(
                 action(
                     Command::ChooseProject,
@@ -453,7 +470,22 @@ impl Main {
                 .more(),
             );
         }
+        if self.can_start_without_project() {
+            let terms = [
+                "new thread",
+                "no project",
+                "without project",
+                "none",
+                "chat",
+            ];
+            let title = "New thread without a project";
+            offers.push(
+                action(Command::WithoutProject, title, &terms).keys("chat.newWithoutProject"),
+            );
+        }
+        offers.extend(self.open_thread_offers());
         offers.extend(self.thread_offers());
+        offers.extend(self.file_offers());
         offers.push(add_project());
         offers.push(
             action(
@@ -471,25 +503,34 @@ impl Main {
             )
             .more(),
         );
+        offers.push(action(Command::Pulls, "Open pull requests", &pulls_terms()));
         offers.push(action(
             Command::Issues,
             "Open issues",
             &["issues", "issue", "bugs", "tracker", "github", "triage"],
         ));
-        offers.push(action(
-            Command::Usage,
-            "Open usage",
-            &[
-                "usage",
-                "use",
-                "tokens",
-                "cost",
-                "spend",
-                "limits",
-                "stats",
-                "analytics",
-            ],
-        ));
+        if self.workflows_on() {
+            let terms = [
+                "workflows",
+                "workflow",
+                "runs",
+                "automation",
+                "definitions",
+                "schedule",
+            ];
+            offers.push(action(Command::Workflows, "Open workflows", &terms));
+        }
+        let terms = [
+            "usage",
+            "use",
+            "tokens",
+            "cost",
+            "spend",
+            "limits",
+            "stats",
+            "analytics",
+        ];
+        offers.push(action(Command::Usage, "Open usage", &terms).keys("usage.open"));
         offers.push(action(
             Command::Settings(Settings::Appearance),
             "Open settings",
@@ -514,6 +555,103 @@ impl Main {
             );
         }
         offers
+    }
+
+    /// Copying, linking and restarting, of the thread in front.
+    fn open_thread_offers(&self) -> Vec<Offer> {
+        let Some(thread) = self.thread_in_front() else {
+            return Vec::new();
+        };
+        let copy = |target: &Target| {
+            let command = Command::Copy {
+                value: target.value.clone(),
+                done: target.done,
+            };
+            action(command, target.title, target.terms).under(&target.value)
+        };
+        let reference = self.reference();
+        let mut offers: Vec<Offer> = { reference.iter() }
+            .map(|one| copy(one).keys("thread.copyReference"))
+            .collect();
+        offers.extend(self.own_link(reference.as_ref()).iter().map(copy));
+        if self.links_pulls() {
+            let terms = ["link", "pull request", "pr", "attach", "stack"];
+            let title = "Link pull request to thread";
+            offers.push(action(Command::LinkPull, title, &terms));
+            // Only where the panel has something to show.
+            if thread_pulls::visible(&self.linked_pulls()).next().is_some() {
+                let terms = ["pull requests", "issues", "linked", "stack", "prs"];
+                offers.push(action(Command::LinkedItems, "Show linked items", &terms));
+            }
+        }
+        if self.can_restart() {
+            let terms = [
+                "restart", "reset", "reload", "agent", "session", "skills", "plugins", "mcp",
+            ];
+            let command = Command::RestartSession(thread.to_owned());
+            offers.push(action(command, "Restart agent session", &terms));
+        }
+        offers
+    }
+
+    /// Going to a file and searching in files, of the thread in front that has a folder.
+    fn file_offers(&self) -> Vec<Offer> {
+        if self.thread_in_front().is_none() || self.project_folder().is_none() {
+            return Vec::new();
+        }
+        let go = [
+            "go to file",
+            "open file",
+            "file picker",
+            "find file",
+            "quick open",
+        ];
+        let search = [
+            "search project",
+            "find in files",
+            "grep",
+            "content search",
+            "text search",
+        ];
+        vec![
+            action(Command::GoToFile, "Go to file", &go).keys("filePicker.toggle"),
+            action(Command::SearchFiles, "Search project contents", &search)
+                .keys("projectSearch.toggle"),
+        ]
+    }
+
+    /// The server has a folder for threads without a project, and a draft can be had to put there.
+    fn can_start_without_project(&self) -> bool {
+        self.scratch_root().is_some() && !self.view.shell.projects.is_empty()
+    }
+
+    /// A new thread without a project (`startScratchThread`). False where there is none.
+    pub(crate) fn new_without_project(&mut self) -> bool {
+        if !self.can_start_without_project() {
+            return false;
+        }
+        let projects = self.view.shell.projects.iter();
+        let scratch = projects
+            .into_iter()
+            .find(|project| self.is_scratch(project))
+            .map(|project| project.id.clone());
+        match scratch {
+            Some(project) => self.new_thread_in(&project),
+            // The server makes the folder the first time; the draft moves there when it has.
+            None => {
+                self.new_thread();
+                self.start_without_project();
+            }
+        }
+        true
+    }
+
+    /// `chat.newLocal`: a new thread in the project the first row of the palette names.
+    pub(crate) fn new_thread_here(&mut self) {
+        match self.project_here() {
+            Some((project, _)) => self.new_thread_in(&project),
+            None => self.new_thread(),
+        }
     }
 
     /// The projects, to go to (`opens`) or to start a thread in.
@@ -559,10 +697,7 @@ impl Main {
                 })
             });
             let command = match newest.max_by_key(|one| one.row.at) {
-                Some(one) => on(
-                    one.there.as_deref(),
-                    Command::Thread(one.id.clone(), None),
-                ),
+                Some(one) => on(one.there.as_deref(), Command::Thread(one.id.clone(), None)),
                 None => on(
                     Some(target.server).filter(|server| *server != shown),
                     Command::NewThread(target.project.id.clone()),
@@ -583,7 +718,11 @@ impl Main {
     /// Every thread the lists show: this server's, and with `over` those of every server.
     fn candidates(&self, over: Option<&Over>) -> Vec<Candidate> {
         fn listed(main: &Main) -> impl Iterator<Item = &Arc<ThreadRow>> {
-            main.view.shell.threads.iter().filter(|thread| thread.listed)
+            main.view
+                .shell
+                .threads
+                .iter()
+                .filter(|thread| thread.listed)
         }
         let Some(over) = over else {
             return listed(self)
@@ -878,6 +1017,32 @@ fn project_offer(command: Command, name: &str, root: &str, others: Vec<String>) 
         },
         terms,
     }
+}
+
+/// What the pull request page is found by: the words of every host, then its own.
+fn pulls_terms() -> [&'static str; 20] {
+    [
+        "pull requests",
+        "prs",
+        "pr",
+        "github",
+        "cursor",
+        "origin",
+        "merge requests",
+        "mrs",
+        "mr",
+        "gitlab",
+        "gitcafe",
+        "tanstack",
+        "source",
+        "forgejo",
+        "bitbucket",
+        "azure",
+        "devops",
+        "review",
+        "merge",
+        "branch",
+    ]
 }
 
 fn add_project() -> Offer {
