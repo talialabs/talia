@@ -17,7 +17,7 @@ use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
 use talia_kernel::{
     DispatchOptions, Dispatched, Dispatcher, ProviderSnapshots, Reads, RecordFilter,
-    ServerLaunches, WorkflowLaunch,
+    ServerLaunches, WorkflowLaunch, WorktreeRestore,
 };
 use talia_kernel::{Env, LinkedEnvironments};
 use talia_model::{ClientCommand, RecordField, Run, RunStatus, ThreadId, ThreadRecords, TurnItem};
@@ -41,6 +41,7 @@ pub(crate) struct Agents {
     pub(crate) reads: Arc<dyn Reads>,
     pub(crate) providers: Option<Arc<dyn ProviderSnapshots>>,
     pub(crate) projects: Arc<dyn ProjectShells>,
+    pub(crate) worktrees: Option<Arc<dyn WorktreeRestore>>,
     /// The user's other environments, for a step that names one.
     pub(crate) linked: Option<Arc<dyn LinkedEnvironments>>,
     /// This server's environment id.
@@ -304,8 +305,20 @@ impl Agents {
             .find_thread(&thread)
             .await
             .map_err(|error| format!("Could not read the thread to continue: {error}"))?;
-        if found.is_none_or(|thread| thread.deleted_at.is_some()) {
+        let Some(found) = found.filter(|thread| thread.deleted_at.is_none()) else {
             return Err(missing());
+        };
+        // Turn start would fail on its own after the send; a replay keeps its
+        // answer. A compaction needs no workspace.
+        let prompt = asked.fields["prompt"].as_str().unwrap_or_default();
+        if !talia_rules::is_compaction_command(prompt, &[])
+            && let Some(worktrees) = &self.worktrees
+            && let Err(error) = worktrees.restore(&found).await
+        {
+            let runs = self.runs(&thread).await?;
+            if !runs.iter().any(|run| run.user_message_id.as_str() == id) {
+                return Err(format!("Could not send to the thread: {error}"));
+            }
         }
         let mut command = json!({
             "type": "message.dispatch",

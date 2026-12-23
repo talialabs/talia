@@ -188,6 +188,7 @@ impl Fake {
             reads: self.clone(),
             providers: None,
             projects: self.clone(),
+            worktrees: None,
             linked: None,
             environment: "here".to_owned(),
         }

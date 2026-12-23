@@ -14,7 +14,7 @@ use talia_contracts_rpc::{
 use talia_kernel::LinkedEnvironments;
 use talia_kernel::{
     Dispatcher, Env, IssueActions, ProviderSnapshots, PullRequestActions, Reads, ServerLaunches,
-    SettingsReader,
+    SettingsReader, WorktreeRestore,
 };
 use talia_prims::Zone;
 use talia_shell::ProjectShells;
@@ -46,6 +46,7 @@ pub(crate) struct Ports {
     pub(crate) reads: Want<dyn Reads>,
     pub(crate) providers: Want<dyn ProviderSnapshots>,
     pub(crate) projects: Want<dyn ProjectShells>,
+    pub(crate) worktrees: Want<dyn WorktreeRestore>,
     pub(crate) linked: Want<dyn LinkedEnvironments>,
     pub(crate) issues: Want<dyn IssueActions>,
     pub(crate) pull_requests: Want<dyn PullRequestActions>,
@@ -123,6 +124,7 @@ impl Service {
             reads: ports.reads.get()?.clone(),
             providers: ports.providers.get().cloned(),
             projects: ports.projects.get()?.clone(),
+            worktrees: ports.worktrees.get().cloned(),
             linked: ports.linked.get().cloned(),
             environment,
         })
