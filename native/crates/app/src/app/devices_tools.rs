@@ -8,12 +8,22 @@ use std::collections::{HashMap, HashSet};
 use rune::TextEdit;
 use serde_json::Value;
 use talia_native_client::Refusal;
-use talia_native_client::client::{Call, NOT_REACHED};
+use talia_native_client::browser::stream::Seen;
+use talia_native_client::client::{Action as Ask, Call, NOT_REACHED};
+use talia_native_client::devices::hub::{self, Element, Entry};
 use talia_native_client::devices::tools::{self, Action, Decision, Detail};
 use talia_native_client::devices::{Platform, Target};
 
 use super::Main;
 use super::notices::Notice;
+
+/// The numbers of what is followed on a device hub start here, apart from the screens'.
+pub const HUB: u64 = 1 << 48;
+
+/// What is followed, by its place in [`Shown::follows`].
+const FRONT: usize = 0;
+const LOG: usize = 1;
+const FRAMES: usize = 2;
 
 /// What is shown of one device.
 #[derive(Default)]
@@ -61,6 +71,15 @@ pub struct Shown {
     pub url: TextEdit,
     pub launch: TextEdit,
     pub push: TextEdit,
+    follows: [Option<(u64, hub::Follow)>; 3],
+    /// The app in front as the hub's stream says, once it has.
+    front: Option<Option<String>>,
+    /// The event log is unfolded.
+    pub log_open: bool,
+    pub log: Vec<Entry>,
+    /// The frames of the elements are drawn over the screen.
+    pub overlay: bool,
+    pub elements: Vec<Element>,
 }
 
 impl Default for Shown {
@@ -78,6 +97,12 @@ impl Default for Shown {
             url: TextEdit::new(""),
             launch: TextEdit::new(""),
             push: TextEdit::new(""),
+            follows: [None, None, None],
+            front: None,
+            log_open: false,
+            log: Vec::new(),
+            overlay: false,
+            elements: Vec::new(),
         }
     }
 }
@@ -86,6 +111,7 @@ impl Default for Shown {
 #[derive(Default)]
 pub struct State {
     reads: u64,
+    follows: u64,
     /// Devices something is being done to.
     busy: HashSet<Target>,
     /// Why the last thing done to a device did not work.
@@ -102,9 +128,12 @@ impl Main {
             host.is_some_and(|host| host.kind.runs_commands())
         });
         if self.device.tools.target.as_ref() == wanted {
-            return;
+            return self.follow_device_hub();
         }
         let wanted = wanted.cloned();
+        for slot in 0..self.device.tools.follows.len() {
+            self.unfollow_hub(slot);
+        }
         self.device.tools = Shown {
             target: wanted.clone(),
             width: self.device.tools.width,
@@ -113,6 +142,86 @@ impl Main {
         if let Some(target) = wanted {
             self.read_device(target);
         }
+        self.follow_device_hub();
+    }
+
+    /// Follows on the hub what is looked at now, and nothing else.
+    fn follow_device_hub(&mut self) {
+        let tools = &self.device.tools;
+        let platform = self.device.live.as_ref().map(|live| live.platform);
+        let wanted = match tools.target.as_ref().zip(platform) {
+            Some((target, platform)) => {
+                let ios = platform == Platform::Ios;
+                [
+                    ios.then(|| hub::front(target)),
+                    (ios && tools.panel && tools.log_open).then(|| hub::log(target)),
+                    tools.overlay.then(|| hub::elements_of(target, platform)),
+                ]
+            }
+            None => [None, None, None],
+        };
+        for (slot, wanted) in wanted.into_iter().enumerate() {
+            let now = self.device.tools.follows[slot].as_ref().map(|one| &one.1);
+            if now == wanted.as_ref() {
+                continue;
+            }
+            self.unfollow_hub(slot);
+            if let Some(follow) = wanted {
+                self.devices_tools.follows += 1;
+                let number = HUB + self.devices_tools.follows;
+                self.device.tools.follows[slot] = Some((number, follow.clone()));
+                self.act(Ask::DeviceHub { number, follow });
+            }
+        }
+    }
+
+    /// Gives one up, with what it has brought.
+    fn unfollow_hub(&mut self, slot: usize) {
+        let Some((number, _)) = self.device.tools.follows[slot].take() else {
+            return;
+        };
+        match slot {
+            FRONT => self.device.tools.front = None,
+            LOG => self.device.tools.log.clear(),
+            _ => self.device.tools.elements.clear(),
+        }
+        self.act(Ask::Unwatch { number });
+    }
+
+    pub(super) fn device_hub_seen(&mut self, number: u64, seen: &Seen) {
+        let platform = self.device.live.as_ref().map(|live| live.platform);
+        let tools = &mut self.device.tools;
+        let slot =
+            (tools.follows.iter()).position(|one| one.as_ref().is_some_and(|one| one.0 == number));
+        let (Some(slot), Seen::Said(value), Some(platform)) = (slot, seen, platform) else {
+            return;
+        };
+        match slot {
+            FRONT => {
+                if let Some(app) = hub::front_app(value) {
+                    tools.front = Some(app);
+                }
+            }
+            LOG => hub::append(&mut tools.log, value),
+            FRAMES => tools.elements = hub::elements(platform, value),
+            _ => {}
+        }
+    }
+
+    pub fn toggle_device_panel(&mut self) {
+        self.device.tools.menu = None;
+        self.device.tools.panel = !self.device.tools.panel;
+        self.follow_device_hub();
+    }
+
+    pub fn toggle_device_log(&mut self) {
+        self.device.tools.log_open = !self.device.tools.log_open;
+        self.follow_device_hub();
+    }
+
+    pub fn toggle_device_overlay(&mut self) {
+        self.device.tools.overlay = !self.device.tools.overlay;
+        self.follow_device_hub();
     }
 
     fn read_device(&mut self, target: Target) {
@@ -160,7 +269,10 @@ impl Main {
     /// The app in front of the shown device.
     #[must_use]
     pub fn device_front_app(&self) -> Option<&str> {
-        self.device.tools.reading.detail.as_ref()?.app.as_deref()
+        match &self.device.tools.front {
+            Some(app) => app.as_deref(),
+            None => self.device.tools.reading.detail.as_ref()?.app.as_deref(),
+        }
     }
 
     /// Does one thing to the shown device.
@@ -231,7 +343,7 @@ impl Main {
         let Some(detail) = Detail::read(value) else {
             return;
         };
-        self.each_pane(|main| {
+        self.every_pane(|main| {
             if main.device.tools.target.as_ref() == Some(target) {
                 // What a read still on its way says is older than this.
                 main.devices_tools.reads += 1;

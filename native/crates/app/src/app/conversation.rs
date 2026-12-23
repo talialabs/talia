@@ -10,16 +10,16 @@ use talia_native_client::attached::{Decoded, File, Source};
 use talia_native_client::file_link::Target;
 use talia_native_client::retry::{self, Failed};
 use talia_native_client::thread::Kind;
-use talia_native_client::{Call, NOT_REACHED, Refusal, attached, commands, file_link};
+use talia_native_client::{Call, NOT_REACHED, Refusal, attached, commands, commits, file_link};
 
 use super::Main;
 use super::right::Surface;
+use crate::app::Notice;
 
 /// Twice the points a picture takes in the conversation at most.
 const SMALL: (u32, u32) = (1200, 768);
-/// Of a picture opened over the window.
+/// A picture opened in the panel.
 const LARGE: u32 = 2400;
-
 /// A picture of a sent message.
 #[derive(Clone)]
 pub enum Loaded {
@@ -52,16 +52,8 @@ pub struct Picture {
     pub copyable: Option<Image>,
 }
 
-/// The picture that is open over the window.
-struct Preview {
-    id: String,
-    name: String,
-    /// The small one until the large one is made.
-    picture: Picture,
-}
-
 impl Picture {
-    fn of(file: Arc<[u8]>, decoded: Decoded) -> Self {
+    pub(super) fn of(file: Arc<[u8]>, decoded: Decoded) -> Self {
         let (width, height) = decoded.natural;
         #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
         let natural = (width.max(1) as f32, height.max(1) as f32);
@@ -79,7 +71,7 @@ fn small(file: &[u8]) -> Option<Decoded> {
     decode(file, SMALL.0, SMALL.1)
 }
 
-fn large(file: &[u8]) -> Option<Decoded> {
+pub(super) fn large(file: &[u8]) -> Option<Decoded> {
     decode(file, LARGE, LARGE)
 }
 
@@ -103,21 +95,18 @@ pub struct State {
     /// The run that was sent again. It stays so until the server says how it goes on, so that a
     /// slow one gives no second press.
     retrying: Option<String>,
+    /// The runs whose workspace is asked to be prepared again.
+    preparing: HashSet<String>,
     /// By attachment.
     pictures: HashMap<String, Loaded>,
     /// Counts what came, so that rows are drawn again.
     arrived: u64,
-    preview: Option<Preview>,
+    /// The picture of the message field that is ready to be copied.
+    attached: Option<(Arc<[u8]>, Image)>,
     /// Makes what the clipboard takes.
     images: Option<ImageCache>,
     /// The thread whose pictures are kept.
     pictures_of: Option<String>,
-    /// By folder and path.
-    files: HashMap<(String, String), Opened>,
-    /// The line each path was last opened at.
-    lines: HashMap<String, u32>,
-    /// The line to scroll to, once it is there.
-    jump: Option<u32>,
 }
 
 /// The strip over the message field that says why the last run failed.
@@ -142,11 +131,49 @@ impl Main {
         let thread = self.thread().filter(|thread| thread.id == row.id);
         let retry = thread.and_then(retry::failed);
         let under_way = self.conversation.retrying.as_ref();
+        let asked = |it: &Failed| {
+            under_way.is_some_and(|run| it.run == *run) || self.is_preparing_again(&it.run)
+        };
         Some(Failure {
             words: retry::readable(error),
-            retrying: under_way.is_some_and(|run| retry.as_ref().is_some_and(|it| it.run == *run)),
+            retrying: retry.as_ref().is_some_and(asked),
             retry,
         })
+    }
+
+    /// The run of the open thread stopped while its workspace was prepared, and can do that again.
+    #[must_use]
+    pub fn can_prepare_again(&self, run: &str) -> bool {
+        let runs = self.thread().map(|thread| &thread.runs);
+        runs.is_some_and(|runs| { runs.iter() }.any(|one| one.id == run && one.retry_preparation))
+    }
+
+    #[must_use]
+    pub fn is_preparing_again(&self, run: &str) -> bool {
+        self.conversation.preparing.contains(run)
+    }
+
+    /// `prepared-run.retry`: the same run, from the making of its workspace.
+    pub fn prepare_again(&mut self, run: &str) {
+        let Some(thread) = self.thread().map(|thread| thread.id.clone()) else {
+            return;
+        };
+        if !self.conversation.preparing.insert(run.to_owned()) {
+            return;
+        }
+        // Its button is off until the answer.
+        self.each_pane(Self::refold);
+        let id = self.new_id("command");
+        let command = retry::prepare_again(&id, &thread, run);
+        let run = run.to_owned();
+        self.call(Call::command(command), move |main, answer| {
+            main.conversation.preparing.remove(&run);
+            main.each_pane(Self::refold);
+            if let Err(refusal) = answer {
+                let why = commits::refusal_words(&refusal);
+                main.notify(Notice::error("Could not retry workspace preparation").text(why));
+            }
+        });
     }
 
     /// Sends the failed run's message again, with the model and access the field stands at.
@@ -157,6 +184,11 @@ impl Main {
         let (Some(failed), Some(row)) = (failure.retry, self.thread_row().cloned()) else {
             return;
         };
+        // A run whose workspace failed has no turn to send again: its preparation is.
+        if self.can_prepare_again(&failed.run) {
+            self.prepare_again(&failed.run);
+            return;
+        }
         let (model, access) = self.take_changes(Some(&row));
         let id = self.new_id("command");
         let message = retry::payload(&id, &row.id, &failed, model.as_ref());
@@ -214,7 +246,7 @@ impl Main {
         if self.conversation.pictures_of.as_ref() != Some(&thread.id) {
             self.conversation.pictures_of = Some(thread.id.clone());
             self.conversation.pictures.clear();
-            self.conversation.preview = None;
+            self.forget_viewed();
         }
         let wanted: Vec<String> = { thread.items.iter() }
             .filter_map(|item| match &item.kind {
@@ -307,53 +339,23 @@ impl Main {
             })
     }
 
-    pub fn preview_picture(&mut self, id: &str) {
-        let Some(Loaded::Ready(picture)) = self.conversation.pictures.get(id) else {
+    /// The same for a picture that goes with the message being written.
+    pub fn arm_attached(&mut self, file: &Arc<[u8]>) {
+        if self.armed_attached(file).is_some() {
             return;
-        };
-        let picture = picture.clone();
-        let file = Source::File(Arc::clone(&picture.file));
-        let name = self.thread().and_then(|thread| {
-            { thread.items.iter() }.find_map(|item| match &item.kind {
-                Kind::User { attachments, .. } => attached::attached(attachments)
-                    .into_iter()
-                    .find(|one| one.id == id)
-                    .map(|one| one.name),
-                _ => None,
-            })
-        });
-        let name = name.unwrap_or_default();
-        let id = id.to_owned();
-        self.conversation.preview = Some(Preview {
-            id: id.clone(),
-            name,
-            picture,
-        });
-        self.get_file(file, large, move |main, file| {
-            let preview = main.conversation.preview.as_mut();
-            if let Some(preview) = preview.filter(|preview| preview.id == id)
-                && let Ok(File {
-                    bytes,
-                    decoded: Some(decoded),
-                }) = file
-            {
-                let copyable = preview.picture.copyable.take();
-                preview.picture = Picture {
-                    copyable,
-                    ..Picture::of(bytes, decoded)
-                };
-            }
-        });
+        }
+        let conversation = &mut self.conversation;
+        let images = conversation
+            .images
+            .get_or_insert_with(|| ImageCache::new(Arc::new(|| {})));
+        let image = images.load(Arc::clone(file));
+        conversation.attached = Some((Arc::clone(file), image));
     }
 
     #[must_use]
-    pub fn previewed(&self) -> Option<(&str, &Picture)> {
-        let preview = self.conversation.preview.as_ref();
-        preview.map(|preview| (preview.name.as_str(), &preview.picture))
-    }
-
-    pub fn close_preview(&mut self) {
-        self.conversation.preview = None;
+    pub fn armed_attached(&self, file: &Arc<[u8]>) -> Option<&Image> {
+        let (of, image) = self.conversation.attached.as_ref()?;
+        Arc::ptr_eq(of, file).then_some(image)
     }
 
     fn folder(&self) -> Option<String> {
@@ -386,22 +388,27 @@ impl Main {
     }
 
     fn reread_in(&mut self, cwd: Option<String>, path: &str, line: Option<u32>) {
-        if let Some(cwd) = cwd {
-            self.conversation.files.remove(&(cwd, path.to_owned()));
-        }
-        match line {
-            Some(line) => self.conversation.lines.insert(path.to_owned(), line),
-            None => self.conversation.lines.remove(path),
+        let Some(cwd) = cwd else {
+            return;
         };
-        self.conversation.jump = line;
+        let key = (cwd, path.to_owned());
+        self.file_tools.files.remove(&key);
+        for lines in [&mut self.file_tools.lines, &mut self.file_tools.jumps] {
+            match line {
+                Some(line) => lines.insert(key.clone(), line),
+                None => lines.remove(&key),
+            };
+        }
     }
 
-    /// Reads the file of the tab that is shown, if it is not here. Only the panel beside the pane
-    /// with the keyboard is drawn: a file of another one is not shown, and what is typed in it is
-    /// written as it is left.
+    /// Reads the file the pane shows, if it is not here.
     pub(super) fn load_shown_file(&mut self) {
-        if !self.has_panel() || self.follow_file_tools() {
+        if self.follow_file_tools() {
             return;
+        }
+        if let Some(Surface::Attachment { id, name }) = self.surface() {
+            let (id, name) = (id.clone(), name.clone());
+            return self.load_attachment(id, name);
         }
         let Some(Surface::File(path)) = self.surface() else {
             return;
@@ -411,22 +418,22 @@ impl Main {
             return;
         };
         let key = (cwd, path);
-        if self.conversation.files.contains_key(&key) {
+        if self.file_tools.files.contains_key(&key) {
             return;
         }
         let call = file_link::read(&key.0, &key.1);
-        self.conversation.files.insert(key.clone(), Opened::Loading);
+        self.file_tools.files.insert(key.clone(), Opened::Loading);
         let at = self.writes_of(&key);
         self.call(call, move |main, answer| match answer {
             _ if main.passed_by_a_write(&key, at) => {}
             Ok(value) => main.keep_file(key, &value),
             // Asked again when the connection is back.
             Err(refusal) if refusal.tag == NOT_REACHED => {
-                main.conversation.files.remove(&key);
+                main.file_tools.files.remove(&key);
             }
             Err(refusal) => {
                 main.file_unreadable(&key);
-                main.conversation
+                main.file_tools
                     .files
                     .insert(key, Opened::Failed(refusal.text));
             }
@@ -442,15 +449,15 @@ impl Main {
             },
             None => Opened::Failed("The file cannot be read.".to_owned()),
         };
-        self.conversation.files.insert(key.clone(), opened);
-        self.file_read_again(&key.1);
-        self.load_markdown_pictures();
+        self.file_tools.files.insert(key.clone(), opened);
+        self.file_read_again(&key);
+        self.every_pane(Self::load_markdown_pictures);
         self.file_read(&key, answer);
     }
 
     /// Reads a file that is here once more: it may have changed. What is here is shown meanwhile.
     pub(super) fn refresh_file(&mut self, key: &(String, String)) {
-        if !matches!(self.conversation.files.get(key), Some(Opened::Ready { .. })) {
+        if !matches!(self.file_tools.files.get(key), Some(Opened::Ready { .. })) {
             return;
         }
         let key = key.clone();
@@ -464,7 +471,7 @@ impl Main {
                 Err(refusal) if refusal.tag == NOT_REACHED => {}
                 Err(refusal) => {
                     main.file_unreadable(&key);
-                    main.conversation
+                    main.file_tools
                         .files
                         .insert(key, Opened::Failed(refusal.text));
                 }
@@ -478,7 +485,7 @@ impl Main {
         if self.writes_of(key) == at {
             return false;
         }
-        if matches!(self.conversation.files.get(key), Some(Opened::Loading)) {
+        if matches!(self.file_tools.files.get(key), Some(Opened::Loading)) {
             self.read_file_again(key);
         }
         true
@@ -491,40 +498,52 @@ impl Main {
             text: contents.into(),
             truncated: false,
         };
-        self.conversation.files.insert(key.clone(), opened);
-        self.file_read_again(&key.1);
+        self.file_tools.files.insert(key.clone(), opened);
+        self.file_read_again(key);
     }
 
     /// Forgets what a file said and reads it again if it is shown.
     pub(super) fn read_file_again(&mut self, key: &(String, String)) {
-        self.conversation.files.remove(key);
-        self.load_shown_file();
+        self.file_tools.files.remove(key);
+        self.every_pane(Self::load_shown_file);
     }
 
     pub(super) fn forget_file(&mut self, path: &str) {
         if let Some(cwd) = self.folder() {
-            self.conversation.files.remove(&(cwd, path.to_owned()));
+            self.file_tools.files.remove(&(cwd, path.to_owned()));
+        }
+    }
+
+    /// The tab of a file of a thread was closed. Another thread of the same folder may show it.
+    pub(super) fn forget_file_of(&mut self, thread: &str, path: &str) {
+        let row = { self.view.shell.thread(thread) }.map(|row| &**row);
+        let Some(row) = row.or_else(|| self.threads.row(thread)) else {
+            return;
+        };
+        let key = (row.cwd.clone(), path.to_owned());
+        if !self.is_file_shown(&key) {
+            self.file_tools.files.remove(&key);
+            self.browse.file.close_find(&key);
         }
     }
 
     #[must_use]
     pub fn opened_file(&self, path: &str) -> Option<&Opened> {
         let key = (self.folder()?, path.to_owned());
-        self.conversation.files.get(&key)
+        self.file_tools.files.get(&key)
     }
 
     #[must_use]
     pub fn opened_line(&self, path: &str) -> Option<u32> {
-        self.conversation.lines.get(path).copied()
+        let key = (self.folder()?, path.to_owned());
+        self.file_tools.lines.get(&key).copied()
     }
 
-    /// The line to scroll to now, once.
+    /// The line of the pane's file to scroll to now, once.
     pub(super) fn take_jump(&mut self) -> Option<u32> {
-        let Some(Surface::File(path)) = self.surface() else {
-            return None;
-        };
-        match self.opened_file(path) {
-            Some(Opened::Ready { .. }) => self.conversation.jump.take(),
+        let key = self.file.clone()?;
+        match self.file_tools.files.get(&key) {
+            Some(Opened::Ready { .. }) => self.file_tools.jumps.remove(&key),
             _ => None,
         }
     }

@@ -3,11 +3,12 @@
 
 use rune::{El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, icon, row, text};
 use talia_native_client::catalog::{MODES, chosen};
+use talia_native_client::many;
 
 use crate::app::{App, Main};
 use crate::field::Menu;
-use crate::icons;
 use crate::look::{Look, TINY, TINY_MEDIUM};
+use crate::{icons, model_picker_view};
 
 /// The words of an access mode.
 fn access_words(mode: &str) -> &'static str {
@@ -25,20 +26,25 @@ pub(crate) fn access_sign(mode: &str) -> &'static Icon {
     }
 }
 
-fn part(look: &Look, sign: Option<&'static Icon>, words: &str) -> El {
-    let tint = if sign.is_some_and(|sign| std::ptr::eq(sign, &icons::CLAUDE)) {
-        look.claude
-    } else {
-        look.muted
+fn part(look: &Look, signs: &[&'static Icon], words: &str) -> El {
+    let drawn = |sign: &&'static Icon| {
+        let claude = std::ptr::eq(*sign, &icons::CLAUDE);
+        let tint = if claude { look.claude } else { look.muted };
+        icon(sign, 13.0).color(tint)
     };
+    let words = (!words.is_empty()).then(|| {
+        let words = text(words).font(TINY_MEDIUM).color(look.muted);
+        // Cut off where the line has no room for them.
+        words.truncate().shrink().min_w(0.0)
+    });
     row()
         .h(22.0)
         .px(5.0)
         .gap(5.0)
         .radius(6.0)
         .items_center()
-        .children(sign.map(|sign| icon(sign, 13.0).color(tint)))
-        .children((!words.is_empty()).then(|| text(words).font(TINY_MEDIUM).color(look.muted)))
+        .children(signs.iter().map(drawn))
+        .children(words)
 }
 
 /// A part of the line that opens a list.
@@ -47,11 +53,11 @@ fn opens(
     main: &Main,
     menu: Menu,
     name: &str,
-    sign: Option<&'static Icon>,
+    signs: &[&'static Icon],
     (words, shown): (&str, &str),
 ) -> El {
     let hint = shown.is_empty().then(|| words.to_owned());
-    let part = part(look, sign, shown);
+    let part = part(look, signs, shown);
     { hint.into_iter() }
         .fold(part, El::help)
         .key(name.to_lowercase())
@@ -59,22 +65,29 @@ fn opens(
         .focusable(true)
         .label(format!("{name}: {words}"))
         .expanded(main.menu() == Some(menu))
-        .on_press(move |app: &mut App| {
+        .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.open_menu(menu);
+                // The list of models is searched at once.
+                if main.menu() == Some(Menu::Model) {
+                    tx.focus_when_shown(model_picker_view::SEARCH, false);
+                }
             }
         })
 }
 
+/// A part with its sign alone, which the names of the branch and the model are cut down to.
+const SIGN: f32 = 23.0;
+
 /// `narrow`: the names of the choices are left to the screen reader and the hint.
 pub fn line(look: &Look, main: &Main, details: bool, narrow: bool) -> El {
-    let opens = |menu, name: &str, sign, words: &str| {
+    let opens = |menu, name: &str, signs: &[&'static Icon], words: &str| {
         let shown = if narrow && menu != Menu::Model {
             ""
         } else {
             words
         };
-        opens(look, main, menu, name, sign, (words, shown))
+        opens(look, main, menu, name, signs, (words, shown))
     };
     let line = row().h(30.0).px(12.0).gap(8.0).items_center().justify_end();
     let Some((thread, selection)) = main.thread_row().zip(main.selection()) else {
@@ -82,7 +95,13 @@ pub fn line(look: &Look, main: &Main, details: bool, narrow: bool) -> El {
     };
     let access = main.access().unwrap_or("approval-required");
     let model = main.catalog().model(selection);
-    let model_words = model.map_or(thread.model.as_str(), |model| model.short.as_str());
+    let several = main.several_models();
+    let names: Option<Vec<&str>> =
+        several.map(|several| several.iter().map(|one| main.model_name(one)).collect());
+    let model_words = match &names {
+        Some(names) => many::label(names),
+        None => model.map_or_else(|| thread.model.clone(), |model| model.short.clone()),
+    };
     // The effort, or what comes first.
     let option = model.and_then(|model| {
         let effort = model
@@ -92,23 +111,42 @@ pub fn line(look: &Look, main: &Main, details: bool, narrow: bool) -> El {
         let one = effort.or(model.traits.first())?;
         Some(chosen(selection, one)?.label.as_str())
     });
-    let agent = if selection.instance_id == "claudeAgent" {
-        &icons::CLAUDE
-    } else {
-        &icons::AGENT
+    let agent = |instance: &str| {
+        if instance == "claudeAgent" {
+            &icons::CLAUDE
+        } else {
+            &icons::AGENT
+        }
+    };
+    // Several models: the signs of the first three, as the web app's.
+    let agents: Vec<&'static Icon> = match several {
+        Some(several) => several
+            .iter()
+            .take(3)
+            .map(|one| agent(&one.instance_id))
+            .collect(),
+        None => vec![agent(&selection.instance_id)],
     };
     let here = !details && !thread.cwd.is_empty();
-    let branch = main
-        .branch()
-        .filter(|_| here)
-        .map(|words| opens(Menu::Branch, "Branch", Some(&icons::BRANCH), words).shrink());
+    let branch = main.branch().filter(|_| here).map(|words| {
+        let part = opens(Menu::Branch, "Branch", &[&icons::BRANCH], words);
+        part.shrink().min_w(SIGN)
+    });
     line.children(branch)
-        .child(opens(Menu::Model, "Model", Some(agent), model_words))
-        .children(option.map(|words| opens(Menu::Options, "Effort", Some(&icons::GAUGE), words)))
+        .child({
+            let part = opens(Menu::Model, "Model", &agents, &model_words);
+            let part = part.shrink().min_w(SIGN);
+            match &names {
+                // All of them, where the words say "2 more".
+                Some(names) => part.label(format!("Model: {}", names.join(", "))),
+                None => part,
+            }
+        })
+        .children(option.map(|words| opens(Menu::Options, "Effort", &[&icons::GAUGE], words)))
         .child(opens(
             Menu::Access,
             "Access",
-            Some(access_sign(access)),
+            &[access_sign(access)],
             access_words(access),
         ))
 }
@@ -159,31 +197,9 @@ pub fn menu(look: &Look, main: &Main) -> Option<El> {
     let menu = main.menu()?;
     let selection = main.selection()?;
     let provider = main.catalog().provider(&selection.instance_id);
-    let providers = &main.catalog().providers;
     let mut rows = Vec::new();
     let name = match menu {
-        Menu::Model => {
-            for one in providers {
-                // A name over each provider's models, once there is a choice of providers.
-                if providers.len() > 1 {
-                    rows.push(heading(look, &one.name));
-                }
-                let own = one.instance == selection.instance_id;
-                for model in &one.models {
-                    let (instance, slug) = (one.instance.clone(), model.slug.clone());
-                    let on = own && model.slug == selection.model;
-                    let key = if own {
-                        format!("model:{slug}")
-                    } else {
-                        format!("model:{instance}:{slug}")
-                    };
-                    rows.push(item(look, key, &model.name, on, move |main| {
-                        main.choose_model(&instance, &slug);
-                    }));
-                }
-            }
-            "Model"
-        }
+        Menu::Model => return Some(model_picker_view::view(look, main)),
         Menu::Options => {
             let traits = main
                 .catalog()
@@ -205,8 +221,16 @@ pub fn menu(look: &Look, main: &Main) -> Option<El> {
         }
         Menu::Access => {
             let access = main.access();
+            // Of several models the list offers what any of them takes.
+            let any = main.several_models().zip(access).map(|(several, access)| {
+                many::access(main.server_config().value(), several, access).0
+            });
             for (mode, words) in MODES {
-                if provider.is_some_and(|provider| !provider.modes.contains(&mode)) {
+                let taken = match &any {
+                    Some(modes) => modes.contains(&mode),
+                    None => provider.is_none_or(|provider| provider.modes.contains(&mode)),
+                };
+                if !taken {
                     continue;
                 }
                 let on = access == Some(mode);

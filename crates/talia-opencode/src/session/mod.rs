@@ -34,6 +34,8 @@ use crate::client::{Client, ClientError};
 use crate::usage::Usage;
 
 pub(crate) use open::open;
+pub(crate) use records::time;
+pub(crate) use subagents::child_thread;
 
 /// What the events of one change go into.
 pub(crate) struct Out {

@@ -5,15 +5,16 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
-use serde_json::Value;
+use serde_json::{Value, json};
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main, Server};
 use talia_native::menu;
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::send::Picture;
+use talia_native_client::shortcuts::{self, Rule};
 use talia_native_client::{Action, Session, Store};
 
-use crate::{scene, settle};
+use crate::{beside, scene, settle};
 
 /// ⌘ on a Mac and Ctrl elsewhere, with a letter.
 fn command(letter: char) -> KeyEvent {
@@ -89,13 +90,13 @@ fn the_diff_is_opened_the_panel_hidden_and_the_tab_closed() {
     let mut runtime = scene("tools");
     press(&mut runtime, command('d'));
     assert_eq!(main_of(&runtime).surface(), Some(&Surface::Diff));
-    assert!(runtime.find("right-panel").is_some());
+    assert!(!beside::shown(&runtime).is_empty());
     press(&mut runtime, alt(command('b')));
-    assert!(runtime.find("right-panel").is_none());
+    assert!(beside::shown(&runtime).is_empty());
     press(&mut runtime, alt(command('b')));
-    assert!(runtime.find("right-panel").is_some());
+    assert!(!beside::shown(&runtime).is_empty());
     press(&mut runtime, command('w'));
-    assert!(runtime.find("right-panel").is_none());
+    assert!(beside::shown(&runtime).is_empty());
     assert_eq!(main_of(&runtime).surface(), None);
 }
 
@@ -107,7 +108,7 @@ fn a_terminal_is_opened_and_hidden() {
         let main = main_of(&runtime);
         let terminal = main.held_terminal().expect("a terminal").to_owned();
         assert_eq!(main.panes().len(), 2, "below its thread");
-        assert!(runtime.find("right-panel").is_none());
+        assert!(beside::shown(&runtime).is_empty());
         // The terminal has the keyboard now: the app's key is pressed from outside it.
         runtime.update(|_, tx| tx.blur());
         press(&mut runtime, key.clone());
@@ -138,30 +139,31 @@ fn typed(letter: char) -> KeyEvent {
 fn the_letters_of_the_launcher_open_what_they_stand_by() {
     for (letter, terminal) in [('t', true), ('d', false)] {
         let mut runtime = scene("tools");
-        press(&mut runtime, command('d'));
-        runtime.click("add-surface");
-        settle(&mut runtime);
+        beside::new_tab(&mut runtime);
+        assert!(runtime.find("open:d").is_some());
         press(&mut runtime, typed(letter));
-        assert_eq!(main_of(&runtime).held_terminal().is_some(), terminal);
-        assert_eq!(main_of(&runtime).surface(), Some(&Surface::Diff));
-        assert!(runtime.find("open:diff").is_none(), "the launcher is gone");
+        let main = main_of(&runtime);
+        assert_eq!(main.held_terminal().is_some(), terminal);
+        assert_eq!(main.surface() == Some(&Surface::Diff), !terminal);
+        // It has taken the new tab's place.
+        assert_eq!(main.panes().len(), 1);
+        assert_eq!(main.tab_pane().expect("tabs").tabs.len(), 2);
+        assert!(runtime.find("open:d").is_none());
     }
 }
 
 #[test]
 fn p_in_the_launcher_opens_the_threads_pull_request() {
     let mut runtime = scene("pull");
-    runtime.click("add-surface");
-    settle(&mut runtime);
-    // Of another tab: the page itself is not what is asked for.
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
         main.open_diff();
     });
     settle(&mut runtime);
-    runtime.click("add-surface");
-    settle(&mut runtime);
+    beside::new_tab(&mut runtime);
+    // It has a tab already, which is gone to; the new one closes.
     press(&mut runtime, typed('p'));
+    assert!(runtime.find("new-tab-list").is_none());
     let surface = main_of(&runtime).surface().cloned();
     assert!(
         matches!(surface, Some(Surface::PullRequest { number: 12, .. })),
@@ -173,11 +175,11 @@ fn p_in_the_launcher_opens_the_threads_pull_request() {
 fn a_letter_typed_elsewhere_opens_nothing() {
     let mut runtime = scene("tools");
     press(&mut runtime, command('d'));
-    runtime.click("add-surface");
-    settle(&mut runtime);
+    beside::new_tab(&mut runtime);
     runtime.click("message");
     press(&mut runtime, typed('t'));
-    assert_eq!(main_of(&runtime).surface(), Some(&Surface::Diff));
+    assert_eq!(main_of(&runtime).held_terminal(), None);
+    assert!(runtime.find("new-tab-list").is_some());
     assert_eq!(&*main_of(&runtime).draft.text, "t");
 }
 
@@ -185,16 +187,15 @@ fn a_letter_typed_elsewhere_opens_nothing() {
 fn escape_puts_the_launcher_away() {
     let mut runtime = scene("tools");
     press(&mut runtime, command('d'));
-    runtime.click("add-surface");
-    settle(&mut runtime);
-    assert!(runtime.find("open:diff").is_some());
+    beside::new_tab(&mut runtime);
+    assert!(runtime.find("open:d").is_some());
     press(&mut runtime, KeyEvent::from(Key::Escape));
-    assert!(runtime.find("open:diff").is_none());
+    assert!(runtime.find("open:d").is_none());
     assert_eq!(main_of(&runtime).surface(), Some(&Surface::Diff));
 }
 
 fn pick(runtime: &mut Runtime<App>, title: &str) {
-    let items = menu::items(true);
+    let items = menu::items(true, false, shortcuts::defaults());
     let item = items.iter().find(|item| item.title() == title);
     let item = item.unwrap_or_else(|| panic!("no entry {title}"));
     runtime.update(|app, tx| assert!(item.invoke(app, tx), "{title} is off"));
@@ -203,7 +204,7 @@ fn pick(runtime: &mut Runtime<App>, title: &str) {
 
 #[test]
 fn every_entry_of_the_menu_bar_does_something() {
-    for item in menu::items(true) {
+    for item in menu::items(true, false, shortcuts::defaults()) {
         assert!(item.key_equivalent_shortcut().is_some(), "{}", item.title());
     }
     let mut runtime = scene("tools");
@@ -220,12 +221,12 @@ fn every_entry_of_the_menu_bar_does_something() {
     pick(&mut runtime, "Toggle Diff");
     assert_eq!(main_of(&runtime).surface(), Some(&Surface::Diff));
     pick(&mut runtime, "Toggle Right Panel");
-    assert!(runtime.find("right-panel").is_none());
+    assert!(beside::shown(&runtime).is_empty());
     pick(&mut runtime, "Toggle Right Panel");
-    assert!(runtime.find("right-panel").is_some());
+    assert!(!beside::shown(&runtime).is_empty());
     pick(&mut runtime, "Toggle Terminal");
     assert!(main_of(&runtime).held_terminal().is_some());
-    assert!(runtime.find("right-panel").is_some());
+    assert!(!beside::shown(&runtime).is_empty());
     pick(&mut runtime, "Toggle Terminal");
     assert_eq!(main_of(&runtime).held_terminal(), None);
 
@@ -233,6 +234,38 @@ fn every_entry_of_the_menu_bar_does_something() {
     pick(&mut runtime, "New Thread");
     assert!(main_of(&runtime).new_draft().is_some());
     assert_ne!(main_of(&runtime).thread_id().map(str::to_owned), open);
+}
+
+/// The keys an entry of the menu bar shows under these rules.
+fn shown(rules: &[Rule], title: &str) -> Option<String> {
+    let items = menu::items(true, false, rules);
+    let item = items.iter().find(|item| item.title() == title);
+    let keys = item.expect("an entry").key_equivalent_shortcut();
+    keys.map(|keys| keys.to_string())
+}
+
+#[test]
+fn the_menu_bar_shows_the_users_keys() {
+    let keys = |key: &str, alt: bool| {
+        json!({"key": key, "metaKey": false, "ctrlKey": false, "shiftKey": false,
+            "altKey": alt, "modKey": true})
+    };
+    let never = json!({"type": "identifier", "name": "false"});
+    let rules = shortcuts::rules(&json!([
+        {"command": "sidebar.toggle", "shortcut": keys("arrowup", true)},
+        // Taken away, and its usual key given to another command.
+        {"command": "diff.toggle", "shortcut": keys("d", false), "whenAst": never},
+        {"command": "usage.open", "shortcut": keys("j", false)},
+    ]));
+    let same = |written: &str| {
+        let keys: rune::Shortcut = written.parse().expect("keys");
+        Some(keys.to_string())
+    };
+    assert_eq!(shown(&rules, "Toggle Sidebar"), same("mod+alt+up"));
+    assert_eq!(shown(&rules, "Toggle Diff"), None);
+    // ⌘J is another command's now: the terminal keeps its other key.
+    assert_eq!(shown(&rules, "Toggle Terminal"), same("mod+alt+t"));
+    assert_eq!(shown(&rules, "New Thread"), same("mod+n"));
 }
 
 #[test]
@@ -243,10 +276,10 @@ fn without_a_server_the_entries_of_the_menu_bar_are_off() {
     let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
     let told = Rc::new(RefCell::new(Vec::new()));
     let hears = told.clone();
-    runtime.state.menu_bar = Some(Box::new(move |paired| hears.borrow_mut().push(paired)));
+    runtime.state.menu_bar = Some(Box::new(move |paired, _| hears.borrow_mut().push(paired)));
     // Only what is the window's own works then.
     let window = ["Actual Size", "Zoom In", "Zoom Out", "Toggle Full Screen"];
-    for item in menu::items(false) {
+    for item in menu::items(false, false, shortcuts::defaults()) {
         let title = item.title();
         assert_eq!(item.is_enabled(), window.contains(&title), "{title}");
     }
@@ -256,7 +289,7 @@ fn without_a_server_the_entries_of_the_menu_bar_are_off() {
             origin: "http://127.0.0.1:1".to_owned(),
             environment_id: "env".to_owned(),
             label: "beacon".to_owned(),
-            token: "none".to_owned(),
+            token: "none".into(),
         })
         .expect("kept");
     runtime.update(|app, _| app.resume());

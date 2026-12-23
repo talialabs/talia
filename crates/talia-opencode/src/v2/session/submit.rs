@@ -9,10 +9,11 @@ use talia_claude::prompt::{attachment_path, text_with_attachments, trim_message_
 use talia_contracts::{ChatAttachment, OrchestrationV2ProviderFailureClass as FailureClass};
 use talia_model::*;
 use talia_prims::{js, timeout};
-use talia_provider::StartTurn;
+use talia_provider::{StartTurn, TurnMessage};
 use talia_rules::{GoalCommand, parse_goal_command};
 use tokio::sync::oneshot;
 
+use super::history::COMMAND_CURSOR;
 use super::turn::End;
 use super::{ACTIVE_CHECK, INVENTORY, Shared, command_of, encoded, prompt_id};
 use crate::v2::api::Failure;
@@ -34,6 +35,20 @@ impl Shared {
                 true
             }
             _ => false,
+        }
+    }
+
+    /// Undo and fork cut before a command at what the history held then.
+    fn mark_command(&self, native: &str, turn: &ProviderTurnId, cursor: &str) {
+        let mut state = self.lock();
+        let running = state
+            .threads
+            .get_mut(native)
+            .and_then(|it| it.turn.as_mut());
+        if let Some(running) = running.filter(|it| it.id == *turn) {
+            let id = format!("{COMMAND_CURSOR}{cursor}");
+            let native = json!({"driver": self.driver(), "nativeId": id, "strength": "weak"});
+            running.record.insert("nativeTurnRef".to_owned(), native);
         }
     }
 
@@ -95,13 +110,17 @@ impl Shared {
                 return self.command(native, turn, body, ends).await;
             }
         }
-        let (text, files) = self.prompt(input).await;
+        let skills = self.skills_mentioned(directory, &text).await;
+        let (text, files) = self.prompt(&input.message).await;
         if !self.sending(native, turn) {
             return Ok(());
         }
         let mut body = json!({ "id": id, "text": text });
         if !files.is_empty() {
             body["files"] = Value::Array(files);
+        }
+        if !skills.is_empty() {
+            body["skills"] = Value::Array(skills);
         }
         let path = format!("{session}/prompt");
         self.call(Method::POST, &path, Some(body)).await?;
@@ -156,6 +175,12 @@ impl Shared {
         let before = newest["data"][0]["id"].as_str().map(str::to_owned);
         if !self.sending(native, turn) {
             return Ok(());
+        }
+        // OpenCode gives a command's prompt no id of ours: the turn records
+        // where the history was.
+        let previous = newest["cursor"]["previous"].as_str();
+        if previous.is_some() || before.is_none() {
+            self.mark_command(native, turn, previous.unwrap_or_default());
         }
         if ends {
             match self.call(Method::POST, &path, Some(body)).await {
@@ -245,10 +270,10 @@ impl Shared {
 
     /// The text with the paths of its attachments, and the images OpenCode
     /// reads itself.
-    async fn prompt(&self, input: &StartTurn) -> (String, Vec<Value>) {
+    pub(super) async fn prompt(&self, message: &TurnMessage) -> (String, Vec<Value>) {
         let dir = self.instance.host.attachments_dir.clone();
-        let text = input.message.text.clone();
-        let attachments = input.message.attachments.clone();
+        let text = message.text.clone();
+        let attachments = message.attachments.clone();
         // A server somebody else runs may not share the attachments' folder.
         let external = self.connection.external;
         let read = tokio::task::spawn_blocking(move || {

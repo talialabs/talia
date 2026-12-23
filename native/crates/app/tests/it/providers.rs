@@ -15,14 +15,20 @@ use crate::{FRAME, enter, settle};
 
 /// Tall enough for a provider's whole card.
 const TALL: (f32, f32) = (1360.0, 1800.0);
+/// And for the list of its models.
+pub(crate) const WHOLE: (f32, f32) = (1360.0, 2600.0);
 
 /// Nothing like any word the app says itself.
 const TYPED: &str = "zq-lantern-7731";
 
-fn tall(name: &str) -> Runtime<App> {
+pub(crate) fn tall(name: &str) -> Runtime<App> {
+    sized(name, TALL)
+}
+
+pub(crate) fn sized(name: &str, size: (f32, f32)) -> Runtime<App> {
     let folder = std::env::temp_dir().join("talia-native-no-session-here");
     let host = host_with(Store::new(folder), || scenes::NOW);
-    let mut runtime = host.headless_runtime(TALL, Env::new(false, 1.0));
+    let mut runtime = host.headless_runtime(size, Env::new(false, 1.0));
     let (_, fill) = { scenes::ALL.iter() }
         .find(|(scene, _)| *scene == name)
         .expect("a scene");
@@ -31,21 +37,21 @@ fn tall(name: &str) -> Runtime<App> {
     runtime
 }
 
-fn press(runtime: &mut Runtime<App>, key: &str) {
+pub(crate) fn press(runtime: &mut Runtime<App>, key: &str) {
     assert!(runtime.find(key).is_some(), "no {key}");
     runtime.click(key);
     settle(runtime);
 }
 
 /// The cross of the message over the window; a tab has one of the same key.
-fn close_message(runtime: &mut Runtime<App>) {
+pub(crate) fn close_message(runtime: &mut Runtime<App>) {
     let mut all = runtime.elements().into_iter();
     let cross = all.find(|one| one.path.contains("notice-") && one.path.ends_with("/close"));
     runtime.click(&cross.expect("a message").path);
     settle(runtime);
 }
 
-fn type_in(runtime: &mut Runtime<App>, key: &str, words: &str) {
+pub(crate) fn type_in(runtime: &mut Runtime<App>, key: &str, words: &str) {
     press(runtime, key);
     let mut all = KeyEvent::from(Key::Text("a".to_owned()));
     all.mods = Mods {
@@ -59,13 +65,13 @@ fn type_in(runtime: &mut Runtime<App>, key: &str, words: &str) {
     settle(runtime);
 }
 
-fn return_key(runtime: &mut Runtime<App>) {
+pub(crate) fn return_key(runtime: &mut Runtime<App>) {
     runtime.key(KeyEvent::from(Key::Enter));
     settle(runtime);
 }
 
 /// The last change that was asked of the server, with its number.
-fn asked(runtime: &Runtime<App>) -> (u64, Value) {
+pub(crate) fn asked(runtime: &Runtime<App>) -> (u64, Value) {
     match actions(runtime).last() {
         Some(Action::Call { number, call }) => {
             assert_eq!(call.method, "server.updateSettings");
@@ -75,7 +81,7 @@ fn asked(runtime: &Runtime<App>) -> (u64, Value) {
     }
 }
 
-fn answer(runtime: &mut Runtime<App>, number: u64, answer: Result<Value, &str>) {
+pub(crate) fn answer(runtime: &mut Runtime<App>, number: u64, answer: Result<Value, &str>) {
     let answer = answer.map_err(|text| Refusal {
         tag: String::new(),
         text: text.into(),
@@ -90,9 +96,15 @@ fn all_said(runtime: &Runtime<App>) -> String {
     format!("{:?} {:?}", runtime.elements(), actions(runtime))
 }
 
-fn words_of(runtime: &Runtime<App>, scope: Scope, which: Text) -> String {
+pub(crate) fn words_of(runtime: &Runtime<App>, scope: Scope, which: Text) -> String {
     let edit = main_of(runtime).provider_text(scope, which);
     edit.expect("a field").text.clone()
+}
+
+/// How often the server was asked for something. What the app follows does not count.
+fn calls_made(runtime: &Runtime<App>) -> usize {
+    let calls = { actions(runtime).iter() }.filter(|one| matches!(one, Action::Call { .. }));
+    calls.count()
 }
 
 #[test]
@@ -199,6 +211,121 @@ fn a_typed_variable_is_masked_sent_once_and_never_shown() {
     assert_eq!(words_of(&runtime, Scope::Detail, Text::RowName(id)), "PASS");
 }
 
+/// Picks an entry of the select that is open.
+fn pick(runtime: &mut Runtime<App>, select: &str, words: &str) {
+    press(runtime, &format!("{select}-trigger"));
+    let found = runtime
+        .elements()
+        .into_iter()
+        .find(|one| one.role == "option" && one.accessible_name.as_deref() == Some(words));
+    let path = found.unwrap_or_else(|| panic!("no option {words}")).path;
+    runtime.click(&path);
+    settle(runtime);
+}
+
+fn name_of(runtime: &Runtime<App>, key: &str) -> String {
+    let tail = format!("/{key}");
+    let found = runtime.elements().into_iter();
+    let mut found = found.filter(|one| one.path.ends_with(&tail));
+    let found = found.next().unwrap_or_else(|| panic!("no {key}"));
+    found.accessible_name.unwrap_or_default()
+}
+
+/// The server takes the change: its settings are those that were sent.
+fn take(runtime: &mut Runtime<App>, instance: &str) {
+    let (number, payload) = asked(runtime);
+    let mut settings = as_it_is(runtime);
+    settings["providerInstances"][instance] =
+        payload["providerInstanceMutation"]["instance"].clone();
+    answer(runtime, number, Ok(settings));
+}
+
+#[test]
+fn a_variable_is_read_from_a_secret_provider_checked_and_typed_again() {
+    let mut runtime = tall("providers-sources");
+    let id = row_id(&runtime, "ANTHROPIC_API_KEY");
+    let row = format!("provider-var-{id}");
+    let source = format!("provider-var-source-{id}");
+    let path = format!("{row}-reference");
+    type_in(&mut runtime, &format!("provider-var-value-{id}"), TYPED);
+    let before = actions(&runtime).len();
+    pick(&mut runtime, &source, "Team vault");
+    // Picking sends nothing, and what was typed is not kept behind the other field.
+    assert_eq!(words_of(&runtime, Scope::Detail, Text::RowValue(id)), "");
+    assert!(runtime.find(&format!("{row}-check")).is_none());
+
+    type_in(&mut runtime, &path, "op://Lighthouse");
+    return_key(&mut runtime);
+    assert!(runtime.find(&format!("{row}-wrong")).is_some());
+    assert_eq!(actions(&runtime).len(), before);
+
+    type_in(&mut runtime, &path, " op://Lighthouse/Anthropic/key");
+    return_key(&mut runtime);
+    assert!(runtime.find(&format!("{row}-wrong")).is_none());
+    let (_, payload) = asked(&runtime);
+    assert_eq!(
+        saved_variables(&payload)[1],
+        json!({"name": "ANTHROPIC_API_KEY", "value": "", "sensitive": true,
+            "secret": {"provider": "team", "reference": "op://Lighthouse/Anthropic/key"}})
+    );
+    take(&mut runtime, "claude_work");
+
+    let check = format!("{row}-check");
+    let checked = "Check Environment variable value 2";
+    assert_eq!(name_of(&runtime, &check), checked);
+    press(&mut runtime, &check);
+    let number = match actions(&runtime).last() {
+        Some(Action::Call { number, call }) => {
+            assert_eq!(call.method, "server.checkSecretSource");
+            assert_eq!(
+                call.payload,
+                json!({"source": {"provider": "team",
+                    "reference": "op://Lighthouse/Anthropic/key"}})
+            );
+            *number
+        }
+        other => panic!("nothing was checked: {other:?}"),
+    };
+    let failed = json!({"_tag": "Failed", "detail": "No such item."});
+    answer(&mut runtime, number, Ok(failed));
+    assert_eq!(
+        name_of(&runtime, &check),
+        format!("{checked} failed: No such item.")
+    );
+
+    pick(&mut runtime, &source, "Value");
+    let (_, payload) = asked(&runtime);
+    assert_eq!(
+        saved_variables(&payload)[1],
+        json!({"name": "ANTHROPIC_API_KEY", "value": "", "sensitive": true})
+    );
+    assert!(runtime.find(&path).is_none());
+}
+
+#[test]
+fn a_key_a_driver_asks_for_is_read_from_a_provider_and_taken_away() {
+    let mut runtime = tall("providers-field-source");
+    let path = "provider-env-CURSOR_API_KEY-reference";
+    let shown = words_of(&runtime, Scope::Detail, Text::EnvRef(0));
+    assert_eq!(shown, "op://Lighthouse/Grok/key");
+    type_in(&mut runtime, path, "op://Lighthouse/Grok/other");
+    return_key(&mut runtime);
+    let (_, payload) = asked(&runtime);
+    assert_eq!(
+        saved_variables(&payload),
+        &json!([{"name": "CURSOR_API_KEY", "value": "", "sensitive": true,
+            "secret": {"provider": "team", "reference": "op://Lighthouse/Grok/other"}}])
+    );
+    take(&mut runtime, "cursor_work");
+
+    pick(&mut runtime, "provider-env-source-CURSOR_API_KEY", "Value");
+    let (_, payload) = asked(&runtime);
+    assert_eq!(saved_variables(&payload), &Value::Null);
+    take(&mut runtime, "cursor_work");
+    assert!(runtime.find(path).is_none());
+    assert!(runtime.find("provider-env-CURSOR_API_KEY").is_some());
+}
+
 #[test]
 fn taking_the_mask_off_does_not_show_what_was_typed() {
     let mut runtime = tall("providers-second");
@@ -279,17 +406,7 @@ fn send_a_key(runtime: &mut Runtime<App>) -> u64 {
     type_in(runtime, &format!("provider-var-name-{id}"), "PASS");
     type_in(runtime, &format!("provider-var-value-{id}"), TYPED);
     let (first, _) = asked(runtime);
-    for a in actions(runtime) {
-        if let Action::Call { number, call } = a {
-            eprintln!("DBG before {number} {}", call.payload);
-        }
-    }
     return_key(runtime);
-    for a in actions(runtime) {
-        if let Action::Call { number, call } = a {
-            eprintln!("DBG after {number} {}", call.payload);
-        }
-    }
     let (number, _) = asked(runtime);
     assert_ne!(first, number);
     answer(runtime, first, Ok(as_it_is(runtime)));
@@ -297,7 +414,7 @@ fn send_a_key(runtime: &mut Runtime<App>) -> u64 {
 }
 
 /// The settings the server has, as an answer says them.
-fn as_it_is(runtime: &Runtime<App>) -> Value {
+pub(crate) fn as_it_is(runtime: &Runtime<App>) -> Value {
     main_of(runtime).server_config().settings().clone()
 }
 
@@ -321,9 +438,9 @@ fn server_variables() -> Value {
 fn a_change_waits_for_a_key_and_is_made_on_what_the_server_has() {
     let mut runtime = tall("providers-second");
     let key = send_a_key(&mut runtime);
-    let sent = actions(&runtime).len();
+    let sent = calls_made(&runtime);
     rename(&mut runtime, "Night");
-    assert_eq!(actions(&runtime).len(), sent, "it was not held");
+    assert_eq!(calls_made(&runtime), sent, "it was not held");
 
     answer(&mut runtime, key, Err("No."));
     let (number, payload) = asked(&runtime);
@@ -357,7 +474,7 @@ fn a_held_change_is_not_sent_later_after_a_broken_connection_or_closed_settings(
     let mut runtime = tall("providers-second");
     let key = send_a_key(&mut runtime);
     rename(&mut runtime, "Night");
-    let sent = actions(&runtime).len();
+    let sent = calls_made(&runtime);
     let main = runtime.state.main_mut().expect("the main screen");
     let answer_of_nobody = Err(Refusal {
         tag: talia_native_client::NOT_REACHED.into(),
@@ -368,7 +485,7 @@ fn a_held_change_is_not_sent_later_after_a_broken_connection_or_closed_settings(
         answer: answer_of_nobody,
     });
     settle(&mut runtime);
-    assert_eq!(actions(&runtime).len(), sent);
+    assert_eq!(calls_made(&runtime), sent);
     let said = main_of(&runtime).notices_said();
     let unsent = "The connection broke, so your last change was not sent.";
     assert!(
@@ -379,7 +496,7 @@ fn a_held_change_is_not_sent_later_after_a_broken_connection_or_closed_settings(
     let mut runtime = tall("providers-second");
     let key = send_a_key(&mut runtime);
     rename(&mut runtime, "Night");
-    let sent = actions(&runtime).len();
+    let sent = calls_made(&runtime);
     press(&mut runtime, "close-settings");
     assert_eq!(
         toasted(&runtime),
@@ -389,7 +506,7 @@ fn a_held_change_is_not_sent_later_after_a_broken_connection_or_closed_settings(
         )
     );
     answer(&mut runtime, key, Ok(json!({})));
-    assert_eq!(actions(&runtime).len(), sent);
+    assert_eq!(calls_made(&runtime), sent);
 }
 
 #[test]
@@ -424,7 +541,7 @@ fn nothing_is_sent_for_an_instance_that_is_being_removed() {
     let key = send_a_key(&mut runtime);
     rename(&mut runtime, "Night");
     let removal = remove_it(&mut runtime);
-    let sent = actions(&runtime).len();
+    let sent = calls_made(&runtime);
     // Its card cannot be written in, and its switch does nothing.
     for gone in ["provider-name", "provider-var-add", "provider-delete"] {
         assert!(runtime.find(gone).is_none(), "{gone}");
@@ -432,9 +549,9 @@ fn nothing_is_sent_for_an_instance_that_is_being_removed() {
     press(&mut runtime, "enable-claude_work");
     let settings = as_it_is(&runtime);
     answer(&mut runtime, key, Ok(settings));
-    assert_eq!(actions(&runtime).len(), sent);
+    assert_eq!(calls_made(&runtime), sent);
     answer(&mut runtime, removal, Ok(json!({})));
-    assert_eq!(actions(&runtime).len(), sent);
+    assert_eq!(calls_made(&runtime), sent);
 
     // A removal that is refused gives the card back, and what waited is then made.
     let mut runtime = tall("providers-second");
@@ -443,9 +560,9 @@ fn nothing_is_sent_for_an_instance_that_is_being_removed() {
     let removal = remove_it(&mut runtime);
     let settings = as_it_is(&runtime);
     answer(&mut runtime, key, Ok(settings));
-    let sent = actions(&runtime).len();
+    let sent = calls_made(&runtime);
     answer(&mut runtime, removal, Err("No."));
-    assert_eq!(actions(&runtime).len(), sent + 1);
+    assert_eq!(calls_made(&runtime), sent + 1);
     let (_, payload) = asked(&runtime);
     let instance = &payload["providerInstanceMutation"]["instance"];
     assert_eq!(instance["displayName"], "Night");
@@ -461,7 +578,7 @@ fn a_cross_or_a_lock_that_cannot_be_sent_is_put_back() {
     type_in(&mut runtime, &format!("provider-var-name-{bad}"), "MY-KEY");
     let key = row_id(&runtime, "ANTHROPIC_API_KEY");
     let url = row_id(&runtime, "ANTHROPIC_BASE_URL");
-    let sent = actions(&runtime).len();
+    let sent = calls_made(&runtime);
     let blocked = toast("Fix the variable name first", "");
 
     press(&mut runtime, &format!("provider-var-remove-{key}"));
@@ -480,7 +597,7 @@ fn a_cross_or_a_lock_that_cannot_be_sent_is_put_back() {
     type_in(&mut runtime, &format!("provider-var-value-{key}"), TYPED);
     return_key(&mut runtime);
     assert_eq!(toasted(&runtime), blocked);
-    assert_eq!(actions(&runtime).len(), sent);
+    assert_eq!(calls_made(&runtime), sent);
 }
 
 #[test]
@@ -509,7 +626,7 @@ fn a_wizard_that_was_closed_closes_no_other() {
 #[test]
 fn escape_in_what_the_server_runs_saves_nothing() {
     let mut runtime = tall("providers-second");
-    let sent = actions(&runtime).len();
+    let sent = calls_made(&runtime);
     for key in ["binaryPath", "launchArgs"] {
         type_in(&mut runtime, &format!("provider-config-{key}"), "/tmp/half");
         runtime.key(KeyEvent::from(Key::Escape));
@@ -518,7 +635,7 @@ fn escape_in_what_the_server_runs_saves_nothing() {
     }
     // Leaving the page after that sends nothing either.
     press(&mut runtime, "close-settings");
-    assert_eq!(actions(&runtime).len(), sent);
+    assert_eq!(calls_made(&runtime), sent);
 }
 
 #[test]
@@ -588,7 +705,8 @@ fn a_second_claude_account_is_added_used_and_removed_on_a_real_server() {
     });
     let store = Store::in_home(&home.path().join("home"));
     let host = host_with(store.clone(), talia_native::clock);
-    let mut runtime = host.headless_runtime_with_on_ready(TALL, Env::new(false, 1.0));
+    // Tall enough for the list of models under the card.
+    let mut runtime = host.headless_runtime_with_on_ready(WHOLE, Env::new(false, 1.0));
     runtime.frame(FRAME);
     runtime.click("link");
     enter(&mut runtime, &link);
@@ -645,20 +763,76 @@ fn a_second_claude_account_is_added_used_and_removed_on_a_real_server() {
 
     // The message that it was added lies over the corner.
     close_message(&mut runtime);
-    press(&mut runtime, "close-settings");
-    assert!(runtime.find("settings").is_none());
-    press(&mut runtime, "model");
-    let model = "model:claudeAgent_work:claude-sonnet-5-5";
-    until(&mut runtime, "the new account's models", |runtime| {
-        runtime.find(model).is_some()
+
+    // The server takes an own model and each wish about the list.
+    const OWN: &str = "claude-lantern-preview";
+    const SONNET: &str = "claude-sonnet-5-5";
+    let work_of = |key: &str| {
+        let stored: Value = serde_json::from_str(&read(&settings)).unwrap_or_default();
+        stored["providerModelPreferences"]["claudeAgent_work"][key].to_string()
+    };
+    press(&mut runtime, "models-add");
+    type_in(&mut runtime, "models-new", OWN);
+    return_key(&mut runtime);
+    until(&mut runtime, "the own model", |runtime| {
+        read(&settings).contains(OWN)
+            && runtime.find("models-new").is_none()
+            && runtime.find(&format!("model-{OWN}")).is_some()
     });
+    press(&mut runtime, &format!("model-star-{OWN}"));
+    until(&mut runtime, "the star", |_| {
+        let stored: Value = serde_json::from_str(&read(&settings)).unwrap_or_default();
+        stored["favorites"].to_string().contains(OWN)
+    });
+    press(&mut runtime, &format!("model-down-{SONNET}"));
+    until(&mut runtime, "the order", |_| {
+        work_of("modelOrder").contains(SONNET)
+    });
+    press(&mut runtime, &format!("model-shown-{SONNET}"));
+    until(&mut runtime, "the hidden model", |_| {
+        work_of("hiddenModels").contains(SONNET)
+    });
+
+    // The model picker follows at once: the added one is there, the hidden one is not.
+    let model = format!("model:claudeAgent_work:{SONNET}");
+    let added = format!("model:claudeAgent_work:{OWN}");
+    let open_picker = |runtime: &mut Runtime<App>| {
+        press(runtime, "close-settings");
+        assert!(runtime.find("settings").is_none());
+        press(runtime, "model");
+        until(runtime, "the new account's tab", |runtime| {
+            runtime.find("models-tab:claudeAgent_work").is_some()
+        });
+        press(runtime, "models-tab:claudeAgent_work");
+    };
+    open_picker(&mut runtime);
+    until(&mut runtime, "the added model", |runtime| {
+        runtime.find(&added).is_some()
+    });
+    assert!(runtime.find(&model).is_none());
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+
+    press(&mut runtime, "open-settings");
+    press(&mut runtime, "nav-providers");
+    press(&mut runtime, &format!("model-shown-{SONNET}"));
+    until(&mut runtime, "the model shown again", |_| {
+        !work_of("hiddenModels").contains(SONNET)
+    });
+    open_picker(&mut runtime);
+    until(
+        &mut runtime,
+        "the model shown again in the picker",
+        |runtime| runtime.find(&model).is_some(),
+    );
+    let model = model.as_str();
     // The list is longer than the menu: down to the model.
     for _ in 0..40 {
         let (x, y) = runtime.find(model).expect("the model");
-        if y < 1700.0 {
+        if y < WHOLE.1 - 100.0 {
             break;
         }
-        runtime.wheel(x, 1600.0, -60.0);
+        runtime.wheel(x, WHOLE.1 - 200.0, -60.0);
         settle(&mut runtime);
     }
     press(&mut runtime, model);
@@ -674,6 +848,10 @@ fn a_second_claude_account_is_added_used_and_removed_on_a_real_server() {
 
     press(&mut runtime, "open-settings");
     press(&mut runtime, "nav-providers");
+    press(&mut runtime, &format!("model-remove-{OWN}"));
+    until(&mut runtime, "the own model gone", |_| {
+        !read(&settings).contains(OWN)
+    });
     press(&mut runtime, "enable-claudeAgent_work");
     until(&mut runtime, "the switch off", |_| {
         let stored: Value = serde_json::from_str(&read(&settings)).unwrap_or_default();

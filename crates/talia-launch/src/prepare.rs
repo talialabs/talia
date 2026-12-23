@@ -10,7 +10,7 @@ use serde_json::json;
 use talia_contracts::OrchestrationV2ProviderFailureClass as FailureClass;
 use talia_contracts::OrchestrationV2ThreadLaunchWorkspaceStrategy as WorkspaceStrategy;
 use talia_git::is_temporary_worktree_branch;
-use talia_kernel::{Subscription, WorkspaceHold, WorktreeAttempt, WorktreeEnd};
+use talia_kernel::{Subscription, WantedWorktree, WorkspaceHold, WorktreeAttempt, WorktreeEnd};
 use talia_model::*;
 use talia_provider::failure::{FailureInput, provider_failure};
 use tokio_util::sync::CancellationToken;
@@ -33,8 +33,9 @@ pub(crate) struct Preparation {
     pub asked_by: Option<ThreadId>,
     /// The run's message, found there too. It names the branch.
     pub message: Option<Message>,
-    /// Whether an earlier preparation made the worktree, which keeps its branch.
-    pub is_reused: bool,
+    /// Set when an earlier preparation made the worktree and then failed. The
+    /// worktree keeps its branch and is set up again (`reusedWorktree`).
+    pub again: Option<WantedWorktree>,
     pub project_check_started_at: Option<Timestamp>,
     /// Whether a scheduled task launched it.
     pub scheduled: bool,
@@ -65,17 +66,20 @@ impl Launcher {
     pub(crate) fn schedule(&self, preparation: Preparation, sequence: i64) {
         // Held before the launch answers, so that a message sent after it waits.
         let worktrees = self.services().worktrees.get().cloned();
-        let worktree = match (&preparation.strategy, worktrees) {
-            (WorkspaceStrategy::Worktree(worktree), Some(worktrees)) => {
+        let wanted = match &preparation.strategy {
+            WorkspaceStrategy::Worktree(worktree) => {
                 let mut wanted = strategy::wanted(worktree);
                 wanted.project_check_started_at = preparation.project_check_started_at;
-                wanted.asked_by = preparation.asked_by.clone();
                 wanted.uncapped = preparation.scheduled;
-                let hold = worktrees.hold(&preparation.thread_id);
-                Some((worktrees, wanted, hold))
+                Some(wanted)
             }
-            _ => None,
+            _ => preparation.again.clone(),
         };
+        let worktree = wanted.zip(worktrees).map(|(mut wanted, worktrees)| {
+            wanted.asked_by = preparation.asked_by.clone();
+            let hold = worktrees.hold(&preparation.thread_id);
+            (worktrees, wanted, hold)
+        });
         let this = self.clone();
         self.tasks().spawn(async move {
             let Preparation {
@@ -177,7 +181,9 @@ impl Launcher {
             true => attempt.finish(WorktreeEnd::Cancelled).await,
             false => attempt.finish(WorktreeEnd::Failed(&detail(&error))).await,
         }
-        let abandoned = (cancelled && !reached.released) || reached.recorded.is_none();
+        // A worktree that was there before is not this attempt's to remove.
+        let abandoned = preparation.again.is_none()
+            && ((cancelled && !reached.released) || reached.recorded.is_none());
         if abandoned && attempt.discard().await {
             let unbound = self.dispatch(json!({
                 "type": "thread.metadata.update",
@@ -205,21 +211,31 @@ impl Launcher {
             true => Err(LaunchError::Cancelled),
             false => Ok(()),
         };
-        // The agent waits for this name, so it is asked for before the checkout.
-        let asked = strategy::branch(&preparation.strategy);
-        let name = match asked.is_none_or(is_temporary_worktree_branch) {
-            true => self.name_branch(preparation, None).await,
-            false => None,
+        let there = preparation.again.as_ref();
+        let (made, name) = match there.and_then(|again| again.reused.clone()) {
+            // The thread shows it already, under the branch it has.
+            Some(made) => (made, None),
+            None => {
+                // The agent waits for this name, so it is asked for before the
+                // checkout.
+                let asked = strategy::branch(&preparation.strategy);
+                let name = match asked.is_none_or(is_temporary_worktree_branch) {
+                    true => self.name_branch(preparation, None).await,
+                    false => None,
+                };
+                self.show_progress(preparation, "worktree").await?;
+                go_on()?;
+                let made = attempt.create().await;
+                let made = made.map_err(|cause| {
+                    preparation.failed("provision-worktree")(Underlying::Port(cause))
+                })?;
+                go_on()?;
+                self.record_workspace(preparation, Some(&made.branch), Some(&made.path))
+                    .await?;
+                reached.recorded = Some(made.path.clone());
+                (made, name)
+            }
         };
-        self.show_progress(preparation, "worktree").await?;
-        go_on()?;
-        let made = attempt.create().await;
-        let made = made
-            .map_err(|cause| preparation.failed("provision-worktree")(Underlying::Port(cause)))?;
-        go_on()?;
-        self.record_workspace(preparation, Some(&made.branch), Some(&made.path))
-            .await?;
-        reached.recorded = Some(made.path.clone());
         go_on()?;
         let setup = async {
             self.show_progress(preparation, "setup").await?;
@@ -279,7 +295,10 @@ impl Launcher {
                 branch = self.current_branch(worktree.unwrap_or(&folder)) => branch,
             },
         };
-        let temporary = { branch.as_deref() }.filter(|name| is_temporary_worktree_branch(name));
+        // Only a temporary name that the launch gives is replaced. One it finds
+        // checked out stays: others may be at work on it.
+        let given = strategy::branch(&preparation.strategy);
+        let temporary = given.filter(|name| is_temporary_worktree_branch(name));
         let renaming = worktree.zip(temporary);
         let name = match renaming {
             Some((worktree, _)) => self.name_branch(preparation, Some(worktree)).await,

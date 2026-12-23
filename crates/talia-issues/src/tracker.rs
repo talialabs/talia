@@ -138,6 +138,10 @@ pub struct Changes<'a> {
 pub trait IssueTracker: Send + Sync + 'static {
     fn kind(&self) -> &'static str;
     fn capabilities(&self) -> Capabilities;
+    /// A tracker with no way to edit an issue or change its state.
+    fn read_only(&self) -> bool {
+        false
+    }
 
     async fn viewer(&self, cwd: &str, host: &str) -> Result<String, TrackerError>;
     async fn list(&self, query: ListQuery<'_>) -> Result<Page, TrackerError>;

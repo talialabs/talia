@@ -2,12 +2,13 @@
 //! pointer (`MarkdownAnchor`, `MarkdownThreadLink`, `PullRequestLinkPreview`, `IssueLinkPreview`,
 //! `ThreadChipHoverCard`). The state is [`crate::app::links`].
 
-use std::collections::{BTreeSet, hash_map::DefaultHasher};
+use std::collections::{BTreeMap, BTreeSet, hash_map::DefaultHasher};
 use std::hash::{Hash as _, Hasher as _};
 
-use rune::{Color, El, Icon, PillStyle, Tx, col, icon, row, text};
+use rune::{Color, El, Icon, PillStyle, Pixels, PointerPress, Tx, col, icon, row, text};
 use rune_kit::{HoverCard, Markdown, Placement};
 use talia_native_client::issues::{Actor, ago};
+use talia_native_client::link_subject::{Comment, Commit, Subject};
 use talia_native_client::links::{self as read, Preview};
 
 use crate::app::links::{Followed, Named, Read, WAKE};
@@ -16,6 +17,7 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::issues_view::{avatar, state_sign};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::{project_mark, sidebar};
 
 /// The key of the card.
 const CARD: &str = "link-card";
@@ -25,12 +27,20 @@ pub fn wire(look: &Look, main: &Main, words: &str, markdown: Markdown) -> Markdo
     let origin = Some(main.origin.clone()).filter(|origin| !origin.is_empty());
     let origins: Vec<String> = origin.into_iter().collect();
     let named: Vec<&str> = origins.iter().map(String::as_str).collect();
-    let gone: BTreeSet<String> = read::thread_links(words, &named)
+    let links = read::thread_links(words, &named);
+    let projects: BTreeMap<String, String> = links
+        .iter()
+        .filter_map(|link| Some((link.thread.clone(), main.chip_project(link)?)))
+        .collect();
+    let gone: BTreeSet<String> = links
         .iter()
         .filter(|link| main.thread_chip(link, None).1)
         .map(|link| link.thread.clone())
         .collect();
-    let markdown = markdown.on_link_tx(press).on_link_hover(hover);
+    let markdown = markdown
+        .on_link_tx(press)
+        .on_link_hover(hover)
+        .on_link_secondary(secondary);
     if !words.contains("t3-thread:")
         && !words.contains("/threads/")
         && !origins.iter().any(|origin| words.contains(origin))
@@ -38,7 +48,15 @@ pub fn wire(look: &Look, main: &Main, words: &str, markdown: Markdown) -> Markdo
         return markdown;
     }
     let mut key = DefaultHasher::new();
-    (&origins, &gone, look.kit.dark).hash(&mut key);
+    (&origins, &gone, &projects, look.kit.dark).hash(&mut key);
+    // The project's two letters on its colour before the title, as the web app's chip has it.
+    let marks: BTreeMap<String, Pixels> = projects
+        .iter()
+        .filter_map(|(thread, project)| {
+            let (letters, ink) = sidebar::identity(look, project);
+            Some((thread.clone(), project_mark::mark(&letters, ink)?))
+        })
+        .collect();
     let (bg, ring, muted) = (look.bubble, look.edge, look.muted);
     markdown
         .link_pill(move |url| {
@@ -54,13 +72,13 @@ pub fn wire(look: &Look, main: &Main, words: &str, markdown: Markdown) -> Markdo
             } else {
                 style
             };
-            Some((style, None))
+            Some((style, marks.get(&link.thread).cloned()))
         })
         .link_pill_key(key.finish())
 }
 
 /// With ⌘ or another of the keys, a web page goes to the browser.
-fn press(app: &mut App, url: &str, tx: &mut Tx) {
+pub(crate) fn press(app: &mut App, url: &str, tx: &mut Tx) {
     let held = tx.mods();
     let browser = held.cmd || held.ctrl || held.shift || held.alt;
     let Some(main) = app.main_mut() else { return };
@@ -71,6 +89,27 @@ fn press(app: &mut App, url: &str, tx: &mut Tx) {
     };
     if !opened {
         main.notify(Notice::error("Unable to open link").text(url.to_string()));
+    }
+}
+
+/// A press on a web address outside an answer: as one in an answer, else the system's browser.
+/// Says whether something took it.
+pub(crate) fn open_web(app: &mut App, url: &str, tx: &mut Tx) -> bool {
+    let held = tx.mods();
+    let browser = held.cmd || held.ctrl || held.shift || held.alt;
+    let Some(main) = app.main_mut() else {
+        return tx.open_url(url).is_ok();
+    };
+    match main.follow_link(url, browser) {
+        Followed::Done => true,
+        Followed::Browser(url) => tx.open_url(&url).is_ok(),
+        Followed::Nothing => false,
+    }
+}
+
+fn secondary(app: &mut App, url: &str, at: PointerPress, _: &mut Tx) {
+    if let Some(main) = app.main_mut() {
+        main.open_link_menu(url, at);
     }
 }
 
@@ -95,7 +134,10 @@ pub fn card(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let body = match named {
         Named::Thread(link) => thread(look, main, &link),
         Named::Pull(pull) => match main.pull_preview(&pull) {
-            Some(Read::Ready(preview)) => Some(pull_body(look, preview, app.now)),
+            Some(Read::Ready(preview)) => {
+                let subject = main.link_subject(url);
+                Some(pull_body(look, preview, subject, app.now))
+            }
             Some(Read::Failed) => Some(address(look, url)),
             _ => None,
         },
@@ -174,8 +216,24 @@ fn pull_state(look: &Look, state: &str, draft: bool) -> (&'static Icon, Color, &
     }
 }
 
-fn pull_body(look: &Look, one: &Preview, now: i64) -> El {
+/// The pull request's card. A link to a comment or a commit of it shows that in place of the
+/// title and the author (`PullRequestLinkPreview`).
+fn pull_body(look: &Look, one: &Preview, subject: Option<&Read<Option<Subject>>>, now: i64) -> El {
     let (sign, color, label) = pull_state(look, &one.state, one.is_draft);
+    let state = state_words(look, sign, color, label, false);
+    let key = format!("#{}", one.number);
+    let shown = match subject {
+        Some(Read::Asking) => Some(small(look, "Loading\u{2026}")),
+        Some(Read::Ready(Some(Subject::Comment(said)))) => Some(comment(look, said, now)),
+        Some(Read::Ready(Some(Subject::Commit(made)))) => Some(commit(look, made, now)),
+        _ => None,
+    };
+    if let Some(shown) = shown {
+        return col()
+            .gap(6.0)
+            .child(head(look, &one.repository, &key, state))
+            .child(shown);
+    }
     let author = one.author.as_ref().map(|author| Actor {
         login: author.login.clone(),
         name: author.name.clone(),
@@ -183,13 +241,92 @@ fn pull_body(look: &Look, one: &Preview, now: i64) -> El {
     work(
         look,
         &one.repository,
-        &format!("#{}", one.number),
-        state_words(look, sign, color, label, false),
+        &key,
+        state,
         &one.title,
         author.as_ref(),
         &one.created_at,
         now,
     )
+}
+
+fn named(login: &str) -> Actor {
+    Actor {
+        login: login.to_owned(),
+        name: None,
+    }
+}
+
+fn comment(look: &Look, said: &Comment, now: i64) -> El {
+    let who = row()
+        .gap(6.0)
+        .items_center()
+        .child(avatar(look, &named(&said.author)))
+        .child(
+            text(said.author.clone())
+                .font(TINY)
+                .color(look.text)
+                .truncate(),
+        );
+    let who = match said.outcome {
+        None => who.child(small(look, "commented")),
+        Some("approved") => who.child(state_words(
+            look,
+            &icons::CHECK,
+            look.done,
+            "Approved",
+            true,
+        )),
+        Some("dismissed") => who.child(small(look, "Dismissed")),
+        Some(_) => who.child(state_words(
+            look,
+            &icons::WARNING,
+            look.failed,
+            "Changes requested",
+            true,
+        )),
+    };
+    let who = who.child(small(look, ago(&said.at, now)));
+    let body = col().gap(6.0).child(who);
+    match &said.excerpt {
+        Some(excerpt) => body.child(
+            text(excerpt.clone())
+                .font(TINY)
+                .color(look.text)
+                .wrap()
+                .max_lines(4),
+        ),
+        None => body,
+    }
+}
+
+fn commit(look: &Look, made: &Commit, now: i64) -> El {
+    let mut who = row()
+        .gap(6.0)
+        .items_center()
+        .child(text(made.id.clone()).font(TINY.mono()).color(look.muted));
+    if let Some(author) = &made.author {
+        who = who
+            .child(avatar(look, &named(author)))
+            .child(small(look, author.clone()).truncate());
+    }
+    col()
+        .gap(6.0)
+        .child(
+            text(made.headline.clone())
+                .font(SMALL_MEDIUM)
+                .color(look.title),
+        )
+        .child(who.child(small(look, ago(&made.at, now))))
+}
+
+fn head(look: &Look, scope: &str, key: &str, state: El) -> El {
+    row()
+        .gap(6.0)
+        .items_center()
+        .child(small(look, scope).truncate())
+        .child(small(look, key))
+        .child(state)
 }
 
 /// What the cards of a pull request and an issue share.
@@ -204,12 +341,6 @@ fn work(
     created: &str,
     now: i64,
 ) -> El {
-    let head = row()
-        .gap(6.0)
-        .items_center()
-        .child(small(look, scope).truncate())
-        .child(small(look, key))
-        .child(state);
     let who = author.map_or_else(
         || "ghost".to_owned(),
         |actor| match &actor.name {
@@ -235,7 +366,7 @@ fn work(
         );
     col()
         .gap(6.0)
-        .child(head)
+        .child(head(look, scope, key, state))
         .child(text(title.to_owned()).font(SMALL_MEDIUM).color(look.title))
         .child(opened)
 }

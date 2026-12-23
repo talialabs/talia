@@ -1,0 +1,2181 @@
+{
+ "destinations": [
+  [
+   "https://box.tail.ts.net",
+   "https://box.tail.ts.net"
+  ],
+  [
+   "https://box.tail.ts.net/",
+   "https://box.tail.ts.net"
+  ],
+  [
+   "https://box.tail.ts.net:443/pair#token=x",
+   "https://box.tail.ts.net"
+  ],
+  [
+   "http://10.0.0.2:4774/a?b=c",
+   "http://10.0.0.2:4774"
+  ],
+  [
+   "https://me:pw@box.example/path",
+   "https://box.example"
+  ],
+  [
+   "HTTPS://Box.Example:8443",
+   "https://box.example:8443"
+  ],
+  [
+   "  box.example  ",
+   "box.example"
+  ],
+  [
+   "ssh://box.example/x",
+   "ssh://box.example/x"
+  ],
+  [
+   "ftp://files.example",
+   "ftp://files.example"
+  ],
+  [
+   "not a url",
+   "not a url"
+  ],
+  [
+   "http://[::1]:80/",
+   "http://[::1]"
+  ],
+  [
+   "https://bücher.example",
+   "https://xn--bcher-kva.example"
+  ]
+ ],
+ "cards": [
+  {
+   "item": {
+    "linkStatus": "pending"
+   },
+   "local": true,
+   "shown": {
+    "kind": "pending"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "pending"
+   },
+   "local": false,
+   "shown": {
+    "kind": "pending-elsewhere",
+    "label": "Waiting for an answer in the original thread"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "pending",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "pending"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "pending",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "pending-elsewhere",
+    "label": "Waiting for an answer in the original thread"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "pending",
+    "linkedAccess": "full-access"
+   },
+   "local": true,
+   "shown": {
+    "kind": "pending"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "pending",
+    "linkedAccess": "full-access"
+   },
+   "local": false,
+   "shown": {
+    "kind": "pending-elsewhere",
+    "label": "Waiting for an answer in the original thread"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "pending",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "pending"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "pending",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "pending-elsewhere",
+    "label": "Waiting for an answer in the original thread"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "pending",
+    "linkedLabel": "Studio"
+   },
+   "local": true,
+   "shown": {
+    "kind": "pending"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "pending",
+    "linkedLabel": "Studio"
+   },
+   "local": false,
+   "shown": {
+    "kind": "pending-elsewhere",
+    "label": "Waiting for an answer in the original thread"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "pending",
+    "linkedLabel": "Studio",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "pending"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "pending",
+    "linkedLabel": "Studio",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "pending-elsewhere",
+    "label": "Waiting for an answer in the original thread"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "pending",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access"
+   },
+   "local": true,
+   "shown": {
+    "kind": "pending"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "pending",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access"
+   },
+   "local": false,
+   "shown": {
+    "kind": "pending-elsewhere",
+    "label": "Waiting for an answer in the original thread"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "pending",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "pending"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "pending",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "pending-elsewhere",
+    "label": "Waiting for an answer in the original thread"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "pending",
+    "url": "https://box.example/pair"
+   },
+   "local": true,
+   "shown": {
+    "kind": "pending"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "pending",
+    "url": "https://box.example/pair"
+   },
+   "local": false,
+   "shown": {
+    "kind": "pending-elsewhere",
+    "label": "Waiting for an answer in the original thread"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "pending",
+    "url": "https://box.example/pair",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "pending"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "pending",
+    "url": "https://box.example/pair",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "pending-elsewhere",
+    "label": "Waiting for an answer in the original thread"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "pending",
+    "url": "https://box.example/pair",
+    "linkedAccess": "full-access"
+   },
+   "local": true,
+   "shown": {
+    "kind": "pending"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "pending",
+    "url": "https://box.example/pair",
+    "linkedAccess": "full-access"
+   },
+   "local": false,
+   "shown": {
+    "kind": "pending-elsewhere",
+    "label": "Waiting for an answer in the original thread"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "pending",
+    "url": "https://box.example/pair",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "pending"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "pending",
+    "url": "https://box.example/pair",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "pending-elsewhere",
+    "label": "Waiting for an answer in the original thread"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "pending",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio"
+   },
+   "local": true,
+   "shown": {
+    "kind": "pending"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "pending",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio"
+   },
+   "local": false,
+   "shown": {
+    "kind": "pending-elsewhere",
+    "label": "Waiting for an answer in the original thread"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "pending",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "pending"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "pending",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "pending-elsewhere",
+    "label": "Waiting for an answer in the original thread"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "pending",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access"
+   },
+   "local": true,
+   "shown": {
+    "kind": "pending"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "pending",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access"
+   },
+   "local": false,
+   "shown": {
+    "kind": "pending-elsewhere",
+    "label": "Waiting for an answer in the original thread"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "pending",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "pending"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "pending",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "pending-elsewhere",
+    "label": "Waiting for an answer in the original thread"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "linked"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "linked",
+    "label": "Linked a machine"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "linked"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "linked",
+    "label": "Linked a machine"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "linked",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "linked",
+    "label": "Linked a machine"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "linked",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "linked",
+    "label": "Linked a machine"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "linked",
+    "linkedAccess": "full-access"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "linked",
+    "label": "Linked a machine · full-access"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "linked",
+    "linkedAccess": "full-access"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "linked",
+    "label": "Linked a machine · full-access"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "linked",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "linked",
+    "label": "Linked a machine · full-access"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "linked",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "linked",
+    "label": "Linked a machine · full-access"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "linked",
+    "linkedLabel": "Studio"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "linked",
+    "label": "Linked Studio"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "linked",
+    "linkedLabel": "Studio"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "linked",
+    "label": "Linked Studio"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "linked",
+    "linkedLabel": "Studio",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "linked",
+    "label": "Linked Studio"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "linked",
+    "linkedLabel": "Studio",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "linked",
+    "label": "Linked Studio"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "linked",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "linked",
+    "label": "Linked Studio · full-access"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "linked",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "linked",
+    "label": "Linked Studio · full-access"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "linked",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "linked",
+    "label": "Linked Studio · full-access"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "linked",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "linked",
+    "label": "Linked Studio · full-access"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "linked",
+    "url": "https://box.example/pair"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "linked",
+    "label": "Linked https://box.example"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "linked",
+    "url": "https://box.example/pair"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "linked",
+    "label": "Linked https://box.example"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "linked",
+    "url": "https://box.example/pair",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "linked",
+    "label": "Linked https://box.example"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "linked",
+    "url": "https://box.example/pair",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "linked",
+    "label": "Linked https://box.example"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "linked",
+    "url": "https://box.example/pair",
+    "linkedAccess": "full-access"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "linked",
+    "label": "Linked https://box.example · full-access"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "linked",
+    "url": "https://box.example/pair",
+    "linkedAccess": "full-access"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "linked",
+    "label": "Linked https://box.example · full-access"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "linked",
+    "url": "https://box.example/pair",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "linked",
+    "label": "Linked https://box.example · full-access"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "linked",
+    "url": "https://box.example/pair",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "linked",
+    "label": "Linked https://box.example · full-access"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "linked",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "linked",
+    "label": "Linked Studio"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "linked",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "linked",
+    "label": "Linked Studio"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "linked",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "linked",
+    "label": "Linked Studio"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "linked",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "linked",
+    "label": "Linked Studio"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "linked",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "linked",
+    "label": "Linked Studio · full-access"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "linked",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "linked",
+    "label": "Linked Studio · full-access"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "linked",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "linked",
+    "label": "Linked Studio · full-access"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "linked",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "linked",
+    "label": "Linked Studio · full-access"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "declined"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "declined",
+    "label": "Declined"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "declined"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "declined",
+    "label": "Declined"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "declined",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "declined",
+    "label": "Declined"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "declined",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "declined",
+    "label": "Declined"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "declined",
+    "linkedAccess": "full-access"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "declined",
+    "label": "Declined"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "declined",
+    "linkedAccess": "full-access"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "declined",
+    "label": "Declined"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "declined",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "declined",
+    "label": "Declined"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "declined",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "declined",
+    "label": "Declined"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "declined",
+    "linkedLabel": "Studio"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "declined",
+    "label": "Declined"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "declined",
+    "linkedLabel": "Studio"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "declined",
+    "label": "Declined"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "declined",
+    "linkedLabel": "Studio",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "declined",
+    "label": "Declined"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "declined",
+    "linkedLabel": "Studio",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "declined",
+    "label": "Declined"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "declined",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "declined",
+    "label": "Declined"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "declined",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "declined",
+    "label": "Declined"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "declined",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "declined",
+    "label": "Declined"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "declined",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "declined",
+    "label": "Declined"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "declined",
+    "url": "https://box.example/pair"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "declined",
+    "label": "Declined"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "declined",
+    "url": "https://box.example/pair"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "declined",
+    "label": "Declined"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "declined",
+    "url": "https://box.example/pair",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "declined",
+    "label": "Declined"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "declined",
+    "url": "https://box.example/pair",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "declined",
+    "label": "Declined"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "declined",
+    "url": "https://box.example/pair",
+    "linkedAccess": "full-access"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "declined",
+    "label": "Declined"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "declined",
+    "url": "https://box.example/pair",
+    "linkedAccess": "full-access"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "declined",
+    "label": "Declined"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "declined",
+    "url": "https://box.example/pair",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "declined",
+    "label": "Declined"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "declined",
+    "url": "https://box.example/pair",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "declined",
+    "label": "Declined"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "declined",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "declined",
+    "label": "Declined"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "declined",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "declined",
+    "label": "Declined"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "declined",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "declined",
+    "label": "Declined"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "declined",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "declined",
+    "label": "Declined"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "declined",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "declined",
+    "label": "Declined"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "declined",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "declined",
+    "label": "Declined"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "declined",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "declined",
+    "label": "Declined"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "declined",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "declined",
+    "label": "Declined"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "failed"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "failed",
+    "label": "Could not link: the other environment refused"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "failed"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "failed",
+    "label": "Could not link: the other environment refused"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "failed",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "failed",
+    "label": "Could not link: the code has expired"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "failed",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "failed",
+    "label": "Could not link: the code has expired"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "failed",
+    "linkedAccess": "full-access"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "failed",
+    "label": "Could not link: the other environment refused"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "failed",
+    "linkedAccess": "full-access"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "failed",
+    "label": "Could not link: the other environment refused"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "failed",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "failed",
+    "label": "Could not link: the code has expired"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "failed",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "failed",
+    "label": "Could not link: the code has expired"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "failed",
+    "linkedLabel": "Studio"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "failed",
+    "label": "Could not link: the other environment refused"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "failed",
+    "linkedLabel": "Studio"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "failed",
+    "label": "Could not link: the other environment refused"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "failed",
+    "linkedLabel": "Studio",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "failed",
+    "label": "Could not link: the code has expired"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "failed",
+    "linkedLabel": "Studio",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "failed",
+    "label": "Could not link: the code has expired"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "failed",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "failed",
+    "label": "Could not link: the other environment refused"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "failed",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "failed",
+    "label": "Could not link: the other environment refused"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "failed",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "failed",
+    "label": "Could not link: the code has expired"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "failed",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "failed",
+    "label": "Could not link: the code has expired"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "failed",
+    "url": "https://box.example/pair"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "failed",
+    "label": "Could not link: the other environment refused"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "failed",
+    "url": "https://box.example/pair"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "failed",
+    "label": "Could not link: the other environment refused"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "failed",
+    "url": "https://box.example/pair",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "failed",
+    "label": "Could not link: the code has expired"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "failed",
+    "url": "https://box.example/pair",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "failed",
+    "label": "Could not link: the code has expired"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "failed",
+    "url": "https://box.example/pair",
+    "linkedAccess": "full-access"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "failed",
+    "label": "Could not link: the other environment refused"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "failed",
+    "url": "https://box.example/pair",
+    "linkedAccess": "full-access"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "failed",
+    "label": "Could not link: the other environment refused"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "failed",
+    "url": "https://box.example/pair",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "failed",
+    "label": "Could not link: the code has expired"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "failed",
+    "url": "https://box.example/pair",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "failed",
+    "label": "Could not link: the code has expired"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "failed",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "failed",
+    "label": "Could not link: the other environment refused"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "failed",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "failed",
+    "label": "Could not link: the other environment refused"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "failed",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "failed",
+    "label": "Could not link: the code has expired"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "failed",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "failed",
+    "label": "Could not link: the code has expired"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "failed",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "failed",
+    "label": "Could not link: the other environment refused"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "failed",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "failed",
+    "label": "Could not link: the other environment refused"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "failed",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "failed",
+    "label": "Could not link: the code has expired"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "failed",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "failed",
+    "label": "Could not link: the code has expired"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "cancelled"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "ended",
+    "label": "Request ended"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "cancelled"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "ended",
+    "label": "Request ended"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "cancelled",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "ended",
+    "label": "Request ended"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "cancelled",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "ended",
+    "label": "Request ended"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "cancelled",
+    "linkedAccess": "full-access"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "ended",
+    "label": "Request ended"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "cancelled",
+    "linkedAccess": "full-access"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "ended",
+    "label": "Request ended"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "cancelled",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "ended",
+    "label": "Request ended"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "cancelled",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "ended",
+    "label": "Request ended"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "cancelled",
+    "linkedLabel": "Studio"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "ended",
+    "label": "Request ended"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "cancelled",
+    "linkedLabel": "Studio"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "ended",
+    "label": "Request ended"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "cancelled",
+    "linkedLabel": "Studio",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "ended",
+    "label": "Request ended"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "cancelled",
+    "linkedLabel": "Studio",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "ended",
+    "label": "Request ended"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "cancelled",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "ended",
+    "label": "Request ended"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "cancelled",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "ended",
+    "label": "Request ended"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "cancelled",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "ended",
+    "label": "Request ended"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "cancelled",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "ended",
+    "label": "Request ended"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "cancelled",
+    "url": "https://box.example/pair"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "ended",
+    "label": "Request ended"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "cancelled",
+    "url": "https://box.example/pair"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "ended",
+    "label": "Request ended"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "cancelled",
+    "url": "https://box.example/pair",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "ended",
+    "label": "Request ended"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "cancelled",
+    "url": "https://box.example/pair",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "ended",
+    "label": "Request ended"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "cancelled",
+    "url": "https://box.example/pair",
+    "linkedAccess": "full-access"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "ended",
+    "label": "Request ended"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "cancelled",
+    "url": "https://box.example/pair",
+    "linkedAccess": "full-access"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "ended",
+    "label": "Request ended"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "cancelled",
+    "url": "https://box.example/pair",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "ended",
+    "label": "Request ended"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "cancelled",
+    "url": "https://box.example/pair",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "ended",
+    "label": "Request ended"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "cancelled",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "ended",
+    "label": "Request ended"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "cancelled",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "ended",
+    "label": "Request ended"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "cancelled",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "ended",
+    "label": "Request ended"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "cancelled",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "ended",
+    "label": "Request ended"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "cancelled",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "ended",
+    "label": "Request ended"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "cancelled",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "ended",
+    "label": "Request ended"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "cancelled",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "outcome": "ended",
+    "label": "Request ended"
+   }
+  },
+  {
+   "item": {
+    "linkStatus": "cancelled",
+    "url": "https://box.example/pair",
+    "linkedLabel": "Studio",
+    "linkedAccess": "full-access",
+    "failure": "the code has expired"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "outcome": "ended",
+    "label": "Request ended"
+   }
+  }
+ ],
+ "answers": [
+  [
+   {
+    "type": "decline"
+   },
+   {
+    "threadId": "thread",
+    "turnItemId": "item",
+    "answer": {
+     "type": "decline"
+    }
+   }
+  ],
+  [
+   {
+    "type": "link",
+    "target": {
+     "url": " https://box.example "
+    },
+    "access": "auto",
+    "pairingCode": " CODE "
+   },
+   {
+    "threadId": "thread",
+    "turnItemId": "item",
+    "answer": {
+     "type": "link",
+     "urls": [
+      "https://box.example"
+     ],
+     "access": "auto",
+     "pairingCode": "CODE"
+    }
+   }
+  ],
+  [
+   {
+    "type": "link",
+    "target": {
+     "url": "https://box.example"
+    },
+    "access": "read-only",
+    "pairingCode": "  "
+   },
+   null
+  ],
+  [
+   {
+    "type": "link",
+    "target": {
+     "url": "   "
+    },
+    "access": "auto",
+    "pairingCode": "CODE"
+   },
+   null
+  ]
+ ],
+ "failures": [
+  [
+   {
+    "_tag": "PeerLinkRequestError",
+    "message": "This link request was already answered."
+   },
+   "This link request was already answered."
+  ],
+  [
+   {
+    "_tag": "EnvironmentAuthorizationError",
+    "message": "Not allowed."
+   },
+   "Not allowed."
+  ],
+  [
+   {
+    "_tag": "PeerPairingCodeError",
+    "message": "No code."
+   },
+   "No code."
+  ],
+  [
+   {
+    "_tag": "PeerLinkRequestError",
+    "message": "   "
+   },
+   "Could not answer the request. Try again."
+  ],
+  [
+   {
+    "_tag": "RpcClientError",
+    "message": "the request held CODE"
+   },
+   "Could not answer the request. Try again."
+  ]
+ ]
+}

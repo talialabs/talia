@@ -2,18 +2,32 @@
 
 use super::*;
 use talia_native_client::connection::State as Connection;
-use talia_native_client::thread::agent::Agent;
+use talia_native_client::thread::agent::{Agent, title};
+use talia_native_client::thread::agent_model::{self, Place};
 use talia_native_client::thread::{Item, ThreadView};
 use talia_native_client::timeline::rows_with;
-use talia_native_client::wire::ModelSelection;
+
+/// Where a thread is at work.
+fn place(row: &ThreadRow) -> Place<'_> {
+    Place {
+        project: &row.project_id,
+        project_title: &row.project,
+        folder: &row.cwd,
+        branch: row.branch.as_deref(),
+        worktree: row.worktree,
+    }
+}
 
 impl Main {
     pub(super) fn refold(&mut self) {
+        self.follow_opening();
+        self.keep_cards();
         let asks = { self.thread_row() }.is_some_and(|row| row.state == ThreadState::NeedsInput);
         let thread = self.thread().filter(|_| self.held.is_none());
         let mut rows = thread.map_or_else(Vec::new, |thread| {
             rows_with(thread, &self.open, asks, &self.asking_subagents(thread))
         });
+        self.add_child_cards(&mut rows);
         // Without a connection nobody knows how long a turn has run, or whether it still does.
         if !matches!(self.view.connection, Connection::Connected { .. }) {
             for row in &mut rows {
@@ -52,23 +66,47 @@ impl Main {
         });
         self.rows = entries.collect();
         self.refold_side();
+        self.follow_children();
+        self.navigate_refold();
+    }
+
+    /// Makes and drops what the cards that wait for an answer need.
+    pub(super) fn keep_cards(&mut self) {
+        self.keep_secret_forms();
+        self.keep_mcp_sign_ins();
+        self.keep_handoffs();
+        self.keep_links();
     }
 
     pub(super) fn aside(&self, row: &Row) -> Aside {
         let mut aside = Aside::default();
         if let Row::Answer(item) = row {
             aside.fork = self.fork_button(item);
+            aside.reading = self.reads_aloud().then(|| self.reading_of(&item.id));
         }
-        let (Row::Item(item) | Row::Member(item)) = row else {
+        let (Row::Item(item) | Row::Member(item) | Row::Card { item, .. }) = row else {
             return aside;
         };
+        aside.events = self.told_events(item);
         let detail = |item: &str| self.own_detail(item).cloned();
         match &item.kind {
-            Kind::User { .. } => aside.rewind = self.rewind_button(&item.id),
+            Kind::Secret(_) => aside.secret = self.secrets.revision(&item.id),
+            Kind::McpSignIn(asked) => aside.mcp = Some(self.mcp_card(asked)),
+            Kind::Handoff(_) => aside.handoff = self.handoff_cards.revision(&item.id),
+            Kind::Link(_) => aside.link = self.link_cards.revision(&item.id),
+            Kind::User { .. } => {
+                aside.rewind = self.rewind_button(&item.id);
+                aside.opening = self.opening_of(item);
+            }
             Kind::Agent(agent) => aside.agent = Some(self.told(agent)),
             Kind::Plan { .. } => aside.said = self.turns.plan_said.get(&item.id).cloned(),
             Kind::Tool(_) if self.open.contains(&item.id) => {
                 aside.details = vec![detail(&item.id)];
+                let thread = self.thread();
+                aside.call = thread.map(|thread| {
+                    let other = thread.origins.inherited.get(&item.id);
+                    other.unwrap_or(&thread.id).clone()
+                });
                 aside.whole = { self.open.iter() }
                     .any(|key| key.strip_prefix(WHOLE) == Some(item.id.as_str()));
             }
@@ -76,14 +114,30 @@ impl Main {
                 aside.card = { self.cards.get(&approval.request) }
                     .cloned()
                     .unwrap_or_default();
+                aside.child = self.child_of(&item.id);
                 if aside.card.diff {
                     let files = approval.files.iter();
-                    aside.details = files.map(|file| detail(&file.item)).collect();
+                    aside.details = match &aside.child {
+                        Some(child) => files
+                            .map(|file| self.child_step(&child.thread, &file.item))
+                            .collect(),
+                        None => files.map(|file| detail(&file.item)).collect(),
+                    };
                 }
             }
             _ => {}
         }
         aside
+    }
+
+    /// How many of this thread's subagents wait for an approval.
+    pub(super) fn approvals_below(&self, thread: &ThreadView) -> usize {
+        let below = self.asking_subagents(thread);
+        let approving = |thread: &&String| {
+            let row = self.view.shell.thread(thread);
+            row.is_some_and(|row| row.shown_state() == ThreadState::NeedsApproval)
+        };
+        below.iter().filter(approving).count()
     }
 
     /// The threads of this thread's subagents that wait for the user.
@@ -112,14 +166,43 @@ impl Main {
             ThreadState::NeedsInput => Some("Needs input"),
             _ => None,
         });
-        let selection = ModelSelection {
-            instance_id: agent.instance.clone(),
-            model: agent.model.clone(),
-            options: Vec::new(),
+        let provider = self.catalog().provider(&agent.instance);
+        let model = if agent.model.is_empty() {
+            String::new()
+        } else {
+            let name = agent_model::name(provider, &agent.model);
+            let chosen = provider.zip(agent.selection.as_ref());
+            let effort = chosen.and_then(|(provider, selection)| {
+                agent_model::effort(provider, selection, &agent.model)
+            });
+            match effort {
+                Some(effort) => format!("{name} {effort}"),
+                None => name,
+            }
         };
-        let listed = self.catalog().model(&selection);
-        let model = listed.map_or_else(|| agent.model.clone(), |model| model.short.clone());
-        subagent::Told { attention, model }
+        // What one that has a thread of this app's was started with is that thread's, unless the
+        // record says.
+        let selection = agent.selection.as_ref().or_else(|| {
+            let ours = child.filter(|child| child.runs_under.is_none());
+            ours.map(|child| &child.selection)
+        });
+        let instance = selection.map_or(&agent.instance, |selection| &selection.instance_id);
+        let about = agent_model::hover_model(
+            self.catalog().provider(instance),
+            instance,
+            &agent.model,
+            selection,
+        );
+        let places = self.thread_row().zip(child).map_or_else(Vec::new, |pair| {
+            agent_model::elsewhere(place(pair.0), place(pair.1))
+        });
+        subagent::Told {
+            attention,
+            model,
+            title: child.map_or_else(|| agent.title.clone(), |child| title(&child.title)),
+            about,
+            places,
+        }
     }
 
     /// Opens or closes a fold or a tool call.

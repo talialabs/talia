@@ -21,7 +21,7 @@ use crate::text::ascii_trim;
 const INTERVAL: Duration = Duration::from_secs(15);
 /// How long a status read waits for the fetch, which goes on without it.
 const WAIT: Duration = Duration::from_secs(5);
-const FETCH_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+pub(super) const FETCH_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 /// Asking the remote for its `HEAD` is one more round trip.
 const REMOTE_HEAD_INTERVAL: Duration = Duration::from_secs(5 * 60);
 const CAPACITY: usize = 2_048;
@@ -324,30 +324,15 @@ impl GitDriver {
         let ssh = self.fetch_ssh_env(cwd, common_dir).await?;
         // A background poll must not start the repository's hooks: no hook file
         // and none that Git's configuration defines. Upstream reads those
-        // before the fetch too.
-        let quiet = self.without_hooks_of(cwd).await?;
-        let mut args = git_dir_args(Some(common_dir));
-        args.extend(
-            [
-                "fetch",
-                "--quiet",
-                "--no-tags",
-                // Written without a lock: overlapping a `git pull` fails it.
-                "--no-write-fetch-head",
-                "--",
-                remote,
-            ]
-            .map(OsString::from),
-        );
-        let exec = Exec::new("GitVcsDriver.fetchRemoteForStatus", cwd, args)
-            .env(&self.fetch_environment().0)
-            .env(&ssh)
-            .timeout(FETCH_TIMEOUT)
-            .fallback("Background Git fetch exited with a non-zero status.");
-        let fetched = quiet.run_git(exec).await;
+        // before the fetch too, but without naming the repository, so it misses
+        // a bare one's own.
+        let quiet = self.without_hooks_of_git_dir(cwd, common_dir).await?;
+        let mut env = self.fetch_environment().0;
+        env.extend(ssh.clone());
+        let fetched = quiet.fetch_apart(cwd, common_dir, remote, &env).await;
         // A fetch may have moved some refs before it failed.
         self.refs_changed(common_dir);
-        fetched.map(|_| ssh)
+        fetched.map(|()| ssh)
     }
 
     /// Fetch never moves an existing `<remote>/HEAD`, so a remote that changed

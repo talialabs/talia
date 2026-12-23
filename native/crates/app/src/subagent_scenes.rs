@@ -1,14 +1,17 @@
 //! Pictures of subagents' rows, and of the thread of one that takes no messages.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
-use talia_native_client::shell::Asking;
-use talia_native_client::shell::Section;
-use talia_native_client::thread::agent::{Agent, State};
+use serde_json::{Value, json};
+use talia_native_client::shell::{Asking, Section, ThreadRow, ThreadState};
+use talia_native_client::thread::agent::{Agent, Record, State};
 use talia_native_client::thread::{Item, Kind, RunStatus, Status};
+use talia_native_client::{Action, Event, News};
 
-use crate::app::App;
-use crate::scenes::{answer, item, show, thread_of, user};
+use crate::app::right::Surface;
+use crate::app::{App, Main, Server};
+use crate::scenes::{NOW, answer, item, show, thread_of, user};
 
 fn agent(id: &str, title: &str, state: State, said: &str) -> Arc<Item> {
     let over = !state.is_live();
@@ -21,8 +24,11 @@ fn agent(id: &str, title: &str, state: State, said: &str) -> Arc<Item> {
         instance: "claudeAgent".into(),
         driver: "claudeAgent".into(),
         model: "claude-sonnet-5-5".into(),
+        selection: None,
         turn: Some("turn".into()),
         state,
+        stop: None,
+        interrupted: false,
     }));
     let status = match state {
         State::Failed => Status::Failed,
@@ -79,7 +85,90 @@ pub(crate) fn rows(app: &mut App, dark: bool) {
     show(app, dark, thread_of(items, &[("r1", RunStatus::Running)]));
 }
 
-/// A subagent of the turn waits for an approval: the line over the message field says so.
+/// The panel "Subagents" beside that thread: the working ones first, one with a subagent of its
+/// own, and what each came to.
+pub(crate) fn panel(app: &mut App, dark: bool) {
+    rows(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    // `NOW` is noon of that day.
+    let at = |minutes: i64| format!("2026-12-21T11:{:02}:00.000Z", 60 - minutes);
+    let records = [
+        (
+            "lamp",
+            "Check the lamp",
+            "completed",
+            "The lamp is **lit** and turns once in ten seconds.",
+        ),
+        (
+            "oil",
+            "Measure the oil",
+            "running",
+            "Reading the gauge of the tank",
+        ),
+        (
+            "wick",
+            "Trim the wick",
+            "running",
+            "Looking for the scissors",
+        ),
+        (
+            "glass",
+            "Wipe the glass",
+            "failed",
+            "The ladder to the gallery is gone.",
+        ),
+        ("log", "Read the log", "completed", "Nothing since Sunday."),
+    ];
+    let records =
+        (records.iter().zip(1..)).filter_map(|((id, title, status, said), nth): (_, i64)| {
+            let over = !matches!(*status, "running");
+            let record = json!({"id": id, "threadId": "t1", "childThreadId": format!("{id}-thread"),
+            "origin": "app_owned", "driver": "claudeAgent", "runId": "r1", "status": status,
+            "title": title, "startedAt": at(nth + 3), "updatedAt": at(nth),
+            "completedAt": over.then(|| at(nth)),
+            "result": over.then_some(said), "progress": (!over).then_some(said)});
+            serde_json::from_value::<Record>(record).ok().map(Arc::new)
+        });
+    let records: Arc<[Arc<Record>]> = records.collect();
+    if let Some(open) = main.view.thread.as_mut() {
+        Arc::make_mut(open).subagents = records;
+    }
+    let under = [
+        ("lamp", "t1", "Check the lamp", ThreadState::Idle),
+        ("oil", "t1", "Measure the oil", ThreadState::Working),
+        ("wick", "t1", "Trim the wick", ThreadState::Working),
+        ("glass", "t1", "Wipe the glass", ThreadState::Failed),
+        ("log", "t1", "Read the log", ThreadState::Idle),
+        (
+            "tank",
+            "oil-thread",
+            "Find the dipstick",
+            ThreadState::Working,
+        ),
+    ];
+    let shell = Arc::make_mut(&mut main.view.shell);
+    for (id, parent, title, state) in under {
+        let id = format!("{id}-thread");
+        let mut row = ThreadRow::sample(&id, title, "Lighthouse", state, NOW - 60_000);
+        row.listed = false;
+        row.section = Section::Unlisted;
+        row.kin.parent = Some(parent.into());
+        row.kin.agent = true;
+        row.kin.created = Some(NOW - 600_000);
+        row.kin.status = match state {
+            ThreadState::Working => "running",
+            ThreadState::Failed => "failed",
+            _ => "completed",
+        }
+        .into();
+        shell.threads.push(Arc::new(row));
+    }
+    main.open_surface(Surface::Subagents);
+}
+
+/// A subagent of the turn waits for an answer: the line over the message field says so.
 pub(crate) fn asking(app: &mut App, dark: bool) {
     rows(app, dark);
     let Some(main) = app.main_mut() else {
@@ -90,8 +179,102 @@ pub(crate) fn asking(app: &mut App, dark: bool) {
         Arc::make_mut(row).asking = Some(Asking {
             thread: "oil-thread".into(),
             title: "Measure the oil".into(),
-            approval: true,
+            approval: false,
         });
+    }
+}
+
+/// A subagent and a side chat wait for approvals, which are answered in the thread above them: one
+/// card under the subagent's row, the side chat's at the end.
+pub(crate) fn approvals(app: &mut App, dark: bool) {
+    asking(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let under = [("oil-thread", "Measure the oil"), ("aside", "Side chat")];
+    let shell = Arc::make_mut(&mut main.view.shell);
+    // What the thread waits for is these, so no line over the message field tells of it.
+    let parent = shell.threads.iter_mut().find(|row| row.id == "t1");
+    if let Some(asking) = parent.and_then(|row| Arc::make_mut(row).asking.as_mut()) {
+        asking.approval = true;
+    }
+    for (id, title) in under {
+        let mut row = ThreadRow::sample(id, title, "Lighthouse", ThreadState::NeedsApproval, NOW);
+        row.listed = false;
+        row.section = Section::Unlisted;
+        shell.threads.push(Arc::new(row));
+    }
+    let under = under.iter().map(|(id, _)| (*id).to_owned()).collect();
+    shell.approving = Arc::new(HashMap::from([("t1".into(), under)]));
+    // The rows are made again, which asks for those threads.
+    main.toggle("approvals");
+    let command = approval("oil-ask", "cat /tank/gauge");
+    heard(main, "oil-thread", &command);
+    let change = approval("aside-ask", "rm -r old-tides");
+    heard(main, "aside", &change);
+}
+
+/// The subagent's tab beside its parent: what it was asked, and the approval it waits for.
+pub(crate) fn beside(app: &mut App, dark: bool) {
+    approvals(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let shell = Arc::make_mut(&mut main.view.shell);
+    if let Some(row) = shell.threads.iter_mut().find(|row| row.id == "oil-thread") {
+        let kin = &mut Arc::make_mut(row).kin;
+        kin.parent = Some("t1".into());
+        kin.agent = true;
+    }
+    main.open_related("oil-thread");
+    let mut told = approval("oil-ask", "cat /tank/gauge");
+    let task = json!({"id": "task", "type": "user_message", "runId": "run", "ordinal": 0,
+        "status": "completed", "messageId": "message-task",
+        "text": "Measure the oil in the tank and say how many nights it lasts."});
+    let listed = json!({"position": 0, "visibility": "local", "sourceThreadId": "t",
+        "sourceItemId": "task", "item": task.clone()});
+    let projection = &mut told["projection"];
+    projection["visibleTurnItems"][0]["position"] = json!(1);
+    for (key, first) in [("turnItems", task), ("visibleTurnItems", listed)] {
+        if let Some(all) = projection[key].as_array_mut() {
+            all.insert(0, first);
+        }
+    }
+    heard(main, "oil-thread", &told);
+}
+
+fn approval(id: &str, command: &str) -> Value {
+    let item = json!({"id": id, "type": "approval_request", "runId": "run", "nodeId": "node",
+        "ordinal": 1, "status": "running", "requestId": format!("request-{id}"),
+        "requestKind": "command", "prompt": command});
+    json!({"kind": "snapshot", "snapshotSequence": 1, "projection": {
+        "runs": [{"id": "run", "status": "waiting", "startedAt": "2026-12-21T11:58:00.000Z"}],
+        "turnItems": [item],
+        "visibleTurnItems": [{"position": 0, "visibility": "local", "sourceThreadId": "t",
+            "sourceItemId": id, "item": item}],
+        "runtimeRequests": [{"id": format!("request-{id}"), "kind": "command",
+            "status": "pending", "createdAt": "2026-12-21T11:58:10.000Z",
+            "responseCapability": {"type": "live"}}],
+    }})
+}
+
+/// One value of the stream that is followed of this thread, as the server would send it.
+pub(crate) fn heard(main: &mut Main, thread: &str, value: &Value) {
+    let Server::Scripted(actions) = &main.server else {
+        return;
+    };
+    let number = actions.iter().rev().find_map(|action| match action {
+        Action::Follow { number, follow }
+            if follow.method == "orchestration.subscribeThread"
+                && follow.payload["threadId"] == thread =>
+        {
+            Some(*number)
+        }
+        _ => None,
+    });
+    if let Some(number) = number {
+        let news = News::Values(vec![value.clone()]);
+        main.heard(Event::Streamed { number, news });
     }
 }
 

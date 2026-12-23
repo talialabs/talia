@@ -32,6 +32,7 @@ const SECONDS = {
   "the pull requests page": 19,
   "a pull request as a thread": 43,
   "the parts of a pull request page": 16,
+  "a pull request on Bitbucket": 12,
   "a stack of pull requests rebased": 22,
   "a review guide of a pull request": 20,
   "a thread on Antigravity": 15,
@@ -42,6 +43,7 @@ const SECONDS = {
   "the issue trackers": 20,
   "the issues of GitLab": 14,
   "the issues of Forgejo": 14,
+  "the issues of GitCafe and TanStack Source": 25,
   "every settings page": 130,
 };
 

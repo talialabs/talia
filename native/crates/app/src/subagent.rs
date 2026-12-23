@@ -6,10 +6,11 @@ use rune_kit::Spinner;
 use talia_native_client::shell::Asking;
 use talia_native_client::thread::Item;
 use talia_native_client::thread::agent::{Agent, State, elapsed};
+use talia_native_client::thread::agent_model;
 
 use crate::app::App;
 use crate::icons;
-use crate::look::{COLUMN, COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
 
 /// What a subagent's row says that is not in the row itself.
@@ -17,11 +18,16 @@ use crate::rows::{self, Shown};
 pub struct Told {
     /// Its thread waits for the user.
     pub attention: Option<&'static str>,
-    /// Its model as the model lists name it, empty while unknown.
+    /// Its model and effort, as the model lists word them; empty while unknown.
     pub model: String,
+    /// Of the hover text: its thread's title, its model, and where it works if that is not where
+    /// the thread above does.
+    pub title: String,
+    pub about: String,
+    pub places: Vec<String>,
 }
 
-fn sign(look: &Look, driver: &str, size: f32) -> El {
+pub(crate) fn sign(look: &Look, driver: &str, size: f32) -> El {
     if driver == "claudeAgent" {
         icon(&icons::CLAUDE, size).color(look.claude)
     } else {
@@ -42,6 +48,21 @@ fn state_mark(look: &Look, state: State) -> El {
         .role("img")
         .label(state.label())
         .child(mark)
+}
+
+/// The hover card's lines (`SubagentTooltipContent`).
+fn hover(line: El, told: &Told, agent: &Agent, took: Option<String>) -> El {
+    let state = agent_model::hover_state(agent.state, agent.interrupted);
+    let state = match took {
+        Some(took) => format!("{state} · {took}"),
+        None => state.to_owned(),
+    };
+    let preview = agent_model::preview(agent.state.is_over(), &agent.result, &agent.progress);
+    let rows = [told.about.clone(), state]
+        .into_iter()
+        .chain(told.places.iter().cloned())
+        .chain(preview);
+    rows.fold(line.help(told.title.as_str()), El::help_row)
 }
 
 pub fn line(item: &Item, agent: &Agent, shown: &Shown) -> El {
@@ -91,9 +112,14 @@ pub fn line(item: &Item, agent: &Agent, shown: &Shown) -> El {
         .children((!model.is_empty()).then(|| small(model)))
         .children(took.map(|(from, to)| small(elapsed(to - from))))
         .child(state_mark(look, agent.state));
+    let line = match told {
+        Some(told) => hover(line, told, agent, took.map(|(from, to)| elapsed(to - from))),
+        None => line,
+    };
     let Some(thread) = agent.thread.clone() else {
         return col().child(line);
     };
+    let other = thread.clone();
     // The list gives a row its room below, which must not squeeze the line's fixed height.
     col().child(
         line.role("button")
@@ -103,7 +129,12 @@ pub fn line(item: &Item, agent: &Agent, shown: &Shown) -> El {
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 rows::hold(app, tx);
                 if let Some(main) = app.main_mut() {
-                    main.open_thread(&thread);
+                    main.open_related(&thread);
+                }
+            })
+            .on_middle_press(move |app: &mut App, _: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.open_thread(&other);
                 }
             }),
     )
@@ -159,7 +190,7 @@ pub fn asks(look: &Look, asking: &Asking) -> El {
         .child(text("Open").font(SMALL_MEDIUM).color(look.text))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.open_thread(&thread);
+                main.open_related(&thread);
             }
         });
     col().items_center().px(COLUMN_PAD).pb(6.0).child(
@@ -167,7 +198,7 @@ pub fn asks(look: &Look, asking: &Asking) -> El {
             .key("subagent-asks")
             .role("status")
             .w_full()
-            .max_w(COLUMN)
+            .max_w(look.column)
             .h(40.0)
             .px(12.0)
             .gap(8.0)
@@ -189,31 +220,32 @@ pub fn asks(look: &Look, asking: &Asking) -> El {
 
 /// In place of the message field of a subagent that its provider's program runs: it takes no
 /// messages (`ProviderSubagentBar`).
-pub fn bar(look: &Look, model: &str, driver: &str, parent: &str) -> El {
-    let parent = parent.to_owned();
-    let open = row()
-        .key("open-parent")
-        .h(28.0)
-        .px(10.0)
-        .items_center()
-        .radius(8.0)
-        .role("button")
-        .focusable(true)
-        .label("Open parent")
-        .hover_fill(look.hover)
-        .child(text("Open parent").font(SMALL_MEDIUM).color(look.text))
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.open_thread(&parent);
-            }
-        });
+pub fn bar(look: &Look, model: &str, driver: &str, parent: Option<&str>) -> El {
+    let open = parent.map(str::to_owned).map(|parent| {
+        row()
+            .key("open-parent")
+            .h(28.0)
+            .px(10.0)
+            .items_center()
+            .radius(8.0)
+            .role("button")
+            .focusable(true)
+            .label("Open parent")
+            .hover_fill(look.hover)
+            .child(text("Open parent").font(SMALL_MEDIUM).color(look.text))
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.open_thread(&parent);
+                }
+            })
+    });
     col().items_center().px(COLUMN_PAD).pb(12.0).child(
         row()
             .key("subagent-bar")
             .role("group")
             .label("Subagent")
             .w_full()
-            .max_w(COLUMN)
+            .max_w(look.column)
             .h(44.0)
             .px(12.0)
             .gap(8.0)
@@ -230,6 +262,6 @@ pub fn bar(look: &Look, model: &str, driver: &str, parent: &str) -> El {
                     .truncate(),
             )
             .child(text("Runs on its own").font(SMALL).color(look.muted))
-            .child(open),
+            .children(open),
     )
 }

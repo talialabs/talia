@@ -16,7 +16,7 @@ pub mod pulls;
 pub use offers::{
     Confirmation, Item, Items, confirmation, feature_branch_unavailable, needs_confirmation,
 };
-pub use progress::{Done, Progress, elapsed, failure_words};
+pub use progress::{Done, Next, Progress, elapsed, failure_words};
 
 /// What `subscribeVcsStatus` says of a checkout, the two halves of it put together
 /// (`mergeGitStatusParts`).
@@ -29,6 +29,12 @@ pub struct Status {
     pub has_primary_remote: bool,
     pub has_changes: bool,
     pub files: Vec<ChangedFile>,
+    /// How many files are changed, and their lines, where the server sums them.
+    pub changed_files: u64,
+    pub insertions: u64,
+    pub deletions: u64,
+    /// The number of the branch's change request, open or not.
+    pub request_number: Option<u64>,
     /// The folder the files' paths start at.
     pub root: Option<String>,
     /// `kind` of the source control provider.
@@ -77,6 +83,12 @@ struct Tree {
     #[serde(default)]
     files: Vec<ChangedFile>,
     #[serde(default)]
+    file_count: Option<u64>,
+    #[serde(default)]
+    insertions: u64,
+    #[serde(default)]
+    deletions: u64,
+    #[serde(default)]
     root_path: Option<String>,
 }
 
@@ -118,6 +130,11 @@ impl Status {
         self.is_default_ref = local.is_default_ref;
         self.has_primary_remote = local.has_primary_remote;
         self.has_changes = local.has_working_tree_changes;
+        let tree = &local.working_tree;
+        let listed = u64::try_from(tree.files.len()).unwrap_or(u64::MAX);
+        self.changed_files = tree.file_count.unwrap_or(listed);
+        self.insertions = tree.insertions;
+        self.deletions = tree.deletions;
         self.files = local.working_tree.files;
         self.root = local.working_tree.root_path;
         self.provider = local.source_control_provider.map(|provider| provider.kind);
@@ -129,6 +146,7 @@ impl Status {
         self.behind = remote.behind_count;
         self.ahead_of_default = remote.ahead_of_default_count;
         self.open_request = remote.pr.as_ref().is_some_and(|pr| pr.state == "open");
+        self.request_number = remote.pr.as_ref().map(|pr| pr.number);
         self.request = remote
             .pr
             .and_then(|pr| pulls::of_branch(pr.number, &pr.url, pr.title, pr.state));
@@ -234,6 +252,20 @@ impl Stacked {
             Self::CommitPush => "commit_push",
             Self::CommitPushPr => "commit_push_pr",
         }
+    }
+
+    /// The one the server names so.
+    #[must_use]
+    pub fn read(wire: &str) -> Option<Self> {
+        [
+            Self::Commit,
+            Self::Push,
+            Self::CreatePr,
+            Self::CommitPush,
+            Self::CommitPushPr,
+        ]
+        .into_iter()
+        .find(|one| one.wire() == wire)
     }
 
     /// What the notice of a failure calls it (`gitStackedActionTitle`).

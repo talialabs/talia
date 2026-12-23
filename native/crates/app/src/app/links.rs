@@ -8,11 +8,14 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use rune::WakeKey;
 use talia_native_client::issues::{self, Detail, Reference};
+use talia_native_client::link_subject::{self, Subject};
 use talia_native_client::links::{self, Preview, Project, Pull, ThreadLink};
+use talia_native_client::preferences;
 use talia_native_client::quotes::{self, Part, Selector};
 use talia_native_client::thread::Kind;
 use talia_native_client::thread_pulls::identity::Identity;
 use talia_native_client::time::Millis;
+use talia_native_client::trackers;
 use talia_native_client::{Call, NOT_REACHED};
 
 use super::Main;
@@ -58,8 +61,15 @@ type Metadata = Option<(String, Option<String>)>;
 
 #[derive(Default)]
 pub struct State {
+    pub(super) menu: Option<super::link_menu::Open>,
     pointed: Option<Pointed>,
     pulls: HashMap<String, Read<Preview>>,
+    /// The comment or commit of each link that names one.
+    subjects: HashMap<String, Read<Option<Subject>>>,
+    /// Whether an answer has held a link only the server's trackers can read.
+    wants_trackers: bool,
+    /// `issueTrackers.list`, asked only for such a link: its read tries each account.
+    trackers: Option<Read<serde_json::Value>>,
     issues: HashMap<String, Read<Detail>>,
     /// Threads the list does not hold, by id.
     threads: HashMap<String, Read<Metadata>>,
@@ -70,6 +80,11 @@ pub struct State {
 }
 
 impl State {
+    /// What the server says of the trackers has changed: it is asked again when needed.
+    pub(super) fn forget_trackers(&mut self) {
+        self.trackers = None;
+    }
+
     /// Changes when a chip of the row says something else, so that this row alone is drawn again.
     #[must_use]
     pub fn stamp(&self, row: &str) -> Option<u64> {
@@ -131,6 +146,59 @@ impl Main {
     fn reads_issues(&self) -> bool {
         let config = self.server_config().value();
         config["environment"]["capabilities"]["issues"].as_bool() == Some(true)
+    }
+
+    /// The issue a link names: of a git host, or of a tracker the server holds an account of.
+    fn issue_named(
+        &self,
+        url: &str,
+        projects: &[Project],
+        current: Option<&str>,
+    ) -> Option<Reference> {
+        if !self.reads_issues() {
+            return None;
+        }
+        links::issue_target(url, projects, current).or_else(|| match &self.links.trackers {
+            Some(Read::Ready(trackers)) => links::linear_target(url, projects, current, trackers),
+            _ => None,
+        })
+    }
+
+    /// Asks once for the trackers and what each project is bound to.
+    fn read_link_trackers(&mut self) {
+        if !self.links.wants_trackers || self.links.trackers.is_some() || !self.reads_issues() {
+            return;
+        }
+        self.links.trackers = Some(Read::Asking);
+        self.call(trackers::list(), |main, answer| {
+            main.links.trackers = match answer {
+                Ok(found) => Some(Read::Ready(found)),
+                Err(refusal) if refusal.tag == NOT_REACHED => None,
+                Err(_) => Some(Read::Failed),
+            };
+        });
+    }
+
+    /// The setting "Open pull requests in talia".
+    #[must_use]
+    pub fn opens_pulls_here(&self) -> bool {
+        self.chosen("pullRequestLinksOpenInApp") == true
+    }
+
+    /// Takes a web page into the thread's browser, where "Open links in" says so and there is one.
+    pub fn take_into_browser(&mut self, url: &str) -> bool {
+        let here = self.chosen("browserLinkTarget") == "app"
+            && web(url)
+            && self.thread_id().is_some()
+            && self.browser_supported();
+        if here {
+            self.new_browser_tab(Some(url.to_owned()));
+        }
+        here
+    }
+
+    fn chosen(&self, key: &str) -> serde_json::Value {
+        preferences::setting(key).map_or(serde_json::Value::Null, |one| self.setting_value(one))
     }
 
     /// The id of the thread a link names, if there is one: of the list, or as the server said.
@@ -197,6 +265,16 @@ impl Main {
         (written.unwrap_or(unknown).to_owned(), true)
     }
 
+    /// The title of the project of a linked thread, where both are known.
+    #[must_use]
+    pub fn chip_project(&self, link: &ThreadLink) -> Option<String> {
+        let (_, _, project) = self.linked_thread(link)?;
+        let project = project?;
+        let mut projects = self.view.shell.projects.iter();
+        let found = projects.find(|one| one.id == project)?;
+        Some(found.title.clone())
+    }
+
     /// The words of an answer with each thread link saying what the web app's chip says.
     #[must_use]
     pub fn relabelled<'a>(&self, words: &'a str) -> Cow<'a, str> {
@@ -247,10 +325,7 @@ impl Main {
         if let Some(pull) = links::preview_target(url, &projects, current) {
             return Some(Named::Pull(pull));
         }
-        let issue = self
-            .reads_issues()
-            .then(|| links::issue_target(url, &projects, current))
-            .flatten();
+        let issue = self.issue_named(url, &projects, current);
         Some(issue.map_or_else(|| Named::Plain(url.to_owned()), Named::Issue))
     }
 
@@ -282,12 +357,12 @@ impl Main {
         }
         let current = self.current_project().map(str::to_owned);
         let projects = self.projects();
-        let pull = links::pull_target(url, &projects, current.as_deref(), true);
+        let pull = links::pull_target(url, &projects, current.as_deref(), true)
+            .filter(|_| self.opens_pulls_here());
         let issue = pull
             .is_none()
-            .then(|| links::issue_target(url, &projects, current.as_deref()))
-            .flatten()
-            .filter(|_| self.reads_issues());
+            .then(|| self.issue_named(url, &projects, current.as_deref()))
+            .flatten();
         if self.thread_id().is_none() {
             return Followed::Browser(url.to_owned());
         }
@@ -303,6 +378,9 @@ impl Main {
         } else if let Some(reference) = issue {
             self.close_link_card();
             self.open_issue_address(reference, url);
+            Followed::Done
+        } else if self.take_into_browser(url) {
+            self.close_link_card();
             Followed::Done
         } else {
             Followed::Browser(url.to_owned())
@@ -334,6 +412,7 @@ impl Main {
                 .is_none_or(|(version, _)| *version != entry.version)
             {
                 let found = links::thread_links(words, &self.origins());
+                self.links.wants_trackers |= links::may_link_linear(words);
                 named.insert(key.to_owned(), (entry.version, found));
             }
             let Some((_, found)) = named.get(key).filter(|(_, found)| !found.is_empty()) else {
@@ -351,11 +430,13 @@ impl Main {
                     }
                 }
                 self.thread_chip(link, None).hash(&mut stamp);
+                self.chip_project(link).hash(&mut stamp);
             }
             self.links.stamps.insert(key.to_owned(), stamp.finish());
         }
         self.links.named = named;
         self.rows = rows;
+        self.read_link_trackers();
         if wanted.is_empty() {
             return;
         }
@@ -476,6 +557,12 @@ impl Main {
         self.links.pulls.get(&pull_key(pull))
     }
 
+    /// The comment or commit the link names, for the card of its pull request.
+    #[must_use]
+    pub fn link_subject(&self, url: &str) -> Option<&Read<Option<Subject>>> {
+        self.links.subjects.get(url)
+    }
+
     #[must_use]
     pub fn issue_preview(&self, reference: &Reference) -> Option<&Read<Detail>> {
         self.links.issues.get(&format!("{reference:?}"))
@@ -487,10 +574,38 @@ impl Main {
         self.linked_thread(link)
     }
 
+    /// Reads the pull request's talk for a link to a comment or a commit of it.
+    fn read_link_subject(&mut self, url: &str, pull: &Pull) {
+        if link_subject::names(url).is_none()
+            || matches!(
+                self.links.subjects.get(url),
+                Some(Read::Asking | Read::Ready(Some(_)))
+            )
+        {
+            return;
+        }
+        self.links.subjects.insert(url.to_owned(), Read::Asking);
+        let call = Call::read(
+            "pullRequests.activity",
+            serde_json::json!({
+                "projectId": pull.project, "host": pull.host,
+                "repository": pull.repository, "number": pull.number,
+            }),
+        );
+        let url = url.to_owned();
+        self.call(call, move |main, answer| {
+            let read = answer.map_or(Read::Failed, |value| {
+                Read::Ready(link_subject::subject(&url, &value))
+            });
+            main.links.subjects.insert(url, read);
+        });
+    }
+
     /// Asks the server what the card shows, unless it is here or on its way.
     fn read_link_card(&mut self, url: &str) {
         match self.link_names(url) {
             Some(Named::Pull(pull)) => {
+                self.read_link_subject(url, &pull);
                 let key = pull_key(&pull);
                 if matches!(
                     self.links.pulls.get(&key),

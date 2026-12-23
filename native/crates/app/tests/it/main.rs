@@ -6,20 +6,24 @@ use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::Store;
 
 mod access;
+mod acp_registry;
 mod actions;
 mod activity;
 mod alerts;
 mod appearance;
 mod archive;
 mod background;
+mod beside;
 mod browse;
 mod browser;
 mod browser_draw;
 mod browser_float;
 mod browser_extras;
 mod calls;
+mod cards_beside;
 mod changes;
 mod code_blocks;
+mod codex_setup;
 mod commits;
 mod companions;
 mod conversation;
@@ -30,7 +34,9 @@ mod devices;
 mod devices_tools;
 mod dictation;
 mod diff_comments;
+mod events;
 mod field;
+mod file_page;
 mod file_tools;
 mod find;
 mod first_run;
@@ -38,44 +44,66 @@ mod forges;
 mod forks;
 mod glance;
 mod handoff;
+mod handoff_request;
 mod html;
 mod issue_links;
 mod issues;
+mod kept_words;
 mod keyboard;
 mod keychain;
 mod keys;
+mod link;
 mod links;
 mod machines;
+mod many;
+mod math;
+mod mcp_sign_in;
+mod models;
+mod narrow;
+mod navigate;
+mod notes_kept;
 mod notices;
 mod offline;
+mod one_list;
 mod outside;
 mod pages;
 mod palette;
 mod palette_rest;
 mod panes;
+mod pasted;
 mod places;
 mod preferences;
 mod project_setup;
+mod provider_models;
 mod providers;
+mod publish;
+mod pull_code;
 mod pull_review;
+mod pull_timeline;
 mod pulls;
 mod pullwork;
 mod quotes;
 mod read_aloud;
+mod releases;
 mod requests;
 mod rewind;
 mod scheduled;
+mod secrets;
+mod secrets_page;
 mod server;
 mod settings;
 mod shortcuts;
 mod sign_in;
 mod split;
+mod spread;
 mod starts;
 mod still;
 mod subagent;
 mod tabs;
 mod terminal;
 mod text;
+mod text_generators;
+mod thread_groups;
 mod thread_menu;
 mod thread_pulls;
 mod threads;
@@ -86,12 +114,15 @@ mod turns;
 mod updates;
 mod upkeep;
 mod usage;
+mod usage_rest;
+mod viewer;
 mod waits;
 mod walk;
 mod ways;
 mod window;
 mod window_frame;
 mod workflows;
+mod writing;
 
 const FRAME: f64 = 1.0 / 60.0;
 
@@ -101,9 +132,24 @@ fn scene(name: &str) -> Runtime<App> {
 
 /// A scene whose clock the test moves.
 fn scene_timed(name: &str, clock: fn() -> i64) -> Runtime<App> {
+    scene_in(name, SIZE, clock)
+}
+
+/// A scene in a window of a given size.
+fn scene_in(name: &str, size: (f32, f32), clock: fn() -> i64) -> Runtime<App> {
     let folder = std::env::temp_dir().join("talia-native-no-session-here");
+    scene_with(folder, name, size, clock)
+}
+
+/// A scene that keeps its files in `folder`.
+fn scene_with(
+    folder: std::path::PathBuf,
+    name: &str,
+    size: (f32, f32),
+    clock: fn() -> i64,
+) -> Runtime<App> {
     let host = host_with(Store::new(folder), clock);
-    let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
+    let mut runtime = host.headless_runtime(size, Env::new(false, 1.0));
     let (_, fill) = { scenes::ALL.iter() }
         .find(|(scene, _)| *scene == name)
         .expect("a scene");

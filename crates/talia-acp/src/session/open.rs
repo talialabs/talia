@@ -10,8 +10,10 @@ use talia_claude_cli::handlers::StderrHandler;
 use talia_claude_cli::transport::Connection;
 use talia_claude_cli::{Command, Spawner};
 use talia_model::*;
-use talia_provider::failure::UserFacing;
-use talia_provider::{AdapterError, McpSession, OpenAdapterSession, OpenSession, RuntimePolicy};
+use talia_provider::failure::{SignInRequired, UserFacing};
+use talia_provider::{
+    AdapterError, McpSession, NativeLog, OpenAdapterSession, OpenSession, RuntimePolicy,
+};
 use tokio::sync::{Notify, mpsc};
 use tokio_util::sync::CancellationToken;
 
@@ -19,7 +21,7 @@ use super::emit::{Names, record};
 use super::requests::Grants;
 use super::selection::read_modes;
 use super::{AcpAdapter, Configured, Ear, Shared, State, Undo, timer, turns};
-use crate::error::{AcpError, INVALID_PARAMS};
+use crate::error::{AUTH_REQUIRED, AcpError, INVALID_PARAMS, exited};
 use crate::flavor::Flavor;
 use crate::policy::Policy;
 use crate::runtime::{Launch, Runtime, model_option};
@@ -108,6 +110,7 @@ pub(super) async fn open(
         changed: Arc::new(Notify::new()),
         rewrite: Mutex::new(None),
         ended: CancellationToken::new(),
+        native: NativeLog::current(),
         input,
         adapter,
     });
@@ -202,9 +205,16 @@ impl Shared {
             }
             _ => None,
         };
-        match refused.or_else(|| self.adapter.flavor.failure(&error)) {
-            Some(text) => Arc::new(UserFacing(text)),
-            None => Arc::new(error),
+        if let Some(text) = refused.or_else(|| self.adapter.flavor.failure(&error)) {
+            return Arc::new(UserFacing(text));
+        }
+        match error {
+            AcpError::Request {
+                code: AUTH_REQUIRED,
+                ..
+            } => Arc::new(SignInRequired(Arc::new(error))),
+            AcpError::Exited { how, stderr } => Arc::new(exited(&how, stderr)),
+            error => Arc::new(error),
         }
     }
 
@@ -237,6 +247,7 @@ impl Shared {
         (start.command.program, start.command.args) = (launched.command, launched.args);
         let spawner = InScope {
             spawner: &*host.spawner,
+            log: &self.native,
             scopes: &host.scopes,
             unit: launched.unit,
         };
@@ -504,6 +515,7 @@ fn is_plan_mode(id: &str) -> bool {
 /// fails.
 struct InScope<'a> {
     spawner: &'a dyn Spawner,
+    log: &'a NativeLog,
     scopes: &'a AgentScopes,
     unit: Option<String>,
 }
@@ -514,10 +526,11 @@ impl Spawner for InScope<'_> {
         command: &Command,
         stderr: Option<Arc<dyn StderrHandler>>,
     ) -> Result<Connection, talia_claude_cli::error::Error> {
+        self.log.environment(&command.env);
         let agent = self.spawner.spawn(command, stderr)?;
         if let Some(unit) = &self.unit {
             self.scopes.stop_after(unit.clone(), agent.control.gone());
         }
-        Ok(agent)
+        Ok(talia_claude::recorded(agent, self.log, "acp.json-rpc"))
     }
 }

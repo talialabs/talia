@@ -1,0 +1,277 @@
+//! The tab of a file that came with a message.
+
+use std::sync::Arc;
+
+use rune::{El, GrowthSpec, ScrollSpec, SurfaceFit, Tx, col, el, icon, row, text};
+use rune_kit::Markdown;
+use talia_native_client::attached::bytes;
+
+use crate::app::attached_file::{Opened, Shape};
+use crate::app::{App, Main};
+use crate::icons;
+use crate::look::{Look, SMALL, TINY};
+
+const LINE: f32 = 18.0;
+
+pub fn view(app: &App, main: &Main, dark: bool, id: &str, name: &str) -> El {
+    let look = app.look(dark);
+    let opened = main.opened_attachment(id);
+    let size = match opened {
+        Some(Opened::Ready { bytes: file, .. }) => bytes(file.len() as u64),
+        _ => String::new(),
+    };
+    let head = row()
+        .key("attachment-head")
+        .h(36.0)
+        .px(12.0)
+        .gap(4.0)
+        .items_center()
+        .child(text("Attachment").font(TINY).color(look.muted))
+        .child(text("\u{203a}").font(TINY).color(look.muted))
+        .child(text(name).font(TINY).color(look.text).truncate().min_w(0.0))
+        .child(text(size).font(TINY).color(look.muted))
+        .child(el().grow(1.0))
+        .children(buttons(app, look, id, name, opened));
+    let (note, body) = match opened {
+        Some(Opened::Ready { shown, .. }) => shape(app, look, dark, id, name, shown),
+        Some(Opened::Failed(why)) => (None, failed(look, id, why)),
+        _ => (None, said(look, "Loading...")),
+    };
+    col()
+        .grow(1.0)
+        .min_h(0.0)
+        .child(head)
+        .children(note)
+        .child(body)
+}
+
+fn button(look: &Look, key: &str, label: &str, sign: &'static rune::Icon) -> El {
+    el().key(key.to_owned())
+        .role("button")
+        .focusable(true)
+        .label(label.to_owned())
+        .size(26.0, 26.0)
+        .radius(6.0)
+        .center()
+        .hover_fill(look.hover)
+        .child(icon(sign, 14.0).color(look.muted))
+}
+
+fn buttons(app: &App, look: &Look, id: &str, name: &str, opened: Option<&Opened>) -> Vec<El> {
+    let Some(Opened::Ready { bytes: file, shown }) = opened else {
+        return Vec::new();
+    };
+    let mut buttons = Vec::new();
+    if let Shape::Text {
+        whole,
+        truncated,
+        markdown,
+        source,
+        ..
+    } = shown
+    {
+        if *markdown {
+            let words = if *source {
+                "Show rendered Markdown"
+            } else {
+                "Show Markdown source"
+            };
+            let id = id.to_owned();
+            buttons.push(
+                button(look, "attachment-source", words, &icons::EYE).on_press(
+                    move |app: &mut App| {
+                        if let Some(main) = app.main_mut() {
+                            main.toggle_attachment_source(&id);
+                        }
+                    },
+                ),
+            );
+        }
+        let words = if *truncated {
+            "Copy preview"
+        } else {
+            "Copy contents"
+        };
+        let whole = Arc::clone(whole);
+        buttons.push(
+            button(look, "attachment-copy", words, &icons::COPY)
+                .on_press(move |_: &mut App, tx: &mut Tx| tx.copy(whole.to_string())),
+        );
+    }
+    if app.downloads.is_some() {
+        let file = Arc::clone(file);
+        let name = name.to_owned();
+        buttons.push(
+            button(look, "attachment-save", "Save file", &icons::DOWNLOAD).on_press(
+                move |app: &mut App| {
+                    let folder = app.downloads.clone();
+                    if let (Some(folder), Some(main)) = (folder, app.main_mut()) {
+                        main.save_attachment(folder, name.clone(), Arc::clone(&file));
+                    }
+                },
+            ),
+        );
+    }
+    buttons
+}
+
+/// The note above the body, and the body.
+fn shape(
+    app: &App,
+    look: &Look,
+    dark: bool,
+    id: &str,
+    name: &str,
+    shown: &Shape,
+) -> (Option<El>, El) {
+    match shown {
+        Shape::Text {
+            lines,
+            whole,
+            truncated,
+            markdown,
+            source,
+        } => {
+            let note = truncated.then(|| {
+                col().px(12.0).pb(4.0).child(
+                    text("Preview limited to the first 1 MB. Save the file to read it in full.")
+                        .font(TINY)
+                        .color(look.muted)
+                        .wrap(),
+                )
+            });
+            let body = if *markdown && !source {
+                let drawn = Markdown::new(whole.as_ref())
+                    .key(format!("attachment:{id}"))
+                    .style(look.markdown.clone())
+                    .selectable(true);
+                let drawn = look.typeset(drawn, whole.as_ref()).build(&look.kit);
+                col()
+                    .key("attachment-markdown")
+                    .grow(1.0)
+                    .min_h(0.0)
+                    .scroll(ScrollSpec::default())
+                    .child(col().px(16.0).py(12.0).child(drawn))
+            } else {
+                listing(app, dark, Arc::clone(lines))
+            };
+            (note, body)
+        }
+        Shape::Picture(picture) => {
+            let body = col().grow(1.0).min_h(0.0).padding(12.0).child(
+                el().w_full()
+                    .h_full()
+                    .role("img")
+                    .label(name.to_owned())
+                    .pixels_fit(&picture.pixels, SurfaceFit::Fit),
+            );
+            (None, body)
+        }
+        Shape::None => {
+            let ending = name.rsplit_once('.').map(|(_, ending)| ending);
+            let hint = match ending.filter(|ending| !ending.is_empty()) {
+                Some(ending) => {
+                    format!("Save it to open in an app that supports {ending} files.")
+                }
+                None => "Save it to open in an app that supports this format.".to_owned(),
+            };
+            let body = col()
+                .grow(1.0)
+                .center()
+                .px(24.0)
+                .gap(4.0)
+                .child(
+                    text("No preview for this file")
+                        .font(SMALL)
+                        .color(look.text),
+                )
+                .child(text(hint).font(TINY).color(look.muted).wrap());
+            (None, body)
+        }
+    }
+}
+
+fn listing(app: &App, dark: bool, lines: Arc<[String]>) -> El {
+    let digits = u8::try_from(lines.len().to_string().len()).unwrap_or(9);
+    let gutter = f32::from(digits) * 8.0 + 12.0;
+    let muted = app.look(dark).muted;
+    let rows = col()
+        .key("attachment-lines")
+        .role("list")
+        .w_full()
+        .pb(12.0)
+        .selection_group(true)
+        .growth(GrowthSpec::default())
+        .virtual_rows(
+            lines.len(),
+            LINE,
+            |_: &App, index| format!("line:{index}").into(),
+            move |app: &App, index| {
+                let Some(words) = lines.get(index) else {
+                    return el();
+                };
+                let look = app.look(dark);
+                row()
+                    .min_h(LINE)
+                    .px(8.0)
+                    .gap(10.0)
+                    .child(
+                        row().w(gutter).justify_end().child(
+                            text((index + 1).to_string())
+                                .font(SMALL.mono().lh(LINE))
+                                .color(muted),
+                        ),
+                    )
+                    .child(
+                        text(words.as_str())
+                            .font(SMALL.mono().lh(LINE))
+                            .color(look.text)
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .wrap_anywhere()
+                            .selectable(true),
+                    )
+            },
+        );
+    col()
+        .grow(1.0)
+        .min_h(0.0)
+        .scroll(ScrollSpec::default())
+        .child(rows)
+}
+
+fn said(look: &Look, words: &str) -> El {
+    col()
+        .grow(1.0)
+        .center()
+        .px(16.0)
+        .child(text(words).font(SMALL).color(look.muted).wrap())
+}
+
+fn failed(look: &Look, id: &str, why: &str) -> El {
+    let id = id.to_owned();
+    let retry = row()
+        .key("attachment-retry")
+        .role("button")
+        .focusable(true)
+        .label("Retry")
+        .h(24.0)
+        .px(8.0)
+        .radius(6.0)
+        .items_center()
+        .hover_fill(look.hover)
+        .child(text("Retry").font(SMALL).color(look.link))
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.retry_attachment(&id);
+            }
+        });
+    col()
+        .grow(1.0)
+        .center()
+        .px(16.0)
+        .gap(6.0)
+        .role("alert")
+        .child(text(why).font(SMALL).color(look.muted).wrap())
+        .child(retry)
+}

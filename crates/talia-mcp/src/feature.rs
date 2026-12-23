@@ -16,6 +16,7 @@ use talia_kernel::{
     AgentFeedback, Dispatcher, Env, McpCredentials, OrchestrationRegistry as _, ProjectFolders,
     ProviderSnapshots, Reads, SecretReader, SecretRefs, SettingsReader,
 };
+use talia_milestones::Hub;
 use talia_prims::{Random, SystemRandom};
 use talia_provider::{AdapterCatalog, McpSessions};
 use tokio::sync::broadcast;
@@ -36,6 +37,7 @@ use crate::secrets::{self, Secrets};
 use crate::sign_ins::McpSignIns;
 use crate::tool::Tools;
 use crate::tool_list::{self, ToolList};
+use crate::webhooks::{self, Webhooks};
 
 /// The version upstream's MCP server says it has: the server's own.
 const SERVER_VERSION: &str = "0.1.17";
@@ -119,6 +121,12 @@ impl Feature for McpFeature {
             loaded: Loaded::default(),
             list_changed: broadcast::Sender::new(16),
             server_version: SERVER_VERSION,
+            hub: app.wants::<Hub>(),
+            webhooks: Arc::new(Webhooks::new(
+                (self.variables)(webhooks::ALLOWED_HOSTS).as_deref(),
+                Arc::clone(&self.random),
+                stop.clone(),
+            )),
             stop: stop.clone(),
         });
         // Any method: the endpoint answers the ones it does not have itself.

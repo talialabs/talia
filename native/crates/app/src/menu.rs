@@ -4,33 +4,61 @@
 //! the window first, and the entry runs when the window has not taken it.
 
 use rune::{MenuItem, Tx};
+use talia_native_client::shortcuts::Rule;
+use talia_native_client::shortcuts::page::menu_keys;
 
-use crate::app::App;
 use crate::app::settings::Page;
-use crate::{keys, right_panel, terminal_view};
+use crate::app::{App, Main};
+use crate::{keys, surfaces, terminal_view};
 
-/// The entries, for [`rune::App::menu_item`]. Without a server there is nothing for them to do,
-/// and they are off.
+/// The entries, for [`rune::App::menu_item`], with the keys that `rules` give their commands.
+/// Without a server there is nothing for them to do, and they are off. `released`: this build has a
+/// release version, so it can look for a newer one.
 #[must_use]
-pub fn items(paired: bool) -> Vec<MenuItem<App>> {
+pub fn items(paired: bool, released: bool, rules: &[Rule]) -> Vec<MenuItem<App>> {
+    // No key does this, so it is not one of `item`'s.
+    let updates = released.then(|| MenuItem::new("Check for Updates…", check_updates));
+    let mac = cfg!(target_os = "macos");
+    // An entry keeps the key it had while that still does the same.
+    let keys = |command, usual| menu_keys(rules, command, usual, mac);
     let items = [
-        item("Settings…", "mod+,", settings),
-        item("New Thread", "mod+n", keys::new_thread).menu("File"),
-        item("Toggle Sidebar", "mod+b", sidebar).menu("View"),
-        item("Toggle Right Panel", "mod+alt+b", panel).menu("View"),
-        item("Toggle Diff", "mod+d", diff).menu("View"),
-        item("Toggle Terminal", "mod+j", terminal).menu("View"),
+        item("Settings…", Some("mod+,".into()), settings),
+        item("New Thread", keys("chat.new", "mod+n"), new_thread).menu("File"),
+        item("Toggle Sidebar", keys("sidebar.toggle", "mod+b"), sidebar).menu("View"),
+        item(
+            "Toggle Right Panel",
+            keys("rightPanel.toggle", "mod+alt+b"),
+            panel,
+        )
+        .menu("View"),
+        item("Toggle Diff", keys("diff.toggle", "mod+d"), diff).menu("View"),
+        item(
+            "Toggle Terminal",
+            keys("terminal.toggle", "mod+j"),
+            terminal,
+        )
+        .menu("View"),
     ];
-    // The window's own entries work without a server.
+    // The window's own entries work without a server, and their keys are not bindings.
+    let own = |title, key: &str, run| item(title, Some(key.into()), run).menu("View");
     let window = [
-        item("Actual Size", "mod+0", actual_size).menu("View"),
-        item("Zoom In", "mod+=", zoom_in).menu("View"),
-        item("Zoom Out", "mod+-", zoom_out).menu("View"),
-        item("Toggle Full Screen", "ctrl+mod+f", full_screen).menu("View"),
+        own("Actual Size", "mod+0", actual_size),
+        own("Zoom In", "mod+=", zoom_in),
+        own("Zoom Out", "mod+-", zoom_out),
+        own("Toggle Full Screen", "ctrl+mod+f", full_screen),
     ];
-    { items.map(|item| item.enabled(paired)).into_iter() }
+    { updates.into_iter().chain(items) }
+        .map(|item| item.enabled(paired))
         .chain(window)
         .collect()
+}
+
+/// The About page says what the look found.
+fn check_updates(app: &mut App, _: &mut Tx) {
+    if let Some(main) = app.main_mut() {
+        main.open_settings(Page::About);
+        app.check_releases();
+    }
 }
 
 fn actual_size(app: &mut App, _: &mut Tx) {
@@ -49,39 +77,53 @@ fn full_screen(_: &mut App, tx: &mut Tx) {
     tx.toggle_full_screen();
 }
 
-fn item(title: &str, key: &str, run: fn(&mut App, &mut Tx)) -> MenuItem<App> {
+fn item(title: &str, key: Option<String>, run: fn(&mut App, &mut Tx)) -> MenuItem<App> {
     let item = MenuItem::new(title, run).keys_first();
-    match key.parse() {
-        Ok(key) => item.key_equivalent(key),
-        Err(_) => item,
+    match key.and_then(|key| key.parse().ok()) {
+        Some(key) => item.key_equivalent(key),
+        None => item,
     }
 }
 
+/// The shown server, unless the welcome is in front of what these entries change.
+fn behind(app: &mut App) -> Option<&mut Main> {
+    app.main_mut()
+        .filter(|main| main.first_run.welcome.is_none())
+}
+
 fn settings(app: &mut App, _: &mut Tx) {
-    if let Some(main) = app.main_mut() {
+    if let Some(main) = behind(app) {
         main.open_settings(Page::Appearance);
     }
 }
 
+fn new_thread(app: &mut App, tx: &mut Tx) {
+    if behind(app).is_some() {
+        keys::new_thread(app, tx);
+    }
+}
+
 fn sidebar(app: &mut App, _: &mut Tx) {
-    if let Some(main) = app.main_mut() {
+    if let Some(main) = behind(app) {
         main.sidebar_hidden = !main.sidebar_hidden;
     }
 }
 
-/// The panel is behind the settings page: these three leave it alone, as their keys do.
+/// The tabs are behind the settings page: these three leave them alone, as their keys do.
 fn panel(app: &mut App, tx: &mut Tx) {
-    if let Some(main) = app.main_mut().filter(|main| main.settings_page().is_none()) {
-        right_panel::toggle(main, tx);
+    if let Some(main) = behind(app).filter(|main| main.settings_page().is_none()) {
+        surfaces::toggle(main, tx);
     }
 }
 
-fn diff(app: &mut App, _: &mut Tx) {
-    if let Some(main) = app.main_mut().filter(|main| main.settings_page().is_none()) {
-        right_panel::toggle_diff(main);
+fn diff(app: &mut App, tx: &mut Tx) {
+    if let Some(main) = behind(app).filter(|main| main.settings_page().is_none()) {
+        surfaces::toggle_diff(main, tx);
     }
 }
 
 fn terminal(app: &mut App, tx: &mut Tx) {
-    terminal_view::toggle(app, tx);
+    if behind(app).is_some() {
+        terminal_view::toggle(app, tx);
+    }
 }

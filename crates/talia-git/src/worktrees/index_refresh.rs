@@ -42,11 +42,14 @@ impl IndexRefreshes {
     }
 }
 
-/// Removed when the refresh is over, however it ends.
+/// Removed when the refresh is over, however it ends, with git's lock of it,
+/// which a git that is killed leaves.
 struct Scratch(PathBuf);
 
 impl Drop for Scratch {
     fn drop(&mut self) {
+        // The lock first: git renames it over the copy.
+        let _ = fs::remove_file(beside(&self.0, ".lock"));
         let _ = fs::remove_file(&self.0);
     }
 }
@@ -112,7 +115,9 @@ impl GitDriver {
         // Waiting here would hold up the thread's agent, and refreshing in
         // place later would hold the index lock while its setup script and
         // agent run git. So a copy is refreshed and swapped in.
-        let driver = self.clone();
+        // Not the creator's cancel: a move's call ends once the thread is moved,
+        // and every later status would read every file.
+        let driver = self.with_cancel(self.lifetime.clone());
         let folder = worktree.to_owned();
         let task = tokio::spawn(async move {
             let later = async {
@@ -175,5 +180,87 @@ impl GitDriver {
         if let Some(task) = task {
             let _ = task.await;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use talia_prims::UuidSource;
+
+    use super::*;
+    use crate::{Env, GitSettings, wait_for_abandoned};
+
+    #[derive(Debug)]
+    struct Ids;
+
+    impl UuidSource for Ids {
+        fn v4(&self) -> String {
+            "id".to_owned()
+        }
+
+        fn v7(&self) -> String {
+            self.v4()
+        }
+    }
+
+    fn copies(git_dir: &Path) -> Vec<String> {
+        fs::read_dir(git_dir)
+            .expect("the git folder")
+            .map(|entry| entry.expect("an entry").file_name())
+            .map(|name| name.to_string_lossy().into_owned())
+            .filter(|name| name.contains(".talia-refresh"))
+            .collect()
+    }
+
+    /// The real git holds its lock of the copy while a filter reads a file.
+    /// The filter stops it first: it cannot remove the lock itself.
+    #[tokio::test]
+    async fn a_swap_given_up_leaves_no_copy_and_no_lock() {
+        let temp = tempfile::tempdir().expect("a folder");
+        let root = temp.path();
+        let mut env = Env::new();
+        for (key, value) in [
+            ("PATH", "/usr/bin:/bin:/usr/local/bin"),
+            ("GIT_CONFIG_NOSYSTEM", "1"),
+        ] {
+            env.insert(key.into(), value.into());
+        }
+        env.insert("HOME".into(), root.into());
+        let status = std::process::Command::new("sh")
+            .args([
+                "-c",
+                "set -e
+                 mkfifo pipe
+                 git -c init.defaultBranch=main init -q
+                 echo one > a.txt && git add a.txt
+                 git config filter.slow.clean \"kill -STOP \\$PPID; : > '$PWD/pipe'; exec sleep 30\"
+                 echo '*.txt filter=slow' > .git/info/attributes
+                 touch -d 2001-01-01 a.txt",
+            ])
+            .current_dir(root)
+            .env_clear()
+            .envs(&env)
+            .status()
+            .expect("sh runs");
+        assert!(status.success());
+        let (running, runs) = tokio::sync::oneshot::channel();
+        let pipe = root.join("pipe");
+        std::thread::spawn(move || running.send(fs::read(pipe).is_ok()));
+
+        let driver = GitDriver::new(GitSettings::new(env), Arc::new(Ids));
+        let index = root.join(".git/index");
+        let mut swap = Box::pin(driver.swap_refreshed(root, &index, Duration::from_secs(1)));
+        tokio::select! {
+            done = &mut swap => panic!("the swap ended: {done:?}"),
+            _ = runs => {}
+        }
+        let held = copies(&root.join(".git"));
+        assert!(held.iter().any(|name| name.ends_with(".lock")), "{held:?}");
+        drop(swap);
+
+        assert_eq!(copies(&root.join(".git")), Vec::<String>::new());
+        assert!(wait_for_abandoned(Duration::from_secs(20)));
     }
 }

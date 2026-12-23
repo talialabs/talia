@@ -165,7 +165,12 @@ pub fn screen(app: &mut App, dark: bool) {
         name: "Pixel 9".into(),
     };
     let thread = main.thread_id().unwrap_or_default().to_owned();
-    main.put_surface(&thread, Surface::Device(Some(tab)), &Surface::Device(None));
+    main.put_surface(
+        &thread,
+        &Surface::Device(Some(tab)),
+        &Surface::Device(None),
+        true,
+    );
     says(main, state(&thread, &["emulator-5554"]));
     if let Some(live) = &main.device.live {
         live.picture.set(SCREEN.0, SCREEN.1, drawn());
@@ -203,7 +208,7 @@ pub fn beside(main: &mut Main, panes: [PaneId; 2]) {
             main.open_surface(Surface::Device(None));
             let thread = main.thread_id().unwrap_or_default().to_owned();
             let (now, list) = (Surface::Device(Some(tab.clone())), Surface::Device(None));
-            main.put_surface(&thread, now, &list);
+            main.put_surface(&thread, &now, &list, true);
             threads.push(thread);
         });
     }

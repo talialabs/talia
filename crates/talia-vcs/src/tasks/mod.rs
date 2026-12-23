@@ -22,14 +22,18 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use talia_app::RpcError;
 
-pub(crate) use create::{Created, Creation, left_out_detail, link_folder};
+pub(crate) use create::{
+    Created, Creation, MadeBranch, left_out_detail, link_folder, noting_branch, still_at,
+};
 pub(crate) use layout::{Asker, Commands};
 pub(crate) use plan::{Chosen, Plan, require_some_repository};
 pub(crate) use remove::{
     ELSEWHERE, ONLY_HERE, Removal, Who, checkouts, holds_only, is_gone, is_only_links, lies_in,
     remove_links, unregister_gone,
 };
-pub use repositories::{discover_folders, merge_project_folders, project_folders};
+pub use repositories::{
+    Unscanned, discover_folders, every_project_folder, merge_project_folders, project_folders,
+};
 
 /// Upstream's `TaskFolder`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

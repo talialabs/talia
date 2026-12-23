@@ -2,20 +2,27 @@
 
 mod dictation;
 mod first_run;
+mod forward;
 mod glance;
+mod groups;
+mod keys;
 mod merged;
 mod order;
+mod returns;
+mod spread;
+mod thread_groups;
 mod tls;
 
+use std::cell::Cell;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, LazyLock};
 
 use talia_native_client::Script;
 use talia_native_client::connection::State;
 use talia_native_client::send::Outgoing;
-use talia_native_client::shell::ProjectAction;
 use talia_native_client::shell::across::merged;
 use talia_native_client::shell::order::move_to;
+use talia_native_client::shell::{ProjectAction, Section};
 use talia_native_client::thread::{Item, Kind, Older, RunStatus, ThreadView};
 use talia_native_client::threads::actions::reorder_active;
 use talia_native_client::time::millis;
@@ -124,6 +131,17 @@ async fn a_message_is_answered_and_a_turn_stopped() {
         tool.is_some_and(|tool| !tool.subject.is_empty()),
         "{items:#?}"
     );
+    // It has only just stopped, so it is among the working ones for a moment. The server says
+    // nothing when that moment is over.
+    let waited_for = Cell::new(false);
+    until(&mut client, "it is in the list again", |view| {
+        let row = view.shell.thread(THREAD).expect("the thread");
+        let over = !row.state.is_running();
+        waited_for.set(waited_for.get() || over && row.section == Section::Working);
+        over && row.section == Section::Active
+    })
+    .await;
+    assert!(waited_for.get());
 
     send(&client, "wait for me");
     until(&mut client, "a running turn", |view| {
@@ -349,7 +367,7 @@ async fn a_session_the_server_does_not_know_asks_to_pair_again() {
     let home = Home::new();
     let server = Server::start(&home, 0).await;
     let mut session = server.pair().await;
-    session.token = "not one of this server".to_owned();
+    session.token = "not one of this server".into();
     let mut client = Client::start(session, || {}).expect("a thread");
     until(&mut client, "a refusal", |view| {
         matches!(

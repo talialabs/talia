@@ -46,6 +46,7 @@ fn facts() -> Facts {
         scopes: vec![Scope {
             id: "scope".to_owned(),
             repository_path: None,
+            ..Scope::default()
         }],
         marks: (0..=3).map(mark).collect(),
         agents: vec![ProviderThread {
@@ -187,6 +188,7 @@ fn the_checkpoint_is_the_newest_of_the_threads_own_folder() {
     facts.scopes.push(Scope {
         id: "repository".to_owned(),
         repository_path: Some("lib".to_owned()),
+        ..Scope::default()
     });
     facts.marks.push(Mark {
         id: "of-repository".to_owned(),
@@ -224,20 +226,69 @@ fn a_checkpoint_without_a_run_counts_only_as_the_start_or_as_a_conversation() {
 
 #[test]
 fn files_come_back_only_in_a_worktree_from_a_ready_checkpoint() {
-    assert!(restores_files(&mark(1), true));
-    assert!(!restores_files(&mark(1), false));
+    let restore = |mark: &Mark, worktree| file_restore(&facts(), mark, worktree, None);
+    assert_eq!(restore(&mark(1), true), Some(Restore::Files));
+    assert_eq!(restore(&mark(1), false), None);
     for status in ["missing", "error", "stale"] {
         let mark = Mark {
             status: status.to_owned(),
             ..mark(1)
         };
-        assert!(!restores_files(&mark, true), "{status}");
+        assert_eq!(restore(&mark, true), None, "{status}");
     }
     let talk = Mark {
         conversation_only: true,
         ..mark(1)
     };
-    assert!(!restores_files(&talk, true));
+    assert_eq!(restore(&talk, true), None);
+}
+
+#[test]
+fn a_task_folders_repositories_come_back_where_one_can() {
+    let missing = Mark {
+        status: "missing".to_owned(),
+        ..mark(1)
+    };
+    let of = |turn: u32, status: &str| Mark {
+        scope: "lib".to_owned(),
+        status: status.to_owned(),
+        ..mark(turn)
+    };
+    let restore = |marks: Vec<Mark>, project_is_worktree| {
+        let mut facts = facts();
+        facts.scopes.push(Scope {
+            id: "lib".to_owned(),
+            repository_path: Some("lib".to_owned()),
+            ..Scope::default()
+        });
+        facts.marks.extend(marks);
+        file_restore(&facts, &missing, true, project_is_worktree)
+    };
+    let can = Some(Restore::Repositories);
+    assert_eq!(restore(vec![of(1, "ready")], Some(false)), can);
+    // Not before the folder has answered, and not where the project itself is the worktree.
+    assert_eq!(restore(vec![of(1, "ready")], None), None);
+    assert_eq!(restore(vec![of(1, "ready")], Some(true)), None);
+    assert_eq!(restore(Vec::new(), Some(false)), None);
+    // A later run's own snapshot holds its changes, not the state before them.
+    assert_eq!(restore(vec![of(2, "ready")], Some(false)), None);
+    // Where the repository joined later, the snapshot taken then has no run.
+    let joined = Mark {
+        run: None,
+        ..of(2, "ready")
+    };
+    assert_eq!(restore(vec![joined.clone()], Some(false)), can);
+    // A run in between whose snapshot failed may have changed it unrecorded.
+    let failed = Mark {
+        ordinal_in_scope: 2,
+        ..of(2, "error")
+    };
+    let later = Mark {
+        ordinal_in_scope: 3,
+        run: None,
+        ..of(3, "ready")
+    };
+    assert_eq!(restore(vec![failed, later], Some(false)), None);
 }
 
 #[test]
@@ -418,39 +469,65 @@ fn context_that_cannot_be_put_back_refuses() {
     let kept = json!({"records": [{"kind": "image"}, {"kind": "file"}, {"kind": "thread"},
         {"kind": "environment"}]});
     assert!(!loses_context(&kept));
-    for kind in ["terminal", "review-comment", "element", "something-new"] {
+    for kind in ["element", "preview-annotation", "something-new"] {
         let context = json!({"records": [{"kind": "file"}, {"kind": kind}]});
         assert!(loses_context(&context), "{kind}");
     }
+    let lines = json!({"records": [{"kind": "terminal", "contextId": "t"},
+        {"kind": "review-comment", "contextId": "r"}, {"kind": "file", "contextId": "f"}]});
+    assert!(!loses_context(&lines));
+    let carried: Vec<_> = carried_context(&lines)
+        .iter()
+        .map(|one| one["contextId"].clone())
+        .collect();
+    assert_eq!(carried, ["t", "r"]);
+    // A comment on a pull request has nowhere to go back to.
+    let pull = json!({"records": [{"kind": "review-comment", "pullRequest": {"number": 1}}]});
+    assert!(loses_context(&pull));
 }
 
 #[test]
 fn the_text_comes_back_as_it_was_written() {
-    assert_eq!(restored_prompt("  hello\nthere  "), "hello\nthere");
-    assert_eq!(restored_prompt("Ultrathink:\nthink"), "think");
+    assert_eq!(restored_prompt("  hello\nthere  ", &[]), "hello\nthere");
+    assert_eq!(restored_prompt("Ultrathink:\nthink", &[]), "think");
     let only = "[User attached one or more files without additional text. Respond using the \
         conversation context and the attached files.]";
-    assert_eq!(restored_prompt(only), "");
-    assert_eq!(restored_prompt("PLEASE IMPLEMENT THIS PLAN:\n# Plan"), "");
+    assert_eq!(restored_prompt(only, &[]), "");
+    assert_eq!(
+        restored_prompt("PLEASE IMPLEMENT THIS PLAN:\n# Plan", &[]),
+        ""
+    );
 }
 
 #[test]
 fn a_chip_stays_as_its_words_except_in_code() {
     let chip = "[notes.md](t3-context://v1/thread/abc)";
     assert_eq!(
-        restored_prompt(&format!(
-            "see {chip} and ![a.png](t3-context://v1/image/x) now"
-        )),
+        restored_prompt(
+            &format!("see {chip} and ![a.png](t3-context://v1/image/x) now"),
+            &[]
+        ),
         "see notes.md and a.png now"
     );
     let code = format!("```\n{chip}\n```");
-    assert_eq!(restored_prompt(&code), code);
+    assert_eq!(restored_prompt(&code, &[]), code);
     // What only looks like one stays whole.
     let not = "[a](t3-context://v1/thread/abc def) [b] (t3-context://v1/x)";
-    assert_eq!(restored_prompt(not), not);
+    assert_eq!(restored_prompt(not, &[]), not);
     assert_eq!(
-        restored_prompt("](t3-context://v1/x)"),
+        restored_prompt("](t3-context://v1/x)", &[]),
         "](t3-context://v1/x)"
+    );
+}
+
+#[test]
+fn a_chip_of_what_goes_back_stays_a_chip() {
+    let kept = [json!({"contextId": "terminal_1"})];
+    let sent = "see [Zsh line 3](t3-context://v1/terminal/terminal_1) and \
+        [a.rs](t3-context://v1/thread/other)";
+    assert_eq!(
+        restored_prompt(sent, &kept),
+        "see [Zsh line 3](t3-context://v1/terminal/terminal_1) and a.rs"
     );
 }
 

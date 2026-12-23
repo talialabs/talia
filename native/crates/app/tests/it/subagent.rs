@@ -1,13 +1,17 @@
-//! A subagent's row under the turn that started it, and its own thread, against the real server.
+//! A subagent's row under the turn that started it, its tab beside that thread, and its own thread,
+//! against the real server.
 
 use rune::{Env, Runtime};
 use talia_native::app::App;
 use talia_native::{SIZE, host_with};
 use talia_native_client::Store;
+use talia_native_client::preferences::setting;
 use talia_native_client::thread::Kind;
 use talia_native_client::thread::agent::{Agent, State};
+use talia_native_client::timeline::Row;
 use talia_native_testing::{Home, Server};
 
+use crate::beside;
 use crate::server::{now, until};
 use crate::{FRAME, enter};
 
@@ -46,7 +50,7 @@ fn open_thread(runtime: &Runtime<App>) -> Option<&str> {
 }
 
 #[test]
-fn a_subagent_has_its_row_and_its_thread_opens_from_it() {
+fn a_subagent_has_its_row_and_opens_beside_its_parent_from_it() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
     let home = Home::new();
     let (server, link) = tokio.block_on(async {
@@ -80,21 +84,52 @@ fn a_subagent_has_its_row_and_its_thread_opens_from_it() {
     let title = agent(&runtime).expect("the subagent").title;
     let open = format!("Open {title}");
 
+    let child = agent(&runtime).and_then(|agent| agent.thread);
+    let child = child.expect("the thread of the subagent");
+
+    // From the panel "Subagents" it opens beside the thread, and leads back there.
+    beside::new_tab(&mut runtime);
+    runtime.click("open:a");
+    runtime.frame(FRAME);
+    let line = format!("subagent-open:thread:{child}");
+    until(&mut runtime, "its line in the panel", |runtime| {
+        runtime.find(&line).is_some()
+    });
+    runtime.click(&line);
+    until(&mut runtime, "the way back to the panel", |runtime| {
+        runtime.find("agent-back").is_some()
+    });
+    assert!(runtime.find(&line).is_none());
+    runtime.click("agent-back");
+    until(&mut runtime, "the panel again", |runtime| {
+        runtime.find(&line).is_some()
+    });
+    assert_eq!(open_thread(&runtime), Some("one"));
+
     press(&mut runtime, &open);
-    until(&mut runtime, "its thread", |runtime| {
-        let child = open_thread(runtime).is_some_and(|id| id != "one");
-        let main = runtime.state.main();
-        let asked = main.and_then(|main| main.thread()).is_some_and(|thread| {
-            thread.items.iter().any(|item| {
-                matches!(&item.kind, Kind::User { text, .. } if text.contains("wait for the tide"))
+    until(&mut runtime, "it beside its parent", |runtime| {
+        let chat = runtime.state.main().and_then(|main| main.side_chat(&child));
+        let asked = chat.is_some_and(|chat| {
+            chat.rows.iter().any(|row| {
+                matches!(row, Row::Item(item) if matches!(
+                    &item.kind,
+                    Kind::User { text, .. } if text.contains("wait for the tide")
+                ))
             })
         });
-        child && asked && runtime.find("stop").is_some()
+        asked && labelled(runtime, "Stop subagent").is_some()
     });
+    assert_eq!(open_thread(&runtime), Some("one"));
     // A subagent the server itself started takes messages, unlike one of the agent's program.
-    assert!(runtime.find("message").is_some());
-    runtime.click("stop");
-    runtime.frame(FRAME);
+    assert!(labelled(&runtime, "Subagent message").is_some());
+    press(&mut runtime, "Stop subagent");
+    until(&mut runtime, "the subagent stopped", |runtime| {
+        agent(runtime).is_some_and(|agent| agent.state == State::Stopped)
+    });
+    press(&mut runtime, "Open in main view");
+    until(&mut runtime, "its thread in the main view", |runtime| {
+        open_thread(runtime) == Some(child.as_str()) && runtime.find("message").is_some()
+    });
 
     press(&mut runtime, "Back");
     until(
@@ -115,12 +150,32 @@ fn a_subagent_has_its_row_and_its_thread_opens_from_it() {
         labelled(runtime, &open).is_some()
     });
     assert!(labelled(&runtime, "Stopped").is_some());
+    // Under the pointer: its whole title, what it ran on, how it ended and after how long.
+    let elements = runtime.elements();
+    let hover = elements.iter().find_map(|one| {
+        let help = one.help.as_deref()?;
+        help.starts_with(&title).then_some(help)
+    });
+    let hover = hover.expect("the hover text of the row");
+    let ended = |word: &str| hover.lines().any(|line| line.starts_with(word));
+    assert!(ended("Interrupted · ") || ended("Cancelled · "), "{hover}");
+    // Where the settings say "Main view", the row opens the subagent in its parent's place.
+    runtime.update(|app, _| {
+        let target = setting("sideThreadOpenTarget").expect("the setting");
+        app.set_setting(target, "main".into());
+    });
+    press(&mut runtime, &open);
+    until(
+        &mut runtime,
+        "its thread in the main view again",
+        |runtime| open_thread(runtime) == Some(child.as_str()),
+    );
     drop(runtime);
     tokio.block_on(server.kill());
 }
 
 #[test]
-fn a_subagent_that_waits_marks_its_parent_and_one_press_leads_to_the_answer() {
+fn a_subagent_that_waits_marks_its_parent_and_its_row_leads_to_the_answer() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
     let home = Home::new();
     let (server, link) = tokio.block_on(async {
@@ -156,6 +211,7 @@ fn a_subagent_that_waits_marks_its_parent_and_one_press_leads_to_the_answer() {
     assert!(labelled(&runtime, &open).is_some());
 
     press(&mut runtime, &open);
+    press(&mut runtime, "Open in main view");
     until(&mut runtime, "its thread", |runtime| {
         open_thread(runtime).is_some_and(|id| id != "one")
     });
@@ -169,6 +225,49 @@ fn a_subagent_that_waits_marks_its_parent_and_one_press_leads_to_the_answer() {
         let marked = labelled(runtime, "First thread, pending approval").is_some();
         open_thread(runtime) == Some("one") && !marked
     });
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+#[test]
+fn a_subagents_approval_is_answered_from_the_thread_above_it() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        let access = "approval-required";
+        server
+            .create_thread_in(&session, "one", "First thread", access)
+            .await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+
+    runtime.click("message");
+    enter(&mut runtime, "delegate need a permission");
+    until(&mut runtime, "the card of the subagent", |runtime| {
+        labelled(runtime, "Approval from ").is_some() && runtime.find("approve").is_some()
+    });
+    assert!(labelled(&runtime, "Open subagent").is_some());
+    runtime.click("approve");
+    runtime.frame(FRAME);
+    until(&mut runtime, "the card gone, and the mark", |runtime| {
+        let marked = labelled(runtime, "First thread, pending approval").is_some();
+        labelled(runtime, "Approval from ").is_none() && !marked
+    });
+    assert_eq!(open_thread(&runtime), Some("one"));
     drop(runtime);
     tokio.block_on(server.kill());
 }

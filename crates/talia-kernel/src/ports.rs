@@ -282,6 +282,14 @@ pub trait ImportedWork: Send + Sync {
 pub trait ProjectFolders: Send + Sync {
     /// `None` for a project that does not exist or was deleted.
     async fn workspace_root(&self, project_id: &ProjectId) -> Result<Option<String>, Cause>;
+    /// As `workspace_root`, also for a deleted project: a thread that is left in
+    /// one still works in its folder.
+    async fn workspace_root_also_deleted(
+        &self,
+        project_id: &ProjectId,
+    ) -> Result<Option<String>, Cause> {
+        self.workspace_root(project_id).await
+    }
     /// Whether a project that was not deleted has `root` as its folder
     /// (`findActiveByWorkspaceRoot`), written as it is stored.
     async fn is_active_root(&self, _root: &str) -> Result<bool, Cause> {
@@ -328,6 +336,13 @@ pub trait ForgeLogins: Send + Sync {
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
 pub struct PolicyAboveCeiling(pub String);
+
+/// Git makes no checkout there, because an undo that was cut off left a lock and what
+/// it set aside is not found. Only a person can tell whether that is gone, so the
+/// message is shown to them, also for an undo ([`WorktreeRestore::make_again_for_undo`]).
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{0}")]
+pub struct WorktreeLocked(pub String);
 
 /// The project settings of the server settings, which clients resolve a
 /// project's defaults from (`projectSettingsOverrides`). `talia-settings`.
@@ -1228,6 +1243,13 @@ pub trait WorktreeLaunches: Send + Sync {
         branch: &str,
         wanted: &str,
     ) -> Result<String, Cause>;
+
+    /// The other checkouts whose branch [`Self::rename_branch`] renames with
+    /// this worktree's: the repositories of the task folder it is the folder
+    /// of. Threads work in them too.
+    async fn checkouts_renamed_with(&self, _worktree_path: &str) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -1250,6 +1272,9 @@ pub struct WantedWorktree {
     /// The thread of the agent that asked for it, if one did. The project's own
     /// commands run for it only in full access.
     pub asked_by: Option<ThreadId>,
+    /// The worktree that a preparation which then failed had made. It is set up
+    /// again: nothing is checked out, and it is never removed.
+    pub reused: Option<MadeWorktree>,
 }
 
 /// A launch that cannot get its worktree. The message is shown to the user.
@@ -1853,6 +1878,24 @@ pub trait DelegatedTasks: Send + Sync {
         arguments: serde_json::Map<String, serde_json::Value>,
     ) -> Result<serde_json::Value, AgentToolFailure>;
 
+    /// Stops what the tasks of `thread_id` started, for an agent that stopped
+    /// that thread, under the agent's modes `limit` (`stopDelegatedTasks` under
+    /// `DispatchModeLimit`): a helper its user raised above them goes on. The
+    /// failure names it.
+    async fn stop_delegated_tasks(
+        &self,
+        thread_id: &ThreadId,
+        command_id: CommandId,
+        reason: String,
+        limit: (RuntimeMode, ProviderInteractionMode),
+    ) -> Result<(), AgentToolFailure> {
+        let _ = (thread_id, command_id, reason, limit);
+        Err(AgentToolFailure {
+            code: "orchestration_error",
+            message: "The operation could not be completed.".to_owned(),
+        })
+    }
+
     /// `orchestrator_capabilities`: the agents and models the thread
     /// `caller` may delegate to, under the modes it holds its own threads to.
     /// A linked environment has no thread here.
@@ -2093,7 +2136,9 @@ impl ReleaseReason {
 
 #[derive(Clone, Debug, thiserror::Error)]
 pub enum SessionError {
-    #[error(transparent)]
+    /// The adapter's error is the source too, so that a look through the chain
+    /// (`curatedCauseMessages`) finds it and what it wraps.
+    #[error("{0}")]
     Adapter(#[from] AdapterError),
     /// The thread's folder is gone.
     #[error("{0}")]
@@ -2193,6 +2238,12 @@ pub trait ProviderStatus: Send + Sync {
     /// again. `None`: this driver has none. `auth` beside them names what the
     /// reading said about the account: `email`, `workspaceId`, `label`.
     async fn limits(&self, _now: i64) -> Option<serde_json::Value> {
+        None
+    }
+    /// A second reading that goes with `whole`, limits this driver returned:
+    /// those of the workspace, where `whole` are those of a key of its own
+    /// (`workspaceUsage`). It is not published.
+    fn workspace_usage(&self, _whole: &serde_json::Value) -> Option<serde_json::Value> {
         None
     }
     /// [`Self::limits`] where no person asked for a new reading (`fresh` is
@@ -2760,6 +2811,8 @@ pub struct BranchPullRequest {
     /// The forge could not be asked: the two above are at best what was seen
     /// last, and nothing may be removed on their word.
     pub failed: bool,
+    /// Why, in upstream's words, for GitHub and GitLab.
+    pub failure: Option<String>,
 }
 
 /// Where a project's icon is, as a signed asset URL names it.
@@ -3415,8 +3468,9 @@ pub trait PullRequestCheckout: Send + Sync {
 /// `talia-vcs`; the tools are `talia-mcp`'s.
 #[async_trait]
 pub trait ThreadWorktrees: Send + Sync {
-    /// Moves a thread into a new worktree. It goes on to its end when the call
-    /// is dropped.
+    /// Moves a thread into a new worktree. A dropped call cancels the move as
+    /// long as the thread was not moved, and what it made is taken back; from
+    /// the move on it goes on to its end.
     async fn handoff(
         &self,
         handoff: WorktreeHandoff,

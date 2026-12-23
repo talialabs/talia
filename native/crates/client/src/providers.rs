@@ -4,11 +4,17 @@
 //! make them. A provider instance is one entry of `providerInstances` in the server's settings,
 //! and changing it sends that whole entry.
 
+mod reference;
+
 use std::collections::BTreeSet;
 
 use serde_json::{Map, Value, json};
 
 use crate::settings::Config;
+pub use reference::{
+    Reference, Source, can_check, check, failure, invalid_words, parse, placeholder, set_reference,
+    sources,
+};
 
 /// How a field of a driver's configuration is typed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,8 +96,19 @@ const ANTIGRAVITY_SIGN_IN: &[(&str, &str)] = &[
 
 const GCP: Option<(&str, &[&str])> = Some(("authMethod", &["oauth-business", "agent-platform"]));
 
-/// The web app's `providerClients`, in its order. The ACP Registry's is added by searching the
-/// registry, which this app does not do yet.
+/// The driver of an agent found in the ACP Registry. It is not offered beside the others: the
+/// wizard's search picks the agent.
+pub const REGISTRY: Driver = Driver {
+    kind: crate::acp_registry::DRIVER,
+    label: "ACP Registry",
+    featured: false,
+    badge: None,
+    off_by_default: false,
+    fields: &[],
+    env: &[],
+};
+
+/// The web app's `providerClients`, in its order, without the ACP Registry's ([`REGISTRY`]).
 pub const DRIVERS: &[Driver] = &[
     Driver {
         kind: "codex",
@@ -355,7 +372,11 @@ fn string<'a>(object: &'a Map<String, Value>, key: &str) -> &'a str {
 #[must_use]
 pub fn config_value<'a>(entry: &'a Map<String, Value>, key: &str) -> &'a str {
     let config = entry.get("config").and_then(Value::as_object);
-    config.map_or("", |config| string(config, key))
+    config.map_or("", |config| match config.get(key) {
+        // Read from a secret provider: there is a value, and it is not text that was typed.
+        Some(Value::Object(held)) if held.contains_key("provider") => REDACTED,
+        _ => string(config, key),
+    })
 }
 
 /// What a select shows: the value, or its first.
@@ -477,7 +498,7 @@ pub fn taken(config: &Config) -> BTreeSet<String> {
 }
 
 /// `deriveInstanceId`: the driver and the label as a word.
-fn slug(label: &str) -> String {
+pub(crate) fn slug(label: &str) -> String {
     let mut words = String::new();
     for one in label.trim().to_lowercase().chars() {
         if one.is_ascii_lowercase() || one.is_ascii_digit() {
@@ -498,6 +519,11 @@ pub fn offered_id(driver: &Driver, label: &str, taken: &BTreeSet<String>) -> Str
     } else {
         format!("{}_{word}", driver.kind)
     };
+    free(base, taken)
+}
+
+/// `base`, or `base` with the first number that no instance has.
+pub(crate) fn free(base: String, taken: &BTreeSet<String>) -> String {
     if !taken.contains(&base) {
         return base;
     }
@@ -651,8 +677,8 @@ pub struct Variable {
     pub sensitive: bool,
     /// The server has a value and will not say it.
     pub saved_secret: bool,
-    /// The secret provider it is read from, when it is not a value of its own.
-    pub from: Option<String>,
+    /// Where it is read from, when it is not a value of its own.
+    pub from: Option<Reference>,
 }
 
 /// The variables of an entry, those a driver asks for by name left out when `without` names them.
@@ -672,10 +698,7 @@ pub fn variables(entry: &Map<String, Value>, without: &[EnvField]) -> Vec<Variab
             value: string(one, "value").to_owned(),
             sensitive: one.get("sensitive") == Some(&Value::Bool(true)),
             saved_secret: one.get("valueRedacted") == Some(&Value::Bool(true)),
-            from: secret.map(|secret| {
-                let provider = secret["provider"].as_str().unwrap_or_default();
-                provider.to_owned()
-            }),
+            from: secret.map(Reference::read),
         }
     })
     .collect()
@@ -702,6 +725,8 @@ pub struct Row {
     pub name: String,
     /// What was typed; `None` keeps what is saved.
     pub value: Option<String>,
+    /// Read from a secret provider, instead of a value.
+    pub from: Option<Reference>,
     pub sensitive: bool,
 }
 
@@ -723,6 +748,7 @@ pub fn blocks(row: &Row) -> bool {
         && (!name.is_empty()
             || row.value.as_deref().is_some_and(|value| !value.is_empty())
             || !row.sensitive
+            || row.from.is_some()
             || row.saved.is_some())
 }
 
@@ -749,8 +775,12 @@ pub fn set_variables(entry: &mut Map<String, Value>, keep: &[EnvField], rows: &[
             .saved
             .as_deref()
             .and_then(|name| saved_of(&before, name));
+        if let Some(from) = &row.from {
+            all.push(from.variable(name));
+            continue;
+        }
         let one = match (&row.value, saved) {
-            // Untouched: as it was, a reference or a secret the server keeps included.
+            // Untouched: as it was, a secret the server keeps included.
             (None, Some(saved)) => {
                 let mut one = saved.clone();
                 one["name"] = name.into();
@@ -1016,6 +1046,7 @@ mod tests {
             saved: None,
             name: name.to_owned(),
             value: Some(value.to_owned()),
+            from: None,
             sensitive,
         };
         assert!(!blocks(&row("", "", true)));
@@ -1044,13 +1075,14 @@ mod tests {
         let shown = variables(&entry, cursor.env);
         assert_eq!(shown.len(), 3);
         assert!(shown[0].saved_secret);
-        assert_eq!(shown[1].from.as_deref(), Some("op"));
+        assert_eq!(shown[1].from.as_ref().unwrap().provider, "op");
         let rows: Vec<Row> = shown
             .iter()
             .map(|one| Row {
                 saved: Some(one.name.clone()),
                 name: one.name.clone(),
                 value: None,
+                from: None,
                 sensitive: one.sensitive,
             })
             .collect();
@@ -1067,6 +1099,7 @@ mod tests {
             saved: None,
             name: "TOKEN".to_owned(),
             value: Some("sk-invented".to_owned()),
+            from: None,
             sensitive: true,
         }];
         assert!(set_variables(&mut entry, &[], &rows));

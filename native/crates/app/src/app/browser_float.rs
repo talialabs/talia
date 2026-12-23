@@ -7,7 +7,7 @@ use talia_native_client::browser_float::{Composer, Edge, Frame, Room};
 
 use super::Main;
 use super::right::Surface;
-use crate::look::{COLUMN, COLUMN_PAD};
+use crate::look::COLUMN_PAD;
 
 /// A drag shorter than this is no drag yet (`HANDLE_TAP_SLOP_PX`).
 const SLOP: f64 = 6.0;
@@ -33,6 +33,8 @@ struct Grab {
 pub struct Spot {
     /// The chat's size.
     pub chat: (f32, f32),
+    /// How wide the conversation's column may be.
+    pub column: f32,
     /// What stands at its bottom: the message field.
     pub under: f32,
     grab: Option<Grab>,
@@ -45,7 +47,7 @@ impl Spot {
         let (width, height) = self.chat;
         // The field's column, as the composer lays it out.
         let inside = (width - 2.0 * COLUMN_PAD - 8.0).max(0.0);
-        let field = inside.min(COLUMN);
+        let field = inside.min(self.column);
         let left = COLUMN_PAD + (inside - field) / 2.0;
         Room {
             width: width.into(),
@@ -68,13 +70,20 @@ impl Main {
         Some(float)
     }
 
-    /// The floating tab, while it is on the screen.
+    /// The floating tab, while it is on the screen: over the chat, and not where a pane shows it.
     #[must_use]
     pub fn floating_tab(&self) -> Option<&str> {
-        if self.page().is_some() || self.shown_browser_tab().is_some() {
+        if self.page().is_some() || self.held().is_some() {
             return None;
         }
-        self.float().map(|float| float.tab.as_str())
+        let tab = self.float()?.tab.as_str();
+        let docked = |one: &Surface| matches!(one, Surface::Browser(id) if id == tab);
+        (!self.shows_beside(docked)).then_some(tab)
+    }
+
+    /// Something stands beside the open thread's conversation.
+    fn beside_shown(&self) -> bool {
+        self.shows_beside(|one| !matches!(one, Surface::Terminal(_)))
     }
 
     /// The tab whose page is on the screen, in the panel or floating.
@@ -105,10 +114,11 @@ impl Main {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
         };
-        self.float_in(thread, tab.to_owned());
-        if self.panel_tabs().is_some() {
-            self.toggle_panel();
+        if self.beside_shown() {
+            self.toggle_side_tabs();
         }
+        // After the panel has gone, which floats what was in front of it.
+        self.float_in(thread, tab.to_owned());
         self.sync_browser();
     }
 
@@ -128,31 +138,35 @@ impl Main {
         self.open_surface(Surface::Browser(tab));
     }
 
-    /// The panel was closed over a browser tab: it floats instead of going (the web app's
-    /// "Auto-show floating preview", which is on unless somebody turned it off).
-    pub(super) fn float_on_close(&mut self) {
-        let Some(thread) = self.thread_id().map(str::to_owned) else {
+    /// What stood beside the conversation was put away with this in front: a browser's page
+    /// floats instead of going (the web app's "Auto-show floating preview", which is on unless
+    /// somebody turned it off).
+    pub(super) fn float_on_close(&mut self, thread: &str, surface: Option<&str>) {
+        let Some(tab) = surface.and_then(|one| one.strip_prefix("browser:")) else {
             return;
         };
-        let tabs = self.right.threads.get(&thread);
-        let shown = tabs
-            .filter(|tabs| !tabs.open)
-            .and_then(|tabs| tabs.surfaces.get(tabs.active));
-        if let Some(Surface::Browser(tab)) = shown {
-            let tab = tab.clone();
-            self.float_in(thread, tab);
+        if !self.browser_url(thread, tab).is_empty() {
+            self.float_in(thread.to_owned(), tab.to_owned());
         }
     }
 
     /// Somebody else, such as the agent, asks for a tab to be seen (`revealServerTabs`). `had`:
-    /// the panel had its tab before.
+    /// the thread had its tab before.
     pub(super) fn reveal_browser(&mut self, thread: &str, tab: String, forced: bool, had: bool) {
-        let open = self.right.threads.get(thread).is_some_and(|tabs| tabs.open);
+        let here = |main: &Self| main.thread_id() == Some(thread);
+        let open = self.of_all_panes(here).contains(&true);
         if had && forced {
-            if let Some(pane) = self.pane_of(thread) {
-                self.in_pane(pane, |main| main.open_surface(Surface::Browser(tab)));
+            if open {
+                self.reveal_tab_of(thread, &Surface::Browser(tab));
             }
-        } else if !had || !open {
+            return;
+        }
+        let shown = |main: &Self| {
+            (main.held()).is_some_and(|held| {
+                held.thread == thread && !matches!(held.surface, Surface::Terminal(_))
+            })
+        };
+        if !had || !self.of_all_panes(shown).contains(&true) {
             self.float_in(thread.to_owned(), tab);
         }
     }
@@ -165,7 +179,9 @@ impl Main {
         let Some(float) = self.floats.get(thread) else {
             return;
         };
-        let docked = self.shown_browser_tab() == Some(float.tab.as_str());
+        let tab = float.tab.clone();
+        let docked =
+            self.shows_beside(|one| matches!(one, Surface::Browser(id) if *id == tab));
         let listed = self.browser_listed(thread);
         if docked || listed && self.browser_tab(&float.tab).is_none() {
             let thread = thread.to_owned();
@@ -174,8 +190,9 @@ impl Main {
     }
 
     /// The chat was laid out.
-    pub fn float_chat(&mut self, width: f32, height: f32) {
+    pub fn float_chat(&mut self, width: f32, height: f32, column: f32) {
         self.page.float.chat = (width, height);
+        self.page.float.column = column;
     }
 
     /// What stands under the conversation was laid out.

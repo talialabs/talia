@@ -11,6 +11,7 @@ mod downloads;
 mod engine;
 mod keys;
 mod masking;
+mod motion;
 pub mod pdf;
 pub mod profiles;
 mod recording;
@@ -139,6 +140,10 @@ struct Adopted {
 
 /// How long a browser just started has to answer.
 const ANSWER_LIMIT: Duration = Duration::from_secs(10);
+
+/// Upstream's `BADGE_STUB` (`preview/ServerBrowserContexts.ts`).
+const BADGE_STUB: &str = r#"if (typeof WorkerNavigator === "function") for (const name of ["setAppBadge", "clearAppBadge"]) WorkerNavigator.prototype[name] = () => Promise.resolve();"#;
+
 /// How many tabs one agent session, and the whole server, may have open
 /// before an agent's next one, or a pop-up, is refused.
 const AGENT_TAB_LIMIT: usize = 8;
@@ -146,6 +151,8 @@ const SERVER_TAB_LIMIT: usize = 32;
 /// An agent's tab that nobody watches is closed this long after its last use.
 const AGENT_TAB_IDLE_MS: i64 = 30 * 60_000;
 const IDLE_SWEEP: Duration = Duration::from_secs(60);
+/// How long a tab a person holds out of sight lives with nobody watching it.
+const PRIVATE_TAB_IDLE_MS: i64 = 5 * 60_000;
 /// How far up a chain of windows that are no tabs a download looks.
 const OPENERS_FOLLOWED: usize = 8;
 
@@ -295,7 +302,7 @@ impl ServerBrowser {
         });
     }
 
-    /// Closes idle agent tabs, every minute, until the server stops.
+    /// Closes idle tabs, every minute, until the server stops.
     fn sweep(&self) {
         let (server, clock) = (self.me.clone(), Arc::clone(&self.clock));
         tokio::spawn(async move {
@@ -312,17 +319,29 @@ impl ServerBrowser {
         });
     }
 
-    /// Closes the agents' tabs that nobody watches and that were last used
-    /// too long before `now`.
+    /// Closes the agents' tabs, and those a person holds out of sight, that
+    /// nobody watches and that were last used too long before `now`.
     pub async fn close_idle(&self, now: i64) {
         let idle: Vec<Key> = self
             .tabs()
             .iter()
             .filter(|(_, slot)| {
                 slot.tab.get().is_some_and(|(tab, _)| {
-                    tab.control.agent_id().is_some()
-                        && tab.viewers().is_empty()
-                        && tab.used_at() < now - AGENT_TAB_IDLE_MS
+                    let limit = if tab.private() {
+                        PRIVATE_TAB_IDLE_MS
+                    } else if tab.control.agent_id().is_some() {
+                        AGENT_TAB_IDLE_MS
+                    } else {
+                        return false;
+                    };
+                    if !tab.viewers().is_empty() {
+                        // Its time runs from when it was last watched.
+                        if tab.private() {
+                            tab.mark_used();
+                        }
+                        return false;
+                    }
+                    tab.used_at() < now - limit
                 })
             })
             .map(|(key, _)| key.clone())
@@ -723,6 +742,22 @@ impl ServerBrowser {
             .await
             .ok_or_else(|| failed("the browser does not answer"))?
             .map_err(failed)?;
+        // Service workers wait until they are told to go on, to be made safe
+        // first: see `hear`.
+        let attaching = browser.connection.send(
+            BROWSER,
+            "Target.setAutoAttach",
+            json!({
+                "autoAttach": true,
+                "waitForDebuggerOnStart": true,
+                "flatten": true,
+                "filter": [{ "type": "service_worker" }, { "type": "page" }],
+            }),
+        );
+        timeout(&*self.clock, ANSWER_LIMIT, attaching)
+            .await
+            .ok_or_else(|| failed("the browser does not answer"))?
+            .map_err(failed)?;
         tokio::spawn(forward(
             self.pages.clone(),
             Arc::downgrade(&browser),
@@ -869,8 +904,10 @@ impl ServerBrowser {
         ) else {
             return;
         };
+        // A page held out of sight opens nothing: a tab of it would be listed,
+        // and live on after it.
         let opener = self.tab_of(&browser, opener);
-        let Some((opener, home)) = opener else {
+        let Some((opener, home)) = opener.filter(|(opener, _)| !opener.private()) else {
             Self::close_target(&browser, target).await;
             return;
         };
@@ -1059,12 +1096,51 @@ impl ServerBrowser {
 }
 
 /// Passes on what one browser says of its pages, until it ends.
+/// Lets go of a target the browser holds for us. Only service workers are
+/// wanted, but the browser holds new windows back whether or not the filter
+/// attaches them, so pages are attached too, to be let go.
+fn release(browser: &Running, params: &Value) {
+    let send = |session: &str, method: &str, params: Value| {
+        drop(browser.connection.send(session, method, params));
+    };
+    let session = params["sessionId"].as_str().unwrap_or_default();
+    match params["targetInfo"]["type"].as_str() {
+        Some("service_worker") => {
+            // The headless shell serves no badges to service workers and
+            // kills one that asks for one (upstream's `stubWorkerBadges`).
+            send(
+                session,
+                "Runtime.evaluate",
+                json!({ "expression": BADGE_STUB }),
+            );
+            send(session, "Runtime.runIfWaitingForDebugger", json!({}));
+        }
+        // Not held: one of the sessions we attach to pages ourselves.
+        Some("page") if params["waitingForDebugger"] == true => {
+            send(session, "Runtime.runIfWaitingForDebugger", json!({}));
+            send(
+                BROWSER,
+                "Target.detachFromTarget",
+                json!({ "sessionId": session }),
+            );
+        }
+        _ => {}
+    }
+}
+
 async fn forward(
     pages: mpsc::UnboundedSender<Heard>,
     browser: Weak<Running>,
     mut events: mpsc::UnboundedReceiver<cdp::Event>,
 ) {
     while let Some(event) = events.recv().await {
+        // Here and not in `hear`, which may itself be waiting on the page
+        // that is held.
+        if event.method == "Target.attachedToTarget"
+            && let Some(browser) = browser.upgrade()
+        {
+            release(&browser, &event.params);
+        }
         let _ = pages.send((browser.clone(), Some(event)));
     }
     let _ = pages.send((browser, None));

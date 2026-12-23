@@ -1,13 +1,18 @@
 //! The pictures and files of a sent message, above its words and at the same side, as in the web
-//! app (`TimelineUserMessageRow`).
+//! app (`TimelineUserMessageRow`), and what an answer names, shown in it (`ChatMarkdownMedia`).
 
 use std::collections::HashMap;
 
-use rune::{Color, El, ImageMenu, SurfaceFit, Tx, col, el, icon, row, text};
-use talia_native_client::attached::{Attached, bytes};
+use rune::{El, ImageMenu, SurfaceFit, Tx, col, el, icon, row, text};
+use rune_kit::Markdown;
+use talia_native_client::attached::Attached;
+use talia_native_client::pictures::{self, Media};
+use talia_native_client::timeline::Looked;
 
-use crate::app::App;
 use crate::app::conversation::{Loaded, Picture};
+use crate::app::notices::Notice;
+use crate::app::viewer::{self, Origin};
+use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{BODY, Look, TINY};
 
@@ -17,17 +22,61 @@ const LONE_HEIGHT: f32 = 192.0;
 const LONE_SIDE: f32 = 24.0;
 const RADIUS: f32 = 16.0;
 
-/// The pictures, then the cards of the files.
-pub fn above(look: &Look, attached: &[Attached], loaded: &HashMap<String, Loaded>) -> Vec<El> {
+/// Past this many files, a message shows one fewer and folds the rest (`USER_FILE_CARDS_FOLD_AT`).
+const FOLD_AT: usize = 4;
+
+/// What opens the rest of a message's files.
+pub(crate) fn files_key(item: &str) -> String {
+    format!("files:{item}")
+}
+
+/// The pictures, then the cards of the files. `all`: the folded ones too.
+pub fn above(
+    look: &Look,
+    attached: &[Attached],
+    loaded: &HashMap<String, Loaded>,
+    item: &str,
+    all: bool,
+    seen: &viewer::Seen,
+) -> Vec<El> {
     let (pictures, files): (Vec<_>, Vec<_>) = attached.iter().partition(|one| one.picture);
     let shown = match pictures.as_slice() {
         [] => None,
         [one] => Some(lone(look, one, loaded.get(&one.id))),
         many => Some(shared(look, many, loaded)),
     };
+    let folds = files.len() > FOLD_AT;
+    let first = if folds && !all {
+        FOLD_AT - 1
+    } else {
+        files.len()
+    };
+    let hidden = files.len() - first;
+    let toggle = folds.then(|| {
+        let words = if all {
+            "Show less".to_owned()
+        } else {
+            format!("Show {hidden} more")
+        };
+        let key = files_key(item);
+        row()
+            .key("more-files")
+            .role("button")
+            .focusable(true)
+            .label(words.as_str())
+            .expanded(all)
+            .h(24.0)
+            .px(8.0)
+            .radius(6.0)
+            .items_center()
+            .hover_fill(look.hover)
+            .child(text(words).font(TINY).color(look.muted))
+            .on_press(move |app: &mut App, tx: &mut Tx| crate::rows::toggle(app, tx, &key))
+    });
     shown
         .into_iter()
-        .chain(files.iter().map(|file| card(look, file)))
+        .chain(files.iter().take(first).map(|file| sent(look, file, seen)))
+        .chain(toggle)
         .collect()
 }
 
@@ -117,6 +166,289 @@ fn arm(id: String) -> impl Fn(&mut App, bool, &mut Tx) {
     }
 }
 
+/// The most an answer's picture takes, across and down (`30rem`).
+const INLINE: f32 = 480.0;
+
+/// Shows the pictures the words name, as far as they are here, and opens one that is pressed.
+/// `beside` is the side chat or subagent whose words they are, `None` for the thread's.
+pub fn inline(
+    markdown: Markdown,
+    item: &str,
+    words: &str,
+    seen: &viewer::Seen,
+    beside: Option<&str>,
+) -> Markdown {
+    if !words.contains("![") {
+        return markdown;
+    }
+    let ready: HashMap<_, _> = (pictures::sources(words).into_iter())
+        .filter_map(|source| {
+            let image = seen.picture(&viewer::kept(beside, &source))?.clone();
+            Some((source, image))
+        })
+        .collect();
+    let item = item.to_owned();
+    let beside = beside.map(str::to_owned);
+    markdown
+        .images(move |source| ready.get(source).cloned())
+        .image_frame(move |shown, frame| {
+            let [width, height] = frame.image.size().unwrap_or([1, 1]);
+            #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
+            let (width, height) = (width.max(1) as f32, height.max(1) as f32);
+            let most = width.min(INLINE).min(INLINE * width / height);
+            let origin = Origin::Named {
+                item: item.clone(),
+                source: frame.src.to_owned(),
+            };
+            let name = match frame.alt {
+                "" => "Preview image".to_owned(),
+                alt => format!("Preview {alt}"),
+            };
+            let beside = beside.clone();
+            shown
+                .max_w(most)
+                .key("picture")
+                .role("button")
+                .focusable(true)
+                .label(name)
+                .on_press(move |app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.open_picture_of(beside.as_deref(), &origin);
+                    }
+                })
+        })
+}
+
+/// How high a tool's picture is in its open row (`10rem`), and as wide at most.
+const LOOKED: (f32, f32) = (160.0, 280.0);
+
+/// A tool's picture at the height a row shows one, or what stands for it until it is here.
+fn looked(look: &Look, key: &str, name: &str, seen: &viewer::Seen) -> El {
+    let shown = match seen.picture(key).filter(|image| image.size().is_some()) {
+        Some(image) => {
+            let [width, height] = image.size().unwrap_or([1, 1]);
+            #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
+            let (width, height) = (width.max(1) as f32, height.max(1) as f32);
+            let high = height.min(LOOKED.0).min(LOOKED.1 * height / width);
+            el().size(high * width / height, high)
+                .pixels_fit(image.pixels(), SurfaceFit::Fit)
+        }
+        None => {
+            let said = if seen.failed(key) {
+                format!("Image unavailable: {name}")
+            } else {
+                "Loading image…".to_owned()
+            };
+            el().size(LOOKED.0, LOOKED.0 * 0.6)
+                .center()
+                .px(8.0)
+                .fill(look.raised)
+                .child(text(said).font(TINY).color(look.muted).wrap())
+        }
+    };
+    shown.radius(8.0).border(1.0, look.line)
+}
+
+/// The pictures a tool answered with or looked at, under its open row; each opens large.
+pub fn of_tool(
+    look: &Look,
+    item: &str,
+    entries: Vec<viewer::Entry>,
+    seen: &viewer::Seen,
+    beside: Option<&str>,
+) -> El {
+    let item = item.to_owned();
+    let pictures = entries.into_iter().enumerate().map(|(index, entry)| {
+        let key = viewer::kept(beside, &viewer::tool_key(&entry.origin));
+        let name = entry.name;
+        let origin = entry.origin;
+        let beside = beside.map(str::to_owned);
+        looked(look, &key, &name, seen)
+            .key(format!("tool-picture-{index}"))
+            .role("button")
+            .focusable(true)
+            .label(format!("Preview {name}"))
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.open_picture_of(beside.as_deref(), &origin);
+                }
+            })
+    });
+    let (again, of) = (item.clone(), beside.map(str::to_owned));
+    let beside = beside.map(str::to_owned);
+    row()
+        .key("tool-pictures")
+        .flex_wrap()
+        .gap(8.0)
+        .pt(8.0)
+        .items_start()
+        .children(pictures)
+        // What could not be got is asked for again when the row comes back, as the web app's
+        // pictures are when they are mounted anew.
+        .on_mount(move |app: &mut App, _| {
+            if let Some(main) = app.main_mut() {
+                main.retry_tool_media(of.as_deref(), &again);
+            }
+        })
+        .on_layout(move |app: &mut App, _| {
+            if let Some(main) = app.main_mut() {
+                main.want_tool_media_of(beside.as_deref(), &item);
+            }
+        })
+}
+
+/// The pictures a run of steps looked at, under its line, opened or not
+/// (`ViewedImagesTimelineRow`). Pressed, one opens among the others of the line. One a step under
+/// way is opening is not asked for yet.
+pub fn strip(look: &Look, pictures: &[Looked], seen: &viewer::Seen, beside: Option<&str>) -> El {
+    let entries: Vec<viewer::Entry> = (pictures.iter())
+        .filter(|picture| !picture.pending)
+        .map(|picture| viewer::Entry {
+            name: viewer::name_of(&picture.path, ""),
+            origin: viewer::Origin::Viewed {
+                item: picture.item.clone(),
+                path: picture.path.clone(),
+            },
+        })
+        .collect();
+    let mut at = 0;
+    let shown = pictures.iter().enumerate().map(|(index, picture)| {
+        let name = viewer::name_of(&picture.path, "");
+        let key = viewer::Origin::Viewed {
+            item: picture.item.clone(),
+            path: picture.path.clone(),
+        };
+        let key = viewer::kept(beside, &viewer::tool_key(&key));
+        let shown = looked(look, &key, &name, seen).key(format!("viewed-picture-{index}"));
+        if picture.pending {
+            return shown;
+        }
+        let (entries, this) = (entries.clone(), at);
+        let beside = beside.map(str::to_owned);
+        at += 1;
+        shown
+            .role("button")
+            .focusable(true)
+            .label(format!("Preview {name}"))
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.open_among(beside.as_deref(), entries.clone(), this);
+                }
+            })
+    });
+    let shown: Vec<El> = shown.collect();
+    let (again, of) = (entries.clone(), beside.map(str::to_owned));
+    let beside = beside.map(str::to_owned);
+    // Another node once a read has ended: what it opened is asked for then.
+    let ended = entries.len();
+    let pictures = row()
+        .key(format!("viewed-pictures-{ended}"))
+        .flex_wrap()
+        .gap(8.0)
+        .items_start()
+        .children(shown)
+        .on_mount(move |app: &mut App, _| {
+            if let Some(main) = app.main_mut() {
+                main.retry_pictures(of.as_deref(), &again);
+            }
+        })
+        .on_layout(move |app: &mut App, _| {
+            if let Some(main) = app.main_mut() {
+                main.want_pictures(beside.as_deref(), &entries);
+            }
+        });
+    col().pb(8.0).child(pictures)
+}
+
+/// Under an answer: its videos and sounds, which the system's player opens, and what of its
+/// pictures could not be got.
+pub fn played(
+    look: &Look,
+    item: &str,
+    words: &str,
+    seen: &viewer::Seen,
+    beside: Option<&str>,
+) -> Vec<El> {
+    let sources = pictures::sources(words).into_iter().enumerate();
+    sources
+        .filter_map(|(index, source)| {
+            let kind = pictures::media(&source);
+            let name = viewer::name_of(&source, "");
+            match kind {
+                Some(Media::Video | Media::Audio) => {
+                    let said = if kind == Some(Media::Video) {
+                        "video"
+                    } else {
+                        "audio"
+                    };
+                    let address = seen.played(&viewer::kept(beside, &source));
+                    let address = address.map(str::to_owned);
+                    let card = player(look, &name, format!("Open {said} {name}"))
+                        .key(format!("media-{index}"));
+                    let item = item.to_owned();
+                    let beside = beside.map(str::to_owned);
+                    Some(opens(card, address, move |main| {
+                        main.want_answer_media_of(beside.as_deref(), &item);
+                    }))
+                }
+                _ if seen.failed(&viewer::kept(beside, &source)) => Some(
+                    text(format!("Image unavailable: {name}"))
+                        .key(format!("media-{index}"))
+                        .font(TINY)
+                        .color(look.muted)
+                        .wrap_anywhere(),
+                ),
+                _ => None,
+            }
+        })
+        .collect()
+}
+
+/// A video's or a sound's card.
+fn player(look: &Look, name: &str, label: String) -> El {
+    row()
+        .mt(6.0)
+        .max_w(WIDTH)
+        .padding(8.0)
+        .gap(10.0)
+        .items_center()
+        .radius(RADIUS)
+        .fill(look.bubble)
+        .role("button")
+        .focusable(true)
+        .label(label)
+        .hover_fill(look.hover)
+        .child(icon(&icons::PLAY, 16.0).color(look.muted))
+        .child(
+            text(name.to_owned())
+                .font(BODY)
+                .color(look.text)
+                .truncate()
+                .shrink()
+                .min_w(0.0),
+        )
+}
+
+/// Opens `address` in the program the system has for it; without one yet, it is asked for again.
+fn opens(card: El, address: Option<String>, again: impl Fn(&mut Main) + 'static) -> El {
+    card.on_press(move |app: &mut App, tx: &mut Tx| {
+        let Some(main) = app.main_mut() else {
+            return;
+        };
+        match &address {
+            Some(address) => {
+                if tx.open_url(address).is_err() {
+                    main.notify(Notice::error("Could not open link"));
+                }
+            }
+            None => {
+                again(main);
+                main.notify(Notice::info("Not ready yet. Press again in a moment."));
+            }
+        }
+    })
+}
+
 /// Opens the picture over the window.
 fn pressed(one: &Attached, box_: El) -> El {
     let id = one.id.clone();
@@ -128,20 +460,54 @@ fn pressed(one: &Attached, box_: El) -> El {
         .on_focus_change(arm(one.id.clone()))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.preview_picture(&id);
+                main.open_picture(&Origin::Attachment(id.clone()));
             }
         })
 }
 
-fn card(look: &Look, file: &Attached) -> El {
+/// A sent file's card: a press previews it, the button beside saves it. A video or a sound is
+/// opened in the system's player instead.
+fn sent(look: &Look, file: &Attached, seen: &viewer::Seen) -> El {
+    let said = match pictures::media(&file.name) {
+        Some(Media::Video) => "video",
+        Some(Media::Audio) => "audio",
+        _ => {
+            let (id, name) = (file.id.clone(), file.name.clone());
+            let face = face(look, file)
+                .label(format!("Preview {}", file.label()))
+                .on_press(move |app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.open_attachment(&id, &name);
+                    }
+                });
+            return card(look, file, face);
+        }
+    };
+    let address = seen.played(&viewer::attached_key(&file.id));
+    let id = file.id.clone();
+    let laid = file.id.clone();
+    let face = face(look, file).label(format!("Open {said} {}", file.name));
+    let face = opens(face, address.map(str::to_owned), move |main| {
+        main.want_attached_media(&id);
+    });
+    card(look, file, face).on_layout(move |app: &mut App, _| {
+        if let Some(main) = app.main_mut() {
+            main.want_attached_media(&laid);
+        }
+    })
+}
+
+/// Its sign, name and facts: what of a card is pressed to open it.
+fn face(look: &Look, file: &Attached) -> El {
     row()
-        .w(WIDTH)
-        .max_w_full()
-        .padding(8.0)
+        .key("open-file")
+        .role("button")
+        .focusable(true)
+        .grow(1.0)
+        .min_w(0.0)
         .gap(12.0)
         .items_center()
-        .radius(RADIUS)
-        .fill(look.bubble)
+        .radius(10.0)
         .child(
             el().size(36.0, 36.0)
                 .radius(8.0)
@@ -153,60 +519,43 @@ fn card(look: &Look, file: &Attached) -> El {
             col()
                 .grow(1.0)
                 .min_w(0.0)
-                .child(
-                    text(file.name.as_str())
-                        .font(BODY)
-                        .color(look.text)
-                        .truncate(),
-                )
-                .child(text(bytes(file.size)).font(TINY).color(look.muted)),
+                .child(text(file.label()).font(BODY).color(look.text).truncate())
+                .child(text(file.facts()).font(TINY).color(look.muted)),
         )
 }
 
-/// The opened picture, over everything. A press or Escape puts it away.
-pub fn preview(look: &Look, main: &crate::app::Main) -> Option<El> {
-    let (name, picture) = main.previewed()?;
-    Some(
-        el().key("preview")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .center()
-            .padding(32.0)
-            .fill(Color::BLACK.alpha(0.8))
-            .role("dialog")
-            .label(name)
-            .modal(true, |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.close_preview();
-                }
-            })
-            .on_press(|app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.close_preview();
-                }
-            })
-            .child(copyable(
-                el().w_full()
-                    .h_full()
-                    .pixels_fit(&picture.pixels, SurfaceFit::Fit),
-                picture,
-            ))
-            .child(
-                el().absolute(12.0, 36.0)
-                    .key("close-preview")
-                    .size(28.0, 28.0)
-                    .radius(8.0)
-                    .center()
-                    .role("button")
-                    .focusable(true)
-                    .label("Close preview")
-                    .on_press(|app: &mut App| {
-                        if let Some(main) = app.main_mut() {
-                            main.close_preview();
-                        }
-                    })
-                    .child(icon(&icons::CLOSE, 16.0).color(look.muted)),
-            ),
-    )
+fn card(look: &Look, file: &Attached, face: El) -> El {
+    let label = file.label();
+    let (id, name, shown) = (file.id.clone(), file.name.clone(), label.to_owned());
+    let save = el()
+        .key("download")
+        .role("button")
+        .focusable(true)
+        .label(format!("Download {label}"))
+        .size(26.0, 26.0)
+        .radius(6.0)
+        .center()
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App| {
+            let folder = app.downloads.clone();
+            let Some(main) = app.main_mut() else { return };
+            if let Some(folder) = folder {
+                main.download_attachment(folder, &id, &name);
+            } else {
+                let why = Notice::error(format!("Could not download {shown}"));
+                main.notify(why.text("There is no folder for downloads."));
+            }
+        })
+        .child(icon(&icons::DOWNLOAD, 14.0).color(look.muted));
+    row()
+        .key(format!("file-card:{}", file.id))
+        .w(WIDTH)
+        .max_w_full()
+        .padding(8.0)
+        .gap(4.0)
+        .items_center()
+        .radius(RADIUS)
+        .fill(look.bubble)
+        .child(face)
+        .child(save)
 }

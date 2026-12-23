@@ -9,6 +9,7 @@ use rune_kit::{Button, ButtonVariant, ControlSize, TextArea};
 use talia_native_client::quotes::{self, Part, Quote};
 
 use crate::app::{App, Main};
+use crate::dictation_view;
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::{composer, find_view, icons};
 
@@ -164,22 +165,25 @@ fn act(app: &mut App, tx: &mut Tx, what: impl FnOnce(&mut Main, &mut Tx)) {
 
 fn comment_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     match event.key {
-        Key::Escape => act(app, tx, |main, _| {
-            let asks = main
-                .quotes
-                .editor
-                .as_ref()
-                .is_some_and(|one| one.confirming);
-            if asks {
-                main.keep_comment();
-            } else {
-                main.cancel_comment();
-            }
-        }),
-        Key::Enter if event.mods.cmd => act(app, tx, Main::send_comment),
+        Key::Escape => act(app, tx, |main, _| escape(main)),
+        Key::Enter if event.mods.cmd => act(app, tx, |main, tx| main.submit_comment(true, tx)),
         _ => return false,
     }
     true
+}
+
+/// Escape: out of the question, then out of a recording, then out of the popover.
+fn escape(main: &mut Main) {
+    let asks = main
+        .quotes
+        .editor
+        .as_ref()
+        .is_some_and(|one| one.confirming);
+    if asks {
+        main.keep_comment();
+    } else if !main.cancel_comment_dictation() {
+        main.cancel_comment();
+    }
 }
 
 /// The popover of a chip, over the point it was opened at.
@@ -192,7 +196,7 @@ pub fn popover(look: &Look, main: &Main) -> Vec<El> {
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .on_press(|app: &mut App, tx: &mut Tx| act(app, tx, |main, _| main.close_comment()));
+        .on_press(|app: &mut App, tx: &mut Tx| act(app, tx, |main, _| main.dismiss_comment()));
     let pane = main.pane();
     let field = TextArea::new(&editor.comment)
         .spellcheck(true)
@@ -202,13 +206,18 @@ pub fn popover(look: &Look, main: &Main) -> Vec<El> {
         .width(None)
         .auto_grow(2, 8)
         .on_edit(move |app: &mut App| {
-            app.text_in(pane, |pane| Some(&mut pane.quotes.editor.as_mut()?.comment))
+            // The words come where the caret is now.
+            let held = app
+                .main_mut()
+                .and_then(|main| main.in_pane(pane, |main| main.comment_is_held()));
+            app.text_in(pane, |pane| {
+                let editor = pane.quotes.editor.as_mut();
+                (held != Some(true)).then_some(&mut editor?.comment)
+            })
         })
         .on_key_preview(comment_key)
         .on_submit(|app: &mut App, tx: &mut Tx| {
-            act(app, tx, |main, _| {
-                main.save_comment();
-            });
+            act(app, tx, |main, tx| main.submit_comment(false, tx));
         })
         .build(&look.kit)
         .key(COMMENT);
@@ -252,7 +261,10 @@ pub fn popover(look: &Look, main: &Main) -> Vec<El> {
     } else {
         let cancel = button("citation-cancel", "Cancel", ButtonVariant::Ghost)
             .on_press(|app: &mut App, tx: &mut Tx| act(app, tx, |main, _| main.cancel_comment()));
-        let row = row().items_center().justify_end().gap(8.0).child(cancel);
+        let row = row().items_center().justify_end().gap(8.0);
+        let row = row
+            .children(dictation_view::comment_button(look, main))
+            .child(cancel);
         if long {
             let shorten = button(
                 "citation-shorten",
@@ -263,13 +275,14 @@ pub fn popover(look: &Look, main: &Main) -> Vec<El> {
         } else {
             let save = button("citation-save", "Save ↵", ButtonVariant::Contrast).on_press(
                 |app: &mut App, tx: &mut Tx| {
-                    act(app, tx, |main, _| {
-                        main.save_comment();
-                    });
+                    act(app, tx, |main, tx| main.submit_comment(false, tx));
                 },
             );
-            let send = button("citation-send", SEND, ButtonVariant::Neutral)
-                .on_press(|app: &mut App, tx: &mut Tx| act(app, tx, Main::send_comment));
+            let send = button("citation-send", SEND, ButtonVariant::Neutral).on_press(
+                |app: &mut App, tx: &mut Tx| {
+                    act(app, tx, |main, tx| main.submit_comment(true, tx));
+                },
+            );
             row.child(save).child(send)
         }
     };
@@ -286,8 +299,9 @@ pub fn popover(look: &Look, main: &Main) -> Vec<El> {
         .fill(look.raised)
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
-        .on_escape(|app: &mut App, tx: &mut Tx| act(app, tx, |main, _| main.cancel_comment()))
+        .on_escape(|app: &mut App, tx: &mut Tx| act(app, tx, |main, _| escape(main)))
         .child(field)
+        .children(dictation_view::comment_preview(look, main))
         .children(limit)
         // What comes after a part that is only sometimes there has a key of its own.
         .child(footer.key("citation-footer"));
@@ -397,20 +411,14 @@ fn go(main: &mut Main, thread: &str, message: &str, tx: &mut Tx) {
 
 /// The words of a sent message that quotes: its text, with a card where each link stands. `None`
 /// for a message that quotes nothing.
-pub fn sent(look: &Look, words: &str) -> Option<El> {
+pub fn sent(look: &Look, words: &str, drawn: &dyn Fn(&str) -> El) -> Option<El> {
     let found = quotes::collect(words);
     if found.is_empty() {
         return None;
     }
     let part = |part: &str| {
         let part = part.trim_matches(['\n', ' ']);
-        (!part.is_empty()).then(|| {
-            text(part)
-                .font(BODY.lh(22.0))
-                .color(look.text)
-                .wrap_anywhere()
-                .selectable(true)
-        })
+        (!part.is_empty()).then(|| drawn(part))
     };
     let mut out = col().gap(10.0).selection_group(true);
     let mut at = 0;

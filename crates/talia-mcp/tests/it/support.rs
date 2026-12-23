@@ -201,6 +201,7 @@ struct Surroundings {
     adapters: Arc<Mutex<Vec<String>>>,
     /// Instances that are switched off.
     off: Arc<Mutex<Vec<String>>>,
+    links: Arc<Links>,
 }
 
 struct Needs {
@@ -304,7 +305,7 @@ impl Feature for Surroundings {
         if self.bare {
             return;
         }
-        app.provides::<dyn LinkSessions>(Arc::new(Links::default()));
+        app.provides::<dyn LinkSessions>(self.links.clone());
         app.provides::<dyn AgentFeedback>(Arc::new(Feedback(self.offered)));
         add_tool(app, "send_to_user", send_to_user);
         add_tool(app, "t3_background_wait", background_wait);
@@ -335,6 +336,8 @@ pub struct World {
     pub off: Arc<Mutex<Vec<String>>>,
     pub clock: ManualClock,
     pub settings: Arc<Settings>,
+    /// Who may call from outside a thread, unless the services bring their own.
+    pub links: Arc<Links>,
     pub credentials: Arc<dyn McpCredentials>,
     pub sessions: Arc<McpSessions>,
     app: App,
@@ -467,10 +470,16 @@ impl World {
             state_dir: state_dir.to_owned(),
             adapters: Arc::default(),
             off: Arc::default(),
+            links: Arc::default(),
         };
         let feature = McpFeature {
             random: Arc::new(SeededRandom::from_number(1)),
-            variables: |name| (name == "SET").then(|| "value".to_owned()),
+            variables: |name| match name {
+                "SET" => Some("value".to_owned()),
+                // The webhooks' receiver is on this machine.
+                "T3CODE_MCP_WEBHOOK_ALLOWED_HOSTS" => Some("127.0.0.1".to_owned()),
+                _ => None,
+            },
             login_shell: || None,
         };
         let app = talia_app::assemble(&[&[&around as &dyn Feature, &feature], more].concat())
@@ -484,6 +493,7 @@ impl World {
         Self {
             adapters: Arc::clone(&around.adapters),
             off: Arc::clone(&around.off),
+            links: Arc::clone(&around.links),
             clock: around.clock,
             settings: around.settings,
             credentials: Arc::clone(needs.credentials.get()),
@@ -544,6 +554,21 @@ impl World {
             headers: parts.headers,
             body,
         }
+    }
+
+    /// As [`send`](Self::send), going on by itself while the test does other
+    /// things.
+    pub fn sending(&self, request: Request<Body>) -> tokio::task::JoinHandle<Answer> {
+        let handler = self.handler.clone();
+        tokio::spawn(async move {
+            let response = handler.call(request, ()).await;
+            let (parts, body) = response.into_parts();
+            Answer {
+                status: parts.status,
+                headers: parts.headers,
+                body,
+            }
+        })
     }
 
     /// A request to the gateway for the user's own servers.

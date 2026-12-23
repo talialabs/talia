@@ -1,6 +1,7 @@
 //! Looking through an open file: finding in it, wrapping its lines, copying it: the state, and
 //! what changes it.
 
+use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -11,24 +12,26 @@ use talia_native_client::time::Millis;
 
 use crate::app::Main;
 use crate::app::conversation::Opened;
-use crate::app::right::Surface;
 
 /// The wake that takes a "Copied" back.
 pub const COPIED: WakeKey = WakeKey::new(71);
 /// How long the button says it, as the web app's.
 const COPIED_FOR: Millis = 2_000;
 
+/// A file, by the thread's folder and its path.
+type Key = (String, String);
+
 #[derive(Default)]
 pub struct State {
     /// Long lines run on instead of wrapping. Kept for this run, as the web app's button is.
     pub unwrapped: bool,
-    find: Option<Find>,
+    /// The find fields, by the file they are over.
+    finds: HashMap<Key, Find>,
     copied: Option<(String, Millis)>,
 }
 
 /// The find field over a file.
 pub struct Find {
-    path: String,
     pub input: TextEdit,
     pub query: Query,
     pub found: Arc<[Match]>,
@@ -72,6 +75,11 @@ impl Find {
 }
 
 impl State {
+    /// The file was closed, and its field with it.
+    pub(crate) fn close_find(&mut self, key: &Key) {
+        self.finds.remove(key);
+    }
+
     /// Whether the file at `path` was copied a moment ago.
     #[must_use]
     pub fn copied(&self, path: &str) -> bool {
@@ -89,19 +97,16 @@ impl State {
 }
 
 impl Main {
-    fn shown_file(&self) -> Option<&str> {
-        match self.surface()? {
-            Surface::File(path) => Some(path),
-            _ => None,
-        }
-    }
-
     /// The lines that are looked through: the editor's, where the file is in it.
     fn file_lines(&self, path: &str) -> Option<Arc<[String]>> {
-        if let Some(editing) = self.editing(path) {
+        self.lines_of(&(self.project_folder()?, path.to_owned()))
+    }
+
+    fn lines_of(&self, key: &Key) -> Option<Arc<[String]>> {
+        if let Some(editing) = self.file_tools.editing.get(key) {
             return Some(editing.edit.text.split('\n').map(str::to_owned).collect());
         }
-        match self.opened_file(path)? {
+        match self.file_tools.files.get(key)? {
             Opened::Ready { lines, .. } => Some(Arc::clone(lines)),
             _ => None,
         }
@@ -113,56 +118,65 @@ impl Main {
         match file_tools::form(path) {
             Form::Picture => false,
             Form::Markdown => !self.renders_markdown(path),
-            _ => true,
+            Form::Table => !self.renders_table(path),
+            Form::Page => !self.renders_page(path),
+            Form::Text => true,
         }
     }
 
     /// The find field over the file at `path`.
     #[must_use]
     pub fn file_find(&self, path: &str) -> Option<&Find> {
-        self.browse
-            .file
-            .find
-            .as_ref()
-            .filter(|one| one.path == path)
+        let key = (self.project_folder()?, path.to_owned());
+        self.browse.file.finds.get(&key)
     }
 
-    /// The find field's text, for the field to change.
+    fn shown_find(&mut self) -> Option<&mut Find> {
+        let key = self.file.clone()?;
+        self.browse.file.finds.get_mut(&key)
+    }
+
+    /// The text of the find field over a file, for the field to change.
+    pub fn file_find_of(&mut self, key: &Key) -> Option<&mut TextEdit> {
+        Some(&mut self.browse.file.finds.get_mut(key)?.input)
+    }
+
     pub fn file_find_mut(&mut self) -> Option<&mut TextEdit> {
-        self.browse.file.find.as_mut().map(|one| &mut one.input)
+        Some(&mut self.shown_find()?.input)
     }
 
-    /// Opens the find field over the file that is shown. False when there is none to look through.
+    /// Opens the find field over the file that is shown, with what stands in it selected. False
+    /// when there is none to look through.
     pub fn open_file_find(&mut self) -> bool {
-        let Some(path) = self.shown_file().map(str::to_owned) else {
+        let Some(key) = self.file.clone() else {
             return false;
         };
-        if !self.shows_lines(&path) || self.file_lines(&path).is_none() {
+        if !self.shows_lines(&key.1) || self.file_lines(&key.1).is_none() {
             return false;
         }
-        if self.file_find(&path).is_none() {
-            self.browse.file.find = Some(Find {
-                path,
-                input: TextEdit::new(String::new()),
-                query: Query::default(),
-                found: Arc::new([]),
-                starts: Vec::new(),
-                current: None,
-            });
-        }
+        let find = self.browse.file.finds.entry(key).or_insert_with(|| Find {
+            input: TextEdit::new(String::new()),
+            query: Query::default(),
+            found: Arc::new([]),
+            starts: Vec::new(),
+            current: None,
+        });
+        find.input.set_selection(0, find.input.text.len());
         true
     }
 
     pub fn close_file_find(&mut self) {
-        self.browse.file.find = None;
+        if let Some(key) = self.file.clone() {
+            self.browse.file.close_find(&key);
+        }
     }
 
     /// Looks again for what the field and its switches say; the line to bring into sight.
     pub fn file_find_changed(&mut self, flip: impl FnOnce(&mut Query)) -> Option<u32> {
-        let find = self.browse.file.find.as_ref()?;
-        let lines = self.file_lines(&find.path.clone())?;
-        let opened = self.opened_line(&find.path);
-        let find = self.browse.file.find.as_mut()?;
+        let path = self.file.clone()?.1;
+        let lines = self.file_lines(&path)?;
+        let opened = self.opened_line(&path);
+        let find = self.shown_find()?;
         let mut query = find.query.clone();
         query.text.clone_from(&find.input.text);
         flip(&mut query);
@@ -181,7 +195,7 @@ impl Main {
 
     /// The next match, or the one before; its line.
     pub fn step_file_find(&mut self, back: bool) -> Option<u32> {
-        let find = self.browse.file.find.as_mut()?;
+        let find = self.shown_find()?;
         find.current = file_look::step(find.current, find.found.len(), back);
         find.line()
     }
@@ -189,10 +203,12 @@ impl Main {
     /// Selects the current match in the editor and says to scroll to it. False when the file is not
     /// in the editor.
     pub(crate) fn show_match_in_editor(&mut self) -> bool {
-        let Some(find) = self.browse.file.find.as_ref() else {
+        let Some((_, path)) = self.file.clone() else {
             return false;
         };
-        let path = find.path.clone();
+        let Some(find) = self.file_find(&path) else {
+            return false;
+        };
         let current = find.spans().find(|(_, current)| *current);
         if self.editing(&path).is_none() {
             return false;
@@ -203,18 +219,15 @@ impl Main {
         true
     }
 
-    /// The file of `path` has come again, or was typed in: what was found is looked for anew.
-    pub(crate) fn file_read_again(&mut self, path: &str) {
-        let Some(lines) = self.file_lines(path) else {
+    /// The file has come again, or was typed in: what was found is looked for anew.
+    pub(crate) fn file_read_again(&mut self, key: &Key) {
+        if !self.browse.file.finds.contains_key(key) {
+            return;
+        }
+        let Some(lines) = self.lines_of(key) else {
             return;
         };
-        if let Some(find) = self
-            .browse
-            .file
-            .find
-            .as_mut()
-            .filter(|one| one.path == path)
-        {
+        if let Some(find) = self.browse.file.finds.get_mut(key) {
             let from = find.at();
             find.search(&lines, from);
         }

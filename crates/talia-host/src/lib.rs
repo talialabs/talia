@@ -3,11 +3,14 @@
 mod agent_mcp;
 mod export;
 mod keep_awake;
+mod limits;
 mod load;
+mod mac;
 mod mounts;
 mod pressure;
 mod processes;
 mod resources;
+mod source;
 mod stalls;
 mod storage;
 mod traces;
@@ -132,7 +135,8 @@ impl Feature for HostFeature {
         });
 
         let options = app.needs::<ServerOptions>();
-        let resources = Arc::new(resources::Resources::new());
+        let agents = app.wants::<AgentScopes>();
+        let resources = Arc::new(resources::Resources::new(agents));
         let monitor = pressure::monitor(
             self.0.var(pressure::ROOT),
             app.needs::<Env>(),

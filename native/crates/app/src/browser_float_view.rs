@@ -34,14 +34,14 @@ pub fn float_button(look: &Look, tab: &str) -> El {
 }
 
 /// Says how large the chat is. Under everything, and takes no press.
-pub fn chat() -> El {
+pub fn chat(column: f32) -> El {
     el().key("float-chat")
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .on_layout_tx(|app: &mut App, rect: [f32; 4], _: &mut Tx| {
+        .on_layout_tx(move |app: &mut App, rect: [f32; 4], _: &mut Tx| {
             if let Some(main) = app.main_mut() {
-                main.float_chat(rect[2], rect[3]);
+                main.float_chat(rect[2], rect[3], column);
             }
         })
 }
@@ -50,7 +50,6 @@ pub fn chat() -> El {
 pub fn under(under: El) -> El {
     col()
         .key("float-under")
-        .shrink(0.0)
         .child(under)
         .on_layout_tx(|app: &mut App, rect: [f32; 4], _: &mut Tx| {
             if let Some(main) = app.main_mut() {
@@ -118,7 +117,7 @@ fn button(
 fn pill(look: &Look, width: f32) -> El {
     let buttons = row()
         .gap(2.0)
-        .p(2.0)
+        .padding(2.0)
         .radius(8.0)
         .fill(look.raised)
         .border(1.0, look.edge)

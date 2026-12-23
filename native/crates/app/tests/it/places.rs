@@ -8,10 +8,12 @@ use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::places::clones::Phase;
+use talia_native_client::send::Outgoing;
 use talia_native_client::thread::Kind;
 use talia_native_client::{Action, Event, NOT_CONNECTED, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, PATIENCE, Server};
 
+use crate::threads::{choose, right_click, row_of};
 use crate::window::{actions, main_of, toast, toasted};
 use crate::{scene, settle};
 
@@ -96,7 +98,8 @@ fn draft(runtime: &Runtime<App>) -> &str {
 #[test]
 fn an_at_sign_searches_the_folder_and_return_writes_the_chosen_file() {
     let mut runtime = scene("tools");
-    writing(&mut runtime, "Look at @sig");
+    // Words no thread has: threads are offered above the files, and match on their branch too.
+    writing(&mut runtime, "Look at @src/sig");
     let (_, first) = asked(&runtime, "projects.searchEntries")[0].clone();
     assert_eq!(first["cwd"], "/work/lighthouse");
     // One search at a time: the words typed meanwhile are asked for when this one is answered.
@@ -105,7 +108,7 @@ fn an_at_sign_searches_the_folder_and_return_writes_the_chosen_file() {
     found(&mut runtime, &["src/other.rs"]);
     found(&mut runtime, &["src/signal.rs", "src/signal/"]);
     let searches = asked(&runtime, "projects.searchEntries");
-    assert_eq!(searches.last().expect("a search").1["query"], "sig");
+    assert_eq!(searches.last().expect("a search").1["query"], "src/sig");
     assert!(runtime.find("suggestion:path:src/signal.rs").is_some());
     press(&mut runtime, Key::Down);
     press(&mut runtime, Key::Enter);
@@ -123,6 +126,108 @@ fn a_press_on_a_row_writes_it_and_the_field_keeps_the_keyboard() {
     settle(&mut runtime);
     type_in(&mut runtime, "too");
     assert_eq!(draft(&runtime), "[signal.rs](src/signal.rs) too");
+}
+
+#[test]
+fn another_thread_is_added_from_the_at_list_the_rows_menu_and_by_a_drag() {
+    let mut runtime = scene("tools");
+    writing(&mut runtime, "After @Lamp");
+    runtime.click("suggestion:thread:t4");
+    settle(&mut runtime);
+    let words = main_of(&runtime).draft_words();
+    let chip = "After [Lamp schedule for the winter](t3-context://v1/thread/thread_t4) ";
+    assert_eq!(words, chip);
+
+    right_click(&mut runtime, "t3");
+    choose(&mut runtime, "Add to message");
+    assert!(runtime.find("thread-menu-menu").is_none());
+    let words = main_of(&runtime).draft_words();
+    assert!(words.contains("/thread/thread_t3)"), "{words}");
+
+    let [x, y, w, h] = row_of(&runtime, "t5");
+    let into = runtime.elements();
+    let into = into
+        .iter()
+        .find(|one| one.key.as_deref() == Some("composer"));
+    let [left, top, wide, high] = into.expect("the message field").rect;
+    let to = (left + wide / 2.0, top + high / 2.0);
+    runtime.pointer_down(x + w / 2.0, y + h / 2.0);
+    runtime.pointer_move(x + w / 2.0 + 20.0, y + h / 2.0);
+    runtime.frame(crate::FRAME);
+    runtime.pointer_move(to.0, to.1);
+    settle(&mut runtime);
+    runtime.pointer_up(to.0, to.1);
+    settle(&mut runtime);
+    // The drag opens nothing.
+    assert_eq!(main_of(&runtime).thread_id(), Some("t1"));
+    let words = main_of(&runtime).draft_words();
+    assert!(words.contains("/thread/thread_t5)"), "{words}");
+
+    runtime.update(|app, tx| app.main_mut().expect("the main screen").send(tx));
+    settle(&mut runtime);
+    let sent = actions(&runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Send { message, .. } => Some(message.clone()),
+            _ => None,
+        });
+    let records = sent.expect("a message").context.expect("a context")["records"].clone();
+    let threads: Vec<&str> = (records.as_array().expect("records").iter())
+        .filter_map(|record| record["threadId"].as_str())
+        .collect();
+    assert_eq!(threads, ["t4", "t3", "t5"]);
+}
+
+/// The row of `thread` carried to a point and let go there; whether a line showed a place.
+fn carry(runtime: &mut Runtime<App>, thread: &str, to: (f32, f32)) -> bool {
+    let [x, y, w, h] = row_of(runtime, thread);
+    runtime.pointer_down(x + w / 2.0, y + h / 2.0);
+    runtime.pointer_move(x + w / 2.0 + 20.0, y + h / 2.0);
+    runtime.frame(crate::FRAME);
+    runtime.pointer_move(to.0, to.1);
+    settle(runtime);
+    let line = runtime.find("drop-line").is_some();
+    runtime.pointer_up(to.0, to.1);
+    settle(runtime);
+    line
+}
+
+#[test]
+fn a_dragged_row_moves_over_the_list_and_is_added_over_the_message_field() {
+    let mut runtime = scene("tools");
+    let into = runtime.elements();
+    let into = into
+        .iter()
+        .find(|one| one.key.as_deref() == Some("composer"));
+    let [left, top, wide, high] = into.expect("the message field").rect;
+    let field = (left + wide / 2.0, top + high / 2.0);
+    let at = |runtime: &Runtime<App>, thread| row_of(runtime, thread)[1];
+    let was = (at(&runtime, "t3"), at(&runtime, "t5"));
+
+    assert!(!carry(&mut runtime, "t5", field), "a line off the list");
+    assert!(
+        main_of(&runtime)
+            .draft_words()
+            .contains("/thread/thread_t5)")
+    );
+    assert_eq!((at(&runtime, "t3"), at(&runtime, "t5")), was);
+
+    // A settled thread cannot be arranged, and is added all the same.
+    runtime.click("Settled");
+    settle(&mut runtime);
+    assert!(!carry(&mut runtime, "t6", field));
+    assert!(
+        main_of(&runtime)
+            .draft_words()
+            .contains("/thread/thread_t6)")
+    );
+
+    let words = main_of(&runtime).draft_words();
+    let [x, y, w, _] = row_of(&runtime, "t3");
+    assert!(carry(&mut runtime, "t5", (x + w / 2.0, y + 8.0)), "no line");
+    assert!(at(&runtime, "t5") < at(&runtime, "t3"));
+    assert_eq!(main_of(&runtime).draft_words(), words);
 }
 
 #[test]
@@ -321,6 +426,77 @@ fn a_file_the_server_refuses_can_be_sent_again_or_taken_away() {
     runtime.click(&format!("remove-file-{tag}"));
     settle(&mut runtime);
     assert!(main_of(&runtime).files().is_empty());
+}
+
+/// A window whose clock the test turns, with a file that the server has as `a1`.
+fn attached() -> Runtime<App> {
+    let mut runtime = timed_scene("tools");
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.attach_file("log.csv", b"a,b".to_vec());
+        }
+    });
+    settle(&mut runtime);
+    stored(&mut runtime, "a1");
+    runtime
+}
+
+/// The server takes the file it was last asked about.
+fn stored(runtime: &mut Runtime<App>, id: &str) {
+    let address = json!({"attachmentId": id, "relativeUrl": "/api/attachments/upload/t.s"});
+    answer(runtime, "attachments.createUploadUrl", address);
+    let (number, _) = upload(runtime);
+    reply(runtime, number, Ok(Value::Null));
+}
+
+fn messages(runtime: &Runtime<App>) -> Vec<(String, Outgoing)> {
+    let sent = actions(runtime).iter().filter_map(|action| match action {
+        Action::Send { thread, message } => Some((thread.clone(), message.clone())),
+        _ => None,
+    });
+    sent.collect()
+}
+
+#[test]
+fn a_file_the_server_has_thrown_away_is_sent_up_again_before_the_message() {
+    let mut runtime = attached();
+    // A day later, as when a draft stood overnight.
+    LATER.set(24 * 60 * 60 * 1000);
+    settle(&mut runtime);
+    runtime.click("message");
+    press(&mut runtime, Key::Enter);
+    assert!(messages(&runtime).is_empty());
+    assert_eq!(asked(&runtime, "attachments.createUploadUrl").len(), 2);
+    stored(&mut runtime, "a2");
+    let sent = messages(&runtime);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].1.files[0].named().expect("stored")["id"], "a2");
+}
+
+#[test]
+fn a_file_the_server_says_it_does_not_have_can_be_tried_again() {
+    let mut runtime = attached();
+    runtime.click("message");
+    press(&mut runtime, Key::Enter);
+    let (thread, message) = messages(&runtime).pop().expect("a message");
+    let reason = "Attachment 'log.csv' cannot be sent: attachment not found (removed or expired).";
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.heard(Event::NotSent {
+                thread,
+                message,
+                reason: reason.to_owned(),
+                maybe_arrived: false,
+            });
+        }
+    });
+    settle(&mut runtime);
+    let tag = main_of(&runtime).files()[0].tag;
+    assert!(!main_of(&runtime).files_ready());
+    runtime.click(&format!("retry-file-{tag}"));
+    settle(&mut runtime);
+    stored(&mut runtime, "a2");
+    assert!(main_of(&runtime).files_ready());
 }
 
 #[test]
@@ -679,6 +855,27 @@ fn a_project_is_renamed_from_the_sidebars_menu() {
 }
 
 #[test]
+fn a_refused_rename_of_a_project_can_be_tried_again() {
+    let mut runtime = project_dialog();
+    type_in(&mut runtime, " tower");
+    press(&mut runtime, Key::Enter);
+    let (number, _) = asked(&runtime, "projects.mutate").pop().expect("a command");
+    let refused = Refusal {
+        tag: String::new(),
+        text: "The server is busy.".to_owned(),
+    };
+    reply(&mut runtime, number, Err(refused));
+    assert_eq!(
+        toasted(&runtime),
+        toast("Failed to rename project", "The server is busy.")
+    );
+    press(&mut runtime, Key::Enter);
+    let sent = asked(&runtime, "projects.mutate");
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[1].1["title"], "Lighthouse tower");
+}
+
+#[test]
 fn a_project_is_removed_only_once_the_question_is_answered() {
     let mut runtime = project_dialog();
     runtime.click("remove-project");
@@ -813,6 +1010,10 @@ fn a_real_server_hands_a_thread_over_to_another_providers_model() {
     });
 
     runtime.click("model");
+    until(&mut runtime, "the other account", |runtime| {
+        runtime.find("models-tab:claude_work").is_some()
+    });
+    runtime.click("models-tab:claude_work");
     until(&mut runtime, "the other account's models", |runtime| {
         runtime
             .find("model:claude_work:claude-sonnet-5-5")
@@ -853,6 +1054,8 @@ fn a_model_of_another_provider_goes_with_the_next_message_in_a_mode_it_takes() {
         }
         main.view.catalog = catalog.into();
     });
+    settle(&mut runtime);
+    runtime.click("models-tab:codex");
     settle(&mut runtime);
     runtime.click("model:codex:claude-sonnet-5-5");
     settle(&mut runtime);
@@ -1090,4 +1293,18 @@ fn a_real_server_says_why_a_clone_failed() {
     });
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+#[test]
+fn the_folder_to_add_is_sent_with_the_keys_of_this_machine() {
+    let mut runtime = adding("source-folder");
+    folders(&mut runtime, "~/", &["notes", "work"]);
+    press(&mut runtime, Key::Down);
+    let keys = if cfg!(target_os = "macos") {
+        "⌘ ↵"
+    } else {
+        "Ctrl ↵"
+    };
+    let elements = runtime.elements();
+    assert!(elements.iter().any(|one| one.text.as_deref() == Some(keys)));
 }

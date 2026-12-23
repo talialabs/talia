@@ -7,6 +7,7 @@
 
 mod devices;
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
@@ -15,6 +16,7 @@ use futures_util::{SinkExt as _, StreamExt as _};
 use serde_json::{Value, json};
 use talia_native_client::pairing::Pairing;
 use talia_native_client::rpc::{Conversation, Message, socket_url};
+use talia_native_client::store::Store;
 use talia_native_client::{Session, http};
 use tempfile::TempDir;
 use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
@@ -77,6 +79,13 @@ impl Home {
         let home = self.streaming();
         std::fs::write(home.path().join("gate/compacts"), "").expect("a file");
         home
+    }
+
+    /// Starts the server with these `T3CODE_FEATURE_FLAGS`.
+    #[must_use]
+    pub fn feature_flags(self, flags: &str) -> Self {
+        std::fs::write(self.path().join("feature-flags"), flags).expect("a file");
+        self
     }
 
     /// Lets the streamed answer go on: the pieces are numbered from 1, and one past the last ends
@@ -142,6 +151,12 @@ pub fn server_program() -> PathBuf {
     program("talia")
 }
 
+/// What [`Home::feature_flags`] asked for.
+fn flags(home: &Home) -> Option<(&'static str, String)> {
+    let flags = std::fs::read_to_string(home.path().join("feature-flags")).ok()?;
+    Some(("T3CODE_FEATURE_FLAGS", flags))
+}
+
 /// `TALIA_SERVER_PROGRAMS` names another folder than the debug build of this checkout.
 fn program(name: &str) -> PathBuf {
     let folder = std::env::var_os("TALIA_SERVER_PROGRAMS").map_or_else(
@@ -157,11 +172,44 @@ fn program(name: &str) -> PathBuf {
     program
 }
 
-/// The machine's `PATH` with a test's own programs before it: a scripted `gh` in `<home>/bin`.
-fn path_with(programs: &Path) -> std::ffi::OsString {
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    let folders = std::iter::once(programs.to_owned()).chain(std::env::split_paths(&path));
-    std::env::join_paths(folders).unwrap_or(path)
+/// The command-line tools of code hosts. A server that looks for code hosts starts each one it
+/// finds, and some of them reach the network by themselves (`az` does).
+const HOST_TOOLS: [&str; 8] = ["az", "cafe", "fj", "gh", "glab", "gt", "origin", "src"];
+
+/// `PATH` for a server under test: the test's own programs in `<home>/bin` (a scripted `gh`), then
+/// for each code host's tool one that only fails, the machine's `node` (workflows run on it, and it
+/// is often not in a system folder), then the system's own folders. Not the machine's `PATH`: a server would start the agents and tools installed on it, which reach the network.
+///
+/// # Panics
+///
+/// If the folder cannot be made.
+#[must_use]
+pub fn server_path(home: &Home) -> OsString {
+    let absent = home.path().join("absent");
+    std::fs::create_dir_all(&absent).expect("a folder");
+    for tool in HOST_TOOLS {
+        devices::program(&absent.join(tool), "#!/bin/sh\nexit 127\n");
+    }
+    let machine = std::env::var_os("PATH").unwrap_or_default();
+    let node = std::env::split_paths(&machine)
+        .map(|folder| folder.join("node"))
+        .find(|node| node.is_file());
+    if let Some(node) = node {
+        // Already there when the server is started again.
+        match std::os::unix::fs::symlink(node, absent.join("node")) {
+            Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => {
+                panic!("the link to node: {error}")
+            }
+            _ => {}
+        }
+    }
+    let folders = [
+        home.path().join("bin"),
+        absent,
+        "/usr/bin".into(),
+        "/bin".into(),
+    ];
+    std::env::join_paths(folders).expect("folders without a colon")
 }
 
 pub struct Server {
@@ -188,8 +236,9 @@ impl Server {
         let mut child = Command::new(program("talia"))
             // Nothing of the shell: it may belong to an agent of a live server.
             .env_clear()
-            .env("PATH", path_with(&home.path().join("bin")))
+            .env("PATH", server_path(home))
             .envs(devices::environment(home))
+            .envs(flags(home))
             .env("HOME", home.path().join("home"))
             // Test machines forbid the browser's sandbox.
             .env("T3CODE_SERVER_BROWSER_SANDBOX", "0")
@@ -271,7 +320,7 @@ impl Server {
             "POST /api/auth/pairing-token HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\
              Authorization: Bearer {}\r\nContent-Type: application/json\r\n\
              Content-Length: 2\r\n\r\n{{}}",
-            session.token
+            token_of(session)
         );
         let mut socket = TcpStream::connect(host).await.expect("the server listens");
         let sent = socket.write_all(request.as_bytes()).await;
@@ -314,15 +363,38 @@ impl Server {
     }
 }
 
+/// The session's token, for a request a test writes itself. No code can read it from a session, so
+/// it is read from the file a store writes.
+///
+/// # Panics
+/// When the file cannot be written and read.
+#[must_use]
+pub fn token_of(session: &Session) -> String {
+    let folder = tempfile::tempdir().expect("a folder");
+    Store::new(folder.path()).save(session).expect("kept");
+    let file = std::fs::read(folder.path().join("sessions.json")).expect("written");
+    let file: Value = serde_json::from_slice(&file).expect("json");
+    let token = file["sessions"][0]["token"].as_str().expect("a token");
+    token.to_owned()
+}
+
 /// One call on a socket of its own.
 ///
 /// # Panics
 /// When the server refuses it.
 pub async fn call(session: &Session, method: &str, payload: &Value) {
+    ask(session, method, payload).await;
+}
+
+/// [`call`], with what the server answered.
+///
+/// # Panics
+/// When the server refuses it.
+pub async fn ask(session: &Session, method: &str, payload: &Value) -> Value {
     let mut request = socket_url(&session.origin)
         .into_client_request()
         .expect("a request");
-    let bearer = format!("Bearer {}", session.token);
+    let bearer = format!("Bearer {}", token_of(session));
     let bearer = bearer.parse().expect("a header");
     request.headers_mut().insert("authorization", bearer);
     let opened = tokio_tungstenite::connect_async(request).await;
@@ -344,5 +416,8 @@ pub async fn call(session: &Session, method: &str, payload: &Value) {
     };
     let answer = tokio::time::timeout(PATIENCE, answer).await;
     let result = answer.unwrap_or_else(|_| panic!("{method}: no answer"));
-    result.unwrap_or_else(|refusal| panic!("{method}: {refusal:?}"));
+    let result = result.unwrap_or_else(|refusal| panic!("{method}: {refusal:?}"));
+    result.map_or(Value::Null, |raw| {
+        talia_json::parse(raw.get()).expect("JSON")
+    })
 }

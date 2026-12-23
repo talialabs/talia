@@ -1,14 +1,20 @@
-//! What the Diff tab shows: which changes of the checkout or of a turn, the list of their files, and
+//! What a Diff tab shows: which changes of the checkout or of a turn, the list of their files, and
 //! the patches of the ones that are open.
+//!
+//! A thread has one Diff tab. What is open in it is an [`Open`] by the thread and not by the pane,
+//! so it stays as it was while the tab is behind another one or goes to another pane. How diffs
+//! are shown is one choice for all of them.
 
 use std::collections::{HashMap, HashSet};
 
 use rune::{TextEdit, Tx};
 use rune_kit::diff::{DiffMode, DiffState, FileDiff, FileStatus};
-use talia_native_client::Call;
+use serde_json::Value;
 use talia_native_client::changes::{self, Against, Changed, Preview, Turn};
-use talia_native_client::changes::{base, commits, tree};
+use talia_native_client::changes::{base, commits, tool, tree};
+use talia_native_client::thread::{RunStatus, Status};
 use talia_native_client::time::Millis;
+use talia_native_client::{Call, Refusal};
 
 use super::Main;
 use super::right::Surface;
@@ -28,6 +34,8 @@ pub enum Scope {
     Turn(Option<u32>),
     /// One commit of the branch.
     Commit,
+    /// One file change of an agent, opened from its row.
+    Call,
 }
 
 /// The list that is open over the tab.
@@ -43,6 +51,15 @@ pub enum Menu {
     Base,
 }
 
+/// The call of the agent whose changes a thread's Diff tab shows.
+struct Chosen {
+    /// The thread the call is one of.
+    thread: String,
+    item: String,
+    /// Its turn, while the shown thread knows it.
+    run: Option<String>,
+}
+
 /// What a diff was asked with. Another of these is another diff.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Of {
@@ -53,6 +70,8 @@ struct Of {
     base: Option<String>,
     /// The commit that is shown.
     commit: Option<String>,
+    /// Of one call of the agent: the thread it is one of, and the item.
+    call: Option<(String, String)>,
     spaces: bool,
     /// Of the checkout's status when it was asked.
     revision: String,
@@ -63,6 +82,7 @@ enum What {
     Checkout(Against),
     /// None while the thread has no finished turn.
     Turn(Option<Snapshot>),
+    Call,
 }
 
 impl What {
@@ -162,28 +182,42 @@ pub struct State {
     spaces_by_default: bool,
     /// Files start open.
     expanded: bool,
-    pub menu: Option<Menu>,
     /// The list of the files stands beside the diff.
     pub tree: bool,
     /// The width the user has dragged that list to.
     pub tree_width: Option<f32>,
     /// The folders of the list that are closed, by their paths.
     closed: HashSet<String>,
-    /// The file that was last picked in the list.
-    pub picked: Option<String>,
-    shown: Option<Shown>,
-    numbers: u64,
-    /// What the view draws the files from.
-    pub diff: DiffState,
-    /// Patches that have been read since the view was last given them.
-    undrawn: usize,
     /// The base chosen for a thread's branch; none for the one git finds.
     bases: HashMap<String, String>,
+    /// The commit chosen for a thread.
+    chosen_commits: HashMap<String, String>,
+    /// The turn item chosen for a thread.
+    chosen_calls: HashMap<String, Chosen>,
+    /// The tabs that are open, by their thread.
+    open: HashMap<String, Open>,
+    /// What a thread without one reads.
+    nothing: Open,
+    /// The number of the last question, over all tabs.
+    numbers: u64,
+}
+
+/// What is open in the Diff tab of one thread.
+#[derive(Default)]
+pub struct Open {
+    pub menu: Option<Menu>,
+    /// The file that was last picked in the list.
+    pub picked: Option<String>,
+    /// A file to bring into view once the diff it is in has been read.
+    jump: Option<String>,
+    shown: Option<Shown>,
+    /// What the view draws the files from.
+    pub view: DiffState,
+    /// What has been read since the view was last given the files.
+    undrawn: usize,
     /// What is typed in the list of bases.
     pub base_search: TextEdit,
     refs: Option<Refs>,
-    /// The commit chosen for a thread.
-    chosen_commits: HashMap<String, String>,
     commit_list: Option<CommitList>,
     /// What the list showed when it was opened; it keeps that while it is open.
     opened_commits: Option<commits::Commits>,
@@ -207,6 +241,39 @@ struct Refs {
 }
 
 impl State {
+    /// What is open in the Diff tab of a thread.
+    #[must_use]
+    pub fn of(&self, thread: Option<&str>) -> &Open {
+        let open = thread.and_then(|thread| self.open.get(thread));
+        open.unwrap_or(&self.nothing)
+    }
+
+    /// The same, if that thread has one.
+    pub(super) fn open_in(&mut self, thread: Option<&str>) -> Option<&mut Open> {
+        self.open.get_mut(thread?)
+    }
+
+    /// The view of the diff of a thread, for what is scrolled and selected in it.
+    pub(crate) fn view_of(&mut self, thread: &str) -> Option<&mut DiffState> {
+        Some(&mut self.open.get_mut(thread)?.view)
+    }
+
+    /// The field the base is looked for in.
+    pub(crate) fn base_search_of(&mut self, thread: &str) -> Option<&mut TextEdit> {
+        Some(&mut self.open.get_mut(thread)?.base_search)
+    }
+
+    fn of_mut(&mut self, thread: &str) -> &mut Open {
+        self.open.entry(thread.to_owned()).or_default()
+    }
+
+    /// Whether diffs start open.
+    pub(super) fn expanded_by_default(&self) -> bool {
+        self.expanded
+    }
+}
+
+impl Open {
     /// The files of the diff that is asked for or shown.
     pub(super) fn files(&self) -> &[File] {
         { self.shown.as_ref() }.map_or(&[], |shown| &shown.files)
@@ -214,6 +281,51 @@ impl State {
 }
 
 impl Main {
+    /// What is open in the Diff tab of the open thread.
+    #[must_use]
+    pub fn diff(&self) -> &Open {
+        self.changes.of(self.thread_id())
+    }
+
+    pub fn diff_mut(&mut self) -> &mut Open {
+        let thread = self.thread_id().unwrap_or_default().to_owned();
+        self.changes.of_mut(&thread)
+    }
+
+    /// The list over the Diff tab of a thread closes, as nobody sees it now.
+    pub(super) fn close_diff_menu(&mut self, thread: &str) {
+        if let Some(open) = self.changes.open_in(Some(thread)) {
+            open.menu = None;
+        }
+    }
+
+    /// The Diff tab of a thread was closed.
+    pub(super) fn forget_diff(&mut self, thread: &str) {
+        self.changes.open.remove(thread);
+    }
+
+    /// Something was read for the Diff tab of a thread. Where that is not on the screen it is drawn
+    /// when it comes back ([`Main::follow_diff`]).
+    fn diff_read(
+        &mut self,
+        thread: &str,
+        take: impl FnOnce(&mut Open) -> bool,
+        draw: fn(&mut Self),
+    ) {
+        // The tab may have been closed meanwhile, or asked something else.
+        let open = self.changes.open.get_mut(thread);
+        let Some(open) = open.and_then(|open| take(open).then_some(open)) else {
+            return;
+        };
+        open.undrawn += 1;
+        if let Some(pane) = self.pane_showing(thread, &Surface::Diff.id()) {
+            self.in_pane(pane, |main| {
+                main.ask_patches();
+                draw(main);
+            });
+        }
+    }
+
     #[must_use]
     pub fn diff_scope(&self) -> Scope {
         let scope = self.thread_id().and_then(|id| self.changes.scopes.get(id));
@@ -242,12 +354,12 @@ impl Main {
     }
 
     pub fn choose_scope(&mut self, scope: Scope) {
-        self.changes.menu = None;
+        self.diff_mut().menu = None;
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
         };
         // One older turn of one thread is nothing to open other threads at.
-        if !matches!(scope, Scope::Turn(Some(_)) | Scope::Commit) {
+        if !matches!(scope, Scope::Turn(Some(_)) | Scope::Commit | Scope::Call) {
             self.changes.opens_at = scope;
         }
         self.changes.scopes.insert(thread, scope);
@@ -257,20 +369,49 @@ impl Main {
     /// Whether the list of scopes is open, or one of the lists behind it.
     #[must_use]
     pub fn scope_menu_is_open(&self) -> bool {
-        let menu = self.changes.menu;
+        let menu = self.diff().menu;
         matches!(menu, Some(Menu::Scope | Menu::Turns | Menu::Commits))
     }
 
     pub fn open_diff_menu(&mut self, menu: Menu) {
-        self.changes.menu = (self.changes.menu != Some(menu)).then_some(menu);
-        if self.changes.menu == Some(Menu::Commits) {
-            self.ask_commits();
+        let open = self.diff_mut();
+        open.menu = (open.menu != Some(menu)).then_some(menu);
+        match open.menu {
+            Some(Menu::Commits) => self.ask_commits(),
+            Some(Menu::Base) => {
+                open.base_search = TextEdit::new("");
+                open.refs = None;
+                self.search_bases();
+            }
+            _ => {}
         }
-        if self.changes.menu == Some(Menu::Base) {
-            self.changes.base_search = TextEdit::new("");
-            self.changes.refs = None;
-            self.search_bases();
+    }
+
+    /// Opens the Diff tab at what one call of the agent changed ("Open diff" on its row). `of` is
+    /// the thread the call is one of: the shown one, a side chat, or where a fork has it from.
+    pub fn open_call_diff(&mut self, of: &str, item: &str) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let items = self.thread().map(|thread| thread.items.iter());
+        let run = items.and_then(|mut items| items.find(|one| one.id == item)?.run.clone());
+        let chosen = Chosen {
+            thread: of.to_owned(),
+            item: item.to_owned(),
+            run,
+        };
+        self.changes.chosen_calls.insert(thread.clone(), chosen);
+        self.changes.scopes.insert(thread, Scope::Call);
+        self.open_surface(Surface::Diff);
+    }
+
+    /// The call of the agent whose changes are shown: the thread it is one of, and the item.
+    pub(crate) fn diff_call(&self) -> Option<(&str, &str)> {
+        if self.diff_scope() != Scope::Call {
+            return None;
         }
+        let chosen = self.changes.chosen_calls.get(self.thread_id()?)?;
+        Some((&chosen.thread, &chosen.item))
     }
 
     /// The commit that is shown, while one is.
@@ -286,7 +427,7 @@ impl Main {
     /// The subject of that commit, once the server has said it.
     #[must_use]
     pub fn diff_subject(&self) -> Option<&str> {
-        let shown = self.changes.shown.as_ref()?;
+        let shown = self.diff().shown.as_ref()?;
         let sha = self.diff_commit()?;
         (shown.preview.head.as_deref() == Some(sha))
             .then_some(shown.preview.subject.as_deref())
@@ -305,27 +446,32 @@ impl Main {
             self.changes.chosen_commits.insert(chosen.0, chosen.1);
             Scope::Commit
         };
-        self.changes.menu = None;
+        self.diff_mut().menu = None;
         self.changes.scopes.insert(thread, scope);
         self.follow_diff();
     }
 
     /// Reads the branch's commits again; what was read before is shown meanwhile.
     fn ask_commits(&mut self) {
-        let Some(cwd) = self.thread_row().map(|row| row.cwd.clone()) else {
+        let row = self
+            .thread_row()
+            .map(|row| (row.id.clone(), row.cwd.clone()));
+        let Some((thread, cwd)) = row else {
             return;
         };
         let base = self.chosen_diff_base().map(str::to_owned);
-        let before = self.changes.commit_list.take();
-        let before = before.filter(|list| list.cwd == cwd && list.base == base);
-        let read = before.and_then(|list| list.read);
-        self.changes.opened_commits = read.clone().and_then(Result::ok);
         let payload = commits::payload(&cwd, base.as_deref());
         let asked = (cwd.clone(), base.clone());
-        self.changes.commit_list = Some(CommitList { cwd, base, read });
+        let open = self.diff_mut();
+        let before = open.commit_list.take();
+        let before = before.filter(|list| list.cwd == cwd && list.base == base);
+        let read = before.and_then(|list| list.read);
+        open.opened_commits = read.clone().and_then(Result::ok);
+        open.commit_list = Some(CommitList { cwd, base, read });
         let call = Call::read("review.getBranchCommits", payload);
         self.call(call, move |main, answer| {
-            let Some(list) = &mut main.changes.commit_list else {
+            let open = main.changes.open.get_mut(&thread);
+            let Some(list) = open.and_then(|open| open.commit_list.as_mut()) else {
                 return;
             };
             if (&list.cwd, &list.base) != (&asked.0, &asked.1) {
@@ -341,10 +487,10 @@ impl Main {
     /// The commits of the list, or why there are none; none while they are being read.
     #[must_use]
     pub fn diff_commits(&self) -> Option<Result<&commits::Commits, &str>> {
-        if let Some(opened) = &self.changes.opened_commits {
+        if let Some(opened) = &self.diff().opened_commits {
             return Some(Ok(opened));
         }
-        let read = self.changes.commit_list.as_ref()?.read.as_ref()?;
+        let read = self.diff().commit_list.as_ref()?.read.as_ref()?;
         Some(read.as_ref().map_err(String::as_str))
     }
 
@@ -356,7 +502,7 @@ impl Main {
     }
 
     pub fn choose_diff_base(&mut self, base: Option<String>) {
-        self.changes.menu = None;
+        self.diff_mut().menu = None;
         self.set_diff_base(base);
     }
 
@@ -374,18 +520,22 @@ impl Main {
 
     /// Asks for the refs that have what is typed in their name, unless they have been asked for.
     pub fn search_bases(&mut self) {
-        let Some(cwd) = self.thread_row().map(|row| row.cwd.clone()) else {
+        let row = self
+            .thread_row()
+            .map(|row| (row.id.clone(), row.cwd.clone()));
+        let Some((thread, cwd)) = row else {
             return;
         };
-        let query = self.changes.base_search.text.trim().to_owned();
-        let asked = self.changes.refs.as_ref();
+        let open = self.diff_mut();
+        let query = open.base_search.text.trim().to_owned();
+        let asked = open.refs.as_ref();
         if asked.is_some_and(|refs| refs.cwd == cwd && refs.query == query) {
             return;
         }
-        let before = self.changes.refs.take().filter(|refs| refs.cwd == cwd);
+        let before = open.refs.take().filter(|refs| refs.cwd == cwd);
         // What was there stays until the answer.
         let (local, remote) = before.map_or((None, None), |refs| (refs.local, refs.remote));
-        self.changes.refs = Some(Refs {
+        open.refs = Some(Refs {
             cwd: cwd.clone(),
             query: query.clone(),
             local,
@@ -394,9 +544,11 @@ impl Main {
         for remote in [false, true] {
             let payload = base::payload(&cwd, remote, &query);
             let asked = (cwd.clone(), query.clone());
+            let thread = thread.clone();
             let call = Call::read("vcs.listRefs", payload);
             self.call(call, move |main, answer| {
-                let Some(refs) = &mut main.changes.refs else {
+                let open = main.changes.open.get_mut(&thread);
+                let Some(refs) = open.and_then(|open| open.refs.as_mut()) else {
                     return;
                 };
                 if (&refs.cwd, &refs.query) != (&asked.0, &asked.1) {
@@ -416,11 +568,11 @@ impl Main {
     /// The bases to choose from, or none while they are being read.
     #[must_use]
     pub fn base_choices(&self) -> Option<Vec<base::Choice>> {
-        let refs = self.changes.refs.as_ref()?;
+        let refs = self.diff().refs.as_ref()?;
         let (local, remote) = (refs.local.as_ref()?, refs.remote.as_ref()?);
-        let shown = self.changes.shown.as_ref();
+        let shown = self.diff().shown.as_ref();
         let head = shown.and_then(|shown| shown.preview.head.as_deref());
-        let typed = &self.changes.base_search.text;
+        let typed = &self.diff().base_search.text;
         let mut choices = base::choices(local, remote, head);
         choices.retain(|choice| base::matches(choice, typed));
         Some(choices)
@@ -430,7 +582,7 @@ impl Main {
     /// to ask for, as in a folder that is no repository.
     #[must_use]
     pub fn diff_phase(&self) -> Option<&Phase> {
-        Some(&self.changes.shown.as_ref()?.phase)
+        Some(&self.diff().shown.as_ref()?.phase)
     }
 
     /// Whether nothing more is on its way: the list is there, and the patch of every open file.
@@ -445,26 +597,26 @@ impl Main {
         let waits = |file: &&File| {
             file.open && file.failed.is_none() && (file.stale || file.patch.is_none())
         };
-        self.changes.shown.as_ref().map_or(0, |shown| {
+        self.diff().shown.as_ref().map_or(0, |shown| {
             usize::from(shown.asking) + shown.files.iter().filter(waits).count()
         })
     }
 
     #[must_use]
     pub fn diff_files(&self) -> &[File] {
-        self.changes.files()
+        self.diff().files()
     }
 
     #[must_use]
     pub fn diff_truncated(&self) -> bool {
-        let shown = self.changes.shown.as_ref();
+        let shown = self.diff().shown.as_ref();
         shown.is_some_and(|shown| shown.preview.truncated)
     }
 
     /// What the branch is compared with, while the branch's changes are shown.
     #[must_use]
     pub fn diff_base(&self) -> Option<&str> {
-        let shown = self.changes.shown.as_ref()?;
+        let shown = self.diff().shown.as_ref()?;
         if shown.of.what != What::Checkout(Against::Base) {
             return None;
         }
@@ -477,30 +629,30 @@ impl Main {
     }
 
     pub fn toggle_file(&mut self, index: usize) {
-        let Some(shown) = &mut self.changes.shown else {
-            return;
-        };
-        let Some(file) = shown.files.get_mut(index) else {
+        let open = self.diff_mut();
+        let files = open.shown.as_mut().map(|shown| &mut shown.files);
+        let Some(file) = files.and_then(|files| files.get_mut(index)) else {
             return;
         };
         file.open = !file.open;
         // One that could not be read is tried again when it is opened again.
         file.failed = None;
-        self.changes.diff.set_collapsed(index, !file.open);
+        open.view.set_collapsed(index, !file.open);
         self.ask_patches();
     }
 
     /// Opens every file, or closes them all if every one is open.
     pub fn toggle_all_files(&mut self) {
-        self.changes.menu = None;
-        let Some(shown) = &mut self.changes.shown else {
+        let diff = self.diff_mut();
+        diff.menu = None;
+        let Some(shown) = &mut diff.shown else {
             return;
         };
         let open = !shown.files.iter().all(|file| file.open);
         for (index, file) in shown.files.iter_mut().enumerate() {
             file.open = open;
             file.failed = None;
-            self.changes.diff.set_collapsed(index, !open);
+            diff.view.set_collapsed(index, !open);
         }
         self.ask_patches();
     }
@@ -541,12 +693,41 @@ impl Main {
         let Some(file) = self.diff_files().get(index) else {
             return;
         };
-        let open = file.open;
-        self.changes.picked = Some(file.entry.path.clone());
+        let (open, path) = (file.open, file.entry.path.clone());
+        self.diff_mut().picked = Some(path);
         if !open {
             self.toggle_file(index);
         }
-        self.changes.diff.scroll_to_file(index, tx);
+        self.diff_mut().view.scroll_to_file(index, tx);
+    }
+
+    /// Brings the file at `path` into view, as soon as the diff that was asked for is read.
+    pub(super) fn show_in_diff(&mut self, path: String, tx: &mut Tx) {
+        self.diff_mut().jump = Some(path);
+        self.every_pane(|main| main.take_diff_jump(tx));
+    }
+
+    /// Goes to it, in the pane with that diff.
+    pub(crate) fn take_diff_jump(&mut self, tx: &mut Tx) {
+        if self.surface() != Some(&Surface::Diff) || self.diff().jump.is_none() {
+            return;
+        }
+        let failed = match self.diff().shown.as_ref().map(|shown| &shown.phase) {
+            Some(Phase::Loading) => return,
+            Some(Phase::Ready) => false,
+            _ => true,
+        };
+        let path = self.diff_mut().jump.take();
+        if failed {
+            return;
+        }
+        let files = self.diff_files().iter();
+        let index = { files.enumerate() }
+            .find(|(_, file)| Some(&file.entry.path) == path.as_ref())
+            .map(|(index, _)| index);
+        if let Some(index) = index {
+            self.pick_file(index, tx);
+        }
     }
 
     /// The panel's button is the setting "Diff layout".
@@ -564,30 +745,34 @@ impl Main {
         self.changes.expanded = expanded;
         if self.changes.split != split {
             self.changes.split = split;
-            self.changes.diff.set_mode(mode(split));
+            for open in self.changes.open.values_mut() {
+                open.view.set_mode(mode(split));
+            }
         }
         // What the panel's own switch says stays until the setting changes.
         if self.changes.spaces_by_default != spaces {
             self.changes.spaces_by_default = spaces;
             self.changes.spaces = spaces;
-            self.follow_diff();
+            self.every_pane(Self::follow_diff);
         }
     }
 
     pub fn toggle_wrap(&mut self) {
-        self.changes.menu = None;
+        self.diff_mut().menu = None;
         self.changes.unwrapped = !self.changes.unwrapped;
-        self.changes.diff.set_wrap(!self.changes.unwrapped);
+        for open in self.changes.open.values_mut() {
+            open.view.set_wrap(!self.changes.unwrapped);
+        }
     }
 
     pub fn toggle_spaces(&mut self) {
-        self.changes.menu = None;
+        self.diff_mut().menu = None;
         self.changes.spaces = !self.changes.spaces;
-        self.follow_diff();
+        self.every_pane(Self::follow_diff);
     }
 
     pub fn refresh_diff(&mut self) {
-        self.changes.menu = None;
+        self.diff_mut().menu = None;
         if let Some(of) = self.wanted() {
             self.ask_diff(of);
         }
@@ -610,13 +795,30 @@ impl Main {
             Scope::Branch => What::Checkout(Against::Base),
             Scope::Uncommitted => What::Checkout(Against::Head),
             Scope::Commit => What::Checkout(Against::Commit),
+            Scope::Call => What::Call,
         };
+        let chosen = (what == What::Call)
+            .then(|| self.changes.chosen_calls.get(&thread))
+            .flatten();
         let revision = match what {
+            // A call that still runs has more to show once it ends.
+            What::Call => {
+                let items = self.thread().map(|thread| thread.items.iter());
+                let item = items.and_then(|mut items| {
+                    let chosen = chosen?;
+                    items.find(|one| one.id == chosen.item)
+                });
+                match item {
+                    Some(item) if item.status == Status::Running => "live".to_owned(),
+                    _ => String::new(),
+                }
+            }
             // A commit stays as it is, and a turn's checkpoint is in `what`.
             What::Turn(_) | What::Checkout(Against::Commit) => String::new(),
             What::Checkout(_) => self.own_changes()?.revision.clone(),
         };
         let commit = self.diff_commit().map(str::to_owned);
+        let call = chosen.map(|chosen| (chosen.thread.clone(), chosen.item.clone()));
         let base = (what == What::Checkout(Against::Base))
             .then(|| self.chosen_diff_base().map(str::to_owned))
             .flatten();
@@ -626,24 +828,47 @@ impl Main {
             what,
             base,
             commit,
+            call,
             spaces: self.changes.spaces,
             revision,
         })
     }
 
-    /// Asks for what the Diff tab shows, unless that has been asked for. To be called whenever the
-    /// view, the tab that is shown or a choice changes.
+    /// Asks for what the pane's Diff tab shows, unless that has been asked for. To be called
+    /// whenever the view, the tab that is shown or a choice changes.
     pub(crate) fn follow_diff(&mut self) {
         if self.surface() != Some(&Surface::Diff) {
-            self.changes.menu = None;
             return;
         }
+        self.leave_undone_call();
         let Some(of) = self.wanted() else {
-            self.changes.shown = None;
+            self.diff_mut().shown = None;
             return;
         };
-        if { self.changes.shown.as_ref() }.is_none_or(|shown| shown.of != of) {
+        let open = self.diff();
+        if open.shown.as_ref().is_none_or(|shown| shown.of != of) {
             self.ask_diff(of);
+        } else if open.undrawn > 0 {
+            // Read while the tab was behind another one.
+            self.draw_diff();
+            self.ask_patches();
+        }
+    }
+
+    /// A call whose turn was rolled back changed nothing: the branch's changes are shown instead.
+    fn leave_undone_call(&mut self) {
+        if self.diff_scope() != Scope::Call {
+            return;
+        }
+        let Some(view) = self.thread() else { return };
+        let thread = view.id.clone();
+        let run = self.changes.chosen_calls.get(&thread);
+        let Some(run) = run.and_then(|chosen| chosen.run.as_deref()) else {
+            return;
+        };
+        let mut runs = view.runs.iter();
+        if runs.any(|one| one.id == run && one.status == RunStatus::RolledBack) {
+            self.changes.scopes.insert(thread, Scope::Branch);
         }
     }
 
@@ -651,10 +876,15 @@ impl Main {
         self.changes.numbers += 1;
         let number = self.changes.numbers;
         // Of the same changes read again, what is there stays until the answer.
-        let before = self.changes.shown.take().filter(|shown| {
+        let before = self.diff_mut().shown.take().filter(|shown| {
             let shown = &shown.of;
-            (&shown.thread, &shown.cwd, &shown.base, &shown.commit)
-                == (&of.thread, &of.cwd, &of.base, &of.commit)
+            (
+                &shown.thread,
+                &shown.cwd,
+                &shown.base,
+                &shown.commit,
+                &shown.call,
+            ) == (&of.thread, &of.cwd, &of.base, &of.commit, &of.call)
                 && shown.spaces == of.spaces
                 && shown.what.same_changes(of.what)
         });
@@ -672,6 +902,7 @@ impl Main {
         }
         let ignore = !of.spaces;
         let call = match of.what {
+            What::Call => None,
             What::Turn(None) => {
                 phase = Phase::Ready;
                 None
@@ -691,8 +922,15 @@ impl Main {
                 Some(Call::read("review.getDiffPreview", payload))
             }
         };
-        let what = of.what;
-        self.changes.shown = Some(Shown {
+        let call = call.or_else(|| {
+            let (thread, item) = of.call.as_ref()?;
+            Some(Call::read(
+                "orchestration.getTurnItem",
+                tool::payload(thread, item),
+            ))
+        });
+        let (what, thread) = (of.what, of.thread.clone());
+        self.diff_mut().shown = Some(Shown {
             of,
             number,
             phase,
@@ -703,47 +941,14 @@ impl Main {
         self.draw_diff();
         let Some(call) = call else { return };
         self.call(call, move |main, answer| {
-            let Some(shown) = &mut main.changes.shown else {
-                return;
-            };
-            if shown.number != number {
-                return;
-            }
-            shown.asking = false;
             let expanded = main.changes.expanded;
-            let read = answer.map_err(|refusal| refusal.text).and_then(|answer| {
-                let read = match what {
-                    What::Turn(_) => changes::read_turn(&answer).map(|(patch, cut)| {
-                        let (mut preview, files) = of_patch(patch);
-                        preview.truncated = cut;
-                        (preview, files)
-                    }),
-                    What::Checkout(against) => {
-                        changes::read_preview(&answer, against).map(|preview| {
-                            let files = listed(&preview, &shown.files);
-                            (preview, files)
-                        })
-                    }
-                };
-                read.ok_or_else(|| "The server's answer could not be read.".to_owned())
-            });
-            match read {
-                Ok((preview, mut files)) => {
-                    // The files of a turn come with their patches; which are open stays.
-                    for file in &mut files {
-                        let before = { shown.files.iter() }
-                            .find(|before| before.entry.path == file.entry.path);
-                        file.open |= before.map_or(expanded, |before| before.open);
-                    }
-                    (shown.phase, shown.preview, shown.files) = (Phase::Ready, preview, files);
-                }
-                Err(reason) => {
-                    shown.phase = Phase::Failed(reason);
-                    shown.files.clear();
-                }
-            }
-            main.draw_diff();
-            main.ask_patches();
+            let take = |open: &mut Open| {
+                let shown = open.shown.as_mut().filter(|one| one.number == number);
+                shown
+                    .map(|shown| shown.take(what, answer, expanded))
+                    .is_some()
+            };
+            main.diff_read(&thread, take, Self::draw_diff);
         });
     }
 
@@ -757,13 +962,12 @@ impl Main {
         let drawn = drawn.collect();
         let open: Vec<bool> = files.iter().map(|file| file.open).collect();
         let (split, wrap) = (self.changes.split, !self.changes.unwrapped);
-        if let Some(shown) = &mut self.changes.shown {
-            for file in &mut shown.files {
-                file.drawn = file.patch.is_some();
-            }
+        let diff = self.diff_mut();
+        for file in diff.shown.iter_mut().flat_map(|shown| &mut shown.files) {
+            file.drawn = file.patch.is_some();
         }
-        self.changes.undrawn = 0;
-        let diff = &mut self.changes.diff;
+        diff.undrawn = 0;
+        let diff = &mut diff.view;
         diff.set_files(drawn);
         diff.set_mode(mode(split));
         diff.set_wrap(wrap);
@@ -776,11 +980,10 @@ impl Main {
     /// Gives the view a patch that has just been read, or waits for more of them: a draw copies
     /// and lays out all there is, so of many open files the patches are drawn a batch at a time.
     fn draw_batch(&mut self) {
-        self.changes.undrawn += 1;
         let open = { self.diff_files().iter() }
             .filter(|file| file.open)
             .count();
-        if self.diff_is_settled() || self.changes.undrawn >= (open / BATCHES).max(1) {
+        if self.diff_is_settled() || self.diff().undrawn >= (open / BATCHES).max(1) {
             self.draw_diff();
         }
     }
@@ -788,7 +991,7 @@ impl Main {
     /// Asks for the patches of open files that have none, a few at a time.
     fn ask_patches(&mut self) {
         loop {
-            let Some(shown) = &mut self.changes.shown else {
+            let Some(shown) = &mut self.diff_mut().shown else {
                 return;
             };
             let What::Checkout(against) = shown.of.what else {
@@ -817,32 +1020,74 @@ impl Main {
                 !shown.of.spaces,
             );
             let (number, path) = (shown.number, file.entry.path.clone());
+            let thread = shown.of.thread.clone();
             let call = Call::read("review.getDiffPreview", payload);
             self.call(call, move |main, answer| {
-                let Some(shown) = &mut main.changes.shown else {
-                    return;
+                let take = |open: &mut Open| {
+                    let shown = open.shown.as_mut().filter(|one| one.number == number);
+                    let mut files = shown.into_iter().flat_map(|shown| &mut shown.files);
+                    let file = files.find(|file| file.entry.path == path);
+                    file.map(|file| file.take(against, answer)).is_some()
                 };
-                let file = shown.files.iter_mut().find(|file| file.entry.path == path);
-                let Some(file) = file.filter(|_| shown.number == number) else {
-                    return;
-                };
-                (file.asked, file.stale) = (false, false);
-                match answer {
-                    Ok(answer) => {
-                        let patch = changes::read_file(&answer, against).map(rune_kit::diff::parse);
-                        file.patch = patch.and_then(|patch| patch.into_iter().next());
-                        file.cut = changes::file_is_cut(&answer, against);
-                        // Nothing in the patch: the file is as it was by now.
-                        if file.patch.is_none() {
-                            let path = file.entry.path.clone();
-                            file.patch = Some(FileDiff::from_texts(path, "", ""));
-                        }
-                    }
-                    Err(refusal) => file.failed = Some(refusal.text),
-                }
-                main.ask_patches();
-                main.draw_batch();
+                main.diff_read(&thread, take, Self::draw_batch);
             });
+        }
+    }
+}
+
+impl File {
+    /// The answer to the question for its patch.
+    fn take(&mut self, against: Against, answer: Result<Value, Refusal>) {
+        (self.asked, self.stale) = (false, false);
+        match answer {
+            Ok(answer) => {
+                let patch = changes::read_file(&answer, against).map(rune_kit::diff::parse);
+                self.patch = patch.and_then(|patch| patch.into_iter().next());
+                self.cut = changes::file_is_cut(&answer, against);
+                // Nothing in the patch: the file is as it was by now.
+                if self.patch.is_none() {
+                    let path = self.entry.path.clone();
+                    self.patch = Some(FileDiff::from_texts(path, "", ""));
+                }
+            }
+            Err(refusal) => self.failed = Some(refusal.text),
+        }
+    }
+}
+
+impl Shown {
+    /// The answer to the question for its files.
+    fn take(&mut self, what: What, answer: Result<Value, Refusal>, expanded: bool) {
+        self.asking = false;
+        let read = answer.map_err(|refusal| refusal.text).and_then(|answer| {
+            let read = match what {
+                What::Turn(_) => changes::read_turn(&answer).map(|(patch, cut)| {
+                    let (mut preview, files) = of_patch(patch);
+                    preview.truncated = cut;
+                    (preview, files)
+                }),
+                What::Call => tool::read(&answer).map(|change| of_call(change, &self.of.cwd)),
+                What::Checkout(against) => changes::read_preview(&answer, against).map(|preview| {
+                    let files = listed(&preview, &self.files);
+                    (preview, files)
+                }),
+            };
+            read.ok_or_else(|| "The server's answer could not be read.".to_owned())
+        });
+        match read {
+            Ok((preview, mut files)) => {
+                // The files of a turn come with their patches; which are open stays.
+                for file in &mut files {
+                    let before =
+                        { self.files.iter() }.find(|before| before.entry.path == file.entry.path);
+                    file.open |= before.map_or(expanded, |before| before.open);
+                }
+                (self.phase, self.preview, self.files) = (Phase::Ready, preview, files);
+            }
+            Err(reason) => {
+                self.phase = Phase::Failed(reason);
+                self.files.clear();
+            }
         }
     }
 }
@@ -877,8 +1122,41 @@ fn listed(preview: &Preview, before: &[File]) -> Vec<File> {
     preview.files.iter().map(of).collect()
 }
 
+/// What one call changed, its files open and named from the thread's folder.
+fn of_call(change: tool::ToolDiff, cwd: &str) -> (Preview, Vec<File>) {
+    let parsed = match &change.texts {
+        Some((path, before, after)) => vec![FileDiff::from_texts(path.clone(), before, after)],
+        None => rune_kit::diff::parse(&change.patch),
+    };
+    let inside = format!("{}/", cwd.trim_end_matches('/'));
+    let named = |mut parsed: FileDiff| {
+        // Claude records whole paths.
+        for path in [&mut parsed.old_path, &mut parsed.new_path] {
+            if let Some(path) = path
+                && let Some(rest) = path.strip_prefix(&inside)
+            {
+                *path = rest.to_owned();
+            }
+        }
+        parsed
+    };
+    let mut files = of_files(parsed.into_iter().map(named).collect());
+    for file in &mut files {
+        file.open = true;
+    }
+    let preview = Preview {
+        truncated: change.cut,
+        ..Preview::default()
+    };
+    (preview, files)
+}
+
 /// The files of one patch of several.
 fn of_patch(patch: &str) -> (Preview, Vec<File>) {
+    (Preview::default(), of_files(rune_kit::diff::parse(patch)))
+}
+
+fn of_files(parsed: Vec<FileDiff>) -> Vec<File> {
     let file = |parsed: FileDiff| {
         let change_type = match parsed.status {
             FileStatus::Added => "new",
@@ -898,7 +1176,7 @@ fn of_patch(patch: &str) -> (Preview, Vec<File>) {
             ..File::new(entry)
         }
     };
-    let mut files: Vec<File> = rune_kit::diff::parse(patch).into_iter().map(file).collect();
+    let mut files: Vec<File> = parsed.into_iter().map(file).collect();
     files.sort_by(|a, b| changes::by_path(&a.entry.path, &b.entry.path));
-    (Preview::default(), files)
+    files
 }

@@ -172,7 +172,25 @@ impl Server {
         Self::build(others, true, true, false).await
     }
 
+    /// The same as `with_github`, with `variables` in the environment too.
+    pub async fn with_environment(
+        others: &[&dyn Feature],
+        variables: &[(&str, &str)],
+    ) -> Result<Self> {
+        Self::build_with(others, true, true, false, variables).await
+    }
+
     async fn build(others: &[&dyn Feature], model: bool, has_gh: bool, vcs: bool) -> Result<Self> {
+        Self::build_with(others, model, has_gh, vcs, &[]).await
+    }
+
+    async fn build_with(
+        others: &[&dyn Feature],
+        model: bool,
+        has_gh: bool,
+        vcs: bool,
+        variables: &[(&str, &str)],
+    ) -> Result<Self> {
         let directory = tempfile::tempdir()?;
         let top = directory.path().canonicalize()?;
         let [root, base, home, project, scratch] =
@@ -210,6 +228,9 @@ impl Server {
         }
         link_tools(&bin)?;
         environment.insert("PATH".into(), bin.into());
+        for (name, value) in variables {
+            environment.insert(name.into(), value.into());
+        }
         let github = GitHub::serve(root.clone()).await?;
         let store = Store::open(Options::new(StateDir::new(&state))).await?;
         let defaults: ServerSettings = serde_json::from_value(json!({}))?;

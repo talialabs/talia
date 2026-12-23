@@ -17,25 +17,28 @@ pub mod settings;
 
 use std::rc::Rc;
 
-use rune::{Key, KeyEvent, Tx};
+use rune::{Key, KeyEvent, Mods, Tx, WakeKey};
 use serde_json::Value;
 use talia_native_client::browser::Input;
 use talia_native_client::preferences::Return;
 use talia_native_client::settings::Appearance;
-use talia_native_client::shortcuts::{self, Context, Rule, Stroke};
+use talia_native_client::shortcuts::{self, Context, Held, Rule, Stroke};
 use talia_native_client::tabs::Direction;
 use talia_native_client::time::Millis;
 
 use crate::app::browser::{ADDRESS, PAGE};
 use crate::app::notices::Notice;
+use crate::app::one_list::Go;
 use crate::app::pages::Page;
+use crate::app::right::Surface;
 use crate::app::settings::Page as SettingsPage;
 use crate::app::usage::Metric;
 use crate::app::ways::Then;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::{
-    browse_view, composer, palette_view, quotes_view, right_panel, tabs_view, terminal_view,
+    browse_view, composer, model_picker_view, navigate_view, palette_view, pane_view, quotes_view,
+    surfaces, tabs_view, terminal_view,
 };
 
 #[derive(Default)]
@@ -46,6 +49,98 @@ pub struct State {
     now: Millis,
     /// The Keybindings page of the settings.
     settings: settings::State,
+    /// The rules whose keys the menu bar shows.
+    in_menu: Option<Rc<[Rule]>>,
+}
+
+/// The end of the wait before the rows show the keys that open them.
+const HINTS: WakeKey = WakeKey::new(130);
+/// `THREAD_JUMP_HINT_SHOW_DELAY_MS`: a shortcut that is typed quickly shows nothing.
+const HINTS_AFTER: Millis = 200;
+
+struct Hints {
+    /// Of `thread.jump.1` to `9`.
+    keys: Vec<Option<String>>,
+    due: Millis,
+    shown: bool,
+}
+
+/// The keys that open the rows, while the modifiers of `thread.jump` are held. They are the
+/// app's and not a screen's: a jump can show another server.
+#[derive(Default)]
+pub struct JumpKeys(Option<Hints>);
+
+impl App {
+    /// The modifiers held changed. Those of a `thread.jump` command, held unchanged for a
+    /// moment, show on each row the keys that open it (`useThreadJumpHintsVisible`).
+    pub fn hold_modifiers(&mut self, mods: Mods, tx: &mut Tx) {
+        let now = self.time();
+        let mac = cfg!(target_os = "macos");
+        // Off macOS Rune reports Control as `cmd` too.
+        let held = Held {
+            meta: mods.logo || mac && mods.cmd,
+            ctrl: mods.ctrl || !mac && mods.cmd,
+            shift: mods.shift,
+            alt: mods.alt,
+        };
+        let keys = self.main_mut().and_then(|main| {
+            let context = main.key_context(tx, mac);
+            shortcuts::jump_hints(&main.rules(), context, held)
+        });
+        self.jump_keys.0 = keys.map(|keys| {
+            let due = now + HINTS_AFTER;
+            tx.wake_at_unix_key(HINTS, due);
+            Hints {
+                keys,
+                due,
+                shown: false,
+            }
+        });
+    }
+
+    /// Shows the keys once their modifiers were held long enough. True when that is now.
+    pub fn hints_due(&mut self, now: Millis) -> bool {
+        match &mut self.jump_keys.0 {
+            Some(hints) if !hints.shown && hints.due <= now => {
+                hints.shown = true;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// The window is left: a key let go elsewhere is not heard of here.
+    pub(crate) fn drop_hints(&mut self) {
+        self.jump_keys.0 = None;
+    }
+
+    /// The keys as they are shown once ⌘ or Control was held, for a picture.
+    pub(crate) fn show_jump_hints(&mut self) {
+        let mac = cfg!(target_os = "macos");
+        let held = Held {
+            meta: mac,
+            ctrl: !mac,
+            ..Held::default()
+        };
+        let context = Context {
+            mac,
+            ..Context::default()
+        };
+        let keys = self
+            .main_mut()
+            .and_then(|main| shortcuts::jump_hints(&main.rules(), context, held));
+        self.jump_keys.0 = keys.map(|keys| Hints {
+            keys,
+            due: 0,
+            shown: true,
+        });
+    }
+
+    /// The keys of `thread.jump.1` to `9`, while they are shown.
+    pub(super) fn shown_jump_keys(&self) -> Option<&[Option<String>]> {
+        let hints = self.jump_keys.0.as_ref().filter(|hints| hints.shown)?;
+        Some(&hints.keys)
+    }
 }
 
 /// Where the keys of a command work.
@@ -67,8 +162,10 @@ type Run = fn(&mut Main, &mut Tx) -> bool;
 const DONE: &[(&str, Reach, Run)] = &[
     // Done in [`press`]: the appearance is the whole app's.
     ("appearance.cycle", Reach::Everywhere, |_, _| false),
-    // Over the file that is shown; there is no search in the conversation yet.
-    ("chat.find", Reach::Thread, browse_view::find_in_file),
+    // In the file that has the panel, or in the thread.
+    ("chat.find", Reach::Thread, |main, tx| {
+        browse_view::find_in_file(main, tx) || navigate_view::find_in_thread(main, tx)
+    }),
     ("thread.copyReference", Reach::Thread, |main, tx| {
         let target = main.reference();
         if let Some(target) = &target {
@@ -164,8 +261,8 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("composer.workspace", Reach::Thread, |main, _| {
         commands::workspace_menu(main)
     }),
-    ("diff.toggle", Reach::Thread, |main, _| {
-        right_panel::toggle_diff(main);
+    ("diff.toggle", Reach::Thread, |main, tx| {
+        surfaces::toggle_diff(main, tx);
         true
     }),
     ("git.commitPush", Reach::Thread, |main, _| {
@@ -177,6 +274,25 @@ const DONE: &[(&str, Reach, Run)] = &[
             main.open_folder(None);
         }
         there
+    }),
+    // A number's own line: [`Main::run_command`] takes it.
+    ("modelPicker.jump", Reach::Thread, |_, _| false),
+    ("modelPicker.nextProvider", Reach::Thread, |main, _| {
+        step_models(main, true)
+    }),
+    ("modelPicker.previousProvider", Reach::Thread, |main, _| {
+        step_models(main, false)
+    }),
+    ("modelPicker.toggle", Reach::Thread, |main, tx| {
+        if !commands::model_menu(main) {
+            return false;
+        }
+        if main.menu() == Some(Menu::Model) {
+            tx.focus_when_shown(model_picker_view::SEARCH, false);
+        } else {
+            composer::focus(main, tx);
+        }
+        true
     }),
     ("navigation.back", Reach::Everywhere, |main, _| {
         if main.settings_page().is_some() {
@@ -200,13 +316,7 @@ const DONE: &[(&str, Reach, Run)] = &[
         browse_view::toggle_picker(main, tx);
         true
     }),
-    ("modelPicker.jump", Reach::Thread, |_, _| false),
-    ("modelPicker.toggle", Reach::Thread, |main, _| {
-        commands::model_menu(main)
-    }),
-    ("preview.toggle", Reach::Thread, |main, _| {
-        commands::toggle_preview(main)
-    }),
+    ("preview.toggle", Reach::Thread, surfaces::toggle_preview),
     // The preview's, while the page or its address has the keyboard. The web app has no find bar
     // for a page the server draws.
     ("preview.find", Reach::Thread, |main, _| {
@@ -217,15 +327,18 @@ const DONE: &[(&str, Reach, Run)] = &[
         there
     }),
     ("preview.focusUrl", Reach::Thread, |main, tx| {
-        let there = main.shown_browser_tab().is_some();
+        let there = matches!(main.surface(), Some(Surface::Browser(_)));
         if there {
-            tx.focus(ADDRESS, true);
+            pane_view::focus(main, tx, ADDRESS);
         }
         there
     }),
     ("preview.refresh", Reach::Thread, |main, _| {
         let there = main.shown_browser_tab().is_some();
-        if there {
+        if there && matches!(main.surface(), Some(Surface::File(_))) {
+            // Its address may be at its end: a new one, not the old one again.
+            main.draw_file_page_again();
+        } else if there {
             main.tell_browser(&Input::Reload);
         }
         there
@@ -249,11 +362,13 @@ const DONE: &[(&str, Reach, Run)] = &[
         Reach::List,
         commands::copy_pull_number,
     ),
-    ("pullRequests.toggle", Reach::Thread, |main, _| {
-        commands::toggle_linked_pulls(main)
-    }),
+    (
+        "pullRequests.toggle",
+        Reach::Thread,
+        surfaces::toggle_linked,
+    ),
     ("rightPanel.toggle", Reach::Thread, |main, tx| {
-        right_panel::toggle(main, tx);
+        surfaces::toggle(main, tx);
         true
     }),
     ("sidebar.toggle", Reach::Everywhere, |main, _| {
@@ -288,12 +403,13 @@ const DONE: &[(&str, Reach, Run)] = &[
         tabs_view::step(main, tx, true)
     }),
     // Closing asks first: it ends the shell.
-    ("terminal.close", Reach::Thread, |main, _| {
-        let open = main.held().map(|held| held.surface.id());
-        if let Some(id) = &open {
-            main.close_surface(id);
+    ("terminal.close", Reach::Thread, |main, tx| {
+        let terminal = main.shown_terminal();
+        if let Some(terminal) = &terminal {
+            main.close_terminal(terminal);
+            composer::focus(main, tx);
         }
-        open.is_some()
+        terminal.is_some()
     }),
     ("terminal.new", Reach::Thread, |main, tx| {
         main.new_terminal();
@@ -306,6 +422,12 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("terminal.previous", Reach::Thread, |main, tx| {
         commands::step_terminal(main, tx, true)
     }),
+    ("terminal.split", Reach::Thread, |main, tx| {
+        split(main, tx, false)
+    }),
+    ("terminal.splitVertical", Reach::Thread, |main, tx| {
+        split(main, tx, true)
+    }),
     ("terminal.toggle", Reach::Thread, |main, tx| {
         if main.toggle_terminal() {
             composer::focus(main, tx);
@@ -317,9 +439,15 @@ const DONE: &[(&str, Reach, Run)] = &[
     }),
     ("thread.jump", Reach::List, |_, _| false),
     ("thread.next", Reach::List, |main, tx| step(main, tx, false)),
+    ("thread.nextTurn", Reach::Thread, |main, tx| {
+        navigate_view::turn(main, tx, true)
+    }),
     ("thread.pin", Reach::Thread, |main, _| main.thread_key("p")),
     ("thread.previous", Reach::List, |main, tx| {
         step(main, tx, true)
+    }),
+    ("thread.previousTurn", Reach::Thread, |main, tx| {
+        navigate_view::turn(main, tx, false)
     }),
     ("thread.settle", Reach::Thread, |main, _| {
         main.thread_key("s")
@@ -350,6 +478,21 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("usage.period.quarter", Reach::List, |main, _| {
         commands::usage_days(main, 90)
     }),
+    ("rightPanel.close", Reach::Thread, |main, _| {
+        commands::close_panel_tab(main)
+    }),
+    ("thread.regenerateTitle", Reach::Thread, |main, _| {
+        commands::regenerate_title(main)
+    }),
+    ("thread.toggleRead", Reach::Thread, |main, _| {
+        commands::toggle_read(main)
+    }),
+    // Done in [`press`]: the list is of every server's threads.
+    ("thread.recent.next", Reach::Everywhere, |_, _| false),
+    ("thread.recent.previous", Reach::Everywhere, |_, _| false),
+    ("thread.undo", Reach::List, |main, _| {
+        main.undo_last_thread_action()
+    }),
     ("usage.period.week", Reach::List, |main, _| {
         commands::usage_days(main, 7)
     }),
@@ -362,7 +505,10 @@ const DONE: &[(&str, Reach, Run)] = &[
 /// The default commands whose function the app does not have. Their keys do nothing here.
 pub const WAITING: &[&str] = &[
     // No composer for another machine.
+    "composer.cycleHost",
     "composer.host",
+    // A thread's own window is a Labs feature of the web app, off unless asked for.
+    "thread.popout",
     // Its key can also be held while one talks (`useDictationShortcut.ts`); only the button is built.
     "composer.dictation",
     // Centring a column, the other workspaces and the list of the keys are not built.
@@ -375,19 +521,28 @@ pub const WAITING: &[&str] = &[
     "layout.moveWorkspaceUp",
     "layout.overview",
     "layout.shortcutSheet",
-    // The model list has no rail of providers to step along.
-    "modelPicker.nextProvider",
-    "modelPicker.previousProvider",
-    // The right panel cannot be maximized, and a terminal cannot be split.
+    // A pane beside the thread cannot be maximized.
     "rightPanel.toggleMaximized",
-    "terminal.split",
-    "terminal.splitVertical",
     // No themes beyond light and dark.
     "theme.select",
     "themeEditor.toggle",
-    // Nothing keeps what a thread action undid.
-    "thread.undo",
 ];
+
+/// The commands of what a pane shows instead of a conversation.
+fn of_surface(name: &str) -> bool {
+    name.starts_with("terminal.")
+        || name == "chat.find"
+        || name == "rightPanel.close"
+        || name.starts_with("preview.") && name != "preview.toggle"
+}
+
+fn split(main: &mut Main, tx: &mut Tx, vertical: bool) -> bool {
+    if main.split_terminal(vertical).is_some() {
+        composer::focus(main, tx);
+    }
+    // Also at the limit the keys are the app's, as in the web app.
+    main.held_terminal().is_some()
+}
 
 fn new_thread(main: &mut Main, tx: &mut Tx) -> bool {
     main.new_thread();
@@ -425,6 +580,14 @@ fn step(main: &mut Main, tx: &mut Tx, back: bool) -> bool {
     went
 }
 
+fn step_models(main: &mut Main, next: bool) -> bool {
+    let open = main.menu() == Some(Menu::Model);
+    if open {
+        main.step_model_tab(next);
+    }
+    open
+}
+
 /// Sends the message and goes where `then` says.
 fn send_on(main: &mut Main, tx: &mut Tx, then: Then) -> bool {
     let queue = main.follow_up_queues(false);
@@ -451,7 +614,44 @@ fn numbered(command: &str) -> (&str, Option<usize>) {
 /// app's listeners are; without, it is what that has left. True when a command took it.
 pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -> bool {
     let now = app.time();
-    let Some(main) = app.main_mut() else {
+    // Under a question about a thread of a server that is not shown, as under one of its own.
+    if app
+        .machines
+        .parked_screens()
+        .any(|main| main.asking_delete().is_some() || main.snooze_form().is_some())
+    {
+        return false;
+    }
+    // While the list of recent threads is open, every key is its own.
+    if app.switcher_open() {
+        app.recent_key(event, tx);
+        return true;
+    }
+    let several = app.several_servers();
+    // A new "Undo" has `mod+z` also in a text field. A hidden list does not show it.
+    let claimed = app.main().is_some_and(|main| !main.welcome_shown())
+        && (app
+            .main()
+            .is_some_and(|main| !main.sidebar_hidden && main.undo_claims_key())
+            || app.machines.parked_screens().any(Main::undo_claims_key));
+    if first && claimed && !matches!(event.key, Key::Modifier { .. }) {
+        let Some(main) = app.main_mut() else {
+            return false;
+        };
+        if main.records(tx) {
+        } else if main.shortcut_of(event, tx, true).as_deref() == Some("thread.undo") {
+            let free = main.reaches("thread.undo", Reach::List) && main.menu() != Some(Menu::Model);
+            if free && (tx.key_repeat() || app.undo_newest()) {
+                return true;
+            }
+        } else {
+            main.release_undo_key();
+            app.machines.every_parked().for_each(Main::release_undo_key);
+        }
+    }
+    let by_list = several || app.lists_groups();
+    // Behind the welcome no command runs: nothing of what it would change is seen.
+    let Some(main) = app.main_mut().filter(|main| !main.welcome_shown()) else {
         return false;
     };
     // A key that is being recorded is nothing else.
@@ -468,22 +668,61 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     let Some(command) = main.shortcut(event, tx) else {
         return false;
     };
-    // While a terminal or a web page has the keyboard its keys are the program's, but for the
-    // thread before and after and, as in the web app, the preview's own; what it leaves comes back
-    // here. Escape is first for whatever is open.
-    let in_program = tx
-        .focused()
-        .is_some_and(|key| key == PAGE || key.starts_with(&terminal_view::key("")));
-    let kept = in_program
-        && !matches!(command.as_str(), "thread.previous" | "thread.next")
-        && !command.starts_with("preview.");
+    // While a terminal or a web page has the keyboard its keys are the program's, but for those
+    // the web app takes there; what the program leaves comes back here. Escape is first for
+    // whatever is open.
+    let kept = tx.focused().is_some_and(|key| {
+        let terminal = key.starts_with(&terminal_view::key(""));
+        (terminal || key == PAGE) && !taken_from_program(&command, terminal)
+    });
     if first && (kept || command == "thread.stop") {
         return false;
     }
     if command == "appearance.cycle" {
         return tx.key_repeat() || cycle_appearance(app);
     }
-    main.run_command(&command, now, tx)
+    let (name, number) = numbered(&command);
+    if matches!(name, "thread.recent.next" | "thread.recent.previous") {
+        // Not over the palette or a dialog.
+        let asked = main.palette().is_some()
+            || main.places.adding.is_some()
+            || main.asking_delete().is_some()
+            || main.snooze_form().is_some();
+        if !asked && !tx.key_repeat() {
+            app.recent_threads(name == "thread.recent.previous", event, tx);
+        }
+        return !asked;
+    }
+    if name == "thread.undo" && several {
+        return main.reaches(name, Reach::List) && (tx.key_repeat() || app.undo_newest());
+    }
+    let to = match (name, number) {
+        ("thread.next", None) => Some(Go::Next { back: false }),
+        ("thread.previous", None) => Some(Go::Next { back: true }),
+        ("thread.jump", Some(number)) => Some(Go::Number(number)),
+        _ => None,
+    };
+    // With more than one server, or with groups, the list these go by is not the screen's rows as
+    // they come.
+    let Some(to) = to.filter(|_| by_list) else {
+        return main.run_command(&command, now, tx);
+    };
+    if !main.reaches(name, Reach::List) {
+        return false;
+    }
+    // A held key runs a command once.
+    tx.key_repeat() || app.go_in_list(to, tx)
+}
+
+/// The commands that work while a program has the keyboard: a web page, or a `terminal`, which
+/// gives up those of `handleBeforeKey` (`ThreadTerminalDrawer.tsx`).
+fn taken_from_program(command: &str, terminal: bool) -> bool {
+    matches!(command, "thread.previous" | "thread.next")
+        || command.starts_with("preview.")
+        || terminal
+            && (command == "diff.toggle"
+                || command.starts_with("terminal.")
+                || command.starts_with("thread.jump."))
 }
 
 impl Main {
@@ -496,17 +735,28 @@ impl Main {
 
     /// The command of a key press.
     pub(crate) fn shortcut(&mut self, event: &KeyEvent, tx: &Tx) -> Option<String> {
+        self.shortcut_of(event, tx, false)
+    }
+
+    /// `as_outside_fields`: the command the keys would be where no text field has the keyboard.
+    fn shortcut_of(
+        &mut self,
+        event: &KeyEvent,
+        tx: &Tx,
+        as_outside_fields: bool,
+    ) -> Option<String> {
         let name = name(&event.key)?;
         let code = tx.physical_key().map(|code| format!("{code:?}"));
         let stroke = stroke(&name, code.as_deref(), event, tx);
         let mac = cfg!(target_os = "macos");
-        let context = self.key_context(tx, mac);
+        let mut context = self.key_context(tx, mac);
+        context.editable_focus &= !as_outside_fields;
         let rules = self.rules();
         shortcuts::command(&rules, stroke, context).map(str::to_owned)
     }
 
     /// The rules in effect now.
-    fn rules(&mut self) -> Rc<[Rule]> {
+    pub(crate) fn rules(&mut self) -> Rc<[Rule]> {
         let sent = &self.server_config().value()["keybindings"];
         if let Some((of, rules)) = &self.shortcuts.rules
             && of == sent
@@ -521,10 +771,9 @@ impl Main {
 
     fn key_context(&self, tx: &Tx, mac: bool) -> Context {
         let focused = tx.focused();
-        let terminal = terminal_view::key("");
         Context {
             mac,
-            terminal_focus: focused.is_some_and(|key| key.starts_with(&terminal)),
+            terminal_focus: focused.is_some_and(|key| key.starts_with(terminal_view::KEYS)),
             editable_focus: tx.text_focused(),
             // The key of the element with the focus is the one inside the field.
             composer_focus: tx.focus_within(composer::FIELD),
@@ -542,6 +791,24 @@ impl Main {
         }
     }
 
+    /// Whether a command of this name and reach can be run where the app is.
+    fn reaches(&self, name: &str, reach: Reach) -> bool {
+        let palette = name == "commandPalette.toggle";
+        // The palette has the keyboard to itself, and so have the dialogs.
+        let asked = self.places.adding.is_some()
+            || self.asking_delete().is_some()
+            || self.add_secret_dialog().is_some();
+        if self.palette().is_some() && !palette || palette && asked {
+            return false;
+        }
+        let list = self.settings_page().is_none() && !asked;
+        match reach {
+            Reach::Everywhere => true,
+            Reach::List => list,
+            Reach::Thread => list && self.page().is_none(),
+        }
+    }
+
     /// Does what a command says. False when it has no function, or nothing to do here.
     pub fn run_command(&mut self, command: &str, now: Millis, tx: &mut Tx) -> bool {
         let (name, number) = numbered(command);
@@ -549,18 +816,7 @@ impl Main {
             return false;
         };
         let palette = name == "commandPalette.toggle";
-        // The palette has the keyboard to itself, and so have the dialogs.
-        let asked = self.places.adding.is_some() || self.asking_delete().is_some();
-        if self.palette().is_some() && !palette || palette && asked {
-            return false;
-        }
-        let list = self.settings_page().is_none() && !asked;
-        let there = match reach {
-            Reach::Everywhere => true,
-            Reach::List => list,
-            Reach::Thread => list && self.page().is_none(),
-        };
-        if !there {
+        if !self.reaches(name, reach) {
             return false;
         }
         // A held key runs a command once.
@@ -587,13 +843,61 @@ impl Main {
                 }
                 went
             }
-            Some(number) if name == "modelPicker.jump" => commands::jump_model(self, number),
-            // In a terminal's pane they are for its thread's conversation, but for its own.
-            _ if matches!(reach, Reach::Thread) && !name.starts_with("terminal.") => {
-                let pane = self.panel_pane();
+            Some(number) if name == "modelPicker.jump" => {
+                let open = self.menu() == Some(Menu::Model);
+                if open {
+                    self.jump_model(number);
+                    composer::focus(self, tx);
+                }
+                open
+            }
+            // In the pane of a surface they are for its thread's conversation, but for its own.
+            _ if matches!(reach, Reach::Thread) && !of_surface(name) => {
+                let pane = self.talk_pane();
                 self.in_pane(pane, |main| run(main, tx)) == Some(true)
             }
             _ => run(self, tx),
+        }
+    }
+}
+
+/// Puts the menu bar up anew: whether there is a server, and the bindings that are in effect.
+pub type MenuBar = Box<dyn Fn(bool, &[Rule])>;
+
+impl App {
+    pub(crate) fn tell_menu_bar(&mut self) {
+        if self.menu_bar.is_none() {
+            return;
+        }
+        let rules = self.main_mut().map(|main| {
+            let rules = main.rules();
+            main.shortcuts.in_menu = Some(rules.clone());
+            rules
+        });
+        // The welcome is in front of what the entries are for.
+        let welcome = self
+            .main()
+            .is_some_and(|main| main.first_run.welcome.is_some());
+        if let Some(menu_bar) = &self.menu_bar {
+            match rules {
+                Some(rules) => menu_bar(!welcome, &rules),
+                None => menu_bar(false, shortcuts::defaults()),
+            }
+        }
+    }
+
+    /// The menu bar is put up anew when the server's bindings changed.
+    pub(crate) fn follow_menu_keys(&mut self) {
+        if self.menu_bar.is_none() {
+            return;
+        }
+        let changed = self.main_mut().is_some_and(|main| {
+            let rules = main.rules();
+            let shown = main.shortcuts.in_menu.as_ref();
+            shown.is_none_or(|shown| !Rc::ptr_eq(shown, &rules))
+        });
+        if changed {
+            self.tell_menu_bar();
         }
     }
 }
@@ -646,12 +950,13 @@ mod tests {
 
     #[test]
     fn every_default_command_is_done_or_waits_and_none_both() {
-        let mut commands: BTreeSet<&str> = shortcuts::defaults()
+        // The whole table of the web app, also what has no key until one is given to it.
+        let commands: BTreeSet<&str> = shortcuts::defaults()
             .iter()
-            .map(|rule| numbered(&rule.command).0)
+            .map(|rule| rule.command.as_str())
+            .chain(shortcuts::page::all_commands())
+            .map(|command| numbered(command).0)
             .collect();
-        // It has no key until one is given to it.
-        commands.insert("git.commitPush");
         let done: BTreeSet<&str> = DONE.iter().map(|(name, ..)| *name).collect();
         let waiting: BTreeSet<&str> = WAITING.iter().copied().collect();
         assert_eq!(

@@ -7,7 +7,7 @@ use axum::body::Body;
 use axum::http::{Method, StatusCode, header};
 use axum::response::IntoResponse;
 use axum::routing::MethodFilter;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use talia_app::{BodyDeadline, ClientSession, Registry};
 use talia_contracts::AuthEnvironmentScope as Scope;
@@ -16,7 +16,10 @@ use talia_prims::js;
 use super::{Answered, Call, Refusal, Speech, no_content, ok, require, route};
 use crate::cloud::synthesize::{self, Request};
 use crate::cloud::{self, Provider};
+use crate::engine::install::{self, Engine};
 use crate::local;
+use crate::math;
+use crate::reading;
 use crate::slot::Outcome;
 
 /// `SPEECH_SYNTHESIS_MAX_TEXT`.
@@ -51,19 +54,18 @@ impl Speech {
             store: &store,
             runtime: runtime.as_ref(),
             transfer: self.synthesis.transfer(),
-            unavailable: match self.unwritten() {
-                Some(reason) => Some(reason.to_owned()),
-                None => self.silent_reason().await,
-            },
-            offered: self.unwritten().is_none(),
+            unavailable: self.silent_reason().await,
             paths: session.has_scope(Scope::FilesystemRead.as_str()),
         };
         looked.catalog()
     }
 
     /// The install of the word timing model, for a provider that estimates
-    /// words.
-    fn word_timing(&self) -> Option<Value> {
+    /// words; nothing where local models cannot run.
+    pub(crate) async fn word_timing(&self) -> Option<Value> {
+        if self.silent_reason().await.is_some() {
+            return None;
+        }
         let (runtime, store) = (self.runtime(), self.store());
         let looked = local::Looked {
             models: &self.local,
@@ -71,7 +73,6 @@ impl Speech {
             runtime: runtime.as_ref(),
             transfer: self.synthesis.transfer(),
             unavailable: None,
-            offered: self.unwritten().is_none(),
             paths: false,
         };
         looked.word_timing()
@@ -88,8 +89,8 @@ async fn catalog(speech: Arc<Speech>, call: Call) -> Answered {
             let models = voices(&speech, provider).await;
             let models = models.as_ref().map(|models| models.as_slice());
             let models = models.map_err(|reason| *reason);
-            let timing = || speech.word_timing();
-            ok(&cloud::synthesis_catalog(provider, models, timing))
+            let timing = speech.word_timing().await;
+            ok(&cloud::synthesis_catalog(provider, models, || timing))
         }
     }
 }
@@ -137,22 +138,35 @@ async fn stream(speech: Arc<Speech>, call: Call) -> Answered {
         return Err(Refusal::Undecodable);
     }
     require(&session, Scope::OrchestrationOperate)?;
-    let provider = match voice {
-        Voice::Local => return Err(Refusal::Synthesis("local", "missing-model")),
-        Voice::Cloud(provider) => provider,
+    let name = match voice {
+        Voice::Local => "local",
+        Voice::Cloud(provider) => provider.as_str(),
     };
     let env = speech.env.get();
     // Speech from the middle of a text, when the text goes that far.
     let from = request.from.and_then(|from| usize::try_from(from).ok());
     let from = from.filter(|from| *from > 0 && *from < js::utf16_len(&request.text));
     let reading = Arc::clone(&speech);
+    let timing = Arc::clone(&speech);
+    let (text, language) = (request.text.clone(), request.language.clone());
     let token = speech
         .streams
-        .start(env.uuids.v4(), Arc::clone(&env.clock), from, |out| {
-            synthesize::read(reading, provider, request, out)
-        })
+        .start(
+            env.uuids.v4(),
+            Arc::clone(&env.clock),
+            from,
+            |out| async move {
+                match voice {
+                    Voice::Local => reading::read(reading, request, out).await,
+                    Voice::Cloud(provider) => {
+                        synthesize::read(reading, provider, request, out).await
+                    }
+                }
+            },
+            |timed| reading::time(timing, text, language, timed),
+        )
         .await
-        .map_err(|reason| Refusal::Synthesis(provider.as_str(), reason))?;
+        .map_err(|reason| Refusal::Synthesis(name, reason))?;
     ok(&json!({ "token": token }))
 }
 
@@ -210,7 +224,8 @@ struct Prepare {
     model: String,
 }
 
-/// Loads a local model ahead of reading. None is installed.
+/// Loads an installed local model ahead of reading. A client that leaves does
+/// not stop the load, which a reading may be waiting on.
 async fn prepare(speech: Arc<Speech>, call: Call) -> Answered {
     let session = speech.session(&call.parts).await?;
     let request = call.json::<Prepare>().await?;
@@ -218,6 +233,8 @@ async fn prepare(speech: Arc<Speech>, call: Call) -> Answered {
         return Err(Refusal::Undecodable);
     }
     require(&session, Scope::OrchestrationOperate)?;
+    let loading = tokio::spawn(reading::prepare(Arc::clone(&speech), request.model));
+    loading.await.map_err(Refusal::internal)?;
     no_content()
 }
 
@@ -248,7 +265,7 @@ async fn fetch(speech: &Speech, id: &str) -> Result<(), Refusal> {
     let files = speech.local.files(id).ok_or_else(unknown)?;
     let unavailable = || Refusal::Invalid("speech_unavailable");
     let runtime = speech.runtime().ok_or_else(unavailable)?;
-    if speech.unwritten().is_some() || speech.silent_reason().await.is_some() {
+    if speech.silent_reason().await.is_some() {
         return Err(unavailable());
     }
     let job = local::Job {
@@ -297,6 +314,9 @@ async fn remove(speech: Arc<Speech>, call: Call) -> Answered {
     let files = speech.local.files(&id).ok_or_else(unknown)?;
     let claim = speech.synthesis.claim(|_| true);
     let _claim = claim.ok_or(Refusal::Invalid("speech_busy"))?;
+    // After what it reads or times; a model that is loaded is let go, and no
+    // other reading starts until all of this is gone.
+    let quiet = speech.readers.unload(&id).await;
     let store = speech.store();
     speech
         .local
@@ -317,6 +337,7 @@ async fn remove(speech: Arc<Speech>, call: Call) -> Answered {
     {
         runtime.engine.remove().map_err(Refusal::internal)?;
     }
+    drop(quiet);
     ok(&speech.local_models(&session).await)
 }
 
@@ -338,9 +359,6 @@ async fn link(speech: Arc<Speech>, call: Call) -> Answered {
     require(&session, Scope::FilesystemRead)?;
     let unavailable = || Refusal::Invalid("speech_unavailable");
     let runtime = speech.runtime().ok_or_else(unavailable)?;
-    if speech.unwritten().is_some() {
-        return Err(unavailable());
-    }
     let claim = speech.synthesis.claim(|_| true);
     let claim = claim.ok_or(Refusal::Invalid("speech_busy"))?;
     let store = speech.store();
@@ -366,13 +384,11 @@ async fn link(speech: Arc<Speech>, call: Call) -> Answered {
 }
 
 /// The words of formulas, for clients that cannot say them themselves (the web
-/// app can). There is no rule engine here, so each is read as its TeX, which
-/// is what upstream answers when its engine fails.
+/// app can).
 async fn math(speech: Arc<Speech>, call: Call) -> Answered {
-    #[derive(Deserialize)]
+    #[derive(Deserialize, Serialize)]
     struct Formula {
         tex: String,
-        #[expect(dead_code, reason = "only a rule engine says one differently")]
         display: bool,
     }
     #[derive(Deserialize)]
@@ -392,7 +408,37 @@ async fn math(speech: Arc<Speech>, call: Call) -> Answered {
         return Err(Refusal::Undecodable);
     }
     require(&session, Scope::OrchestrationOperate)?;
-    ok(&json!({ "words": vec![(); formulas.len()] }))
+    let words = speech.formula_words(&request.formulas, &request.language);
+    let words = words.await;
+    ok(&json!({
+        "words": words.unwrap_or_else(|| vec![(); formulas.len()].into()),
+    }))
+}
+
+impl Speech {
+    async fn formula_words<F: Serialize>(&self, formulas: &[F], language: &str) -> Option<Value> {
+        if formulas.is_empty() {
+            return None;
+        }
+        let env = self.env.get();
+        let packages = install::math();
+        let state = &self.options.get().state_dir;
+        let place = math::Place {
+            node: self.node_program().await.ok()?,
+            host: state.join("speech").join("host"),
+            packages: Engine::new(
+                state,
+                install::named("math", &packages),
+                packages,
+                Arc::clone(&env.uuids),
+            ),
+            fetches: self.downloads(),
+            fetcher: Arc::clone(&self.fetcher),
+            clock: Arc::clone(&env.clock),
+        };
+        let formulas = serde_json::to_value(formulas).ok()?;
+        self.formulas.speak(&place, &formulas, language).await
+    }
 }
 
 pub(super) fn register(app: &mut Registry, speech: &Arc<Speech>) {

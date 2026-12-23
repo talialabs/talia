@@ -8,11 +8,13 @@ use std::borrow::Cow;
 use std::collections::HashSet;
 
 use rune::PointerPress;
+use serde_json::json;
 use talia_native_client::shell::ShellView;
 use talia_native_client::tabs::{
     Closed, ClosedTabs, Content, Destination, Direction, Ids, Layout, NewTabAt, Open, Pane, Tab,
     Target, ThreadRef,
 };
+use talia_native_client::thread::agent;
 
 use super::companions::{self, Held};
 use super::notices::Notice;
@@ -67,8 +69,14 @@ impl Main {
                 main.tabs.kept = true;
             }
         });
+        self.load_splits(&store, &environment);
         self.tabs.environment = environment;
         self.tabs.store = Some(store);
+    }
+
+    /// Where this server's things are kept on this device.
+    pub(super) fn kept_at(&self) -> Option<(&Store, &str)> {
+        Some((self.tabs.store.as_ref()?, &self.tabs.environment))
     }
 
     fn with_ids<T>(&mut self, run: impl FnOnce(&mut Self, Ids) -> T) -> T {
@@ -85,13 +93,12 @@ impl Main {
         result
     }
 
-    /// Changes what is open, and keeps it. Every change goes through here.
-    fn arrange(&mut self, change: impl FnOnce(&mut Layout, Ids)) {
-        self.arrange_with(|_, layout, ids| change(layout, ids));
-    }
-
-    /// [`Main::arrange`] with what is put away beside the threads.
-    fn arrange_with(&mut self, change: impl FnOnce(&mut companions::State, &mut Layout, Ids)) {
+    /// Changes what is open and what is put away beside the threads, and keeps it. Every change
+    /// goes through here.
+    pub(super) fn arrange_with(
+        &mut self,
+        change: impl FnOnce(&mut companions::State, &mut Layout, Ids),
+    ) {
         let mut companions = self.tabs.companions.clone();
         let before = self.tabs.layout.take();
         let (here, keeps) = (self.place.clone(), self.keeps_keyboard());
@@ -295,10 +302,11 @@ impl Main {
         self.close_page();
         self.arrange_with(change);
         self.follow_tab();
+        self.follow_turned();
     }
 
     /// [`Main::rearrange`] for the user going to a tab: a conversation that comes to the front
-    /// brings its terminals along, and the one it takes the place of takes its own away.
+    /// brings along what stood beside it, and the one it takes the place of takes its own away.
     fn walk_to(&mut self, change: impl FnOnce(&mut Layout, Ids)) {
         self.rearrange_with(|companions, layout, ids| {
             let before = layout.clone();
@@ -328,7 +336,7 @@ impl Main {
 
     /// What the shown tab of the pane shows instead of a conversation.
     pub(super) fn tab_held(&self) -> Option<Held> {
-        companions::held_by(self.shown_tab()?)
+        self.tabs.companions.held_by(self.shown_tab()?)
     }
 
     fn keep_tabs(&mut self) {
@@ -351,10 +359,20 @@ impl Main {
                 if !self.is_front() && self.selected.as_deref() == Some(id_of(&target)) => {}
             Some(Content::Chat(target)) => self.open_thread(id_of(&target)),
             // What a new tab is opened from stays behind it, as long as it has a tab itself.
-            Some(Content::Launcher { .. }) => {
+            Some(Content::Launcher { context, .. }) => {
                 let left = { self.thread_id() }.is_some_and(|id| self.tab_of(id).is_none());
                 if left {
                     self.leave_thread();
+                }
+                // Opened from a surface, it has nothing behind it: its thread comes there, unless
+                // another pane has it.
+                let of = context.as_ref().map(id_of).filter(|id| {
+                    self.selected.is_none()
+                        && self.tab_of(id).is_some()
+                        && self.pane_of(id).is_none()
+                });
+                if let Some(id) = of {
+                    self.bring_behind(id);
                 }
             }
             Some(Content::Surface { .. }) => self.follow_held(),
@@ -362,7 +380,7 @@ impl Main {
         }
     }
 
-    /// The pane shows a terminal: its conversation is left, and the thread is the terminal's.
+    /// The pane shows a surface: its conversation is left, and the thread is the surface's.
     fn follow_held(&mut self) {
         let left = self.selected.is_some();
         if left {
@@ -470,11 +488,19 @@ impl Main {
 
     #[must_use]
     pub fn tab_name(&self, tab: &Tab) -> Name<'_> {
-        if let Some(held) = companions::held_by(tab) {
+        if let Some(held) = self.held_of(tab) {
             let row = self.view.shell.thread(&held.thread);
             return Name {
                 title: match &held.surface {
-                    Surface::Terminal(terminal) => self.title_of(&held.thread, terminal),
+                    Surface::Terminal(tab) => {
+                        self.title_of(&held.thread, self.active_in(&held.thread, tab))
+                    }
+                    Surface::Browser(tab) => self.browser_title(&held.thread, tab),
+                    Surface::Side(chat) => match self.view.shell.thread(chat) {
+                        Some(row) if row.kin.agent => agent::title(&row.title),
+                        Some(row) => row.title.clone(),
+                        None => held.surface.title(),
+                    },
                     other => other.title(),
                 }
                 .into(),
@@ -547,8 +573,7 @@ impl Main {
             Content::Chat(target) => !self.is_there(target),
             Content::Launcher { .. } => false,
             Content::Surface { thread, .. } => {
-                companions::held_by(tab).is_none()
-                    || !self.is_there(&Target::Thread(thread.clone()))
+                self.held_of(tab).is_none() || !self.is_there(&Target::Thread(thread.clone()))
             }
             // Of a later version.
             Content::Page { .. } => true,
@@ -559,9 +584,24 @@ impl Main {
             .map(|tab| tab.id.clone())
             .collect();
         let mut beside = self.tabs.companions.0.clone();
-        beside
-            .hidden
-            .retain(|thread, _| self.is_there(&self.target(thread)));
+        let there = |thread: &String| self.is_there(&self.target(thread));
+        beside.hidden.retain(|thread, _| there(thread));
+        beside.fronts.retain(|thread, _| there(thread));
+        beside.previews.retain(|thread, _| there(thread));
+        beside.folded.retain(there);
+        // Of what is open nowhere, and was not closed lately.
+        let of = |content: &Content| match content {
+            Content::Surface { surface, .. } => Some(surface.clone()),
+            _ => None,
+        };
+        let tabs = { self.tabs.layout.iter() }
+            .flat_map(Layout::tabs)
+            .map(|tab| &tab.content);
+        let named: HashSet<String> = { tabs.chain(self.tabs.closed.contents()) }
+            .filter_map(of)
+            .chain(beside.hidden.values().flatten().cloned())
+            .collect();
+        beside.names.retain(|surface, _| named.contains(surface));
         self.tabs.companions.0 = beside;
         self.rearrange_behind(|layout, ids| {
             layout.close_where(|tab| gone.contains(&tab.id), ids);
@@ -580,7 +620,7 @@ impl Main {
             return false;
         };
         thread.environment == self.tabs.environment
-            // A side chat is a tab of its thread's panel.
+            // A side chat stands beside its thread's conversation.
             && self.side_parent(id).is_none()
             && (self.view.shell.thread(id).is_some() || self.threads.row(id).is_some())
     }
@@ -706,10 +746,16 @@ impl Main {
         self.walk_to(|layout, ids| layout.focus_adjacent(back, ids));
     }
 
-    /// The tab stays when another thread is opened.
+    /// The tab stays when another thread, or another file, is opened.
     pub fn keep_tab(&mut self, tab: &str) {
         self.close_tab_menu();
-        self.arrange(|layout, _| layout.keep(tab));
+        let held = self.held_in(tab);
+        self.arrange_with(|companions, layout, _| {
+            layout.keep(tab);
+            if let Some(held) = &held {
+                companions.keep(held);
+            }
+        });
     }
 
     /// Something was done in the shown tab, so that it is no longer only looked at.
@@ -724,6 +770,44 @@ impl Main {
         self.open_new_tab(Open::InPane);
     }
 
+    /// The new tab that is shown.
+    pub(super) fn shown_launcher(&self) -> Option<&str> {
+        let tab = self.shown_tab().filter(|tab| tab.content.is_launcher())?;
+        Some(&tab.id)
+    }
+
+    pub(super) fn is_launcher(&self, tab: &str) -> bool {
+        let layout = self.layout();
+        let at = layout.and_then(|layout| Some(layout.tab_at(layout.find_tab(tab)?)));
+        at.is_some_and(|tab| tab.content.is_launcher())
+    }
+
+    /// The pane of the thread that the shown new tab opens something for: the one it was opened
+    /// from, or what the pane still has behind it.
+    #[must_use]
+    pub fn launcher_pane(&self) -> Option<PaneId> {
+        let of = match &self.shown_tab()?.content {
+            Content::Launcher { context, .. } => context.as_ref().map(id_of),
+            _ => return None,
+        };
+        let on_screen = |thread: &str| {
+            let shows = |main: &Self| (main.thread_id() == Some(thread)).then(|| main.pane());
+            let any = || self.of_all_panes(shows).into_iter().flatten().next();
+            self.pane_of(thread).or_else(any)
+        };
+        { of.and_then(on_screen) }.or_else(|| self.thread_id().map(|_| self.pane()))
+    }
+
+    /// Opens something in the place of the shown new tab.
+    pub fn from_launcher<T>(&mut self, open: impl FnOnce(&mut Self) -> T) -> Option<T> {
+        let launcher = self.shown_launcher()?.to_owned();
+        let pane = self.launcher_pane()?;
+        self.right.launcher = Some(launcher);
+        let opened = self.in_pane(pane, open);
+        self.right.launcher = None;
+        opened
+    }
+
     fn open_new_tab(&mut self, place: Open) {
         let context = self.thread_id().map(|id| self.target(id));
         self.rearrange(|layout, ids| {
@@ -732,8 +816,8 @@ impl Main {
         });
     }
 
-    /// Closes a tab. A thread goes on, and its tab can be opened again; with a terminal's its shell
-    /// ends, which is asked first.
+    /// Closes a tab, which can be opened again. A thread goes on; with a terminal's tab its shell
+    /// ends, which is asked first and is for good.
     pub fn close_tab(&mut self, tab: &str) {
         if let Some(held) = self.held_in(tab) {
             self.close_tab_menu();
@@ -780,7 +864,52 @@ impl Main {
     /// What a tab shows instead of a conversation.
     fn held_in(&self, tab: &str) -> Option<Held> {
         let layout = self.tabs.layout.as_ref()?;
-        companions::held_by(layout.tab_at(layout.find_tab(tab)?))
+        self.held_of(layout.tab_at(layout.find_tab(tab)?))
+    }
+
+    #[must_use]
+    pub fn held_of(&self, tab: &Tab) -> Option<Held> {
+        self.tabs.companions.held_by(tab)
+    }
+
+    /// The tab of a surface is about to be closed. A shell does not come back, and so is not
+    /// remembered; a page does, at its address.
+    pub(super) fn remember_surface(&mut self, thread: &str, surface: &str) {
+        let content = Content::Surface {
+            thread: self.thread_ref(thread),
+            surface: surface.to_owned(),
+        };
+        let layout = self.tabs.layout.as_ref();
+        let at = layout.and_then(|layout| Some((layout.find_content(&content)?, layout)));
+        let Some((at, layout)) = at.filter(|_| !surface.starts_with("terminal:")) else {
+            return;
+        };
+        let closed = Closed {
+            content,
+            pane: layout.pane_at(at).id.clone(),
+            index: at.tab,
+        };
+        if let Some(tab) = surface.strip_prefix("browser:") {
+            let url = self.browser_url(thread, tab);
+            let names = &mut self.tabs.companions.0.names;
+            names.insert(surface.to_owned(), json!({ "url": url }));
+        }
+        self.tabs.closed.remember(closed);
+    }
+
+    /// A closed surface can be opened again.
+    fn is_openable(&self, content: &Content) -> bool {
+        let Content::Surface { thread, surface } = content else {
+            return false;
+        };
+        let known = match self.tabs.companions.held_in(content) {
+            Some(held) => !matches!(held.surface, Surface::Terminal(_)),
+            None => false,
+        };
+        let named = self.tabs.companions.0.names.contains_key(surface);
+        known
+            && (named || !surface.starts_with("browser:"))
+            && self.is_there(&Target::Thread(thread.clone()))
     }
 
     fn remember_tab(&mut self, tab: &str) {
@@ -806,10 +935,10 @@ impl Main {
             return false;
         };
         let mut closed = std::mem::take(&mut self.tabs.closed);
-        let found = closed.take(
-            layout,
-            |content| matches!(content, Content::Chat(target) if self.is_there(target)),
-        );
+        let found = closed.take(layout, |content| match content {
+            Content::Chat(target) => self.is_there(target),
+            other => self.is_openable(other),
+        });
         self.tabs.closed = closed;
         let Some(Closed {
             content,
@@ -819,6 +948,17 @@ impl Main {
         else {
             return false;
         };
+        // What stands beside a conversation opens where that is now.
+        if let Some(Held { thread, surface }) = self.tabs.companions.held_in(&content) {
+            if let Surface::Browser(_) = surface {
+                let url = self.tabs.companions.0.names.remove(&surface.id());
+                let url = url.and_then(|kept| Some(kept["url"].as_str()?.to_owned()));
+                self.reopen_browser_tab(thread, url.filter(|url| !url.is_empty()));
+            } else {
+                self.open_surface_of(&thread, &surface, None);
+            }
+            return true;
+        }
         self.rearrange(|layout, ids| {
             if layout.find_pane(&pane).is_some() {
                 let index = Some(index);
@@ -830,7 +970,7 @@ impl Main {
         true
     }
 
-    /// The menu of a tab. For a thread of the list it is the menu of its row too.
+    /// The menu of a tab. For a thread of the list it is the thread's menu too.
     pub fn open_tab_menu(&mut self, tab: &str, at: PointerPress, now: Millis) {
         let thread = { self.tab_pane().into_iter() }
             .flat_map(|pane| &pane.tabs)
@@ -839,8 +979,9 @@ impl Main {
                 Content::Chat(target) => Some(id_of(target).to_owned()),
                 _ => None,
             });
-        if let Some(thread) = thread {
-            self.open_row_menu(&thread, at, now);
+        match thread {
+            Some(thread) => self.open_title_menu(&thread, Some(at), now),
+            None => self.close_row_menu(),
         }
         self.tabs.menu = Some((tab.to_owned(), at));
     }
@@ -848,7 +989,7 @@ impl Main {
     pub fn close_tab_menu(&mut self) {
         // For a tab with a thread it is the first part of the thread's menu.
         if self.tabs.menu.take().is_some() {
-            self.threads.row_menu = None;
+            self.drop_title_menu();
         }
     }
 

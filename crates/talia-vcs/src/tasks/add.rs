@@ -2,6 +2,7 @@
 //! (`TaskFolders.addRepository`).
 
 use std::path::Path;
+use std::sync::atomic::Ordering;
 
 use talia_git::NewWorktree;
 use talia_model::ThreadId;
@@ -178,7 +179,7 @@ impl Services {
             .await
             .map_err(failed(Operation::AddRepository, "Could not list branches"))?
             .contains(&branch);
-        let made = self
+        let (made, started_at) = self
             .check_out_added(
                 &folder,
                 &repository,
@@ -188,7 +189,7 @@ impl Services {
                 start_from_origin,
             )
             .await;
-        let ours = (!existing).then_some(branch.as_str());
+        let ours = started_at.as_deref().map(|at| (branch.as_str(), at));
         if let Err(error) = made {
             self.discard_checkout(&folder, &repository, &worktree, ours)
                 .await;
@@ -214,7 +215,8 @@ impl Services {
     }
 
     /// The thread's branch, checked out when it is there and else started as
-    /// for a new task folder.
+    /// for a new task folder. With it the commit at which git said it started
+    /// the branch, when it did so here.
     async fn check_out_added(
         &self,
         folder: &Folder,
@@ -223,7 +225,7 @@ impl Services {
         branch: &str,
         existing: bool,
         start_from_origin: bool,
-    ) -> talia_git::Result<()> {
+    ) -> (talia_git::Result<()>, Option<String>) {
         let git = &self.workflow.git;
         if let Some(parent) = Path::new(worktree).parent() {
             // A failure shows when git makes the worktree.
@@ -241,7 +243,11 @@ impl Services {
             let base = folder.base_branch.as_deref();
             let start = self
                 .repository_start(git, repository, start_from_origin, base)
-                .await?;
+                .await;
+            let start = match start {
+                Ok(start) => start,
+                Err(error) => return (Err(error), None),
+            };
             NewWorktree {
                 cwd: repository.into(),
                 ref_name: start.0,
@@ -251,9 +257,11 @@ impl Services {
             }
         };
         let settings = self.worktree_settings(repository).await;
-        worktree_base::create_worktree(git, &request, &settings, None)
-            .await
-            .map(drop)
+        let at = self.commit_at(repository, &request.ref_name).await;
+        let (progress, branched) = create::noting_branch(None);
+        let made = worktree_base::create_worktree(git, &request, &settings, Some(&progress)).await;
+        let started_at = at.filter(|_| branched.load(Ordering::Relaxed));
+        (made.map(drop), started_at)
     }
 
     /// The project's `newWorktreesStartFromOrigin`.

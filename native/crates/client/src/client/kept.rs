@@ -17,8 +17,7 @@ impl Worker {
         };
         if let Some(list) = kept.read_list().await {
             self.shell = list;
-            let shell = Arc::new(self.shell.view());
-            self.publish(|view| view.shell = shell);
+            self.publish_shell();
         }
     }
 

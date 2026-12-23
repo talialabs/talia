@@ -294,6 +294,42 @@ fn return_with_command_sends_and_goes_on() {
     assert_eq!(toasted(&runtime), toast(said, "The connection broke."));
 }
 
+/// The message that a thread did not start outlives its draft: nothing is written in that.
+#[test]
+fn open_draft_in_a_message_does_not_open_a_draft_that_was_thrown_away() {
+    let mut runtime = scene("tools");
+    let mods = Mods {
+        alt: true,
+        ..command()
+    };
+    writing(&mut runtime, "and new");
+    press(&mut runtime, Key::Enter, mods);
+    let started = selected(&runtime);
+    writing(&mut runtime, "go");
+    press(&mut runtime, Key::Enter, command());
+    let now = selected(&runtime);
+    let launch = last_launch(&runtime);
+    let full = Refusal {
+        tag: String::new(),
+        text: "The server is full.".into(),
+    };
+    reply(&mut runtime, launch, Err(full));
+    let failed = toast("Background task failed", "The server is full.");
+    assert_eq!(toasted(&runtime), failed);
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.discard_draft(&started);
+        }
+    });
+    settle(&mut runtime);
+
+    runtime.click("notice-1/content/words/actions/action");
+    settle(&mut runtime);
+    assert_eq!(selected(&runtime), now);
+    let said = main_of(&runtime).notice.as_deref();
+    assert_eq!(said, Some("The draft was discarded."));
+}
+
 /// The number of the last thread that was asked for.
 fn last_launch(runtime: &Runtime<App>) -> u64 {
     let launches = actions(runtime)
@@ -360,4 +396,39 @@ fn the_suggested_prompt_is_written_with_tab_and_put_away_with_escape() {
     assert!(runtime.find("use-suggestion").is_none());
     key(&mut runtime, Key::Tab);
     assert_eq!(draft(&runtime), "");
+}
+
+#[test]
+fn what_is_said_about_keys_names_those_of_this_machine() {
+    let (stash, command) = if cfg!(target_os = "macos") {
+        ("⌘S", "⌘")
+    } else {
+        ("Ctrl+S", "Ctrl")
+    };
+    let mut runtime = scene("streaming");
+    writing(&mut runtime, "and the lamp");
+    let elements = runtime.elements();
+    let send = elements.iter().find(|one| one.path.ends_with("/send"));
+    let help = send
+        .and_then(|one| one.help.as_deref())
+        .expect("what it says");
+    let expected = [
+        format!("{command} with Return steers instead"),
+        format!("{command} with Return queues it instead"),
+    ];
+    assert!(expected.iter().any(|one| one == help), "{help}");
+
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.toggle_stash_menu();
+        }
+    });
+    settle(&mut runtime);
+    let said =
+        format!("Nothing stashed yet. Press {stash} with a prompt in the composer to stash it.");
+    let elements = runtime.elements();
+    let none = elements
+        .iter()
+        .find(|one| one.path.ends_with("/stash-none"));
+    assert_eq!(none.and_then(|one| one.text.as_deref()), Some(&*said));
 }

@@ -182,6 +182,51 @@ pub struct Abilities {
     /// The host has stacks of pull requests, and merges them.
     pub stacks: bool,
     pub stack_actions: bool,
+    pub comment: bool,
+    /// The person may resolve threads; for the host's own abilities see `review`.
+    pub resolve: bool,
+    /// The reviews the person may give; the host's are in `review`.
+    pub verdicts: Vec<String>,
+    pub review: ReviewAbilities,
+    pub reactions: Option<bool>,
+    /// The person's approval is kept and not counted.
+    pub approval_advisory: Option<bool>,
+    /// There is a diff to read.
+    pub diff: bool,
+    /// Where marks of viewed files are kept, `host` or `environment`; none where they cannot be.
+    pub viewed_files: Option<String>,
+    /// The host has labels; of the person, that they may change them.
+    pub labels: Option<bool>,
+    /// Who the host can be asked to have review it.
+    pub reviewers: ReviewerAbilities,
+    /// The person may ask for a review.
+    pub request_reviewers: bool,
+    /// What the host lets be rewritten.
+    pub edit: Option<EditAbilities>,
+    pub edit_change_request: Option<bool>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ReviewerAbilities {
+    pub request: bool,
+    pub list_candidates: bool,
+    pub search_candidates: Option<bool>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct EditAbilities {
+    pub change_request: bool,
+    pub comment: bool,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct ReviewAbilities {
+    pub reply: bool,
+    pub resolve: bool,
+    pub verdicts: Vec<String>,
 }
 
 /// Where the host's merge queue has it.
@@ -206,6 +251,8 @@ pub struct MergeCapabilities {
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Detail {
+    /// `github`, `gitlab` and so on.
+    pub provider: String,
     pub title: String,
     pub body: String,
     pub url: String,
@@ -220,6 +267,9 @@ pub struct Detail {
     pub head_sha: Option<String>,
     pub base_branch: String,
     pub updated_at: Option<String>,
+    pub created_at: String,
+    pub merged_at: Option<String>,
+    pub closed_at: Option<String>,
     pub checks: Vec<Check>,
     pub capabilities: Abilities,
     pub viewer_permissions: Abilities,
@@ -232,6 +282,10 @@ pub struct Detail {
     pub base_comparison: Option<String>,
     pub behind_by: Option<u64>,
     pub workflow_approvals_required: Option<u64>,
+    /// Who is signed in on the host.
+    pub viewer: Option<String>,
+    pub labels: Vec<crate::issues::Label>,
+    pub reviewers: Vec<Actor>,
 }
 
 impl Detail {
@@ -436,80 +490,6 @@ pub fn checks_words(checks: &[Check]) -> String {
     }
 }
 
-/// One thing somebody said.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Said {
-    pub author: String,
-    pub body: String,
-    pub at: String,
-    /// The file it is about.
-    pub path: Option<String>,
-    /// What a review concluded, as the host names it.
-    pub review: Option<String>,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-struct Comment {
-    author: Option<Actor>,
-    body: String,
-    created_at: String,
-    path: Option<String>,
-    review_state: Option<String>,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-struct Thread {
-    path: Option<String>,
-    is_resolved: bool,
-    comments: Vec<Comment>,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-struct Activity {
-    comments: Vec<Comment>,
-    review_threads: Vec<Thread>,
-    overview_threads: Vec<Thread>,
-}
-
-/// Everything said in an answer of `pullRequests.activity`, oldest first. Resolved threads and
-/// comments without words stay out.
-#[must_use]
-pub fn conversation(activity: &Value) -> Vec<Said> {
-    let activity = Activity::deserialize(activity).unwrap_or_default();
-    let threads = activity
-        .review_threads
-        .into_iter()
-        .chain(activity.overview_threads)
-        .filter(|thread| !thread.is_resolved)
-        .flat_map(|thread| {
-            let path = thread.path;
-            thread.comments.into_iter().map(move |mut comment| {
-                comment.path.clone_from(&path);
-                comment
-            })
-        });
-    let mut said: Vec<Said> = activity
-        .comments
-        .into_iter()
-        .chain(threads)
-        .filter(|comment| !comment.body.trim().is_empty() || comment.review_state.is_some())
-        .map(|comment| Said {
-            author: comment
-                .author
-                .map_or_else(|| "ghost".to_owned(), |author| author.login),
-            body: comment.body,
-            at: comment.created_at,
-            path: comment.path,
-            review: comment.review_state,
-        })
-        .collect();
-    said.sort_by_key(|said| millis(&said.at));
-    said
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -617,24 +597,6 @@ mod tests {
             json!({"projectId": "p1", "repository": "keeper/lamp", "number": 3,
                 "action": "merge", "mergeMethod": "squash", "expectedHeadSha": "abc"})
         );
-    }
-
-    #[test]
-    fn the_conversation_is_in_order_and_leaves_out_what_is_resolved() {
-        let said = conversation(&json!({
-            "comments": [{"author": {"login": "bea"}, "body": "Second",
-                "createdAt": "2026-01-02T00:00:00Z"}],
-            "reviewThreads": [
-                {"path": "a.rs", "comments": [{"author": null, "body": "First",
-                    "createdAt": "2026-01-01T00:00:00Z"}]},
-                {"path": "b.rs", "isResolved": true, "comments": [{"body": "Done",
-                    "createdAt": "2026-01-01T00:00:00Z"}]},
-            ],
-        }));
-        let words: Vec<_> = said.iter().map(|said| said.body.as_str()).collect();
-        assert_eq!(words, ["First", "Second"]);
-        assert_eq!(said[0].author, "ghost");
-        assert_eq!(said[0].path.as_deref(), Some("a.rs"));
     }
 
     fn mergeable(extra: Value) -> Detail {

@@ -9,57 +9,70 @@ mod calls;
 mod details;
 mod kept;
 mod opened;
+mod outbox;
 mod receive;
 mod run;
+mod wake;
 
 use calls::Followed;
-pub use calls::{Call, Follow, NOT_CONNECTED, NOT_REACHED, News};
+pub use calls::{Call, Follow, NOT_CONNECTED, NOT_REACHED, News, STALLED};
 pub use opened::Beside;
 use opened::Opened;
+use outbox::{Outbox, Wrote};
 use run::Run;
 pub use run::{RunView, Script};
+pub use wake::Wake;
+use wake::{LOOK_EVERY, Wakes};
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use futures_util::{SinkExt as _, StreamExt as _};
+use futures_util::stream::SplitStream;
+use futures_util::{FutureExt as _, StreamExt as _};
 use serde_json::value::RawValue;
 use serde_json::{Map, Value, json};
 use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
-use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
 use tokio_tungstenite::tungstenite::{Error as SocketError, Message as Frame};
 
+use crate::access;
 use crate::attached::{Decoder, File, Source};
 use crate::browser::stream::{Seen, Watch, Watches};
 use crate::catalog::{self, Branch, Catalog};
 use crate::commands;
 use crate::connection::{self, Effect, State, step};
+use crate::details_card::forward::{self, Forward};
 use crate::devices::screen::{self, Screen};
 use crate::dictation;
-use crate::http::{self, HttpError, PROTOCOL};
+use crate::http::{self, HttpError};
+use crate::keys::{Gate, Keys, Socket, Unopened};
 use crate::offline::Keeper;
 use crate::output::Detail;
+use crate::read_aloud;
 use crate::requests::Decision;
-use crate::rpc::{Conversation, Message, Received, Refusal, RequestId, socket_url};
+use crate::rpc::{Conversation, Message, Received, Refusal, RequestId};
 use crate::send::{Outgoing, Sending};
 use crate::shell::{ShellFold, ShellView};
 use crate::store::{Session, Store};
 use crate::thread::{Gap, ThreadFold, ThreadView};
-use crate::transport::{self, Trust};
+use crate::time::Millis;
+use crate::transport::Trust;
 use crate::vcs::{self, Changes};
-use crate::wire::{Capabilities, HistoryPage, ShellItem, ThreadItem, VcsEvent};
+use crate::wire::{HistoryPage, ShellItem, ThreadItem, VcsEvent};
 use details::Details;
 
-const SOCKET_OPEN_TIMEOUT: Duration = Duration::from_secs(15);
 /// The web app's: a `Ping` after this long without a frame…
 const PING_AFTER: Duration = Duration::from_secs(10);
 /// …and no answer for this long is the end of the socket.
 const PING_TIMEOUT: Duration = Duration::from_secs(15);
 /// As long as upstream waits for a message to be taken.
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(60);
+/// Upstream gives the pictures of a message no time limit: a slow link takes what it takes, and a
+/// lost connection ends the wait.
+const UPLOAD_TIMEOUT: Duration = Duration::from_secs(24 * 60 * 60);
+const UPLOAD: &str = "assets.persistChatAttachments";
 
 /// The words of an [`Action::Tell`]. They may be a sign-in: `Debug` never shows a password.
 #[derive(Clone)]
@@ -137,6 +150,8 @@ pub enum Action {
     Close,
     /// Connects now instead of later.
     RetryNow,
+    /// The connection may be dead, or a server that was not there may be.
+    Wake(Wake),
     /// A row of the open thread was opened or closed. While it is open, what the server left out of
     /// its item is in [`View::details`].
     Details {
@@ -207,10 +222,17 @@ pub enum Action {
     },
     /// Dictation. What it hears are [`Event::Voice`].
     Voice(dictation::Ask),
+    /// Reading aloud. What it hears are [`Event::ReadAloud`].
+    ReadAloud(read_aloud::Ask),
     /// Watches a tab of the preview browser. What it says are [`Event::Seen`] with the same number.
     Watch {
         number: u64,
         watch: Watch,
+    },
+    /// A request about who has access. Answered by an [`Event::Access`].
+    Access {
+        number: u64,
+        ask: access::Ask,
     },
     /// Sends input to what an [`Action::Watch`] watches.
     Tell {
@@ -220,10 +242,22 @@ pub enum Action {
     Unwatch {
         number: u64,
     },
+    /// Follows something of a device hub. It is told as [`Event::Seen`] and given up by
+    /// [`Action::Unwatch`].
+    DeviceHub {
+        number: u64,
+        follow: crate::devices::hub::Follow,
+    },
     /// Watches a device's screen. It is told and given up as a tab of the browser is.
     Screen {
         number: u64,
         screen: Screen,
+    },
+    /// A port of the server's machine on this one. It is told and given up as a tab of the
+    /// browser is.
+    Forward {
+        number: u64,
+        forward: Forward,
     },
 }
 
@@ -265,6 +299,11 @@ pub enum Event {
     Streamed { number: u64, news: News },
     /// Of an [`Action::Watch`].
     Seen { number: u64, seen: Seen },
+    /// The answer to an [`Action::Access`].
+    Access {
+        number: u64,
+        answer: Result<access::Reply, Refusal>,
+    },
     /// The answer to an [`Action::Fetch`]. A refusal with [`NOT_REACHED`] can be tried again.
     Fetched {
         number: u64,
@@ -274,6 +313,11 @@ pub enum Event {
     Voice {
         number: u64,
         heard: dictation::Heard,
+    },
+    /// Of an [`Action::ReadAloud`].
+    ReadAloud {
+        number: u64,
+        heard: read_aloud::Heard,
     },
 }
 
@@ -370,8 +414,7 @@ impl Client {
         });
         let (outbox, events) = mpsc::unbounded_channel();
         let worker = Worker {
-            session,
-            trust,
+            gate: Gate::new(session, trust),
             wake: Arc::new(wake),
             inbox,
             publisher,
@@ -379,6 +422,7 @@ impl Client {
             state: State::START,
             shell: ShellFold::default(),
             dictation: dictation::Desk::default(),
+            reading: read_aloud::Desk::default(),
             front: None,
             watched: Vec::new(),
             threads: Vec::new(),
@@ -388,6 +432,8 @@ impl Client {
             followed: Vec::new(),
             kept,
             watches: Watches::default(),
+            wakes: Wakes::default(),
+            hurried: false,
         };
         // Nobody waits for the thread: it ends by itself once the client is gone, and whoever
         // drops the client may be the thread that draws.
@@ -439,8 +485,6 @@ impl Client {
         self.view.wait_for(done).await.ok().map(|view| view.clone())
     }
 }
-
-type Socket = tokio_tungstenite::WebSocketStream<Box<dyn transport::Stream>>;
 
 /// A request without an answer yet. It is sent once, unless it may be asked again.
 struct Command {
@@ -508,8 +552,8 @@ enum Origin {
 }
 
 struct Worker {
-    session: Session,
-    trust: Trust,
+    /// The session, and who is given it.
+    gate: Gate,
     wake: Arc<dyn Fn() + Send + Sync>,
     inbox: mpsc::UnboundedReceiver<Action>,
     publisher: watch::Sender<View>,
@@ -517,6 +561,7 @@ struct Worker {
     state: State,
     shell: ShellFold,
     dictation: dictation::Desk,
+    reading: read_aloud::Desk,
     /// The open thread.
     front: Option<String>,
     /// The threads that stay followed when another one is opened.
@@ -530,6 +575,9 @@ struct Worker {
     /// The copy of the list and the opened threads, when one is kept.
     kept: Option<Keeper>,
     watches: Watches,
+    wakes: Wakes,
+    /// The last failed attempt was followed by a short wait because of a wake.
+    hurried: bool,
 }
 
 /// The app is gone.
@@ -537,11 +585,15 @@ struct Closed;
 
 /// An open socket and the requests on it.
 struct Link {
-    socket: Socket,
+    socket: SplitStream<Socket>,
+    out: Outbox,
     conversation: Conversation,
     shell: RequestId,
     heard: Instant,
-    pinged: Option<Instant>,
+    /// A ping is out: something has to arrive until then.
+    answer_by: Option<Instant>,
+    /// The ping was sent for a [`Wake`].
+    woken: bool,
     /// The server can stream what a command prints.
     follows_output: bool,
     pages: mpsc::UnboundedSender<Page>,
@@ -629,10 +681,20 @@ impl Worker {
     /// Until the time has come or the user asks. Other actions are kept or refused.
     async fn pause(&mut self, until: Option<Instant>) -> Result<connection::Event, Closed> {
         loop {
+            if self.wakes.slept() {
+                return Ok(connection::Event::RetryNow);
+            }
             let deadline = self.commands.iter().map(|command| command.deadline).min();
+            let settling = self.settling();
+            let look = Instant::now() + LOOK_EVERY;
             tokio::select! {
                 action = self.inbox.recv() => match action.ok_or(Closed)? {
                     Action::RetryNow => return Ok(connection::Event::RetryNow),
+                    Action::Wake(wake) => {
+                        if self.wakes.take(wake).is_some() {
+                            return Ok(connection::Event::RetryNow);
+                        }
+                    }
                     Action::Close => {
                         self.give_up();
                         return Err(Closed);
@@ -660,6 +722,7 @@ impl Worker {
                     }
                     Action::CloseRun => self.drop_run(),
                     Action::Call { number, .. } => self.call_offline(number),
+                    Action::Access { number, ask } => self.access(number, ask),
                     Action::Fetch {
                         number,
                         source,
@@ -678,6 +741,7 @@ impl Worker {
                         bytes,
                     } => self.put(number, path, mime, bytes),
                     Action::Voice(ask) => self.voice(ask),
+                    Action::ReadAloud(ask) => self.read_aloud(ask),
                     Action::Follow { number, follow } => self.follow_later(number, follow),
                     Action::Unfollow { number } => {
                         self.unfollow(number);
@@ -688,6 +752,8 @@ impl Worker {
                     | Action::Tell { .. }
                     | Action::Unwatch { .. }
                     | Action::Screen { .. }
+                    | Action::Forward { .. }
+                    | Action::DeviceHub { .. }
                     | Action::BrowserFile { .. }) => self.watching(action),
                     action @ (Action::Decide { .. }
                     | Action::Answer { .. }
@@ -695,6 +761,8 @@ impl Worker {
                 },
                 () = at(until) => return Ok(connection::Event::Due),
                 () = at(deadline) => self.expire(),
+                () = at(settling) => self.publish_shell(),
+                () = tokio::time::sleep_until(look) => {}
             }
         }
     }
@@ -706,11 +774,15 @@ impl Worker {
             reason: reason.to_owned(),
             pair_again,
         };
-        let session = self.session.clone();
-        let trust = self.trust.clone();
-        let opened = connect(&session, &trust);
+        let opened = self.gate.connect();
         tokio::pin!(opened);
+        let mut woken = false;
         let opened = loop {
+            // An attempt that ran into a sleep is likely stuck.
+            if self.wakes.slept() {
+                opened.set(self.gate.connect());
+            }
+            let settling = self.settling();
             tokio::select! {
                 opened = &mut opened => break opened,
                 action = self.inbox.recv() => match action.ok_or(Closed)? {
@@ -733,6 +805,11 @@ impl Worker {
                     | Action::LoadOlder
                     | Action::LoadOlderOf(_)
                     | Action::RetryNow => {}
+                    Action::Wake(wake) => match self.wakes.take(wake) {
+                        Some(Wake::Slept) => opened.set(self.gate.connect()),
+                        // A slow attempt is let finish; a failed one is soon tried again.
+                        other => woken |= other.is_some(),
+                    },
                     Action::Close => {
                         self.give_up();
                         return Err(Closed);
@@ -740,6 +817,7 @@ impl Worker {
                     Action::Keep(done) => self.keep_now(done),
                     Action::CloseRun => self.drop_run(),
                     Action::Call { number, .. } => self.call_offline(number),
+                    Action::Access { number, ask } => self.access(number, ask),
                     Action::Fetch {
                         number,
                         source,
@@ -758,6 +836,7 @@ impl Worker {
                         bytes,
                     } => self.put(number, path, mime, bytes),
                     Action::Voice(ask) => self.voice(ask),
+                    Action::ReadAloud(ask) => self.read_aloud(ask),
                     Action::Follow { number, follow } => self.follow_later(number, follow),
                     Action::Unfollow { number } => {
                         self.unfollow(number);
@@ -768,40 +847,47 @@ impl Worker {
                     | Action::Tell { .. }
                     | Action::Unwatch { .. }
                     | Action::Screen { .. }
+                    | Action::Forward { .. }
+                    | Action::DeviceHub { .. }
                     | Action::BrowserFile { .. }) => self.watching(action),
                     action @ (Action::Decide { .. }
                     | Action::Answer { .. }
                     | Action::Dismiss { .. }) => self.refuse(action),
                 },
+                () = at(settling) => self.publish_shell(),
             }
         };
+        // Not twice in a row, or wakes would undo the longer waits.
+        let hurry = woken && !self.hurried && matches!(opened, Err(Unopened::Failed(_)));
+        self.hurried = hurry;
         let (socket, capabilities) = match opened {
             Ok(opened) => opened,
+            Err(Unopened::Failed(reason)) if hurry => {
+                return Ok(connection::Event::FailedAfterWake { reason });
+            }
             Err(Unopened::Failed(reason)) => return Ok(failed(reason)),
             Err(Unopened::SignIn) => {
                 return Ok(refused(crate::offline::SIGN_IN, true));
             }
             Err(Unopened::OtherServer) => {
-                return Ok(refused("Another server answers at this address now.", true));
+                return Ok(refused(crate::keys::OTHER_SERVER, true));
             }
             Err(Unopened::OtherVersion) => {
                 return Ok(refused("This server speaks another version.", false));
             }
+            // Only a tunnel is told that; the client opens none.
+            Err(error @ Unopened::NothingThere) => return Ok(failed(error.words())),
         };
         let since = Instant::now();
         step(&mut self.state, connection::Event::Opened, 0.0);
+        self.gate.set(true);
         self.publish_connection(Duration::ZERO);
         let (pages, mut incoming) = mpsc::unbounded_channel();
-        let mut link = Link {
-            socket,
-            conversation: Conversation::new(capabilities.ws_ack_window),
-            shell: 0,
-            heard: since,
-            pinged: None,
-            follows_output: capabilities.command_output_streaming == Some(true),
-            pages,
-        };
+        let conversation = Conversation::new(capabilities.ws_ack_window);
+        let mut link = Link::new(socket, conversation, pages);
+        link.follows_output = capabilities.command_output_streaming == Some(true);
         let ended = self.converse(&mut link, &mut incoming).await;
+        self.gate.set(false);
         if let Some(kept) = &mut self.kept {
             kept.flush();
         }
@@ -818,13 +904,14 @@ impl Worker {
         }
         match ended {
             Ended::Closed => {
-                let _ = link.socket.close(None).await;
+                link.out.close().await;
                 Err(Closed)
             }
             Ended::Lost(reason) => Ok(connection::Event::Failed {
                 reason,
                 held: Some(since.elapsed()),
             }),
+            Ended::Stale => Ok(connection::Event::Stale),
         }
     }
 
@@ -837,25 +924,29 @@ impl Worker {
             return ended;
         }
         loop {
+            if self.wakes.slept()
+                && let Err(ended) = self.probe(link, Wake::Slept).await
+            {
+                return ended;
+            }
+            // While a long message goes out, what was pressed since has not left yet.
             let deadline = self.commands.iter().map(|command| command.deadline).min();
-            let silence = match link.pinged {
-                Some(pinged) => pinged + PING_TIMEOUT,
-                None => link.heard + PING_AFTER,
-            };
+            let deadline = deadline.filter(|_| !link.out.busy());
+            let silence = link.answer_by.unwrap_or(link.heard + PING_AFTER);
             let write = self.kept.as_ref().and_then(Keeper::due);
+            let settling = self.settling();
+            // Streams that failed.
+            let again = [self.threads_again_at(), self.follows_again_at()];
+            let again = again.into_iter().flatten().min();
             let step = tokio::select! {
-                frame = link.socket.next() => {
-                    link.heard = Instant::now();
-                    link.pinged = None;
-                    match frame {
-                        Some(Ok(Frame::Text(text))) => self.receive(link, &text).await,
-                        Some(Ok(Frame::Close(_))) | None => {
-                            Err(Ended::Lost("The server closed the connection.".to_owned()))
-                        }
-                        Some(Ok(_)) => Ok(()),
-                        Some(Err(error)) => Err(Ended::Lost(error.to_string())),
+                frame = link.socket.next() => self.hear(link, frame).await,
+                Some(wrote) = link.out.wrote.recv() => match wrote {
+                    Wrote::Long => {
+                        self.start_over();
+                        Ok(())
                     }
-                }
+                    Wrote::Broke(reason) => Err(Ended::Lost(reason)),
+                },
                 action = self.inbox.recv() => match action {
                     Some(action) => self.act(link, action).await,
                     None => Err(Ended::Closed),
@@ -865,27 +956,70 @@ impl Worker {
                     Ok(())
                 }
                 () = tokio::time::sleep_until(silence) => {
-                    if link.pinged.is_some() {
-                        Err(Ended::Lost("The server stopped answering.".to_owned()))
-                    } else {
-                        link.pinged = Some(Instant::now());
+                    // What has arrived meanwhile counts first.
+                    if let Some(frame) = link.socket.next().now_or_never() {
+                        self.hear(link, frame).await
+                    } else if link.answer_by.is_none() {
+                        link.answer_by = Some(Instant::now() + PING_TIMEOUT);
                         link.send(Conversation::ping()).await
+                    } else if link.out.holds() > Instant::now() {
+                        link.answer_by = Some(link.out.holds());
+                        Ok(())
+                    } else if link.woken {
+                        Err(Ended::Stale)
+                    } else {
+                        Err(Ended::Lost("The server stopped answering.".to_owned()))
                     }
                 }
                 () = at(deadline) => {
                     self.expire();
                     Ok(())
                 }
+                () = at(again) => match self.ask_threads_again(link).await {
+                    Ok(()) => self.ask_follows_again(link).await,
+                    ended => ended,
+                },
                 () = at(write) => {
                     if let Some(kept) = &mut self.kept {
                         kept.write_due();
                     }
                     Ok(())
                 }
+                () = at(settling) => {
+                    self.publish_shell();
+                    Ok(())
+                }
             };
             if let Err(ended) = step {
                 return ended;
             }
+        }
+    }
+
+    /// What came from the server.
+    async fn hear(
+        &mut self,
+        link: &mut Link,
+        frame: Option<Result<Frame, SocketError>>,
+    ) -> Result<(), Ended> {
+        link.heard = Instant::now();
+        link.answer_by = None;
+        link.woken = false;
+        match frame {
+            Some(Ok(Frame::Text(text))) => self.receive(link, &text).await,
+            Some(Ok(Frame::Close(_))) | None => {
+                Err(Ended::Lost("The server closed the connection.".to_owned()))
+            }
+            Some(Ok(_)) => Ok(()),
+            Some(Err(error)) => Err(Ended::Lost(error.to_string())),
+        }
+    }
+
+    /// A long message has left: what waited behind it has its minute from now.
+    fn start_over(&mut self) {
+        let again = Instant::now() + COMMAND_TIMEOUT;
+        for command in &mut self.commands {
+            command.deadline = command.deadline.max(again);
         }
     }
 
@@ -900,6 +1034,10 @@ impl Worker {
         // Not what has waited too long, say while the machine slept.
         self.expire();
         for command in &mut self.commands {
+            if command.method == UPLOAD {
+                command.deadline = Instant::now() + UPLOAD_TIMEOUT;
+                command.until = None;
+            }
             command.send(link).await?;
         }
         self.follow_again(link).await
@@ -924,11 +1062,10 @@ impl Worker {
 
     /// Gets a file beside the socket, which it does not need.
     fn get(&self, number: u64, source: Source, decode: Decoder) {
-        let (origin, trust) = (self.session.origin.clone(), self.trust.clone());
+        let keys = self.gate.keys();
         let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
-        let token = self.session.token.clone();
         tokio::spawn(async move {
-            let file = fetch(&origin, &trust, &token, source, decode).await;
+            let file = fetch(&keys, source, decode).await;
             // Nobody listens when the app is closing.
             let _ = events.send(Event::Fetched { number, file });
             wake();
@@ -955,24 +1092,47 @@ impl Worker {
     /// Dictation, beside the socket.
     fn voice(&mut self, ask: dictation::Ask) {
         let wires = dictation::Wires {
-            session: self.session.clone(),
-            trust: self.trust.clone(),
+            keys: self.gate.keys(),
             events: self.events.clone(),
             wake: Arc::clone(&self.wake),
         };
         self.dictation.take(ask, wires);
     }
 
+    /// Reading aloud, beside the socket.
+    fn read_aloud(&mut self, ask: read_aloud::Ask) {
+        let wires = dictation::Wires {
+            keys: self.gate.keys(),
+            events: self.events.clone(),
+            wake: Arc::clone(&self.wake),
+        };
+        self.reading.take(ask, wires);
+    }
+
     /// Sends a file beside the socket.
     fn put(&self, number: u64, path: String, mime: &'static str, bytes: Arc<[u8]>) {
-        let (origin, trust) = (self.session.origin.clone(), self.trust.clone());
+        let keys = self.gate.keys();
         let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
         tokio::spawn(async move {
-            let sent = http::send_file(&origin, &trust, &path, mime, &bytes).await;
+            // The path carries what allows the upload, and the bytes are the person's.
+            let sent = http::send_file(&keys, &path, mime, &bytes).await;
             let answer = sent.map_err(|error| calls::not_reached(&error.to_string()));
             let answer = answer.map(|()| Value::Null);
             // Nobody listens when the app is closing.
             let _ = events.send(Event::Answered { number, answer });
+            wake();
+        });
+    }
+
+    /// A request about who has access, beside the socket. Without a connection it fails: what a
+    /// person pressed is not done later.
+    fn access(&self, number: u64, ask: access::Ask) {
+        let keys = self.gate.keys();
+        let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
+        tokio::spawn(async move {
+            let answer = access::ask(&keys, &ask).await;
+            // Nobody listens when the app is closing.
+            let _ = events.send(Event::Access { number, answer });
             wake();
         });
     }
@@ -982,22 +1142,38 @@ impl Worker {
         match action {
             Action::Watch { number, watch } => {
                 let tell = self.seen(number);
-                (self.watches).start(number, &self.session, &self.trust, watch, tell);
+                (self.watches).start(number, self.gate.keys(), watch, tell);
             }
             Action::Screen { number, screen } => {
                 let tell = Arc::new(self.seen(number));
                 let (outbox, inbox) = tokio::sync::mpsc::unbounded_channel();
                 self.watches.add(number, outbox);
-                let (session, trust) = (self.session.clone(), self.trust.clone());
-                tokio::spawn(screen::run(session, trust, screen, inbox, tell));
+                tokio::spawn(screen::run(self.gate.keys(), screen, inbox, tell));
+            }
+            Action::Forward { number, forward } => {
+                let tell = Arc::new(self.seen(number));
+                let (outbox, inbox) = tokio::sync::mpsc::unbounded_channel();
+                self.watches.add(number, outbox);
+                tokio::spawn(forward::run(self.gate.keys(), forward, inbox, tell));
+            }
+            Action::DeviceHub { number, follow } => {
+                let tell = Arc::new(self.seen(number));
+                let (outbox, inbox) = tokio::sync::mpsc::unbounded_channel();
+                self.watches.add(number, outbox);
+                tokio::spawn(crate::devices::hub::run(
+                    self.gate.keys(),
+                    follow,
+                    inbox,
+                    tell,
+                ));
             }
             Action::Tell { number, message } => self.watches.send(number, message.0),
             Action::Unwatch { number } => self.watches.stop(number),
             Action::BrowserFile { number, job } => {
                 let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
-                let (session, trust) = (self.session.clone(), self.trust.clone());
+                let keys = self.gate.keys();
                 tokio::spawn(async move {
-                    let answer = crate::browser_files::run(session, trust, job).await;
+                    let answer = crate::browser_files::run(keys, job).await;
                     // Nobody listens when the app is closing.
                     let _ = events.send(Event::Answered { number, answer });
                     wake();
@@ -1043,17 +1219,53 @@ impl Worker {
         self.run = None;
         self.publish_run();
     }
+
+    /// The list as it is now, with what is seen of it now ([`ShellFold::observe`]).
+    fn publish_shell(&mut self) {
+        self.shell.observe(wall());
+        let shell = Arc::new(self.shell.view());
+        self.publish(|view| view.shell = shell);
+    }
+
+    /// When a thread that stopped working has been waited for long enough.
+    fn settling(&self) -> Option<Instant> {
+        let left = self.shell.due()? - wall();
+        Some(Instant::now() + Duration::from_millis(u64::try_from(left).unwrap_or_default()))
+    }
 }
 
 enum Ended {
     Closed,
     Lost(String),
+    /// A wake found the socket dead: another one is opened at once.
+    Stale,
 }
 
 impl Link {
+    fn new(socket: Socket, conversation: Conversation, pages: mpsc::UnboundedSender<Page>) -> Self {
+        let (sink, socket) = socket.split();
+        Self {
+            socket,
+            out: Outbox::new(sink),
+            conversation,
+            shell: 0,
+            heard: Instant::now(),
+            answer_by: None,
+            woken: false,
+            follows_output: false,
+            pages,
+        }
+    }
+
     async fn send(&mut self, text: String) -> Result<(), Ended> {
-        let sent = self.socket.send(Frame::text(text)).await;
-        sent.map_err(|error| Ended::Lost(error.to_string()))
+        if self.out.send(text) {
+            return Ok(());
+        }
+        let why = match self.out.wrote.try_recv() {
+            Ok(Wrote::Broke(reason)) => reason,
+            _ => "The server closed the connection.".to_owned(),
+        };
+        Err(Ended::Lost(why))
     }
 
     async fn request(&mut self, method: &str, payload: &Value) -> Result<RequestId, Ended> {
@@ -1077,19 +1289,20 @@ impl Command {
     }
 }
 
+/// The time of day, as the server's dates count it.
+fn wall() -> Millis {
+    let since = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
+    since.map_or(0, |since| {
+        Millis::try_from(since.as_millis()).unwrap_or(Millis::MAX)
+    })
+}
+
 /// Never, without a time.
 async fn at(time: Option<Instant>) {
     match time {
         Some(time) => tokio::time::sleep_until(time).await,
         None => std::future::pending().await,
     }
-}
-
-enum Unopened {
-    Failed(String),
-    SignIn,
-    OtherServer,
-    OtherVersion,
 }
 
 /// The command of an answer to an approval or a question.
@@ -1125,74 +1338,43 @@ fn answer_command(action: Action, id: &str) -> Option<(Value, Origin)> {
     })
 }
 
-async fn connect(session: &Session, trust: &Trust) -> Result<(Socket, Capabilities), Unopened> {
-    let environment = http::environment_trusting(&session.origin, trust).await;
-    let environment = environment.map_err(|error| Unopened::Failed(error.to_string()))?;
-    // Before the token is sent anywhere.
-    if environment.environment_id != session.environment_id {
-        return Err(Unopened::OtherServer);
-    }
-    if environment.orchestration_protocol_version != Some(PROTOCOL) {
-        return Err(Unopened::OtherVersion);
-    }
-    let failed = |error: &dyn std::fmt::Display| Unopened::Failed(error.to_string());
-    let mut request = socket_url(&session.origin)
-        .into_client_request()
-        .map_err(|error| failed(&error))?;
-    let bearer = format!("Bearer {}", session.token)
-        .parse()
-        .map_err(|error| failed(&error))?;
-    request.headers_mut().insert("authorization", bearer);
-    let url = url::Url::parse(&session.origin).map_err(|error| failed(&error))?;
-    let opened = async {
-        let stream = transport::open(&url, trust)
-            .await
-            .map_err(SocketError::Io)?;
-        tokio_tungstenite::client_async(request, stream).await
-    };
-    let opened = tokio::time::timeout(SOCKET_OPEN_TIMEOUT, opened).await;
-    match opened {
-        Ok(Ok((socket, _))) => Ok((socket, environment.capabilities)),
-        Ok(Err(SocketError::Http(answer))) if matches!(answer.status().as_u16(), 401 | 403) => {
-            Err(Unopened::SignIn)
-        }
-        // Without the library's "IO error:" before what `transport` says.
-        Ok(Err(SocketError::Io(error))) => Err(failed(&error)),
-        Ok(Err(error)) => Err(failed(&error)),
-        Err(_) => Err(Unopened::Failed("The server did not answer.".to_owned())),
-    }
-}
-
-async fn fetch(
-    origin: &str,
-    trust: &Trust,
-    token: &str,
-    source: Source,
-    decode: Decoder,
-) -> Result<File, Refusal> {
+async fn fetch(keys: &Keys, source: Source, decode: Decoder) -> Result<File, Refusal> {
     let bytes: Arc<[u8]> = match source {
         Source::File(bytes) => bytes,
-        Source::Own(path) => match http::own_file(origin, trust, &path, token).await {
+        // As a browser's broken picture, whatever went wrong: it is not asked again by itself.
+        Source::Web(address) => match http::foreign(&address, keys.trust()).await {
             Ok(bytes) => bytes.into(),
-            Err(error) => return Err(calls::not_reached(&error.to_string())),
-        },
-        Source::Path(path) => match http::file(origin, trust, &path).await {
-            Ok(bytes) => bytes.into(),
-            // Only the server's "no" is one; everything else can be tried again.
-            Err(error @ HttpError::SignInRefused) => {
+            Err(error) => {
                 return Err(Refusal {
                     tag: String::new(),
                     text: error.to_string(),
                 });
             }
-            Err(HttpError::Status(status)) if status.is_client_error() => {
-                return Err(Refusal {
-                    tag: String::new(),
-                    text: status.to_string(),
-                });
-            }
+        },
+        Source::Own(path) => match http::own_file(keys, &path).await {
+            Ok(bytes) => bytes.into(),
             Err(error) => return Err(calls::not_reached(&error.to_string())),
         },
+        // The path was signed for this session.
+        Source::Path(path) => {
+            match http::file(keys, &path).await {
+                Ok(bytes) => bytes.into(),
+                // Only the server's "no" is one; everything else can be tried again.
+                Err(error @ HttpError::SignInRefused) => {
+                    return Err(Refusal {
+                        tag: String::new(),
+                        text: error.to_string(),
+                    });
+                }
+                Err(HttpError::Status(status)) if status.is_client_error() => {
+                    return Err(Refusal {
+                        tag: String::new(),
+                        text: status.to_string(),
+                    });
+                }
+                Err(error) => return Err(calls::not_reached(&error.to_string())),
+            }
+        }
     };
     let given = Arc::clone(&bytes);
     // Takes a while for a large photo.

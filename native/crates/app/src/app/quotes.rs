@@ -26,12 +26,14 @@ pub struct State {
     /// Where "Cite" shows, for its shortcut: the comment opens there.
     pub at: std::cell::Cell<[f32; 2]>,
     pub editor: Option<Editor>,
+    /// The chip of a comment on lines whose card is open, and where it was pressed.
+    pub peek: Option<(String, [f32; 2])>,
 }
 
 /// The comment of one chip, while it is written.
 pub struct Editor {
     /// Which chip: the link it stands for.
-    link: String,
+    pub(super) link: String,
     pub quote: Quote,
     pub comment: TextEdit,
     /// Of a chip "Cite" has just made, so that "Cancel" takes it out again: whether a blank was put
@@ -77,12 +79,16 @@ fn place(path: &str, item: &str, text: &str) -> Vec<usize> {
         return Vec::new();
     };
     // An answer with tables is drawn in parts that count their blocks anew.
-    let before: usize = match rest.strip_prefix(':').and_then(|part| part.parse().ok()) {
-        Some(part) => (crate::tables::parts(text).iter().take(part))
-            .map(|one| quotes::blocks(one.words))
-            .sum(),
-        None => 0,
-    };
+    let part = rest
+        .strip_prefix(':')
+        .and_then(|part| part.parse::<usize>().ok());
+    let before = part
+        .and_then(|part| crate::answer::texts(text).get(part).copied())
+        .map_or(0, |words| {
+            // The part is a slice of the answer: what stands before it is counted as one text.
+            let at = words.as_ptr() as usize - text.as_ptr() as usize;
+            quotes::blocks(&text[..at])
+        });
     let number = |step: &str, kind: &str| step.strip_prefix(kind)?.parse::<usize>().ok();
     let Some(block) = steps.by_ref().find_map(|step| number(step, "b")) else {
         return Vec::new();
@@ -159,6 +165,50 @@ impl Main {
     /// Shows written words in the message field.
     pub(crate) fn set_draft_words(&mut self, words: &str) {
         put(&mut self.draft, words);
+    }
+
+    /// The thread's own draft while the field holds something else: a queued message's words, or
+    /// the answer to the agent's question. None while the field is the draft.
+    pub(super) fn words_aside(&self) -> Option<&str> {
+        let answering = || self.asking.as_ref().map(|asking| asking.kept.as_str());
+        self.own_words_while_editing().or_else(answering)
+    }
+
+    /// [`Main::words_aside`], to be changed.
+    pub(super) fn words_aside_mut(&mut self) -> Option<&mut String> {
+        if self.editing_queued().is_some() {
+            return self.kept_while_editing();
+        }
+        self.asking.as_mut().map(|asking| &mut asking.kept)
+    }
+
+    /// The words of the thread's own draft, wherever they are.
+    pub(super) fn own_draft_words(&self) -> String {
+        match self.words_aside() {
+            Some(words) => words.to_owned(),
+            None => self.draft_words(),
+        }
+    }
+
+    /// Changes the thread's own draft: what is added to the message from elsewhere never goes
+    /// into an answer or a queued message's words.
+    pub(super) fn in_own_draft(&mut self, change: impl FnOnce(&mut TextEdit)) {
+        match self.words_aside_mut() {
+            Some(words) => in_words(words, change),
+            None => change(&mut self.draft),
+        }
+    }
+
+    /// Says where something went that is not to be seen in the field.
+    pub(super) fn say_kept_aside(&mut self) {
+        let after = if self.editing_queued().is_some() {
+            "It is kept apart from the queued message and is in the field again after the edit."
+        } else if self.asking.is_some() {
+            "It is kept apart from your answer and is in the field again after the question."
+        } else {
+            return;
+        };
+        self.notify(Notice::info("Added to your message").text(after));
     }
 
     /// The text selection changed: `parts` of the texts keyed in `paths`, or none while nothing is
@@ -250,20 +300,23 @@ impl Main {
     /// Puts a link into the message field at the caret, as a chip that says `label`.
     pub(super) fn insert_reference(&mut self, link: &str, label: &str) {
         self.close_comment();
-        let (caret, _) = self.draft.range();
-        let words = self.draft_words();
-        let in_words = written_before(&self.draft, caret).len();
-        let (range, lead) = quotes::reference_insertion(&words, in_words);
-        self.draft.set_selection(caret, caret + range.len());
-        if !lead.is_empty() {
-            self.draft.insert(lead);
-        }
-        self.draft.insert_pill(link.to_owned(), &chip(label));
-        self.draft.insert(" ");
+        self.in_own_draft(|draft| {
+            let (caret, _) = draft.range();
+            let words = written(draft);
+            let in_words = written_before(draft, caret).len();
+            let (range, lead) = quotes::reference_insertion(&words, in_words);
+            draft.set_selection(caret, caret + range.len());
+            if !lead.is_empty() {
+                draft.insert(lead);
+            }
+            draft.insert_pill(link.to_owned(), &chip(label));
+            draft.insert(" ");
+        });
+        self.say_kept_aside();
     }
 
     /// Whether the field takes words now.
-    pub(super) fn takes_quote(&self) -> bool {
+    pub(crate) fn takes_quote(&self) -> bool {
         let asked = self.question().zip(self.ask());
         let Some((asked, ask)) = asked else {
             return true;
@@ -275,9 +328,10 @@ impl Main {
     /// A press on a quote's chip opens its comment. False for a chip of something else.
     pub fn open_comment(&mut self, link: &str, at: [f32; 2]) -> bool {
         let Some(found) = quotes::collect(link).into_iter().next() else {
-            return false;
+            return self.peek_line_comment(link, at);
         };
         self.close_comment();
+        self.quotes.peek = None;
         let said = found.quote.comment.clone().unwrap_or_default();
         let mut comment = TextEdit::new(said.as_str());
         comment.set_caret(said.len());
@@ -302,6 +356,7 @@ impl Main {
             return false;
         }
         let next = editor.quote.with_comment(&editor.comment.text);
+        let (was, changed) = (editor.link.clone(), editor.changed());
         let found = { self.draft.pills() }.find(|(_, link)| *link == editor.link);
         let range = found.map(|(range, _)| range);
         if let Some(range) = range
@@ -318,6 +373,24 @@ impl Main {
             self.draft.set_caret(caret);
         }
         self.quotes.editor = None;
+        if changed {
+            self.comment_moved(&was, &next);
+        }
+        true
+    }
+
+    /// Gives the chip with this link another comment. False when the field has no such chip.
+    pub(super) fn replace_chip(&mut self, link: &str, next: &Quote) -> bool {
+        let found = { self.draft.pills() }.find(|(_, one)| *one == link);
+        let Some(range) = found.map(|(range, _)| range) else {
+            return false;
+        };
+        let (start, end) = self.draft.range();
+        let after = self.draft.text.len() - end.max(start).max(range.end);
+        self.draft
+            .replace_with_pill(range, next.link(), &chip(&next.label()));
+        let caret = self.draft.text.len().saturating_sub(after);
+        self.draft.set_caret(caret);
         true
     }
 
@@ -342,6 +415,7 @@ impl Main {
 
     /// "Discard": a chip that "Cite" has just made goes with it.
     pub fn discard_comment(&mut self) {
+        self.cancel_comment_dictation();
         let Some(editor) = self.quotes.editor.take() else {
             return;
         };
@@ -361,6 +435,7 @@ impl Main {
 
     /// A press beside the popover, or another thread: what was written is kept.
     pub fn close_comment(&mut self) {
+        self.comment_closes();
         let Some(editor) = &self.quotes.editor else {
             return;
         };
@@ -372,11 +447,31 @@ impl Main {
         }
     }
 
+    /// A press beside the popover. While it is dictated, it stays until it has the words.
+    pub fn dismiss_comment(&mut self) {
+        if !self.comment_waits(false) {
+            self.close_comment();
+        }
+    }
+
+    /// "Save", and "Save and send".
+    pub fn submit_comment(&mut self, send: bool, tx: &mut Tx) {
+        if self.comment_waits(send) {
+            return;
+        }
+        if send {
+            self.send_comment(tx);
+        } else {
+            self.save_comment();
+        }
+    }
+
     /// Leaving the thread: what was written about a quote goes with the draft.
     pub(super) fn leave_quotes(&mut self) {
         self.close_comment();
         self.quotes.editor = None;
         self.quotes.cited = None;
+        self.quotes.peek = None;
     }
 
     /// "Save and send".
@@ -392,9 +487,18 @@ impl Main {
     }
 }
 
+/// Changes written words that are in no field, as if they were in one.
+fn in_words(words: &mut String, change: impl FnOnce(&mut TextEdit)) {
+    let mut edit = TextEdit::new("");
+    put(&mut edit, words);
+    change(&mut edit);
+    *words = written(&edit);
+}
+
 /// The links in a field that are not chips yet become chips; the caret stays where it was.
 pub(crate) fn links_to_chips(edit: &mut TextEdit) {
-    let marks = ["](t3-citation:", "](t3-context:"];
+    // The last is how a saved key's reference ends.
+    let marks = ["](t3-citation:", "](t3-context:", "never print it)"];
     let raw = marks.iter().any(|mark| edit.text.contains(mark));
     if !raw || quotes::chips(&edit.text).is_empty() {
         return;

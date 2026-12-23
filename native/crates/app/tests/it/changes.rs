@@ -15,7 +15,7 @@ use talia_native_client::{Event, Store};
 use talia_native_testing::{Home, PATIENCE, Server};
 
 use crate::server::{command_of, now, until};
-use crate::{FRAME, enter, scene, settle};
+use crate::{FRAME, beside, enter, scene, settle};
 
 fn says(runtime: &rune::Runtime<talia_native::app::App>, label: &str) -> bool {
     let elements = runtime.elements();
@@ -30,18 +30,19 @@ fn a_finished_turn_says_how_many_lines_it_changed() {
 }
 
 #[test]
-fn the_row_of_the_changes_opens_the_panel_and_its_last_tab_closes_it() {
+fn the_row_of_the_changes_opens_the_diff_beside_the_thread() {
     let mut runtime = scene("tools");
-    assert!(runtime.find("right-panel").is_none());
+    assert!(beside::shown(&runtime).is_empty());
     runtime.click("changes");
     settle(&mut runtime);
-    assert!(runtime.find("right-panel").is_some());
-    assert!(runtime.find("tab:diff").is_some());
-    // The panel is where the card was.
+    assert!(!beside::shown(&runtime).is_empty());
+    assert!(beside::tab(&runtime, "diff").is_some());
+    // It is where the card was.
     assert!(runtime.find("details").is_none());
-    runtime.click("tab:diff/close");
+    let tab = beside::tab(&runtime, "diff").expect("the tab");
+    runtime.click(&format!("{tab}/tab/close"));
     settle(&mut runtime);
-    assert!(runtime.find("right-panel").is_none());
+    assert!(beside::shown(&runtime).is_empty());
     assert!(runtime.find("details").is_some());
 }
 
@@ -56,36 +57,31 @@ fn tabs_are_switched_closed_and_kept_with_their_thread() {
         main.open_surface(Surface::Diff);
     });
     settle(&mut runtime);
-    let tabs = |runtime: &rune::Runtime<App>| {
-        let main = runtime.state.main().expect("the main screen");
-        let (all, shown) = main.panel_tabs().expect("the panel");
-        let all: Vec<String> = all.iter().map(Surface::title).collect();
-        (all, shown.map(Surface::title))
-    };
-    let all = vec!["Diff".to_owned(), "signal.rs".to_owned()];
-    assert_eq!(tabs(&runtime), (all.clone(), Some("Diff".to_owned())));
-    runtime.click("tab:file:src/signal.rs");
+    let tabs = |runtime: &rune::Runtime<App>| (beside::tabs(runtime), beside::shown(runtime));
+    let (diff, file) = ("diff".to_owned(), "file:src/signal.rs".to_owned());
+    let all = vec![diff.clone(), file.clone()];
+    assert_eq!(tabs(&runtime), (all.clone(), vec![diff.clone()]));
+    let tab = beside::tab(&runtime, &file).expect("the file's tab");
+    runtime.click(&tab);
     settle(&mut runtime);
-    assert_eq!(tabs(&runtime), (all, Some("signal.rs".to_owned())));
+    assert_eq!(tabs(&runtime), (all.clone(), vec![file.clone()]));
 
-    // Another thread has its own panel.
+    // Another thread has its own, and these come back with theirs.
     runtime.click("t4/card");
     settle(&mut runtime);
-    assert!(runtime.find("right-panel").is_none());
+    assert!(beside::shown(&runtime).is_empty());
     runtime.click("t1/card");
     settle(&mut runtime);
+    assert_eq!(tabs(&runtime), (all, vec![file]));
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
         main.close_surface("file:src/signal.rs");
     });
-    assert_eq!(
-        tabs(&runtime),
-        (vec!["Diff".to_owned()], Some("Diff".to_owned()))
-    );
+    assert_eq!(tabs(&runtime), (vec![diff.clone()], vec![diff]));
 }
 
 #[test]
-fn keys_open_and_close_the_panel() {
+fn keys_open_and_close_the_diff() {
     let mut runtime = scene("tools");
     let press = |runtime: &mut rune::Runtime<App>, letter: &str| {
         let mut event = KeyEvent::from(Key::Text(letter.to_owned()));
@@ -95,12 +91,12 @@ fn keys_open_and_close_the_panel() {
         settle(runtime);
     };
     press(&mut runtime, "d");
-    assert!(runtime.find("tab:diff").is_some());
+    assert!(beside::tab(&runtime, "diff").is_some());
     press(&mut runtime, "d");
-    assert!(runtime.find("right-panel").is_none());
+    assert!(beside::shown(&runtime).is_empty());
     press(&mut runtime, "d");
     press(&mut runtime, "w");
-    assert!(runtime.find("right-panel").is_none());
+    assert!(beside::shown(&runtime).is_empty());
 }
 
 /// Presses the element that says this.
@@ -257,6 +253,8 @@ fn a_turn_is_read_as_one_patch() {
             ready: true,
             totals: Totals::default(),
             completed: None,
+            files: Vec::new(),
+            cut: false,
         };
         thread.turns = vec![turn(1), turn(2)].into();
         main.show_at_once(view);
@@ -579,35 +577,6 @@ fn the_card_opens_the_diff_at_the_last_general_scope() {
 }
 
 #[test]
-fn the_panel_is_dragged_wider_and_narrower() {
-    let mut runtime = scene("panel");
-    let width = |runtime: &Runtime<App>| {
-        let elements = runtime.elements();
-        let panel = elements
-            .iter()
-            .find(|one| one.path.ends_with("/right-panel"));
-        panel.expect("the panel").rect[2]
-    };
-    let drag = |runtime: &mut Runtime<App>, by: f32| {
-        let (x, y) = runtime.find("panel-resize").expect("the bar");
-        runtime.pointer_down(x, y);
-        runtime.pointer_move(x + by, y);
-        runtime.pointer_up(x + by, y);
-        settle(runtime);
-    };
-    let before = width(&runtime);
-    drag(&mut runtime, -100.0);
-    assert!((width(&runtime) - before - 100.0).abs() < 1.0);
-    // Neither column gets narrower than can be read.
-    drag(&mut runtime, 900.0);
-    assert!((width(&runtime) - 420.0).abs() < 1.0, "{}", width(&runtime));
-    drag(&mut runtime, -900.0);
-    let widest = width(&runtime);
-    drag(&mut runtime, -100.0);
-    assert!(widest > before && (width(&runtime) - widest).abs() < 1.0);
-}
-
-#[test]
 fn the_list_beside_the_diff_opens_files_and_folders() {
     let mut runtime = scene("panel");
     assert!(runtime.find("diff-tree").is_none());
@@ -617,7 +586,7 @@ fn the_list_beside_the_diff_opens_files_and_folders() {
     assert!(says(&runtime, "Collapse notes.txt"));
     assert_eq!(asked(&runtime, PREVIEW)["file"]["path"], "notes.txt");
     assert_eq!(
-        main_of(&runtime).changes.picked.as_deref(),
+        main_of(&runtime).diff().picked.as_deref(),
         Some("notes.txt")
     );
     // Picking an open file leaves it open.
@@ -837,7 +806,7 @@ fn a_large_diff_is_read_whole() {
             .map(|file| file.entry.path.as_str())
             .collect();
         assert_eq!(cut, ["huge.rs"]);
-        let files = main.changes.diff.files();
+        let files = main.diff().view.files();
         let lines = files.iter().map(rune_kit::diff::FileDiff::additions);
         (files.len(), lines.sum::<usize>())
     };
@@ -862,4 +831,25 @@ fn a_large_diff_is_read_whole() {
     assert_eq!(drawn(&runtime), (files, lines_drawn));
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+#[test]
+fn an_edit_opens_its_own_diff() {
+    // The scene's turn has its steps open, the edit among them.
+    let mut runtime = scene("tools");
+    assert!(says(&runtime, "9 additions, 4 deletions"));
+    runtime.click("open-diff");
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).diff_scope(), Scope::Call);
+    let payload = asked(&runtime, "orchestration.getTurnItem");
+    assert_eq!(payload["itemId"], "edit");
+    assert!(payload["threadId"].is_string(), "{payload}");
+
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        diff_scenes::answer_call(main);
+    });
+    settle(&mut runtime);
+    assert_eq!(paths(&runtime), ["src/signal.rs"]);
+    assert!(says(&runtime, "Collapse src/signal.rs"));
 }

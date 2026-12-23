@@ -1,0 +1,888 @@
+//! What is written on a pull request's page: reviews and comments, replies, resolving and
+//! reactions.
+
+use std::collections::{HashMap, HashSet};
+use std::time::Duration;
+
+use rune::TextEdit;
+use serde_json::{Value, json};
+use talia_native_client::commits::{pulls, refusal_words};
+use talia_native_client::pull_talk::{self, Drafts};
+use talia_native_client::reactions::{self, Reaction};
+use talia_native_client::time::Millis;
+use talia_native_client::{Call, Refusal, Store, pull_review};
+
+use super::Main;
+use super::commits::pulls::Shown;
+use super::notices::Notice;
+
+/// How long "close with comment" waits for its second press, and how soon it takes one, as the
+/// merge button does.
+const ASKS_FOR: Millis = 3_000;
+const TOO_SOON: Millis = 400;
+
+/// The host's work, which can take a while.
+const WITHIN: Duration = Duration::from_secs(120);
+
+const COMMENT: &str = "pullRequests.comment";
+const REVIEW: &str = "pullRequests.submitReview";
+const REPLY: &str = "pullRequests.replyToThread";
+const RESOLVE: &str = "pullRequests.setThreadResolution";
+const REACT: &str = "pullRequests.setReaction";
+const UPDATE_COMMENT: &str = "pullRequests.updateComment";
+
+/// The composer's verdicts, as a draft names them.
+const MODES: [&str; 3] = ["comment", "approve", "request-changes"];
+
+/// What one request of a page is for: one at a time of each.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+enum Slot {
+    Composer,
+    Thread(String),
+}
+
+/// A reaction pressed and not yet read back.
+struct Pressed {
+    content: &'static str,
+    wanted: bool,
+    number: u64,
+    saved: bool,
+}
+
+/// A comment being rewritten.
+struct Rewrite {
+    field: TextEdit,
+    /// What the host had when the rewriting began, or when it was last found changed.
+    from: String,
+    /// What the host was found to have instead, which is shown before anything goes over it, and
+    /// when.
+    changed: Option<(String, Millis)>,
+}
+
+/// By page; what is typed stays while the app runs.
+#[derive(Default)]
+pub struct State {
+    blank: TextEdit,
+    modes: HashMap<String, &'static str>,
+    /// The comments' words.
+    drafts: HashMap<String, TextEdit>,
+    /// The reviews' summaries.
+    summaries: HashMap<String, TextEdit>,
+    /// The page whose "close with comment" was pressed once, the words it was pressed for, and
+    /// when.
+    closing: Option<(String, String, Millis)>,
+    /// Comments being rewritten, by page and id; the words stay while the app runs.
+    rewrites: HashMap<(String, String), Rewrite>,
+    /// The comment whose field is open, by page.
+    editing: HashMap<String, String>,
+    /// By page and thread.
+    replies: HashMap<(String, String), TextEdit>,
+    /// The thread whose reply field is open, by page.
+    replying: HashMap<String, String>,
+    /// Resolved threads that were opened.
+    unfolded: HashSet<(String, String)>,
+    sending: HashMap<(String, Slot), u64>,
+    /// By page and subject ("" for the description).
+    pressed: HashMap<(String, String), Vec<Pressed>>,
+    /// The "add a reaction" menu that is open: its page and its button's key.
+    reacting: Option<(String, String)>,
+    store: Option<Store>,
+    environment: String,
+    /// The drafts as they were last written.
+    kept: Drafts,
+    /// The last write failed, and that was said.
+    unwritten: bool,
+    tries: u64,
+}
+
+impl State {
+    /// The new screen's drafts were read from the disk; the old one's are what is true now.
+    /// True when something that writes was still on its way: its answer will not come.
+    pub(super) fn take_over(&mut self, old: Self) -> bool {
+        let on_its_way =
+            !old.sending.is_empty() || old.pressed.values().flatten().any(|one| !one.saved);
+        self.modes = old.modes;
+        self.drafts = old.drafts;
+        self.summaries = old.summaries;
+        self.replies = old.replies;
+        self.rewrites = old.rewrites;
+        self.editing = old.editing;
+        self.replying = old.replying;
+        self.unfolded = old.unfolded;
+        on_its_way
+    }
+
+    /// An activity was read: what the host has saved is in it.
+    pub(super) fn read_back(&mut self, page: &str) {
+        for ((of, _), pressed) in &mut self.pressed {
+            if of == page {
+                pressed.retain(|one| !one.saved);
+            }
+        }
+    }
+}
+
+/// Where a write goes and what is said if it fails.
+struct Write {
+    shown: Shown,
+    slot: Slot,
+    number: u64,
+    failed: &'static str,
+    hint: &'static str,
+}
+
+impl Main {
+    fn talk_key(&self) -> Option<String> {
+        self.shown_pull().map(|shown| shown.key)
+    }
+
+    /// The key of the page that is shown, for a press on what is drawn of it.
+    #[must_use]
+    pub(crate) fn pull_key(&self) -> Option<String> {
+        self.talk_key()
+    }
+
+    /// Whether what was drawn for this page is still what a press on it means.
+    fn talk_on(&self, page: &str) -> bool {
+        self.pull_may_write() && self.talk_key().as_deref() == Some(page)
+    }
+
+    /// Takes up what was being written the last time.
+    pub fn load_pull_drafts(&mut self, store: Store, environment: String) {
+        self.pull_talk.kept = store.pull_drafts(&environment);
+        for (page, draft) in &self.pull_talk.kept {
+            let words = |from: &str| TextEdit::new(from);
+            let summary = draft.summary.as_deref().unwrap_or_default();
+            let (text, summary) = (words(&draft.text), words(summary));
+            self.pull_talk.drafts.insert(page.clone(), text);
+            self.pull_talk.summaries.insert(page.clone(), summary);
+            let mode = MODES
+                .iter()
+                .find(|mode| draft.mode.as_deref() == Some(**mode));
+            if let Some(mode) = mode {
+                self.pull_talk.modes.insert(page.clone(), mode);
+            }
+        }
+        self.pull_talk.environment = environment;
+        self.pull_talk.store = Some(store);
+    }
+
+    /// Writes down the drafts where they changed, and closes a reaction menu of a page that is
+    /// no longer shown.
+    pub(crate) fn keep_pull_talk(&mut self) -> bool {
+        let shown = self.talk_key();
+        let left = { self.pull_talk.reacting.as_ref() }
+            .is_some_and(|(page, _)| Some(page) != shown.as_ref());
+        if left {
+            self.pull_talk.reacting = None;
+        }
+        let disarmed = { self.pull_talk.closing.as_ref() }.is_some_and(|(page, words, _)| {
+            Some(page) != shown.as_ref() || *words != self.pull_draft().text
+        });
+        if disarmed {
+            self.pull_talk.closing = None;
+        }
+        left | disarmed | self.write_pull_drafts()
+    }
+
+    /// True when it had to be said that they could not be written.
+    fn write_pull_drafts(&mut self) -> bool {
+        let held = &mut self.pull_talk;
+        let mut drafts = Drafts::new();
+        for (page, comment) in &held.drafts {
+            if !comment.text.trim().is_empty() {
+                drafts.entry(page.clone()).or_default().text = comment.text.clone();
+            }
+        }
+        for (page, summary) in &held.summaries {
+            if !summary.text.trim().is_empty() {
+                drafts.entry(page.clone()).or_default().summary = Some(summary.text.clone());
+            }
+        }
+        for (page, draft) in &mut drafts {
+            // Also an empty one is written, which tells this file from an old one.
+            draft.summary.get_or_insert_default();
+            draft.mode = held.modes.get(page).map(|mode| (*mode).to_owned());
+        }
+        if drafts == held.kept {
+            return false;
+        }
+        let failed = { held.store.as_ref() }
+            .and_then(|store| store.keep_pull_drafts(&held.environment, &drafts).err());
+        match failed {
+            None => {
+                held.kept = drafts;
+                held.unwritten = false;
+                false
+            }
+            // Not taken as written: it is tried again.
+            Some(error) => {
+                if std::mem::replace(&mut held.unwritten, true) {
+                    return false;
+                }
+                let notice = Notice::error("The unsent comment could not be saved");
+                self.notify(notice.text(error.to_string()));
+                true
+            }
+        }
+    }
+
+    /// The chosen one of the composer's verdicts, else the first offered.
+    #[must_use]
+    pub fn pull_mode(&self) -> Option<&'static str> {
+        let detail = self.pull_page()?.detail.as_ref()?;
+        let offered = pull_talk::modes(detail);
+        let chosen = self
+            .talk_key()
+            .and_then(|key| self.pull_talk.modes.get(&key).copied());
+        // Where a plain comment is not offered, no verdict is chosen for the person.
+        chosen
+            .filter(|mode| offered.contains(mode))
+            .or_else(|| offered.contains(&"comment").then_some("comment"))
+    }
+
+    pub fn set_pull_mode(&mut self, mode: &'static str) {
+        if let Some(key) = self.talk_key() {
+            self.pull_talk.modes.insert(key, mode);
+        }
+    }
+
+    /// Whether the composer holds a review's summary rather than a comment.
+    #[must_use]
+    pub fn pull_reviewing(&self) -> bool {
+        let Some(detail) = self.pull_page().and_then(|page| page.detail.as_ref()) else {
+            return false;
+        };
+        let started = self
+            .talk_key()
+            .and_then(|key| self.pull_talk.summaries.get(&key))
+            .is_some_and(|summary| !summary.text.trim().is_empty());
+        pull_talk::sends_review(detail, self.pull_mode(), started)
+    }
+
+    #[must_use]
+    pub fn pull_draft(&self) -> &TextEdit {
+        let fields = if self.pull_reviewing() {
+            &self.pull_talk.summaries
+        } else {
+            &self.pull_talk.drafts
+        };
+        let held = self.talk_key().and_then(|key| fields.get(&key));
+        held.unwrap_or(&self.pull_talk.blank)
+    }
+
+    pub(crate) fn pull_draft_mut(&mut self) -> Option<&mut TextEdit> {
+        let key = self.talk_key()?;
+        let fields = if self.pull_reviewing() {
+            &mut self.pull_talk.summaries
+        } else {
+            &mut self.pull_talk.drafts
+        };
+        Some(fields.entry(key).or_default())
+    }
+
+    /// Whether "close with comment" waits for its second press.
+    #[must_use]
+    pub fn pull_close_armed(&self) -> bool {
+        { self.pull_talk.closing.as_ref() }
+            .is_some_and(|(page, ..)| self.talk_key().as_ref() == Some(page))
+    }
+
+    /// Stops asking where it has asked long enough. True when something changed.
+    pub(super) fn pull_talk_tick(&mut self, now: Millis) -> bool {
+        let over = { self.pull_talk.closing.as_ref() }.is_some_and(|(.., at)| at + ASKS_FOR <= now);
+        if over {
+            self.pull_talk.closing = None;
+        }
+        over
+    }
+
+    pub(super) fn pull_talk_changes_at(&self) -> Option<Millis> {
+        let asked = self.pull_talk.closing.as_ref();
+        asked.map(|(.., at)| at + ASKS_FOR)
+    }
+
+    /// Posts the comment and then closes the pull request, or opens it again. Closing takes a
+    /// second press.
+    pub fn comment_and(&mut self, page: &str, action: &'static str, now: Millis) {
+        if !self.talk_on(page) || self.pull_reviewing() {
+            return;
+        }
+        let body = self.pull_draft().text.clone();
+        let Some(detail) = self.pull_page().and_then(|page| page.detail.as_ref()) else {
+            return;
+        };
+        if body.trim().is_empty() || pull_talk::follow_up(detail) != Some(action) {
+            return;
+        }
+        let kind = detail.provider.clone();
+        if action == "close" {
+            self.note_time(now);
+            let asked = { self.pull_talk.closing.as_ref() }
+                .filter(|(of, words, at)| of == page && *words == body && now < at + ASKS_FOR);
+            let Some(&(_, _, at)) = asked else {
+                self.pull_talk.closing = Some((page.to_owned(), body, now));
+                return;
+            };
+            // The second of a double click is no answer.
+            if now < at + TOO_SOON {
+                return;
+            }
+        }
+        self.pull_talk.closing = None;
+        let failed = "Could not post the comment";
+        let Some(write) = self.talk_start(Slot::Composer, failed, "The host refused the comment.")
+        else {
+            return;
+        };
+        let mut payload = write.shown.payload.clone();
+        payload["body"] = body.trim().into();
+        let call = Call::change(COMMENT, payload).within(WITHIN);
+        self.call(call, move |main, answer| {
+            let at = (write.shown.key.clone(), write.slot.clone());
+            if main.pull_talk.sending.get(&at) != Some(&write.number) {
+                return;
+            }
+            if let Err(refusal) = answer {
+                main.pull_talk.sending.remove(&at);
+                main.talk_failed(&refusal, write.shown.number, write.failed, write.hint);
+                if !refusal.never_sent() {
+                    main.reread_pull(write.shown);
+                }
+                return;
+            }
+            if let Some(draft) = main.pull_talk.drafts.get_mut(&write.shown.key)
+                && draft.text == body
+            {
+                draft.replace_text(String::new());
+            }
+            main.act_after_comment(write, action, &kind);
+        });
+    }
+
+    /// The second half of "with comment": the composer stays busy until it is answered.
+    fn act_after_comment(&mut self, write: Write, action: &'static str, kind: &str) {
+        let mut payload = write.shown.payload.clone();
+        payload["action"] = action.into();
+        let failed = pull_review::failed_words(action, kind);
+        let hint = pull_review::hint_words(action, kind);
+        let call = Call::change(pulls::RUN_ACTION, payload).within(WITHIN);
+        self.call(call, move |main, answer| {
+            let at = (write.shown.key.clone(), write.slot.clone());
+            if main.pull_talk.sending.get(&at) != Some(&write.number) {
+                return;
+            }
+            main.pull_talk.sending.remove(&at);
+            match answer {
+                Err(refusal) if refusal.never_sent() => {
+                    let words = refusal_words(&refusal);
+                    let number = write.shown.number;
+                    let said = format!("#{number}: {words} The comment was posted.");
+                    main.notify(Notice::error(failed).text(said));
+                }
+                Err(refusal) => main.talk_failed(&refusal, write.shown.number, &failed, &hint),
+                Ok(_) => {}
+            }
+            // Also where it failed: the comment is in.
+            main.reread_pull(write.shown);
+        });
+    }
+
+    /// The thread whose reply field is open on the shown page.
+    #[must_use]
+    pub fn pull_replying(&self) -> Option<&str> {
+        let key = self.talk_key()?;
+        self.pull_talk.replying.get(&key).map(String::as_str)
+    }
+
+    #[must_use]
+    pub fn pull_reply(&self) -> &TextEdit {
+        let held = self.talk_key().and_then(|key| {
+            let thread = self.pull_talk.replying.get(&key)?.clone();
+            self.pull_talk.replies.get(&(key, thread))
+        });
+        held.unwrap_or(&self.pull_talk.blank)
+    }
+
+    pub(crate) fn pull_reply_mut(&mut self) -> Option<&mut TextEdit> {
+        let key = self.talk_key()?;
+        let thread = self.pull_talk.replying.get(&key)?.clone();
+        Some(self.pull_talk.replies.entry((key, thread)).or_default())
+    }
+
+    /// The comment whose field is open on the shown page, and the words in it.
+    #[must_use]
+    pub fn pull_rewriting(&self) -> Option<(&str, &TextEdit)> {
+        let key = self.talk_key()?;
+        let id = self.pull_talk.editing.get(&key)?;
+        let one = self.pull_talk.rewrites.get(&(key, id.clone()))?;
+        Some((id, &one.field))
+    }
+
+    /// What the host has now, where Save found the comment changed since the rewriting began.
+    #[must_use]
+    pub fn pull_rewrite_changed(&self) -> Option<&str> {
+        let key = self.talk_key()?;
+        let id = self.pull_talk.editing.get(&key)?.clone();
+        self.pull_talk
+            .rewrites
+            .get(&(key, id))?
+            .changed
+            .as_ref()
+            .map(|(now, _)| now.as_str())
+    }
+
+    pub(crate) fn pull_rewriting_mut(&mut self) -> Option<&mut TextEdit> {
+        let key = self.talk_key()?;
+        let id = self.pull_talk.editing.get(&key)?.clone();
+        let one = self.pull_talk.rewrites.get_mut(&(key, id))?;
+        Some(&mut one.field)
+    }
+
+    /// Opens a comment's words for rewriting; one field at a time, and what was typed in another
+    /// is there when it is opened again.
+    pub fn rewrite_pull_comment(&mut self, id: &str, body: &str) {
+        let Some(key) = self.talk_key() else { return };
+        self.pull_talk.editing.insert(key.clone(), id.to_owned());
+        let at = (key, id.to_owned());
+        self.pull_talk
+            .rewrites
+            .entry(at)
+            .or_insert_with(|| Rewrite {
+                field: TextEdit::new(body),
+                from: body.to_owned(),
+                changed: None,
+            });
+    }
+
+    pub fn cancel_pull_rewrite(&mut self, page: &str, id: &str) {
+        if self.talk_key().as_deref() != Some(page) {
+            return;
+        }
+        let at = (page.to_owned(), id.to_owned());
+        self.pull_talk.rewrites.remove(&at);
+        if self
+            .pull_talk
+            .editing
+            .get(page)
+            .is_some_and(|open| open == id)
+        {
+            self.pull_talk.editing.remove(page);
+        }
+    }
+
+    fn close_rewrite(&mut self, at: &(String, String)) {
+        self.pull_talk.rewrites.remove(at);
+        if self.pull_talk.editing.get(&at.0) == Some(&at.1) {
+            self.pull_talk.editing.remove(&at.0);
+        }
+    }
+
+    /// Writes the rewritten comment to the host, which is read first, as for a description. The
+    /// field stays open until the host has the words.
+    pub fn save_pull_rewrite(&mut self, page: &str, id: &str, kind: &str, now: Millis) {
+        if !self.talk_on(page) || self.pull_rewriting().is_none_or(|(open, _)| open != id) {
+            return;
+        }
+        let at = (page.to_owned(), id.to_owned());
+        let Some(one) = self.pull_talk.rewrites.get(&at) else {
+            return;
+        };
+        let body = one.field.text.clone();
+        let too_soon = one
+            .changed
+            .as_ref()
+            .is_some_and(|(_, at)| now < at + TOO_SOON);
+        if body.trim().is_empty() || too_soon {
+            return;
+        }
+        if body == one.from {
+            self.close_rewrite(&at);
+            return;
+        }
+        let slot = Slot::Thread(format!("edit:{id}"));
+        let failed = "Could not save the comment";
+        let Some(write) = self.talk_start(slot, failed, "The host refused it.") else {
+            return;
+        };
+        let kind = kind.to_owned();
+        let payload = json!({ "reference": write.shown.payload });
+        // Not `Call::read`, which would be asked again and send the words long after the press.
+        let call = Call::change(pulls::INVALIDATE, payload).within(WITHIN);
+        self.call(call, move |main, answer| match answer {
+            Ok(_) => main.compare_rewrite(write, at, kind, body),
+            Err(refusal) => main.rewrite_unread(&write, &refusal_words(&refusal)),
+        });
+    }
+
+    fn compare_rewrite(&mut self, write: Write, at: (String, String), kind: String, body: String) {
+        let payload = write.shown.payload.clone();
+        let call = Call::change(pulls::ACTIVITY, payload).within(WITHIN);
+        self.call(call, move |main, answer| {
+            let slot = (write.shown.key.clone(), write.slot.clone());
+            if main.pull_talk.sending.get(&slot) != Some(&write.number) {
+                return;
+            }
+            let now = match answer {
+                Ok(answer) => pull_talk::body_of(&pull_talk::read(&answer), &at.1),
+                Err(refusal) => return main.rewrite_unread(&write, &refusal_words(&refusal)),
+            };
+            let Some(now) = now else {
+                return main.rewrite_unread(&write, "The comment was not found on the host.");
+            };
+            let seen = main.time_noted();
+            let Some(one) = main.pull_talk.rewrites.get_mut(&at) else {
+                main.pull_talk.sending.remove(&slot);
+                return;
+            };
+            if now != body && now != one.from {
+                one.from.clone_from(&now);
+                one.changed = Some((now, seen));
+                main.pull_talk.sending.remove(&slot);
+                main.reread_pull(write.shown);
+                return;
+            }
+            if now == body {
+                main.pull_talk.sending.remove(&slot);
+                main.close_rewrite(&at);
+                main.reread_pull(write.shown);
+                return;
+            }
+            let mut payload = write.shown.payload.clone();
+            payload["commentId"] = at.1.clone().into();
+            payload["kind"] = kind.into();
+            payload["body"] = body.clone().into();
+            main.talk_send(write, UPDATE_COMMENT, payload, move |main| {
+                let Some(one) = main.pull_talk.rewrites.get_mut(&at) else {
+                    return;
+                };
+                // Words typed since are kept, over what was just written.
+                if one.field.text == body {
+                    main.close_rewrite(&at);
+                } else {
+                    one.from = body;
+                    one.changed = None;
+                }
+            });
+        });
+    }
+
+    /// The host could not be read before the words went: nothing was written.
+    fn rewrite_unread(&mut self, write: &Write, words: &str) {
+        let slot = (write.shown.key.clone(), write.slot.clone());
+        if self.pull_talk.sending.get(&slot) != Some(&write.number) {
+            return;
+        }
+        self.pull_talk.sending.remove(&slot);
+        let number = write.shown.number;
+        let said = format!("#{number}: {words} Nothing was sent.");
+        self.notify(Notice::error(write.failed).text(said));
+    }
+
+    /// Opens the reply field of this thread; a second press closes it, keeping the words.
+    pub fn toggle_pull_reply(&mut self, thread: &str) {
+        let Some(key) = self.talk_key() else { return };
+        if self
+            .pull_talk
+            .replying
+            .get(&key)
+            .is_some_and(|open| open == thread)
+        {
+            self.pull_talk.replying.remove(&key);
+        } else {
+            self.pull_talk.replying.insert(key, thread.to_owned());
+        }
+    }
+
+    #[must_use]
+    pub fn pull_unfolded(&self, thread: &str) -> bool {
+        self.talk_key()
+            .is_some_and(|key| self.pull_talk.unfolded.contains(&(key, thread.to_owned())))
+    }
+
+    pub fn toggle_pull_unfolded(&mut self, thread: &str) {
+        let Some(key) = self.talk_key() else { return };
+        let one = (key, thread.to_owned());
+        if !self.pull_talk.unfolded.remove(&one) {
+            self.pull_talk.unfolded.insert(one);
+        }
+    }
+
+    /// Whether the composer's words are on their way.
+    #[must_use]
+    pub fn pull_sending(&self) -> bool {
+        self.talk_key()
+            .is_some_and(|key| self.pull_talk.sending.contains_key(&(key, Slot::Composer)))
+    }
+
+    /// Whether a reply or a resolving of this thread is on its way.
+    #[must_use]
+    pub fn pull_thread_busy(&self, thread: &str) -> bool {
+        self.talk_key().is_some_and(|key| {
+            let slot = (key, Slot::Thread(thread.to_owned()));
+            self.pull_talk.sending.contains_key(&slot)
+        })
+    }
+
+    /// Takes the slot; none while it is taken.
+    fn talk_start(
+        &mut self,
+        slot: Slot,
+        failed: &'static str,
+        hint: &'static str,
+    ) -> Option<Write> {
+        let shown = self.shown_pull()?;
+        let at = (shown.key.clone(), slot.clone());
+        if self.pull_talk.sending.contains_key(&at) {
+            return None;
+        }
+        self.pull_talk.tries += 1;
+        let number = self.pull_talk.tries;
+        self.pull_talk.sending.insert(at, number);
+        self.notice = None;
+        Some(Write {
+            shown,
+            slot,
+            number,
+            failed,
+            hint,
+        })
+    }
+
+    /// `done` runs once the host has taken it.
+    fn talk_send(
+        &mut self,
+        write: Write,
+        method: &'static str,
+        payload: Value,
+        done: impl FnOnce(&mut Self) + 'static,
+    ) {
+        let call = Call::change(method, payload).within(WITHIN);
+        self.call(call, move |main, answer| {
+            let at = (write.shown.key.clone(), write.slot.clone());
+            if main.pull_talk.sending.get(&at) != Some(&write.number) {
+                return;
+            }
+            main.pull_talk.sending.remove(&at);
+            match answer {
+                Ok(_) => {
+                    done(main);
+                    main.reread_pull(write.shown);
+                }
+                Err(refusal) => {
+                    main.talk_failed(&refusal, write.shown.number, write.failed, write.hint);
+                    // Also a refusal: it usually means the host has something new.
+                    if !refusal.never_sent() {
+                        main.reread_pull(write.shown);
+                    }
+                }
+            }
+        });
+    }
+
+    fn talk_failed(&mut self, refusal: &Refusal, number: u64, failed: &str, hint: &str) {
+        let words = refusal_words(refusal);
+        let notice = if refusal.never_sent() {
+            Notice::error(failed).text(format!("#{number}: {words} Nothing was sent."))
+        } else if pull_review::unsure(refusal) {
+            Notice::error("No answer came; it may have been done")
+                .text(format!("#{number}: look at it before sending again."))
+        } else {
+            let why = pull_review::readable_failure(&words, hint);
+            Notice::error(failed).text(format!("#{number}: {why}"))
+        };
+        self.notify(notice);
+    }
+
+    /// Sends the composer's words as the chosen one of its verdicts. `page`, `mode` and `head`
+    /// are those of what was pressed: nothing goes where the screen has moved on.
+    pub fn send_pull_review(&mut self, page: &str, mode: &str, head: Option<&str>) {
+        if !self.talk_on(page) || self.pull_mode() != Some(mode) {
+            return;
+        }
+        let Some(mode) = self.pull_mode() else { return };
+        let body = self.pull_draft().text.clone();
+        // A plain remark, or a review with its summary.
+        let plain = !self.pull_reviewing();
+        if !pull_talk::can_send(mode, &body) {
+            return;
+        }
+        let head = head.map(str::to_owned);
+        let (failed, hint) = if plain {
+            (
+                "Could not post the comment",
+                "The host refused the comment.",
+            )
+        } else {
+            (
+                "The review could not be submitted",
+                "The host refused the review. Your draft is still here to try again.",
+            )
+        };
+        let Some(write) = self.talk_start(Slot::Composer, failed, hint) else {
+            return;
+        };
+        let mut payload = write.shown.payload.clone();
+        payload["body"] = body.trim().into();
+        let method = if plain {
+            COMMENT
+        } else {
+            payload["verdict"] = mode.into();
+            payload["comments"] = Value::Array(Vec::new());
+            if let Some(head) = head {
+                payload["expectedHeadSha"] = head.into();
+            }
+            REVIEW
+        };
+        let key = write.shown.key.clone();
+        self.talk_send(write, method, payload, move |main| {
+            // What was typed since stays.
+            let fields = if plain {
+                &mut main.pull_talk.drafts
+            } else {
+                &mut main.pull_talk.summaries
+            };
+            if let Some(draft) = fields.get_mut(&key)
+                && draft.text == body
+            {
+                draft.replace_text(String::new());
+            }
+            if !plain {
+                // After a verdict the composer is back at a comment.
+                main.pull_talk.modes.remove(&key);
+                main.notify(Notice::success(pull_talk::sent_words(mode)));
+            }
+        });
+    }
+
+    pub fn send_pull_reply(&mut self, page: &str, thread: &str) {
+        if !self.talk_on(page) || self.pull_replying() != Some(thread) {
+            return;
+        }
+        let thread = thread.to_owned();
+        let body = self.pull_reply().text.clone();
+        if body.trim().is_empty() {
+            return;
+        }
+        let slot = Slot::Thread(thread.clone());
+        let Some(write) =
+            self.talk_start(slot, "Reply could not be posted", "The host refused it.")
+        else {
+            return;
+        };
+        let mut payload = write.shown.payload.clone();
+        payload["threadId"] = thread.clone().into();
+        payload["body"] = body.trim().into();
+        let key = write.shown.key.clone();
+        self.talk_send(write, REPLY, payload, move |main| {
+            let at = (key.clone(), thread.clone());
+            if let Some(draft) = main.pull_talk.replies.get_mut(&at)
+                && draft.text == body
+            {
+                main.pull_talk.replies.remove(&at);
+                if main.pull_talk.replying.get(&key) == Some(&thread) {
+                    main.pull_talk.replying.remove(&key);
+                }
+            }
+        });
+    }
+
+    pub fn resolve_pull_thread(&mut self, page: &str, thread: &str, resolved: bool) {
+        if !self.talk_on(page) {
+            return;
+        }
+        let slot = Slot::Thread(thread.to_owned());
+        let failed = "The conversation could not be updated";
+        let Some(write) = self.talk_start(slot, failed, "The host refused it.") else {
+            return;
+        };
+        let mut payload = write.shown.payload.clone();
+        payload["threadId"] = thread.into();
+        payload["resolved"] = resolved.into();
+        self.talk_send(write, RESOLVE, payload, |_| {});
+    }
+
+    /// What was read, with what was pressed since.
+    #[must_use]
+    pub fn pull_reactions(&self, subject: &str, read: &[Reaction]) -> Vec<Reaction> {
+        let held = self
+            .talk_key()
+            .and_then(|key| self.pull_talk.pressed.get(&(key, subject.to_owned())));
+        let Some(held) = held else {
+            return read.to_vec();
+        };
+        let pressed: Vec<(&str, bool)> = held.iter().map(|one| (one.content, one.wanted)).collect();
+        reactions::with_pressed(read, &pressed)
+    }
+
+    #[must_use]
+    pub fn pull_reacting(&self) -> Option<&str> {
+        let (page, menu) = self.pull_talk.reacting.as_ref()?;
+        (self.talk_key().as_ref() == Some(page)).then_some(menu.as_str())
+    }
+
+    pub fn toggle_pull_reactions(&mut self, menu: &str) {
+        let open = self.pull_reacting() == Some(menu);
+        let page = self.talk_key().filter(|_| !open);
+        self.pull_talk.reacting = page.map(|page| (page, menu.to_owned()));
+    }
+
+    pub fn close_pull_reactions(&mut self) {
+        self.pull_talk.reacting = None;
+    }
+
+    pub fn react_to_pull(
+        &mut self,
+        page: &str,
+        subject: &str,
+        content: &'static str,
+        wanted: bool,
+    ) {
+        self.pull_talk.reacting = None;
+        if !self.talk_on(page) {
+            return;
+        }
+        let Some(shown) = self.shown_pull() else {
+            return;
+        };
+        self.pull_talk.tries += 1;
+        let number = self.pull_talk.tries;
+        let at = (shown.key.clone(), subject.to_owned());
+        let held = self.pull_talk.pressed.entry(at.clone()).or_default();
+        // As the web app: the last press counts, and the answer to an earlier one changes nothing.
+        held.retain(|one| one.content != content);
+        held.push(Pressed {
+            content,
+            wanted,
+            number,
+            saved: false,
+        });
+        let mut payload = shown.payload.clone();
+        if !subject.is_empty() {
+            payload["subjectId"] = subject.into();
+        }
+        payload["content"] = content.into();
+        payload["reacted"] = wanted.into();
+        let call = Call::change(REACT, payload).within(WITHIN);
+        self.call(call, move |main, answer| {
+            let Some(held) = main.pull_talk.pressed.get_mut(&at) else {
+                return;
+            };
+            let Some(index) = held.iter().position(|one| one.number == number) else {
+                return;
+            };
+            match answer {
+                Ok(_) => held[index].saved = true,
+                Err(refusal) => {
+                    held.remove(index);
+                    let failed = "The reaction could not be saved";
+                    main.talk_failed(&refusal, shown.number, failed, "The host refused it.");
+                    if refusal.never_sent() {
+                        return;
+                    }
+                }
+            }
+            main.reread_pull(shown);
+        });
+    }
+}

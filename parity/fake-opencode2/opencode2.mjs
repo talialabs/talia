@@ -4,7 +4,9 @@
 // it with `binaryPath: "opencode2"`. Every start and request is written to
 // `$PARITY_SANDBOX/opencode2.log`, and sessions outlast a restart. The words of
 // a prompt say what the turn does: RUN a command, ASK a question, HOLD until
-// stopped, FAIL; anything else is answered.
+// stopped, FAIL; SCRIPT shows the user a message and a page from inside a Code
+// Mode script, over T3's own tools; DELEGATE has a subagent do the work, which
+// asks before it runs a command; anything else is answered.
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir } from "node:os";
@@ -104,6 +106,30 @@ const commands = () => [
   { name: "init" },
 ];
 
+/** A Console workspace with a Go plan, and a budget for one model that is used up. */
+const consoleBudgets = () => {
+  // Fixed, so that two servers are told the same however long each takes.
+  const resetsAt = Date.parse("2099-01-01T00:00:00Z");
+  const meter = { percent: 20, limited: false, resetsAt };
+  return {
+    workspace: { id: "wrk_parity", name: "Parity Team", usageURL: "https://console.invalid/wrk_parity/usage" },
+    go: { rolling: meter, weekly: meter, monthly: meter },
+    budgets: [
+      {
+        id: "bdg_parity",
+        limit: 10,
+        spent: 10,
+        scope: "each",
+        per: "set",
+        coverage: "models",
+        models: [{ providerID: "anthropic", modelID: "claude-parity", name: "Claude Parity" }],
+        shared: false,
+        resetsAt,
+      },
+    ],
+  };
+};
+
 const listeners = new Set();
 let events = 0;
 const emit = (type, data, location) => {
@@ -127,6 +153,24 @@ const STORE = join(sandbox, "opencode2-sessions.json");
 const sessions = existsSync(STORE) ? JSON.parse(readFileSync(STORE, "utf8")) : {};
 const save = () => writeFileSync(STORE, JSON.stringify(sessions));
 const NO_TOKENS = { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } };
+/** A message of a session's history. */
+const keep = (session, message) => {
+  (session.history ??= []).push({ time: { created: Date.now() }, ...message });
+  save();
+};
+/** Cuts the history where a revert is staged. A prompt does it too, as OpenCode does. */
+const commit = (session) => {
+  if (!session.revert) return;
+  const from = (session.history ?? []).findIndex((it) => it.id === session.revert.messageID);
+  if (from >= 0) session.history = session.history.slice(0, from);
+  delete session.revert;
+  save();
+};
+/** Takes a message out of the inbox: the model read it, or it was taken back. */
+const leave = (session, id) => {
+  session.inbox = (session.inbox ?? []).filter((it) => it.id !== id);
+  save();
+};
 const agent = (id, name) => ({
   id,
   name,
@@ -136,6 +180,8 @@ const agent = (id, name) => ({
   permissions: [{ action: "*", resource: "*", effect: "allow" }],
 });
 
+/** The turns that wait to be steered, by the session. */
+const steered = new Map();
 /** Waiting turns: by the session for a Stop, by the request for an answer. */
 const held = new Map();
 const waiting = new Map();
@@ -168,6 +214,7 @@ async function turn(sessionID, inboxID, words) {
     }
     await delay(30);
     step("session.text.ended", { ordinal, text: parts.join("") });
+    keep(session, { id: assistantMessageID, type: "assistant", agent: session.agent ?? "build", model: session.model, content: [{ type: "text", text: parts.join("") }] });
   };
   const end = async (outcome = "succeeded") => {
     step("session.step.ended", {
@@ -179,6 +226,7 @@ async function turn(sessionID, inboxID, words) {
     tell(sessionID, `session.execution.${outcome}`, {});
   };
   await delay(30);
+  leave(session, inboxID);
   tell(sessionID, "session.inbox.delivered", { inboxID });
   tell(sessionID, "session.execution.started", {});
   step("session.step.started", { agent: session.agent ?? "build", model: session.model, started: Date.now() });
@@ -187,11 +235,37 @@ async function turn(sessionID, inboxID, words) {
     tell(sessionID, "session.execution.failed", { error: { type: "unknown", message: "The scripted model failed." } });
     return;
   }
+  // As a used-up Console budget: 429, unlike an empty balance.
+  if (words.includes("QUOTA")) {
+    const error = { type: "provider.quota", status: 429, message: "The scripted budget is used up." };
+    tell(sessionID, "session.execution.failed", { error });
+    return;
+  }
   if (words.includes("HOLD")) {
     step("session.text.started", { ordinal: 0 });
     step("session.text.delta", { ordinal: 0, delta: "Holding until interrupted." });
     await new Promise((resolve) => held.set(sessionID, resolve));
     tell(sessionID, "session.execution.interrupted", { reason: "user" });
+    return;
+  }
+  if (words.includes("WAIT")) {
+    const next = new Promise((resolve) => steered.set(sessionID, resolve));
+    await text(["Waiting for more."]);
+    const more = await next;
+    steered.delete(sessionID);
+    // LATE: the execution ends before the model has read it, so another one does.
+    if (words.includes("LATE")) {
+      await end();
+      await delay(100);
+      await turn(sessionID, more.id, "PARITY more");
+      return;
+    }
+    await delay(30);
+    leave(session, more.id);
+    tell(sessionID, "session.inbox.delivered", { inboxID: more.id });
+    await delay(30);
+    await text([`You said: ${more.text}`], 1);
+    await end();
     return;
   }
   if (words.includes("ASK")) {
@@ -216,7 +290,10 @@ async function turn(sessionID, inboxID, words) {
     const input = { command: "echo parity" };
     step("session.tool.input.started", { id, name: "shell" });
     step("session.tool.input.ended", { id, text: JSON.stringify(input) });
+    // Apart, so that what is published of each does not depend on the load.
+    await delay(100);
     step("session.tool.called", { id, input, executed: false });
+    await delay(100);
     let decision = "once";
     if (session.permissions?.some((rule) => rule.action === "shell" && rule.effect === "ask")) {
       const request = `per_parity${messages}`;
@@ -239,6 +316,36 @@ async function turn(sessionID, inboxID, words) {
     await end();
     return;
   }
+  if (words.includes("SCRIPT")) {
+    const id = `call_parity${messages}`;
+    const input = { code: "show()" };
+    step("session.tool.input.started", { id, name: "execute" });
+    step("session.tool.input.ended", { id, text: JSON.stringify(input) });
+    step("session.tool.called", { id, input, executed: false });
+    // The script's own calls must not overtake the call that runs it.
+    await delay(150);
+    const toolCalls = await script([
+      ["send_to_user", { message: "Said from a script." }],
+      ["html_render", { title: "Parity page", html: "<p>Shown from a script.</p>", height: 120 }],
+    ]);
+    step("session.tool.success", { id, content: [{ type: "text", text: "done" }], metadata: { toolCalls }, executed: false }, 2);
+    await text(["Shown."]);
+    await end();
+    return;
+  }
+  if (words.includes("DELEGATE")) {
+    const id = `call_parity${messages}`;
+    const input = { description: "Look around", prompt: "Look around the project.", agent: "general" };
+    step("session.tool.input.started", { id, name: "subagent" });
+    step("session.tool.input.ended", { id, text: JSON.stringify(input) });
+    step("session.tool.called", { id, input, executed: false });
+    const childID = await delegate(sessionID, (metadata) => step("session.tool.progress", { id, metadata }));
+    const report = `<subagent sessionID="${childID}">\nA project with a README.\n</subagent>`;
+    step("session.tool.success", { id, content: [{ type: "text", text: report }], metadata: { sessionID: childID, status: "completed" }, executed: false }, 2);
+    await text(["Delegated."]);
+    await end();
+    return;
+  }
   step("session.reasoning.started", { ordinal: 0 });
   step("session.reasoning.delta", { ordinal: 0, delta: "Thinking about it." });
   step("session.reasoning.ended", { ordinal: 0, text: "Thinking about it." });
@@ -246,8 +353,113 @@ async function turn(sessionID, inboxID, words) {
   await end();
 }
 
+/** A subagent of `parent`: a session of its own, which asks before it lists. */
+async function delegate(parent, progress) {
+  const session = sessions[parent];
+  const childID = `ses_parity_child${messages}`;
+  const about = { title: "Look around (@general subagent)", agent: "general", model: session.model, location: session.location };
+  sessions[childID] = { id: childID, parentID: parent, ...about };
+  save();
+  tell(childID, "session.created", { projectID: "global", parentID: parent, slug: "child", version: VERSION, ...about });
+  // Apart, so that a server's own writes keep one order.
+  await delay(150);
+  progress({ sessionID: childID });
+  await delay(150);
+  const assistantMessageID = `msg_parity_child${messages}`;
+  const say = (type, data, version) => tell(childID, type, { assistantMessageID, ...data }, version);
+  tell(childID, "session.execution.started", {});
+  say("session.step.started", { agent: "general", model: session.model, started: Date.now() });
+  const id = `call_parity_child${messages}`;
+  const input = { command: "ls" };
+  say("session.tool.input.started", { id, name: "shell" });
+  say("session.tool.input.ended", { id, text: JSON.stringify(input) });
+  say("session.tool.called", { id, input, executed: false });
+  await delay(150);
+  const request = `per_parity_child${messages}`;
+  tell(childID, "permission.asked", {
+    id: request,
+    action: "shell",
+    resources: [input.command],
+    save: ["ls *"],
+    source: { type: "tool", messageID: assistantMessageID, id },
+  });
+  await asked(request);
+  await delay(30);
+  say("session.tool.success", { id, content: [{ type: "text", text: "README.md\n" }], metadata: { exit: 0 }, executed: false }, 2);
+  // It has T3's own tools of the thread that called it.
+  const shows = `call_parity_shows${messages}`;
+  const code = { code: "show()" };
+  say("session.tool.input.started", { id: shows, name: "execute" });
+  say("session.tool.input.ended", { id: shows, text: JSON.stringify(code) });
+  say("session.tool.called", { id: shows, input: code, executed: false });
+  await delay(150);
+  const toolCalls = await script([
+    ["send_to_user", { message: "Said by a subagent." }],
+    ["html_render", { title: "A subagent's page", html: "<p>Shown by a subagent.</p>", height: 120 }],
+  ]);
+  say("session.tool.success", { id: shows, content: [{ type: "text", text: "done" }], metadata: { toolCalls }, executed: false }, 2);
+  say("session.text.started", { ordinal: 0 });
+  say("session.text.delta", { ordinal: 0, delta: "A project with a README." });
+  say("session.text.ended", { ordinal: 0, text: "A project with a README." });
+  say("session.step.ended", { finish: "stop", cost: 0, tokens: { input: 300, output: 8, reasoning: 0, cache: { read: 0, write: 0 } } });
+  await delay(20);
+  tell(childID, "session.execution.succeeded", {});
+  await delay(30);
+  return childID;
+}
+
+/** T3's own server, as added for a folder: its name and how to reach it. */
+let tools;
+
+/** One request to it; the answer is JSON or the last event of a stream. */
+async function mcp(of, body) {
+  const headers = { "content-type": "application/json", accept: "application/json, text/event-stream", ...tools.headers };
+  if (of) Object.assign(headers, { "mcp-session-id": of, "mcp-protocol-version": "2025-06-18" });
+  const response = await fetch(tools.url, { method: "POST", headers, body: JSON.stringify({ jsonrpc: "2.0", ...body }) });
+  const whole = await response.text();
+  const sent = whole.split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5));
+  const text = sent.at(-1) ?? whole;
+  return { session: response.headers.get("mcp-session-id"), answer: text.trim() ? JSON.parse(text) : {} };
+}
+
+/** Calls the tools as a script does, and says of each what OpenCode says. */
+async function script(calls) {
+  if (tools === undefined) return [];
+  const hello = { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "opencode", version: VERSION } };
+  const { session } = await mcp(undefined, { id: 0, method: "initialize", params: hello });
+  await mcp(session, { method: "notifications/initialized" });
+  const made = [];
+  for (const [index, [name, input]] of calls.entries()) {
+    const { answer } = await mcp(session, { id: index + 1, method: "tools/call", params: { name, arguments: input } });
+    const failed = !answer.result || answer.result.isError === true;
+    log({ tool: name, failed });
+    made.push({ tool: `${tools.name}.${name}`, status: failed ? "error" : "completed", input });
+  }
+  return made;
+}
+
+/** One page of a history. A cursor keeps the order of the page it came from. */
+function page(history, query) {
+  const cursor = /^(next|previous)-(asc|desc)-(.*)$/.exec(query.get("cursor") ?? "");
+  const [, way, ordered, from] = cursor ?? [];
+  const order = ordered ?? query.get("order") ?? "desc";
+  const limit = Number(query.get("limit") ?? 50);
+  const type = query.get("type");
+  const all = history.filter((it) => !type || it.type === type);
+  if (order === "desc") all.reverse();
+  const at = all.findIndex((it) => it.id === from);
+  const start = way === "next" ? at + 1 : way === "previous" ? Math.max(0, at - limit) : 0;
+  const data = all.slice(start, way === "previous" ? at : start + limit);
+  const to = {};
+  if (data.length > 0) to.previous = `previous-${order}-${data[0].id}`;
+  if (data.length > 0 && data.at(-1) !== all.at(-1)) to.next = `next-${order}-${data.at(-1).id}`;
+  return { data, cursor: to };
+}
+
+const refused = (status, _tag) => ({ refused: status, body: { _tag, message: _tag } });
+
 /** What changes or reads a session; `undefined` for anything else. */
-function sessionRoute(method, path, body) {
+function sessionRoute(method, path, body, query) {
   if (method === "POST" && path === "/api/session") {
     const id = `ses_parity${Object.keys(sessions).length + 1}`;
     const now = Date.now();
@@ -268,8 +480,15 @@ function sessionRoute(method, path, body) {
     return { data: Object.fromEntries([...held.keys()].map((id) => [id, { type: "running" }])) };
   }
   if (method === "POST" && path === "/api/rpc/opencode.goal/get") return { location: {}, output: null };
-  // A body without its `config` is refused, as OpenCode refuses it.
-  if (/^\/api\/experimental\/mcp\/[^/]+$/.test(path)) return method === "PUT" && !body.config ? undefined : null;
+  const added = /^\/api\/experimental\/mcp\/([^/]+)$/.exec(path);
+  if (added) {
+    // A body without its `config` is refused, as OpenCode refuses it.
+    if (method === "PUT" && !body.config) return undefined;
+    // The user's own servers begin `t3u-`; only T3's is called.
+    const name = decodeURIComponent(added[1]);
+    if (method === "PUT" && name.startsWith("t3-code-")) tools = { name, url: body.config.url, headers: body.config.headers };
+    return null;
+  }
   const instructions = /^\/api\/experimental\/session\/[^/]+\/instructions\/entries\/[^/]+$/.exec(path);
   if (instructions && method === "PUT") return null;
   const [, sessionID, rest = ""] = /^\/api\/session\/([^/]+)(\/.*)?$/.exec(path) ?? [];
@@ -282,7 +501,54 @@ function sessionRoute(method, path, body) {
     return null;
   }
   if (method === "GET" && (rest === "/permission" || rest === "/form")) return { data: [] };
-  if (method === "GET" && rest === "/message") return { data: [], cursor: {} };
+  // OpenCode runs an execution to clear a revert.
+  if (method === "DELETE" && rest === "/revert") {
+    delete session.revert;
+    save();
+    delay(30).then(async () => {
+      tell(sessionID, "session.execution.started", {});
+      await delay(30);
+      tell(sessionID, "session.execution.succeeded", {});
+    });
+    return null;
+  }
+  const history = session.history ?? [];
+  if (method === "GET" && rest === "/message") return page(history, query);
+  const one = /^\/message\/([^/]+)$/.exec(rest);
+  if (method === "GET" && one) {
+    const message = history.find((it) => it.id === decodeURIComponent(one[1]));
+    return message === undefined ? refused(404, "MessageNotFoundError") : { data: message };
+  }
+  if (method === "POST" && rest === "/revert/stage") {
+    if (!history.some((it) => it.id === body.messageID)) return refused(404, "MessageNotFoundError");
+    session.revert = { messageID: body.messageID };
+    save();
+    return { data: session.revert };
+  }
+  if (method === "POST" && rest === "/revert/commit") {
+    commit(session);
+    return null;
+  }
+  if (method === "POST" && rest === "/fork") {
+    const id = `ses_parity${Object.keys(sessions).length + 1}`;
+    const now = Date.now();
+    const before = history.findIndex((it) => it.id === body.before);
+    const { history: _, revert: _staged, ...copied } = session;
+    const info = { ...copied, id, time: { created: now, updated: now } };
+    sessions[id] = { ...info, history: before < 0 ? history : history.slice(0, before) };
+    save();
+    return { data: info };
+  }
+  // A command of its own: its prompt is OpenCode's to name, and its reply
+  // waits for the whole execution.
+  if (method === "POST" && rest === "/command") {
+    messages += 1;
+    const words = `/${body.name} ${body.text ?? ""}`;
+    const id = `msg_parity_command${messages}`;
+    commit(session);
+    keep(session, { id, type: "user", text: words });
+    return turn(sessionID, id, words).then(() => null);
+  }
   if (method === "POST" && rest === "/move") {
     session.location = { ...session.location, directory: body.directory };
     save();
@@ -296,7 +562,24 @@ function sessionRoute(method, path, body) {
   const admitted = (type, payload) => ({
     data: { id: body.id ?? "msg_parity_admitted", sessionID, time: { created: Date.now() }, type, payload, delivery: "steer" },
   });
+  // A message into a turn that waits for it.
+  const steer = steered.get(sessionID);
+  if (method === "POST" && rest === "/prompt" && steer) {
+    keep(session, { id: body.id, type: "user", text: body.text });
+    const item = { id: body.id, sessionID, time: { created: Date.now() }, type: "user", payload: { text: body.text }, delivery: "steer" };
+    (session.inbox ??= []).push(item);
+    save();
+    delay(30).then(() => steer(body));
+    return { data: item };
+  }
+  if (method === "GET" && rest === "/inbox") return { data: session.inbox ?? [] };
+  if (method === "DELETE" && rest.startsWith("/inbox/")) {
+    leave(session, decodeURIComponent(rest.slice("/inbox/".length)));
+    return null;
+  }
   if (method === "POST" && rest === "/prompt") {
+    commit(session);
+    keep(session, { id: body.id, type: "user", text: body.text });
     turn(sessionID, body.id, body.text);
     return admitted("user", { text: body.text });
   }
@@ -337,7 +620,11 @@ function route(method, path, directory) {
   if (path === "/api/info") return { version: VERSION, pid: process.pid, urls: [`http://${hostname}:${port}`], paths: { tmp: sandbox } };
   if (path === "/api/model") return located(models(directory));
   if (path === "/api/model/default") return located(models(directory)[1]);
+  // Nothing outlasts a turn here.
+  if (path === "/api/experimental/job") return { data: [] };
   if (path === "/api/provider") return located(providers(directory));
+  // Without it the server has no such route, as before OpenCode 2.1.
+  if (path === "/api/experimental/usage/limits" && process.env.PARITY_CONSOLE) return located(consoleBudgets());
   if (path === "/api/skill") {
     scan(directory);
     return located(skills());
@@ -353,7 +640,7 @@ const server = createServer((request, response) => {
   const url = new URL(request.url, `http://${hostname}:${port}`);
   const chunks = [];
   request.on("data", (chunk) => chunks.push(chunk));
-  request.on("end", () => {
+  request.on("end", async () => {
     const expected = `Basic ${Buffer.from(`opencode:${password}`).toString("base64")}`;
     if (password !== "" && request.headers.authorization !== expected) {
       response.writeHead(401).end();
@@ -367,7 +654,8 @@ const server = createServer((request, response) => {
     const text = Buffer.concat(chunks).toString("utf8");
     // A client may send what it leaves unset as null.
     const body = text ? JSON.parse(text, (_, value) => value ?? undefined) : undefined;
-    log({ method: request.method, path: url.pathname, directory: url.searchParams.get("location[directory]"), ...(body === undefined ? {} : { body }) });
+    const query = Object.fromEntries([...url.searchParams].filter(([key]) => key !== "location[directory]"));
+    log({ method: request.method, path: url.pathname, directory: url.searchParams.get("location[directory]"), ...(Object.keys(query).length > 0 ? { query } : {}), ...(body === undefined ? {} : { body }) });
     if (request.method === "GET" && url.pathname === "/api/event") {
       response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
       response.write(`data: ${JSON.stringify({ id: "evt_parity0000", type: "server.connected", data: {} })}\n\n`);
@@ -375,9 +663,11 @@ const server = createServer((request, response) => {
       response.on("close", () => listeners.delete(response));
       return;
     }
-    let answer = sessionRoute(request.method, url.pathname, body ?? {});
+    let answer = await sessionRoute(request.method, url.pathname, body ?? {}, url.searchParams);
     if (answer === undefined) answer = route(request.method, url.pathname, directory);
-    if (answer === null) {
+    if (answer?.refused) {
+      response.writeHead(answer.refused, { "content-type": "application/json" }).end(JSON.stringify(answer.body));
+    } else if (answer === null) {
       response.writeHead(204).end();
     } else if (answer === undefined) {
       response.writeHead(404, { "content-type": "application/json" }).end(JSON.stringify({ _tag: "NotFoundError", message: `no ${url.pathname}` }));

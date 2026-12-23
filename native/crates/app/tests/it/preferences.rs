@@ -1,13 +1,18 @@
 //! The general, chat, thread and diff settings, for whom they hold, and finding one.
 
-use rune::{Env, Key, KeyEvent};
+use rune::{Env, Key, KeyEvent, Mods, QuitReason, Runtime, TextEdit};
+use serde_json::{Value, json};
+use talia_native::app::App;
+use talia_native::app::issues::IssueViews;
 use talia_native::app::settings::Page;
 use talia_native::{SIZE, host_with};
-use talia_native_client::Store;
-use talia_native_testing::{Home, Server};
+use talia_native_client::preferences::{Return, setting};
+use talia_native_client::{Action, Event, Refusal, Store};
+use talia_native_testing::{Home, PROJECT, Server};
 
+use crate::machines::{open, serve_two};
 use crate::server::{now, until};
-use crate::window::main_of;
+use crate::window::{actions, main_of};
 use crate::{FRAME, enter, scene, settle};
 
 #[test]
@@ -58,6 +63,17 @@ fn a_setting_of_this_device_changes_and_goes_back() {
 }
 
 #[test]
+fn without_its_working_section_the_sidebar_lists_what_runs() {
+    let mut runtime = scene("settings-general");
+    assert!(runtime.find("Working").is_some());
+    let before = main_of(&runtime).listed_order().len();
+    click(&mut runtime, "set-working-shelf");
+    assert!(runtime.find("Working").is_none());
+    // The folded ones are in the list now.
+    assert!(main_of(&runtime).listed_order().len() > before);
+}
+
+#[test]
 fn the_diff_settings_are_what_the_panel_starts_with() {
     let mut runtime = scene("settings-diffs");
     assert!(!main_of(&runtime).changes.split);
@@ -70,6 +86,200 @@ fn the_diff_settings_are_what_the_panel_starts_with() {
     runtime.click("set-hide-whitespace-changes");
     settle(&mut runtime);
     assert!(main_of(&runtime).changes.spaces);
+}
+
+/// The last change asked of the server: its number and its patch.
+fn asked(runtime: &Runtime<App>) -> (u64, Value) {
+    let last = { actions(runtime).iter().rev() }.find_map(|action| match action {
+        Action::Call { number, call } => Some((*number, call)),
+        _ => None,
+    });
+    let (number, call) = last.expect("a change was asked for");
+    assert_eq!(call.method, "server.updateSettings");
+    (number, call.payload["patch"].clone())
+}
+
+fn answer(runtime: &mut Runtime<App>, number: u64, answer: Result<Value, Refusal>) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(Event::Answered { number, answer });
+    settle(runtime);
+}
+
+/// All that is written in the element with `key`.
+fn said(runtime: &Runtime<App>, key: &str) -> String {
+    let elements = runtime.elements();
+    let row = elements.iter().find(|one| one.key.as_deref() == Some(key));
+    let path = &row.unwrap_or_else(|| panic!("no {key}")).path;
+    let within = elements
+        .iter()
+        .filter(|one| one.path.starts_with(path.as_str()));
+    let words: Vec<&str> = within.filter_map(|one| one.text.as_deref()).collect();
+    words.join(" ")
+}
+
+fn field(runtime: &Runtime<App>, id: &str) -> String {
+    let field = main_of(runtime).setting_field(id).expect("a field");
+    field.text.clone()
+}
+
+/// Brings the row with `key` into sight, as far down the page as it is.
+fn show(runtime: &mut Runtime<App>, key: &str) {
+    runtime.update(|_, tx| tx.scroll_center(key.to_owned()));
+    settle(runtime);
+}
+
+fn click(runtime: &mut Runtime<App>, key: &str) {
+    show(runtime, key);
+    runtime.click(key);
+    settle(runtime);
+}
+
+fn type_over(runtime: &mut Runtime<App>, key: &str, words: &str) {
+    click(runtime, key);
+    let all = Mods {
+        cmd: true,
+        ..Mods::default()
+    };
+    runtime.key(KeyEvent {
+        key: Key::Text("a".to_owned()),
+        mods: all,
+    });
+    for letter in words.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(runtime);
+}
+
+#[test]
+fn a_project_has_its_own_setting_and_takes_over_again() {
+    let mut runtime = scene("settings-threads-project");
+    assert!(said(&runtime, "setting-default-permissions").contains("Set for this project"));
+    assert!(said(&runtime, "setting-new-threads").contains("Same as all projects"));
+    // What a project cannot have of its own is not offered.
+    assert!(runtime.find("shared-fallbackModelSelection").is_some());
+    assert!(runtime.find("fallback-model-trigger").is_none());
+
+    runtime.click("reset-access");
+    settle(&mut runtime);
+    assert_eq!(
+        asked(&runtime).1,
+        json!({"projectSettingsOverrides": {"p1": null}})
+    );
+
+    click(&mut runtime, "set-response-streaming-trigger");
+    runtime.click("set-response-streaming-option-0");
+    settle(&mut runtime);
+    // The permissions, taken back and not answered yet, do not come back with it.
+    assert_eq!(
+        asked(&runtime).1,
+        json!({"projectSettingsOverrides": {"p1": {"responseStreamingMode": "turn"}}})
+    );
+}
+
+#[test]
+fn a_second_change_of_a_project_does_not_undo_the_first_on_its_way() {
+    let mut runtime = scene("settings-threads-project");
+    click(&mut runtime, "set-response-streaming-trigger");
+    runtime.click("set-response-streaming-option-0");
+    settle(&mut runtime);
+    let (first, _) = asked(&runtime);
+    click(&mut runtime, "set-auto-settle-merged-threads");
+    let (second, patch) = asked(&runtime);
+    assert_eq!(
+        patch,
+        json!({"projectSettingsOverrides": {"p1": {"defaultRuntimeMode": "auto",
+            "responseStreamingMode": "turn", "sidebarAutoSettleOnMerge": false}}})
+    );
+    // Shown as sent: the next press is its opposite.
+    click(&mut runtime, "set-auto-settle-merged-threads");
+    let (third, patch) = asked(&runtime);
+    assert_eq!(
+        patch["projectSettingsOverrides"]["p1"]["sidebarAutoSettleOnMerge"],
+        true
+    );
+    let refused = |text: &str| Refusal {
+        tag: "ServerSettingsError".to_owned(),
+        text: text.to_owned(),
+    };
+    for number in [first, second] {
+        answer(&mut runtime, number, Err(refused("Not saved.")));
+    }
+    // The last one is still on its way and still shown.
+    assert!(said(&runtime, "setting-response-streaming").contains("Set for this project"));
+    answer(&mut runtime, third, Err(refused("Not saved either.")));
+    assert!(said(&runtime, "setting-response-streaming").contains("Same as all projects"));
+    assert_eq!(said(&runtime, "settings-problem"), "Not saved either.");
+}
+
+#[test]
+fn what_was_typed_is_sent_when_the_page_goes_without_a_click() {
+    let mut runtime = scene("settings-threads");
+    type_over(&mut runtime, "set-days-before-auto-settle", "30");
+    runtime.update(|app, _| app.main_mut().expect("main").close_settings());
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime).1, json!({"sidebarAutoSettleAfterDays": 30}));
+}
+
+#[test]
+fn all_projects_are_chosen_again_with_the_picker() {
+    let mut runtime = scene("settings-threads-project");
+    runtime.click("settings-scope-trigger");
+    settle(&mut runtime);
+    runtime.click("settings-scope-option-");
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).settings_scope(), None);
+    assert!(said(&runtime, "setting-default-permissions").contains("1 project override"));
+    assert!(runtime.find("fallback-model-trigger").is_some());
+}
+
+#[test]
+fn a_typed_setting_is_sent_dropped_or_taken_back_when_refused() {
+    let mut runtime = scene("settings-threads");
+    let before = actions(&runtime).len();
+    type_over(&mut runtime, "set-days-before-auto-settle", "30");
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    // Escape drops what was typed and leaves the page open.
+    assert_eq!(field(&runtime, "days-before-auto-settle"), "7");
+    assert!(main_of(&runtime).settings_page().is_some());
+    type_over(&mut runtime, "set-days-before-auto-settle", "400");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    // No such number of days.
+    assert_eq!(field(&runtime, "days-before-auto-settle"), "7");
+    assert_eq!(actions(&runtime).len(), before);
+
+    type_over(&mut runtime, "set-days-before-auto-settle", "30");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    let (number, patch) = asked(&runtime);
+    assert_eq!(patch, json!({"sidebarAutoSettleAfterDays": 30}));
+    let refusal = Refusal {
+        tag: "EnvironmentAuthorizationError".to_owned(),
+        text: "This device may not change settings.".to_owned(),
+    };
+    answer(&mut runtime, number, Err(refusal));
+    assert_eq!(field(&runtime, "days-before-auto-settle"), "7");
+    assert_eq!(
+        said(&runtime, "settings-problem"),
+        "This device may not change settings."
+    );
+}
+
+#[test]
+fn auto_settle_off_takes_its_days_away() {
+    let mut runtime = scene("settings-threads");
+    click(&mut runtime, "set-auto-settle-inactive-threads");
+    let (number, patch) = asked(&runtime);
+    assert_eq!(patch, json!({"sidebarAutoSettleAfterDays": null}));
+    let settings = json!({"sidebarAutoSettleAfterDays": null});
+    answer(&mut runtime, number, Ok(settings));
+    assert!(runtime.find("setting-days-before-auto-settle").is_none());
+    assert!(
+        runtime
+            .find("setting-keep-threads-with-pull-requests")
+            .is_none()
+    );
 }
 
 #[test]
@@ -129,4 +339,281 @@ fn a_real_server_gets_a_follow_up_as_the_setting_says() {
     );
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+fn settings_of(runtime: &Runtime<App>) -> Value {
+    let main = runtime.state.main();
+    main.map_or(Value::Null, |main| main.server_config().settings().clone())
+}
+
+#[test]
+fn a_real_server_keeps_a_projects_setting_and_a_typed_one() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let host = host_with(Store::in_home(&home.path().join("home")), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the project and the settings", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| {
+            !main.view.shell.projects.is_empty() && main.server_config().loaded()
+        })
+    });
+    runtime.click("open-settings");
+    until(&mut runtime, "the settings", |runtime| {
+        runtime.find("nav-threads").is_some()
+    });
+    runtime.click("nav-threads");
+    until(&mut runtime, "the threads settings", |runtime| {
+        runtime.find("set-days-before-auto-settle").is_some()
+    });
+
+    type_over(&mut runtime, "set-days-before-auto-settle", "30");
+    runtime.key(KeyEvent::from(Key::Enter));
+    until(&mut runtime, "the days", |runtime| {
+        settings_of(runtime)["sidebarAutoSettleAfterDays"] == 30
+    });
+
+    click(&mut runtime, "settings-scope-trigger");
+    runtime.click(&format!("settings-scope-option-{PROJECT}"));
+    settle(&mut runtime);
+    type_over(&mut runtime, "set-days-before-auto-settle", "3");
+    runtime.key(KeyEvent::from(Key::Enter));
+    until(&mut runtime, "the project's days", |runtime| {
+        let own = &settings_of(runtime)["projectSettingsOverrides"][PROJECT];
+        own["sidebarAutoSettleAfterDays"] == 3
+    });
+    assert_eq!(settings_of(&runtime)["sidebarAutoSettleAfterDays"], 30);
+
+    click(&mut runtime, "reset-days-before-auto-settle");
+    until(&mut runtime, "the project taking over again", |runtime| {
+        settings_of(runtime)["projectSettingsOverrides"][PROJECT].is_null()
+    });
+    assert_eq!(field(&runtime, "days-before-auto-settle"), "30");
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+/// A server with a project, and a way in for the app.
+async fn served(home: &Home) -> (Server, String) {
+    let server = Server::start(home, 0).await;
+    let session = server.pair().await;
+    server.create_project(home, &session).await;
+    let link = server.new_pairing_url(&session).await;
+    (server, link)
+}
+
+/// Types the days of a server's threads and leaves the field as it is.
+fn type_days(runtime: &mut Runtime<App>, days: &str) {
+    until(runtime, "the project and the settings", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| {
+            !main.view.shell.projects.is_empty() && main.server_config().loaded()
+        })
+    });
+    runtime.click("open-settings");
+    until(runtime, "the settings", |runtime| {
+        runtime.find("nav-threads").is_some()
+    });
+    runtime.click("nav-threads");
+    until(runtime, "the threads settings", |runtime| {
+        runtime.find("set-days-before-auto-settle").is_some()
+    });
+    type_over(runtime, "set-days-before-auto-settle", days);
+    assert_ne!(settings_of(runtime)["sidebarAutoSettleAfterDays"], 30);
+}
+
+#[test]
+fn what_is_typed_before_a_quit_is_at_the_server_at_the_next_start() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, link) = tokio.block_on(served(&home));
+    let folder = home.path().join("home");
+    let host = host_with(Store::in_home(&folder), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    type_days(&mut runtime, "30");
+    runtime.request_quit(QuitReason::User);
+    drop(runtime);
+
+    let host = host_with(Store::in_home(&folder), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    until(&mut runtime, "the days", |runtime| {
+        settings_of(runtime)["sidebarAutoSettleAfterDays"] == 30
+    });
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+#[test]
+fn what_is_typed_for_one_server_is_sent_to_it_when_another_is_shown() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second) = (Home::new(), Home::new());
+    let (one, one_link) = tokio.block_on(served(&first));
+    let (two, two_link) = tokio.block_on(served(&second));
+    let store = Store::in_home(&first.path().join("home"));
+    let host = host_with(store.clone(), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &one_link);
+    until(&mut runtime, "the first server", |runtime| {
+        runtime.state.main().is_some()
+    });
+    let earlier = runtime.state.machines.current.clone().expect("shown");
+    runtime.update(|app, _| app.add_machine());
+    settle(&mut runtime);
+    runtime.click("link");
+    enter(&mut runtime, &two_link);
+    until(&mut runtime, "the second server", |runtime| {
+        let current = runtime.state.machines.current.as_ref();
+        runtime.state.main().is_some() && current.is_some_and(|id| *id != earlier)
+    });
+    let later = runtime.state.machines.current.clone().expect("shown");
+
+    type_days(&mut runtime, "30");
+    runtime.update(|app, tx| app.switch_machine(&earlier, tx));
+    until(&mut runtime, "the days, where they were typed", |runtime| {
+        let parked = runtime.state.machines.parked(&later);
+        parked
+            .is_some_and(|main| main.server_config().settings()["sidebarAutoSettleAfterDays"] == 30)
+    });
+    until(&mut runtime, "the other one's settings", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.server_config().loaded())
+    });
+    assert_ne!(settings_of(&runtime)["sidebarAutoSettleAfterDays"], 30);
+    drop(runtime);
+    tokio.block_on(one.kill());
+    tokio.block_on(two.kill());
+}
+
+#[test]
+fn the_switches_of_the_server_are_on_their_pages() {
+    let mut runtime = scene("settings-chat");
+    for (page, id, patch) in [
+        (
+            Page::Labs,
+            "workflows-beta",
+            json!({"workflowsEnabled": true}),
+        ),
+        (
+            Page::Browser,
+            "agent-browser-access",
+            json!({"enableAgentBrowserAccess": false}),
+        ),
+    ] {
+        runtime.update(|app, _| app.main_mut().expect("main").open_settings(page));
+        settle(&mut runtime);
+        click(&mut runtime, &format!("set-{id}"));
+        assert_eq!(asked(&runtime).1, patch, "{id}");
+    }
+}
+
+/// The web app has one store of client settings and one of each list's saved views, for every
+/// environment.
+#[test]
+fn what_is_chosen_on_this_device_holds_on_every_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let (one, links) = serve_two(&tokio, &first);
+    let (two, others) = serve_two(&tokio, &second);
+    let store = Store::in_home(&own.path().join("home"));
+
+    let host = host_with(store.clone(), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &links[0]);
+    until(&mut runtime, "the first server", |runtime| {
+        open(runtime).is_some()
+    });
+    let a = shown(&runtime);
+    runtime.click("environments");
+    runtime.click("add-environment");
+    runtime.click("link");
+    enter(&mut runtime, &others[0]);
+    until(&mut runtime, "the second server", |runtime| {
+        runtime.state.main().is_some() && shown(runtime) != a && open(runtime).is_some()
+    });
+    let b = shown(&runtime);
+    let switch = |runtime: &mut Runtime<App>, to: &str| {
+        runtime.update(|app, tx| app.switch_machine(to, tx));
+        settle(runtime);
+        assert_eq!(shown(runtime), to);
+    };
+    let choose = |runtime: &mut Runtime<App>, key: &str, value: &str| {
+        let one = setting(key).expect("a setting");
+        let value = serde_json::json!(value);
+        runtime.update(|app, _| app.set_setting(one, value));
+        settle(runtime);
+    };
+
+    // Chosen on the first: in force on the second at once, also before it is shown again.
+    switch(&mut runtime, &a);
+    choose(&mut runtime, "sendShortcut", "mod-enter");
+    let parked = runtime.state.machines.parked(&b).expect("kept open");
+    assert_eq!(parked.device().value("sendShortcut"), "mod-enter");
+    keep_view(&mut runtime, "Mine");
+    switch(&mut runtime, &b);
+    assert_eq!(main_of(&runtime).return_does(false, false), Return::Line);
+    assert_eq!(view_names(&runtime), ["Mine"]);
+
+    // Kept after the second keeps something else.
+    choose(&mut runtime, "followUpBehavior", "queue");
+    keep_view(&mut runtime, "Theirs");
+    assert_eq!(store.device().value("sendShortcut"), "mod-enter");
+    switch(&mut runtime, &a);
+    assert_eq!(
+        main_of(&runtime).device().value("followUpBehavior"),
+        "queue"
+    );
+    assert_eq!(view_names(&runtime), ["Mine", "Theirs"]);
+
+    // And there after a restart.
+    drop(runtime);
+    let host = host_with(store.clone(), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    until(&mut runtime, "a server again", |runtime| {
+        runtime.state.main().is_some()
+    });
+    let device = main_of(&runtime).device();
+    assert_eq!(device.value("sendShortcut"), "mod-enter");
+    assert_eq!(device.value("followUpBehavior"), "queue");
+    assert_eq!(view_names(&runtime), ["Mine", "Theirs"]);
+    drop(runtime);
+    tokio.block_on(one.kill());
+    tokio.block_on(two.kill());
+}
+
+fn shown(runtime: &Runtime<App>) -> String {
+    let current = runtime.state.machines.current.clone();
+    current.unwrap_or_default()
+}
+
+fn keep_view(runtime: &mut Runtime<App>, name: &str) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.name_view::<IssueViews>(false);
+        main.issues.views.name = TextEdit::new(name);
+        main.save_view::<IssueViews>(1);
+    });
+    settle(runtime);
+}
+
+fn view_names(runtime: &Runtime<App>) -> Vec<String> {
+    let views = main_of(runtime).issues.views.list().iter();
+    views.map(|view| view.name.clone()).collect()
 }

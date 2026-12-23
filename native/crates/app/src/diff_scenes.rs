@@ -120,7 +120,8 @@ pub fn commented(app: &mut App) {
     };
     if let Some(lines) = line(main, "src/signal.rs", 2) {
         main.start_line_comment(lines);
-        if let Some(field) = main.line_comment_field() {
+        let place = main.writing_key().unwrap_or_default();
+        if let Some(field) = main.line_comment_field(&place) {
             field.insert("Why 900 metres? Make it a setting.");
         }
         main.add_line_comment(false);
@@ -153,6 +154,8 @@ pub fn scopes(app: &mut App) {
         ready: true,
         totals: Totals::default(),
         completed: Some(now - ago),
+        files: Vec::new(),
+        cut: false,
     };
     Arc::make_mut(thread).turns = vec![turn(1, 3_600_000), turn(2, 60_000)].into();
     main.show_at_once(view);
@@ -166,6 +169,32 @@ pub fn commits(app: &mut App) {
         main.open_diff_menu(Menu::Commits);
         answer_commits(main);
     }
+}
+
+/// The one call that was asked for: what the edit of the scene's turn changed.
+pub fn answer_call(main: &mut Main) {
+    let patch = "--- /work/lighthouse/src/signal.rs\n+++ /work/lighthouse/src/signal.rs\n\
+                 @@ -12,5 +12,5 @@\n fn next(self, metres: u32) -> Signal {\n\
+                 -    if self.low_readings >= 2 {\n+    if metres < LIMIT {\n\
+                 \x20        return Signal::Sounding;\n     }\n     Signal::Silent\n";
+    let item = json!({
+        "type": "file_change", "status": "completed",
+        "fileName": "/work/lighthouse/src/signal.rs", "diffStr": patch,
+    });
+    answer(main, "orchestration.getTurnItem", json!({ "item": item }));
+}
+
+/// The edit's row open, and the Diff tab at what it changed.
+pub(crate) fn call(app: &mut App) {
+    let Some(main) = app.main_mut() else { return };
+    main.toggle("fold:first-words");
+    main.toggle("group:thought");
+    main.toggle("edit");
+    let thread = main.thread_id().map(str::to_owned);
+    if let Some(thread) = thread {
+        main.open_call_diff(&thread, "edit");
+    }
+    answer_call(main);
 }
 
 pub fn answer_commits(main: &mut Main) {
@@ -198,7 +227,7 @@ pub fn tree(app: &mut App) {
     opened(app);
     if let Some(main) = app.main_mut() {
         main.changes.tree = true;
-        main.changes.picked = Some("README.md".to_owned());
+        main.diff_mut().picked = Some("README.md".to_owned());
     }
 }
 

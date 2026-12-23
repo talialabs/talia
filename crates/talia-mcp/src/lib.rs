@@ -12,6 +12,7 @@ mod caller;
 mod catalogue;
 mod client_input;
 mod credentials;
+mod events;
 mod exposure;
 mod feature;
 mod gateway;
@@ -38,6 +39,7 @@ mod thread_group;
 mod tool;
 mod tool_list;
 mod tools;
+mod webhooks;
 
 pub use agent_tools::{expand_references, resolve as resolve_agent_tools};
 pub use caller::{Caller, OutsideClient, Who};

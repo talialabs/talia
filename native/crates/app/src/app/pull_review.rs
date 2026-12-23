@@ -28,6 +28,9 @@ pub struct State {
     tries: u64,
     /// Every forge that a list has named since the last refresh.
     hosts: Vec<Provider>,
+    /// What the server says of this session: none until it has, or where it cannot.
+    may_write: Option<bool>,
+    session_asked: bool,
 }
 
 impl State {
@@ -223,15 +226,10 @@ impl Main {
             Failure::Said(why) => Notice::error(title).text(format!("#{number}: {why}")),
             Failure::Refused(refusal) => {
                 let words = refusal_words(&refusal);
-                // The server's words for a forge that did not answer in time.
-                maybe = sent
-                    && !refusal.never_sent()
-                    && (refusal.tag == NOT_REACHED || words.starts_with("Could not reach"));
+                maybe = sent && pull_review::unsure(&refusal);
                 if maybe {
-                    Notice::error("No answer came; it may have been done").text(format!(
-                        "#{number}: {}",
-                        pull_review::done_words(press.action, kind)
-                    ))
+                    Notice::error("No answer came; it may have been done")
+                        .text(format!("#{number}: look at it before trying again."))
                 } else if refusal.tag == NOT_REACHED {
                     Notice::error(title).text(format!("#{number}: {words} Nothing was sent."))
                 } else {
@@ -244,6 +242,30 @@ impl Main {
         if maybe {
             self.pull_was_changed(&press.entry);
         }
+    }
+
+    /// Whether this session may change anything on a forge. Allowed until the server says
+    /// otherwise: it refuses what may not be done.
+    #[must_use]
+    pub fn pull_may_write(&self) -> bool {
+        self.pull_review.may_write != Some(false)
+    }
+
+    /// Asks once what this session may do.
+    pub(crate) fn check_pull_session(&mut self) {
+        if std::mem::replace(&mut self.pull_review.session_asked, true) {
+            return;
+        }
+        self.with_session(|main, session| match session {
+            Some(session) => main.note_pull_session(&session),
+            // Asked again with the next page.
+            None => main.pull_review.session_asked = false,
+        });
+    }
+
+    /// What `/api/auth/session` said.
+    pub fn note_pull_session(&mut self, session: &Value) {
+        self.pull_review.may_write = Some(pull_review::may_write(session));
     }
 
     /// The forge may have something new to say of this one.

@@ -80,6 +80,11 @@ pub struct ShellSnapshot {
 pub struct Project {
     pub id: String,
     pub title: String,
+    /// The user named it, so it keeps that name among the copies of one repository.
+    #[serde(default)]
+    pub has_custom_title: bool,
+    #[serde(default)]
+    pub updated_at: String,
     #[serde(default)]
     pub workspace_root: String,
     /// Its actions, as the server has them: what is not read here goes back unchanged.
@@ -149,6 +154,8 @@ pub struct Thread {
     pub last_error: Option<String>,
     pub pending_runtime_request: Option<PendingRequest>,
     pub latest_user_message_at: Option<String>,
+    /// Who handed this work to the thread, for one that another delegated.
+    pub delegated_from: Value,
     pub latest_user_authored_message_at: Option<String>,
     pub latest_run_requested_at: Option<String>,
     pub latest_run_started_at: Option<String>,
@@ -168,12 +175,18 @@ pub struct Thread {
     pub pinned_at: Option<String>,
     /// Set while the server is writing a new title.
     pub title_regeneration: Option<serde_json::Value>,
+    pub last_title_regeneration: Option<serde_json::Value>,
+    pub auto_settle_disabled_at: Option<String>,
     pub pull_requests: Vec<crate::thread_pulls::Link>,
     pub linked_pull_request: Option<crate::commits::pulls::Linked>,
     pub handoff: Option<crate::handoff::Handoff>,
+    /// Set where an agent of a linked machine started it.
+    pub link_origin: Option<crate::handoff::LinkOrigin>,
     pub branch_pull_request: Option<crate::commits::pulls::Linked>,
     /// Where the user put it among the pinned ones.
     pub pin_order_key: Option<String>,
+    /// The group of threads it is in.
+    pub group: Option<crate::thread_groups::Group>,
     /// Where the user put it among the active ones, and when.
     pub active_order_key: Option<String>,
     pub active_order_at: Option<String>,
@@ -346,6 +359,8 @@ pub struct Projection {
     pub checkpoints: Vec<crate::changes::Checkpoint>,
     #[serde(default)]
     pub runtime_requests: Vec<RuntimeRequest>,
+    #[serde(default)]
+    pub plans: Vec<crate::details_card::tasks::Plan>,
 }
 
 /// A message of the conversation, as far as the queue needs it.
@@ -424,6 +439,17 @@ pub struct ContextUsage {
     pub used_tokens: u64,
     #[serde(default)]
     pub max_tokens: Option<u64>,
+    /// The parts of it, for an agent that says them.
+    #[serde(default)]
+    pub input_tokens: Option<u64>,
+    #[serde(default)]
+    pub cached_input_tokens: Option<u64>,
+    #[serde(default)]
+    pub output_tokens: Option<u64>,
+    #[serde(default)]
+    pub reasoning_output_tokens: Option<u64>,
+    #[serde(default)]
+    pub breakdown: crate::details_card::Breakdown,
 }
 
 /// Something the agent waits for: an approval or an answer.
@@ -519,6 +545,8 @@ pub struct Run {
     pub queue_held: Option<bool>,
     /// Its place among the runs that wait, once one was moved.
     pub queue_position: Option<i64>,
+    /// How its worktree or branch is made before the agent starts, of a run that needs that.
+    pub workspace_preparation: serde_json::Value,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -537,6 +565,8 @@ pub struct Attempt {
 #[serde(rename_all = "camelCase", default)]
 pub struct TurnItem {
     pub id: String,
+    /// The thread it is a row of.
+    pub thread_id: String,
     pub updated_at: Option<String>,
     /// Of a Stop that the provider did not confirm in time.
     pub unresponsive_at: Option<String>,
@@ -579,8 +609,6 @@ pub struct TurnItem {
     // Which item of the provider this is, to find the files an approval is about.
     pub provider_turn_id: Option<String>,
     pub provider_thread_id: Option<String>,
-    /// The thread the item is of.
-    pub thread_id: Option<String>,
     pub native_item_ref: Option<NativeRef>,
     pub changes: Option<Vec<FileOperation>>,
 
@@ -589,6 +617,8 @@ pub struct TurnItem {
     pub input: Value,
     pub description: Option<String>,
     pub output: Value,
+    /// The picture file a tool looked at.
+    pub viewed_image_path: Option<String>,
     /// The output, or a subagent's result, is not sent until it is asked for.
     pub output_omitted: Option<bool>,
     pub result_omitted: Option<bool>,
@@ -626,8 +656,47 @@ pub struct TurnItem {
     pub source: Option<ForkSource>,
     pub target_thread_id: Option<String>,
 
+    // A secret that is asked for (`secret_request`), with `reason` above.
+    pub label: Option<String>,
+    pub placeholder: Option<String>,
+    pub url: Option<String>,
+    pub delivery: Option<String>,
+    /// The named values, when it asks for more than one.
+    pub fields: Value,
+    pub secret_status: Option<String>,
+
+    // A thread the agent asks to move (`handoff_request`).
+    pub handoff_status: Option<String>,
+    pub accepted_label: Option<String>,
+    pub environment_id: Option<String>,
+    pub project_id: Option<String>,
+
+    // A machine the agent asks to be linked to (`link_request`), with `url` and `reason` above.
+    pub link_status: Option<String>,
+    pub requested_access: Option<String>,
+    pub linked_label: Option<String>,
+    pub linked_access: Option<String>,
+    pub hint: Option<String>,
+
     // Notices.
     pub message: Option<String>,
+    /// `info`, `warning` or `error`.
+    pub level: Option<String>,
+    /// A server that needs a sign-in, with `provider_thread_id` above.
+    pub mcp_sign_in: Value,
+    /// How often the provider has tried again, on an `error` item.
+    pub retry: Value,
+
+    // Who sent a message, when it was not the user.
+    pub created_by: Option<String>,
+    pub creation_source: Option<String>,
+    pub scheduled_task_id: Option<String>,
+    pub sender_thread_id: Option<String>,
+    pub linked_sender: Value,
+    /// The message started the agent anew.
+    pub fresh_context: Option<bool>,
+    /// The message is the script of a workflow, or is said not to be.
+    pub workflow_script: Option<bool>,
     /// An object on an `error` item, words on a card that failed.
     pub failure: Value,
     pub steps: Option<Vec<Step>>,
@@ -643,6 +712,8 @@ pub struct ForkSource {
     /// What a `notification` tells of, which its `source` names: a command, a monitor and so on.
     #[serde(rename = "kind")]
     pub work: String,
+    /// The subagent's thread a `notification` is about.
+    pub child_thread_id: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -657,6 +728,13 @@ pub struct NativeRef {
 pub struct FileOperation {
     pub path: String,
     pub operation: Option<String>,
+    /// Where a moved file was.
+    #[serde(rename = "oldPath")]
+    pub old_path: Option<String>,
+    #[serde(rename = "fileType")]
+    pub file_type: Option<String>,
+    #[serde(rename = "mimeType")]
+    pub mime_type: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

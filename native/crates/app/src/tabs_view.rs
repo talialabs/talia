@@ -2,15 +2,16 @@
 
 use rune::{El, Key, KeyEvent, PointerPress, ScrollSpec, TextStyle, Tx, col, el, icon, row, text};
 use rune_kit::{Menu, MenuItem};
-use talia_native_client::tabs::{Content, Direction, Tab};
+use talia_native_client::tabs::{Direction, Tab};
 
+use crate::app::companions::Held;
 use crate::app::right::Surface;
 use crate::app::{App, Main};
 use crate::look::{COLUMN_PAD, Look, SMALL_MEDIUM, TINY};
-use crate::{composer, icons, sidebar, terminal_view};
+use crate::{composer, file_tools_view, icons, sidebar, surfaces};
 
 /// The list of a new tab, which has the keyboard when it opens.
-const NEW_TAB: &str = "new-tab-list";
+pub const NEW_TAB: &str = "new-tab-list";
 const MENU: &str = "tab-menu";
 /// The widest a tab's title is while it is not shown, and while it is.
 const TITLES: (f32, f32) = (160.0, 272.0);
@@ -30,8 +31,8 @@ fn act_there(app: &mut App, tx: &mut Tx, change: impl FnOnce(&mut Main)) {
 }
 
 /// The keyboard goes where the shown tab wants it.
-fn focus(main: &Main, tx: &mut Tx) {
-    if main.on_new_tab() {
+pub fn focus(main: &Main, tx: &mut Tx) {
+    if main.with_pane(main.keyboard_pane(), Main::on_new_tab) == Some(true) {
         tx.focus_when_shown_in(main.keyboard_key(), NEW_TAB, false);
     } else {
         composer::focus(main, tx);
@@ -71,6 +72,14 @@ fn strip(app: &App, main: &Main, dark: bool) -> Option<El> {
             act_there(app, tx, Main::new_tab);
         })
         .child(icon(&icons::PLUS, 14.0).color(look.muted));
+    let actions = match main.surface() {
+        Some(Surface::Side(thread))
+            if main.side_chat(thread).is_some() && !main.side_is_agent(thread) =>
+        {
+            Some(crate::forks_view::side_actions(look, main, thread))
+        }
+        _ => None,
+    };
     let tabs = row()
         .key("tabs")
         .role("tablist")
@@ -86,17 +95,25 @@ fn strip(app: &App, main: &Main, dark: bool) -> Option<El> {
             .min_w(0.0)
             .items_end()
             .child(tabs)
-            .child(add),
+            .child(add)
+            .children(actions),
     )
 }
 
 /// A tab. Its sign gives way to a cross under the pointer, as in the web app.
 fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
     let name = main.tab_name(tab);
+    let held = main.held_of(tab);
+    let preview = held.as_ref().is_some_and(|held| main.is_preview(held));
+    let ghost = tab.is_ghost() || preview;
     let sign = match name.project {
         _ if tab.content.is_launcher() => icon(&icons::SQUARE_DASHED, 14.0).color(look.muted),
-        _ if matches!(tab.content, Content::Surface { .. }) => {
-            icon(&icons::TERMINAL, 14.0).color(look.muted)
+        _ if held.is_some() => {
+            let sign = held.as_ref().map(|held| match &held.surface {
+                Surface::Side(thread) if main.side_is_agent(thread) => &icons::AGENT,
+                surface => surfaces::sign(surface),
+            });
+            el().children(sign.map(|sign| icon(sign, 14.0).color(look.muted)))
         }
         _ if name.draft => icon(&icons::SQUARE_PEN, 14.0).color(look.muted),
         Some(project) => sidebar::badge(look, project),
@@ -127,7 +144,7 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
         (true, false) | (false, true) => look.muted,
         (false, false) => look.faint,
     };
-    let font: TextStyle = if main.shows_ghost(&tab.id) {
+    let font: TextStyle = if preview || main.shows_ghost(&tab.id) {
         SMALL_MEDIUM.italic()
     } else {
         SMALL_MEDIUM
@@ -150,15 +167,18 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
                 )
                 .children(cross),
         )
-        .child(
+        .child(crate::thread_menu_view::tab_title(
+            look,
+            main,
+            &tab.id,
             text(name.title.clone().into_owned())
                 .font(font)
                 .color(ink)
                 .max_w(if shown { TITLES.1 } else { TITLES.0 })
                 .truncate(),
-        );
+        ))
+        .children({ held.as_ref() }.and_then(|held| file_tools_view::mark(look, main, held)));
     let [show, keep, close, menu] = std::array::from_fn(|_| tab.id.clone());
-    let ghost = tab.is_ghost();
     row()
         .key(format!("thread-tab:{}", tab.id))
         .role("tab")
@@ -167,7 +187,9 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
         .a11y_selected(shown)
         .hover_group()
         .on_press(move |app: &mut App, tx: &mut Tx| {
-            act_there(app, tx, |main| main.show_tab(&show));
+            if !(shown && crate::thread_menu_view::press_title(app, tx, &show)) {
+                act_there(app, tx, |main| main.show_tab(&show));
+            }
         })
         .on_double_press(move |app: &mut App| act(app, |main| main.keep_tab(&keep)))
         .on_middle_press(move |app: &mut App, tx: &mut Tx| {
@@ -194,7 +216,8 @@ pub fn entries(main: &Main, menu: Menu) -> Menu {
     };
     let [keep, close, others, right, down, column, fill] = std::array::from_fn(|_| tab.id.clone());
     let mut menu = menu;
-    if tab.is_ghost() {
+    let held = main.held_of(tab);
+    if tab.is_ghost() || held.is_some_and(|held| main.is_preview(&held)) {
         menu = menu.item(MenuItem::new("Keep open").on_select_tx(
             move |app: &mut App, _: &mut Tx| {
                 act(app, |main| main.keep_tab(&keep));
@@ -257,7 +280,8 @@ pub fn entries(main: &Main, menu: Menu) -> Menu {
 
 /// The menu of a tab that is no thread of the list; that of a thread is `row_menu`'s.
 pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
-    let Some((tab, at)) = main.tab_menu().filter(|_| main.row_menu().is_none()) else {
+    let other = main.row_menu().is_none() && main.title_menu().is_none();
+    let Some((tab, at)) = main.tab_menu().filter(|_| other) else {
         return;
     };
     let menu = Menu::new(MENU)
@@ -269,9 +293,25 @@ pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     entries(main, menu).build_overlay(&app.look(dark).kit, layer);
 }
 
-/// A pane that shows a terminal of a thread instead of its conversation.
-pub fn held(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
+/// A pane that shows something of a thread instead of its conversation, `wide` points across.
+pub fn held(app: &App, main: &Main, dark: bool, held: &Held, wide: f32) -> El {
     let look = app.look(dark);
+    let panel = col()
+        .key(surfaces::PANEL)
+        .grow(1.0)
+        .min_h(0.0)
+        .fill(look.panel)
+        .corners(corners(main))
+        .clip_rounded(12.0)
+        .child(surfaces::body(app, main, dark, &held.surface, wide));
+    // A terminal takes the keyboard itself.
+    let panel = match held.surface {
+        Surface::Terminal(_) => panel,
+        _ => panel
+            .role("region")
+            .label(held.surface.title())
+            .focusable(true),
+    };
     col()
         .grow(1.0)
         .min_w(0.0)
@@ -279,16 +319,8 @@ pub fn held(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
         .pr(8.0)
         .pb(8.0)
         .child(top(app, main, dark))
-        .child(
-            col()
-                .key("panel")
-                .grow(1.0)
-                .min_h(0.0)
-                .fill(look.panel)
-                .corners(corners(main))
-                .clip_rounded(12.0)
-                .child(terminal_view::body(app, main, dark, terminal)),
-        )
+        .child(panel)
+        .children(surfaces::over(app, main, dark, &held.surface))
 }
 
 /// A new tab: the projects a thread can be started in (`NewTabLauncher`).
@@ -335,6 +367,12 @@ pub fn new_tab(app: &App, main: &Main, dark: bool) -> El {
                 .child(text("Start a thread in").font(TINY).color(look.muted)),
         )
         .children(projects)
+        .children(surfaces::launcher(look, main).map(|open| {
+            col()
+                .gap(2.0)
+                .child(el().mx(10.0).my(4.0).h(1.0).fill(look.line))
+                .child(open)
+        }))
         .child(el().mx(10.0).my(4.0).h(1.0).fill(look.line))
         .child(add);
     col()
@@ -415,13 +453,8 @@ pub fn fill(main: &mut Main, _: &mut Tx) -> bool {
     true
 }
 
-/// `mod+w`: the tab of the panel first, as long as that is no tab of this strip, then the shown one.
+/// `mod+w`: the shown tab.
 pub fn close(main: &mut Main, tx: &mut Tx) -> bool {
-    let surface = { main.surface() }.filter(|_| main.page().is_none() && main.held().is_none());
-    if let Some(surface) = surface.map(Surface::id) {
-        main.close_surface(&surface);
-        return true;
-    }
     let done = main.close_shown_tab();
     if done {
         focus(main, tx);

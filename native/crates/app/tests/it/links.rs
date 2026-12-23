@@ -5,10 +5,11 @@ use std::cell::Cell;
 use rune::{Env, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
+use talia_native::app::links::Followed;
 use talia_native::app::right::Surface;
 use talia_native::{SIZE, host_with};
 use talia_native_client::client::Event;
-use talia_native_client::{Action, Store};
+use talia_native_client::{Action, Store, preferences};
 use talia_native_testing::{Home, Server, call};
 
 use crate::server::{now, until};
@@ -255,4 +256,171 @@ fn an_archived_threads_title_is_asked_of_the_server() {
     });
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+/// Parts open as they are written, close and open when pressed, one without the other.
+#[test]
+fn a_collapsible_part_opens_and_closes() {
+    let mut runtime = scene("links-details");
+    assert!(!says(&runtime, "The lamp went out at dusk."));
+    assert!(says(&runtime, "Write the state down"));
+    assert!(!says(&runtime, "Paint the door."));
+    assert!(says(&runtime, "That is all."));
+    let title = "The log of the first try";
+    let press = |runtime: &mut Runtime<App>, name: &str| {
+        runtime.click_by_role("button", name);
+        settle(runtime);
+    };
+    press(&mut runtime, title);
+    assert!(says(&runtime, "The lamp went out at dusk."));
+    assert!(!says(&runtime, "Paint the door."));
+    press(&mut runtime, "Later");
+    assert!(says(&runtime, "Paint the door."));
+    press(&mut runtime, "What is left");
+    assert!(!says(&runtime, "Write the state down") && !says(&runtime, "Paint the door."));
+    assert!(says(&runtime, "That is all."));
+}
+
+fn entries(runtime: &Runtime<App>) -> Vec<String> {
+    let entries = main_of(runtime).link_menu_entries(true).into_iter();
+    entries.map(|(_, words)| words).collect()
+}
+
+fn menu_of(address: &'static str) -> Runtime<App> {
+    let mut runtime = scene("links-details");
+    let (x, y) = runtime
+        .find(address)
+        .unwrap_or_else(|| panic!("no {address}"));
+    runtime.secondary_down(x, y);
+    runtime.secondary_up(x, y);
+    settle(&mut runtime);
+    runtime
+}
+
+/// The web app's entries in its order.
+#[test]
+fn a_right_press_on_a_link_and_on_a_file_link_lists_what_the_web_app_does() {
+    let runtime = menu_of(PAGE);
+    assert_eq!(
+        entries(&runtime),
+        [
+            "Open in integrated browser",
+            "Open in system browser",
+            "Copy Link"
+        ]
+    );
+    let runtime = menu_of("src/lamp.rs:12");
+    let listed = entries(&runtime);
+    let reveal = listed.iter().find(|words| words.starts_with("Reveal in"));
+    let reveal = reveal.cloned().unwrap_or_default();
+    assert_eq!(
+        listed,
+        [
+            "Open diff",
+            "Open in Zed",
+            &reveal,
+            "Download",
+            "Copy relative path",
+            "Copy full path"
+        ]
+    );
+    let runtime = menu_of("notes/chart.html");
+    assert!(
+        entries(&runtime)
+            .iter()
+            .any(|words| words == "Open in integrated browser")
+    );
+    let runtime = menu_of("notes/dusk.png");
+    assert_eq!(entries(&runtime)[0], "Preview media");
+}
+
+#[test]
+fn an_entry_of_the_menu_does_what_it_says() {
+    let mut runtime = menu_of(PAGE);
+    runtime.click_by_role("menuitem", "Open in system browser");
+    settle(&mut runtime);
+    assert_eq!(runtime.take_url_requests(), [PAGE]);
+    assert!(main_of(&runtime).link_menu().is_none());
+    let mut runtime = menu_of("src/lamp.rs:12");
+    runtime.click_by_role("menuitem", "Open diff");
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).surface().cloned(), Some(Surface::Diff));
+    assert_eq!(asked(&runtime, "orchestration.getTurnDiff").len(), 1);
+}
+
+#[test]
+fn a_link_to_a_comment_or_a_commit_shows_it_on_the_card() {
+    let runtime = scene("links-comment");
+    assert!(says(&runtime, "mira") && says(&runtime, "commented"));
+    assert!(says(
+        &runtime,
+        "The state is written before the switch is confirmed. If the relay fails, the lamp \
+         stays dark and the file says it is lit."
+    ));
+    assert!(!says(&runtime, "Keep the lamp's state on disk"));
+    let runtime = scene("links-commit");
+    assert!(says(
+        &runtime,
+        "Write the lamp's state after the relay answers"
+    ));
+    assert!(says(&runtime, "4f0c2a9") && says(&runtime, "oskar"));
+}
+
+#[test]
+fn a_linear_link_is_read_through_the_tracker_of_the_server() {
+    let mut runtime = scene("links-linear");
+    assert!(says(&runtime, "SEA-12"));
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert_eq!(
+        main.follow_link("https://linear.app/harbour/issue/SEA-12/lamp", false),
+        Followed::Done
+    );
+    // Another workspace's link is an ordinary one.
+    let elsewhere = "https://linear.app/pier/issue/SEA-12";
+    assert_eq!(
+        main.follow_link(elsewhere, false),
+        Followed::Browser(elsewhere.to_owned())
+    );
+}
+
+#[test]
+fn links_are_opened_where_the_settings_say() {
+    let mut runtime = scene("links-details");
+    let choose = |runtime: &mut Runtime<App>, id: &str, value: Value| {
+        let setting = preferences::setting(id).expect(id);
+        runtime.state.set_setting(setting, value);
+    };
+    let follow = |runtime: &mut Runtime<App>, url: &str| {
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.follow_link(url, false)
+    };
+    let browser = |url: &str| Followed::Browser(url.to_owned());
+    // As the app comes: a page goes to the computer's browser, a pull request opens here.
+    assert_eq!(follow(&mut runtime, PAGE), browser(PAGE));
+    assert_eq!(follow(&mut runtime, PULL), Followed::Done);
+
+    choose(&mut runtime, "pullRequestLinksOpenInApp", json!(false));
+    assert_eq!(follow(&mut runtime, PULL), browser(PULL));
+
+    choose(&mut runtime, "browserLinkTarget", json!("app"));
+    let before = opened(&runtime).len();
+    assert_eq!(follow(&mut runtime, PAGE), Followed::Done);
+    assert_eq!(follow(&mut runtime, PULL), Followed::Done);
+    let after = opened(&runtime);
+    assert_eq!(after.len(), before + 2);
+    assert_eq!(after[before], PAGE);
+    // The key that asks for the computer's browser still gets it.
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert_eq!(main.follow_link(PAGE, true), browser(PAGE));
+}
+
+/// The pages the server's browser was asked to open.
+fn opened(runtime: &Runtime<App>) -> Vec<String> {
+    let page = |action: &Action| match action {
+        Action::Call { call, .. } if call.method == "preview.open" => {
+            call.payload["url"].as_str().map(str::to_owned)
+        }
+        _ => None,
+    };
+    actions(runtime).iter().filter_map(page).collect()
 }

@@ -8,13 +8,20 @@ use std::sync::Arc;
 use rune::{Key, KeyEvent, Pixels, TextEdit, Tx};
 use serde_json::Value;
 use talia_native_client::attached::{Decoded, Source};
+use talia_native_client::changes::commits;
+use talia_native_client::forks::aside;
+use talia_native_client::handoff;
+use talia_native_client::palette;
 use talia_native_client::places::actions::Offered;
 use talia_native_client::places::clones::ProjectClone;
 use talia_native_client::places::files::{self, File, Kind as FileKind, LARGEST_FILE, Upload};
 use talia_native_client::places::projects::{self, Folder};
+use talia_native_client::places::pulls;
 use talia_native_client::places::{
-    self, Abilities, Found, Kind, Offer, Pick, Project, Provided, Row, Trigger, detect, trigger,
+    self, Abilities, Found, Kind, Machine, Mention, Offer, Pick, Project, Provided, Row, Skill,
+    Trigger, detect, trigger,
 };
+use talia_native_client::pull_list;
 use talia_native_client::send::{LARGEST_PICTURE, MOST_PICTURES, Picture};
 use talia_native_client::thread::Kind as ItemKind;
 use talia_native_client::time::Millis;
@@ -24,6 +31,13 @@ use super::Main;
 use super::conversation::decode;
 use crate::composer::FIELD;
 use crate::field::Menu;
+use crate::model_picker_view;
+
+/// How long the linked machines' names are taken as they were read.
+const NAMES_LAST: Millis = 10_000;
+
+/// How long a project's pull requests are taken as they were listed.
+const LIST_LASTS: Millis = 30_000;
 
 /// How long a folder's commands and skills are taken as they were read.
 const SCAN_LASTS: Millis = 5 * 60_000;
@@ -98,11 +112,38 @@ pub(crate) struct Mentions {
     rows: Vec<Row>,
     /// The row the keys are on, if it was moved.
     highlighted: Option<String>,
+    /// The machines this device is paired with, and those the server links: ids and names.
+    pub(crate) paired: Vec<(String, String)>,
+    linked: Vec<(String, String)>,
+    linked_asked: Option<Millis>,
     /// What the last search found: of which folder, for which words.
     found: (String, String, Vec<Found>),
     searching: bool,
+    /// The project's pull requests as they were last listed.
+    listed: Option<Listed>,
+    listing: bool,
+    /// The one looked up by its number: of which project, and none where there is no such one.
+    exact: Option<(String, u64, Option<pull_list::Entry>)>,
+    looking: bool,
+    /// When the field was last typed in, which a thread's age is counted to.
+    now: Millis,
     /// By provider and folder.
     scans: HashMap<(String, String), Scan>,
+}
+
+struct Listed {
+    project: String,
+    /// What the forge was asked to search for.
+    words: Option<String>,
+    asked: Millis,
+    /// None where it could not be read.
+    listing: Option<pull_list::Listing>,
+}
+
+impl Listed {
+    fn of(&self, project: &str, words: Option<&str>) -> bool {
+        self.project == project && self.words.as_deref() == words
+    }
 }
 
 struct Scan {
@@ -119,7 +160,7 @@ pub struct Suggestions<'a> {
     /// An answer is under way, so an empty list is not the last word.
     pub loading: bool,
     /// What an empty list says once nothing is under way.
-    pub empty: &'static str,
+    pub empty: String,
 }
 
 impl Main {
@@ -154,6 +195,7 @@ impl Main {
         }
         mentions.open = next;
         self.places.mentions.thread = self.thread_id().map(str::to_owned);
+        self.places.mentions.now = now;
         self.fetch(now);
         self.list();
     }
@@ -164,6 +206,22 @@ impl Main {
 
     /// Asks for what the open list needs and does not have.
     fn fetch(&mut self, now: Millis) {
+        let Some(open) = &self.places.mentions.open else {
+            return;
+        };
+        if open.kind == Kind::Path {
+            self.fetch_linked(now);
+        }
+        if self
+            .places
+            .mentions
+            .open
+            .as_ref()
+            .is_some_and(|one| one.kind == Kind::Pull)
+        {
+            self.fetch_pulls();
+            return;
+        }
         let Some(open) = &self.places.mentions.open else {
             return;
         };
@@ -210,6 +268,95 @@ impl Main {
         let (method, payload) = places::scan(&instance, &cwd);
         self.call(Call::read(method, payload), move |main, answer| {
             main.scanned(key, answer);
+        });
+    }
+
+    /// The project of the open thread, and its repository as its forge names it: none where its
+    /// pull requests cannot be listed.
+    fn pull_scope(&self) -> Option<(String, String)> {
+        let row = self.thread_row()?;
+        let mut projects = self.view.shell.projects.iter();
+        let project = projects.find(|one| one.id == row.project_id)?;
+        let repository = pulls::repository(project.repository_identity.as_ref()?)?;
+        Some((project.id.clone(), repository))
+    }
+
+    /// Asks for the project's pull requests, and for the one of a number that is not among the
+    /// recent ones. One request of each at a time: the next goes when its answer is here.
+    fn fetch_pulls(&mut self) {
+        let Some((project, repository)) = self.pull_scope() else {
+            return;
+        };
+        let mentions = &mut self.places.mentions;
+        let Some(query) = mentions.open.as_ref().map(|one| one.query.clone()) else {
+            return;
+        };
+        let now = mentions.now;
+        let words = pulls::words(&query).map(str::to_owned);
+        let fresh = mentions.listed.as_ref().is_some_and(|held| {
+            held.of(&project, words.as_deref()) && now - held.asked < LIST_LASTS
+        });
+        if !fresh && !mentions.listing {
+            mentions.listing = true;
+            let call = pulls::list(&project, words.as_deref());
+            let project = project.clone();
+            self.call(call, move |main, answer| {
+                let mentions = &mut main.places.mentions;
+                mentions.listing = false;
+                let listing = answer.ok().and_then(|one| serde_json::from_value(one).ok());
+                mentions.listed = Some(Listed {
+                    project,
+                    words,
+                    asked: now,
+                    listing,
+                });
+                main.fetch(0);
+                main.list();
+            });
+        }
+        let mentions = &mut self.places.mentions;
+        let Some(number) = pulls::number(&query) else {
+            return;
+        };
+        let recent = mentions
+            .listed
+            .as_ref()
+            .filter(|held| held.of(&project, None))
+            .and_then(|held| held.listing.as_ref());
+        let listed = recent.is_none_or(|one| pulls::holds(one, &project, &repository, number));
+        let asked = mentions
+            .exact
+            .as_ref()
+            .is_some_and(|(of, one, _)| *of == project && *one == number);
+        if listed || asked || mentions.looking {
+            return;
+        }
+        mentions.looking = true;
+        let call = pulls::detail(&project, &repository, number);
+        self.call(call, move |main, answer| {
+            let mentions = &mut main.places.mentions;
+            mentions.looking = false;
+            let found = answer.ok().and_then(|one| pulls::detailed(&one));
+            mentions.exact = Some((project, number, found));
+            main.fetch(0);
+            main.list();
+        });
+    }
+
+    /// The names of the linked machines, when what is held is old or there is none.
+    fn fetch_linked(&mut self, now: Millis) {
+        let asked = self.places.mentions.linked_asked;
+        // Zero is what an answer's own fetch passes: it asks for nothing new.
+        if now == 0 || !self.links_offered() || asked.is_some_and(|asked| now - asked < NAMES_LAST)
+        {
+            return;
+        }
+        self.places.mentions.linked_asked = Some(now);
+        self.call(handoff::linked_names(), |main, answer| {
+            if let Ok(answer) = answer {
+                main.places.mentions.linked = handoff::names(&answer);
+                main.list();
+            }
         });
     }
 
@@ -274,6 +421,78 @@ impl Main {
             .trim()
             .is_empty()
             && self.pictures().is_empty();
+        let others = match open.kind {
+            Kind::Path => palette::mentioned(
+                open.query.trim(),
+                mentions.now,
+                &self.view.shell.threads,
+                &thread.id,
+                false,
+            ),
+            // A bare `#` shows the most recent ones.
+            Kind::Pull => palette::mentioned(
+                open.query.trim(),
+                mentions.now,
+                &self.view.shell.threads,
+                &thread.id,
+                true,
+            ),
+            Kind::Slash | Kind::Skill => Vec::new(),
+        };
+        let scope = (open.kind == Kind::Pull)
+            .then(|| self.pull_scope())
+            .flatten();
+        let offered = scope
+            .as_ref()
+            .map_or_else(Vec::new, |(project, repository)| {
+                let words = pulls::words(&open.query);
+                let held = mentions
+                    .listed
+                    .as_ref()
+                    .filter(|held| held.of(project, words));
+                let exact = mentions.exact.as_ref();
+                let exact = exact.filter(|(of, ..)| of == project);
+                let linked = pulls::linked(&thread.pulls, project);
+                let of = pulls::Of {
+                    project,
+                    repository,
+                    query: &open.query,
+                };
+                pulls::matching(
+                    held.and_then(|held| held.listing.as_ref()),
+                    exact.and_then(|(_, _, found)| found.as_ref()),
+                    &linked,
+                    of,
+                )
+            });
+        let threads: Vec<Mention<'_>> = others
+            .into_iter()
+            .map(|other| Mention {
+                id: &other.id,
+                title: &other.title,
+                description: if other.kin.side_chat && other.kin.parent.as_ref() == Some(&thread.id)
+                {
+                    "Side chat".to_owned()
+                } else if other.project.is_empty() {
+                    "Thread".to_owned()
+                } else {
+                    other.project.clone()
+                },
+                age: commits::ago(other.at, mentions.now),
+            })
+            .collect();
+        let machines: Vec<Machine<'_>> = match open.kind {
+            Kind::Path if self.links_offered() => palette::machines_named(
+                &open.query,
+                &self.quotes.environment,
+                &mentions.paired,
+                &mentions.linked,
+            )
+            .into_iter()
+            .map(|(id, label)| Machine { id, label })
+            .collect(),
+            _ => Vec::new(),
+        };
         let offer = Offer {
             abilities,
             driver: provided.map_or("", |one| one.driver.as_str()),
@@ -283,11 +502,29 @@ impl Main {
             hide_clear: said,
             fork: alone && self.latest_fork().is_some(),
             skills_in_slash: self.device().on("showSkillsInSlashMenu"),
+            secret: self.can_store_keys(),
             projects: &projects,
             // What another folder's search found is not offered.
             found: if found.0 == thread.cwd { &found.2 } else { &[] },
+            threads: &threads,
+            machines: &machines,
+            pulls: &offered,
+            repository: scope.as_ref().map_or("", |(_, repository)| repository),
         };
         Some(places::rows(open, &offer))
+    }
+
+    /// A skill of the thread's provider, in its folder.
+    #[must_use]
+    pub fn skill_named(&self, name: &str) -> Option<&Skill> {
+        let thread = self.thread_row()?;
+        let instance = &self.selection()?.instance_id;
+        let scan = (self.places.mentions.scans).get(&(instance.clone(), thread.cwd.clone()));
+        let provided = scan
+            .and_then(|scan| scan.provided.as_ref())
+            .or_else(|| Some(&self.catalog().provider(instance)?.provided))?;
+        let skills = &provided.in_folder(&thread.cwd).0.skills;
+        skills.iter().find(|skill| skill.name == name)
     }
 
     /// The open list: only while the field has the keyboard and still holds its trigger.
@@ -308,12 +545,23 @@ impl Main {
                     || mentions.found.1 != open.query.trim()
             }
             Kind::Slash | Kind::Skill => mentions.scans.values().any(|scan| scan.under_way),
+            Kind::Pull => self.pull_scope().is_some_and(|(project, _)| {
+                let words = pulls::words(&open.query);
+                let held = mentions.listed.as_ref();
+                !held.is_some_and(|held| held.of(&project, words)) || mentions.looking
+            }),
         };
         let empty = match open.kind {
             Kind::Path if open.query.trim().is_empty() => "Type to search files and folders.",
             Kind::Path => "No matching files or folders.",
             Kind::Skill => "No skills found. Try / to browse provider commands.",
             Kind::Slash => "No matching command.",
+            Kind::Pull => "",
+        };
+        let empty = if open.kind == Kind::Pull {
+            self.no_pulls(&open.query)
+        } else {
+            empty.to_owned()
         };
         let rows = &mentions.rows;
         let highlighted = mentions.highlighted.as_ref();
@@ -325,6 +573,30 @@ impl Main {
             loading,
             empty,
         })
+    }
+
+    /// What an empty `#` list says.
+    fn no_pulls(&self, query: &str) -> String {
+        let Some((project, _)) = self.pull_scope() else {
+            return "No matching threads. Pull requests are not available for this project."
+                .to_owned();
+        };
+        let held = self.places.mentions.listed.as_ref();
+        let failed = held
+            .filter(|held| held.project == project)
+            .is_some_and(|held| {
+                let failed = |listing: &pull_list::Listing| {
+                    listing.errors.iter().any(|one| one.project_id == project)
+                };
+                held.listing.as_ref().is_none_or(failed)
+            });
+        if failed {
+            "Pull requests could not be read for this project.".to_owned()
+        } else if query.is_empty() {
+            "No pull requests found in this repository.".to_owned()
+        } else {
+            format!("No pull request matches {query}.")
+        }
     }
 
     /// The keys an open list takes from the field. True when it took this one.
@@ -388,6 +660,13 @@ impl Main {
         {
             return;
         }
+        if let Pick::Machine { id, label } = &pick {
+            // Its record is kept like a terminal's, so that it stays with the draft.
+            self.keep_records(vec![aside::machine(id, label).1]);
+        }
+        if let Pick::Pull(pull) = &pick {
+            self.keep_records(vec![pulls::chip(pull).1]);
+        }
         let (text, caret) = places::apply(&self.draft.text, &now, &pick);
         // Only the word changes: the chips beside it stay.
         let after = text.len() - caret;
@@ -406,6 +685,10 @@ impl Main {
             if self.menu() != Some(Menu::Model) {
                 self.open_menu(Menu::Model);
             }
+            tx.focus_when_shown(model_picker_view::SEARCH, false);
+        } else if pick == Pick::Secret {
+            // The key goes where "/secret" was typed.
+            self.open_add_secret(Some(now.start));
         } else {
             tx.focus(FIELD, false);
         }
@@ -541,8 +824,34 @@ impl Main {
     }
 
     fn uploaded(&mut self, thread: &str, tag: u64, upload: Upload) {
+        let now = self.ways.now;
         if let Some(file) = self.places.attached.file(thread, tag) {
+            file.stored = matches!(upload, Upload::Done(_)).then_some(now);
             file.upload = upload;
+        }
+    }
+
+    /// Sends up again, before a message names them, the files of the open thread that the server
+    /// has thrown away by now.
+    pub(super) fn renew_files(&mut self) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let now = self.ways.now;
+        let old = self.files().iter().filter(|file| file.outdated(now));
+        let old: Vec<u64> = old.map(|file| file.tag).collect();
+        for tag in old {
+            self.upload_file(thread.clone(), tag);
+        }
+    }
+
+    /// Offers "try again" for the files a refusal says the server does not have.
+    pub(crate) fn mark_gone_files(&mut self, thread: &str, refusal: &str) {
+        let files = self.places.attached.files.get_mut(thread);
+        for file in files.into_iter().flatten() {
+            if files::gone(refusal, &file.name) {
+                file.upload = Upload::Failed("Uploaded file expired.".to_owned());
+            }
         }
     }
 

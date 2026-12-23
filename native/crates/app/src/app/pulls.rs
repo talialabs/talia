@@ -14,8 +14,10 @@ use talia_native_client::pull_list::{
 use talia_native_client::pull_query::{Filters, apply_change, parse, shown_in_menu};
 use talia_native_client::store::Store;
 use talia_native_client::time::Millis;
+use talia_native_client::workflows::Pull;
 
 use super::Main;
+use super::pages::Page;
 use super::saved_views::{SavedViews, ViewsPage, Words};
 
 /// The wake of the search's wait.
@@ -445,6 +447,19 @@ impl Main {
         self.load_shown_pull();
     }
 
+    /// The page of all pull requests, with this one beside the list.
+    pub(super) fn show_pull_page(&mut self, one: Pull) {
+        self.open_page(Page::Pulls);
+        self.disarm_pulls();
+        self.pulls.chosen = Some(Chosen {
+            project: one.project,
+            host: one.host.unwrap_or_default(),
+            repository: one.repository,
+            number: one.number,
+        });
+        self.load_shown_pull();
+    }
+
     pub fn close_chosen_pull(&mut self) {
         self.disarm_pulls();
         self.pulls.chosen = None;
@@ -471,6 +486,7 @@ impl Main {
     }
 
     pub(super) fn pulls_opened(&mut self) {
+        self.check_pull_session();
         self.pulls.menu = None;
         self.pulls.sub = None;
         // What was read is read again when the page is come back to.
@@ -608,6 +624,23 @@ impl Main {
         self.pulls.filter = filter;
         self.keep_pulls();
         self.sync_pulls();
+    }
+
+    /// Takes the filter of another screen or app; `read`: the page is there to show it.
+    pub(super) fn narrow_pulls(&mut self, filter: Filter, read: bool) {
+        // Words that are typed and not sent yet stay in the field.
+        if filter.q != self.pulls.filter.q {
+            let words = filter.q.clone().unwrap_or_default();
+            words.trim().clone_into(&mut self.pulls.sent);
+            self.pulls.search = TextEdit::new(&words);
+            self.pulls.search_due = None;
+        }
+        self.pulls.first_page();
+        self.pulls.filter = filter;
+        self.pulls.views.follow(&self.pulls.filter);
+        if read {
+            self.sync_pulls();
+        }
     }
 
     pub fn set_pull_state(&mut self, state: ListState) {

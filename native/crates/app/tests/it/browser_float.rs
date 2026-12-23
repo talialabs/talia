@@ -1,8 +1,8 @@
 //! The browser floating over the chat.
 
-use rune::{Env, Runtime};
+use rune::Runtime;
 use talia_native::app::{App, Server};
-use talia_native_client::{Action, Event};
+use talia_native_client::Action;
 
 use crate::{scene, settle};
 
@@ -88,7 +88,7 @@ fn the_page_floats_over_the_chat_and_goes_back_into_the_panel() {
 fn closing_the_panel_floats_the_page_and_closing_the_player_ends_it() {
     let mut runtime = scene("browser");
     settle(&mut runtime);
-    runtime.update(|app, _| app.main_mut().expect("the main screen").toggle_panel());
+    runtime.update(|app, _| app.main_mut().expect("the main screen").toggle_side_tabs());
     settle(&mut runtime);
     assert!(player(&runtime).is_some());
     runtime.click("float-close");
@@ -102,7 +102,7 @@ fn closing_the_panel_floats_the_page_and_closing_the_player_ends_it() {
     });
     assert_eq!(last, Some(true));
     // Opened again, the panel has the tab.
-    runtime.update(|app, _| app.main_mut().expect("the main screen").toggle_panel());
+    runtime.update(|app, _| app.main_mut().expect("the main screen").toggle_side_tabs());
     settle(&mut runtime);
     assert!(runtime.find("tab:browser:tab-1").is_some());
     assert!(player(&runtime).is_none());

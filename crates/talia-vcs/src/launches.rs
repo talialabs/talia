@@ -35,7 +35,8 @@ use crate::scripts::{self, Completion, End, OnLine, ScriptError, SetupScript};
 use crate::settings::{project_scripts, temporary_branch};
 use crate::setup::{Begin, Cancel};
 use crate::tasks::{
-    Asker, Chosen, Commands, Creation, Folder, Plan, left_out_detail, require_some_repository,
+    Asker, Chosen, Commands, Creation, Folder, MadeBranch, Plan, left_out_detail,
+    require_some_repository,
 };
 use crate::worktree_base;
 
@@ -425,6 +426,7 @@ impl WorktreeLaunches for Shared {
                 branch: wanted.branch.clone(),
                 base_ref: wanted.base_ref.clone(),
                 project_check_started_at: wanted.project_check_started_at.map(|at| at.to_string()),
+                set_up_only: wanted.reused.is_some(),
                 cancel: cancel.clone(),
             },
         );
@@ -432,9 +434,9 @@ impl WorktreeLaunches for Shared {
             services: self.clone(),
             thread: thread_id.clone(),
             project_id: project_id.clone(),
+            made: Arc::new(Mutex::new(wanted.reused.clone())),
             wanted,
             cancel,
-            made: Arc::default(),
             task: Arc::default(),
             terminal: Mutex::default(),
             beside: Mutex::default(),
@@ -474,10 +476,16 @@ impl WorktreeLaunches for Shared {
         let renamed = git.rename_branch(worktree_path.as_ref(), branch, wanted, false);
         renamed.await.map_err(cause)
     }
+
+    async fn checkouts_renamed_with(&self, worktree_path: &str) -> Vec<String> {
+        let folder = self.get().task_folder_at(worktree_path).await;
+        let repositories = folder.into_iter().flat_map(|folder| folder.repositories);
+        repositories.map(|it| it.worktree_path).collect()
+    }
 }
 
 /// A task folder, and the repositories where the launch made its branch.
-type MadeFolder = (Folder, Vec<String>);
+type MadeFolder = (Folder, Vec<MadeBranch>);
 
 struct Attempt {
     services: Shared,
@@ -1071,7 +1079,9 @@ impl WorktreeAttempt for Attempt {
     }
 
     async fn discard(&self) -> bool {
-        let Some(made) = lock(&self.made).clone() else {
+        let made = lock(&self.made).clone();
+        // One that was there before is not this attempt's to remove.
+        let Some(made) = made.filter(|_| self.wanted.reused.is_none()) else {
             return false;
         };
         let task = lock(&self.task).clone();

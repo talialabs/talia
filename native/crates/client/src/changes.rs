@@ -4,6 +4,7 @@
 
 pub mod base;
 pub mod commits;
+pub mod tool;
 pub mod tree;
 
 use std::cmp::Ordering;
@@ -35,6 +36,7 @@ pub struct Checkpoint {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct CheckpointFile {
+    pub path: String,
     pub additions: u64,
     pub deletions: u64,
 }
@@ -57,6 +59,9 @@ pub struct Turn {
     pub ready: bool,
     pub totals: Totals,
     pub completed: Option<Millis>,
+    /// The paths it changed; only the first ones when `cut`.
+    pub files: Vec<String>,
+    pub cut: bool,
 }
 
 /// The turns with a checkpoint, in the order the server has them. A revert keeps the checkpoints of
@@ -80,9 +85,50 @@ pub fn turns(checkpoints: &[Checkpoint]) -> Vec<Turn> {
                 }
             }),
             completed: optional(checkpoint.captured_at.as_ref()),
+            files: checkpoint
+                .files
+                .iter()
+                .map(|file| file.path.clone())
+                .collect(),
+            cut: checkpoint.files_total.is_some(),
         })
     };
     checkpoints.iter().filter_map(turn).collect()
+}
+
+/// The newest turn that changed the file a link names, and its path there
+/// (`findLatestTurnChangingFile`). A bare name stands for the one changed file that ends with it; an
+/// unclear or cut list ends the search.
+#[must_use]
+pub fn latest_changing<'a>(turns: &'a [Turn], written: &str) -> Option<(&'a Turn, &'a str)> {
+    let mut path = written;
+    while let Some(rest) = path.strip_prefix("./") {
+        path = rest.trim_start_matches("./");
+    }
+    let trimmed = path.trim();
+    let bare = !matches!(trimmed, "" | "." | "..") && !trimmed.contains(['/', '\\']);
+    let suffix = format!("/{path}");
+    for turn in turns.iter().rev() {
+        let mut found: Vec<&str> = { turn.files.iter() }
+            .map(String::as_str)
+            .filter(|changed| *changed == path)
+            .take(1)
+            .collect();
+        if found.is_empty() && bare {
+            found = { turn.files.iter() }
+                .map(String::as_str)
+                .filter(|changed| changed.ends_with(&suffix))
+                .collect();
+            found.sort_unstable();
+            found.dedup();
+        }
+        match found.as_slice() {
+            [one] if *one == path || !turn.cut => return Some((turn, one)),
+            [] if !turn.cut => {}
+            _ => return None,
+        }
+    }
+    None
 }
 
 /// The lines a turn changed, as its fold says them (`sumCheckpointLineStat`): of the last ready
@@ -349,5 +395,33 @@ mod tests {
         assert_eq!(read_turn(&json!({"diff": "patch"})), Some(("patch", false)));
         let cut = json!({"diff": "patch\n\n[truncated]"});
         assert_eq!(read_turn(&cut), Some(("patch", true)));
+    }
+
+    #[test]
+    fn the_turn_of_a_linked_file_is_the_web_apps() {
+        let cases: serde_json::Value =
+            serde_json::from_str(include_str!("../tests/upstream/expected/turn_files.json"))
+                .unwrap_or_default();
+        let cases = cases.as_array().map(Vec::as_slice).unwrap_or_default();
+        assert!(cases.len() > 50);
+        for case in cases {
+            let turns: Vec<Turn> = (case["turns"].as_array().into_iter().flatten())
+                .enumerate()
+                .map(|(index, turn)| Turn {
+                    run: format!("r{index}"),
+                    ordinal: u32::try_from(index).unwrap_or_default(),
+                    ready: true,
+                    totals: Totals::default(),
+                    completed: None,
+                    files: (turn["paths"].as_array().into_iter().flatten())
+                        .filter_map(|path| path.as_str().map(str::to_owned))
+                        .collect(),
+                    cut: turn["cut"].as_bool().unwrap_or_default(),
+                })
+                .collect();
+            let found = latest_changing(&turns, case["path"].as_str().unwrap_or_default());
+            let found = found.map(|(turn, path)| serde_json::json!([turn.ordinal, path]));
+            assert_eq!(found.unwrap_or_default(), case["found"], "{case}");
+        }
     }
 }

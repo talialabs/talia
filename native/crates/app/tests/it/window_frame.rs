@@ -11,7 +11,7 @@ use talia_native::app::window_frame::{placed, placement};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::Store;
 use talia_native_client::time::Millis;
-use talia_native_client::window_frame::{Frame, Zoom};
+use talia_native_client::window_frame::{Confirm, Frame, Zoom};
 
 use crate::window::main_of;
 use crate::{FRAME, settle};
@@ -151,9 +151,9 @@ fn a_picture_is_copied_from_its_right_click_menu() {
 
     let elements = runtime.elements();
     // The lowest one: the thread is shown at its end.
-    let found = elements.iter().rfind(|one| {
-        let name = one.accessible_name.as_deref();
-        name.is_some_and(|name| name.starts_with("Preview "))
+    let found = { elements.iter() }.rfind(|one| {
+        let key = one.path.rsplit('/').next();
+        key.is_some_and(|key| key.starts_with("picture:"))
     });
     let [x, y, w, h] = found.expect("a picture in a message").rect;
     let (x, y) = (x + w / 2.0, y + h / 2.0);
@@ -178,4 +178,98 @@ fn a_picture_is_copied_from_its_right_click_menu() {
             .iter()
             .any(|one| one == "image/png")
     );
+}
+
+#[test]
+fn a_picture_of_the_message_field_is_copied_from_its_right_click_menu() {
+    let dir = tempfile::tempdir().expect("a directory");
+    let store = Store::new(dir.path().join("app"));
+    let mut runtime = start(&store);
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
+    let (_, fill) = { scenes::ALL.iter() }
+        .find(|(scene, _)| *scene == "attached")
+        .expect("a scene");
+    fill(&mut runtime.state);
+    settle(&mut runtime);
+
+    let elements = runtime.elements();
+    let found = elements
+        .iter()
+        .find(|one| one.key.as_deref() == Some("picture-0"));
+    let [x, y, w, h] = found.expect("the picture's tile").rect;
+    // Below the button that removes it.
+    let (x, y) = (x + w / 2.0, y + h * 0.75);
+    runtime.pointer_move(x, y);
+    pass(&mut runtime, 0);
+    let bytes = main_of(&runtime).pictures()[0].bytes.clone();
+    let image = main_of(&runtime).armed_attached(&bytes);
+    image.expect("ready").wait().expect("decoded");
+    runtime.secondary_down(x, y);
+    runtime.secondary_up(x, y);
+    pass(&mut runtime, 0);
+    let menu = runtime.popup_menu().expect("a menu");
+    assert_eq!(menu.entries().len(), 1, "one entry, as in the web app");
+    runtime
+        .resolve_popup(Some("copy-image"))
+        .expect("the entry");
+    pass(&mut runtime, 0);
+    assert!(
+        board
+            .available_formats()
+            .iter()
+            .any(|one| one == "image/png")
+    );
+}
+
+#[test]
+fn how_command_q_is_confirmed_is_chosen_on_the_settings_and_kept() {
+    let dir = tempfile::tempdir().expect("a directory");
+    let store = Store::new(dir.path().join("app"));
+    let mut runtime = start(&store);
+    let choose = |runtime: &mut Runtime<App>, word: &str| {
+        runtime.click("quit-shortcut-trigger");
+        pass(runtime, 0);
+        runtime.click(&format!("quit-shortcut-option-{word}"));
+        pass(runtime, 0);
+    };
+    runtime.click("open-settings");
+    pass(&mut runtime, 0);
+    runtime.click("nav-general");
+    pass(&mut runtime, 0);
+    assert!(runtime.find("reset-quit-shortcut").is_none());
+
+    // Two presses soon after each other; one alone does nothing.
+    choose(&mut runtime, "double-click");
+    assert_eq!(store.window().confirm, Confirm::Twice);
+    let first = runtime.quit_key(QuitKeyEvent::Pressed);
+    assert_eq!(first, QuitKeyResponse::Consume);
+    pass(&mut runtime, 0);
+    assert_eq!(hint(&runtime).as_deref(), Some("Press ⌘Q again to quit"));
+    runtime.quit_key(QuitKeyEvent::Released);
+    pass(&mut runtime, 600);
+    assert_eq!(hint(&runtime), None);
+    assert_eq!(runtime.take_shell_request(), None);
+    runtime.quit_key(QuitKeyEvent::Pressed);
+    runtime.quit_key(QuitKeyEvent::Released);
+    pass(&mut runtime, 200);
+    runtime.quit_key(QuitKeyEvent::Pressed);
+    pass(&mut runtime, 0);
+    assert_eq!(runtime.take_shell_request(), Some(Shell::Quit));
+
+    // At once: the key goes on to what quits.
+    let mut runtime = start(&store);
+    runtime.click("open-settings");
+    pass(&mut runtime, 0);
+    runtime.click("nav-general");
+    pass(&mut runtime, 0);
+    choose(&mut runtime, "direct");
+    let pressed = runtime.quit_key(QuitKeyEvent::Pressed);
+    assert_eq!(pressed, QuitKeyResponse::PassThrough);
+    assert_eq!(hint(&runtime), None);
+
+    // Back to how it was.
+    runtime.click("reset-quit-shortcut");
+    pass(&mut runtime, 0);
+    assert_eq!(store.window().confirm, Confirm::Hold);
 }

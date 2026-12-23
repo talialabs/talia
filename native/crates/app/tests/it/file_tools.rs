@@ -1,15 +1,21 @@
 //! A file in the panel: pictures and rendered Markdown.
 
-use rune::{Env, Key, KeyEvent, QuitReason, QuitResponse, Runtime};
+use std::time::Duration;
+
+use rune::{
+    CloseResponse, Env, Key, KeyEvent, QuitReason, QuitResponse, Runtime, Shell, WheelEvent,
+};
+use serde_json::json;
 use talia_native::app::file_tools::Picture;
 use talia_native::app::right::Surface;
-use talia_native::app::{App, Main};
+use talia_native::app::{App, Main, close_requested, quit_requested};
 use talia_native::{SIZE, host_with};
 use talia_native_client::Store;
 use talia_native_client::file_tools::Views;
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
+use crate::workflows::{answered, calls, editing, write_more};
 use crate::{FRAME, enter, scene, settle};
 
 fn main_of(runtime: &Runtime<App>) -> &Main {
@@ -124,7 +130,11 @@ fn a_page_starts_from_its_own_folder_and_hides_its_front_matter() {
     });
     let store = Store::in_home(&home.path().join("home"));
     store
-        .keep_file_views(Views { markdown: true })
+        .keep_file_views(Views {
+            markdown: true,
+            table: true,
+            page: true,
+        })
         .expect("the choice");
     let host = host_with(store, now);
     let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
@@ -349,6 +359,282 @@ fn a_file_is_edited_on_the_disk_and_a_change_made_meanwhile_is_asked_about() {
     until(&mut runtime, "the write on quitting", |_| {
         disk() == "KQWagent again\n"
     });
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+/// Presses the box of the task that says `label`.
+fn press_box(runtime: &mut Runtime<App>, label: &str) {
+    let rect = { runtime.elements().into_iter() }
+        .find(|one| one.role == "checkbox" && one.label.as_deref() == Some(label))
+        .map(|one| one.rect)
+        .unwrap_or_else(|| panic!("no box of {label}"));
+    let (x, y) = (rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0);
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(runtime);
+}
+
+#[test]
+fn a_box_of_the_page_is_ticked_on_the_disk_and_a_table_follows_the_file() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let folder = home.path().join("project");
+    std::fs::create_dir_all(&folder).expect("the project's folder");
+    let file = folder.join("move.md");
+    std::fs::write(&file, "\u{feff}- [ ] one \u{e9}\r\n- [x] two\r\n").expect("a page");
+    let disk = || std::fs::read_to_string(&file).expect("the file");
+    std::fs::write(folder.join("parts.csv"), "part,count\nlens,1\n").expect("a table");
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    store
+        .keep_file_views(Views {
+            markdown: true,
+            table: true,
+            page: true,
+        })
+        .expect("the choice");
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "opening the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+    let show = |runtime: &mut Runtime<App>, path: &'static str| {
+        runtime.update(move |app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.open_surface(Surface::File(path.to_owned()));
+        });
+    };
+    show(&mut runtime, "move.md");
+    until(&mut runtime, "the page", |runtime| {
+        runtime.elements().iter().any(|one| one.role == "checkbox")
+    });
+    press_box(&mut runtime, "two");
+    until(&mut runtime, "the box on the disk", |_| {
+        disk() == "\u{feff}- [ ] one \u{e9}\r\n- [ ] two\r\n"
+    });
+    press_box(&mut runtime, "one \u{e9}");
+    until(&mut runtime, "the other box", |_| {
+        disk() == "\u{feff}- [x] one \u{e9}\r\n- [ ] two\r\n"
+    });
+
+    // An agent writes the page, and the person ticks on: nothing is written over it.
+    until(&mut runtime, "the mark going", |runtime| {
+        !says(runtime, "Not saved yet")
+    });
+    std::fs::write(&file, "- [ ] agent\n").expect("a change");
+    press_box(&mut runtime, "two");
+    until(&mut runtime, "the question", |runtime| {
+        runtime.find("conflict").is_some()
+    });
+    assert_eq!(disk(), "- [ ] agent\n");
+
+    show(&mut runtime, "parts.csv");
+    until(&mut runtime, "the table", |runtime| says(runtime, "lens"));
+    assert!(says(&runtime, "count"));
+    runtime.click("view-source");
+    settle(&mut runtime);
+    assert!(runtime.find("editor").is_some());
+    assert!(!main_of(&runtime).renders_table("parts.csv"));
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+#[test]
+fn a_wide_table_draws_the_columns_that_are_scrolled_to() {
+    let mut runtime = scene("file-table-wide");
+    let (x, y) = runtime.find("file-table").expect("the table");
+    let columns = |runtime: &Runtime<App>| main_of(runtime).table_place().0;
+    assert_eq!(columns(&runtime), 0);
+    runtime.wheel_event(WheelEvent::new(-100_000.0, 0.0).at(x, y));
+    settle(&mut runtime);
+    assert!(columns(&runtime) > 30, "{}", columns(&runtime));
+    // The last column of the first row of numbers: 39 times 1.
+    assert!(says(&runtime, "39"));
+}
+
+/// A workflow definition and a file that cannot be written, each with something unsaved.
+fn two_drafts() -> Runtime<App> {
+    let (mut runtime, _) = editing();
+    write_more(&mut runtime, "x");
+    let path = "notes.txt";
+    let read = |runtime: &mut Runtime<App>, contents: &str| {
+        let (number, _) = calls(runtime, "projects.readFile").pop().expect("a read");
+        let answer = json!({
+            "relativePath": path, "contents": contents,
+            "byteLength": contents.len(), "truncated": false,
+        });
+        answered(runtime, number, answer);
+    };
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_surface(Surface::File(path.to_owned()));
+    });
+    settle(&mut runtime);
+    read(&mut runtime, "one\n");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.file_editor_mut(path).expect("the editor").text = "mine\n".to_owned();
+        main.write_file_now(path);
+    });
+    // An agent has written the file, so the write is not made.
+    read(&mut runtime, "agent\n");
+    runtime
+}
+
+#[test]
+fn leaving_asks_about_a_draft_and_then_about_a_file_that_is_not_written() {
+    for closing in [false, true] {
+        let leave = |runtime: &mut Runtime<App>| {
+            let mut deferred = false;
+            runtime.update(|app, tx| {
+                deferred = if closing {
+                    close_requested(app, tx) == CloseResponse::Defer
+                } else {
+                    quit_requested(app, tx) == QuitResponse::Defer
+                };
+            });
+            settle(runtime);
+            assert!(deferred, "closing: {closing}");
+        };
+        let gone = if closing { Shell::Close } else { Shell::Quit };
+        let (first, second) = if closing {
+            ("Close without saving?", "Close and lose changes?")
+        } else {
+            ("Quit without saving?", "Quit and lose changes?")
+        };
+        let mut runtime = two_drafts();
+        runtime.take_shell_request();
+        let press = |runtime: &mut Runtime<App>, key: &str| {
+            runtime.click(key);
+            settle(runtime);
+        };
+
+        // No to the first: nothing more is asked.
+        leave(&mut runtime);
+        assert!(says(&runtime, first) && !says(&runtime, second));
+        press(&mut runtime, "parting-no");
+        assert!(!says(&runtime, first) && !says(&runtime, second));
+        assert_eq!(runtime.take_shell_request(), None);
+
+        // Yes, then no.
+        leave(&mut runtime);
+        press(&mut runtime, "parting-yes");
+        assert!(says(&runtime, second), "closing: {closing}");
+        assert_eq!(runtime.take_shell_request(), None);
+        press(&mut runtime, "quit-stay");
+        assert!(!says(&runtime, second));
+        assert_eq!(runtime.take_shell_request(), None);
+
+        // Yes to both.
+        leave(&mut runtime);
+        press(&mut runtime, "parting-yes");
+        runtime.click("quit-lose");
+        assert_eq!(runtime.take_shell_request(), Some(gone));
+    }
+}
+
+#[test]
+fn the_server_takes_the_hash_that_is_sent_and_refuses_a_file_that_changed_after_the_read() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let folder = home.path().join("project");
+    std::fs::create_dir_all(&folder).expect("the project's folder");
+    let file = folder.join("notes.txt");
+    std::fs::write(&file, "\u{feff}one\r\ntwo\r\n").expect("a file");
+    let disk = || std::fs::read_to_string(&file).expect("the file");
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "opening the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_surface(Surface::File("notes.txt".to_owned()));
+    });
+    until(&mut runtime, "the editor", |runtime| {
+        runtime.find("editor").is_some()
+    });
+    runtime.click("editor");
+    let type_at_the_start = |runtime: &mut Runtime<App>, letter: &str| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let edit = main.file_editor_mut("notes.txt").expect("the editor");
+            (edit.anchor, edit.focus) = (0, 0);
+        });
+        typed(runtime, letter);
+    };
+    let editing = |runtime: &Runtime<App>| {
+        let editing = main_of(runtime).editing("notes.txt").expect("the editor");
+        (editing.edit.text.clone(), editing.server_refusals())
+    };
+
+    // An ordinary save goes through: the server makes the same hash of what was read.
+    type_at_the_start(&mut runtime, "X");
+    until(&mut runtime, "the write", |runtime| {
+        disk() == "\u{feff}Xone\r\ntwo\r\n" && !says(runtime, "Not saved yet")
+    });
+    assert_eq!(editing(&runtime).1, 0);
+
+    // The file changes after the app has read it and before it writes: no frame is drawn, so
+    // the answer to the read waits while the disk is written.
+    let change_under_the_write = |runtime: &mut Runtime<App>, theirs: &str| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.write_file_now("notes.txt");
+        });
+        std::thread::sleep(Duration::from_secs(1));
+        std::fs::write(&file, theirs).expect("a change");
+        until(runtime, "the question", |runtime| {
+            runtime.find("conflict").is_some()
+        });
+    };
+    type_at_the_start(&mut runtime, "Y");
+    change_under_the_write(&mut runtime, "agent\r\n");
+    assert_eq!(disk(), "agent\r\n");
+    assert_eq!(editing(&runtime), ("YXone\ntwo\n".to_owned(), 1));
+    assert!(says(&runtime, "The file\u{2019}s: agent"));
+    assert!(says(&runtime, "Yours: YXone"));
+    runtime.click("keep-mine");
+    // The agent's file has no byte order mark, and the server keeps what the file has.
+    until(&mut runtime, "mine on the disk", |runtime| {
+        disk() == "YXone\r\ntwo\r\n" && !says(runtime, "Not saved yet")
+    });
+
+    runtime.click("editor");
+    type_at_the_start(&mut runtime, "Z");
+    change_under_the_write(&mut runtime, "agent again\n");
+    assert_eq!(editing(&runtime), ("ZYXone\ntwo\n".to_owned(), 2));
+    runtime.click("take-theirs");
+    until(&mut runtime, "their text", |runtime| {
+        editing(runtime).0 == "agent again\n" && !says(runtime, "Not saved yet")
+    });
+    assert_eq!(disk(), "agent again\n");
     drop(runtime);
     tokio.block_on(server.kill());
 }

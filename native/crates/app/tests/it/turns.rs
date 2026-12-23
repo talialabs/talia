@@ -125,6 +125,51 @@ fn a_plan_is_saved_to_the_workspace_once() {
     );
 }
 
+/// Saving replaces the file, so another plan never starts from the path of the first.
+#[test]
+fn each_plan_is_offered_its_own_path() {
+    let mut runtime = scene("plan");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let mut thread = (**view.thread.as_ref().expect("a thread")).clone();
+        let mut items = thread.items.to_vec();
+        let mut second: Item = (**items.last().expect("the plan")).clone();
+        second.id = "second".into();
+        second.kind = Kind::Plan {
+            text: "# Clean the lens\n\nTwice a week.".into(),
+            streaming: false,
+        };
+        items.push(Arc::new(second));
+        thread.items = items.into();
+        view.thread = Some(Arc::new(thread));
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    let mut offered = |plan: &str, typed: Option<&str>| {
+        let (plan, typed) = (plan.to_owned(), typed.map(str::to_owned));
+        let mut path = String::new();
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.open_plan_menu(&plan);
+            main.ask_where_to_save_plan();
+            let save = main.turns.plan_save.as_mut().expect("the question");
+            path = save.path.text.to_string();
+            if let Some(typed) = typed {
+                save.path = rune::TextEdit::new(&typed);
+                main.save_plan();
+            }
+            main.turns.plan_save = None;
+        });
+        path
+    };
+    let first = "start-the-fog-signal-at-once.md";
+    assert_eq!(offered("proposed", Some("docs/fog.md")), first);
+    assert_eq!(offered("second", None), "clean-the-lens.md");
+    // The same plan again: where it was saved.
+    assert_eq!(offered("proposed", None), "docs/fog.md");
+}
+
 /// Stop pressed right after a message was queued behind the first turn of a session, which had
 /// hardly begun. The app sends both in order; the server holds the queued message and lets the turn
 /// go on.
@@ -544,6 +589,25 @@ fn a_usage_limit_offers_to_resume_and_can_be_put_away() {
     runtime.click("dismiss-limit");
     settle(&mut runtime);
     assert!(runtime.find("limit-line").is_none());
+}
+
+#[test]
+fn a_workspaces_limit_gives_the_words_for_the_admin() {
+    let mut runtime = scene("limited");
+    assert!(runtime.find("limit-admin").is_none());
+    let main = runtime.state.main_mut().expect("a server");
+    let shell = Arc::make_mut(&mut main.view.shell);
+    let row = shell.threads.iter_mut().find(|row| row.id == "t1");
+    let limited = row.and_then(|row| Arc::make_mut(row).limited.as_mut());
+    let code = "subscription_sharing_workplace_individual_usage_limit_exceeded";
+    Arc::make_mut(limited.expect("a limit")).code = Some(code.to_owned());
+    let board = rune::clipboard::memory();
+    runtime.use_clipboard(&board);
+    runtime.update(|_, _| ());
+    runtime.click("limit-admin");
+    settle(&mut runtime);
+    let words = board.text().expect("copied");
+    assert!(words.contains("Go to admin.openai.com"), "{}", *words);
 }
 
 /// A real server with the stand-in `claude`.

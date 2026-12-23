@@ -10,6 +10,7 @@ use talia_native::app::{App, Pairing, Phase, Screen};
 use talia_native::{SIZE, host_with, rewind_scenes, scenes};
 use talia_native_client::attached::File;
 use talia_native_client::connection::State as Connection;
+use talia_native_client::events::Author;
 use talia_native_client::rewind::{self, Failure};
 use talia_native_client::send::Outgoing;
 use talia_native_client::thread::{Item, Kind, Queued, ThreadView};
@@ -162,6 +163,52 @@ fn the_files_go_back_only_in_a_worktree() {
     settle(&mut runtime);
     runtime.click("again/sent/buttons/edit-from-here");
     settle(&mut runtime);
+    runtime.click("rewind-files");
+    settle(&mut runtime);
+    let (_, sent) = rollbacks(&runtime).pop().expect("a command");
+    assert_eq!(sent["restoreFiles"], true);
+}
+
+#[test]
+fn the_repositories_of_a_task_folder_go_back_where_its_own_snapshot_is_missing() {
+    let mut runtime = scene("rewind");
+    runtime.update(|app, _| rewind_scenes::shown(app, false, true));
+    settle(&mut runtime);
+    show(&mut runtime, |thread| {
+        let mut facts = (*thread.rewind).clone();
+        for mark in &mut facts.marks {
+            "missing".clone_into(&mut mark.status);
+        }
+        let mut lib = facts.marks[1].clone();
+        "lib-1".clone_into(&mut lib.id);
+        "lib".clone_into(&mut lib.scope);
+        "ready".clone_into(&mut lib.status);
+        facts.scopes.push(rewind::Scope {
+            id: "lib".to_owned(),
+            repository_path: Some("lib".to_owned()),
+            ..rewind::Scope::default()
+        });
+        facts.marks.push(lib);
+        thread.rewind = Arc::new(facts);
+    });
+    runtime.click("again/sent/buttons/edit-from-here");
+    settle(&mut runtime);
+    // Not before the task folder has said what it is.
+    assert!(off(&runtime, "rewind-files"));
+    let (number, asked) = calls(&runtime, "workspace.taskFolder")
+        .pop()
+        .expect("asked");
+    assert!(asked["worktreePath"].is_string(), "{asked}");
+    let folder = json!({"taskFolder": {"projectIsWorktree": false}});
+    answer(&mut runtime, number, Ok(folder));
+    let words = runtime.elements().into_iter();
+    let words = words
+        .filter_map(|one| one.text.or(one.label))
+        .collect::<Vec<_>>();
+    assert!(
+        words.iter().any(|one| one == rewind::RESTORE_REPOSITORIES),
+        "{words:?}"
+    );
     runtime.click("rewind-files");
     settle(&mut runtime);
     let (_, sent) = rollbacks(&runtime).pop().expect("a command");
@@ -346,6 +393,9 @@ fn carrying(runtime: &mut Runtime<App>, attachments: Vec<Value>, context: Value)
             attachments,
             context,
             retried: false,
+            author: Author::You,
+            fresh: false,
+            script: None,
         };
         items[2] = Arc::new(item);
         thread.items = items.into();
@@ -449,10 +499,10 @@ fn attachments_are_in_hand_before_anything_is_thrown_away() {
 
 #[test]
 fn what_cannot_be_put_back_refuses() {
-    let terminal = json!({"records": [{"kind": "terminal", "contextId": "c"}]});
+    let element = json!({"records": [{"kind": "element", "contextId": "c"}]});
     let odd = vec![stored("voice", "v", "memo", "audio/ogg")];
     for (attachments, context, why) in [
-        (Vec::new(), terminal, rewind::LOST_CONTEXT),
+        (Vec::new(), element, rewind::LOST_CONTEXT),
         (odd, Value::Null, rewind::UNKNOWN_ATTACHMENT),
     ] {
         let mut runtime = scene("rewind");
@@ -464,6 +514,64 @@ fn what_cannot_be_put_back_refuses() {
         assert_eq!(rollbacks(&runtime), []);
         assert_eq!(notice(&runtime), Some(why));
     }
+}
+
+#[test]
+fn lines_of_a_terminal_and_of_a_diff_come_back_as_chips_and_are_sent_again() {
+    const WORDS: &str = "Why does [Zsh line 3](t3-context://v1/terminal/terminal_1) come from \
+        [signal.rs L2](t3-context://v1/review-comment/review-comment_r1)";
+    let line = json!({"version": 1, "contextId": "terminal_1", "kind": "terminal",
+        "label": "Zsh line 3", "terminalId": "term-1", "terminalLabel": "Zsh",
+        "lineStart": 3, "lineEnd": 3, "text": "exit 1"});
+    let comment = json!({"version": 1, "contextId": "review-comment_r1",
+        "kind": "review-comment", "label": "signal.rs L2", "sectionId": "branch",
+        "sectionTitle": "Branch changes", "filePath": "src/signal.rs", "startIndex": 1,
+        "endIndex": 1, "rangeLabel": "+2", "text": "Why 900?",
+        "diff": "@@ -0,0 +2,1 @@\n+900", "fenceLanguage": "diff"});
+    let context = json!({"version": 1, "records": [line, comment]});
+    let sent = context.clone();
+    let mut runtime = scene("rewind");
+    show(&mut runtime, move |thread| {
+        let mut items: Vec<_> = thread.items.to_vec();
+        let mut item: Item = (*items[2]).clone();
+        item.kind = Kind::User {
+            text: WORDS.into(),
+            attachments: Vec::new(),
+            context: sent,
+            retried: false,
+            author: Author::You,
+            fresh: false,
+            script: None,
+        };
+        items[2] = Arc::new(item);
+        thread.items = items.into();
+    });
+    let (number, _) = rewind_second(&mut runtime);
+    answer(&mut runtime, number, Ok(json!({"sequence": 1})));
+    show(&mut runtime, rewound);
+    assert_eq!(notice(&runtime), None);
+    assert_eq!(
+        draft(&runtime),
+        "Why does Zsh line 3 come from signal.rs L2"
+    );
+    assert_eq!(main_of(&runtime).draft.pills().count(), 2);
+
+    // Not a click: a chip can stand in the middle of the field, and a click on it shows it.
+    runtime.focus_by_role("textbox", "Message");
+    enter(&mut runtime, "");
+    settle(&mut runtime);
+    let message = { actions(&runtime).iter().rev() }.find_map(|one| match one {
+        Action::Send { message, .. } => Some(message.clone()),
+        _ => None,
+    });
+    let message = message.expect("a message");
+    assert_eq!(message.text, WORDS);
+    let records = &message.context.expect("context")["records"];
+    // The comment first, then the terminal's lines, each as it was.
+    assert_eq!(
+        records,
+        &json!([context["records"][1], context["records"][0]])
+    );
 }
 
 #[test]
@@ -863,6 +971,9 @@ fn a_quote_in_the_message_comes_back_as_its_chip() {
             attachments: Vec::new(),
             context: Value::Null,
             retried: false,
+            author: Author::You,
+            fresh: false,
+            script: None,
         };
         items[2] = Arc::new(item);
         thread.items = items.into();
@@ -972,7 +1083,7 @@ fn a_rewind_cut_off_by_a_broken_connection_is_not_sent_again() {
 }
 
 /// The same server is paired again while this screen is shown.
-fn pair_the_same_again(runtime: &mut Runtime<App>) {
+pub(crate) fn pair_the_same_again(runtime: &mut Runtime<App>) {
     runtime.update(|app, _| {
         app.machines.current = Some("lighthouse".into());
         app.add_machine();

@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 use talia_native_client::attached::{File, Source};
-use talia_native_client::usage::{Provider, SUMMARY, iso};
+use talia_native_client::usage::{self, Provider, SUMMARY, iso};
 use talia_native_client::{Action, Event};
 
 use crate::app::usage::{Breakdown, Metric};
@@ -85,22 +85,29 @@ pub fn answer(main: &mut Main, summary: Value) {
     }
 }
 
-/// Answers what the page asked about this session: it may say what the agents may read.
-pub fn session(main: &mut Main) {
+/// Every question about what this session may do. Several parts of the app ask it, each for itself.
+#[must_use]
+pub fn sessions_asked(main: &Main) -> Vec<u64> {
     let Server::Scripted(actions) = &main.server else {
-        return;
+        return Vec::new();
     };
-    let asked = actions.iter().rev().find_map(|action| match action {
+    let sessions = actions.iter().filter_map(|action| match action {
         Action::Fetch {
             number,
-            source: Source::Own(_),
+            source: Source::Own(path),
             ..
-        } => Some(*number),
+        } if path == usage::SESSION => Some(*number),
         _ => None,
     });
-    if let Some(number) = asked {
+    sessions.collect()
+}
+
+/// Answers what the page asked about this session: it may say what the agents may read.
+pub fn session(main: &mut Main) {
+    for number in sessions_asked(main) {
         let session = json!({"authenticated": true, "auth": {},
-            "scopes": ["providers:manage"], "permissions": ["providers:manage"]});
+            "scopes": ["providers:manage", "settings:write"],
+            "permissions": ["providers:manage", "settings:write"]});
         let file = Ok(File {
             bytes: session.to_string().into_bytes().into(),
             decoded: None,

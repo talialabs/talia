@@ -3,8 +3,9 @@
 use rune::{El, col};
 
 use crate::app::{App, Main};
+use crate::first_run_view;
 use crate::look::Look;
 
-pub(crate) fn page(_look: &Look, _app: &App, _main: &Main, _layer: &mut Vec<El>) -> El {
-    col()
+pub(crate) fn page(look: &Look, app: &App, _main: &Main, _layer: &mut Vec<El>) -> El {
+    col().child(first_run_view::import_entry(app, look))
 }

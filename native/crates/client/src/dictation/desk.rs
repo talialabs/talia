@@ -14,17 +14,16 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 use tokio_tungstenite::tungstenite::Message as Frame;
-use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
 use url::form_urlencoded::byte_serialize;
 
+use super::models;
 use super::{
-    Ask, Capabilities, Engine, Failure, Heard, OPENROUTER_MODEL, Offer, Options, Provider, Way,
-    request_body, s16le,
+    Ask, Capabilities, Engine, Failure, Heard, OPENROUTER_MODEL, Offer, Options, Provider, Spoken,
+    Way, request_body, s16le,
 };
 use crate::client::Event;
-use crate::http;
-use crate::store::Session;
-use crate::transport::{self, Trust};
+use crate::http::HttpError;
+use crate::keys::Keys;
 
 const PATIENCE: Duration = Duration::from_secs(30);
 /// `transcribeCloudPcm`.
@@ -40,19 +39,37 @@ const WINDOW: u32 = 2;
 
 const NOT_PREPARED: &str = "Could not prepare voice transcription.";
 const NOT_WRITTEN: &str = "Voice transcription failed. Check the destination in Settings → Voice.";
+/// The server can write speech down and has no model for it: one is downloaded on the Voice
+/// settings page (`models`).
+const NO_MODEL: &str = "Could not start voice input. The server has no speech model yet: \
+                        download one in Settings → Voice.";
 const CLOSED: &str = "The voice connection closed. Please record again.";
 const UNEXPECTED: &str = "Unexpected speech stream response.";
 
+/// A request that has no answer.
+pub(super) enum Missed {
+    /// Nothing was sent, or the connection ended: why.
+    NotSent(String),
+    Lost,
+}
+
+/// Why a recording's way was not found out.
+enum Unchecked {
+    /// It cannot be written down: what to say.
+    No(String),
+    /// The server did not say.
+    Away,
+}
+
 /// What a task needs of the worker.
 pub(crate) struct Wires {
-    pub session: Session,
-    pub trust: Trust,
+    pub keys: Keys,
     pub events: mpsc::UnboundedSender<Event>,
     pub wake: Arc<dyn Fn() + Send + Sync>,
 }
 
 impl Wires {
-    fn tell(&self, number: u64, heard: Heard) {
+    pub(super) fn tell(&self, number: u64, heard: Heard) {
         // Nobody listens when the app is closing.
         let _ = self.events.send(Event::Voice { number, heard });
         (self.wake)();
@@ -65,37 +82,39 @@ impl Wires {
 
     /// The status and the JSON of a request with the session. No redirect is followed: sound and
     /// token stay with this server.
-    async fn request(
+    pub(super) async fn request(
         &self,
         method: Method,
         path: &str,
         body: Vec<u8>,
         patience: Duration,
-    ) -> Option<(bool, Value)> {
+    ) -> Result<(bool, Value), Missed> {
         let mut request = Request::builder()
             .method(method)
             .uri(path)
-            .header(
-                header::AUTHORIZATION,
-                format!("Bearer {}", self.session.token),
-            )
             .header(header::CONTENT_LENGTH, body.len());
         if !body.is_empty() {
             request = request.header(header::CONTENT_TYPE, "application/octet-stream");
         }
-        let origin = &self.session.origin;
-        let answered = http::transfer(patience, origin, &self.trust, request, Bytes::from(body));
-        let (status, answer) = answered.await.ok()?;
+        // A short drop of the client's own connection does not end it: this one is checked, and a
+        // long transcription runs on.
+        let answered = self
+            .keys
+            .transfer(patience, request, Bytes::from(body), true);
+        let (status, answer) = answered.await.map_err(|error| match error {
+            HttpError::NotSent(why) => Missed::NotSent(why),
+            _ => Missed::Lost,
+        })?;
         let answer = serde_json::from_slice(&answer).unwrap_or(Value::Null);
-        Some((status.is_success(), answer))
+        Ok((status.is_success(), answer))
     }
 
-    /// The answer of a `GET` that worked.
-    async fn get(&self, path: &str) -> Option<Value> {
-        let answer = self
+    /// The answer of a `GET` that worked, or `None` for the server's "no".
+    pub(super) async fn get(&self, path: &str) -> Result<Option<Value>, Missed> {
+        let (worked, answer) = self
             .request(Method::GET, path, Vec::new(), PATIENCE)
             .await?;
-        answer.0.then_some(answer.1)
+        Ok(worked.then_some(answer))
     }
 }
 
@@ -108,6 +127,7 @@ enum Feed {
 #[derive(Default)]
 pub(crate) struct Desk {
     takes: HashMap<u64, mpsc::UnboundedSender<Feed>>,
+    watch: Option<tokio::task::JoinHandle<()>>,
 }
 
 impl Desk {
@@ -140,6 +160,22 @@ impl Desk {
                 };
                 tokio::spawn(take.run(feed));
             }
+            Ask::Models { number } => {
+                // The newest look replaces the one before.
+                if let Some(watch) = self.watch.take() {
+                    watch.abort();
+                }
+                self.watch = Some(tokio::spawn(models::watch(wires, number)));
+            }
+            Ask::Model {
+                number,
+                watched,
+                change,
+                id,
+            } => {
+                // Not to be dropped with a look at the list: a download goes on.
+                tokio::spawn(models::change(wires, number, watched, change, id));
+            }
             Ask::Audio { number, samples } => self.feed(number, Feed::Audio(samples)),
             Ask::Finish { number } => self.feed(number, Feed::Finish),
             Ask::Again { number } => self.feed(number, Feed::Again),
@@ -162,12 +198,14 @@ async fn offer(wires: &Wires, capabilities: Capabilities) -> Result<Offer, Strin
     let mut offer = Offer::default();
     if capabilities.engine {
         let status = wires.get("/api/voice/status").await;
-        let status = status.ok_or_else(unreachable)?;
+        let status = status.ok().flatten().ok_or_else(unreachable)?;
         offer.engine = ready(&status).then(|| engine(&status));
+        offer.no_model = status["supported"] == true && status["state"] == "missing-model";
+        offer.spoken = ready(&status).then(|| spoken(&status));
     }
     if capabilities.cloud {
         let keys = wires.get("/api/voice/cloud/keys").await;
-        let keys = keys.ok_or_else(unreachable)?;
+        let keys = keys.ok().flatten().ok_or_else(unreachable)?;
         offer.keys = Provider::ALL
             .into_iter()
             .filter(|provider| keys[provider.id()] == true)
@@ -184,6 +222,18 @@ fn engine(status: &Value) -> Engine {
     Engine {
         live: status["supportsStreaming"] == true || status["supportsBufferedStreaming"] == true,
         live_pcm16: status["supportsStreamPcm16"] == true,
+    }
+}
+
+fn spoken(status: &Value) -> Spoken {
+    let languages = status["languages"].as_array().map(Vec::as_slice);
+    Spoken {
+        model: status["model"].as_str().unwrap_or_default().to_owned(),
+        languages: { languages.unwrap_or_default().iter() }
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect(),
+        detects: status["supportsLanguageDetection"] == true,
     }
 }
 
@@ -283,7 +333,9 @@ impl Take {
         };
         let live = match checked {
             Ok(live) => live,
-            Err(message) => return self.wires.fail(self.number, message, false),
+            Err(Unchecked::No(message)) => return self.wires.fail(self.number, message, false),
+            // The recording goes on and is kept: it can be sent once the server is back.
+            Err(Unchecked::Away) => None,
         };
         // Once the recording is over there is nothing left to do while it runs.
         match live {
@@ -293,26 +345,28 @@ impl Take {
     }
 
     /// For a live transcription, whether its socket reads 16-bit samples.
-    async fn check(&self) -> Result<Option<bool>, String> {
-        let not_prepared = || NOT_PREPARED.to_owned();
+    async fn check(&self) -> Result<Option<bool>, Unchecked> {
+        let not_prepared = || Unchecked::No(NOT_PREPARED.to_owned());
         match self.way {
             Way::Cloud(provider) => {
                 let keys = self.wires.get("/api/voice/cloud/keys").await;
+                let keys = keys.map_err(|_| Unchecked::Away)?;
                 let keys = keys.ok_or_else(not_prepared)?;
                 if keys[provider.id()] != true {
-                    return Err(cloud_refusal(provider, "missing-key"));
+                    return Err(Unchecked::No(cloud_refusal(provider, "missing-key")));
                 }
                 Ok(None)
             }
             Way::Server => {
                 let status = self.wires.get("/api/voice/status").await;
+                let status = status.map_err(|_| Unchecked::Away)?;
                 let status = status.ok_or_else(not_prepared)?;
                 if status["supported"] != true {
                     let reason = status["reason"].as_str().map(str::to_owned);
-                    return Err(reason.unwrap_or_else(not_prepared));
+                    return Err(reason.map_or_else(not_prepared, Unchecked::No));
                 }
                 if !ready(&status) {
-                    return Err("Could not start voice input".to_owned());
+                    return Err(Unchecked::No(NO_MODEL.to_owned()));
                 }
                 let engine = engine(&status);
                 Ok(engine.live.then_some(engine.live_pcm16))
@@ -364,7 +418,10 @@ impl Take {
             .request(Method::POST, &path, body, patience)
             .await;
         let failed = || NOT_WRITTEN.to_owned();
-        let (worked, answer) = answer.ok_or_else(failed)?;
+        let (worked, answer) = answer.map_err(|missed| match missed {
+            Missed::NotSent(why) => why,
+            Missed::Lost => failed(),
+        })?;
         if worked {
             return answer["text"]
                 .as_str()
@@ -381,14 +438,15 @@ impl Take {
     }
 
     /// The address of the live socket, with a ticket that opens it once.
-    async fn socket_address(&self) -> Option<String> {
+    async fn socket_address(&self) -> Result<Option<String>, Missed> {
         let path = "/api/auth/websocket-ticket/media";
         let answer = self.wires.request(Method::POST, path, Vec::new(), PATIENCE);
         let (worked, answer) = answer.await?;
-        let ticket = answer["ticket"].as_str().filter(|_| worked)?;
-        let ticket: String = byte_serialize(ticket.as_bytes()).collect();
-        let origin = self.wires.session.origin.replacen("http", "ws", 1);
-        Some(format!("{origin}/ws/voice?wsTicket={ticket}"))
+        let ticket = answer["ticket"].as_str().filter(|_| worked);
+        Ok(ticket.map(|ticket| {
+            let ticket: String = byte_serialize(ticket.as_bytes()).collect();
+            format!("/ws/voice?wsTicket={ticket}")
+        }))
     }
 
     /// Writes the words down while they are said (`openSpeechStream`).
@@ -397,21 +455,20 @@ impl Take {
         let Some(address) = hearing(&mut feed, &mut sound, self.socket_address()).await else {
             return;
         };
-        let Some(address) = address else {
-            return self.wires.fail(number, NOT_PREPARED, false);
+        let address = match address {
+            Ok(Some(address)) => address,
+            Ok(None) => return self.wires.fail(number, NOT_PREPARED, false),
+            Err(_) => return self.whole(sound, feed).await,
         };
-        let connect = async {
-            let url = url::Url::parse(&address).ok()?;
-            let request = address.as_str().into_client_request().ok()?;
-            let stream = transport::open(&url, &self.wires.trust).await.ok()?;
-            let opened = tokio_tungstenite::client_async(request, stream).await;
-            opened.ok().map(|(socket, _)| socket)
-        };
+        let connect = self.wires.keys.socket(&address, false);
         let connect = tokio::time::timeout(PATIENCE, connect);
         let Some(socket) = hearing(&mut feed, &mut sound, connect).await else {
             return;
         };
-        let Ok(Some(mut socket)) = socket else {
+        let Ok(Ok(mut socket)) = socket else {
+            if !self.wires.keys.reachable().await {
+                return self.whole(sound, feed).await;
+            }
             let message = "Could not connect to live transcription.";
             return self.wires.fail(number, message, false);
         };
@@ -426,14 +483,15 @@ impl Take {
                     .collect()
             }
         };
-        let mut pending: VecDeque<u8> = encode(&std::mem::take(&mut sound.samples)).into();
+        // The sound is kept too: without the server it is sent whole, later.
+        let mut pending: VecDeque<u8> = encode(&sound.samples).into();
         let mut start = json!({ "type": "start", "options": self.options.value() });
         if pcm16 {
             start["audioEncoding"] = json!("pcm16");
         }
         let start = Frame::text(talia_json::stringify(&start));
         if socket.send(start).await.is_err() {
-            return self.wires.fail(number, CLOSED, false);
+            return self.whole(sound, feed).await;
         }
         let (mut ready, mut owed, mut finish_sent, mut revision) = (false, 0_u32, false, -1_i64);
         let mut deadline = Instant::now() + SILENCE;
@@ -459,8 +517,12 @@ impl Take {
                 }
             }
             tokio::select! {
+                () = self.wires.keys.lost() => return self.whole(sound, feed).await,
                 fed = feed.recv() => match fed {
-                    Some(Feed::Audio(samples)) if !sound.finished => pending.extend(encode(&samples)),
+                    Some(Feed::Audio(samples)) if !sound.finished => {
+                        pending.extend(encode(&samples));
+                        sound.samples.extend_from_slice(&samples);
+                    }
                     Some(Feed::Finish) => sound.finished = true,
                     Some(_) => {}
                     None => return,
@@ -512,6 +574,10 @@ impl Take {
             }
         };
         let _ = socket.close(None).await;
+        // A socket that broke because the server cannot be had any more costs no recording.
+        if failed == CLOSED && !self.wires.keys.reachable().await {
+            return self.whole(sound, feed).await;
+        }
         self.wires.fail(number, failed, false);
     }
 }

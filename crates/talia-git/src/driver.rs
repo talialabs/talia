@@ -1,6 +1,7 @@
 //! Repository detection and the small reads of `vcs/GitVcsDriver.ts`.
 
 use std::collections::HashMap;
+use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -220,13 +221,26 @@ impl GitDriver {
     /// whatever they include (upstream `readConfiguredHooks`). Git 2.54 runs
     /// them whatever `core.hooksPath` says.
     pub async fn configured_hooks(&self, cwd: &Path) -> Result<Vec<ConfiguredHook>> {
+        self.hooks_in_configuration(cwd, None).await
+    }
+
+    /// `git_dir` names the repository, for one Git does not find from `cwd`.
+    async fn hooks_in_configuration(
+        &self,
+        cwd: &Path,
+        git_dir: Option<&Path>,
+    ) -> Result<Vec<ConfiguredHook>> {
         const OPERATION: &str = "GitVcsDriver.configuredHooks";
-        let args = [
-            "config",
-            "--null",
-            "--get-regexp",
-            "^hook\\..+\\.(command|event|enabled)$",
-        ];
+        let named = git_dir.map(|dir| [OsStr::new("--git-dir"), dir.as_os_str()]);
+        let args = named.into_iter().flatten().chain(
+            [
+                "config",
+                "--null",
+                "--get-regexp",
+                "^hook\\..+\\.(command|event|enabled)$",
+            ]
+            .map(OsStr::new),
+        );
         let mut invoke = Invoke::new(OPERATION, cwd, args);
         invoke.allow_non_zero_exit = true;
         // `git config` alone reads only the file `GIT_CONFIG` names, and a push
@@ -252,10 +266,26 @@ impl GitDriver {
     /// too.
     pub async fn without_hooks_of(&self, cwd: &Path) -> Result<Self> {
         let hooks = self.configured_hooks(cwd).await?;
+        Ok(self.without_hooks_and(&hooks))
+    }
+
+    /// [`Self::without_hooks_of`] the repository `git_dir`, which a bare one
+    /// needs: `safe.bareRepository=explicit` hides its own configuration from
+    /// a command that does not name it, without a word.
+    pub(crate) async fn without_hooks_of_git_dir(
+        &self,
+        cwd: &Path,
+        git_dir: &Path,
+    ) -> Result<Self> {
+        let hooks = self.hooks_in_configuration(cwd, Some(git_dir)).await?;
+        Ok(self.without_hooks_and(&hooks))
+    }
+
+    fn without_hooks_and(&self, hooks: &[ConfiguredHook]) -> Self {
         let mut driver = self.without_hooks();
         let names = hooks.iter().map(|hook| hook.name.as_str());
         driver.vcs = driver.vcs.without_configured_hooks(names);
-        Ok(driver)
+        driver
     }
 
     /// One git command as upstream's `VcsProcess.run` runs it, for a feature

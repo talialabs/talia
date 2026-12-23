@@ -2,16 +2,18 @@
 //! uninstall`: everything that was installed goes, the data stays. Upstream:
 //! `cli/install.ts` and `cli/uninstall.ts`.
 
+use std::fs::File;
 use std::io::Write as _;
-use std::os::unix::fs::PermissionsExt as _;
+use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
 use std::time::Duration;
 
 use crate::manager::Manager;
 use crate::{APP, Answer, Around, Refused, Service, server, shown};
 
 /// Where `scripts/install` keeps the versions, below the home.
-const APPS: &str = ".local/share/talia-apps";
+pub(crate) const APPS: &str = ".local/share/talia-apps";
 const BIN: &str = ".local/bin";
 const NAME: &str = "talia";
 
@@ -83,6 +85,14 @@ fn path_command(around: &Around) -> Option<String> {
         Some(folder) => format!("mkdir -p {folder} && {append}"),
         None => append,
     })
+}
+
+/// Whether `talia` in a terminal starts the installed one.
+pub(crate) fn is_on_path(around: &Around) -> bool {
+    let mut there = folders(around).into_iter().map(|folder| folder.join(NAME));
+    there
+        .find(|one| is_program(one))
+        .is_some_and(|one| starts_ours(around, &one))
 }
 
 /// `talia install`.
@@ -160,36 +170,157 @@ pub(crate) fn put(around: &Around) -> Result<String, Refused> {
 const LOOK: Duration = Duration::from_millis(500);
 const LOOKS: u32 = 20;
 
-/// What a version consists of: what `scripts/package.sh` packs, and the second
-/// web app that docs/running.md says how to add.
-const PARTS: [&str; 4] = ["talia", "VERSION", "web", "web-redesign"];
+/// What a version consists of: what `scripts/package.sh` packs, the second web
+/// app that docs/running.md says how to add, and what `scripts/release/assemble`
+/// adds to a download. `scripts/install` has the same list.
+const PARTS: [&str; 8] = [
+    "talia",
+    "VERSION",
+    "web",
+    "web-redesign",
+    "LICENSE",
+    "LICENSE-upstream",
+    "README.md",
+    "THIRD-PARTY.txt",
+];
 
 /// Whether `folder` is a version that `scripts/install` put there, whole or
 /// half copied or half removed, with nothing else in it.
 fn is_version(folder: &Path) -> bool {
     let name = folder.file_name().unwrap_or_default().to_string_lossy();
+    // What a `talia update` that was killed has left.
+    if name == crate::staging::NAME {
+        return other_than(&crate::staging::PARTS, folder).is_none();
+    }
     let is_half = name.starts_with('.') && name.ends_with(".installing");
     let version = std::fs::read_to_string(folder.join("VERSION"));
     let says_so = version.is_ok_and(|text| text.starts_with("talia "));
-    (is_half || says_so) && is_plain(folder, &PARTS)
+    (is_half || says_so) && other_than(&PARTS, folder).is_none()
 }
 
-/// Whether nothing is in `folder` but `parts`, and nowhere in it a database or
-/// a repository of somebody.
-fn is_plain(folder: &Path, parts: &[&str]) -> bool {
+/// The first thing in `folder` that is none of `parts`, or anywhere in it a
+/// database or a repository of somebody, or what cannot be read. No parts: any
+/// name is good.
+fn other_than(parts: &[&str], folder: &Path) -> Option<PathBuf> {
     let Ok(entries) = std::fs::read_dir(folder) else {
-        return false;
+        return Some(folder.to_owned());
     };
-    entries.into_iter().all(|entry| {
+    entries.into_iter().find_map(|entry| {
         let Ok(entry) = entry else {
-            return false;
+            return Some(folder.to_owned());
         };
         let name = entry.file_name().to_string_lossy().into_owned();
-        let is_known = parts.is_empty() || parts.contains(&name.as_str());
-        let is_folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
+        let kind = entry.file_type();
+        let is_folder = kind.as_ref().is_ok_and(|kind| kind.is_dir());
+        // Finder leaves one wherever somebody has looked.
+        let is_finders = name == ".DS_Store" && kind.is_ok_and(|kind| kind.is_file());
+        let is_known = parts.is_empty() || parts.contains(&name.as_str()) || is_finders;
         let is_somebodys = name.contains(".sqlite") || name.ends_with(".db") || name == ".git";
-        is_known && !is_somebodys && (!is_folder || is_plain(&entry.path(), &[]))
+        if !is_known || is_somebodys {
+            return Some(entry.path());
+        }
+        is_folder.then(|| other_than(&[], &entry.path())).flatten()
     })
+}
+
+/// How to take `path`, which may be a data folder, out of a version.
+fn move_out(home: &Path, path: &Path) -> String {
+    let to = shown(home, &home.join("talia-data"));
+    format!(
+        "Stop talia and move it out, for example with `mv {} {to}`. If it is your data, commit what is \
+         in its worktrees before, because threads look for them in the old place, and start talia \
+         with `--base-dir {to}` then. A service is uninstalled first and installed again with that.",
+        shown(home, path)
+    )
+}
+
+/// `path` with its links resolved, as far as it is there.
+fn real(path: &Path) -> PathBuf {
+    let mut above = path.ancestors();
+    let known = above.find_map(|above| Some((above, above.canonicalize().ok()?)));
+    known.map_or_else(
+        || path.to_owned(),
+        |(above, real)| match path.strip_prefix(above) {
+            Ok(rest) if rest != Path::new("") => real.join(rest),
+            _ => real,
+        },
+    )
+}
+
+/// Why data does not belong in `base_dir`, and what to do when it is there
+/// already (`has_data`). None: it is not among talia's versions.
+#[must_use]
+pub fn misplaced(home: &Path, base_dir: &Path, has_data: bool) -> Option<String> {
+    let folders = [home.join(APP), home.join(APPS)];
+    let folder = folders
+        .iter()
+        .find(|folder| base_dir.starts_with(folder) || real(base_dir).starts_with(real(folder)))?;
+    let what = match has_data {
+        true => move_out(home, base_dir),
+        false => "Name a folder elsewhere, or none for ~/.talia.".to_owned(),
+    };
+    Some(format!(
+        "{} is in {}, where the versions of talia are: an update puts another one in its place, \
+         and old ones are removed. {what}",
+        shown(home, base_dir),
+        shown(home, folder)
+    ))
+}
+
+/// Refuses when the data of `base_dir` is in one of `folders`, which are to be
+/// moved or removed. The state or the database alone can be there, too, through
+/// a link.
+fn check_data(home: &Path, base_dir: &Path, folders: &[PathBuf]) -> Result<(), Refused> {
+    let state = server::state(base_dir);
+    for data in [base_dir, state.path(), &state.database()] {
+        let Ok(data) = data.canonicalize() else {
+            continue;
+        };
+        let around_it = folders.iter().find(|folder| {
+            let real = folder.canonicalize();
+            real.is_ok_and(|folder| data.starts_with(folder))
+        });
+        if let Some(folder) = around_it {
+            return Err(Refused(format!(
+                "Your data is in {}, which is part of {}. Nothing was changed. Move it first. {}",
+                data.display(),
+                folder.display(),
+                move_out(home, base_dir)
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Refuses an update when something of somebody is in the installed version:
+/// it would be out of sight in the folder of an old version, and go with it.
+/// `base_dir` is where the data is.
+pub(crate) fn check_installed(around: &Around, base_dir: &Path) -> Result<(), Refused> {
+    let (app, apps) = (around.home.join(APP), around.home.join(APPS));
+    check_data(&around.home, base_dir, &[app.clone(), apps.clone()])?;
+    let folder = match around.has_folder() {
+        true => app,
+        // Where a link leads to otherwise, nothing is ever removed.
+        false => match (around.installed_folder(), apps.canonicalize()) {
+            (Some(folder), Ok(apps)) if folder.starts_with(&apps) => folder,
+            _ => return Ok(()),
+        },
+    };
+    if let Some(other) = other_than(&PARTS, &folder) {
+        return Err(Refused(format!(
+            "{} is in the folder of the installed talia and is no part of it. An update would leave \
+             it with the old version, which is removed later. Nothing was changed. {}",
+            other.display(),
+            move_out(&around.home, &other)
+        )));
+    }
+    if around.has_folder() && !is_version(&folder) {
+        return Err(Refused(format!(
+            "{} holds something else than talia. Nothing was changed.",
+            folder.display()
+        )));
+    }
+    Ok(())
 }
 
 fn could_not(path: &Path, error: &std::io::Error) -> Refused {
@@ -244,7 +375,7 @@ fn find(around: &Around) -> Found {
     }
     for entry in std::fs::read_dir(apps).into_iter().flatten().flatten() {
         let path = entry.path();
-        if path.file_name().is_some_and(|name| name == ".lock") {
+        if path.file_name().is_some_and(|name| name == LOCK) {
             continue;
         }
         match entry.file_type().is_ok_and(|kind| kind.is_dir()) && is_version(&path) {
@@ -259,13 +390,13 @@ fn find(around: &Around) -> Found {
 
 /// What a process has open of an installed version: its program, or the web app
 /// that `--static-dir` names.
-struct User {
-    pid: u32,
+pub(crate) struct User {
+    pub(crate) pid: u32,
     what: PathBuf,
 }
 
 /// The processes that need what is in `folders`.
-fn users_of(around: &Around, folders: &[PathBuf]) -> Vec<User> {
+pub(crate) fn users_of(around: &Around, folders: &[PathBuf]) -> Vec<User> {
     let folders: Vec<PathBuf> = folders
         .iter()
         .filter_map(|folder| folder.canonicalize().ok())
@@ -336,7 +467,7 @@ fn users_of(around: &Around, folders: &[PathBuf]) -> Vec<User> {
     users
 }
 
-fn in_use(user: &User) -> Refused {
+pub(crate) fn in_use(user: &User) -> Refused {
     Refused(format!(
         "Process {} uses {}. Stop it first, then run this again.",
         user.pid,
@@ -344,16 +475,72 @@ fn in_use(user: &User) -> Refused {
     ))
 }
 
-/// Keeps `scripts/install` out while it is held.
-fn lock(around: &Around) -> Result<Option<std::fs::File>, Refused> {
-    let Ok(lock) = std::fs::File::open(around.home.join(APPS).join(".lock")) else {
-        return Ok(None);
+/// The one lock of whoever installs, updates or removes talia: `talia update`,
+/// `talia service update`, `talia uninstall` and `scripts/install`.
+pub(crate) struct Lock {
+    file: File,
+    apps: PathBuf,
+}
+
+const LOCK: &str = ".lock";
+
+/// Takes it, or refuses.
+pub(crate) fn lock(around: &Around) -> Result<Lock, Refused> {
+    let apps = around.home.join(APPS);
+    let path = apps.join(LOCK);
+    let failed = |error: std::io::Error| {
+        Refused(format!(
+            "Could not lock {}: {error}. Nothing was changed.",
+            path.display()
+        ))
     };
+    let busy = || {
+        Refused(
+            "Another install, update or uninstall of talia is at work. Try again after it."
+                .to_owned(),
+        )
+    };
+    std::fs::create_dir_all(&apps).map_err(failed)?;
+    // For writing: NFS locks no other.
+    let mut file = std::fs::OpenOptions::new();
+    let file = file.append(true).create(true).open(&path).map_err(failed)?;
     let operation = rustix::fs::FlockOperation::NonBlockingLockExclusive;
-    rustix::fs::flock(&lock, operation).map_err(|_| {
-        Refused("A version of talia is being installed just now. Try again after it.".into())
-    })?;
-    Ok(Some(lock))
+    match rustix::fs::flock(&file, operation) {
+        Err(rustix::io::Errno::WOULDBLOCK) => return Err(busy()),
+        locked => locked.map_err(|error| failed(error.into()))?,
+    }
+    // Whoever had it before can have removed the file: that lock is nobody's.
+    let mine = file.metadata().map_err(failed)?;
+    let is_there = path
+        .metadata()
+        .is_ok_and(|there| (there.dev(), there.ino()) == (mine.dev(), mine.ino()));
+    if !is_there {
+        return Err(busy());
+    }
+    Ok(Lock { file, apps })
+}
+
+impl Lock {
+    /// For the standard input of `scripts/install --locked`, which then has it
+    /// too, and keeps it when this program is killed.
+    pub(crate) fn shared(&self) -> std::io::Result<Stdio> {
+        self.file.try_clone().map(Stdio::from)
+    }
+}
+
+/// When there is no version, `talia-apps` was made for the lock alone, or is
+/// left over.
+impl Drop for Lock {
+    fn drop(&mut self) {
+        let entries = std::fs::read_dir(&self.apps).into_iter().flatten();
+        if entries
+            .into_iter()
+            .all(|entry| entry.is_ok_and(|entry| entry.file_name() == LOCK))
+        {
+            let _ = std::fs::remove_file(self.apps.join(LOCK));
+            let _ = std::fs::remove_dir(&self.apps);
+        }
+    }
 }
 
 /// Looks at each once more: to stop the service can have taken minutes.
@@ -393,13 +580,6 @@ fn remove(around: &Around, found: &Found) -> Result<(), Refused> {
             return Err(changed(file));
         }
         std::fs::remove_file(file).map_err(|error| could_not(file, &error))?;
-    }
-    let apps = around.home.join(APPS);
-    let is_empty = |entry: std::fs::DirEntry| entry.file_name() == ".lock";
-    let entries = std::fs::read_dir(&apps).into_iter().flatten().flatten();
-    if entries.into_iter().all(is_empty) {
-        let _ = std::fs::remove_file(apps.join(".lock"));
-        let _ = std::fs::remove_dir(&apps);
     }
     Ok(())
 }
@@ -483,18 +663,7 @@ pub(crate) async fn uninstall(around: &Around, yes: bool) -> Result<String, Refu
         )));
     }
     let folders: Vec<PathBuf> = found.app.iter().chain(&found.versions).cloned().collect();
-    if let Ok(data) = data.canonicalize()
-        && let Some(around_it) = folders.iter().find(|folder| {
-            let real = folder.canonicalize();
-            real.is_ok_and(|folder| data.starts_with(folder))
-        })
-    {
-        return Err(Refused(format!(
-            "Your data is in {}, which is part of {}. Move it first. Nothing was changed.",
-            data.display(),
-            around_it.display()
-        )));
-    }
+    check_data(&around.home, data, &folders)?;
     let mut lines = String::from("This removes:");
     if options.is_some() {
         lines.push_str("\n  the service, which is stopped first");
@@ -593,4 +762,14 @@ pub(crate) async fn uninstall(around: &Around, yes: bool) -> Result<String, Refu
         "talia is removed. Your data stays in {}.\n{left}",
         data.display()
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_installer_knows_the_same_parts() {
+        let installer = include_str!("../../../scripts/install");
+        let names = super::PARTS.map(|name| format!("\"{name}\"")).join(", ");
+        assert!(installer.contains(&format!("\nPARTS = ({names})\n")));
+    }
 }

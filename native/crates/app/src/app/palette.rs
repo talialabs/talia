@@ -7,11 +7,13 @@ use std::sync::Arc;
 
 use rune::{TextEdit, WakeKey};
 use talia_native_client::Call;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::find::{self, Match};
 use talia_native_client::palette::{self as rank, By, Choice, Groups, Hit, Kind};
 use talia_native_client::palette_rest::Target;
 use talia_native_client::preferences;
 use talia_native_client::settings::Appearance;
+use talia_native_client::shell::groups::Group as Repository;
 use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::thread_pulls;
 use talia_native_client::threads::actions::RowAction;
@@ -20,12 +22,14 @@ use talia_native_client::time::{Millis, age, millis};
 use talia_native_client::wire::Project;
 
 use super::find::{Empty, Searcher};
+use super::forwards::PortAct;
+use super::one_list::Names;
 use super::palette_rest::LAYOUT;
 use super::preferences::page_of;
 use super::settings::Page as Settings;
 use super::threads::menu::Copied;
 use super::*;
-use crate::right_panel::beside;
+use crate::surfaces::beside;
 
 /// The wake of the palette's wait before it searches messages.
 pub(crate) const WAKE: WakeKey = WakeKey::new(35);
@@ -35,6 +39,33 @@ pub struct State {
     open: Option<Palette>,
     /// The threads whose agent session is being restarted.
     pub(super) restarting: HashSet<String>,
+    /// What this server finds in its messages for the palette of another, which is shown.
+    beside: Searcher,
+}
+
+/// What the palette lists from every server, where more than one is saved.
+struct Over<'a> {
+    /// Each server's environment and screen, the shown one first.
+    servers: Vec<(&'a str, &'a Main)>,
+    groups: Vec<Repository<'a>>,
+    names: Names,
+}
+
+/// A thread the palette may list.
+struct Candidate {
+    /// The environment of its server, where that one is not shown.
+    there: Option<String>,
+    id: String,
+    /// Its row; where an earlier server has one of this id, under another.
+    row: Arc<ThreadRow>,
+}
+
+/// `command` on the screen of `server`, or here.
+fn on(server: Option<&str>, command: Command) -> Command {
+    match server {
+        Some(server) => Command::There(server.to_owned(), Box::new(command)),
+        None => command,
+    }
 }
 
 pub struct Palette {
@@ -42,6 +73,9 @@ pub struct Palette {
     search: Searcher,
     /// The row Return runs, counted through the groups.
     highlighted: usize,
+    /// The lit row of the list of ports, kept by what it does: the list changes under the keys,
+    /// and Return must not act on another port.
+    held: Option<PortAct>,
     pub page: Page,
     /// Ranking is relative to this, so that rows do not move as time passes.
     opened: Millis,
@@ -57,6 +91,9 @@ pub enum Page {
     Layout,
     Snooze,
     CopyOther,
+    /// "Forwarded ports", and one forward of it, by its port of this machine.
+    Forwards,
+    Forwarded(u16),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -99,6 +136,8 @@ pub enum Command {
     },
     LinkPull,
     LinkedItems,
+    /// The terminal that the panel shows gets another part, under it where this is true.
+    SplitTerminal(bool),
     RestartSession(String),
     /// Of the open thread.
     Act(String, RowAction),
@@ -106,6 +145,10 @@ pub enum Command {
     Thread(String, Option<String>),
     /// The newest thread of a project, or a new one.
     Project(String),
+    /// A row of "Forwarded ports".
+    Ports(PortAct),
+    /// On the screen of another server, which is shown for it.
+    There(String, Box<Command>),
 }
 
 /// What a row is, and what stands in it beside its title.
@@ -296,9 +339,15 @@ impl Main {
             input: TextEdit::default(),
             search: Searcher::default(),
             highlighted: 0,
+            held: None,
             page: Page::Root,
             opened: now,
         });
+        // For "Forwarded ports".
+        self.check_again();
+        self.ask_what_is_allowed();
+        // Its list of ports names the servers, whether the card shows them or not.
+        self.sync_browser();
     }
 
     pub fn close_palette(&mut self) {
@@ -309,6 +358,7 @@ impl Main {
     pub fn palette_changed(&mut self, now: Millis) -> Option<Millis> {
         let palette = self.palette.open.as_mut()?;
         palette.highlighted = 0;
+        palette.held = None;
         let query = find::normalize(&palette.input.text);
         let actions_only = query.starts_with('>');
         let query = if actions_only { String::new() } else { query };
@@ -333,10 +383,41 @@ impl Main {
         None
     }
 
+    /// What the palette of this screen searches messages for.
+    pub(crate) fn palette_query(&self) -> String {
+        let open = self.palette.open.as_ref();
+        open.map(|one| one.search.query.clone()).unwrap_or_default()
+    }
+
+    /// Searches this server's messages for the palette of another, which holds `query`. Returns
+    /// when to come again.
+    pub(crate) fn palette_beside(&mut self, query: &str, now: Millis) -> Option<Millis> {
+        let search = &mut self.palette.beside;
+        search.changed(query.to_owned(), now);
+        let Some(query) = search.take_due(now) else {
+            return search.due;
+        };
+        let call: Call = find::call(&query, &[]);
+        self.call(call, move |main, answer| {
+            if main.palette.beside.query == query {
+                main.palette.beside.answered(query, answer);
+            }
+        });
+        None
+    }
+
     /// Goes into a list of choices, or back to the first page.
     pub fn palette_enter(&mut self, page: Page) {
+        // The first row of a list of ports is lit from the start.
+        let held = match page {
+            Page::Forwards => self.port_rows(None, ""),
+            Page::Forwarded(of) => self.port_rows(Some(of), ""),
+            _ => Vec::new(),
+        };
+        let held = held.first().map(|row| row.act);
         if let Some(palette) = &mut self.palette.open {
             palette.page = page;
+            palette.held = held;
             palette.highlighted = 0;
             palette.input.replace_text(String::new());
             palette.search.changed(String::new(), 0);
@@ -347,7 +428,11 @@ impl Main {
     pub fn palette_back(&mut self) -> bool {
         let deeper = self.palette().is_some_and(|one| one.page != Page::Root);
         if deeper {
-            self.palette_enter(Page::Root);
+            let one = self.palette().map(|one| one.page);
+            self.palette_enter(match one {
+                Some(Page::Forwarded(_)) => Page::Forwards,
+                _ => Page::Root,
+            });
         }
         deeper
     }
@@ -356,7 +441,32 @@ impl Main {
     pub fn palette_point(&mut self, row: usize) {
         if let Some(palette) = &mut self.palette.open {
             palette.highlighted = row;
+            palette.held = None;
         }
+    }
+
+    /// Keeps `command`'s row lit, however the rows around it change.
+    pub fn palette_hold(&mut self, command: &Command) {
+        if let Some(palette) = &mut self.palette.open {
+            palette.held = match command {
+                Command::Ports(act) => Some(*act),
+                _ => None,
+            };
+        }
+    }
+
+    /// The row that is lit in `commands`, which are the rows as they are now.
+    #[must_use]
+    pub fn palette_lit<'a>(
+        &self,
+        mut commands: impl ExactSizeIterator<Item = &'a Command>,
+    ) -> usize {
+        let count = commands.len();
+        let held = self.palette().and_then(|one| one.held);
+        let at = held.and_then(|held| {
+            commands.position(|command| matches!(command, Command::Ports(act) if *act == held))
+        });
+        at.unwrap_or_else(|| self.palette_highlighted(count))
     }
 
     /// The row Return runs, of `count`.
@@ -498,9 +608,14 @@ impl Main {
     }
 
     /// The lists that open from the first page: the name of each and what it holds.
-    fn lists(&self, now: Millis, appearance: Appearance) -> Vec<(Page, &'static str, Vec<Offer>)> {
+    fn page_lists(
+        &self,
+        over: Option<&Over>,
+        now: Millis,
+        appearance: Appearance,
+    ) -> Vec<(Page, &'static str, Vec<Offer>)> {
         let projects = match self.project_here() {
-            Some(_) => self.project_offers(Command::NewThread),
+            Some(_) => self.project_offers(over, false),
             None => Vec::new(),
         };
         let snoozable = self.thread_in_front().and_then(|id| self.listed(id));
@@ -525,6 +640,11 @@ impl Main {
                 self.beside_offers(),
             ),
             (Page::Layout, "Layout\u{2026}", self.layout_offers()),
+            (
+                Page::Forwards,
+                "Forwarded ports",
+                self.port_offers(None, ""),
+            ),
         ]
     }
 
@@ -563,10 +683,26 @@ impl Main {
         Some(action(command, words, &terms).under(title))
     }
 
+    /// The rows of "Forwarded ports" ([`super::forwards`]).
+    fn port_offers(&self, of: Option<u16>, typed: &str) -> Vec<Offer> {
+        let offer = |row: super::forwards::PortRow| {
+            let terms: Vec<&str> = row.terms.iter().map(String::as_str).collect();
+            let offer = action(Command::Ports(row.act), &row.title, &terms).under(&row.under);
+            if row.more { offer.more() } else { offer }
+        };
+        self.port_rows(of, typed).into_iter().map(offer).collect()
+    }
+
     /// The commands of the first page.
-    fn action_offers(&self, now: Millis) -> Vec<Offer> {
+    fn action_offers(&self, over: Option<&Over>, now: Millis) -> Vec<Offer> {
         let mut offers = Vec::new();
-        let here = self.project_here();
+        let mut here = self.project_here();
+        if let (Some(over), Some((id, title))) = (over, &mut here) {
+            let shown = over.servers[0].0;
+            if let Some(name) = over.names.title(shown, id) {
+                name.clone_into(title);
+            }
+        }
         let drafting = self.thread_in_front().is_some() && self.new_draft().is_some();
         if drafting {
             let terms = ["branch", "worktree", "checkout", "workspace"];
@@ -607,6 +743,18 @@ impl Main {
         offers.extend(self.open_thread_offers());
         offers.extend(self.thread_offers(now));
         offers.extend(self.file_offers());
+        if self.has_port_list() {
+            let terms = [
+                "forward port",
+                "port forwarding",
+                "forwarded ports",
+                "ports",
+                "tunnel",
+            ];
+            let list = Command::Ports(PortAct::List);
+            offers.push(action(list, "Forwarded ports", &terms).more());
+        }
+        offers.extend(self.split_offers());
         if !self.beside_offers().is_empty() {
             let terms = [
                 "open beside",
@@ -741,8 +889,10 @@ impl Main {
             let terms = ["link", "pull request", "pr", "attach", "stack"];
             let title = "Link pull request to thread";
             offers.push(action(Command::LinkPull, title, &terms));
-            // Only where the panel has something to show.
-            if thread_pulls::visible(&self.linked_pulls()).next().is_some() {
+            // Only where the tab has something to show: pull requests or issues.
+            if thread_pulls::visible(&self.linked_pulls()).next().is_some()
+                || !self.linked_issues().is_empty()
+            {
                 let terms = ["pull requests", "issues", "linked", "stack", "prs"];
                 offers.push(action(Command::LinkedItems, "Show linked items", &terms));
             }
@@ -755,6 +905,26 @@ impl Main {
             offers.push(action(command, "Restart agent session", &terms));
         }
         offers
+    }
+
+    /// Splitting the terminal that the panel shows, while it has room.
+    fn split_offers(&self) -> Vec<Offer> {
+        if !self.can_split_terminal() {
+            return Vec::new();
+        }
+        let split = |vertical, title, way, keys| {
+            let terms = ["split terminal", "terminal", "split", way];
+            action(Command::SplitTerminal(vertical), title, &terms).keys(keys)
+        };
+        vec![
+            split(false, "Split terminal", "horizontal", "terminal.split"),
+            split(
+                true,
+                "Split terminal vertically",
+                "vertical",
+                "terminal.splitVertical",
+            ),
+        ]
     }
 
     /// Going to a file and searching in files, of the thread in front that has a folder.
@@ -817,7 +987,16 @@ impl Main {
         }
     }
 
-    fn project_offers(&self, command: fn(String) -> Command) -> Vec<Offer> {
+    /// The projects, to go to (`opens`) or to start a thread in.
+    fn project_offers(&self, over: Option<&Over>, opens: bool) -> Vec<Offer> {
+        if let Some(over) = over {
+            return self.repository_offers(over, opens);
+        }
+        let command = if opens {
+            Command::Project
+        } else {
+            Command::NewThread
+        };
         // The one in use leads, then the pinned ones (`buildSidebarProjectPickerEntries`).
         let here = self.thread_row().map(|row| row.project_id.as_str());
         let mut projects: Vec<&Arc<Project>> = self.view.shell.projects.iter().collect();
@@ -825,51 +1004,126 @@ impl Main {
         projects
             .into_iter()
             .map(|project| {
-                let mut terms = vec![project.title.clone(), project.title.clone()];
-                terms.push(rank::path_term(&project.workspace_root));
-                terms.retain(|term| !term.is_empty());
-                Offer {
-                    entry: Entry {
-                        command: command(project.id.clone()),
-                        title: project.title.clone(),
-                        strong: String::new(),
-                        shape: Shape::Project {
-                            root: project.workspace_root.clone(),
-                        },
-                    },
-                    terms,
-                    secondary: false,
-                }
+                project_offer(
+                    command(project.id.clone()),
+                    &project.title,
+                    &project.workspace_root,
+                    vec![rank::path_term(&project.workspace_root)],
+                )
             })
             .collect()
     }
 
-    fn thread_entry(&self, thread: &ThreadRow, now: Millis) -> Entry {
+    /// The same over every server: the projects of one repository are one, which is the one of
+    /// the thread in front, or the one that stands for them.
+    fn repository_offers(&self, over: &Over, opens: bool) -> Vec<Offer> {
+        let shown = over.servers[0].0;
+        let here = self.project_here();
+        let threads = opens.then(|| self.candidates(Some(over)));
+        let offer = |group: &Repository| {
+            let here = group.members.iter().find(|member| {
+                let id = here.as_ref().map(|(id, _)| id);
+                member.server == shown && id == Some(&member.project.id)
+            });
+            let target = here.copied().unwrap_or(group.representative);
+            let newest = threads.iter().flatten().filter(|one| {
+                let server = one.there.as_deref().unwrap_or(shown);
+                let mut members = group.members.iter();
+                members.any(|member| {
+                    member.server == server && member.project.id == one.row.project_id
+                })
+            });
+            let command = match newest.max_by_key(|one| one.row.at) {
+                Some(one) => on(one.there.as_deref(), Command::Thread(one.id.clone(), None)),
+                None => on(
+                    Some(target.server).filter(|server| *server != shown),
+                    Command::NewThread(target.project.id.clone()),
+                ),
+            };
+            let mut terms = Vec::new();
+            for member in &group.members {
+                terms.push(member.project.title.clone());
+                terms.push(rank::path_term(&member.project.workspace_root));
+                let server = over.servers.iter().find(|(id, _)| *id == member.server);
+                terms.extend(server.map(|(_, screen)| screen.environment.clone()));
+            }
+            project_offer(command, &group.label, &target.project.workspace_root, terms)
+        };
+        // As in the list of one server: the one in use leads, then the pinned ones.
+        let mut groups: Vec<&Repository> = over.groups.iter().collect();
+        groups.sort_by_key(|group| {
+            let used = group.members.iter().any(|member| {
+                let id = self.thread_row().map(|row| &row.project_id);
+                member.server == shown && id == Some(&member.project.id)
+            });
+            let pinned = group.members.iter().any(|member| member.project.pinned);
+            (!used, !pinned)
+        });
+        groups.into_iter().map(offer).collect()
+    }
+
+    /// Every thread the lists show: this server's, and with `over` those of every server.
+    fn candidates(&self, over: Option<&Over>) -> Vec<Candidate> {
+        fn listed(main: &Main) -> impl Iterator<Item = &Arc<ThreadRow>> {
+            main.view
+                .shell
+                .threads
+                .iter()
+                .filter(|thread| thread.listed)
+        }
+        let Some(over) = over else {
+            return listed(self)
+                .map(|row| Candidate {
+                    there: None,
+                    id: row.id.clone(),
+                    row: Arc::clone(row),
+                })
+                .collect();
+        };
+        let mut seen = HashSet::new();
+        let mut all = Vec::new();
+        for (at, &(server, screen)) in over.servers.iter().enumerate() {
+            for row in listed(screen) {
+                let mut named = ThreadRow::clone(&over.names.named(server, row));
+                named.server_name = Some(screen.environment.clone());
+                if !seen.insert(row.id.as_str()) {
+                    named.id = format!("{server}:{}", row.id);
+                }
+                all.push(Candidate {
+                    there: (at != 0).then(|| server.to_owned()),
+                    id: row.id.clone(),
+                    row: Arc::new(named),
+                });
+            }
+        }
+        all
+    }
+
+    fn thread_entry(&self, one: &Candidate, now: Millis) -> Entry {
         Entry {
-            command: Command::Thread(thread.id.clone(), None),
-            title: thread.title.clone(),
+            command: on(one.there.as_deref(), Command::Thread(one.id.clone(), None)),
+            title: one.row.title.clone(),
             strong: String::new(),
             shape: Shape::Thread {
-                project: thread.project.clone(),
-                time: ago(last_used(thread), now),
+                project: one.row.project.clone(),
+                time: ago(last_used(&one.row), now),
             },
         }
     }
 
     /// The last used threads but the one in front.
-    fn recent_entries(&self, now: Millis) -> Vec<Entry> {
+    fn recent_entries(&self, over: Option<&Over>, now: Millis) -> Vec<Entry> {
         let open = self.thread_in_front();
-        let mut threads: Vec<&Arc<ThreadRow>> = { self.view.shell.threads.iter() }
-            .filter(|thread| thread.listed && Some(thread.id.as_str()) != open)
-            .collect();
-        threads.sort_by(|a, b| rank::recent_use(b).total_cmp(&rank::recent_use(a)));
+        let mut threads = self.candidates(over);
+        threads.retain(|one| one.there.is_some() || Some(one.id.as_str()) != open);
+        threads.sort_by(|a, b| rank::recent_use(&b.row).total_cmp(&rank::recent_use(&a.row)));
         threads.truncate(rank::RECENT);
-        let entry = |thread: &&Arc<ThreadRow>| {
-            let mut entry = self.thread_entry(thread, now);
+        let entry = |one: &Candidate| {
+            let mut entry = self.thread_entry(one, now);
             entry.shape = Shape::Recent {
-                provider: thread.provider.clone(),
-                branch: thread.branch.clone(),
-                time: ago(last_used(thread), now),
+                provider: one.row.provider.clone(),
+                branch: one.row.branch.clone(),
+                time: ago(last_used(&one.row), now),
             };
             entry
         };
@@ -879,14 +1133,15 @@ impl Main {
     /// What the first page lists for `typed`.
     fn palette_search(
         &self,
+        over: Option<&Over>,
         palette: &Palette,
         typed: &str,
         appearance: Appearance,
         now: Millis,
     ) -> Listed {
-        let actions = self.action_offers(palette.opened);
+        let actions = self.action_offers(over, palette.opened);
         let mut nested = Vec::new();
-        for (page, name, offers) in self.lists(palette.opened, appearance) {
+        for (page, name, offers) in self.page_lists(over, palette.opened, appearance) {
             let stem = name.trim_end_matches("...").trim_end_matches('\u{2026}');
             // "New thread in X", "Layout X"; a list that has no dots names itself: "Snooze: X".
             let prefix = match page {
@@ -901,7 +1156,7 @@ impl Main {
                 .iter()
                 .any(|top| top.entry.name() == one.entry.name())
         });
-        let projects = self.project_offers(Command::Project);
+        let projects = self.project_offers(over, true);
         let mut settings: Vec<Offer> = [
             Settings::Appearance,
             Settings::Providers,
@@ -918,34 +1173,49 @@ impl Main {
         })
         .collect();
         settings.extend(setting_offers(&settings));
-        let threads: Vec<&Arc<ThreadRow>> = { self.view.shell.threads.iter() }
-            .filter(|thread| thread.listed)
-            .collect();
+        let threads = self.candidates(over);
         let open = self.thread_in_front();
-        let (hit_query, hits) = palette.search.hits(typed);
-        let hits: Vec<(&Arc<ThreadRow>, &Match)> = hits
-            .iter()
-            .filter_map(|hit| {
-                let thread = threads.iter().find(|thread| thread.id == hit.thread_id)?;
-                Some((*thread, hit))
-            })
-            .collect();
+        // This server's own search, and with more servers theirs.
+        let mut searches = vec![(None, &palette.search)];
+        for &(server, screen) in over.iter().flat_map(|over| over.servers.iter().skip(1)) {
+            if matches!(screen.view.connection, Connection::Connected { .. }) {
+                searches.push((Some(server), &screen.palette.beside));
+            }
+        }
+        let mut hit_query = "";
+        let mut hits: Vec<(&Candidate, &Match)> = Vec::new();
+        for &(server, search) in &searches {
+            let (query, found) = search.hits(typed);
+            if hit_query.is_empty() {
+                hit_query = query;
+            }
+            hits.extend(found.iter().filter_map(|hit| {
+                let thread = threads
+                    .iter()
+                    .find(|one| one.there.as_deref() == server && one.id == hit.thread_id)?;
+                Some((thread, hit))
+            }));
+        }
+        let status = |wanted| {
+            let mut all = searches.iter().map(|(_, search)| search.status(typed));
+            all.find(|one| *one == wanted)
+        };
         let groups = Groups {
             actions: choices(&actions),
             nested: choices(&nested),
             threads: threads
                 .iter()
-                .map(|thread| Choice {
-                    by: By::Thread(thread),
-                    secondary: Some(thread.id.as_str()) == open,
+                .map(|one| Choice {
+                    by: By::Thread(&one.row),
+                    secondary: one.there.is_none() && Some(one.id.as_str()) == open,
                 })
                 .collect(),
             projects: choices(&projects),
             settings: choices(&settings),
             messages: hits
                 .iter()
-                .map(|(thread, hit)| Hit {
-                    thread,
+                .map(|(one, hit)| Hit {
+                    thread: &one.row,
                     from_user: hit.from_user(),
                     quality: hit.quality(),
                     hits: hit.count(),
@@ -959,15 +1229,16 @@ impl Main {
                 Kind::Suggestions => nested[at].entry.clone(),
                 Kind::Projects => projects[at].entry.clone(),
                 Kind::Settings => settings[at].entry.clone(),
-                Kind::Threads => self.thread_entry(threads[at], now),
+                Kind::Threads => self.thread_entry(&threads[at], now),
                 Kind::Phrases | Kind::Messages => {
-                    let (thread, hit) = hits[at];
+                    let (one, hit) = hits[at];
                     let written = hit.created_at().and_then(millis);
-                    let mut entry = self.thread_entry(thread, now);
-                    entry.command = Command::Thread(thread.id.clone(), hit.message_id.clone());
+                    let mut entry = self.thread_entry(one, now);
+                    let command = Command::Thread(one.id.clone(), hit.message_id.clone());
+                    entry.command = on(one.there.as_deref(), command);
                     entry.shape = Shape::Message {
-                        project: thread.project.clone(),
-                        time: ago(written.unwrap_or_else(|| last_used(thread)), now),
+                        project: one.row.project.clone(),
+                        time: ago(written.unwrap_or_else(|| last_used(&one.row)), now),
                         hit: hit.clone(),
                     };
                     entry
@@ -988,13 +1259,18 @@ impl Main {
                 })
                 .collect(),
             hit_query: hit_query.to_owned(),
-            searching: Some(palette.search.status(typed)).filter(|one| *one != Empty::Nothing),
+            searching: status(Empty::Searching).or_else(|| status(Empty::Failed)),
         }
     }
 
-    /// The rows of the palette as they are now. `appearance` is the one in use.
+    /// The rows of the palette as they are now, with this server alone. `appearance` is the one
+    /// in use.
     #[must_use]
     pub fn palette_listed(&self, appearance: Appearance, now: Millis) -> Listed {
+        self.listed_over(None, appearance, now)
+    }
+
+    fn listed_over(&self, over: Option<&Over>, appearance: Appearance, now: Millis) -> Listed {
         let Some(palette) = self.palette() else {
             return Listed::default();
         };
@@ -1014,9 +1290,12 @@ impl Main {
                 Page::CopyOther => ("Copy other", self.copy_offers()),
                 Page::OpenBeside => ("Open beside", self.beside_offers()),
                 Page::Layout => ("Layout", self.layout_offers()),
-                Page::NewThreadIn | Page::Root => {
-                    ("Projects", self.project_offers(Command::NewThread))
-                }
+                Page::Forwards => (
+                    "Forwarded ports",
+                    self.port_offers(None, &palette.input.text),
+                ),
+                Page::Forwarded(local) => ("Forwarded ports", self.port_offers(Some(local), "")),
+                Page::NewThreadIn | Page::Root => ("Projects", self.project_offers(over, false)),
             };
             if offers.is_empty() && palette.page == Page::NewThreadIn {
                 offers.push(add_project());
@@ -1030,12 +1309,12 @@ impl Main {
         } else if typed.is_empty() {
             let mut listed = one(
                 "Actions",
-                self.action_offers(palette.opened)
+                self.action_offers(over, palette.opened)
                     .into_iter()
                     .map(|one| one.entry)
                     .collect(),
             );
-            let recent = self.recent_entries(now);
+            let recent = self.recent_entries(over, now);
             if !recent.is_empty() {
                 listed.groups.push(Group {
                     label: "Recent Threads",
@@ -1044,7 +1323,7 @@ impl Main {
             }
             return listed;
         }
-        self.palette_search(palette, &typed, appearance, now)
+        self.palette_search(over, palette, &typed, appearance, now)
     }
 
     /// Opens the newest thread of a project, or starts one.
@@ -1107,6 +1386,38 @@ fn pulls_terms() -> [&'static str; 20] {
         "merge",
         "branch",
     ]
+}
+
+impl App {
+    /// The rows of the palette of `main`, the shown server's screen, as they are now: with more
+    /// than one server, the threads and projects of all of them.
+    pub(crate) fn palette_rows(&self, main: &Main, now: Millis) -> Listed {
+        let over = self.several_servers().then(|| Over {
+            servers: self.every_screen(main).collect(),
+            groups: self.project_groups(main),
+            names: self.project_names(main),
+        });
+        main.listed_over(over.as_ref(), self.appearance(), now)
+    }
+}
+
+/// A project's row: found by its name, then by `others`.
+fn project_offer(command: Command, name: &str, root: &str, others: Vec<String>) -> Offer {
+    let mut terms = vec![name.to_owned(), name.to_owned()];
+    terms.extend(others);
+    terms.retain(|term| !term.is_empty());
+    Offer {
+        entry: Entry {
+            command,
+            title: name.to_owned(),
+            strong: String::new(),
+            shape: Shape::Project {
+                root: root.to_owned(),
+            },
+        },
+        terms,
+        secondary: false,
+    }
 }
 
 fn add_project() -> Offer {

@@ -59,9 +59,14 @@ fn sent(runtime: &Runtime<App>) -> Vec<(u64, Call)> {
     (actions(runtime).iter())
         .filter_map(|action| match action {
             Action::Call { number, call }
-                if ["server.updateSettings", "mcpGateway.", "tools."]
-                    .iter()
-                    .any(|start| call.method.starts_with(start))
+                if [
+                    "server.updateSettings",
+                    "mcpGateway.",
+                    "tools.",
+                    "provider.mcpSignIn.",
+                ]
+                .iter()
+                .any(|start| call.method.starts_with(start))
                     && !["mcpGateway.servers", "tools.agentMcpServers"].contains(&call.method) =>
             {
                 Some((*number, call.clone()))
@@ -519,7 +524,140 @@ fn a_client_secret_typed_by_mistake_can_be_left_out() {
     assert_eq!(*oauth, json!({"clientId": "lamp"}));
 }
 
+const TRACKER: &str = "failed-claudeAgent-Settings--tracker";
+const BUOYS: &str = "failed-claudeAgent-Project-p2-buoys";
+const TILES: &str = "failed-codex-Agent--plugin:maps:tiles";
+
+#[test]
+fn what_could_not_be_started_is_listed_and_removed_from_its_row() {
+    let mut runtime = scene("settings-tools-attention");
+    let words = said(&runtime);
+    for wanted in [
+        "Needs attention",
+        "3 MCP servers need attention",
+        "tracker: Claude needs a sign-in",
+        "buoys: Failed to start in Claude",
+        "plugin:maps:tiles: Failed to start in Codex",
+        "Sign in to tracker",
+        "Remove tiles from talia",
+        "Harbour map",
+    ] {
+        assert!(words.contains(wanted), "{wanted}\n{words}");
+    }
+
+    // An agent's own: the agents here stop loading it, and nothing of its file is touched.
+    click(&mut runtime, &format!("{TILES}/actions/failed-remove"));
+    let words = said(&runtime);
+    assert!(words.contains("Remove plugin:maps:tiles?"), "{words}");
+    assert!(
+        words.contains("The original config stays in place."),
+        "{words}"
+    );
+    click(&mut runtime, "mcp-remove-yes");
+    let calls = sent(&runtime);
+    let (_, call) = calls.last().expect("the change");
+    assert_eq!(
+        call.payload,
+        json!({"patch": {"setAgentMcpServerOff":
+            {"name": "plugin:maps:tiles", "off": true}}})
+    );
+    answer(&mut runtime, Err("Not now."));
+    let words = said(&runtime);
+    assert!(
+        words.contains("Couldn't remove plugin:maps:tiles"),
+        "{words}"
+    );
+    assert!(words.contains("Not now."), "{words}");
+
+    // A project's own.
+    click(&mut runtime, &format!("{BUOYS}/actions/failed-remove"));
+    let words = said(&runtime);
+    assert!(words.contains("/work/harbour-map"), "{words}");
+    assert!(
+        words.contains("Agents stop getting it from talia."),
+        "{words}"
+    );
+    click(&mut runtime, "mcp-remove-yes");
+    let calls = sent(&runtime);
+    let (_, call) = calls.last().expect("the removal");
+    assert_eq!(
+        call.payload,
+        json!({"patch": {"removeProjectMcpServer": {"projectId": "p2", "name": "buoys"}}})
+    );
+}
+
+#[test]
+fn a_session_that_needs_a_sign_in_makes_it_and_its_thread_opens() {
+    let mut runtime = scene("settings-tools-attention");
+    click(&mut runtime, &format!("{TRACKER}/actions/failed-sign-in"));
+    assert!(said(&runtime).contains("Sign in to tracker"));
+    let calls = sent(&runtime);
+    let (_, call) = calls.last().expect("the start");
+    assert_eq!(call.method, "provider.mcpSignIn.start");
+    assert_eq!(call.payload["threadId"], "t1");
+    assert_eq!(call.payload["providerThreadId"], "native-1");
+    answer(&mut runtime, Ok(json!({"authorizationUrl": null})));
+    assert!(main_of(&runtime).mcp_sign_in().is_none());
+    assert!(said(&runtime).contains("Signed in to tracker"));
+
+    click(
+        &mut runtime,
+        &format!("{TRACKER}/failed-said/failed-thread"),
+    );
+    let main = main_of(&runtime);
+    assert!(main.settings_page().is_none());
+    assert_eq!(main.thread_id(), Some("t1"));
+}
+
+#[test]
+fn a_projects_own_server_is_signed_in_to_and_removed_in_its_project() {
+    let mut runtime = scene("settings-tools-attention");
+    let words = said(&runtime);
+    assert!(words.contains("This project's servers"), "{words}");
+    assert!(words.contains("/work/lighthouse"), "{words}");
+    assert!(there(&runtime, "mcp-p2-buoys"));
+    // Only removed: a project's own is not switched off or edited here.
+    assert!(!there(&runtime, "mcp-p1-logbook/actions/mcp-switch"));
+    assert!(!there(&runtime, "mcp-p1-logbook/actions/mcp-edit"));
+
+    click(&mut runtime, "mcp-p1-logbook/actions/mcp-sign-in");
+    let calls = sent(&runtime);
+    let (_, call) = calls.last().expect("the start");
+    assert_eq!(call.method, "mcpGateway.signIn.start");
+    assert_eq!(
+        call.payload,
+        json!({"server": "logbook", "projectId": "p1"})
+    );
+    click(&mut runtime, "mcp-sign-in-cancel");
+
+    click(&mut runtime, "mcp-p1-logbook/actions/mcp-remove");
+    click(&mut runtime, "mcp-remove-yes");
+    let calls = sent(&runtime);
+    let (_, call) = calls.last().expect("the sign-out");
+    assert_eq!(call.method, "mcpGateway.signOut");
+    assert_eq!(
+        call.payload,
+        json!({"server": "logbook", "removingFrom": "p1"})
+    );
+    answer(&mut runtime, Ok(json!({})));
+    let calls = sent(&runtime);
+    let (_, call) = calls.last().expect("the removal");
+    assert_eq!(
+        call.payload,
+        json!({"patch": {"removeProjectMcpServer": {"projectId": "p1", "name": "logbook"}}})
+    );
+    answer(&mut runtime, Ok(json!({})));
+    assert!(said(&runtime).contains("Removed logbook"));
+}
+
 // ---- the real server ----
+
+/// Not by its button: the message that a save was made lies over it for some seconds.
+fn close_settings(runtime: &mut Runtime<App>) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.close_settings();
+    settle(runtime);
+}
 
 /// An MCP server of the test's own: it answers the first request and ends. It says back what it was
 /// given, so that the test sees what reached it.
@@ -710,7 +848,7 @@ fn a_server_added_here_is_used_by_the_next_run() {
     live.until("the new row", |runtime| there(runtime, "mcp-beacon"));
     assert!(!there(&live.runtime, "mcp-name"), "the dialog closed");
     live.assert_not_written(SECRET);
-    click(&mut live.runtime, "close-settings");
+    close_settings(&mut live.runtime);
 
     // An agent that already runs keeps what it started with.
     live.send("one", "still");
@@ -734,7 +872,7 @@ fn a_server_added_here_is_used_by_the_next_run() {
     args.replace_text(format!("{}\n--again", args.text));
     click(&mut live.runtime, "mcp-save");
     live.until("the edit", |runtime| !there(runtime, "mcp-name"));
-    click(&mut live.runtime, "close-settings");
+    close_settings(&mut live.runtime);
     live.send("three", "edited");
     let greeted = given(&seen).pop().expect("servers were given");
     assert_eq!(greeted["beacon"]["key"], SECRET);
@@ -749,7 +887,7 @@ fn a_server_added_here_is_used_by_the_next_run() {
     live.until("the switch", |runtime| {
         said(runtime).contains("Turn beacon back on for agents in talia")
     });
-    click(&mut live.runtime, "close-settings");
+    close_settings(&mut live.runtime);
     live.send("four", "off");
     assert_eq!(given(&seen).last(), Some(&json!({})));
 
@@ -918,4 +1056,54 @@ fn signing_in_at_a_server_that_asks_for_it() {
         there(runtime, "mcp-tracker/actions/mcp-sign-in")
     });
     live.stop();
+}
+
+// ---- what Codex was told to always allow ----
+
+/// Scrolls down to it, then presses it.
+fn reach(runtime: &mut Runtime<App>, key: &str) {
+    let shown = key.to_owned();
+    runtime.update(|_, tx| tx.scroll_into_view(shown));
+    settle(runtime);
+    click(runtime, key);
+}
+
+#[test]
+fn a_remembered_approval_is_taken_back_alone_or_all_at_once() {
+    const LAUNCH: &str = "approval-p1-codex-t3-code-thread_launch";
+    const PREVIEW: &str = "approval-p2-codex_work-t3-code-direct-preview_open";
+    let mut runtime = scene("settings-tools-approvals");
+    let words = said(&runtime);
+    assert!(words.contains("2 always allowed"), "{words}");
+    assert!(
+        words.contains("Revoke approval for preview_open, "),
+        "{words}"
+    );
+    assert!(words.contains(", Work"), "{words}");
+    reach(&mut runtime, "approvals-head");
+    assert!(!there(&runtime, LAUNCH) && !there(&runtime, "approvals-reset"));
+    reach(&mut runtime, "approvals-head");
+    let held = settings_now(&runtime)["codexMcpToolApprovals"].clone();
+
+    reach(&mut runtime, &format!("{PREVIEW}/approval-revoke"));
+    let call = sent(&runtime).pop().expect("a call").1;
+    assert_eq!(call.method, "server.updateSettings");
+    assert_eq!(
+        call.payload,
+        json!({"patch": {"revokeCodexMcpToolApprovals": [held[1]]}})
+    );
+    let mut settings = settings_now(&runtime);
+    settings["codexMcpToolApprovals"] = json!([held[0]]);
+    answer(&mut runtime, Ok(settings.clone()));
+    assert!(there(&runtime, LAUNCH) && !there(&runtime, PREVIEW));
+
+    reach(&mut runtime, "approvals-reset");
+    let call = sent(&runtime).pop().expect("a call").1;
+    assert_eq!(
+        call.payload,
+        json!({"patch": {"revokeCodexMcpToolApprovals": [held[0]]}})
+    );
+    settings["codexMcpToolApprovals"] = json!([]);
+    answer(&mut runtime, Ok(settings));
+    assert!(!there(&runtime, "approvals-head"));
 }

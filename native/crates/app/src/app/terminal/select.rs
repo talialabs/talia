@@ -66,8 +66,6 @@ pub struct Offers {
     pub at: PointerPress,
     /// Something is selected.
     pub selected: bool,
-    /// The message field takes a chip now.
-    pub chat: bool,
     pub paste: bool,
 }
 
@@ -203,9 +201,6 @@ impl Main {
             terminal: menu.id.1.clone(),
             at: menu.at,
             selected: menu.selected.is_some(),
-            // A queued message that is edited carries the records it was sent with.
-            chat: self.with_pane(self.panel_pane(), |main| main.editing_queued().is_none())
-                == Some(true),
             paste: term.opened,
         })
     }
@@ -270,9 +265,6 @@ impl Main {
         let Some(selection) = term.vt.selection() else {
             return false;
         };
-        if self.editing_queued().is_some() {
-            return false;
-        }
         if self.asking.is_some() {
             let notice = Notice::info("Terminal output can't be added to a question answer.")
                 .text("Answer or dismiss the question first, then add it to chat.");
@@ -324,8 +316,8 @@ impl Main {
         records
     }
 
-    /// The records of the screen this one takes the place of: its drafts still link to them.
-    pub(crate) fn take_records(&mut self, old: &mut Self) {
+    /// The records of the screen this one takes the place of, for the chips of its drafts.
+    pub(crate) fn take_over_records(&mut self, old: &mut Self) {
         let records = std::mem::take(&mut old.terminal.records);
         self.terminal.records.extend(records);
     }

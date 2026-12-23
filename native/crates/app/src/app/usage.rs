@@ -4,7 +4,6 @@ use std::collections::{HashSet, VecDeque};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use talia_native_client::attached::Source;
 use talia_native_client::time::Millis;
 use talia_native_client::usage::{self, Ask, Provider, Usage, Window};
 use talia_native_client::{Call, settings};
@@ -19,7 +18,8 @@ const SCAN: Duration = Duration::from_secs(10 * 60);
 const LIMITS_AGAIN: Millis = 5 * 60_000;
 
 /// As the web app says of a setting the server dropped.
-const UNSUPPORTED: &str = "This environment does not support this setting. Update talia on it.";
+pub(super) const UNSUPPORTED: &str =
+    "This environment does not support this setting. Update talia on it.";
 
 /// What the page shows: the subscription limits, or what the sessions count.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -105,6 +105,11 @@ pub struct State {
     email_shown: Option<String>,
     /// This session may say what the agents may read; unknown until the server has said.
     may_answer: Option<bool>,
+    /// And may write the settings.
+    pub(super) may_write: Option<bool>,
+    /// The dialog of own prices; kept while something in it is not saved.
+    pub(super) prices: Option<Box<super::usage_rest::Editor>>,
+    pub(super) prices_open: bool,
     /// The server is asked about this session.
     checking: bool,
     /// The time the limits are counted from: that of the last look, not a running clock.
@@ -137,6 +142,9 @@ impl Default for State {
             read_owed: None,
             email_shown: None,
             may_answer: None,
+            may_write: None,
+            prices: None,
+            prices_open: false,
             checking: false,
             limits_now: 0,
             limits_refreshing: false,
@@ -146,6 +154,14 @@ impl Default for State {
 }
 
 impl State {
+    pub(super) fn set_days(&mut self, days: u16) {
+        self.days = days;
+    }
+
+    pub(super) fn picked_closed(&mut self) {
+        self.picked = None;
+    }
+
     #[must_use]
     pub fn days(&self) -> u16 {
         self.days
@@ -229,7 +245,10 @@ impl Main {
         self.usage.save_problem = None;
         self.usage.may_answer = None;
         self.usage.picked = None;
+        self.usage.may_write = None;
         self.usage.filtering = false;
+        self.recall_usage_view();
+        self.prices_opened_page();
         self.load_usage(now);
         if self.usage.metric == Metric::Limits {
             self.look_at_limits(now);
@@ -238,23 +257,17 @@ impl Main {
     }
 
     /// Asks what this session may do, unless that is known or being asked.
-    fn check_session(&mut self) {
+    pub(super) fn check_session(&mut self) {
         if self.usage.may_answer.is_some() || self.usage.checking {
             return;
         }
         self.usage.checking = true;
-        self.get_file(
-            Source::Own(usage::SESSION.to_owned()),
-            |_| None,
-            |main, file| {
-                main.usage.checking = false;
-                // A check that failed says nothing: the next read of the figures asks again.
-                main.usage.may_answer = file
-                    .ok()
-                    .and_then(|file| serde_json::from_slice(&file.bytes).ok())
-                    .map(|session| usage::may_answer(&session));
-            },
-        );
+        self.with_session(|main, session| {
+            main.usage.checking = false;
+            // A check that failed says nothing: the next read of the figures asks again.
+            main.usage.may_answer = session.as_ref().map(usage::may_answer);
+            main.usage.may_write = session.as_ref().map(usage::may_write_settings);
+        });
     }
 
     pub fn show_usage_metric(&mut self, metric: Metric, now: Millis) {
@@ -262,6 +275,7 @@ impl Main {
             self.look_at_limits(now);
         }
         self.usage.metric = metric;
+        self.keep_usage_view();
     }
 
     /// Opens the details of one model of the figures that are shown.
@@ -294,6 +308,7 @@ impl Main {
         if let Some(shown) = &mut self.usage.shown {
             shown.usage = usage::read(&shown.summary, &self.usage.hidden);
         }
+        self.keep_usage_view();
     }
 
     fn look_at_limits(&mut self, now: Millis) {
@@ -325,6 +340,7 @@ impl Main {
     pub fn show_usage_days(&mut self, days: u16, now: Millis) {
         self.usage.days = days;
         self.usage.hovered = None;
+        self.keep_usage_view();
         self.load_usage(now);
     }
 
@@ -491,6 +507,7 @@ impl Main {
     /// The settings were read anew: a save said to have failed may have taken after all, and a
     /// question that waits for no one any more gives way to the figures.
     pub(crate) fn usage_settings_arrived(&mut self) {
+        self.prices_settings_arrived();
         let config = self.server_config().value();
         let took = (self.usage.card_problem.as_ref())
             .is_some_and(|(instance, allowed, _)| usage::access_is(config, instance, *allowed));
