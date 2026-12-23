@@ -205,8 +205,7 @@ async fn a_helper_that_ignores_sigterm_is_gone_after_the_grace() {
     assert!(gone(pid));
 }
 
-/// As the server ends: no thread of the runtime is waited for, and the run is
-/// dropped by the runtime itself.
+/// As the server ends: the run is dropped by the runtime itself.
 #[test]
 fn a_runtime_that_ends_still_ends_the_program() {
     let folder = Folder::new();
@@ -219,7 +218,8 @@ fn a_runtime_that_ends_still_ends_the_program() {
     runtime.spawn(run(git, folder.root.clone(), &[]));
     let pid = started.recv_timeout(LIMIT).unwrap();
 
-    runtime.shutdown_timeout(Duration::from_millis(100));
+    // Long, for a machine under load: it ends as soon as the run is dropped.
+    runtime.shutdown_timeout(LIMIT);
     assert!(wait_for_abandoned(LIMIT));
 
     assert!(gone(pid));

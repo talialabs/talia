@@ -231,8 +231,9 @@ fn main() -> ExitCode {
     let code = runtime.block_on(serve(options, launcher));
     // What still blocks a thread now has nothing left to finish. The tasks are
     // dropped first, which asks their git to stop; one that does not is killed
-    // after a second, which is waited for.
-    runtime.shutdown_timeout(Duration::from_millis(100));
+    // after a second, which is waited for. On a machine under load the dropping
+    // takes time too; without anything that blocks, this ends as soon as it is done.
+    runtime.shutdown_timeout(Duration::from_secs(1));
     talia_git::wait_for_abandoned(Duration::from_secs(3));
     code
 }
