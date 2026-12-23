@@ -52,6 +52,7 @@ mod many;
 mod math;
 mod models;
 mod navigate;
+mod notes_kept;
 mod notices;
 mod offline;
 mod one_list;

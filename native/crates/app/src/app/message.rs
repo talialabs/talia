@@ -69,12 +69,10 @@ impl Main {
             return;
         };
         self.in_pane(pane, |main| {
-            if let Some(kept) = main.kept_while_editing() {
-                // The field holds a queued message's words: it goes back with the thread's own.
+            if let Some(kept) = main.words_aside_mut() {
+                // The field holds an answer or a queued message's words: it goes back with the
+                // thread's own.
                 *kept = before(kept);
-            } else if let Some(asking) = &mut main.asking {
-                // The field holds an answer: the message waits with what was written before.
-                asking.kept = before(&asking.kept);
             } else {
                 let both = before(&main.draft_words());
                 main.set_draft_words(&both);
@@ -223,17 +221,12 @@ impl Main {
         if typed.trim().is_empty() {
             return;
         }
-        let under = |draft: &str| match draft.trim_end() {
+        // Not into the answer of the question that waits now, nor into a queued message's words.
+        let words = match self.own_words().trim_end() {
             "" => typed.to_owned(),
             draft => format!("{draft}\n\n{typed}"),
         };
-        if let Some(own) = self.kept_while_editing() {
-            // The field holds a queued message's words.
-            *own = under(own);
-        } else {
-            let words = under(&self.draft_words());
-            self.set_draft_words(&words);
-        }
+        self.in_own_draft(|draft| super::quotes::put(draft, &words));
     }
 
     pub fn stop(&mut self) {
