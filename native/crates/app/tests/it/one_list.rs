@@ -7,11 +7,13 @@ use talia_native::app::App;
 use talia_native::{SIZE, host_with};
 use talia_native_client::Store;
 use talia_native_client::connection::State as Connection;
-use talia_native_testing::{Home, Server};
+use talia_native_testing::{Home, PROJECT, Server};
 
+use crate::keyboard::{letter, step};
 use crate::machines::open;
+use crate::palette::chord;
 use crate::server::{now, until};
-use crate::threads::{choose, right_click, wait_out_a_double_click};
+use crate::threads::{choose, git, right_click, wait_out_a_double_click};
 use crate::{FRAME, enter, settle};
 
 fn started(store: &Store) -> Runtime<App> {
@@ -205,6 +207,115 @@ fn what_is_done_to_a_row_of_another_server_is_done_there() {
     // The words stay in the field over there.
     let shown = runtime.state.main().expect("the screen");
     assert_eq!(&*shown.search.text, "Renamed");
+
+    drop(runtime);
+    tokio.block_on(async {
+        a.kill().await;
+        b.kill().await;
+    });
+}
+
+/// Makes the project's folder a checkout of one repository, the same on every server.
+fn checkout(home: &Home) {
+    let folder = home.path().join("project");
+    git(&folder, &["init", "-q", "-b", "main"]);
+    let remote = "git@github.com:acme/lantern.git";
+    git(&folder, &["remote", "add", "origin", remote]);
+}
+
+/// The lines of the open list of projects that are of projects.
+fn projects(runtime: &Runtime<App>) -> Vec<String> {
+    { runtime.elements().into_iter() }
+        .filter(|one| one.role == "menuitemcheckbox")
+        .filter_map(|one| one.label)
+        .filter(|label| label != "All projects")
+        .collect()
+}
+
+/// The rows of the open palette.
+fn options(runtime: &Runtime<App>) -> Vec<String> {
+    { runtime.elements().into_iter() }
+        .filter(|one| one.role == "option")
+        .filter_map(|one| one.label)
+        .collect()
+}
+
+#[test]
+fn one_repository_is_one_project_and_the_thread_keys_go_through_every_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    checkout(&first);
+    checkout(&second);
+    let (a, link_a) = serve(&tokio, &first, "one", "First thread");
+    let (b, link_b) = serve(&tokio, &second, "two", "Second thread");
+    let store = Store::in_home(&own.path().join("home"));
+    let (id_a, id_b) = pair_both(&store, &link_a, &link_b);
+    let mut runtime = started(&store);
+    until(&mut runtime, "both servers' threads", |runtime| {
+        open(runtime) == Some("two") && runtime.find("one/card").is_some()
+    });
+
+    runtime.click("project-list");
+    // Each server says which repository its project is only after its list.
+    until(&mut runtime, "one project", |runtime| {
+        projects(runtime).len() == 1
+    });
+    let line = projects(&runtime).remove(0);
+    assert!(line.starts_with("Lighthouse on "), "{line}");
+    runtime.click(&format!("scope:{PROJECT}"));
+    settle(&mut runtime);
+    assert!(runtime.find("one/card").is_some() && runtime.find("two/card").is_some());
+
+    // The newer thread is on top; the next one is the other server's, and after it comes the top.
+    step(&mut runtime, false);
+    until(&mut runtime, "the next thread", |runtime| {
+        open(runtime) == Some("one")
+    });
+    assert_eq!(runtime.state.machines.current.as_ref(), Some(&id_a));
+    step(&mut runtime, false);
+    until(&mut runtime, "round to the top", |runtime| {
+        open(runtime) == Some("two")
+    });
+    assert_eq!(runtime.state.machines.current.as_ref(), Some(&id_b));
+    letter(&mut runtime, '2');
+    until(&mut runtime, "the second of the list", |runtime| {
+        open(runtime) == Some("one")
+    });
+    assert_eq!(runtime.state.machines.current.as_ref(), Some(&id_a));
+
+    // The palette lists the threads of both and the repository once, and picking a thread of the
+    // other server goes there.
+    chord(&mut runtime);
+    for words in ["thread", "lighthouse"] {
+        for one in words.chars() {
+            runtime.key(KeyEvent::from(Key::Text(one.to_string())));
+        }
+        settle(&mut runtime);
+        let listed = options(&runtime);
+        if words == "thread" {
+            let has = |title: &str| listed.iter().any(|one| one == title);
+            assert!(has("First thread") && has("Second thread"), "{listed:?}");
+            for _ in words.chars() {
+                runtime.key(KeyEvent::from(Key::Backspace));
+            }
+        } else {
+            let named = listed.iter().filter(|one| *one == "Lighthouse").count();
+            assert_eq!(named, 1, "{listed:?}");
+        }
+    }
+    for _ in "lighthouse".chars() {
+        runtime.key(KeyEvent::from(Key::Backspace));
+    }
+    for one in "second".chars() {
+        runtime.key(KeyEvent::from(Key::Text(one.to_string())));
+    }
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Enter));
+    until(&mut runtime, "the thread found", |runtime| {
+        open(runtime) == Some("two")
+    });
+    assert_eq!(runtime.state.machines.current.as_ref(), Some(&id_b));
+    assert!(runtime.find("palette").is_none());
 
     drop(runtime);
     tokio.block_on(async {

@@ -40,7 +40,7 @@ pub enum ShellItem {
     #[serde(rename = "cursor")]
     Cursor { sequence: i64 },
     #[serde(rename = "project.updated")]
-    ProjectUpdated { sequence: i64, project: Project },
+    ProjectUpdated { sequence: i64, project: Box<Project> },
     #[serde(rename = "project.removed", rename_all = "camelCase")]
     ProjectRemoved { sequence: i64, project_id: String },
     #[serde(rename = "thread.updated")]
@@ -77,6 +77,11 @@ pub struct ShellSnapshot {
 pub struct Project {
     pub id: String,
     pub title: String,
+    /// The user named it, so it keeps that name among the copies of one repository.
+    #[serde(default)]
+    pub has_custom_title: bool,
+    #[serde(default)]
+    pub updated_at: String,
     #[serde(default)]
     pub workspace_root: String,
     /// Its actions, as the server has them: what is not read here goes back unchanged.

@@ -894,6 +894,8 @@ fn shell(first: ThreadState) -> ShellView {
         Arc::new(wire::Project {
             id: id.into(),
             title: title.into(),
+            has_custom_title: false,
+            updated_at: String::new(),
             scripts: Vec::new(),
             repository_identity: None,
             workspace_root: format!("/work/{}", title.to_lowercase().replace(' ', "-")),

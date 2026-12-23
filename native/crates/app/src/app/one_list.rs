@@ -3,17 +3,26 @@
 //! screen. A press on a row, its menu, the questions about its thread and the filter by project are
 //! done on the screen of the row's server, whether or not that one is shown.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use rune::{TextEdit, Tx};
 use talia_native_client::connection::State as Connection;
-use talia_native_client::shell::ThreadRow;
+use talia_native_client::keyboard;
+use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::shell::across::merged;
+use talia_native_client::shell::groups::{Group, groups};
 use talia_native_client::time::Millis;
-use talia_native_client::wire::Project;
 
 use super::{App, Main, Screen};
+use crate::composer;
+
+/// Where a key goes in the list.
+#[derive(Clone, Copy)]
+pub(crate) enum Go {
+    Next { back: bool },
+    Number(usize),
+}
 
 /// A row of the sidebar's list.
 #[derive(Clone)]
@@ -25,6 +34,30 @@ pub(crate) struct Listed {
     pub row: Arc<ThreadRow>,
     /// The thread's id; with its server where two servers have one of that id.
     pub key: String,
+}
+
+/// What rows call their projects where that is not the project's own title, by server and project.
+#[derive(Default)]
+pub(crate) struct Names(HashMap<String, HashMap<String, String>>);
+
+impl Names {
+    /// What a row calls this project, where that is not its own title.
+    pub(crate) fn title(&self, server: &str, project: &str) -> Option<&str> {
+        let name = self.0.get(server)?.get(project)?;
+        Some(name)
+    }
+
+    /// The row as the list of all servers draws it.
+    pub(crate) fn named(&self, server: &str, row: &Arc<ThreadRow>) -> Arc<ThreadRow> {
+        match self.0.get(server).and_then(|of| of.get(&row.project_id)) {
+            Some(name) => {
+                let mut row = ThreadRow::clone(row);
+                row.project.clone_from(name);
+                Arc::new(row)
+            }
+            None => Arc::clone(row),
+        }
+    }
 }
 
 impl App {
@@ -140,16 +173,61 @@ impl App {
         }
     }
 
-    /// The projects the list is narrowed to, of every server.
-    pub(crate) fn scoped<'a>(&'a self, main: &'a Main) -> Vec<&'a Arc<Project>> {
-        self.every_screen(main)
-            .flat_map(|(_, screen)| screen.scoped_projects())
-            .collect()
-    }
-
     /// Whether the list is narrowed to projects chosen on any server.
     pub(crate) fn narrowed(&self, main: &Main) -> bool {
-        !self.scoped(main).is_empty()
+        self.every_screen(main)
+            .any(|(_, screen)| !screen.scoped_projects().is_empty())
+    }
+
+    /// Whether more than one server is saved.
+    pub(crate) fn several_servers(&self) -> bool {
+        self.machines.every_parked_by_id().next().is_some()
+    }
+
+    /// The projects of every server, the copies of one repository as one.
+    pub(crate) fn project_groups<'a>(&'a self, main: &'a Main) -> Vec<Group<'a>> {
+        let lists = self
+            .every_screen(main)
+            .map(|(server, screen)| (server, &screen.view.shell.projects[..]));
+        groups(lists, self.shown_server())
+    }
+
+    /// With one server each project keeps its own title.
+    pub(crate) fn project_names(&self, main: &Main) -> Names {
+        let mut names = Names::default();
+        if !self.several_servers() {
+            return names;
+        }
+        for group in self.project_groups(main) {
+            for &member in &group.members {
+                let title = group.title_of(member);
+                if title != member.project.title {
+                    let of = names.0.entry(member.server.to_owned()).or_default();
+                    of.insert(member.project.id.clone(), title.to_owned());
+                }
+            }
+        }
+        names
+    }
+
+    /// What the list is narrowed to, as the list of projects calls it.
+    pub(crate) fn scoped_titles(&self, main: &Main) -> Vec<String> {
+        if !self.several_servers() {
+            let scoped = main.scoped_projects();
+            return scoped.iter().map(|one| one.title.clone()).collect();
+        }
+        let scoped: HashSet<(&str, &str)> = self
+            .every_screen(main)
+            .flat_map(|(server, screen)| {
+                let projects = screen.scoped_projects().into_iter();
+                projects.map(move |one| (server, one.id.as_str()))
+            })
+            .collect();
+        let chosen = self.project_groups(main).into_iter().filter(|group| {
+            let mut members = group.members.iter();
+            members.any(|one| scoped.contains(&(one.server, one.project.id.as_str())))
+        });
+        chosen.map(|group| group.label).collect()
     }
 
     /// The list, with `main` the shown server's screen.
@@ -167,6 +245,7 @@ impl App {
             };
             screen.is_some_and(|screen| screen.lists(&row.project_id, narrowed))
         });
+        let names = self.project_names(main);
         let mut ids: HashMap<&str, usize> = HashMap::new();
         for it in &placed {
             *ids.entry(&it.row.id).or_default() += 1;
@@ -175,7 +254,7 @@ impl App {
             .map(|it| Listed {
                 server: Arc::from(it.server),
                 there: it.server != current,
-                row: Arc::clone(it.row),
+                row: names.named(it.server, it.row),
                 key: if ids[it.row.id.as_str()] > 1 {
                     format!("{}:{}", it.server, it.row.id)
                 } else {
@@ -185,15 +264,58 @@ impl App {
             .collect()
     }
 
+    /// With more than one server, `thread.next`, `thread.previous` and `thread.jump` go by the
+    /// list as the sidebar has it, a folded shelf left out (`orderedThreadKeys`).
+    pub(super) fn go_in_list(&mut self, to: Go, tx: &mut Tx) -> bool {
+        let Screen::Main(main) = &self.screen else {
+            return false;
+        };
+        let all = self.one_list(main);
+        let open = |it: &Listed| !it.there && main.thread_id() == Some(it.row.id.as_str());
+        let unfolded = |section, asked: Option<bool>| {
+            asked.unwrap_or_else(|| all.iter().any(|it| it.row.section == section && open(it)))
+        };
+        let working = unfolded(Section::Working, main.working_open);
+        let snoozed = unfolded(Section::Snoozed, main.snoozed_open);
+        let settled = unfolded(Section::Settled, main.settled_open);
+        let listed: Vec<&Listed> = { all.iter() }
+            .filter(|it| match it.row.section {
+                Section::Active => true,
+                Section::Working => working,
+                Section::Snoozed => snoozed,
+                Section::Settled => settled,
+                Section::Unlisted => false,
+            })
+            .collect();
+        let found = match to {
+            Go::Number(number) => number.checked_sub(1).and_then(|at| listed.get(at)),
+            Go::Next { back } => {
+                let keys: Vec<String> = listed.iter().map(|it| it.key.clone()).collect();
+                let current = listed.iter().find(|it| open(it)).map(|it| it.key.as_str());
+                let current = current.or(main.thread_id());
+                let key = keyboard::adjacent(&keys, current, back);
+                key.and_then(|key| listed.iter().find(|it| it.key == key))
+            }
+        };
+        let Some(it) = found else {
+            return false;
+        };
+        let (server, thread) = (Arc::clone(&it.server), it.row.id.clone());
+        self.open_there(&server, tx, |main| main.open_thread(&thread));
+        composer::focus_shown(self, tx);
+        true
+    }
+
     /// Keeps the servers that are not shown in step with the window: its open shelves, so that
-    /// they ask for what their drawn rows need, and its search, so that each searches its own
-    /// messages. Returns when to look again for the search.
+    /// they ask for what their drawn rows need, and its search and the palette's, so that each
+    /// searches its own messages. Returns when to look again for a search.
     pub(super) fn follow_list(&mut self, now: Millis) -> Option<Millis> {
         let Screen::Main(main) = &mut self.screen else {
             return None;
         };
         let shelves = (main.working_open, main.snoozed_open, main.settled_open);
         let search = main.search.text.clone();
+        let asked = main.palette_query();
         let mut due = [main.search_changed(now), main.search_tick(now)]
             .into_iter()
             .flatten()
@@ -207,7 +329,11 @@ impl App {
             if there.search.text != search {
                 there.search.replace_text(search.clone());
             }
-            let next = [there.search_changed(now), there.search_tick(now)];
+            let next = [
+                there.search_changed(now),
+                there.search_tick(now),
+                there.palette_beside(&asked, now),
+            ];
             due = due.into_iter().chain(next.into_iter().flatten()).min();
         }
         due
@@ -235,12 +361,12 @@ impl App {
             return;
         };
         if !main.lists(&project, self.narrowed(main)) {
-            self.set_scope_everywhere(None);
+            self.set_scope_everywhere(&[]);
         }
     }
 
-    /// Picks `only` as the one project of the list, or with `None` shows every project.
-    pub(crate) fn set_scope_everywhere(&mut self, only: Option<(&str, &str)>) -> Option<Millis> {
+    /// Narrows the list to `only`, or with none of them shows every project.
+    pub(crate) fn set_scope_everywhere(&mut self, only: &[(Arc<str>, String)]) -> Option<Millis> {
         let now = self.time();
         let shown = self.shown_server().to_owned();
         let mut due = None;
@@ -249,9 +375,11 @@ impl App {
             Screen::Pairing(_) => None,
         };
         for (server, main) in main.into_iter().chain(self.machines.parked_mut()) {
-            let chosen = only.filter(|(of, _)| *of == server);
             let elsewhere = server != shown;
-            let projects: Vec<String> = chosen.map(|(_, id)| id.to_owned()).into_iter().collect();
+            let projects: Vec<String> = { only.iter() }
+                .filter(|(of, _)| **of == *server)
+                .map(|(_, id)| id.clone())
+                .collect();
             // Another server without a filter has none to take away, and nothing to write.
             if elsewhere && projects.is_empty() && main.scoped_projects().is_empty() {
                 continue;

@@ -215,14 +215,17 @@ impl Main {
         self.find.list.again(now)
     }
 
-    /// Adds `project` to the filter, or takes it out.
-    pub fn toggle_scope(&mut self, project: &str, now: Millis) -> Option<Millis> {
+    /// Adds `projects` to the filter, or takes them out.
+    pub(crate) fn toggle_scope(
+        &mut self,
+        projects: &[&str],
+        add: bool,
+        now: Millis,
+    ) -> Option<Millis> {
         let mut scope = self.find.scope.clone();
-        match scope.iter().position(|id| id == project) {
-            Some(at) => {
-                scope.remove(at);
-            }
-            None => scope.push(project.to_owned()),
+        scope.retain(|id| !projects.contains(&id.as_str()));
+        if add {
+            scope.extend(projects.iter().map(|&id| id.to_owned()));
         }
         self.set_scope(scope, now)
     }
@@ -426,6 +429,7 @@ impl App {
         for thread in &all {
             *ids.entry(&thread.id).or_default() += 1;
         }
+        let names = self.project_names(main);
         let found = |at: usize, thread: &Arc<ThreadRow>, hit: Option<Match>, hit_query: &str| {
             let server = screens[at].0;
             FoundAt {
@@ -437,7 +441,7 @@ impl App {
                     thread.id.clone()
                 },
                 found: Found {
-                    thread: Arc::clone(thread),
+                    thread: names.named(server, thread),
                     hit,
                 },
                 hit_query: hit_query.to_owned(),

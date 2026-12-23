@@ -16,6 +16,10 @@ pub struct Identity {
     pub locator: Locator,
     /// The repository's page, where the server found it out.
     pub web_url: Option<String>,
+    /// The top folder of the checkout.
+    pub root_path: Option<String>,
+    /// The repository this one is a fork of, which its copies are grouped under.
+    pub origin: Option<Origin>,
     pub display_name: Option<String>,
     pub provider: Option<String>,
     pub owner: Option<String>,
@@ -29,6 +33,13 @@ pub struct Identity {
 pub struct Origin {
     pub canonical_key: String,
     pub remote_url: String,
+    pub display_name: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Origin {
+    pub canonical_key: String,
     pub display_name: Option<String>,
 }
 

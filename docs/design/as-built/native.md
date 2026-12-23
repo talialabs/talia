@@ -687,10 +687,20 @@ The search ranks titles over all of them and asks each server for its own
 messages. Which shelves are open, the search text and whether the sidebar shows
 stay when another server is shown. With one server nothing is different.
 
-Not yet: the thread keys and the palette are the shown server's; projects of one
-repository are not joined; a new thread is not started on another server because
-its project was picked; "Back" stays on one server. Message matches of several
-servers are taken in turn (the web app's own order across servers is not checked).
+With more than one server the projects of one repository are one, as the web
+app groups them (`client/src/shell/groups.rs`, recorded from its
+`buildProjectGroups`): in the list of projects, in rows' project names and in the
+palette. `thread.next`, `thread.previous` and `thread.jump` go by the merged list,
+a folded shelf left out. The palette lists the threads and projects of every
+server, finds a thread by its server's name and searches the messages of each;
+a row of another server is a `Command::There`, which shows that server first.
+
+Not yet: with one server two checkouts of a repository are two projects (the web
+app joins them too); the grouping setting and the web's pinned and archived
+projects and server filter; a group's settings page is the one project's; "New
+thread in" takes the shown thread's server or the group's own; "Send and go to
+next" and "Back" stay on one server. Message matches of several servers are
+taken in turn in the sidebar (the web app's own order is not checked).
 
 ## Dictation
 

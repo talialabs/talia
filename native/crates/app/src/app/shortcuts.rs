@@ -24,6 +24,7 @@ use talia_native_client::time::Millis;
 
 use crate::app::browser::{ADDRESS, PAGE};
 use crate::app::notices::Notice;
+use crate::app::one_list::Go;
 use crate::app::pages::Page;
 use crate::app::right::Surface;
 use crate::app::ways::Then;
@@ -379,6 +380,7 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     {
         return false;
     }
+    let several = app.several_servers();
     let Some(main) = app.main_mut() else {
         return false;
     };
@@ -397,7 +399,22 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     if first && (kept || command == "thread.stop") {
         return false;
     }
-    main.run_command(&command, now, tx)
+    let (name, number) = numbered(&command);
+    let to = match (name, number) {
+        ("thread.next", None) => Some(Go::Next { back: false }),
+        ("thread.previous", None) => Some(Go::Next { back: true }),
+        ("thread.jump", Some(number)) => Some(Go::Number(number)),
+        _ => None,
+    };
+    // With more than one server the list these go by is not one screen's.
+    let Some(to) = to.filter(|_| several) else {
+        return main.run_command(&command, now, tx);
+    };
+    if !main.reaches(name, Reach::List) {
+        return false;
+    }
+    // A held key runs a command once.
+    tx.key_repeat() || app.go_in_list(to, tx)
 }
 
 impl Main {
@@ -460,12 +477,8 @@ impl Main {
         }
     }
 
-    /// Does what a command says. False when it has no function, or nothing to do here.
-    pub fn run_command(&mut self, command: &str, now: Millis, tx: &mut Tx) -> bool {
-        let (name, number) = numbered(command);
-        let Some(&(_, reach, run)) = DONE.iter().find(|(of, ..)| *of == name) else {
-            return false;
-        };
+    /// Whether a command of this name and reach can be run where the app is.
+    fn reaches(&self, name: &str, reach: Reach) -> bool {
         let palette = name == "commandPalette.toggle";
         // The palette has the keyboard to itself, and so have the dialogs.
         let asked = self.places.adding.is_some() || self.asking_delete().is_some();
@@ -473,12 +486,21 @@ impl Main {
             return false;
         }
         let list = self.settings_page().is_none() && !asked;
-        let there = match reach {
+        match reach {
             Reach::Everywhere => true,
             Reach::List => list,
             Reach::Thread => list && self.page().is_none(),
+        }
+    }
+
+    /// Does what a command says. False when it has no function, or nothing to do here.
+    pub fn run_command(&mut self, command: &str, now: Millis, tx: &mut Tx) -> bool {
+        let (name, number) = numbered(command);
+        let Some(&(_, reach, run)) = DONE.iter().find(|(of, ..)| *of == name) else {
+            return false;
         };
-        if !there {
+        let palette = name == "commandPalette.toggle";
+        if !self.reaches(name, reach) {
             return false;
         }
         // A held key runs a command once.

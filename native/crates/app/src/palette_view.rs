@@ -50,17 +50,26 @@ fn changed(app: &mut App, tx: &mut Tx) {
 
 /// The rows' commands, in the order shown.
 fn commands(app: &App) -> Vec<Command> {
-    let appearance = app.appearance();
     let Some(main) = app.main() else {
         return Vec::new();
     };
-    let listed = main.palette_listed(appearance, app.now);
+    let listed = app.palette_rows(main, app.now);
     let entries = listed.groups.into_iter().flat_map(|group| group.entries);
     entries.map(|entry| entry.command).collect()
 }
 
 /// Does what a row says.
 pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
+    if let Command::There(server, command) = command {
+        if let Some(main) = app.main_mut() {
+            close(main, tx);
+        }
+        app.open_there(&server, tx, |_| {});
+        if app.shown_server() == server {
+            run(app, tx, *command);
+        }
+        return;
+    }
     if let Command::Appearance(appearance) = command {
         app.set_appearance(appearance);
     }
@@ -111,6 +120,7 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         }
         Command::Project(project) => main.open_project(&project),
         Command::ChooseProject | Command::ChooseAppearance | Command::Appearance(_) => {}
+        Command::There(..) => {}
     }
 }
 
@@ -228,6 +238,7 @@ fn sign_of(command: &Command) -> &'static Icon {
             RowAction::CopyOther => &icons::COPY,
         },
         Command::Thread(..) => &icons::MESSAGE_SQUARE,
+        Command::There(_, command) => sign_of(command),
     }
 }
 
@@ -399,7 +410,7 @@ pub(crate) fn hint(look: &Look, keys: &[&str], does: &str) -> El {
 pub fn overlay(app: &App, main: &Main, dark: bool) -> Option<El> {
     let palette = main.palette()?;
     let look = app.look(dark);
-    let listed = main.palette_listed(app.appearance(), app.now);
+    let listed = app.palette_rows(main, app.now);
     let rows: usize = listed.groups.iter().map(|group| group.entries.len()).sum();
     let highlighted = main.palette_highlighted(rows);
     let deeper = palette.page != Page::Root;
