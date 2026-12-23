@@ -295,7 +295,7 @@ fn drawn(look: &Look, sign: &'static Icon) -> El {
 }
 
 /// The provider's mark, as on the sidebar's rows.
-fn mark(look: &Look, provider: &str) -> El {
+pub(crate) fn mark(look: &Look, provider: &str) -> El {
     let (sign, ink) = if provider == "claudeAgent" {
         (&icons::CLAUDE, look.claude)
     } else {

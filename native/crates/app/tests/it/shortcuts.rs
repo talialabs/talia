@@ -1,6 +1,6 @@
 //! Every default key, keys that were changed, and switching between recent threads.
 
-use rune::{Key, KeyEvent, Mods, PhysicalKeyCode, Runtime, clipboard};
+use rune::{Key, KeyEvent, Mods, PhysicalInput, PhysicalKeyCode, Runtime, clipboard};
 use serde_json::{Value, json};
 use talia_native::app::right::Surface;
 use talia_native::app::settings::Page;
@@ -457,4 +457,137 @@ fn a_binding_is_changed_on_the_real_server() {
     assert!(id.contains("mod+shift+u"), "{id}");
     drop(runtime);
     tokio.block_on(async { drop(server) });
+}
+
+/// Ctrl and Tab, as the user binds them to the recent threads.
+fn ctrl_tab(back: bool) -> KeyEvent {
+    KeyEvent {
+        key: Key::Tab,
+        mods: Mods {
+            // Off macOS Rune reports Control as `cmd` too.
+            cmd: !cfg!(target_os = "macos"),
+            ctrl: true,
+            shift: back,
+            ..Mods::default()
+        },
+    }
+}
+
+/// A scene whose server binds Ctrl with Tab to the recent threads.
+fn switching() -> Runtime<App> {
+    let mut runtime = scene("tools");
+    let key = |command: &str, back: bool| {
+        json!({"command": command, "shortcut": {"key": "tab", "metaKey": false, "ctrlKey": true,
+            "shiftKey": back, "altKey": false, "modKey": false}})
+    };
+    bound(
+        &mut runtime,
+        json!([
+            key("thread.recent.next", false),
+            key("thread.recent.previous", true)
+        ]),
+    );
+    seen(&mut runtime);
+    runtime
+}
+
+/// The window notes which thread is on screen.
+fn seen(runtime: &mut Runtime<App>) {
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(runtime);
+}
+
+fn let_go(runtime: &mut Runtime<App>) {
+    runtime.physical_key_input_with_modifier(
+        PhysicalInput::Modifiers(Mods::default()),
+        None,
+        None,
+        None,
+    );
+    settle(runtime);
+}
+
+/// How many rows of a list are on screen.
+fn rows(runtime: &mut Runtime<App>) -> usize {
+    let elements = runtime.elements().into_iter();
+    elements.filter(|one| one.role == "option").count()
+}
+
+#[test]
+fn ctrl_and_tab_let_go_at_once_is_the_thread_before() {
+    let mut runtime = switching();
+    let first = open(&runtime);
+    press(&mut runtime, command(Key::Command('2')));
+    seen(&mut runtime);
+    let second = open(&runtime);
+    press(&mut runtime, ctrl_tab(false));
+    assert_eq!(open(&runtime), second, "nothing is opened while Ctrl is held");
+    let_go(&mut runtime);
+    assert_eq!(open(&runtime), first);
+    press(&mut runtime, ctrl_tab(false));
+    let_go(&mut runtime);
+    assert_eq!(open(&runtime), second, "and back again");
+}
+
+#[test]
+fn more_presses_go_down_the_recent_threads_and_escape_leaves_them() {
+    let mut runtime = switching();
+    press(&mut runtime, command(Key::Command('2')));
+    seen(&mut runtime);
+    let second = open(&runtime);
+    press(&mut runtime, ctrl_tab(false));
+    press(&mut runtime, ctrl_tab(false));
+    let listed = rows(&mut runtime);
+    assert!(listed >= 3, "the second press shows the list: {listed}");
+    press(&mut runtime, ctrl_tab(true));
+    press(&mut runtime, ctrl_tab(false));
+    press(&mut runtime, KeyEvent {
+        key: Key::Escape,
+        ..ctrl_tab(false)
+    });
+    assert_eq!(rows(&mut runtime), 0);
+    let_go(&mut runtime);
+    assert_eq!(open(&runtime), second, "nothing was chosen");
+
+    press(&mut runtime, ctrl_tab(false));
+    press(&mut runtime, ctrl_tab(false));
+    let_go(&mut runtime);
+    let further = open(&runtime);
+    assert_ne!(further, second);
+}
+
+#[test]
+fn a_key_without_ctrl_switches_to_the_recent_thread_at_once() {
+    let mut runtime = scene("tools");
+    bound(&mut runtime, json!([rule("thread.recent.next", "f7", false)]));
+    seen(&mut runtime);
+    let first = open(&runtime);
+    press(&mut runtime, command(Key::Command('2')));
+    seen(&mut runtime);
+    let second = open(&runtime);
+    press(&mut runtime, KeyEvent::from(Key::Function(7)));
+    assert_eq!(open(&runtime), first);
+    press(&mut runtime, KeyEvent::from(Key::Function(7)));
+    assert_eq!(open(&runtime), second);
+}
+
+#[test]
+fn a_panel_tab_is_closed_and_a_title_asked_for_by_key() {
+    let mut runtime = scene("tools");
+    bound(
+        &mut runtime,
+        json!([
+            rule("thread.regenerateTitle", "f7", false),
+            rule("diff.toggle", "f8", false),
+            rule("rightPanel.close", "f9", false)
+        ]),
+    );
+    press(&mut runtime, KeyEvent::from(Key::Function(8)));
+    assert_eq!(main_of(&runtime).surface(), Some(&Surface::Diff));
+    press(&mut runtime, KeyEvent::from(Key::Function(9)));
+    assert_eq!(main_of(&runtime).surface(), None);
+    press(&mut runtime, KeyEvent::from(Key::Function(7)));
+    assert_eq!(sent(&runtime).last().map(String::as_str), Some("thread.title.regenerate"));
 }
