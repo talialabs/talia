@@ -11,7 +11,7 @@ use talia_native_client::quotes::{self, Part, Quote};
 use crate::app::{App, Main};
 use crate::dictation_view;
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
-use crate::{composer, find_view, icons, pane_view};
+use crate::{composer, find_view, forks_view, icons, pane_view};
 
 /// The key of the comment's field.
 pub const COMMENT: &str = "citation-comment";
@@ -138,7 +138,8 @@ fn ask_in_side_chat(look: &Look, long: bool, height: f32) -> El {
         {
             tx.clear_text_selection();
             // The pane of it is there only when the server's list has it; its key is its own.
-            tx.focus_when_shown(format!("side-field-{made}"), false);
+            let holds = forks_view::composer_key(main);
+            tx.focus_when_shown_in(holds, format!("side-field-{made}"), false);
         }
     })
 }

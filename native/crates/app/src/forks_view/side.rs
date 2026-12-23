@@ -522,7 +522,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         .key(format!("side-field-{thread}"));
     let button = action(look, main, chat, thread);
     row()
-        .key("side-composer")
+        .key(composer_key(main))
         .mx(INSET)
         .mt(6.0)
         .pl(6.0)
@@ -571,6 +571,13 @@ fn attach(look: &Look, thread: &str) -> El {
                 app.leave_pane(entered);
             });
         })
+}
+
+/// The key of what holds a side chat's field. The server is in it: a copy of a server has the same
+/// ids, and both can be on the window.
+#[must_use]
+pub fn composer_key(main: &Main) -> String {
+    format!("side-composer:{}", main.quotes.environment)
 }
 
 /// Send, or stop while something runs and nothing is written.
