@@ -26,6 +26,7 @@ use crate::app::browser::{ADDRESS, PAGE};
 use crate::app::notices::Notice;
 use crate::app::pages::Page;
 use crate::app::right::Surface;
+use crate::app::threads::Menu as DraftMenu;
 use crate::app::ways::Then;
 use crate::app::{App, Main};
 use crate::field::Menu;
@@ -99,6 +100,46 @@ const DONE: &[(&str, Reach, Run)] = &[
     }),
     ("composer.stash", Reach::Thread, |main, _| main.stash_key()),
     ("commandPalette.toggle", Reach::Everywhere, |_, _| false),
+    ("layout.moveLeft", Reach::List, |main, _| {
+        main.lay_out("layout.moveLeft")
+    }),
+    ("layout.moveRight", Reach::List, |main, _| {
+        main.lay_out("layout.moveRight")
+    }),
+    ("layout.moveUp", Reach::List, |main, _| {
+        main.lay_out("layout.moveUp")
+    }),
+    ("layout.moveDown", Reach::List, |main, _| {
+        main.lay_out("layout.moveDown")
+    }),
+    ("layout.focusFirstColumn", Reach::List, |main, _| {
+        main.lay_out("layout.focusFirstColumn")
+    }),
+    ("layout.focusLastColumn", Reach::List, |main, _| {
+        main.lay_out("layout.focusLastColumn")
+    }),
+    ("layout.cycleColumnWidth", Reach::List, |main, _| {
+        main.lay_out("layout.cycleColumnWidth")
+    }),
+    ("layout.pullLeft", Reach::List, |main, _| {
+        main.lay_out("layout.pullLeft")
+    }),
+    ("layout.pullRight", Reach::List, |main, _| {
+        main.lay_out("layout.pullRight")
+    }),
+    ("workspace.focusNext", Reach::List, |main, tx| {
+        main.focus_area(false, tx)
+    }),
+    ("workspace.focusPrevious", Reach::List, |main, tx| {
+        main.focus_area(true, tx)
+    }),
+    ("composer.workspace", Reach::Thread, |main, _| {
+        let drafting = main.new_draft().is_some();
+        if drafting {
+            main.open_draft_menu(DraftMenu::Mode);
+        }
+        drafting
+    }),
     ("diff.toggle", Reach::Thread, |main, _| {
         right_panel::toggle_diff(main);
         true
@@ -249,25 +290,15 @@ pub const WAITING: &[&str] = &[
     "composer.mode",
     "composer.previousWorktree",
     "composer.sendAlternate",
-    "composer.workspace",
     "layout.centerColumn",
-    "layout.cycleColumnWidth",
     "layout.fill",
-    "layout.focusFirstColumn",
-    "layout.focusLastColumn",
     "layout.focusWorkspaceDown",
     "layout.focusWorkspaceUp",
-    "layout.moveDown",
-    "layout.moveLeft",
-    "layout.moveRight",
     "layout.moveToWorkspaceDown",
     "layout.moveToWorkspaceUp",
-    "layout.moveUp",
     "layout.moveWorkspaceDown",
     "layout.moveWorkspaceUp",
     "layout.overview",
-    "layout.pullLeft",
-    "layout.pullRight",
     "layout.shortcutSheet",
     "modelPicker.jump",
     "modelPicker.nextProvider",
@@ -295,8 +326,6 @@ pub const WAITING: &[&str] = &[
     "usage.period.quarter",
     "usage.period.week",
     "usage.tokens",
-    "workspace.focusNext",
-    "workspace.focusPrevious",
 ];
 
 fn zoom(main: &mut Main, inwards: Option<bool>) -> bool {

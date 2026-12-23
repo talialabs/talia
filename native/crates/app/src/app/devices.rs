@@ -53,6 +53,7 @@ pub struct Shown {
     /// The room for its screen, as it was last laid out.
     pub room: (f32, f32),
     pub live: Option<Live>,
+    pub tools: super::devices_tools::Shown,
 }
 
 /// The device that is watched. Panes that show the same device share one stream: each has its own
@@ -211,6 +212,7 @@ impl Main {
             let mut shown = shown.iter().flatten();
             let own = shown.find(|(pane, _)| *pane == main.pane());
             main.watch_device(own.and_then(|(_, tab)| tab.clone()));
+            main.sync_device_tools();
         });
     }
 
@@ -674,19 +676,6 @@ impl Main {
         };
         let message = input::rotate(live.screen);
         self.send_device([message]);
-    }
-
-    /// Turns an emulator upright or on its side.
-    pub fn orient_device(&mut self, landscape: bool) {
-        let Some(live) = self.device.live.as_ref() else {
-            return;
-        };
-        let (thread, target) = (live.thread.clone(), live.target.clone());
-        self.call(devices::orient(&target, landscape), move |main, answer| {
-            if let Err(refusal) = answer {
-                main.device_failed(&thread, refusal);
-            }
-        });
     }
 
     /// Saves a screenshot of the shown device where downloads go.
