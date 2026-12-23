@@ -21,7 +21,7 @@ fn place(row: &ThreadRow) -> Place<'_> {
 impl Main {
     pub(super) fn refold(&mut self) {
         let asks = { self.thread_row() }.is_some_and(|row| row.state == ThreadState::NeedsInput);
-        let thread = self.thread();
+        let thread = self.thread().filter(|_| self.held.is_none());
         let mut rows = thread.map_or_else(Vec::new, |thread| {
             rows_with(thread, &self.open, asks, &self.asking_subagents(thread))
         });

@@ -61,6 +61,8 @@ pub struct Trait {
     pub select: bool,
     /// It says how hard the model thinks.
     pub reasoning: bool,
+    /// For the model's reasoning control, the values the effort keys step through; else empty.
+    pub steps: Vec<Value>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -192,10 +194,12 @@ fn model(driver: &str, model: &Value) -> Model {
             }
             _ => return None,
         };
+        let id = text(descriptor, "id");
         (!choices.is_empty()).then(|| Trait {
             select: descriptor["type"] == json!("select"),
             reasoning: descriptor["role"] == json!("reasoning"),
-            id: text(descriptor, "id"),
+            steps: steps(descriptor, &id, &choices),
+            id,
             label: text(descriptor, "label"),
             choices,
         })
@@ -229,6 +233,50 @@ impl Provider {
     pub fn known(&self, slug: &str) -> Option<&Model> {
         self.every().find(|model| model.slug == slug)
     }
+}
+
+/// `REASONING_EFFORT_OPTION_IDS`.
+const REASONING: &[&str] = &[
+    "reasoningEffort",
+    "effort",
+    "reasoning",
+    "variant",
+    "reasoning_effort",
+    "thinking_level",
+    "thought_level",
+    "thinking",
+];
+
+/// The levels of a reasoning control that can be picked (`isReasoningSelect`,
+/// `selectableProviderOptionChoices`): none for another option, or with fewer than two.
+fn steps(descriptor: &Value, id: &str, choices: &[Choice]) -> Vec<Value> {
+    let reasoning = descriptor["role"] == "reasoning" || REASONING.contains(&id);
+    if descriptor["type"] != "select" || !reasoning {
+        return Vec::new();
+    }
+    let injected = list(descriptor, "promptInjectedValues");
+    let steps: Vec<Value> = choices
+        .iter()
+        .map(|choice| choice.value.clone())
+        .filter(|value| !injected.contains(value))
+        .collect();
+    if steps.len() < 2 { Vec::new() } else { steps }
+}
+
+/// The level above the chosen one, or below with `down`, going round (`getReasoningTraitStep`).
+#[must_use]
+pub fn step(selection: &ModelSelection, one: &Trait, down: bool) -> Option<Value> {
+    let current = &chosen(selection, one)?.value;
+    let mut ordered: Vec<&Value> = one.choices.iter().map(|choice| &choice.value).collect();
+    if down {
+        ordered.reverse();
+    }
+    let at = ordered.iter().position(|value| *value == current)?;
+    let after = ordered[at + 1..].iter().chain(&ordered[..at]);
+    after
+        .copied()
+        .find(|value| one.steps.contains(value))
+        .cloned()
 }
 
 /// The value a trait has: what the selection says, or its default.
