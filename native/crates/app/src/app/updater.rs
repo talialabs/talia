@@ -87,7 +87,7 @@ pub fn no_app(installed: Option<&Installed>) -> Option<ExitCode> {
         swap::Outcome::Before(_) => Some(ExitCode::FAILURE),
         swap::Outcome::Left | swap::Outcome::Runs | swap::Outcome::Undecided => {
             Some(ExitCode::SUCCESS)
-        },
+        }
     }
 }
 
