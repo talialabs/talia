@@ -300,9 +300,8 @@ fn the_machine_of_a_new_thread_is_chosen_and_stepped_through_by_key() {
 fn pin_keys(runtime: &mut Runtime<App>) {
     let mut keys = KeyEvent::from(Key::Text("p".into()));
     keys.mods = Mods {
-        ctrl: true,
         shift: true,
-        ..Mods::default()
+        ..crate::keyboard::primary()
     };
     runtime.key(keys);
     settle(runtime);

@@ -16,6 +16,7 @@ use talia_native_client::store::Machine;
 use talia_native_client::thread::{Item, Kind, Older, Status, Tool};
 use talia_native_client::time::{Millis, clock, duration};
 use talia_native_client::timeline::{Row, Warning};
+use talia_native_client::tool_sentences::Icon as OwnSign;
 use talia_native_client::work::{self, Action as Did, Sign};
 
 use crate::app::code_blocks;
@@ -325,6 +326,7 @@ fn item_row(item: &Item, shown: &Shown) -> El {
             };
             html_view::row(look, page, shown.html, spot, shown.dark)
         }
+        Kind::HomeWidget => home_widget(look),
         Kind::App(app) => {
             let spot = html::Spot {
                 pane: shown.links.pane(),
@@ -650,6 +652,10 @@ fn sign_icon(sign: Sign) -> &'static Icon {
         Sign::One(Did::Search) => &icons::SEARCH,
         Sign::One(Did::Web) => &icons::GLOBE,
         Sign::One(Did::Other) => &icons::TOOL,
+        Sign::One(Did::Own(OwnSign::Own)) => &icons::OWN_TOOL,
+        Sign::One(Did::Own(OwnSign::Browser)) => &icons::APP_WINDOW,
+        Sign::One(Did::Own(OwnSign::Device)) => &icons::PHONE,
+        Sign::One(Did::Own(OwnSign::PullRequest)) => &icons::PULL_REQUEST,
         Sign::Mixed => &icons::HAMMER,
     }
 }
@@ -847,6 +853,39 @@ fn failure(item: &Item, failed: &Failure, shown: &Shown) -> El {
         .child(head)
         .children(detail)
         .children(verify)
+}
+
+/// A widget an agent saved for a phone (`HomeWidgetTimelineRow`): nothing here can place it.
+fn home_widget(look: &Look) -> El {
+    row()
+        .mx(4.0)
+        .px(12.0)
+        .py(10.0)
+        .gap(12.0)
+        .items_center()
+        .radius(12.0)
+        .border(1.0, look.line)
+        .fill(look.card)
+        .child(icon(&icons::LAYOUT, 16.0).color(look.muted))
+        .child(
+            col()
+                .min_w(0.0)
+                .grow(1.0)
+                .child(
+                    text("Home Screen widget")
+                        .font(SMALL_MEDIUM)
+                        .color(look.text),
+                )
+                .child(
+                    text(
+                        "Home Screen widgets aren't supported on this platform. The next version \
+                         of the phone app can add this widget.",
+                    )
+                    .font(TINY)
+                    .color(look.muted)
+                    .wrap(),
+                ),
+        )
 }
 
 /// A notice of the server: what it warns of, or only tells.

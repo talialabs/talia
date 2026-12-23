@@ -246,6 +246,7 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can_save: bo
                 .min_w(0.0)
                 .child(field),
         )
+        .children(browser_draw_view::pick_button(look, main, &tab.id))
         .children(record_button(look, main, tab, live, can_save))
         .children(browser_draw_view::button(look, main, &tab.id))
         .child(browser_float_view::float_button(look, &tab.id))
@@ -373,6 +374,7 @@ pub(crate) fn page(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can
         room = room.children(
             browser_extras::sign_in(look, main, yours).or_else(|| dialog(look, main, live)),
         );
+        room = crate::browser_mark_view::over(room, look, main, &tab.id);
         room = room.children(file.take());
         room = room.children(browser_extras::overlays(
             look, main, &tab.id, yours, can_save,

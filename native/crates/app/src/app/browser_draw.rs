@@ -117,7 +117,7 @@ impl Main {
             return;
         };
         let sheet = Sheet {
-            url: page.url.clone(),
+            url: browser_draw::picked::page_url(&page.url),
             title: Some(page.title.clone()).filter(|title| !title.is_empty()),
             picture: Pixels::from_rgba(width, height, rgba.clone()),
             size: (width, height),
@@ -129,6 +129,8 @@ impl Main {
             drawing: false,
         };
         self.leave_browser_page();
+        // The live page is no longer what is marked.
+        self.end_element_pick();
         self.browser_draw.sheets.entry(key).or_insert(sheet);
     }
 
@@ -213,19 +215,45 @@ impl Main {
             comment: sheet.comment.text.clone(),
             regions: sheet.marks.len() - strokes,
             strokes,
+            elements: Vec::new(),
+            selected: 0,
+            changes: Vec::new(),
         };
-        let name = browser_draw::picture_name(&id);
-        let picture = png(sheet.size, &rgba).and_then(|bytes| Picture::new(&name, bytes));
-        let Some(picture) = picture else {
-            let most = LARGEST_PICTURE / (1024 * 1024);
-            self.notify(Notice::error(format!(
-                "The picture of the page is over {most} MB. Make the panel smaller and try again."
-            )));
+        let size = sheet.size;
+        if !self.add_annotation(&thread, &annotation, Some((size, rgba))) {
             return false;
+        }
+        self.discard_drawing(tab);
+        true
+    }
+
+    /// The chip into the thread's field, the marked picture with the others, where there is one.
+    pub(super) fn add_annotation(
+        &mut self,
+        thread: &str,
+        annotation: &Annotation,
+        picture: Option<((u32, u32), Vec<u8>)>,
+    ) -> bool {
+        let name = browser_draw::picture_name(&annotation.id);
+        let picture = match picture {
+            None => None,
+            Some((size, rgba)) => {
+                match png(size, &rgba).and_then(|bytes| Picture::new(&name, bytes)) {
+                    Some(picture) => Some(picture),
+                    None => {
+                        let most = LARGEST_PICTURE / (1024 * 1024);
+                        self.notify(Notice::error(format!(
+                            "The picture of the page is over {most} MB. \
+                             Make the panel smaller and try again."
+                        )));
+                        return false;
+                    }
+                }
+            }
         };
-        let record = browser_draw::record(&annotation);
+        let record = browser_draw::record(annotation);
         let link = browser_draw::link(&record);
-        self.in_message_of(&thread, |main| {
+        self.in_message_of(thread, |main| {
             let words = main.draft_words();
             let words = words.trim_end();
             let words = if words.is_empty() {
@@ -237,8 +265,9 @@ impl Main {
         });
         // Kept with the other records of what words link to: it goes with them and with the draft.
         self.keep_records(vec![record]);
-        self.attach(picture);
-        self.discard_drawing(tab);
+        if let Some(picture) = picture {
+            self.attach(picture);
+        }
         true
     }
 
@@ -248,11 +277,16 @@ impl Main {
         let Some(thread) = thread.filter(|_| self.add_drawing(tab)) else {
             return;
         };
+        self.send_from(&thread, tx);
+    }
+
+    /// Sends the message of a thread, from its conversation.
+    pub(super) fn send_from(&mut self, thread: &str, tx: &mut Tx) {
         // A message goes from its conversation, which comes back where the page has its place.
-        if self.pane_of(&thread).is_none() {
-            self.open_thread(&thread);
+        if self.pane_of(thread).is_none() {
+            self.open_thread(thread);
         }
-        if let Some(pane) = self.pane_of(&thread) {
+        if let Some(pane) = self.pane_of(thread) {
             self.in_pane(pane, |main| main.send(tx));
         }
     }

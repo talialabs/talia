@@ -6,6 +6,8 @@
 
 use serde_json::{Value, json};
 
+pub mod picked;
+
 use crate::review::one_line;
 use crate::send::Picture;
 
@@ -15,6 +17,10 @@ const LABEL_MAX: usize = 48;
 const COMMENT_MAX: usize = 8_000;
 const PAGE_MAX: usize = 2_048;
 const RECORDS_MAX: usize = 100;
+const ELEMENTS_MAX: usize = 50;
+const CHANGES_MAX: usize = 200;
+const SHORT_MAX: usize = 2_048;
+const VALUE_MAX: usize = 8_000;
 const TRUNCATED: &str = "\n… truncated …";
 /// The web app's colour of a drawing, where its theme names none.
 pub const INK: [u8; 3] = [0x25, 0x63, 0xeb];
@@ -38,6 +44,11 @@ pub struct Annotation {
     pub comment: String,
     pub regions: usize,
     pub strokes: usize,
+    /// The selected elements, each by its id, as [`picked::element`] made them.
+    pub elements: Vec<(String, Value)>,
+    /// How many elements are selected, those the record cannot hold among them.
+    pub selected: usize,
+    pub changes: Vec<picked::StyleChange>,
 }
 
 /// `previewAnnotationContextId`.
@@ -86,6 +97,7 @@ fn summary(annotation: &Annotation) -> String {
         (count > 0).then(|| format!("{count} {noun}{}", if count == 1 { "" } else { "s" }))
     };
     let parts = [
+        count(annotation.selected, "selected element"),
         count(annotation.regions, "marked region"),
         count(annotation.strokes, "drawing"),
     ];
@@ -128,6 +140,22 @@ fn truncated(text: &str, max: usize) -> String {
 pub fn record(annotation: &Annotation) -> Value {
     let title = annotation.page_title.as_deref();
     let label = label(&annotation.comment, title);
+    let changes: Vec<&picked::StyleChange> = annotation.changes.iter().take(CHANGES_MAX).collect();
+    let said = |change: &&picked::StyleChange| {
+        let before = Some(change.previous.as_str()).filter(|one| !one.is_empty());
+        let before = before.unwrap_or("(unset)");
+        let line = format!("{}: {before} → {}", change.property, change.value);
+        truncated(&line, SHORT_MAX)
+    };
+    let details = |change: &&picked::StyleChange| {
+        json!({
+            "targetId": change.target,
+            "selector": change.selector.as_deref().map(|one| truncated(one, SHORT_MAX)),
+            "property": change.property,
+            "previousValue": truncated(&change.previous, VALUE_MAX),
+            "value": truncated(&change.value, VALUE_MAX),
+        })
+    };
     let mut record = json!({
         "version": 1,
         "contextId": context_id(&annotation.id),
@@ -138,9 +166,14 @@ pub fn record(annotation: &Annotation) -> Value {
         "pageTitle": title.map(|title| truncated(title, PAGE_MAX)),
         "comment": clamped(annotation.comment.trim(), COMMENT_MAX),
         "targetSummary": summary(annotation),
-        "styleChanges": [],
-        "styleChangeDetails": [],
+        "styleChanges": changes.iter().map(said).collect::<Vec<_>>(),
+        "styleChangeDetails": changes.iter().map(details).collect::<Vec<_>>(),
     });
+    let elements: Vec<&(String, Value)> = annotation.elements.iter().take(ELEMENTS_MAX).collect();
+    if !elements.is_empty() {
+        record["elements"] = elements.iter().map(|one| one.1.clone()).collect();
+        record["elementIds"] = elements.iter().map(|one| one.0.clone()).collect();
+    }
     if annotation.regions > 0 {
         record["regionCount"] = annotation.regions.into();
     }
@@ -258,11 +291,39 @@ pub fn lines(mark: &Mark) -> Vec<((f32, f32), (f32, f32))> {
     }
 }
 
-/// Draws the marks, `width` pixels wide, into the picture of the page.
+/// How much ink the inside of a marked box has, as upstream fills it.
+const FILL: f32 = 0.06;
+
+/// Lays a little ink on all of a box.
+fn tint(rgba: &mut [u8], (width, height): (u32, u32), a: (f32, f32), b: (f32, f32)) {
+    let held = |at: f32, most: u32| (at.round().max(0.0) as u32).min(most);
+    for row in held(a.1.min(b.1), height)..held(a.1.max(b.1), height) {
+        for column in held(a.0.min(b.0), width)..held(a.0.max(b.0), width) {
+            let at = (row as usize * width as usize + column as usize) * 4;
+            let Some(pixel) = rgba.get_mut(at..at + 3) else {
+                continue;
+            };
+            for (channel, ink) in pixel.iter_mut().zip(INK) {
+                let mixed = f32::from(*channel) * (1.0 - FILL) + f32::from(ink) * FILL;
+                *channel = mixed.round() as u8;
+            }
+        }
+    }
+}
+
+/// Draws the marks into the picture of the page: a line `width` pixels wide, and a box with an edge
+/// half as wide and a little ink inside, as upstream draws them.
 pub fn paint(rgba: &mut [u8], size: (u32, u32), marks: &[Mark], width: f32) {
     for mark in marks {
+        let edge = match mark {
+            &Mark::Region(a, b) => {
+                tint(rgba, size, a, b);
+                width / 2.0
+            }
+            Mark::Stroke(_) => width,
+        };
         for (from, to) in lines(mark) {
-            segment(rgba, size, from, to, width / 2.0);
+            segment(rgba, size, from, to, edge / 2.0);
         }
     }
 }

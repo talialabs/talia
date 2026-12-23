@@ -7,8 +7,11 @@ use talia_native_client::appearance::{Face, kept};
 
 use super::{App, Main};
 
+mod server_themes;
+mod theme_search;
 mod themes;
 
+pub use theme_search::Search;
 pub(crate) use themes::own_look;
 pub use themes::{Adding, Answer, Editor, GROUPS, Imports, SIMPLE};
 
@@ -18,6 +21,8 @@ pub enum Open {
     Width,
     Family(Face),
     Size(Face),
+    /// The menu of the card "Light".
+    LightChrome,
 }
 
 #[derive(Default)]
@@ -26,6 +31,10 @@ pub struct State {
     /// "Advanced" of Typography is unfolded.
     advanced: bool,
     pub imports: Imports,
+    /// The own look's card was turned to the classic colours.
+    pub(super) classic: bool,
+    /// What the server last published, as it is kept; none until it says.
+    server_themes: Option<Value>,
     /// "Restore device defaults" was pressed and is asked about.
     pub(super) restore: Option<super::restore::Asked>,
 }

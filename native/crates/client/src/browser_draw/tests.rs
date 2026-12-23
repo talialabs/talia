@@ -22,11 +22,33 @@ fn a_drawing_is_said_as_the_web_app_says_an_annotation() {
             comment: text("comment").expect("a comment"),
             regions: count("regions"),
             strokes: count("strokes"),
+            elements: Vec::new(),
+            selected: 0,
+            changes: Vec::new(),
         };
         let made = record(&annotation);
         assert_eq!(made, case["record"], "{}", case["comment"]);
         assert_eq!(link(&made), case["link"].as_str().expect("a link"));
     }
+}
+
+#[test]
+fn selected_elements_and_their_changes_are_said_as_the_web_app_says_them() {
+    let recorded = include_str!("../../tests/upstream/expected/browser_mark.json");
+    let case: Value = serde_json::from_str(recorded).expect("recorded");
+    let sent = picked::submitted(&case["sent"]);
+    let annotation = Annotation {
+        id: "annotation-3".into(),
+        page_url: "http://localhost:5173/".into(),
+        page_title: Some("Harbour".into()),
+        comment: "Bluer".into(),
+        regions: 0,
+        strokes: 0,
+        selected: sent.selected,
+        elements: sent.elements,
+        changes: sent.changes,
+    };
+    assert_eq!(record(&annotation), case["record"]);
 }
 
 #[test]
@@ -38,6 +60,9 @@ fn the_pictures_record_is_named_once_the_server_has_it() {
         comment: "Higher".into(),
         regions: 1,
         strokes: 0,
+        elements: Vec::new(),
+        selected: 0,
+        changes: Vec::new(),
     });
     let mut taken = json!({"version": 1, "records": [drawing]});
     let picture = Picture::new(&picture_name("a1"), vec![0x89, b'P', b'N', b'G']).expect("a png");
@@ -64,8 +89,9 @@ fn the_ink_is_where_it_was_drawn() {
     assert_eq!(at(17, 5), INK);
     assert_eq!(at(5, 12), INK);
     assert_eq!(at(20, 27), INK);
-    // Inside the box and away from the line it is as it was.
-    assert_eq!(at(17, 12), [255, 255, 255]);
+    // Inside the box there is a little ink, outside it none.
+    assert_eq!(at(17, 12), [242, 246, 254]);
+    assert_eq!(at(35, 12), [255, 255, 255]);
     assert_eq!(at(20, 23), [255, 255, 255]);
     // What is drawn past the edge does nothing.
     paint(

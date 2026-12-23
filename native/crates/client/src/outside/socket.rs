@@ -206,8 +206,14 @@ fn listen(path: &Path) -> io::Result<UnixListener> {
 
 fn send(mut stream: UnixStream, request: &Request) -> Sent {
     let gone = |error: &io::Error| {
-        use io::ErrorKind::{BrokenPipe, ConnectionReset, UnexpectedEof};
-        matches!(error.kind(), BrokenPipe | ConnectionReset | UnexpectedEof)
+        use io::ErrorKind::{BrokenPipe, ConnectionReset, InvalidInput, UnexpectedEof};
+        // A Mac refuses to set a time limit on a socket whose other end is gone,
+        // which reads as invalid input.
+        let kind = error.kind();
+        matches!(
+            kind,
+            BrokenPipe | ConnectionReset | UnexpectedEof | InvalidInput
+        )
     };
     let wire = Wire {
         version: 1,
@@ -420,7 +426,9 @@ mod tests {
     #[test]
     fn one_app_runs_also_where_no_socket_can_be() {
         let folder = tempfile::tempdir().expect("a folder");
-        let store = Store::new(folder.path().join("a".repeat(120)));
+        let store = Store::new(folder.path().join("app"));
+        // A folder stands where the socket would be: none is made there.
+        std::fs::create_dir_all(store.folder().join("running.sock")).expect("in its place");
         let running = first(&store);
         assert!(running.trouble().is_some());
         let second = claim(&store, &asking("/srv/tower")).expect("a claim");

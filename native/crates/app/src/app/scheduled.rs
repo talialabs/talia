@@ -13,6 +13,7 @@ use talia_native_client::timeline::Row;
 use talia_native_client::{Call, Follow, NOT_REACHED, News};
 
 use super::Main;
+use super::deliveries::Deliveries;
 use super::schedule_form::Editor;
 use super::settings::Page;
 
@@ -39,6 +40,8 @@ pub struct State {
     pub(super) editor: Option<Box<Editor>>,
     /// Numbers the saves of the dialog, so that an answer finds the dialog that asked.
     pub(super) saves: u64,
+    /// The dialog of a webhook's deliveries, while it is open.
+    pub(super) deliveries: Option<Box<Deliveries>>,
     /// The task the page was opened for, and whether its dialog was opened.
     linked: Option<(String, bool)>,
 }
@@ -48,10 +51,15 @@ impl Main {
     /// while a thread on screen shows the message of a task, which is told by the task's name.
     pub(super) fn sync_scheduled(&mut self) {
         let page = self.settings_page() == Some(Page::Scheduled);
+        // Its buttons ask what this session may do.
+        if page {
+            self.ask_what_is_allowed();
+        }
         if !page {
             self.scheduled.menu = None;
             self.scheduled.deleting = None;
             self.scheduled.editor = None;
+            self.scheduled.deliveries = None;
             self.scheduled.problem = None;
             self.scheduled.linked = None;
         }
@@ -87,6 +95,8 @@ impl Main {
         let there = |id: &String| list.tasks.iter().any(|task| task.id == *id);
         self.scheduled.menu = self.scheduled.menu.take().filter(there);
         self.scheduled.deleting = self.scheduled.deleting.take().filter(there);
+        let open = self.scheduled.deliveries.take();
+        self.scheduled.deliveries = open.filter(|open| there(&open.task().to_owned()));
         self.scheduled.list = Some(list);
         self.scheduled.lost = None;
         self.open_linked_task();
@@ -219,7 +229,7 @@ impl Main {
         failed: &'static str,
     ) {
         self.scheduled.menu = None;
-        if !self.scheduled.busy.insert(id.to_owned()) {
+        if !self.may_operate() || !self.scheduled.busy.insert(id.to_owned()) {
             return;
         }
         self.scheduled.problem = None;
@@ -258,11 +268,15 @@ impl Main {
         if self.settings_page() != Some(Page::Scheduled) && !card {
             return None;
         }
+        let copied = (self.task_editor()).and_then(|editor| editor.hook.changes_at(now));
+        let delivery = self.deliveries().and_then(|open| open.changes_at(now));
         let tasks = &self.scheduled()?.tasks;
         (tasks.iter())
             .filter(|task| task.enabled)
             .filter_map(|task| task.next_run)
             .map(|then| now + scheduled::relative_changes_in(then, now))
+            .chain(copied)
+            .chain(delivery)
             .min()
     }
 }

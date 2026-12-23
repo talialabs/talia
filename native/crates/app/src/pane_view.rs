@@ -17,7 +17,8 @@ use rune::{
     BoolHandler, DragEndHandler, DragHandler, DropFilesHandler, El, InputCopyHandler,
     InputPasteHandler, InputPressHandler, KeyHandler, LayoutHandler, LinkHandler, LinkHoverHandler,
     LinkSecondaryHandler, MagnifyHandler, PillPressHandler, PointerHandler, SelectionChangeHandler,
-    StateAccess, StepHandler, Tx, TxHandler, ValueHandler, VisibleRowsHandler, WheelHandler,
+    StateAccess, StepHandler, Tx, TxHandler, ValueHandler, VisibleRowsHandler, WakeKey,
+    WheelHandler,
 };
 
 use crate::app::pages::Page;
@@ -77,6 +78,100 @@ pub fn focus_now(main: &Main, tx: &mut Tx, key: &str, ring: bool) {
     } else {
         tx.focus_in(main.pane_key(), key, ring);
     }
+}
+
+/// The pane with the caret, or with whatever else has the focus. None when that is over the panes
+/// or beside them.
+fn with_caret(main: &Main, tx: &Tx) -> Option<PaneId> {
+    let holds = |main: &Main| tx.focus_within(&main.pane_key());
+    { main.panes().into_iter() }.find(|pane| main.with_pane(*pane, holds) == Some(true))
+}
+
+/// The caret of a pane beside which something was pressed: whether it goes away is only known when
+/// Rune has done what the press does.
+pub(crate) struct Left {
+    pane: PaneId,
+    frame: u64,
+}
+
+/// A press gave another pane the keyboard than the one with the caret. One in an open menu says
+/// nothing new: the menu gives the caret back.
+pub(crate) fn pressed_beside(app: &mut App, tx: &Tx) {
+    let Some(main) = app.main() else { return };
+    let Some(pane) = with_caret(main, tx) else {
+        return;
+    };
+    let frame = tx.frame_id();
+    app.caret_left = (pane != main.keyboard_pane()).then_some(Left { pane, frame });
+}
+
+/// Takes the caret out of the pane that a press left. Rune leaves it there when a link is pressed
+/// or the right button, and gives it back after a menu; then the keys of the window would do
+/// something in one pane while the letters go to the other. A blur that is asked for in the press
+/// itself would come after the focus of a field that was pressed, and take it away.
+pub(crate) fn settle_caret(app: &mut App, tx: &mut Tx) -> bool {
+    let (Some(left), Some(main)) = (&app.caret_left, app.main()) else {
+        return false;
+    };
+    let (now, front) = (with_caret(main, tx), main.keyboard_pane());
+    let pressed_now = left.frame == tx.frame_id();
+    let stays = now == Some(left.pane) && now != Some(front);
+    // It is nowhere while a menu is open, and nowhere at once when plain words were pressed.
+    if (stays && pressed_now) || (now.is_none() && !pressed_now) {
+        tx.wake_after_key(SETTLE, SETTLES);
+        return false;
+    }
+    app.caret_left = None;
+    if stays {
+        tx.blur();
+    }
+    stays
+}
+
+/// Until Rune has done the press, or the menu is closed.
+const SETTLE: WakeKey = WakeKey::new(187);
+const SETTLES: std::time::Duration = std::time::Duration::from_millis(50);
+
+/// Before a key: the pane with the caret has the keyboard, however another one got it, such as from
+/// a notification while somebody was typing.
+pub fn follow_caret(main: &mut Main, tx: &Tx) {
+    if let Some(pane) = with_caret(main, tx)
+        && pane != main.keyboard_pane()
+    {
+        main.focus_pane(pane);
+    }
+}
+
+/// Whether there are panes beside each other, or were until this frame.
+#[derive(Default)]
+pub(crate) enum Split {
+    #[default]
+    No,
+    Yes,
+    /// Since this frame there is only one left.
+    Ended(u64),
+}
+
+/// For [`loses_focus`]: in every `poll`.
+pub(crate) fn note_split(app: &mut App, tx: &Tx) {
+    app.split = match app.split {
+        _ if is_split(app) => Split::Yes,
+        Split::Yes => Split::Ended(tx.frame_id()),
+        Split::Ended(frame) if frame == tx.frame_id() => Split::Ended(frame),
+        Split::Ended(_) | Split::No => Split::No,
+    };
+}
+
+/// Whether what has the focus and goes away leaves it nowhere. Rune would give it to what comes
+/// next in the window, which can be a button of the pane beside: the pane would get the keyboard,
+/// and Space, Escape and ⌘W would do something in a thread nobody went to. What closes a menu or a
+/// dialog gives the focus back all the same. Also in the frame in which the pane itself goes away.
+pub(crate) fn loses_focus(app: &App) -> bool {
+    is_split(app) || !matches!(app.split, Split::No)
+}
+
+fn is_split(app: &App) -> bool {
+    app.main().is_some_and(|main| main.panes().len() > 1)
 }
 
 /// Whether nothing else in the window has the same keys: beside the only pane is its card, which

@@ -1,0 +1,508 @@
+//! The pictures of a pull request: which addresses the host gives out only to a signed-in request,
+//! so that the server fetches them (`sourceControlClients.mediaUrl`), where a changed picture of
+//! the diff is (`rawFileUrl`), and how a text's `<img>` tags and lone picture lines are written so
+//! that they are drawn (`splitPullRequestBody`). `tests/upstream/pull_media.mjs` records the web
+//! app's own answers.
+
+use std::borrow::Cow;
+use std::fmt::Write as _;
+use std::ops::Range;
+
+use rune_markdown::{Event, Options, Parser, Tag, TagEnd};
+use serde_json::json;
+use url::Url;
+
+use crate::client::Call;
+use crate::pictures;
+
+/// `WORKSPACE_IMAGE_PREVIEW_EXTENSIONS`.
+const PREVIEWED: [&str; 15] = [
+    ".apng", ".avif", ".bmp", ".gif", ".ico", ".heic", ".heif", ".jfif", ".jpeg", ".jpg", ".png",
+    ".svg", ".tif", ".tiff", ".webp",
+];
+
+/// The endings a lone address is shown as a picture by (`IMAGE_EXTENSION_PATTERN`).
+const LINE_PICTURES: [&str; 9] = [
+    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".heic", ".heif", ".svg",
+];
+const LINE_VIDEOS: [&str; 5] = [".mp4", ".webm", ".mov", ".m4v", ".ogv"];
+
+/// `isWorkspaceImagePreviewPath`: a file of the diff that is shown as a picture.
+#[must_use]
+pub fn previewed(path: &str) -> bool {
+    let path = path.to_lowercase();
+    PREVIEWED.iter().any(|ending| path.ends_with(ending))
+}
+
+/// Where the server gets what `address` names with the host's credential. `None` where the address
+/// loads by itself.
+#[must_use]
+pub fn hosted(address: &str) -> Option<String> {
+    let url = Url::parse(address).ok()?;
+    if url.scheme() != "https" {
+        return None;
+    }
+    github(&url)
+        .or_else(|| gitlab(&url))
+        .or_else(|| tanstack(&url))
+}
+
+fn with_query(base: String, url: &Url) -> String {
+    match url.query().filter(|query| !query.is_empty()) {
+        Some(query) => format!("{base}?{query}"),
+        None => base,
+    }
+}
+
+/// `gitHubMediaUrl`.
+fn github(url: &Url) -> Option<String> {
+    let host = url.host_str()?.to_ascii_lowercase();
+    let path = url.path();
+    if host == "raw.githubusercontent.com" || host == "media.githubusercontent.com" {
+        return Some(with_query(format!("https://{host}{path}"), url));
+    }
+    if host != "github.com" && host != "www.github.com" {
+        return None;
+    }
+    let parts: Vec<&str> = path.strip_prefix('/')?.split('/').collect();
+    let word = |part: &str| {
+        !part.is_empty()
+            && part
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    };
+    let attachment = match parts.as_slice() {
+        ["user-attachments", "assets", name] => word(name),
+        [owner, repository, "assets", number, name] => {
+            !owner.is_empty()
+                && !repository.is_empty()
+                && !number.is_empty()
+                && number.bytes().all(|b| b.is_ascii_digit())
+                && word(name)
+        }
+        _ => false,
+    };
+    if attachment {
+        return Some(format!("https://github.com{path}"));
+    }
+    // `blob` and `raw` both name the bytes of a file.
+    let mut split = path.strip_prefix('/')?.splitn(4, '/');
+    let (owner, repository) = (split.next()?, split.next()?);
+    let kind = split.next()?;
+    let file = split.next()?;
+    if owner.is_empty()
+        || repository.is_empty()
+        || (kind != "raw" && kind != "blob")
+        || file.is_empty()
+        || file.ends_with('/')
+    {
+        return None;
+    }
+    Some(format!(
+        "https://raw.githubusercontent.com/{owner}/{repository}/{file}"
+    ))
+}
+
+/// `gitLabMediaUrl`.
+fn gitlab(url: &Url) -> Option<String> {
+    if !url.username().is_empty() || url.password().is_some() {
+        return None;
+    }
+    let parts: Vec<&str> = url.path().strip_prefix('/')?.split('/').collect();
+    let [project @ .., uploads, secret, file] = parts.as_slice() else {
+        return None;
+    };
+    let secret_fits = secret.len() == 32 && secret.bytes().all(|b| b.is_ascii_hexdigit());
+    if !uploads.eq_ignore_ascii_case("uploads") || !secret_fits || file.is_empty() {
+        return None;
+    }
+    let number = matches!(project, ["-", route, id] if route.eq_ignore_ascii_case("project")
+        && !id.is_empty()
+        && id.bytes().all(|b| b.is_ascii_digit()));
+    let named = !project.is_empty()
+        && project.iter().all(|part| {
+            !part.is_empty()
+                && *part != "-"
+                && part
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+        });
+    (number || named).then(|| format!("{}{}", url.origin().ascii_serialization(), url.path()))
+}
+
+/// `tanStackSourceMediaUrl`.
+fn tanstack(url: &Url) -> Option<String> {
+    const HOST: &str = "source.tanstack.com";
+    if url.port().is_some() || !url.host_str()?.eq_ignore_ascii_case(HOST) {
+        return None;
+    }
+    let rest = url.path().strip_prefix('/')?;
+    let rest = rest
+        .strip_prefix('@')
+        .or_else(|| rest.strip_prefix("%40"))
+        .unwrap_or(rest);
+    let mut split = rest.splitn(4, '/');
+    let (owner, name) = (split.next()?, split.next()?);
+    let assets = split.next()?;
+    let path = split.next()?;
+    let word = |part: &str| {
+        !part.is_empty()
+            && part
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+    };
+    let dots = |part: &str| part == "." || part == "..";
+    if assets != "assets"
+        || !word(owner)
+        || !word(name)
+        || dots(owner)
+        || dots(name)
+        || path.is_empty()
+        || path.ends_with('/')
+    {
+        return None;
+    }
+    let version = url
+        .query_pairs()
+        .find(|(key, _)| key == "v")
+        .map(|(_, value)| value.into_owned())
+        .filter(|value| !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit()));
+    let pinned = version.map_or_else(String::new, |version| format!("?v={version}"));
+    Some(format!(
+        "https://{HOST}/{owner}/{name}/assets/{path}{pinned}"
+    ))
+}
+
+/// `encodeURIComponent`.
+fn encoded(part: &str) -> String {
+    let mut out = String::new();
+    for byte in part.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte) {
+            out.push(char::from(byte));
+        } else {
+            let _ = write!(out, "%{byte:02X}");
+        }
+    }
+    out
+}
+
+/// Where the host serves the file `path` as it stands in commit `sha`, of the repository whose pull
+/// request is at `page`. Only GitHub has such an address (`gitHubRawFileUrl`).
+#[must_use]
+pub fn raw_file(provider: &str, page: &str, sha: &str, path: &str) -> Option<String> {
+    let full = sha.len() == 40 && sha.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+    if provider != "github" || !full {
+        return None;
+    }
+    let page = Url::parse(page).ok()?;
+    let parts: Vec<&str> = page.path().trim_matches('/').split('/').collect();
+    let [owner, repository, "pull", _] = parts.as_slice() else {
+        return None;
+    };
+    let path: Vec<String> = path.split('/').map(encoded).collect();
+    let address = format!(
+        "{}/{owner}/{repository}/raw/{sha}/{}",
+        page.origin().ascii_serialization(),
+        path.join("/")
+    );
+    let address = Url::parse(&address).ok()?;
+    hosted(address.as_str()).map(|_| address.into())
+}
+
+/// Asks the server where it gives out the host's picture at `fetch`, for the repository of the
+/// folder `cwd` (`SOURCE_CONTROL_MEDIA_ASSET`).
+#[must_use]
+pub fn address(cwd: &str, repository: &str, fetch: &str) -> Call {
+    let mut resource = json!({"_tag": "github-media", "cwd": cwd, "url": fetch});
+    if !repository.is_empty() {
+        resource["repository"] = repository.into();
+    }
+    Call::read("assets.createUrl", json!({ "resource": resource }))
+}
+
+/// The value of an attribute of a tag, unquoted or quoted.
+fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
+    let lower = tag.to_ascii_lowercase();
+    let mut from = 0;
+    loop {
+        let at = from + lower[from..].find(name)?;
+        from = at + name.len();
+        let before = tag[..at].chars().next_back();
+        if !before.is_some_and(char::is_whitespace) {
+            continue;
+        }
+        let Some(rest) = tag[from..].trim_start().strip_prefix('=') else {
+            continue;
+        };
+        let rest = rest.trim_start();
+        return match rest.chars().next()? {
+            quote @ ('"' | '\'') => rest[1..].split(quote).next(),
+            _ => rest.split(|c: char| c.is_whitespace() || c == '>').next(),
+        };
+    }
+}
+
+/// Each `<img ..>` of a piece of HTML, as where it is and the picture as markdown.
+fn tags(html: &str, offset: usize, found: &mut Vec<(Range<usize>, String)>) {
+    let lower = html.to_ascii_lowercase();
+    let mut from = 0;
+    while let Some(at) = lower[from..].find("<img").map(|at| at + from) {
+        from = at + 4;
+        let starts = lower[from..]
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_whitespace() || c == '/');
+        let Some(end) = lower[from..].find('>').map(|end| from + end + 1) else {
+            break;
+        };
+        if !starts {
+            continue;
+        }
+        let tag = &html[at..end];
+        let source = attribute(tag, "src").unwrap_or_default();
+        if source.is_empty() || source.contains(['<', '>', '\n']) {
+            continue;
+        }
+        let alt = attribute(tag, "alt").unwrap_or_default();
+        let alt = alt.replace(['[', ']', '\n'], " ");
+        found.push((offset + at..offset + end, format!("![{alt}](<{source}>)")));
+        from = end;
+    }
+}
+
+/// A line that is one address and nothing else.
+fn lone(line: &str) -> Option<&str> {
+    let line = line.trim();
+    let line = line.strip_prefix('<').unwrap_or(line);
+    let line = line.strip_suffix('>').unwrap_or(line);
+    let web = line.starts_with("https://") || line.starts_with("http://");
+    (web && !line.contains(char::is_whitespace) && !line.contains(['<', '>'])).then_some(line)
+}
+
+/// What a lone address is by itself: a picture by its ending, or one that only its bytes tell.
+enum Lone {
+    Picture,
+    /// An attachment without an ending: a picture or a video.
+    Unknown,
+}
+
+fn lone_kind(address: &str) -> Option<Lone> {
+    let url = Url::parse(address).ok()?;
+    let path = url.path().to_ascii_lowercase();
+    if LINE_VIDEOS.iter().any(|ending| path.ends_with(ending)) {
+        return None;
+    }
+    if LINE_PICTURES.iter().any(|ending| path.ends_with(ending)) {
+        return Some(Lone::Picture);
+    }
+    let attached = url
+        .host_str()
+        .is_some_and(|host| host.ends_with("github.com"))
+        && path.contains("/assets/");
+    (attached && hosted(address).is_some()).then_some(Lone::Unknown)
+}
+
+/// What of a text is to be written otherwise.
+#[derive(Default)]
+struct Places<'a> {
+    /// The `<img>` tags, each with the picture as markdown.
+    tags: Vec<(Range<usize>, String)>,
+    /// The lone addresses.
+    lines: Vec<LoneLine<'a>>,
+}
+
+struct LoneLine<'a> {
+    at: Range<usize>,
+    address: &'a str,
+    /// Only its bytes tell whether it is a picture.
+    unknown: bool,
+}
+
+fn places(text: &str) -> Places<'_> {
+    let mut found = Places::default();
+    // How deep in lists, quotes and the like: only a paragraph of the text itself is looked at.
+    let mut deep = 0_usize;
+    let mut paragraph: Option<Range<usize>> = None;
+    for (event, range) in Parser::new_ext(text, Options::all()).into_offset_iter() {
+        match event {
+            Event::Html(_) | Event::InlineHtml(_) => {
+                tags(&text[range.clone()], range.start, &mut found.tags);
+            }
+            Event::Start(Tag::Paragraph) if deep == 0 => paragraph = Some(range),
+            Event::Start(Tag::BlockQuote(..) | Tag::List(_) | Tag::Table(_)) => deep += 1,
+            Event::End(TagEnd::BlockQuote(..) | TagEnd::List(_) | TagEnd::Table) => {
+                deep = deep.saturating_sub(1);
+            }
+            Event::End(TagEnd::Paragraph) => {
+                let Some(range) = paragraph.take() else {
+                    continue;
+                };
+                let mut at = range.start;
+                for line in text[range].split_inclusive('\n') {
+                    if let Some(address) = lone(line)
+                        && let Some(kind) = lone_kind(address)
+                    {
+                        let words = line.trim_end();
+                        let start = at + (words.len() - words.trim_start().len());
+                        let unknown = matches!(kind, Lone::Unknown);
+                        found.lines.push(LoneLine {
+                            at: start..at + words.len(),
+                            address,
+                            unknown,
+                        });
+                    }
+                    at += line.len();
+                }
+            }
+            _ => {}
+        }
+    }
+    found
+}
+
+/// The pictures of `text` that stand in a link, each with where it leads: a press follows that and
+/// does not open the picture.
+#[must_use]
+pub fn linked(text: &str) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    let mut link = None;
+    for event in Parser::new_ext(text, Options::all()) {
+        match event {
+            Event::Start(Tag::Link { dest_url, .. }) => link = Some(dest_url.to_string()),
+            Event::End(TagEnd::Link) => link = None,
+            Event::Start(Tag::Image { dest_url, .. }) => {
+                if let Some(link) = &link {
+                    found.push((dest_url.to_string(), link.clone()));
+                }
+            }
+            _ => {}
+        }
+    }
+    found
+}
+
+/// The sources of every picture `text` may show, as [`shown`] writes them.
+#[must_use]
+pub fn sources(text: &str) -> Vec<String> {
+    let mut found = pictures::sources(&shown(text, |_| false));
+    for line in places(text).lines {
+        if line.unknown && !found.iter().any(|one| one == line.address) {
+            found.push(line.address.to_owned());
+        }
+    }
+    found
+}
+
+/// `text` with its `<img>` tags and lone picture addresses written as markdown pictures. An
+/// attachment that may be a video stays a link until `is_picture` says its bytes are a picture.
+#[must_use]
+pub fn shown(text: &str, is_picture: impl Fn(&str) -> bool) -> Cow<'_, str> {
+    if !text.contains("<img") && !text.contains("<IMG") && !text.contains("http") {
+        return Cow::Borrowed(text);
+    }
+    let places = places(text);
+    let mut changes = places.tags;
+    for line in places.lines {
+        if !line.unknown || is_picture(line.address) {
+            changes.push((line.at, format!("![](<{}>)", line.address)));
+        }
+    }
+    if changes.is_empty() {
+        return Cow::Borrowed(text);
+    }
+    changes.sort_by_key(|(range, _)| range.start);
+    let mut out = String::with_capacity(text.len());
+    let mut done = 0;
+    for (range, words) in changes {
+        if range.start < done {
+            continue;
+        }
+        out.push_str(&text[done..range.start]);
+        out.push_str(&words);
+        done = range.end;
+    }
+    out.push_str(&text[done..]);
+    Cow::Owned(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::Value;
+
+    use super::*;
+
+    #[test]
+    fn pull_media_addresses_as_the_web_app_tells_them() {
+        let expected: Value =
+            serde_json::from_str(include_str!("../tests/upstream/expected/pull_media.json"))
+                .expect("json");
+        for case in expected["media"].as_array().expect("media") {
+            let address = case["address"].as_str().expect("address");
+            assert_eq!(
+                hosted(address),
+                case["fetch"].as_str().map(str::to_owned),
+                "{address}"
+            );
+        }
+        for case in expected["raw"].as_array().expect("raw") {
+            let said = |key: &str| case[key].as_str().expect("word");
+            assert_eq!(
+                raw_file("github", said("page"), said("sha"), said("path")),
+                case["url"].as_str().map(str::to_owned),
+                "{case}"
+            );
+        }
+        for case in expected["previewed"].as_array().expect("previewed") {
+            let path = case["path"].as_str().expect("path");
+            assert_eq!(previewed(path), case["yes"] == true, "{path}");
+        }
+    }
+
+    #[test]
+    fn pull_media_a_picture_in_a_link_keeps_it() {
+        let text = "[![badge](https://x.invalid/b.svg)](https://x.invalid/run) ![free](a.png)";
+        assert_eq!(
+            linked(text),
+            [(
+                "https://x.invalid/b.svg".to_owned(),
+                "https://x.invalid/run".to_owned()
+            )]
+        );
+    }
+
+    #[test]
+    fn pull_media_tags_and_lone_lines_become_pictures() {
+        let text = "Before <img width=\"20\" alt=\"a [b]\" src=\"https://x.invalid/a.png\"> after\n\n\
+            `<img src=\"no.png\">`\n\n\
+            ```\n<img src=\"no.png\">\nhttps://x.invalid/no.png\n```\n\n\
+            https://x.invalid/shot.gif\n\n\
+            https://x.invalid/clip.mp4\n\n\
+            https://github.com/user-attachments/assets/1a2b-3c\n\n\
+            - https://x.invalid/listed.png\n\n\
+            see https://x.invalid/inline.png";
+        let out = shown(text, |_| false);
+        assert!(
+            out.starts_with("Before ![a  b ](<https://x.invalid/a.png>) after"),
+            "{out}"
+        );
+        assert!(out.contains("`<img src=\"no.png\">`"), "{out}");
+        assert!(out.contains("```\n<img src=\"no.png\">\nhttps://x.invalid/no.png\n```"));
+        assert!(out.contains("![](<https://x.invalid/shot.gif>)"), "{out}");
+        assert!(out.contains("\nhttps://x.invalid/clip.mp4\n"));
+        assert!(out.contains("\nhttps://github.com/user-attachments/assets/1a2b-3c\n"));
+        assert!(out.contains("- https://x.invalid/listed.png"));
+        assert!(out.ends_with("see https://x.invalid/inline.png"));
+        let attached = "https://github.com/user-attachments/assets/1a2b-3c";
+        let out = shown(text, |one| one == attached);
+        assert!(out.contains(&format!("![](<{attached}>)")), "{out}");
+        let found = sources(text);
+        assert_eq!(
+            found,
+            [
+                "https://x.invalid/a.png",
+                "https://x.invalid/shot.gif",
+                attached
+            ]
+        );
+    }
+}

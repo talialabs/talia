@@ -5,6 +5,10 @@
 //! here so that it draws them that way. Copying and editing take the words as they were typed,
 //! never this.
 
+mod mentions;
+
+pub use mentions::SKILL;
+
 use std::ops::Range;
 
 use rune_markdown::{Event, Options, Parser, Tag, TagEnd};
@@ -21,6 +25,20 @@ pub struct Sent {
     pub markdown: String,
     /// The chips that take a press: the address their link has, and what it opens.
     pub chips: Vec<(String, Opens)>,
+    /// The addresses of the links to files that are drawn as chips; a press opens them as it
+    /// opens any link to a file.
+    pub files: Vec<String>,
+    /// The skills the words name. Their chips are among `chips`.
+    pub skills: Vec<String>,
+}
+
+/// What decides which of the words are chips.
+#[derive(Clone, Copy)]
+pub struct Known<'a> {
+    /// The thread's folder; empty where there is none.
+    pub cwd: &'a str,
+    /// What the skill of this name is called, if the thread's provider has it.
+    pub skill: &'a dyn Fn(&str) -> Option<String>,
 }
 
 /// `takes` says whether a press on a chip would do something. One that would not is no link: it
@@ -30,6 +48,7 @@ pub fn sent(
     words: &str,
     context: &Value,
     attached: &[Attached],
+    known: Known<'_>,
     takes: impl Fn(&Opens) -> bool,
 ) -> Sent {
     let (plain, named) = chips(words, context, attached);
@@ -53,9 +72,20 @@ pub fn sent(
         at = link.range.end;
     }
     markdown.push_str(&words[at..]);
+    let found = mentions::mentions(&keys(&markdown), known.cwd, known.skill);
+    let mut skills = Vec::new();
+    for (url, name) in found.skills {
+        if !skills.contains(&name) {
+            // It shows what the skill is for, as a skill that came with the message does.
+            taking.push((url, Opens::Details));
+            skills.push(name);
+        }
+    }
     Sent {
-        markdown: indented(&settled(&keys(&markdown))),
+        markdown: indented(&settled(&found.markdown)),
         chips: taking,
+        files: found.files,
+        skills,
     }
 }
 
@@ -228,8 +258,15 @@ mod tests {
     use super::*;
     use crate::attached::attached;
 
+    fn nothing() -> Known<'static> {
+        Known {
+            cwd: "/repo",
+            skill: &|_| None,
+        }
+    }
+
     fn drawn(words: &str) -> String {
-        sent(words, &Value::Null, &[], |_| true).markdown
+        sent(words, &Value::Null, &[], nothing(), |_| true).markdown
     }
 
     // The cases of the web app's `wordsHast.test.ts`, "keeps the composer's tildes and list
@@ -281,7 +318,9 @@ mod tests {
         let words = "See [tide_table.rs](t3-context://v1/mention/a) on \
                      [devbox](t3-context://v1/environment/c) ![buoy.png](t3-context://v1/image/p)";
         let carried = attached(&[json!({"type": "image", "id": "f1", "name": "buoy.png"})]);
-        let sent = sent(words, &context, &carried, |opens| *opens != Opens::Nothing);
+        let sent = sent(words, &context, &carried, nothing(), |opens| {
+            *opens != Opens::Nothing
+        });
         assert_eq!(
             sent.markdown,
             "See [tide\\_table.rs](t3-context://v1/mention/a) on `devbox` \
@@ -310,5 +349,96 @@ mod tests {
              and never print it) now"
         );
         assert_eq!(drawn(&words), "use `TOKEN` now");
+    }
+
+    fn read(words: &str) -> Sent {
+        let skill = |name: &str| (name == "lamp-oil").then(|| "Lamp oil".to_owned());
+        let known = Known {
+            cwd: "/repo",
+            skill: &skill,
+        };
+        sent(words, &Value::Null, &[], known, |_| true)
+    }
+
+    const LAMP: &str = "[Lamp oil](t3-context://v1/mentioned-skill/lamp-oil)";
+
+    #[test]
+    fn a_skill_the_provider_has_is_a_chip_where_it_stands_as_a_mention() {
+        for (words, drawn) in [
+            ("$lamp-oil on it", format!("{LAMP} on it")),
+            ("use $lamp-oil.", format!("use {LAMP}.")),
+            ("**$lamp-oil**", format!("**{LAMP}**")),
+            ("- $lamp-oil, then", format!("- {LAMP}, then")),
+            ("（€lamp-oil）", format!("（{LAMP}）")),
+        ] {
+            let sent = read(words);
+            assert_eq!(sent.markdown, drawn, "{words}");
+            assert_eq!(sent.skills, ["lamp-oil"], "{words}");
+            assert_eq!(sent.chips.len(), 1, "{words}");
+        }
+        for words in [
+            "$wick on it",
+            "cost$lamp-oil",
+            "$lamp-oil-can",
+            "$lamp-oil/x",
+            "`$lamp-oil`",
+            "```\n$lamp-oil\n```",
+            "[$lamp-oil](https://a.example)",
+            "# $lamp-oil",
+            "(see $lamp-oil)x",
+        ] {
+            let sent = read(words);
+            assert_eq!(sent.markdown, words);
+            assert!(sent.skills.is_empty(), "{words}");
+        }
+    }
+
+    #[test]
+    fn two_files_of_one_name_are_told_apart_by_their_folders() {
+        let sent = read("[signal.rs](src/signal.rs), [](old/signal.rs:3) and [](horn.rs)");
+        assert_eq!(
+            sent.markdown,
+            "[signal.rs · repo/src](src/signal.rs), [signal.rs · repo/old · L3](old/signal.rs:3) \
+             and [horn.rs](horn.rs)"
+        );
+        // A path written as code counts too.
+        let sent = read("[](src/signal.rs), not `old/signal.rs`");
+        assert_eq!(
+            sent.markdown,
+            "[signal.rs · repo/src](src/signal.rs), not `old/signal.rs`"
+        );
+    }
+
+    #[test]
+    fn a_link_that_is_named_by_its_file_is_a_chip() {
+        for (words, drawn) in [
+            (
+                "see [signal.rs](src/signal.rs)",
+                "see [signal.rs](src/signal.rs)",
+            ),
+            (
+                "[src/signal.rs](src/signal.rs)",
+                "[signal.rs](src/signal.rs)",
+            ),
+            (
+                "[signal.rs](/repo/src/signal.rs:12)",
+                "[signal.rs · L12](/repo/src/signal.rs:12)",
+            ),
+            ("[](./signal.rs)", "[signal.rs](./signal.rs)"),
+        ] {
+            let sent = read(words);
+            assert_eq!(sent.markdown, drawn, "{words}");
+            assert_eq!(sent.files.len(), 1, "{words}");
+        }
+        for words in [
+            "[the signal](src/signal.rs)",
+            "[signal.rs](https://a.example/signal.rs)",
+            "![signal.rs](src/signal.rs)",
+            "`[signal.rs](src/signal.rs)`",
+        ] {
+            let sent = read(words);
+            assert_eq!(sent.markdown, words);
+            assert!(sent.files.is_empty(), "{words}");
+        }
     }
 }
