@@ -40,7 +40,6 @@ pub enum Page {
 /// Pages the web app has and this app does not show yet: whoever builds one takes its line away.
 const NOT_BUILT: &[Page] = &[
     Page::Keybindings,
-    Page::Tools,
     Page::Projects,
     Page::SourceControl,
     Page::Worktrees,
@@ -220,6 +219,7 @@ impl Main {
         self.sync_sign_in();
         self.sync_scheduled();
         self.sync_providers();
+        self.sync_tools();
         self.sync_archive();
     }
 
@@ -233,6 +233,7 @@ impl Main {
         self.close_sign_in();
         self.sync_scheduled();
         self.sync_providers();
+        self.sync_tools();
         self.sync_archive();
     }
 
@@ -300,6 +301,7 @@ impl Main {
         if self.settings.config.saved(settings) {
             self.settings.reread();
             self.aim_drafts();
+            self.sync_tools();
             self.follow_action_form();
         }
     }
@@ -326,6 +328,10 @@ impl Main {
             // A field whose value was refused shows again what holds.
             main.sync_fields();
         });
+    }
+
+    pub(super) fn clear_settings_problem(&mut self) {
+        self.settings.problem = None;
     }
 
     /// Follows the server's configuration from now on: every new connection asks again.
@@ -358,6 +364,7 @@ impl Main {
             self.sync_providers();
             self.sync_browser();
             self.usage_settings_arrived();
+            self.sync_tools();
             if event["type"] == "snapshot" {
                 self.check_move_session();
             }
