@@ -20,7 +20,7 @@ const RIGHT: f32 = 12.0;
 /// Its column, with the room around it.
 pub const WIDTH: f32 = CARD + RIGHT + 8.0;
 /// The corner radius of the thread's panel, which this column covers so that the two read as one.
-const COVER: f32 = 12.0;
+pub(crate) const COVER: f32 = 12.0;
 
 /// The column beside the thread view: the panel's colour goes on in it to the window's edge.
 pub fn column(app: &App, main: &Main, dark: bool) -> El {

@@ -3,8 +3,10 @@
 use std::sync::Arc;
 
 use rune::TextEdit;
+use talia_native_client::tabs::Direction;
 
 use crate::app::App;
+use crate::app::palette::Page;
 use crate::find_scenes::{answered, file_by_project, lamp_matches};
 use crate::scenes::{self, NOW};
 
@@ -40,4 +42,16 @@ pub(crate) fn open(app: &mut App, dark: bool, typed: &str) {
     main.palette_changed(NOW - 1_000);
     main.palette_tick(NOW);
     answered(main, lamp_matches());
+}
+
+/// One of the lists that open from the first page; the layout's with a second pane to go to.
+pub(crate) fn list(app: &mut App, page: Page) {
+    open(app, false, "");
+    let Some(main) = app.main_mut() else { return };
+    if page == Page::Layout {
+        main.close_palette();
+        main.new_pane(Direction::Right);
+        main.open_palette(NOW);
+    }
+    main.palette_enter(page);
 }
