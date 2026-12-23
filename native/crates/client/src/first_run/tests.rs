@@ -46,10 +46,24 @@ fn a_service_is_one_of_this_data_folder() {
     assert!(!service_installed(home.path(), None, &base));
 
     let unit = home.path().join(".config/systemd/user/talia.service");
-    file(
-        &unit,
-        &format!("ExecStart=talia serve --base-dir {}\n", base.display()),
-    );
+    // As `talia service install` writes it.
+    let written = |folder: &str| format!("ExecStart=\"talia\" \"serve\" \"--base-dir\" \"{folder}\"\n");
+    let folder = base.display().to_string();
+    // Another folder, whose name begins or ends the same.
+    for other in [
+        format!("{folder}-dev"),
+        format!("{folder}/inside"),
+        format!("/other{folder}"),
+    ] {
+        file(&unit, &written(&other));
+        assert!(!service_installed(home.path(), None, &base), "{other}");
+    }
+    file(&unit, &format!("ExecStart=talia serve --base-dir={folder}/\n"));
+    assert!(service_installed(home.path(), None, &base));
+    let percent = home.path().join("50%");
+    file(&unit, &written(&percent.display().to_string().replace('%', "%%")));
+    assert!(service_installed(home.path(), None, &percent));
+    file(&unit, &written(&folder));
     assert!(service_installed(home.path(), None, &base));
     assert!(!service_installed(
         home.path(),

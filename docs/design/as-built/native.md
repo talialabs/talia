@@ -470,4 +470,6 @@ computer's (`local-server.json`). The program is `talia` beside the app's, else
 stopped, also one left by an app that was killed. An installed service of that folder is waited
 for, never doubled. What the started server prints is in `local-server.log` (0600).
 
-Missing: the Mac bundle does not carry `talia` yet; the welcome (agents, projects, import).
+The Mac bundle carries `talia` (`native.yml`; `release.yml` does not yet).
+
+Missing: the welcome (agents, projects, import).

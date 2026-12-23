@@ -67,7 +67,31 @@ pub fn service_installed(home: &Path, config_home: Option<&Path>, base_dir: &Pat
     };
     files
         .iter()
-        .any(|file| std::fs::read_to_string(file).is_ok_and(|text| text.contains(folder)))
+        .any(|file| std::fs::read_to_string(file).is_ok_and(|text| names(&text, folder)))
+}
+
+/// Whether a service's file has this folder in it, and not only one whose path begins the same.
+fn names(text: &str, folder: &str) -> bool {
+    let ends = |next: Option<char>| {
+        next.is_none_or(|next| next.is_whitespace() || "\"'<>=".contains(next))
+    };
+    // As systemd's file and launchd's write a path.
+    let systemd = folder
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('%', "%%")
+        .replace('$', "$$");
+    let launchd = folder
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
+    [folder, &systemd, &launchd].into_iter().any(|path| {
+        text.match_indices(path).any(|(at, _)| {
+            let after = &text[at + path.len()..];
+            let after = after.strip_prefix('/').unwrap_or(after);
+            ends(text[..at].chars().next_back()) && ends(after.chars().next())
+        })
+    })
 }
 
 /// The link in what `talia pair` printed. It works once and is a secret.
