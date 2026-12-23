@@ -145,6 +145,12 @@ async fn snapshot(
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(_) => return Err(index_failed()),
     };
+    // With no index, each file that git did not write yet would travel as deleted.
+    if stat.is_none()
+        && let Some(why) = talia_vcs::unfinished_worktree(top).await
+    {
+        return Err(Refusal::refused(why));
+    }
     match &stat {
         Some(_) => fs::copy(&users, index).map(|_| ()),
         None => match fs::remove_file(index) {

@@ -61,6 +61,8 @@ impl State {
 pub struct Agent {
     /// The server's record of it, which tells of its model.
     pub id: String,
+    /// A task the server was asked to delegate, not a helper of the agent's own.
+    pub app_owned: bool,
     /// Its own thread, once it has one.
     pub thread: Option<String>,
     pub title: String,

@@ -357,6 +357,31 @@ pub struct Held {
     pub skill: Option<String>,
 }
 
+/// What a card says of a picked element: its component, the file and line it is from, and the
+/// selector.
+fn element_lines(element: &Value) -> impl Iterator<Item = String> {
+    let text = |value: &Value| {
+        value
+            .as_str()
+            .filter(|one| !one.is_empty())
+            .map(str::to_owned)
+    };
+    let source = &element["source"];
+    let location = text(&source["fileName"]).map(|mut location| {
+        if let Some(line) = source["lineNumber"].as_u64() {
+            location = format!("{location}:{line}");
+            if let Some(column) = source["columnNumber"].as_u64() {
+                location = format!("{location}:{column}");
+            }
+        }
+        location
+    });
+    let component = text(&element["componentName"]).map(|name| format!("<{name}>"));
+    [component, location, text(&element["selector"])]
+        .into_iter()
+        .flatten()
+}
+
 /// Those of a message's contexts that open under it.
 #[must_use]
 pub fn held(context: &Value) -> Vec<Held> {
@@ -393,11 +418,11 @@ pub fn held(context: &Value) -> Vec<Held> {
             }),
             "preview-annotation" => {
                 let elements = record["elements"].as_array().into_iter().flatten();
-                let selectors = elements.filter_map(|one| one["selector"].as_str());
+                let lines = elements.flat_map(element_lines);
                 Some(Held {
                     title: page(),
                     note: text("comment"),
-                    code: selectors.collect::<Vec<_>>().join("\n"),
+                    code: lines.collect::<Vec<_>>().join("\n"),
                     skill: None,
                 })
             }
@@ -587,5 +612,14 @@ mod tests {
         let held = held(&context);
         assert_eq!(held.len(), 1);
         assert_eq!(held[0].skill.as_deref(), Some("tides"));
+    }
+
+    #[test]
+    fn a_picked_elements_card_says_its_component_and_where_it_is_from() {
+        let element = json!({"componentName": "GoButton", "selector": "#go", "source":
+            {"fileName": "src/Go.tsx", "lineNumber": 7, "columnNumber": 3}});
+        let context = json!({"records": [{"kind": "preview-annotation", "contextId": "a",
+            "pageUrl": "http://here/", "elements": [element]}]});
+        assert_eq!(held(&context)[0].code, "<GoButton>\nsrc/Go.tsx:7:3\n#go");
     }
 }

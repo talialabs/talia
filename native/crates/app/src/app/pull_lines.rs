@@ -7,7 +7,7 @@ use rune::TextEdit;
 use rune_kit::diff::{Annotation, DiffState, FileDiff, LineKind, LineRange, LineRef, Side};
 use talia_native_client::pull_code::comments::{self, Held, Position};
 use talia_native_client::pull_talk::{self, Item, Thread};
-use talia_native_client::review::{Change, Hunk, Spot};
+use talia_native_client::review::{self, Change, Excerpt, Hunk, Spot};
 
 use super::Main;
 use super::notices::Notice;
@@ -21,6 +21,8 @@ pub struct Writing {
     old_path: Option<String>,
     position: Position,
     start: Option<Position>,
+    /// The lines as "+" found them, for "Add to agent".
+    excerpt: Option<Excerpt>,
     /// The head of the diff that "+" was pressed on.
     pub head: Option<String>,
     pub text: TextEdit,
@@ -199,10 +201,13 @@ impl Main {
             return;
         };
         let (path, old_path) = (file.path.clone(), file.old_path.clone());
+        let (from, to) = (spot(lines.start), spot(lines.end));
         let found = self.pull_source_of(&key, &path).and_then(|source| {
-            comments::anchor(&hunks(&source), spot(lines.start), spot(lines.end), ranged)
+            let hunks = hunks(&source);
+            let anchor = comments::anchor(&hunks, from, to, ranged)?;
+            Some((anchor, review::excerpt(&hunks, from, to)))
         });
-        let Some((position, start)) = found else {
+        let Some(((position, start), excerpt)) = found else {
             self.notify(
                 Notice::error("Can't comment on that selection")
                     .text("Only lines of the diff can be commented on."),
@@ -216,6 +221,7 @@ impl Main {
                 old_path,
                 position,
                 start,
+                excerpt,
                 head: self
                     .pull_code()
                     .and_then(|code| code.read_head())
@@ -226,6 +232,20 @@ impl Main {
         if let Some(diff) = self.pull_diff_mut() {
             diff.set_selection(None);
         }
+        self.mark_pull_lines();
+    }
+
+    /// The words being written on `page`, the file and the lines they are about.
+    pub(super) fn pull_written(&self, page: &str) -> Option<(&str, &str, &Excerpt)> {
+        let writing = self.pull_code.lines.writing.get(page)?;
+        let excerpt = writing.excerpt.as_ref()?;
+        let words = writing.text.text.trim();
+        (!words.is_empty()).then_some((words, writing.path.as_str(), excerpt))
+    }
+
+    /// Takes the comment being written on `page` away: its words went elsewhere.
+    pub(super) fn end_pull_comment(&mut self, page: &str) {
+        self.pull_code.lines.writing.remove(page);
         self.mark_pull_lines();
     }
 
