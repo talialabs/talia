@@ -74,7 +74,7 @@ fn offers(found: &Inspection) -> Vec<Offer> {
 }
 
 /// What an answer to "[Y/n]" or "[y/N]" says.
-fn yes(answer: &str, default: bool) -> bool {
+pub(crate) fn yes(answer: &str, default: bool) -> bool {
     match answer.trim().to_ascii_lowercase().as_str() {
         "" => default,
         answer => matches!(answer, "y" | "yes"),

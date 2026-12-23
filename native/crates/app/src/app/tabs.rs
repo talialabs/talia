@@ -207,26 +207,27 @@ impl Main {
     /// With the first list of threads: opens what was open the last time. True when that was a
     /// thread.
     pub(super) fn resume_tabs(&mut self) -> bool {
-        if std::mem::take(&mut self.tabs.kept) {
-            let gone = |main: &Self, tab: &Tab| match &tab.content {
-                Content::Chat(target) => !main.is_there(target),
-                Content::Launcher { .. } => false,
-                // Of a later version.
-                _ => true,
-            };
-            let gone: Vec<String> = { self.tabs.layout.iter() }
-                .flat_map(Layout::tabs)
-                .filter(|tab| gone(self, tab))
-                .map(|tab| tab.id.clone())
-                .collect();
-            self.rearrange(|layout, ids| {
-                layout.close_where(|tab| gone.contains(&tab.id), ids);
-            });
-            // They were of another server: that is no arrangement of this one's.
-            let is_blank = |layout: &mut Layout| layout.workspace().is_blank();
-            if !gone.is_empty() {
-                self.tabs.layout.take_if(is_blank);
-            }
+        if !std::mem::take(&mut self.tabs.kept) {
+            return false;
+        }
+        let gone = |tab: &&Tab| match &tab.content {
+            Content::Chat(target) => !self.is_there(target),
+            Content::Launcher { .. } => false,
+            // Of a later version.
+            _ => true,
+        };
+        let gone: Vec<String> = { self.tabs.layout.iter() }
+            .flat_map(Layout::tabs)
+            .filter(gone)
+            .map(|tab| tab.id.clone())
+            .collect();
+        self.rearrange_behind(|layout, ids| {
+            layout.close_where(|tab| gone.contains(&tab.id), ids);
+        });
+        // Nothing of it is there any more: that is no arrangement to keep.
+        let is_blank = |layout: &mut Layout| layout.workspace().is_blank();
+        if !gone.is_empty() {
+            self.tabs.layout.take_if(is_blank);
         }
         self.selected.is_some()
     }

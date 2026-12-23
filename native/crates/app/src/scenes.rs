@@ -32,6 +32,7 @@ use crate::browser_scenes;
 use crate::code_blocks_scenes;
 use crate::devices_scenes;
 use crate::diff_scenes;
+use crate::environments;
 use crate::field::Menu;
 use crate::find_scenes;
 use crate::forks_scenes;
@@ -111,6 +112,8 @@ const fn joined<const COUNT: usize>() -> [(&'static str, Scene); COUNT] {
 /// The scenes of this file and of the parts that came first. New parts have theirs in a file of
 /// their own, named in `PARTS`.
 const FIRST: &[(&str, Scene)] = &[
+    ("environments", |app| environments::scene(app, false)),
+    ("environments-dark", |app| environments::scene(app, true)),
     ("light", |app| tools(app, false)),
     ("dark", |app| tools(app, true)),
     ("git", |app| git(app, false)),

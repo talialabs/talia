@@ -102,6 +102,8 @@ pub enum Action {
     LoadOlder,
     /// [`Action::LoadOlder`] of a thread that may be another one.
     LoadOlderOf(String),
+    /// The client ends. What it sent and the server did not confirm comes back as events.
+    Close,
     /// Connects now instead of later.
     RetryNow,
     /// A row of the open thread was opened or closed. While it is open, what the server left out of
@@ -523,6 +525,10 @@ impl Worker {
             tokio::select! {
                 action = self.inbox.recv() => match action.ok_or(Closed)? {
                     Action::RetryNow => return Ok(connection::Event::RetryNow),
+                    Action::Close => {
+                        self.give_up();
+                        return Err(Closed);
+                    }
                     Action::Open(thread) => {
                         self.open(thread);
                     }
@@ -604,6 +610,10 @@ impl Worker {
                     | Action::Run(_)
                     | Action::SaveScripts { .. }
                     | Action::RetryNow => {}
+                    Action::Close => {
+                        self.give_up();
+                        return Err(Closed);
+                    }
                     Action::CloseRun => self.drop_run(),
                     Action::Call { number, .. } => self.call_offline(number),
                     Action::Fetch {
