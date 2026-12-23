@@ -254,6 +254,7 @@ pub mod sidebar;
 pub mod sign_in_scenes;
 mod sign_in_terminal_view;
 mod sign_in_view;
+mod small_menu_view;
 mod snapshot_settings_scenes;
 mod snapshot_settings_view;
 mod snooze_dialog;
@@ -691,6 +692,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     links_view::card(app, main, dark, &mut menus);
     glance_card_view::view(app, main, dark, &mut menus);
     link_menu_view::view(app, main, dark, &mut menus);
+    small_menu_view::view(app, main, dark, &mut menus);
     browse_view::menu(app, main, dark, &mut menus);
     handoff_card::menu(app, main, dark, &mut menus);
     pasted_view::layers(app, main, dark, &mut menus);

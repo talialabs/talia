@@ -138,6 +138,7 @@ pub mod shortcuts;
 pub use shortcuts::MenuBar;
 pub mod group_icon;
 pub mod sign_in;
+pub mod small_menu;
 pub mod snapshot;
 pub(crate) mod snapshot_keys;
 pub mod snapshot_settings;
@@ -456,6 +457,7 @@ pub struct Main {
     pub comment_help: comment_help::State,
     pub issue_links: issue_links::State,
     pub links: links::State,
+    pub(crate) small_menu: Option<small_menu::Open>,
     pub thread_pulls: thread_pulls::State,
     pub handoff: handoff::State,
     families: families::State,
@@ -1529,6 +1531,7 @@ impl Main {
             comment_help: comment_help::State::default(),
             issue_links: issue_links::State::default(),
             links: links::State::default(),
+            small_menu: None,
             thread_pulls: thread_pulls::State::default(),
             handoff: handoff::State::default(),
             families: families::State::default(),
