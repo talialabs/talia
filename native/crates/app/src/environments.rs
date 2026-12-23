@@ -8,6 +8,7 @@ use talia_native_client::connection::State as Connection;
 
 use crate::app::{App, Main, pins};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::opened::opened;
 use crate::pin_view::pin;
 use crate::{icons, sidebar};
 
@@ -284,13 +285,16 @@ pub(crate) fn confirm(app: &App, look: &Look, machine: &Machine) -> El {
         .child(
             row()
                 .gap(6.0)
-                .child(sidebar::button(
-                    look,
-                    "remove-cancel",
-                    "Cancel",
-                    |app, _| {
+                // It has the keyboard, so that a second press of the key that asked says no.
+                .child(opened(
+                    sidebar::button(look, "remove-cancel", "Cancel", |app, _| {
                         app.ask_to_remove(None);
-                    },
+                    })
+                    .role("button")
+                    .label("Cancel")
+                    .focusable(true)
+                    .press_on_return(),
+                    "remove-cancel",
                 ))
                 .child(
                     el().key("remove-confirm")
