@@ -85,7 +85,7 @@ fn close(app: &mut App) {
 }
 
 /// A line of the project list.
-fn choice(look: &Look, key: String, label: &str, sign: El, on: Option<bool>) -> El {
+pub(crate) fn choice(look: &Look, key: String, label: &str, sign: El, on: Option<bool>) -> El {
     let line = row()
         .key(key)
         .role(if on.is_some() {
@@ -302,6 +302,11 @@ pub fn scope_menu(app: &App, main: &Main, dark: bool) -> Option<El> {
         );
     }
     let mut listed = project_lines(app, main);
+    // Those of a machine that is filtered out are not offered.
+    for line in &mut listed {
+        line.members.retain(|(server, _)| !main.hides(server));
+    }
+    listed.retain(|line| !line.members.is_empty());
     listed.sort_by_key(|line| !tidy_view::pinned(app, &line.members));
     let found: Vec<El> = listed
         .into_iter()
@@ -344,7 +349,8 @@ pub fn scope_menu(app: &App, main: &Main, dark: bool) -> Option<El> {
             .hit()
             .modal(true, close)
             .child(field)
-            .child(list),
+            .child(list)
+            .children(tidy_view::machine_filter(app, look, main)),
     )
 }
 
@@ -361,10 +367,12 @@ pub fn no_threads(app: &App, look: &Look, main: &Main) -> El {
     let none = app
         .every_screen(main)
         .all(|(_, screen)| screen.view.shell.projects.is_empty());
+    let filtered = !main.hidden_servers().is_empty();
     let words = if none {
         "No projects yet".to_owned()
     } else {
         match &scoped[..] {
+            [] if filtered => "No threads in the selected environments".to_owned(),
             [] => "No threads yet".to_owned(),
             [one] if settled => format!("No active threads in {one}"),
             [one] => format!("No threads in {one} yet"),
@@ -383,6 +391,7 @@ pub fn no_threads(app: &App, look: &Look, main: &Main) -> El {
                 .color(look.faint)
                 .wrap()
         }))
+        .children((!none && filtered && scoped.is_empty()).then(|| tidy_view::show_all(look)))
 }
 
 /// The row of the thread that a search result led to.

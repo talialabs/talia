@@ -560,6 +560,56 @@ fn a_file_dropped_on_a_row_goes_to_that_threads_message() {
     assert!(toasts(&runtime).is_empty());
 }
 
+#[test]
+fn a_machine_is_filtered_out_of_the_list_and_stays_out_over_a_restart() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let (a, link_a) = serve(&tokio, &first, "one", "First thread");
+    let (b, link_b) = serve(&tokio, &second, "two", "Second thread");
+    let store = Store::in_home(&own.path().join("home"));
+    let (id_a, _) = pair_both(&store, &link_a, &link_b);
+    let there =
+        |runtime: &Runtime<App>, thread: &str| runtime.find(&format!("{thread}/card")).is_some();
+    let started_with = |both: bool| {
+        let mut runtime = started(&store);
+        until(&mut runtime, "the threads", |runtime| {
+            there(runtime, "two") && (!both || there(runtime, "one"))
+        });
+        runtime
+    };
+    let press = |runtime: &mut Runtime<App>, key: &str| {
+        runtime.click(key);
+        settle(runtime);
+    };
+
+    let mut runtime = started_with(true);
+    press(&mut runtime, "project-list");
+    assert!(runtime.find("machines-all").is_none(), "folded");
+    press(&mut runtime, "machines-filter");
+    press(&mut runtime, &format!("machine:{id_a}"));
+    assert!(!there(&runtime, "one") && there(&runtime, "two"));
+    drop(runtime);
+
+    let mut runtime = started_with(false);
+    assert!(!there(&runtime, "one"));
+    press(&mut runtime, "project-list");
+    // Unfolded, as something is filtered out. All of them, then none.
+    press(&mut runtime, "machines-all");
+    assert!(there(&runtime, "one") && there(&runtime, "two"));
+    press(&mut runtime, "machines-all");
+    assert!(!there(&runtime, "one") && !there(&runtime, "two"));
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    press(&mut runtime, "show-all-environments");
+    assert!(there(&runtime, "one") && there(&runtime, "two"));
+
+    drop(runtime);
+    tokio.block_on(async {
+        a.kill().await;
+        b.kill().await;
+    });
+}
+
 /// Where the element of this key is drawn.
 fn place(runtime: &Runtime<App>, key: &str) -> [f32; 4] {
     let all = runtime.elements();
@@ -645,8 +695,12 @@ fn settled_threads_come_a_page_at_a_time() {
     settle(&mut runtime);
     assert!(said(&runtime, "Settled, 35"));
     // The row is at the end of the shelf.
-    let (x, y) = row_at(&runtime, "t6").expect("the first settled");
-    runtime.wheel(x, y, -2000.0);
+    let elements = runtime.elements();
+    let shelf = elements
+        .iter()
+        .find(|one| one.path.ends_with("Settled-threads"));
+    let [x, y, w, h] = shelf.expect("the shelf").rect;
+    runtime.wheel(x + w / 2.0, y + h / 2.0, -2000.0);
     settle(&mut runtime);
     assert!(said(&runtime, "Show 25 more"));
     runtime.click("settled-more");
@@ -705,14 +759,22 @@ fn folders_dropped_on_the_list_become_projects_one_after_the_other() {
     std::fs::create_dir(&second).expect("made");
     let note = data.path().join("note.txt");
     std::fs::write(&note, "x").expect("written");
-    let over = Some((100.0, 300.0));
+    // Under the last card: a row takes what is held over it itself.
+    let (x, y) = row_at(&runtime, "t5").expect("drawn");
+    let over = Some((x, y + 80.0));
 
     runtime.drag_files(vec![first.clone()], over);
     settle(&mut runtime);
-    let at = runtime.element_at(100.0, 300.0);
-    eprintln!("under: {:?}", at.map(|one| one.path().to_owned()));
-    eprintln!("hovered: {:?}", runtime.drop_hovered());
-    assert!(runtime.find("folder-drop").is_some());
+    let main = main_of(&runtime);
+    let at = runtime.element_at(over.map_or(0.0, |at| at.0), over.map_or(0.0, |at| at.1));
+    assert!(
+        runtime.find("folder-drop").is_some(),
+        "over {over:?}: {:?}, list {}, row {:?}, hovered {:?}",
+        at.map(|one| one.path().to_owned()),
+        main.files_over_list(),
+        main.files_over_row(),
+        runtime.drop_hovered(),
+    );
     runtime.drag_files_leave();
     settle(&mut runtime);
     assert!(runtime.find("folder-drop").is_none());
@@ -745,7 +807,11 @@ fn many_folders_dropped_together_are_all_taken() {
             folder
         })
         .collect();
-    runtime.drop_files(folders, Some((100.0, 300.0)));
+    let (x, y) = row_at(&runtime, "t5").expect("drawn");
+    let over = Some((x, y + 80.0));
+    runtime.drag_files(folders.clone(), over);
+    settle(&mut runtime);
+    runtime.drop_files(folders, over);
     settle(&mut runtime);
     assert!(toasts(&runtime).is_empty());
     assert_eq!(runtime.state.outside_waiting(), 11);

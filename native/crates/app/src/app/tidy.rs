@@ -31,6 +31,8 @@ pub struct Window {
     titles: Vec<String>,
     /// The time that dialog was given for them.
     snoozed: Option<Preset>,
+    /// The servers whose threads the list leaves out, by environment.
+    hidden: Vec<String>,
 }
 
 /// One [`Window`] for the screens of every server.
@@ -59,6 +61,8 @@ pub struct State {
     store: Option<Store>,
     /// Settled threads shown besides the first ten.
     settled_more: usize,
+    /// Whether the filter by machine is unfolded, where the user said.
+    machines_open: Option<bool>,
     /// Files of another program are held over the list, or over the row of this thread.
     over: bool,
     over_row: Option<String>,
@@ -159,6 +163,38 @@ fn shelves(main: &Main, all: &[Listed]) -> [(Section, bool, Vec<Listed>); 3] {
         }
         (section, open, rows)
     })
+}
+
+/// Leaves the threads of the servers `hidden` out of the list, and keeps that for the next
+/// start. A project of theirs that the list was narrowed to no longer narrows it. Returns when the
+/// search wants to look again.
+pub fn show_servers(app: &mut App, hidden: Vec<String>) -> Option<Millis> {
+    let now = app.time();
+    let main = app.main_mut()?;
+    main.clear_picks();
+    main.tidy.settled_more = 0;
+    locked(&main.tidy.window).hidden.clone_from(&hidden);
+    let kept = main
+        .tidy
+        .store
+        .as_ref()
+        .map(|store| store.keep_hidden_servers(&hidden));
+    if let Some(Err(error)) = kept {
+        let notice = Notice::error("The filter was not saved");
+        main.notify(notice.text(error.to_string()));
+    }
+    let mut due = None;
+    for server in &hidden {
+        if let Some(screen) = app.server_mut(server)
+            && !screen.scoped_projects().is_empty()
+        {
+            due = due
+                .into_iter()
+                .chain(screen.set_scope(Vec::new(), now))
+                .min();
+        }
+    }
+    due
 }
 
 /// The rows of the list from the top, as they are drawn; search results are not the list.
@@ -449,8 +485,32 @@ impl Main {
     /// Takes up what the list was like last time, and the window's selection.
     pub fn load_tidy(&mut self, store: Store, window: Shared) {
         self.tidy.width = store.list_width();
+        locked(&window).hidden = store.hidden_servers();
         self.tidy.store = Some(store);
         self.tidy.window = window;
+    }
+
+    /// Whether the list leaves out the threads of this server.
+    #[must_use]
+    pub fn hides(&self, server: &str) -> bool {
+        let window = locked(&self.tidy.window);
+        window.hidden.iter().any(|one| one == server)
+    }
+
+    #[must_use]
+    pub fn hidden_servers(&self) -> Vec<String> {
+        locked(&self.tidy.window).hidden.clone()
+    }
+
+    /// The filter by machine is open where something is filtered out, until the user says.
+    #[must_use]
+    pub fn machines_open(&self) -> bool {
+        let filtered = !locked(&self.tidy.window).hidden.is_empty();
+        self.tidy.machines_open.unwrap_or(filtered)
+    }
+
+    pub fn toggle_machines(&mut self) {
+        self.tidy.machines_open = Some(!self.machines_open());
     }
 
     /// The environment of this screen's server.
