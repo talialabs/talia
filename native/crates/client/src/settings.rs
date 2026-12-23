@@ -347,10 +347,7 @@ fn provider(value: &Value) -> Provider {
         detail
     };
     let instance = text(value, "instanceId");
-    let name = match text(value, "displayName").trim() {
-        "" => crate::limits::driver_name(&driver).to_owned(),
-        name => name.to_owned(),
-    };
+    let name = crate::usage::login_name(&instance, &driver, &text(value, "displayName"));
     Provider {
         instance,
         name,
