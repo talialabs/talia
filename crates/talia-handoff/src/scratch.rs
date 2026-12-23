@@ -559,7 +559,9 @@ mod tests {
             *b"00000000000\0",
             *b"not a date!\0",
             [0xff; 12],
-            [0x80, 0, 0, 0, 0x7f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff],
+            [
+                0x80, 0, 0, 0, 0x7f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+            ],
         ];
         for field in fields {
             let mut builder = tar::Builder::new(Vec::new());

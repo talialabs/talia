@@ -1,7 +1,7 @@
 //! A refusal of the other machine that cannot be written down here.
 
-use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -68,11 +68,7 @@ impl Reads for Here {
         Ok(ThreadRecords::of(locked(&self.thread).clone()))
     }
 
-    async fn turn_item(
-        &self,
-        _: &ThreadId,
-        _: &TurnItemId,
-    ) -> Result<Option<TurnItem>, ReadError> {
+    async fn turn_item(&self, _: &ThreadId, _: &TurnItemId) -> Result<Option<TurnItem>, ReadError> {
         Ok(None)
     }
 }
