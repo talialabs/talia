@@ -489,6 +489,12 @@ task).
   `orchestration.getWorktreeThreadIds` names nobody who stays, asked again
   after the thread is gone, and without force. No button of a question answers
   until a double click would be over.
+  Known difference: a worktree with a submodule that is checked out stays, and
+  the server's reason is shown. The web app's question and the storage cleanup
+  remove it when nothing in the submodule would be lost. The web app asks with
+  `force: true`, at which an upstream server deletes the folder with all that is
+  in it; nothing on the wire says whether a server is talia's, so this app never
+  sends it.
 - On the desktop, Return on a focused button does not press it unless it has
   `press_on_return`; the dialog's buttons do.
 - A thread's tab has the thread's menu (a press on the shown title, or a right click on any thread's tab;
