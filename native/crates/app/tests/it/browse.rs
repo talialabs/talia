@@ -168,6 +168,38 @@ fn a_folder_is_read_when_it_is_opened_and_a_file_opens_from_the_tree() {
 }
 
 #[test]
+fn refresh_reads_the_picture_that_is_open_again_and_waits_for_the_answer() {
+    let mut runtime = timed("project-files");
+    let pictures = |runtime: &Runtime<App>| asked(runtime, "assets.createUrl").len();
+    let before = pictures(&runtime);
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .open_project_file("lamp.png", None, true);
+    });
+    settle(&mut runtime);
+    assert_eq!(pictures(&runtime), before + 1);
+    click(&mut runtime, "file-back");
+    // The folders are read again since the scene's change; all of it is here now.
+    let folders = asked(&runtime, "projects.listEntries");
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        for (number, _) in folders {
+            let answer = Ok(json!({"entries": [], "truncated": false}));
+            main.heard(Event::Answered { number, answer });
+        }
+    });
+    settle(&mut runtime);
+    assert!(shows(&runtime, "Refresh files"), "{:?}", labels(&runtime));
+    click(&mut runtime, "files-refresh");
+    assert_eq!(pictures(&runtime), before + 2);
+    // Until the folders are here a press has nothing to add.
+    assert!(shows(&runtime, "Refreshing…"));
+    click(&mut runtime, "files-refresh");
+    assert_eq!(pictures(&runtime), before + 2);
+}
+
+#[test]
 fn the_filter_shows_what_the_server_finds_with_the_folders_above() {
     let mut runtime = timed("project-files");
     click(&mut runtime, "files-filter");
