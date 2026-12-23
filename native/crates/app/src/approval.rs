@@ -7,7 +7,7 @@ use rune::tok::TextStyle;
 use rune::{Color, El, Icon, ScrollSpec, Span, TextSelection, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, ScrollBar, ScrollBarStyle};
 use talia_native_client::approval_text::{self, Part, Text};
-use talia_native_client::output::{Detail, Fetch};
+use talia_native_client::output::Fetch;
 use talia_native_client::requests::{Approval, Choose, Decision, File, Reply, verdict};
 
 use crate::app::App;
