@@ -7,12 +7,16 @@ use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::links::Followed;
 use talia_native::app::pages::Page;
+use talia_native::app::pull_code::Tab;
 use talia_native::app::right::Surface;
-use talia_native::{SIZE, host_with, issues_scenes, pulls_scenes};
+use talia_native::{SIZE, host_with, issues_scenes, pulls_scenes, scenes};
+use talia_native::{pull_code_scenes, pull_guide_scenes, pull_timeline_scenes};
 use talia_native_client::client::Event;
 use talia_native_client::{Action, Store, preferences};
 use talia_native_testing::{Home, Server, call};
 
+use crate::pull_review::reach;
+use crate::pulls::{press, row};
 use crate::server::{now, until};
 use crate::window::{actions, main_of};
 use crate::{FRAME, enter, scene, scene_timed, settle};
@@ -545,4 +549,112 @@ fn a_right_press_on_a_link_of_a_page_has_a_menu_too() {
     settle(&mut runtime);
     assert_eq!(runtime.take_url_requests(), [PULL]);
     assert!(main_of(&runtime).link_menu().is_none());
+}
+
+/// Where the words of a link name another host than its address.
+fn disguised(address: &str) -> String {
+    format!("[github.com/safe](https://evil.invalid/{address})")
+}
+
+/// The address of the link `address` is said while the pointer rests on it, and not before.
+fn shows_address(runtime: &mut Runtime<App>, address: &str) {
+    let url = format!("https://evil.invalid/{address}");
+    let found = runtime.find(&url).unwrap_or_else(|| panic!("no {url}"));
+    if !(100.0..750.0).contains(&found.1) {
+        runtime.wheel(found.0, 450.0, 450.0 - found.1);
+        settle(runtime);
+    }
+    assert!(!says(runtime, &url), "{url} is said before");
+    rest_on(runtime, &url);
+    later(runtime, 400);
+    assert!(says(runtime, &url), "no address of {url}");
+    runtime.pointer_move(2.0, 2.0);
+    runtime.frame(FRAME);
+    later(runtime, 200);
+    assert!(!says(runtime, &url), "{url} stays");
+}
+
+#[test]
+fn a_pull_requests_words_show_where_their_links_lead() {
+    let mut detail = pull_timeline_scenes::detail();
+    detail["body"] = format!("{} or {}", disguised("one"), disguised("two")).into();
+    let mut activity = pull_timeline_scenes::activity();
+    activity["comments"][0]["body"] = disguised("review").into();
+    activity["comments"].as_array_mut().expect("comments").push(
+        json!({"id": "c9", "kind": "issue-comment", "author": {"login": "bea"},
+            "body": disguised("comment"), "createdAt": "2026-12-20T16:00:00.000Z"}),
+    );
+    activity["reviewThreads"][0]["comments"][0]["body"] = disguised("line").into();
+    let mut runtime = scene_timed("pulls", || CLOCK.with(Cell::get));
+    press(&mut runtime, &row(44));
+    let main = runtime.state.main_mut().expect("the main screen");
+    scenes::answer_pull(main, &detail, &activity);
+    settle(&mut runtime);
+    // Two in one line: each says its own.
+    rest_on(&mut runtime, "https://evil.invalid/two");
+    later(&mut runtime, 400);
+    assert!(says(&runtime, "https://evil.invalid/two"));
+    assert!(!says(&runtime, "https://evil.invalid/one"));
+    runtime.pointer_move(2.0, 2.0);
+    runtime.frame(FRAME);
+    later(&mut runtime, 200);
+    for place in ["one", "two", "comment", "line"] {
+        shows_address(&mut runtime, place);
+    }
+    // A review is a line until opened, and its words there are not links.
+    let line = (runtime.elements().into_iter())
+        .filter_map(|one| one.key)
+        .find(|key| key.contains("pull-entry:"))
+        .expect("the review's line");
+    reach(&mut runtime, &line);
+    shows_address(&mut runtime, "review");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.choose_pull_tab(Tab::Timeline);
+    settle(&mut runtime);
+    // The timeline has reviews, not comments; one may be shut as well.
+    if runtime.find("https://evil.invalid/review").is_none() {
+        let line = (runtime.elements().into_iter())
+            .filter_map(|one| one.key)
+            .find(|key| key.contains("pull-timeline-toggle:"))
+            .expect("the review's line");
+        reach(&mut runtime, &line);
+    }
+    shows_address(&mut runtime, "review");
+}
+
+#[test]
+fn a_review_guides_words_show_where_their_links_lead() {
+    let mut guide = pull_guide_scenes::answer();
+    let stop = &mut guide["guide"]["stops"][0];
+    stop["summary"] = disguised("summary").into();
+    stop["attention"]["note"] = disguised("attention").into();
+    stop["notes"][0]["body"] = disguised("note").into();
+    let mut runtime = scene_timed("pulls", || CLOCK.with(Cell::get));
+    runtime.update(move |app, _| {
+        pull_guide_scenes::open(app, false, &pull_code_scenes::lines_detail());
+        let main = app.main_mut().expect("the main screen");
+        issues_scenes::answer(main, "pullRequests.reviewGuide", Ok(guide.clone()));
+    });
+    settle(&mut runtime);
+    for place in ["summary", "attention", "note"] {
+        shows_address(&mut runtime, place);
+    }
+}
+
+#[test]
+fn an_issues_words_show_where_their_links_lead() {
+    let mut detail = issues_scenes::detail();
+    detail["body"] = disguised("body").into();
+    detail["comments"][0]["body"] = disguised("comment").into();
+    let mut runtime = scene_timed("issues", || CLOCK.with(Cell::get));
+    press(
+        &mut runtime,
+        "issue:github github.com harbour/lighthouse 41",
+    );
+    let main = runtime.state.main_mut().expect("the main screen");
+    issues_scenes::answer(main, "issues.detail", Ok(detail));
+    settle(&mut runtime);
+    for place in ["body", "comment"] {
+        shows_address(&mut runtime, place);
+    }
 }
