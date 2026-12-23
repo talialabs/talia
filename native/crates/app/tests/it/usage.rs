@@ -1,13 +1,14 @@
 //! The usage page: what is shown, and what its buttons ask of the server.
 
 use rune::Env;
-use serde_json::json;
+use serde_json::{Value, json};
 use talia_native::app::pages::Page;
 use talia_native::app::usage::Metric;
 use talia_native::{SIZE, host_with};
+use talia_native_client::attached::Source;
 use talia_native_client::usage::pools::REFRESH;
 use talia_native_client::usage::{RATES, SUMMARY, iso};
-use talia_native_client::{Action, Event, Store};
+use talia_native_client::{Action, Event, Refusal, Store};
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
@@ -146,26 +147,178 @@ fn agents_that_may_not_be_read_are_asked_about() {
     settle(&mut runtime);
     runtime.click("usage-grant");
     settle(&mut runtime);
-    let saved: Vec<_> = actions(&runtime)
+    assert_eq!(
+        writes(&mut runtime, Ok(json!({}))),
+        [
+            ("claudeAgent".to_owned(), "allowed".to_owned()),
+            ("codex".to_owned(), "denied".to_owned())
+        ]
+    );
+}
+
+/// The writes of the settings, by number: which agent, and what was said of it.
+fn asked_to_write(runtime: &rune::Runtime<talia_native::app::App>) -> Vec<(u64, (String, String))> {
+    actions(runtime)
         .iter()
         .filter_map(|action| match action {
-            Action::Call { call, .. } if call.method == "server.updateSettings" => {
+            Action::Call { number, call } if call.method == "server.updateSettings" => {
                 let mutation = &call.payload["providerInstanceMutation"];
-                Some((
-                    mutation["instanceId"].clone(),
-                    mutation["instance"]["usageAccess"].clone(),
-                ))
+                let word = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+                let said = (
+                    word(&mutation["instanceId"]),
+                    word(&mutation["instance"]["usageAccess"]),
+                );
+                Some((*number, said))
             }
             _ => None,
         })
+        .collect()
+}
+
+/// Answers the writes one by one until no other follows, and says what each was.
+fn writes(
+    runtime: &mut rune::Runtime<talia_native::app::App>,
+    answer: Result<Value, Refusal>,
+) -> Vec<(String, String)> {
+    let mut answered = 0;
+    loop {
+        let all = asked_to_write(runtime);
+        let Some(&(number, _)) = all.get(answered) else {
+            return all.into_iter().map(|(_, said)| said).collect();
+        };
+        answered += 1;
+        heard(
+            runtime,
+            Event::Answered {
+                number,
+                answer: answer.clone(),
+            },
+        );
+    }
+}
+
+fn heard(runtime: &mut rune::Runtime<talia_native::app::App>, event: Event) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(event);
+    settle(runtime);
+}
+
+#[test]
+fn a_press_does_not_answer_for_an_agent_that_has_turned_up_since() {
+    let mut runtime = scene("usage-access");
+    // Where the button is once the question has finished coming in.
+    settle(&mut runtime);
+    let (x, y) = runtime.find("usage-grant").expect("the button");
+    // A third login, asked about by the summary, comes to the configuration just before the
+    // press: the question has not been drawn with it.
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut providers = main.server_config().value()["providers"].clone();
+    providers.as_array_mut().expect("providers").push(json!({
+        "instanceId": "claude_spare", "driver": "claudeAgent", "enabled": true,
+    }));
+    main.configured(&json!({"type": "providerStatuses",
+        "payload": {"providers": providers}}));
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(&mut runtime);
+    let agents: Vec<String> = writes(&mut runtime, Ok(json!({})))
+        .into_iter()
+        .map(|(agent, _)| agent)
         .collect();
-    assert_eq!(
-        saved,
-        [
-            ("claudeAgent".into(), "allowed".into()),
-            ("codex".into(), "denied".into())
-        ]
+    assert_eq!(agents, ["claudeAgent", "codex"]);
+    // The third is asked about next.
+    assert_eq!(main_of(&runtime).usage_asks().len(), 3);
+}
+
+#[test]
+fn answers_go_one_after_another_and_their_replies_are_not_the_settings() {
+    let mut runtime = scene("usage-access");
+    runtime.click("usage-grant");
+    settle(&mut runtime);
+    let first = asked_to_write(&runtime);
+    assert_eq!(first.len(), 1, "the second waits for the first");
+    let older = json!({"reply": "an older copy"});
+    heard(
+        &mut runtime,
+        Event::Answered {
+            number: first[0].0,
+            answer: Ok(older),
+        },
     );
+    assert_eq!(asked_to_write(&runtime).len(), 2);
+    let settings = main_of(&runtime).server_config().settings();
+    assert!(settings.get("reply").is_none());
+    assert!(settings.get("defaultRuntimeMode").is_some(), "{settings}");
+}
+
+#[test]
+fn a_refused_save_is_said_in_the_question() {
+    let mut runtime = scene("usage-access");
+    runtime.click("usage-grant");
+    settle(&mut runtime);
+    let refused = Refusal {
+        tag: "ServerSettingsError".to_owned(),
+        text: "The file cannot be written.".to_owned(),
+    };
+    // Every one is tried, as in the web app.
+    assert_eq!(writes(&mut runtime, Err(refused)).len(), 2);
+    let said = runtime
+        .elements()
+        .into_iter()
+        .find(|one| one.role == "alert")
+        .and_then(|one| one.accessible_name);
+    assert_eq!(
+        said.as_deref(),
+        Some("Could not save usage access: The file cannot be written.")
+    );
+    assert!(runtime.find("usage-access").is_some());
+    // Not only in the screen's notices: the question is in front of them.
+    assert!(runtime.find("usage-access-problem").is_some());
+}
+
+#[test]
+fn a_session_that_could_not_be_looked_at_is_looked_at_again() {
+    let mut runtime = scene("tools");
+    runtime.click("open-usage");
+    settle(&mut runtime);
+    let looks = |runtime: &rune::Runtime<talia_native::app::App>| -> Vec<u64> {
+        actions(runtime)
+            .iter()
+            .filter_map(|action| match action {
+                Action::Fetch {
+                    number,
+                    source: Source::Own(_),
+                    ..
+                } => Some(*number),
+                _ => None,
+            })
+            .collect()
+    };
+    let first = looks(&runtime);
+    assert_eq!(first.len(), 1);
+    heard(
+        &mut runtime,
+        Event::Fetched {
+            number: first[0],
+            file: Err(Refusal {
+                tag: "NotReached".to_owned(),
+                text: "Not connected.".to_owned(),
+            }),
+        },
+    );
+    let summary = actions(&runtime).iter().find_map(|action| match action {
+        Action::Call { number, call } if call.method == SUMMARY => Some(*number),
+        _ => None,
+    });
+    let answer = Ok(json!({"contractVersion": 6, "buckets": [], "sources": []}));
+    heard(
+        &mut runtime,
+        Event::Answered {
+            number: summary.expect("a read"),
+            answer,
+        },
+    );
+    assert_eq!(looks(&runtime).len(), 2);
 }
 
 #[test]
