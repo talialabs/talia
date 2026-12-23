@@ -1,0 +1,226 @@
+//! The header of a pull request's page.
+
+use rune::{Runtime, clipboard};
+use serde_json::{Value, json};
+use talia_native::app::App;
+use talia_native::app::pages::Page;
+use talia_native::issues_scenes;
+use talia_native::pull_head_scenes::detail;
+use talia_native::pull_review_scenes::talk_activity;
+use talia_native::scenes::NOW;
+use talia_native_client::{NOT_REACHED, Refusal};
+
+use crate::pulls::{asked, press, says};
+use crate::window::main_of;
+use crate::{scene, scene_timed, settle};
+
+thread_local! {
+    static LATER: std::cell::Cell<i64> = const { std::cell::Cell::new(0) };
+}
+
+fn answered(runtime: &mut Runtime<App>, value: Result<serde_json::Value, Refusal>) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    issues_scenes::answer(main, "pullRequests.linkedThreads", value);
+    settle(runtime);
+}
+
+#[test]
+fn the_header_says_where_it_is_who_changed_it_and_copies_its_head() {
+    let mut runtime = scene("pull-head");
+    for words in [
+        "Open Harbour/Lighthouse repository",
+        "Open pull request #44 on host",
+        "Private",
+        "2d ago",
+        "Copy pull request branch: work/44",
+    ] {
+        assert!(says(&runtime, words), "{words}");
+    }
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
+    press(&mut runtime, "pull-head-branch");
+    assert_eq!(board.text().expect("a copy").to_string(), "work/44");
+    assert!(says(&runtime, "Branch name copied"));
+}
+
+#[test]
+fn the_linked_threads_are_counted_and_one_is_opened_from_the_list() {
+    let mut runtime = scene("pull-head");
+    let sent = asked(&runtime, "pullRequests.linkedThreads");
+    assert_eq!(
+        sent.first(),
+        Some(&json!({"projectId": "p1", "host": "github.com",
+            "repository": "Harbour/Lighthouse", "number": 44}))
+    );
+    assert!(says(&runtime, "Linked from 2 threads"));
+    press(&mut runtime, "pull-threads");
+    let first = main_of(&runtime)
+        .view
+        .shell
+        .threads
+        .iter()
+        .find(|row| row.listed)
+        .map(|row| row.id.clone())
+        .expect("a thread");
+    press(&mut runtime, &format!("pull-linked:{first}"));
+    assert_eq!(main_of(&runtime).thread_id(), Some(first.as_str()));
+    assert_ne!(main_of(&runtime).page(), Some(Page::Pulls));
+}
+
+#[test]
+fn a_count_that_could_not_be_read_is_asked_for_again() {
+    let mut runtime = scene("pull-head");
+    press(&mut runtime, "pull-refresh");
+    answered(
+        &mut runtime,
+        Err(Refusal {
+            tag: "PullRequestError".to_owned(),
+            text: "no".to_owned(),
+        }),
+    );
+    // What was read before stays beside the failure.
+    assert!(says(&runtime, "Linked from 2 threads"));
+    let before = asked(&runtime, "pullRequests.linkedThreads").len();
+    press(&mut runtime, "pull-threads");
+    assert_eq!(
+        asked(&runtime, "pullRequests.linkedThreads").len(),
+        before + 1
+    );
+    answered(&mut runtime, Ok(json!({"threads": []})));
+    assert!(runtime.find("pull-threads").is_none());
+}
+
+#[test]
+fn the_short_header_stays_once_the_whole_one_is_scrolled_away() {
+    let mut runtime = scene("pull-head");
+    assert!(runtime.find("pull-short").is_none());
+    let (x, y, ..) = runtime.find("pull-head-branch").expect("the head");
+    runtime.wheel(x, y, -600.0);
+    settle(&mut runtime);
+    assert!(runtime.find("pull-short").is_some());
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
+    press(&mut runtime, "pull-short-branch");
+    assert_eq!(board.text().expect("a copy").to_string(), "work/44");
+    runtime.wheel(x, y, 600.0);
+    settle(&mut runtime);
+    assert!(runtime.find("pull-short").is_none());
+}
+
+fn pass(runtime: &mut Runtime<App>, time: i64) {
+    LATER.set(LATER.get() + time);
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(runtime);
+}
+
+fn timed() -> Runtime<App> {
+    scene_timed("pull-head", || NOW + LATER.get())
+}
+
+fn refusal(tag: &str, text: &str) -> Refusal {
+    Refusal {
+        tag: tag.to_owned(),
+        text: text.to_owned(),
+    }
+}
+
+fn reply(runtime: &mut Runtime<App>, method: &str, value: Result<Value, Refusal>) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    issues_scenes::answer(main, method, value);
+    settle(runtime);
+}
+
+#[test]
+fn approving_takes_a_second_press_names_the_head_and_is_sent_once() {
+    let mut runtime = timed();
+    assert!(says(&runtime, "Approve"));
+    press(&mut runtime, "pull-head-approve");
+    assert!(says(&runtime, "Confirm approve?"));
+    // The same hand still pressing.
+    press(&mut runtime, "pull-head-approve");
+    assert!(asked(&runtime, "pullRequests.submitReview").is_empty());
+    pass(&mut runtime, 500);
+    press(&mut runtime, "pull-head-approve");
+    pass(&mut runtime, 500);
+    press(&mut runtime, "pull-head-approve");
+    assert_eq!(
+        asked(&runtime, "pullRequests.submitReview"),
+        [
+            json!({"projectId": "p1", "host": "github.com", "repository": "Harbour/Lighthouse",
+            "number": 44, "verdict": "approve", "body": "", "comments": [],
+            "expectedHeadSha": "4f1c2ab"})
+        ]
+    );
+    // The composer does not send a second review beside it.
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_pull_mode("approve");
+    main.send_pull_review(
+        "p1:github.com/Harbour/Lighthouse#44",
+        "approve",
+        Some("4f1c2ab"),
+    );
+    assert_eq!(asked(&runtime, "pullRequests.submitReview").len(), 1);
+    reply(&mut runtime, "pullRequests.submitReview", Ok(Value::Null));
+    assert!(says(&runtime, "You approved"));
+    assert!(runtime.find("pull-head-approve").is_none());
+}
+
+#[test]
+fn the_question_about_approving_ends_by_itself_and_a_lost_answer_may_have_approved() {
+    let mut runtime = timed();
+    press(&mut runtime, "pull-head-approve");
+    pass(&mut runtime, 3_000);
+    assert!(!says(&runtime, "Confirm approve?"));
+    press(&mut runtime, "pull-head-approve");
+    press(&mut runtime, "pull-head-branch");
+    assert!(!says(&runtime, "Confirm approve?"));
+    press(&mut runtime, "pull-head-approve");
+    pass(&mut runtime, 500);
+    press(&mut runtime, "pull-head-approve");
+    reply(
+        &mut runtime,
+        "pullRequests.submitReview",
+        Err(refusal(NOT_REACHED, "")),
+    );
+    assert!(says(&runtime, "No answer came; it may have been done"));
+    // Not again before the activity says whether it landed.
+    pass(&mut runtime, 500);
+    press(&mut runtime, "pull-head-approve");
+    pass(&mut runtime, 500);
+    press(&mut runtime, "pull-head-approve");
+    assert_eq!(asked(&runtime, "pullRequests.submitReview").len(), 1);
+    reply(&mut runtime, "pullRequests.invalidate", Ok(Value::Null));
+    reply(&mut runtime, "pullRequests.detail", Ok(detail()));
+    reply(&mut runtime, "pullRequests.activity", Ok(talk_activity()));
+    assert!(says(&runtime, "Approve"));
+}
+
+#[test]
+fn maintainer_edits_are_switched_once_and_go_back_when_refused() {
+    let mut runtime = timed();
+    press(&mut runtime, "pull-more-actions");
+    press(&mut runtime, "pull-maintainer-edits");
+    assert!(says(&runtime, "Saving…"));
+    press(&mut runtime, "pull-maintainer-edits");
+    assert_eq!(
+        asked(&runtime, "pullRequests.update"),
+        [
+            json!({"projectId": "p1", "host": "github.com", "repository": "Harbour/Lighthouse",
+            "number": 44, "maintainerCanModify": true})
+        ]
+    );
+    reply(
+        &mut runtime,
+        "pullRequests.update",
+        Err(refusal("PullRequestError", "no")),
+    );
+    assert!(says(&runtime, "Could not save maintainer access"));
+    press(&mut runtime, "pull-maintainer-edits");
+    let sent = asked(&runtime, "pullRequests.update");
+    assert_eq!(
+        sent.last().map(|one| one["maintainerCanModify"].clone()),
+        Some(json!(true))
+    );
+}

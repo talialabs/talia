@@ -38,6 +38,7 @@ use crate::browser_float_scenes;
 use crate::browser_mark_scenes;
 use crate::browser_record_scenes;
 use crate::browser_scenes;
+use crate::browser_style_scenes;
 use crate::code_blocks_scenes;
 use crate::devices_scenes;
 use crate::devices_tools_scenes;
@@ -117,6 +118,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::updates_scenes::ALL,
     crate::starts_scenes::ALL,
     crate::spread_scenes::ALL,
+    crate::beside_scenes::ALL,
     crate::ssh_scenes::ALL,
     crate::browse_scenes::ALL,
     crate::pdf_scenes::ALL,
@@ -142,9 +144,13 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::pull_review_scenes::ALL,
     crate::comment_help_scenes::ALL,
     crate::pull_branch_scenes::ALL,
+    crate::pull_checks_scenes::ALL,
     crate::pull_stack_scenes::ALL,
     crate::pull_guide_scenes::ALL,
+    crate::pull_head_scenes::ALL,
     crate::pull_media_scenes::ALL,
+    crate::pulls_empty_scenes::ALL,
+    crate::pull_list_rest_scenes::ALL,
     crate::navigate_scenes::ALL,
 ];
 
@@ -693,6 +699,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("browser", |app| browser_scenes::page(app, false)),
     ("browser-dark", |app| browser_scenes::page(app, true)),
     ("browser-empty", |app| browser_scenes::empty(app, false)),
+    ("browser-style", |app| {
+        browser_style_scenes::styling(app, false)
+    }),
+    ("browser-style-dark", |app| {
+        browser_style_scenes::styling(app, true)
+    }),
     ("browser-mark", |app| {
         browser_mark_scenes::marking(app, false)
     }),
@@ -1226,6 +1238,7 @@ fn shell(first: ThreadState) -> ShellView {
         let mut row = ThreadRow::sample(id, title, project, state, NOW - minutes * MINUTE);
         row.branch = Some("feat/fog-signal".into());
         row.cwd = "/work/lighthouse".into();
+        row.root = "/work/lighthouse".into();
         let id = match project {
             "Lighthouse" => "p1",
             "Harbour map" => "p2",

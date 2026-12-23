@@ -73,8 +73,8 @@ pub fn page() -> Value {
     json!({"patch": patch, "truncated": false, "nextCursor": null})
 }
 
-/// The Code tab of it, everything answered but the pictures.
-pub fn open(app: &mut App, dark: bool) {
+/// The page of it with this said, everything of the pull request answered.
+pub fn said(app: &mut App, dark: bool, detail: &Value, activity: &Value) {
     pulls_scenes::page(app, dark);
     let Some(main) = app.main_mut() else { return };
     main.keep_preference("diffFilesCollapsed", false.into());
@@ -83,7 +83,13 @@ pub fn open(app: &mut App, dark: bool) {
     let first = entries.find(|one| one.number == 44).cloned();
     let Some(first) = first else { return };
     main.select_pull(&first);
-    scenes::answer_pull(main, &detail(), &activity());
+    scenes::answer_pull(main, detail, activity);
+}
+
+/// The Code tab of it, everything answered but the pictures.
+pub fn open(app: &mut App, dark: bool) {
+    said(app, dark, &detail(), &activity());
+    let Some(main) = app.main_mut() else { return };
     main.choose_pull_tab(Tab::Code);
     issues_scenes::answer(main, "pullRequests.invalidate", Ok(Value::Null));
     issues_scenes::answer(

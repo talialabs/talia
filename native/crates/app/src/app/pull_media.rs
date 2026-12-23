@@ -112,6 +112,8 @@ impl Main {
 
     pub fn unsee_pull_pictures(&mut self, name: &str) {
         self.pull_media.shelf.unsee(name);
+        // What found no room may fit now.
+        self.get_pull_pictures();
     }
 
     /// Gets one that is not of a block that is watched.
@@ -132,6 +134,16 @@ impl Main {
         }
     }
 
+    fn keep_pull_pictures(&mut self, open: Vec<String>) {
+        if self.pull_media.open == open {
+            return;
+        }
+        let gone = self.pull_media.shelf.keep_pages(&open);
+        self.pull_media.free(gone);
+        self.pull_media.open = open;
+        self.get_pull_pictures();
+    }
+
     fn miss_pull_picture(&mut self, key: &Key, miss: Miss) {
         self.pull_media.done(key, Err(miss));
         self.get_pull_pictures();
@@ -145,6 +157,10 @@ impl Main {
                     Some(fetch) => {
                         let call = pull_media::address(&key.cwd, &key.repository, &fetch);
                         self.call(call, move |main, answer| {
+                            // The page was left: nothing more is got for it.
+                            if !main.pull_media.shelf.on_its_way(&key) {
+                                return;
+                            }
                             match answer.as_ref().ok().and_then(attached::address) {
                                 Some(path) => {
                                     main.fetch_pull_picture(key, path.to_owned(), Some(fetch), kind)
@@ -182,6 +198,7 @@ impl Main {
             source,
             |_| None,
             move |main, file| match file {
+                _ if !main.pull_media.shelf.on_its_way(&key) => main.get_pull_pictures(),
                 Ok(file) if !kind => main.decode_pull_picture(key, file.bytes),
                 Ok(file) if file.bytes.starts_with(b"image/") => {
                     main.fetch_pull_picture(key, address, elsewhere, false);
@@ -224,7 +241,10 @@ impl Main {
         for (key, shot) in decoded {
             let outcome = match shot.image.size() {
                 Some([width, height]) if shot.image.error().is_none() => {
-                    let pixels = width as usize * height as usize * 4;
+                    // With its smaller copies (a third more), and the two frames beside the
+                    // shown one that an animation keeps.
+                    let frames = if shot.image.is_animated() { 3 } else { 1 };
+                    let pixels = width as usize * height as usize * 4 * 4 / 3 * frames;
                     let weight = shot.bytes.len() + pixels;
                     Ok((shot, weight))
                 }
@@ -259,16 +279,15 @@ impl Main {
 }
 
 impl App {
-    /// Lets go of the pictures of pull requests that are on no screen any more.
+    /// Lets go of the pictures of pull requests that are on no screen any more, of this server
+    /// and of those that are not drawn. One that is on the window beside it is asked in its turn
+    /// ([`App::each_on_window`]).
     pub(crate) fn follow_pull_media(&mut self) {
+        for main in self.machines.every_parked().filter(|main| main.aside) {
+            main.keep_pull_pictures(Vec::new());
+        }
         let Some(main) = self.main_mut() else { return };
         let open = main.of_all_panes(|main| main.shown_pull().map(|shown| shown.key));
-        let open: Vec<String> = open.into_iter().flatten().collect();
-        if main.pull_media.open == open {
-            return;
-        }
-        let gone = main.pull_media.shelf.keep_pages(&open);
-        main.pull_media.free(gone);
-        main.pull_media.open = open;
+        main.keep_pull_pictures(open.into_iter().flatten().collect());
     }
 }

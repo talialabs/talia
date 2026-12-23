@@ -251,6 +251,31 @@ fn a_commit_takes_the_message_and_the_chosen_files() {
     assert!(says(&runtime, "Committed abc1234. Start the horn"));
 }
 
+/// Return is a new line of the message, and the key the button names commits from the field.
+#[test]
+fn the_message_of_a_commit_has_lines_and_is_sent_with_the_key_of_the_button() {
+    let mut runtime = scene("commit");
+    click(&mut runtime, "commit-message");
+    let mut press = |key: rune::Key, command: bool| {
+        let mac = cfg!(target_os = "macos");
+        let mods = rune::Mods {
+            cmd: command,
+            ctrl: command && !mac,
+            logo: command && mac,
+            ..rune::Mods::default()
+        };
+        runtime.key(rune::KeyEvent { key, mods });
+        settle(&mut runtime);
+        runtime.find("commit-submit").is_some()
+    };
+    assert!(press(rune::Key::Text("Horn".to_owned()), false));
+    assert!(press(rune::Key::Enter, false));
+    assert!(press(rune::Key::Text("Louder".to_owned()), false));
+    assert!(!press(rune::Key::Enter, true));
+    let (_, payload) = started(&runtime);
+    assert_eq!(payload["commitMessage"], "Horn\nLouder");
+}
+
 #[test]
 fn a_failed_commit_says_why_and_keeps_its_message() {
     let mut runtime = scene("commit");
@@ -566,6 +591,7 @@ const QUESTION: &str = "Merge with 1 of 2 running?";
 #[test]
 fn a_merge_is_asked_for_twice_and_a_refusal_is_said() {
     let mut runtime = timed_pull();
+    click(&mut runtime, "pull-methods");
     click(&mut runtime, "pull-method:squash");
     click(&mut runtime, "pull-merge");
     assert!(says(&runtime, QUESTION));
@@ -596,7 +622,7 @@ fn a_merge_is_asked_for_twice_and_a_refusal_is_said() {
     assert_eq!(merge["mergeMethod"], "squash");
     assert_eq!(merge["expectedHeadSha"], "abc123");
     let refused = refusal(
-        "PullRequestError",
+        "PullRequestOperationError",
         r#"{"detail":"A required check has not passed."}"#,
     );
     answer(&mut runtime, "pullRequests.runAction", Err(refused));
@@ -829,7 +855,10 @@ fn a_confirmed_merge_waits_for_the_host_to_say_there_is_no_stack() {
     for (answered, merges) in [
         (Ok(Value::Null), 1),
         (Ok(json!({"id": "s", "layers": []})), 0),
-        (Err(refusal("PullRequestError", "No such luck.")), 0),
+        (
+            Err(refusal("PullRequestOperationError", "No such luck.")),
+            0,
+        ),
     ] {
         let mut runtime = timed_pull();
         click(&mut runtime, "pull-refresh");
@@ -893,15 +922,10 @@ fn nothing_of_a_confirmed_merge_is_asked_again_later_and_the_choice_stays() {
     });
     click(&mut runtime, "pull-merge");
     assert!(!asks_again(&runtime, "pullRequests.invalidate"));
-    runtime.click("pull-method:squash");
+    // What was confirmed is what stays chosen: the list of ways does not open.
+    runtime.click("pull-methods");
     settle(&mut runtime);
-    let marked: Vec<String> = { runtime.accessibility_tree().nodes.into_iter() }
-        .filter(|(_, node)| format!("{:?}", node.toggled()) == "Some(True)")
-        .filter_map(|(_, node)| node.label().map(str::to_owned))
-        .collect();
-    assert_eq!(marked, ["Merge"]);
-    let off = { runtime.elements().into_iter() }.filter(|one| one.role == "radio" && one.disabled);
-    assert_eq!(off.count(), 2);
+    assert!(runtime.find("pull-method:squash").is_none());
     answer(&mut runtime, "pullRequests.invalidate", Ok(Value::Null));
     assert!(!asks_again(&runtime, "pullRequests.detail"));
     answer(
@@ -1058,8 +1082,9 @@ fn the_second_press_sends_what_the_first_named_and_nothing_changes_meanwhile() {
     });
     pass(&mut runtime, 500);
     click(&mut runtime, "pull-merge");
-    runtime.click("pull-method:squash");
+    runtime.click("pull-methods");
     settle(&mut runtime);
+    assert!(runtime.find("pull-method:squash").is_none());
     answer_read(&mut runtime, Ok(pull_detail(json!({}))));
     let merge = asked(&runtime, "pullRequests.runAction").expect("the merge");
     assert_eq!(merge["mergeMethod"], "merge");

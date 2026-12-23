@@ -436,58 +436,60 @@ pub(crate) fn overlay(look: &Look, main: &Main) -> Option<[El; 2]> {
     Some(picker(look, main, detail, open, anchor))
 }
 
-/// The labels and who is asked to review, each with the button that changes them.
-pub(crate) fn people(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
-    let labels = detail.capabilities.labels == Some(true);
+/// The button that changes who is asked to review, and why it cannot be pressed.
+pub(crate) fn ask(look: &Look, main: &Main, detail: &Detail) -> (Option<El>, Option<El>) {
     let reviewers = &detail.capabilities.reviewers;
-    let reviewers = reviewers.request && reviewers.list_candidates;
-    if !labels && !reviewers && detail.labels.is_empty() && detail.reviewers.is_empty() {
+    let offered = reviewers.request && reviewers.list_candidates && main.pull_may_write();
+    let Some(page) = main.pull_key().filter(|_| offered) else {
+        return (None, None);
+    };
+    let allowed = detail.viewer_permissions.request_reviewers;
+    let button = picker_button(
+        look,
+        main,
+        &page,
+        Kind::Reviewers,
+        "pull-reviewers",
+        "Request a review",
+        allowed,
+    );
+    let why = (!allowed).then(|| {
+        let why = "Asking someone to review needs write access on this repository";
+        quiet(look, why.to_owned()).key("pull-reviewers-why")
+    });
+    (Some(button), why)
+}
+
+fn picker_button(
+    look: &Look,
+    main: &Main,
+    page: &str,
+    kind: Kind,
+    key: &'static str,
+    words: &'static str,
+    allowed: bool,
+) -> El {
+    let page = page.to_owned();
+    let button = Button::new(words)
+        .variant(ButtonVariant::Ghost)
+        .disabled(!allowed)
+        .on_press(move |app: &mut App| {
+            act(app, |main| main.toggle_pull_picker(&page, kind));
+        })
+        .build(&look.kit)
+        .key(key);
+    pane_view::opens(main, key, button)
+}
+
+/// The labels, with the button that changes them.
+pub(crate) fn people(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
+    let offered = detail.capabilities.labels == Some(true);
+    if !offered && detail.labels.is_empty() {
         return None;
     }
     let may = main.pull_may_write();
     let page = main.pull_key()?;
-    let line = |kind: Kind,
-                key: &'static str,
-                name: &str,
-                shown: Vec<El>,
-                offered: bool,
-                allowed: bool,
-                words: &'static str,
-                why: &str| {
-        let page = page.clone();
-        let change = (offered && may).then(|| {
-            let button = Button::new(words)
-                .variant(ButtonVariant::Ghost)
-                .disabled(!allowed)
-                .on_press(move |app: &mut App| {
-                    act(app, |main| main.toggle_pull_picker(&page, kind));
-                })
-                .build(&look.kit)
-                .key(key);
-            pane_view::opens(main, key, button)
-        });
-        let head = row()
-            .key(format!("{key}-row"))
-            .gap(8.0)
-            .items_center()
-            .child(text(name.to_owned()).font(TINY_MEDIUM).color(look.title))
-            .child(
-                row()
-                    .flex_wrap()
-                    .gap(6.0)
-                    .min_w(0.0)
-                    .grow(1.0)
-                    .children(shown),
-            )
-            .children(change);
-        let why = (offered && may && !allowed)
-            .then(|| quiet(look, why.to_owned()).key(format!("{key}-why")));
-        col()
-            .key(format!("{key}-part"))
-            .gap(4.0)
-            .child(head)
-            .children(why)
-    };
+    let allowed = detail.viewer_permissions.labels != Some(false);
     let chips = detail.labels.iter().map(|label| {
         row()
             .key(format!("pull-label:{}", label.name))
@@ -496,35 +498,42 @@ pub(crate) fn people(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
             .child(dot(look, label.color.as_deref()))
             .child(text(label.name.clone()).font(TINY).color(look.text))
     });
-    let logins = detail.reviewers.iter().map(|actor| {
-        text(actor.login.clone())
-            .key(format!("pull-reviewer:{}", actor.login))
-            .font(TINY)
-            .color(look.text)
+    let change = (offered && may).then(|| {
+        picker_button(
+            look,
+            main,
+            &page,
+            Kind::Labels,
+            "pull-labels",
+            "Change labels",
+            allowed,
+        )
     });
-    let permissions = &detail.viewer_permissions;
+    let head = row()
+        .key("pull-labels-row")
+        .gap(8.0)
+        .items_center()
+        .child(text("Labels").font(TINY_MEDIUM).color(look.title))
+        .child(
+            row()
+                .flex_wrap()
+                .gap(6.0)
+                .min_w(0.0)
+                .grow(1.0)
+                .children(chips),
+        )
+        .children(change);
+    let why = (offered && may && !allowed).then(|| {
+        let why = "Changing labels needs triage access on this repository";
+        quiet(look, why.to_owned()).key("pull-labels-why")
+    });
     Some(
-        card(look)
-            .key("pull-people")
-            .child(line(
-                Kind::Labels,
-                "pull-labels",
-                "Labels",
-                chips.collect(),
-                labels,
-                permissions.labels != Some(false),
-                "Change labels",
-                "Changing labels needs triage access on this repository",
-            ))
-            .child(line(
-                Kind::Reviewers,
-                "pull-reviewers",
-                "Reviewers",
-                logins.collect(),
-                reviewers,
-                permissions.request_reviewers,
-                "Request a review",
-                "Asking someone to review needs write access on this repository",
-            )),
+        card(look).key("pull-people").child(
+            col()
+                .key("pull-labels-part")
+                .gap(4.0)
+                .child(head)
+                .children(why),
+        ),
     )
 }
