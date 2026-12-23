@@ -264,6 +264,8 @@ fn loaded(app: &App, look: &Look, main: &Main, page: &Page, detail: &Detail) -> 
         .children(crate::pull_edit_view::people(look, main, detail))
         .child(
             col()
+                // Keyed, so that its buttons stay the same ones when a note comes in above.
+                .key("pull-about")
                 .children(runs(app, look, main, detail))
                 .child(description.key("pull-description")),
         )
