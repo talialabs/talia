@@ -3,7 +3,8 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::fs::{self, File};
-use std::io::{self, BufRead, BufReader, Read};
+use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom};
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -19,6 +20,40 @@ pub(crate) struct Saved {
     pub size: u64,
     pub modified: i64,
     pub read: Arc<Transcript>,
+    /// Where reading it stopped; none for one saved by an earlier run, and for
+    /// an archive.
+    pub position: Option<Box<Position>>,
+}
+
+/// Where reading a transcript stopped, to carry on from there once it has
+/// grown (`TranscriptParsePosition`).
+pub(crate) struct Position {
+    /// The device and inode: another file under the name starts anew.
+    file: (u64, u64),
+    /// The end of the last line that was whole.
+    offset: u64,
+    /// The bytes just before it, which a rewritten file does not have.
+    guard: Vec<u8>,
+    /// The reading of the lines before it.
+    format: Format,
+    /// How many of the records are of those lines.
+    records: usize,
+}
+
+/// `GUARD_LENGTH`
+const GUARD: u64 = 64;
+
+impl Position {
+    /// Whether `file` is what was read up to here, with more after it.
+    fn holds(&self, file: &mut File) -> io::Result<bool> {
+        let metadata = file.metadata()?;
+        if (metadata.dev(), metadata.ino()) != self.file {
+            return Ok(false);
+        }
+        let mut held = vec![0; self.guard.len()];
+        file.seek(SeekFrom::Start(self.offset - held.len() as u64))?;
+        Ok(file.read_exact(&mut held).is_ok() && held == self.guard)
+    }
 }
 
 /// What one transcript held.
@@ -43,6 +78,9 @@ pub(crate) struct Library {
     pub loaded: bool,
     /// Whether there is something to save.
     pub changed: bool,
+    /// An older version's file whose second file could not be read, and which
+    /// stays on disk for a later start.
+    pub unmerged: Option<String>,
     /// Counts the changes: an answer made before the last one is not given
     /// again. Read without the library held.
     pub generation: Arc<AtomicU64>,
@@ -137,29 +175,84 @@ impl Walk {
     }
 }
 
-fn read(path: &Path, provider: Provider, names: &mut Names) -> io::Result<Transcript> {
-    let file = BufReader::new(File::open(path)?);
-    let source: Box<dyn Read> = match path.to_string_lossy().ends_with(".zst") {
+/// Reads the transcript at `path`, carrying on from where `before` was read
+/// to if the file has only grown since.
+fn read(
+    path: &Path,
+    provider: Provider,
+    before: Option<&Saved>,
+    names: &mut Names,
+) -> io::Result<(Transcript, Option<Box<Position>>)> {
+    let compressed = path.to_string_lossy().ends_with(".zst");
+    let mut file = File::open(path)?;
+    let metadata = file.metadata()?;
+    let resume = before.filter(|before| metadata.len() > before.size);
+    let resume = match resume.and_then(|before| Some((before.position.as_deref()?, before))) {
+        Some((position, before)) if !compressed && position.holds(&mut file)? => {
+            Some((position, before))
+        }
+        _ => None,
+    };
+    let (mut offset, mut format, mut records) = match resume {
+        Some((position, before)) => (
+            position.offset,
+            position.format.clone(),
+            before.read.records[..position.records].to_vec(),
+        ),
+        None => (0, Format::of(provider), Vec::new()),
+    };
+    file.seek(SeekFrom::Start(offset))?;
+    let file = BufReader::new(file);
+    let source: Box<dyn Read> = match compressed {
         true => Box::new(zstd::Decoder::with_buffer(file)?),
         false => Box::new(file),
     };
     let mut source = BufReader::with_capacity(256 * 1024, source);
-    let (mut line, mut records) = (Vec::new(), Vec::new());
-    let mut format = Format::of(provider);
-    while source.read_until(b'\n', &mut line)? > 0 {
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        if source.read_until(b'\n', &mut line)? == 0 || line.last() != Some(&b'\n') {
+            break;
+        }
+        offset += line.len() as u64;
         if format.may_hold(&line) {
             format.feed(&line, names, &mut records);
         }
-        line.clear();
     }
     if provider == Provider::Grok {
         records = merged_within(records);
     }
+    let whole = records.len();
+    // A last line that is still being written is read on a copy, and read
+    // again with what follows it.
+    let mut ended = format.clone();
+    if !line.is_empty() && ended.may_hold(&line) {
+        ended.feed(&line, names, &mut records);
+    }
     records.shrink_to_fit();
-    Ok(Transcript {
+    let position = match offset > 0 && !compressed {
+        true => {
+            let mut file = File::open(path)?;
+            let metadata = file.metadata()?;
+            let mut guard = vec![0; offset.min(GUARD) as usize];
+            file.seek(SeekFrom::Start(offset - guard.len() as u64))?;
+            file.read_exact(&mut guard).ok().map(|()| {
+                Box::new(Position {
+                    file: (metadata.dev(), metadata.ino()),
+                    offset,
+                    guard,
+                    format,
+                    records: whole,
+                })
+            })
+        }
+        false => None,
+    };
+    let transcript = Transcript {
         records,
-        malformed: format.malformed(),
-    })
+        malformed: ended.malformed(),
+    };
+    Ok((transcript, position))
 }
 
 /// `dedupeWithinFile`: copies in one transcript are one record.
@@ -302,7 +395,7 @@ impl Library {
         if provider == Provider::OpenCode
             && let Some(root) = roots.first()
         {
-            return opencode::read(root, since, &mut self.databases, &mut self.names);
+            return opencode::read(root, since, kept, &mut self.databases, &mut self.names);
         }
         let exists = |root: &&PathBuf| root.try_exists().unwrap_or(true);
         let mut found = Folder {
@@ -344,8 +437,9 @@ impl Library {
                 archived.extend(original(&key.1));
                 continue;
             }
-            match read(&key.1, provider, &mut self.names) {
-                Ok(mut transcript) => {
+            let before = self.files.get(&key);
+            match read(&key.1, provider, before, &mut self.names) {
+                Ok((mut transcript, position)) => {
                     if let Some(saved) = self.files.get(&key) {
                         keep_speeds(&saved.read, &mut transcript);
                     }
@@ -355,6 +449,7 @@ impl Library {
                         size,
                         modified,
                         read: transcript,
+                        position,
                     };
                     archived.extend(original(&key.1));
                     self.files.insert(key, saved);
@@ -494,5 +589,52 @@ mod tests {
         fs::write(&file, "no longer an archive").expect("written");
         let folder = scan(&mut library, root.path());
         assert_eq!((records(&folder), folder.unread), (1, 1));
+    }
+
+    /// A line of `output` tokens.
+    fn used(output: u64) -> String {
+        LINE.replace(
+            r#""output_tokens":1"#,
+            &format!(r#""output_tokens":{output}"#),
+        )
+    }
+
+    fn outputs(library: &mut Library, root: &Path) -> Vec<u64> {
+        let folder = scan(library, root);
+        let records = folder.files.iter().flat_map(|file| file.records.iter());
+        records.map(|record| record.totals.output).collect()
+    }
+
+    #[test]
+    fn a_transcript_that_grew_is_read_from_where_it_stopped() {
+        let root = tempfile::tempdir().expect("a folder");
+        let file = root.path().join("a.jsonl");
+        let mut library = Library::default();
+        let start = [used(2), used(3)].concat();
+        fs::write(&file, &start).expect("written");
+        assert_eq!(outputs(&mut library, root.path()), [2, 3]);
+
+        // What was read is not looked at again but for the end of it: a
+        // change far above shows that. A line that is not whole yet counts,
+        // and counts once when it is.
+        let changed = start.replacen(r#""output_tokens":2"#, r#""output_tokens":9"#, 1);
+        let half = used(4);
+        let half = half.trim_end();
+        fs::write(&file, format!("{changed}{half}")).expect("written");
+        assert_eq!(outputs(&mut library, root.path()), [2, 3, 4]);
+        fs::write(&file, [changed.clone(), used(4), used(5)].concat()).expect("written");
+        assert_eq!(outputs(&mut library, root.path()), [2, 3, 4, 5]);
+
+        // Cut short: from the beginning.
+        fs::write(&file, &changed).expect("written");
+        assert_eq!(outputs(&mut library, root.path()), [9, 3]);
+        // Written anew and longer, with another end where it had stopped.
+        fs::write(&file, [used(6), used(7), used(8)].concat()).expect("written");
+        assert_eq!(outputs(&mut library, root.path()), [6, 7, 8]);
+        // Another file under the name.
+        let other = root.path().join("other");
+        fs::write(&other, [used(1), used(7), used(8), used(5)].concat()).expect("written");
+        fs::rename(&other, &file).expect("moved");
+        assert_eq!(outputs(&mut library, root.path()), [1, 7, 8, 5]);
     }
 }
