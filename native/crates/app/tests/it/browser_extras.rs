@@ -388,7 +388,11 @@ fn a_file_is_given_one_is_saved_and_a_password_lets_in() {
     });
 
     // The server takes a zoom and a size of the page, and says so.
-    runtime.click("browser-more-trigger");
+    let more = format!(
+        "browser-more:{}-trigger",
+        runtime.state.main().expect("the screen").pane_key()
+    );
+    runtime.click(&more);
     runtime.click("browser-zoom:in");
     until(&mut runtime, "the zoom", |runtime| {
         named(runtime, "Preview menu") && runtime.find("browser-zoom:in").is_some() && {

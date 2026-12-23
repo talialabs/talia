@@ -1,5 +1,5 @@
 // Writes expected/groups.json: how the web app groups the made-up projects of two servers
-// (`buildProjectGroups`, in its default mode), run from the web app's own code. Needs
+// (`buildProjectGroups`, by its default rule and by others), run from the web app's own code. Needs
 // `. scripts/upstream-env.sh`, then `node groups.mjs`.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -104,6 +104,48 @@ const CASES = {
   },
 };
 
+// The other grouping rules, over the cases where folders of a repository meet.
+const RULED = [
+  "one repository under two folder names",
+  "a folder of the repository, renamed",
+  "only folders of the repository",
+  "the top of the repository stands for it",
+  "a Windows folder written two ways",
+  "no repository, the same folder on both",
+  "the same folder of the repository on both",
+];
+
+CASES["the same folder of the repository on both"] = {
+  "env-a": [project("web", "web", "/a/lantern/web", repo("lantern", "/a/lantern"))],
+  "env-b": [
+    project("web", "web", "/b/lantern/web", repo("lantern", "/b/lantern")),
+    project("root", "lantern", "/b/lantern", repo("lantern", "/b/lantern")),
+  ],
+};
+
+const RULES = [
+  { sidebarProjectGroupingMode: "repository_path", sidebarProjectGroupingOverrides: {} },
+  { sidebarProjectGroupingMode: "separate", sidebarProjectGroupingOverrides: {} },
+  {
+    sidebarProjectGroupingMode: "repository",
+    sidebarProjectGroupingOverrides: {
+      "env-a:/a/lantern": "separate",
+      "env-a:/a/lantern/web": "repository_path",
+      "env-b:/b/lantern-main": "separate",
+    },
+  },
+  {
+    sidebarProjectGroupingMode: "separate",
+    sidebarProjectGroupingOverrides: {
+      "env-a:/a/lantern": "repository",
+      "env-b:/b/lantern": "repository",
+      "env-a:c:\\work\\lantern": "repository",
+    },
+  },
+];
+
+const DEFAULT = { sidebarProjectGroupingMode: "repository", sidebarProjectGroupingOverrides: {} };
+
 await withPackages(async (dir) => {
   const program = join(dir, "packages/client-runtime/program.mjs");
   writeFileSync(
@@ -114,13 +156,13 @@ import {
   isSubfolderOfRepositoryGroup,
 } from "./src/state/projectGrouping.ts";
 
-export const group = (servers, preferred) => {
+export const group = (servers, preferred, settings) => {
   const projects = Object.entries(servers).flatMap(([environmentId, list]) =>
     list.map((one) => ({ ...one, environmentId })));
   const named = (one) => one.environmentId + " " + one.id;
   return buildProjectGroups({
     projects,
-    settings: { sidebarProjectGroupingMode: "repository", sidebarProjectGroupingOverrides: {} },
+    settings,
     preferredEnvironmentId: preferred,
   }).map((group) => ({
     label: group.label,
@@ -139,15 +181,20 @@ export const group = (servers, preferred) => {
 `,
   );
   const { group } = await import(program);
-  const answers = Object.entries(CASES).flatMap(([name, servers]) =>
-    ["env-a", "env-b"].map((preferred) => ({
-      name,
-      preferred,
-      // As the server writes it: what is not there is left out.
-      servers: JSON.parse(JSON.stringify(servers)),
-      expected: group(servers, preferred),
-    })),
-  );
+  const answer = (name, preferred, settings) => ({
+    name,
+    preferred,
+    settings,
+    // As the server writes it: what is not there is left out.
+    servers: JSON.parse(JSON.stringify(CASES[name])),
+    expected: group(CASES[name], preferred, settings),
+  });
+  const answers = [
+    ...Object.keys(CASES).flatMap((name) =>
+      ["env-a", "env-b"].map((preferred) => answer(name, preferred, DEFAULT)),
+    ),
+    ...RULED.flatMap((name) => RULES.map((settings) => answer(name, "env-a", settings))),
+  ];
   writeFileSync(new URL("expected/groups.json", import.meta.url), `${JSON.stringify(answers, null, 1)}\n`);
   for (const one of answers) console.log(one.name, one.preferred, JSON.stringify(one.expected.map((g) => [g.label, g.representative])));
 });

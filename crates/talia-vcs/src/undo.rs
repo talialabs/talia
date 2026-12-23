@@ -791,7 +791,7 @@ fn locked_record(common: &Path, worktree: &Path) -> Option<PathBuf> {
 }
 
 /// For a shell.
-fn quoted(path: &Path) -> String {
+pub(crate) fn quoted(path: &Path) -> String {
     format!("'{}'", path.to_string_lossy().replace('\'', r"'\''"))
 }
 

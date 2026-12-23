@@ -64,9 +64,15 @@ pub fn page(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     let Some(detail) = detail(main).filter(|detail| !detail.url.is_empty()) else {
         return crate::git_actions::pull::view(look, main);
     };
-    let tab = main.pull_tab();
+    // A server that has guides switched off has no tab to show one.
+    let guides = main.pull_guides();
+    let tab = match main.pull_tab() {
+        Tab::Guide if !guides => Tab::Summary,
+        tab => tab,
+    };
     let body = match tab {
         Tab::Summary => crate::git_actions::pull::view(look, main),
+        Tab::Guide => crate::pull_guide_view::tab(look, main, detail),
         Tab::Timeline => crate::pull_timeline_view::tab(app, main, dark, detail),
         Tab::Code => code_tab(app, main, dark, wide, detail),
     };
@@ -74,11 +80,11 @@ pub fn page(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         .key("pull-tabbed")
         .grow(1.0)
         .min_h(0.0)
-        .child(tabs(look, tab, detail.capabilities.diff))
+        .child(tabs(look, tab, guides, detail.capabilities.diff))
         .child(body)
 }
 
-fn tabs(look: &Look, chosen: Tab, diff: bool) -> El {
+fn tabs(look: &Look, chosen: Tab, guides: bool, diff: bool) -> El {
     let one = |key: &'static str, words: &str, tab: Tab| {
         let on = tab == chosen;
         let line = row()
@@ -109,6 +115,7 @@ fn tabs(look: &Look, chosen: Tab, diff: bool) -> El {
         .items_center()
         .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
         .child(one("pull-tab-summary", "Summary", Tab::Summary))
+        .children(guides.then(|| one("pull-tab-guide", "Guide", Tab::Guide)))
         .child(one("pull-tab-timeline", "Timeline", Tab::Timeline))
         .children(diff.then(|| one("pull-tab-code", "Code", Tab::Code)))
 }
@@ -315,7 +322,7 @@ fn toolbar(look: &Look, main: &Main, detail: &Detail, tab: &Code) -> El {
     let commits = main.pull_commits();
     let scope = (!commits.is_empty()).then(|| {
         let words = scope_words(&commits, tab.commit());
-        row()
+        let button = row()
             .key("pull-code-scope")
             .role("button")
             .focusable(true)
@@ -345,7 +352,8 @@ fn toolbar(look: &Look, main: &Main, detail: &Detail, tab: &Code) -> El {
                     .max_w(200.0)
                     .min_w(0.0),
             )
-            .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted))
+            .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted));
+        pane_view::opens(main, "pull-code-scope", button)
     });
     let split = main.changes.split;
     let split_words = if split {
@@ -382,7 +390,9 @@ fn toolbar(look: &Look, main: &Main, detail: &Detail, tab: &Code) -> El {
                 .a11y_selected(split)
                 .on_press(|app: &mut App| act(app, Main::toggle_split)),
         )
-        .child(
+        .child(pane_view::opens(
+            main,
+            "pull-code-more",
             sign(
                 look,
                 "pull-code-more",
@@ -397,7 +407,7 @@ fn toolbar(look: &Look, main: &Main, detail: &Detail, tab: &Code) -> El {
                     main.pull_code.more = !main.pull_code.more;
                 });
             }),
-        )
+        ))
 }
 
 fn choice(look: &Look, key: String, words: String, on: bool) -> El {
@@ -548,7 +558,7 @@ fn menus(look: &Look, main: &Main, tab: &Code) -> Vec<El> {
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .anchored_backdrop(anchor)
+        .anchored_backdrop(pane_view::way_back(main, anchor))
         .on_press(|app: &mut App| {
             act(app, |main| {
                 main.pull_code.menu = None;
@@ -559,7 +569,12 @@ fn menus(look: &Look, main: &Main, tab: &Code) -> Vec<El> {
         .key("pull-code-menu")
         .role("menu")
         .label(label)
-        .anchored(anchor, rune::Side::Bottom, align, 4.0)
+        .anchored(
+            pane_view::way_back(main, anchor),
+            rune::Side::Bottom,
+            align,
+            4.0,
+        )
         .w(wide)
         .max_h(360.0)
         .scroll(ScrollSpec {
@@ -813,7 +828,9 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32, marks: bool) -> El {
             file.map_or_else(el, |(tab, file)| note(app.look(dark), tab, file))
         })
     })
-    .build(app, &look.kit);
+    .build(app, &look.kit)
+    // The keyboard stands on it as a whole.
+    .label("Changes");
     let diff = col()
         .key("pull-diff-files")
         .grow(1.0)

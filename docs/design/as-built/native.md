@@ -507,8 +507,11 @@ task).
   threads hide what it hides, and a layout an agent set on a server is taken
   once. Settings, Appearance, "Sidebar thread rows": press an item for what can be
   done with it, where the web app drags. A title of two lines is measured, so a
-  card grows with it. Missing: the sample cards of the web app's editor, and
-  draft cards do not follow the layout.
+  card grows with it. The editor draws the card being arranged and the web app's
+  sample threads (`client/src/glance/preview.rs`, the same mixes by seed as
+  upstream, with talia's own name in them; `row_samples_view.rs`), with
+  "Multiple environments" and "Randomize". Missing: the samples' width cannot be
+  dragged, and draft cards do not follow the layout.
 - Drafts (`app/src/app/threads/drafts.rs`, `drafts_view.rs`; the upstream file is
   `sidebar/SidebarDraftBlock.tsx`): a row for each new thread that something is
   written in, above the threads and not while searching; the latest begun first,
@@ -767,14 +770,18 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   `projectSettingsOverrides` holds it with `hold_project_entry`, since the server
   replaces it whole. The Lucide drawings are generated
   (`client/tests/upstream/project_icons.mjs`).
-- Missing on that page: the grouping rule of a checkout (the Checkouts part; one
-  server's checkouts of a repository are separate projects) and the projects of
-  other servers than the shown one.
+- The list has the projects of every paired server, the shown one's first, with
+  the server's name where there are several; a press opens the page on the
+  project's server (`App::open_project_page_on`). Unlike the web app, the list has
+  a row per checkout, not per group, and a page writes to its own checkout.
+- "Checkouts" (`project_setup_view/checkouts.rs`) gives every checkout of the
+  project's group its grouping rule, kept on the device as the web app's
+  `sidebarProjectGroupingMode` and `…Overrides` (`shell::groups::Rules`, checked
+  against upstream in `tests/upstream/groups.mjs`). The device's own rule is the
+  switch "Project grouping" (General, Sidebar): off is "separate", on is the mode
+  it was last on (`lastEnabledProjectGroupingMode`, the web app's local key).
 - The worktree commands are read when the page opens, after an approval and on a
   new connection; a read that failed has Retry.
-- Left of its review: `icon::of` takes the project of the server it is given: a
-  row of another server drawn with the shown one may carry the picture of a
-  project of the same id.
 - For tests: the folder of `Home::new()` is not a git repository until the test
   runs `git init`. A draft that holds an earlier worktree writes it into its row
   (`Draft::hold`), where the message field's lists read the folder.
@@ -887,7 +894,21 @@ against the web's code by `tests/upstream/pull_branch.mjs`),
   who may not is told why. While it is armed, "Merge now" stays.
 - A lost answer or a 5xx is said as "it may have been done", and the page is read
   again.
-- Not built: merging, arming or rebasing a whole stack.
+- Not built: merging, arming or rebasing a whole stack. A layer offers only
+  switching its auto-merge off, by the stack's number, and nothing while queued.
+
+From a pull request into a thread (`pull-ask`): `client/src/pull_ask.rs`,
+`app/src/app/pull_ask.rs` and `pull_ask_view.rs`.
+
+- "Ask a question" and "Explain this PR" write into the thread beside the page,
+  else into a new thread of the project; nothing is sent.
+- "Check out" opens a new thread's checkout dialog with the address in it, which
+  asks for the folder or a worktree. The web app has the two in a menu.
+- "Add to chat" under a remark of the conversation, a review of the Timeline and
+  a conversation of the Code tab, while a thread is beside: the pull request's
+  chip once, then the remark's. A forge's words are used ("MR").
+- Not built: the web's "Add to agent" of lines chosen in the diff; in a GitHub
+  review's chip, its link and the line comments it posted.
 
 The Code and Timeline tabs (`pull-code`): `client/src/pull_code*`,
 `client/src/pull_timeline.rs` (order of files, test files, folds, rows of the
@@ -932,7 +953,7 @@ timeline and body previews are held against the web's code by
 - Left out of this version: completion of names in a comment's field.
 - Left out of this version: dictation in it.
 - Left out of this version: the diff settings changing a tab that is open.
-- Not built in Timeline: "Add to chat", avatars, where it was scrolled to.
+- Not built in Timeline: avatars, where it was scrolled to.
 
 ## Project actions
 
@@ -1223,7 +1244,7 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 - Own model prices and mappings (`app/src/app/usage_rest.rs`,
   `usage_rest_view.rs`): what a field takes, what the table says and what a
   save sends are in `client/src/usage/prices.rs`, held against the web's code
-  by `tests/upstream/usage-prices.mjs`. One write at a time; after a broken
+  by `tests/upstream/usage-prices.mjs`. One save at a time; after a broken
   connection the edits stay and nothing is sent again by itself.
 - Period, metric and left-out providers are kept in this device's preferences
   (`client/src/usage/kept.rs`).
@@ -1237,12 +1258,15 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   `pinnedEnvironmentIds`; removing the machine drops it). Pinned ones come first
   once the list is opened again. Missing: the web app's pin shortcut on the
   highlighted row, and its pins' effect on its other pickers of machines.
+- "Apply to" of the price dialog chooses the machines written to, starting from
+  the page's choice. Each is written over its own connection, answers for itself
+  and only a failed one is written again ("Retry failed saves"); after a lost
+  answer it says so, never "failed". A machine that is not connected is named as
+  offline. While such a machine is chosen its prices are unknown and the cells
+  say "Unavailable", as the web app's do.
 - The price fields offer the model names seen in the sessions of the chosen
   machines, behind a button beside the field (the web uses `datalist`s).
 - Not built yet (web files under `apps/web/src/components/usage/` unless said):
-  - One price for several machines, with a result and a retry for each:
-    `UsagePriceOverrides.tsx`, `usagePriceTargets.ts`. `prices.rs` already
-    decides over several targets; `app/src/app/usage_rest.rs` gives it one.
   - Redeeming a reset credit (they are only counted; it spends a credit, so ask
     first and send once): `UsageLimits.tsx` (`useResetCredit`, `OUTCOME_TEXT`),
     `UsageLimitsPooled.tsx`, and `consumeResetCredit` in
@@ -1278,8 +1302,17 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   shows the download, cancels it, offers "Update Codex" and "Use existing CLI"; "Runtime" shows the three paths the
   server chose, read-only as in the web app. "Connect a ChatGPT account instead" in the add wizard adds an account.
   As in the web app, an instance on the existing CLI has no switch back: an account is added instead.
-  Not built: installing the CLI for the existing way (`ProviderSetupSection`, `provider.install` for other drivers),
-  and hiding the buttons from a session without `providers:manage` (the server refuses it).
+  Not built: installing the CLI for the existing way (`ProviderSetupSection`, `provider.install` for other drivers).
+- A session without `providers:manage` is told so ("Limited permissions"): "Add provider" and the sign-in card are
+  not drawn, the switches and the fields of an instance are shown and off, and "Usage providers" has no buttons.
+  Text generators have no "Add generator" and no menu, their switch is shown and off. Models are not locked as a
+  block: favourites, order and what the picker shows need only `settings:write`; a model of one's own needs the
+  right. A dialog or question open when the "no" arrives is closed. The answer is asked again when the settings
+  page opens and after a reconnect; the old one holds until the new one is there.
+- "Usage providers": the hubs and HTTP sources of `usageLimitSources`, added in the web app's two dialogs and
+  removed after a question (`client/src/usage_sources.rs`, the ids compared with the web app's code;
+  `app/usage_sources.rs`, `usage_sources_view.rs`). The key is in a secure field, or read from a secret provider,
+  and goes with the dialog. As in the web app a source cannot be edited: add its address again.
 - "Text generators" under the providers: add and edit in two steps (check the
   service's model list, then pick it for titles, commit messages or voice
   cleanup and test it), switch, remove after a question, list and refresh the
@@ -1367,7 +1400,7 @@ server, finds a thread by its server's name and searches the messages of each;
 a row of another server is a `Command::There`, which shows that server first.
 
 Not yet: with one server two checkouts of a repository are two projects (the web
-app joins them too); the grouping setting and the web's pinned and archived
+app joins them too); the web's pinned and archived
 projects and server filter; a group's settings page is the one project's; "New
 thread in" takes the shown thread's server or the group's own; "Send and go to
 next" and "Back" stay on one server. Message matches of several servers are
@@ -1413,7 +1446,8 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
   that is there records. "Test microphone" records ten seconds and plays them
   back, on this device only (`app/dictation/mic_test.rs`,
   `voice_mic_view.rs`); the microphone is closed when the page is left or
-  another one is preferred. Rows move with buttons, not by dragging. No real
+  another one is preferred. Rows move with their
+  buttons or by their handle (Escape puts a dragged one back). No real
   microphone or speaker was used by a test.
 - A provider's key is saved and removed from the same page
   (`dictation/keys.rs`, `app/dictation/key_form.rs`, `voice_keys_view.rs`). The
@@ -1442,7 +1476,13 @@ Page Voice also holds "Your dictionary" (this device; other spellings; at most 1
 switches translate (only where the server's model translates), silence filtering (off for OpenAI)
 and filler words; all go with each recording. Spellings are not brought to one Unicode form, as the
 web app does. The dictation shortcut's mode (Auto, Hold, Toggle) is chosen there too.
-Missing: cleanup, raw audio, the model test and the engine rows.
+"Clean up transcripts" (off until switched on, on this device) sends the transcript, at most 3 x 1024
+characters of the draft around the cursor, the dictionaries, the instructions (built in, or one's
+own) and the correction cue to the server's `post-process` route; "Skip cleanup" adds the words as
+heard. The draft is the one of when the recording began, as are the consent, instructions and
+cue. A dictated comment on a quote is cleaned the same way. No control for the cleanup model (a server
+setting).
+Missing: raw audio, the model test and the engine rows.
 
 Under it stands the "Shared dictionary" (the server's `speechProjectCustomWords`), and with a
 project picked in the page's head the "Project dictionary": it shows the server's list until the
@@ -1655,6 +1695,12 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   with `.focus_return(pane_view::way_back(main, key))`, the key of a box round the field or the
   grid with the pane in it. `tests/it/focus.rs` refuses the forms without a pane; layers and
   pages of the window are in its list, each with the reason.
+- A list hangs on the first of its key too: `.anchored("issue-actions", …)` in the right pane
+  opened over the left one, or was cut away. Wrap the button in `pane_view::opens(main, key,
+  button)` and hang the list on `pane_view::way_back(main, key)`; a `Menu` gets its name the
+  same way. A list whose being open is kept for the whole server (`main.issues`,
+  `main.devices`) is drawn only where `main.is_front()`. A page that moves into a pane needs
+  this for its lists (`pulls_view`, `saved_views_view`, the submenus of `issues_view`).
 - An edit of a queued message is kept with the drafts (`Unsent::editing`) through a
   quit and a new pairing, and comes back once the thread's queue is here: into the
   message while it waits, else into the field. It is still lost when its pane
@@ -1772,7 +1818,9 @@ The web app's other toasts with a button, and why each is not here:
   prompts are not opened, row 69), "Attach to chat" and "Copy path" (the preview
   browser takes no screenshots or recordings), "Copy command" (no triage),
   "Voice settings" (no raw audio option), "Open app" (no "use in another app"),
-  "Open guide" (no pull request guide), the app's own update (it has none).
+  the app's own update (it has none).
+- Missing too: the warning before sending an attached thread of another machine
+  (such a mention goes without its record; no way to attach one was found).
 - Not needed: "Copy message" (a refused message is put back into its field),
   "Open thread" after a retried first send (the thread keeps its id and "Open
   draft" is offered), "Copy" and "Save" in the browser (the desktop writes the
@@ -1808,7 +1856,21 @@ grapheme. No real screen reader has heard any of it: the tests read Rune's queue
 of announcements.
 
 A keybindings file the server cannot read is warned of once, with "Open
-keybindings.json".
+keybindings.json". Also said, as in the web app: a queued message cannot take
+`/side` with it, a long paste became a file (and which key keeps it in the
+words), a switch of the checkout that failed.
+
+Over the message field, the chosen provider that cannot be used as it stands is
+said with the way on (`client/src/sign_in.rs`, recorded from the web app's
+`ProviderStatusBanner.tsx`): not installed or signed out ("Set up …"), a version
+known to be broken or unsupported, no models, unavailable, limited ("Provider
+setup" or "Open terminal", and "Refresh").
+
+`tests/it/names.rs` goes over every scene: whatever can be pressed has a name, a
+field a name or a placeholder, a list its rows (a line alone that says there is
+nothing is no row), and a dialog holds the keyboard.
+The hover card and what stands within one pane are no such dialogs: the window
+beside them stays in use. A backdrop is hidden from a reader.
 
 #### A try with VoiceOver (for a person with a Mac)
 
@@ -2507,15 +2569,14 @@ Each is dimmed until the server has said the session may change it (`providers:m
 
 A setting is offered only when what it sets exists here. Missing, with whose row it is:
 
-- General: project grouping, project order, navigation entries (52). Join requests (T3 Connect).
+- General: project order, navigation entries (52). Join requests (T3 Connect).
   The language (the app is English). Time format, "show usage consumed", confirmations of
   archiving and unpinning: no row, not built.
 - Chat: rich text (51), image resizing, side chats' place (64), opening at your last message,
   tool calls in chat, screen reader announcements and window title (58).
 - Threads: project defaults (73).
 - Appearance but light/dark and word wrap: 55; thread details: 65.
-- Providers, also compact idle threads and usage providers: 72. Source control, all rows: 74.
-  Secrets: 76.
+- Providers: 72. Source control, all rows: 74. Secrets: 76.
   Worktree submodules, background activity, diagnostics, telemetry export: 77.
 - Maintenance: agent feedback is not drawn, the server offers agents none (it could send it
   nowhere). The git fetch interval is in the dialog of background activity.
@@ -2620,10 +2681,21 @@ A setting is offered only when what it sets exists here. Missing, with whose row
   that only a rewrite gives back. The rewrite asks first; without the right or the server's offer the
   command is there to copy. Unlike the web app it names only the machine shown (the web lists all
   connected ones), and says "talia" for the server. "Dismiss" is kept on the device.
-- Missing: the choice of machines or a project (belongs above the first section; `client/upkeep.rs`
-  reads only the machine's rules), the web's feedback row (it goes to another team). "Start from
-  remote" is also still on the Threads page,
-  which has the project picker; take it from there when Worktrees has one.
+- One project (`SCOPED_PAGES` has Worktrees and Maintenance): the picker in the head, a project's
+  cleanup as Inherit / Off / Custom (only for a server that says `projectWorktreeCleanup`), each
+  rule written with the whole set as the web app does. A setting only all projects share says "Set
+  for all projects" instead of its control. As in the web app, a project's Maintenance has no
+  "Artifacts and logs", "Delete now", last run or database notice.
+- One machine (`upkeep_view/picker.rs`, `App::settings_of_machine`): with more than one, the head of
+  Worktrees, Maintenance and Diagnostics names the machine shown. Picking another one switches the
+  window to it and opens the same page there. A question that waits to be confirmed is dropped when
+  the machine or the project changes, so it cannot delete somewhere else.
+- Unlike the web app there is no "All machines" and no level of one checkout.
+- Missing: Inherit does not say which rules of the machine then hold (nor does the web app); a
+  project's save that is lost with the connection says only the error; two machines of the same name
+  are told apart only in the open list.
+- Missing: the web's feedback row (talia sends no feedback). "Start from remote" is also still on
+  the Threads page.
 - Tried against a real server: the "unchanged" rule on a branch that was merged, and a worktree with
   an untracked file. "Pull request is merged" needs a forge and is not tried from this app. The
   Diagnostics page and a signal are tried only with made-up answers.
@@ -3130,3 +3202,20 @@ Missing: component names and source lines (upstream's react-grab), styles,
 marks, several elements, keys. Selector and styles are computed more simply
 than upstream's, and the record was not compared with upstream's code under
 Node.
+
+## The review guide of a pull request
+
+The Guide tab of a pull request's page (`app/pull_guide.rs`, `pull_guide_view.rs`,
+`client/src/pull_guide.rs`), there only when the server's setting "Review guides" is on: asking
+for a guide, waiting for it (asked every five seconds, also with another page open), "Open
+guide" on the notice that says how the run ended, the tour with the code of its excerpts and
+the letters of its notes, "J" and "K", and "Finish review" back to the Summary.
+
+Missing, against the web:
+
+- "Write guide" and "Rewrite guide" in the menu of the page's header: the page has no such
+  menu. Both are on the Guide tab.
+- Commenting on an excerpt's lines and asking about them.
+- The questions of a stop are words, not buttons.
+- "Also in this stop" opens a file on the Code tab; the web app folds it out in place.
+- At most 200 lines of one excerpt are drawn.

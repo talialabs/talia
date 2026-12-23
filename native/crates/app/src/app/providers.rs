@@ -726,6 +726,7 @@ impl Main {
                 self.providers.checks.clear();
             }
             self.leave_generators();
+            self.leave_usage_sources();
             return;
         }
         let picked = self.picked_provider();
@@ -1393,6 +1394,9 @@ impl Main {
     // Removing.
 
     pub fn ask_remove_provider(&mut self, instance: &str, driver: &str, reset: bool) {
+        if self.providers_read_only() {
+            return;
+        }
         let entry = self.provider_entry(instance, driver);
         let (title, said) = providers::removal_question(&entry, reset);
         self.providers.asking = Some(Asking {
@@ -1415,6 +1419,9 @@ impl Main {
     }
 
     pub fn remove_provider(&mut self, clock: f64, double_click: f64) {
+        if self.providers_read_only() {
+            return;
+        }
         let shown = self.providers.asking.as_ref().and_then(|one| one.shown);
         if !shown.is_some_and(|shown| clock - shown >= double_click.max(DOUBLE_CLICK)) {
             return;
@@ -1450,6 +1457,9 @@ impl Main {
     // Adding.
 
     pub fn open_add_provider(&mut self) {
+        if self.providers_read_only() {
+            return;
+        }
         self.providers.wizards += 1;
         let mut adding = Adding {
             number: self.providers.wizards,
@@ -1578,6 +1588,9 @@ impl Main {
 
     /// Adds the instance. With `sign_in` its sign-in opens when the server lists it.
     pub fn add_provider(&mut self, sign_in: bool) {
+        if self.providers_read_only() {
+            return;
+        }
         let wrong = self.new_id_error().is_some();
         let Some(adding) = &mut self.providers.adding else {
             return;

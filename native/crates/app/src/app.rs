@@ -94,9 +94,11 @@ pub mod project_setup;
 pub mod provider_models;
 pub mod providers;
 pub mod publish;
+pub mod pull_ask;
 pub mod pull_branch;
 pub mod pull_code;
 pub mod pull_edit;
+pub mod pull_guide;
 pub mod pull_lines;
 pub mod pull_review;
 pub(crate) mod pull_sharing;
@@ -152,6 +154,7 @@ pub mod upkeep;
 pub mod usage;
 pub mod usage_many;
 pub mod usage_rest;
+pub mod usage_sources;
 pub mod viewer;
 mod waking;
 pub mod ways;
@@ -413,6 +416,7 @@ pub struct Main {
     pub pull_review: pull_review::State,
     pub pull_talk: pull_talk::State,
     pub pull_branch: pull_branch::State,
+    pub pull_guide: pull_guide::State,
     pub pull_edit: pull_edit::State,
     pub issue_links: issue_links::State,
     pub links: links::State,
@@ -472,6 +476,7 @@ pub struct Main {
     pub snooze_options: snooze_options::State,
     pub providers: providers::State,
     pub generators: text_generators::State,
+    pub usage_sources: usage_sources::State,
     pub project_setup: project_setup::State,
     pub forges: forges::State,
     pub access: access::State,
@@ -1361,6 +1366,7 @@ impl Main {
                 beside: Arc::default(),
                 run: None,
                 changes: None,
+                no_repository: false,
                 details: Arc::default(),
                 catalog: Arc::default(),
                 branches: Arc::default(),
@@ -1409,6 +1415,7 @@ impl Main {
             pull_review: pull_review::State::default(),
             pull_talk: pull_talk::State::default(),
             pull_branch: pull_branch::State::default(),
+            pull_guide: pull_guide::State::default(),
             pull_edit: pull_edit::State::default(),
             issue_links: issue_links::State::default(),
             links: links::State::default(),
@@ -1465,6 +1472,7 @@ impl Main {
             snooze_options: snooze_options::State::default(),
             providers: providers::State::default(),
             generators: text_generators::State::default(),
+            usage_sources: usage_sources::State::default(),
             project_setup: project_setup::State::default(),
             forges: forges::State::default(),
             access: access::State::default(),
@@ -1642,6 +1650,7 @@ impl Main {
         self.reveal_thread();
         self.every_pane(|main| {
             main.load_shown_file();
+            main.start_drawn_terminals();
             main.follow_diff();
             main.follow_pull_code();
         });
