@@ -124,6 +124,14 @@ async fn all_of_it_goes_and_the_data_stays() {
         undo: true,
         yes: true,
     });
+    machine.run(undo.clone()).await.unwrap();
+    // What is root's is still there, because sudo failed half way.
+    let of_root = machine.around.root.join("etc/systemd/system");
+    let of_root = of_root.join("user-1000.slice.d/90-talia-protect.conf");
+    std::fs::create_dir_all(of_root.parent().unwrap()).unwrap();
+    std::fs::write(&of_root, "").unwrap();
+    let refused = machine.run(REMOVE).await.unwrap_err();
+    assert!(refused.to_string().contains("protect --undo"), "{refused}");
     machine.run(undo).await.unwrap();
     assert!(machine.unit().is_some() && apps.join("1111111/talia").exists());
 
@@ -190,7 +198,7 @@ async fn what_talia_did_not_install_stays() {
     )
     .unwrap();
     let refused = machine.run(REMOVE).await.unwrap_err();
-    assert!(refused.to_string().contains("Process 77 runs"), "{refused}");
+    assert!(refused.to_string().contains("Process 77 uses"), "{refused}");
     assert_eq!(left().len(), 8);
     std::fs::remove_dir_all(process).unwrap();
 
@@ -207,4 +215,151 @@ async fn what_talia_did_not_install_stays() {
     let said = machine.run(REMOVE).await.unwrap();
     assert!(said.contains("not installed"), "{said}");
     assert!(share.join("talia-app").exists() && elsewhere.join("VERSION").exists());
+}
+
+/// A process that somebody started.
+fn process(machine: &Machine, pid: u32, exe: &Path, arguments: &str) -> PathBuf {
+    let folder = machine.around.root.join(format!("proc/{pid}"));
+    std::fs::create_dir_all(&folder).unwrap();
+    symlink(exe, folder.join("exe")).unwrap();
+    symlink(machine.home(), folder.join("cwd")).unwrap();
+    std::fs::write(folder.join("cmdline"), arguments.replace(' ', "\0")).unwrap();
+    folder
+}
+
+#[tokio::test]
+async fn a_version_that_is_used_stays() {
+    let machine = machine();
+    machine.run(machine.install()).await.unwrap();
+    let apps = machine.home().canonicalize().unwrap();
+    let apps = apps.join(".local/share/talia-apps");
+    let all_there = || {
+        assert!(machine.unit().is_some());
+        assert!(apps.join("1111111/talia").exists() && apps.join("2222222/talia").exists());
+    };
+    // Another talia that shows the web app of a version.
+    std::fs::create_dir(apps.join("1111111/web")).unwrap();
+    for arguments in [
+        "talia serve --static-dir .local/share/talia-app/../1111111/web",
+        "talia serve --static-dir=.local/share/talia-apps/1111111/web --port 1",
+    ] {
+        let other = process(&machine, 77, Path::new("/bin/true"), arguments);
+        let refused = machine.run(REMOVE).await.unwrap_err().to_string();
+        assert!(refused.contains("Process 77 uses"), "{refused}");
+        assert!(refused.contains("1111111/web"), "{refused}");
+        all_there();
+        std::fs::remove_dir_all(other).unwrap();
+    }
+    // While `scripts/install` works.
+    let lock = std::fs::File::open(apps.join(".lock")).unwrap();
+    rustix::fs::flock(&lock, rustix::fs::FlockOperation::LockExclusive).unwrap();
+    let refused = machine.run(REMOVE).await.unwrap_err().to_string();
+    assert!(refused.contains("being installed just now"), "{refused}");
+    all_there();
+    drop(lock);
+    // One of the service ends with it. This one does not.
+    let own = process(&machine, 78, &apps.join("2222222/talia"), "talia serve");
+    let group = "0::/user.slice/user-1000.slice/user@1000.service/app.slice/talia.service\n";
+    std::fs::write(own.join("cgroup"), group).unwrap();
+    let refused = machine.run(REMOVE).await.unwrap_err().to_string();
+    assert!(
+        refused.starts_with("The service is removed. Process 78 uses"),
+        "{refused}"
+    );
+    assert!(machine.unit().is_none() && apps.join("2222222/talia").exists());
+    std::fs::remove_dir_all(own).unwrap();
+    machine.run(REMOVE).await.unwrap();
+    assert!(!apps.exists());
+}
+
+thread_local! {
+    static COMES: std::cell::RefCell<PathBuf> = const { std::cell::RefCell::new(PathBuf::new()) };
+}
+
+#[tokio::test]
+async fn only_what_was_shown_goes() {
+    let mut machine = machine();
+    machine.run(machine.install()).await.unwrap();
+    let version = machine.home().join(".local/share/talia-apps/1111111");
+    COMES.set(version.join("notes"));
+    machine.around.ask = |_, _| {
+        COMES.with_borrow(|path| std::fs::write(path, "x")).unwrap();
+        Answer::Said(true)
+    };
+    let ask = Command::RemoveAll { yes: false };
+    let refused = machine.run(ask).await.unwrap_err().to_string();
+    assert!(refused.contains("has changed meanwhile"), "{refused}");
+    assert!(machine.unit().is_some() && version.join("talia").exists());
+    std::fs::remove_file(version.join("notes")).unwrap();
+
+    // The data lies in a version, through a link.
+    std::fs::create_dir_all(version.join("web/data")).unwrap();
+    std::fs::rename(machine.base_dir(), machine.home().join("before")).unwrap();
+    symlink(version.join("web/data"), machine.base_dir()).unwrap();
+    let refused = machine.run(REMOVE).await.unwrap_err().to_string();
+    assert!(refused.contains("Move it first"), "{refused}");
+    assert!(machine.unit().is_some() && version.join("web/data").exists());
+}
+
+#[tokio::test]
+async fn an_older_installation_goes_too() {
+    let machine = Machine::new();
+    let share = machine.home().join(".local/share");
+    let app = share.join("talia-app");
+    std::fs::write(app.join("VERSION"), "talia 1111111\n").unwrap();
+    // Somebody's repository in it.
+    std::fs::create_dir_all(app.join("web/.git")).unwrap();
+    machine.run(REMOVE).await.unwrap();
+    assert!(app.join("talia").exists());
+    std::fs::remove_dir(app.join("web/.git")).unwrap();
+    machine.run(REMOVE).await.unwrap();
+    assert_eq!(std::fs::read_dir(share).unwrap().count(), 0);
+}
+
+#[tokio::test]
+async fn the_service_of_another_home_stays() {
+    let machine = machine();
+    machine.run(machine.install()).await.unwrap();
+    let own = machine.unit().unwrap();
+    // The same home by another name is this one.
+    let link = machine.bin().with_file_name("linked");
+    symlink(machine.home(), &link).unwrap();
+    let home = machine.home().display().to_string();
+    machine.write_unit(&own.replace(&home, &link.display().to_string()));
+    machine.run(Command::Status).await.unwrap();
+
+    let other = own.replace(&home, "/somebody");
+    machine.write_unit(&other);
+    for command in [
+        Command::Status,
+        Command::Stop,
+        Command::Restart,
+        Command::Uninstall,
+        machine.install(),
+    ] {
+        let refused = machine.run(command).await.unwrap_err().to_string();
+        assert!(refused.contains("belongs to another home"), "{refused}");
+    }
+    told();
+    std::fs::remove_file(machine.base_dir().join("userdata/server-runtime.json")).unwrap();
+    machine.run(REMOVE).await.unwrap();
+    let told = told();
+    assert!(
+        told.contains("stays: it is of another home, and runs /somebody/"),
+        "{told}"
+    );
+    assert_eq!(machine.unit(), Some(other));
+    assert!(!machine.home().join(".local/share/talia-apps").exists());
+}
+
+#[tokio::test]
+async fn lines_of_the_user_that_go_are_named() {
+    let machine = machine();
+    machine.run(machine.install()).await.unwrap();
+    let own = machine.unit().unwrap();
+    machine.write_unit(&own.replace("[Service]\n", "[Service]\nNice=5\n"));
+    told();
+    machine.run(Command::Uninstall).await.unwrap();
+    let told = told();
+    assert!(told.contains("go with the unit file: Nice=5"), "{told}");
 }

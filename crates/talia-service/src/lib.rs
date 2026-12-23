@@ -307,6 +307,18 @@ impl<'a> Service<'a> {
 }
 
 impl Service<'_> {
+    /// Whether the process ends with the service.
+    async fn has(&self, pid: u32) -> bool {
+        let cgroup = self.around.root.join(format!("proc/{pid}/cgroup"));
+        std::fs::read_to_string(cgroup).is_ok_and(|cgroup| is_inside(&cgroup))
+            || self.manager.has_below(pid).await
+            || self
+                .manager
+                .state()
+                .await
+                .is_ok_and(|state| state.pid == Some(pid))
+    }
+
     fn program(&self) -> PathBuf {
         self.around.program()
     }
@@ -326,9 +338,34 @@ impl Service<'_> {
         Some(one_line(&(self.around.version_of)(&program)))
     }
 
-    /// The installed unit. An error for one that `install` did not write.
+    /// The program of a service that belongs to another home. The manager is the
+    /// user's, whatever `HOME` says: a talia that is tried with a home of its own
+    /// sees the real service.
+    fn of_another_home(&self) -> Option<PathBuf> {
+        let text = std::fs::read_to_string(self.manager.unit()).ok()?;
+        unit::read(&text)?;
+        let program = unit::program(&text)?;
+        let real = |program: &Path| {
+            let home = program.ancestors().nth(4)?;
+            home.canonicalize().ok()
+        };
+        let own = self.program();
+        let is_same = program == own || real(&program).is_some_and(|it| Some(it) == real(&own));
+        (!is_same).then_some(program)
+    }
+
+    /// The installed unit. An error for one that `install` did not write, and for
+    /// one of another home.
     fn installed(&self) -> Result<Option<Install>, Refused> {
         let path = self.manager.unit();
+        if let Some(program) = self.of_another_home() {
+            return Err(Refused(format!(
+                "The talia service of this user belongs to another home: it runs {}, and HOME is \
+                 {}. Nothing was changed.",
+                program.display(),
+                self.around.home.display()
+            )));
+        }
         match std::fs::read_to_string(&path) {
             Ok(text) => unit::read(&text).map(Some).ok_or_else(|| {
                 Refused(format!(
@@ -485,10 +522,12 @@ impl Service<'_> {
         write().map_err(|error| Refused(format!("Could not write {}: {error}", path.display())))
     }
 
-    /// What a new unit file does to lines that this version did not write, or
-    /// that somebody took out. None: nothing.
-    fn rewritten(&self, before: &Install, old: &str) -> Option<String> {
-        let written = self.manager.render(&self.program(), before).ok()?;
+    /// The lines of a unit file that this version would not write, and those that
+    /// somebody took out.
+    fn own_lines(&self, before: &Install, old: &str) -> (String, String) {
+        let Ok(written) = self.manager.render(&self.program(), before) else {
+            return Default::default();
+        };
         let says = |line: &&str| !line.is_empty() && !line.starts_with(['#', ';', '[']);
         let lines = |text: &str, other: &str| {
             let there: Vec<&str> = other.lines().map(str::trim).collect();
@@ -496,7 +535,12 @@ impl Service<'_> {
             let own: Vec<&str> = own.filter(|line| !there.contains(line)).collect();
             own.join(", ")
         };
-        let (gone, back) = (lines(old, &written), lines(&written, old));
+        (lines(old, &written), lines(&written, old))
+    }
+
+    /// What a new unit file does to them. None: nothing.
+    fn rewritten(&self, before: &Install, old: &str) -> Option<String> {
+        let (gone, back) = self.own_lines(before, old);
         if gone.is_empty() && back.is_empty() {
             return None;
         }
@@ -893,7 +937,12 @@ impl Service<'_> {
     }
 
     /// Stops the service and removes it, without a word of what then.
-    async fn take_out(&self) -> Result<(), Refused> {
+    async fn take_out(&self, options: &Install) -> Result<(), Refused> {
+        let old = std::fs::read_to_string(self.manager.unit()).unwrap_or_default();
+        let (gone, _) = self.own_lines(options, &old);
+        if !gone.is_empty() {
+            (self.around.progress)(&format!("Lines of your own go with the unit file: {gone}."));
+        }
         if self.manager.state().await?.is_up() {
             (self.around.progress)("Stopping talia ...");
         }
@@ -917,7 +966,7 @@ impl Service<'_> {
         let Some(options) = self.installed()? else {
             return Ok("talia is not installed as a service. Nothing was changed.\n".to_owned());
         };
-        self.take_out().await?;
+        self.take_out(&options).await?;
         let protected = match self.is_protected() {
             true => format!(
                 "\nThe settings of `service protect` are still there. `{}` removes them.\n",

@@ -168,7 +168,8 @@ fn is_version(folder: &Path) -> bool {
     (is_half || says_so) && is_plain(folder, &PARTS)
 }
 
-/// Whether nothing is in `folder` but `parts`, and no database anywhere in it.
+/// Whether nothing is in `folder` but `parts`, and nowhere in it a database or
+/// a repository of somebody.
 fn is_plain(folder: &Path, parts: &[&str]) -> bool {
     let Ok(entries) = std::fs::read_dir(folder) else {
         return false;
@@ -180,7 +181,8 @@ fn is_plain(folder: &Path, parts: &[&str]) -> bool {
         let name = entry.file_name().to_string_lossy().into_owned();
         let is_known = parts.is_empty() || parts.contains(&name.as_str());
         let is_folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
-        is_known && !name.contains(".sqlite") && (!is_folder || is_plain(&entry.path(), &[]))
+        let is_somebodys = name.contains(".sqlite") || name.ends_with(".db") || name == ".git";
+        is_known && !is_somebodys && (!is_folder || is_plain(&entry.path(), &[]))
     })
 }
 
@@ -189,6 +191,7 @@ fn could_not(path: &Path, error: &std::io::Error) -> Refused {
 }
 
 /// What there is to remove.
+#[derive(PartialEq, Eq)]
 struct Found {
     command: Option<PathBuf>,
     /// The link `talia-app`, or the version itself, as older installations have it.
@@ -220,10 +223,13 @@ fn find(around: &Around) -> Found {
     };
     let mut found = Found {
         command: is_ours(around, &command).then_some(command),
-        app: is_app.then_some(app),
+        app: is_app.then(|| app.clone()),
         versions: Vec::new(),
         others: Vec::new(),
     };
+    if !is_app && is_there(&app) {
+        found.others.push(app);
+    }
     for entry in std::fs::read_dir(apps).into_iter().flatten().flatten() {
         let path = entry.path();
         if path.file_name().is_some_and(|name| name == ".lock") {
@@ -239,86 +245,144 @@ fn find(around: &Around) -> Found {
     found
 }
 
-/// A process that runs one of `folders`' programs.
-fn runs_from(around: &Around, folders: &[PathBuf]) -> Option<(u32, PathBuf)> {
+/// What a process has open of an installed version: its program, or the web app
+/// that `--static-dir` names.
+struct User {
+    pid: u32,
+    what: PathBuf,
+}
+
+/// The processes that need what is in `folders`.
+fn users_of(around: &Around, folders: &[PathBuf]) -> Vec<User> {
     let folders: Vec<PathBuf> = folders
         .iter()
         .filter_map(|folder| folder.canonicalize().ok())
         .collect();
-    let own = std::process::id();
-    let is_there = |(pid, program): &(u32, PathBuf)| {
-        *pid != own && folders.iter().any(|folder| program.starts_with(folder))
+    let used = |path: PathBuf| {
+        let real = path.canonicalize().unwrap_or(path);
+        let is_below = folders.iter().any(|folder| real.starts_with(folder));
+        is_below.then_some(real)
     };
-    if around.launchd {
-        // It says the path that was started, which can lead through links.
-        let ran = std::process::Command::new("ps")
-            .args(["-axo", "pid=,comm="])
-            .output();
-        let said = ran.map(|ran| ran.stdout).unwrap_or_default();
-        return String::from_utf8_lossy(&said)
-            .lines()
-            .filter_map(|line| {
-                let (pid, program) = line.trim().split_once(' ')?;
-                let program = Path::new(program.trim()).canonicalize().ok()?;
-                Some((pid.parse().ok()?, program))
-            })
-            .find(is_there);
-    }
-    std::fs::read_dir(around.root.join("proc"))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|entry| {
-            let pid = entry.file_name().to_str()?.parse().ok()?;
-            Some((pid, std::fs::read_link(entry.path().join("exe")).ok()?))
+    let of_arguments = |arguments: &[String], cwd: &Path| {
+        arguments.iter().enumerate().find_map(|(at, word)| {
+            let folder = match word.strip_prefix("--static-dir")? {
+                "" => arguments.get(at + 1)?,
+                rest => rest.strip_prefix('=')?,
+            };
+            used(cwd.join(folder))
         })
-        .find(is_there)
+    };
+    let own = std::process::id();
+    let mut users = Vec::new();
+    if around.launchd {
+        // The path that was started, which can lead through links. A folder
+        // with a space or without its beginning is not seen in the arguments.
+        for ask in ["pid=,comm=", "pid=,args="] {
+            let ran = std::process::Command::new("ps")
+                .args(["-axww", "-o", ask])
+                .output();
+            let said = ran.map(|ran| ran.stdout).unwrap_or_default();
+            for line in String::from_utf8_lossy(&said).lines() {
+                let Some((pid, rest)) = line.trim().split_once(' ') else {
+                    continue;
+                };
+                let what = match ask {
+                    "pid=,comm=" => used(PathBuf::from(rest.trim())),
+                    _ => {
+                        let words: Vec<String> = rest.split(' ').map(str::to_owned).collect();
+                        of_arguments(&words, Path::new("/"))
+                    }
+                };
+                if let (Ok(pid), Some(what)) = (pid.parse(), what) {
+                    users.push(User { pid, what });
+                }
+            }
+        }
+    } else {
+        for entry in std::fs::read_dir(around.root.join("proc"))
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let Some(pid) = entry.file_name().to_str().and_then(|pid| pid.parse().ok()) else {
+                continue;
+            };
+            let program = std::fs::read_link(entry.path().join("exe"));
+            let cwd = std::fs::read_link(entry.path().join("cwd")).unwrap_or_default();
+            let arguments = std::fs::read(entry.path().join("cmdline")).unwrap_or_default();
+            let arguments: Vec<String> = arguments
+                .split(|byte| *byte == 0)
+                .map(|word| String::from_utf8_lossy(word).into_owned())
+                .collect();
+            let what = program.ok().and_then(used);
+            if let Some(what) = what.or_else(|| of_arguments(&arguments, &cwd)) {
+                users.push(User { pid, what });
+            }
+        }
+    }
+    users.retain(|user| user.pid != own);
+    users
+}
+
+fn in_use(user: &User) -> Refused {
+    Refused(format!(
+        "Process {} uses {}. Stop it first, then run this again.",
+        user.pid,
+        user.what.display()
+    ))
+}
+
+/// Keeps `scripts/install` out while it is held.
+fn lock(around: &Around) -> Result<Option<std::fs::File>, Refused> {
+    let Ok(lock) = std::fs::File::open(around.home.join(APPS).join(".lock")) else {
+        return Ok(None);
+    };
+    let operation = rustix::fs::FlockOperation::NonBlockingLockExclusive;
+    rustix::fs::flock(&lock, operation).map_err(|_| {
+        Refused("A version of talia is being installed just now. Try again after it.".into())
+    })?;
+    Ok(Some(lock))
 }
 
 fn remove(around: &Around, found: &Found) -> Result<(), Refused> {
-    let apps = around.home.join(APPS);
-    let lock_file = apps.join(".lock");
-    let lock = std::fs::File::open(&lock_file);
-    if let Ok(lock) = &lock {
-        let operation = rustix::fs::FlockOperation::NonBlockingLockExclusive;
-        rustix::fs::flock(lock, operation).map_err(|_| {
-            Refused("A version of talia is being installed just now. Try again after it.".into())
-        })?;
+    for folder in &found.versions {
+        remove_version(around, folder)?;
     }
-    let all: Vec<PathBuf> = found.app.iter().chain(&found.versions).cloned().collect();
-    if let Some((pid, program)) = runs_from(around, &all) {
-        return Err(Refused(format!(
-            "Process {pid} runs {}. Stop it first, then run this again.",
-            program.display()
-        )));
-    }
-    // Somebody can have changed any of them while the question was open.
-    if let Some(file) = &found.command
-        && is_ours(around, file)
-    {
-        std::fs::remove_file(file).map_err(|error| could_not(file, &error))?;
-    }
+    // Last, so that all of it is found again when something above fails.
     if let Some(app) = &found.app {
         match is_link(app) {
             true => std::fs::remove_file(app).map_err(|error| could_not(app, &error))?,
-            false => remove_version(app)?,
+            false => remove_version(around, app)?,
         }
     }
-    for folder in &found.versions {
-        remove_version(folder)?;
+    if let Some(file) = &found.command {
+        std::fs::remove_file(file).map_err(|error| could_not(file, &error))?;
     }
-    if lock.is_ok() && found.others.is_empty() {
-        let _ = std::fs::remove_file(&lock_file);
+    let apps = around.home.join(APPS);
+    let is_empty = |entry: std::fs::DirEntry| entry.file_name() == ".lock";
+    let entries = std::fs::read_dir(&apps).into_iter().flatten().flatten();
+    if entries.into_iter().all(is_empty) {
+        let _ = std::fs::remove_file(apps.join(".lock"));
         let _ = std::fs::remove_dir(&apps);
     }
     Ok(())
 }
 
-fn remove_version(folder: &Path) -> Result<(), Refused> {
-    if !is_version(folder) {
-        return Ok(());
-    }
-    std::fs::remove_dir_all(folder).map_err(|error| could_not(folder, &error))
+/// Under the name of half a version in `talia-apps` first, as `scripts/install`
+/// does: what is left after a failure is then known for what it is.
+fn remove_version(around: &Around, folder: &Path) -> Result<(), Refused> {
+    let name = folder.file_name().unwrap_or_default().to_string_lossy();
+    let apps = around.home.join(APPS);
+    let remove = || {
+        if name.starts_with('.') {
+            return std::fs::remove_dir_all(folder);
+        }
+        std::fs::create_dir_all(&apps)?;
+        let half = apps.join(format!(".{name}.installing"));
+        std::fs::rename(folder, &half)?;
+        std::fs::remove_dir_all(half)
+    };
+    remove().map_err(|error| could_not(folder, &error))
 }
 
 /// `talia uninstall`.
@@ -330,7 +394,12 @@ pub(crate) async fn uninstall(around: &Around, yes: bool) -> Result<String, Refu
         }
         Err(_) => None,
     };
-    if around.inside || service.as_ref().is_some_and(|service| service.inside) {
+    let other = service.as_ref().and_then(Service::of_another_home);
+    let service = service.filter(|_| other.is_none());
+    if service
+        .as_ref()
+        .map_or(around.inside, |service| service.inside)
+    {
         return Err(Refused(
             "This runs inside talia, and would end before it is done. Run it in a terminal of \
              your own, over SSH for example."
@@ -363,13 +432,30 @@ pub(crate) async fn uninstall(around: &Around, yes: bool) -> Result<String, Refu
             running.by_hand()
         )));
     }
+    let folders: Vec<PathBuf> = found.app.iter().chain(&found.versions).cloned().collect();
+    if let Ok(data) = data.canonicalize()
+        && let Some(around_it) = folders.iter().find(|folder| {
+            let real = folder.canonicalize();
+            real.is_ok_and(|folder| data.starts_with(folder))
+        })
+    {
+        return Err(Refused(format!(
+            "Your data is in {}, which is part of {}. Move it first. Nothing was changed.",
+            data.display(),
+            around_it.display()
+        )));
+    }
     let mut lines = String::from("This removes:");
     if options.is_some() {
         lines.push_str("\n  the service, which is stopped first");
     }
     let all = found.command.iter().chain(&found.app);
     for path in all.chain(&found.versions) {
-        lines.push_str(&format!("\n  {}", path.display()));
+        let with = match path.join("web-redesign").exists() && !is_link(path) {
+            true => ", with its web-redesign",
+            false => "",
+        };
+        lines.push_str(&format!("\n  {}{with}", path.display()));
     }
     lines.push_str(&format!(
         "\nYour projects, threads and settings stay in {}.",
@@ -379,6 +465,12 @@ pub(crate) async fn uninstall(around: &Around, yes: bool) -> Result<String, Refu
         lines.push_str(&format!(
             "\n{} stays too: it is no version of talia, or has something else in it.",
             path.display()
+        ));
+    }
+    if let Some(program) = &other {
+        lines.push_str(&format!(
+            "\nThe talia service of this user stays: it is of another home, and runs {}.",
+            program.display()
         ));
     }
     (around.progress)(&lines);
@@ -397,10 +489,37 @@ pub(crate) async fn uninstall(around: &Around, yes: bool) -> Result<String, Refu
             }
         }
     }
-    if let Some(service) = &service
-        && options.is_some()
-    {
-        service.take_out().await?;
+    // From here on no version is installed, and all of it is as it was shown.
+    let _lock = lock(around)?;
+    let now = match &service {
+        Some(service) => service.installed()?,
+        None => None,
+    };
+    if now != options || find(around) != found {
+        return Err(Refused(
+            "What is installed has changed meanwhile. Nothing was changed: run this again."
+                .to_owned(),
+        ));
+    }
+    // Before the service goes, because it says where the data is.
+    for user in users_of(around, &folders) {
+        let is_service = match (&service, &options) {
+            (Some(service), Some(_)) => service.has(user.pid).await,
+            _ => false,
+        };
+        if !is_service {
+            return Err(in_use(&user));
+        }
+    }
+    if let (Some(service), Some(options)) = (&service, &options) {
+        service.take_out(options).await?;
+    }
+    if let Some(user) = users_of(around, &folders).first() {
+        let gone = match options {
+            Some(_) => "The service is removed. ",
+            None => "",
+        };
+        return Err(Refused(format!("{gone}{}", in_use(user))));
     }
     remove(around, &found)?;
     let command = around.home.join(BIN).join(NAME);

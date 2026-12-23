@@ -25,7 +25,8 @@ pub fn other_server(world: &World, pid: u32, started: u64, change: impl Fn(&mut 
 
 fn records(world: &World) -> usize {
     let folder = world.systemd.state_dir().join("agent-scopes");
-    fs::read_dir(folder).unwrap().count()
+    let files = fs::read_dir(folder).unwrap().map(|file| file.unwrap());
+    files.filter(|file| file.file_name() != "on").count()
 }
 
 fn with_leftovers() -> (World, String) {
@@ -66,6 +67,15 @@ async fn what_a_dead_server_left_is_stopped_once() {
     assert_eq!(world.ends(), stop_of(&slice));
     // Only this server's own record is left.
     assert_eq!(records(&world), 1);
+}
+
+/// `talia service protect` reads it.
+#[tokio::test]
+async fn a_server_says_that_its_agents_are_in_scopes() {
+    let world = World::new();
+    world.agent("a").await.unit.unwrap();
+    let on = world.systemd.state_dir().join("agent-scopes/on");
+    assert_eq!(fs::read_to_string(on).unwrap(), "4242");
 }
 
 #[tokio::test]

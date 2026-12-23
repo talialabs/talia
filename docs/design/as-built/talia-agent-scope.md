@@ -62,7 +62,9 @@ runs the same scenarios with the same scripts, and only the names may differ. `t
   a limit of its own (all memory but 4 GB, or three quarters), so both together are not limited to that.
 - Every launch first makes a short scope around `true`, so that an agent starts without a scope when systemd
   has gone away in the meantime. Upstream's agent then fails.
-- Without systemd a program starts exactly as before; upstream still raises its OOM score through a shell.
+- Without systemd a program starts exactly as before; upstream still raises its OOM score through a shell. A
+  server with a negative score (`talia service protect`) takes 100 instead when scopes are off, because agents
+  would have the same. When they are on, `agent-scopes/on` holds its process id: `protect` looks for it.
 - No agent and no terminal gets `TALIA_AGENT_SCOPES`, in a scope or not: a talia started there has it off.
 - Every scope has a description (`talia-claude`). Without one `systemd-run` puts the whole command line there and
   systemd writes it to the journal; Claude's has the user's settings in it, with any key in their `env`.

@@ -15,7 +15,7 @@ use crate::command::{self, Scoped};
 use crate::end::Ender;
 use crate::limits::{Memory, PARENT_PROPERTIES, SCOPE_OPTIONS};
 use crate::names;
-use crate::owner::Owners;
+use crate::owner::{self, Owners};
 use crate::systemd::{self, ControlGroups, Env, Programs, ScopeState, Status};
 
 /// How long the server's start waits for all that is asked at the start. After
@@ -278,6 +278,7 @@ impl Scopes {
             Ok(systemd) => Some(systemd),
             Err(why) => {
                 tracing::warn!("Agent scopes are off: {why}");
+                owner::take_usual_score(&self.host.proc, self.host.pid);
                 None
             }
         }
@@ -331,6 +332,9 @@ impl Scopes {
             has_oom_policy,
             "Agent scopes are on"
         );
+        if let Err(error) = owners.say_on() {
+            tracing::warn!(%error, "`talia service protect` cannot see that agent scopes are on");
+        }
         Ok(Systemd {
             ender,
             runtime_dir,

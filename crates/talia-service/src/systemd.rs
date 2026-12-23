@@ -259,11 +259,10 @@ impl<'a> Systemd<'a> {
 /// Whether the process with this `/proc/<pid>/cgroup` is part of the service,
 /// so that stopping it ends the process too.
 pub fn is_inside(cgroup: &str) -> bool {
-    let unit = Path::new(UNIT).as_os_str();
     cgroup.lines().any(|line| {
-        Path::new(line)
-            .components()
-            .any(|part| part.as_os_str() == unit)
+        line.split('/')
+            // Agents and terminals in groups of their own end with the server too.
+            .any(|part| part == UNIT || part.starts_with("app-talia-agents"))
     })
 }
 
@@ -294,6 +293,9 @@ mod tests {
         let own = "0::/user.slice/user-1.slice/user@1.service/app.slice/talia.service\n";
         assert!(is_inside(own));
         assert!(is_inside(&format!("{}/agent", own.trim())));
+        assert!(is_inside(
+            "0::/user.slice/user@1.service/app.slice/app-talia.slice/app-talia-agents.slice/x.scope\n"
+        ));
         assert!(!is_inside(
             "0::/user.slice/user@1.service/app.slice/not-talia.service\n"
         ));

@@ -61,6 +61,13 @@ fn drop_in(folder: &Path, unit: &str, section: &str, settings: &[&str]) -> DropI
     }
 }
 
+/// sshd gives itself -1000, and every session the score that it was started
+/// with. With upstream's -900 the kernel would spare what somebody builds over
+/// SSH, and until then sshd itself would be worse off than before.
+fn is_ssh(unit: &str) -> bool {
+    unit.starts_with("ssh")
+}
+
 fn plan(root: &Path, uid: u32, user_units: &Path, remote: &[String]) -> Plan {
     let units = root.join("etc/systemd/system");
     let system = |unit: &str, section, settings: &[&str]| drop_in(&units, unit, section, settings);
@@ -80,7 +87,11 @@ fn plan(root: &Path, uid: u32, user_units: &Path, remote: &[String]) -> Plan {
         all.push(shared("system.slice", "Slice", &["MemoryLow=512M"]));
     }
     for unit in remote {
-        all.push(shared(unit, "Service", &["MemoryLow=256M", OOM_SCORE]));
+        let settings: &[&str] = match is_ssh(unit) {
+            true => &["MemoryLow=256M"],
+            false => &["MemoryLow=256M", OOM_SCORE],
+        };
+        all.push(shared(unit, "Service", settings));
     }
     let config = user_units.parent().unwrap_or(user_units);
     Plan {
@@ -107,7 +118,7 @@ fn plan(root: &Path, uid: u32, user_units: &Path, remote: &[String]) -> Plan {
             ),
         ],
         scored: std::iter::once(manager)
-            .chain(remote.iter().cloned())
+            .chain(remote.iter().filter(|unit| !is_ssh(unit)).cloned())
             .collect(),
         units,
         proc: root.join("proc"),
@@ -125,7 +136,8 @@ fn folder(path: &Path) -> &Path {
 
 /// What root does: upstream's `renderPrivilegedScript`.
 fn script(plan: &Plan, undo: bool) -> String {
-    let mut lines = vec!["set -e".to_owned()];
+    // A root whose files only root can read would hide them from `--undo`.
+    let mut lines = vec!["set -e".to_owned(), "umask 022".to_owned()];
     let remove = |one: &DropIn, indent: &str| {
         [
             format!("{indent}rm -f {}", quoted(&one.path)),
@@ -241,12 +253,20 @@ fn unprotected<'a>(root: &Path, group: &'a str) -> Option<&'a str> {
         })
 }
 
-/// Whether the server with this process starts its agents in groups of their own.
-fn has_scopes(root: &Path, pid: u32) -> bool {
+/// Whether the server with this process was told to start its agents in groups
+/// of their own.
+fn wants_scopes(root: &Path, pid: u32) -> bool {
     std::fs::read(root.join(format!("proc/{pid}/environ"))).is_ok_and(|all| {
         all.split(|byte| *byte == 0)
             .any(|one| one == SCOPES.as_bytes())
     })
+}
+
+/// Whether it does so: systemd can have refused it, and then `talia-agent-scope`
+/// does not leave this file.
+fn has_scopes(root: &Path, options: &Install, pid: u32) -> bool {
+    let on = options.base_dir.join("userdata/agent-scopes/on");
+    wants_scopes(root, pid) && read(&on) == pid.to_string()
 }
 
 impl Service<'_> {
@@ -318,7 +338,16 @@ impl Service<'_> {
                 self.command("service restart")
             )));
         };
-        if !has_scopes(root, pid) {
+        if wants_scopes(root, pid) && !has_scopes(root, &options, pid) {
+            return Err(Refused(format!(
+                "talia could not start its agents in groups of their own, so what protects the \
+                 server would protect them as well. {} says why, at \"Agent scopes are off\". \
+                 Then `{}`, and this again.",
+                server::log_file(&options.base_dir).display(),
+                self.command("service restart")
+            )));
+        }
+        if !wants_scopes(root, pid) {
             return Err(Refused(format!(
                 "The agents of this talia are in one group with the server, so what protects the \
                  server would protect them as well. Put this line into {}, run `{}`, and then this \
@@ -394,6 +423,12 @@ impl Service<'_> {
         let unit = self.manager.unit();
         let all = REMOTE_ACCESS.map(str::to_owned);
         let mut plan = plan(&self.around.root, self.around.uid, folder(&unit), &all);
+        // What had no score of ours is not touched.
+        let there = |unit: &String| {
+            let folder = plan.units.join(format!("{unit}.d"));
+            folder.join(DROP_IN).exists()
+        };
+        plan.scored.retain(there);
         plan.system.retain(|one| one.path.exists());
         plan.user.retain(|one| one.path.exists());
         let has_defaults = plan.defaults.path.exists();
@@ -441,11 +476,18 @@ impl Service<'_> {
         ))
     }
 
-    /// Whether `protect` has set something up for the service.
+    /// Whether anything is there that `protect` set up for this user. What is
+    /// root's can be left when `sudo` failed half way.
     pub(crate) fn is_protected(&self) -> bool {
-        let unit = self.manager.unit();
-        let own = folder(&unit).join(format!("{UNIT}.d")).join(DROP_IN);
-        !self.around.launchd && own.exists()
+        let plan = plan(
+            &self.around.root,
+            self.around.uid,
+            folder(&self.manager.unit()),
+            &[],
+        );
+        let all = plan.system.iter().filter(|one| !one.shared);
+        let mut all = all.chain(&plan.user).chain([&plan.defaults]);
+        !self.around.launchd && all.any(|one| one.path.exists())
     }
 
     /// For `status`: what the kernel does with the server that runs, whoever set it.
@@ -454,13 +496,15 @@ impl Service<'_> {
             return String::new();
         };
         let root = &self.around.root;
-        if !has_scopes(root, running.pid) {
+        if !has_scopes(root, options, running.pid) {
             if !self.is_protected() {
                 return String::new();
             }
             return format!(
-                "`service protect` protects the agents as well as the server, because {SCOPES} is \
-                 not in {} any more. Put it back, or `{}`; then `{}`.\n",
+                "`service protect` keeps memory for the agents as well as for the server, and the \
+                 kernel can end the server as soon as them, because they are not in groups of their \
+                 own: {SCOPES} is not in {}, or systemd did not let it. Repair that, or `{}`; then \
+                 `{}`.\n",
                 options.base_dir.join(ENVIRONMENT_FILE).display(),
                 self.command("service protect --undo"),
                 self.command("service restart")
@@ -515,15 +559,38 @@ mod tests {
             let plan = plan(Path::new("/"), case.uid, &case.units, &case.remote);
             let plain = |one: &DropIn| (one.path.clone(), one.contents.clone(), one.shared);
             let system: Vec<_> = plan.system.iter().map(plain).collect();
-            assert_eq!(system, case.system);
+            // Two differences that are meant: see `is_ssh` and `script`.
+            let without_ssh =
+                |text: &str| text.replace("MemoryLow=256M\nOOMScoreAdjust=-900", "MemoryLow=256M");
+            let ssh = |one: &(PathBuf, String, bool)| one.0.to_string_lossy().contains("/ssh");
+            let expected: Vec<_> = case
+                .system
+                .into_iter()
+                .map(|one| match ssh(&one) {
+                    true => (one.0, without_ssh(&one.1), one.2),
+                    false => one,
+                })
+                .collect();
+            assert_eq!(system, expected);
             assert_eq!(plain(&plan.defaults), case.defaults);
             let mut user: Vec<_> = plan.user.iter().map(plain).collect();
             // In upstream's unit itself.
             let own = &mut user.last_mut().unwrap().1;
             *own = own.replace("MemoryLow=1536M\nCPUWeight=1000\nIOWeight=1000\n", "");
             assert_eq!(user, case.user);
-            assert_eq!(script(&plan, false), case.apply);
-            assert_eq!(script(&plan, true), case.undo);
+            let expected = |text: &str| {
+                let text = text.replacen("set -e\n", "set -e\numask 022\n", 1);
+                let text = text.replace(" 'ssh.service'; do", "; do");
+                match text.rsplit_once("ssh.service.d/90-talia-protect.conf' <<") {
+                    Some((before, after)) => format!(
+                        "{before}ssh.service.d/90-talia-protect.conf' <<{}",
+                        after.replacen("\nOOMScoreAdjust=-900", "", 1)
+                    ),
+                    None => text,
+                }
+            };
+            assert_eq!(script(&plan, false), expected(&case.apply));
+            assert_eq!(script(&plan, true), expected(&case.undo));
         }
     }
 }

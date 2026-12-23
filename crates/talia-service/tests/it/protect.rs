@@ -32,6 +32,7 @@ async fn machine(scopes: bool) -> Machine {
     let mut environ = b"A=b\0".to_vec();
     if scopes {
         environ.extend(b"TALIA_AGENT_SCOPES=1\0");
+        put(&on(&machine), own.to_string().as_bytes());
     }
     put(&root.join(format!("proc/{own}/environ")), &environ);
     put(&root.join(format!("proc/{own}/oom_score_adj")), b"100\n");
@@ -49,6 +50,11 @@ async fn machine(scopes: bool) -> Machine {
     }
     told();
     machine
+}
+
+/// What the server leaves when its agents are in groups of their own.
+fn on(machine: &Machine) -> PathBuf {
+    machine.base_dir().join("userdata/agent-scopes/on")
 }
 
 fn put(path: &Path, text: &[u8]) {
@@ -199,7 +205,15 @@ async fn it_does_not_protect_agents() {
     // Switched off later.
     put(&machine.units().join("talia.service.d").join(DROP_IN), b"");
     let status = machine.run(Command::Status).await.unwrap();
-    assert!(status.contains("protects the agents as well"), "{status}");
+    let warning = "keeps memory for the agents as well";
+    assert!(status.contains(warning), "{status}");
+
+    // Asked for, but the one that could do it was an earlier server.
+    let machine = self::machine(true).await;
+    put(&on(&machine), b"1");
+    let refused = machine.run(YES).await.unwrap_err().to_string();
+    assert!(refused.contains("could not start its agents"), "{refused}");
+    assert_eq!(drop_ins(&units(&machine)), []);
 
     let mac = Machine::mac();
     mac.run(mac.install()).await.unwrap();

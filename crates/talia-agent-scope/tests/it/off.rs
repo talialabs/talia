@@ -66,9 +66,17 @@ async fn without_systemd_agents_start_as_asked() {
         let uuids = Arc::new(Uuids::new(Arc::new(SystemRandom), clock.clone()));
         let mut host = world.systemd.host(clock, uuids);
         change(&world, &mut host.env);
+        // As `talia service protect` has it for the server.
+        let own = host.proc.join(host.pid.to_string());
+        std::fs::write(own.join("oom_score_adj"), "-900\n").unwrap();
         let scopes = AgentScopes::on(move || host.clone());
         assert_eq!(start(&scopes, &world).await, as_asked(), "{name}");
         assert_eq!(world.ends(), Vec::<Vec<String>>::new(), "{name}");
+        // The agent would have had it too.
+        let score = std::fs::read_to_string(own.join("oom_score_adj")).unwrap();
+        assert_eq!(score, "100", "{name}");
+        let on = world.systemd.state_dir().join("agent-scopes/on");
+        assert!(!on.exists(), "{name}");
     }
 }
 

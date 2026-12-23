@@ -129,10 +129,12 @@ what to type when that folder is not on your `PATH`. After that `talia service s
 takes memory from the agents first and ends them before it. It needs the agents in groups of their own: put
 `TALIA_AGENT_SCOPES=1` into `~/.talia/service.env` and `service restart` before it; the command says so too. It
 shows every file it writes, asks, and uses `sudo` for those of the machine; it also offers to protect SSH and
-Tailscale. `service protect --undo` removes them, `service status` says whether it works.
+Tailscale (what you start over SSH is not protected). `service protect --undo` removes them, `service status`
+says whether it works.
 
 **To remove talia:** `~/.local/share/talia-app/talia uninstall` stops and removes the service, the command and
-every installed version, after it has shown them and asked. Your data in `~/.talia` stays.
+every installed version, after it has shown them and asked. Your data in `~/.talia` stays, and so does a folder
+among the versions that has something of yours in it. It refuses while another talia runs from one of them.
 
 **Back to tmux:** `service uninstall`, then the command that it prints, in tmux as in step 2 of the
 first start.

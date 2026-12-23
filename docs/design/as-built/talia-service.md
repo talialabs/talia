@@ -26,7 +26,10 @@ user, with systemd or, on a Mac, with launchd. Upstream: `cli/service.ts`, `clou
   what upstream's code gives (`tests/upstream/protect.mjs`).
 - `command.rs`: `talia install` (a script `~/.local/bin/talia`) and `talia uninstall` (service, command, versions;
   never the data). A version is removed only when nothing but the parts of a package is in it and no database
-  anywhere below: a new part has to be added to `PARTS`. The script only with exactly talia's text.
+  or repository anywhere below: a new part has to be added to `PARTS`. The script only with exactly talia's
+  text. Under the lock of `scripts/install` it looks again at all that was shown and at who uses a version, its
+  program or its web app; then the service goes, and the versions, each first renamed to what `scripts/install`
+  calls half a version. The link and the command are last, so an uninstall that failed can be repeated.
 - `update.rs`: `talia service update <package>`. It runs `scripts/install`, which is compiled into the
   program (it needs python3), restarts, and waits up to half an hour for the record. When the new version
   fails, the service is stopped, `scripts/install` points the link at the version that ran before, and that
@@ -125,15 +128,22 @@ What launchd answers was measured on GitHub's Mac (macOS 15, Intel), because its
   `service.env` in the data folder also exists here, read by systemd (`EnvironmentFile`), not by talia.
 - After `daemon-reload` upstream's script gives systemd-oomd its watch back (`RESTORE_OOMD_WATCH`). Kept
   word for word: without it, installing talia would switch off that protection for T3 Code as well.
-
 - **`service protect` is refused while the agents are in the service's own group**, which is so unless the server
   has `TALIA_AGENT_SCOPES=1`: they would take the server's score (-900) and be kept in memory with it. The variable
   is looked for in the environment of the server that runs. For the same reason `MemoryLow` and the weights are
-  in the drop-in, where upstream has them in the unit. If the scopes are on by default one day, `has_scopes`
-  has to know that. When systemd does not answer at a start, agents run without a scope (`talia-agent-scope.md`)
-  and, protected, with the server's score, as `git` does; upstream raises the score of both.
-- `uninstall` refuses while a talia started by hand has the data, or while `protect` is set up. Upstream removes
-  everything under both.
+  in the drop-in, where upstream has them in the unit. If the scopes are on by default one day, `wants_scopes`
+  has to know that. Also refused when systemd did not let the server make them: `talia-agent-scope` leaves
+  `agent-scopes/on` with its process id only when they work. When they stop working after `protect`, the next
+  server gives itself the usual score, so that its agents are not spared. `git` still has the server's score,
+  which upstream raises.
+- `service protect` gives ssh memory but no score. sshd sets -1000 for itself and starts every session with the
+  score that it was given: upstream's -900 would spare whatever somebody builds over SSH. The root script has a
+  `umask`, because files that only root can read could not be shown or undone. `--undo` gives the usual score
+  only to units that had one from here.
+- `uninstall` refuses while a talia started by hand has the data or a version, or while `protect` is set up.
+  Upstream removes everything under both.
+- systemd's manager is the user's, whatever `HOME` is. A unit whose program is in another home is another
+  installation's: every command refuses it, and `talia uninstall` says so and leaves it.
 
 ## Missing
 

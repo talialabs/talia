@@ -24,6 +24,25 @@ struct Record {
     pid_namespace: String,
 }
 
+/// In the folder of the records, with the process id of the last server whose
+/// agents were in scopes.
+const ON: &str = "on";
+/// What upstream's server has without `service protect`.
+const USUAL_SCORE: i32 = 100;
+
+/// A server that `service protect` protects hands its score to what it starts.
+/// Without scopes the kernel would then spare the agents too.
+pub(crate) fn take_usual_score(proc: &Path, pid: u32) {
+    let file = proc.join(pid.to_string()).join("oom_score_adj");
+    let score = std::fs::read_to_string(&file).unwrap_or_default();
+    if score.trim().parse::<i32>().is_ok_and(|score| score < 0) {
+        tracing::warn!("This server is not spared when memory runs out: its agents would be too");
+        if let Err(error) = std::fs::write(&file, USUAL_SCORE.to_string()) {
+            tracing::warn!(%error, "could not change the server's OOM score");
+        }
+    }
+}
+
 pub(crate) struct Owners {
     pub proc: PathBuf,
     pub pid: u32,
@@ -92,6 +111,12 @@ impl Owners {
         file.write_all(record.as_bytes())?;
         file.sync_all()?;
         std::fs::rename(pending, path)
+    }
+
+    /// Says that the agents of this server are in groups of their own, for
+    /// `talia service protect`, which must not protect them with the server.
+    pub fn say_on(&self) -> io::Result<()> {
+        std::fs::write(self.folder.join(ON), self.pid.to_string())
     }
 
     /// The servers that had the state directory before and are gone, or why one
