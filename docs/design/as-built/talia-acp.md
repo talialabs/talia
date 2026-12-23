@@ -144,6 +144,9 @@ shown.
   while it goes on, as upstream. Missing:
   - A child session of version 2 that starts a subagent by a call of its own: the call
     is shown, no subagent is made of it (`child_frame`).
+- A child of version 2 that worked when its turn ended, is over before the next turn or
+  in it and is launched anew there: it gets a new card. Upstream carries that one into
+  the next turn too, so by its code the launch changes nothing (read, not tried).
 - No watch for an agent that has gone silent (upstream has one for Antigravity).
 - Prompt suggestions are not asked for (of an agent of
   version 2 upstream asks when the setting is on). A question that

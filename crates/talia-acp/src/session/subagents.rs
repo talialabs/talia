@@ -81,15 +81,24 @@ impl Subagent {
         same || self.report.task == report.task
     }
 
-    /// The claim of a card of an earlier turn to what `call` says, the higher
-    /// the better: that of the very task first, then one at work. One that is
-    /// over is only told of its end again, or by the call that launched it:
-    /// another call that names its session launches it anew, and it has no claim.
-    pub(super) fn claim(&self, report: &SubagentReport, call: &str) -> Option<(bool, bool)> {
+    /// The claim of a card of an earlier turn to a report, the higher the
+    /// better: that of the very task first, then one at work.
+    pub(super) fn claim(&self, report: &SubagentReport) -> Option<(bool, bool)> {
         let task = self.report.task == report.task;
-        let launcher = task && report.task == call;
-        let takes = self.is_of(report) && (self.is_working() || is_over(report.status) || launcher);
-        takes.then(|| (task, self.is_working()))
+        self.is_of(report).then(|| (task, self.is_working()))
+    }
+
+    /// The claim of the card of a child that a finished turn keeps, over or
+    /// not: none where another call than its own names the session of one that
+    /// is over, which launches the child anew.
+    pub(super) fn claim_of_child(
+        &self,
+        report: &SubagentReport,
+        call: &str,
+    ) -> Option<(bool, bool)> {
+        let launcher = self.report.task == report.task && report.task == call;
+        let anew = !self.is_working() && !is_over(report.status) && !launcher;
+        self.claim(report).filter(|_| !anew)
     }
 
     pub(super) fn task(&self) -> &str {

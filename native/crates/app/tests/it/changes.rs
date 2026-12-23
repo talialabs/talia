@@ -318,6 +318,80 @@ fn the_changes_of_a_repository_are_read_in_its_folder() {
     assert_eq!(asked(&runtime, PREVIEW)["cwd"], "/work/web");
 }
 
+/// A repository's changes are named from its own folder: pressing one opens that file, not the
+/// file of the thread's folder with the same name.
+#[test]
+fn a_changed_file_of_a_picked_repository_is_opened_in_that_repository() {
+    let mut runtime = scene("diff-repository");
+    // The thread stands in the folder that holds its repositories.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let mut shell = (*view.shell).clone();
+        for row in &mut shell.threads {
+            Arc::make_mut(row).cwd = "/work".into();
+        }
+        view.shell = Arc::new(shell);
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    let folder =
+        |name: &str| json!({"name": name, "path": format!("/work/{name}"), "state": "git"});
+    let folders = json!({"folders": [folder("api"), folder("web")]});
+    answer(&mut runtime, "workspace.listFolders", folders);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        diff_scenes::status(main, "/work/api");
+    });
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime, PREVIEW)["cwd"], "/work/api");
+    answer(&mut runtime, PREVIEW, diff_scenes::listed());
+    press(&mut runtime, "Open README.md");
+    assert_eq!(beside::tabs(&runtime), ["diff", "file:api/README.md"]);
+}
+
+/// Of a repository outside the thread's folder there is no file tab to open: the folder's own
+/// file of that name is another file.
+#[test]
+fn a_changed_file_of_a_repository_elsewhere_is_not_taken_for_the_folders_own() {
+    let mut runtime = scene("diff-repository");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&json!({"availableEditors": ["zed"], "settings": {}}));
+    });
+    settle(&mut runtime);
+    press(&mut runtime, "Open README.md");
+    // It is opened in the editor, where it is.
+    let opened = asked(&runtime, "shell.openInEditor");
+    assert_eq!(opened["cwd"], "/work/api/README.md");
+    assert_eq!(beside::tabs(&runtime), ["diff"]);
+}
+
+/// A turn names a repository beside the thread's folder through the parent: the folder's file
+/// tab is not for it.
+#[test]
+fn a_turns_file_of_a_repository_beside_the_folder_has_no_tab_in_it() {
+    let mut runtime = scene("diff-repositories");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.refresh_diff();
+    });
+    settle(&mut runtime);
+    let beside_it = json!({"diff": "", "repositories": [
+        {"repositoryPath": "/work/api", "name": "api", "relativePath": "../api",
+         "diff": "diff --git a/src/a.rs b/src/a.rs\n--- a/src/a.rs\n+++ b/src/a.rs\n\
+                  @@ -1 +1 @@\n-a\n+b\n"},
+    ]});
+    answer(&mut runtime, "orchestration.getTurnDiff", beside_it);
+    assert_eq!(paths(&runtime), ["../api/src/a.rs"]);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_changed_page("../api/src/a.rs");
+    });
+    settle(&mut runtime);
+    assert_eq!(beside::tabs(&runtime), ["diff"]);
+}
+
 #[test]
 fn test_files_are_hidden_counted_and_brought_back() {
     let mut runtime = scene("diff-tests");

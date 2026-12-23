@@ -441,7 +441,8 @@ impl Look {
     /// typesets on its own otherwise).
     #[must_use]
     pub fn typeset(&self, mut markdown: Markdown, words: &str) -> Markdown {
-        markdown = crate::broadcast_view::written(markdown);
+        // The web app wraps inside a word when nothing else fits; tables keep their widths.
+        markdown = crate::broadcast_view::written(markdown).wrap_anywhere(true);
         if words.contains("://") {
             let (dark, link) = (self.kit.dark, self.link);
             let icons = self.icons.clone();

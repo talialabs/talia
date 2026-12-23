@@ -1502,7 +1502,7 @@ fn header(
                 .child(crumbs.grow(1.0))
                 .children(badge)
                 .children(threads)
-                .child(link)
+                .children(link)
                 .child(dropper(main, "issue-actions", more, Dropdown::Actions)),
         )
         .child(heading(look, id, opened, detail, &entry.title))

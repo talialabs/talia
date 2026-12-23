@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Signs the Mac app of a run of the Release workflow with a Developer ID, has Apple notarize it and
-# packs it again, into signed/talia-mac-app-arm64.zip (for the app's updates) and .dmg (for the first
-# install) in the folder it is called in:
+# packs it again: talia-mac-app-arm64.zip (for the app's updates) and .dmg (for the first install).
 #
-#   native/scripts/sign-mac <run id> <identity> [keychain profile]
+#   native/scripts/sign-mac [--wait <minutes>] <run id> <identity> [keychain profile]
+#   native/scripts/sign-mac [--wait <minutes>] --resume <folder>
+#   native/scripts/sign-mac --no-notarize <run id> <identity> [keychain profile]
 #
 # Run it by hand, in a terminal on the Mac that holds the key: the key stays in its keychain, and
 # nothing of it goes to GitHub or into this repository. It needs `gh`, signed in.
@@ -13,104 +14,245 @@
 #                     "Developer ID Application: <name> (<team>)", or its hash
 #   keychain profile  for notarytool, default `talia`. Made once with
 #                     `xcrun notarytool store-credentials talia --apple-id <id> --team-id <team>`
+#   --wait            how long Apple's answer is waited for, default 60 minutes
+#   --resume          goes on with what an earlier call kept: signs nothing, and submits only what
+#                     Apple does not have yet
+#   --no-notarize     ends with the signed app and disk image; --resume has them notarized later
+#
+# All of it is kept in signed/run-<run id> of the folder it is called in, whatever happens then.
+# It ends with 0 when it is done, 3 when Apple refused, 4 when Apple has not decided yet (go on with
+# --resume) and 1 for anything else that went wrong.
 #
 # The hardened runtime with one entitlement for the app, the microphone (mac-app.entitlements): without
 # it macOS refuses dictation and does not even ask. Nothing else is needed: the app is one program of
 # compiled Rust that draws with Metal and talks over the network. It loads no library of its own,
 # compiles no code while it runs, and asks for no camera or other program. The server in it has none.
-set -euo pipefail
+#
+# sign-mac-test tries it with stand-ins for Apple's programs. macOS runs it with bash 3.2.
+set -Eeuo pipefail
 repository=talialabs/talia
-fail() { echo "sign-mac: $*" >&2; exit 1; }
-[ $# = 2 ] || [ $# = 3 ] || { sed -n 2,20p "$0" >&2; exit 2; }
-[ "$(uname)" = Darwin ] || fail "this needs a Mac"
-run=$1
-identity=$2
-profile=${3:-talia}
-entitlements=$(cd "$(dirname "$0")" && pwd)/mac-app.entitlements
-[ -f "$entitlements" ] || fail "$entitlements is missing"
-tools=$(cd "$(dirname "$0")/../../scripts/release" && pwd)
-[[ $run =~ ^[0-9]+$ ]] || fail "$run is not a run id"
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
-
-# Only what main's workflow built is signed with this key. A run of a pull request is a run of this
-# repository too: one from a fork's own `main` has that branch's name, and the workflow's file and
-# name are the fork's. So it has to be started by hand, here, and from a commit that is in main.
-about=$(gh api "repos/$repository/actions/runs/$run" \
-  -q '[.path, .event, .head_repository.full_name, .head_branch, .conclusion] | join(" ")')
-[ "$about" = ".github/workflows/release.yml workflow_dispatch $repository main success" ] ||
-  fail "run $run is not a Release run on main, started by hand, that passed, but: $about"
-sha=$(gh api "repos/$repository/actions/runs/$run" -q .head_sha)
-where=$(gh api "repos/$repository/compare/main...$sha" -q .status)
-[ "$where" = identical ] || [ "$where" = behind ] ||
-  fail "run $run is of $sha, which is not a commit of main ($where)"
-# The team of the identity, as its name ends with it, is the one the app takes updates of.
-team=$(security find-identity -v -p codesigning | grep -F -- "$identity" | sed -n 's/.*(\([A-Z0-9]\{10\}\))"$/\1/p' | sort -u)
-[[ $team =~ ^[A-Z0-9]{10}$ ]] || fail "the keychain has no one identity '$identity'"
-gh api "repos/$repository/contents/native/crates/client/src/store.rs?ref=$sha" \
-  -H 'Accept: application/vnd.github.raw' >"$work/store.rs"
-"$tools/mac-team" "$team" "$work/store.rs" || fail "the app of run $run would not take updates of this identity"
-gh run download "$run" -R "$repository" -n talia-mac-app-arm64 -D "$work/app"
-gh run download "$run" -R "$repository" -n SHA256SUMS -D "$work/sums"
-# Found, not named: versions of `gh` differ in whether they add a folder of the artifact's name.
-zip=$(find "$work/app" -name talia-mac-app-arm64.zip)
-said=$(awk '$2 == "talia-mac-app-arm64.zip" { print $1 }' "$(find "$work/sums" -name SHA256SUMS)")
-is=$(shasum -a 256 "$zip" | awk '{ print $1 }')
-[ -n "$said" ] && [ "$said" = "$is" ] || fail "the zip is not the one in the run's SHA256SUMS"
-
-ditto -x -k "$zip" "$work/unpacked"
-folder=$work/unpacked/talia-mac-app-arm64
-app=$folder/talia.app
-[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")" = dev.talialabs.talia.native ] ||
-  fail "this is not talia.app"
-version=$(sed -n 's/^release //p' "$folder/VERSION")
-commit=$(sed -n 's/^talia //p' "$folder/VERSION")
-[ -n "$version" ] && [ -n "$commit" ] || fail "the download does not say its version"
-
-if [ -f "$app/Contents/MacOS/talia" ]; then
-  codesign --force --options runtime --timestamp --sign "$identity" "$app/Contents/MacOS/talia"
-fi
-codesign --force --options runtime --timestamp --entitlements "$entitlements" --sign "$identity" "$app"
-codesign --verify --strict --verbose=2 "$app"
-codesign --display --verbose=2 "$app" 2>&1 | grep -E '^(Authority|Identifier|TeamIdentifier|Timestamp|CodeDirectory)'
-
-# Neither a failed command nor a good one says whether it was accepted: only what it prints does.
-notarize() {
-  echo "sign-mac: waiting for Apple's notary service (some minutes)"
-  xcrun notarytool submit "$1" --keychain-profile "$profile" --wait 2>&1 | tee "$work/notary.log" || true
-  grep -q 'status: Accepted' "$work/notary.log" && return
-  local id
-  id=$(sed -n 's/^ *id: //p' "$work/notary.log" | head -1)
-  if [ -n "$id" ]; then
-    echo "sign-mac: why: xcrun notarytool log $id --keychain-profile $profile" >&2
-  else
-    echo "sign-mac: is there a profile '$profile'? xcrun notarytool history --keychain-profile $profile" >&2
-  fi
-  fail "not accepted by the notary service"
+name=talia-mac-app-arm64
+kept=
+fail() {
+  echo "sign-mac: $*" >&2
+  [ -z "$kept" ] || printf 'sign-mac: everything is kept; to go on: %q --resume %q\n' "$0" "$kept" >&2
+  exit 1
 }
-ditto -c -k --keepParent "$app" "$work/notarize.zip"
-notarize "$work/notarize.zip"
-xcrun stapler staple "$app"
-xcrun stapler validate "$app"
+# The exit codes of other programs are not passed on: `spctl` has a 3 and `gh` a 4 of its own.
+# In `$( )` bash 3.2 calls this even where `||` follows; what counts is heard of outside.
+trap '[ "$BASH_SUBSHELL" != 0 ] || fail "line $LINENO went wrong"' ERR
+usage() { sed -n 2,26p "$0" >&2; exit 2; }
+minutes=60 notarize=true resume=
+while [ $# -gt 0 ]; do
+  case $1 in
+    --wait) [[ ${2:-} =~ ^[0-9]{1,4}$ ]] || usage; minutes=$((10#$2)); shift 2 ;;
+    --resume) [ -n "${2:-}" ] || usage; resume=$2; shift 2 ;;
+    --no-notarize) notarize=false; shift ;;
+    -*) usage ;;
+    *) break ;;
+  esac
+done
+if [ -n "$resume" ]; then
+  [ $# = 0 ] && [ "$notarize" = true ] || usage
+else
+  [ $# = 2 ] || [ $# = 3 ] || usage
+fi
+[ "$(uname)" = Darwin ] || fail "this needs a Mac"
+PATH=$PATH:/usr/libexec
+tools=$(cd "$(dirname "$0")/../../scripts/release" && pwd)
+
+work= unfinished= lock=
+clean_up() {
+  [ -z "$work" ] || rm -rf "$work"
+  [ -z "$unfinished" ] || rm -rf "$unfinished"
+  [ -z "$lock" ] || rmdir "$lock"
+}
+trap clean_up EXIT
+# One at a time for each folder: two would submit twice, or mix what they sign.
+lock() {
+  mkdir "$1.lock" || fail "another sign-mac works on $1; if none does, take $1.lock away"
+  lock=$1.lock
+}
+
+# Makes "$kept": the signed app and disk image, and in `about` what a later call has to know.
+sign() {
+  local run=$1 identity=$2 profile=${3:-talia} entitlements about sha where team zip said is folder app version commit image
+  entitlements=$(cd "$(dirname "$0")" && pwd)/mac-app.entitlements
+  [ -f "$entitlements" ] || fail "$entitlements is missing"
+  [[ $run =~ ^[0-9]+$ ]] || fail "$run is not a run id"
+  local to=$PWD/signed/run-$run
+  mkdir -p "$PWD/signed"
+  lock "$to"
+  [ ! -e "$to" ] || fail "$to is there already: go on with --resume $to, or take it away first"
+  work=$(mktemp -d)
+  unfinished=$to.unfinished
+
+  # Only what main's workflow built is signed with this key. A run of a pull request is a run of this
+  # repository too: one from a fork's own `main` has that branch's name, and the workflow's file and
+  # name are the fork's. So it has to be started by hand, here, and from a commit that is in main.
+  about=$(gh api "repos/$repository/actions/runs/$run" \
+    -q '[.path, .event, .head_repository.full_name, .head_branch, .conclusion] | join(" ")')
+  [ "$about" = ".github/workflows/release.yml workflow_dispatch $repository main success" ] ||
+    fail "run $run is not a Release run on main, started by hand, that passed, but: $about"
+  sha=$(gh api "repos/$repository/actions/runs/$run" -q .head_sha)
+  where=$(gh api "repos/$repository/compare/main...$sha" -q .status)
+  [ "$where" = identical ] || [ "$where" = behind ] ||
+    fail "run $run is of $sha, which is not a commit of main ($where)"
+  # The team of the identity, as its name ends with it, is the one the app takes updates of.
+  team=$(security find-identity -v -p codesigning | grep -F -- "$identity" | sed -n 's/.*(\([A-Z0-9]\{10\}\))"$/\1/p' | sort -u)
+  [[ $team =~ ^[A-Z0-9]{10}$ ]] || fail "the keychain has no one identity '$identity'"
+  gh api "repos/$repository/contents/native/crates/client/src/store.rs?ref=$sha" \
+    -H 'Accept: application/vnd.github.raw' >"$work/store.rs"
+  "$tools/mac-team" "$team" "$work/store.rs" || fail "the app of run $run would not take updates of this identity"
+  gh run download "$run" -R "$repository" -n "$name" -D "$work/app"
+  gh run download "$run" -R "$repository" -n SHA256SUMS -D "$work/sums"
+  # Found, not named: versions of `gh` differ in whether they add a folder of the artifact's name.
+  zip=$(find "$work/app" -name "$name.zip")
+  said=$(awk '$2 == "talia-mac-app-arm64.zip" { print $1 }' "$(find "$work/sums" -name SHA256SUMS)")
+  is=$(shasum -a 256 "$zip" | awk '{ print $1 }')
+  [ -n "$said" ] && [ "$said" = "$is" ] || fail "the zip is not the one in the run's SHA256SUMS"
+
+  ditto -x -k "$zip" "$work/unpacked"
+  folder=$work/unpacked/$name
+  app=$folder/talia.app
+  [ "$(PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")" = dev.talialabs.talia.native ] ||
+    fail "this is not talia.app"
+  version=$(sed -n 's/^release //p' "$folder/VERSION")
+  commit=$(sed -n 's/^talia //p' "$folder/VERSION")
+  [ -n "$version" ] && [ -n "$commit" ] || fail "the download does not say its version"
+
+  if [ -f "$app/Contents/MacOS/talia" ]; then
+    codesign --force --options runtime --timestamp --sign "$identity" "$app/Contents/MacOS/talia"
+  fi
+  codesign --force --options runtime --timestamp --entitlements "$entitlements" --sign "$identity" "$app"
+  codesign --verify --strict --verbose=2 "$app"
+  codesign --display --verbose=2 "$app" 2>&1 | grep -E '^(Authority|Identifier|TeamIdentifier|Timestamp|CodeDirectory)'
+
+  # The disk image holds the app as it is signed now: its ticket can only come after it.
+  image=$work/$name.dmg
+  "$tools/mac-dmg" "$folder" "$image"
+  codesign --force --timestamp --sign "$identity" "$image"
+  codesign --verify --strict "$image"
+
+  # In one step, so that a folder of this name is always whole.
+  rm -rf "$unfinished"
+  mkdir "$unfinished"
+  ditto "$folder" "$unfinished/$name"
+  ditto "$image" "$unfinished/$name.dmg"
+  printf '%s\n' "run $run" "version $version" "commit $commit" "profile $profile" >"$unfinished/about"
+  mv "$unfinished" "$to"
+  kept=$to
+  echo "sign-mac: signed, and kept in $kept"
+}
+
+if [ -z "$resume" ]; then
+  sign "$@"
+else
+  [ -f "$resume/about" ] && [ -d "$resume/$name/talia.app" ] && [ -f "$resume/$name.dmg" ] ||
+    fail "$resume is not a folder that sign-mac kept"
+  resume=$(cd "$resume" && pwd)
+  lock "$resume"
+  kept=$resume
+fi
+told() { sed -n "s/^$1 //p" "$kept/about"; }
+version=$(told version) commit=$(told commit) profile=$(told profile)
+folder=$kept/$name app=$kept/$name/talia.app image=$kept/$name.dmg
+codesign --verify --strict "$app" || fail "the signature of $app is broken"
+codesign --verify --strict "$image" || fail "the signature of $image is broken"
+
+if [ "$notarize" = false ]; then
+  cat <<DONE
+sign-mac: signed but NOT NOTARIZED, as asked: Apple has not seen it.
+  $app
+  $image
+It is for a Mac of your own: macOS refuses to open it where it was downloaded with a browser, and it
+cannot be published. To have it notarized later: $(printf '%q --resume %q' "$0" "$kept")
+DONE
+  exit 0
+fi
+
+# The id of the submission, once Apple has the whole file: notarytool prints an id before the upload
+# too, and nothing would ever be decided about one whose upload broke off.
+submission() {
+  if [ -s "$kept/submission" ]; then cat "$kept/submission"; return; fi
+  [ -f "$kept/submit.log" ] && grep -q 'Successfully uploaded' "$kept/submit.log" || return 0
+  sed -n 's/^ *id: \([0-9A-Fa-f-]\{36\}\) *$/\1/p' "$kept/submit.log" | tail -1
+}
+# One submission is enough: "The notary service generates a ticket for the top-level file that you
+# specify, as well as for each nested file" (Apple, Customizing the notarization workflow).
+id=$(submission)
+if [ -z "$id" ]; then
+  echo "sign-mac: sending the disk image to Apple's notary service"
+  xcrun notarytool submit "$image" --keychain-profile "$profile" </dev/null 2>&1 | tee -a "$kept/submit.log" || true
+  id=$(submission)
+  [ -n "$id" ] || fail "the upload did not end well, so Apple may not have the disk image: --resume sends it again (is there a profile '$profile'? what Apple has: xcrun notarytool history --keychain-profile $profile)"
+fi
+if [ ! -s "$kept/submission" ]; then
+  echo "$id" >"$kept/submission.new"
+  mv "$kept/submission.new" "$kept/submission"
+fi
+
+# Only a decision ends this before the time is over: a question that got no answer says nothing.
+echo "sign-mac: submission $id; asking every 30 seconds, for up to $minutes minutes"
+status= before= began=$SECONDS asked=0
+while :; do
+  said=$(xcrun notarytool info "$id" --keychain-profile "$profile" </dev/null 2>&1) || true
+  status=$(sed -n 's/^ *status: *//p' <<<"$said" | head -1)
+  case $status in Accepted | Invalid | Rejected) break ;; esac
+  now=$status
+  [ -n "$now" ] || now="no answer, asking again: $(sed '/^ *$/d' <<<"$said" | tail -1)"
+  [ "$now" = "$before" ] || echo "sign-mac: $(date +%H:%M:%S) $now"
+  before=$now asked=$((asked + 1))
+  if [ $((SECONDS - began)) -ge $((minutes * 60)) ] || [ "$asked" -gt $((minutes * 2)) ]; then
+    if [ -n "$status" ]; then
+      echo "sign-mac: NOT DECIDED after $minutes minutes. Nothing was refused, and Apple goes on with it." >&2
+    else
+      echo "sign-mac: NOT DECIDED, as far as is known: after $minutes minutes there was $now" >&2
+    fi
+    printf 'sign-mac: everything is kept; to go on: %q --resume %q\n' "$0" "$kept" >&2
+    exit 4
+  fi
+  sleep 30
+done
+echo "sign-mac: $status"
+if [ "$status" != Accepted ]; then
+  xcrun notarytool log "$id" --keychain-profile "$profile" </dev/null 2>&1 | tee "$kept/notary-log.json" >&2 || true
+  echo "sign-mac: REFUSED by the notary service; why stands above and in $kept/notary-log.json" >&2
+  exit 3
+fi
+
+# A ticket can be some moments later than the decision.
+staple() {
+  local try
+  for try in 1 2 3 4 5; do
+    xcrun stapler staple "$1" && xcrun stapler validate "$1" && return
+    [ "$try" = 5 ] || sleep 15
+  done
+  fail "stapler put no ticket on $1; it says above why"
+}
+staple "$app"
+# On a copy: this image is the one that Apple accepted.
+ditto "$image" "$kept/stapling.dmg"
+staple "$kept/stapling.dmg"
+mv "$kept/stapling.dmg" "$image"
 # What Gatekeeper says on the Mac of whoever downloads it.
-spctl -a -vv -t exec "$app"
-
-mkdir -p signed
-out=$PWD/signed/talia-mac-app-arm64.zip
-rm -f "$out"
-ditto -c -k --keepParent "$folder" "$out"
-
-# The disk image holds the app with its ticket, and gets one of its own.
-image=$PWD/signed/talia-mac-app-arm64.dmg
-"$tools/mac-dmg" "$folder" "$image"
-codesign --force --timestamp --sign "$identity" "$image"
-notarize "$image"
-xcrun stapler staple "$image"
-xcrun stapler validate "$image"
-spctl -a -vv -t open --context context:primary-signature "$image"
+gatekeeper() {
+  local file=$1 said; shift
+  said=$(spctl -a -vv "$@" "$file" 2>&1) || fail "Gatekeeper refuses $file: $said"
+  echo "$said"
+  # Switched off, it lets everything pass.
+  grep -qx 'source=Notarized Developer ID' <<<"$said" || fail "Gatekeeper does not see $file as notarized"
+}
+gatekeeper "$app" -t exec
+gatekeeper "$image" -t open --context context:primary-signature
+"$tools/mac-dmg" --check "$folder" "$image"
+out=$kept/$name.zip
+rm -f "$kept/packing.zip"
+ditto -c -k --keepParent "$folder" "$kept/packing.zip"
+mv "$kept/packing.zip" "$out"
 shasum -a 256 "$out" "$image"
 cat <<NEXT
-sign-mac: done: $out and $image
+sign-mac: done, signed and notarized: $out and $image
 
 To publish it as version $version (commit $commit):
   1. once: gh variable set APPLE_TEAM_ID -R $repository   (the Team ID of your Developer ID)

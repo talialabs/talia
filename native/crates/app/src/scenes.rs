@@ -476,6 +476,13 @@ const FIRST: &[(&str, Scene)] = &[
         pulls_scenes::stack(app, true, true)
     }),
     ("pulls-stack-layers", pulls_scenes::stack_layers),
+    ("pulls-size", |app| pulls_scenes::sizes(app, false, false)),
+    ("pulls-size-stack", |app| {
+        pulls_scenes::sizes(app, true, false)
+    }),
+    ("pulls-size-stack-dark", |app| {
+        pulls_scenes::sizes(app, true, true)
+    }),
     ("pulls-filter-labels", |app| {
         pulls_scenes::filter_labels(app, false)
     }),
@@ -565,6 +572,9 @@ const FIRST: &[(&str, Scene)] = &[
     ("background-stopping", background_scenes::stopping),
     ("code", |app| code_blocks_scenes::code(app, false)),
     ("code-dark", |app| code_blocks_scenes::code(app, true)),
+    ("long-words", |app| {
+        code_blocks_scenes::long_words(app, true)
+    }),
     ("code-unwrapped", |app| {
         code_blocks_scenes::unwrapped(app, true)
     }),
@@ -686,6 +696,15 @@ const FIRST: &[(&str, Scene)] = &[
     ("events-steer-dark", |app| events_scenes::steer(app, true)),
     ("events-senders", |app| events_scenes::senders(app, false)),
     ("events-tall", |app| events_scenes::tall(app, false)),
+    ("pressure", |app| {
+        crate::spread_scenes::pressure(app, false, false)
+    }),
+    ("pressure-machines", |app| {
+        crate::spread_scenes::pressure(app, false, true)
+    }),
+    ("pressure-machines-dark", |app| {
+        crate::spread_scenes::pressure(app, true, true)
+    }),
     ("events-senders-dark", |app| {
         events_scenes::senders(app, true)
     }),

@@ -309,7 +309,14 @@ impl Tab {
             frames.apart.push(apart);
         }
         self.refs().end();
-        self.tell_in(&session, "Page.enable", json!({}));
+        for domain in [
+            "Page.enable",
+            "Network.enable",
+            "Runtime.enable",
+            "Log.enable",
+        ] {
+            self.tell_in(&session, domain, json!({}));
+        }
         self.record_copies_apart(&session);
         self.intercept_apart(&session);
         self.follow_apart(&session);
