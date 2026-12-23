@@ -2,24 +2,30 @@
 //! `TimelineWakeRow`, `V2LifecycleRow`): who sent a message and what it took along, what woke
 //! the agent, the threads it made, a new session and a move.
 
-use std::collections::HashMap;
+use std::cell::Cell;
+use std::collections::{BTreeMap, HashMap};
+use std::rc::Rc;
 
-use rune::{El, Link, Span, Tx, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize};
+use rune::{El, Span, Tx, col, icon, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, Markdown};
 use serde_json::Value;
 use talia_native_client::attached::{self, Attached};
 use talia_native_client::background::{PullNews, Wake};
 use talia_native_client::events::{self, Author, Opens};
-use talia_native_client::pasted;
+use talia_native_client::file_link;
+use talia_native_client::sent;
 use talia_native_client::thread::{Item, Kind};
 
 use crate::app::conversation::Loaded;
 use crate::app::notices::Notice;
 use crate::app::viewer::Origin;
 use crate::app::{App, Main};
-use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
-use crate::{diff_comments, icons, media, navigate_view, quotes_view};
+use crate::{
+    code_blocks_view, diff_comments, file_icons, icons, links_view, media, navigate_view,
+    quotes_view,
+};
 
 /// What these rows draw that is not in their item.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -36,6 +42,8 @@ pub struct Told {
     pub files: bool,
     /// Of the skills shown there: their name, what they are for, and their file.
     pub skills: Vec<(String, Option<String>, Option<String>)>,
+    /// The skills the words themselves name, shown there too: what each is called, and its name.
+    pub named: Vec<(String, String)>,
     /// This server's name, for a move.
     pub here: String,
     /// The run whose workspace can be prepared again, and whether that was asked for.
@@ -50,10 +58,21 @@ impl Main {
             Kind::User { author, .. } => {
                 told.held = self.open.contains(&held_key(&item.id));
                 told.files = self.open.contains(&media::files_key(&item.id));
-                if let (true, Kind::User { context, .. }) = (told.held, &item.kind) {
+                if let (true, Kind::User { text, context, .. }) = (told.held, &item.kind) {
+                    let skill = |name: &str| self.called(name);
+                    let known = sent::Known {
+                        cwd: "",
+                        skill: &skill,
+                    };
+                    let words = sent::sent(text, context, &[], known, |_| false);
+                    told.named = (words.skills.into_iter())
+                        .filter_map(|name| Some((self.called(&name)?, name)))
+                        .collect();
                     let held = events::held(context).into_iter();
-                    told.skills = held
-                        .filter_map(|held| self.skill_named(&held.skill?))
+                    let names = held.filter_map(|held| held.skill);
+                    told.skills = names
+                        .chain(told.named.iter().map(|(_, name)| name.clone()))
+                        .filter_map(|name| self.skill_named(&name))
                         .map(|skill| {
                             let about = [&skill.description, &skill.short].into_iter().flatten();
                             let about =
@@ -97,6 +116,11 @@ impl Main {
             _ => {}
         }
         told
+    }
+
+    /// What the skill of this name is called, if the thread's provider has it.
+    fn called(&self, name: &str) -> Option<String> {
+        self.skill_named(name).map(|skill| skill.label().to_owned())
     }
 }
 
@@ -246,7 +270,7 @@ fn own(
     // names are all the words there are.
     let cards = !matches!(author, Author::Guest(_)) && events::only_files(words, context, attached);
     let bubble = (!words.trim().is_empty() && !cards).then(|| {
-        let body = body(look, item, words, context, shown.pictures);
+        let body = body(item, shown, words, context);
         let body = navigate_view::found(look, body, &item.id, shown);
         let body = if long && !shown.open {
             col()
@@ -305,16 +329,32 @@ fn own(
         .child(rows::sent_actions(item, &plain, shown, None))
 }
 
-/// The words of a message, with its quotes as cards and its context as chips.
-fn body(
-    look: &Look,
-    item: &Item,
-    words: &str,
-    context: &Value,
-    pictures: &HashMap<String, Loaded>,
-) -> El {
-    let part = |part: &str| chipped(look, item, part, context, pictures);
+/// The words of a message as Markdown, with its quotes as cards and its context as chips.
+fn body(item: &Item, shown: &Shown, words: &str, context: &Value) -> El {
+    let look = shown.look;
+    // What the find in the thread looks for, and which of this item's hits it is at.
+    let find = shown.links.navigate.find.as_ref();
+    let find = find.filter(|_| shown.beside.is_none());
+    let finding = Finding {
+        looked: find.and_then(|find| find.marked()),
+        at: find
+            .filter(|find| find.row.as_deref() == Some(item.id.as_str()))
+            .and_then(|find| find.hit.as_ref().map(|hit| hit.occurrence)),
+        seen: Cell::new(0),
+    };
+    let count = Cell::new(0);
+    let part = |part: &str| {
+        let index = count.replace(count.get() + 1);
+        written(item, shown, index, part, context, &finding)
+    };
     quotes_view::sent(look, words, &part).unwrap_or_else(|| part(words))
+}
+
+struct Finding<'a> {
+    looked: Option<&'a str>,
+    at: Option<u64>,
+    /// The hits of the parts that went before.
+    seen: Cell<u64>,
 }
 
 /// The pictures and files the message of this row has.
@@ -325,93 +365,182 @@ fn carried(item: &Item) -> Vec<Attached> {
     }
 }
 
-fn chipped(
-    look: &Look,
+/// One stretch of a message's words: what it says between its quotes.
+fn written(
     item: &Item,
+    shown: &Shown,
+    index: usize,
     words: &str,
     context: &Value,
-    pictures: &HashMap<String, Loaded>,
+    finding: &Finding,
 ) -> El {
+    let (look, main, beside) = (shown.look, shown.links, shown.beside);
+    let words = &*main.relabelled(words);
     let attached = carried(item);
-    let (linked, mut chips) = events::chips(words, context, &attached);
-    // A saved key shows by its name; copying the message keeps the reference.
-    let (words, keys) = pasted::named(&linked, chips.iter_mut().map(|chip| &mut chip.range));
-    let spans = chips.iter().map(|chip| {
-        let span = Span::new(chip.range.start, chip.range.end)
-            .weight(500.0)
-            .bg(look.hover, 2.0);
-        match chip.opens {
-            Opens::Gone => span.color(look.muted),
-            _ => span,
-        }
+    let pictures = shown.pictures;
+    let cwd = main.folder_of(beside).unwrap_or_default();
+    let skill = |name: &str| main.called(name);
+    let known = sent::Known {
+        cwd: &cwd,
+        skill: &skill,
+    };
+    let sent = sent::sent(words, context, &attached, known, |opens| {
+        target(item, opens, &attached, pictures).is_some()
     });
-    let keys = keys.into_iter().map(|key| {
-        Span::new(key.start, key.end)
-            .weight(500.0)
-            .bg(look.hover, 2.0)
-    });
-    let mut spans: Vec<Span> = spans.chain(keys).collect();
-    spans.sort_by_key(|span| span.start);
-    let mut words = text(words.into_owned())
-        .font(BODY.lh(22.0))
-        .color(look.text)
-        .wrap_anywhere()
+    // The chips' signs: of the file, or of a skill.
+    let mut signs: BTreeMap<String, &'static rune::Icon> = (sent.files.iter())
+        .filter_map(|url| {
+            let target = file_link::target(url, &cwd)?;
+            Some((url.clone(), file_icons::sign_of(&target.path)?))
+        })
+        .collect();
+    for (url, opens) in &sent.chips {
+        let sign = match opens {
+            Opens::File(path) => file_icons::sign_of(path),
+            _ => url.starts_with(sent::SKILL).then_some(&icons::TOOL),
+        };
+        signs.extend(sign.map(|sign| (url.clone(), sign)));
+    }
+    let chips: BTreeMap<String, String> = (sent.chips.iter())
+        .filter_map(|(url, opens)| {
+            let target = target(item, opens, &attached, pictures)?;
+            Some((url.clone(), target))
+        })
+        .collect();
+    let key = format!("sent:{}:{index}", item.id);
+    let written = Markdown::new(&*sent.markdown)
+        .key(key.clone())
+        .style(look.markdown.clone())
         .selectable(true)
-        .spans(spans);
-    let mut pressable = false;
-    for chip in chips {
-        let target = match chip.opens {
-            Opens::Nothing | Opens::Gone => continue,
-            Opens::File(path) => format!("file {path}"),
-            Opens::Thread(id) => format!("thread {id}"),
-            Opens::Page(url) => format!("page {url}"),
-            // It opens once its pixels are here.
-            Opens::Picture(id) => match pictures.get(&id) {
-                Some(Loaded::Ready(_)) => format!("picture {id}"),
-                _ => continue,
-            },
-            Opens::Details => format!("held {}", item.id),
-            Opens::Attachment(id) => match attached.iter().find(|one| one.id == id) {
-                // The name is the tab's; an id has no space.
-                Some(one) => format!("attachment {id} {}", one.name),
-                None => continue,
-            },
-        };
-        words = words.link(Link::new(chip.range, target));
-        pressable = true;
+        // As typed: a new line is a new line, and a tag is its letters.
+        .hard_breaks(true)
+        .html_as_text(true)
+        .wrap_anywhere(true);
+    let written = look
+        .typeset(written, &sent.markdown)
+        // The web app reads no math in a user's words.
+        .math_renderer(|_, _| None)
+        .inline_math_renderer(|_, _| None);
+    let written = match finding.looked {
+        Some(looked) => {
+            let mut before = finding.seen.get();
+            let at = finding.at;
+            let marked =
+                navigate_view::marked(look, written, &sent.markdown, looked, at, &mut before);
+            finding.seen.set(before);
+            marked
+        }
+        None => written,
+    };
+    let chips = Rc::new(chips);
+    let written = links_view::wire_with(look, main, words, written, chips, signs, opened);
+    let written = media::inline(written, &item.id, &sent.markdown, main.seen(), beside);
+    let written = code_blocks_view::frames(
+        written,
+        look,
+        &key,
+        &sent.markdown,
+        false,
+        &main.code_blocks,
+    )
+    .build(&look.kit)
+    // It makes itself a group, and a selection would end with the message.
+    .selection_group(false);
+    let mut part = col().key(format!("sent-{index}")).child(written);
+    // It may name a skill that only the folder's own list has.
+    let names = words.contains('$');
+    if !sent.markdown.contains("![") {
+        if names {
+            part = part.on_mount(|app: &mut App, _| {
+                let now = app.now;
+                if let Some(main) = app.main_mut() {
+                    main.want_skills(now);
+                }
+            });
+        }
+        return part;
     }
-    if !pressable {
-        return words;
-    }
-    words.on_link(|app: &mut App, target: &str, tx: &mut Tx| {
-        let Some(main) = app.main_mut() else {
-            return;
-        };
-        match target.split_once(' ') {
-            Some(("file", path)) => {
-                if !main.open_link(path) {
-                    main.notify(Notice::error("Unable to open link").text(path.to_owned()));
-                }
+    // What it names is got when it is on screen, as an answer's pictures are.
+    let (again, of) = (item.id.clone(), beside.map(str::to_owned));
+    let (id, shown_beside) = (item.id.clone(), of.clone());
+    part.on_mount(move |app: &mut App, _| {
+        let now = app.now;
+        if let Some(main) = app.main_mut() {
+            main.retry_answer_media(of.as_deref(), &again);
+            if names {
+                main.want_skills(now);
             }
-            Some(("thread", id)) if main.view.shell.thread(id).is_some() => main.open_thread(id),
-            Some(("thread", _)) => {
-                main.notify(Notice::error("Thread not found"));
-            }
-            Some(("page", url)) => {
-                if tx.open_url(url).is_err() {
-                    main.notify(Notice::error("Unable to open link").text(url.to_owned()));
-                }
-            }
-            Some(("picture", id)) => main.open_picture(&Origin::Attachment(id.to_owned())),
-            Some(("held", item)) => main.toggle(&held_key(item)),
-            Some(("attachment", which)) => {
-                if let Some((id, name)) = which.split_once(' ') {
-                    main.open_attachment(id, name);
-                }
-            }
-            _ => {}
         }
     })
+    .on_layout(move |app: &mut App, _| {
+        if let Some(main) = app.main_mut() {
+            main.want_answer_media_of(shown_beside.as_deref(), &id);
+        }
+    })
+    .children(media::played(
+        look,
+        &item.id,
+        &sent.markdown,
+        main.seen(),
+        beside,
+    ))
+}
+
+/// What a chip opens, as [`opened`] reads it; none when a press would do nothing.
+fn target(
+    item: &Item,
+    opens: &Opens,
+    attached: &[Attached],
+    pictures: &HashMap<String, Loaded>,
+) -> Option<String> {
+    Some(match opens {
+        Opens::Nothing | Opens::Gone => return None,
+        Opens::File(path) => format!("file {path}"),
+        Opens::Thread(id) => format!("thread {id}"),
+        Opens::Page(url) => format!("page {url}"),
+        // It opens once its pixels are here.
+        Opens::Picture(id) => match pictures.get(id) {
+            Some(Loaded::Ready(_)) => format!("picture {id}"),
+            _ => return None,
+        },
+        Opens::Details => format!("held {}", item.id),
+        Opens::Attachment(id) => {
+            // The name is the tab's; an id has no space.
+            let one = attached.iter().find(|one| one.id == *id)?;
+            format!("attachment {id} {}", one.name)
+        }
+    })
+}
+
+/// A press on a chip of a sent message.
+fn opened(app: &mut App, target: &str, tx: &mut Tx) {
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    match target.split_once(' ') {
+        Some(("file", path)) => {
+            if !main.open_link(path) {
+                main.notify(Notice::error("Unable to open link").text(path.to_owned()));
+            }
+        }
+        Some(("thread", id)) if main.view.shell.thread(id).is_some() => main.open_thread(id),
+        Some(("thread", _)) => {
+            main.notify(Notice::error("Thread not found"));
+        }
+        Some(("page", url)) => {
+            if tx.open_url(url).is_err() {
+                main.notify(Notice::error("Unable to open link").text(url.to_owned()));
+            }
+        }
+        Some(("picture", id)) => main.open_picture(&Origin::Attachment(id.to_owned())),
+        Some(("held", item)) => main.toggle(&held_key(item)),
+        Some(("attachment", which)) => {
+            if let Some((id, name)) = which.split_once(' ') {
+                main.open_attachment(id, name);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// The terminal's lines and the parts of pages a message took along, once its chip is pressed.
@@ -420,7 +549,13 @@ fn held(shown: &Shown, context: &Value) -> Vec<El> {
         return Vec::new();
     }
     let look = shown.look;
-    let held = events::held(context).into_iter().enumerate();
+    let named = (shown.aside.events.named.iter()).map(|(title, name)| events::Held {
+        title: title.clone(),
+        note: String::new(),
+        code: String::new(),
+        skill: Some(name.clone()),
+    });
+    let held = events::held(context).into_iter().chain(named).enumerate();
     held.map(|(index, mut held)| {
         let mut instructions = None;
         if let Some(name) = &held.skill {
@@ -533,7 +668,7 @@ fn folded(item: &Item, shown: &Shown, words: &str, context: &Value, author: &Aut
             .color(look.muted),
         );
     let inside = shown.open.then(|| {
-        let body = body(look, item, words, context, shown.pictures);
+        let body = body(item, shown, words, context);
         col()
             .px(14.0)
             .pb(12.0)

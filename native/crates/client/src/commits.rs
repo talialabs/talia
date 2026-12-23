@@ -357,7 +357,7 @@ pub fn refusal_words(refusal: &Refusal) -> String {
         }
         "PullRequestUnavailableError" => unavailable_words(&error),
         _ if !detail.is_empty() => detail.to_owned(),
-        _ => refusal.text.clone(),
+        _ => without_detail(refusal, &error).unwrap_or_else(|| refusal.text.clone()),
     }
 }
 
@@ -389,6 +389,63 @@ fn unavailable_words(error: &Value) -> String {
             .unwrap_or("This pull request cannot be read now.")
             .to_owned(),
     }
+}
+
+/// The errors of git and its like that have no words of their own (`vcs.ts`, `git.ts`).
+fn without_detail(refusal: &Refusal, error: &Value) -> Option<String> {
+    let field = |name: &str| error[name].as_str().unwrap_or_default();
+    let count = |name: &str| error[name].as_u64().unwrap_or_default();
+    let process = || {
+        format!(
+            "{}: {} ({})",
+            field("operation"),
+            field("command"),
+            field("cwd")
+        )
+    };
+    let words = match refusal.tag.as_str() {
+        "GitPullRequestMaterializationError" => format!(
+            "Failed to materialize pull request #{} branch {} as {}.",
+            count("pullRequestNumber"),
+            field("headBranch"),
+            field("localBranch")
+        ),
+        "IssueUnavailableError" => crate::issues::said(refusal),
+        "VcsCheckpointStorageError" => {
+            format!("Could not {} checkpoint objects.", field("stage"))
+        }
+        "VcsProcessSpawnError" => format!("VCS process failed to spawn in {}", process()),
+        "VcsProcessTimeoutError" => format!(
+            "VCS process timed out in {} after {}ms",
+            process(),
+            count("timeoutMs")
+        ),
+        "VcsProcessStdinWriteError" => format!(
+            "VCS process failed to write {} bytes to stdin in {}",
+            count("stdinBytes"),
+            process()
+        ),
+        "VcsProcessOutputReadError" => format!(
+            "VCS process failed to read {} in {}",
+            field("stream"),
+            process()
+        ),
+        "VcsProcessOutputLimitError" => format!(
+            "VCS process {} produced {} bytes in {}, exceeding the {} byte limit",
+            field("stream"),
+            count("observedBytes"),
+            process(),
+            count("maxBytes")
+        ),
+        "VcsProcessMissingExitCodeError" => {
+            format!(
+                "VCS process completed without an exit code in {}",
+                process()
+            )
+        }
+        _ => return None,
+    };
+    Some(words)
 }
 
 #[cfg(test)]

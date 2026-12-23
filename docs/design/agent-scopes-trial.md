@@ -5,7 +5,7 @@ did the steps below, but not 11, on a rented machine with Ubuntu 24.04 (systemd 
 a stand-in for Claude: see the end. To do it by hand: needs Linux with a user session (`echo $XDG_RUNTIME_DIR` prints a folder). Use a
 home for the trial, not `~/.talia`. Nothing below names a unit of another program; look before you stop anything.
 
-1. Start: `TALIA_AGENT_SCOPES=1 talia serve --base-dir ~/talia-trial`. The log says "Agent scopes are on" with the
+1. Start: `talia serve --base-dir ~/talia-trial`, with `TALIA_AGENT_SCOPES` not set. The log says "Agent scopes are on" with the
    limits, or "Agent scopes are off:" and why.
 2. `systemctl --user show app-talia-agents.slice -p MemoryHigh -p MemoryMax`: the limits of the log.
 3. Send a Claude thread a message, then `systemd-cgls --user-unit app-talia.slice`: one `talia-claude-….scope`
@@ -41,13 +41,13 @@ Only when no other talia of yours runs, because these end the agents of all of t
     systemctl --user stop app-talia.slice
     systemctl --user reset-failed 'talia-*.scope'
 
-The limits stay until the next boot, on talia's two slices only; without the variable nothing runs in those. Do not
+The limits stay until the next boot, on talia's two slices only; with scopes turned off nothing runs in those. Do not
 use `systemctl --user revert` or `daemon-reload` to take them away: both have the user's systemd load its units
 again, and that switches off what systemd-oomd watches for everything the user runs (systemd/systemd#43174).
 
 ## What was seen
 
-Steps 1 to 10 went as described, 10 after a repair. In numbers, and where there was more to see:
+Steps 1 to 10 went as described, 10 after a repair (scopes were then off unless `TALIA_AGENT_SCOPES=1`). In numbers, and where there was more to see:
 
 - The limits were `MemoryHigh` 24.6 GiB and `MemoryMax` 26.6 GiB, the slice's as in the log; weight 10 for
   processor and disk. Agents, their commands, terminals and the browser had the OOM score 300, the server 200.
@@ -64,5 +64,24 @@ Steps 1 to 10 went as described, 10 after a repair. In numbers, and where there 
   server is protected they get the score 300 from it.
 - `service protect` and `--undo`: `docs/design/as-built/talia-service.md`.
 
-Not tried: step 11, another agent than Claude, a real Claude, a machine whose own memory runs out (only a scope's
-limit was reached), a machine without swap or with cgroups v1, a reboot.
+### With scopes on by default
+
+Later on 2026-12-23, on another machine with Ubuntu 24.04 (systemd 255, 30 GB, swap) on which other work ran, with
+the same stand-in for Claude, a server started by hand and a home and data folder of its own.
+
+- `TALIA_AGENT_SCOPES` empty: the agent answered, no unit of talia was made and no limit set.
+- `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS` not set: the agent answered; one line, "Agent scopes are off:
+  XDG_RUNTIME_DIR is not set". `XDG_RUNTIME_DIR` an empty folder: the same with "no systemd user manager".
+- The variable not set: 1 to 4, 6 (the scope was gone 0.3 s after the call) and 7 as described.
+- 11: the program that had left the agent took 600 MB and went on touching them. About five seconds after it began,
+  the memory level of what `subscribeServerConfig` streams was `elevated`, with that thread first of the heaviest
+  agents (`"threadId":"t11","agent":"claude","memoryBytes":335544320`). The start of another agent left
+  `MemoryHigh` at 300 MB, and so did the end of the server; its next start put it back to the 24.6 GiB of the log.
+  The web app was not looked at, and the program was not watched until the warning ended.
+- Before and after, `systemctl --user list-units --all` differed in nothing.
+- The machine still had the files of the limits from the first trial, in
+  `$XDG_RUNTIME_DIR/systemd/user.control/app-talia*.d/`, with no unit of talia: as said above, they stay until the
+  next boot.
+
+Not tried: another agent than Claude, a real Claude, a machine whose own memory runs out (only a limit of talia's
+was reached), a machine without swap, with cgroups v1 or without systemd, a container, a reboot.
