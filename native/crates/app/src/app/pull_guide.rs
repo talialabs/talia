@@ -4,9 +4,10 @@
 use std::collections::{BTreeSet, HashMap};
 use std::time::Duration;
 
+use rune_kit::diff::LineKind;
 use serde_json::Value;
 use talia_native_client::commits::refusal_words;
-use talia_native_client::pull_guide::{self, Answer, Settled, Watch};
+use talia_native_client::pull_guide::{self, Answer, Excerpt, Row, Settled, Stop, Watch};
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, pull_review};
 
@@ -20,6 +21,17 @@ const AGAIN: Millis = 5_000;
 /// What was pressed is answered within this.
 const WITHIN: Duration = Duration::from_secs(60);
 const HINT: &str = "Check the review guide model in Settings → Source control & issues.";
+
+/// A line of an excerpt as drawn.
+#[derive(Debug)]
+pub struct Quoted {
+    pub old: Option<u64>,
+    pub new: Option<u64>,
+    pub kind: LineKind,
+    pub text: String,
+    /// The letters of the notes about this line.
+    pub markers: Vec<String>,
+}
 
 #[derive(Default)]
 pub struct State {
@@ -120,7 +132,58 @@ impl Main {
         let Some(shown) = self.shown_pull() else {
             return;
         };
+        // Excerpts are of the whole change, not of one commit chosen on the Code tab.
+        if self.pull_code().is_some_and(|code| code.commit().is_some()) {
+            self.choose_pull_commit(None);
+        }
         self.read_guide(shown.key, shown.payload);
+    }
+
+    /// The lines of the diff an excerpt shows; none where the diff as read has none of them.
+    #[must_use]
+    pub fn guide_excerpt(&self, stop: &Stop, excerpt: &Excerpt) -> Option<Vec<Quoted>> {
+        let file = { self.pull_code()?.files().iter() }.find(|file| file.path == excerpt.path)?;
+        let lines: Vec<(usize, &rune_kit::diff::Line)> = { file.patch.hunks.iter().enumerate() }
+            .flat_map(|(at, hunk)| hunk.lines.iter().map(move |line| (at, line)))
+            .collect();
+        let rows: Vec<Row> = { lines.iter() }
+            .map(|(hunk, line)| Row {
+                old: line.old.map(u64::from),
+                new: line.new.map(u64::from),
+                hunk: *hunk,
+            })
+            .collect();
+        let shown = pull_guide::excerpt_rows(&rows, excerpt);
+        let quoted = shown.map(|at| Quoted {
+            old: rows[at].old,
+            new: rows[at].new,
+            kind: lines[at].1.kind,
+            text: lines[at].1.text.clone(),
+            markers: pull_guide::markers(stop, excerpt, &rows[at]),
+        });
+        let quoted: Vec<Quoted> = quoted.collect();
+        (!quoted.is_empty()).then_some(quoted)
+    }
+
+    /// The diff comes in pages: the next ones are read until the files of the stop are there.
+    pub(crate) fn want_guide_files(&mut self) {
+        if self.pull_tab() != Tab::Guide {
+            return;
+        }
+        let at = self.pull_guide_progress().position;
+        let Some(stop) = (self.pull_guide())
+            .and_then(|page| page.answer.as_ref()?.guide.as_ref()?.stops.get(at))
+        else {
+            return;
+        };
+        let Some(code) = self.pull_code() else {
+            return;
+        };
+        let paths = pull_guide::paths(stop);
+        let missing = { paths.iter() }.any(|path| code.files().iter().all(|one| one.path != *path));
+        if missing && code.next_cursor().is_some() && !code.asking() && code.error().is_none() {
+            self.load_more_pull_diff();
+        }
     }
 
     fn read_guide(&mut self, key: String, payload: Value) {
@@ -147,7 +210,10 @@ impl Main {
                         serde_json::from_value::<Answer>(value).map_err(|error| error.to_string())
                     });
                 match read {
-                    Ok(answer) => main.heard_guide(&key, answer),
+                    Ok(answer) => {
+                        main.heard_guide(&key, answer);
+                        main.follow_pull_code();
+                    }
                     // What was read before stays.
                     Err(words) => page.error = Some(words),
                 }
@@ -289,6 +355,7 @@ impl Main {
             progress.seen.insert(progress.position);
         }
         progress.position = to;
+        self.want_guide_files();
     }
 
     /// "Finish review": the last stop has been read, and the review is written on the Summary.

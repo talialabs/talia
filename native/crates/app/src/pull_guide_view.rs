@@ -1,10 +1,11 @@
 //! The Guide tab of a pull request's page (`PullRequestGuideTab`, `GuideTour`, `GuideStop`,
 //! `GuideRail`).
 
-use rune::{El, ScrollSpec, col, icon, row, text};
+use rune::{El, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
+use rune_kit::diff::LineKind;
 use rune_kit::{Button, ButtonVariant};
 use talia_native_client::commits::pulls::Detail;
-use talia_native_client::pull_guide::{self, Answer, Guide, Stop};
+use talia_native_client::pull_guide::{self, Answer, Excerpt, Guide, Stop};
 
 use crate::app::pull_guide::Page;
 use crate::app::{App, Main};
@@ -214,7 +215,26 @@ fn tour(
     let stop = guide.stops.get(at);
     let empty = (stop.is_none()).then(|| quiet(look, "This change has no files to tour.".into()));
     // By key: the banner comes and goes above what is read.
+    // "J" and "K" walk the tour, as in the web app.
     body()
+        .focusable(true)
+        .on_key(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
+            let Key::Text(typed) = &event.key else {
+                return false;
+            };
+            let mods = event.mods;
+            let forward = match typed.as_str() {
+                "j" => true,
+                "k" => false,
+                _ => return false,
+            };
+            if mods.cmd || mods.ctrl || mods.alt || mods.shift {
+                return false;
+            }
+            let to = pull_guide::step(at, forward, count);
+            act(app, |main| main.choose_pull_stop(to));
+            true
+        })
         .children(banner(look, main, page, answer))
         .children(
             page.error
@@ -238,6 +258,74 @@ fn path_button(look: &Look, key: String, words: String, path: &str) -> El {
         false,
         move |main| main.open_pull_path(&path),
     ))
+}
+
+/// Lines of an excerpt drawn at most; the file has the rest.
+const MOST_LINES: usize = 200;
+
+/// The code of an excerpt, as the diff has it.
+fn quoted(look: &Look, main: &Main, stop: &Stop, excerpt: &Excerpt, at: usize) -> El {
+    let key = format!("pull-excerpt-code:{at}");
+    let Some(lines) = main.guide_excerpt(stop, excerpt) else {
+        let code = main.pull_code();
+        let words = match code {
+            Some(code) if code.error().is_some() => {
+                "The diff could not be loaded, so excerpts are missing.".to_owned()
+            }
+            Some(code) if !code.loading() && !code.asking() => {
+                "These lines are not in the loaded diff.".to_owned()
+            }
+            _ => format!("Loading {}...", excerpt.path),
+        };
+        return said(words, look.muted).key(key);
+    };
+    let more = lines.len().saturating_sub(MOST_LINES);
+    let number = |line: Option<u64>| {
+        let words = line.map(|line| line.to_string()).unwrap_or_default();
+        el().w(34.0)
+            .child(text(words).font(look.code_font).color(look.faint))
+    };
+    let drawn = lines.into_iter().take(MOST_LINES).map(|line| {
+        let (sign, ink) = match line.kind {
+            LineKind::Added => ("+", Some(look.added)),
+            LineKind::Removed => ("-", Some(look.removed)),
+            LineKind::Context => (" ", None),
+        };
+        let code = format!("{sign} {}", line.text);
+        let mut drawn = row()
+            .px(8.0)
+            .gap(6.0)
+            .label(code.clone())
+            .child(number(line.old))
+            .child(number(line.new))
+            .child(
+                text(code)
+                    .font(look.code_font)
+                    .color(look.text)
+                    .truncate()
+                    .grow(1.0)
+                    .min_w(0.0),
+            );
+        if !line.markers.is_empty() {
+            let letters = line.markers.join(" ");
+            drawn = drawn.child(text(letters).font(TINY_MEDIUM).color(look.title));
+        }
+        match ink {
+            Some(ink) => drawn.fill(ink.alpha(0.12)),
+            None => drawn,
+        }
+    });
+    col()
+        .key(key)
+        .radius(8.0)
+        .border(1.0, look.line)
+        .py(4.0)
+        .clip_rounded(8.0)
+        .children(drawn)
+        .children((more > 0).then(|| {
+            let words = format!("{more} more lines: open the file to read them.");
+            row().px(8.0).child(said(words, look.muted))
+        }))
 }
 
 fn one_stop(
@@ -318,6 +406,9 @@ fn one_stop(
         if !excerpt.caption.trim().is_empty() {
             block = block.child(said(excerpt.caption.clone(), look.muted));
         }
+        if diff {
+            block = block.child(quoted(look, main, stop, excerpt, index));
+        }
         view = view.child(block);
     }
     for (index, note) in stop.notes.iter().enumerate() {
@@ -326,10 +417,16 @@ fn one_stop(
                 .key(format!("pull-note:{index}"))
                 .gap(2.0)
                 .child(
-                    text(format!("{}:{} — {}", note.path, note.line, note.title))
-                        .font(SMALL_MEDIUM)
-                        .color(look.title)
-                        .wrap(),
+                    text(format!(
+                        "{} · {}:{} — {}",
+                        pull_guide::marker(index),
+                        note.path,
+                        note.line,
+                        note.title
+                    ))
+                    .font(SMALL_MEDIUM)
+                    .color(look.title)
+                    .wrap(),
                 )
                 .child(words(format!("pull-note-body:{at}:{index}"), &note.body)),
         );

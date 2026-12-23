@@ -1,6 +1,8 @@
 //! A pull request's review guide: a tour of the change in stops, written by an agent on the
 //! server (`PullRequestGuideTab`, `reviewGuideTour`, `PullRequestGuideRunCoordinator`).
 
+use std::ops::Range;
+
 use serde::Deserialize;
 
 use crate::time::Millis;
@@ -209,6 +211,69 @@ pub fn attention_words(kind: &str) -> &'static str {
     }
 }
 
+/// A line of a file's diff, as far as an excerpt needs it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Row {
+    pub old: Option<u64>,
+    pub new: Option<u64>,
+    pub hunk: usize,
+}
+
+/// The rows an excerpt shows: those of its lines, with the other side of a change that begins
+/// or ends them (`excerptRows`). Empty when the diff has none of its lines.
+#[must_use]
+pub fn excerpt_rows(rows: &[Row], excerpt: &Excerpt) -> Range<usize> {
+    let new = excerpt.side != "old";
+    let inside = |row: &Row| {
+        let line = if new { row.new } else { row.old };
+        line.is_some_and(|line| (excerpt.start..=excerpt.end).contains(&line))
+    };
+    let (Some(mut first), Some(mut last)) =
+        (rows.iter().position(inside), rows.iter().rposition(inside))
+    else {
+        return 0..0;
+    };
+    let same = |one: &Row, other: usize| one.hunk == rows[other].hunk;
+    let added = |row: &Row| row.old.is_none();
+    let removed = |row: &Row| row.new.is_none();
+    if new && added(&rows[first]) {
+        while first > 0 && removed(&rows[first - 1]) && same(&rows[first - 1], first) {
+            first -= 1;
+        }
+    }
+    if !new && removed(&rows[last]) {
+        while last + 1 < rows.len() && added(&rows[last + 1]) && same(&rows[last + 1], last) {
+            last += 1;
+        }
+    }
+    first..last + 1
+}
+
+/// The letter a note of a stop goes by (`noteMarker`).
+#[must_use]
+pub fn marker(index: usize) -> String {
+    match u8::try_from(index) {
+        Ok(at) if at < 26 => char::from(b'A' + at).to_string(),
+        _ => (index + 1).to_string(),
+    }
+}
+
+/// The letters of the notes that are about this line of an excerpt (`letterStopNotes`).
+#[must_use]
+pub fn markers(stop: &Stop, excerpt: &Excerpt, row: &Row) -> Vec<String> {
+    let new = excerpt.side != "old";
+    let Some(line) = (if new { row.new } else { row.old }) else {
+        return Vec::new();
+    };
+    if !(excerpt.start..=excerpt.end).contains(&line) {
+        return Vec::new();
+    }
+    { stop.notes.iter().enumerate() }
+        .filter(|(_, note)| note.path == excerpt.path && note.line == line)
+        .map(|(index, _)| marker(index))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::{Value, json};
@@ -238,6 +303,42 @@ mod tests {
 
     fn answer(value: Value) -> Answer {
         serde_json::from_value(value).expect("an answer")
+    }
+
+    #[test]
+    fn an_excerpt_shows_the_lines_and_letters_the_web_app_shows() {
+        let expected: Value =
+            serde_json::from_str(include_str!("../tests/upstream/expected/pull_guide.json"))
+                .expect("the recorded answers");
+        let rows: Vec<Row> = { expected["rows"].as_array().expect("rows").iter() }
+            .map(|row| Row {
+                old: row["oldLine"].as_u64(),
+                new: row["newLine"].as_u64(),
+                hunk: usize::try_from(row["hunk"].as_u64().unwrap_or_default()).expect("small"),
+            })
+            .collect();
+        for one in expected["excerpts"].as_array().expect("cases") {
+            let excerpt: Excerpt = serde_json::from_value(one["excerpt"].clone()).expect("one");
+            let shown = excerpt_rows(&rows, &excerpt);
+            assert_eq!(json!([shown.start, shown.len()]), one["shown"], "{one}");
+        }
+        let stop: Stop =
+            serde_json::from_value(expected["lettered"]["stop"].clone()).expect("a stop");
+        let marked = &expected["lettered"]["marked"];
+        for (excerpt, lines) in stop.excerpts.iter().zip(marked.as_array().expect("lines")) {
+            for row in &rows {
+                let line = if excerpt.side == "old" {
+                    row.old
+                } else {
+                    row.new
+                };
+                let Some(line) = line else { continue };
+                let web = { lines.as_array().expect("marks").iter() }
+                    .find(|one| one["line"] == line)
+                    .map_or(json!([]), |one| one["markers"].clone());
+                assert_eq!(json!(markers(&stop, excerpt, row)), web, "{line}");
+            }
+        }
     }
 
     #[test]
