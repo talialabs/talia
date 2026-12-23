@@ -89,6 +89,14 @@ impl Repository {
     }
 }
 
+/// The host of a web link, as it is asked about.
+#[must_use]
+pub fn host_of(address: &str) -> String {
+    let url = Url::parse(address).ok();
+    let host = url.and_then(|url| url.host_str().map(str::to_owned));
+    host.unwrap_or_default()
+}
+
 /// Reads a link. `origins`: the servers this app is paired with, whose addresses of threads are
 /// links to them.
 ///

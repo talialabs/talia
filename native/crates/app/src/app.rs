@@ -163,6 +163,8 @@ pub enum Screen {
 pub struct Pairing {
     pub link: TextEdit,
     pub phase: Phase,
+    /// The link that was opened from outside into the field, and when.
+    pub filled: Option<(String, Millis)>,
     answer: Latest<Result<Session, String>>,
 }
 
@@ -582,6 +584,9 @@ impl App {
     }
 
     pub fn pair(&mut self) {
+        if self.just_filled() {
+            return;
+        }
         let waker = self.waker.clone();
         let Screen::Pairing(pairing) = &mut self.screen else {
             return;

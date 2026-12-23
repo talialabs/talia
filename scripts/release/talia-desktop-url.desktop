@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=talia
+Exec=talia-desktop --link %u
+Icon=talia-desktop
+Terminal=false
+NoDisplay=true
+MimeType=x-scheme-handler/talia;
+StartupNotify=false
+StartupWMClass=Rune

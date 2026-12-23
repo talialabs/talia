@@ -60,6 +60,16 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
         _ => None,
     };
     let said = app.machines.said.as_deref().map(|words| alert(look, words));
+    // Connect is the person's answer to a link, so where it leads is said.
+    let linked = pairing.filled.as_ref().and_then(|(link, _)| {
+        let filled = (*link == pairing.link.text).then_some(link)?;
+        let origin = talia_native_client::Pairing::parse(filled).ok()?.origin;
+        let words = format!(
+            "A link filled this in. Connect pairs this app with {origin}; press it only if you \
+             asked for that."
+        );
+        Some(alert(look, &words))
+    });
     let unsaved = app.machines.unsaved_words().map(|words| {
         col()
             .key("unkept")
@@ -112,6 +122,7 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
                 .children(said)
                 .children(unsaved)
                 .child(field)
+                .children(linked)
                 .children(problem)
                 .children(question)
                 .children(connect)
