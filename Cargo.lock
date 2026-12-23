@@ -4655,6 +4655,7 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "icu_normalizer",
+ "regex",
  "rusqlite",
  "rustix",
  "serde",
