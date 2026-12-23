@@ -137,6 +137,27 @@ pub fn picture_path(src: &str, cwd: &str, from: &str) -> Option<String> {
     Some(format!("{}/{path}", folder.trim_end_matches('/')))
 }
 
+/// The text without the pictures `drop` says yes to by their source, each taken out whole.
+#[must_use]
+pub fn without_pictures(text: &str, drop: impl Fn(&str) -> bool) -> Cow<'_, str> {
+    let mut kept = String::new();
+    let mut from = 0;
+    for (event, range) in Parser::new_ext(&masked(text), Options::all()).into_offset_iter() {
+        if let Event::Start(Tag::Image { dest_url, .. }) = event
+            && range.start >= from
+            && drop(&dest_url)
+        {
+            kept.push_str(&text[from..range.start]);
+            from = range.end;
+        }
+    }
+    if from == 0 {
+        return Cow::Borrowed(text);
+    }
+    kept.push_str(&text[from..]);
+    Cow::Owned(kept)
+}
+
 /// The sources of the pictures a text shows, as written, each once.
 #[must_use]
 pub fn picture_sources(text: &str) -> Vec<String> {
