@@ -635,7 +635,7 @@ fn an_address_no_cloud_reaches_offers_the_apps_that_run_beside_it() {
 #[test]
 fn a_session_gives_an_agent_no_more_than_it_has() {
     let mut runtime = scene("access-mcp");
-    press(&mut runtime, "mcp-done");
+    press(&mut runtime, "mcp-close");
     press(&mut runtime, "close-settings");
     main_mut(&mut runtime).open_settings(Page::Access);
     settle(&mut runtime);
