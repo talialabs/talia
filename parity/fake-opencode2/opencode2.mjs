@@ -290,7 +290,10 @@ async function turn(sessionID, inboxID, words) {
     const input = { command: "echo parity" };
     step("session.tool.input.started", { id, name: "shell" });
     step("session.tool.input.ended", { id, text: JSON.stringify(input) });
+    // Apart, so that what is published of each does not depend on the load.
+    await delay(100);
     step("session.tool.called", { id, input, executed: false });
+    await delay(100);
     let decision = "once";
     if (session.permissions?.some((rule) => rule.action === "shell" && rule.effect === "ask")) {
       const request = `per_parity${messages}`;
