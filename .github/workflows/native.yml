@@ -1,222 +1,51 @@
-# The native desktop app: a workspace of its own, so it has checks of its own. The server's are in
-# ci.yml and never compile it.
+# On a ci-mac/native-* branch only, never joined into next: every test of the native app and of its
+# client, on GitHub's Macs, in three parts at once. Nothing is uploaded, cached or signed.
 name: Native app
 
 on:
-  push:
-    branches: [main]
-    paths: ["native/**", "crates/talia-json/**", "crates/talia-contracts-rpc/**", "crates/talia-thread-stream/src/command_output/**", ".github/workflows/native.yml"]
-  # A commit on a branch that changes these: `gh workflow run native.yml --ref <branch>` (bin/away does it).
-  # Pushes to ci/** would not do: those branches are pushed over each other, so a push counts as a change of
-  # `native` when only the branch before it had none.
   workflow_dispatch:
-    inputs:
-      attempt:
-        description: Which try this is for a Mac (set by the job `mac-again`)
-        default: "1"
-      mac:
-        description: Whether a Mac builds and packages it too ("false" leaves it out; there are few of them)
-        default: "true"
-      named:
-        description: Only these tests of the app, names or parts of names with spaces between them, and nothing else
-        default: ""
-  pull_request:
-    paths: ["native/**", "crates/talia-thread-stream/src/command_output/**", ".github/workflows/native.yml"]
 
 concurrency:
   group: native-${{ github.ref }}
-  # On `main` a run is finished before the newest one starts: a push every half hour cancelled the Mac build each time.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 env:
-  CARGO_TERM_COLOR: always
-  # Two on the machine where it is written, which others need too.
-  CARGO_BUILD_JOBS: 4
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
 
 jobs:
-  # In five parts at once: on one machine the tests alone had grown to 23 minutes. Part 0 has the lint and everything
-  # but the app's own tests; parts 1 to 4 each take every fourth one of those.
-  parts:
-    # A later try is for the Mac only.
-    if: ${{ (!inputs.attempt || inputs.attempt == '1') && !inputs.named }}
-    runs-on: ubuntu-latest
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
     strategy:
       fail-fast: false
       matrix:
-        # `main` gets what the complete runs tested before; part 0 checks it once more and saves the cache.
-        part: ${{ fromJSON(github.event_name == 'push' && '[0]' || '[0, 1, 2, 3, 4]') }}
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - run: rustup show
-      # Saved on main only: 1.2 and 0.7 GB for each branch pushed the server's caches out of the 10 GB.
-      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
         with:
-          shared-key: check
-          save-if: ${{ github.ref == 'refs/heads/main' && matrix.part == 0 }}
-          workspaces: |
-            native
-            .
-      - if: matrix.part == 0
-        run: cargo fmt --all --check
-        working-directory: native
-      - if: matrix.part == 0
-        run: cargo clippy --all-targets --locked -- -D warnings
-        working-directory: native
-      - name: The server that the tests run against
-        run: cargo build -p talia-server --bins --locked
-      - name: All tests but the app's own
-        if: matrix.part == 0
-        run: |
-          failed=0
-          cargo test --locked --no-fail-fast --workspace --exclude talia-native || failed=1
-          cargo test --locked --no-fail-fast -p talia-native --lib --bins || failed=1
-          exit $failed
-        working-directory: native
-      - name: Every fourth test of the app
-        if: matrix.part != 0
-        run: |
-          cargo test --locked -p talia-native --test it --no-run
-          cargo test --locked -p talia-native --test it -- --list --format terse | sed -n 's/: test$//p' > "$RUNNER_TEMP/all"
-          awk -v part=${{ matrix.part }} 'NR % 4 == part % 4' "$RUNNER_TEMP/all" > "$RUNNER_TEMP/mine"
-          echo "$(wc -l < "$RUNNER_TEMP/mine") of $(wc -l < "$RUNNER_TEMP/all") tests"
-          test "$(wc -l < "$RUNNER_TEMP/mine")" -gt 100
-          mapfile -t names < "$RUNNER_TEMP/mine"
-          cargo test --locked --no-fail-fast -p talia-native --test it -- --exact "${names[@]}"
-        working-directory: native
-
-  # For somebody who is still writing: a few tests, without the lint and, where none of them asks for it, the server.
-  named:
-    if: ${{ inputs.named }}
-    runs-on: ubuntu-latest
-    env:
-      NAMED: ${{ inputs.named }}
-    steps:
-      - uses: actions/checkout@v4
-      - run: rustup show
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: check
-          save-if: false
-          workspaces: |
-            native
-            .
-      # First word `client_lib` or `client_it`: tests of the client crate, all of them when no name follows.
-      - name: The client's tests
-        if: ${{ startsWith(inputs.named, 'client_') }}
-        run: |
-          read -ra names <<< "$NAMED"
-          case "${names[0]}" in client_lib) what=(--lib) ;; client_it) what=(--test it) ;; *) exit 1 ;; esac
-          tests() { cargo test --locked --no-fail-fast -p talia-native-client "${what[@]}" -- "${names[@]:1}" 2>&1 | tee "$RUNNER_TEMP/out"; return "${PIPESTATUS[0]}"; }
-          tests && exit 0
-          grep -q "is missing: run native/scripts/server-programs" "$RUNNER_TEMP/out" || exit 1
-          (cd .. && cargo build -p talia-server --bins --locked) && tests
-        working-directory: native
-      - run: cargo test --locked -p talia-native --test it --no-run
-        if: ${{ !startsWith(inputs.named, 'client_') }}
-        working-directory: native
-      - name: The tests
-        if: ${{ !startsWith(inputs.named, 'client_') }}
-        run: |
-          read -ra names <<< "$NAMED"
-          cargo test --locked -p talia-native --test it -- --list --format terse "${names[@]}" | sed -n 's/: test$//p' > "$RUNNER_TEMP/mine"
-          cat "$RUNNER_TEMP/mine"
-          test -s "$RUNNER_TEMP/mine"
-          tests() { cargo test --locked --no-fail-fast -p talia-native --test it -- "${names[@]}" 2>&1 | tee "$RUNNER_TEMP/out"; return "${PIPESTATUS[0]}"; }
-          server() { (cd .. && cargo build -p talia-server --bins --locked); }
-          if grep -q real "$RUNNER_TEMP/mine"; then server; fi
-          tests && exit 0
-          # Not every test that needs a server says so in its name.
-          grep -q "is missing: run native/scripts/server-programs" "$RUNNER_TEMP/out" || exit 1
-          server && tests
-        working-directory: native
-
-  # One name for the three, which tools wait for.
-  check:
-    needs: parts
-    if: ${{ always() && (!inputs.attempt || inputs.attempt == '1') && !inputs.named }}
-    runs-on: ubuntu-latest
-    steps:
-      - run: test "${{ needs.parts.result }}" = success
-
-  mac:
-    # Empty after a push.
-    if: ${{ inputs.mac != 'false' && !inputs.named }}
-    runs-on: macos-15
-    # The server inside the app alone took 43 minutes here as it is released.
-    timeout-minutes: 100
-    env:
-      MACOSX_DEPLOYMENT_TARGET: "13.0"
-    steps:
-      - uses: actions/checkout@v4
-      - run: rustup show
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-          workspaces: native
-      - run: cargo build --release --locked -p talia-native
-        working-directory: native
-      # The app starts it on a computer that has no server.
-      - name: The server inside the app
-        run: cargo build --release --locked -p talia-server --bin talia
-        env: # quicker to build than what release.yml makes; this one is only tried
-          CARGO_INCREMENTAL: "0"
-          CARGO_PROFILE_RELEASE_LTO: "off"
-          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
-      - name: talia.app
-        run: native/scripts/mac-app native/target/release/talia-native out target/release/talia
-      - uses: actions/upload-artifact@v4
-        with:
-          name: talia-mac-arm64
-          path: out/talia.zip
-          if-no-files-found: error
-      # Not cached: the repository's caches are full, and this would push others out.
-      - name: The server for the trial
-        run: cargo build -p talia-server --bins --locked
-        env:
-          CARGO_PROFILE_DEV_DEBUG: "0"
-          CARGO_INCREMENTAL: "0"
+          tool: cargo-nextest
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: The app with a server
-        # A step that hangs must not take the pictures with it.
-        timeout-minutes: 15
-        run: native/scripts/mac-run out/talia.app target/debug/talia pictures
-      - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
-        with:
-          name: talia-mac-pictures
-          path: pictures
-          if-no-files-found: warn
-      - name: Measure
-        # Numbers for docs/design/native.md. A runner without a screen must not fail the build.
-        continue-on-error: true
-        run: native/scripts/measure out/talia.app/Contents/MacOS/talia-native
-
-  # GitHub gives up on a job that no Mac takes within about 15 minutes, and a workflow cannot make it
-  # wait longer. So it asks again, up to four times, while the branch is still at this commit. A job
-  # that ran and failed is not repeated: it has steps, one that nobody took has none.
-  mac-again:
-    needs: mac
-    # GitHub ends a job that no Mac took as `failure` or as `cancelled` (Dec 22, 23:59Z).
-    # So `always()`: with `!cancelled()` it was skipped when that happened again (Dec 23, 09:38Z).
-    if: ${{ always() && (needs.mac.result == 'failure' || needs.mac.result == 'cancelled') && github.event_name != 'pull_request' }}
-    runs-on: ubuntu-latest
-    permissions:
-      actions: write
-      contents: read
-    steps:
-      - name: Ask for a Mac again
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ATTEMPT: ${{ inputs.attempt || '1' }}
-        run: |
-          jobs="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs"
-          steps=$(gh api "$jobs" --jq '.jobs[] | select(.name == "mac") | .steps | length')
-          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq .object.sha)
-          if [ "$steps" = 0 ] && [ "$head" = "$GITHUB_SHA" ] && [ "$ATTEMPT" -lt 4 ]; then
-            gh workflow run native.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f attempt=$((ATTEMPT + 1))
-          fi
+      - name: The server's programs
+        run: cargo build -p talia-server --bins --locked
+      - name: The test programs
+        run: cargo nextest run --no-run --locked -p talia-native -p talia-native-client
+        working-directory: native
+      - name: Every third test
+        timeout-minutes: 45
+        run: >-
+          cargo nextest run --locked -p talia-native -p talia-native-client
+          --partition count:${{ matrix.part }}/3 --no-fail-fast --failure-output immediate-final
+        working-directory: native
