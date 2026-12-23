@@ -23,6 +23,14 @@ pub struct Reading {
     number: u64,
 }
 
+/// A field that sends what is typed into it, and is emptied once that is done.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Line {
+    Url,
+    Launch,
+    Push,
+}
+
 /// Which of the tools' menus and selects is open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Open {
@@ -32,6 +40,7 @@ pub enum Open {
     Orientation,
     Preset,
     Permission,
+    Filter,
 }
 
 pub struct State {
@@ -52,6 +61,9 @@ pub struct State {
     pub permission: &'static str,
     pub latitude: TextEdit,
     pub longitude: TextEdit,
+    pub url: TextEdit,
+    pub launch: TextEdit,
+    pub push: TextEdit,
 }
 
 impl Default for State {
@@ -69,6 +81,9 @@ impl Default for State {
             permission: "camera",
             latitude: TextEdit::new(""),
             longitude: TextEdit::new(""),
+            url: TextEdit::new(""),
+            launch: TextEdit::new(""),
+            push: TextEdit::new(""),
         }
     }
 }
@@ -99,6 +114,9 @@ impl Main {
         tools.permission = "camera";
         tools.latitude = TextEdit::new("");
         tools.longitude = TextEdit::new("");
+        tools.url = TextEdit::new("");
+        tools.launch = TextEdit::new("");
+        tools.push = TextEdit::new("");
         if let Some(target) = wanted {
             self.read_device(target);
         }
@@ -146,8 +164,49 @@ impl Main {
         self.devices_tools.reading.detail.is_none() || self.device_tools_pending()
     }
 
+    /// The app in front of the shown device.
+    #[must_use]
+    pub fn device_front_app(&self) -> Option<&str> {
+        self.devices_tools.reading.detail.as_ref()?.app.as_deref()
+    }
+
     /// Does one thing to the shown device.
     pub fn device_act(&mut self, action: Action) {
+        self.device_do(action, None);
+    }
+
+    /// What is typed into a field, when it says something.
+    #[must_use]
+    pub fn device_line(&self, line: Line) -> Option<&str> {
+        let tools = &self.devices_tools;
+        let edit = match line {
+            Line::Url => &tools.url,
+            Line::Launch => &tools.launch,
+            Line::Push => &tools.push,
+        };
+        Some(tools::trimmed(&edit.text)).filter(|words| !words.is_empty())
+    }
+
+    /// Sends what is typed into a field.
+    pub fn device_send(&mut self, line: Line) {
+        let Some(words) = self.device_line(line).map(str::to_owned) else {
+            return;
+        };
+        let action = match line {
+            Line::Url => Action::OpenUrl(words),
+            Line::Launch => Action::Launch(words),
+            Line::Push => match self.device_front_app() {
+                Some(app) => Action::Push {
+                    app: app.to_owned(),
+                    alert: words,
+                },
+                None => return,
+            },
+        };
+        self.device_do(action, Some(line));
+    }
+
+    fn device_do(&mut self, action: Action, sent: Option<Line>) {
         let Some(target) = self.devices_tools.shown.clone() else {
             return;
         };
@@ -168,6 +227,13 @@ impl Main {
                         main.devices_tools.reads += 1;
                         main.devices_tools.reading.number = main.devices_tools.reads;
                         main.devices_tools.reading.detail = Some(detail);
+                    }
+                    let tools = &mut main.devices_tools;
+                    match sent.filter(|_| shown) {
+                        Some(Line::Url) => tools.url = TextEdit::new(""),
+                        Some(Line::Launch) => tools.launch = TextEdit::new(""),
+                        Some(Line::Push) => tools.push = TextEdit::new(""),
+                        None => {}
                     }
                 }
                 Err(refusal) => main.device_act_failed(target, refusal, shown),
@@ -219,7 +285,7 @@ impl Main {
         let tools = &self.devices_tools;
         let typed = tools.app.text.trim();
         let app = if typed.is_empty() {
-            tools.reading.detail.as_ref()?.app.clone()?
+            self.device_front_app()?.to_owned()
         } else {
             typed.to_owned()
         };

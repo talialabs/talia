@@ -3,14 +3,14 @@
 
 use rune::{El, TextEdit, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, Menu, MenuItem, Select, SelectOption, TextInput};
-use talia_native_client::devices::tools::{self, Action, Decision, Named};
+use talia_native_client::devices::tools::{self, Action, Decision, Named, Toggle};
 use talia_native_client::devices::{Device, HostKind, Platform, Service, Status};
 
-use crate::app::devices_tools::Open;
+use crate::app::devices_tools::{Line, Open};
 use crate::app::{App, Main, Screen};
 use crate::devices_view::{sign, trigger};
-use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::{icons, settings_page};
 
 const PANEL: f32 = 288.0;
 /// From this width on the panel is beside the device, not over it.
@@ -190,25 +190,14 @@ pub(crate) fn panel(
         body.push(section(look, "Host diagnostics", vec![words]));
     }
 
+    body.push(app_section(look, main, ios));
+
     let appearance = |dark: bool, words: &'static str| {
         let on = detail.and_then(|detail| detail.dark) == Some(dark);
-        let one = el()
-            .key(format!("device-appearance:{words}"))
-            .role("radio")
-            .label(words)
-            .checked(on)
-            .px(10.0)
-            .h(24.0)
-            .center()
-            .radius(6.0)
-            .child(text(words).font(SMALL).color(look.text));
-        let one = if on { one.fill(look.hover) } else { one };
-        if disabled {
-            return one.aria_disabled(true).opacity(0.5);
-        }
-        one.focusable(true)
-            .hover_fill(look.hover)
-            .on_press(move |app: &mut App| act(app, Action::Appearance { dark }))
+        let key = format!("device-appearance:{words}");
+        segment(look, key, words, on, disabled, move |app| {
+            act(app, Action::Appearance { dark });
+        })
     };
     let mut settings = vec![
         line(
@@ -241,7 +230,28 @@ pub(crate) fn panel(
             ),
         ),
     ];
-    if !ios {
+    if ios {
+        settings.push(line(look, "Liquid Glass", glass(look, main)));
+        settings.push(line(
+            look,
+            "Color filter",
+            choice(
+                look,
+                state.menu,
+                Choice {
+                    open: Open::Filter,
+                    key: "device-filter",
+                    name: "Color filter",
+                    options: tools::COLOR_FILTERS,
+                    current: detail.and_then(|detail| detail.color_filter),
+                    empty: "Unknown",
+                    disabled,
+                },
+                layer,
+                |main, value| main.device_act(Action::ColorFilter(value)),
+            ),
+        ));
+    } else {
         settings.push(line(
             look,
             "Orientation",
@@ -262,10 +272,17 @@ pub(crate) fn panel(
             ),
         ));
     }
+    for &one in Toggle::of(device.platform) {
+        let on = detail.and_then(|detail| detail.toggle(one));
+        settings.push(line(look, one.name(), switch(look, main, one, on)));
+    }
     let title = if ios { "Simulator" } else { "Emulator" };
     body.push(section(look, title, settings));
     body.push(location(look, main, device.platform, layer));
     body.push(rights(look, main, device.platform, layer));
+    if ios {
+        body.push(push(look, main));
+    }
 
     let mut head = row()
         .h(36.0)
@@ -398,15 +415,14 @@ fn choice(
     select.build(&look.kit, layer)
 }
 
-fn field(
-    look: &Look,
+fn input(
     edit: &TextEdit,
-    (key, name): (&'static str, &str),
+    name: &str,
     placeholder: &str,
     disabled: bool,
     of: fn(&mut Main) -> &mut TextEdit,
-) -> El {
-    let field = TextInput::new(edit)
+) -> TextInput {
+    TextInput::new(edit)
         .label(name)
         .placeholder(placeholder)
         .width(None)
@@ -417,10 +433,26 @@ fn field(
             Screen::Main(main) => of(main),
             Screen::Pairing(_) => &mut app.nowhere,
         })
-        .build(&look.kit)
-        .key(key);
+}
+
+/// A field in the room it has, faded while it takes nothing.
+fn held(field: El, disabled: bool) -> El {
     let field = if disabled { field.opacity(0.5) } else { field };
     col().grow(1.0).min_w(0.0).child(field)
+}
+
+fn field(
+    look: &Look,
+    edit: &TextEdit,
+    (key, name): (&'static str, &str),
+    placeholder: &str,
+    disabled: bool,
+    of: fn(&mut Main) -> &mut TextEdit,
+) -> El {
+    let field = input(edit, name, placeholder, disabled, of)
+        .build(&look.kit)
+        .key(key);
+    held(field, disabled)
 }
 
 fn button(
@@ -441,6 +473,172 @@ fn button(
         })
         .build(&look.kit)
         .key(key)
+}
+
+fn app_section(look: &Look, main: &Main, ios: bool) -> El {
+    let state = &main.devices_tools;
+    let disabled = main.device_tools_disabled();
+    let front = main.device_front_app();
+    let shown = text(front.unwrap_or("-").to_owned())
+        .font(SMALL)
+        .color(look.text)
+        .truncate()
+        .min_w(0.0);
+    let mut children = vec![line(look, "Foreground", shown)];
+    if let Some(app) = front {
+        let act = |key, words, action: Action| {
+            let neutral = ButtonVariant::Neutral;
+            button(look, key, words, neutral, disabled, move |main| {
+                main.device_act(action.clone());
+            })
+        };
+        let end = Action::Terminate(app.to_owned());
+        let again = Action::Launch(app.to_owned());
+        children.push(
+            row()
+                .key("device-front-actions")
+                .gap(6.0)
+                .child(act("device-terminate", "Terminate", end))
+                .child(act("device-relaunch", "Relaunch", again)),
+        );
+    }
+    let launch = if ios {
+        "Bundle ID to launch"
+    } else {
+        "Package name to launch"
+    };
+    children.push(submit(
+        look,
+        main,
+        &state.url,
+        ("device-url", "https://… or myapp://"),
+        ("device-open-url", "Open"),
+        Line::Url,
+        |main| &mut main.devices_tools.url,
+    ));
+    children.push(submit(
+        look,
+        main,
+        &state.launch,
+        ("device-launch-id", launch),
+        ("device-launch", "Launch"),
+        Line::Launch,
+        |main| &mut main.devices_tools.launch,
+    ));
+    section(look, "App", children)
+}
+
+fn push(look: &Look, main: &Main) -> El {
+    let mut children = vec![submit(
+        look,
+        main,
+        &main.devices_tools.push,
+        ("device-alert", "Alert text"),
+        ("device-push", "Send"),
+        Line::Push,
+        |main| &mut main.devices_tools.push,
+    )];
+    if main.device_front_app().is_none() {
+        let words = text("Open an app first.").font(TINY).color(look.muted);
+        children.push(words);
+    }
+    section(look, "Push notification", children)
+}
+
+/// A field with a button that sends what it says; Return does the same.
+fn submit(
+    look: &Look,
+    main: &Main,
+    edit: &TextEdit,
+    (key, placeholder): (&'static str, &str),
+    (press, words): (&'static str, &'static str),
+    line: Line,
+    of: fn(&mut Main) -> &mut TextEdit,
+) -> El {
+    let disabled =
+        main.device_tools_disabled() || (line == Line::Push && main.device_front_app().is_none());
+    let field = input(edit, placeholder, placeholder, disabled, of)
+        .on_submit(move |app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.device_send(line);
+            }
+        })
+        .build(&look.kit)
+        .key(key);
+    let none = disabled || main.device_line(line).is_none();
+    let neutral = ButtonVariant::Neutral;
+    let send = button(look, press, words, neutral, none, move |main| {
+        main.device_send(line);
+    });
+    // By key: the buttons for the app in front come and go above it.
+    row()
+        .key(format!("{key}-row"))
+        .w_full()
+        .gap(6.0)
+        .items_center()
+        .child(held(field, disabled))
+        .child(send)
+}
+
+fn glass(look: &Look, main: &Main) -> El {
+    let detail = main.devices_tools.reading.detail.as_ref();
+    let current = detail.and_then(|detail| detail.liquid_glass);
+    let disabled = main.device_tools_disabled() || current.is_none();
+    let styles = tools::LIQUID_GLASS.iter().map(|&(value, words)| {
+        let key = format!("device-glass:{value}");
+        let on = current == Some(value);
+        segment(look, key, words, on, disabled, move |app| {
+            act(app, Action::LiquidGlass(value));
+        })
+    });
+    row()
+        .gap(2.0)
+        .role("radiogroup")
+        .label("Liquid Glass")
+        .children(styles)
+}
+
+fn switch(look: &Look, main: &Main, which: Toggle, on: Option<bool>) -> El {
+    let checked = on == Some(true);
+    let switch = settings_page::switch(look, checked)
+        .key(format!("device-switch:{}", which.name()))
+        .label(which.name());
+    if main.device_tools_disabled() || on.is_none() {
+        return switch.aria_disabled(true).opacity(0.5);
+    }
+    switch.on_press(move |app: &mut App| {
+        let action = Action::Toggle {
+            setting: which,
+            on: !checked,
+        };
+        act(app, action);
+    })
+}
+
+/// One of a row of choices that are all in sight.
+fn segment(
+    look: &Look,
+    key: String,
+    words: &'static str,
+    on: bool,
+    disabled: bool,
+    press: impl Fn(&mut App) + 'static,
+) -> El {
+    let one = el()
+        .key(key)
+        .role("radio")
+        .label(words)
+        .checked(on)
+        .px(10.0)
+        .h(24.0)
+        .center()
+        .radius(6.0)
+        .child(text(words).font(SMALL).color(look.text));
+    let one = if on { one.fill(look.hover) } else { one };
+    if disabled {
+        return one.aria_disabled(true).opacity(0.5);
+    }
+    one.focusable(true).hover_fill(look.hover).on_press(press)
 }
 
 fn location(look: &Look, main: &Main, platform: Platform, layer: &mut Vec<El>) -> El {

@@ -22,7 +22,7 @@ const lists = between("const TEXT_SIZES", "export function DeviceToolsPanel")
   .replace(/: ReadonlyArray<\{[^}]*\}>/g, "")
   .replace(/ as const/g, "");
 const msg = (words) => (typeof words === "string" ? words : (parts) => parts[0]);
-const names = ["TEXT_SIZES", "IOS_PERMISSIONS", "ANDROID_PERMISSIONS", "ORIENTATIONS"];
+const names = ["TEXT_SIZES", "COLOR_FILTERS", "IOS_PERMISSIONS", "ANDROID_PERMISSIONS", "ORIENTATIONS"];
 const all = [...names, "LOCATION_PRESETS"];
 const read = new Function("msg", `${lists}\nreturn { ${all.join(", ")} };`)(msg);
 

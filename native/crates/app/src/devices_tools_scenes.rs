@@ -74,6 +74,9 @@ pub fn phone(app: &mut App, dark: bool) {
     let mut said = detail();
     said["deviceId"] = json!("PHONE");
     said["foregroundApp"] = Value::Null;
+    said["settings"] = json!({"appearance": "light", "textSize": "default",
+        "reduceMotion": false, "increaseContrast": false, "reduceTransparency": true,
+        "showBorders": false, "liquidGlass": "clear", "colorFilter": "none"});
     answers(main, "device.detail", said);
     main.devices_tools.panel = true;
 }

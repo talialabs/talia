@@ -17,6 +17,28 @@
    "label": "Extra large"
   }
  ],
+ "COLOR_FILTERS": [
+  {
+   "value": "none",
+   "label": "None"
+  },
+  {
+   "value": "grayscale",
+   "label": "Grayscale"
+  },
+  {
+   "value": "red-green",
+   "label": "Red / green (protanopia)"
+  },
+  {
+   "value": "green-red",
+   "label": "Green / red (deuteranopia)"
+  },
+  {
+   "value": "blue-yellow",
+   "label": "Blue / yellow (tritanopia)"
+  }
+ ],
  "IOS_PERMISSIONS": [
   {
    "value": "camera",

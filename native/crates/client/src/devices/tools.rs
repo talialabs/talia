@@ -17,6 +17,71 @@ pub const TEXT_SIZES: &[Named] = &[
     ("extra-large", "Extra large"),
 ];
 
+pub const COLOR_FILTERS: &[Named] = &[
+    ("none", "None"),
+    ("grayscale", "Grayscale"),
+    ("red-green", "Red / green (protanopia)"),
+    ("green-red", "Green / red (deuteranopia)"),
+    ("blue-yellow", "Blue / yellow (tritanopia)"),
+];
+
+pub const LIQUID_GLASS: &[Named] = &[("clear", "Clear"), ("tinted", "Tinted")];
+
+/// A setting that is on or off.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Toggle {
+    ReduceMotion,
+    IncreaseContrast,
+    ReduceTransparency,
+    ShowBorders,
+    VoiceOver,
+    Network,
+}
+
+impl Toggle {
+    const ALL: [Self; 6] = [
+        Self::ReduceMotion,
+        Self::IncreaseContrast,
+        Self::ReduceTransparency,
+        Self::ShowBorders,
+        Self::VoiceOver,
+        Self::Network,
+    ];
+
+    /// The switches of a platform, in the panel's order.
+    #[must_use]
+    pub fn of(platform: Platform) -> &'static [Self] {
+        match platform {
+            Platform::Ios => &Self::ALL[..5],
+            Platform::Android => &[Self::ReduceMotion, Self::Network],
+        }
+    }
+
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::ReduceMotion => "Reduce Motion",
+            Self::IncreaseContrast => "Increase Contrast",
+            Self::ReduceTransparency => "Reduce Transparency",
+            Self::ShowBorders => "Show Borders",
+            Self::VoiceOver => "VoiceOver",
+            Self::Network => "Network",
+        }
+    }
+
+    /// What an action calls it, and what the settings call it.
+    fn wire(self) -> (&'static str, &'static str) {
+        match self {
+            Self::ReduceMotion => ("reduceMotion", "reduceMotion"),
+            Self::IncreaseContrast => ("increaseContrast", "increaseContrast"),
+            Self::ReduceTransparency => ("reduceTransparency", "reduceTransparency"),
+            Self::ShowBorders => ("showBorders", "showBorders"),
+            Self::VoiceOver => ("voiceOver", "voiceOver"),
+            Self::Network => ("networkEnabled", "networkEnabled"),
+        }
+    }
+}
+
 pub const ORIENTATIONS: &[Named] = &[
     ("portrait", "Portrait"),
     ("landscape_left", "Landscape left"),
@@ -74,6 +139,9 @@ pub struct Detail {
     pub text_size: Option<&'static str>,
     /// The app in front.
     pub app: Option<String>,
+    pub liquid_glass: Option<&'static str>,
+    pub color_filter: Option<&'static str>,
+    toggles: [Option<bool>; 6],
 }
 
 impl Detail {
@@ -81,16 +149,31 @@ impl Detail {
     pub fn read(value: &Value) -> Option<Self> {
         let settings = value["settings"].as_object()?;
         let get = |key: &str| settings.get(key).and_then(Value::as_str);
-        let size = get("textSize");
+        let known = |list: &'static [Named], key: &str| {
+            let value = get(key);
+            (list.iter()).find_map(|(one, _)| (value == Some(one)).then_some(*one))
+        };
         Some(Self {
             dark: match get("appearance") {
                 Some("light") => Some(false),
                 Some("dark") => Some(true),
                 _ => None,
             },
-            text_size: (TEXT_SIZES.iter()).find_map(|(one, _)| (size == Some(one)).then_some(*one)),
+            text_size: known(TEXT_SIZES, "textSize"),
             app: value["foregroundApp"]["id"].as_str().map(str::to_owned),
+            liquid_glass: known(LIQUID_GLASS, "liquidGlass"),
+            color_filter: known(COLOR_FILTERS, "colorFilter"),
+            toggles: Toggle::ALL.map(|one| settings.get(one.wire().1).and_then(Value::as_bool)),
         })
+    }
+}
+
+impl Detail {
+    /// Whether a switch is on, when the device says.
+    #[must_use]
+    pub fn toggle(&self, which: Toggle) -> Option<bool> {
+        let at = Toggle::ALL.iter().position(|one| *one == which)?;
+        self.toggles[at]
     }
 }
 
@@ -118,6 +201,19 @@ pub enum Action {
         app: String,
         permission: &'static str,
         decision: Decision,
+    },
+    Toggle {
+        setting: Toggle,
+        on: bool,
+    },
+    LiquidGlass(&'static str),
+    ColorFilter(&'static str),
+    OpenUrl(String),
+    Launch(String),
+    Terminate(String),
+    Push {
+        app: String,
+        alert: String,
     },
 }
 
@@ -163,6 +259,16 @@ pub fn action(target: &Target, action: &Action) -> Call {
             let rest = json!({"appId": app, "permission": permission, "decision": decision});
             ("setPermission", rest)
         }
+        Action::Toggle { setting, on } => (
+            "setToggle",
+            json!({"setting": setting.wire().0, "value": on}),
+        ),
+        Action::LiquidGlass(style) => ("setLiquidGlass", json!({"value": style})),
+        Action::ColorFilter(filter) => ("setColorFilter", json!({"value": filter})),
+        Action::OpenUrl(url) => ("openUrl", json!({"url": url})),
+        Action::Launch(app) => ("launchApp", json!({"appId": app})),
+        Action::Terminate(app) => ("terminateApp", json!({"appId": app})),
+        Action::Push { app, alert } => ("sendPush", json!({"appId": app, "payload": alert})),
     };
     body["type"] = name.into();
     if let (Some(body), Value::Object(rest)) = (body.as_object_mut(), rest) {
@@ -171,8 +277,9 @@ pub fn action(target: &Target, action: &Action) -> Call {
     Call::change("device.action", body)
 }
 
+#[must_use]
 /// JavaScript's `String.prototype.trim`: Unicode's spaces and the byte order mark, not U+0085.
-fn trimmed(text: &str) -> &str {
+pub fn trimmed(text: &str) -> &str {
     text.trim_matches(|c: char| (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}')
 }
 
@@ -233,6 +340,7 @@ mod tests {
         let web = expected();
         assert_eq!(named(TEXT_SIZES), web["TEXT_SIZES"]);
         assert_eq!(named(ORIENTATIONS), web["ORIENTATIONS"]);
+        assert_eq!(named(COLOR_FILTERS), web["COLOR_FILTERS"]);
         assert_eq!(named(IOS_PERMISSIONS), web["IOS_PERMISSIONS"]);
         assert_eq!(named(ANDROID_PERMISSIONS), web["ANDROID_PERMISSIONS"]);
         let presets: Value = PRESETS

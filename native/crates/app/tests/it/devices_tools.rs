@@ -239,3 +239,106 @@ fn an_emulator_is_read_and_darkened_through_the_server() {
     drop(runtime);
     tokio.block_on(server.kill());
 }
+
+#[test]
+fn the_app_section_opens_launches_and_ends_apps() {
+    let mut runtime = scene("device-tools");
+    press(&mut runtime, "device-terminate");
+    assert_eq!(
+        done(&runtime),
+        json!({"type": "terminateApp", "appId": "dev.example.lighthouse"})
+    );
+    answer(&mut runtime, "device.action", detail());
+    press(&mut runtime, "device-relaunch");
+    assert_eq!(
+        done(&runtime),
+        json!({"type": "launchApp", "appId": "dev.example.lighthouse"})
+    );
+    answer(&mut runtime, "device.action", detail());
+
+    // Nothing typed, nothing sent.
+    let before = calls(&runtime, "device.action").len();
+    press(&mut runtime, "device-open-url");
+    assert_eq!(calls(&runtime, "device.action").len(), before);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.devices_tools.url = rune::TextEdit::new("  lighthouse://tides ");
+    });
+    settle(&mut runtime);
+    press(&mut runtime, "device-open-url");
+    assert_eq!(
+        done(&runtime),
+        json!({"type": "openUrl", "url": "lighthouse://tides"})
+    );
+    // What was typed stays until it is done.
+    let typed = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("the main screen");
+        main.devices_tools.url.text.clone()
+    };
+    assert!(!typed(&runtime).is_empty());
+    answer(&mut runtime, "device.action", detail());
+    assert!(typed(&runtime).is_empty());
+
+    // Return sends too.
+    runtime.click("device-launch-id");
+    for key in "a.b".chars() {
+        runtime.key(rune::KeyEvent::from(rune::Key::Text(key.to_string())));
+    }
+    settle(&mut runtime);
+    runtime.key(rune::KeyEvent::from(rune::Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(done(&runtime), json!({"type": "launchApp", "appId": "a.b"}));
+}
+
+#[test]
+fn the_switches_show_what_the_device_says_and_change_it() {
+    let mut runtime = scene("device-tools");
+    press(&mut runtime, "device-switch:Network");
+    assert_eq!(
+        done(&runtime),
+        json!({"type": "setToggle", "setting": "networkEnabled", "value": false})
+    );
+    assert!(runtime.find("device-switch:VoiceOver").is_none());
+
+    let mut runtime = scene("device-tools-phone");
+    press(&mut runtime, "device-glass:tinted");
+    assert_eq!(
+        done(&runtime),
+        json!({"type": "setLiquidGlass", "value": "tinted"})
+    );
+    let mut said = detail();
+    said["settings"] = json!({"reduceTransparency": true});
+    answer(&mut runtime, "device.action", said);
+    // What the device does not say cannot be switched.
+    press(&mut runtime, "device-switch:VoiceOver");
+    assert_eq!(calls(&runtime, "device.action").len(), 1);
+    press(&mut runtime, "device-switch:Reduce Transparency");
+    assert_eq!(
+        done(&runtime),
+        json!({"type": "setToggle", "setting": "reduceTransparency", "value": false})
+    );
+}
+
+#[test]
+fn a_push_goes_to_the_app_in_front() {
+    let mut runtime = scene("device-tools-phone");
+    assert!(named(&runtime, "Open an app first."));
+    let mut said = detail();
+    said["foregroundApp"] = json!({"id": "dev.example.lighthouse"});
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.devices_tools.reading.detail =
+            talia_native_client::devices::tools::Detail::read(&said);
+        main.devices_tools.push = rune::TextEdit::new("Fog rising");
+    });
+    settle(&mut runtime);
+    // It is the last part of the panel.
+    let (x, y) = runtime.find("device-reset").expect("the rights");
+    runtime.wheel(x, y, -2000.0);
+    settle(&mut runtime);
+    press(&mut runtime, "device-push");
+    assert_eq!(
+        done(&runtime),
+        json!({"type": "sendPush", "appId": "dev.example.lighthouse", "payload": "Fog rising"})
+    );
+}
