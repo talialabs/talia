@@ -102,8 +102,8 @@ pub fn icon_url(icon: Option<&str>, agent: Option<&str>) -> Option<String> {
     icon.and_then(official_icon).or_else(|| {
         let agent = agent?;
         let plain = |one: char| one.is_ascii_lowercase() || one.is_ascii_digit();
-        let good = agent.starts_with(plain)
-            && agent.chars().all(|one| plain(one) || "._-".contains(one));
+        let good =
+            agent.starts_with(plain) && agent.chars().all(|one| plain(one) || "._-".contains(one));
         good.then(|| format!("https://{ICONS}/registry/v1/latest/{agent}.svg"))
     })
 }

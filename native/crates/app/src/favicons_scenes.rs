@@ -47,7 +47,8 @@ const RING: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="16" heig
 
 /// Wants the icons of these agents, as drawing them would, and hands each file over.
 fn hand_over(app: &mut App, icons: &[(&str, &[u8])]) {
-    let address = |id: &str| format!("https://cdn.agentclientprotocol.com/registry/v1/latest/{id}.svg");
+    let address =
+        |id: &str| format!("https://cdn.agentclientprotocol.com/registry/v1/latest/{id}.svg");
     for (id, _) in icons {
         let _ = app.icons.agent(&address(id), Color::srgb(0));
     }

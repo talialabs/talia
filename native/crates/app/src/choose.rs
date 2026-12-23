@@ -127,8 +127,7 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
         } else {
             &icons::AGENT
         };
-        agent_sign::of(look, main, instance, 13.0, look.muted)
-            .unwrap_or_else(|| drawn(look, sign))
+        agent_sign::of(look, main, instance, 13.0, look.muted).unwrap_or_else(|| drawn(look, sign))
     };
     // Several models: the signs of the first three, as the web app's.
     let agents: Vec<El> = match several {
@@ -142,7 +141,12 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
     // The details card has the pane's branch, but a side chat's stands under its field.
     let here = (of.is_some() || !details) && !thread.cwd.is_empty();
     let branch = main.branch_of(thread).filter(|_| here).map(|words| {
-        let part = opens(Menu::Branch, "Branch", vec![drawn(look, &icons::BRANCH)], words);
+        let part = opens(
+            Menu::Branch,
+            "Branch",
+            vec![drawn(look, &icons::BRANCH)],
+            words,
+        );
         part.shrink().min_w(SIGN)
     });
     line.children(branch)

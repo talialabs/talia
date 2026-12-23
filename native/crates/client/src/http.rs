@@ -186,7 +186,9 @@ const LARGEST_AGENT_ICON: usize = 512 * 1024;
 /// As [`foreign`], and for any other address.
 pub async fn agent_icon(address: &str, trust: &Trust) -> Result<Vec<u8>, HttpError> {
     let Some(address) = crate::acp_registry::official_icon(address) else {
-        return Err(HttpError::Unreadable("Not an icon of the registry.".to_owned()));
+        return Err(HttpError::Unreadable(
+            "Not an icon of the registry.".to_owned(),
+        ));
     };
     from_web(&address, trust, LARGEST_AGENT_ICON, 0).await
 }

@@ -22,6 +22,7 @@ use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::tidy;
 use talia_native_client::time::{Millis, age, working};
 
+use crate::agent_sign;
 use crate::app::drag::{DISTANCE, Line, Over};
 use crate::app::glance::Marks;
 use crate::app::glance::card::Part as CardPart;
@@ -29,7 +30,6 @@ use crate::app::one_list::Listed;
 use crate::app::palette::Page;
 use crate::app::thread_groups::Entry;
 use crate::app::tidy as app_tidy;
-use crate::agent_sign;
 use crate::app::{App, Main, Screen};
 use crate::composer;
 use crate::drafts_view;

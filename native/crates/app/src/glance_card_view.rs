@@ -10,8 +10,8 @@ use talia_native_client::glance::card::{Group, PREVIEW, pressure_note, preview, 
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::thread_pulls::{Line, Link};
 
-use crate::app::glance::card::{Part, WAKE};
 use crate::agent_sign;
+use crate::app::glance::card::{Part, WAKE};
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
 use crate::composer;

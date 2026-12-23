@@ -44,7 +44,12 @@ impl Shape {
         let mut rgba = self.drawn.rgba.clone();
         for pixel in rgba.as_chunks_mut::<4>().0 {
             let alpha = u16::from(pixel[3]) * u16::from(ink[3]) / 255;
-            *pixel = [ink[0], ink[1], ink[2], u8::try_from(alpha).unwrap_or(u8::MAX)];
+            *pixel = [
+                ink[0],
+                ink[1],
+                ink[2],
+                u8::try_from(alpha).unwrap_or(u8::MAX),
+            ];
         }
         let made = Pixels::from_rgba(self.drawn.size.0, self.drawn.size.1, rgba);
         self.inked.push((ink, made.clone()));
