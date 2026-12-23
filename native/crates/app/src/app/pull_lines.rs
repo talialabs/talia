@@ -9,9 +9,9 @@ use talia_native_client::pull_code::comments::{self, Held, Position};
 use talia_native_client::pull_talk::{self, Item, Thread};
 use talia_native_client::review::{self, Change, Excerpt, Hunk, Spot};
 
-use super::Main;
 use super::notices::Notice;
 use super::pull_code::Withheld;
+use super::{Main, PaneId};
 
 /// What the annotation of the comment being written is called.
 pub const WRITING: &str = "writing";
@@ -167,8 +167,8 @@ impl Main {
         self.pull_code.lines.writing.get(&self.pull_key()?)
     }
 
-    pub(crate) fn pull_writing_mut(&mut self) -> Option<&mut TextEdit> {
-        let key = self.pull_key()?;
+    pub(crate) fn pull_writing_mut(&mut self, pane: PaneId) -> Option<&mut TextEdit> {
+        let key = self.with_pane(pane, Self::pull_key)??;
         let writing = self.pull_code.lines.writing.get_mut(&key)?;
         Some(&mut writing.text)
     }

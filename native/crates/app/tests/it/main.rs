@@ -124,6 +124,7 @@ mod pull_code;
 mod pull_code_rows;
 mod pull_comment;
 mod pull_diff;
+mod pull_fields;
 mod pull_guide;
 mod pull_guide_real;
 mod pull_head;
