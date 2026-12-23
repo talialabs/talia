@@ -473,8 +473,12 @@ impl Main {
         if event["type"] == "snapshot" {
             self.access_extras_heard();
         }
+        let before = self.settings.config.value()["environment"]["label"]
+            .as_str()
+            .map(str::to_owned);
         if self.settings.config.apply(event) {
             self.settings.reread();
+            self.heard_name(before);
             // The made-up configurations of scenes may have no providers; a server's always has.
             if self.settings.config.value()["providers"].is_array() {
                 self.view.catalog = Arc::new(self.settings.config.catalog());

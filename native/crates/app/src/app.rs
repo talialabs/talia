@@ -118,6 +118,7 @@ pub mod quotes;
 pub mod read_aloud;
 pub mod recent;
 pub mod releases;
+pub mod rename;
 pub mod restore;
 pub mod restoring;
 pub mod resume;
@@ -287,6 +288,7 @@ pub struct App {
     waker: Option<Waker>,
     /// The paired servers. Here and not in [`Main`]: it stays when another one is shown.
     pub machines: machines::State,
+    renaming: Option<rename::Renaming>,
     profile_deletions: Vec<browser_settings_profiles::Deletion>,
     /// What this device does about notifications.
     pub notices: alerts::Device,
@@ -699,6 +701,7 @@ impl App {
             keeper: None,
             waker: None,
             machines: machines::State::default(),
+            renaming: None,
             profile_deletions: Vec::new(),
             notices: alerts::Device::default(),
             jump_keys: shortcuts::JumpKeys::default(),

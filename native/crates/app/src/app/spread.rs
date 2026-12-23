@@ -199,7 +199,12 @@ impl App {
     pub(crate) fn machine_name(&self, environment: &str, main: &Main) -> String {
         let mut known = self.machines.known.iter();
         let known = known.find(|one| one.environment_id == environment);
-        known.map_or_else(|| main.environment.clone(), |one| one.label.clone())
+        let screen = self.screen_of(environment);
+        screen
+            .map(|one| one.environment.clone())
+            .unwrap_or_else(|| {
+                known.map_or_else(|| main.environment.clone(), |one| one.label.clone())
+            })
     }
 
     /// The machines that have this project of the shown server, by name; only itself where there
@@ -252,7 +257,7 @@ impl App {
         machines
     }
 
-    pub(super) fn screen_of(&self, environment: &str) -> Option<&Main> {
+    pub(crate) fn screen_of(&self, environment: &str) -> Option<&Main> {
         let mut screens = self.all_screens();
         screens
             .find(|(id, _)| *id == environment)

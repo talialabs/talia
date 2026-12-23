@@ -584,6 +584,24 @@ impl Store {
         written
     }
 
+    /// Keeps the name a paired server now says it has.
+    ///
+    /// # Errors
+    /// When the file cannot be read or written.
+    pub fn rename(&self, environment_id: &str, label: &str) -> io::Result<()> {
+        let _lock = self.lock()?;
+        let mut all = self.read()?;
+        let mut known = all.sessions.iter_mut();
+        let Some(session) = known.find(|session| session.environment_id == environment_id) else {
+            return Ok(());
+        };
+        if session.label == label {
+            return Ok(());
+        }
+        label.clone_into(&mut session.label);
+        self.write(&mut all, true)
+    }
+
     /// Makes a paired server the current one. False when there is none of this id.
     ///
     /// # Errors

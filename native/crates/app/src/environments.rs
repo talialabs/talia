@@ -157,12 +157,15 @@ fn said(app: &App, main: &Main, machine: &Machine) -> String {
 
 fn entry(app: &App, main: &Main, look: &Look, machine: &Machine, pinned: bool) -> El {
     let id = machine.environment_id.as_str();
+    // A screen hears of a new name before the list is read again.
+    let screen = app.screen_of(id);
+    let label = screen.map_or(machine.label.as_str(), |one| one.environment.as_str());
     let shown = app.machines.current.as_deref() == Some(id);
     let (switch, ask) = (id.to_owned(), id.to_owned());
     let choice = row()
         .key(format!("environment:{id}"))
         .role("button")
-        .label(machine.label.as_str())
+        .label(label)
         .focusable(true)
         .grow(1.0)
         .min_w(0.0)
@@ -181,12 +184,7 @@ fn entry(app: &App, main: &Main, look: &Look, machine: &Machine, pinned: bool) -
             col()
                 .grow(1.0)
                 .min_w(0.0)
-                .child(
-                    text(machine.label.as_str())
-                        .font(SMALL_MEDIUM)
-                        .color(look.text)
-                        .truncate(),
-                )
+                .child(text(label).font(SMALL_MEDIUM).color(look.text).truncate())
                 .child(
                     text(said(app, main, machine))
                         .font(TINY)
@@ -194,10 +192,23 @@ fn entry(app: &App, main: &Main, look: &Look, machine: &Machine, pinned: bool) -
                         .truncate(),
                 ),
         );
+    let renamed = id.to_owned();
+    let rename = el()
+        .key(format!("rename-environment:{id}"))
+        .role("button")
+        .label(format!("Rename {label}…"))
+        .help("Rename…")
+        .focusable(true)
+        .size(28.0, 28.0)
+        .radius(8.0)
+        .center()
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App| app.ask_to_rename(&renamed))
+        .child(icon(&icons::PEN_LINE, 14.0).color(look.muted));
     let remove = el()
         .key(format!("remove-environment:{id}"))
         .role("button")
-        .label(format!("Remove {}", machine.label))
+        .label(format!("Remove {label}"))
         .help("Remove")
         .focusable(true)
         .size(28.0, 28.0)
@@ -235,9 +246,10 @@ fn entry(app: &App, main: &Main, look: &Look, machine: &Machine, pinned: bool) -
                     look,
                     format!("environment-pin:{id}"),
                     id,
-                    &machine.label,
+                    label,
                     pinned,
                 ))
+                .child(rename)
                 .child(remove),
         )
         .children(connect)
