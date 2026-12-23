@@ -303,13 +303,18 @@ task).
 - An ended command opens to its output only when the message that woke the
   agent carries it (codex), as in the web app.
 - A command's words are coloured (`printed::shell_words`), in its open row and
-  here. A script handed to a shell, Python or Node with `-c`, `-e` or a heredoc has its own
-  (`client/src/inline_scripts.rs`, compared with the web app's `embeddedScripts`,
+  here. A script handed to another program has its own language's colours: every
+  program the web app's `embeddedScripts` knows (shells, fish, Python, Node, Bun,
+  Deno, Ruby, Perl, AppleScript and JXA, PowerShell, psql, mysql, sqlite3,
+  duckdb), as an argument, a heredoc or `<<<`, also in double quotes with `\`,
+  and a file written through `cat` or `tee`, by its ending
+  (`client/src/inline_scripts.rs`, compared with the web app's own code,
   `client/tests/upstream/inline-scripts.mjs`). The web app parses the shell; this
-  reads words, quotes and heredocs only, so a script with a `\` in double quotes,
-  a command with `$(…)` beside it and the web app's other programs keep the
-  shell's colours. PowerShell is told only by how a command starts. The row that tells of an
-  ended subagent has "Open subagent" (`events_view::woken`).
+  reads words, quotes, redirections and heredocs only, so a command with `$(…)`
+  or backticks outside single quotes and heredocs keeps the shell's colours
+  throughout. A PowerShell command (told only by how it starts) has no scripts
+  looked for, as in the web app. The row that tells of an ended subagent has
+  "Open subagent" (`events_view::woken`).
 
 - A subagent's row says its model and effort, and more under the pointer
   (`client/src/thread/agent_model.rs`, compared with the web app's code,
