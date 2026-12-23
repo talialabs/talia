@@ -53,6 +53,10 @@ fn wire_checks(observed: Observed, at: i64) -> Value {
 impl Listing {
     /// Upstream's `pullRequests.checks`, or its error.
     pub async fn checks(&self, input: &Value) -> Result<Value, Value> {
+        if let Some((pages, repository)) = self.on_azure(input).await {
+            let number = input["number"].as_u64().unwrap_or_default();
+            return self.azure_asked_checks(pages, &repository, number).await;
+        }
         let repository = self.addressed(input).await?;
         let number = input["number"].as_u64().unwrap_or_default();
         let key = ref_key("checks", &repository, number);
@@ -92,6 +96,10 @@ impl Listing {
     /// Upstream's `pullRequests.preview`, or its error.
     pub async fn preview(&self, input: &Value) -> Result<Value, Value> {
         const OPERATION: &str = "getPullRequestPreview";
+        if let Some((pages, repository)) = self.on_azure(input).await {
+            let number = input["number"].as_u64().unwrap_or_default();
+            return self.azure_preview(pages, &repository, number).await;
+        }
         let repository = self.addressed(input).await?;
         let number = input["number"].as_u64().unwrap_or_default();
         let detail = ref_key("detail", &repository, number);

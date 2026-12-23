@@ -1315,10 +1315,12 @@ impl Watcher {
                 false => complete_before,
             },
             watches: targets.iter().map(Target::watch_key).collect(),
-            // Of talia's hosts Forgejo and Bitbucket send no change events and
+            // Of talia's hosts Forgejo, Bitbucket and Azure DevOps send no
+            // change events and
             // have checks: GitLab's merge requests carry none here.
-            pending_checks: (running && matches!(&*detail.provider, "forgejo" | "bitbucket"))
-                .then(|| checks_fingerprint(&detail.checks)),
+            pending_checks: (running
+                && matches!(&*detail.provider, "forgejo" | "bitbucket" | "azure-devops"))
+            .then(|| checks_fingerprint(&detail.checks)),
             status: fingerprint.as_ref().map(|f| f.status.clone()),
             remarks: fingerprint.map(|f| f.remarks),
         };

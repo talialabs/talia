@@ -1,6 +1,7 @@
 //! The pull request of the branch a checkout is on, as its status shows it
 //! (`lookupStatusPr` and `findLatestPrForHeadContext`, `GitManager.ts`).
 
+mod azure;
 mod bitbucket;
 mod checkout;
 mod creation;
@@ -24,6 +25,7 @@ use talia_prims::DateTimeUtc;
 use self::head::{Forge, HeadContext, Query, forge_of};
 use self::ids::RepositoryIds;
 use self::repo::Repo;
+use crate::azure::Az;
 use crate::bitbucket::Bitbucket;
 use crate::forgejo::ForgejoCli;
 use crate::github::{GitHub, GitHubError, HeadPullRequest, HostSettings, State, Wanted};
@@ -100,6 +102,7 @@ pub struct BranchLookup {
     glab: Glab,
     gt: ForgejoCli,
     bitbucket: Option<Bitbucket>,
+    az: Option<Az>,
     ids: RepositoryIds,
     environment: HashMap<String, String>,
     memory: Mutex<Memory>,
@@ -145,6 +148,7 @@ impl BranchLookup {
             glab: Glab::new(environment.clone(), git.clone(), clock),
             git,
             bitbucket: None,
+            az: None,
             ids: RepositoryIds::new(github.clone()),
             github,
             environment,
@@ -162,6 +166,14 @@ impl BranchLookup {
     ) -> Self {
         let clock = Arc::clone(self.github.clock());
         self.bitbucket = Some(Bitbucket::new(environment, settings, clock));
+        self
+    }
+
+    /// Reads Azure DevOps too, over an `az` run with `environment`.
+    #[must_use]
+    pub fn with_azure(mut self, environment: HashMap<String, String>) -> Self {
+        let clock = Arc::clone(self.github.clock());
+        self.az = Some(Az::new(environment, self.git.clone(), clock));
         self
     }
 
@@ -234,6 +246,14 @@ impl BranchLookup {
             let listed = self.bitbucket_list(repo, selector, wanted, PAGE);
             return listed.await.map_err(|error| GitHubError::Request {
                 host: "bitbucket".to_owned(),
+                operation: "listPullRequests".to_owned(),
+                cause: error.to_string(),
+            });
+        }
+        if forge.kind == "azure-devops" {
+            let listed = self.azure_list(repo, forge, selector, wanted, PAGE);
+            return listed.await.map_err(|error| GitHubError::Request {
+                host: "azure-devops".to_owned(),
                 operation: "listPullRequests".to_owned(),
                 cause: error.to_string(),
             });
@@ -352,7 +372,7 @@ impl BranchLookup {
             .forge(&key.cwd, repo, context.remote_name.as_deref())
             .await;
         // Other forges have no login here, so they have nothing to say.
-        let spoken = ["github", "gitlab", "forgejo", "bitbucket"];
+        let spoken = ["github", "gitlab", "forgejo", "bitbucket", "azure-devops"];
         let Some(forge) = forge.filter(|forge| spoken.contains(&forge.kind.as_str())) else {
             return Ok(none(context));
         };
@@ -540,6 +560,7 @@ fn repository_key_of(url: &str) -> Option<String> {
     let split = url.rsplit_once("/-/merge_requests/");
     let split = split.or_else(|| url.rsplit_once("/pulls/"));
     let split = split.or_else(|| url.rsplit_once("/pull-requests/"));
+    let split = split.or_else(|| url.rsplit_once("/pullrequest/"));
     let (repository, number) = split.or_else(|| url.rsplit_once("/pull/"))?;
     number.parse::<u64>().ok()?;
     Some(crate::remote::normalize_url(repository))

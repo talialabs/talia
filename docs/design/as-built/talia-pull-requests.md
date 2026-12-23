@@ -2,8 +2,8 @@
 
 Pull requests on GitHub: the login, the reads and writes, and which thread they belong to. On
 GitLab there are a checkout's merge requests and pages that only read; on Forgejo and Gitea a
-checkout's pull requests and pages that read and change labels; on Bitbucket the same reads, and
-nothing is written.
+checkout's pull requests and pages that read and change labels; on Bitbucket and Azure DevOps the
+same reads, and nothing is written.
 
 ## What exists
 
@@ -77,6 +77,14 @@ nothing is written.
   one is opened as a thread by number or address (git fetches the branch, a fork's from a remote
   added for it into `t3code/pr-<n>/<branch>`, upstream's name). Both are held against
   `record.sh bitbucket`, the pages too.
+- The pull request pages of an Azure DevOps project, over `az` (`azure.rs`, `azure_json.rs`,
+  `azure_page.rs`), to read only: the list (paged by `--skip`), a pull request with its
+  reviewers, labels and branch policies as checks, its conversation and commits, its changes,
+  and both sides of a file. `az` gives no patch: the changed files are fetched as one zip
+  (`devops invoke ... blobs`) and compared here (`azure_diff.rs`, jsdiff's algorithm).
+- On an Azure DevOps remote (`branch/azure.rs`): a branch's status names its pull request, and
+  one is opened as a thread by number or address (a fork's is refused, as upstream does). Held,
+  with the pages, against `record.sh azure`; `az` is a script and `ssh` another.
 - A server `fj` is signed in to is asked over HTTP with `fj`'s stored token (`forgejo_fj.rs`,
   held for that server, never sent outside `/api/v1/`); every other server over `gt`. An HTTP(S)
   remote means the server of its exact host and port, and is sent plain only when it is plain; the
@@ -249,7 +257,10 @@ next rebase begins, an hour after it was last used. Not seen against GitHub itse
   counts by kind of file or review guide, and a rate limit is not remembered. A watch on one of
   its pull requests is not tested. Never run against Bitbucket itself: a local server and a
   script for `ssh` play its part.
-- Azure DevOps has only the lookup.
+- Azure DevOps is only read: the git menu opens no pull request, and there is no comment,
+  vote, completion, abandoning, auto-merge, reviewer or title and body edit. Files are not
+  ticked as viewed. A watch on one of its pull requests is not tested. Never run against Azure
+  DevOps or the Azure CLI itself.
 - `publishHost` names no host, so GitLab's publish goes to `glab`'s default one and a client
   that names another is refused.
 - A read that reuses an `etag` under the app's sign-in is not asked again with the user's own
@@ -263,7 +274,7 @@ Read at once: a link that was never read, an unmerged link when a merge or close
 
 When a shell command of the agent ends (`sync/shell.rs`, read as upstream's scanner reads it: quotes, comments, heredocs, Codex's `sh -lc`): a pull request that `gh pr create`, `glab mr create` or `src pr create` printed is linked (`source: "created"`, one command id per command, so an unlinked one stays unlinked), and a push (`git push`, `gh stack push`, `cafe stack submit`, `jj git push`) clears what the thread's watches knew of the checks. `tests/upstream/commands.mjs` records what upstream sends for 143 inputs written by hand and 2,500 put together by a seeded generator; `it::commands` compares them.
 
-GitHub is asked for up to 25 pull requests in one GraphQL request (`github/batch.rs`, upstream's request resolver): reads that start within 10 ms of each other under one login go together. The other hosts are asked one by one (`gitlab_summary`, `forgejo_summary`, `bitbucket_summary`).
+GitHub is asked for up to 25 pull requests in one GraphQL request (`github/batch.rs`, upstream's request resolver): reads that start within 10 ms of each other under one login go together. The other hosts are asked one by one (`gitlab_summary`, `forgejo_summary`, `bitbucket_summary`, `azure_summary`).
 
 Proof: `tests/upstream/sync.mjs` runs upstream's reactor over a scripted host, clock and threads; `it::sync` compares every read and command in 23 cases. `summary.mjs` records the batched requests, `gitlab.mjs` and `forgejo.mjs` their summaries. Scenario 69 merges and closes a linked merge request on both servers: the thread settles, and one taken back stays.
 
