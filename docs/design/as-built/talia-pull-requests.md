@@ -29,7 +29,8 @@ requests and pages that read and write; on Azure DevOps the reads, opening one a
   token of Settings or the environment) and Azure DevOps (`az`) (`hosted/`,
   `forgejo/repository.rs`), held against `record.sh lookup`. Also Cursor Origin (its API, with
   the token of `origin`; a name, a remote's address or a page on cursor.com), GitCafe and
-  TanStack Source, each held against a stand-in. As upstream, a missing program or
+  TanStack Source, each held against a stand-in. Unlike upstream, an Origin repository with a
+  `%` in its name is refused (`record.sh publish_origin` holds the reading of the name). As upstream, a missing program or
   login is answered with its one fixed sentence; only "not found" and a bad name are said.
   Not held: a repository looked up with an `fj` account that works (upstream asks it over HTTPS
   only). `gt`'s `ssh_host` is not read, an SSH address of a `gt` server mounted below a path
@@ -524,8 +525,9 @@ other, and the answer takes as long as the slowest. Each keeps its own error.
 
 As upstream's `requireProject`, any checkout on the same host reads and answers it (GitLab,
 Bitbucket, Forgejo, GitCafe, Cursor Origin, TanStack Source). Azure DevOps needs a checkout of
-that repository, as upstream. Not as upstream: codeberg.org is not read without any checkout
-(bitbucket.org and source.tanstack.com are).
+that repository, as upstream. With no checkout on the host at all, the public hosts
+bitbucket.org, codeberg.org and source.tanstack.com are read through the selected project
+(`readsPublicHostWithoutCheckout`), with the account signed in there.
 
 ## GitCafe and TanStack Source: login and requests
 
