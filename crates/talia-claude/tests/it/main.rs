@@ -11,6 +11,7 @@ mod launch;
 mod manifest;
 mod own_questions;
 mod routes;
+mod scope;
 mod selections;
 mod session;
 mod sign_in;

@@ -520,6 +520,13 @@ impl Cli {
             loop {
                 std::thread::park();
             }
+        } else if prompt.contains("all the memory") {
+            // Until the test has said why it ends.
+            self.assistant(json!({"type": "text", "text": "Eating."}));
+            while !std::path::Path::new("killed").exists() {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            std::process::exit(137);
         } else if prompt.contains("background") {
             self.background();
         } else if prompt.contains("wait") {

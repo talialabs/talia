@@ -64,8 +64,15 @@ records and the row the client shows. Upstream: `v2/CheckpointService.ts`,
 - An undo that is done leaves the mark `…/pre-rewind-done-<request>`, one per folder,
   until the next one is done. The server can stop before the effect has ended, which
   then runs again after the person has worked in the folder: with the mark the files
-  stay, and when the undo is recorded too, only the refs are cleaned up. A worktree
-  that was made anew needs `forget_restore`.
+  stay, and when the undo is recorded too, only the refs are cleaned up. The mark is
+  in the repository and outlives the worktree. So an undo that makes the thread's own
+  checkout anew drops it first (`forget_restore`,
+  `MissingWorktree::is_own_made_again`), or the files would not be put back; and
+  before it makes the checkout, because after a kill in between nobody could tell.
+  In a checkout that was there all along the mark counts.
+- The order is upstream's: the worktree is made again, then who else uses it is
+  looked up, then which repositories there are (that is read from the folder), then
+  the agent goes back, then the files.
 - An undo is refused before anything is touched when something that no snapshot has
   stands where the checkpoint has a file: ignored files, or another repository
   (`check_room` in `talia-git`). Upstream deletes it without a word.
@@ -109,6 +116,29 @@ What an undo cannot lose, stricter than upstream (`restore.rs`, `rollback.rs`,
   submodules it saved, also those that only the checkpoint has (a turn deleted
   `.gitmodules`); another one is not touched, and the undo fails. The user's
   `submodule.recurse` is off for these commands.
+- A worktree that is gone is checked out again before the agent goes back
+  (`WorktreeRestore::make_again_for_undo`, `talia-vcs/src/undo.rs`), as upstream.
+  If a failed removal left files there but no checkout, that folder is moved to
+  `.replaced-<worktree>-<random>/folder` beside it. It goes back if the agent does
+  not come; else what the new checkout lacks is moved there, and the rest is
+  deleted once the files are back. Upstream deletes the rest before that.
+- If such an undo fails in between, or the server is killed in it, the folder stays
+  aside and the log says where. The next undo that puts files back for the same
+  thread (the file `thread` has its id) takes up all of them, the newest first; so
+  does the same undo when the server repeats it. A file `merged` says that what
+  the checkout lacked is there: then the folder is only dropped, as files that the
+  undo deleted would come back with it. A worktree that is made anew also makes
+  the undo put the files back again, whatever ref says that it did.
+- Two things in there are never deleted by the server: `kept`, the rest of the
+  folder when a file in it that git ignores differs from the one in the worktree
+  (an `.env` that a hook wrote anew), and `changed`, a new checkout that had to
+  give way with somebody's work in it.
+- Settings lists the folders that were set aside among the unused ones, in words of its own (`talia-vcs/src/unused.rs`).
+- Three things there are not right yet, all rare. When a folder could not be merged
+  completely and a later undo completes that, files that the first undo deleted can
+  come back. A new checkout that gives way is deleted even if a hook of the
+  repository made files in it that git ignores. A folder that a build before
+  2026-12-23 set aside has no file `thread`, so no undo takes it up; it stays.
 - The files go back in a task of its own, which keeps the folder reserved. The
   engine drops an effect 5 s after its thread was deleted, and git can take
   longer. A stopping server waits up to 10 s for it.
@@ -146,10 +176,6 @@ with the scripted `claude`.
   with what was done in between; the snapshots of both stay until it succeeds, and
   then go. If it fails, the message names them.
 - The other repositories of a thread do not go back (`undo.rs`, above).
-- For rollback also:
-  - **A removed worktree is not made again** (`restoreMissingWorktree`, shared with
-    turn start). The rollback then fails before the agent goes back: no session
-    opens in a folder that is gone.
 - Objects staged before a timeout are not reused by the next capture; `talia-git`
   has no such option. Costs time only.
 - The crate makes its own `GitDriver`, so the limit of concurrent git commands

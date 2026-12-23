@@ -130,6 +130,15 @@ pub fn rewound_ref(name: &str, request: &str) -> String {
     format!("{}-done-{request}", pre_rewind_ref(name))
 }
 
+/// Whether `name` is a [`rewound_ref`] of the scope of the checkpoint `of`.
+pub fn is_rewound_ref(of: &str, name: &str) -> bool {
+    let request = name.strip_prefix(&pre_rewind_ref(of));
+    let is_hex = |byte: u8| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte);
+    request
+        .and_then(|rest| rest.strip_prefix("-done-"))
+        .is_some_and(|request| request.len() == 16 && request.bytes().all(is_hex))
+}
+
 /// Where a turn started, when that differs from the previous completion.
 pub fn turn_start_ref(checkpoint_ref: &str) -> String {
     format!("{checkpoint_ref}-start")

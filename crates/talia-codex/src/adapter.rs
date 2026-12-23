@@ -230,6 +230,7 @@ mod tests {
             managed: None,
             state_dir: home.join("state"),
             spawn,
+            scopes: Default::default(),
         })
     }
 
