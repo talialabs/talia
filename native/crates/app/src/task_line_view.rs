@@ -46,6 +46,8 @@ pub fn view(look: &Look, main: &Main, narrow: bool) -> Option<El> {
             .key("task-list-head")
             .role("button")
             .focusable(true)
+            // As a web button: Return presses it, as Space does.
+            .press_on_return()
             .label(name)
             .expanded(open)
             .h(28.0)
@@ -66,7 +68,7 @@ pub fn view(look: &Look, main: &Main, narrow: bool) -> Option<El> {
                     .child(icon(sign, 14.0).color(ink)),
             )
             .child(text("Tasks").font(TINY).color(look.muted))
-            .child(row().grow(1.0).min_w(0.0).children(
+            .child(row().grow(1.0).flex_basis(0.0).min_w(0.0).children(
                 sub.map(|sub| text(sub).font(TINY).color(look.faint).min_w(0.0).truncate()),
             ))
             .children((!open && !all).then(|| bars(look, steps, narrow)))
@@ -119,7 +121,12 @@ fn bars(look: &Look, steps: &[Step], narrow: bool) -> El {
     let running = look.link.alpha(0.85);
     let pending = look.muted.alpha(0.15);
     // The web app has 8 more points between the bars and the count.
-    let held = row().key("task-bars").pr(8.0).items_center();
+    let held = row()
+        .key("task-bars")
+        .shrink()
+        .min_w(0.0)
+        .pr(8.0)
+        .items_center();
     #[allow(
         clippy::cast_precision_loss,
         reason = "the steps of a list are a handful"
@@ -133,27 +140,36 @@ fn bars(look: &Look, steps: &[Step], narrow: bool) -> El {
                 Progress::Running => running,
                 Progress::Pending => pending,
             };
-            el().size(each, 4.0).radius(2.0).fill(fill)
+            el().size(each, 4.0)
+                .shrink()
+                .min_w(2.0)
+                .radius(2.0)
+                .fill(fill)
         });
         return held.gap(4.0).children(bars);
     }
-    #[allow(
-        clippy::cast_precision_loss,
-        reason = "the steps of a list are a handful"
-    )]
-    let part = |status| wide * counted(steps, status) as f32 / count;
-    let parts = [
-        (part(Progress::Completed), done),
-        (part(Progress::Running), running),
-    ];
-    let parts = parts.into_iter().filter(|(width, _)| *width > 0.0);
+    // Parts in the ratio of the counts, so they stay right where a narrow pane shortens the bar.
+    let part = |status, fill| {
+        let count = counted(steps, status);
+        #[allow(
+            clippy::cast_precision_loss,
+            reason = "the steps of a list are a handful"
+        )]
+        let share = count as f32;
+        (count > 0).then(|| el().grow(share).flex_basis(0.0).h(4.0).fill(fill))
+    };
     held.child(
         row()
-            .size(wide, 4.0)
+            .w(wide)
+            .h(4.0)
+            .shrink()
+            .min_w(0.0)
             .radius(2.0)
             .clip_rounded(2.0)
             .fill(pending)
-            .children(parts.map(|(width, fill)| el().size(width, 4.0).fill(fill))),
+            .children(part(Progress::Completed, done))
+            .children(part(Progress::Running, running))
+            .children(part(Progress::Pending, pending.alpha(0.0))),
     )
 }
 

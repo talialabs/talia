@@ -102,15 +102,28 @@ fn a_finished_list_says_so_while_its_turn_is_at_work() {
 
 #[test]
 fn a_narrow_window_leaves_out_the_words_and_narrows_the_bars() {
-    let narrow = (420.0, 700.0);
+    // Beside the sidebar this leaves the conversation under 500 points.
+    let narrow = (720.0, 700.0);
     let done = scene_in("task-line-done", narrow, || scenes::NOW);
     let short = "Tasks, 3 of 3 completed";
     assert!(has(&done, short), "{:?}", names(&done));
     let long = scene_in("task-line-long", narrow, || scenes::NOW);
-    let [x, _, wide, _] = keyed(&long, "task-bars").expect("the bar");
+    let [_, _, wide, _] = keyed(&long, "task-bars").expect("the bar");
     assert!((wide - 120.0).abs() < 0.5, "{wide}");
-    let [head, _, across, _] = keyed(&long, HEAD).expect("the line");
-    assert!(x >= head && x + wide <= head + across, "{x} {wide}");
+}
+
+/// With next to no room the bar gives way: nothing of the line sticks out of it.
+#[test]
+fn the_bars_stay_in_the_line_when_there_is_next_to_no_room() {
+    for name in ["task-line", "task-line-long"] {
+        let runtime = scene_in(name, (420.0, 700.0), || scenes::NOW);
+        let [x, _, wide, _] = keyed(&runtime, "task-bars").expect("the bars");
+        let [head, _, across, _] = keyed(&runtime, HEAD).expect("the line");
+        assert!(
+            x >= head && x + wide <= head + across + 0.5,
+            "{name}: {x} {wide} in {head} {across}"
+        );
+    }
 }
 
 #[test]
