@@ -5,13 +5,11 @@ Compared with the web's components at the pinned upstream. "Card" is the app's
 
 | Web | Line | App |
 | --- | --- | --- |
-| StackGroup | Layers of one stack fold into one row of the list, with a chain of layer dots | same (`pull_stack_list*.rs`, held against the web's own code) |
-| StackGroup | The row sums the diff and shows the worst layer's state | same; on the first line, where the app's rows have it |
-| StackGroup | The chevron shows on hover while folded | differs: it always shows |
-| StackGroup | A per-layer breakdown on hovering the summed diff | missing |
-| StackGroup | Opened, it lists the layers on a rail | same |
-| StackPopover | "2/3" on a list row opens the stack without leaving the list | same |
-| StackPopover | "Loading stack…", "no longer in a stack" inside it | same, and a failed read says why, with a retry |
+| StackGroup | Layers of one stack fold into one row of the list, with a chain of layer dots | built (`pulls_stack_view.rs`) |
+| StackGroup | The row sums the diff and shows the worst layer's state | built (`pulls_stack_view.rs`) |
+| StackGroup | Opened, it lists the layers on a rail | built (`pulls_stack_view.rs`) |
+| StackPopover | "2/3" on a list row opens the stack without leaving the list | built, with the folded rows, in `pulls_stack_view.rs` (`native.md`) |
+| StackPopover | "Loading stack…", "no longer in a stack" inside it | built (`pulls_stack_view.rs`) |
 | StackHeader | "Stack" and the number of pull requests | same |
 | StackHeader | "#9" before the stack is read | differs: the card appears once read |
 | StackHeader | "May be stale" / "Refreshing…" | differs: a line under the layers, with a retry |
@@ -37,6 +35,6 @@ Compared with the web's components at the pinned upstream. "Card" is the app's
 | ThreadPullRequestsPanel | Stack size with its sentence | same |
 | ThreadPullRequestsPanel | "synced 5m ago" in the foot | same |
 
-On the page of all pull requests no window has been looked at: the folded row
-and the "2/3" list are tried by the tests that drive the app's elements
-(`tests/it/pull_stack_list.rs`), and there is no picture of them yet.
+The page of all pull requests folds a stack into one row and has the "2/3" popover
+(`pulls_stack_view.rs`, see `native.md`). Missing there: the sums of each layer on
+hovering the row's summed change (`PullRequestStackGroup.tsx`).

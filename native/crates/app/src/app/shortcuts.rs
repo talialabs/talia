@@ -737,13 +737,21 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     let Some(command) = command else {
         return false;
     };
+    // "Leave Escape to dictation while it runs": the recording that is off the screen is dropped
+    // by the key, and no turn is stopped by it.
+    if command == "thread.stop" && event.key == Key::Escape && main.escape_drops_dictation() {
+        return false;
+    }
     // While a terminal or a web page has the keyboard its keys are the program's, but for those
     // the web app takes there; what the program leaves comes back here. Escape is first for
     // whatever is open.
     let kept = tx.focused().is_some_and(|key| {
         let terminal = key.starts_with(&terminal_view::key(""));
         let program = terminal || key == PAGE || key == sign_in_terminal_view::KEY;
-        program && !taken_from_program(&command, terminal)
+        // While an annotation is up the dictation keys are its own, not the page's.
+        let annotation =
+            key == PAGE && command == "composer.dictation" && main.mark_field_at().is_some();
+        program && !annotation && !taken_from_program(&command, terminal)
     });
     if first && (kept || command == "thread.stop") {
         return false;

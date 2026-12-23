@@ -330,6 +330,15 @@ fn a_pasted_theme_is_installed_worn_asked_about_and_removed() {
     assert_eq!(themes::installed(main_of(&runtime).device()).len(), 2);
     assert_eq!(runtime.state.look(true).panel, rune::Color::srgb(0x00_2040));
 
+    // The question and the button it stands for hand the keyboard to each other.
+    let focused = |runtime: &Runtime<App>| {
+        let found = { runtime.elements().into_iter() }.find(|one| one.focused);
+        found.and_then(|one| one.key)
+    };
+    click(&mut runtime, "theme-remove-sea");
+    assert_eq!(focused(&runtime).as_deref(), Some("theme-remove-no-sea"));
+    click(&mut runtime, "theme-remove-no-sea");
+    assert_eq!(focused(&runtime).as_deref(), Some("theme-remove-sea"));
     click(&mut runtime, "theme-remove-sea");
     click(&mut runtime, "theme-remove-yes-sea");
     assert_eq!(themes::installed(main_of(&runtime).device()).len(), 1);
@@ -437,14 +446,60 @@ fn a_theme_is_made_in_the_editor_from_two_colours() {
         runtime.state.look(false).panel,
         rune::Color::srgb(0xf0_e0f0)
     );
+    // A new theme of a name that is taken gives that theme the appearance it lacks, and the
+    // button says which of the three it will do.
+    let save_words = |runtime: &Runtime<App>| {
+        let found =
+            { runtime.elements().into_iter() }.find(|one| one.key.as_deref() == Some("theme-save"));
+        found.and_then(|one| one.accessible_name)
+    };
+    click(&mut runtime, "theme-new");
+    assert_eq!(save_words(&runtime).as_deref(), Some("Create theme"));
+    let asks = |runtime: &Runtime<App>, words: &str| {
+        let mut fields = runtime.accessibility_tree().nodes.into_iter();
+        fields.any(|(_, node)| node.placeholder() == Some(words))
+    };
+    assert!(asks(&runtime, "e.g. Rosewood"));
+    write(&mut runtime, "theme-name", "plum");
+    click(&mut runtime, "theme-mode-dark");
+    assert_eq!(save_words(&runtime).as_deref(), Some("Add dark palette"));
+    click(&mut runtime, "theme-editor-close");
     // An edit that is given up leaves the theme as it was.
     click(&mut runtime, "theme-edit-plum");
+    assert_eq!(save_words(&runtime).as_deref(), Some("Save changes"));
+    assert!(asks(&runtime, "Theme name"));
     write(&mut runtime, "theme-color-light-canvas", "#000000");
     click(&mut runtime, "theme-editor-close");
     assert_eq!(
         runtime.state.look(false).panel,
         rune::Color::srgb(0xf0_e0f0)
     );
+}
+
+#[test]
+fn the_advanced_colours_are_filtered_by_name() {
+    let mut runtime = scene("appearance");
+    click(&mut runtime, "theme-new");
+    assert!(runtime.find("theme-filter").is_none());
+    click(&mut runtime, "theme-advanced-switch");
+    let shown = |runtime: &Runtime<App>, role: &str| {
+        let key = format!("theme-color-light-{role}");
+        runtime.find(&key).is_some()
+    };
+    assert!(shown(&runtime, "canvas"));
+    write(&mut runtime, "theme-filter", "SIDEBAR");
+    assert!(shown(&runtime, "sidebar"));
+    assert!(!shown(&runtime, "canvas"));
+    write(&mut runtime, "theme-filter", "nothing at all");
+    assert!(runtime.find("theme-filter-none").is_some());
+    // Escape empties the filter first, and only then closes the editor.
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("theme-editor").is_some());
+    assert!(shown(&runtime, "canvas"));
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("theme-editor").is_none());
 }
 
 #[test]

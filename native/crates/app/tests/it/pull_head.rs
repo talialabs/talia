@@ -36,6 +36,10 @@ fn the_header_says_where_it_is_who_changed_it_and_copies_its_head() {
     ] {
         assert!(says(&runtime, words), "{words}");
     }
+    // The branch's name can be read: as in the web app, no ground of its own stands behind it.
+    let chip = runtime.elements().into_iter();
+    let mut chip = chip.filter(|one| one.key.as_deref() == Some("pull-head-branch"));
+    assert!(chip.next().expect("the head").fill.a < f32::EPSILON);
     let board = clipboard::memory();
     runtime.use_clipboard(&board);
     press(&mut runtime, "pull-head-branch");

@@ -139,6 +139,9 @@ pub struct State {
     creation: bool,
     /// "Custom" was chosen for these, whatever their saved age is.
     custom: Vec<Age>,
+    /// "Custom" was just picked for this one: its field takes the keyboard as it appears. A field
+    /// that stands for a saved age does not.
+    asked: Option<Age>,
     /// The fold of the rarer rules is open.
     advanced: bool,
     /// The list of what the last run did is open.
@@ -453,14 +456,29 @@ impl Main {
             || saved.is_some_and(|days| !upkeep::PRESETS.contains(&days))
     }
 
+    /// Whether the field of this age is the one just asked for.
+    #[must_use]
+    pub fn age_asked(&self, age: Age) -> bool {
+        self.upkeep.asked == Some(age)
+    }
+
+    pub fn age_field_shown(&mut self) {
+        self.upkeep.asked = None;
+    }
+
     /// One of the list of an age: `off`, `custom` or a number of days.
     pub fn choose_age(&mut self, age: Age, chosen: &str) {
         let saved = self.cleanup_rules().age(age);
+        let shown = self.custom_age(age);
         self.upkeep.custom.retain(|one| *one != age);
         self.upkeep.drafts[Field::Days(age).at()].typed = false;
+        self.upkeep.asked = None;
         match chosen {
             // Nothing is saved until a number is.
-            "custom" => self.upkeep.custom.push(age),
+            "custom" => {
+                self.upkeep.custom.push(age);
+                self.upkeep.asked = (!shown).then_some(age);
+            }
             "off" if saved.is_some() => {
                 self.save_rule(age.key(), Value::Null);
             }

@@ -1,17 +1,18 @@
 //! The Guide tab of a pull request's page (`PullRequestGuideTab`, `GuideTour`, `GuideStop`,
 //! `GuideRail`).
 
-use rune::{El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, icon, row, text};
+use rune::{El, Icon, KeyEvent, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant};
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pull_guide::{self, Answer, Guide, Stop};
 
+use crate::app::pull_code::Tab;
 use crate::app::pull_guide::Page;
 use crate::app::{App, Main};
 use crate::git_actions::pull::{card, heading, quiet};
-use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::palette_view::keycap;
+use crate::{icons, keys};
 
 const WHAT: &str = "A guide is a tour of the change: stops through the code in reading order, \
 with the calls only a maintainer can make.";
@@ -312,26 +313,39 @@ fn stops(look: &Look, main: &Main, guide: &Guide, at: usize) -> Vec<El> {
     rows.collect()
 }
 
-/// "J" and "K" walk the tour, as in the web app.
-fn walked(what: El, at: usize, count: usize) -> El {
-    what.focusable(true).label("Review guide").on_key(
-        move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
-            let Key::Text(typed) = &event.key else {
-                return false;
-            };
-            let mods = event.mods;
-            let forward = match typed.as_str() {
-                "j" => true,
-                "k" => false,
-                _ => return false,
-            };
-            if mods.cmd || mods.ctrl || mods.alt || mods.shift {
-                return false;
-            }
-            go(app, tx, pull_guide::step(at, forward, count));
-            true
-        },
-    )
+/// "J" and "K" walk the tour while the Guide tab is shown, wherever the keyboard is but in a
+/// field or under a dialog or a list: the web app listens on the whole document.
+pub(crate) fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let forward = match keys::letter(event) {
+        Some('j') => true,
+        Some('k') => false,
+        _ => return false,
+    };
+    let mods = event.mods;
+    if mods.cmd || mods.ctrl || mods.alt || mods.shift || tx.text_focused() {
+        return false;
+    }
+    let Some(main) = app.main() else {
+        return false;
+    };
+    let under = main.shows_shortcut_sheet()
+        || main.asking_delete().is_some()
+        || main.add_secret_dialog().is_some()
+        || main.snooze_form().is_some()
+        || main.places.adding.is_some()
+        || main.pulls.menu().is_some();
+    if under || main.pull_tab() != Tab::Guide || !main.pull_guides() {
+        return false;
+    }
+    let answer = main.pull_guide().and_then(|page| page.answer.as_ref());
+    let Some(guide) = answer.and_then(|answer| answer.guide.as_ref()) else {
+        return false;
+    };
+    let count = guide.stops.len();
+    let at = main.pull_guide_progress().position;
+    let at = at.min(count.saturating_sub(1));
+    go(app, tx, pull_guide::step(at, forward, count));
+    true
 }
 
 fn tour(
@@ -391,7 +405,7 @@ fn tour(
             .children(stops(look, main, guide, at))
     });
     // The same at every width, so that a field keeps the keyboard while the panel is widened.
-    let beside = row()
+    row()
         .key("pull-guide-wide")
         .grow(1.0)
         .min_h(0.0)
@@ -399,8 +413,7 @@ fn tour(
         .px(((wide - WIDEST) / 2.0).max(0.0))
         .items_stretch()
         .children(rail)
-        .child(column.min_w(0.0));
-    walked(beside, at, count)
+        .child(column.min_w(0.0))
 }
 
 /// A question of the stop as a button that takes it to an agent; "Ask about this stop" where

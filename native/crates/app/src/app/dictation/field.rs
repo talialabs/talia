@@ -4,7 +4,7 @@
 
 use talia_native_client::Action;
 use talia_native_client::dictation::{Ask, Draft, change};
-use talia_native_client::pull_talk::{self, Item};
+use talia_native_client::pull_talk::{self, Item, Talk};
 use talia_native_client::time::Millis;
 
 use super::{Dictating, Phase, Run};
@@ -129,6 +129,22 @@ impl Main {
             && (self.pull_orphans().writing || !self.file_folded(&writing.path))
     }
 
+    /// Whether the Summary's list has the thread opened: a resolved one is shut until asked for,
+    /// and stands in the folded end, which is shut too.
+    fn summary_draws(&self, talk: &Talk, id: &str) -> bool {
+        let at = talk.items.iter().position(|item| {
+            matches!(item, Item::Thread(one)
+                if one.id == id && (!one.resolved || self.pull_unfolded(id)))
+        });
+        at.is_some_and(|at| {
+            let arranged = self.pull_talk_arranged(talk);
+            let in_end = || arranged.fold.iter().any(|fold| fold.shown.contains(&at));
+            arranged.open.contains(&at)
+                || arranged.recent.contains(&at)
+                || self.pull_talk_fold_open() && in_end()
+        })
+    }
+
     /// Whether the screen has the reply field of the thread.
     fn reply_drawn(&self, id: &str) -> bool {
         let open = |resolved: bool| !resolved || self.pull_unfolded(id);
@@ -136,11 +152,7 @@ impl Main {
             && match self.drawn_tab() {
                 Tab::Summary => (self.pull_page())
                     .and_then(|page| page.talk.as_ref())
-                    .is_some_and(|talk| {
-                        talk.items.iter().any(|item| {
-                            matches!(item, Item::Thread(one) if one.id == id && open(one.resolved))
-                        })
-                    }),
+                    .is_some_and(|talk| self.summary_draws(talk, id)),
                 Tab::Code => self.pull_thread(id).is_some_and(|thread| {
                     let orphans = self.pull_orphans();
                     let orphaned = orphans.threads.iter().any(|one| one.id == id);
@@ -473,6 +485,8 @@ mod tests {
             send: None,
             left: false,
             note: None,
+            edit: None,
+            line: Vec::new(),
             aimed: Some(Aimed {
                 field: Field::Draft,
                 at: At {

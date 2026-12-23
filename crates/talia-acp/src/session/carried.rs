@@ -93,7 +93,7 @@ impl State {
         };
         let child = end.session.as_str();
         if let Some(turn) = self.turn.as_mut()
-            && turn.has_subagent_session(child)
+            && turn.subagent_of(child).is_some_and(|it| it.is_working())
         {
             turn.end_subagent(&mut emit, child, end.status, end.result);
             return;
@@ -154,8 +154,10 @@ impl State {
                 known.hear(&mut emit, update, commands);
                 continue;
             }
-            let mut carried = self.carried.iter_mut();
-            if let Some(known) = carried.find(|it| it.session() == Some(session)) {
+            // One at work, before one that is over.
+            let carried = self.carried.iter_mut();
+            let of = carried.filter(|it| it.session() == Some(session));
+            if let Some(known) = of.min_by_key(|it| !it.is_working()) {
                 known.hear(&mut emit, update, commands);
                 // Nothing wakes a turn for words held of one that is not its own.
                 known.flush(&mut emit);
@@ -186,13 +188,26 @@ impl State {
         let Some(report) = self.reported(flavor, &call) else {
             return false;
         };
+        // What the running turn has a card of is that card's, unless an
+        // earlier one has the very task.
+        if let Some(turn) = self.turn.as_ref()
+            && turn.subagents.values().any(|it| it.is_of(&report))
+            && (turn.subagents.contains_key(&report.task) || !self.has_task(&report.task))
+        {
+            return false;
+        }
         let mut emit = Emit {
             names: &self.names,
             now,
             out,
         };
         let quiet = self.turn.is_none() && self.carried_quiet;
-        let carried = if let Some(known) = self.carried.iter_mut().find(|it| it.is_of(&report)) {
+        // One card of all that earlier turns show: a child may have several.
+        let shown = self.work.children.claim(&report, &call.id);
+        let own = |it: &Subagent| it.claim(&report, &call.id);
+        let cards = self.carried.iter_mut();
+        let cards = cards.filter(|it| own(it).is_some_and(|claim| Some(claim) >= shown));
+        let carried = if let Some(known) = cards.max_by_key(|it| own(it)) {
             if is_over(report.status) && known.is_working() {
                 if quiet {
                     known.over_later(report.status, report.result);
@@ -202,12 +217,17 @@ impl State {
             }
             true
         } else {
-            self.work.children.report(&mut emit, report)
+            self.work.children.report(&mut emit, report, &call.id)
         };
         if carried && let Some(turn) = self.turn.as_mut() {
             turn.keep_subagent_call(call);
         }
         carried
+    }
+
+    /// Whether an earlier turn has a card of this task.
+    fn has_task(&self, task: &str) -> bool {
+        self.carried.iter().any(|it| it.task() == task) || self.work.children.has_task(task)
     }
 
     /// The subagent a call tells of, if this agent's are read.

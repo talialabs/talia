@@ -152,7 +152,7 @@ fn helped(
         .key(key.to_owned());
     // Two fields of the guide can be open: the list hangs on the one with the caret.
     let over = pane_view::way_back(main, &format!("comment-help:{key}"));
-    let hung = over.clone();
+    let (hung, seen, gone) = (over.clone(), over.clone(), over.clone());
     col()
         // With the pane: two pull requests side by side have the same field.
         .key(over)
@@ -164,6 +164,16 @@ fn helped(
                 if on {
                     main.help_hang(&hung);
                 }
+            }
+        })
+        .on_visible(move |app: &mut App, on: bool, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.help_seen(&seen, on);
+            }
+        })
+        .on_unmount(move |app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.help_seen(&gone, true);
             }
         })
         // Before the field's own keys: Escape closes the list and leaves the field.
