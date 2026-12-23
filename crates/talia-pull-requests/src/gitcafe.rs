@@ -184,6 +184,11 @@ impl GitCafe {
         sent.await.map(drop)
     }
 
+    /// The host's own words, as they may be shown.
+    pub(crate) async fn quoted(&self, host: &str, text: &str) -> Option<String> {
+        self.api.quoted(Forge::GitCafe, host, text).await
+    }
+
     /// The id by which the host knows a request it is sent twice.
     pub(crate) fn request_id(&self) -> String {
         self.ids.v4()

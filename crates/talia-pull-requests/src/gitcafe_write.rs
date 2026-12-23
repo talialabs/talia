@@ -133,7 +133,8 @@ impl Written<'_> {
     pub(crate) async fn pull(&self) -> Result<Value, Refused> {
         let (host, name) = (&self.repository.host, &self.repository.name);
         let pull = self.api.pull(host, name, self.number).await;
-        pull.map_err(|error| self.failed(&error))
+        // A refused read keeps the host's words, not the sentence on scopes.
+        pull.map_err(|error| Refused(unavailable(&error, self.operation)))
     }
 
     /// Asked before each write, so that nothing is written about a pull
@@ -198,6 +199,9 @@ impl Written<'_> {
             return self
                 .refuse("This stack action is not supported or has no expected head revision.");
         }
+        if action == "delete-branch" {
+            return self.refuse("This host cannot delete a change request's source branch.");
+        }
         if !ACTIONS.contains(&action) {
             return self.refuse(format!("This host cannot {action} a change request."));
         }
@@ -217,7 +221,9 @@ impl Written<'_> {
         } else {
             list(&permissions["actions"]).iter().any(|a| a == action)
         };
-        if !allowed || (!stack && update.is_some()) {
+        // Only a restack takes a way of updating.
+        let restack = stack && action == "update-branch";
+        if !allowed || (!restack && update.is_some()) {
             return self.refuse(access_refusal(if allowed {
                 "update-branch"
             } else {
@@ -280,11 +286,16 @@ impl Written<'_> {
         let outcome = self.write("POST", &path, &body).await?;
         match outcome["state"].as_str() {
             Some("accepted" | "completed") => Ok(()),
-            Some("failed") => self.refuse(
-                outcome["reason"]
-                    .as_str()
-                    .unwrap_or("GitCafe could not merge the pull request."),
-            ),
+            Some("failed") => {
+                // The host's words are cut, and its token taken out, as in
+                // every other text of it.
+                let reason = match outcome["reason"].as_str() {
+                    Some(reason) => self.api.quoted(&self.repository.host, reason).await,
+                    None => None,
+                };
+                let without = || "GitCafe could not merge the pull request.".to_owned();
+                self.refuse(reason.unwrap_or_else(without))
+            }
             _ => Err(self.failed(&told(ApiError {
                 unclear: true,
                 ..unreadable()
@@ -307,8 +318,12 @@ impl Written<'_> {
         let Some(number) = stack["number"].as_u64() else {
             return self.refuse(STACK_MOVED);
         };
+        // Without it the host could not tell that the stack moved.
+        let Some(revision) = stack["revision"].as_u64() else {
+            return Err(self.failed(&unreadable()));
+        };
         let mut body = json!({
-            "expectedRevision": stack["revision"],
+            "expectedRevision": revision,
             "requestId": self.api.request_id(),
         });
         if land {
@@ -319,9 +334,10 @@ impl Written<'_> {
         let path = format!("{}/pulls/stacks/{number}/{step}", self.base()?);
         let outcome = self.write("POST", &path, &body).await?;
         match outcome["state"].as_str() {
-            Some(state) if FAILED_STACK_STATES.contains(&state) => {
-                self.refuse(format!("GitCafe's stack operation {state}."))
-            }
+            Some(state) if FAILED_STACK_STATES.contains(&state) => self.refuse(format!(
+                "GitCafe's stack operation {state}. Lower layers may have landed or \
+                     moved already; look at the stack first."
+            )),
             Some(_) => Ok(()),
             None => Err(self.failed(&told(ApiError {
                 unclear: true,

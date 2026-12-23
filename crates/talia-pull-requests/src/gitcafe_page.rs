@@ -6,6 +6,7 @@ use std::collections::HashMap;
 
 use futures_util::future::{join, join_all, join4};
 use serde_json::{Value, json};
+use talia_prims::DateTimeUtc;
 
 use crate::answers::About;
 use crate::detail::ref_key;
@@ -211,11 +212,18 @@ async fn filter_params(
     Ok(params)
 }
 
+/// A time as `Date.parse` reads it: as text, one with a fraction of a second
+/// sorts before the whole second it follows.
+fn instant(text: &str) -> Option<i64> {
+    DateTimeUtc::parse(text).map(DateTimeUtc::millis)
+}
+
 /// Where the last slice ended: the creation time and the number.
-fn resumed(cursor: Option<&Cursor>) -> Option<(&str, u64)> {
+fn resumed(cursor: Option<&Cursor>) -> Option<(i64, u64)> {
     let (created, number) = cursor?.resume_after.as_deref()?.rsplit_once('~')?;
     let digits = !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit());
-    (!created.is_empty() && digits).then(|| number.parse().ok().map(|number| (created, number)))?
+    let number = number.parse().ok().filter(|_| digits)?;
+    Some((instant(created)?, number))
 }
 
 /// The actor of `handle`, and whether pages of everyone's pull requests have to
@@ -314,8 +322,10 @@ async fn slice(
     let limit = asked.limit.max(1);
     let is_new = |pull: &Value| {
         after.is_none_or(|(created, number)| {
-            let at = pull["createdAt"].as_str().unwrap_or_default();
-            at < created || (at == created && pull["number"].as_u64() < Some(number))
+            let at = pull["createdAt"].as_str().and_then(instant);
+            at.is_some_and(|at| {
+                at < created || (at == created && pull["number"].as_u64() < Some(number))
+            })
         })
     };
     let mut items: Vec<Value> = Vec::new();
@@ -732,7 +742,15 @@ impl Listing {
             "squash": open("squash"),
             "rebase": open("rebase"),
         });
-        detail["viewerPermissions"] = said::viewer_permissions(&pull);
+        let mut permissions = said::viewer_permissions(&pull);
+        // No merge is offered that the host would not take, or a second one
+        // while the first still runs.
+        if merge["permitted"] == false || merging {
+            if let Some(actions) = permissions["actions"].as_array_mut() {
+                actions.retain(|action| action != "merge");
+            }
+        }
+        detail["viewerPermissions"] = permissions;
         if let Some(viewer) = viewer {
             detail["viewer"] = json!(viewer);
         }
