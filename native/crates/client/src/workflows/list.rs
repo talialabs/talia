@@ -77,7 +77,19 @@ pub struct Node {
 }
 
 impl Node {
-    fn needs_person(&self) -> bool {
+    /// The run of `workflows.get`, with the runs it invoked.
+    #[must_use]
+    pub fn of_detail(detail: &super::Detail) -> Self {
+        let id = &detail.run.id;
+        let own = |question: &&Arc<Question>| question.run_id == *id;
+        Self {
+            run: Arc::clone(&detail.run),
+            children: nodes(&detail.children, &detail.questions),
+            questions: detail.questions.iter().filter(own).cloned().collect(),
+        }
+    }
+
+    pub(super) fn needs_person(&self) -> bool {
         !self.questions.is_empty()
             || self.run.status == Status::Paused
             || self.children.iter().any(Self::needs_person)

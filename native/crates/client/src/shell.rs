@@ -10,7 +10,7 @@ pub use self::asking::Asking;
 use self::returns::Returns;
 
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use serde::Deserialize;
@@ -45,6 +45,12 @@ pub struct ShellView {
     pub removals: u64,
     /// By a thread: those under it whose approvals are answered in it too.
     pub approving: Arc<HashMap<String, Vec<String>>>,
+    /// Counts up with each whole list, which leaves out idle subagents again.
+    pub lists: u64,
+    /// Of which threads it is known since the last whole list that they are not there if they are
+    /// not in [`Self::threads`]: they left the list, or their family was read
+    /// ([`ShellFold::hold_family`]).
+    pub settled: Arc<HashSet<String>>,
 }
 
 impl ShellView {
@@ -52,6 +58,13 @@ impl ShellView {
     pub fn thread(&self, id: &str) -> Option<&Arc<ThreadRow>> {
         self.threads.iter().find(|thread| thread.id == id)
     }
+}
+
+/// Whether this is a subagent's thread by its id, which is all there is to tell of one that a whole
+/// list leaves out.
+#[must_use]
+pub fn is_subagent_id(id: &str) -> bool {
+    id.starts_with("thread:subagent:") || id.starts_with("thread:delegated-task:")
 }
 
 /// One of a project's actions (`ProjectScript`).
@@ -233,6 +246,12 @@ pub struct ThreadRow {
     /// The same without a Working section (`activeThreadSortKey`): where the user put it, and
     /// else when it was made or last taken out of the settled (`activeThreadAnchorTimestampMs`).
     pub(crate) made_sort: String,
+    /// When the user last sent to it: what a project's folder is in order of.
+    pub(crate) sent: Millis,
+    /// When it was made.
+    pub(crate) created: Option<Millis>,
+    /// When the user last wrote in it, as a project is ranked by it.
+    pub(crate) written: Option<Millis>,
 }
 
 impl ThreadRow {
@@ -302,6 +321,9 @@ impl ThreadRow {
             active_at: None,
             active_sort: order::implied(at),
             made_sort: order::implied(at),
+            sent: at,
+            created: Some(at),
+            written: Some(at),
             seen: Arc::from(""),
             pending: false,
             settles: true,
@@ -660,10 +682,29 @@ fn returned(thread: &Thread) -> Millis {
     dates.chain(created).max().unwrap_or_default()
 }
 
+fn authored(thread: &Thread) -> Option<&String> {
+    thread.latest_user_authored_message_at.as_ref()?.as_ref()
+}
+
+/// `getLatestUserMessageTimestamp`: what a project is ranked by in the order of the last message.
+fn written(thread: &Thread) -> Option<Millis> {
+    let created = || crate::time::millis(&thread.created_at);
+    let updated = || crate::time::millis(&thread.updated_at);
+    match &thread.latest_user_authored_message_at {
+        Some(wrote) => optional(wrote.as_ref()).or_else(created).or_else(updated),
+        None => (optional(thread.latest_user_message_at.as_ref()))
+            .or_else(updated)
+            .or_else(created),
+    }
+}
+
 /// What the "Working" shelf is in order of: when the user last sent to the thread.
 fn sent(thread: &Thread) -> Millis {
-    let wrote = optional(thread.latest_user_authored_message_at.as_ref())
-        .or_else(|| optional(thread.latest_run_requested_at.as_ref()));
+    // A server that says nothing of who wrote is taken by when a run was last asked for.
+    let wrote = match &thread.latest_user_authored_message_at {
+        Some(wrote) => optional(wrote.as_ref()),
+        None => optional(thread.latest_run_requested_at.as_ref()),
+    };
     crate::time::millis(&thread.created_at)
         .max(wrote)
         .unwrap_or_default()
@@ -894,6 +935,9 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         active_at,
         active_sort,
         made_sort,
+        sent: sent(thread),
+        written: written(thread),
+        created,
         seen: seen(thread),
         pending: false,
         settles: thread.pending_runtime_request.is_none()
@@ -914,7 +958,7 @@ fn used(thread: &Thread) -> Used {
     // A record this client cannot read ranks nothing.
     let opens = thread.opens.as_ref();
     let opens = opens.and_then(|one| Opens::deserialize(one).ok());
-    let wrote = optional(thread.latest_user_authored_message_at.as_ref());
+    let wrote = optional(authored(thread));
     Used {
         // Agents write in the user's role too; only what the user wrote counts.
         activity_at: wrote
@@ -922,7 +966,7 @@ fn used(thread: &Thread) -> Used {
             .or_else(|| crate::time::millis(&thread.updated_at)),
         automated: opens.is_none()
             && thread.latest_user_message_at.is_some()
-            && thread.latest_user_authored_message_at.is_none(),
+            && authored(thread).is_none(),
         opens,
     }
 }
@@ -956,6 +1000,10 @@ pub struct ShellFold {
     threads: HashMap<String, Thread>,
     rows: HashMap<String, Arc<ThreadRow>>,
     removals: u64,
+    lists: u64,
+    settled: Arc<HashSet<String>>,
+    /// Where the list was when each of these threads left it, since the last whole list.
+    gone: HashMap<String, i64>,
     returns: Returns,
 }
 
@@ -1068,9 +1116,46 @@ impl ShellFold {
         new
     }
 
+    /// The answer to `orchestration.getThreadFamily` of `asked`, which was sent when the list
+    /// was the `list`th whole one ([`ShellView::lists`]): it names the idle subagents
+    /// that a whole list leaves out (`omitIdleSubagents`). A row the list has wins, as do its
+    /// later changes, and what left the list after the answer was made stays away
+    /// (`threadFamilyRowsMissingFromShell`). An answer for an earlier whole list is not taken:
+    /// what left before this one is not remembered. Whether it was taken.
+    pub(crate) fn hold_family(&mut self, asked: &str, list: u64, answer: &Value) -> bool {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Family {
+            snapshot_sequence: i64,
+            #[serde(deserialize_with = "crate::wire::rows")]
+            threads: Vec<Thread>,
+        }
+        // Without the server's own list there is nothing to add to.
+        if self.copied || self.sequence.is_none() || list != self.lists {
+            return false;
+        }
+        let Ok(family) = Family::deserialize(answer) else {
+            return false;
+        };
+        for thread in family.threads {
+            let left = self.gone.get(&thread.id);
+            if left.is_some_and(|at| *at > family.snapshot_sequence)
+                || self.threads.contains_key(&thread.id)
+            {
+                continue;
+            }
+            self.keep(thread);
+        }
+        Arc::make_mut(&mut self.settled).insert(asked.to_owned());
+        true
+    }
+
     fn restore(&mut self, snapshot: ShellSnapshot) {
         // A whole list does not say what was archived since the last one.
         self.removals += 1;
+        self.lists += 1;
+        self.settled = Arc::default();
+        self.gone.clear();
         self.sequence = Some(snapshot.snapshot_sequence);
         self.unread = None;
         let known = std::mem::take(&mut self.projects);
@@ -1118,6 +1203,10 @@ impl ShellFold {
     /// The server says that a thread is archived or deleted, which may be one the list never had.
     fn left(&mut self, id: &str) -> bool {
         self.removals += 1;
+        if let Some(sequence) = self.sequence {
+            self.gone.insert(id.to_owned(), sequence);
+        }
+        Arc::make_mut(&mut self.settled).insert(id.to_owned());
         self.remove(id);
         true
     }
@@ -1188,6 +1277,8 @@ impl ShellFold {
             sequence: self.unread.or(self.sequence),
             removals: self.removals,
             approving: Arc::new(asking::approving(&self.threads)),
+            lists: self.lists,
+            settled: Arc::clone(&self.settled),
         }
     }
 }
@@ -1409,6 +1500,26 @@ mod tests {
         let before = fold.view().removals;
         fold.apply(snapshot());
         assert!(fold.view().removals > before);
+    }
+
+    #[test]
+    fn a_family_read_before_a_newer_whole_list_is_not_taken() {
+        let mut fold = ShellFold::default();
+        let list = |sequence: i64| {
+            item(json!({"kind": "snapshot", "snapshot": {
+                "snapshotSequence": sequence, "projects": [], "threads": [],
+            }}))
+        };
+        fold.apply(list(1));
+        let answer = json!({"snapshotSequence": 1, "threads": [thread("child", 1, "completed")]});
+        let first = fold.view().lists;
+        assert!(fold.hold_family("parent", first, &answer));
+        assert!(fold.view().thread("child").is_some());
+        // The subagent was deleted meanwhile: the next whole list does not say so.
+        fold.apply(list(9));
+        assert!(!fold.hold_family("parent", first, &answer));
+        assert!(fold.view().thread("child").is_none());
+        assert!(!fold.view().settled.contains("parent"));
     }
 
     #[test]

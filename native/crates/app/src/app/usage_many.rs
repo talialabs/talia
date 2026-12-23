@@ -8,7 +8,6 @@
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 
-use serde_json::{Value, json};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::time::Millis;
 use talia_native_client::usage::{self, Answer, Ask, Usage, Window};
@@ -18,25 +17,6 @@ use super::usage::Metric;
 use super::usage_rest::{Outcome, Place};
 use super::{App, Main};
 use talia_native_client::usage::prices::Target;
-
-/// The pinned machines, as the web app keeps them among its connections (`pinnedEnvironmentIds`).
-pub(super) const PINNED: &str = "pinnedEnvironmentIds";
-
-/// `ids` as they are kept, with `id` among them or not.
-pub(super) fn pinned_with(kept: &Value, id: &str, pinned: bool) -> Value {
-    let mut ids: Vec<&str> = (kept.as_array().into_iter().flatten())
-        .filter_map(Value::as_str)
-        .filter(|one| *one != id)
-        .collect();
-    if pinned {
-        ids.push(id);
-    }
-    if ids.is_empty() {
-        Value::Null
-    } else {
-        json!(ids)
-    }
-}
 
 /// What the page keeps about the machines.
 #[derive(Debug, Default)]
@@ -203,7 +183,7 @@ impl App {
     }
 
     /// The screen of a machine, shown or not.
-    fn usage_screen(&mut self, id: &str) -> Option<&mut Main> {
+    pub(super) fn usage_screen(&mut self, id: &str) -> Option<&mut Main> {
         if self.machines.current.as_deref().unwrap_or_default() == id {
             self.main_mut()
         } else {
@@ -219,6 +199,7 @@ impl App {
 
     /// Asks the machines that are not shown for what the page shows. True when something was asked.
     pub(crate) fn usage_tick(&mut self, now: Millis) -> bool {
+        self.credit_tick();
         let priced = self.prices_tick(now);
         self.follow_tick(now) || priced
     }
@@ -267,18 +248,27 @@ impl App {
 
     /// Has every chosen machine read its limits again, because the user asked.
     pub fn refresh_all_limits(&mut self, now: Millis) {
-        let Some(main) = self.main_mut() else {
+        self.credit_bind();
+        let Some(main) = self.main() else {
             return;
         };
         let left_out = main.usage.many.left_out.clone();
         let shown = self.machines.current.clone().unwrap_or_default();
-        if !left_out.contains(&shown)
+        // Also a machine that is not ticked, where a credit's lock waits for its reading.
+        let reached: Vec<String> = { self.usage_machines().into_iter() }
+            .filter(|one| {
+                !left_out.contains(&one.id)
+                    || (one.main).is_some_and(|main| self.credit_waits_for(&one.id, main))
+            })
+            .map(|one| one.id)
+            .collect();
+        if reached.contains(&shown)
             && let Some(main) = self.main_mut()
         {
             main.refresh_limits(now, false);
         }
         for (id, other) in self.machines.parked_mut() {
-            if !left_out.contains(id)
+            if reached.iter().any(|one| one == id)
                 && matches!(other.view.connection, Connection::Connected { .. })
             {
                 other.refresh_limits(now, false);
@@ -325,13 +315,6 @@ impl App {
         }
     }
 
-    /// Pins a machine, or unpins it.
-    pub fn pin_usage_machine(&mut self, id: &str, pinned: bool) {
-        if let Some(main) = self.main_mut() {
-            main.change_preference(PINNED, |kept| pinned_with(&kept, id, pinned));
-        }
-    }
-
     /// The chosen machines and their sums.
     #[must_use]
     pub fn usage_together(&self) -> Together {
@@ -374,7 +357,7 @@ impl App {
             } else {
                 Status::Connecting
             };
-            let pinned = main.usage_machine_pinned(&one.id);
+            let pinned = main.machine_pinned(&one.id);
             listed.push((
                 one.id.clone(),
                 one.label.clone(),
@@ -573,15 +556,6 @@ impl App {
                 main.answer_usage_asks(allow, &instances, when);
             }
         }
-    }
-}
-
-impl Main {
-    #[must_use]
-    pub fn usage_machine_pinned(&self, id: &str) -> bool {
-        let kept = self.device().value(PINNED);
-        kept.as_array()
-            .is_some_and(|ids| ids.iter().any(|one| one == id))
     }
 }
 

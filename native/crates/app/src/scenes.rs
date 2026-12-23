@@ -55,6 +55,7 @@ use crate::html_scenes;
 use crate::issue_links_scenes;
 use crate::issues_scenes;
 use crate::link_scenes;
+use crate::linked_scenes;
 use crate::links_scenes;
 use crate::mcp_frame_scenes;
 use crate::mcp_sign_in_scenes;
@@ -98,12 +99,14 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::tidy_scenes::ALL,
     crate::thread_menu_scenes::ALL,
     crate::thread_groups_scenes::ALL,
+    crate::folders_scenes::ALL,
     crate::archive_scenes::ALL,
     crate::tabs_scenes::ALL,
     crate::drag_scenes::ALL,
     crate::appearance_scenes::ALL,
     crate::window_frame_scenes::ALL,
     crate::shortcuts_scenes::ALL,
+    crate::snapshot_settings_scenes::ALL,
     crate::notices_scenes::ALL,
     crate::recent_scenes::ALL,
     crate::offline_scenes::ALL,
@@ -213,6 +216,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("accounts-dark", |app| sign_in_scenes::accounts(app, true)),
     ("sign-in", |app| sign_in_scenes::dialog(app, false)),
     ("sign-in-dark", |app| sign_in_scenes::dialog(app, true)),
+    ("issue-runs", |app| workflows_scenes::issue_runs(app, false)),
+    ("pull-runs", |app| workflows_scenes::pull_runs(app, false)),
     ("workflows", |app| {
         workflows_scenes::page(app, false, Some(("r-ship", workflows_scenes::ship())));
     }),
@@ -301,6 +306,7 @@ const FIRST: &[(&str, Scene)] = &[
         dictation_scenes::settings(app, true)
     }),
     ("voice-consent", |app| dictation_scenes::consent(app, false)),
+    ("voice-cleanup", |app| dictation_scenes::cleanup(app, false)),
     ("speech-models", |app| dictation_scenes::models(app, false)),
     ("dictate-comment", |app| {
         dictation_scenes::comment(app, false)
@@ -359,6 +365,7 @@ const FIRST: &[(&str, Scene)] = &[
         usage_rest_scenes::prices(app, true)
     }),
     ("usage-limits", |app| usage_scenes::limits(app, false)),
+    ("usage-credit", usage_scenes::credit),
     ("usage-limits-dark", |app| usage_scenes::limits(app, true)),
     ("issues", |app| issues_scenes::page(app, false)),
     ("issues-dark", |app| issues_scenes::page(app, true)),
@@ -427,6 +434,7 @@ const FIRST: &[(&str, Scene)] = &[
     ("html-page", |app| html_scenes::page(app, false)),
     ("html-page-dark", |app| html_scenes::page(app, true)),
     ("html-page-large", |app| html_scenes::large(app, true)),
+    ("home-widget", |app| html_scenes::home_widget(app, false)),
     ("mcp-app", |app| mcp_frame_scenes::app(app, false)),
     ("mcp-app-copier", mcp_frame_scenes::copier),
     ("mcp-app-dark", |app| mcp_frame_scenes::app(app, true)),
@@ -500,6 +508,18 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("source-control-remove", |app| {
         trackers_scenes::removal(app, false)
+    }),
+    ("source-control-sign-in", |app| {
+        trackers_scenes::sign_in(app, false)
+    }),
+    ("source-control-sign-in-waiting", |app| {
+        trackers_scenes::sign_in_waiting(app, false)
+    }),
+    ("source-control-signed-in", |app| {
+        trackers_scenes::signed_in(app, false)
+    }),
+    ("source-control-sign-in-failed", |app| {
+        trackers_scenes::sign_in_failed(app, true)
     }),
     ("limits-low", |app| settings_scenes::limits(app, false, 86)),
     ("limits-low-dark", |app| {
@@ -596,6 +616,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("lineage-dark", |app| forks_scenes::lineage(app, true)),
     ("lineage-unlisted", |app| {
         forks_scenes::lineage_unlisted(app, false)
+    }),
+    ("events-markdown", |app| events_scenes::markdown(app, false)),
+    ("events-markdown-dark", |app| {
+        events_scenes::markdown(app, true)
     }),
     ("events", |app| events_scenes::happened(app, false)),
     ("events-dark", |app| events_scenes::happened(app, true)),
@@ -781,6 +805,20 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("subagent-panel-linked-dark", |app| {
         subagent_scenes::linked(app, true)
+    }),
+    ("linked-thread", |app| linked_scenes::running(app, false)),
+    ("linked-thread-dark", |app| {
+        linked_scenes::running(app, true)
+    }),
+    ("linked-thread-reading", |app| {
+        linked_scenes::reading(app, false)
+    }),
+    ("linked-thread-away", |app| linked_scenes::away(app, false)),
+    ("linked-thread-away-dark", |app| {
+        linked_scenes::away(app, true)
+    }),
+    ("linked-thread-unlinked", |app| {
+        linked_scenes::unlinked(app, false)
     }),
     ("subagent-asks", |app| subagent_scenes::asking(app, false)),
     ("subagent-approvals", |app| {
@@ -1189,10 +1227,13 @@ fn shell(first: ThreadState) -> ShellView {
             tracks_folders: false,
             pinned: false,
             archived: false,
+            created_at: String::new(),
             workspace_root: format!("/work/{}", title.to_lowercase().replace(' ', "-")),
         })
     };
     ShellView {
+        lists: 1,
+        settled: std::sync::Arc::default(),
         projects: vec![project("p1", "Lighthouse"), project("p2", "Harbour map")],
         threads: vec![
             row("t1", "Fog signal starts too late", "Lighthouse", first, 0),
