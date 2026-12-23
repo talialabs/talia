@@ -203,11 +203,21 @@ async fn a_terminal_outlives_a_force_stop() {
     });
     let open = path.client.call::<TerminalOpenRpc>(terminal).await;
     let shell = open.expect("a terminal").pid.expect("a process");
-    let calls = systemd.calls().expect("the calls");
+    // The answer comes when the process is there, before it has asked for a scope.
     let is_terminal = |word: &String| word.starts_with("--unit=talia-terminal-");
-    let scope = calls.iter().find(|call| call.iter().any(is_terminal));
+    let asked = async {
+        loop {
+            let mut calls = systemd.calls().expect("the calls").into_iter();
+            if let Some(call) = calls.find(|call| call.iter().any(is_terminal)) {
+                break call;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    let scope = tokio::time::timeout(Duration::from_secs(20), asked).await;
+    let scope = scope.expect("a scope for the terminal");
     let slice = format!("--slice={}", talia_agent_scope::names::AGENTS_SLICE);
-    assert!(scope.is_some_and(|call| call.contains(&slice)), "{calls:?}");
+    assert!(scope.contains(&slice), "{scope:?}");
 
     let mut watch = Watch::open(&home, &mut path.client).await;
     let run = path.send("first", "Please stop listening").await;
