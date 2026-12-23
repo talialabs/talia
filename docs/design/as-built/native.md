@@ -225,9 +225,6 @@ input messages, the screen's sockets), `app/src/app/devices.rs`,
   read yet; check whether Settings needs `DeviceHostAvailability.tsx` and
   `DeviceToolVersions.tsx`), the iPhone Duo and 3D views, the floating player,
   renaming a tab, sound.
-- Missing: the 3D phones and foldables, the floating player, device tools
-  (appearance, text size and the rest), the accessibility overlay, renaming a
-  tab, sound.
 - Left of the video's row, none of it begun:
   - The floating player: the web app's mini player over the chat takes a device
     as its source (`previewMiniPlayerStore.ts`,
