@@ -21,6 +21,8 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # No test or trial here asks the machine's own systemd for a scope.
+  TALIA_AGENT_SCOPES: ""
 
 # Eleven jobs a run, one of them short: the organisation has twenty at once, and a run and some slices are to fit.
 # On main only two: its commits passed all of it on a ci/ branch, so it runs what saves the caches.

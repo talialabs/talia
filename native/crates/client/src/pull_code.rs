@@ -14,6 +14,7 @@ use regex::Regex;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::lenient;
 use crate::time::millis;
 
 /// The one read of a pull request that the socket does not have: a patch is large.
@@ -31,7 +32,9 @@ pub struct Page {
     /// Something within this page was left out.
     pub truncated: bool,
     pub next_cursor: Option<String>,
+    #[serde(deserialize_with = "lenient::rows")]
     pub omitted_file_stats: Vec<Omitted>,
+    #[serde(deserialize_with = "lenient::or_default")]
     pub withheld_files_readable: bool,
 }
 
@@ -75,7 +78,7 @@ pub struct Commit {
 #[must_use]
 pub fn commits(provider: &str, activity: &Value) -> Vec<Commit> {
     let mut commits: Vec<Commit> = { activity.get("commits") }
-        .and_then(|commits| Vec::deserialize(commits).ok())
+        .and_then(|commits| lenient::rows(commits).ok())
         .unwrap_or_default();
     if provider == "github" {
         commits.reverse();
@@ -396,7 +399,7 @@ impl Viewed {
         }
         let Some(files) = answer
             .get("files")
-            .and_then(|files| Vec::<File>::deserialize(files).ok())
+            .and_then(|files| lenient::rows::<_, File>(files).ok())
         else {
             return false;
         };
