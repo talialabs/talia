@@ -372,3 +372,22 @@ fn without_the_right_to_comment_the_lines_can_still_be_asked_about() {
     reach(&mut runtime, "pull-guide-cancel");
     assert!(runtime.find("pull-guide-new").is_none());
 }
+
+#[test]
+fn the_tabs_beside_the_new_thread_turn_once_the_notice_is_gone() {
+    let mut runtime = timed("pull-guide");
+    reach(&mut runtime, "pull-question:0");
+    // The notice of what was done stands over the tabs, as the web app's does.
+    let (x, y) = runtime.find("pull-tab-code").expect("the tab");
+    let [left, top, wide, high] = { runtime.elements().into_iter() }
+        .find(|one| one.key.as_deref() == Some("notice-1"))
+        .expect("the notice")
+        .rect;
+    assert!(
+        (left..left + wide).contains(&x) && (top..top + high).contains(&y),
+        "the tab at {x} {y}, the notice at {left} {top} {wide} {high}"
+    );
+    press(&mut runtime, "notice-1/close");
+    press(&mut runtime, "pull-tab-code");
+    assert_eq!(main_of(&runtime).pull_tab(), Tab::Code);
+}

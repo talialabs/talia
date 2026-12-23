@@ -320,6 +320,19 @@ fn walk(
 /// Controls that are right to do nothing here, each with why.
 const EXPECTED: &[(&str, &str)] = &[
     (
+        "tab \"Code\" after button \"Ask an agent: What if the write fails?\"",
+        "the notice of what was done stands over the tabs until it is closed, as in the web app",
+    ),
+    (
+        "button \"Stop 1: The lamp keeps its state\"",
+        "the stop that is shown already: a press goes to its top, where the screen stands",
+    ),
+    (
+        "button \"Stop 1: The lamp keeps its state\" after button \"Ask an agent: What if the write \
+         fails?\"",
+        "the same beside the new thread",
+    ),
+    (
         "button \"Connect\"",
         "the screen already says what is wrong with its link, and says it again",
     ),
