@@ -18,6 +18,7 @@ mod feature;
 mod http;
 mod identified;
 mod listings;
+mod missed;
 mod projects;
 mod read;
 mod reply;
@@ -173,6 +174,12 @@ impl ShellReader {
             resolved_roots,
             subagent_ids: facts.subagent_ids,
         })
+    }
+
+    /// Whether a subscriber that has `after` is sent only what it missed.
+    pub(crate) async fn can_resume(&self, after: i64) -> Result<bool, ReadError> {
+        let missed = self.store.read(move |conn| missed::since(conn, after));
+        Ok(missed.await?.is_some())
     }
 
     /// The body of `GET /api/orchestration/shell`.
