@@ -17,8 +17,9 @@ use talia_native_client::time::Millis;
 use super::notices::Notice;
 use super::threads::{Menu, Placed, Stage};
 use super::ways::Then;
-use super::{App, Main, Screen, Server};
+use super::{App, Main, PaneId, Screen, Server};
 use crate::composer;
+use crate::pane_view::act_in;
 
 pub(crate) const WAKE: WakeKey = WakeKey::new(158);
 
@@ -442,13 +443,41 @@ impl App {
         for (_, main) in self.machines.parked_mut() {
             main.spread.stamp(now);
         }
-        // A send that waits on a screen that is no longer shown does not go out unseen.
+        // A send that waits in a new thread that is no longer shown does not go out unseen.
         for (_, main) in self.machines.parked_mut() {
-            main.drop_waiting_sends();
+            main.drop_unseen_sends();
         }
+        if let Some(main) = self.main_mut() {
+            main.drop_unseen_sends();
+        }
+        let mut changed = self.look_at_draft(&chosen, tx);
+        // Those that wait in another pane, also of another server: a press beside loses no send.
+        for pane in self.panes_with_waiting_sends() {
+            changed |= act_in(self, pane, |app| app.look_at_draft(&chosen, tx));
+        }
+        changed
+    }
+
+    fn panes_with_waiting_sends(&self) -> Vec<PaneId> {
+        let parked = self.machines.parked_screens().filter(|main| !main.aside);
+        let waits = |main: &Main| {
+            let waits = |main: &Main| {
+                let draft = main.new_draft()?;
+                draft.route.wanted.as_ref().map(|_| main.pane())
+            };
+            main.of_all_panes(waits)
+        };
+        let all = self.main().into_iter().chain(parked).flat_map(waits);
+        all.flatten().collect()
+    }
+
+    /// [`App::spread_tick`] of one pane.
+    fn look_at_draft(&mut self, chosen: &Balancing, tx: &mut Tx) -> bool {
+        let now = self.time();
         let Some(main) = self.main_mut() else {
             return false;
         };
+        let away = main.beside.behind || !main.is_front();
         // The first look at a send that waits.
         let mut pressed = false;
         if let Some(wanted) = main
@@ -459,19 +488,20 @@ impl App {
             wanted.at.get_or_insert(now);
         }
         let Some(draft) = main.new_draft().filter(|one| one.stage == Stage::Writing) else {
-            if let Some(main) = self.main_mut() {
-                main.drop_waiting_sends();
-            }
             return false;
         };
         let id = draft.row.id.clone();
         let has_refs = draft.refs.is_some();
         let since = draft.route.wanted.as_ref().and_then(|wanted| wanted.at);
         let spoken = draft.route.wanted.as_ref().is_some_and(|one| one.spoken);
+        // Nothing is moved from under somebody who works in another pane.
+        if away && since.is_none() {
+            return false;
+        }
         let Some(facts) = self.spread_facts() else {
             return false;
         };
-        let eligible: Vec<String> = (self.eligible(&facts.machines, &chosen).iter())
+        let eligible: Vec<String> = (self.eligible(&facts.machines, chosen).iter())
             .map(|one| one.environment.clone())
             .collect();
         let mut changed = false;
@@ -505,11 +535,18 @@ impl App {
             let eligible: Vec<&Choice> = (facts.machines.iter())
                 .filter(|one| eligible.contains(&one.environment))
                 .collect();
-            let pick = self.choose_among(&eligible, &chosen);
+            let pick = self.choose_among(&eligible, chosen);
             let target = pick.and_then(|pick| {
                 let mut all = facts.machines.iter();
                 all.find(|one| one.environment == pick).cloned()
             });
+            // To move it would take the keyboard from the pane that has it by now, so what waits
+            // beside that starts where it was written, if that machine may be taken at all.
+            let own = { eligible.iter() }.find(|one| one.current);
+            let target = match target {
+                Some(there) if away && !there.current => own.map(|one| Choice::clone(one)),
+                target => target,
+            };
             let Some(target) = target else {
                 if sending
                     && let Some(main) = self.main_mut()
@@ -714,8 +751,17 @@ impl Main {
         self.open_draft_mut()?.route.wanted.take()
     }
 
-    fn drop_waiting_sends(&mut self) {
-        if self.drop_wanted_drafts() {
+    fn drop_unseen_sends(&mut self) {
+        let seen = if self.aside {
+            Vec::new()
+        } else {
+            self.of_all_panes(|main| {
+                let draft = main.new_draft()?;
+                (draft.stage == Stage::Writing).then(|| draft.row.id.clone())
+            })
+        };
+        let seen: Vec<String> = seen.into_iter().flatten().collect();
+        if self.drop_wanted_drafts(&seen) {
             self.notify(Notice::warning("Not sent").text(
                 "The message was waiting for a machine to be chosen. Its words are still there.",
             ));

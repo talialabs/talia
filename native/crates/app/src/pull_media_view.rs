@@ -16,6 +16,7 @@ use crate::app::pull_media::Key;
 use crate::app::{App, Main};
 use crate::git_actions::pull::{built, pulled_markdown};
 use crate::look::{Look, TINY};
+use crate::pane_view;
 
 /// The highest a changed picture stands in the diff.
 const TALLEST: f32 = 360.0;
@@ -38,17 +39,22 @@ fn wanting(main: &Main, element: &str, shown: El, keys: Vec<Key>, unknown: Vec<S
     let name = format!("{:?}\n{}\n{element}", main.pane(), page(main));
     let shared: Arc<(String, Vec<Key>, Vec<String>)> = Arc::new((name, keys, unknown));
     let (seen, moved, gone) = (Arc::clone(&shared), Arc::clone(&shared), shared);
+    // What comes into sight is said to no pane, and the keyboard may be in another one, or on
+    // another server.
+    let pane = main.pane();
     shown
         .on_intersection(
             IntersectionSpec::new(),
             move |app: &mut App, entry: IntersectionEntry, _: &mut Tx| {
                 let (name, keys, unknown) = &*seen;
-                act(app, |main| {
-                    if entry.is_intersecting {
-                        main.see_pull_pictures(name, keys, unknown);
-                    } else {
-                        main.unsee_pull_pictures(name);
-                    }
+                pane_view::act_in(app, pane, |app| {
+                    act(app, |main| {
+                        if entry.is_intersecting {
+                            main.see_pull_pictures(name, keys, unknown);
+                        } else {
+                            main.unsee_pull_pictures(name);
+                        }
+                    });
                 });
             },
         )
