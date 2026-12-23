@@ -721,8 +721,8 @@ fn segment_rows(
     let all = |rows: &mut Vec<Row>| rows.extend(segment.iter().cloned().map(Row::Item));
     let is_latest = run.is_some() && run.map(|run| &run.id) == latest.map(|run| &run.id);
     let is_over = run.is_none_or(|run| match run.status {
-        RunStatus::Completed => true,
-        // A stopped turn stays open until there is a newer one.
+        // A turn in which something was stopped stays open until there is a newer one.
+        RunStatus::Completed => !(run.stop_asked && is_latest),
         RunStatus::Interrupted | RunStatus::Failed => !is_latest,
         _ => false,
     });
@@ -825,7 +825,7 @@ fn fold_label(segment: &[Arc<Item>], run: Option<&RunTimes>, continued: bool) ->
         Some(run) if !continued => from_run(run).or_else(from_items),
         _ => from_items(),
     };
-    let stopped = run.is_some_and(|run| run.status == RunStatus::Interrupted);
+    let stopped = run.is_some_and(|run| run.stop_asked || run.status == RunStatus::Interrupted);
     let (verb, alone) = match (stopped, continued) {
         (true, _) => ("You stopped after", "You stopped this response"),
         (_, true) => ("Continued for", "Continued"),
@@ -917,6 +917,7 @@ mod tests {
                     status: *status,
                     started: Some(0),
                     completed: (*status != RunStatus::Running).then_some(1_600),
+                    stop_asked: false,
                     retry_preparation: false,
                 })
                 .collect(),
@@ -1125,6 +1126,38 @@ mod tests {
             shown(&next, &[]),
             ["ask", "You stopped after 1.6s", "working"]
         );
+    }
+
+    /// As a stopped subagent leaves the turn of its parent, which completes.
+    #[test]
+    fn a_turn_with_a_stop_in_it_folds_as_a_stopped_one_does() {
+        let items = vec![user("ask", "a"), tool("tool", "a")];
+        let done = ("a", RunStatus::Completed);
+        let mut alone = thread(items.clone(), &[done]);
+        alone.runs = alone.runs.iter().cloned().map(asked_to_stop).collect();
+        assert_eq!(shown(&alone, &[]), ["ask", "tool"]);
+        let mut next = thread(items, &[done, ("b", RunStatus::Running)]);
+        let runs = next.runs.iter().cloned();
+        next.runs = runs
+            .map(|run| {
+                if run.id == "a" {
+                    asked_to_stop(run)
+                } else {
+                    run
+                }
+            })
+            .collect();
+        assert_eq!(
+            shown(&next, &[]),
+            ["ask", "You stopped after 1.6s", "working"]
+        );
+    }
+
+    fn asked_to_stop(run: RunTimes) -> RunTimes {
+        RunTimes {
+            stop_asked: true,
+            ..run
+        }
     }
 
     #[test]
