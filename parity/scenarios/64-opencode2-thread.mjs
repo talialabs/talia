@@ -2,30 +2,8 @@
 // its output, a Stop, a failed turn, a compaction, an approval and a question,
 // a message and a page shown from inside a script, and the thread going on after
 // the server was restarted. Also what OpenCode was asked to do all along.
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
 import { eventOf, openThread, sendMessage, turnEnds, watchThread } from "./shared/flows.mjs";
-
-/** The requests that change something, without what differs between servers. */
-function asked(t) {
-  const path = join(dirname(t.project), "opencode2.log");
-  if (!existsSync(path)) return [];
-  return readFileSync(path, "utf8")
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => JSON.parse(line))
-    // The instructions name tools talia does not have yet. Of T3's own server,
-    // which carries the token of this run, the shape of each addition counts.
-    .filter((entry) => entry.method && entry.method !== "GET" && !/\/instructions\//.test(entry.path))
-    .filter((entry) => !/\/mcp\//.test(entry.path) || entry.method === "PUT")
-    .map(({ pid: _pid, ...entry }) => (/\/mcp\//.test(entry.path) ? { ...entry, body: shape(entry.body) } : entry));
-}
-
-/** What a value holds, without what it says. */
-const shape = (value) =>
-  typeof value === "object" && value !== null
-    ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, shape(inner)]))
-    : typeof value;
+import { recordOpencode2 } from "./shared/opencode2.mjs";
 
 const card = (type) => (item) =>
   item.kind === "event" &&
@@ -135,6 +113,6 @@ export default {
     await turnEnds(again, "completed", 9);
     await t.settle();
     await again.close();
-    t.record("what opencode was asked", asked(t));
+    recordOpencode2(t);
   },
 };

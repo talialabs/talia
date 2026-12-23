@@ -143,6 +143,8 @@ struct Thread {
     /// What it runs beside its turns was read from OpenCode rather than seen,
     /// until a turn begins (`sessionScopedBackground`).
     session_scoped: bool,
+    /// Whether work beneath the session was last said to be running.
+    published: Option<bool>,
     /// Set for a subagent's session.
     child: Option<Child>,
 }
@@ -167,6 +169,7 @@ impl Thread {
             unsettled_started: false,
             starts: 0,
             session_scoped: false,
+            published: None,
             child: None,
         }
     }
@@ -317,15 +320,17 @@ impl State {
 
     /// The thread's record with `patch`, sent on (`emitProviderThread`).
     fn thread(&mut self, out: &mut Out, native: &str, patch: Value) {
+        let background = self.has_background(native);
         let Some(thread) = self.threads.get_mut(native) else {
             return;
         };
+        thread.published = Some(background);
         if let Some(record) = patched(out.driver(), &thread.record, patch) {
             thread.record = record;
         }
         out.push(AdapterEvent::ThreadUpdated {
             thread: Box::new(thread.record.clone()),
-            pending_background_work: Some(false),
+            pending_background_work: Some(background),
             session_scoped: thread.session_scoped,
             retained_native_turn_ids: None,
         });
@@ -488,6 +493,10 @@ impl Shared {
     fn lose(&self) {
         self.update(|state, out| {
             state.lost = true;
+            // What ran can no longer be heard to end.
+            for thread in state.threads.values_mut() {
+                thread.busy = false;
+            }
             let running: Vec<String> = state
                 .threads
                 .iter()
@@ -578,6 +587,9 @@ impl Shared {
             }
             _ => self.hear(native, kind, data, event["created"].as_i64().unwrap_or(0)),
         }
+        if ended || kind == "session.execution.started" || kind.starts_with("session.inbox.") {
+            self.update(|state, out| state.sync_roster(out, native));
+        }
     }
 
     /// An event of a session's running turn, or the start of a subagent's.
@@ -665,7 +677,12 @@ impl Shared {
         let Some(thread) = state.threads.get(native) else {
             return;
         };
-        let reported = self.with_model(thread.record.clone(), Some(model));
+        let reported = with_model(
+            self.driver(),
+            &self.instance.id,
+            thread.record.clone(),
+            Some(model),
+        );
         if reported == thread.record {
             return;
         }
@@ -994,7 +1011,7 @@ impl Shared {
             .as_str()
             .ok_or_else(|| self.protocol("OpenCode named no session"))?;
         let model = info["model"].is_object().then(|| info["model"].clone());
-        let record = self.with_model(record, model.as_ref());
+        let record = with_model(self.driver(), &self.instance.id, record, model.as_ref());
         let mut state = self.lock();
         let thread = state
             .threads
@@ -1008,34 +1025,6 @@ impl Shared {
         }
         thread.rules = info["permissions"].as_array().cloned();
         Ok(record)
-    }
-
-    /// `withReportedModel`
-    fn with_model(&self, record: ProviderThread, model: Option<&Value>) -> ProviderThread {
-        let Some(model) = model else {
-            return record;
-        };
-        let (Some(provider), Some(id)) = (model["providerID"].as_str(), model["id"].as_str())
-        else {
-            return record;
-        };
-        let options = match model["variant"].as_str() {
-            Some(variant) => json!([{ "id": "variant", "value": variant }]),
-            None => json!([]),
-        };
-        let selection = json!({
-            "instanceId": self.instance.id,
-            "model": format!("{provider}/{id}"),
-            "options": options,
-        });
-        let value = serde_json::to_value(&record).unwrap_or_default();
-        let mut metadata = value["nativeMetadata"]
-            .as_object()
-            .cloned()
-            .unwrap_or_default();
-        metadata.insert("modelSelection".to_owned(), selection);
-        let patch = json!({ "nativeMetadata": metadata });
-        patched(self.driver(), &record, patch).unwrap_or(record)
     }
 
     async fn ensure(&self, input: EnsureThread) -> Result<ProviderThread, AdapterError> {
@@ -1908,6 +1897,38 @@ impl Shared {
         self.ended.cancel();
         self.lock().out = None;
     }
+}
+
+/// `withReportedModel`
+fn with_model(
+    driver: &ProviderDriverKind,
+    instance: &ProviderInstanceId,
+    record: ProviderThread,
+    model: Option<&Value>,
+) -> ProviderThread {
+    let Some(model) = model else {
+        return record;
+    };
+    let (Some(provider), Some(id)) = (model["providerID"].as_str(), model["id"].as_str()) else {
+        return record;
+    };
+    let options = match model["variant"].as_str() {
+        Some(variant) => json!([{ "id": "variant", "value": variant }]),
+        None => json!([]),
+    };
+    let selection = json!({
+        "instanceId": instance,
+        "model": format!("{provider}/{id}"),
+        "options": options,
+    });
+    let value = serde_json::to_value(&record).unwrap_or_default();
+    let mut metadata = value["nativeMetadata"]
+        .as_object()
+        .cloned()
+        .unwrap_or_default();
+    metadata.insert("modelSelection".to_owned(), selection);
+    let patch = json!({ "nativeMetadata": metadata });
+    patched(driver, &record, patch).unwrap_or(record)
 }
 
 /// `updateGoal`: what OpenCode says the thread's goal is, on the thread. What

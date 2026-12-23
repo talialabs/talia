@@ -252,6 +252,8 @@ async function turn(sessionID, inboxID, words) {
     step("session.tool.input.started", { id, name: "execute" });
     step("session.tool.input.ended", { id, text: JSON.stringify(input) });
     step("session.tool.called", { id, input, executed: false });
+    // The script's own calls must not overtake the call that runs it.
+    await delay(150);
     const toolCalls = await script([
       ["send_to_user", { message: "Said from a script." }],
       ["html_render", { title: "Parity page", html: "<p>Shown from a script.</p>", height: 120 }],
@@ -289,9 +291,10 @@ async function delegate(parent, progress) {
   sessions[childID] = { id: childID, parentID: parent, ...about };
   save();
   tell(childID, "session.created", { projectID: "global", parentID: parent, slug: "child", version: VERSION, ...about });
-  await delay(30);
+  // Apart, so that a server's own writes keep one order.
+  await delay(150);
   progress({ sessionID: childID });
-  await delay(30);
+  await delay(150);
   const assistantMessageID = `msg_parity_child${messages}`;
   const say = (type, data, version) => tell(childID, type, { assistantMessageID, ...data }, version);
   tell(childID, "session.execution.started", {});
@@ -301,6 +304,7 @@ async function delegate(parent, progress) {
   say("session.tool.input.started", { id, name: "shell" });
   say("session.tool.input.ended", { id, text: JSON.stringify(input) });
   say("session.tool.called", { id, input, executed: false });
+  await delay(150);
   const request = `per_parity_child${messages}`;
   tell(childID, "permission.asked", {
     id: request,
@@ -544,7 +548,8 @@ const server = createServer((request, response) => {
     const text = Buffer.concat(chunks).toString("utf8");
     // A client may send what it leaves unset as null.
     const body = text ? JSON.parse(text, (_, value) => value ?? undefined) : undefined;
-    log({ method: request.method, path: url.pathname, directory: url.searchParams.get("location[directory]"), ...(body === undefined ? {} : { body }) });
+    const query = Object.fromEntries([...url.searchParams].filter(([key]) => key !== "location[directory]"));
+    log({ method: request.method, path: url.pathname, directory: url.searchParams.get("location[directory]"), ...(Object.keys(query).length > 0 ? { query } : {}), ...(body === undefined ? {} : { body }) });
     if (request.method === "GET" && url.pathname === "/api/event") {
       response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
       response.write(`data: ${JSON.stringify({ id: "evt_parity0000", type: "server.connected", data: {} })}\n\n`);
