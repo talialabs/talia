@@ -273,11 +273,17 @@ fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El>
     if !page.offers_merge() && !page.merging {
         // The host is asked about the stack after the pull request is read.
         let asked = match page.stack {
+            _ if detail.head_sha.is_none() => Some(
+                "The host did not say which commit is at its head, so it cannot be merged \
+                 from here.",
+            ),
+            _ if !detail.may_be_stacked() => None,
             Stack::Unknown => Some("Checking stack membership…"),
             Stack::Failed => Some("Couldn't check stack membership"),
-            Stack::Alone | Stack::Stacked => None,
+            Stack::Stacked => Some("It is part of a stack; merge it in the browser."),
+            Stack::Alone => None,
         };
-        let asked = asked.filter(|_| page.fresh && detail.may_be_stacked());
+        let asked = asked.filter(|_| page.fresh);
         return Some(card.children(asked.map(|words| quiet(look, words.to_owned()))));
     }
     let methods = detail.merge_methods();
