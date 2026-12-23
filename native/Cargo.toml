@@ -84,8 +84,11 @@ unwrap_used = "warn"
 [profile.dev]
 debug = false
 
+# Rune draws and lays out every frame of a test: optimised it needs a seventh of the time (keys, settings and
+# conversation tests: 11 s of processor time instead of 60).
 [profile.dev.package."*"]
 debug = false
+opt-level = 1
 
 # Only the two crates here are compiled again and again.
 [profile.dev.package.talia-native-client]
