@@ -1013,9 +1013,14 @@ fn a_page_beside_the_same_page_of_another_server_is_its_own() {
         assert_eq!(two.front(), at);
     }
     let sort = |two: &Two, at: usize| two.of(at).expect("a server").pulls.filter().sort;
-    let before = [sort(&two, A), sort(&two, B)];
-    assert_ne!(before[A], Sort::Oldest);
-    for (at, other) in [(A, B), (B, A)] {
+    // The order is a choice of this device: every server's list takes it up, as every window of the
+    // web app does. So each picks another one here.
+    let picks = [
+        (A, B, "pull-sort:Oldest shown", Sort::Oldest),
+        (B, A, "pull-sort:Largest shown", Sort::Largest),
+    ];
+    for (at, other, row, picked) in picks {
+        assert_ne!(sort(&two, at), picked);
         two.click(at, "pull-sort");
         settle(&mut two.runtime);
         assert_eq!(two.front(), at);
@@ -1037,11 +1042,10 @@ fn a_page_beside_the_same_page_of_another_server_is_its_own() {
         assert!(menu.is_none(), "{menu:?}");
         assert!(two.find(at, "pull-menu").is_none(), "{}", two.said());
         two.click(at, "pull-sort");
-        two.click(at, "pull-sort:Oldest shown");
-        assert_eq!(sort(&two, at), Sort::Oldest);
-        if at == A {
-            assert_eq!(sort(&two, B), before[B]);
-        }
+        assert!(two.of(other).expect("a server").pulls.menu().is_none());
+        assert!(two.find(other, "pull-menu").is_none(), "{}", two.said());
+        two.click(at, row);
+        assert_eq!(sort(&two, at), picked);
     }
     // The name of each stands over its page too, and what is searched is searched there.
     assert!(two.runtime.find("server-name").is_some());
