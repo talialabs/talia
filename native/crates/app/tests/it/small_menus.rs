@@ -138,7 +138,7 @@ fn a_pull_requests_number_copies_and_opens_its_link() {
     assert!(copied.starts_with("https://"), "{:?}", *copied);
     right(&mut runtime, &number);
     take(&mut runtime, "Open on GitHub");
-    assert_eq!(runtime.take_url_requests(), [copied.to_string()]);
+    assert_eq!(runtime.take_url_requests(), [copied.as_str()]);
 }
 
 #[test]
