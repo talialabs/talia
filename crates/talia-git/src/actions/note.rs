@@ -12,7 +12,7 @@ use crate::driver::GitDriver;
 use crate::error::{Error, Result};
 use crate::text::ascii_trim;
 
-use super::private::{Ways, private_repository, remotes};
+use super::private::{Look, MAX_OUTPUT, Ways, private_repository, remotes};
 
 const OPERATION: &str = "GitVcsDriver.privateNote";
 /// GitHub's longest owner and name are 139 bytes together.
@@ -49,7 +49,9 @@ impl GitDriver {
         let read = async {
             let wanted = r"^branch\..*\.talia-private$";
             let args = ["config", "-z", "--get-regexp", wanted];
-            let exec = Exec::new(OPERATION, cwd, args).allow_failure();
+            let exec = Exec::new(OPERATION, cwd, args)
+                .allow_failure()
+                .max_output(MAX_OUTPUT);
             let listing = self.stdout(exec).await?;
             if listing.is_empty() {
                 return Ok(None);
@@ -108,39 +110,82 @@ impl GitDriver {
         written
     }
 
-    /// The private repository whose commits the first of `branches` that says
-    /// so holds: by its note, or because it follows, or its `pushRemote`
-    /// names, a remote with a private address.
+    /// The private repository whose commits `branch` holds (`source` is it, or
+    /// `HEAD` of a detached checkout): by its note, because it follows, or its
+    /// `pushRemote` names, a remote with a private address, or else by the look
+    /// that a push of it to `target` gets, which also finds what git itself
+    /// made from private work. That look is taken only where the repository has
+    /// a private remote or a note. An empty name: it cannot be told whose.
     ///
     /// # Errors
     ///
-    /// When git cannot tell.
+    /// Only that it was cancelled. Where git cannot tell, the branch is private
+    /// in a repository that has anything private, and not in another.
     pub async fn private_repository_of(
         &self,
         cwd: &Path,
-        branches: &[&str],
+        source: &str,
+        branch: Option<&str>,
+        target: Option<&str>,
     ) -> Result<Option<String>> {
-        let exec = Exec::new(OPERATION, cwd, ["remote", "-v"]);
-        let listed = self.stdout(exec).await?;
+        let unread = |error: &Error| {
+            tracing::warn!(%error, "could not tell whether a branch is private");
+        };
+        let exec = Exec::new(OPERATION, cwd, ["remote", "-v"]).max_output(MAX_OUTPUT);
+        let listed = match self.stdout(exec).await {
+            Ok(listed) => listed,
+            Err(Error::Cancelled) => return Err(Error::Cancelled),
+            Err(error) => {
+                unread(&error);
+                return Ok(None);
+            }
+        };
         let mut remotes = remotes(&listed);
+        let private_remote = remotes.values().any(|remote| remote.private().is_some());
         let args = ["config", "-z", "--get-regexp", Ways::WANTED];
-        let exec = Exec::new(OPERATION, cwd, args).allow_failure();
-        let settings = self.stdout(exec).await?;
+        let exec = Exec::new(OPERATION, cwd, args)
+            .allow_failure()
+            .max_output(MAX_OUTPUT);
+        let settings = match self.run_git(exec).await {
+            // 1: no branch says anything.
+            Ok(ran) if matches!(ran.exit_code, 0 | 1) => ran.stdout,
+            Err(error) if error.is_cancelled() => return Err(error),
+            failed => {
+                if let Err(error) = failed {
+                    unread(&error);
+                }
+                return Ok(private_remote.then(String::new));
+            }
+        };
         let ways = Ways::read(&settings, &mut remotes);
-        if let Some(note) = branches.iter().find_map(|branch| ways.noted.get(branch)) {
-            return Ok(Some(note.clone()));
-        }
-        let goes = branches.iter().flat_map(|branch| {
-            let set = [ways.pushed.get(branch), ways.followed.get(branch)];
-            set.into_iter().flatten().copied()
+        let set = branch.map(|branch| [ways.pushed.get(branch), ways.followed.get(branch)]);
+        let mut goes = set.into_iter().flatten().flatten();
+        let said = branch.and_then(|branch| ways.noted.get(branch)).cloned();
+        let said = said.or_else(|| {
+            // `.` follows a local branch; else a name, or an address instead.
+            goes.find_map(|goes| match remotes.get(goes) {
+                Some(remote) => remote.private(),
+                None => private_repository(goes),
+            })
         });
-        // `.` follows a local branch.
-        let mut goes = goes.filter(|goes| *goes != ".");
-        Ok(goes.find_map(|goes| match remotes.get(goes) {
-            Some(remote) => remote.private(),
-            // An address instead of a name.
-            None => private_repository(goes),
-        }))
+        if said.is_some() {
+            return Ok(said);
+        }
+        // What is pushed to a private one says nothing of what is public.
+        let public = |name: &&str| {
+            let remote = remotes.get(name);
+            remote.is_none_or(|remote| remote.private().is_none())
+        };
+        let anything = private_remote || !ways.noted.is_empty();
+        match self.look(cwd, source, branch, target.filter(public)).await {
+            Ok(Look::Private { repository, .. }) => Ok(Some(repository.unwrap_or_default())),
+            Ok(_) => Ok(None),
+            Err(error) if error.is_cancelled() => Err(error),
+            Err(error) => {
+                unread(&error);
+                Ok(anything.then(String::new))
+            }
+        }
     }
 }
 

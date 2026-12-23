@@ -328,9 +328,13 @@ impl Repo {
     pub async fn private_repository_of(
         &self,
         cwd: &Path,
-        branches: &[&str],
+        source: &str,
+        branch: Option<&str>,
+        target: Option<&str>,
     ) -> Result<Option<String>, Refusal> {
-        let found = self.driver.private_repository_of(cwd, branches).await;
+        let driver = &self.driver;
+        let found = driver.private_repository_of(cwd, source, branch, target);
+        let found = found.await;
         found.map_err(|error| {
             tracing::warn!(%error, "could not tell whether a branch is private");
             Refusal::refused("Could not read whether this work is of a private repository.")

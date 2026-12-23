@@ -2,6 +2,7 @@
 //! before a branch or folder is touched, and what was done is taken back when a
 //! later step fails. Branches here only move forward.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use talia_git::{SubmoduleMode, WorktreeSettings, is_private_name, worktrees_directory};
@@ -323,24 +324,53 @@ async fn fetch_bundle(
     Ok(staged)
 }
 
-/// The private repository the sender said the bundle's commits are of.
-async fn sent_private(
+/// What the sender said of private work: the repository of each branch of the
+/// move that holds some.
+#[derive(Default)]
+struct Private<'a> {
+    noted: HashMap<&'a str, String>,
+    /// Something was said that names no repository, or no branch of the move.
+    unnamed: bool,
+}
+
+/// Reads the refs below [`PRIVATE_REFS`]. A branch is only ever one the move
+/// was asked to make; what names none is put on the thread's own.
+async fn sent_private<'a>(
     repo: &Repo,
     root: &Path,
     bundle: &str,
-    handoff_id: &str,
-) -> Result<Option<String>, Refusal> {
+    request: &ApplyRequest<'a>,
+) -> Result<Private<'a>, Refusal> {
     let heads = repo.out(root, &["bundle", "list-heads", bundle]).await?;
-    let prefix = temporary_ref(handoff_id, PRIVATE_REFS);
-    let mut said = heads
+    let prefix = temporary_ref(request.handoff_id, PRIVATE_REFS);
+    let own = request.bundle.branch.as_deref();
+    let extras = request.extras.iter().map(|extra| extra.branch.as_str());
+    let arriving: Vec<&'a str> = own.into_iter().chain(extras).collect();
+    let mut private = Private::default();
+    let said = heads
         .lines()
-        .filter_map(|head| head.split_once(' ')?.1.strip_prefix(&prefix))
-        .peekable();
-    if said.peek().is_none() {
-        return Ok(None);
+        .filter_map(|head| head.split_once(' ')?.1.strip_prefix(&prefix));
+    for said in said {
+        let mut parts = said.splitn(3, '/');
+        let (owner, name, branch) = (parts.next(), parts.next(), parts.next());
+        let whose = owner.zip(name);
+        let whose = whose.map(|(owner, name)| format!("{owner}/{name}"));
+        let whose = whose.filter(|whose| is_private_name(whose) && whose != UNNAMED_PRIVATE);
+        let branch = branch.and_then(|branch| arriving.iter().find(|it| **it == branch));
+        match (branch, whose) {
+            (Some(branch), Some(whose)) => {
+                private.noted.insert(branch, whose);
+            }
+            (branch, _) => {
+                private.unnamed = true;
+                if let Some(branch) = branch.copied().or(own) {
+                    let unnamed = || UNNAMED_PRIVATE.to_owned();
+                    private.noted.entry(branch).or_insert_with(unnamed);
+                }
+            }
+        }
     }
-    let named = said.find(|name| is_private_name(name));
-    Ok(Some(named.unwrap_or(UNNAMED_PRIVATE).to_owned()))
+    Ok(private)
 }
 
 /// Notes on `branch`, which holds or is to hold `commit`, that it is private.
@@ -377,7 +407,7 @@ async fn add_worktree(
     repo: &Repo,
     request: &ApplyRequest<'_>,
     folder: &str,
-    private: Option<&str>,
+    private: &Private<'_>,
 ) -> Result<Option<String>, Refusal> {
     let root = undo.root.clone();
     let sent = request.bundle;
@@ -398,6 +428,7 @@ async fn add_worktree(
         let existing = repo.answer(&root, &args).await?;
         let previous = (existing.exit_code == 0).then(|| existing.stdout.trim().to_owned());
         let same = previous.as_deref() == Some(commit);
+        let private = private.noted.get(name).map(String::as_str);
         if !available(repo, &root, name).await? {
             // A branch that is as sent holds the private commits where it is.
             if same && let Some(private) = private {
@@ -566,14 +597,12 @@ pub(super) async fn apply_in(
         let staged = fetch_bundle(&repo, &root, bundle, request).await?;
         // Also before any branch is touched.
         let modules = checkout_modules::plan(&repo, &root, request).await?;
-        let private = sent_private(&repo, &root, bundle, request.handoff_id).await?;
+        let private = sent_private(&repo, &root, bundle, request).await?;
         let held = repositories.lock(common_dir.clone()).await;
-        let named = private.as_deref();
-        let branch = add_worktree(&mut undo, &repo, request, folder_name, named).await?;
+        let branch = add_worktree(&mut undo, &repo, request, folder_name, &private).await?;
         drop(held);
         let as_stored = check_out(&repo, &folder, request, &modules, staged.as_deref()).await?;
-        let unnamed = private.as_deref() == Some(UNNAMED_PRIVATE);
-        Ok((branch, as_stored, unnamed))
+        Ok((branch, as_stored, private.unnamed))
     }
     .await;
     match done {

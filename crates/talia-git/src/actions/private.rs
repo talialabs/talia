@@ -26,7 +26,7 @@ const REFUSAL: &str = "GitVcsDriver.pushCurrentBranch.refusePrivate";
 /// The host with private repositories beside public ones.
 const HOST: &str = "source.tanstack.com";
 /// More than this of refs or commits is an error, and so not pushed.
-const MAX_OUTPUT: usize = 64 * 1024 * 1024;
+pub(super) const MAX_OUTPUT: usize = 64 * 1024 * 1024;
 
 /// `owner/name` of an address at TanStack Source, in lower case and without
 /// what its spellings differ in.
@@ -291,6 +291,21 @@ fn kept<'l, 'a>(log: &'l [Entry<'a>], private: &HashSet<&str>) -> Vec<&'l Entry<
     kept
 }
 
+/// What a look finds in what a push would send.
+pub(super) enum Look {
+    /// Nothing there has to do with a private repository, or nothing is
+    /// committed.
+    Ordinary,
+    /// Looked at and public: this commit.
+    Public(String),
+    /// It holds, or may hold, work of a private repository; `None` where it
+    /// cannot be told whose. `from`: the remote that one can be pushed to.
+    Private {
+        repository: Option<String>,
+        from: Option<String>,
+    },
+}
+
 impl GitDriver {
     /// Refuses a push of `source` to the remote `target` (`None`: wherever git
     /// sends it) when it holds something that is known here only from a private
@@ -314,6 +329,30 @@ impl GitDriver {
         branch: Option<&str>,
         target: Option<&str>,
     ) -> Result<Option<String>> {
+        match self.look(cwd, source, branch, target).await? {
+            Look::Ordinary => Ok(None),
+            Look::Public(commit) => Ok(Some(commit)),
+            Look::Private { repository, from } => {
+                let repository = repository.as_deref();
+                let detail = refused(branch, target, repository, from.as_deref());
+                Err(refuse(cwd, detail))
+            }
+        }
+    }
+
+    /// The look of [`Self::refuse_private_commits`], which also serves a move
+    /// that asks what a branch holds.
+    ///
+    /// # Errors
+    ///
+    /// What kept git from telling.
+    pub(super) async fn look(
+        &self,
+        cwd: &Path,
+        source: &str,
+        branch: Option<&str>,
+        target: Option<&str>,
+    ) -> Result<Look> {
         let listing = self.asked(cwd, &["remote", "-v"]).await?;
         let mut remotes = remotes(&listing);
         let has_private = |remotes: &BTreeMap<&str, Remote>| {
@@ -336,11 +375,11 @@ impl GitDriver {
                               pushed: some may be private.";
                 return Err(refuse(cwd, detail.to_owned()));
             }
-            _ => return Ok(None),
+            _ => return Ok(Look::Ordinary),
         };
         let ways = Ways::read(&settings, &mut remotes);
         if !has_private(&remotes) && ways.noted.is_empty() {
-            return Ok(None);
+            return Ok(Look::Ordinary);
         }
 
         let to = target.and_then(|target| remotes.get(target));
@@ -354,7 +393,7 @@ impl GitDriver {
         // The user says it of this branch, or the pull request it is of.
         let own = branch.and_then(|branch| ways.pushed.get(branch)).copied();
         if own.is_some() && own == target && !published {
-            return Ok(None);
+            return Ok(Look::Ordinary);
         }
 
         let commit = format!("{source}^{{commit}}");
@@ -364,7 +403,7 @@ impl GitDriver {
         match commit.exit_code {
             0 => {}
             // Nothing is committed yet, so there is nothing to push.
-            1 => return Ok(None),
+            1 => return Ok(Look::Ordinary),
             _ => {
                 let detail = format!("{source} could not be read, so nothing was pushed.");
                 return Err(refuse(cwd, detail));
@@ -378,7 +417,7 @@ impl GitDriver {
         let (public, private) = sorted(&refs, &remotes, &ways, target, safe.as_deref());
         let tip = BTreeSet::from([commit.as_str()]);
         if self.beyond(cwd, &tip, &public).await?.is_empty() {
-            return Ok(Some(commit));
+            return Ok(Look::Public(commit));
         }
 
         // What the branch is and was.
@@ -440,11 +479,11 @@ impl GitDriver {
             };
             if is_private {
                 let from = held.remote.filter(|name| remotes[name].takes_private());
-                let detail = refused(branch, target, repository.as_deref(), from);
-                return Err(refuse(cwd, detail));
+                let from = from.map(str::to_owned);
+                return Ok(Look::Private { repository, from });
             }
         }
-        Ok(Some(commit))
+        Ok(Look::Public(commit))
     }
 
     /// Why what is checked out may not go to a repository that is yet to be

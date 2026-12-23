@@ -1,6 +1,6 @@
-// talia names a move's private repository by a ref of the bundle
-// (`refs/t3code/handoff/<id>/private/<owner>/<name>.private`). This applies
-// such a bundle with upstream's own receiver, which must pass over the ref.
+// talia names a branch of a move that holds private work by a ref of the bundle
+// (`refs/t3code/handoff/<id>/private/<owner>/<name>.private/<branch>`). This
+// applies such a bundle with upstream's own receiver, which must pass over it.
 //
 //   . scripts/upstream-env.sh && node crates/talia-handoff/tests/upstream/private-ref.mjs
 //
@@ -65,15 +65,18 @@ try {
   const use = (body) => run(Effect.flatMap(HandoffGit.HandoffGit, body));
   const packed = await use((handoff) => handoff.pack({ cwd: laptop, handoffId, outDir: root }));
 
-  // The same bundle with the ref talia adds, on the snapshot.
+  // The same bundle with the refs talia adds, on the snapshot.
   const prefix = `refs/t3code/handoff/${handoffId}`;
   git(laptop, "fetch", "--quiet", packed.bundlePath, `${prefix}/*:${prefix}/*`);
-  const marker = `${prefix}/private/acme/app.private`;
-  git(laptop, "update-ref", marker, packed.snapshot);
+  const markers = ["feature/private", "t3code/moved/01234567/0-child"].map(
+    (branch) => `${prefix}/private/acme/app.private/${branch}`,
+  );
+  for (const marker of markers) git(laptop, "update-ref", marker, packed.snapshot);
   const refs = git(laptop, "for-each-ref", "--format=%(refname)", prefix).split("\n");
   const marked = join(root, "marked.bundle");
   git(laptop, "bundle", "create", marked, ...refs, "--not", "--remotes=origin");
-  assert.ok(git(laptop, "bundle", "list-heads", marked).includes(marker));
+  const heads = git(laptop, "bundle", "list-heads", marked);
+  for (const marker of markers) assert.ok(heads.includes(marker));
 
   const worktreePath = join(root, "moved");
   const applied = await use((handoff) =>
@@ -90,7 +93,7 @@ try {
   assert.equal(applied.branch, "feature/private");
   assert.equal(readFileSync(join(worktreePath, "new.txt"), "utf8"), "not committed\n");
   assert.equal(git(box, "for-each-ref", "refs/t3code"), "");
-  console.log("upstream applied the bundle with the extra ref and left no trace of it");
+  console.log("upstream applied the bundle with the extra refs and left no trace of them");
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

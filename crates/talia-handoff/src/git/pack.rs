@@ -275,7 +275,7 @@ struct Main<'a> {
     repository: &'a str,
     snapshot: &'a str,
     remote: Option<&'a str>,
-    private: Option<&'a str>,
+    branch: Option<&'a str>,
 }
 
 /// The path and name of each listed folder.
@@ -575,7 +575,6 @@ pub(super) async fn pack_from(
         staged_and_working,
     )
     .await?;
-    let private = private_of(&repo, top, branch.as_deref(), &request).await?;
     let common = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
     let repository = repo.path(top, &common).await?;
     let main = Main {
@@ -583,7 +582,7 @@ pub(super) async fn pack_from(
         repository: &repository,
         snapshot: &taken.commit,
         remote: remote.as_deref(),
-        private: private.as_deref(),
+        branch: branch.as_deref(),
     };
     // One that cannot travel stays behind with its reason; the thread moves.
     let mut extras: Vec<Carried> = Vec::new();
@@ -603,7 +602,9 @@ pub(super) async fn pack_from(
         count += usize::from(packed.commit.is_some());
         extras.push(packed);
     }
-    let mut bytes = bundle(&repo, request.handoff_id, &main, &taken, &extras).await?;
+    let private = private_branches(plain, &main, &extras).await?;
+    let id = request.handoff_id;
+    let mut bytes = bundle(&repo, id, &main, &taken, &extras, &private).await?;
     // The thread's own work moves even when the subagents' does not fit.
     if bytes.is_none() && extras.iter().any(|extra| extra.commit.is_some()) {
         extras = extras
@@ -616,7 +617,7 @@ pub(super) async fn pack_from(
                 ),
             })
             .collect();
-        bytes = bundle(&repo, request.handoff_id, &main, &taken, &extras).await?;
+        bytes = bundle(&repo, id, &main, &taken, &extras, &private).await?;
     }
     let bytes = bytes.ok_or_else(|| {
         Refusal::refused(format!(
@@ -634,37 +635,37 @@ pub(super) async fn pack_from(
     })
 }
 
-/// The private repository whose commits the move carries, if the thread's
-/// branch or that of a checkout coming along says so. The branches that arrive
-/// are all noted with it: they are made from one another.
-async fn private_of(
+/// The branches of the move that hold private work, each under the name it
+/// arrives as, with whose it is.
+async fn private_branches(
     repo: &Repo,
-    top: &Path,
-    branch: Option<&str>,
-    request: &PackRequest<'_>,
-) -> Result<Option<String>, Refusal> {
-    let recorded = request.thread.branch.as_ref().map(|it| it.as_str());
-    let mut branches: Vec<String> = branch
-        .into_iter()
-        .chain(recorded)
-        .map(str::to_owned)
-        .collect();
-    for extra in &request.extras {
-        match &extra.cwd {
-            None => branches.push(extra.branch.clone()),
+    main: &Main<'_>,
+    extras: &[Carried],
+) -> Result<Vec<(String, String)>, Refusal> {
+    let top = main.top;
+    let mut found = Vec::new();
+    if let Some(branch) = main.branch {
+        let source = format!("refs/heads/{branch}");
+        let asked = repo.private_repository_of(top, &source, Some(branch), main.remote);
+        found.extend(asked.await?.map(|whose| (branch.to_owned(), whose)));
+    }
+    for extra in extras.iter().filter(|extra| extra.commit.is_some()) {
+        // A checkout is asked about what it is on, which need not be a branch.
+        let (folder, own) = match &extra.cwd {
+            None => (top, Some(extra.branch.clone())),
             Some(cwd) => {
                 let head = ["symbolic-ref", "--quiet", "HEAD"];
-                // A folder that is gone is left behind anyway.
-                if let Ok(done) = repo.answer(Path::new(cwd), &head).await
-                    && let Some(own) = done.stdout.trim().strip_prefix("refs/heads/")
-                {
-                    branches.push(own.to_owned());
-                }
+                let done = repo.answer(Path::new(cwd), &head).await?;
+                let own = done.stdout.trim().strip_prefix("refs/heads/");
+                (Path::new(cwd), own.map(str::to_owned))
             }
-        }
+        };
+        let source = own.as_ref().map(|own| format!("refs/heads/{own}"));
+        let source = source.as_deref().unwrap_or("HEAD");
+        let asked = repo.private_repository_of(folder, source, own.as_deref(), main.remote);
+        found.extend(asked.await?.map(|whose| (extra.branch.clone(), whose)));
     }
-    let branches: Vec<&str> = branches.iter().map(String::as_str).collect();
-    repo.private_repository_of(top, &branches).await
+    Ok(found)
 }
 
 /// The bundle of what the other machine's remote may lack. `None` when it is
@@ -675,6 +676,7 @@ async fn bundle(
     main: &Main<'_>,
     taken: &Snapshot,
     extras: &[Carried],
+    private: &[(String, String)],
 ) -> Result<Option<Vec<u8>>, Refusal> {
     let unwritten = || Refusal::refused("The bundle was not written.");
     let folder = tempfile::Builder::new()
@@ -688,14 +690,22 @@ async fn bundle(
     if let Some(staged) = &taken.staged {
         refs.push((temporary_ref(handoff_id, "index"), staged.clone()));
     }
-    if let Some(private) = main.private {
-        let named = match is_private_name(private) {
-            true => private,
+    for (branch, whose) in private {
+        // Only of what is in this bundle: an extra may stay behind.
+        let travels = |extra: &Carried| extra.commit.is_some() && extra.branch == *branch;
+        if main.branch != Some(branch.as_str()) && !extras.iter().any(travels) {
+            continue;
+        }
+        let whose = match is_private_name(whose) {
+            true => whose,
             false => UNNAMED_PRIVATE,
         };
+        let name = format!("{PRIVATE_REFS}{whose}/{branch}");
+        let name = temporary_ref(handoff_id, &name);
         // On the snapshot, which no remote has, so that the bundle keeps it.
-        let name = temporary_ref(handoff_id, &format!("{PRIVATE_REFS}{named}"));
-        refs.push((name, taken.commit.clone()));
+        if !refs.iter().any(|(it, _)| *it == name) {
+            refs.push((name, taken.commit.clone()));
+        }
     }
     // One commit keeps every branch tip reachable, pushed ones included, which
     // `git bundle` would leave out.
