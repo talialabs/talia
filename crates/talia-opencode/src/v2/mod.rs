@@ -5,6 +5,7 @@ pub(crate) mod api;
 pub(crate) mod catalog;
 pub(crate) mod rules;
 pub(crate) mod server;
+pub(crate) mod service;
 pub(crate) mod session;
 pub(crate) mod status;
 pub(crate) mod text;

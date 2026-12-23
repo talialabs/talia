@@ -60,6 +60,9 @@ pub(crate) struct Instance {
     pub held: Mutex<Weak<Held>>,
     /// The version the last check found.
     pub probed: Arc<Mutex<Option<String>>>,
+    /// Held while the registered service is replaced, which the end of the
+    /// server waits for.
+    pub replacing: Arc<tokio::sync::Mutex<()>>,
     /// The version of an OpenCode 2 found to have no route for a workspace's
     /// budgets, which is not asked again.
     pub budgetless: Mutex<Option<String>>,
@@ -187,6 +190,7 @@ impl OpenCodeFactory {
             watch: Default::default(),
             held: Mutex::default(),
             probed,
+            replacing: Arc::default(),
         });
         let followed = Arc::downgrade(&instance);
         instance.v2.on_verified(move |api, external| {
@@ -237,6 +241,7 @@ impl OpenCodeFactory {
         };
         for instance in instances {
             instance.watch.close();
+            drop(instance.replacing.lock().await);
             instance.owner.shut_down().await;
             instance.v2.shut_down().await;
         }

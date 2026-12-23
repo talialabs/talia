@@ -168,7 +168,7 @@ impl Instance {
     }
 
     /// `probeOpenCodeBinary`: what `opencode --version` says.
-    async fn cli_version(&self) -> Result<String, String> {
+    pub(crate) async fn cli_version(&self) -> Result<String, String> {
         let env = self.environment_for_probe();
         let limit = probe_timeout(CLI_TIMEOUT, &env);
         let run = process::run(&self.settings.binary_path, &["--version"], &env);
@@ -589,6 +589,25 @@ impl ProviderStatus for Status {
 
     async fn limits(&self, now: i64) -> Option<Value> {
         Some(self.usage(now, false).await)
+    }
+
+    /// `afterUpdate` of `driver.ts`: only a configured server may be the
+    /// user's background service, which then still runs the old release.
+    async fn after_update(&self) {
+        let instance = &self.0;
+        if !instance.external() {
+            return;
+        }
+        let replaced = v2::service::replace_outdated(instance).await;
+        instance.v2.forget().await;
+        // The check that follows reports what runs.
+        if let Err(cause) = replaced {
+            tracing::error!(
+                instance = instance.id.as_str(),
+                %cause,
+                "Failed to replace the OpenCode service after an update."
+            );
+        }
     }
 
     fn workspace_usage(&self, whole: &Value) -> Option<Value> {

@@ -163,6 +163,10 @@ impl Instances for Shown {
         self.providers.show_update(instances, state.as_ref());
     }
 
+    async fn after_update(&self, instance: &str) {
+        self.providers.after_update(instance).await;
+    }
+
     async fn check(&self, instance: &str) -> Option<Value> {
         // Never a check that ran already: it saw the program before the update.
         self.providers.account_changed(instance).await;

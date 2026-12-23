@@ -9,21 +9,32 @@
 // asks before it runs a command; anything else is answered. A server lists what
 // it knows at its start; the file `opencode2-discovered` in the sandbox says
 // that it has learned more, which it then announces as OpenCode 2 does.
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+// `upgrade` installs the next release, which only a server started after it
+// runs. `serve --service` is the background service a user registers: it
+// listens where the file `opencode2-service-port` says, asks for a password of
+// its own, writes its registration, and hands its terminals to the next one.
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { textRoute } from "./texts.mjs";
 
-const VERSION = "2.3.4";
 const args = process.argv.slice(2);
 const sandbox = process.env.PARITY_SANDBOX ?? homedir();
+const INSTALLED = join(sandbox, "opencode2-version");
+const VERSION = existsSync(INSTALLED) ? readFileSync(INSTALLED, "utf8") : "2.3.4";
+const SERVICE_PASSWORD = "parity-service";
 const LOG = join(sandbox, "opencode2.log");
 const log = (entry) => appendFileSync(LOG, `${JSON.stringify({ pid: process.pid, ...entry })}\n`);
 
 if (args[0] === "--version") {
   console.log(VERSION);
+  process.exit(0);
+}
+if (args[0] === "upgrade") {
+  writeFileSync(INSTALLED, "2.4.0");
+  log({ upgrade: args.slice(1) });
   process.exit(0);
 }
 if (args[0] !== "serve") {
@@ -32,14 +43,23 @@ if (args[0] !== "serve") {
 }
 const option = (name) => args.find((arg) => arg.startsWith(`--${name}=`))?.split("=")[1];
 const hostname = option("hostname") ?? "127.0.0.1";
-const port = Number(option("port") ?? 4096);
-const password = process.env.OPENCODE_PASSWORD ?? "";
+const service = args.includes("--service");
+const port = service ? Number(readFileSync(join(sandbox, "opencode2-service-port"), "utf8")) : Number(option("port") ?? 4096);
+const password = service ? SERVICE_PASSWORD : (process.env.OPENCODE_PASSWORD ?? "");
 log({
   start: true,
   args: args.map((arg) => arg.replace(/^--port=\d+$/, "--port=N")),
   cwd: process.cwd(),
   config: process.env.OPENCODE_CONFIG_CONTENT ?? null,
   password: password === "" ? "none" : "set",
+  // What a service that replaces another is given.
+  ...(service
+    ? {
+        handoff: process.env.OPENCODE_PTY_HANDOFF ?? null,
+        configured: process.env.PARITY_SERVICE_ENV ?? null,
+        electron: process.env.ELECTRON_RUN_AS_NODE ?? null,
+      }
+    : {}),
 });
 
 const released = (day) => Date.parse(`${day}T00:00:00.000Z`);
@@ -682,6 +702,11 @@ const server = createServer((request, response) => {
       response.on("close", () => listeners.delete(response));
       return;
     }
+    if (request.method === "POST" && url.pathname === "/api/experimental/persistent-pty/handoff") {
+      const handoff = { directory: sandbox, instanceID: "parity", ticket: "parity-ticket", expiresAt: 4102444800000 };
+      response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ handoff }));
+      return;
+    }
     let answer = await sessionRoute(request.method, url.pathname, body ?? {}, url.searchParams);
     if (answer === undefined) answer = route(request.method, url.pathname, directory);
     if (answer?.refused) {
@@ -695,7 +720,15 @@ const server = createServer((request, response) => {
     }
   });
 });
-server.listen(port, hostname, () => console.log(`opencode server listening on http://${hostname}:${port}`));
+server.listen(port, hostname, () => {
+  if (service) {
+    const state = process.env.XDG_STATE_HOME ?? join(homedir(), ".local", "state");
+    mkdirSync(join(state, "opencode"), { recursive: true });
+    const registration = { url: `http://${hostname}:${port}`, pid: process.pid, version: VERSION, password };
+    writeFileSync(join(state, "opencode", "service.json"), JSON.stringify(registration));
+  }
+  console.log(`opencode server listening on http://${hostname}:${port}`);
+});
 // Silence longer than the client's patience would read as a stuck stream.
 setInterval(() => emit("server.connected", {}), 10_000).unref();
 process.on("SIGTERM", () => process.exit(0));

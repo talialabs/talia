@@ -10,5 +10,6 @@ mod compaction;
 mod fake;
 mod orphan;
 mod second;
+mod service;
 mod texts;
 mod watch;

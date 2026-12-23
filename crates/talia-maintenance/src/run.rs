@@ -59,6 +59,8 @@ pub trait Instances: Send + Sync {
     async fn refresh(&self) -> Vec<Value>;
     /// Puts `state` on the instances as their `updateState`.
     fn show(&self, instances: &[String], state: Option<Value>);
+    /// Has the instance's driver do what follows an update of its program.
+    async fn after_update(&self, _instance: &str) {}
     /// Checks the instance again and returns its snapshot.
     async fn check(&self, instance: &str) -> Option<Value>;
     /// Whether an agent of any of these instances is working.
@@ -574,6 +576,7 @@ impl Runner {
     /// What the update left behind.
     async fn verify(&self, run: &Run, output: Option<String>) {
         self.state(run, "running", "Verifying the installed version", None);
+        self.instances.after_update(&run.instance).await;
         let snapshot = self.instances.check(&run.instance).await;
         let after = self.install(&run.instance).await;
         let latest = match &after {

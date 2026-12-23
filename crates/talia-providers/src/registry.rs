@@ -1026,6 +1026,25 @@ impl Providers {
         }
     }
 
+    /// Has the driver of `instance` do what follows an update of its program,
+    /// before the check that verifies it.
+    pub(crate) async fn after_update(&self, instance: &str) {
+        let slots = self.slots();
+        let slot = slots
+            .iter()
+            .find(|slot| slot.instance.id.as_str() == instance);
+        let Some(slot) = slot else {
+            return;
+        };
+        let status = match &*slot.answers {
+            Answers::Named(held) => self.hydrated(slot, held).await,
+            _ => slot.status(),
+        };
+        if let Some(status) = status {
+            status.after_update().await;
+        }
+    }
+
     /// Publishes what `instance` has to add to its entry, without a check.
     pub fn restate(&self, instance: &str) {
         let slots = self.slots();

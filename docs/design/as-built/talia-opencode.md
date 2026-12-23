@@ -150,9 +150,22 @@ background, and the rows of that work after its turn,
 a goal holding its turn open, the
 event stream's reconnect (a lost stream fails the session);
 `unloadThread`, which forgets one idle thread of a session and takes back its MCP
-servers (here they stay registered until the session closes);
-after an update, upstream stops and restarts the user's registered background
-service (`OpenCode2Service.ts`), which talia does not do.
+servers (here they stay registered until the session closes).
+
+After an update, a configured server that is the registered background service
+(`opencode serve --service`) and another release than the program is replaced
+(`v2/service/`: `OpenCode2Service.ts` and the client it uses). It is the user's
+process. Nothing happens unless the program is an OpenCode 2, the registration
+answers with its own process id, the server URL is its listener, and the
+program is found. Then the old one hands its persistent terminals over (or is
+told to end them), gets SIGTERM, after 5s SIGKILL, and `serve --service` is
+started with the instance's environment and what `service.json` of the
+configuration adds. If it does not stop, nothing is started; if the new one
+does not come up within 2 minutes, none runs. The person is told nothing
+either way (it is logged); the check that follows reports what runs. What
+differs: the new service has a process group but not a session of its own, and
+gets no variable of talia's own run that the instance's programs do not get.
+There is no Windows, so no refusal of a shell shim.
 
 Differences in the watch: a list published by it is not written to the status
 cache until the next check; a session does not wait for a list another of its
@@ -160,7 +173,9 @@ threads is reading, and does not read a list again when a turn ends without
 knowing its model's window (upstream does both). `talia-providers`' `restate`
 now expires the folders when the models change, as `mergeProviderSnapshot` does.
 
-Proof: `tests/it/watch.rs` (the watch cases of upstream's `status.test.ts`),
+Proof: `tests/it/service.rs` against what upstream does to real processes
+(`tests/oracle/service2.mjs`, `tests/fixtures/service2.json`) and
+`80-opencode2-update.mjs`; `tests/it/watch.rs` (the watch cases of upstream's `status.test.ts`),
 `tests/it/second/lists.rs` and the last step of
 `63-opencode2-providers.mjs`; `tests/fixtures/catalog2.json` (`tests/oracle/catalog2.mjs`) and
 `parity/scenarios/63-opencode2-providers.mjs`, `64-opencode2-thread.mjs`,
