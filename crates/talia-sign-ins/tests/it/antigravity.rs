@@ -10,7 +10,7 @@ use talia_acp::error::AcpError;
 use talia_kernel::testing::{CountingUuids, id};
 use talia_prims::ManualClock;
 use talia_sign_ins::antigravity::{Attempt, Authorization, Driver, Failure, Flow, Redirect};
-use talia_sign_ins::flow::{Callback, Controls, Given, StopSessions, refused};
+use talia_sign_ins::flow::{Callback, Controls, Given, States, StopSessions, refused};
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 use url::Url;
@@ -166,8 +166,8 @@ struct World {
     /// The attempts in the order they were first seen.
     ids: Vec<String>,
     answers: Vec<mpsc::UnboundedReceiver<Value>>,
-    own: mpsc::UnboundedReceiver<Value>,
-    other: mpsc::UnboundedReceiver<Value>,
+    own: States,
+    other: States,
 }
 
 impl World {
@@ -270,11 +270,13 @@ impl World {
         // Lets everything run until it waits.
         self.clock.advance(Duration::ZERO).await;
         self.clock.advance(Duration::ZERO).await;
-        let drained = |from: &mut mpsc::UnboundedReceiver<Value>| {
-            std::iter::from_fn(|| from.try_recv().ok()).collect::<Vec<_>>()
-        };
+        let drained =
+            |from: &mut States| std::iter::from_fn(|| from.try_recv().ok()).collect::<Vec<_>>();
         let (own, other) = (drained(&mut self.own), drained(&mut self.other));
-        let answers: Vec<Value> = self.answers.iter_mut().flat_map(drained).collect();
+        let answers = self.answers.iter_mut();
+        let answers: Vec<Value> = answers
+            .flat_map(|from| std::iter::from_fn(|| from.try_recv().ok()))
+            .collect();
         let own: Vec<_> = own.into_iter().map(|state| self.named(state)).collect();
         let other: Vec<_> = other.into_iter().map(|state| self.named(state)).collect();
         let answers: Vec<_> = answers

@@ -5,7 +5,7 @@ pub mod agent_model;
 pub mod panel;
 
 use std::cell::OnceCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use serde::Deserialize;
@@ -25,6 +25,7 @@ use crate::requests::{Approval, Asked, Decision, File, Reply, Waiting, given};
 use crate::rewind::{self, Facts, Mark, Scope, ThreadRecord};
 use crate::secret;
 use crate::time::{Millis, optional};
+use crate::timeline::Stamp;
 use crate::turns::banners::{self, Interrupt, RunStop};
 use crate::turns::compact;
 use crate::turns::resume;
@@ -69,6 +70,8 @@ pub struct ThreadView {
     pub tasks: Option<Arc<[tasks::Step]>>,
     /// What deciding whether to offer a compaction looks at.
     pub resume: resume::Facts,
+    /// When each item was made and ended, for how long its turn took.
+    pub stamps: Arc<crate::timeline::Stamps>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -95,6 +98,9 @@ pub struct RunTimes {
     pub status: RunStatus,
     pub started: Option<Millis>,
     pub completed: Option<Millis>,
+    /// A stop was asked for in the run, or landed in it (`interruptedRunIds`), whatever became of
+    /// the run: that of a stopped subagent stands in a turn that goes on to its end.
+    pub stop_asked: bool,
     /// Its workspace could not be prepared, or was stopped while it was, and that can be tried
     /// again.
     pub retry_preparation: bool,
@@ -607,6 +613,8 @@ struct Entry {
     /// The thread such a row is of.
     source: Option<String>,
     wire: Wire,
+    /// Its id and times, for [`ThreadView::stamps`].
+    stamp: (Arc<str>, Stamp),
     item: Option<Arc<Item>>,
     /// The app the call shows, as an item of its own.
     app: Option<Arc<Item>>,
@@ -730,6 +738,7 @@ impl Entry {
         let (idle, compacted) = (resume::reason(&item), compacted(&item));
         let piece = Piece::of(&item).map(Arc::new);
         let app = shown_app(&item);
+        let stamp = (Arc::from(item.id.as_str()), Stamp::of(&item));
         let kind = kind(&mut item, local);
         let message = item.message_id.take();
         let interrupt = item.kind == "run_interrupt_request";
@@ -769,6 +778,7 @@ impl Entry {
         });
         Self {
             app,
+            stamp,
             ordinal: item.ordinal,
             local,
             source: None,
@@ -876,6 +886,12 @@ impl ThreadFold {
     #[must_use]
     pub fn id(&self) -> &str {
         &self.id
+    }
+
+    /// The thread's own name, once its snapshot is here.
+    #[must_use]
+    pub fn title(&self) -> &str {
+        &self.record.title
     }
 
     #[must_use]
@@ -1545,6 +1561,14 @@ impl ThreadFold {
             Some(of) => named(item, of),
             None => Some(self.with_tail(item)),
         };
+        let stops: HashSet<&str> = (self.entries.iter())
+            .filter(|entry| {
+                let kind = entry.wire.kind.as_str();
+                matches!(kind, "run_interrupt_request" | "run_interrupt_result")
+                    && self.is_visible(entry, starting)
+            })
+            .filter_map(|entry| entry.wire.run.as_deref())
+            .collect();
         let items = (self.entries.iter())
             .filter(|entry| self.is_visible(entry, starting))
             .flat_map(|entry| {
@@ -1556,6 +1580,7 @@ impl ThreadFold {
             items: once(items).into(),
             runs: { self.runs.iter() }
                 .map(|run| RunTimes {
+                    stop_asked: stops.contains(run.id.as_str()),
                     retry_preparation: self.retries_preparation(run),
                     ..run_times(run)
                 })
@@ -1578,6 +1603,12 @@ impl ThreadFold {
             stop: self.run_stop(),
             tasks: self.tasks(),
             resume: self.resume(),
+            stamps: Arc::new(
+                self.entries
+                    .iter()
+                    .map(|entry| entry.stamp.clone())
+                    .collect(),
+            ),
         }
     }
 
@@ -1896,6 +1927,7 @@ fn run_times(run: &Run) -> RunTimes {
         status: run_status(run),
         started: optional(run.started_at.as_ref()).or(optional(run.requested_at.as_ref())),
         completed: optional(run.completed_at.as_ref()),
+        stop_asked: false,
         retry_preparation: false,
     }
 }

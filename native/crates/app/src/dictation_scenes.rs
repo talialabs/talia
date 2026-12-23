@@ -234,7 +234,12 @@ pub fn settings(app: &mut App, dark: bool) {
 /// The same page with cleanup on, which shows its instructions and its cue.
 pub(crate) fn cleanup(app: &mut App, dark: bool) {
     settings(app, dark);
-    app.choose_voice_device(VoiceDevice::switch_cleanup);
+    // The choice is kept, and a second showing of the scene must not switch it off again.
+    app.choose_voice_device(|device| {
+        if !device.cleanup {
+            device.switch_cleanup();
+        }
+    });
     if let Some(main) = app.main_mut() {
         usage_scenes::session(main);
     }

@@ -74,6 +74,31 @@ stop twice) does not, and a child that ignores SIGTERM stays then. git acts on
 SIGTERM within milliseconds but not at once: a git started in the same folder
 in that moment can find the lock and fail (a checkpoint capture tries again).
 
+## The checkout cache (`fastWorktreeCheckout`)
+
+`checkout_cache/` is upstream's `worktreeCheckoutCache.ts`, under
+`<base>/caches/worktree-checkouts`. Only macOS can clone a folder
+(`rustix::fs::fclonefileat` on a descriptor of the folder, file or link), so
+only there is the capability sent; elsewhere the setting does nothing. All its
+deletes and renames are in `disk.rs`, but for the rollback's
+`git worktree remove --force --force` (`git.rs`).
+
+Unlike upstream:
+
+- A worktree that is being filled is locked and its `index` takes its name
+  last, so a killed server leaves what reads as half made. The rollback removes
+  it with the lock on. After a kill while moving from an older cached commit,
+  talia does not clean up by itself: the person removes the worktree with the
+  command in the sentence. The rollback moves the files out one by one, so it
+  deletes the record's `index` first.
+- A build whose checkout settings changed meanwhile is dropped (upstream
+  publishes it under the old fingerprint).
+- `attr.tree` and `refs/replace` make the cache step aside.
+- A folder that is already there, though empty, is left to `git worktree add`.
+
+As upstream: a file changed in the cache with the same size and time is not
+noticed, and a sparse worktree is checked out by git.
+
 ## Approved push hooks
 
 `actions/hooks.rs` is `readPushHooks` and the approved push of
@@ -112,15 +137,22 @@ What an approval does not hold, all as upstream:
   differs: a `.keep` is not taken over. A server that is killed leaves the folder
   (`objects/tmp_objdir-talia-*`) for `git gc`. Not tested: alternates, the sealed
   second fetch, a promisor remote, a fetch ended by the time limit.
-- A push differs in one case, on purpose: a branch that follows a private pull request's
-  repository (`owner/name.private` of TanStack Source) is published there, whatever its name
-  and the push defaults; upstream publishes it to the public remote. A `pushRemote` of the
-  branch wins. `talia-git-actions` (`keep_private`) also sets one, for git's own push.
+- A push differs in one case, on purpose. A private pull request of TanStack Source has its
+  commits in a repository of its own (`owner/name.private`). A branch that follows that
+  repository is pushed there, whatever its name and the push defaults; upstream publishes it to
+  the public remote. Any other push is looked at first (`actions/private.rs`): one that would
+  take a commit known here only from the private repository somewhere else is refused, with the
+  reason and the way out, and so is one where that cannot be told. Known from it is what its
+  refs hold or held, and local branches that go there. Public is what the target has, and the
+  public repository beside the private one. The branch's own `pushRemote` is the user's word and
+  wins; `talia-git-actions` (`keep_private`) sets it to the private remote, for git's own push
+  too. A repository without a private remote is not looked at beyond its list of remotes. Not
+  known: a commit whose private branch, with its log, or whose remote was removed.
 - Status differs from upstream where it only costs speed or disk: repository paths
   and the base branch are not cached. A failed branch listing is retried at once, where
   upstream repeats the error for 30 seconds.
 - Speed only: upstream's kept capture index
-  (`copyCheckpointRefIfUnchanged` goes with it) and its checkout cache.
+  (`copyCheckpointRefIfUnchanged` goes with it).
 - Repository hook limits beyond the approved push and the status fetch (which
   gets no hook file and no hook of Git's configuration, also of a bare
   repository's own, which upstream does not find), and macOS and Windows

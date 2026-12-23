@@ -37,6 +37,8 @@ impl Worker {
                 Err(Ended::Closed)
             }
             Action::Keep(done) => {
+                // Also what was asked of the server just before: the app may be closing.
+                link.out.mark(done.clone());
                 self.keep_now(done);
                 Ok(())
             }
@@ -61,7 +63,7 @@ impl Worker {
                 let shell = Arc::clone(&self.publisher.borrow().shell);
                 let running = shell
                     .thread(&thread)
-                    .is_some_and(|thread| thread.state.is_running());
+                    .is_some_and(|thread| thread.is_running());
                 let id = commands::id("command", random());
                 let sending = Sending::new(thread, message, id, running);
                 self.step(link, Box::new(sending)).await
@@ -97,7 +99,7 @@ impl Worker {
                 if let Some(old) = self.run.take().and_then(|run| run.request) {
                     link.interrupt(old).await?;
                 }
-                let run = Run::new(script, commands::id("terminal", random()));
+                let run = Run::new(script);
                 let payload = run.open();
                 let terminal = run.terminal.clone();
                 self.run = Some(run);

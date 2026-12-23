@@ -1,9 +1,11 @@
 //! Made-up data for pictures of the scheduled tasks.
 
 use serde_json::{Value, json};
+use talia_native_client::{Action, Event};
 
-use crate::app::App;
 use crate::app::settings::Page;
+use crate::app::{App, Main, Server};
+use crate::details_card_scenes;
 use crate::settings_scenes;
 
 /// The list as the server publishes it, a few tasks of every kind.
@@ -52,15 +54,24 @@ pub fn list() -> Value {
         json!({"type": "webhook"}),
     );
     deploy["nextRunAt"] = Value::Null;
+    // Made up: no server has this address.
+    deploy["webhook"] = json!({"path": "/api/hooks/deploy/made-up-token", "url": null,
+        "hasSecret": true});
     json!({"timeZone": "Europe/Madrid", "tasks": [dependencies, triage, flaky, deploy]})
 }
 
 /// The settings at the scheduled tasks, with what the server has said.
 pub fn page(app: &mut App, dark: bool, list: &Value) {
+    page_for(app, dark, list, &["orchestration:operate"]);
+}
+
+/// The page for a session that may do this much.
+pub fn page_for(app: &mut App, dark: bool, list: &Value, permissions: &[&str]) {
     settings_scenes::limits(app, dark, 46);
     if let Some(main) = app.main_mut() {
         main.open_settings(Page::Scheduled);
         main.set_scheduled(list);
+        details_card_scenes::allow(main, permissions);
     }
 }
 
@@ -77,6 +88,74 @@ pub fn edit(app: &mut App, dark: bool) {
     page(app, dark, &list());
     if let Some(main) = app.main_mut() {
         main.edit_task("dependencies");
+    }
+}
+
+/// The dialog of the webhook's task, with a filter and a signature.
+pub fn webhook(app: &mut App, dark: bool) {
+    let mut list = list();
+    list["tasks"][3]["schedule"] = json!({"type": "webhook",
+        "signature": {"header": "x-hub-signature-256", "encoding": "hex", "prefix": "sha256="},
+        "maxDeliveryAgeMinutes": 60,
+        "filters": [{"path": "body.action", "op": "in", "value": ["opened", "reopened"]}]});
+    page(app, dark, &list);
+    if let Some(main) = app.main_mut() {
+        main.edit_task("deploy");
+    }
+}
+
+/// The deliveries of the webhook's task, and with `one` the first of them alone.
+pub fn deliveries(app: &mut App, dark: bool, one: bool) {
+    page(app, dark, &list());
+    let Some(main) = app.main_mut() else { return };
+    main.open_deliveries("deploy");
+    let taken = delivery_list();
+    answer(main, "scheduledTasks.listWebhookDeliveries", taken.clone());
+    if one {
+        main.pick_delivery("d1");
+        answer(main, "scheduledTasks.getWebhookDelivery", delivery());
+    }
+}
+
+/// Two made-up requests.
+#[must_use]
+pub fn delivery_list() -> Value {
+    let summary = |id: &str, outcome: &str, missing: &[&str], error: Value| {
+        json!({"id": id, "taskId": "deploy", "receivedAt": "2026-12-21T10:00:00.000Z",
+            "method": "POST", "contentType": "application/json", "bodyBytes": 31,
+            "outcome": outcome, "signatureVerified": true, "missingFields": missing,
+            "error": error})
+    };
+    json!({"deliveries": [
+        summary("d1", "accepted", &["body.sha"], Value::Null),
+        summary("d2", "filtered", &[], "body.action is not \"opened\"".into()),
+    ]})
+}
+
+/// The first of [`delivery_list`] alone.
+#[must_use]
+pub fn delivery() -> Value {
+    let mut one = delivery_list()["deliveries"][0].take();
+    one["headers"] = json!({"content-type": "application/json", "x-event": "deploy"});
+    one["query"] = "env=staging".into();
+    one["body"] = "{\"action\": \"**done**\", \"see\": \"https://example.test\"}".into();
+    one["bodyTruncated"] = false.into();
+    one["renderedPrompt"] = "Read the logs of release .".into();
+    json!({ "delivery": one })
+}
+
+/// Answers the call of `method` that was made last.
+fn answer(main: &mut Main, method: &str, answer: Value) {
+    let Server::Scripted(actions) = &main.server else {
+        return;
+    };
+    let number = actions.iter().rev().find_map(|action| match action {
+        Action::Call { number, call } if call.method == method => Some(*number),
+        _ => None,
+    });
+    if let Some(number) = number {
+        let answer = Ok(answer);
+        main.heard(Event::Answered { number, answer });
     }
 }
 
