@@ -774,8 +774,9 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
 - "Checkouts" (`project_setup_view/checkouts.rs`) gives every checkout of the
   project's group its grouping rule, kept on the device as the web app's
   `sidebarProjectGroupingMode` and `…Overrides` (`shell::groups::Rules`, checked
-  against upstream in `tests/upstream/groups.mjs`). The device's own rule has no
-  control here; it stays "Group by repository".
+  against upstream in `tests/upstream/groups.mjs`). The device's own rule is the
+  switch "Project grouping" (General, Sidebar): off is "separate", on is the mode
+  it was last on (`lastEnabledProjectGroupingMode`, the web app's local key).
 - The worktree commands are read when the page opens, after an approval and on a
   new connection; a read that failed has Retry.
 - For tests: the folder of `Home::new()` is not a git repository until the test
@@ -1366,7 +1367,7 @@ server, finds a thread by its server's name and searches the messages of each;
 a row of another server is a `Command::There`, which shows that server first.
 
 Not yet: with one server two checkouts of a repository are two projects (the web
-app joins them too); the grouping setting and the web's pinned and archived
+app joins them too); the web's pinned and archived
 projects and server filter; a group's settings page is the one project's; "New
 thread in" takes the shown thread's server or the group's own; "Send and go to
 next" and "Back" stay on one server. Message matches of several servers are
@@ -2489,7 +2490,7 @@ Each is dimmed until the server has said the session may change it (`providers:m
 
 A setting is offered only when what it sets exists here. Missing, with whose row it is:
 
-- General: project grouping, project order, navigation entries (52). Join requests (T3 Connect).
+- General: project order, navigation entries (52). Join requests (T3 Connect).
   The language (the app is English). Time format, "show usage consumed", confirmations of
   archiving and unpinning: no row, not built.
 - Chat: rich text (51), image resizing, side chats' place (64), opening at your last message,

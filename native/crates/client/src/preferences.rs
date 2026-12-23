@@ -29,6 +29,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use crate::settings;
+use crate::shell::groups;
 use crate::store::Store;
 
 /// The ids of the settings this app can find. Each page has its own block.
@@ -54,6 +55,7 @@ pub const BUILT: &[&str] = &[
     // General
     "thread-notifications",
     "notifications-only-when-needed",
+    "project-grouping",
     "working-shelf",
     "unpin-confirmation",
     "delete-confirmation",
@@ -327,6 +329,9 @@ pub struct Choice {
 #[derive(Debug)]
 pub enum Control {
     Switch,
+    /// The switch over how checkouts are joined into projects ([`groups::Mode`]): off keeps each
+    /// on its own.
+    Grouping,
     Select(&'static [Choice]),
     /// A switch over a value that is none while it is off; `on` is what switching on gives it.
     Nullable {
@@ -453,6 +458,19 @@ pub const TABLE: &[Setting] = &[
             Val::Text("steer") => "Steer",
         ]),
         default: Val::Text("steer"),
+        with: None,
+    },
+    Setting {
+        id: "project-grouping",
+        page: "general",
+        section: "Sidebar",
+        key: groups::MODE,
+        held: Held::Device,
+        about: "Combine matching repositories across environments.",
+        label: "Project grouping",
+        reset: "Reset project grouping to default",
+        control: Control::Grouping,
+        default: Val::Text("repository"),
         with: None,
     },
     Setting {
