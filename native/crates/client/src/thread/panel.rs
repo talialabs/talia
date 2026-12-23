@@ -151,7 +151,8 @@ pub fn status_label(state: State) -> &'static str {
 }
 
 /// `normalizeSubagentStatus`, and with it what a thread's status says of a subagent.
-fn status(word: &str) -> State {
+#[must_use]
+pub fn status(word: &str) -> State {
     match word {
         "preparing" | "starting" | "queued" => State::Queued,
         "in_progress" => State::Running,
@@ -509,7 +510,8 @@ fn flatten(node: Node, lines: &mut Vec<Line>) {
 }
 
 /// The record that speaks for each subagent thread: the running one, else the latest.
-fn latest<'a>(records: &[&'a Record]) -> HashMap<&'a str, &'a Record> {
+#[must_use]
+pub fn latest<'a>(records: &[&'a Record]) -> HashMap<&'a str, &'a Record> {
     let running = |one: &Record| {
         let state = status(&one.status);
         state.is_live() && state != State::Queued
