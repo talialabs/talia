@@ -67,10 +67,9 @@ fn without_asset_token(text: &str) -> String {
         let mut from = 0;
         while let Some(found) = text[from..].find(&start) {
             let token = from + found + start.len();
-            match token_length(&text[token..], dot) {
-                // With the separator that stood before it.
-                Some(length) => text.replace_range(token - slash.len()..token + length, ""),
-                None => {}
+            // With the separator that stood before it.
+            if let Some(length) = token_length(&text[token..], dot) {
+                text.replace_range(token - slash.len()..token + length, "");
             }
             from = token - slash.len();
         }
