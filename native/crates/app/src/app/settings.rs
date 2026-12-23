@@ -33,6 +33,8 @@ pub enum Page {
     Diagnostics,
     About,
     Archived,
+    /// The machines the server is linked with.
+    Links,
 }
 
 /// Pages the web app has and this app does not show yet: whoever builds one takes its line away.
@@ -72,6 +74,7 @@ impl Page {
             Self::Diagnostics => "diagnostics",
             Self::About => "about",
             Self::Archived => "archived",
+            Self::Links => "links",
         }
     }
 
@@ -96,6 +99,7 @@ impl Page {
             Self::Diagnostics => "Diagnostics",
             Self::About => "About",
             Self::Archived => "Archive",
+            Self::Links => "Linked machines",
         }
     }
 
@@ -204,6 +208,7 @@ impl Main {
         self.settings.choosing = None;
         self.settings.problem = None;
         self.usage_settings_opened();
+        self.links_opened();
         self.close_menu();
         self.sync_sign_in();
         self.sync_scheduled();
@@ -329,6 +334,9 @@ impl Main {
             self.sync_providers();
             self.sync_browser();
             self.usage_settings_arrived();
+            if event["type"] == "snapshot" {
+                self.check_move_session();
+            }
             self.follow_action_form();
         }
     }

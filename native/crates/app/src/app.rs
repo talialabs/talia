@@ -28,6 +28,7 @@ pub mod forges;
 pub mod forks;
 pub mod glance;
 mod going;
+pub mod handoff;
 pub mod issue_links;
 pub mod issues;
 mod keeping;
@@ -257,6 +258,7 @@ pub struct Main {
     pub pulls: pulls::State,
     pub issue_links: issue_links::State,
     pub thread_pulls: thread_pulls::State,
+    pub handoff: handoff::State,
     pub browser: browser::State,
     pub devices: devices::State,
     pub dictation: dictation::State,
@@ -922,6 +924,7 @@ impl Main {
             pulls: pulls::State::default(),
             issue_links: issue_links::State::default(),
             thread_pulls: thread_pulls::State::default(),
+            handoff: handoff::State::default(),
             browser: browser::State::default(),
             devices: devices::State::default(),
             dictation: dictation::State::default(),
@@ -1087,6 +1090,7 @@ impl Main {
         self.sync_browser();
         self.sync_devices();
         self.follow_action_form();
+        self.settle_moves();
     }
 
     /// The chosen thread, once it is loaded or known to be unreadable.
