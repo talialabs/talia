@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use rune::{ClipboardContent, Key, KeyEvent, Mods, Runtime};
+use serde_json::json;
 use talia_native::app::beside::SEVERAL;
 use talia_native::app::notices::Notice;
 use talia_native::app::pages::Page;
@@ -14,7 +15,7 @@ use talia_native_client::pull_list::Sort;
 use talia_native_client::requests::Decision;
 use talia_native_client::thread::Kind;
 use talia_native_client::{Session, Store};
-use talia_native_testing::{Home, Server};
+use talia_native_testing::{Home, Server, call};
 
 use crate::one_list::{pair_both, started};
 use crate::server::{now, until};
@@ -298,6 +299,43 @@ fn a_message_an_approval_and_an_answer_go_to_the_server_of_their_pane() {
     two.until("the first's answer", |two| two.has_said(A, blue));
     assert!(two.find(B, "choice:1").is_some());
     assert!(!two.talk(B).iter().any(|one| one == blue));
+    two.end();
+}
+
+#[test]
+fn a_linked_tab_beside_the_shown_server_shows_its_rows() {
+    let two = Two::new();
+    // The second server is linked to the first, which has a thread that is open nowhere.
+    two.tokio.block_on(async {
+        let server = two.servers[A].as_ref().expect("the first");
+        let (mine, theirs) = (&two.sessions[A], &two.sessions[B]);
+        server.create_thread(mine, "far", "Tide tables").await;
+        let message = json!({
+            "type": "message.dispatch", "commandId": "command-ask",
+            "createdBy": "user", "creationSource": "web",
+            "threadId": "far", "messageId": "command-ask",
+            "text": "When is high water?", "attachments": [],
+            "dispatchMode": {"type": "start_immediately"},
+        });
+        call(mine, "orchestration.dispatchCommand", &message).await;
+        let code = server.new_pairing_url(mine).await;
+        let (_, code) = code.split_once("#token=").expect("a code");
+        let body = json!({"url": server.origin, "pairingCode": code, "access": "full-access"});
+        call(theirs, "peerLinks.link", &body).await;
+    });
+    let mut two = two.put_side_by_side();
+    let first = two.ids[A].clone();
+    two.change(B, |main| {
+        main.open_linked_thread(&first, "far", "Tower", None);
+    });
+    two.until("the rows of the linked thread", |two| {
+        let mut elements = two.runtime.elements().into_iter();
+        elements.any(|one| {
+            let words = one.text.or(one.accessible_name);
+            words.is_some_and(|words| words.contains("You said: When is high water?"))
+        })
+    });
+    assert_eq!(two.front(), A);
     two.end();
 }
 

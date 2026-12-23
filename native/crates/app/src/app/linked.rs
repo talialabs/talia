@@ -32,6 +32,23 @@ pub struct State {
     /// Moved threads that were followed, and the machines a pairing was tried with by itself.
     followed: HashSet<(String, String)>,
     tried: HashSet<String>,
+    /// Moved threads that were gone to on a connected machine, until one is chosen again.
+    gone_to: HashSet<(String, String)>,
+}
+
+impl State {
+    /// The person has chosen a thread: one that moved takes them after it again.
+    pub(super) fn chose_thread(&mut self) {
+        self.gone_to.clear();
+    }
+
+    /// What `restore` does is nobody's choice.
+    pub(super) fn keeping_gone_to<T>(main: &mut Main, restore: impl FnOnce(&mut Main) -> T) -> T {
+        let gone_to = main.linked_threads.gone_to.clone();
+        let restored = restore(main);
+        main.linked_threads.gone_to = gone_to;
+        restored
+    }
 }
 
 /// The rows of a pane and the open ones they were made with.
@@ -618,7 +635,7 @@ impl App {
     /// aside, and follows a link to a thread of another machine. True if there was one.
     pub(crate) fn tend_linked(&mut self, tx: &mut Tx) -> bool {
         let followed = self.follow_elsewhere(tx);
-        let followed = self.follow_moved() || followed;
+        let followed = self.follow_moved(tx) || followed;
         let shown = self.main_mut().and_then(|main| {
             let ended = main.ended_dial()?;
             // Pairing takes a moment: one who has gone elsewhere is not moved.
@@ -676,12 +693,17 @@ impl App {
         true
     }
 
-    /// `ThreadHandoffFollower`: a thread that moved to a machine this app is not paired with is
-    /// followed there, read through this server, and a pairing is tried once by itself.
-    fn follow_moved(&mut self) -> bool {
+    /// `ThreadHandoffFollower`: the open thread that moved is followed to where it goes on. A
+    /// machine this app is connected to has it opened there. One it is not paired with is read
+    /// through this server, and a pairing is tried once by itself.
+    fn follow_moved(&mut self, tx: &mut Tx) -> bool {
         let Some(main) = self.main() else {
             return false;
         };
+        // Under a page the conversation is not looked at.
+        if main.settings_page().is_some() || main.page().is_some() {
+            return false;
+        }
         let handoff = main.open_handoff().filter(|one| one.state == "departed");
         let Some((machine, thread, label)) = handoff.and_then(|one| {
             let thread = one.thread_id.clone()?;
@@ -690,6 +712,15 @@ impl App {
             return false;
         };
         let at = (machine.clone(), thread.clone());
+        if self.connected_to(&machine) {
+            // Once: coming back by the list of machines shows the copy that was left here.
+            let main = self.main_mut();
+            if !main.is_some_and(|main| main.linked_threads.gone_to.insert(at)) {
+                return false;
+            }
+            self.open_there(&machine, tx, |main| main.open_thread(&thread));
+            return true;
+        }
         if main.linked_threads.followed.contains(&at) || self.paired_with(&machine) {
             return false;
         }
@@ -704,6 +735,11 @@ impl App {
             self.dial_linked(&machine, &thread, true);
         }
         true
+    }
+
+    fn connected_to(&self, machine: &str) -> bool {
+        self.server_screen(machine)
+            .is_some_and(|there| matches!(there.view.connection, Connection::Connected { .. }))
     }
 
     /// Keeps the session of a machine that was connected to from a linked thread; `thread` is
@@ -738,10 +774,7 @@ impl App {
         let Some((machine, thread)) = wanted else {
             return false;
         };
-        let connected = self
-            .server_screen(&machine)
-            .is_some_and(|there| matches!(there.view.connection, Connection::Connected { .. }));
-        if connected {
+        if self.connected_to(&machine) {
             self.open_there(&machine, tx, |main| main.open_thread(&thread));
         } else if let Some(main) = self.main_mut() {
             main.open_if_linked(machine, thread);

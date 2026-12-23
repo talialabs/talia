@@ -490,12 +490,15 @@ task).
   "Connect to interact" asks for a pairing (`peerLinks.pairClient`), pairs with
   the first address that answers as that machine and opens the thread there;
   else it opens the pairing screen with the address filled in, or says why it
-  cannot. A thread that moved to a machine this app is not paired with is
-  followed there by itself, and the pairing is tried once. A saved address is
-  replaced only on the person's word. Not built: the web app's full-window form
-  of this view (`/linked/…`, "Open subagents and side chats in: Main view",
-  "Open in main view"), and going by itself to where a thread moved on a machine
-  this app is connected to ("Open on …" does it).
+  cannot. A saved address is replaced only on the person's word.
+- The open thread that moved is followed by itself (`follow_moved`): to the
+  machine where this app is connected to it, and on a machine it is not paired
+  with into the view above, where the pairing is tried once. Coming back by the
+  list of machines shows the copy that was left, with "Open on …"; choosing the
+  thread again follows again. A paired machine that does not answer is not
+  followed (the web app shows it over the link).
+- Not built: the web app's full-window form of the linked view (`/linked/…`,
+  "Open subagents and side chats in: Main view", "Open in main view").
 - A dot in a row says that the subagent has a tab beside this thread.
 - A workspace's usage limit offers "Copy request for admin" under the
   conversation (`banners_view.rs`).
