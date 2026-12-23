@@ -13,6 +13,7 @@ pub mod access;
 pub mod acp_registry;
 pub mod activity;
 pub mod alerts;
+pub mod app_sign_in;
 pub mod appearance;
 pub mod archive;
 pub mod attached;
