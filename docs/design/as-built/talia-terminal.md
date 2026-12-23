@@ -34,3 +34,8 @@
 - Archiving queues `terminal.cleanup` too, not only deleting.
 - Upstream limits the history in bytes but the sanitizer's pending text in UTF-16 units.
 - A shell that has just started prints its prompt, which counts as activity: closing idle shells right after a start keeps it.
+
+## What the redesigned web app reads
+
+- `lastCommandExitCode` of a terminal, from the shell integration's marks
+  (OSC 133;D and 633;D). A shell without the integration says nothing.

@@ -5,8 +5,8 @@
 
 Only for a machine to throw away. It refuses to run where T3 Code or talia is
 installed. The home, the data and the program are temporary; the unit is the
-real one, because systemd reads units from one place. It turns lingering on
-with `sudo` while it runs, if it was off.
+real one, because systemd reads units from one place. If lingering was off,
+`install` turns it on, and this off again with `sudo`.
 """
 import argparse, json, os, re, shutil, signal, sqlite3, subprocess, sys, tempfile, time, urllib.request
 
@@ -83,13 +83,18 @@ def talia(*words, inside=None):
     return run(command, env=env, cwd=top)
 
 
-def package(commit):
+def make(commit, program=None):
     folder = f"{top}/package-{commit}"
     os.makedirs(folder)
-    shutil.copy(arguments.binary, f"{folder}/talia")
+    shutil.copy(program or arguments.binary, f"{folder}/talia")
     shutil.copytree(arguments.web, f"{folder}/web")
     with open(f"{folder}/VERSION", "w") as file:
         file.write(f"talia {commit}\nweb app of the trial\n")
+    return folder
+
+
+def package(commit):
+    folder = make(commit)
     said = run([f"{ROOT}/scripts/install", folder, "--home", home])
     check(f"scripts/install {commit}", said.returncode == 0, said.stderr)
     return said.stdout
@@ -138,11 +143,6 @@ try:
     package("1111111")
     install = ["service", "install", "--base-dir", data, "--port", str(PORT)]
 
-    if not lingered:
-        said = talia(*install)
-        check("refused without lingering, with the command", said.returncode == 1 and "sudo loginctl enable-linger" in said.stderr, said)
-        subprocess.run(["sudo", "-n", "loginctl", "enable-linger", uid], check=True)
-
     hand = subprocess.Popen([app, "serve", "--base-dir", data, "--port", str(PORT)], env={"HOME": home, "PATH": os.environ["PATH"]},
                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     until("a talia by hand", answers)
@@ -163,6 +163,7 @@ try:
     print(said.stdout, flush=True)
     check("install", said.returncode == 0 and "runs as a service now" in said.stdout, said)
     check("it answers", answers())
+    check("it runs while nobody is signed in", lingers())
     check("enabled for boot", systemctl("is-enabled", UNIT) == "enabled" and os.path.islink(f"{units}/default.target.wants/{UNIT}"))
     warnings = run(["systemd-analyze", "--user", "verify", f"{units}/{UNIT}"]).stderr
     check("systemd finds nothing wrong with the unit", UNIT not in warnings, warnings)
@@ -209,6 +210,59 @@ try:
     check("restart takes the newer version", "Version:  talia 2222222" in said.stdout and "Before:   talia 1111111" in said.stdout, said)
     until("the turn goes on and ends", lambda: went_on("t1"))
     check("the turn went on after the restart", True)
+
+    # A version that is installed and does not start, while an agent works.
+    with open(f"{top}/broken", "w") as file:
+        file.write('#!/bin/sh\ncase $1 in\n  --version) cat "$(dirname "$0")/VERSION" ;;\n  --help) echo "talia service" ;;\n'
+                   '  *) echo "this version is broken" >&2; exit 1 ;;\nesac\n')
+    os.chmod(f"{top}/broken", 0o755)
+    turn("t3")
+    said = talia("service", "update", make("3333333", f"{top}/broken"))
+    print(said.stderr, flush=True)
+    check("a version that does not start makes room for the one before", said.returncode == 1 and "this version is broken" in said.stderr
+          and "talia 2222222, web app of the trial runs again" in said.stderr and answers(), said)
+    check("which is the installed one again", "Another version" not in talia("service", "status").stdout)
+    until("the turn goes on and ends after the way back", lambda: went_on("t3"))
+    said = talia("service", "update", make("4444444"))
+    print(said.stdout, flush=True)
+    check("update installs a package and runs it", said.returncode == 0 and "Version:  talia 4444444" in said.stdout
+          and "Before:   talia 2222222" in said.stdout and answers(), said)
+
+    # A version that migrates the database, as a server does it, and then fails.
+    def last():
+        return sqlite3.connect(f"file:{data}/userdata/statev2.sqlite?mode=ro", uri=True).execute(
+            "SELECT MAX(migration_id) FROM effect_sql_migrations").fetchone()[0]
+    has = last()
+    check("the program names its last migration", talia("service", "last-migration").stdout == f"{has}\n")
+    with open(f"{top}/migrates", "w") as file:
+        file.write(f"""#!/usr/bin/env python3
+import os, sqlite3, sys
+if sys.argv[1] == "--version":
+    print(open(os.path.join(os.path.dirname(os.path.realpath(__file__)), "VERSION")).read(), end="")
+elif sys.argv[1] == "--help":
+    print("talia service")
+elif sys.argv[1] == "service":
+    print({has + 1})
+else:
+    database = "{data}/userdata/statev2.sqlite"
+    live, copy = sqlite3.connect(database), sqlite3.connect(database + ".before-{has + 1}")
+    if live.execute("SELECT MAX(migration_id) FROM effect_sql_migrations").fetchone()[0] == {has}:
+        live.backup(copy)
+        live.execute("INSERT INTO effect_sql_migrations (migration_id, name) VALUES ({has + 1}, 'OfTheTrial')")
+        live.commit()
+    print("migrated, and broken", file=sys.stderr)
+    os._exit(1)
+""")
+    os.chmod(f"{top}/migrates", 0o755)
+    turn("t4")
+    said = talia("service", "update", make("5555555", f"{top}/migrates"))
+    print(said.stderr, flush=True)
+    check("the database from before is back with the version from before", said.returncode == 1 and "the one from before is back" in said.stderr
+          and "talia 4444444, web app of the trial runs again" in said.stderr and answers() and last() == has, said)
+    until("the turn goes on and ends with the database from before", lambda: went_on("t4"))
+    said = talia("service", "status").stdout
+    print(said, flush=True)
+    check("status names the database that is kept", "Kept: the database of an update that failed" in said, said)
 
     turn("t2")
     before = show("MainPID")

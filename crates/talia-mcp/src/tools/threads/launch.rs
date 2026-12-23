@@ -19,9 +19,8 @@ use talia_prims::js;
 use talia_provider::McpCapability;
 
 use super::grouping::SpawnGroups;
-use super::links::thread_link;
+use super::links::thread_link_for;
 use super::notice::Launched;
-use super::starting;
 use super::{Services, output};
 use crate::caller::Caller;
 use crate::tool::{Tool, ToolCall, ToolError, ToolOutput};
@@ -319,7 +318,7 @@ impl Launch {
             return default;
         };
         let now = self.services.env.get().clock.now_millis();
-        starting::with_room(
+        talia_rules::model_with_room(
             &settings.current(),
             project,
             &accounts.current(),
@@ -345,7 +344,7 @@ impl Launch {
             .filter(|selection| {
                 let chosen = selection.as_ref().zip(project);
                 chosen.is_none_or(|(chosen, project)| {
-                    starting::offered(&settings, project.id.as_str(), chosen)
+                    talia_rules::project_model_offered(&settings, project.id.as_str(), chosen)
                 })
             });
         let runtime = own.and_then(|own| own.default_runtime_mode);
@@ -590,7 +589,7 @@ impl Launch {
         let environment = services.environment_id().await?;
         let id = thread["id"].as_str().unwrap_or_default();
         let title = thread["title"].as_str().unwrap_or_default();
-        let link = thread_link(environment, id, title);
+        let link = thread_link_for(caller, environment, id, title);
         if let Some(delegated) = notify
             && let Some(own) = own
             && let Some(run) = run.and_then(|run| run["id"].as_str())

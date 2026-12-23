@@ -1,0 +1,289 @@
+//! The user's service manager: systemd, or launchd on a Mac.
+
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::time::Duration;
+
+use talia_prims::timeout;
+use tokio::process::Command;
+
+use crate::launchd::Launchd;
+use crate::systemd::Systemd;
+use crate::unit::{self, LABEL, UNIT};
+use crate::{Around, Install, Refused, shown};
+
+/// For what only asks or tells.
+pub const SHORT: Duration = Duration::from_secs(20);
+/// Longer than the service gives the server to stop, so that the manager's
+/// answer comes first.
+pub const STOP: Duration = Duration::from_secs(120);
+
+pub struct Ran {
+    pub ok: bool,
+    pub said: String,
+    pub complained: String,
+}
+
+/// None when there is no such program.
+pub async fn run(
+    around: &Around,
+    program: &str,
+    arguments: &[&str],
+    limit: Duration,
+) -> Result<Option<Ran>, Refused> {
+    let mut command = Command::new(program);
+    command
+        .args(arguments)
+        .env("LC_ALL", "C")
+        .stdin(Stdio::null())
+        .kill_on_drop(true);
+    if let Some(path) = &around.path {
+        command.env("PATH", path);
+    }
+    // A shell that did not come from a login has it unset, and `systemctl
+    // --user` finds the manager by it. The folder comes with the manager.
+    let usual = || Some(PathBuf::from(format!("/run/user/{}", around.uid)));
+    let folder = around.runtime_dir.clone();
+    if let Some(folder) = folder.or_else(|| usual().filter(|folder| folder.is_dir())) {
+        command.env("XDG_RUNTIME_DIR", folder);
+    }
+    let what = || format!("{program} {}", arguments.join(" "));
+    let Some(output) = timeout(&*around.clock, limit, command.output()).await else {
+        return Err(Refused(format!(
+            "`{}` did not answer in {} seconds.",
+            what(),
+            limit.as_secs()
+        )));
+    };
+    match output {
+        Ok(output) => Ok(Some(Ran {
+            ok: output.status.success(),
+            said: String::from_utf8_lossy(&output.stdout).into_owned(),
+            complained: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+        })),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(Refused(format!("Could not run `{}`: {error}", what()))),
+    }
+}
+
+/// What the manager says of the unit.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct State {
+    /// `active`, `activating`, `deactivating`, `failed`, `inactive`.
+    pub active: String,
+    /// More exactly: `auto-restart` between an end and the next try.
+    pub sub: String,
+    /// The process of the server, while there is one.
+    pub pid: Option<u32>,
+    /// Why it ended: `exit-code`, `signal`, `oom-kill`, `start-limit-hit`, …
+    pub result: String,
+    pub exit_status: String,
+    /// When the process was started, in the machine's own time.
+    pub since: String,
+    /// The same in milliseconds since 1970, if it was ever started.
+    pub since_millis: Option<i64>,
+    /// How often it was started again by itself.
+    pub restarts: u32,
+    /// Whether it starts with the machine.
+    pub enabled: bool,
+}
+
+impl State {
+    /// Whether the manager has work with it: it runs, or starts, or stops.
+    pub fn is_up(&self) -> bool {
+        !matches!(self.active.as_str(), "" | "inactive" | "failed")
+    }
+}
+
+/// Where the file of the service is when the manager does not say.
+pub fn usual_unit(around: &Around) -> PathBuf {
+    if around.launchd {
+        let agents = around.home.join("Library/LaunchAgents");
+        return agents.join(format!("{LABEL}.plist"));
+    }
+    let config = around.config_home.clone();
+    let config = config.unwrap_or_else(|| around.home.join(".config"));
+    config.join("systemd/user").join(UNIT)
+}
+
+/// The user's manager cannot be asked.
+pub struct Unreachable {
+    pub why: Refused,
+    /// False on a machine without one.
+    pub has_manager: bool,
+}
+
+/// The user's manager, which answered.
+pub enum Manager<'a> {
+    Systemd(Systemd<'a>),
+    Launchd(Launchd<'a>),
+}
+
+macro_rules! ask {
+    ($manager:expr, $it:ident => $what:expr) => {
+        match $manager {
+            Manager::Systemd($it) => $what,
+            Manager::Launchd($it) => $what,
+        }
+    };
+}
+
+impl<'a> Manager<'a> {
+    pub async fn reach(around: &'a Around) -> Result<Self, Unreachable> {
+        Ok(if around.launchd {
+            Self::Launchd(Launchd::reach(around).await?)
+        } else {
+            Self::Systemd(Systemd::reach(around).await?)
+        })
+    }
+
+    pub fn unit(&self) -> PathBuf {
+        ask!(self, it => it.unit())
+    }
+
+    /// The text of [`Self::unit`].
+    pub fn render(&self, program: &Path, options: &Install) -> Result<String, Refused> {
+        match self {
+            Self::Systemd(_) => unit::render(program, options),
+            Self::Launchd(launchd) => unit::render_plist(program, options, launchd.home()),
+        }
+    }
+
+    /// Whether the user's services run while the user is not signed in. Those
+    /// of a Mac do not, and nothing changes that without `sudo`: no reason to
+    /// refuse.
+    pub async fn lingers(&self) -> Result<bool, Refused> {
+        match self {
+            Self::Systemd(systemd) => systemd.lingers().await,
+            Self::Launchd(_) => Ok(true),
+        }
+    }
+
+    /// When it starts by itself.
+    pub fn starts(&self) -> &'static str {
+        match self {
+            Self::Systemd(_) => "with the machine",
+            Self::Launchd(_) => "when you sign in to this Mac",
+        }
+    }
+
+    pub async fn state(&self) -> Result<State, Refused> {
+        ask!(self, it => it.state().await)
+    }
+
+    /// Whether the server is among the parents of this process. systemd has a
+    /// better answer, its control group.
+    pub async fn has_below(&self, process: u32) -> bool {
+        match self {
+            Self::Systemd(_) => false,
+            Self::Launchd(launchd) => launchd.has_below(process).await,
+        }
+    }
+
+    /// Makes the manager read the file again. launchd does that at each start.
+    pub async fn reload(&self) -> Result<(), Refused> {
+        match self {
+            Self::Systemd(systemd) => systemd.reload().await,
+            Self::Launchd(_) => Ok(()),
+        }
+    }
+
+    pub async fn enable(&self) -> Result<(), Refused> {
+        ask!(self, it => it.enable().await)
+    }
+
+    /// Starts it with what the file says, after a stop if it runs. Goes on when
+    /// it ends whoever asks.
+    pub async fn restart(&self) -> Result<(), Refused> {
+        ask!(self, it => it.restart().await)
+    }
+
+    pub async fn stop(&self) -> Result<(), Refused> {
+        ask!(self, it => it.stop().await)
+    }
+
+    /// Stops it and takes it out of what starts by itself, for good once the
+    /// file is gone.
+    pub async fn disable(&self) -> Result<(), Refused> {
+        match self {
+            Self::Systemd(systemd) => systemd.disable().await,
+            Self::Launchd(launchd) => launchd.stop().await,
+        }
+    }
+
+    /// Forgets how it ended, which is all that is left without a file.
+    pub async fn forget(&self) {
+        if let Self::Systemd(systemd) = self {
+            systemd.forget().await;
+        }
+    }
+
+    /// What the server itself has written to its output last, from `since` on:
+    /// one that ends before it has a log file says why there.
+    pub async fn last_words(&self, options: &Install, since: Option<i64>) -> Vec<String> {
+        match self {
+            Self::Systemd(systemd) => systemd.last_words(since).await,
+            // Emptied before each start.
+            Self::Launchd(launchd) => launchd.last_words(options),
+        }
+    }
+
+    /// Where somebody can look when nothing says why.
+    pub fn look(&self, around: &Around, options: &Install) -> String {
+        match self {
+            Self::Systemd(_) => format!("Look with `journalctl --user --unit {UNIT}`."),
+            Self::Launchd(_) => {
+                let log = unit::output_file(&options.base_dir);
+                format!("Look into {}.", shown(&around.home, &log))
+            }
+        }
+    }
+
+    /// What becomes of lines that somebody added to the file.
+    pub fn own_lines(&self) -> String {
+        match self {
+            Self::Systemd(_) => format!(
+                "Lines of your own belong into `systemctl --user edit {UNIT}`: those are kept."
+            ),
+            Self::Launchd(_) => {
+                "launchd has no other place for lines of your own: add them again.".to_owned()
+            }
+        }
+    }
+}
+
+/// The last lines, without the list of options that follows a wrong one.
+pub fn last_sentences(said: &str) -> Vec<String> {
+    let mut lines: Vec<&str> = said
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    if let Some(usage) = lines.iter().rposition(|line| line.starts_with("Usage: ")) {
+        lines.truncate(usage);
+        // Each try says the same.
+        return lines
+            .last()
+            .map(|line| (*line).to_owned())
+            .into_iter()
+            .collect();
+    }
+    let last = lines.len().saturating_sub(3);
+    lines
+        .split_off(last)
+        .into_iter()
+        .map(str::to_owned)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_wrong_option_is_not_buried_under_the_list() {
+        let said = "no port\n\nUsage: talia\n  --port\nno port\n\nUsage: talia\n  --port\n";
+        assert_eq!(last_sentences(said), ["no port"]);
+        assert_eq!(last_sentences("a\nb\nc\nd\n"), ["b", "c", "d"]);
+        assert!(last_sentences("").is_empty());
+    }
+}

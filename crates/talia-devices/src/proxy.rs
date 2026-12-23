@@ -19,7 +19,6 @@ use talia_app::ClientSession;
 use talia_auth::{Connection, SessionCheck, TicketUse};
 use talia_prims::UuidSource;
 use tokio::io::{AsyncRead, AsyncWrite};
-use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
 use tokio_rustls::rustls::ClientConfig;
 use tokio_rustls::rustls::pki_types::ServerName;
@@ -578,8 +577,9 @@ async fn dial(
         url::Host::Ipv4(address) => address.to_string(),
         url::Host::Ipv6(address) => address.to_string(),
     };
-    let port = target.port_or_known_default().ok_or("no port")?;
-    let tcp = TcpStream::connect((host.as_str(), port))
+    // Through the environment's proxy, as upstream's `WebSocket` goes.
+    let address = upstream.url.parse().map_err(|_| "no usable address")?;
+    let tcp = talia_net::dial(talia_tls::client_config_or_none(), address)
         .await
         .map_err(|error| error.to_string())?;
     let wire: Box<dyn Wire> = if target.scheme() == "wss" {

@@ -168,9 +168,10 @@ fn open(app: &mut App, tx: &mut Tx, link: &str) {
 /// Hands the page to the system and says so if that does not work. The link holds secrets of the
 /// attempt, so Rune keeps it out of its logs.
 fn launch(app: &mut App, tx: &mut Tx, link: &str) {
-    let asked = tx.open_url_redacted_then(link, |app: &mut App, result, _| {
-        if let (Err(_), Some(main)) = (result, app.main_mut()) {
-            main.sign_in_failed_to(NOT_OPENED);
+    let asked_from = app.place();
+    let asked = tx.open_url_redacted_then(link, move |app: &mut App, result, _| {
+        if result.is_err() {
+            app.browser_did_not_open(&asked_from, NOT_OPENED);
         }
     });
     if let (Err(_), Some(main)) = (asked, app.main_mut()) {
@@ -639,6 +640,7 @@ fn sign_in_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Vec<El> {
         .children(main.sign_in_problem().map(|problem| alert(look, problem)))
         .child(
             row()
+                .key("sign-in-foot")
                 .gap(8.0)
                 .items_center()
                 .children(leading)

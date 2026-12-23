@@ -1,0 +1,264 @@
+#!/usr/bin/env python3
+"""Tries `talia service` on the real launchd of this Mac, and removes everything again:
+
+  crates/talia-service/tests/trial/run-mac --binary <talia> --fake-claude <fake-claude>
+
+Only for a machine to throw away, with a user signed in at its screen
+(GitHub's are). Home, data and program are temporary, the job's file too:
+launchd takes one from any folder. Needs node 22 or newer.
+"""
+import argparse, json, os, re, shutil, signal, sqlite3, subprocess, sys, tempfile, time, urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, "../../../.."))
+SECRET = "a secret of this trial"
+PORT = 4811
+LABEL = "dev.talialabs.talia.service"
+DOMAIN = f"gui/{os.getuid()}"
+JOB = f"{DOMAIN}/{LABEL}"
+
+parser = argparse.ArgumentParser()
+parser.add_argument("--binary", required=True)
+parser.add_argument("--fake-claude", required=True)
+arguments = parser.parse_args()
+
+
+def run(command, **more):
+    return subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True, **more)
+
+
+def job():
+    """What launchd says of it, or None."""
+    said = run(["launchctl", "print", JOB])
+    return None if said.returncode else dict(re.findall(r"^\t([a-z ]+) = (.*)$", said.stdout, re.M))
+
+
+def pid():
+    return int((job() or {}).get("pid", 0))
+
+
+def check(what, ok, more=""):
+    print(f"{'ok  ' if ok else 'FAIL'} {what}", flush=True)
+    if not ok:
+        print(more)
+        for log in ["service.log", "talia.log"]:
+            print(f"--- {log}\n" + run(["tail", "-n", "40", f"{data}/userdata/logs/{log}"]).stdout)
+        raise SystemExit(1)
+
+
+def until(what, done, seconds=60):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        found = done()
+        if found:
+            return found
+        time.sleep(0.3)
+    check(what, False, f"not in {seconds} seconds\n{talia('service', 'status').stdout}")
+
+
+if job() is not None or os.path.lexists(os.path.expanduser("~/.local/share/talia-app")):
+    sys.exit("This Mac is somebody's: talia is on it.")
+# As `lsof` says it: /var is a link.
+top = os.path.realpath(tempfile.mkdtemp(prefix="talia-service-trial-"))
+home, data = f"{top}/home", f"{top}/a data & folder"
+app = f"{home}/.local/share/talia-app/talia"
+plist = f"{home}/Library/LaunchAgents/{LABEL}.plist"
+hand = None
+
+
+def talia(*words):
+    return run([app, *words], env={"HOME": home, "PATH": os.environ["PATH"]}, cwd=top)
+
+
+def make(commit, program=None):
+    folder = f"{top}/package-{commit}"
+    os.makedirs(f"{folder}/web")
+    shutil.copy(program or arguments.binary, f"{folder}/talia")
+    with open(f"{folder}/web/index.html", "w") as file:
+        file.write("<title>talia</title>")
+    with open(f"{folder}/VERSION", "w") as file:
+        file.write(f"talia {commit}\nweb app of the trial\n")
+    return folder
+
+
+def package(commit):
+    said = run([f"{ROOT}/scripts/install", make(commit), "--home", home])
+    check(f"scripts/install {commit}", said.returncode == 0, said.stderr)
+    return said.stdout
+
+
+def program(name, text):
+    with open(f"{top}/{name}", "w") as file:
+        file.write(text)
+    os.chmod(f"{top}/{name}", 0o755)
+    return f"{top}/{name}"
+
+
+def answers():
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/", timeout=3) as page:
+            return page.status == 200
+    except OSError:
+        return False
+
+
+def rows(query):
+    database = sqlite3.connect(f"file:{data.replace(' ', '%20')}/userdata/statev2.sqlite?mode=ro", uri=True)
+    try:
+        return [json.loads(row[0]) for row in database.execute(query)]
+    except sqlite3.Error:
+        return []
+    finally:
+        database.close()
+
+
+def turn(thread):
+    said = run(["node", f"{HERE}/turn.mjs", str(PORT), SECRET, f"{top}/project", thread])
+    check(f"a turn begins in {thread}", said.returncode == 0, said)
+    item = "SELECT payload_json FROM orchestration_events WHERE event_type = 'turn-item.updated'"
+    until("the agent works", lambda: [i for i in rows(item) if i["threadId"] == thread and i["type"] == "command_execution"
+                                      and i["status"] == "running"])
+
+
+def went_on(thread):
+    runs = "SELECT payload_json FROM orchestration_events WHERE event_type IN ('run.created', 'run.updated') ORDER BY sequence"
+    return [r for r in rows(runs) if r["threadId"] == thread and r.get("restartContinuationOfRunId") and r["status"] == "completed"]
+
+
+def types(line, file):
+    """Runs a command in a terminal of the web app, which is inside talia; gives what it says once it has ended."""
+    said = run(["node", f"{HERE}/turn.mjs", str(PORT), SECRET, f"{top}/project", "t1", f"{line} > '{file}' 2>&1; echo \"exit $?\" >> '{file}'"])
+    check("a line is typed in a terminal", said.returncode == 0, said)
+
+
+def text(path):
+    try:
+        with open(path) as file:
+            return file.read()
+    except OSError:
+        return ""
+
+
+try:
+    for folder in [f"{top}/tools", f"{top}/project", f"{data}/userdata", home]:
+        os.makedirs(folder)
+    shutil.copy(arguments.fake_claude, f"{top}/tools/claude")
+    for profile in [".zprofile", ".bash_profile"]:
+        with open(f"{home}/{profile}", "w") as file:
+            file.write(f'export PATH="{top}/tools:$PATH"\n')
+    environment = f"HOME={home}\nTALIA_TEST_SESSION='{SECRET}'\nTALIA_MODEL_MANIFEST_URL=\n"
+    with open(f"{data}/service.env", "w") as file:
+        file.write(environment)
+    with open(f"{data}/userdata/settings.json", "w") as file:
+        json.dump({"textGenerationModelSelection": {"instanceId": "claudeAgent", "model": "claude-haiku-4-5"}}, file)
+    package("1111111")
+    install = ["service", "install", "--base-dir", data, "--port", str(PORT)]
+
+    hand = subprocess.Popen([app, "serve", "--base-dir", data, "--port", str(PORT)], env={"HOME": home, "PATH": os.environ["PATH"]},
+                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    until("a talia by hand", answers)
+    said = talia(*install)
+    check("refused while another talia has the data", said.returncode == 1 and f"Another talia (process {hand.pid}" in said.stderr, said)
+    hand.send_signal(signal.SIGINT)
+    hand.wait(30)
+    check("nothing was installed by a refusal", not os.path.exists(plist) and job() is None)
+
+    said = talia(*install)
+    print(said.stdout, said.stderr, flush=True)
+    check("install", said.returncode == 0 and "runs as a service now" in said.stdout, said)
+    check("it answers", answers())
+    check("the file is one for launchd", run(["plutil", "-lint", plist]).returncode == 0)
+    said = talia("service", "status")
+    print(said.stdout, said.stderr, flush=True)
+    check("status", "talia runs since " in said.stdout and "Version:  talia 1111111" in said.stdout, said)
+    environ = run(["ps", "-Eww", "-o", "command=", "-p", str(pid())]).stdout
+    check("it has its variables and the PATH of a login shell", f"HOME={home}" in environ and f"PATH={top}/tools:" in environ, environ)
+
+    before = pid()
+    said = talia(*install, "--host", "192.0.2.1")
+    check("an address that the machine lacks is refused, and the service goes on",
+          said.returncode == 1 and "does not have the address" in said.stderr and pid() == before, said)
+
+    turn("t1")
+    package("2222222")
+    said = talia("service", "status")
+    check("status sees the newer version", "Another version is installed: talia 2222222" in said.stdout, said)
+    said = talia("service", "restart")
+    print(said.stdout, said.stderr, flush=True)
+    check("restart takes the newer version", "Version:  talia 2222222" in said.stdout and "Before:   talia 1111111" in said.stdout, said)
+    until("the turn goes on and ends", lambda: went_on("t1"))
+    check("the turn went on after the restart", True)
+
+    broken = program("broken", '#!/bin/sh\ncase $1 in\n  --version) cat "$(dirname "$0")/VERSION" ;;\n  --help) echo "talia service" ;;\n'
+                               '  *) echo "this version is broken" >&2; exit 1 ;;\nesac\n')
+    turn("t3")
+    said = talia("service", "update", make("3333333", broken))
+    print(said.stdout, said.stderr, flush=True)
+    check("a version that does not start makes room for the one before", said.returncode == 1 and "this version is broken" in said.stderr
+          and "talia 2222222, web app of the trial runs again" in said.stderr and answers(), said)
+    until("the turn goes on and ends after the way back", lambda: went_on("t3"))
+    said = talia("service", "update", make("4444444"))
+    print(said.stdout, said.stderr, flush=True)
+    check("update installs a package and runs it", said.returncode == 0 and "Version:  talia 4444444" in said.stdout
+          and "Before:   talia 2222222" in said.stdout and answers(), said)
+
+    turn("t2")
+    before = pid()
+    os.kill(before, signal.SIGKILL)
+    until("back after kill -9", lambda: pid() not in (0, before) and answers())
+    until("ready again", lambda: "talia runs since " in talia("service", "status").stdout)
+    said = talia("service", "status").stdout
+    check("back after kill -9, and status says so", "was started again 1 time;" in said, said)
+    until("the turn goes on and ends after kill -9", lambda: went_on("t2"))
+    check("the turn went on after kill -9 in the middle of it", True)
+
+    # Inside talia: the restart outlives whoever asked for it, also with a file that changed.
+    before = pid()
+    types(f"'{app}' service uninstall", f"{top}/said")
+    until("an answer", lambda: "exit " in text(f"{top}/said"))
+    check("uninstall is refused inside", "runs inside talia" in text(f"{top}/said") and pid() == before, text(f"{top}/said"))
+    types(f"'{app}' service install --base-dir '{data}' --port {PORT} --log-level debug", f"{top}/said")
+    until("restarted from inside", lambda: pid() not in (0, before) and answers())
+    print("from inside:", text(f"{top}/said"), flush=True)
+    check("with what was asked", "debug" in run(["ps", "-ww", "-o", "command=", "-p", str(pid())]).stdout)
+
+    with open(f"{data}/service.env", "a") as file:
+        file.write("T3CODE_MODE=broken\n")
+    said = talia("service", "restart")
+    check("a restart that fails says why", said.returncode == 1 and "T3CODE_MODE: broken" in said.stderr, said)
+    said = talia("service", "status").stdout
+    print(said, flush=True)
+    check("and so does the status", "is started again in a few seconds" in said and "T3CODE_MODE: broken" in said, said)
+    with open(f"{data}/service.env", "w") as file:
+        file.write(environment)
+    said = talia("service", "restart")
+    check("restart after the repair", "talia runs again." in said.stdout, said)
+
+    server = pid()
+    said = talia("service", "stop")
+    print(said.stdout, flush=True)
+    check("stop", job() is None and run(["ps", "-p", str(server)]).returncode == 1, said)
+    check("status after a stop", talia("service", "status").stdout.startswith("talia is stopped."))
+    time.sleep(8)
+    check("it stays stopped", not answers() and job() is None)
+    run(["launchctl", "disable", JOB])
+    said = talia("service", "status").stdout
+    check("status sees that somebody disabled it", "somebody has disabled it" in said, said)
+    said = talia("up", "--lan", "--yes", "--base-dir", data)
+    print(said.stdout, said.stderr, flush=True)
+    check("up starts it again and opens it", said.returncode == 0 and "Warning: talia serves your local networks" in said.stdout, said)
+
+    check("no secret in the file", SECRET not in text(plist))
+    logged = text(f"{data}/userdata/logs/service.log")
+    check("no way in and no secret in what it prints", not re.search("token|/pair#", logged, re.I) and SECRET not in logged, logged)
+    said = talia("service", "uninstall")
+    print(said.stdout, flush=True)
+    check("uninstall leaves nothing", said.returncode == 0 and not os.path.exists(plist) and job() is None, said)
+    check("no process is left", not run(["pgrep", "-f", top]).stdout.replace(str(os.getpid()), "").strip(), run(["pgrep", "-lf", top]).stdout)
+    print("PASS")
+finally:
+    if hand and hand.poll() is None:
+        hand.kill()
+    run(["launchctl", "bootout", JOB])
+    run(["launchctl", "enable", JOB])
+    shutil.rmtree(top, ignore_errors=True)

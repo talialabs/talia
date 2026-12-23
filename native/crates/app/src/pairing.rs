@@ -4,13 +4,27 @@ use rune::{El, Tx, col, text};
 use rune_kit::{Button, ButtonVariant, TextInput};
 
 use crate::app::{App, Pairing, Phase, Screen};
-use crate::look::{HEADING, SMALL, TINY};
+use crate::environments;
+use crate::look::{HEADING, Look, SMALL, SMALL_MEDIUM, TINY};
 
 pub const FIELD: &str = "link";
 
 pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
     let look = app.look(dark);
     let asking = pairing.phase == Phase::Asking;
+    // With a server already paired this is where another one is added.
+    let more = app.can_go_back();
+    let (title, words) = if more {
+        (
+            "Add environment",
+            "Pair another environment to this client. Start it with “talia serve” and paste the link after “Pairing URL:”.",
+        )
+    } else {
+        (
+            "Connect to your server",
+            "Start it with “talia serve” and paste the link after “Pairing URL:”.",
+        )
+    };
     let field = TextInput::new(&pairing.link)
         .label("Pairing link")
         .placeholder("http://127.0.0.1:4773/pair#token=…")
@@ -24,15 +38,57 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
         .build(&look.kit)
         .key(FIELD);
     let problem = match &pairing.phase {
-        Phase::Refused(reason) => Some(
-            text(reason.as_str())
-                .role("alert")
-                .font(TINY)
-                .color(look.failed)
-                .wrap(),
-        ),
-        Phase::Editing | Phase::Asking => None,
+        Phase::Refused(reason) => Some(alert(look, reason)),
+        Phase::Editing
+        | Phase::Asking
+        | Phase::Opening
+        | Phase::Unopened { .. }
+        | Phase::Replace { .. } => None,
     };
+    let saved = match &pairing.phase {
+        Phase::Opening => Some(
+            text("Opening…")
+                .role("status")
+                .font(SMALL)
+                .color(look.muted),
+        ),
+        Phase::Unopened {
+            environment_id,
+            label,
+            words,
+        } => Some(unopened(app, dark, environment_id, label, words)),
+        _ => None,
+    };
+    let said = app.machines.said.as_deref().map(|words| alert(look, words));
+    let unsaved = app.machines.unsaved_words().map(|words| {
+        col()
+            .key("unkept")
+            .gap(8.0)
+            .child(alert(look, &words))
+            .child(
+                Button::new("Save again")
+                    .variant(ButtonVariant::Ghost)
+                    .on_press(|app: &mut App| app.save_again())
+                    .build(&look.kit)
+                    .key("save-again"),
+            )
+    });
+    // A server that cannot be opened is not gone back to.
+    let cancel = more && !matches!(pairing.phase, Phase::Unopened { .. });
+    let question = match &pairing.phase {
+        Phase::Replace { was, session, .. } => Some(replace(app, dark, was, &session.origin)),
+        _ => None,
+    };
+    let connect = question.is_none().then(|| {
+        Button::new(if asking { "Connecting…" } else { "Connect" })
+            .variant(ButtonVariant::Contrast)
+            .disabled(asking)
+            .on_press(|app: &mut App| app.pair())
+            .build(&look.kit)
+            .key("connect")
+    });
+    // The question has its own way out.
+    let connect_shown = connect.is_some();
     col()
         .w_full()
         .h_full()
@@ -49,27 +105,103 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
                 .radius(16.0)
                 .fill(look.raised)
                 .box_shadow(look.raised_shadow)
-                .child(
-                    text("Connect to your server")
-                        .role("heading")
-                        .font(HEADING)
-                        .color(look.text),
-                )
-                .child(
-                    text("Start it with “talia serve” and paste the link after “Pairing URL:”.")
-                        .font(SMALL.lh(19.0))
-                        .color(look.muted)
-                        .wrap(),
-                )
+                .child(text(title).role("heading").font(HEADING).color(look.text))
+                .child(text(words).font(SMALL.lh(19.0)).color(look.muted).wrap())
+                .children(saved)
+                .children(said)
+                .children(unsaved)
                 .child(field)
                 .children(problem)
-                .child(
-                    Button::new(if asking { "Connecting…" } else { "Connect" })
-                        .variant(ButtonVariant::Contrast)
-                        .disabled(asking)
-                        .on_press(|app: &mut App| app.pair())
+                .children(question)
+                .children(connect)
+                .children((cancel && connect_shown).then(|| {
+                    Button::new("Cancel")
+                        .variant(ButtonVariant::Ghost)
+                        .on_press(|app: &mut App, tx: &mut Tx| app.leave_pairing(tx))
                         .build(&look.kit)
-                        .key("connect"),
-                ),
+                        .key("cancel-pairing")
+                })),
+        )
+}
+
+fn alert(look: &Look, words: &str) -> El {
+    text(words)
+        .role("alert")
+        .font(TINY)
+        .color(look.failed)
+        .wrap()
+}
+
+/// A paired server that cannot be opened: why, what to do about it, and the other servers.
+fn unopened(app: &App, dark: bool, environment_id: &str, label: &str, words: &str) -> El {
+    let look = app.look(dark);
+    let (again, ask) = (environment_id.to_owned(), environment_id.to_owned());
+    let known = app.machines.known.iter();
+    let question = (app.machines.removing.as_deref() == Some(environment_id)).then(|| {
+        let machine =
+            { app.machines.known.iter() }.find(|one| one.environment_id == environment_id);
+        machine.map(|machine| environments::confirm(look, machine))
+    });
+    col()
+        .key("unopened")
+        .gap(8.0)
+        .child(text(label).font(SMALL_MEDIUM).color(look.text).truncate())
+        .child(alert(look, words))
+        .child(
+            Button::new("Try again")
+                .variant(ButtonVariant::Contrast)
+                .on_press(move |app: &mut App, tx: &mut Tx| app.try_again(&again, tx))
+                .build(&look.kit)
+                .key("try-again"),
+        )
+        .child(
+            Button::new("Remove from this device")
+                .variant(ButtonVariant::Ghost)
+                .on_press(move |app: &mut App| app.ask_to_remove(Some(&ask)))
+                .build(&look.kit)
+                .key("forget"),
+        )
+        .children(question.flatten())
+        .children(
+            { known.filter(|one| one.environment_id != environment_id) }.map(|machine| {
+                let id = machine.environment_id.clone();
+                Button::new(format!("Open {}", machine.label))
+                    .variant(ButtonVariant::Ghost)
+                    .on_press(move |app: &mut App, tx: &mut Tx| app.switch_machine(&id, tx))
+                    .build(&look.kit)
+                    .key(format!("open:{}", machine.environment_id))
+            }),
+        )
+}
+
+/// Asked before the address of a saved server is replaced.
+fn replace(app: &App, dark: bool, was: &str, now: &str) -> El {
+    let look = app.look(dark);
+    let words = format!(
+        "The server at {now} says it is the one saved with the address {was}. Replace that address only if you know that your server moved."
+    );
+    col()
+        .key("replace")
+        .gap(8.0)
+        .child(
+            text(words)
+                .role("alert")
+                .font(SMALL.lh(19.0))
+                .color(look.text)
+                .wrap(),
+        )
+        .child(
+            Button::new("Keep the old one")
+                .variant(ButtonVariant::Contrast)
+                .on_press(|app: &mut App| app.answer_replace(false))
+                .build(&look.kit)
+                .key("replace-cancel"),
+        )
+        .child(
+            Button::new("Replace the address")
+                .variant(ButtonVariant::Ghost)
+                .on_press(|app: &mut App| app.answer_replace(true))
+                .build(&look.kit)
+                .key("replace-confirm"),
         )
 }

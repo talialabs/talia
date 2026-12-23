@@ -7,7 +7,7 @@ use axum::http::request::Parts;
 use axum::response::Response;
 use rusqlite::Connection;
 use serde_json::Value;
-use talia_app::{ClientSession, HookError, RpcError};
+use talia_app::{BodyDeadline, ClientSession, HookError, Refusals, RpcError, Sender};
 use talia_prims::Random;
 use talia_store::{Store, WriteTx};
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -63,23 +63,51 @@ impl Auth {
 
     /// Who sent a request, by its cookie or its `Authorization` header.
     pub(crate) async fn check(&self, parts: &Parts) -> Result<Verified> {
+        let checked = self.credential(parts).await;
+        self.checked(parts, checked)
+    }
+
+    /// Lets the body of a request that may be here take its time, and logs why
+    /// a credential was refused.
+    fn checked(&self, parts: &Parts, checked: Result<Verified>) -> Result<Verified> {
+        match &checked {
+            Ok(_) => BodyDeadline::vouch_for(&parts.extensions),
+            // Whoever shows nothing, as every page does before it is paired, is
+            // not worth a line.
+            Err(AuthError::Missing) => {}
+            Err(error) => self.note(&self.core.refused, parts, error),
+        }
+        checked
+    }
+
+    fn note(&self, refusals: &Refusals, parts: &Parts, error: &AuthError) {
+        if let Some(reason) = error.reason() {
+            let from = Sender::of(&parts.headers, &parts.extensions);
+            refusals.note(&self.core.env.clock, reason, from);
+        }
+    }
+
+    /// Logs why a pairing code let nobody in.
+    pub(crate) fn unpaired(&self, parts: &Parts, error: &AuthError) {
+        self.note(&self.core.unpaired, parts, error);
+    }
+
+    async fn credential(&self, parts: &Parts) -> Result<Verified> {
         let credential = request::credential(parts, &self.core.cookies)
             .filter(|credential| !credential.token.is_empty())
             .ok_or(AuthError::Missing)?;
-        if credential.source.is_cookie() && !request::is_own_origin(parts) {
-            return Err(rejected(AuthError::Invalid("a page of another origin")));
+        let pages = self.core.setup.dev.as_deref();
+        if credential.source.is_cookie() && !request::is_own_origin(parts, pages) {
+            return Err(AuthError::Invalid("a page of another origin"));
         }
-        let session = self
-            .check_token(&credential.token)
-            .await
-            .map_err(rejected)?;
+        let session = self.check_token(&credential.token).await?;
         // talia checks no proofs, so it accepts nothing that calls for one. To
         // take such a token as a bearer token would undo what binding is for.
         if session.bound {
-            return Err(rejected(AuthError::Proof("a token bound to a key")));
+            return Err(AuthError::Proof("a token bound to a key"));
         }
         if request::has_dpop_token(parts) {
-            return Err(rejected(AuthError::Proof("a proof for an unbound token")));
+            return Err(AuthError::Proof("a proof for an unbound token"));
         }
         Ok(session)
     }
@@ -92,10 +120,14 @@ impl Auth {
         let Some(ticket) = ticket else {
             return self.check(parts).await;
         };
-        let claims = self.core.signer.ticket(ticket).map_err(rejected)?;
-        self.read(move |core, conn| core.verify_ticket(conn, &claims, route))
-            .await
-            .map_err(rejected)
+        let checked = match self.core.signer.ticket(ticket) {
+            Ok(claims) => {
+                self.read(move |core, conn| core.verify_ticket(conn, &claims, route))
+                    .await
+            }
+            Err(error) => Err(error),
+        };
+        self.checked(parts, checked)
     }
 
     /// Completes when the session is revoked or expires. `changes` was
@@ -140,14 +172,6 @@ async fn removed(changes: &mut UnboundedReceiver<Change>, id: &str) {
     }
     // The server is gone; so is whoever would revoke.
     std::future::pending().await
-}
-
-/// Logs why a credential was refused. The reasons are fixed texts.
-fn rejected(error: AuthError) -> AuthError {
-    if error.is_credential() {
-        tracing::warn!(reason = %error, "Rejected authenticated session credential.");
-    }
-    error
 }
 
 /// An open socket, as long as it is kept.

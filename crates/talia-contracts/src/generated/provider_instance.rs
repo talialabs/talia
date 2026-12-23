@@ -13,7 +13,7 @@ crate::branded_string!(
 );
 
 /// Upstream `ProviderInstanceConfig`, `packages/contracts/src/providerInstance.ts`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProviderInstanceConfig {
     pub driver: ProviderDriverKind,
     #[serde(rename = "displayName", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
@@ -29,9 +29,21 @@ pub struct ProviderInstanceConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub config: Option<serde_json::Value>,
 }
+impl std::fmt::Debug for ProviderInstanceConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ProviderInstanceConfig")
+            .field("driver", &self.driver)
+            .field("display_name", &self.display_name)
+            .field("accent_color", &self.accent_color)
+            .field("environment", &self.environment)
+            .field("enabled", &self.enabled)
+            .field("usage_access", &self.usage_access)
+            .finish_non_exhaustive()
+    }
+}
 
 /// Upstream `ProviderInstanceEnvironmentVariable`, `packages/contracts/src/providerInstance.ts`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProviderInstanceEnvironmentVariable {
     pub name: ProviderInstanceEnvironmentVariableName,
     /// Absent on the wire decodes to `""`.
@@ -44,6 +56,16 @@ pub struct ProviderInstanceEnvironmentVariable {
     pub value_redacted: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub secret: Option<SecretReference>,
+}
+impl std::fmt::Debug for ProviderInstanceEnvironmentVariable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ProviderInstanceEnvironmentVariable")
+            .field("name", &self.name)
+            .field("sensitive", &self.sensitive)
+            .field("value_redacted", &self.value_redacted)
+            .field("secret", &self.secret)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Upstream `ProviderInstanceEnvironmentVariableName`, `packages/contracts/src/providerInstance.ts`.

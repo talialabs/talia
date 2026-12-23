@@ -52,8 +52,7 @@ impl Tools<'_> {
                 self.session.origin, error.message
             ));
         };
-        // The server words an unknown or hidden tool exactly this way.
-        if code == INVALID_PARAMS && message == format!("Tool '{tool}' not found") {
+        if code == INVALID_PARAMS && message == CallError::unknown_words(tool) {
             return Failure::new(format!(
                 "This talia server has no {tool} tool. Update talia, then retry."
             ));
@@ -68,6 +67,20 @@ impl Tools<'_> {
         } else {
             format!("The server refused the request: {message}")
         })
+    }
+
+    /// [`Self::call`], with `None` for a server that lists no such tool: it
+    /// predates it, or hides it from this session.
+    pub(crate) async fn call_if_listed(
+        &mut self,
+        tool: &str,
+        arguments: Value,
+    ) -> Result<Option<Value>, Failure> {
+        let missing = self.call_failed(tool, CallError::unknown(tool));
+        match self.call(tool, arguments).await {
+            Err(failure) if failure.message == missing.message => Ok(None),
+            done => done.map(Some),
+        }
     }
 
     /// The structured content of a tool's answer.
@@ -333,9 +346,15 @@ fn request(line: &Line, around: &Around) -> Result<Request, Failure> {
     })
 }
 
-pub(crate) async fn run(line: &Line, around: &Around) -> Result<(), Failure> {
-    let request = request(line, around)?;
-    let base_dir = server::data_dir(around, line.get("base-dir"))?;
+/// `withThreadTools`: `work` with the tools of the server that runs on the
+/// data, in a session that names itself `label` and ends afterwards.
+pub(crate) async fn with_tools<T>(
+    around: &Around,
+    base_dir: Option<&str>,
+    label: &str,
+    work: impl AsyncFnOnce(&mut Tools<'_>) -> Result<T, Failure>,
+) -> Result<T, Failure> {
+    let base_dir = server::data_dir(around, base_dir)?;
     let Some(running) = server::running(&base_dir) else {
         return Err(Failure::new(format!(
             "No running talia server uses {}. Start talia, then retry.",
@@ -343,9 +362,8 @@ pub(crate) async fn run(line: &Line, around: &Around) -> Result<(), Failure> {
         )));
     };
     let origin = running.origin;
-    let purpose = Purpose::Agent("talia thread cli");
-    let base = &base_dir;
-    server::signed_in(around, base, purpose, |token, mut stop| async move {
+    let purpose = Purpose::Agent(label);
+    server::signed_in(around, &base_dir, purpose, |token, mut stop| async move {
         let clock = Arc::clone(&around.env.clock);
         let opened = Session::open(clock, origin.clone(), &token, "talia-thread-cli");
         let opened = async {
@@ -359,9 +377,18 @@ pub(crate) async fn run(line: &Line, around: &Around) -> Result<(), Failure> {
         let session = stop.or(opened).await?;
         let mut tools = Tools { session, around };
         // The session is closed also after a signal.
-        let outcome = stop.or(answer(&mut tools, line, request)).await;
+        let outcome = stop.or(work(&mut tools)).await;
         tools.session.end().await;
         outcome
+    })
+    .await
+}
+
+pub(crate) async fn run(line: &Line, around: &Around) -> Result<(), Failure> {
+    let request = request(line, around)?;
+    let label = "talia thread cli";
+    with_tools(around, line.get("base-dir"), label, async |tools| {
+        answer(tools, line, request).await
     })
     .await
 }
