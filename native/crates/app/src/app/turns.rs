@@ -127,6 +127,7 @@ impl Main {
         }
         self.cancel_queued_edit();
         self.turns.edit = None;
+        self.leave_quotes();
         let Some(thread) = self.thread() else {
             return;
         };
@@ -142,10 +143,10 @@ impl Main {
             thread,
             run: run.to_owned(),
             original: text.clone(),
-            aside: self.draft.text.to_string(),
+            aside: self.draft_words(),
             saving: false,
         });
-        self.draft.replace_text(text);
+        self.set_draft_words(&text);
     }
 
     /// Leaves the message as it was and puts the thread's own words back.
@@ -154,13 +155,26 @@ impl Main {
             return;
         }
         if let Some(edit) = self.turns.edit.take_if(|edit| !edit.saving) {
-            self.draft.replace_text(edit.aside);
+            self.leave_quotes();
+            self.set_draft_words(&edit.aside);
+        }
+    }
+
+    /// The thread's own words go back into the field, also while the edit is being saved: the
+    /// screen is replaced, and what the field holds goes with the thread.
+    pub(super) fn end_queued_edit(&mut self) {
+        if self.editing_queued().is_none() {
+            return;
+        }
+        if let Some(edit) = self.turns.edit.take() {
+            self.leave_quotes();
+            self.set_draft_words(&edit.aside);
         }
     }
 
     /// What Send does while a queued message is edited.
     pub(super) fn save_queued_edit(&mut self) {
-        let text = self.draft.text.trim().to_owned();
+        let text = self.draft_words().trim().to_owned();
         let Some(edit) = self.turns.edit.as_ref().filter(|edit| !edit.saving) else {
             return;
         };
@@ -200,11 +214,12 @@ impl Main {
         if self.editing_queued().is_none() {
             return;
         }
-        if let Some(edit) = &mut self.turns.edit {
-            let shown = self.draft.text.to_string();
-            self.draft
-                .replace_text(std::mem::replace(&mut edit.aside, shown));
-        }
+        let shown = self.draft_words();
+        let kept = self.turns.edit.as_mut();
+        let Some(taken) = kept.map(|edit| std::mem::replace(&mut edit.aside, shown)) else {
+            return;
+        };
+        self.set_draft_words(&taken);
     }
 
     /// The message started or was taken away from elsewhere: what was written anew is kept if
@@ -223,12 +238,12 @@ impl Main {
         let Some(edit) = self.turns.edit.take() else {
             return;
         };
-        let changed = self.draft.text.trim() != edit.original.trim();
+        let changed = self.draft_words().trim() != edit.original.trim();
         if changed && edit.aside.is_empty() {
             self.notice = Some("Your unsaved edit was kept in the composer.".to_owned());
             return;
         }
-        self.draft.replace_text(edit.aside);
+        self.set_draft_words(&edit.aside);
         if changed {
             self.notice = Some("Your unsaved edit was discarded.".to_owned());
         }

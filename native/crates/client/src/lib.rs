@@ -35,6 +35,7 @@ pub mod output;
 pub mod pages;
 pub mod pairing;
 pub mod places;
+pub mod quotes;
 pub mod read_aloud;
 pub mod requests;
 pub mod retry;
@@ -68,5 +69,5 @@ pub use client::{
 };
 pub use pairing::Pairing;
 pub use rpc::Refusal;
-pub use store::{Session, Store};
+pub use store::{Machine, Session, Store};
 pub use transport::Trust;

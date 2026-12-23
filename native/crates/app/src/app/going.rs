@@ -63,14 +63,15 @@ impl Main {
         self.park();
         // A queued message being edited leaves the field with its thread.
         self.swap_queued_edit();
-        let draft = self.draft.text.to_string();
+        self.leave_quotes();
+        let draft = self.draft_words();
         if let Some(old) = self.selected.take()
             && !draft.is_empty()
         {
             self.drafts.insert(old, draft);
         }
-        self.draft
-            .replace_text(self.drafts.remove(id).unwrap_or_default());
+        let kept = self.drafts.remove(id).unwrap_or_default();
+        self.set_draft_words(&kept);
         self.notice = None;
         self.open.clear();
         self.cards.clear();

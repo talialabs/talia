@@ -6,22 +6,20 @@ impl Main {
     /// What the button beside the field does: the next question, or the message.
     /// Puts a message that did not arrive back into its thread's field.
     pub(super) fn put_back(&mut self, thread: &str, text: String) {
-        let here = self.thread_id() == Some(thread);
-        if here && let Some(kept) = self.kept_while_editing() {
+        // What was typed since stays.
+        let before = |since: &str| match since {
+            "" => text.clone(),
+            since => format!("{text}\n\n{since}"),
+        };
+        if self.thread_id() != Some(thread) {
+            let kept = self.drafts.entry(thread.to_owned()).or_default();
+            *kept = before(kept);
+        } else if let Some(kept) = self.kept_while_editing() {
             // The field holds a queued message's words: it goes back with the thread's own.
-            *kept = if kept.is_empty() {
-                text
-            } else {
-                format!("{text}\n\n{kept}")
-            };
-        } else if !here {
-            self.drafts.insert(thread.to_owned(), text);
-        } else if self.draft.text.is_empty() {
-            self.draft.replace_text(text);
+            *kept = before(kept);
         } else {
-            // What was typed since stays.
-            let both = format!("{text}\n\n{}", self.draft.text);
-            self.draft.replace_text(both);
+            let both = before(&self.draft_words());
+            self.set_draft_words(&both);
         }
     }
 
@@ -39,7 +37,7 @@ impl Main {
             self.save_queued_edit();
             return;
         }
-        let text = self.draft.text.trim().to_owned();
+        let text = self.draft_words().trim().to_owned();
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
         };
@@ -56,6 +54,7 @@ impl Main {
             self.launch(tx);
             return;
         }
+        self.leave_quotes();
         // Another `TextEdit` would lose the keyboard's focus.
         self.draft.replace_text("");
         self.notice = None;
@@ -94,12 +93,14 @@ impl Main {
         if typed.trim().is_empty() {
             return;
         }
-        let draft = self.draft.text.trim_end().to_owned();
-        self.draft.replace_text(if draft.is_empty() {
+        let draft = self.draft_words();
+        let draft = draft.trim_end();
+        let words = if draft.is_empty() {
             typed.to_owned()
         } else {
             format!("{draft}\n\n{typed}")
-        });
+        };
+        self.set_draft_words(&words);
     }
 
     pub fn stop(&mut self) {

@@ -2,6 +2,7 @@
 //! `QueuedRunsControl`.
 
 use rune::{El, Icon, ScrollSpec, col, el, icon, row, text};
+use talia_native_client::quotes;
 use talia_native_client::thread::Queued;
 use talia_native_client::turns::queue::{self, VISIBLE_ROWS};
 
@@ -65,7 +66,8 @@ pub fn view(look: &Look, main: &Main) -> Option<El> {
 }
 
 fn queued(look: &Look, main: &Main, runs: &[&str], index: usize, one: &Queued) -> El {
-    let words = one.text.lines().next().unwrap_or_default();
+    let words = quotes::labelled(&one.text);
+    let words = words.lines().next().unwrap_or_default();
     let words = match (words, one.attachments) {
         ("", 1) => "1 attachment".to_owned(),
         ("", files) => format!("{files} attachments"),

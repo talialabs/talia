@@ -376,7 +376,7 @@ fn queued_messages_are_moved_rewritten_and_sent_after_stop() {
     });
 
     let second = waiting(&runtime)[1].0.clone();
-    runtime.click(&format!("{second}/move-up"));
+    runtime.click(&format!("{second}/moves/move-up"));
     until(&mut runtime, "the other order", |runtime| {
         texts(runtime) == ["second", "first"]
     });
@@ -422,4 +422,39 @@ fn queued_messages_are_moved_rewritten_and_sent_after_stop() {
     });
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+#[test]
+fn a_queued_quote_is_still_a_link_once_its_message_is_rewritten() {
+    const LINK: &str = "[Assistant quote](t3-citation://v1/environment/t1/message-source\
+        ?text=Reading&start=0&end=7&prefix=&suffix=)";
+    let mut runtime = scene("queue");
+    let main = runtime.state.main_mut().expect("the main screen");
+    let thread = Arc::make_mut(main.view.thread.as_mut().expect("a thread"));
+    let mut queued = thread.queued.to_vec();
+    let run = queued[1].run.clone();
+    queued[1].text = format!("{LINK} Run the tests.");
+    thread.queued = queued.into();
+    main.edit_queued(&run);
+    settle(&mut runtime);
+    // The field has a chip, not the words of the link.
+    let main = main_of(&runtime);
+    assert!(
+        !main.draft.text.contains("t3-citation"),
+        "{}",
+        main.draft.text
+    );
+
+    runtime.click("message");
+    runtime.key(KeyEvent::from(Key::End));
+    for letter in " now".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    let Some(Action::Call { call, .. }) = actions(&runtime).last() else {
+        panic!("{:?}", actions(&runtime));
+    };
+    assert_eq!(call.payload["type"], "queued-run.edit");
+    assert_eq!(call.payload["text"], format!("{LINK} Run the tests. now"));
 }

@@ -21,6 +21,8 @@ pub mod app;
 pub mod approval;
 pub mod ask;
 pub mod attachments;
+pub mod browser_scenes;
+mod browser_view;
 pub mod choose;
 pub mod clipboard;
 mod clone_banner;
@@ -29,11 +31,14 @@ mod code_blocks_view;
 pub mod compaction;
 pub mod composer;
 mod delete_dialog;
+pub mod devices_scenes;
+mod devices_view;
 mod diff_base;
 mod diff_panel;
 pub mod diff_scenes;
 mod diff_stat;
 mod diff_tree;
+pub mod environments;
 pub mod failed;
 pub mod field;
 mod file_view;
@@ -63,6 +68,8 @@ pub mod plan;
 pub mod printed;
 pub mod project_menu;
 mod queue_view;
+mod quotes_scenes;
+pub mod quotes_view;
 pub mod right_panel;
 mod row_menu;
 pub mod rows;
@@ -85,6 +92,7 @@ pub mod thread;
 mod threads_scenes;
 pub mod turns_scenes;
 mod usage_chart;
+mod usage_limits_view;
 pub mod usage_scenes;
 pub mod usage_view;
 
@@ -217,6 +225,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
     code_blocks_view::menu(app, main, dark, &mut menus);
+    if details {
+        issue_links_view::hover_card(app, main, dark, &mut menus);
+    }
     let mut questions = Vec::new();
     delete_dialog::view(app, main, dark, &mut questions);
     row()
@@ -242,6 +253,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(details.then(|| panel::column(app, main, dark)))
         .children(offered.then(|| panel::toggle(look, width, details)))
         .children(plan::overlays(app, main, dark))
+        .children(quotes_view::toolbar(look, main, cx))
+        .children(quotes_view::popover(look, main))
         .children(media::preview(look, main))
         .children(add_project::overlay(look, main))
         .children(find_view::scope_menu(app, main, dark))
