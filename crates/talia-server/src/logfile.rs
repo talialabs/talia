@@ -9,7 +9,7 @@
 
 use std::fs::{self, File, OpenOptions, Permissions};
 use std::io::{self, ErrorKind, Write};
-use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
+use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -73,6 +73,18 @@ impl Rotating {
         })
     }
 
+    /// Whether the open file still stands at its path. Somebody can remove it,
+    /// or another server on this folder put it aside, and what is written then
+    /// would be read by nobody. Upstream opens the path for each write.
+    fn in_place(&self) -> io::Result<bool> {
+        let open = self.file.metadata()?;
+        match fs::metadata(&self.path) {
+            Ok(there) => Ok((there.dev(), there.ino()) == (open.dev(), open.ino())),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
     fn rotate(&mut self) -> io::Result<()> {
         absent_is_fine(fs::remove_file(older(&self.path, self.older)))?;
         for number in (1..self.older).rev() {
@@ -88,6 +100,9 @@ impl Rotating {
 
     pub(crate) fn write(&mut self, entry: &[u8]) -> io::Result<()> {
         let length = entry.len() as u64;
+        if !self.in_place()? {
+            (self.file, self.bytes) = append(&self.path)?;
+        }
         if self.bytes > 0 && self.bytes + length > self.max_bytes {
             self.rotate()?;
         }
@@ -237,6 +252,25 @@ mod tests {
         let mut log = LogFile::at(path.clone(), 1000).unwrap();
         entry(&mut log, "again\n".to_owned());
         assert!(fs::read_to_string(&path).unwrap().starts_with(&newest));
+    }
+
+    /// Upstream's `makeAsyncRotatingFileSink` leaves the same files.
+    #[test]
+    fn a_file_that_was_removed_or_put_aside_is_made_again() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("trace");
+        let read = |path: &Path| fs::read_to_string(path).unwrap();
+        let mut file = Rotating::open(path.clone(), 20, 2).unwrap();
+        file.write(b"one-one\n").unwrap();
+        fs::remove_file(&path).unwrap();
+        file.write(b"two-two\n").unwrap();
+        assert_eq!(read(&path), "two-two\n");
+        // As another server on the same folder does.
+        fs::rename(&path, older(&path, 1)).unwrap();
+        file.write(b"three\n").unwrap();
+        assert_eq!(read(&path), "three\n");
+        assert_eq!(read(&older(&path, 1)), "two-two\n");
+        assert_eq!(fs::metadata(&path).unwrap().mode() & 0o777, 0o600);
     }
 
     #[test]

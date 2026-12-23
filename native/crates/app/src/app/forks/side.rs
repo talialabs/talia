@@ -11,6 +11,7 @@ use talia_native_client::forks::aside;
 use talia_native_client::output::Detail;
 use talia_native_client::preferences::Val;
 use talia_native_client::send::Outgoing;
+use talia_native_client::shell::is_subagent_id;
 use talia_native_client::side;
 use talia_native_client::thread::agent::Stop;
 use talia_native_client::thread::{Item, Kind, ThreadFold, ThreadView};
@@ -210,7 +211,10 @@ impl Main {
             let row = self.view.shell.thread(thread);
             current != thread
                 && parent != Some(thread)
-                && row.is_some_and(|row| row.kin.agent || row.kin.side_chat)
+                && row.map_or_else(
+                    || is_subagent_id(thread),
+                    |row| row.kin.agent || row.kin.side_chat,
+                )
         });
         let main_view = (self.device()).is("sideThreadOpenTarget", Val::Text("main"));
         if !beside {
@@ -224,12 +228,17 @@ impl Main {
         }
     }
 
+    /// The threads that stand beside others on the screen.
+    pub(in crate::app) fn shown_beside(&self) -> impl Iterator<Item = String> + '_ {
+        self.forks.side.following.keys().cloned()
+    }
+
     /// The tab of `thread` shows a subagent.
     #[must_use]
     pub fn side_is_agent(&self, thread: &str) -> bool {
         match self.view.shell.thread(thread) {
             Some(row) => row.kin.agent,
-            None => self.side_chat(thread).is_some_and(|chat| chat.agent),
+            None => is_subagent_id(thread) || self.side_chat(thread).is_some_and(|chat| chat.agent),
         }
     }
 
