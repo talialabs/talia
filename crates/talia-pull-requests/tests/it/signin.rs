@@ -16,7 +16,8 @@ use talia_pull_requests::github::{
 };
 use talia_pull_requests::{Listing, SignIn};
 use talia_shell::ProjectShells;
-use tokio::sync::Semaphore;
+use tokio::sync::{Semaphore, mpsc};
+use tokio_util::sync::CancellationToken;
 
 use crate::branch::git_driver;
 use crate::fake::{Answer, Fake};
@@ -389,5 +390,81 @@ async fn a_checked_write_is_sent_as_the_account_it_was_checked_as() -> anyhow::R
             .collect();
         assert_eq!(sent, [token], "{account}");
     }
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_apps_sign_in_follows_a_pull_requests_changes() -> anyhow::Result<()> {
+    let signing = signing().await?;
+    let github = &signing.github;
+    let (changed, mut changes) = mpsc::channel(16);
+    let follow = || {
+        let stop = CancellationToken::new();
+        github.follow_pull_request("github.com", "acme/app", 7, changed.clone(), stop)
+    };
+    // Without the app's sign-in there is no stream to ask for.
+    follow().await;
+    assert_eq!(signing.fake.server.seen().len(), 0);
+
+    let session = json!({
+        "accessToken": "app-token", "accessTokenExpiresAt": null,
+        "refreshToken": null, "refreshTokenExpiresAt": null,
+    });
+    let session = Value::String(session.to_string());
+    signing
+        .store
+        .held()
+        .insert("github.com".to_owned(), session);
+    let server = &signing.fake.server;
+    let events = format!("{}/stream", signing.fake.base);
+    server.queue(Answer::ok(&json!({ "id": 5, "events_url": events })));
+    let answer = |status, body: &str| Answer {
+        status,
+        headers: Vec::new(),
+        body: body.to_owned(),
+    };
+    server.queue(answer(
+        200,
+        ": keep-alive\n\nevent: message\ndata: {}\n\n\
+         event: github.stream.end\ndata: {\"outcome\":\"subscription_ended\"}\n\n",
+    ));
+    server.queue(answer(204, ""));
+    // The subscription expired, so another is asked for: the account's limit.
+    server.queue(answer(422, r#"{"message":"limit"}"#));
+    // The wait before asking again.
+    signing.allowed.add_permits(1);
+    follow().await;
+
+    let seen = server.take_seen();
+    let asked: Vec<_> = seen
+        .iter()
+        .map(|seen| format!("{} {}", seen.method, seen.path))
+        .collect();
+    assert_eq!(
+        asked,
+        [
+            "POST /event-subscriptions",
+            "GET /stream",
+            "DELETE /event-subscriptions/5",
+            "POST /event-subscriptions",
+        ]
+    );
+    assert_eq!(
+        seen[0].body["resource_url"],
+        "https://github.com/acme/app/pull/7"
+    );
+    assert_eq!(
+        seen[0].body["event_types"].as_array().map(Vec::len),
+        Some(5)
+    );
+    assert_eq!(seen[1].header("authorization"), Some("Bearer app-token"));
+    assert_eq!(seen[1].header("accept"), Some("text/event-stream"));
+    // The opening, then the one event.
+    assert!(changes.try_recv().is_ok() && changes.try_recv().is_ok());
+    assert!(changes.try_recv().is_err());
+
+    // The refusal holds for a while.
+    follow().await;
+    assert_eq!(server.seen().len(), 0);
     Ok(())
 }
