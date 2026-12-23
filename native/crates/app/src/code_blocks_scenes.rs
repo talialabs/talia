@@ -77,6 +77,23 @@ pub(crate) fn links(app: &mut App, dark: bool) {
     show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
 }
 
+const FOOTNOTES: &str = "The sounding was taken twice[^old], and the second reading holds[^2].
+
+The gauge was changed in the spring.
+
+[^old]: The first came from the old gauge, see [the manual](https://manual.example.invalid/sounding).
+[^2]: The second came from `gauge-2`.
+";
+
+/// An answer with two footnotes.
+pub(crate) fn footnotes(app: &mut App, dark: bool) {
+    let items = vec![
+        user("ask", "r1", "Which reading counts?"),
+        answer("answer", "r1", FOOTNOTES),
+    ];
+    show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
+}
+
 const DIAGRAM: &str = "How a reading reaches the signal:
 
 ```mermaid
