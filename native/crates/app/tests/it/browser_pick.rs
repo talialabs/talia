@@ -30,7 +30,7 @@ fn asked(runtime: &Runtime<App>) -> Vec<Value> {
     actions.iter().filter_map(pick).collect()
 }
 
-fn say(runtime: &mut Runtime<App>, message: Value) {
+pub(crate) fn say(runtime: &mut Runtime<App>, message: Value) {
     let main = runtime.state.main().expect("the main screen");
     let Server::Scripted(actions) = &main.server else {
         panic!("a scripted server");
@@ -62,7 +62,7 @@ fn picking(runtime: &Runtime<App>) -> bool {
         .is_some_and(talia_native::app::Main::picking_element)
 }
 
-fn shows(runtime: &Runtime<App>, words: &str) -> bool {
+pub(crate) fn shows(runtime: &Runtime<App>, words: &str) -> bool {
     runtime.elements().into_iter().any(|element| {
         [element.text.as_deref(), element.label.as_deref()]
             .into_iter()
@@ -71,7 +71,7 @@ fn shows(runtime: &Runtime<App>, words: &str) -> bool {
     })
 }
 
-fn press(runtime: &mut Runtime<App>, key: &str) {
+pub(crate) fn press(runtime: &mut Runtime<App>, key: &str) {
     runtime.click(key);
     settle(runtime);
 }
@@ -86,7 +86,7 @@ fn tick(runtime: &mut Runtime<App>) {
 }
 
 /// The button is on only once the server has begun.
-fn start(runtime: &mut Runtime<App>) {
+pub(crate) fn start(runtime: &mut Runtime<App>) {
     press(runtime, "browser-pick");
     assert!(!picking(runtime));
     say(runtime, json!({"type": "picking", "many": true}));
@@ -152,7 +152,7 @@ fn enter_comment(runtime: &mut Runtime<App>, words: &str) {
 }
 
 /// Drags over the page from one point of its room to another, as parts of the room.
-fn drag(runtime: &mut Runtime<App>, from: (f32, f32), to: (f32, f32)) {
+pub(crate) fn drag(runtime: &mut Runtime<App>, from: (f32, f32), to: (f32, f32)) {
     let mut elements = runtime.elements().into_iter();
     let page = elements.find(|one| one.path.ends_with("browser-page"));
     let [x, y, width, height] = page.expect("the page").rect;
@@ -187,7 +187,8 @@ fn boxes_and_lines_stand_with_the_elements_and_the_eraser_takes_them() {
 
     // A box round nothing stays a box; one round elements selects them instead.
     press(&mut runtime, "browser-mark-tool:Region");
-    drag(&mut runtime, (0.4, 0.5), (0.6, 0.6));
+    // Below the line, clear of the panel, which stands beside what is marked.
+    drag(&mut runtime, (0.4, 0.75), (0.6, 0.85));
     let rect = last(&runtime);
     assert_eq!(rect["op"], "rect");
     let boxed = |found: u32| json!({"type": "boxed", "found": found, "rect": rect.clone()});
@@ -199,7 +200,7 @@ fn boxes_and_lines_stand_with_the_elements_and_the_eraser_takes_them() {
 
     // The eraser asks the page first: an element there goes before a box.
     press(&mut runtime, "browser-mark-tool:Erase");
-    drag(&mut runtime, (0.5, 0.55), (0.5, 0.55));
+    drag(&mut runtime, (0.5, 0.8), (0.5, 0.8));
     let erase = last(&runtime);
     assert_eq!(erase["op"], "erase");
     let erased = |element: bool| json!({"type": "erased", "element": element, "x": erase["x"], "y": erase["y"]});
@@ -363,8 +364,12 @@ fn a_server_that_picks_one_element_only_is_said_to_be_too_old() {
     settle(&mut runtime);
     press(&mut runtime, "browser-pick");
     say(&mut runtime, json!({"type": "picking"}));
-    assert!(!picking(&runtime));
+    assert_eq!(last(&runtime), json!({"type": "pick", "on": false}));
     assert!(shows(&runtime, "cannot pick elements"));
+    // Boxes and lines can still be marked.
+    assert!(picking(&runtime));
+    assert!(runtime.find("browser-mark-tool:Select").is_none());
+    assert!(runtime.find("browser-mark-tool:Draw").is_some());
 }
 
 #[test]
@@ -383,7 +388,8 @@ fn a_server_that_says_nothing_is_said_to_be_too_old_to_pick() {
         asked(&runtime).last(),
         Some(&json!({"type": "pick", "on": false}))
     );
-    assert!(!picking(&runtime));
+    assert!(picking(&runtime));
+    assert!(runtime.find("browser-mark-tool:Select").is_none());
     assert!(shows(&runtime, "cannot pick elements"));
 }
 
@@ -456,4 +462,33 @@ fn an_element_is_picked_on_a_real_servers_page() {
     assert!(words(&runtime).starts_with("[Small page]"));
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+/// Its socket stays for the movie, so nothing but this ends the picking on it.
+#[test]
+fn a_recorded_page_that_is_left_is_put_back() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = scene("browser");
+    runtime.state.downloads = Some(folder.path().to_owned());
+    runtime.update(|_, _| ());
+    settle(&mut runtime);
+    press(&mut runtime, "browser-record");
+    start(&mut runtime);
+    say(&mut runtime, selection(1));
+    // The side pane goes, the page floats, and the player is closed.
+    let mac = cfg!(target_os = "macos");
+    let mods = rune::Mods {
+        cmd: true,
+        ctrl: !mac,
+        logo: mac,
+        alt: true,
+        ..rune::Mods::default()
+    };
+    runtime.key(KeyEvent {
+        key: Key::Command('b'),
+        mods,
+    });
+    settle(&mut runtime);
+    press(&mut runtime, "float-close");
+    assert_eq!(last(&runtime), json!({"type": "pick", "on": false}));
 }

@@ -496,6 +496,9 @@ impl Main {
             return;
         }
         self.record_left();
+        // A page that is left is put back, over its socket while that is still this pane's: a
+        // recorded tab keeps it.
+        self.end_element_pick();
         if let Some(live) = self.page.live.take() {
             let number = live.number;
             if !self.browser.records.keeps(&live.thread, &live.tab, number) {
@@ -788,7 +791,7 @@ impl Main {
                 live.select = None;
                 live.held = 0;
                 self.browser_extras_lost();
-                self.marking_lost();
+                self.marking_lost("The connection to the page was lost.");
             }
             Seen::Size(width, height) => live.size = Some((*width, *height)),
             Seen::Over { code, reason } => {
@@ -796,7 +799,7 @@ impl Main {
                 live.control = None;
                 live.over = Some((*code, reason.clone()));
                 self.browser_extras_lost();
-                self.marking_lost();
+                self.marking_lost("The page is gone.");
             }
             Seen::Said(value) => {
                 self.browser_extras_said(value);
