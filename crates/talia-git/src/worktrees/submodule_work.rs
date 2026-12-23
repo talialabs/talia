@@ -130,7 +130,8 @@ impl GitDriver {
         Ok(all.split_terminator('\0').map(PathBuf::from).collect())
     }
 
-    async fn admin_of(&self, repository: &Path) -> Result<PathBuf> {
+    /// Git's own folder for the worktree at `repository`.
+    pub async fn admin_of(&self, repository: &Path) -> Result<PathBuf> {
         let admin = self
             .git_in(repository, &["rev-parse", "--absolute-git-dir"])
             .await?;

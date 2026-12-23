@@ -520,13 +520,22 @@ impl Shared {
             _ => false,
         };
         let reads = Reads { chrome, ..reads };
+        let resumes = || {
+            head.is_some()
+                || self.lock().opened.contains(native)
+                || input
+                    .native_thread_has_turns
+                    .unwrap_or(input.provider_turn_ordinal > 1)
+        };
+        if input.resume && resumes() {
+            // Upstream does not wait for the old CLI of a resumed turn, so its
+            // end does not show as a launch.
+            self.update(|state, now| state.events.startup_phase(Some("resume"), now));
+        }
         let replaced = self.replace_old(native).await;
+        // Asked again: what the old CLI still said can have named the session.
+        let resume = resumes();
 
-        let resume = head.is_some()
-            || self.lock().opened.contains(native)
-            || input
-                .native_thread_has_turns
-                .unwrap_or(input.provider_turn_ordinal > 1);
         let title = input.app_thread.title.as_str().to_owned();
         let mut options = self.options(
             input,
