@@ -14,12 +14,11 @@ use talia_native::app::right::Surface;
 use talia_native::app::settings::Page;
 use talia_native::app::{App, Phase, Screen};
 use talia_native::{SIZE, host_with};
-use talia_native_client::browser::stream::Seen;
+use talia_native_client::Store;
 use talia_native_client::outside::control::{self, Address};
 use talia_native_client::preferences;
 use talia_native_client::starts::pull;
 use talia_native_client::time::Millis;
-use talia_native_client::{Event, Store};
 use talia_native_testing::{Home, PROJECT, Server, call};
 
 use crate::server::{now, until};
@@ -995,21 +994,14 @@ fn what_is_typed_in_a_thread_is_asked_about_before_another_is_shown() {
     type_in(&mut runtime, Some("browser-username:who"));
     asked_then_left(&mut runtime, "the page's sign-in");
 
-    // The answer to a page's prompt.
+    // The answer to a page's prompt, said over the socket that is watched: its number depends
+    // on how many sockets the tests before this one opened.
     let mut runtime = crate::scene_timed("browser-sign-in", standing);
-    runtime.update(|app, _| {
-        let main = app.main_mut().expect("the main screen");
-        let prompt = serde_json::json!({
-            "type": "control", "controller": "you", "canOperate": true,
-            "dialog": {"type": "prompt", "message": "Name the lamp", "defaultValue": ""},
-        });
-        // Only the number of the watched socket is heard.
-        for number in 0..200 {
-            let seen = Seen::Said(prompt.clone());
-            main.heard(Event::Seen { number, seen });
-        }
+    let prompt = serde_json::json!({
+        "type": "control", "controller": "you", "canOperate": true,
+        "dialog": {"type": "prompt", "message": "Name the lamp", "defaultValue": ""},
     });
-    settle(&mut runtime);
+    crate::browser_pick::say(&mut runtime, prompt);
     type_in(&mut runtime, Some("browser-dialog-answer"));
     asked_then_left(&mut runtime, "the page's question");
 
