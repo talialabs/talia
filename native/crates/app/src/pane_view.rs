@@ -21,10 +21,10 @@ use rune::el::{
 };
 use rune::{
     BoolHandler, DragEndHandler, DragHandler, DropFilesHandler, EditLens, El, InputCopyHandler,
-    InputPasteHandler, InputPressHandler, KeyHandler, LayoutHandler, LinkHandler, LinkHoverHandler,
-    LinkSecondaryHandler, MagnifyHandler, PillPressHandler, PointerHandler, SelectionChangeHandler,
-    StateAccess, StepHandler, Tx, TxHandler, ValueHandler, VisibleRowsHandler, WakeKey,
-    WheelHandler,
+    InputPasteHandler, InputPressHandler, Key, KeyEvent, KeyHandler, LayoutHandler, LinkHandler,
+    LinkHoverHandler, LinkSecondaryHandler, MagnifyHandler, PillPressHandler, PointerHandler,
+    SelectionChangeHandler, StateAccess, StepHandler, Tx, TxHandler, ValueHandler,
+    VisibleRowsHandler, WakeKey, WheelHandler,
 };
 
 use crate::app::pages::Page;
@@ -177,6 +177,13 @@ pub(crate) fn comes_back(app: &App, pane: PaneId, tx: &mut Tx) -> bool {
     back
 }
 
+/// Before Tab: the caret goes where a person takes it, and is looked at no more.
+pub(crate) fn walks(app: &mut App, event: &KeyEvent) {
+    if event.key == Key::Tab {
+        app.caret_left = None;
+    }
+}
+
 /// Takes the caret out of the pane that a press left. Rune leaves it there when a link is pressed
 /// or the right button, and gives it back after a menu; then the keys of the window would do
 /// something in one pane while the letters go to the other. A blur that is asked for in the press
@@ -198,6 +205,7 @@ pub(crate) fn settle_caret(app: &mut App, tx: &mut Tx) -> bool {
         return false;
     }
     app.caret_left = None;
+    tx.cancel_wake(SETTLE);
     if stays {
         tx.blur();
     }

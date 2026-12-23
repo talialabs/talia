@@ -8,6 +8,7 @@ use crate::{ask, composer, find_view, pane_view};
 
 /// Before whatever has the keyboard, as the web app takes most of its commands.
 pub fn capture(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    pane_view::walks(app, event);
     if app
         .main()
         .is_some_and(crate::app::Main::question_has_the_keyboard)
