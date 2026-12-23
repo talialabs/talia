@@ -38,14 +38,22 @@ fn set() -> Set {
 }
 
 fn app(set: &Set, clock: fn() -> Millis) -> Runtime<App> {
+    app_in(set, SIZE, clock)
+}
+
+fn app_in(set: &Set, size: (f32, f32), clock: fn() -> Millis) -> Runtime<App> {
     let host = host_with(Store::in_home(&set.home.path().join("home")), clock);
-    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    let mut runtime = host.headless_runtime_with_on_ready(size, Env::new(false, 1.0));
     runtime.frame(FRAME);
     runtime
 }
 
 fn paired(set: &Set) -> Runtime<App> {
-    let mut runtime = app(set, standing);
+    paired_in(set, SIZE)
+}
+
+fn paired_in(set: &Set, size: (f32, f32)) -> Runtime<App> {
+    let mut runtime = app_in(set, size, standing);
     runtime.click("link");
     enter(&mut runtime, &set.link);
     until(&mut runtime, "the server", |runtime| {
@@ -418,6 +426,18 @@ fn return_sends_a_links_words_only_once_the_field_was_touched() {
     runtime.key(KeyEvent::from(Key::Enter));
     settle(&mut runtime);
     assert_eq!(draft_words(&runtime), "", "not sent once touched");
+}
+
+/// The warning over a link's words is read whole in a small window.
+#[test]
+fn the_warning_over_a_links_words_wraps_in_a_narrow_window() {
+    let set = set();
+    let mut runtime = paired_in(&set, (640.0, 700.0));
+    follow(
+        &mut runtime,
+        &format!("{}?prompt=two", thread_link(&set, "thread-a")),
+    );
+    crate::narrow::words_wrap_over_the_field(&runtime, "This text came from a link.");
 }
 
 /// A link's words that were never touched are not there at the next start, where nothing would

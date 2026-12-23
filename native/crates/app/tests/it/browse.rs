@@ -405,7 +405,8 @@ fn a_mention_added_to_the_message_leaves_its_quotes_as_they_are() {
     let words = main.draft_words();
     assert!(words.starts_with(before.trim_end()), "{words}");
     assert!(words.ends_with("lamp.rs](src/lamp.rs) "), "{words}");
-    assert_eq!(main.draft.pills().count(), 1);
+    // The quote's chip and the file's own.
+    assert_eq!(main.draft.pills().count(), 2);
 }
 
 #[test]

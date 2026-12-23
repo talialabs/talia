@@ -83,7 +83,7 @@ fn the_panel_lists_stacks_and_unlinks_from_a_rows_menu() {
     assert_eq!(command["repository"], "harbour/lighthouse");
     assert_eq!(command["number"], 47);
     let why = Refusal {
-        tag: "Refused".into(),
+        tag: "OrchestrationV2DispatchCommandError".into(),
         text: "Thread t1 is deleted.".into(),
     };
     answer(&mut runtime, *number, Err(why));
@@ -113,7 +113,7 @@ fn a_number_is_linked_as_one_of_the_projects_pull_requests() {
     settle(&mut runtime);
     assert_eq!(commands(&runtime).len(), sent.len());
     let why = Refusal {
-        tag: "Refused".into(),
+        tag: "OrchestrationV2DispatchCommandError".into(),
         text: "No.".into(),
     };
     answer(&mut runtime, number, Err(why));
