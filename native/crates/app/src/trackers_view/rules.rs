@@ -11,6 +11,9 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM};
 use crate::settings_page::switch;
 use crate::sign_in_view::{button, words};
 
+/// One choice of a list: its key, its words, whether it is chosen and what a press does.
+type Choice = (String, String, bool, Box<dyn Fn(&mut Main)>);
+
 /// A button that says what is chosen, and while it is open the choices under it: the key, whether
 /// it is off, and each choice with its words, whether it is chosen and what a press does.
 fn chooser(
@@ -19,7 +22,7 @@ fn chooser(
     (key, name, current): (&str, &str, &str),
     off: bool,
     many: bool,
-    options: Vec<(String, String, bool, Box<dyn Fn(&mut Main)>)>,
+    options: Vec<Choice>,
 ) -> El {
     let open = main.chooser() == Some(key);
     let kept = key.to_owned();
@@ -219,13 +222,7 @@ fn host(look: &Look, main: &Main, group: &Group, locked: bool) -> El {
 }
 
 /// One choice of a host's default account.
-fn pin(
-    host: &str,
-    id: &str,
-    said: String,
-    on: bool,
-    account: Option<String>,
-) -> (String, String, bool, Box<dyn Fn(&mut Main)>) {
+fn pin(host: &str, id: &str, said: String, on: bool, account: Option<String>) -> Choice {
     let host = host.to_owned();
     let press = move |main: &mut Main| {
         main.change_host_rule(&host, &Change::Account(account.clone()));
