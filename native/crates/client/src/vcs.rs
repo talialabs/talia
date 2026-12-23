@@ -9,6 +9,8 @@ use crate::wire::{Lines, VcsLocal};
 pub struct Changes {
     /// The branch that is checked out.
     pub branch: Option<String>,
+    /// Something in the folder is not committed.
+    pub dirty: bool,
     /// The branch the lines are counted against; none for what is not committed.
     pub base: Option<String>,
     pub insertions: u64,
@@ -70,6 +72,7 @@ pub(crate) fn changes(local: VcsLocal) -> Option<Changes> {
     };
     Some(Changes {
         branch: local.ref_name,
+        dirty: local.has_working_tree_changes,
         base: selected.base_ref,
         insertions: selected.insertions,
         deletions: selected.deletions,

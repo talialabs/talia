@@ -103,6 +103,7 @@ impl Main {
         for (request, _) in waiting {
             self.decide(&request, Decision::Decline);
         }
+        self.record_branch();
         let row = self.view.shell.thread(&thread).cloned();
         let (model, access) = self.take_changes(row.as_deref());
         let message = Outgoing {

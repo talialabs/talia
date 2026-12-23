@@ -4,6 +4,7 @@
 //! `gitHubGraphQlClient.ts`).
 
 mod app;
+mod batch;
 mod credentials;
 mod errors;
 mod events;
@@ -306,6 +307,7 @@ struct Inner {
     /// host, or one pull request's.
     paused_feeds: Mutex<HashMap<String, i64>>,
     app: OnceLock<app::App>,
+    batches: batch::Batches,
 }
 
 struct Validator {
@@ -428,6 +430,7 @@ impl GitHub {
             validators: Mutex::default(),
             paused_feeds: Mutex::default(),
             app: OnceLock::new(),
+            batches: batch::Batches::default(),
         }))
     }
 

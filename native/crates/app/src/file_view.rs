@@ -21,24 +21,29 @@ pub fn line_key(number: u32) -> String {
     format!("line:{number}")
 }
 
-pub fn view(look: &Look, app: &App, path: &str, dark: bool) -> El {
+pub fn view(look: &Look, app: &App, path: &str, dark: bool, stacked: bool) -> El {
     let main = app.main();
     let opened = main.and_then(|main| main.opened_file(path));
     let line = main.and_then(|main| main.opened_line(path));
+    let buttons = main
+        .map(|main| crate::browse_view::file_buttons(app, main, path, dark, stacked))
+        .unwrap_or_default();
     let head = row()
+        .key("file-head")
         .h(36.0)
         .px(12.0)
+        .gap(2.0)
         .items_center()
-        .gap(8.0)
         .child(
             text(path)
                 .font(TINY)
                 .color(look.muted)
+                .truncate()
                 .grow(1.0)
-                .min_w(0.0)
-                .truncate(),
+                .min_w(0.0),
         )
-        .children(main.map_or_else(Vec::new, |main| file_tools_view::head(look, main, path)));
+        .children(main.map_or_else(Vec::new, |main| file_tools_view::head(look, main, path)))
+        .children(buttons);
     if let Some(body) = main.and_then(|main| file_tools_view::body(app, main, path, dark)) {
         return col().grow(1.0).min_h(0.0).child(head).child(body);
     }
