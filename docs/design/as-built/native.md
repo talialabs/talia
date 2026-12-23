@@ -332,6 +332,19 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 - `client/src/activity.rs` sends what the web app's activity reporter sends, so
   the server fetches the open folder while the window is looked at.
 
+## Settings: Worktrees and Maintenance (`upkeep`)
+
+- Both pages (`upkeep_view.rs`, `app/upkeep.rs`, `client/upkeep.rs`): the cleanup rules, place of
+  worktrees, branch names, ages of browser artifacts and rotated logs, "Delete now", the last run.
+  Every value is shown as the server has it, so a refused change was never shown.
+- The server cleans up **at once when a rule changes**, so turning a rule on can delete without a
+  further question (as in the web app). "Delete now" asks first; the web app does not.
+- Missing: "Start from remote" and submodules (Worktrees), "Updates" and "Background activity"
+  (Maintenance), Diagnostics, the choice of machines or a project (belongs above the first section;
+  `client/upkeep.rs` reads only the machine's rules), the database notice, locks by a managed policy.
+- Tried against a real server: the "unchanged" rule on a branch that was merged, and a worktree with
+  an untracked file. "Pull request is merged" needs a forge and is not tried from this app.
+
 ## What is missing
 
 See "Against the web app" in [`../native.md`](../native.md).

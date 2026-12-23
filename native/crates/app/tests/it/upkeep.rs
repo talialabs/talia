@@ -102,12 +102,18 @@ fn delete_now_asks_first_and_says_what_goes_and_what_stays() {
     );
     assert!(!words.contains("Rotated logs older"), "{words}");
 
-    // The second press of a double click does not answer it.
-    click(&mut runtime, "delete-now-confirm");
-    assert!(asked(&runtime).is_empty());
     click(&mut runtime, "delete-now-cancel");
     assert!(runtime.find("delete-now-question").is_none());
     assert!(asked(&runtime).is_empty());
+
+    // The second press of a double click does not answer it.
+    runtime.click("delete-now");
+    runtime.frame(FRAME);
+    runtime.click("delete-now-confirm");
+    settle(&mut runtime);
+    assert!(asked(&runtime).is_empty());
+    assert!(runtime.find("delete-now-question").is_some());
+    click(&mut runtime, "delete-now-cancel");
 
     // Escape says no and leaves the page where it is.
     click(&mut runtime, "delete-now");
@@ -156,7 +162,10 @@ fn a_rule_is_shown_as_the_server_has_it() {
     assert!(words.contains("Setting not saved"), "{words}");
 
     click(&mut runtime, "age-inactive-trigger");
-    click(&mut runtime, "age-inactive-option-0");
+    // The list is longer than what it shows: Home goes to "Off".
+    runtime.key(KeyEvent::from(Key::Home));
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
     assert_eq!(
         asked(&runtime)[1].2,
         json!({"patch": {"storageCleanup": {"worktreeAfterDays": null}}})
@@ -176,21 +185,25 @@ fn a_custom_age_is_saved_when_a_number_is_typed() {
         "45"
     );
     click(&mut runtime, "age-logs-trigger");
-    // Off, nine presets, Custom. Choosing it saves nothing.
-    click(&mut runtime, "age-logs-option-10");
+    // Choosing it saves nothing.
+    runtime.key(KeyEvent::from(Key::End));
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
     assert!(asked(&runtime).is_empty());
     click(&mut runtime, "days-logs");
+    runtime.key(KeyEvent::from(Key::End));
     for _ in 0..4 {
         runtime.key(KeyEvent::from(Key::Backspace));
     }
     type_in(&mut runtime, "21");
-    runtime.key(KeyEvent::from(Key::End));
     runtime.key(KeyEvent::from(Key::Enter));
     settle(&mut runtime);
     let calls = asked(&runtime);
     assert_eq!(calls.len(), 1, "{calls:?}");
-    let days = &calls[0].2["patch"]["storageCleanup"]["logsAfterDays"];
-    assert!(days.as_u64().is_some(), "{calls:?}");
+    assert_eq!(
+        calls[0].2,
+        json!({"patch": {"storageCleanup": {"logsAfterDays": 21}}})
+    );
 }
 
 #[test]
