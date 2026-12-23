@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use rune::TextEdit;
+use rune::{PointerPress, TextEdit};
 use talia_native_client::Call;
 use talia_native_client::commits::refusal_words;
 use talia_native_client::thread_pulls::identity::Identity;
@@ -22,6 +22,8 @@ pub struct State {
     expanded: HashSet<String>,
     /// The row whose menu is open.
     menu: Option<String>,
+    /// Where it was right pressed open, when not by its button.
+    menu_at: Option<PointerPress>,
     /// The sort menu is open.
     pub sorting: bool,
     pub dialog: Option<Dialog>,
@@ -135,6 +137,18 @@ impl Main {
     pub fn toggle_linked_menu(&mut self, key: &str) {
         let open = self.linked_menu() == Some(key);
         self.thread_pulls.menu = (!open).then(|| key.to_owned());
+        self.thread_pulls.menu_at = None;
+    }
+
+    /// A right press on a row opens its menu at the pointer.
+    pub fn open_linked_menu_at(&mut self, key: &str, at: PointerPress) {
+        self.thread_pulls.menu = Some(key.to_owned());
+        self.thread_pulls.menu_at = Some(at);
+    }
+
+    #[must_use]
+    pub fn linked_menu_at(&self) -> Option<PointerPress> {
+        self.thread_pulls.menu_at
     }
 
     pub fn close_linked_menu(&mut self) {

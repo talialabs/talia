@@ -551,7 +551,7 @@ impl Main {
     }
 
     /// The bytes of a picture, from wherever it is.
-    fn picture_file(
+    pub(super) fn picture_file(
         &mut self,
         beside: Option<&str>,
         origin: Origin,
@@ -1070,7 +1070,7 @@ impl Main {
 }
 
 /// The file a tool says it looked at: a literal path, not a destination of Markdown.
-fn viewed_file(cwd: &str, path: &str) -> (String, bool) {
+pub(super) fn viewed_file(cwd: &str, path: &str) -> (String, bool) {
     let path = path.strip_prefix("file://").unwrap_or(path);
     let relative = !path.starts_with('/');
     let path = talia_native_client::file_tools::absolute(cwd, path);
@@ -1085,7 +1085,7 @@ fn no_file() -> Refusal {
 }
 
 /// The picture's name with an ending that fits its bytes, as a file's name.
-fn attached_name(name: &str, file: &[u8]) -> String {
+pub(super) fn attached_name(name: &str, file: &[u8]) -> String {
     let name: String = (name.chars())
         .map(|c| if "/\\:".contains(c) { '-' } else { c })
         .collect();

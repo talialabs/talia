@@ -245,7 +245,7 @@ fn drawing_bar(look: &Look, open: &Open, drawing: &Drawing) -> El {
         .children(draw_view::tools(look, drawing))
 }
 
-fn tell_copied(main: &mut Main, copied: Result<(), CopyImageError>) {
+pub(crate) fn tell_copied(main: &mut Main, copied: Result<(), CopyImageError>) {
     match copied {
         Ok(()) => {
             main.notify(Notice::success("Image copied"));
