@@ -83,6 +83,7 @@ pub fn page(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         .key("pull-tabbed")
         .grow(1.0)
         .min_h(0.0)
+        .children(crate::git_actions::pull::pushed(look, main))
         .child(tabs(
             look,
             tab,

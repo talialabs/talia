@@ -5,7 +5,6 @@ use serde_json::{Value, json};
 use talia_native::app::pages::Page;
 use talia_native::app::{App, Main};
 use talia_native::issues_scenes;
-use talia_native::pull_checks_scenes;
 use talia_native::pull_head_scenes::detail;
 use talia_native::pull_review_scenes::{talk_activity, talk_detail};
 use talia_native::scenes::NOW;
@@ -312,19 +311,18 @@ fn what_is_asked_of_another_pull_request_does_not_land_in_a_checkout() {
     turn_to(&mut runtime, 42, detail());
     pick(&mut runtime, "pull-explain");
     assert_ne!(open_thread(&runtime), checked_out);
-    // One that is still being checked out, the other way round: a failing check of the other is
-    // handed on while the answer is out.
+    // One that is still being checked out: the pages hand nothing on meanwhile, but a new thread
+    // is still asked for, and it is another one.
     turn_to(&mut runtime, 42, detail());
     pick(&mut runtime, "pull-checkout-worktree");
     assert_eq!(asked(&runtime, PREPARE).len(), 2);
     let preparing = open_thread(&runtime);
-    turn_to(&mut runtime, 44, pull_checks_scenes::detail());
-    press(&mut runtime, "pull-checks");
-    press(&mut runtime, "pull-fix:1");
+    turn_to(&mut runtime, 44, detail());
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.new_thread_in("p1");
+    settle(&mut runtime);
     assert_ne!(open_thread(&runtime), preparing);
     assert_ne!(open_thread(&runtime), checked_out);
-    let words = main_of(&runtime).draft_words();
-    assert!(words.contains("Fix the failing check"), "{words}");
 }
 
 #[test]

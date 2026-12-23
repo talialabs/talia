@@ -185,9 +185,7 @@ fn a_comment_does_not_move_to_the_lines_of_a_push_and_goes_only_after_a_yes() {
 
     // Until the new commits are taken, the review is of the commits they were written on.
     assert!(main_of(&runtime).pull_stale().is_empty());
-    press(&mut runtime, "pull-tab-summary");
     press(&mut runtime, "pull-load");
-    press(&mut runtime, "pull-tab-code");
     assert!(says(
         &runtime,
         "Pending · src/lamp.ts:2 · written on abc1234"
@@ -205,6 +203,54 @@ fn a_comment_does_not_move_to_the_lines_of_a_push_and_goes_only_after_a_yes() {
     let sent = asked(&runtime, "pullRequests.submitReview");
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0]["expectedHeadSha"], "def5678");
+}
+
+/// As the reviewer who only finds out by sending it, and never leaves the Code tab.
+#[test]
+fn a_review_refused_for_new_commits_goes_from_the_code_tab_once_they_are_loaded() {
+    let mut runtime = scene("pull-lines");
+    press(&mut runtime, "pull-line-add");
+    let before = held(&runtime);
+    assert_eq!(before, ["src/lamp.ts:2", "src/lamp.ts:4-5"]);
+    assert!(runtime.find("pull-load").is_none());
+    press(&mut runtime, "pull-code-review-toggle");
+    press(&mut runtime, "pull-send");
+    let refused = Refusal {
+        tag: "PullRequestOperationError".to_owned(),
+        text: "The head is now def5678, not abc1234. Review the new commits first.".to_owned(),
+    };
+    answered(&mut runtime, "pullRequests.submitReview", Err(refused));
+    pushed(&mut runtime, "def5678");
+    assert_eq!(held(&runtime), before);
+    assert!(says(
+        &runtime,
+        "A merge or review still applies to abc1234."
+    ));
+
+    press(&mut runtime, "pull-load");
+    pushed(&mut runtime, "def5678");
+    assert!(runtime.find("pull-load").is_none());
+    assert_eq!(held(&runtime), before);
+    press(&mut runtime, "pull-stale-accept");
+    press(&mut runtime, "pull-send");
+    let sent = asked(&runtime, "pullRequests.submitReview");
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[1]["expectedHeadSha"], "def5678");
+    assert_eq!(sent[1]["comments"], sent[0]["comments"]);
+    assert_eq!(sent[1]["comments"].as_array().map(Vec::len), Some(2));
+    answered(&mut runtime, "pullRequests.submitReview", Ok(Value::Null));
+    assert!(held(&runtime).is_empty());
+}
+
+/// As in the web app, which has it above the tabs.
+#[test]
+fn new_commits_are_said_on_every_tab_of_the_page() {
+    let mut runtime = scene("pull-lines");
+    pushed(&mut runtime, "def5678");
+    for tab in ["pull-tab-summary", "pull-tab-timeline", "pull-tab-code"] {
+        press(&mut runtime, tab);
+        assert!(runtime.find("pull-load").is_some(), "{tab}");
+    }
 }
 
 #[test]

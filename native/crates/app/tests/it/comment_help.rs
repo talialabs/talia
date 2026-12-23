@@ -379,6 +379,42 @@ fn a_recording_ends_with_a_reply_that_is_folded_away() {
 }
 
 #[test]
+fn words_spoken_while_a_read_takes_the_field_are_said() {
+    let mut runtime = speaking("pull-help");
+    reach(&mut runtime, "pull-reply:t1");
+    reach(&mut runtime, "dictate:pull-reply");
+    let mut resolved = talia_native::pull_review_scenes::talk_activity();
+    resolved["reviewThreads"][0]["isResolved"] = true.into();
+    runtime.state.main_mut().expect("main").refresh_pull();
+    for (method, value) in [
+        ("pullRequests.invalidate", Value::Null),
+        ("pullRequests.detail", comment_help_scenes::detail()),
+        ("pullRequests.activity", resolved),
+    ] {
+        let main = runtime.state.main_mut().expect("main");
+        talia_native::issues_scenes::answer(main, method, Ok(value));
+        settle(&mut runtime);
+    }
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(&mut runtime);
+    assert!(!cancelled(&runtime));
+    told(
+        &mut runtime,
+        Heard::Transcript("The lamp is out.".to_owned()),
+    );
+    let said = main_of(&runtime).notices_said();
+    let (_, title, words) = said.first().expect("a notice");
+    assert_eq!(
+        title,
+        "The field you were dictating into is gone. Your words:"
+    );
+    assert_eq!(words.as_deref(), Some("The lamp is out."));
+    assert!(asked(&runtime, "pullRequests.replyToThread").is_empty());
+}
+
+#[test]
 fn a_waiting_approval_and_a_waiting_reply_go_once_with_the_words() {
     let mut runtime = speaking("pull-help");
     reach(&mut runtime, "pull-mode:approve");

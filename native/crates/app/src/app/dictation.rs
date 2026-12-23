@@ -1766,7 +1766,8 @@ impl Main {
         let run = self.dictation.run.as_ref();
         if run.is_some_and(|run| run.aimed.is_some()) {
             // A pull request's field that is gone takes no words.
-            if self.field_recording_hidden() {
+            let lost = (run.and_then(|run| run.aimed.as_ref())).is_some_and(|one| one.lost);
+            if self.field_recording_hidden() && !lost {
                 self.field_send_dropped("the field you were dictating into is gone.");
                 self.cancel_dictation();
                 changed = true;

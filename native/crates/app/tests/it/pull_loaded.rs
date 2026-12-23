@@ -1,0 +1,215 @@
+//! The comments of a long thread that were asked for: they stay through a new read, can be
+//! rewritten, and what is being written of them outlives the app.
+
+use rune::Runtime;
+use serde_json::{Value, json};
+use talia_native::app::App;
+use talia_native::issues_scenes;
+use talia_native::pull_review_scenes::{talk_activity, talk_detail};
+use talia_native_client::Store;
+
+use crate::pull_review::{reach, typed};
+use crate::pulls::{asked, says};
+use crate::window::main_of;
+use crate::{scene, settle};
+
+const MORE: &str = "pullRequests.threadComments";
+const UPDATE: &str = "pullRequests.updateComment";
+const GONE: &str = "pull-comment-gone";
+
+/// The first page of a thread that has `count` comments.
+fn long(count: u64) -> Value {
+    let mut activity = talk_activity();
+    activity["reviewThreads"][0]["commentCount"] = count.into();
+    activity["reviewThreads"][0]["nextCommentsCursor"] = "c-1".into();
+    activity
+}
+
+fn rest() -> Value {
+    json!({"comments": [{"id": "n1b", "author": {"login": "mira"}, "canEdit": true,
+        "body": "The lamp goes dark.", "createdAt": "2026-12-21T12:05:00.000Z"}],
+        "nextCursor": null})
+}
+
+fn answered(runtime: &mut Runtime<App>, method: &str, value: Value) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    issues_scenes::answer(main, method, Ok(value));
+    settle(runtime);
+}
+
+/// What the host is read for after something was written on it.
+fn read_again(runtime: &mut Runtime<App>, activity: Value) {
+    answered(runtime, "pullRequests.invalidate", Value::Null);
+    answered(runtime, "pullRequests.detail", talk_detail());
+    answered(runtime, "pullRequests.activity", activity);
+}
+
+fn refresh(runtime: &mut Runtime<App>, activity: Value) {
+    runtime.state.main_mut().expect("main").refresh_pull();
+    settle(runtime);
+    read_again(runtime, activity);
+}
+
+/// The second comment was asked for and is being rewritten.
+fn rewriting() -> Runtime<App> {
+    let mut runtime = scene("pull-talk");
+    refresh(&mut runtime, long(2));
+    reach(&mut runtime, "pull-more:t1");
+    answered(&mut runtime, MORE, rest());
+    reach(&mut runtime, "pull-edit:n1b");
+    typed(&mut runtime, "pull-comment-edit", " Mine.");
+    runtime
+}
+
+fn words(runtime: &Runtime<App>) -> String {
+    let rewriting = main_of(runtime).pull_rewriting();
+    rewriting.expect("a field").1.text.to_string()
+}
+
+/// Save pressed, and the first page read: the comment is not on it.
+fn save(runtime: &mut Runtime<App>) {
+    reach(runtime, "pull-comment-save");
+    answered(runtime, "pullRequests.invalidate", Value::Null);
+    answered(runtime, "pullRequests.activity", long(2));
+}
+
+#[test]
+fn a_comment_of_a_later_page_is_saved_and_stays_with_its_new_words() {
+    let mut runtime = rewriting();
+    let written = words(&runtime);
+    save(&mut runtime);
+    let asked_for = asked(&runtime, MORE);
+    let last = asked_for.last().expect("the page asked for again");
+    assert_eq!(
+        (&last["threadId"], &last["cursor"]),
+        (&json!("t1"), &json!("c-1"))
+    );
+    assert!(asked(&runtime, UPDATE).is_empty());
+    answered(&mut runtime, MORE, rest());
+    let sent = asked(&runtime, UPDATE);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["commentId"], "n1b");
+    assert_eq!(sent[0]["body"], written.as_str());
+
+    answered(&mut runtime, UPDATE, Value::Null);
+    read_again(&mut runtime, long(2));
+    assert!(says(&runtime, "Mine."));
+    assert!(runtime.find(GONE).is_none());
+    assert!(runtime.find("pull-more:t1").is_none());
+    assert!(main_of(&runtime).pull_rewriting().is_none());
+}
+
+#[test]
+fn a_new_read_keeps_the_loaded_comments_and_the_open_edit() {
+    let mut runtime = rewriting();
+    reach(&mut runtime, "reaction::rocket");
+    answered(&mut runtime, "pullRequests.setReaction", Value::Null);
+    read_again(&mut runtime, long(2));
+    // The field is still on the loaded comment.
+    assert!(runtime.find("pull-comment-edit").is_some());
+    assert!(runtime.find(GONE).is_none());
+    assert!(words(&runtime).contains("Mine."));
+    // More have come since: they are offered again.
+    refresh(&mut runtime, long(3));
+    assert!(runtime.find("pull-more:t1").is_some());
+    assert!(words(&runtime).contains("Mine."));
+}
+
+#[test]
+fn a_reaction_to_a_loaded_comment_is_still_there_after_the_read() {
+    let mut runtime = rewriting();
+    let page = main_of(&runtime).pull_key().expect("a page");
+    let main = runtime.state.main_mut().expect("main");
+    main.react_to_pull(&page, "n1b", "heart", true);
+    settle(&mut runtime);
+    answered(&mut runtime, "pullRequests.setReaction", Value::Null);
+    read_again(&mut runtime, long(2));
+    let talk = main_of(&runtime)
+        .pull_page()
+        .and_then(|page| page.talk.as_ref());
+    let thread = talk.and_then(|talk| talia_native_client::pull_talk::thread_of(talk, "n1b"));
+    let one = thread.and_then(|thread| thread.comments.iter().find(|one| one.id == "n1b"));
+    let reactions = &one.expect("the comment").reactions;
+    assert_eq!(reactions.len(), 1);
+    assert!(reactions[0].viewer_has_reacted);
+}
+
+#[test]
+fn a_comment_that_is_gone_from_a_thread_read_to_its_end_keeps_its_words_apart() {
+    let mut runtime = rewriting();
+    save(&mut runtime);
+    answered(
+        &mut runtime,
+        MORE,
+        json!({"comments": [], "nextCursor": null}),
+    );
+    assert!(asked(&runtime, UPDATE).is_empty());
+    let said = main_of(&runtime).notices_said();
+    let (_, _, why) = said.first().expect("a notice");
+    assert!(why.as_deref().unwrap_or_default().contains("was not found"));
+    read_again(&mut runtime, talk_activity());
+    assert!(runtime.find(GONE).is_some());
+    let (_, field) = main_of(&runtime).pull_rewrite_gone().expect("the words");
+    assert!(field.text.contains("Mine."));
+}
+
+#[test]
+fn a_reply_and_an_edit_in_progress_come_back_after_a_quit() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let store = Store::new(folder.path().to_owned());
+    let load = |runtime: &mut Runtime<App>| {
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.load_pull_drafts(store.clone(), "env".to_owned());
+        settle(runtime);
+    };
+    let mut runtime = scene("pull-talk");
+    load(&mut runtime);
+    refresh(&mut runtime, long(2));
+    reach(&mut runtime, "pull-more:t1");
+    answered(&mut runtime, MORE, rest());
+    reach(&mut runtime, "pull-edit:n1b");
+    typed(&mut runtime, "pull-comment-edit", " Mine.");
+    reach(&mut runtime, "pull-reply:t1");
+    typed(&mut runtime, "pull-reply", "Half");
+    let written = words(&runtime);
+    drop(runtime);
+
+    let mut runtime = scene("pull-talk");
+    load(&mut runtime);
+    let before = asked(&runtime, MORE).len();
+    refresh(&mut runtime, long(2));
+    // Its thread is read on until the comment is there, unasked; meanwhile it is not "gone".
+    assert_eq!(asked(&runtime, MORE).len(), before + 1);
+    assert!(runtime.find(GONE).is_none());
+    answered(&mut runtime, MORE, rest());
+    assert_eq!(words(&runtime), written);
+    assert!(runtime.find("pull-comment-edit").is_some());
+    assert_eq!(main_of(&runtime).pull_reply().text, "Half");
+    assert!(runtime.find("pull-reply").is_some());
+}
+
+#[test]
+fn newer_words_found_on_the_host_are_shown_again_after_a_quit() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let store = Store::new(folder.path().to_owned());
+    let load = |runtime: &mut Runtime<App>| {
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.load_pull_drafts(store.clone(), "env".to_owned());
+        settle(runtime);
+    };
+    let mut theirs = talk_activity();
+    theirs["comments"][0]["body"] = "Theirs.".into();
+    let mut runtime = scene("pull-talk");
+    load(&mut runtime);
+    reach(&mut runtime, "pull-edit:c1");
+    typed(&mut runtime, "pull-comment-edit", " Mine.");
+    reach(&mut runtime, "pull-comment-save");
+    answered(&mut runtime, "pullRequests.invalidate", Value::Null);
+    answered(&mut runtime, "pullRequests.activity", theirs.clone());
+    drop(runtime);
+
+    let mut runtime = scene("pull-talk");
+    load(&mut runtime);
+    refresh(&mut runtime, theirs);
+    assert_eq!(main_of(&runtime).pull_rewrite_changed(), Some("Theirs."));
+}
