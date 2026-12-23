@@ -44,8 +44,9 @@ impl Speech {
     pub(crate) fn current(&self) -> Arc<ServerSettings> {
         let settings = self.settings.get().current();
         let acceleration = named_choice(&settings.speech_acceleration);
+        let model = self.catalog.selected(&settings.speech_model_id);
         self.recognizer.follow(
-            &settings.speech_model_id,
+            model.map_or(settings.speech_model_id.as_str(), |model| &model.id),
             &acceleration,
             settings.speech_model_unload_timeout,
             &self.env.get().clock,

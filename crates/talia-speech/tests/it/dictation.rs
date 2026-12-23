@@ -1,6 +1,7 @@
 //! Writing a recording down with a model on this machine: the routes, the host
 //! under the real Node.js, upstream's worker, and a made-up binding.
 
+use std::ffi::OsString;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -26,6 +27,24 @@ struct Setup {
     engine: tempfile::TempDir,
 }
 
+/// The Node.js the host runs under: `node` on `PATH`, or else the one the
+/// upstream checkout runs on, which a build machine may have alone.
+fn node() -> OsString {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    if std::env::split_paths(&path).any(|folder| folder.join("node").is_file()) {
+        return "node".into();
+    }
+    let kept = std::env::home_dir().map(|home| home.join(".local/share/talia"));
+    let kept = kept.and_then(|kept| std::fs::read_dir(kept).ok());
+    let mut found = kept
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path().join("bin/node"))
+        .filter(|program| program.is_file());
+    found.next().map_or_else(|| "node".into(), Into::into)
+}
+
 /// A server with `file` linked as the model `echo` or `lost`.
 async fn setup(name: &str, file: &[u8]) -> anyhow::Result<Setup> {
     let engine = tempfile::tempdir()?;
@@ -42,6 +61,7 @@ async fn setup(name: &str, file: &[u8]) -> anyhow::Result<Setup> {
     // Nothing answers there, so what would be downloaded is not.
     let speech = SpeechFeature::with_providers_at("http://127.0.0.1:1".to_owned())
         .with_engine_at(engine.path().to_owned())
+        .with_node(node())
         .with_models(models.to_string(), engine.path().to_owned());
     let clock = ManualClock::at(0);
     let env = talia_kernel::Env {

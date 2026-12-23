@@ -9,7 +9,8 @@
 //! `SpeechModelStore.ts` does it.
 
 use std::fmt::Write as _;
-use std::io;
+use std::io::{self, Write as _};
+use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -25,7 +26,6 @@ use sha2::{Sha256, Sha512};
 use talia_app::Need;
 use talia_kernel::Env;
 use talia_prims::clock;
-use tokio::io::AsyncWriteExt as _;
 
 use crate::cloud::net::{self, Pool};
 
@@ -271,14 +271,16 @@ impl Fetcher {
         if announced.is_some_and(|length| length != remote.size - start) {
             return Err(FetchError::Size);
         }
-        let mut file = tokio::fs::OpenOptions::new()
+        // Written without waiting on another thread: what is counted is on disk
+        // however soon the download is given up, so that going on from the
+        // file's length is right.
+        let mut file = std::fs::OpenOptions::new()
             .create(true)
             .write(true)
             .append(resumed)
             .truncate(!resumed)
             .mode(0o600)
-            .open(partial)
-            .await?;
+            .open(partial)?;
         let mut downloaded = start;
         progress.set(downloaded);
         let mut body = response.into_body();
@@ -286,15 +288,9 @@ impl Fetcher {
         loop {
             let frame = clock::timeout(clock.as_ref(), SILENCE, body.frame()).await;
             let frame = match frame {
-                None => {
-                    file.flush().await?;
-                    return Err(FetchError::Interrupted(Some("ETIMEDOUT")));
-                }
+                None => return Err(FetchError::Interrupted(Some("ETIMEDOUT"))),
                 Some(None) => break,
-                Some(Some(Err(error))) => {
-                    file.flush().await?;
-                    return Err(FetchError::Interrupted(code(&error)));
-                }
+                Some(Some(Err(error))) => return Err(FetchError::Interrupted(code(&error))),
                 Some(Some(Ok(frame))) => frame,
             };
             let Ok(chunk) = frame.into_data() else {
@@ -304,10 +300,9 @@ impl Fetcher {
             if downloaded > remote.size {
                 return Err(FetchError::Size);
             }
-            file.write_all(&chunk).await?;
+            file.write_all(&chunk)?;
             progress.set(downloaded);
         }
-        file.flush().await?;
         Ok(downloaded)
     }
 
