@@ -197,6 +197,12 @@ A tab below its thread: Ctrl/⌘ J, or a new tab → Terminal. `alacritty_termin
   with its own shell and keyboard focus. The split tabs are kept on the device for
   each server and thread (`client/src/terminal/kept.rs`); a part whose shell the
   server no longer has is left out when the app starts again.
+- A scrollbar where there is history; a middle click on Linux pastes the
+  terminal's selection; Ctrl+C off a Mac copies a selection and lets go of it (on
+  a Mac it stays the shell's); the tab's words say "Process running", "Last
+  command failed" or "Idle". "Add to chat" leaves out concealed text (SGR 8),
+  unlike a copy.
+- Not there: a blinking cursor; scrolling on while a drag rests past an edge.
 - Not tried: a Mac, an input method, a screen reader over the grid.
 
 ## The preview browser
@@ -1186,6 +1192,8 @@ is compared with its code (`tests/upstream/writing.mjs`). The app's side is
   seen. Tab does not indent an item. Return on a line that opens a block only
   starts a new line. No bigger field: the web's desktop app has no such control.
 
+Words in a line over the message field stand in a column, not a row: a row keeps them on one line and they run out of a narrow pane (217: the composer's notice, the warning over a link's words, "Asking <machine>…", the error of a question).
+
 ## A pasted key
 
 `client/src/pasted.rs` recognises a key as the web app does
@@ -1413,6 +1421,10 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   (`thread.pin`) pins the row that has the keyboard, here and in "Run on".
   The sidebar's filter by machine lists them first too. The web's settings scope
   picker has no counterpart here.
+- A new thread that waits for its machine to be chosen is looked at in the same
+  press, by Return and by the button alike (`composer::sends`), not left to the
+  next wake of the window. B3-19 (Return sent nothing) is not reproduced without
+  a screen: the tests of it passed before this too.
 - "Apply to" of the price dialog chooses the machines written to, starting from
   the page's choice. Each is written over its own connection, answers for itself
   and only a failed one is written again ("Retry failed saves"); after a lost
@@ -1879,8 +1891,12 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   the letters for whatever has the caret, and the two go together: a press in a pane takes the
   caret out of another (`pane_view::settle_caret`; Rune leaves it there when a link is pressed or
   the right button), and before a key the pane with the caret becomes the front one
-  (`follow_caret`). `tx.blur()` in `on_any_press` is wrong: it is done after the press has given
+  (`follow_caret`), except where the front one only shows more of that thread, such as its files
+  (`shows_more_of`). `tx.blur()` in `on_any_press` is wrong: it is done after the press has given
   a field the focus. A test of a right click moves the pointer there first.
+  So what opens a page without a press in it gives it the caret (`tabs_view::focus`), as the
+  shortcuts, a new tab's letters and the picks of "Go to file" and "Search in all files" do. A
+  test that opens one by a call presses in it before it types.
 - With panes beside each other what has the focus and goes away leaves it nowhere
   (`pane_view::loses_focus`, asked in every run of `view`). Rune's rescue gives it to the next
   control of the window, which was a button of the pane beside, and `follow_caret` then gave
@@ -3177,7 +3193,11 @@ their words, order and keys: new thread without a project, choose workspace (a n
 file, search project contents, pull requests, workflows, copy (what is in front, and the thread's
 link), prompt links, link a pull request, linked items, restart agent session, snooze and wake,
 regenerate title, continue on another machine, "Copy other", "Open beside…", "Layout…", the focus
-of the window's next and previous part, pin project, every setting as a row. In a split window an
+of the window's next and previous part, pin project, every setting as a row, find in the thread,
+subagents, split terminal, new project, the boring sidebar, "Use talia in another app (MCP)" (its
+window opens over Settings › Access) and the entries of the thread's own menu (new thread on the
+branch, move to project, turn into project, groups, auto-settle). A row the web app greys stays in
+the list and does nothing (`Command::Off`). In a split window an
 entry acts on the pane with the keyboard. `app/tests/it/palette_rest.rs` holds every entry of the
 web app as present or named as absent.
 
@@ -3188,13 +3208,10 @@ the address.
 
 Absent, each a row of its own (files under `apps/web/src`):
 
-- Find on a browser page (`preview.find`).
-- Subagents panel (`SurfaceLauncher.tsx` "subagents"), split terminal (`ThreadTerminalDrawer`).
-- New project (`hooks/useNewProject.ts`), new thread on the branch, move to project, turn into
-  project, thread groups, auto-settle per thread, pop out (`threadActionMenu.logic.ts`) as palette entries.
-- Share with a guest, use in another app (`components/mcp`), port forward
-  (`CommandPalettePortForwardItems.tsx`), triage, custom frontend, design system.
-- Change theme, app icon, theme editor (`CommandPaletteThemeItems.tsx`).
+- Find on a browser page: the web app has it only for the desktop app's own web view.
+- Pop out into a window (`threadActionMenu.logic.ts`): the app has no second window.
+- Share with a guest, triage, custom frontend, design system.
+- App icon (`CommandPaletteThemeItems.tsx`).
 - Fill the window, the sheet of shortcuts, rows of workspaces (`layout/`; the last behind Labs).
 
 ## Links of answers
@@ -3599,6 +3616,9 @@ such a sign-in when this was written: tried with the scripted server only.
 Every field a press opens in place takes the keyboard through `app/src/opened.rs`
 (Rune's `autofocus` speaks to dialogs alone). A new such field goes through it,
 and into `tests/it/opened_fields.rs`.
+Rune's `autofocus` says nothing in a dialog that is already open (the settings
+are one), and did not reach the voice key's field in its own. The pairing link's
+field takes the keyboard unless a link filled it: Return would connect.
 
 ## What is asked before the server is reached
 
@@ -3654,3 +3674,18 @@ are left out of the thread (`client/src/thread/limit.rs`, compared with upstream
 strip. The rows are back once another run executes, and putting the limit's strip away brings none of
 them back. Where the strip is narrow its buttons take a second line. Missing: the web app's folded
 turn says "Limited at" (and "Failed after") where this app says "Worked for".
+
+## The task line over the message field
+
+The web app's `ComposerTaskStatus`: "Tasks", the step under way, a bar per step (one bar past
+twelve) and "1/3"; pressed, the list. It stands above the queue (`app/task_line_view.rs`).
+
+- Which list and when (`client/thread/task_line.rs`): the last `todo_list` item of the thread's
+  run at work, else of its latest run. While that run is at work the line stays, "All completed"
+  included. Once it is over, it stays only with a step left and no message on its way.
+  `tests/upstream/composer_tasks.mjs` records the web app's own answers.
+- It reads the turn's item, as the web app does, not the plan the details card reads: the card
+  takes the newest list of the whole thread and shows a step of an ended run as not started.
+- Open or closed is a pane's, by plan, and another thread starts closed.
+- Differs: the list scrolls past 320 points (the web app's grows), and a session's error does not
+  enter the rule for a run that a usage limit stopped.
