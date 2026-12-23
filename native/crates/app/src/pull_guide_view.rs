@@ -287,43 +287,58 @@ fn quoted(look: &Look, main: &Main, stop: &Stop, excerpt: &Excerpt, at: usize) -
         el().w(34.0)
             .child(text(words).font(look.code_font).color(look.faint))
     };
-    let drawn = lines.into_iter().take(MOST_LINES).map(|line| {
-        let (sign, ink) = match line.kind {
-            LineKind::Added => ("+", Some(look.added)),
-            LineKind::Removed => ("-", Some(look.removed)),
-            LineKind::Context => (" ", None),
-        };
-        let code = format!("{sign} {}", line.text);
-        let mut drawn = row()
-            .px(8.0)
-            .gap(6.0)
-            .label(code.clone())
-            .child(number(line.old))
-            .child(number(line.new))
-            .child(
-                text(code)
-                    .font(look.code_font)
-                    .color(look.text)
-                    .truncate()
-                    .grow(1.0)
-                    .min_w(0.0),
-            );
-        if !line.markers.is_empty() {
-            let letters = line.markers.join(" ");
-            drawn = drawn.child(text(letters).font(TINY_MEDIUM).color(look.title));
-        }
-        match ink {
-            Some(ink) => drawn.fill(ink.alpha(0.12)),
-            None => drawn,
-        }
-    });
+    // The numbers and the letters stay where they are while a long line is read by scrolling
+    // sideways, as in the web app.
+    let letters = { lines.iter().take(MOST_LINES) }
+        .map(|line| line.markers.len())
+        .max()
+        .unwrap_or_default();
+    let (gutter, drawn): (Vec<El>, Vec<El>) = lines
+        .into_iter()
+        .take(MOST_LINES)
+        .map(|line| {
+            let (sign, ink) = match line.kind {
+                LineKind::Added => ("+", Some(look.added)),
+                LineKind::Removed => ("-", Some(look.removed)),
+                LineKind::Context => (" ", None),
+            };
+            let code = format!("{sign} {}", line.text);
+            let mut beside = row()
+                .pl(8.0)
+                .gap(6.0)
+                .child(number(line.old))
+                .child(number(line.new));
+            if letters > 0 {
+                let wide = 14.0 * f32::from(u8::try_from(letters).unwrap_or(u8::MAX));
+                let marks = text(line.markers.join(" "))
+                    .font(TINY_MEDIUM)
+                    .color(look.title);
+                beside = beside.child(el().w(wide).child(marks));
+            }
+            let drawn = row()
+                .px(6.0)
+                .label(code.clone())
+                .child(text(code).font(look.code_font).color(look.text));
+            match ink {
+                Some(ink) => (beside.fill(ink.alpha(0.12)), drawn.fill(ink.alpha(0.12))),
+                None => (beside, drawn),
+            }
+        })
+        .unzip();
+    // The fills are as wide as the longest line.
+    let scrolled = row()
+        .key("pull-excerpt-scroll")
+        .grow(1.0)
+        .min_w(0.0)
+        .scroll_x()
+        .child(col().grow(1.0).children(drawn));
     col()
         .key(key)
         .radius(8.0)
         .border(1.0, look.line)
         .py(4.0)
         .clip_rounded(8.0)
-        .children(drawn)
+        .child(row().child(col().children(gutter)).child(scrolled))
         .children((more > 0).then(|| {
             let words = format!("{more} more lines: open the file to read them.");
             row().px(8.0).child(said(words, look.muted))

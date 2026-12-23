@@ -4,6 +4,7 @@ use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::pull_code::Tab;
+use talia_native::pull_guide_scenes::{failed, writing};
 use talia_native::{issues_scenes, pull_code_scenes, pull_guide_scenes};
 use talia_native_client::{NOT_REACHED, Refusal};
 
@@ -57,17 +58,6 @@ fn refusal(tag: &str, text: &str) -> Refusal {
     }
 }
 
-fn running() -> Value {
-    json!({"guide": null, "currentHeadSha": "abc1234",
-        "run": {"_tag": "Running", "headSha": "abc1234"}})
-}
-
-fn failed() -> Value {
-    json!({"guide": null, "currentHeadSha": "abc1234",
-        "run": {"_tag": "Failed", "headSha": "abc1234",
-            "failedAt": "2026-12-22T10:05:00.000Z", "detail": "The model did not answer."}})
-}
-
 fn told(runtime: &Runtime<App>) -> Vec<(String, String)> {
     let notices = main_of(runtime).notices_said().into_iter();
     notices
@@ -91,7 +81,7 @@ fn a_guide_is_asked_for_waited_for_and_shown() {
     let wanted = json!({"projectId": "p1", "host": "github.com",
         "repository": "Harbour/Lighthouse", "number": 44});
     assert_eq!(asked(&runtime, WRITE), [wanted]);
-    answered(&mut runtime, WRITE, Ok(running()));
+    answered(&mut runtime, WRITE, Ok(writing()));
     assert!(says(&runtime, "Writing a review guide"));
     // A second press while it is written sends nothing.
     reach(&mut runtime, "pull-guide-write");
@@ -113,7 +103,7 @@ fn a_run_that_ends_while_looking_elsewhere_is_said() {
     ] {
         let mut runtime = timed("pull-guide-none");
         reach(&mut runtime, "pull-guide-write");
-        answered(&mut runtime, WRITE, Ok(running()));
+        answered(&mut runtime, WRITE, Ok(writing()));
         reach(&mut runtime, "pull-tab-summary");
         pass(&mut runtime, 5_000);
         answered(&mut runtime, READ, Ok(end));
@@ -128,7 +118,7 @@ fn a_run_that_ends_while_looking_elsewhere_is_said() {
 fn a_failed_run_says_why_and_may_be_tried_again() {
     let mut runtime = timed("pull-guide-none");
     reach(&mut runtime, "pull-guide-write");
-    answered(&mut runtime, WRITE, Ok(running()));
+    answered(&mut runtime, WRITE, Ok(writing()));
     pass(&mut runtime, 5_000);
     answered(&mut runtime, READ, Ok(failed()));
     assert!(says(&runtime, "Could not write a review guide"));
