@@ -233,11 +233,11 @@ fn a_server_without_secret_providers_neither_lists_the_page_nor_finds_it() {
 // ---- the real server ----
 
 /// The value the stand-in `op` holds. Nothing the server answers may carry it.
-const VALUE: &str = "made-up-secret-quince";
+pub(crate) const VALUE: &str = "made-up-secret-quince";
 
 /// Puts a stand-in for 1Password's command line (the one `talia-secrets` records upstream with) on
 /// the server's `PATH`, holding one secret.
-fn stand_in_vault(home: &Home) {
+pub(crate) fn stand_in_vault(home: &Home) {
     let store = home.path().join("op-store");
     std::fs::create_dir_all(store.join("secrets")).expect("a folder");
     std::fs::write(store.join("secrets/op:__walk_item_field"), VALUE).expect("a secret");

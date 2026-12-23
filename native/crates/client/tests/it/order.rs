@@ -235,6 +235,7 @@ fn every_drop_among_the_pinned_or_from_them_sends_what_the_web_app_sends() {
                             Told::Pin(key) => json!(["pin", thread, key]),
                             Told::PinnedKey(key) => json!(["pinned", thread, key]),
                             Told::ActiveKey(key) => json!(["active", thread, key]),
+                            Told::PinTop | Told::Group(_) => panic!("not without headings"),
                         }
                     })
                     .collect::<Vec<_>>()
@@ -257,6 +258,7 @@ fn take(servers: &mut Value, step: &Step, now: &str) {
             thread["pinnedAt"] = Value::Null;
             thread["pinOrderKey"] = Value::Null;
         }
+        Told::PinTop | Told::Group(_) => panic!("not without headings"),
         Told::Pin(key) => {
             thread["pinnedAt"] = now.into();
             thread["pinOrderKey"] = key.as_str().into();
@@ -337,6 +339,7 @@ fn a_drop_is_shown_at_once_and_held_until_the_server_has_it() {
                     Told::Unpin => Told::Unpin,
                     Told::Pin(_) | Told::PinnedKey(_) => Told::PinnedKey("qq".to_owned()),
                     Told::ActiveKey(_) => Told::ActiveKey("qq".to_owned()),
+                    Told::PinTop | Told::Group(_) => panic!("not without headings"),
                 };
                 if other != Told::Unpin {
                     let told = Step {

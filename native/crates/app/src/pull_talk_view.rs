@@ -11,12 +11,14 @@ use crate::app::{App, Main, Screen};
 use crate::git_actions::pull::{card, heading, markdown, quiet, waiting};
 use crate::icons;
 use crate::issues_view::{Reacting, reaction_bar};
-use crate::look::{Look, TINY, TINY_MEDIUM};
+use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
 
 /// The key of the composer's field.
 pub const DRAFT: &str = "pull-draft";
 /// The key of the open reply field.
 pub const REPLY: &str = "pull-reply";
+/// The key of the field of a comment being rewritten.
+pub const REWRITE: &str = "pull-comment-edit";
 
 fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
@@ -42,6 +44,93 @@ fn reply_field(app: &mut App) -> &mut rune::TextEdit {
         },
         Screen::Pairing(_) => &mut app.nowhere,
     }
+}
+
+fn rewrite_field(app: &mut App) -> &mut rune::TextEdit {
+    match &mut app.screen {
+        Screen::Main(main) => match main.pull_rewriting_mut() {
+            Some(field) => field,
+            None => &mut app.nowhere,
+        },
+        Screen::Pairing(_) => &mut app.nowhere,
+    }
+}
+
+/// The open field of a comment, with what saves it and what drops it.
+fn rewriting(look: &Look, main: &Main, one: &Remark, field: &rune::TextEdit) -> El {
+    let page = main.pull_key().unwrap_or_default();
+    let busy = main.pull_thread_busy(&format!("edit:{}", one.id));
+    let kind = pull_talk::comment_kind(one).to_owned();
+    let save_with = {
+        let id = one.id.clone();
+        move || {
+            let (page, id, kind) = (page.clone(), id.clone(), kind.clone());
+            move |app: &mut App| {
+                let now = app.time();
+                act(app, |main| main.save_pull_rewrite(&page, &id, &kind, now));
+            }
+        }
+    };
+    let input = TextArea::new(field)
+        .label("Edit comment")
+        .width(None)
+        .auto_grow(2, 12)
+        .return_inserts_newline(true)
+        .disabled(busy)
+        .on_edit(rewrite_field)
+        .on_submit({
+            let save = save_with();
+            // Over somebody else's words only by the button that says so.
+            let changed = main.pull_rewrite_changed().is_some();
+            move |app: &mut App, _: &mut Tx| {
+                if !changed {
+                    save(app);
+                }
+            }
+        })
+        .build(&look.kit)
+        .key(REWRITE);
+    let words = if busy {
+        "Saving..."
+    } else if main.pull_rewrite_changed().is_some() {
+        "Save over it"
+    } else {
+        "Save"
+    };
+    let save = Button::new(words)
+        .variant(ButtonVariant::Contrast)
+        .disabled(busy || field.text.trim().is_empty())
+        .on_press(save_with())
+        .build(&look.kit)
+        .key("pull-comment-save");
+    let cancel = Button::new("Cancel")
+        .variant(ButtonVariant::Ghost)
+        .disabled(busy)
+        .on_press({
+            let (page, id) = (main.pull_key().unwrap_or_default(), one.id.clone());
+            move |app: &mut App| act(app, |main| main.cancel_pull_rewrite(&page, &id))
+        })
+        .build(&look.kit)
+        .key("pull-comment-cancel");
+    let other = main.pull_rewrite_changed().map(|now| {
+        let said = "Somebody changed it on the host since you began. It now reads:";
+        col()
+            .key("pull-comment-changed")
+            .gap(4.0)
+            .child(text(said).font(TINY).color(look.muted).wrap())
+            .child(text(now.to_owned()).font(SMALL).color(look.text).wrap())
+    });
+    let buttons = row()
+        .key("pull-comment-buttons")
+        .gap(6.0)
+        .child(save)
+        .child(cancel);
+    col()
+        .key("pull-comment-rewrite")
+        .gap(6.0)
+        .child(input)
+        .children(other)
+        .child(buttons)
 }
 
 /// The reactions on the description or on a comment.
@@ -74,12 +163,17 @@ fn remark(look: &Look, main: &Main, detail: &Detail, one: &Remark, key: &str) ->
         _ => "",
     };
     let day = one.at.split('T').next().unwrap_or_default();
-    let kind = if one.kind.is_empty() {
-        "review-comment"
-    } else {
-        one.kind.as_str()
-    };
+    let kind = pull_talk::comment_kind(one);
     let can = pull_talk::can_react(detail, kind) && !one.id.is_empty() && main.pull_may_write();
+    let open = main
+        .pull_rewriting()
+        .filter(|(id, _)| *id == one.id && !one.id.is_empty());
+    let editable = pull_talk::can_edit(detail, one) && !one.id.is_empty();
+    let offer = (editable && main.pull_may_write() && open.is_none()).then(|| {
+        let (id, body) = (one.id.clone(), one.body.clone());
+        small_button(look, format!("pull-edit:{}", one.id), "Edit", false)
+            .on_press(move |app: &mut App| act(app, |main| main.rewrite_pull_comment(&id, &body)))
+    });
     col()
         .key(format!("comment:{key}"))
         .gap(4.0)
@@ -92,17 +186,20 @@ fn remark(look: &Look, main: &Main, detail: &Detail, one: &Remark, key: &str) ->
                         .font(TINY_MEDIUM)
                         .color(look.title),
                 )
-                .child(text(day.to_owned()).font(TINY).color(look.faint)),
+                .child(text(day.to_owned()).font(TINY).color(look.faint))
+                .child(el().grow(1.0))
+                .children(offer),
         )
         .children(
             one.path
                 .clone()
                 .map(|path| text(path).font(TINY.mono()).color(look.muted).truncate()),
         )
-        .children(
-            (!one.body.trim().is_empty())
+        .children(match open {
+            Some((_, field)) => Some(rewriting(look, main, one, field)),
+            None => (!one.body.trim().is_empty())
                 .then(|| markdown(look, format!("comment-body:{key}"), &one.body)),
-        )
+        })
         .children(reactions(look, main, &one.id, &one.reactions, can))
 }
 

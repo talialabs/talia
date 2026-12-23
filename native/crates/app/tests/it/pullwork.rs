@@ -7,6 +7,7 @@ use talia_native_client::client::Event;
 use talia_native_client::thread_pulls::Sort;
 use talia_native_client::{Action, NOT_REACHED, Refusal};
 
+use crate::beside;
 use crate::window::{actions, main_of};
 use crate::{scene, settle};
 
@@ -40,8 +41,9 @@ fn answer(runtime: &mut Runtime<App>, number: u64, answer: Result<Value, Refusal
     settle(runtime);
 }
 
+/// The message of the conversation, also while a pull request beside it has the keyboard.
 fn words(runtime: &Runtime<App>) -> String {
-    main_of(runtime).draft_words()
+    beside::talk(runtime, talia_native::app::Main::draft_words)
 }
 
 #[test]
