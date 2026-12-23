@@ -246,6 +246,7 @@ fn shown_items(thread: &ThreadView, calls: Calls, asking: &HashSet<String>) -> V
             | Kind::Compaction { .. }
             | Kind::Wake(_)
             | Kind::Page(_)
+            | Kind::App(_)
             | Kind::Plan { .. }
             | Kind::Question(_)
             | Kind::Secret(_)
