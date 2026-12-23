@@ -5,11 +5,13 @@ Compared with the web's components at the pinned upstream. "Card" is the app's
 
 | Web | Line | App |
 | --- | --- | --- |
-| StackGroup | Layers of one stack fold into one row of the list, with a chain of layer dots | missing |
-| StackGroup | The row sums the diff and shows the worst layer's state | missing |
-| StackGroup | Opened, it lists the layers on a rail | missing |
-| StackPopover | "2/3" on a list row opens the stack without leaving the list | missing |
-| StackPopover | "Loading stack…", "no longer in a stack" inside it | missing |
+| StackGroup | Layers of one stack fold into one row of the list, with a chain of layer dots | same (`pull_stack_list*.rs`, held against the web's own code) |
+| StackGroup | The row sums the diff and shows the worst layer's state | same; on the first line, where the app's rows have it |
+| StackGroup | The chevron shows on hover while folded | differs: it always shows |
+| StackGroup | A per-layer breakdown on hovering the summed diff | missing |
+| StackGroup | Opened, it lists the layers on a rail | same |
+| StackPopover | "2/3" on a list row opens the stack without leaving the list | same |
+| StackPopover | "Loading stack…", "no longer in a stack" inside it | same, and a failed read says why, with a retry |
 | StackHeader | "Stack" and the number of pull requests | same |
 | StackHeader | "#9" before the stack is read | differs: the card appears once read |
 | StackHeader | "May be stale" / "Refreshing…" | differs: a line under the layers, with a retry |
@@ -35,6 +37,6 @@ Compared with the web's components at the pinned upstream. "Card" is the app's
 | ThreadPullRequestsPanel | Stack size with its sentence | same |
 | ThreadPullRequestsPanel | "synced 5m ago" in the foot | same |
 
-What is missing is all on the page of all pull requests: the list does not read
-a row's stack membership (`stack` on a list entry), so there is neither the
-folded group nor the "2/3" popover.
+On the page of all pull requests no window has been looked at: the folded row
+and the "2/3" list are tried by the tests that drive the app's elements
+(`tests/it/pull_stack_list.rs`), and there is no picture of them yet.
