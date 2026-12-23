@@ -44,8 +44,7 @@ user, with systemd or, on a Mac, with launchd; and `talia update`, which fetches
   fails, the service is stopped, `scripts/install` points the link at the version that ran before, and that
   one starts. When that fails too, the new one stays the installed one. Going back is the same command
   with the older version's folder.
-  Where `talia-app` is the version itself (older installations, and a download that was moved there as its
-  README says), the folder is first moved beside the versions, with the link in its place: what runs from it
+  Where `talia-app` is the version itself (older installations, and a download that somebody moved there), the folder is first moved beside the versions, with the link in its place: what runs from it
   finds the same files by the same path until the link is switched. Refused while something else than the
   service runs from it.
 - **The database around an update.** Before anything stops, the new version is asked for its last migration

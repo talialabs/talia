@@ -69,10 +69,20 @@ What `native/` does with a thread. The layout of the workspace is in
   only `thread.previous`/`next` come first; the rest is the app's only if that leaves the key.
 
 Row 57 (every default key): the commands whose function the app has are in `DONE`; those that only do what a command
-says are in `app/src/app/shortcuts/commands.rs`. `WAITING` gives the reason for each of the others: centring a column,
-the other workspaces, the sheet of layout keys, dictation, another machine's composer, themes, a maximized right panel, a
-split terminal, a thread's own window. The unit test takes the web app's whole table, so a command without a default key
-is in one of the lists too.
+says are in `app/src/app/shortcuts/commands.rs`. A project's `script.<id>.run` runs its action. `WAITING` names the rest:
+the themes' two (their builder wires them), a thread's own window, and the web app's scrolling workspaces (a Labs feature
+there, off unless asked for, which the app does not have: eight commands). The Keybindings page leaves out the last nine,
+as the web app does the workspaces' with the feature off. A unit test holds the two lists against the web app's table.
+
+- `rightPanel.toggleMaximized` is the web app's `toggleThreadSidePaneFill`: what stands beside the conversation fills
+  the window (opened first where there is nothing), and the next press shows every pane again.
+- `composer.dictation` starts or writes down; keys held for 300 ms end it when let go (the web app's "auto"; its two
+  other modes have no setting here). `composer.host`/`cycleHost` are for a new thread of a project on several machines.
+- `layout.shortcutSheet`: `client/src/shortcuts/sheet.rs` says what stands on it, `app/src/shortcut_sheet_view.rs` draws
+  it; also in the palette. Written from `LayoutShortcutsOverlay.tsx`, not recorded from it. The web app's menu that
+  shows while the layout modifiers are held is not built.
+- `workspace.focusNext`/`Previous` (F6) has the messages over the window as its last stop while one is shown. The web
+  app's handler takes F6 before its toasts' own, as far as its code says; this stop was asked for here.
 
 The switcher of recent threads (`thread.recent.next`/`previous`, which have no default key): `client/src/recent_threads.rs`
 (which threads, what a key does; recorded by `tests/upstream/recent_threads.mjs`), `app/src/app/recent.rs` and
@@ -86,11 +96,8 @@ The settings page "Keybindings": `client/src/shortcuts/page.rs` has what its lin
 groups and negations), a row does not show the description under its name, and the list of commands of a new binding is
 a plain one.
 
-What is left of row 57:
-
-- `workspace.focusNext`/`Previous` (F6): the areas, and as the last stop the messages over the window while one is shown
-  (`main.focus_notices(tx)`).
-- The menu bar's entries (`app/src/menu.rs`) still show and take the default keys, not the user's.
+What is left of row 57: scrolling workspaces (the Labs setting, a strip of columns that scrolls sideways, several
+workspaces, the overview of them: about the size of a row of its own, `layout/Overview.tsx` alone has 1,400 lines).
 
 ## Quoting an answer
 
@@ -1428,7 +1435,8 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
 chat with the rest of the message and its attachments. The side field takes files,
 keeps its draft (`app/forks/side/keep.rs`), and has under it the composer's own
 line of model, effort and access, with its lists (`Main::menu_of` says whose they
-are). No branch is picked there: a side chat works where its thread does. The
+are). The branch stands there too, also with the details card open, and
+switching it moves that chat's thread (`Main::branch_of`). The
 output of an open, running command is followed (`app/forks/side/steps.rs`).
 
 ## A thread's linked pull requests

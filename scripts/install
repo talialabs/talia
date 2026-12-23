@@ -3,6 +3,8 @@
 
   scripts/install <package folder> [--home <dir>]
 
+A download of a release has this file in it: `scripts/install .` installs that one.
+
   <home>/.local/share/talia-apps/<commit>/  one folder a version, never changed
   <home>/.local/share/talia-app             a link to the one that is used
 
@@ -21,7 +23,7 @@ import argparse, errno, fcntl, hashlib, os, re, shlex, shutil, subprocess, sys, 
 
 INSTALLING = ".installing"
 # What a version consists of. talia-service has the same list, in command.rs.
-PARTS = ("talia", "VERSION", "web", "web-redesign", "LICENSE", "LICENSE-upstream", "README.md", "THIRD-PARTY.txt")
+PARTS = ("talia", "VERSION", "web", "web-redesign", "LICENSE", "LICENSE-upstream", "README.md", "THIRD-PARTY.txt", "scripts")
 # Somebody may be about to use one that was installed just now.
 YOUNG = 60 * 60
 
@@ -65,12 +67,18 @@ def other_in(folder):
     """Something in the folder of a version that is no part of it, a database or a
     repository of somebody for example, or what cannot be read. None: there is nothing."""
     unread = []
+    scripts = os.path.join(folder, "scripts")
     for at, folders, files in os.walk(folder, onerror=lambda error: unread.append(error.filename)):
         if unread:
             break
         for name in sorted(folders + files):
+            if at == folder:
+                known = name in PARTS
+            else:
+                # Of `scripts` a version has the installer alone: the rest is somebody's.
+                known = at != scripts or name == "install" and name in files
             # Finder leaves one wherever somebody has looked.
-            known = at != folder or name in PARTS or name == ".DS_Store" and name in files
+            known = known or name == ".DS_Store" and name in files
             if not known or ".sqlite" in name or name.endswith(".db") or name == ".git":
                 return os.path.join(at, name)
     return unread[0] if unread else None

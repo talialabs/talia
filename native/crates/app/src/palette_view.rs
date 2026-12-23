@@ -177,6 +177,9 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         Command::FocusArea(back) => {
             main.focus_area(back, tx);
         }
+        Command::ShortcutSheet => {
+            main.run_command("layout.shortcutSheet", now, tx);
+        }
         Command::Snooze(thread, preset) => main.snooze(&thread, &preset, now),
         Command::SnoozeForm(thread) => main.open_snooze_form(&thread, now),
         Command::ContinueElsewhere(thread) => main.ask_move(&thread),
@@ -340,7 +343,7 @@ fn sign_of(command: &Command) -> &'static Icon {
         Command::ChooseWorkspace => &icons::FOLDER,
         Command::ChooseBeside | Command::Beside(_) => &icons::COLUMNS,
         Command::ChooseLayout | Command::Layout(_) => &icons::COLUMNS,
-        Command::FocusArea(_) => &icons::MONITOR,
+        Command::FocusArea(_) | Command::ShortcutSheet => &icons::MONITOR,
         Command::ChooseSnooze | Command::Snooze(..) | Command::SnoozeForm(_) => &icons::ALARM,
         Command::ContinueElsewhere(_) => &icons::MONITOR,
         Command::ChooseCopy | Command::CopyOf(..) => &icons::COPY,

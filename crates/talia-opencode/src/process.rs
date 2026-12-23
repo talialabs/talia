@@ -1,6 +1,7 @@
 //! Runs `opencode` and ends it (`startOpenCodeServerProcess` and
-//! `runOpenCodeCommand` of `OpenCodeRuntime.ts`). This file and `ledger.rs`
-//! are all of talia that signals an OpenCode process.
+//! `runOpenCodeCommand` of `OpenCodeRuntime.ts`). This file, `ledger.rs` and,
+//! for the user's registered service, `v2/service/client.rs` are all of talia
+//! that signals an OpenCode process.
 //!
 //! Every process started here leads a group of its own, and only that group is
 //! ever signalled: while the leader is not reaped, and once more as it is, so

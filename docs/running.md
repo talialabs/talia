@@ -263,6 +263,11 @@ before stays. Older ones are removed by the next install, but never one that som
 service, a link or script of yours on the `PATH` or your shell's profile names, that has something of yours
 in it, or that was installed or in use less than an hour ago.
 
+One case needs another command. A talia that was built from source before the downloads held
+`scripts/`, and that `talia update` brings to a download that does not start, cannot put itself back and
+stays stopped. Run `~/.local/share/talia-apps/<new>/scripts/install ~/.local/share/talia-apps/<old>` and
+then `~/.local/share/talia-app/talia service restart`.
+
 If the newer version changed the database, the older one does not start: "This talia build does
 not support database migration …". Before talia changes the database, it copies it to
 `~/.talia/userdata/statev2.sqlite.before-<number>`, says so, and keeps those from before the last two
@@ -336,6 +341,22 @@ is enough to report a problem**; the times in the log are UTC.
 A release on GitHub holds talia for those who do not build it. A Linux file is unpacked with
 `tar -xzf <file>`; its folder's README says how to start it. With `SHA256SUMS` beside the file,
 `sha256sum -c SHA256SUMS --ignore-missing` checks it (on a Mac: `shasum -a 256 -c` in its place).
+`scripts/install .` in the unpacked folder puts that version into `~/.local/share/talia-app`, as
+[Updating](#updating) describes; it needs `python3`.
+
+**One line for a new computer** (Linux on x64 or arm64, a Mac with Apple silicon). It does not work
+yet: nothing of talia is published.
+
+    curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/talialabs/talia/main/scripts/get | sh
+
+It runs [`scripts/get`](../scripts/get), which you can read first: save it in place of `| sh` (`-o get`),
+look, then `sh get`. It fetches the newest release over https, checks it against the release's
+`SHA256SUMS`, unpacks it into a folder of its own, runs that package's `scripts/install`, removes the
+folder and says how to start talia. It needs `curl`, `tar`, `python3` (3.9 or newer) and `sha256sum` or
+`shasum`; talia itself needs `git` and a signed-in agent. It uses no `sudo`, changes nothing outside your
+home and no file of your shell. `| sh -s -- --channel nightly` takes the newest nightly,
+`| sh -s -- --version 0.1.0` one release. Where talia is installed already it changes nothing: there
+`talia update` is the way.
 
 ## The Mac app
 
