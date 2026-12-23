@@ -15,7 +15,6 @@ use url::{Host, Url};
 use crate::client::Call;
 use crate::places::projects;
 
-#[cfg(unix)]
 pub mod control;
 pub mod link;
 #[cfg(unix)]

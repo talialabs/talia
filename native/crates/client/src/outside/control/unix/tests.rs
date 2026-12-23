@@ -1,9 +1,12 @@
 use std::os::unix::fs::symlink;
 
+use serde_json::Value;
+use talia_prims::js;
+
 use super::*;
 
 fn upstream() -> Value {
-    let text = include_str!("../../../tests/upstream/expected/app-control.json");
+    let text = include_str!("../../../../tests/upstream/expected/app-control.json");
     serde_json::from_str(text).expect("JSON")
 }
 
@@ -187,7 +190,7 @@ fn a_request_ends_as_upstreams_broker_ends_it() {
     // The id is free again. Dropped unanswered: there is no window any more.
     let again = send(&address, &line(""));
     drop(asked.recv().expect("taken"));
-    assert_eq!(reply(again), said("closing"));
+    assert_eq!(reply(again), said("cleared"));
 
     let folder = self::folder();
     let address = in_folder(&folder);

@@ -139,6 +139,12 @@ const cancelled = broker();
 const left = cancelled.request(asked);
 cancelled.cancel(asked.requestId);
 ended.left = await left;
+// The window goes after it was told of the request.
+const clearing = broker();
+clearing.registerRenderer(() => {});
+const shown = clearing.request(asked);
+clearing.clearRenderer();
+ended.cleared = await shown;
 const closing = broker();
 const open = closing.request(asked);
 closing.close();

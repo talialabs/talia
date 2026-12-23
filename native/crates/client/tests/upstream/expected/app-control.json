@@ -364,6 +364,13 @@
    "code": "renderer-unavailable",
    "message": "The command closed before T3 Code was ready."
   },
+  "cleared": {
+   "version": 1,
+   "requestId": "r-1",
+   "ok": false,
+   "code": "renderer-unavailable",
+   "message": "The T3 Code window closed before it opened the project."
+  },
   "closing": {
    "version": 1,
    "requestId": "r-1",
