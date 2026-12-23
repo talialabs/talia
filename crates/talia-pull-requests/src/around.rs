@@ -63,6 +63,18 @@ impl Listing {
     /// The pull request's native stack, or nothing: it is in none, or the
     /// repository has no stacks.
     pub async fn stack(&self, input: &Value) -> Result<Value, Value> {
+        if let Some((api, repository)) = self.on_tanstack(input).await {
+            let number = input["number"].as_u64().unwrap_or_default();
+            let key = ref_key("stack", &repository, number);
+            if let Some(held) = self.held(&key, HELD_MS, HELD_MS) {
+                return Ok(held);
+            }
+            let about = About::of(&repository, number);
+            let mark = self.mark(&about);
+            let stack = self.tanstack_stack(api, &repository, number).await?;
+            self.hold_read(key, about, mark, stack.clone());
+            return Ok(stack);
+        }
         let repository = self.addressed(input).await?;
         let number = input["number"].as_u64().unwrap_or_default();
         let key = ref_key("stack", &repository, number);
