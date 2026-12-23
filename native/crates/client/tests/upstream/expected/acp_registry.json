@@ -485,5 +485,329 @@
    "distribution": "binary",
    "icon": "https://cdn.agentclientprotocol.com/registry/v1/latest/goose.svg"
   }
- }
+ },
+ "icons": [
+  {
+   "snapshot": {
+    "instanceId": "one",
+    "driver": "acpRegistry",
+    "iconUrl": "https://cdn.agentclientprotocol.com/registry/v1/latest/goose.svg"
+   },
+   "settings": {
+    "providerInstances": {}
+   },
+   "url": "https://cdn.agentclientprotocol.com/registry/v1/latest/goose.svg"
+  },
+  {
+   "snapshot": {
+    "instanceId": "one",
+    "driver": "acpRegistry"
+   },
+   "settings": {
+    "providerInstances": {}
+   },
+   "url": null
+  },
+  {
+   "snapshot": {
+    "instanceId": "one",
+    "driver": "codex",
+    "iconUrl": "https://cdn.agentclientprotocol.com/registry/v1/latest/goose.svg"
+   },
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "acpRegistry",
+      "config": {
+       "agentId": "goose"
+      }
+     }
+    }
+   },
+   "url": null
+  },
+  {
+   "snapshot": {
+    "instanceId": "one",
+    "driver": "acpRegistry",
+    "iconUrl": "https://cdn.agentclientprotocol.com/registry/v1/latest/goose.svg"
+   },
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "acpRegistry"
+     }
+    }
+   },
+   "url": "https://cdn.agentclientprotocol.com/registry/v1/latest/goose.svg"
+  },
+  {
+   "snapshot": {
+    "instanceId": "one",
+    "driver": "acpRegistry"
+   },
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "acpRegistry",
+      "config": {
+       "agentId": " goose "
+      }
+     }
+    }
+   },
+   "url": "https://cdn.agentclientprotocol.com/registry/v1/latest/goose.svg"
+  },
+  {
+   "snapshot": {
+    "instanceId": "one",
+    "driver": "acpRegistry"
+   },
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "acpRegistry",
+      "config": {
+       "agentId": "Goose"
+      }
+     }
+    }
+   },
+   "url": null
+  },
+  {
+   "snapshot": {
+    "instanceId": "one",
+    "driver": "acpRegistry"
+   },
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "acpRegistry",
+      "config": {
+       "agentId": ".goose"
+      }
+     }
+    }
+   },
+   "url": null
+  },
+  {
+   "snapshot": {
+    "instanceId": "one",
+    "driver": "acpRegistry"
+   },
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "acpRegistry",
+      "config": {
+       "agentId": "a/../b"
+      }
+     }
+    }
+   },
+   "url": null
+  },
+  {
+   "snapshot": {
+    "instanceId": "one",
+    "driver": "acpRegistry"
+   },
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "acpRegistry",
+      "config": {
+       "agentId": "g.o_o-s3"
+      }
+     }
+    }
+   },
+   "url": "https://cdn.agentclientprotocol.com/registry/v1/latest/g.o_o-s3.svg"
+  },
+  {
+   "snapshot": {
+    "instanceId": "one",
+    "driver": "acpRegistry",
+    "iconUrl": "https://cdn.agentclientprotocol.com/registry/v1/latest/goose.svg"
+   },
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "acpRegistry",
+      "config": {
+       "agentId": "goose",
+       "source": "local"
+      }
+     }
+    }
+   },
+   "url": null
+  },
+  {
+   "snapshot": {
+    "instanceId": "one",
+    "driver": "acpRegistry",
+    "iconUrl": "https://cdn.agentclientprotocol.com/registry/v1/latest/goose.svg"
+   },
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "acpRegistry",
+      "config": {
+       "registryIconUrl": " https://cdn.agentclientprotocol.com/own.svg "
+      }
+     }
+    }
+   },
+   "url": "https://cdn.agentclientprotocol.com/own.svg"
+  },
+  {
+   "snapshot": {
+    "instanceId": "one",
+    "driver": "acpRegistry",
+    "iconUrl": "https://cdn.agentclientprotocol.com/registry/v1/latest/goose.svg"
+   },
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "acpRegistry",
+      "config": {
+       "registryIconUrl": "  "
+      }
+     }
+    }
+   },
+   "url": "https://cdn.agentclientprotocol.com/registry/v1/latest/goose.svg"
+  },
+  {
+   "snapshot": {
+    "instanceId": "one",
+    "driver": "acpRegistry",
+    "iconUrl": "https://cdn.agentclientprotocol.com/registry/v1/latest/goose.svg"
+   },
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "acpRegistry",
+      "config": {
+       "agentId": "auggie",
+       "registryIconUrl": "https://example.com/a.svg"
+      }
+     }
+    }
+   },
+   "url": "https://cdn.agentclientprotocol.com/registry/v1/latest/auggie.svg"
+  },
+  {
+   "snapshot": {
+    "instanceId": "one",
+    "driver": "acpRegistry",
+    "iconUrl": "https://example.com/a.svg"
+   },
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "acpRegistry",
+      "config": {
+       "agentId": "auggie"
+      }
+     }
+    }
+   },
+   "url": "https://cdn.agentclientprotocol.com/registry/v1/latest/auggie.svg"
+  },
+  {
+   "snapshot": {
+    "instanceId": "one",
+    "driver": "acpRegistry",
+    "iconUrl": "http://cdn.agentclientprotocol.com/a.svg"
+   },
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "acpRegistry",
+      "config": {}
+     }
+    }
+   },
+   "url": null
+  },
+  {
+   "snapshot": {
+    "instanceId": "one",
+    "driver": "acpRegistry"
+   },
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "acpRegistry",
+      "config": {
+       "agentId": 7,
+       "registryIconUrl": 7
+      }
+     }
+    }
+   },
+   "url": null
+  }
+ ],
+ "listed": [
+  {
+   "id": "goose",
+   "icon": "https://cdn.agentclientprotocol.com/registry/v1/latest/goose.svg",
+   "url": "https://cdn.agentclientprotocol.com/registry/v1/latest/goose.svg"
+  },
+  {
+   "id": "auggie",
+   "icon": null,
+   "url": "https://cdn.agentclientprotocol.com/registry/v1/latest/auggie.svg"
+  },
+  {
+   "id": "elsewhere",
+   "icon": "https://example.com/a.svg",
+   "url": "https://cdn.agentclientprotocol.com/registry/v1/latest/elsewhere.svg"
+  },
+  {
+   "id": "plain-http",
+   "icon": "http://cdn.agentclientprotocol.com/a.svg",
+   "url": "https://cdn.agentclientprotocol.com/registry/v1/latest/plain-http.svg"
+  },
+  {
+   "id": "look-alike",
+   "icon": "https://cdn.agentclientprotocol.com.example.com/a.svg",
+   "url": "https://cdn.agentclientprotocol.com/registry/v1/latest/look-alike.svg"
+  },
+  {
+   "id": "with-port",
+   "icon": "https://cdn.agentclientprotocol.com:8443/a.svg",
+   "url": "https://cdn.agentclientprotocol.com/registry/v1/latest/with-port.svg"
+  },
+  {
+   "id": "with-user",
+   "icon": "https://someone@cdn.agentclientprotocol.com/a.svg",
+   "url": "https://cdn.agentclientprotocol.com/registry/v1/latest/with-user.svg"
+  },
+  {
+   "id": "upper",
+   "icon": "HTTPS://CDN.AgentClientProtocol.com:443/a.svg",
+   "url": "https://cdn.agentclientprotocol.com/a.svg"
+  },
+  {
+   "id": "no-letters",
+   "icon": null,
+   "url": "https://cdn.agentclientprotocol.com/registry/v1/latest/no-letters.svg"
+  },
+  {
+   "id": "long",
+   "icon": null,
+   "url": "https://cdn.agentclientprotocol.com/registry/v1/latest/long.svg"
+  },
+  {
+   "id": "mine",
+   "icon": null,
+   "url": "https://cdn.agentclientprotocol.com/registry/v1/latest/mine.svg"
+  }
+ ]
 }

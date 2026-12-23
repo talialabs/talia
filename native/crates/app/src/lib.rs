@@ -20,6 +20,7 @@ mod access_extras_view;
 mod access_scenes;
 mod access_view;
 mod acp_registry_view;
+mod agent_sign;
 pub mod actions;
 pub mod actions_scenes;
 pub mod add_project;
