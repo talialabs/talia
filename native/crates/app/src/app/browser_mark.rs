@@ -483,7 +483,8 @@ impl Main {
             return;
         }
         let had = self.marked() > 0;
-        let spoken = self.field_is_held(Field::Mark);
+        // Words of a server that was left are still to come, and are said then.
+        let spoken = self.field_is_held(Field::Mark) && !self.field_server_was_left();
         if spoken {
             self.cancel_dictation();
         }

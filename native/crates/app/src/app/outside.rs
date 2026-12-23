@@ -345,7 +345,7 @@ impl App {
     fn fill_pairing(&mut self, link: &str) -> Result<(), String> {
         if let Screen::Main(main) = &mut self.screen {
             // The screen of the start puts the server aside, which drops some of Settings' forms.
-            if main.being_written().is_some() {
+            if main.being_written_anywhere().is_some() {
                 main.ask_to_go("to pair a server", Again::Pair(link.to_owned()));
                 return Ok(());
             }
@@ -454,7 +454,7 @@ impl App {
             }
             // A switch drops some of Settings' forms. A link that was agreed to was asked about.
             let asked = matches!(pending.what, What::Link { agreed: true, .. });
-            if !asked && main.being_written().is_some() {
+            if !asked && main.being_written_anywhere().is_some() {
                 let what = match pending.what {
                     What::Command { root, answer, .. } => {
                         answer.refuse(Code::ThreadOpenFailed, ASKS);
@@ -766,21 +766,66 @@ impl Main {
         true
     }
 
-    /// Where something is being written that going elsewhere would lose: a form of Settings, or
-    /// the dialog of a project's action.
+    /// Where something is being written that going elsewhere would lose. The one rule for every
+    /// way in from outside.
     fn being_written(&self) -> Option<&'static str> {
         if self.writing_in_settings() {
             return Some("Settings");
         }
         // The one of the project's settings page goes with that page.
-        let card = self.action_form.as_ref().is_some_and(|form| !form.on_page);
-        card.then_some("the project action")
+        if self.action_form.as_ref().is_some_and(|form| !form.on_page) {
+            return Some("the project action");
+        }
+        if self.writes_a_commit() {
+            return Some("the commit dialog");
+        }
+        if self.adds_a_secret() {
+            return Some("the new secret");
+        }
+        self.typed_in_card()
+    }
+
+    /// The same before the shown server is left, which wipes the cards of every pane.
+    fn being_written_anywhere(&self) -> Option<&'static str> {
+        let cards = || self.of_panes(Main::typed_in_card).into_iter().flatten();
+        self.being_written().or_else(|| cards().next())
+    }
+
+    /// What is typed into a card of the thread or its browser: another thread in the pane wipes
+    /// it.
+    fn typed_in_card(&self) -> Option<&'static str> {
+        if self.signs_in() {
+            return Some("the page's sign-in");
+        }
+        if self.answers_page() {
+            return Some("the page's question");
+        }
+        if self.link_cards.typed() {
+            return Some("the environment dialog");
+        }
+        self.secrets.typed().then_some("the secret request")
+    }
+
+    /// Takes away what the person agreed to lose, so that it is not asked about again.
+    fn drop_written(&mut self) {
+        self.action_form = None;
+        self.close_commit_dialog();
+        self.pasted.dialog = None;
+        self.every_pane(|main| {
+            main.wipe_secrets();
+            main.wipe_sign_in();
+            main.wipe_page_answer();
+            main.link_cards.close();
+        });
     }
 
     fn writing_in_settings(&self) -> bool {
         self.settings_page().is_some()
             && (self.task_editor().is_some()
                 || self.adding_provider().is_some()
+                || self
+                    .provider_editor()
+                    .is_some_and(|one| one.models.adding.is_some() || one.models.editing.is_some())
                 || self.codex_account().is_some()
                 || self.adding_usage_source().is_some()
                 || self.generators.wizard.is_some()
@@ -810,11 +855,16 @@ impl Main {
             go(self);
             return;
         }
-        self.ask_to_leave(to, move |main, _| go(main));
+        self.ask_to_leave(to, move |main, _| {
+            // It would stay over a thread of the same folder.
+            main.close_commit_dialog();
+            go(main);
+        });
     }
 
     fn ask_to_leave(&mut self, to: &str, then: impl FnOnce(&mut Main, &mut Tx) + 'static) {
-        let title = format!("Leave {} {to}?", self.being_written().unwrap_or("Settings"));
+        let place = self.being_written_anywhere().unwrap_or("Settings");
+        let title = format!("Leave {place} {to}?");
         let words = "What you are writing there is not saved and would be lost.".to_owned();
         self.ask_first(title, words, "Leave", move |main, tx| {
             then(main, tx);
@@ -822,20 +872,20 @@ impl Main {
         });
     }
 
-    /// The same where the app has to go on: Settings closes, and the next wake-up does the rest.
+    /// The same before the shown server is left: Settings closes, and the next wake-up does the
+    /// rest.
     fn ask_to_go(&mut self, to: &str, again: Again) {
         self.ask_to_leave(to, move |main, _| {
             main.close_settings();
             main.close_page();
-            // It would be asked about again and again.
-            main.action_form = None;
+            main.drop_written();
             main.outside.agreed = Some(again);
         });
     }
 
     /// Before the server of a notification is shown: true when the person is asked first.
     pub(super) fn ask_before_told(&mut self, of: &Told) -> bool {
-        let writing = self.being_written().is_some();
+        let writing = self.being_written_anywhere().is_some();
         if writing {
             self.ask_to_go("to open a thread", Again::Told(of.clone()));
         }
@@ -848,7 +898,7 @@ impl Main {
 
     fn ask_switch(&mut self, url: String, label: &str, origin: &str) {
         let mut words = format!("The thread of a link is on {label} ({origin}).");
-        if let Some(place) = self.being_written() {
+        if let Some(place) = self.being_written_anywhere() {
             words = format!("{words} What you are writing in {place} is not saved.");
         }
         self.ask_first("Switch servers?", words, "Switch", move |main, tx| {

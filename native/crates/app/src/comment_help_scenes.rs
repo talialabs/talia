@@ -68,6 +68,18 @@ pub fn page(app: &mut App, dark: bool) {
     pull_review_scenes::open(app, dark, &detail());
 }
 
+/// Two servers side by side, each with the same page: "Desk" with the keyboard, on the left.
+pub fn on_two_servers(app: &mut App, lines_of_code: bool) {
+    let scene = |app: &mut App| {
+        if lines_of_code {
+            lines(app, false);
+        } else {
+            page(app, false);
+        }
+    };
+    crate::beside_scenes::both(app, scene, |_| {});
+}
+
 /// Puts words into a field as if they had been typed there.
 pub fn type_into(main: &mut Main, field: Field, words: &str) {
     main.help_focus(field, true, scenes::NOW);

@@ -46,6 +46,7 @@ mod devices;
 mod devices_tools;
 mod dialog_errors;
 mod dictation;
+mod dictation_two_servers;
 mod diff_comments;
 mod drag;
 mod events;
