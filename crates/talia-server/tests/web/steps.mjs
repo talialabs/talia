@@ -4890,6 +4890,140 @@ async function linkMachine(walk) {
   await closeSettings(walk);
 }
 
+/** What the app keeps of the servers it added: the key-bound token and when it ends. */
+function keptCredential(page, change) {
+  return page.evaluate(
+    (change) =>
+      new Promise((resolve, reject) => {
+        const opening = indexedDB.open("t3code:connection-runtime");
+        opening.onerror = () => reject(opening.error);
+        opening.onsuccess = () => {
+          const database = opening.result;
+          const transaction = database.transaction("catalog", change ? "readwrite" : "readonly");
+          const store = transaction.objectStore("catalog");
+          const reading = store.get("document");
+          let found;
+          reading.onsuccess = () => {
+            const kept = reading.result;
+            const text = typeof kept === "string" ? kept : JSON.stringify(kept ?? null);
+            const token = /"accessToken":"([^"]+)"/.exec(text)?.[1];
+            const ends = Number(/"expiresAtEpochMs":(\d+)/.exec(text)?.[1]);
+            found = token && { token, ends };
+            if (!change) return;
+            const past = text.replace(/"expiresAtEpochMs":\d+/g, '"expiresAtEpochMs":0');
+            store.put(typeof kept === "string" ? past : JSON.parse(past), "document");
+          };
+          transaction.oncomplete = () => {
+            database.close();
+            resolve(found);
+          };
+          transaction.onerror = () => reject(transaction.error);
+        };
+      }),
+    change,
+  );
+}
+
+/**
+ * A server added by the code of its pairing link: the app makes a key of its own, the session is
+ * bound to it, is renewed once its token has run out, and ends when the server revokes it.
+ */
+async function pairedServer(walk) {
+  const other = await walk.another("paired machine");
+  const json = { "content-type": "application/json", origin: other.origin };
+  const signedIn = await fetch(`${other.origin}/api/auth/browser-session`, {
+    method: "POST",
+    headers: json,
+    body: JSON.stringify({ credential: other.token }),
+  });
+  assert.ok(signedIn.ok, `a session there: ${signedIn.status}`);
+  const cookie = signedIn.headers.getSetCookie()[0].split(";")[0];
+  const owner = async (path, body) => {
+    const response = await fetch(`${other.origin}${path}`, {
+      method: body ? "POST" : "GET",
+      headers: { ...json, cookie },
+      body: body && JSON.stringify(body),
+    });
+    assert.ok(response.ok, `${path} there: ${response.status}`);
+    return response.json();
+  };
+  // The list of clients goes over the socket; its rows are read where the server keeps them.
+  const bound = () => {
+    const file = join(other.sandbox.base, "userdata", "statev2.sqlite");
+    const database = new DatabaseSync(file, { readOnly: true });
+    try {
+      return database
+        .prepare(
+          "SELECT session_id, expires_at, last_connected_at FROM auth_sessions WHERE method = 'dpop-access-token' AND revoked_at IS NULL",
+        )
+        .all();
+    } finally {
+      database.close();
+    }
+  };
+  /** Until the app has opened a socket there since `since`. */
+  const connected = (since) =>
+    waitUntil(
+      () => Date.parse(bound()[0]?.last_connected_at) >= since,
+      "it is connected there",
+      30_000,
+    );
+
+  // A page of its own, so what it keeps of the other server ends with the step.
+  const page = await walk.open(await walk.page.context().cookies());
+  try {
+    await page.context().route((url) => url.origin === other.origin, (route) => route.continue());
+    await page.goto(walk.origin);
+    await openSettings({ ...walk, page }, "Environments");
+    await page.getByRole("button", { name: "Add environment" }).first().click();
+    const { credential } = await owner("/api/auth/pairing-token", {});
+    await page.getByPlaceholder("backend.example.com").fill(other.origin);
+    await page.getByPlaceholder("PAIRCODE").fill(credential);
+    await walk.shoot("adding", page);
+    let since = Date.now();
+    await page
+      .getByRole("dialog")
+      .filter({ has: page.getByPlaceholder("PAIRCODE") })
+      .last()
+      .getByRole("button", { name: "Add environment" })
+      .click();
+    await connected(since);
+    const [session, ...more] = bound();
+    assert.equal(more.length, 0, "one session for one device");
+    await walk.settle();
+    await walk.shoot("added", page);
+
+    since = Date.now();
+    await other.restart();
+    await page.reload();
+    await connected(since);
+
+    const before = await keptCredential(page, true);
+    assert.ok(before, "the app keeps a token bound to its key");
+    assert.ok(before.ends - Date.now() <= 60 * 60_000, "the token lasts an hour");
+    since = Date.now();
+    await page.reload();
+    await waitUntil(async () => (await keptCredential(page))?.token !== before.token, "a renewed token", 30_000);
+    await connected(since);
+    const [renewed, ...others] = bound();
+    assert.equal(others.length, 0, "still one session");
+    assert.equal(renewed.session_id, session.session_id, "the same session");
+    assert.ok(renewed.expires_at > session.expires_at, "its thirty days start again");
+    await walk.settle();
+    await walk.shoot("renewed", page);
+
+    await owner("/api/auth/clients/revoke", { sessionId: session.session_id });
+    const revoked = await keptCredential(page, true);
+    await page.reload();
+    await walk.settle();
+    assert.equal((await keptCredential(page))?.token, revoked.token, "no renewal once revoked");
+    assert.equal(bound().length, 0);
+    await walk.shoot("revoked", page);
+  } finally {
+    await page.context().close();
+  }
+}
+
 /**
  * An agent from outside signs in: it registers and opens the sign-in page, a
  * person approves it there, and its token calls a tool. The settings list it
@@ -5542,8 +5676,8 @@ async function secretProvider(walk) {
   await page.context().close();
 }
 
-/** A tool with an app: its card shows in the thread, gets the call's result and
- * asks the server again. */
+/** A tool with an app, in a thread of Claude and in one of Codex: its card shows
+ * in the thread, gets the call's result and asks the server again. */
 async function mcpApp(walk) {
   const { page, origin, settle, shoot } = walk;
   await page.goto(`${origin}/settings/tools`);
@@ -5565,6 +5699,27 @@ async function mcpApp(walk) {
   await app.getByText("mcp__app-walk__refresh answered the app.").waitFor({ timeout: 30_000 });
   await settle();
   await shoot("mcp-app");
+
+  // A thread of Codex shows the app of a server Codex has, and the app asks it.
+  const codexBin = join(walk.sandbox.bin, "codex");
+  const hadCodex = existsSync(codexBin);
+  addCodex(walk.sandbox);
+  await walk.restart();
+  await page.reload();
+  await settle();
+  await newThread(walk);
+  await pickCodex(walk);
+  await send(page, "PARITY APP");
+  await said(page, "Shown.").waitFor({ timeout: 30_000 });
+  await app.getByText("The card, as it was called.").waitFor({ timeout: 30_000 });
+  await app.getByText("refresh answered the app.", { exact: true }).waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("mcp-app-codex");
+  // The steps after this one have the providers they had.
+  if (!hadCodex) {
+    rmSync(codexBin);
+    await walk.restart();
+  }
 
   await page.goto(`${origin}/settings/tools`);
   await page.getByRole("button", { name: "Remove app-walk from T3 Code" }).click();
@@ -6803,6 +6958,7 @@ const STEPS = [
   { name: "a subagent stopped", run: stoppedSubagent, needs: ["add a project"] },
   { name: "an agent from outside signed in", run: agentSignIn, needs: ["add a project"] },
   { name: "another machine linked", run: linkMachine, needs: ["add a project"] },
+  { name: "another server added by its pairing link stays signed in", run: pairedServer, needs: ["add a project"] },
   // Upstream's server runs from its sources, which hold no built web app for a second page.
   { name: "a machine that other devices reach", run: otherDevices, ours: true },
   { name: "a thread moved to another machine", run: moveThread, needs: ["add a project"] },
