@@ -124,7 +124,8 @@ The other commands, each after `~/.local/share/talia-app/talia`:
 - `service install` with other options changes them. It takes all of them from what you write: one that
   you leave out goes back to its usual value, and it says what it changed. If talia does not start with
   the new ones, those from before are put back. It writes the whole unit file anew: lines of your own
-  belong into `systemctl --user edit talia.service`, which install and uninstall leave alone.
+  belong into `systemctl --user edit talia.service`, which install and uninstall leave alone. An update does not
+  write the unit file anew: what a new version changes in it comes with `service install`.
 - `service uninstall` stops talia and removes the service; your data stays.
 
 **For your phone or a second computer:** `~/.local/share/talia-app/talia up` asks whether devices on your
@@ -462,7 +463,12 @@ in what both work with:
   `TALIA_AGENT_SCOPES=0` in the server's environment turns that off; for the service that is a line in
   `~/.talia/service.env` and a `service restart`. Without systemd or a user session (no `XDG_RUNTIME_DIR`), with
   cgroups v1, in a container without them or when `systemd-run` fails, agents start as without it, and the log
-  says why in one line ("Agent scopes are off"). It was tried on two machines with Ubuntu 24.04 (systemd 255): `docs/design/agent-scopes-trial.md` says what
+  says why in one line ("Agent scopes are off"). One thing makes a group all the same: the update of the OpenCode 2
+  service gives the new service one of its own, so that it stays when talia ends.
+  The limit is for the agents of all your talia servers together, so near it a small agent is slowed like a large
+  one, as with upstream. After a crash of the server its agents go on until the next start, which ends them; they
+  stay if that start has scopes off. For a server that you started by hand, without lingering, they end with your
+  last session. It was tried on two machines with Ubuntu 24.04 (systemd 255): `docs/design/agent-scopes-trial.md` says what
   was seen, and how to try and undo it yourself. A Chrome that an agent or you start from a terminal moves itself out
   of all this (it asks systemd for a group of its own), so the limit does not hold for it.
   A container of an agent that reaches a memory limit of its own then ends that whole agent.
