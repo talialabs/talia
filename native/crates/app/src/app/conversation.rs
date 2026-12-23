@@ -158,6 +158,8 @@ impl Main {
         self.notice = None;
         self.conversation.retrying = Some(failed.run);
         let thread = row.id.clone();
+        // On its way from here on, so that nobody goes back in the thread between the two calls.
+        self.message_sent_off(&thread);
         let Some(access) = access else {
             self.send_again(thread, message);
             return;
@@ -169,6 +171,7 @@ impl Main {
             Ok(_) => main.send_again(thread, message),
             Err(refusal) => {
                 main.conversation.retrying = None;
+                main.message_answered(&thread, None);
                 main.say_not_sent(&thread, &refusal.text, false);
             }
         });
@@ -176,6 +179,9 @@ impl Main {
 
     fn send_again(&mut self, thread: String, message: Value) {
         self.call(Call::command(message), move |main, answer| {
+            let taken = answer.as_ref().ok();
+            let sequence = taken.and_then(|answer| answer["sequence"].as_i64());
+            main.message_answered(&thread, sequence);
             if let Err(refusal) = answer {
                 main.conversation.retrying = None;
                 let maybe = refusal.tag == NOT_REACHED && !refusal.never_sent();
