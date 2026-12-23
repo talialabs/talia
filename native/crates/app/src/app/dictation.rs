@@ -13,8 +13,8 @@ use talia_native_client::client::Client;
 use talia_native_client::dictation::cleanup::cleanup_body;
 use talia_native_client::dictation::vocabulary::{Word, vocabulary};
 use talia_native_client::dictation::{
-    Ask, Capabilities, Capture, Chosen, ChosenMicrophone, Draft, Heard, ModelChange, Models, Offer,
-    Options, Shortcut, VoiceDevice, Way, change,
+    Ask, Capabilities, Capture, Chosen, ChosenMicrophone, Draft, Heard, Models, Offer, Options,
+    Shortcut, VoiceDevice, Way, change,
     order::{moved, preferred_id, remember},
     project_words,
 };

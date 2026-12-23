@@ -172,9 +172,7 @@ impl Main {
         match (done, sent) {
             (Err(why), sent) => {
                 let notice = match sent {
-                    Some(sent) if why != NO_ANSWER => {
-                        Notice::error(title(sent.change)).text(why)
-                    }
+                    Some(sent) if why != NO_ANSWER => Notice::error(title(sent.change)).text(why),
                     _ => Notice::error(why),
                 };
                 self.notify(notice);
@@ -226,9 +224,10 @@ impl Main {
         let Some(test) = &self.dictation.engines.test else {
             return;
         };
-        let chosen = listed.models.iter().any(|one| {
-            one.id == test.model && one.active && one.state == "installed"
-        });
+        let chosen = listed
+            .models
+            .iter()
+            .any(|one| one.id == test.model && one.active && one.state == "installed");
         if !chosen {
             self.close_model_test();
         }

@@ -93,7 +93,10 @@ fn model_row(look: &Look, main: &Main, model: &Model) -> El {
             ));
         }
         let words = match linked {
-            Some(_) => format!("Stop using your {} file; the file stays on disk", model.name),
+            Some(_) => format!(
+                "Stop using your {} file; the file stays on disk",
+                model.name
+            ),
             None => format!("Delete {}", model.name),
         };
         let id = model.id.clone();
@@ -168,10 +171,12 @@ pub fn section(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option<El> {
                 if let Some(model) = found {
                     consent(look, main, model, layers);
                 }
-                let models = col()
-                    .radius(12.0)
-                    .border(1.0, look.line)
-                    .children(listed.models.iter().map(|model| model_row(look, main, model)));
+                let models = col().radius(12.0).border(1.0, look.line).children(
+                    listed
+                        .models
+                        .iter()
+                        .map(|model| model_row(look, main, model)),
+                );
                 let engine = &listed.engine;
                 col()
                     .gap(8.0)

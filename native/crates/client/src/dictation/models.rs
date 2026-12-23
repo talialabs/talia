@@ -178,12 +178,7 @@ pub(super) async fn watch(wires: Wires, number: u64) {
     }
 }
 
-async fn send(
-    wires: &Wires,
-    path: &str,
-    body: Value,
-    patience: Duration,
-) -> Result<Value, String> {
+async fn send(wires: &Wires, path: &str, body: Value, patience: Duration) -> Result<Value, String> {
     answered(wires.post_json(Method::POST, path, &body, patience).await)
 }
 

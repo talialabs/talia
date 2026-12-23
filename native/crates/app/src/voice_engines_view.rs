@@ -69,13 +69,7 @@ fn choice(look: &Look, main: &Main, pick: Pick, key: &str, name: &str, now: &str
 }
 
 /// An entry of the list of one of the engine's settings.
-fn chosen(
-    look: &Look,
-    change: ModelChange,
-    value: &str,
-    words: &str,
-    now: &str,
-) -> El {
+fn chosen(look: &Look, change: ModelChange, value: &str, words: &str, now: &str) -> El {
     let chosen = value.to_owned();
     let key = format!("speech-choice:{value}");
     entry(look, key, words, value == now, move |app: &mut App| {
@@ -104,13 +98,7 @@ fn streaming(look: &Look, main: &Main, engine: &EngineStatus) -> El {
     } else {
         control.disabled(true)
     };
-    setting(
-        look,
-        "Streaming transcription",
-        about,
-        None,
-        vec![control],
-    )
+    setting(look, "Streaming transcription", about, None, vec![control])
 }
 
 fn hardware(look: &Look, main: &Main, engine: &EngineStatus, layers: &mut Vec<El>) -> El {
@@ -132,7 +120,12 @@ fn hardware(look: &Look, main: &Main, engine: &EngineStatus, layers: &mut Vec<El
             let value = format!("gpu:{}", one.id);
             chosen(look, change, &value, &one.name, chosen_now)
         }));
-        layers.extend(list(look, "speech-hardware", "Transcription hardware", entries));
+        layers.extend(list(
+            look,
+            "speech-hardware",
+            "Transcription hardware",
+            entries,
+        ));
     }
     let name = "Transcription hardware";
     let control = choice(look, main, Pick::Hardware, "speech-hardware", name, now);
@@ -148,9 +141,21 @@ fn unload_after(look: &Look, main: &Main, engine: &EngineStatus, layers: &mut Ve
         let entries = UNLOAD.map(|(value, words)| {
             chosen(look, ModelChange::UnloadTimeout, value, words, chosen_now)
         });
-        layers.extend(list(look, "speech-unload", "Unload model", entries.to_vec()));
+        layers.extend(list(
+            look,
+            "speech-unload",
+            "Unload model",
+            entries.to_vec(),
+        ));
     }
-    let control = choice(look, main, Pick::Unload, "speech-unload", "Unload model", now);
+    let control = choice(
+        look,
+        main,
+        Pick::Unload,
+        "speech-unload",
+        "Unload model",
+        now,
+    );
     let about = "Release the model’s memory on the environment after it sits idle.";
     setting(look, "Unload model", about, None, vec![control])
 }
@@ -273,7 +278,12 @@ pub fn test_box(look: &Look, main: &Main, model: &Model) -> Option<El> {
             .key("model-test-words")
             .role("status")
             .label(format!("Test transcript: {words}"))
-            .child(text(words.clone()).font(SMALL_MEDIUM).color(look.text).wrap())
+            .child(
+                text(words.clone())
+                    .font(SMALL_MEDIUM)
+                    .color(look.text)
+                    .wrap(),
+            )
     };
     let mut about = col().grow(1.0).min_w(0.0).gap(6.0);
     let mut buttons = Vec::new();

@@ -11,8 +11,8 @@ use serde_json::{Value, json};
 use talia_native_client::connection::State;
 use talia_native_client::dictation::vocabulary::{Word, vocabulary};
 use talia_native_client::dictation::{
-    ApiKey, Ask, Capabilities, Capture, Chosen, Draft, Engine, Failure, Heard, Offer, Options,
-    Provider, Spoken, Way, commit, request_body,
+    ApiKey, Ask, Capabilities, Capture, Chosen, Draft, Engine, Failure, Heard, ModelChange, Offer,
+    Options, Provider, Spoken, Way, commit, request_body,
 };
 use talia_native_client::{Action, Client, Event, Session, Store};
 use talia_native_testing::{Home, PATIENCE, Server};
@@ -481,8 +481,23 @@ async fn answered(
         "GET /api/voice/status" => (
             200,
             json!({"supported": true, "state": "ready", "supportsStreaming": true,
-                   "supportsStreamPcm16": true}),
+                   "supportsStreamPcm16": true, "supportsModelLinking": true,
+                   "acceleration": "gpu:0", "modelUnloadTimeout": "min_5",
+                   "gpuDevices": [{"id": "0", "name": "Card"}]}),
         ),
+        "GET /api/voice/models" => (
+            200,
+            json!({"models": [{"id": "small", "name": "Small", "description": "", "size": 1,
+                   "state": "installed", "active": true, "linkedFrom": "/models/small.bin"}]}),
+        ),
+        "POST /api/voice/models/link" if body.ends_with(br#"nowhere"}"#) => (
+            400,
+            json!({"_tag": "EnvironmentRequestInvalidError", "reason": "invalid_command"}),
+        ),
+        "POST /api/voice/models/link"
+        | "POST /api/voice/models/unload"
+        | "POST /api/voice/acceleration"
+        | "POST /api/voice/model-unload-timeout" => (200, json!({})),
         "GET /api/voice/cloud/keys" => (200, json!({"openai": true, "openrouter": true})),
         "POST /api/auth/websocket-ticket/media" => {
             let held = held.lock().expect("a lock").clone();
@@ -699,6 +714,64 @@ async fn a_whole_recording_is_sent_again_when_asked_after_a_refusal() {
 }
 
 /// A recording that is dropped says nothing any more, whatever it was doing.
+#[tokio::test]
+async fn the_engine_is_read_and_changed_as_the_web_app_asks() {
+    let server = StandIn::start().await;
+    let mut client = server.client();
+    connected(&mut client).await;
+    voice(&client, Ask::Models { number: 1 });
+    let (number, listed) = heard(&mut client).await;
+    let Heard::Models(Ok(listed)) = listed else {
+        panic!("{listed:?}");
+    };
+    assert_eq!(number, 1);
+    assert_eq!(listed.engine.acceleration, "gpu:0");
+    assert_eq!(listed.engine.gpu_devices[0].name, "Card");
+    assert_eq!(listed.engine.model_unload_timeout, "min_5");
+    assert_eq!(listed.engine.model_load_state, None);
+    assert!(listed.engine.supports_model_linking && listed.engine.supports_streaming);
+    let from = listed.models[0].linked_from.as_deref();
+    assert_eq!(from, Some("/models/small.bin"));
+
+    let nowhere = "No speech model was found at that path.".to_owned();
+    let changes = [
+        (ModelChange::Link, "/models", Ok(())),
+        (ModelChange::Link, "/nowhere", Err(nowhere)),
+        (ModelChange::Hardware, "cpu", Ok(())),
+        (ModelChange::UnloadTimeout, "never", Ok(())),
+        (ModelChange::Unload, "", Ok(())),
+    ];
+    for (number, (change, id, done)) in (2..).zip(changes) {
+        let ask = Ask::Model {
+            number,
+            watched: 1,
+            change,
+            id: id.to_owned(),
+        };
+        voice(&client, ask);
+        assert_eq!(heard(&mut client).await, (number, Heard::Changed(done)));
+        // The list is read again.
+        let (watched, listed) = heard(&mut client).await;
+        assert!(watched == 1 && matches!(listed, Heard::Models(Ok(_))));
+    }
+    let seen = server.seen.lock().expect("a lock");
+    let posted: Vec<_> = { seen.requests.iter() }
+        .filter(|request| request.0.starts_with("POST /api/voice"))
+        .map(|request| (&request.0[5..], String::from_utf8_lossy(&request.2)))
+        .collect();
+    let expected = [
+        ("/api/voice/models/link", r#"{"path":"/models"}"#),
+        ("/api/voice/models/link", r#"{"path":"/nowhere"}"#),
+        ("/api/voice/acceleration", r#"{"acceleration":"cpu"}"#),
+        ("/api/voice/model-unload-timeout", r#"{"timeout":"never"}"#),
+        ("/api/voice/models/unload", "{}"),
+    ];
+    let expected: Vec<_> = { expected.into_iter() }
+        .map(|(path, body)| (path, body.into()))
+        .collect();
+    assert_eq!(posted, expected);
+}
+
 #[tokio::test]
 async fn a_dropped_recording_is_not_sent_and_is_silent() {
     let server = StandIn::start().await;
