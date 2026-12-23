@@ -55,7 +55,7 @@
        "deletions": 0,
        "createdAt": "2026-07-04T10:00:00.1234567+00:00",
        "updatedAt": "2026-07-04T10:00:00.1234567+00:00",
-       "observedAt": 1798005533525,
+       "observedAt": 1798009717958,
        "viewerReviewRequested": true,
        "labels": [
         {
@@ -88,7 +88,7 @@
        "deletions": 0,
        "createdAt": "2026-07-03T10:00:00.1234567+00:00",
        "updatedAt": "2026-07-03T10:00:00.1234567+00:00",
-       "observedAt": 1798005533525,
+       "observedAt": 1798009717958,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -198,7 +198,7 @@
        "deletions": 0,
        "createdAt": "2026-07-05T10:00:00.1234567+00:00",
        "updatedAt": "2026-07-09T11:00:00+00:00",
-       "observedAt": 1798005533551,
+       "observedAt": 1798009717984,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -288,7 +288,7 @@
        "deletions": 0,
        "createdAt": "2026-07-06T10:00:00.1234567+00:00",
        "updatedAt": "2026-07-08T11:00:00+00:00",
-       "observedAt": 1798005533555,
+       "observedAt": 1798009717988,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -382,7 +382,7 @@
        "deletions": 0,
        "createdAt": "2026-07-05T10:00:00.1234567+00:00",
        "updatedAt": "2026-07-09T11:00:00+00:00",
-       "observedAt": 1798005533558,
+       "observedAt": 1798009717991,
        "viewerReviewRequested": false,
        "labels": []
       },
@@ -406,7 +406,7 @@
        "deletions": 0,
        "createdAt": "2026-07-06T10:00:00.1234567+00:00",
        "updatedAt": "2026-07-08T11:00:00+00:00",
-       "observedAt": 1798005533558,
+       "observedAt": 1798009717991,
        "viewerReviewRequested": false,
        "labels": []
       },
@@ -434,7 +434,7 @@
        "deletions": 0,
        "createdAt": "2026-07-04T10:00:00.1234567+00:00",
        "updatedAt": "2026-07-04T10:00:00.1234567+00:00",
-       "observedAt": 1798005533558,
+       "observedAt": 1798009717991,
        "viewerReviewRequested": true,
        "labels": [
         {
@@ -467,7 +467,7 @@
        "deletions": 0,
        "createdAt": "2026-07-03T10:00:00.1234567+00:00",
        "updatedAt": "2026-07-03T10:00:00.1234567+00:00",
-       "observedAt": 1798005533558,
+       "observedAt": 1798009717991,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -562,7 +562,7 @@
        "deletions": 0,
        "createdAt": "2026-07-04T10:00:00.1234567+00:00",
        "updatedAt": "2026-07-04T10:00:00.1234567+00:00",
-       "observedAt": 1798005533564,
+       "observedAt": 1798009717997,
        "viewerReviewRequested": true,
        "labels": [
         {
@@ -595,7 +595,7 @@
        "deletions": 0,
        "createdAt": "2026-07-03T10:00:00.1234567+00:00",
        "updatedAt": "2026-07-03T10:00:00.1234567+00:00",
-       "observedAt": 1798005533564,
+       "observedAt": 1798009717997,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -695,7 +695,7 @@
        "deletions": 0,
        "createdAt": "2026-07-05T10:00:00.1234567+00:00",
        "updatedAt": "2026-07-09T11:00:00+00:00",
-       "observedAt": 1798005533569,
+       "observedAt": 1798009718002,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -861,7 +861,7 @@
        "deletions": 0,
        "createdAt": "2026-07-04T10:00:00.1234567+00:00",
        "updatedAt": "2026-07-04T10:00:00.1234567+00:00",
-       "observedAt": 1798005533575,
+       "observedAt": 1798009718010,
        "viewerReviewRequested": true,
        "labels": [
         {
@@ -968,7 +968,7 @@
        "deletions": 0,
        "createdAt": "2026-07-04T10:00:00.1234567+00:00",
        "updatedAt": "2026-07-04T10:00:00.1234567+00:00",
-       "observedAt": 1798005533578,
+       "observedAt": 1798009718019,
        "viewerReviewRequested": true,
        "labels": [
         {
@@ -1087,7 +1087,7 @@
      "baseBranch": "main",
      "createdAt": "2026-07-04T10:00:00.1234567+00:00",
      "updatedAt": "2026-07-04T10:00:00.1234567+00:00",
-     "observedAt": 1798005533584,
+     "observedAt": 1798009718027,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [
@@ -1431,7 +1431,7 @@
      "baseBranch": "main",
      "createdAt": "2026-07-03T10:00:00.1234567+00:00",
      "updatedAt": "2026-07-03T10:00:00.1234567+00:00",
-     "observedAt": 1798005533599,
+     "observedAt": 1798009718039,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [],
@@ -1758,7 +1758,7 @@
      "baseBranch": "main",
      "createdAt": "2026-07-05T10:00:00.1234567+00:00",
      "updatedAt": "2026-07-09T11:00:00+00:00",
-     "observedAt": 1798005533607,
+     "observedAt": 1798009718045,
      "mergedAt": "2026-07-09T11:00:00+00:00",
      "closedAt": null,
      "reviewers": [],
@@ -2087,7 +2087,7 @@
      "baseBranch": "main",
      "createdAt": "2026-07-06T10:00:00.1234567+00:00",
      "updatedAt": "2026-07-08T11:00:00+00:00",
-     "observedAt": 1798005533614,
+     "observedAt": 1798009718051,
      "mergedAt": null,
      "closedAt": "2026-07-08T11:00:00+00:00",
      "reviewers": [],
@@ -2420,7 +2420,7 @@
      "baseBranch": "main",
      "createdAt": "2026-07-04T10:00:00.1234567+00:00",
      "updatedAt": "2026-07-04T10:00:00.1234567+00:00",
-     "observedAt": 1798005533584,
+     "observedAt": 1798009718027,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [
@@ -3254,7 +3254,7 @@
        "required": true
       }
      ],
-     "observedAt": 1798005533584
+     "observedAt": 1798009718027
     }
    },
    "asked": []
@@ -3312,7 +3312,7 @@
      "closedAt": null,
      "mergedAt": null,
      "updatedAt": "2026-07-03T10:00:00.1234567+00:00",
-     "observedAt": 1798005533704,
+     "observedAt": 1798009718157,
      "isDraft": true,
      "author": {
       "login": "Build Service",
@@ -3397,7 +3397,7 @@
      "closedAt": null,
      "mergedAt": null,
      "updatedAt": "2026-07-04T10:00:00.1234567+00:00",
-     "observedAt": 1798005533708,
+     "observedAt": 1798009718160,
      "isDraft": false,
      "author": {
       "login": "bilal@acme.dev",
@@ -3482,7 +3482,7 @@
      "closedAt": null,
      "mergedAt": "2026-07-09T11:00:00+00:00",
      "updatedAt": "2026-07-09T11:00:00+00:00",
-     "observedAt": 1798005533713,
+     "observedAt": 1798009718162,
      "isDraft": false,
      "author": {
       "login": "bilal@acme.dev",
@@ -3567,7 +3567,7 @@
      "closedAt": "2026-07-08T11:00:00+00:00",
      "mergedAt": null,
      "updatedAt": "2026-07-08T11:00:00+00:00",
-     "observedAt": 1798005533716,
+     "observedAt": 1798009718164,
      "isDraft": false,
      "author": null,
      "checksState": "failing",
@@ -4367,7 +4367,7 @@
      "baseBranch": "main",
      "createdAt": "2026-07-04T10:00:00.1234567+00:00",
      "updatedAt": "2026-07-04T10:00:00.1234567+00:00",
-     "observedAt": 1798005533797,
+     "observedAt": 1798009718248,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [
@@ -4628,7 +4628,7 @@
      "closedAt": null,
      "mergedAt": null,
      "updatedAt": "2026-07-04T10:00:00.1234567+00:00",
-     "observedAt": 1798005533802,
+     "observedAt": 1798009718255,
      "isDraft": false,
      "author": {
       "login": "bilal@acme.dev",
@@ -4949,7 +4949,7 @@
      "baseBranch": "main",
      "createdAt": "2026-07-04T10:00:00.1234567+00:00",
      "updatedAt": "2026-07-04T10:00:00.1234567+00:00",
-     "observedAt": 1798005533814,
+     "observedAt": 1798009718273,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [
@@ -5305,7 +5305,7 @@
      "baseBranch": "main",
      "createdAt": "2026-07-04T10:00:00.1234567+00:00",
      "updatedAt": "2026-07-04T10:00:00.1234567+00:00",
-     "observedAt": 1798005533820,
+     "observedAt": 1798009718281,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [
@@ -5602,7 +5602,7 @@
      "baseBranch": "main",
      "createdAt": "2026-07-04T10:00:00.1234567+00:00",
      "updatedAt": "2026-07-04T10:00:00.1234567+00:00",
-     "observedAt": 1798005533827,
+     "observedAt": 1798009718285,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [
@@ -9653,6 +9653,1150 @@
     }
    ],
    "git": []
+  }
+ ],
+ "viewed": [
+  {
+   "name": "ticked and unticked",
+   "marks": [],
+   "steps": [
+    {
+     "method": "setFilesViewed",
+     "input": {
+      "provider": "azure-devops",
+      "host": "dev.azure.com",
+      "projectId": "app",
+      "repository": "web",
+      "number": 4,
+      "files": [
+       {
+        "path": "src/a.ts",
+        "viewed": true
+       },
+       {
+        "path": "src/renamed.ts",
+        "viewed": true,
+        "revision": "abc1234"
+       },
+       {
+        "path": "src/gone.ts",
+        "viewed": true
+       },
+       {
+        "path": "not-in-it.ts",
+        "viewed": true
+       }
+      ]
+     },
+     "answer": {
+      "ok": null
+     }
+    },
+    {
+     "method": "filesViewed",
+     "input": {
+      "provider": "azure-devops",
+      "host": "dev.azure.com",
+      "projectId": "app",
+      "repository": "web",
+      "number": 4
+     },
+     "answer": {
+      "ok": {
+       "files": [
+        {
+         "path": "not-in-it.ts",
+         "state": "viewed"
+        },
+        {
+         "path": "src/a.ts",
+         "state": "viewed"
+        },
+        {
+         "path": "src/gone.ts",
+         "state": "viewed"
+        },
+        {
+         "path": "src/renamed.ts",
+         "state": "dismissed"
+        }
+       ],
+       "truncated": false
+      }
+     }
+    },
+    {
+     "method": "setFilesViewed",
+     "input": {
+      "provider": "azure-devops",
+      "host": "dev.azure.com",
+      "projectId": "app",
+      "repository": "web",
+      "number": 4,
+      "files": [
+       {
+        "path": "src/a.ts",
+        "viewed": false
+       }
+      ]
+     },
+     "answer": {
+      "ok": null
+     }
+    },
+    {
+     "method": "filesViewed",
+     "input": {
+      "provider": "azure-devops",
+      "host": "dev.azure.com",
+      "projectId": "app",
+      "repository": "web",
+      "number": 4
+     },
+     "answer": {
+      "ok": {
+       "files": [
+        {
+         "path": "not-in-it.ts",
+         "state": "viewed"
+        },
+        {
+         "path": "src/gone.ts",
+         "state": "viewed"
+        },
+        {
+         "path": "src/renamed.ts",
+         "state": "dismissed"
+        }
+       ],
+       "truncated": false
+      }
+     }
+    }
+   ],
+   "rows": [
+    {
+     "provider": "azure-devops",
+     "host": "dev.azure.com",
+     "repository": "dev.azure.com/acme/platform/_git/web",
+     "number": 4,
+     "viewer": "octo@acme.dev",
+     "path": "src/renamed.ts",
+     "revision": "abc1234"
+    },
+    {
+     "provider": "azure-devops",
+     "host": "dev.azure.com",
+     "repository": "dev.azure.com/acme/platform/_git/web",
+     "number": 4,
+     "viewer": "octo@acme.dev",
+     "path": "src/gone.ts",
+     "revision": ""
+    },
+    {
+     "provider": "azure-devops",
+     "host": "dev.azure.com",
+     "repository": "dev.azure.com/acme/platform/_git/web",
+     "number": 4,
+     "viewer": "octo@acme.dev",
+     "path": "not-in-it.ts",
+     "revision": ""
+    }
+   ],
+   "asked": [
+    {
+     "args": [
+      "account",
+      "show",
+      "--query",
+      "user",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "reply": {
+      "stdout": "{\"name\":\"octo@acme.dev\",\"type\":\"user\"}",
+      "stderr": ""
+     }
+    },
+    {
+     "args": [
+      "repos",
+      "pr",
+      "show",
+      "--detect",
+      "false",
+      "--id",
+      "4",
+      "--only-show-errors",
+      "--output",
+      "json",
+      "--organization",
+      "https://dev.azure.com/acme"
+     ],
+     "stdin": null,
+     "reply": {
+      "stdout": "{\"pullRequestId\":4,\"title\":\"Change 4\",\"description\":\"What change 4 does.\",\"status\":\"active\",\"isDraft\":false,\"mergeStatus\":\"succeeded\",\"createdBy\":{\"displayName\":\"Bilal Person\",\"uniqueName\":\"bilal@acme.dev\",\"imageUrl\":\"https://dev.azure.com/acme/_api/_common/identityImage?id=bilal\"},\"reviewers\":[{\"displayName\":\"Octo Person\",\"uniqueName\":\"octo@acme.dev\",\"imageUrl\":\"https://dev.azure.com/acme/_api/_common/identityImage?id=octo\"},{\"displayName\":\"Zed\",\"uniqueName\":\"zed@acme.dev\",\"imageUrl\":\"https://dev.azure.com/acme/_api/_common/identityImage?id=zed\"}],\"sourceRefName\":\"refs/heads/feature/4\",\"targetRefName\":\"refs/heads/main\",\"creationDate\":\"2026-07-04T10:00:00.1234567+00:00\",\"url\":\"https://dev.azure.com/acme/_apis/git/repositories/web/pullRequests/4\",\"repository\":{\"name\":\"web\",\"project\":{\"name\":\"platform\"}},\"lastMergeSourceCommit\":{\"commitId\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"forkSource\":null,\"labels\":[{\"name\":\"release\",\"active\":true},{\"name\":\"  \"}]}",
+      "stderr": ""
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--area",
+      "git",
+      "--resource",
+      "pullRequestIterations",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=platform",
+      "repositoryId=web",
+      "pullRequestId=4",
+      "--only-show-errors",
+      "--output",
+      "json",
+      "--organization",
+      "https://dev.azure.com/acme"
+     ],
+     "stdin": null,
+     "reply": {
+      "stdout": "{\"value\":[{\"id\":2,\"sourceRefCommit\":{\"commitId\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"commonRefCommit\":{\"commitId\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},{\"id\":1,\"sourceRefCommit\":{\"commitId\":\"cccccccccccccccccccccccccccccccccccccccc\"},\"commonRefCommit\":{\"commitId\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},{\"id\":9}]}",
+      "stderr": ""
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--area",
+      "git",
+      "--resource",
+      "pullRequestIterationChanges",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=platform",
+      "repositoryId=web",
+      "pullRequestId=4",
+      "iterationId=2",
+      "--query-parameters",
+      "$top=2000",
+      "$skip=0",
+      "--only-show-errors",
+      "--output",
+      "json",
+      "--organization",
+      "https://dev.azure.com/acme"
+     ],
+     "stdin": null,
+     "reply": {
+      "stdout": "{\"changeEntries\":[{\"changeType\":\"edit\",\"item\":{\"path\":\"/src/a.ts\",\"objectId\":\"1111111111111111111111111111111111111111\",\"originalObjectId\":\"2222222222222222222222222222222222222222\",\"gitObjectType\":\"blob\"}},{\"changeType\":\"add\",\"item\":{\"path\":\"/src/new # file.ts\",\"objectId\":\"3333333333333333333333333333333333333333\",\"gitObjectType\":\"blob\"}},{\"changeType\":\"delete\",\"item\":{\"originalObjectId\":\"4444444444444444444444444444444444444444\",\"gitObjectType\":\"blob\"},\"originalPath\":\"/src/gone.ts\"},{\"changeType\":\"rename, edit\",\"item\":{\"path\":\"/src/renamed.ts\",\"objectId\":\"5555555555555555555555555555555555555555\",\"originalObjectId\":\"6666666666666666666666666666666666666666\",\"gitObjectType\":\"blob\"},\"sourceServerItem\":\"/src/old.ts\"}],\"nextSkip\":4}",
+      "stderr": ""
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--area",
+      "git",
+      "--resource",
+      "pullRequestIterationChanges",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=platform",
+      "repositoryId=web",
+      "pullRequestId=4",
+      "iterationId=2",
+      "--query-parameters",
+      "$top=2000",
+      "$skip=4",
+      "--only-show-errors",
+      "--output",
+      "json",
+      "--organization",
+      "https://dev.azure.com/acme"
+     ],
+     "stdin": null,
+     "reply": {
+      "stdout": "{\"changeEntries\":[{\"changeType\":\"rename\",\"item\":{\"path\":\"/src/moved.ts\",\"objectId\":\"7777777777777777777777777777777777777777\",\"originalObjectId\":\"7777777777777777777777777777777777777777\",\"gitObjectType\":\"blob\"},\"originalPath\":\"/src/stayed.ts\"},{\"changeType\":\"edit\",\"item\":{\"path\":\"/image.png\",\"objectId\":\"8888888888888888888888888888888888888888\",\"originalObjectId\":\"9999999999999999999999999999999999999999\",\"gitObjectType\":\"blob\"}},{\"changeType\":\"edit\",\"item\":{\"path\":\"/lost.ts\",\"objectId\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"originalObjectId\":\"ffffffffffffffffffffffffffffffffffffffff\",\"gitObjectType\":\"blob\"}},{\"changeType\":\"edit\",\"item\":{\"path\":\"/src\",\"objectId\":\"dddddddddddddddddddddddddddddddddddddddd\",\"originalObjectId\":\"dddddddddddddddddddddddddddddddddddddddd\",\"gitObjectType\":\"blob\",\"isFolder\":true}}],\"nextSkip\":0}",
+      "stderr": ""
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--area",
+      "git",
+      "--resource",
+      "pullRequestIterations",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=platform",
+      "repositoryId=web",
+      "pullRequestId=4",
+      "--only-show-errors",
+      "--output",
+      "json",
+      "--organization",
+      "https://dev.azure.com/acme"
+     ],
+     "stdin": null,
+     "reply": {
+      "stdout": "{\"value\":[{\"id\":2,\"sourceRefCommit\":{\"commitId\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"commonRefCommit\":{\"commitId\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},{\"id\":1,\"sourceRefCommit\":{\"commitId\":\"cccccccccccccccccccccccccccccccccccccccc\"},\"commonRefCommit\":{\"commitId\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},{\"id\":9}]}",
+      "stderr": ""
+     }
+    }
+   ]
+  },
+  {
+   "name": "the head moved",
+   "marks": [
+    {
+     "provider": "azure-devops",
+     "host": "dev.azure.com",
+     "repository": "dev.azure.com/acme/platform/_git/web",
+     "number": 4,
+     "viewer": "octo@acme.dev",
+     "path": "src/a.ts",
+     "revision": "1111111111111111111111111111111111111111"
+    },
+    {
+     "provider": "azure-devops",
+     "host": "dev.azure.com",
+     "repository": "dev.azure.com/acme/platform/_git/web",
+     "number": 4,
+     "viewer": "octo@acme.dev",
+     "path": "src/renamed.ts",
+     "revision": "6666666666666666666666666666666666666666"
+    },
+    {
+     "provider": "azure-devops",
+     "host": "dev.azure.com",
+     "repository": "dev.azure.com/acme/platform/_git/web",
+     "number": 4,
+     "viewer": "octo@acme.dev",
+     "path": "src/gone.ts",
+     "revision": ""
+    },
+    {
+     "provider": "azure-devops",
+     "host": "dev.azure.com",
+     "repository": "dev.azure.com/acme/platform/_git/web",
+     "number": 4,
+     "viewer": "octo@acme.dev",
+     "path": "lost.ts",
+     "revision": null
+    },
+    {
+     "provider": "azure-devops",
+     "host": "dev.azure.com",
+     "repository": "dev.azure.com/acme/platform/_git/web",
+     "number": 4,
+     "viewer": "octo@acme.dev",
+     "path": "not-in-it.ts",
+     "revision": "9999999999999999999999999999999999999999"
+    }
+   ],
+   "steps": [
+    {
+     "method": "filesViewed",
+     "input": {
+      "provider": "azure-devops",
+      "host": "dev.azure.com",
+      "projectId": "app",
+      "repository": "web",
+      "number": 4
+     },
+     "answer": {
+      "ok": {
+       "files": [
+        {
+         "path": "lost.ts",
+         "state": "viewed"
+        },
+        {
+         "path": "not-in-it.ts",
+         "state": "dismissed"
+        },
+        {
+         "path": "src/a.ts",
+         "state": "viewed"
+        },
+        {
+         "path": "src/gone.ts",
+         "state": "viewed"
+        },
+        {
+         "path": "src/renamed.ts",
+         "state": "dismissed"
+        }
+       ],
+       "truncated": false
+      }
+     }
+    }
+   ],
+   "rows": [
+    {
+     "provider": "azure-devops",
+     "host": "dev.azure.com",
+     "repository": "dev.azure.com/acme/platform/_git/web",
+     "number": 4,
+     "viewer": "octo@acme.dev",
+     "path": "src/a.ts",
+     "revision": "1111111111111111111111111111111111111111"
+    },
+    {
+     "provider": "azure-devops",
+     "host": "dev.azure.com",
+     "repository": "dev.azure.com/acme/platform/_git/web",
+     "number": 4,
+     "viewer": "octo@acme.dev",
+     "path": "src/renamed.ts",
+     "revision": "6666666666666666666666666666666666666666"
+    },
+    {
+     "provider": "azure-devops",
+     "host": "dev.azure.com",
+     "repository": "dev.azure.com/acme/platform/_git/web",
+     "number": 4,
+     "viewer": "octo@acme.dev",
+     "path": "src/gone.ts",
+     "revision": ""
+    },
+    {
+     "provider": "azure-devops",
+     "host": "dev.azure.com",
+     "repository": "dev.azure.com/acme/platform/_git/web",
+     "number": 4,
+     "viewer": "octo@acme.dev",
+     "path": "lost.ts",
+     "revision": null
+    },
+    {
+     "provider": "azure-devops",
+     "host": "dev.azure.com",
+     "repository": "dev.azure.com/acme/platform/_git/web",
+     "number": 4,
+     "viewer": "octo@acme.dev",
+     "path": "not-in-it.ts",
+     "revision": "9999999999999999999999999999999999999999"
+    }
+   ],
+   "asked": [
+    {
+     "args": [
+      "account",
+      "show",
+      "--query",
+      "user",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "reply": {
+      "stdout": "{\"name\":\"octo@acme.dev\",\"type\":\"user\"}",
+      "stderr": ""
+     }
+    },
+    {
+     "args": [
+      "repos",
+      "pr",
+      "show",
+      "--detect",
+      "false",
+      "--id",
+      "4",
+      "--only-show-errors",
+      "--output",
+      "json",
+      "--organization",
+      "https://dev.azure.com/acme"
+     ],
+     "stdin": null,
+     "reply": {
+      "stdout": "{\"pullRequestId\":4,\"title\":\"Change 4\",\"description\":\"What change 4 does.\",\"status\":\"active\",\"isDraft\":false,\"mergeStatus\":\"succeeded\",\"createdBy\":{\"displayName\":\"Bilal Person\",\"uniqueName\":\"bilal@acme.dev\",\"imageUrl\":\"https://dev.azure.com/acme/_api/_common/identityImage?id=bilal\"},\"reviewers\":[{\"displayName\":\"Octo Person\",\"uniqueName\":\"octo@acme.dev\",\"imageUrl\":\"https://dev.azure.com/acme/_api/_common/identityImage?id=octo\"},{\"displayName\":\"Zed\",\"uniqueName\":\"zed@acme.dev\",\"imageUrl\":\"https://dev.azure.com/acme/_api/_common/identityImage?id=zed\"}],\"sourceRefName\":\"refs/heads/feature/4\",\"targetRefName\":\"refs/heads/main\",\"creationDate\":\"2026-07-04T10:00:00.1234567+00:00\",\"url\":\"https://dev.azure.com/acme/_apis/git/repositories/web/pullRequests/4\",\"repository\":{\"name\":\"web\",\"project\":{\"name\":\"platform\"}},\"lastMergeSourceCommit\":{\"commitId\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"forkSource\":null,\"labels\":[{\"name\":\"release\",\"active\":true},{\"name\":\"  \"}]}",
+      "stderr": ""
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--area",
+      "git",
+      "--resource",
+      "pullRequestIterations",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=platform",
+      "repositoryId=web",
+      "pullRequestId=4",
+      "--only-show-errors",
+      "--output",
+      "json",
+      "--organization",
+      "https://dev.azure.com/acme"
+     ],
+     "stdin": null,
+     "reply": {
+      "stdout": "{\"value\":[{\"id\":2,\"sourceRefCommit\":{\"commitId\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"commonRefCommit\":{\"commitId\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},{\"id\":1,\"sourceRefCommit\":{\"commitId\":\"cccccccccccccccccccccccccccccccccccccccc\"},\"commonRefCommit\":{\"commitId\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},{\"id\":9}]}",
+      "stderr": ""
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--area",
+      "git",
+      "--resource",
+      "pullRequestIterationChanges",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=platform",
+      "repositoryId=web",
+      "pullRequestId=4",
+      "iterationId=2",
+      "--query-parameters",
+      "$top=2000",
+      "$skip=0",
+      "--only-show-errors",
+      "--output",
+      "json",
+      "--organization",
+      "https://dev.azure.com/acme"
+     ],
+     "stdin": null,
+     "reply": {
+      "stdout": "{\"changeEntries\":[{\"changeType\":\"edit\",\"item\":{\"path\":\"/src/a.ts\",\"objectId\":\"1111111111111111111111111111111111111111\",\"originalObjectId\":\"2222222222222222222222222222222222222222\",\"gitObjectType\":\"blob\"}},{\"changeType\":\"add\",\"item\":{\"path\":\"/src/new # file.ts\",\"objectId\":\"3333333333333333333333333333333333333333\",\"gitObjectType\":\"blob\"}},{\"changeType\":\"delete\",\"item\":{\"originalObjectId\":\"4444444444444444444444444444444444444444\",\"gitObjectType\":\"blob\"},\"originalPath\":\"/src/gone.ts\"},{\"changeType\":\"rename, edit\",\"item\":{\"path\":\"/src/renamed.ts\",\"objectId\":\"5555555555555555555555555555555555555555\",\"originalObjectId\":\"6666666666666666666666666666666666666666\",\"gitObjectType\":\"blob\"},\"sourceServerItem\":\"/src/old.ts\"}],\"nextSkip\":4}",
+      "stderr": ""
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--area",
+      "git",
+      "--resource",
+      "pullRequestIterationChanges",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=platform",
+      "repositoryId=web",
+      "pullRequestId=4",
+      "iterationId=2",
+      "--query-parameters",
+      "$top=2000",
+      "$skip=4",
+      "--only-show-errors",
+      "--output",
+      "json",
+      "--organization",
+      "https://dev.azure.com/acme"
+     ],
+     "stdin": null,
+     "reply": {
+      "stdout": "{\"changeEntries\":[{\"changeType\":\"rename\",\"item\":{\"path\":\"/src/moved.ts\",\"objectId\":\"7777777777777777777777777777777777777777\",\"originalObjectId\":\"7777777777777777777777777777777777777777\",\"gitObjectType\":\"blob\"},\"originalPath\":\"/src/stayed.ts\"},{\"changeType\":\"edit\",\"item\":{\"path\":\"/image.png\",\"objectId\":\"8888888888888888888888888888888888888888\",\"originalObjectId\":\"9999999999999999999999999999999999999999\",\"gitObjectType\":\"blob\"}},{\"changeType\":\"edit\",\"item\":{\"path\":\"/lost.ts\",\"objectId\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"originalObjectId\":\"ffffffffffffffffffffffffffffffffffffffff\",\"gitObjectType\":\"blob\"}},{\"changeType\":\"edit\",\"item\":{\"path\":\"/src\",\"objectId\":\"dddddddddddddddddddddddddddddddddddddddd\",\"originalObjectId\":\"dddddddddddddddddddddddddddddddddddddddd\",\"gitObjectType\":\"blob\",\"isFolder\":true}}],\"nextSkip\":0}",
+      "stderr": ""
+     }
+    }
+   ]
+  },
+  {
+   "name": "the changes cannot be read",
+   "marks": [
+    {
+     "provider": "azure-devops",
+     "host": "dev.azure.com",
+     "repository": "dev.azure.com/acme/platform/_git/web",
+     "number": 4,
+     "viewer": "octo@acme.dev",
+     "path": "src/a.ts",
+     "revision": "1111111111111111111111111111111111111111"
+    },
+    {
+     "provider": "azure-devops",
+     "host": "dev.azure.com",
+     "repository": "dev.azure.com/acme/platform/_git/web",
+     "number": 4,
+     "viewer": "octo@acme.dev",
+     "path": "src/renamed.ts",
+     "revision": "6666666666666666666666666666666666666666"
+    },
+    {
+     "provider": "azure-devops",
+     "host": "dev.azure.com",
+     "repository": "dev.azure.com/acme/platform/_git/web",
+     "number": 4,
+     "viewer": "octo@acme.dev",
+     "path": "src/gone.ts",
+     "revision": ""
+    },
+    {
+     "provider": "azure-devops",
+     "host": "dev.azure.com",
+     "repository": "dev.azure.com/acme/platform/_git/web",
+     "number": 4,
+     "viewer": "octo@acme.dev",
+     "path": "lost.ts",
+     "revision": null
+    },
+    {
+     "provider": "azure-devops",
+     "host": "dev.azure.com",
+     "repository": "dev.azure.com/acme/platform/_git/web",
+     "number": 4,
+     "viewer": "octo@acme.dev",
+     "path": "not-in-it.ts",
+     "revision": "9999999999999999999999999999999999999999"
+    }
+   ],
+   "steps": [
+    {
+     "method": "filesViewed",
+     "input": {
+      "provider": "azure-devops",
+      "host": "dev.azure.com",
+      "projectId": "app",
+      "repository": "web",
+      "number": 4
+     },
+     "answer": {
+      "ok": {
+       "files": [
+        {
+         "path": "lost.ts",
+         "state": "viewed"
+        },
+        {
+         "path": "not-in-it.ts",
+         "state": "viewed"
+        },
+        {
+         "path": "src/a.ts",
+         "state": "viewed"
+        },
+        {
+         "path": "src/gone.ts",
+         "state": "viewed"
+        },
+        {
+         "path": "src/renamed.ts",
+         "state": "viewed"
+        }
+       ],
+       "truncated": false
+      }
+     }
+    },
+    {
+     "method": "setFilesViewed",
+     "input": {
+      "provider": "azure-devops",
+      "host": "dev.azure.com",
+      "projectId": "app",
+      "repository": "web",
+      "number": 4,
+      "files": [
+       {
+        "path": "new.ts",
+        "viewed": true
+       }
+      ]
+     },
+     "answer": {
+      "ok": null
+     }
+    },
+    {
+     "method": "filesViewed",
+     "input": {
+      "provider": "azure-devops",
+      "host": "dev.azure.com",
+      "projectId": "app",
+      "repository": "web",
+      "number": 4
+     },
+     "answer": {
+      "ok": {
+       "files": [
+        {
+         "path": "lost.ts",
+         "state": "viewed"
+        },
+        {
+         "path": "new.ts",
+         "state": "viewed"
+        },
+        {
+         "path": "not-in-it.ts",
+         "state": "viewed"
+        },
+        {
+         "path": "src/a.ts",
+         "state": "viewed"
+        },
+        {
+         "path": "src/gone.ts",
+         "state": "viewed"
+        },
+        {
+         "path": "src/renamed.ts",
+         "state": "viewed"
+        }
+       ],
+       "truncated": false
+      }
+     }
+    }
+   ],
+   "rows": [
+    {
+     "provider": "azure-devops",
+     "host": "dev.azure.com",
+     "repository": "dev.azure.com/acme/platform/_git/web",
+     "number": 4,
+     "viewer": "octo@acme.dev",
+     "path": "src/a.ts",
+     "revision": "1111111111111111111111111111111111111111"
+    },
+    {
+     "provider": "azure-devops",
+     "host": "dev.azure.com",
+     "repository": "dev.azure.com/acme/platform/_git/web",
+     "number": 4,
+     "viewer": "octo@acme.dev",
+     "path": "src/renamed.ts",
+     "revision": "6666666666666666666666666666666666666666"
+    },
+    {
+     "provider": "azure-devops",
+     "host": "dev.azure.com",
+     "repository": "dev.azure.com/acme/platform/_git/web",
+     "number": 4,
+     "viewer": "octo@acme.dev",
+     "path": "src/gone.ts",
+     "revision": ""
+    },
+    {
+     "provider": "azure-devops",
+     "host": "dev.azure.com",
+     "repository": "dev.azure.com/acme/platform/_git/web",
+     "number": 4,
+     "viewer": "octo@acme.dev",
+     "path": "lost.ts",
+     "revision": null
+    },
+    {
+     "provider": "azure-devops",
+     "host": "dev.azure.com",
+     "repository": "dev.azure.com/acme/platform/_git/web",
+     "number": 4,
+     "viewer": "octo@acme.dev",
+     "path": "not-in-it.ts",
+     "revision": "9999999999999999999999999999999999999999"
+    },
+    {
+     "provider": "azure-devops",
+     "host": "dev.azure.com",
+     "repository": "dev.azure.com/acme/platform/_git/web",
+     "number": 4,
+     "viewer": "octo@acme.dev",
+     "path": "new.ts",
+     "revision": null
+    }
+   ],
+   "asked": [
+    {
+     "args": [
+      "account",
+      "show",
+      "--query",
+      "user",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "reply": {
+      "stdout": "{\"name\":\"octo@acme.dev\",\"type\":\"user\"}",
+      "stderr": ""
+     }
+    },
+    {
+     "args": [
+      "repos",
+      "pr",
+      "show",
+      "--detect",
+      "false",
+      "--id",
+      "4",
+      "--only-show-errors",
+      "--output",
+      "json",
+      "--organization",
+      "https://dev.azure.com/acme"
+     ],
+     "stdin": null,
+     "reply": {
+      "stdout": "{\"pullRequestId\":4,\"title\":\"Change 4\",\"description\":\"What change 4 does.\",\"status\":\"active\",\"isDraft\":false,\"mergeStatus\":\"succeeded\",\"createdBy\":{\"displayName\":\"Bilal Person\",\"uniqueName\":\"bilal@acme.dev\",\"imageUrl\":\"https://dev.azure.com/acme/_api/_common/identityImage?id=bilal\"},\"reviewers\":[{\"displayName\":\"Octo Person\",\"uniqueName\":\"octo@acme.dev\",\"imageUrl\":\"https://dev.azure.com/acme/_api/_common/identityImage?id=octo\"},{\"displayName\":\"Zed\",\"uniqueName\":\"zed@acme.dev\",\"imageUrl\":\"https://dev.azure.com/acme/_api/_common/identityImage?id=zed\"}],\"sourceRefName\":\"refs/heads/feature/4\",\"targetRefName\":\"refs/heads/main\",\"creationDate\":\"2026-07-04T10:00:00.1234567+00:00\",\"url\":\"https://dev.azure.com/acme/_apis/git/repositories/web/pullRequests/4\",\"repository\":{\"name\":\"web\",\"project\":{\"name\":\"platform\"}},\"lastMergeSourceCommit\":{\"commitId\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"forkSource\":null,\"labels\":[{\"name\":\"release\",\"active\":true},{\"name\":\"  \"}]}",
+      "stderr": ""
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--area",
+      "git",
+      "--resource",
+      "pullRequestIterations",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=platform",
+      "repositoryId=web",
+      "pullRequestId=4",
+      "--only-show-errors",
+      "--output",
+      "json",
+      "--organization",
+      "https://dev.azure.com/acme"
+     ],
+     "stdin": null,
+     "reply": {
+      "stdout": "{\"value\":[{\"id\":2,\"sourceRefCommit\":{\"commitId\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"commonRefCommit\":{\"commitId\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},{\"id\":1,\"sourceRefCommit\":{\"commitId\":\"cccccccccccccccccccccccccccccccccccccccc\"},\"commonRefCommit\":{\"commitId\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},{\"id\":9}]}",
+      "stderr": ""
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--area",
+      "git",
+      "--resource",
+      "pullRequestIterationChanges",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=platform",
+      "repositoryId=web",
+      "pullRequestId=4",
+      "iterationId=2",
+      "--query-parameters",
+      "$top=2000",
+      "$skip=0",
+      "--only-show-errors",
+      "--output",
+      "json",
+      "--organization",
+      "https://dev.azure.com/acme"
+     ],
+     "stdin": null,
+     "reply": {
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "ERROR: boom"
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--area",
+      "git",
+      "--resource",
+      "pullRequestIterations",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=platform",
+      "repositoryId=web",
+      "pullRequestId=4",
+      "--only-show-errors",
+      "--output",
+      "json",
+      "--organization",
+      "https://dev.azure.com/acme"
+     ],
+     "stdin": null,
+     "reply": {
+      "stdout": "{\"value\":[{\"id\":2,\"sourceRefCommit\":{\"commitId\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"commonRefCommit\":{\"commitId\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},{\"id\":1,\"sourceRefCommit\":{\"commitId\":\"cccccccccccccccccccccccccccccccccccccccc\"},\"commonRefCommit\":{\"commitId\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},{\"id\":9}]}",
+      "stderr": ""
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--area",
+      "git",
+      "--resource",
+      "pullRequestIterationChanges",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=platform",
+      "repositoryId=web",
+      "pullRequestId=4",
+      "iterationId=2",
+      "--query-parameters",
+      "$top=2000",
+      "$skip=0",
+      "--only-show-errors",
+      "--output",
+      "json",
+      "--organization",
+      "https://dev.azure.com/acme"
+     ],
+     "stdin": null,
+     "reply": {
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "ERROR: boom"
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--area",
+      "git",
+      "--resource",
+      "pullRequestIterations",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=platform",
+      "repositoryId=web",
+      "pullRequestId=4",
+      "--only-show-errors",
+      "--output",
+      "json",
+      "--organization",
+      "https://dev.azure.com/acme"
+     ],
+     "stdin": null,
+     "reply": {
+      "stdout": "{\"value\":[{\"id\":2,\"sourceRefCommit\":{\"commitId\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"commonRefCommit\":{\"commitId\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},{\"id\":1,\"sourceRefCommit\":{\"commitId\":\"cccccccccccccccccccccccccccccccccccccccc\"},\"commonRefCommit\":{\"commitId\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},{\"id\":9}]}",
+      "stderr": ""
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--area",
+      "git",
+      "--resource",
+      "pullRequestIterationChanges",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=platform",
+      "repositoryId=web",
+      "pullRequestId=4",
+      "iterationId=2",
+      "--query-parameters",
+      "$top=2000",
+      "$skip=0",
+      "--only-show-errors",
+      "--output",
+      "json",
+      "--organization",
+      "https://dev.azure.com/acme"
+     ],
+     "stdin": null,
+     "reply": {
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "ERROR: boom"
+     }
+    }
+   ]
+  },
+  {
+   "name": "the reader cannot be told",
+   "marks": [],
+   "steps": [
+    {
+     "method": "filesViewed",
+     "input": {
+      "provider": "azure-devops",
+      "host": "dev.azure.com",
+      "projectId": "app",
+      "repository": "web",
+      "number": 4
+     },
+     "answer": {
+      "error": {
+       "_tag": "PullRequestUnavailableError",
+       "reason": "cli-unauthenticated",
+       "provider": "azure-devops",
+       "requirement": "Azure CLI is not signed in. Run `az login` and retry."
+      }
+     }
+    },
+    {
+     "method": "setFilesViewed",
+     "input": {
+      "provider": "azure-devops",
+      "host": "dev.azure.com",
+      "projectId": "app",
+      "repository": "web",
+      "number": 4,
+      "files": [
+       {
+        "path": "src/a.ts",
+        "viewed": true
+       }
+      ]
+     },
+     "answer": {
+      "error": {
+       "_tag": "PullRequestUnavailableError",
+       "reason": "cli-unauthenticated",
+       "provider": "azure-devops",
+       "requirement": "Azure CLI is not signed in. Run `az login` and retry."
+      }
+     }
+    }
+   ],
+   "rows": [],
+   "asked": [
+    {
+     "args": [
+      "account",
+      "show",
+      "--query",
+      "user",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "reply": {
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "ERROR: Please run 'az login' to access your accounts."
+     }
+    },
+    {
+     "args": [
+      "repos",
+      "pr",
+      "list",
+      "--detect",
+      "false",
+      "--creator",
+      "me",
+      "--status",
+      "all",
+      "--top",
+      "1",
+      "--only-show-errors",
+      "--output",
+      "json",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--project=platform",
+      "--repository=web"
+     ],
+     "stdin": null,
+     "reply": {
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "ERROR: Please run 'az login' to access your accounts."
+     }
+    },
+    {
+     "args": [
+      "account",
+      "show",
+      "--query",
+      "user",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "reply": {
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "ERROR: Please run 'az login' to access your accounts."
+     }
+    },
+    {
+     "args": [
+      "repos",
+      "pr",
+      "list",
+      "--detect",
+      "false",
+      "--creator",
+      "me",
+      "--status",
+      "all",
+      "--top",
+      "1",
+      "--only-show-errors",
+      "--output",
+      "json",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--project=platform",
+      "--repository=web"
+     ],
+     "stdin": null,
+     "reply": {
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "ERROR: Please run 'az login' to access your accounts."
+     }
+    }
+   ]
   }
  ]
 }

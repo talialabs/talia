@@ -1,0 +1,642 @@
+[
+ {
+  "name": "ticked and unticked",
+  "marks": [],
+  "steps": [
+   {
+    "method": "setFilesViewed",
+    "input": {
+     "provider": "forgejo",
+     "host": "forgejo.example.test",
+     "projectId": "app",
+     "repository": "acme/app",
+     "number": 4,
+     "files": [
+      {
+       "path": "src/a.ts",
+       "viewed": true
+      },
+      {
+       "path": "src/b.ts",
+       "viewed": true,
+       "revision": "abc1234"
+      },
+      {
+       "path": "src/gone.ts",
+       "viewed": true
+      },
+      {
+       "path": "not-in-it.ts",
+       "viewed": true
+      }
+     ]
+    },
+    "answer": {
+     "ok": null
+    }
+   },
+   {
+    "method": "filesViewed",
+    "input": {
+     "provider": "forgejo",
+     "host": "forgejo.example.test",
+     "projectId": "app",
+     "repository": "acme/app",
+     "number": 4
+    },
+    "answer": {
+     "ok": {
+      "files": [
+       {
+        "path": "not-in-it.ts",
+        "state": "viewed"
+       },
+       {
+        "path": "src/a.ts",
+        "state": "viewed"
+       },
+       {
+        "path": "src/b.ts",
+        "state": "dismissed"
+       },
+       {
+        "path": "src/gone.ts",
+        "state": "viewed"
+       }
+      ],
+      "truncated": false
+     }
+    }
+   },
+   {
+    "method": "setFilesViewed",
+    "input": {
+     "provider": "forgejo",
+     "host": "forgejo.example.test",
+     "projectId": "app",
+     "repository": "acme/app",
+     "number": 4,
+     "files": [
+      {
+       "path": "src/a.ts",
+       "viewed": false
+      }
+     ]
+    },
+    "answer": {
+     "ok": null
+    }
+   },
+   {
+    "method": "filesViewed",
+    "input": {
+     "provider": "forgejo",
+     "host": "forgejo.example.test",
+     "projectId": "app",
+     "repository": "acme/app",
+     "number": 4
+    },
+    "answer": {
+     "ok": {
+      "files": [
+       {
+        "path": "not-in-it.ts",
+        "state": "viewed"
+       },
+       {
+        "path": "src/b.ts",
+        "state": "dismissed"
+       },
+       {
+        "path": "src/gone.ts",
+        "state": "viewed"
+       }
+      ],
+      "truncated": false
+     }
+    }
+   }
+  ],
+  "rows": [
+   {
+    "provider": "forgejo",
+    "host": "forgejo.example.test",
+    "repository": "forgejo.example.test/acme/app",
+    "number": 4,
+    "viewer": "octo",
+    "path": "src/b.ts",
+    "revision": "abc1234"
+   },
+   {
+    "provider": "forgejo",
+    "host": "forgejo.example.test",
+    "repository": "forgejo.example.test/acme/app",
+    "number": 4,
+    "viewer": "octo",
+    "path": "src/gone.ts",
+    "revision": "0000000"
+   },
+   {
+    "provider": "forgejo",
+    "host": "forgejo.example.test",
+    "repository": "forgejo.example.test/acme/app",
+    "number": 4,
+    "viewer": "octo",
+    "path": "not-in-it.ts",
+    "revision": ""
+   }
+  ],
+  "asked": [
+   {
+    "method": "GET",
+    "path": "user",
+    "reply": {
+     "body": {
+      "login": "octo",
+      "full_name": "",
+      "avatar_url": ""
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "repos/acme/app/pulls/4.diff",
+    "reply": {
+     "text": "diff --git a/src/a.ts b/src/a.ts\nindex 1111111..2222222 100644\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-one\n+two\ndiff --git a/src/b.ts b/src/b.ts\nindex 3333333..4444444 100644\n--- a/src/b.ts\n+++ b/src/b.ts\n@@ -1 +1 @@\n-one\n+two\ndiff --git a/src/gone.ts b/src/gone.ts\ndeleted file mode 100644\nindex 5555555..0000000\n--- a/src/gone.ts\n+++ /dev/null\n@@ -1 +0,0 @@\n-was\n"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "repos/acme/app/pulls/4.diff",
+    "reply": {
+     "text": "diff --git a/src/a.ts b/src/a.ts\nindex 1111111..2222222 100644\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-one\n+two\ndiff --git a/src/b.ts b/src/b.ts\nindex 3333333..4444444 100644\n--- a/src/b.ts\n+++ b/src/b.ts\n@@ -1 +1 @@\n-one\n+two\ndiff --git a/src/gone.ts b/src/gone.ts\ndeleted file mode 100644\nindex 5555555..0000000\n--- a/src/gone.ts\n+++ /dev/null\n@@ -1 +0,0 @@\n-was\n"
+    }
+   }
+  ]
+ },
+ {
+  "name": "the head moved",
+  "marks": [
+   {
+    "provider": "forgejo",
+    "host": "forgejo.example.test",
+    "repository": "forgejo.example.test/acme/app",
+    "number": 4,
+    "viewer": "octo",
+    "path": "src/a.ts",
+    "revision": "2222222"
+   },
+   {
+    "provider": "forgejo",
+    "host": "forgejo.example.test",
+    "repository": "forgejo.example.test/acme/app",
+    "number": 4,
+    "viewer": "octo",
+    "path": "src/b.ts",
+    "revision": "3333333"
+   },
+   {
+    "provider": "forgejo",
+    "host": "forgejo.example.test",
+    "repository": "forgejo.example.test/acme/app",
+    "number": 4,
+    "viewer": "octo",
+    "path": "src/gone.ts",
+    "revision": ""
+   },
+   {
+    "provider": "forgejo",
+    "host": "forgejo.example.test",
+    "repository": "forgejo.example.test/acme/app",
+    "number": 4,
+    "viewer": "octo",
+    "path": "old.ts",
+    "revision": null
+   },
+   {
+    "provider": "forgejo",
+    "host": "forgejo.example.test",
+    "repository": "forgejo.example.test/acme/app",
+    "number": 4,
+    "viewer": "octo",
+    "path": "not-in-it.ts",
+    "revision": "7777777"
+   }
+  ],
+  "steps": [
+   {
+    "method": "filesViewed",
+    "input": {
+     "provider": "forgejo",
+     "host": "forgejo.example.test",
+     "projectId": "app",
+     "repository": "acme/app",
+     "number": 4
+    },
+    "answer": {
+     "ok": {
+      "files": [
+       {
+        "path": "not-in-it.ts",
+        "state": "dismissed"
+       },
+       {
+        "path": "old.ts",
+        "state": "viewed"
+       },
+       {
+        "path": "src/a.ts",
+        "state": "viewed"
+       },
+       {
+        "path": "src/b.ts",
+        "state": "dismissed"
+       },
+       {
+        "path": "src/gone.ts",
+        "state": "dismissed"
+       }
+      ],
+      "truncated": false
+     }
+    }
+   }
+  ],
+  "rows": [
+   {
+    "provider": "forgejo",
+    "host": "forgejo.example.test",
+    "repository": "forgejo.example.test/acme/app",
+    "number": 4,
+    "viewer": "octo",
+    "path": "src/a.ts",
+    "revision": "2222222"
+   },
+   {
+    "provider": "forgejo",
+    "host": "forgejo.example.test",
+    "repository": "forgejo.example.test/acme/app",
+    "number": 4,
+    "viewer": "octo",
+    "path": "src/b.ts",
+    "revision": "3333333"
+   },
+   {
+    "provider": "forgejo",
+    "host": "forgejo.example.test",
+    "repository": "forgejo.example.test/acme/app",
+    "number": 4,
+    "viewer": "octo",
+    "path": "src/gone.ts",
+    "revision": ""
+   },
+   {
+    "provider": "forgejo",
+    "host": "forgejo.example.test",
+    "repository": "forgejo.example.test/acme/app",
+    "number": 4,
+    "viewer": "octo",
+    "path": "old.ts",
+    "revision": null
+   },
+   {
+    "provider": "forgejo",
+    "host": "forgejo.example.test",
+    "repository": "forgejo.example.test/acme/app",
+    "number": 4,
+    "viewer": "octo",
+    "path": "not-in-it.ts",
+    "revision": "7777777"
+   }
+  ],
+  "asked": [
+   {
+    "method": "GET",
+    "path": "user",
+    "reply": {
+     "body": {
+      "login": "octo",
+      "full_name": "",
+      "avatar_url": ""
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "repos/acme/app/pulls/4.diff",
+    "reply": {
+     "text": "diff --git a/src/a.ts b/src/a.ts\nindex 1111111..2222222 100644\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-one\n+two\ndiff --git a/src/b.ts b/src/b.ts\nindex 3333333..4444444 100644\n--- a/src/b.ts\n+++ b/src/b.ts\n@@ -1 +1 @@\n-one\n+two\ndiff --git a/src/gone.ts b/src/gone.ts\ndeleted file mode 100644\nindex 5555555..0000000\n--- a/src/gone.ts\n+++ /dev/null\n@@ -1 +0,0 @@\n-was\n"
+    }
+   }
+  ]
+ },
+ {
+  "name": "the patch cannot be read",
+  "marks": [
+   {
+    "provider": "forgejo",
+    "host": "forgejo.example.test",
+    "repository": "forgejo.example.test/acme/app",
+    "number": 4,
+    "viewer": "octo",
+    "path": "src/a.ts",
+    "revision": "2222222"
+   },
+   {
+    "provider": "forgejo",
+    "host": "forgejo.example.test",
+    "repository": "forgejo.example.test/acme/app",
+    "number": 4,
+    "viewer": "octo",
+    "path": "src/b.ts",
+    "revision": "3333333"
+   },
+   {
+    "provider": "forgejo",
+    "host": "forgejo.example.test",
+    "repository": "forgejo.example.test/acme/app",
+    "number": 4,
+    "viewer": "octo",
+    "path": "src/gone.ts",
+    "revision": ""
+   },
+   {
+    "provider": "forgejo",
+    "host": "forgejo.example.test",
+    "repository": "forgejo.example.test/acme/app",
+    "number": 4,
+    "viewer": "octo",
+    "path": "old.ts",
+    "revision": null
+   },
+   {
+    "provider": "forgejo",
+    "host": "forgejo.example.test",
+    "repository": "forgejo.example.test/acme/app",
+    "number": 4,
+    "viewer": "octo",
+    "path": "not-in-it.ts",
+    "revision": "7777777"
+   }
+  ],
+  "steps": [
+   {
+    "method": "filesViewed",
+    "input": {
+     "provider": "forgejo",
+     "host": "forgejo.example.test",
+     "projectId": "app",
+     "repository": "acme/app",
+     "number": 4
+    },
+    "answer": {
+     "ok": {
+      "files": [
+       {
+        "path": "not-in-it.ts",
+        "state": "viewed"
+       },
+       {
+        "path": "old.ts",
+        "state": "viewed"
+       },
+       {
+        "path": "src/a.ts",
+        "state": "viewed"
+       },
+       {
+        "path": "src/b.ts",
+        "state": "viewed"
+       },
+       {
+        "path": "src/gone.ts",
+        "state": "viewed"
+       }
+      ],
+      "truncated": false
+     }
+    }
+   },
+   {
+    "method": "setFilesViewed",
+    "input": {
+     "provider": "forgejo",
+     "host": "forgejo.example.test",
+     "projectId": "app",
+     "repository": "acme/app",
+     "number": 4,
+     "files": [
+      {
+       "path": "new.ts",
+       "viewed": true
+      }
+     ]
+    },
+    "answer": {
+     "ok": null
+    }
+   },
+   {
+    "method": "filesViewed",
+    "input": {
+     "provider": "forgejo",
+     "host": "forgejo.example.test",
+     "projectId": "app",
+     "repository": "acme/app",
+     "number": 4
+    },
+    "answer": {
+     "ok": {
+      "files": [
+       {
+        "path": "new.ts",
+        "state": "viewed"
+       },
+       {
+        "path": "not-in-it.ts",
+        "state": "viewed"
+       },
+       {
+        "path": "old.ts",
+        "state": "viewed"
+       },
+       {
+        "path": "src/a.ts",
+        "state": "viewed"
+       },
+       {
+        "path": "src/b.ts",
+        "state": "viewed"
+       },
+       {
+        "path": "src/gone.ts",
+        "state": "viewed"
+       }
+      ],
+      "truncated": false
+     }
+    }
+   }
+  ],
+  "rows": [
+   {
+    "provider": "forgejo",
+    "host": "forgejo.example.test",
+    "repository": "forgejo.example.test/acme/app",
+    "number": 4,
+    "viewer": "octo",
+    "path": "src/a.ts",
+    "revision": "2222222"
+   },
+   {
+    "provider": "forgejo",
+    "host": "forgejo.example.test",
+    "repository": "forgejo.example.test/acme/app",
+    "number": 4,
+    "viewer": "octo",
+    "path": "src/b.ts",
+    "revision": "3333333"
+   },
+   {
+    "provider": "forgejo",
+    "host": "forgejo.example.test",
+    "repository": "forgejo.example.test/acme/app",
+    "number": 4,
+    "viewer": "octo",
+    "path": "src/gone.ts",
+    "revision": ""
+   },
+   {
+    "provider": "forgejo",
+    "host": "forgejo.example.test",
+    "repository": "forgejo.example.test/acme/app",
+    "number": 4,
+    "viewer": "octo",
+    "path": "old.ts",
+    "revision": null
+   },
+   {
+    "provider": "forgejo",
+    "host": "forgejo.example.test",
+    "repository": "forgejo.example.test/acme/app",
+    "number": 4,
+    "viewer": "octo",
+    "path": "not-in-it.ts",
+    "revision": "7777777"
+   },
+   {
+    "provider": "forgejo",
+    "host": "forgejo.example.test",
+    "repository": "forgejo.example.test/acme/app",
+    "number": 4,
+    "viewer": "octo",
+    "path": "new.ts",
+    "revision": null
+   }
+  ],
+  "asked": [
+   {
+    "method": "GET",
+    "path": "user",
+    "reply": {
+     "body": {
+      "login": "octo",
+      "full_name": "",
+      "avatar_url": ""
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "repos/acme/app/pulls/4.diff",
+    "reply": {
+     "status": 500,
+     "body": {}
+    }
+   },
+   {
+    "method": "GET",
+    "path": "repos/acme/app/pulls/4.diff",
+    "reply": {
+     "status": 500,
+     "body": {}
+    }
+   },
+   {
+    "method": "GET",
+    "path": "repos/acme/app/pulls/4.diff",
+    "reply": {
+     "status": 500,
+     "body": {}
+    }
+   }
+  ]
+ },
+ {
+  "name": "the reader cannot be told",
+  "marks": [],
+  "steps": [
+   {
+    "method": "filesViewed",
+    "input": {
+     "provider": "forgejo",
+     "host": "forgejo.example.test",
+     "projectId": "app",
+     "repository": "acme/app",
+     "number": 4
+    },
+    "answer": {
+     "error": {
+      "_tag": "PullRequestUnavailableError",
+      "reason": "cli-unauthenticated",
+      "provider": "forgejo",
+      "requirement": "Authenticate your Forgejo or Gitea server with `fj --host <server-url> auth add-token` on the T3 Code server. If fj is missing or unconfigured for that server, use `gt auth login`. A configured fj account must be repaired with fj."
+     }
+    }
+   },
+   {
+    "method": "setFilesViewed",
+    "input": {
+     "provider": "forgejo",
+     "host": "forgejo.example.test",
+     "projectId": "app",
+     "repository": "acme/app",
+     "number": 4,
+     "files": [
+      {
+       "path": "src/a.ts",
+       "viewed": true
+      }
+     ]
+    },
+    "answer": {
+     "error": {
+      "_tag": "PullRequestUnavailableError",
+      "reason": "cli-unauthenticated",
+      "provider": "forgejo",
+      "requirement": "Authenticate your Forgejo or Gitea server with `fj --host <server-url> auth add-token` on the T3 Code server. If fj is missing or unconfigured for that server, use `gt auth login`. A configured fj account must be repaired with fj."
+     }
+    }
+   }
+  ],
+  "rows": [],
+  "asked": [
+   {
+    "method": "GET",
+    "path": "user",
+    "reply": {
+     "status": 401,
+     "body": {}
+    }
+   },
+   {
+    "method": "GET",
+    "path": "user",
+    "reply": {
+     "status": 401,
+     "body": {}
+    }
+   }
+  ]
+ }
+]
