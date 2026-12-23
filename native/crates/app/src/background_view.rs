@@ -2,13 +2,13 @@
 //! and "Stop", and under it on request each command, monitor and subagent (the web app's
 //! `backgroundWorkNowItems` and `BackgroundWorkDetails`).
 
-use rune::{El, ScrollSpec, col, el, icon, memo, row, text};
+use rune::{El, ScrollSpec, col, el, icon, row, text};
 use talia_native_client::background::{Kind, Line, Shown, elapsed, elapsed_seconds};
 use talia_native_client::time::Millis;
 
 use crate::app::{App, Main};
 use crate::look::{Look, TINY, TINY_MEDIUM};
-use crate::{icons, printed};
+use crate::{broadcast_view, icons, printed};
 
 /// The lines: first the one that needs the user.
 pub fn lines(look: &Look, main: &Main, now: Millis) -> Vec<El> {
@@ -219,8 +219,8 @@ fn branch(look: &Look, id: &str, child: El, last: bool) -> El {
 /// A task's command in the shell's colours. Reading it for them is kept from draw to draw.
 fn code(look: &Look, task: &str, command: &str) -> El {
     // The colours are the theme's.
-    let version = (command, format!("{:?}{:?}", look.text, look.code));
-    memo(format!("background-command:{task}"), version, || {
+    let version = (command, look.stamp, look.kit.dark);
+    broadcast_view::kept(format!("background-command:{task}"), version, || {
         printed::shell_words(look, &printed::code(command))
     })
 }

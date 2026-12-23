@@ -1,6 +1,7 @@
 //! "Search community themes" of the dialog "Add a theme" (`ThemeSearchSection.tsx`): what is
 //! typed, asked and answered. The asking runs on a thread of its own, which tells what came of it
-//! and wakes the window. Closing the dialog drops the receiver, so a late answer goes nowhere.
+//! and wakes the window. Closing the dialog drops the receiver, so a late answer goes nowhere, and
+//! ends the download of an install.
 
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Duration;
@@ -35,6 +36,8 @@ pub struct Search {
     pub error: Option<String>,
     /// The extension that is downloaded.
     pub installing: Option<String>,
+    /// Dropped with the dialog, which ends the download.
+    download: Option<open_vsx::Waits>,
     /// Installed already: whether its themes are to be replaced is asked.
     pub updating: Option<Extension>,
     /// The collection as it was when the download began.
@@ -56,6 +59,7 @@ impl Default for Search {
             failure: None,
             error: None,
             installing: None,
+            download: None,
             updating: None,
             held: Vec::new(),
             turn: 0,
@@ -228,9 +232,11 @@ impl App {
         search.turn += 1;
         search.searching = false;
         search.installing = Some(extension.id.clone());
+        let (waits, left) = open_vsx::waiting();
+        search.download = Some(waits);
         let extension = Box::new(extension.clone());
         search.work(waker, move || {
-            let themes = open_vsx::import_now(&extension);
+            let themes = open_vsx::import_now(&extension, left);
             Heard::Imported(extension, themes)
         });
     }
@@ -265,6 +271,7 @@ impl App {
                 Heard::Settled(_) | Heard::Found(..) => {}
                 Heard::Imported(extension, themes) => {
                     search.installing = None;
+                    search.download = None;
                     let held = std::mem::take(&mut search.held);
                     let done = themes
                         .map_err(|failure| failure.words)

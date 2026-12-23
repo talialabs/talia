@@ -28,6 +28,33 @@ pub struct Kin {
     pub status: String,
     /// The agent's own thread it talks to now.
     pub provider_thread: Option<String>,
+    /// Set for one that an agent of a linked environment delegated.
+    pub delegator: Option<Delegator>,
+}
+
+/// The thread on a linked environment whose agent delegated this one (`delegatedFrom`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Delegator {
+    pub environment_id: String,
+    pub thread_id: String,
+    /// The title it had then.
+    pub title: String,
+    /// What the link calls its machine, for an app that does not have that one (`linkOrigin`).
+    pub label: Option<String>,
+}
+
+impl Delegator {
+    fn of(thread: &Thread) -> Option<Self> {
+        let from = &thread.delegated_from;
+        let said = |field: &str| from[field].as_str().map(str::to_owned);
+        let origin = thread.link_origin.as_ref();
+        Some(Self {
+            environment_id: said("environmentId")?,
+            thread_id: said("threadId")?,
+            title: said("title")?,
+            label: origin.map(|origin| origin.label.clone()),
+        })
+    }
 }
 
 impl Kin {
@@ -52,6 +79,7 @@ impl Kin {
                 .flatten()
                 .unwrap_or_else(|| thread.status.clone()),
             provider_thread: thread.active_provider_thread_id.clone(),
+            delegator: Delegator::of(thread),
         }
     }
 }

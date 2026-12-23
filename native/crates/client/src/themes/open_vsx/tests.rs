@@ -297,3 +297,59 @@ fn of_a_rule_only_what_colours_code_is_kept() {
     assert_eq!(package::rule(&junk), Some(kept));
     assert_eq!(package::rule(&serde_json::json!([0, 0])), None);
 }
+
+/// A registry that never sends what it is asked for.
+struct Never;
+
+impl Web for Never {
+    async fn ask(&self, _: Url, _: bool, _: u64) -> Result<Answer, Trouble> {
+        std::future::pending().await
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_import_ends_after_two_minutes_or_with_whoever_waits_for_it() {
+    let extension = pub_good();
+    let began = tokio::time::Instant::now();
+    let ended = import(&Never, &extension).await.expect_err("no package");
+    assert_eq!(
+        ended.words,
+        "Open VSX took too long to send this theme. Try again."
+    );
+    assert_eq!(began.elapsed().as_secs(), 120);
+
+    let began = tokio::time::Instant::now();
+    let (waits, left) = waiting();
+    let closed = async {
+        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        drop(waits);
+    };
+    let (ended, ()) = futures_util::future::join(wanted(&Never, &extension, left), closed).await;
+    assert!(ended.is_err());
+    assert_eq!(began.elapsed().as_secs(), 3);
+}
+
+#[test]
+fn the_registrys_words_are_one_short_line_each() {
+    let file = "https://open-vsx.org/x";
+    let detail = serde_json::json!({
+        "namespace": "pub", "name": "good", "version": "1", "license": "MIT",
+        "displayName": "W".repeat(200_000),
+        "description": format!("a\nb\u{202e}c\u{7} \u{2066}d {}", "e ".repeat(100_000)),
+        "downloadCount": 1e300,
+        "repository": "https://github.com@evil.example/night",
+        "homepage": "https://xn--gthub-n4a.example/night",
+        "files": {"manifest": file, "sha256": file, "download": file},
+    });
+    let found = extension(&detail).expect("read").expect("offered");
+    assert_eq!(found.name, "W".repeat(100));
+    assert_eq!(found.publisher, "pub");
+    assert!(found.description.starts_with("a bc d e e"));
+    assert!(found.description.chars().count() <= 300);
+    assert_eq!(downloads_words(found.downloads), "999B");
+    // An address with a name before its host is none; the next is taken, and its host is told.
+    assert_eq!(
+        found.source_host().as_deref(),
+        Some("xn--gthub-n4a.example")
+    );
+}
