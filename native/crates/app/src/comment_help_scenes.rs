@@ -8,7 +8,7 @@ use talia_native_client::tabs::Direction;
 use crate::app::comment_help::Field;
 use crate::app::pull_code::Tab;
 use crate::app::thread_pulls::Which;
-use crate::app::{App, Main};
+use crate::app::{App, Main, PaneId};
 use crate::{dictation_scenes, issues_scenes, pull_code_scenes, pull_review_scenes, scenes};
 
 pub const ALL: &[(&str, scenes::Scene)] = &[
@@ -94,7 +94,15 @@ pub fn lines(app: &mut App, dark: bool) {
     }
 }
 
-/// The same pull request in the right one of two panes, beside another thread's.
+/// The pane with the pull request's page, which in a window with panes is not the one with the
+/// conversation it was opened from.
+#[must_use]
+pub fn page_pane(main: &Main) -> Option<PaneId> {
+    let shows = |&pane: &PaneId| main.with_pane(pane, |main| main.pull_key().is_some()) == Some(true);
+    main.panes().into_iter().find(shows)
+}
+
+/// The same pull request opened from the right one of two conversations.
 fn right_of_two(app: &mut App, code: bool) {
     scenes::tools(app, false);
     let Some(main) = app.main_mut() else { return };
@@ -107,8 +115,9 @@ fn right_of_two(app: &mut App, code: bool) {
         repository: "Harbour/Lighthouse".to_owned(),
         number: 44,
     };
-    main.in_pane(right, |main| {
-        main.open_linked_pull(&pull);
+    main.in_pane(right, |main| main.open_linked_pull(&pull));
+    let Some(page) = page_pane(main) else { return };
+    main.in_pane(page, |main| {
         if code {
             let mut detail = pull_code_scenes::lines_detail();
             detail["capabilities"]["mentions"] = true.into();

@@ -454,7 +454,7 @@ fn a_click_puts_it_in(scene_name: &str, field: Field, key: &str, sigil: &str) {
     let mut runtime = scene(scene_name);
     if field == Field::Reply {
         let main = runtime.state.main_mut().expect("the main screen");
-        let pane = main.pane_of("t3").unwrap_or_else(|| main.pane());
+        let pane = comment_help_scenes::page_pane(main).expect("the page's pane");
         main.in_pane(pane, |main| main.toggle_pull_reply("t1"));
         settle(&mut runtime);
     }
