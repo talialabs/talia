@@ -93,11 +93,6 @@ pub enum Action {
     Run(Script),
     /// Puts the terminal of the action away.
     CloseRun,
-    /// Saves a project's actions.
-    SaveScripts {
-        project: String,
-        scripts: Vec<Value>,
-    },
     /// Loads the turns before those of the open thread.
     LoadOlder,
     /// The client ends. What it sent and the server did not confirm comes back as events.
@@ -483,6 +478,7 @@ impl Checkout {
     /// The status, with the lines of the diff where there is one.
     fn changes(&self) -> Option<Changes> {
         let mut changes = self.status.clone()?;
+        changes.cwd.clone_from(&self.cwd);
         if let Some((base, insertions, deletions)) = &self.preview {
             changes.base.clone_from(base);
             changes.insertions = *insertions;
@@ -567,7 +563,6 @@ impl Worker {
                     | Action::Queued { .. }
                     | Action::Switch { .. }
                     | Action::Run(_)
-                    | Action::SaveScripts { .. }
                     | Action::LoadOlder => {
                         self.fail("Not connected.");
                     }
@@ -634,9 +629,8 @@ impl Worker {
                     | Action::Branches { .. }
                     | Action::Switch { .. }
                     | Action::LoadOlder
-                    | Action::Run(_)
-                    | Action::SaveScripts { .. }
                     | Action::RetryNow => {}
+                    Action::Run(_) => self.fail("Not connected."),
                     Action::Close => {
                         self.give_up();
                         return Err(Closed);

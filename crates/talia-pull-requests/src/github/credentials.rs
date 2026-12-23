@@ -32,6 +32,11 @@ pub trait HostSettings: Send + Sync {
     /// settings hold filled in. `Null` when there are none.
     fn github(&self) -> (Value, Value);
 
+    /// `sourceControlHosts.bitbucket` and `secretProviders`, likewise.
+    fn bitbucket(&self) -> (Value, Value) {
+        (Value::Null, Value::Null)
+    }
+
     /// What reads a saved token that names a secret in one of those providers.
     fn secrets(&self) -> Option<Arc<dyn SecretReader>> {
         None

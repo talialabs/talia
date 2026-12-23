@@ -60,12 +60,13 @@ Also on Rune. Not usable as a dependency: its views are tied to its own HTTP cli
 
 - The sidebar has no folder or new-thread button and none of the pages at its bottom (settings, pull requests, usage). Its search also finds words in messages, but matches titles by whole words (the web matches loosely), keeps no list of recent searches and does not mark the words inside the opened thread; the row it leads to is tinted.
 - The details panel has no Limits and cannot compact the context. A project action can be added and run, not edited or removed; actions that come from the server's settings or a `t3.json` are not listed, and the terminal of a run shows its output under the row and takes no typing.
-- A code block shows no icon for its language, and a diff block has no head and no wrap switch. The wrap switch is one block's and is forgotten with the app; there is no "Word wrap" setting and no "Run in terminal". A table is not copied as PNG. A diagram does not open large. Of the sites a link leads to only GitHub has its mark, and a link to a file has no chip. Under an answer there is no reply and no read aloud.
+- The wrap switch is one block's and is forgotten with the app, as in the web app; the file view does not follow "Word wrap". Of the sites a link leads to only GitHub has its mark, and a link to a file has no chip. Under an answer there is no reply and no read aloud.
 - "Lineage" in the card has the parent, forks and context transfers, "Merge back" and "Disconnect agent session". It has no subagent rows or side chats, leaves out archived forks, and is folded only until the app closes. There is no `/fork` command.
 - No "Run failed" strip. Tool calls are not grouped.
 - The message field sends, steers, queues, takes pictures and chooses model, effort and access; the branch is switched in the details card, and under the field while the card is away. A picture has a name and no thumbnail; only pictures can be attached; the model list holds the thread's provider only; the lists stand inside the field's card.
 - Approvals, questions and the output of an open row are there, with these differences: what the web keeps under "More" stands in the row of buttons; struck-through text in output is not drawn; a changed file's diff opens in its row, the web opens its panel; the approval of a push hook, "Why am I being asked this?" and previews of a question's choices are not built; output cannot be dragged larger.
 - Code is highlighted by Rune, which knows fewer kinds of words than the web app's highlighter: `self` and constants take the colour of numbers.
+- The command palette (⌘K) lists threads, projects, settings pages, words in messages and the actions that exist here, ranked by upstream's own rules. It does not mark the matched words in titles, shows no status or pull request on a thread's row, and what is picked from a search is not remembered for the next ranking.
 
 ## The Keychain
 

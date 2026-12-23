@@ -610,6 +610,8 @@ pub struct ThreadFold {
     /// The user's messages: their text and how many pictures, by id.
     /// The user's messages, without what tasks and watches send by themselves.
     said: HashMap<String, Said>,
+    /// What woke the agent with a command's last output, by turn and the server's line.
+    tails: HashMap<(String, String), String>,
     cursor: Option<String>,
     older: Older,
     problem: Option<String>,
@@ -625,6 +627,7 @@ impl ThreadFold {
             entries: Vec::new(),
             runs: Vec::new(),
             said: HashMap::new(),
+            tails: HashMap::new(),
             attempts: Vec::new(),
             agents: Vec::new(),
             active_agent: None,
@@ -746,6 +749,7 @@ impl ThreadFold {
         self.problem = None;
         self.runs = projection.runs;
         self.said.clear();
+        self.tails.clear();
         for message in projection.messages {
             self.hear(message);
         }
@@ -1214,6 +1218,14 @@ impl ThreadFold {
     }
 
     fn hear(&mut self, message: Sent) {
+        // `wakeMessageBody`: only a command's message is shown, and only with its output.
+        if let (Some(run), Some(summary)) =
+            (&message.run_id, message.notification["summary"].as_str())
+            && message.text.contains("\nOutput tail:\n")
+        {
+            let body = message.text.trim().to_owned();
+            self.tails.insert((run.clone(), summary.to_owned()), body);
+        }
         let by_itself = !message.delegated_completion.is_null() || !message.notification.is_null();
         if message.role == "user" && !by_itself {
             let said = Said {
@@ -1230,7 +1242,8 @@ impl ThreadFold {
         let starting = self.starting();
         let items = self.entries.iter().filter_map(|entry| {
             let item = entry.item.as_ref()?;
-            self.is_visible(entry, starting).then(|| Arc::clone(item))
+            self.is_visible(entry, starting)
+                .then(|| self.with_tail(item))
         });
         ThreadView {
             id: self.id.clone(),
@@ -1246,6 +1259,22 @@ impl ThreadFold {
             origins: Arc::new(self.origins()),
             stop: self.run_stop(),
         }
+    }
+
+    /// An ended command's row opens to the output it was told with.
+    fn with_tail(&self, item: &Arc<Item>) -> Arc<Item> {
+        if let (Kind::Wake(wake), Some(run)) = (&item.kind, &item.run)
+            && wake.source == "command"
+            && let Some(body) = self.tails.get(&(run.clone(), wake.summary.clone()))
+        {
+            let mut item = Item::clone(item);
+            item.kind = Kind::Wake(Wake {
+                body: body.clone(),
+                ..wake.clone()
+            });
+            return Arc::new(item);
+        }
+        Arc::clone(item)
     }
 
     fn run_stop(&self) -> Option<RunStop> {

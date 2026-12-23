@@ -5,6 +5,10 @@
    "remote": false,
    "cookie": "t3_session_3773_9cc65ce79ef5",
    "legacyCookie": null,
+   "devCookie": "t3_session_3773_9cc65ce79ef5",
+   "desktopCookie": "t3_session_3773",
+   "policy": "loopback-browser",
+   "desktopPolicy": "desktop-managed-local",
    "origin": "http://127.0.0.1:3773"
   },
   {
@@ -12,6 +16,10 @@
    "remote": true,
    "cookie": "t3_session_17d33ac9802a",
    "legacyCookie": "t3_session",
+   "devCookie": "t3_session_3773_9cc65ce79ef5",
+   "desktopCookie": "t3_session_3773",
+   "policy": "remote-reachable",
+   "desktopPolicy": "remote-reachable",
    "origin": "http://127.0.0.1:3773"
   },
   {
@@ -19,6 +27,10 @@
    "remote": false,
    "cookie": "t3_session_3773_9cc65ce79ef5",
    "legacyCookie": null,
+   "devCookie": "t3_session_3773_9cc65ce79ef5",
+   "desktopCookie": "t3_session_3773",
+   "policy": "loopback-browser",
+   "desktopPolicy": "desktop-managed-local",
    "origin": "http://localhost:3773"
   },
   {
@@ -26,6 +38,10 @@
    "remote": false,
    "cookie": "t3_session_3773_9cc65ce79ef5",
    "legacyCookie": null,
+   "devCookie": "t3_session_3773_9cc65ce79ef5",
+   "desktopCookie": "t3_session_3773",
+   "policy": "loopback-browser",
+   "desktopPolicy": "desktop-managed-local",
    "origin": "http://LOCALHOST:3773"
   },
   {
@@ -33,6 +49,10 @@
    "remote": false,
    "cookie": "t3_session_3773_9cc65ce79ef5",
    "legacyCookie": null,
+   "devCookie": "t3_session_3773_9cc65ce79ef5",
+   "desktopCookie": "t3_session_3773",
+   "policy": "loopback-browser",
+   "desktopPolicy": "desktop-managed-local",
    "origin": "http://localhost.:3773"
   },
   {
@@ -40,6 +60,10 @@
    "remote": false,
    "cookie": "t3_session_3773_9cc65ce79ef5",
    "legacyCookie": null,
+   "devCookie": "t3_session_3773_9cc65ce79ef5",
+   "desktopCookie": "t3_session_3773",
+   "policy": "loopback-browser",
+   "desktopPolicy": "desktop-managed-local",
    "origin": "http://127.0.0.1:3773"
   },
   {
@@ -47,6 +71,10 @@
    "remote": false,
    "cookie": "t3_session_3773_9cc65ce79ef5",
    "legacyCookie": null,
+   "devCookie": "t3_session_3773_9cc65ce79ef5",
+   "desktopCookie": "t3_session_3773",
+   "policy": "loopback-browser",
+   "desktopPolicy": "desktop-managed-local",
    "origin": "http://127.8.9.10:3773"
   },
   {
@@ -54,6 +82,10 @@
    "remote": false,
    "cookie": "t3_session_3773_9cc65ce79ef5",
    "legacyCookie": null,
+   "devCookie": "t3_session_3773_9cc65ce79ef5",
+   "desktopCookie": "t3_session_3773",
+   "policy": "loopback-browser",
+   "desktopPolicy": "desktop-managed-local",
    "origin": "http://127.0.0.1.:3773"
   },
   {
@@ -61,6 +93,10 @@
    "remote": true,
    "cookie": "t3_session_17d33ac9802a",
    "legacyCookie": "t3_session",
+   "devCookie": "t3_session_3773_9cc65ce79ef5",
+   "desktopCookie": "t3_session_3773",
+   "policy": "remote-reachable",
+   "desktopPolicy": "remote-reachable",
    "origin": "http://127.1:3773"
   },
   {
@@ -68,6 +104,10 @@
    "remote": true,
    "cookie": "t3_session_17d33ac9802a",
    "legacyCookie": "t3_session",
+   "devCookie": "t3_session_3773_9cc65ce79ef5",
+   "desktopCookie": "t3_session_3773",
+   "policy": "remote-reachable",
+   "desktopPolicy": "remote-reachable",
    "origin": "http://127.0.0.256:3773"
   },
   {
@@ -75,6 +115,10 @@
    "remote": false,
    "cookie": "t3_session_3773_9cc65ce79ef5",
    "legacyCookie": null,
+   "devCookie": "t3_session_3773_9cc65ce79ef5",
+   "desktopCookie": "t3_session_3773",
+   "policy": "loopback-browser",
+   "desktopPolicy": "desktop-managed-local",
    "origin": "http://[::1]:3773"
   },
   {
@@ -82,6 +126,10 @@
    "remote": false,
    "cookie": "t3_session_3773_9cc65ce79ef5",
    "legacyCookie": null,
+   "devCookie": "t3_session_3773_9cc65ce79ef5",
+   "desktopCookie": "t3_session_3773",
+   "policy": "loopback-browser",
+   "desktopPolicy": "desktop-managed-local",
    "origin": "http://[::1]:3773"
   },
   {
@@ -89,6 +137,10 @@
    "remote": false,
    "cookie": "t3_session_3773_9cc65ce79ef5",
    "legacyCookie": null,
+   "devCookie": "t3_session_3773_9cc65ce79ef5",
+   "desktopCookie": "t3_session_3773",
+   "policy": "loopback-browser",
+   "desktopPolicy": "desktop-managed-local",
    "origin": "http://[::1:3773"
   },
   {
@@ -96,6 +148,10 @@
    "remote": true,
    "cookie": "t3_session_17d33ac9802a",
    "legacyCookie": "t3_session",
+   "devCookie": "t3_session_3773_9cc65ce79ef5",
+   "desktopCookie": "t3_session_3773",
+   "policy": "remote-reachable",
+   "desktopPolicy": "remote-reachable",
    "origin": "http://[0:0:0:0:0:0:0:1]:3773"
   },
   {
@@ -103,6 +159,10 @@
    "remote": true,
    "cookie": "t3_session_17d33ac9802a",
    "legacyCookie": "t3_session",
+   "devCookie": "t3_session_3773_9cc65ce79ef5",
+   "desktopCookie": "t3_session_3773",
+   "policy": "remote-reachable",
+   "desktopPolicy": "remote-reachable",
    "origin": "http://[::ffff:127.0.0.1]:3773"
   },
   {
@@ -110,6 +170,10 @@
    "remote": true,
    "cookie": "t3_session_17d33ac9802a",
    "legacyCookie": "t3_session",
+   "devCookie": "t3_session_3773_9cc65ce79ef5",
+   "desktopCookie": "t3_session_3773",
+   "policy": "remote-reachable",
+   "desktopPolicy": "remote-reachable",
    "origin": "http://127.0.0.1:3773"
   },
   {
@@ -117,6 +181,10 @@
    "remote": true,
    "cookie": "t3_session_17d33ac9802a",
    "legacyCookie": "t3_session",
+   "devCookie": "t3_session_3773_9cc65ce79ef5",
+   "desktopCookie": "t3_session_3773",
+   "policy": "remote-reachable",
+   "desktopPolicy": "remote-reachable",
    "origin": "http://[::1]:3773"
   },
   {
@@ -124,6 +192,10 @@
    "remote": true,
    "cookie": "t3_session_17d33ac9802a",
    "legacyCookie": "t3_session",
+   "devCookie": "t3_session_3773_9cc65ce79ef5",
+   "desktopCookie": "t3_session_3773",
+   "policy": "remote-reachable",
+   "desktopPolicy": "remote-reachable",
    "origin": "http://[::1]:3773"
   },
   {
@@ -131,6 +203,10 @@
    "remote": true,
    "cookie": "t3_session_17d33ac9802a",
    "legacyCookie": "t3_session",
+   "devCookie": "t3_session_3773_9cc65ce79ef5",
+   "desktopCookie": "t3_session_3773",
+   "policy": "remote-reachable",
+   "desktopPolicy": "remote-reachable",
    "origin": "http://192.168.1.20:3773"
   },
   {
@@ -138,6 +214,10 @@
    "remote": true,
    "cookie": "t3_session_17d33ac9802a",
    "legacyCookie": "t3_session",
+   "devCookie": "t3_session_3773_9cc65ce79ef5",
+   "desktopCookie": "t3_session_3773",
+   "policy": "remote-reachable",
+   "desktopPolicy": "remote-reachable",
    "origin": "http://box.example:3773"
   },
   {
@@ -145,6 +225,10 @@
    "remote": true,
    "cookie": "t3_session_17d33ac9802a",
    "legacyCookie": "t3_session",
+   "devCookie": "t3_session_3773_9cc65ce79ef5",
+   "desktopCookie": "t3_session_3773",
+   "policy": "remote-reachable",
+   "desktopPolicy": "remote-reachable",
    "origin": "http://127.example:3773"
   },
   {
@@ -152,6 +236,10 @@
    "remote": true,
    "cookie": "t3_session_17d33ac9802a",
    "legacyCookie": "t3_session",
+   "devCookie": "t3_session_3773_9cc65ce79ef5",
+   "desktopCookie": "t3_session_3773",
+   "policy": "remote-reachable",
+   "desktopPolicy": "remote-reachable",
    "origin": "http://[fe80::1%eth0]:3773"
   },
   {
@@ -159,6 +247,10 @@
    "remote": true,
    "cookie": "t3_session_17d33ac9802a",
    "legacyCookie": "t3_session",
+   "devCookie": "t3_session_3773_9cc65ce79ef5",
+   "desktopCookie": "t3_session_3773",
+   "policy": "remote-reachable",
+   "desktopPolicy": "remote-reachable",
    "origin": "http:// localhost :3773"
   },
   {
@@ -166,6 +258,10 @@
    "remote": true,
    "cookie": "t3_session_17d33ac9802a",
    "legacyCookie": "t3_session",
+   "devCookie": "t3_session_3773_9cc65ce79ef5",
+   "desktopCookie": "t3_session_3773",
+   "policy": "remote-reachable",
+   "desktopPolicy": "remote-reachable",
    "origin": "http://0127.0.0.1:3773"
   }
  ],
@@ -474,6 +570,42 @@
    "peer": "127.0.0.1",
    "forwarded": "fe80::1%",
    "address": "127.0.0.1"
+  }
+ ],
+ "bootstrapTokens": [
+  {
+   "now": 0,
+   "token": "c5a6a103085c318d2aae8c1834c779072f757e44ab27bb546fe0c1e6bdeb3ab6"
+  },
+  {
+   "now": 1,
+   "token": "c5a6a103085c318d2aae8c1834c779072f757e44ab27bb546fe0c1e6bdeb3ab6"
+  },
+  {
+   "now": 43199999,
+   "token": "c5a6a103085c318d2aae8c1834c779072f757e44ab27bb546fe0c1e6bdeb3ab6"
+  },
+  {
+   "now": 43200000,
+   "token": "c4e689fbee42e251d4ad38a0b77e79001a4303e3900024d34ccbd63e2960a862"
+  },
+  {
+   "now": 1767323045678,
+   "token": "16f6a8e5242ae2eb23524528d85d834199bd08de3c9c9478f1062dc920383dda"
+  }
+ ],
+ "readinessProofs": [
+  {
+   "challenge": "0f",
+   "proof": "7352924b1979b5db0d231a5e1726bdac9e71dcba321b43bc3992515c6c2c6c49"
+  },
+  {
+   "challenge": "a challenge",
+   "proof": "26dcce91dfa7965af54fde78bf479eafa7c30bb39e91df95c056b300b87a5476"
+  },
+  {
+   "challenge": "é ✓",
+   "proof": "4dab6c4cd102926948428bbdcaf24187ac8a9e60222b2c3c09710e4e5d53fdbb"
   }
  ],
  "verificationCodes": [

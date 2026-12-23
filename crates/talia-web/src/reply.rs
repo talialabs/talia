@@ -17,7 +17,7 @@ const MAX_COMPRESSED_FILE: u64 = 16 * 1024 * 1024;
 
 const ALLOW_HEADERS: &str = "authorization,b3,traceparent,content-type,content-encoding,dpop,\
 if-none-match,if-modified-since,range,x-t3-orchestration-protocol";
-const EXPOSE_HEADERS: &str = "etag,content-range,content-encoding";
+pub(crate) const EXPOSE_HEADERS: &str = "etag,content-range,content-encoding";
 
 pub(crate) enum Body {
     Empty,
