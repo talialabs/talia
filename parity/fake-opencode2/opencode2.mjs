@@ -268,8 +268,8 @@ function sessionRoute(method, path, body) {
     return { data: Object.fromEntries([...held.keys()].map((id) => [id, { type: "running" }])) };
   }
   if (method === "POST" && path === "/api/rpc/opencode.goal/get") return { location: {}, output: null };
-  const mcp = /^\/api\/experimental\/mcp\/[^/]+$/.exec(path);
-  if (mcp) return null;
+  // A body without its `config` is refused, as OpenCode refuses it.
+  if (/^\/api\/experimental\/mcp\/[^/]+$/.test(path)) return method === "PUT" && !body.config ? undefined : null;
   const instructions = /^\/api\/experimental\/session\/[^/]+\/instructions\/entries\/[^/]+$/.exec(path);
   if (instructions && method === "PUT") return null;
   const [, sessionID, rest = ""] = /^\/api\/session\/([^/]+)(\/.*)?$/.exec(path) ?? [];
