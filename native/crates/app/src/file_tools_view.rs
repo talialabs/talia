@@ -15,6 +15,7 @@ use crate::app::file_tools::{Disk, Editing, MAX_ZOOM, MIN_ZOOM, Picture, Shown, 
 use crate::app::notices::Notice;
 use crate::app::right::Surface;
 use crate::app::{App, Main, Parting};
+use crate::broadcast_view;
 use crate::diff_stat::grouped;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::{code_blocks_view, diff_comments, icons, keys, pane_view};
@@ -250,6 +251,7 @@ fn editor(look: &Look, main: &Main, path: &str, editing: &Editing) -> El {
     let noted = path.to_owned();
     let name = path.rsplit('/').next().unwrap_or(path);
     let language = name.rsplit_once('.').map_or(name, |(_, ending)| ending);
+    let pane = main.pane();
     let field = CodeEditor::new(&editing.edit)
         .key("editor")
         .label(path)
@@ -281,7 +283,7 @@ fn editor(look: &Look, main: &Main, path: &str, editing: &Editing) -> El {
             // The editor selects the lines itself.
             false
         })
-        .on_edit_opt(move |app: &mut App| app.main_mut().and_then(|main| main.file_editor_of(&of)))
+        .on_edit(move |app: &mut App| app.field_of(pane, |main| main.file_editor_of(&of)))
         .on_change(move |app: &mut App, tx: &mut Tx| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
@@ -295,7 +297,8 @@ fn editor(look: &Look, main: &Main, path: &str, editing: &Editing) -> El {
             }
             save
         })
-        .build(&look.kit);
+        .build(&look.kit)
+        .data(broadcast_view::Mask::Written);
     let room = col().key(SCROLL).grow(1.0).min_h(0.0);
     let room = if wrapped {
         room.scroll(ScrollSpec::default())
@@ -328,7 +331,7 @@ fn asked(look: &Look, main: &Main, path: &str, editing: &Editing, below: El) -> 
 /// Both texts where they differ: the file's lines with "\u{2212}", the person's with "+".
 fn difference(look: &Look, between: &Difference) -> El {
     let note = |key: String, words: String| {
-        row()
+        col()
             .key(key)
             .px(6.0)
             .child(text(words).font(TINY).color(look.muted).wrap())

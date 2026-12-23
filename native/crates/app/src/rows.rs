@@ -7,14 +7,16 @@ use std::rc::Rc;
 use std::collections::HashMap;
 
 use crate::app::html;
+use crate::callouts;
 use crate::html_view;
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Markdown, MarkdownStyle};
 use talia_native_client::background::Wake;
-use talia_native_client::events::{self, Failure};
+use talia_native_client::events::{self, Author, Failure};
 use talia_native_client::store::Machine;
 use talia_native_client::thread::{Item, Kind, Older, Status, Tool};
 use talia_native_client::time::{Millis, clock, duration};
+use talia_native_client::timeline::turn_fold::History;
 use talia_native_client::timeline::{Row, Warning};
 use talia_native_client::tool_sentences::Icon as OwnSign;
 use talia_native_client::work::{self, Action as Did, Sign};
@@ -30,6 +32,7 @@ use crate::app::{App, Aside, Main, PaneId};
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::media;
 use crate::read_aloud_view;
+use crate::turn_fold_view;
 use crate::{
     answer, approval, ask, code_blocks_view, compaction, diff_stat, events_view, forks_view,
     handoff_card, icons, link_card, links_view, mcp_sign_in_card, navigate_view, plan, printed,
@@ -46,6 +49,8 @@ pub struct Shown<'a> {
     pub root: Option<&'a str>,
     /// The next row is another step, so this one adds no room under itself.
     pub tight: bool,
+    /// The row above is a message of the user's own, which this one reads as going on from.
+    pub joined: bool,
     /// Of sent messages, by attachment.
     pub pictures: &'a HashMap<String, Loaded>,
     /// What answers name and show.
@@ -73,6 +78,12 @@ pub struct Shown<'a> {
     pub links: &'a Main,
     /// The side chat or subagent whose rows these are; `None` for the thread's.
     pub beside: Option<&'a str>,
+}
+
+/// Whether `row` is a message the user sent themself (`timelineRowIsOwnUserMessage`).
+pub(crate) fn is_own(row: &Row) -> bool {
+    matches!(row, Row::Item(item)
+        if matches!(item.kind, Kind::User { author: Author::You, .. }))
 }
 
 pub fn view(row: &Row, shown: &Shown) -> El {
@@ -122,7 +133,15 @@ pub fn view(row: &Row, shown: &Shown) -> El {
             label,
             open,
             diff,
+            turn: None,
         } => fold(look, key, label, *open, *diff),
+        Row::Fold {
+            key,
+            label,
+            open,
+            diff,
+            turn: Some(turn),
+        } => turn_fold_view::view(shown, key, label, *open, *diff, turn),
         Row::More { key, count, open } => subagent::more(look, key, *count, *open),
         Row::Working {
             preview,
@@ -130,6 +149,7 @@ pub fn view(row: &Row, shown: &Shown) -> El {
             paused,
             compacting,
             warnings,
+            history,
         } => {
             // Whole seconds: a tenth would ask for ten frames a second.
             let took = |from: Millis, to: Millis| {
@@ -146,13 +166,19 @@ pub fn view(row: &Row, shown: &Shown) -> El {
                 (None, None) if *compacting => "Compacting\u{2026}".to_owned(),
                 (None, None) => "Working".to_owned(),
             };
-            working(shown, words, preview.as_deref(), warnings)
+            working(shown, words, preview.as_deref(), warnings, history.as_ref())
         }
     }
 }
 
 /// The line at the head of a running turn, with what the turn warns of at its end.
-fn working(shown: &Shown, words: String, preview: Option<&str>, warnings: &[Warning]) -> El {
+fn working(
+    shown: &Shown,
+    words: String,
+    preview: Option<&str>,
+    warnings: &[Warning],
+    history: Option<&History>,
+) -> El {
     let (look, open) = (shown.look, shown.open);
     let list = match open {
         true => warnings_view::list(look, shown.links, shown.beside, warnings),
@@ -164,12 +190,7 @@ fn working(shown: &Shown, words: String, preview: Option<&str>, warnings: &[Warn
             .gap(8.0)
             .items_center()
             .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
-            .child(
-                text(words)
-                    .font(SMALL_MEDIUM)
-                    .color(look.muted)
-                    .font_features([(*b"tnum", 1)]),
-            )
+            .child(turn_fold_view::working(look, words, history))
             .children(preview.map(|line| {
                 text(line)
                     .key("answer-preview")
@@ -179,6 +200,11 @@ fn working(shown: &Shown, words: String, preview: Option<&str>, warnings: &[Warn
                     .min_w(0.0)
             }))
             .child(el().grow(1.0))
+            .children(
+                history
+                    .and_then(|history| history.diff)
+                    .map(|(added, removed)| diff_stat::view(look, added, removed)),
+            )
             .children(warnings_view::chip(
                 look,
                 shown.links,
@@ -231,7 +257,7 @@ fn fold(look: &Look, key: &str, label: &str, open: bool, diff: Option<(u64, u64)
     )
 }
 
-fn chevron(look: &Look, open: bool) -> El {
+pub(crate) fn chevron(look: &Look, open: bool) -> El {
     let way = if open {
         &icons::CHEVRON_DOWN
     } else {
@@ -358,10 +384,18 @@ pub(crate) fn sent_actions(item: &Item, words: &str, shown: &Shown, first: Optio
         .group_opacity(0.0, 1.0)
         .children(first)
         .children(at.map(|at| {
-            text(clock(at, shown.now))
+            let time = text(clock(at, shown.now))
                 .font(TINY)
                 .color(look.muted)
-                .font_features([(*b"tnum", 1)])
+                .font_features([(*b"tnum", 1)]);
+            match item.kind {
+                Kind::User {
+                    steer: Some(steer), ..
+                } if events_view::steer_joins(item, shown) => {
+                    time.help(events_view::steer_about(steer))
+                }
+                _ => time,
+            }
         }))
         // A moved thread's message can come without its time.
         .child(
@@ -434,8 +468,8 @@ pub fn action_button(
 pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) -> El {
     let (main, beside) = (shown.links, shown.beside);
     let words = &*main.relabelled(words);
-    // What is played stands under the answer, not in its words.
-    let mut written = talia_native_client::pictures::without_players(words);
+    // Codex's citations and follow-ups are written out first.
+    let mut written = talia_native_client::directives::shown(words);
     // Footnotes are written as numbers, and their notes after the words.
     let mut notes = None;
     if let Some(footnoted) = talia_native_client::footnotes::footnoted(&written) {
@@ -467,6 +501,9 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
         if let Some(small) = small {
             written = written.style(small.clone());
         }
+        if part.callout.is_some() {
+            written = written.style(callouts::style(look));
+        }
         let written = match looked {
             Some(words) => {
                 let mut before = seen.get();
@@ -478,8 +515,8 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
             None => written,
         };
         let text = links_view::wire(look, main, part.words, written);
-        let text = media::inline(text, id, part.words, main.seen(), beside);
-        let text = code_blocks_view::frames(
+        let text = media::inline(look, text, id, part.words, main.seen(), beside);
+        let text = code_blocks_view::answer_frames(
             text,
             look,
             &key,
@@ -496,6 +533,10 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
             // The button stands a little past the table's edge.
             row().mt(2.0).mr(-4.0).justify_end().child(button)
         });
+        let text = match part.callout {
+            Some(callout) => callouts::boxed(callout, look, text),
+            None => text,
+        };
         // The next words keep the distance a paragraph has.
         col()
             .key(format!("part-{index}"))
@@ -520,10 +561,7 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
             // As the web app's `section[data-footnotes]`: under a line, small and muted.
             let small = look.markdown.clone();
             let small = small.text(look.muted).body_font(TINY.lh(19.5));
-            let part = tables::Part {
-                words: &notes,
-                table: None,
-            };
+            let part = tables::Part::plain(&notes);
             col()
                 .key("footnotes")
                 .role("group")
@@ -533,11 +571,19 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
                 .child(col().pt(12.0).child(write(count, &part, Some(&small))))
         }));
     // What it names is got when it is on screen, as a page's pictures are.
-    if streaming || !words.contains("![") {
+    if !words.contains("![") {
         return answer;
     }
     let (again, of) = (id.to_owned(), beside.map(str::to_owned));
     let (item, shown_beside) = (id.to_owned(), of.clone());
+    // Its players are there as they are said, so where they play from is asked at once.
+    if streaming {
+        return answer.on_layout(move |app: &mut App, _| {
+            if let Some(main) = app.main_mut() {
+                main.want_players_of(shown_beside.as_deref(), &item);
+            }
+        });
+    }
     let answer = answer
         .on_mount(move |app: &mut App, _| {
             if let Some(main) = app.main_mut() {
@@ -549,8 +595,7 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
                 main.want_answer_media_of(shown_beside.as_deref(), &item);
             }
         });
-    let played = media::played(look, id, words, main.seen(), beside);
-    answer.children(played)
+    answer.children(media::unavailable(look, words, main.seen(), beside))
 }
 
 /// The last answer of a turn: under it a row to copy it and the time it was said, there on the
@@ -579,7 +624,7 @@ fn answer(item: &Item, shown: &Shown) -> El {
             look.hover,
             "copy-answer",
             "Copy answer",
-            words,
+            &talia_native_client::directives::shown(words),
         ))
         .children((shown.aside.fork).map(|busy| forks_view::button(look, &item.id, busy)))
         .children(at.map(|at| {

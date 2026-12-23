@@ -1,6 +1,7 @@
 //! The pages of the pull requests open in the panel: what was read, and merging.
 
 use crate::app::notices::Notice;
+use crate::app::pulls::Chosen;
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -302,6 +303,14 @@ impl Main {
                 one.number,
             ));
         }
+        if let Some(one) = self.issues_page_pull() {
+            return Some(Shown::new(
+                &one.project,
+                Some(&one.host),
+                &one.repository,
+                one.number,
+            ));
+        }
         // On the workflows page no panel is in sight: only what a run links to.
         if self.page() == Some(Open::Workflows) {
             let one = self.workflow_beside()?.pull()?;
@@ -394,6 +403,37 @@ impl Main {
         }
     }
 
+    /// How many reads of pull requests were begun.
+    pub(crate) fn pull_reads(&self) -> u64 {
+        self.commits.pulls.reads
+    }
+
+    /// Forgets the pages of these pull requests but `keep`, so that each is read afresh where it
+    /// is opened next. One in sight is not emptied: it stays, as stale, and is read again. One
+    /// that is being merged stays.
+    pub(crate) fn forget_pull_pages_of(&mut self, repository: &str, numbers: &[u64], keep: &str) {
+        let ends: Vec<String> = { numbers.iter() }
+            .map(|number| format!("/{repository}#{number}").to_lowercase())
+            .collect();
+        let touched = |key: &str| {
+            let key_lower = key.to_lowercase();
+            key != keep && ends.iter().any(|end| key_lower.ends_with(end))
+        };
+        // In every pane: one that shows a pull request in a thread's tab has no conversation.
+        let looked = self.of_all_panes(|main| [main.shown_pull(), main.card_shown()]);
+        let mut in_sight: Vec<Shown> = looked.into_iter().flatten().flatten().collect();
+        in_sight.retain(|shown| touched(&shown.key));
+        in_sight.sort_by(|one, other| one.key.cmp(&other.key));
+        in_sight.dedup_by(|one, other| one.key == other.key);
+        self.commits.pulls.pages.retain(|key, page| {
+            !touched(key) || page.merging || in_sight.iter().any(|shown| shown.key == *key)
+        });
+        for shown in in_sight {
+            self.doubt_pull_page(&shown.key);
+            self.reread_pull(shown);
+        }
+    }
+
     /// The page of the tab that is shown.
     #[must_use]
     pub fn pull_page(&self) -> Option<&Page> {
@@ -401,14 +441,31 @@ impl Main {
         self.commits.pulls.pages.get(&shown.key)
     }
 
+    /// The state of this one and whether it is a draft, once its page was read.
+    pub(crate) fn read_pull_state(&self, one: &Chosen) -> Option<(&str, bool)> {
+        let shown = Shown::new(&one.project, Some(&one.host), &one.repository, one.number);
+        let detail = self.commits.pulls.pages.get(&shown.key)?.detail.as_ref()?;
+        Some((&detail.state, detail.is_draft))
+    }
+
     /// No page asks to be pressed again any more: what is in front of the user has changed, or
     /// the user looked elsewhere. True when one did.
     pub(crate) fn disarm_pulls(&mut self) -> bool {
-        self.disarm_pull_branch() | self.disarm_merge()
+        self.disarm_pull_approval()
+            | self.disarm_pull_branch()
+            | self.disarm_merge()
+            | self.close_pull_methods()
+            | self.drop_stack_question()
     }
 
-    /// The same for the merge button alone: a press anywhere but on it, which another button
-    /// that asks must survive.
+    /// The same for one page's merge button alone: a press anywhere but on it.
+    pub(crate) fn disarm_merge_of(&mut self, key: &str) {
+        if let Some(page) = self.commits.pulls.pages.get_mut(key) {
+            page.armed = None;
+        }
+    }
+
+    /// Every page's merge button.
     pub(crate) fn disarm_merge(&mut self) -> bool {
         let mut any = false;
         for page in self.commits.pulls.pages.values_mut() {
@@ -469,6 +526,7 @@ impl Main {
         self.commits.pulls.reads += 1;
         // What a button asked about may not be so after this.
         self.disarm_pull_branch();
+        self.load_pull_threads(&shown);
         let number = self.commits.pulls.reads;
         let page = self
             .commits
@@ -587,6 +645,7 @@ impl Main {
                     page.talk = Some(pull_talk::read(&answer));
                     main.pull_talk.read_back(&key);
                     main.hear_pull_activity(&key, &answer);
+                    main.hear_pull_verdicts(&key, &answer);
                 }
                 Err(refusal) => page.said_error = Some(refusal_words(&refusal)),
             }
@@ -665,6 +724,8 @@ impl Main {
                     let why = not_merged(asked.auto, shown.number, &words);
                     self.drop_merge(&shown, why);
                 }
+                // The stack is read after the page, so it is not read either.
+                self.heard_stack(&shown.key, number, None);
                 return;
             }
         };
@@ -690,6 +751,8 @@ impl Main {
         let said = { page.report_auto.take() }.map(|one| say_auto(one, shown.number, &detail));
         page.detail = Some(detail);
         page.fresh = true;
+        self.pull_head_read(&shown.key);
+        self.pull_checks_read(&shown.key);
         // Commits pushed since the Code tab was read are read now, not at the next change of
         // the view.
         self.follow_pull_code();
@@ -730,6 +793,10 @@ impl Main {
             Call::read(pulls::STACK, payload)
         };
         self.call(call, move |main, answer| {
+            if main.read_page(&shown.key, number).is_none() {
+                return;
+            }
+            main.heard_stack(&shown.key, number, answer.as_ref().ok());
             let lost = answer.as_ref().err().and_then(|one| main.lost_on(one));
             let Some(page) = main.read_page(&shown.key, number) else {
                 return;
@@ -836,6 +903,9 @@ impl Main {
     /// A merge or auto-merge was confirmed: the pull request is read again, and it is sent if
     /// what is read still is what was on the screen.
     pub(crate) fn confirm_merge(&mut self, shown: Shown, method: String, auto: bool, now: Millis) {
+        if self.pull_stack_holds(&shown) {
+            return;
+        }
         let Some(page) = self.commits.pulls.pages.get_mut(&shown.key) else {
             return;
         };

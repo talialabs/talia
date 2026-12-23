@@ -12,7 +12,7 @@ use crate::{scene, settle};
 
 /// The scene with two panes, in a small window, the lower one moved to the right of the others.
 fn three_side_by_side() -> Runtime<App> {
-    let folder = std::env::temp_dir().join("talia-native-no-session-here");
+    let folder = crate::scene_folder();
     let host = host_with(Store::new(folder), || scenes::NOW);
     let mut runtime = host.headless_runtime((900.0, 640.0), Env::new(false, 1.0));
     let (_, fill) = { scenes::ALL.iter() }
@@ -83,6 +83,66 @@ fn lines_are_clean(runtime: &Runtime<App>) {
     }
 }
 
+/// The pull request list in a narrow window: the search stays wide enough to type in, and no
+/// button leaves the list. 512 and 640 points are a window of 640 and 800 at 20 px text.
+/// The settings row of the thread rows' editor, and the other rows of its page: where the control
+/// leaves no room for the words it goes under them, as the web app's rows do.
+#[test]
+fn the_words_of_a_settings_row_keep_their_room_on_a_narrow_page() {
+    for width in [512.0, 640.0] {
+        let runtime = crate::scene_in("appearance", (width, 700.0), || scenes::NOW);
+        let all = runtime.elements();
+        for title in ["Sidebar thread rows", "Chat width", "Contrast"] {
+            let at = all
+                .iter()
+                .position(|one| one.text.as_deref() == Some(title));
+            let words = &all[at.unwrap_or_else(|| panic!("no {title} at {width}"))];
+            let (line, _) = words.path.rsplit_once('/').expect("its line");
+            let line = all.iter().find(|one| one.path == line).expect("its line");
+            assert!(
+                holds(line.rect, words.rect),
+                "{title} {:?} leaves {:?} at {width}",
+                words.rect,
+                line.rect
+            );
+        }
+    }
+}
+
+#[test]
+fn the_tools_of_the_pull_request_list_stay_on_a_narrow_page() {
+    for width in [512.0, 640.0, 800.0, 1360.0] {
+        let runtime = crate::scene_in("pulls", (width, 700.0), || scenes::NOW);
+        let all = runtime.elements();
+        let found = |end: &str| {
+            let one = all
+                .iter()
+                .find(|one| !one.exiting && one.path.ends_with(end));
+            one.unwrap_or_else(|| panic!("no {end} at {width}")).rect
+        };
+        let panel = found("/pulls-column/panel");
+        let search = found("/pull-search");
+        assert!(
+            search[2] >= (panel[2] - 40.0).min(224.0) - 0.5,
+            "search {search:?} in {panel:?} at {width}"
+        );
+        for end in [
+            "/pull-search",
+            "/pull-sort",
+            "/pull-filters",
+            "/pull-host",
+            "/saved-views",
+            "/pulls-refresh",
+        ] {
+            let one = found(end);
+            assert!(
+                holds(panel, one),
+                "{end} {one:?} leaves {panel:?} at {width}"
+            );
+        }
+    }
+}
+
 #[test]
 fn the_choices_under_a_narrow_field_are_drawn_beside_each_other() {
     lines_are_clean(&three_side_by_side());
@@ -133,4 +193,38 @@ fn the_buttons_of_an_approval_stay_on_its_card_in_a_narrow_pane() {
             );
         }
     }
+}
+
+/// The words over the message field that start with this are whole: inside the field's card, on
+/// as many lines as they need.
+pub(crate) fn words_wrap_over_the_field(runtime: &Runtime<App>, start: &str) {
+    let all = runtime.elements();
+    let field = all.iter().find(|one| one.path.ends_with("/under/composer"));
+    let field = field.expect("the field").rect;
+    let words = all.iter().find(|one| {
+        !one.exiting
+            && one
+                .text
+                .as_deref()
+                .is_some_and(|text| text.starts_with(start))
+    });
+    let words = words.expect("the words");
+    assert!(
+        holds(field, words.rect),
+        "{:?} leaves {field:?}",
+        words.rect
+    );
+    assert!(words.rect[3] > 20.0, "one line: {:?}", words.rect);
+}
+
+#[test]
+fn a_notice_over_a_narrow_field_is_read_whole() {
+    let mut runtime = crate::scene_in("turns", (640.0, 700.0), || scenes::NOW);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.notice = Some(
+        "The server did not take that: the thread was archived on another machine a moment ago."
+            .to_owned(),
+    );
+    settle(&mut runtime);
+    words_wrap_over_the_field(&runtime, "The server did not take that");
 }

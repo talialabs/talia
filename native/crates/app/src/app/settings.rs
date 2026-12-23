@@ -287,7 +287,9 @@ impl Main {
         if matches!(page, Page::Providers | Page::SourceControl) {
             self.read_secret_rights();
         }
-        if page == Page::Voice {
+        if page != Page::Voice {
+            self.leave_voice_engines();
+        } else {
             self.ask_voice_again();
             self.confirm_reader(None);
             self.ask_reader_catalog();
@@ -305,6 +307,7 @@ impl Main {
 
     pub fn close_settings(&mut self) {
         self.commit_typed();
+        self.leave_voice_engines();
         self.leave_project_setup();
         self.clear_search();
         self.unmark_setting();
@@ -473,8 +476,12 @@ impl Main {
         if event["type"] == "snapshot" {
             self.access_extras_heard();
         }
+        let before = self.settings.config.value()["environment"]["label"]
+            .as_str()
+            .map(str::to_owned);
         if self.settings.config.apply(event) {
             self.settings.reread();
+            self.heard_name(before);
             // The made-up configurations of scenes may have no providers; a server's always has.
             if self.settings.config.value()["providers"].is_array() {
                 self.view.catalog = Arc::new(self.settings.config.catalog());
@@ -494,6 +501,8 @@ impl Main {
             self.report_browser_settings();
             self.sync_browser();
             self.sync_updates();
+            // It says whether the list leaves threads out, and may come after the list.
+            self.read_families();
             self.fill_upkeep();
             self.reseed_forge_source();
             self.usage_settings_arrived();

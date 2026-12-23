@@ -467,7 +467,7 @@ fn adding_a_project() -> Runtime<App> {
         }
     });
     let github = json!({"sourceControlProviders": [{"kind": "github", "label": "GitHub",
-        "status": "available", "installHint": "", "auth": {"status": "authenticated",
+        "status": "available", "installHint": "Install it", "auth": {"status": "authenticated",
         "account": {"_tag": "Some", "value": "keeper"}, "detail": {"_tag": "None"}}}]});
     heard(&mut runtime, "server.discoverSourceControl", Ok(github));
     runtime
@@ -1252,4 +1252,37 @@ fn the_search_of_refs_takes_the_arrows_return_and_escape() {
     until(&mut runtime, "the dialog of the request", |runtime| {
         element(runtime, "pull-reference").is_some()
     });
+}
+
+/// Rights can be taken away between the start of a thread and the link that follows it.
+#[test]
+fn a_request_that_may_not_be_linked_says_why() {
+    let mut runtime = scene("start-modes");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_checkout("#42");
+    settle(&mut runtime);
+    let url = "https://github.com/keeper/lamp/pull/42";
+    let found = json!({"pullRequest": {"number": 42, "title": "Trim the wick", "url": url,
+        "baseBranch": "main", "headBranch": "wick-trim", "state": "open"}});
+    heard(&mut runtime, "git.resolvePullRequest", Ok(found.clone()));
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.confirm_checkout(false);
+    settle(&mut runtime);
+    let prepared = json!({"pullRequest": found["pullRequest"], "branch": "wick-trim",
+        "worktreePath": null, "isOnPullRequestHead": true});
+    heard(&mut runtime, "git.preparePullRequestThread", Ok(prepared));
+    runtime.click("message");
+    enter(&mut runtime, "Is the lamp on?");
+    settle(&mut runtime);
+    heard(&mut runtime, "orchestration.launchThread", Ok(json!({})));
+    let why = "The authenticated token is missing required scope: orchestration:operate.";
+    let link = sent(&runtime, "orchestration.dispatchCommand");
+    let link = link.last().expect("the link");
+    assert_eq!(link.1["type"], "thread.pull-request.link");
+    let answer = Err(Refusal {
+        tag: "EnvironmentAuthorizationError".to_owned(),
+        text: why.to_owned(),
+    });
+    heard(&mut runtime, "orchestration.dispatchCommand", answer);
+    assert_eq!(said(&runtime, "Could not link the pull request"), 1);
 }

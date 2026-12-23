@@ -7,6 +7,7 @@ use rune::{
 use rune_kit::{Menu, MenuItem, TextInput};
 use talia_native_client::tabs::{Content, Direction, Tab};
 
+use crate::app::beside::Ask;
 use crate::app::companions::Held;
 use crate::app::pages::Page;
 use crate::app::right::Surface;
@@ -40,6 +41,11 @@ fn act_there(app: &mut App, tx: &mut Tx, change: impl FnOnce(&mut Main)) {
 
 /// The keyboard goes where the shown tab wants it.
 pub fn focus(main: &Main, tx: &mut Tx) {
+    // Every change of the panes comes through here.
+    main.move_panels(tx);
+    if main.beside.behind {
+        return;
+    }
     if main.with_pane(main.keyboard_pane(), Main::on_new_tab) == Some(true) {
         tx.focus_when_shown_in(main.keyboard_key(), NEW_TAB, false);
     } else {
@@ -52,9 +58,18 @@ pub fn top(app: &App, main: &Main, dark: bool) -> El {
     row()
         .h(pages_view::bar(main))
         .items_end()
+        .pr(if main.under_card_button() {
+            BUTTON
+        } else {
+            0.0
+        })
         .window_drag()
         .children(strip(app, main, dark))
+        .children(crate::beside_view::name(app, main, dark))
 }
+
+/// What the details card's button takes of the window's corner.
+const BUTTON: f32 = 40.0;
 
 /// The tabs over the thread, and "+".
 fn strip(app: &App, main: &Main, dark: bool) -> Option<El> {
@@ -160,7 +175,7 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
             .child(icon(&icons::CLOSE, 12.0).color(look.muted))
     });
     // Of several panes only the one with the keyboard has strong tabs.
-    let ink = match (main.is_front(), shown) {
+    let ink = match (main.is_front() && !main.beside.behind, shown) {
         (true, true) => look.text,
         (true, false) | (false, true) => look.muted,
         (false, false) => look.faint,
@@ -232,18 +247,33 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
             let now = app.now;
             act(app, |main| main.open_tab_menu(&menu, at, now));
         })
-        .help(match (ghost, name.project) {
-            (true, Some(project)) => {
-                format!("{project} / {}\nDouble-click to keep open", name.title)
-            }
-            (_, Some(project)) => format!("{project} / {}", name.title),
-            _ => name.title.clone().into_owned(),
-        })
+        .help(with_status(
+            main,
+            held.as_ref(),
+            match (ghost, name.project) {
+                (true, Some(project)) => {
+                    format!("{project} / {}\nDouble-click to keep open", name.title)
+                }
+                (_, Some(project)) => format!("{project} / {}", name.title),
+                _ => name.title.clone().into_owned(),
+            },
+        ))
         .child(if shown {
             strip_view::shown(&tab.id, face.fill(look.panel))
         } else {
             face
         })
+}
+
+/// The words of a tab, with what a terminal's tab says of its shells.
+fn with_status(main: &Main, held: Option<&Held>, mut words: String) -> String {
+    if let Some(Held { thread, surface }) = held
+        && let Surface::Terminal(tab) = surface
+    {
+        words.push('\n');
+        words.push_str(main.terminal_tab_status(thread, tab));
+    }
+    words
 }
 
 /// A device tab's name as a field: Return and leaving it keep the words, Escape drops them.
@@ -286,34 +316,82 @@ fn device_name_field(look: &Look, name: &TextEdit) -> El {
         .autofocus()
 }
 
-/// What the menu of a thread begins with when it is its tab's.
+/// What the menu of a thread begins with when it is its tab's: what the tab shows offers its own,
+/// then what is done with the tab (`showLayoutTabMenu`).
 pub fn entries(main: &Main, menu: Menu) -> Menu {
     let Some((tab, _)) = main.tab_menu() else {
         return menu;
     };
     let [keep, close, others, right, down, column, fill] = std::array::from_fn(|_| tab.id.clone());
-    let mut menu = menu;
     let held = main.held_of(tab);
-    if tab.is_ghost() || held.is_some_and(|held| main.is_preview(&held)) {
-        menu = menu.item(MenuItem::new("Keep open").on_select_tx(
-            move |app: &mut App, _: &mut Tx| {
-                act(app, |main| main.keep_tab(&keep));
-            },
-        ));
+    let ghost = tab.is_ghost();
+    let preview = held.as_ref().is_some_and(|held| main.is_preview(held));
+    let keep = MenuItem::new("Keep open").key("tab-keep").on_select_tx(
+        move |app: &mut App, _: &mut Tx| {
+            act(app, |main| main.keep_tab(&keep));
+        },
+    );
+    let mut keep = Some(keep);
+    let mut menu = menu;
+    // What is shown in the tab has these; a chat and a launcher have none.
+    let mut own = false;
+    match held.as_ref().map(|held| &held.surface) {
+        Some(Surface::Side(thread)) => {
+            let (id, thread) = (tab.id.clone(), thread.clone());
+            own = true;
+            menu = menu.item(
+                MenuItem::new("Open in main view")
+                    .key("tab-main-view")
+                    .on_select_tx(move |app: &mut App, tx: &mut Tx| {
+                        act_there(app, tx, |main| main.tab_to_main_view(&id, &thread));
+                    }),
+            );
+        }
+        _ if preview && !ghost => {
+            own = true;
+            if let Some(keep) = keep.take() {
+                menu = menu.item(keep);
+            }
+        }
+        _ => {}
     }
-    let device = main.held_of(tab);
-    if device.is_some_and(|held| matches!(held.surface, Surface::Device(Some(_)))) {
-        let id = tab.id.clone();
-        menu = menu.item(MenuItem::new("Rename").key("tab-rename").on_select_tx(
-            move |app: &mut App, tx: &mut Tx| {
-                act_there(app, tx, |main| {
-                    main.close_tab_menu();
-                    main.show_tab(&id);
-                    main.rename_device_tab(&id);
-                });
-                tx.focus_when_shown("device-rename", false);
-            },
-        ));
+    match held.as_ref().map(|held| &held.surface) {
+        Some(Surface::Device(Some(_))) => {
+            let id = tab.id.clone();
+            own = true;
+            menu = menu.item(MenuItem::new("Rename").key("tab-rename").on_select_tx(
+                move |app: &mut App, tx: &mut Tx| {
+                    act_there(app, tx, |main| {
+                        main.close_tab_menu();
+                        main.show_tab(&id);
+                        main.rename_device_tab(&id);
+                    });
+                    tx.focus_when_shown("device-rename", false);
+                },
+            ));
+        }
+        Some(Surface::File(path)) => {
+            let thread = held.as_ref().map(|held| held.thread.clone());
+            if let Some(whole) = main.path_of(thread.as_deref(), path) {
+                own = true;
+                menu = menu.item(
+                    MenuItem::new("Copy path")
+                        .key("tab-copy-path")
+                        .on_select_tx(move |app: &mut App, tx: &mut Tx| {
+                            tx.copy(whole.clone());
+                            act(app, Main::close_tab_menu);
+                        }),
+                );
+            }
+        }
+        _ => {}
+    }
+    if own {
+        menu = menu.separator();
+    }
+    // A ghost's is the first of what is done with the tab.
+    if ghost && let Some(keep) = keep.take() {
+        menu = menu.item(keep);
     }
     menu = menu
         .item(
@@ -352,19 +430,21 @@ pub fn entries(main: &Main, menu: Menu) -> Menu {
             }),
         );
     }
-    if main.can_close_tab(&tab.id) {
-        menu = menu.item(
-            MenuItem::new("Close").on_select_tx(move |app: &mut App, tx: &mut Tx| {
-                act_there(app, tx, |main| main.close_tab(&close));
-            }),
-        );
-    }
+    // Of the picked tabs, all together and not the one.
     if main.is_tab_picked(&tab.id) {
-        menu = menu.item(MenuItem::new("Close selected tabs").on_select_tx(
-            |app: &mut App, tx: &mut Tx| {
-                act_there(app, tx, |main| {
-                    main.close_picked();
-                });
+        menu = menu
+            .separator()
+            .item(MenuItem::new("Close selected tabs").on_select_tx(
+                |app: &mut App, tx: &mut Tx| {
+                    act_there(app, tx, |main| {
+                        main.close_picked();
+                    });
+                },
+            ));
+    } else if main.can_close_tab(&tab.id) {
+        menu = menu.separator().item(MenuItem::new("Close").on_select_tx(
+            move |app: &mut App, tx: &mut Tx| {
+                act_there(app, tx, |main| main.close_tab(&close));
             },
         ));
     }
@@ -424,8 +504,20 @@ pub fn held(app: &App, main: &Main, dark: bool, held: &Held, wide: f32) -> El {
 }
 
 /// A new tab: the projects a thread can be started in (`NewTabLauncher`).
-pub fn new_tab(app: &App, main: &Main, dark: bool) -> El {
+/// The widest the rows of a new tab become.
+const ROWS: f32 = 440.0;
+
+pub fn new_tab(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     let look = app.look(dark);
+    let room = (wide - 2.0 * COLUMN_PAD).min(ROWS);
+    let launcher = surfaces::launcher(look, main, room);
+    let (launcher, cells) = launcher.unzip();
+    // Its rows as they stand, for the arrow keys.
+    let mut keys: Vec<Vec<String>> = (main.view.shell.projects.iter())
+        .map(|project| vec![format!("start:{}", project.id)])
+        .collect();
+    keys.extend(cells.into_iter().flatten());
+    keys.push(vec!["start-add".to_owned()]);
     let here = main.thread_row().map(|row| row.project_id.clone());
     let projects = main.pickable_projects().into_iter().map(|project| {
         let id = project.id.clone();
@@ -477,9 +569,17 @@ pub fn new_tab(app: &App, main: &Main, dark: bool) -> El {
         .label("New tab")
         .focusable(true)
         .w_full()
-        .max_w(440.0)
+        .max_w(ROWS)
         .gap(2.0)
         .py(24.0)
+        .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+            let next = surfaces::neighbour(&keys, tx.focused(), event).map(str::to_owned);
+            let there = next.is_some();
+            if let (Some(next), Some(main)) = (next, app.main()) {
+                pane_view::focus_now(main, tx, &next, false);
+            }
+            there
+        })
         .child(
             row()
                 .px(10.0)
@@ -487,7 +587,7 @@ pub fn new_tab(app: &App, main: &Main, dark: bool) -> El {
                 .child(text("Start a thread in").font(TINY).color(look.muted)),
         )
         .children(projects)
-        .children(surfaces::launcher(look, main).map(|open| {
+        .children(launcher.map(|open| {
             col()
                 .gap(2.0)
                 .child(el().mx(10.0).my(4.0).h(1.0).fill(look.line))
@@ -535,6 +635,7 @@ fn line(look: &Look, key: String, name: &str) -> El {
     row()
         .key(key)
         .role("button")
+        .press_on_return()
         .focusable(true)
         .label(name.to_owned())
         .h(34.0)
@@ -561,9 +662,14 @@ pub fn split(main: &mut Main, tx: &mut Tx, side: Direction) -> bool {
 
 /// The keyboard goes to the pane beside, above or below.
 pub fn go(main: &mut Main, tx: &mut Tx, direction: Direction) -> bool {
-    let went = main.go_to_pane(direction);
-    if went {
+    if main.go_to_pane(direction) {
         focus(main, tx);
+    } else if main.beside.shares && main.page() != Some(Page::Usage) {
+        match direction {
+            Direction::Left => main.ask_window(Ask::Go { back: true }),
+            Direction::Right => main.ask_window(Ask::Go { back: false }),
+            Direction::Up | Direction::Down => {}
+        }
     }
     // Also at the edge: the keys mean nothing else.
     true

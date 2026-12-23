@@ -60,6 +60,17 @@ fn write(look: &Look, main: &Main, running: bool, words: &str) -> Option<El> {
     })
 }
 
+/// The widths of the tab at which the web app lays it out otherwise (56rem, 90rem, 30rem): below
+/// the first the list of stops is folded away, from the second the notes stand beside, and below
+/// the third there is no room for the keys or a file's note.
+const NARROW: f32 = 896.0;
+const NOTES_BESIDE: f32 = 1440.0;
+const TINY_WIDE: f32 = 480.0;
+/// Rail and stop together are this wide at most, in the middle (100rem).
+const WIDEST: f32 = 1600.0;
+/// Title and summary of a stop are this wide at most (60rem).
+const READABLE: f32 = 960.0;
+
 fn said(words: impl Into<String>, color: rune::Color) -> El {
     text(words.into()).font(SMALL).color(color).wrap()
 }
@@ -124,14 +135,14 @@ fn details(look: &Look, main: &Main, page: &Page, why: &str) -> El {
         .children(shown)
 }
 
-pub(crate) fn tab(app: &App, main: &Main, dark: bool, detail: &Detail) -> El {
+pub(crate) fn tab(app: &App, main: &Main, dark: bool, wide: f32, detail: &Detail) -> El {
     let look = app.look(dark);
     let Some(page) = main.pull_guide() else {
         return body().child(quiet(look, "Loading…".to_owned()));
     };
     let answer = page.answer.as_ref();
     match answer.and_then(|answer| answer.guide.as_ref().map(|guide| (answer, guide))) {
-        Some((answer, guide)) => tour(app, dark, main, page, (answer, guide), detail),
+        Some((answer, guide)) => tour(app, (dark, wide), main, page, (answer, guide), detail),
         None if answer.is_none() && page.reading() => {
             body().child(quiet(look, "Loading…".to_owned()))
         }
@@ -181,9 +192,17 @@ fn none(look: &Look, main: &Main, page: &Page) -> El {
     } else {
         "Try again"
     };
+    // In the middle, as in the web app.
     body()
+        .items_center()
+        .justify_center()
         .child(heading(look, title).key("pull-guide-title"))
-        .child(said(words, look.muted).key("pull-guide-said"))
+        .child(
+            col()
+                .key("pull-guide-said")
+                .max_w(448.0)
+                .child(said(words, look.muted)),
+        )
         .children(write(look, main, running, asked))
         .children(
             failure
@@ -221,22 +240,10 @@ fn banner(look: &Look, main: &Main, page: &Page, answer: &Answer) -> Option<El> 
     )
 }
 
-fn tour(
-    app: &App,
-    dark: bool,
-    main: &Main,
-    page: &Page,
-    (answer, guide): (&Answer, &Guide),
-    detail: &Detail,
-) -> El {
-    let look = app.look(dark);
+/// The stops as a list to choose from (`GuideRail`).
+fn stops(look: &Look, main: &Main, guide: &Guide, at: usize) -> Vec<El> {
     let progress = main.pull_guide_progress();
-    let count = guide.stops.len();
-    let at = progress.position.min(count.saturating_sub(1));
-    let read = text(format!("{} of {count} read", progress.seen.len()))
-        .font(TINY)
-        .color(look.muted);
-    let rail = guide.stops.iter().enumerate().map(|(index, stop)| {
+    let rows = guide.stops.iter().enumerate().map(|(index, stop)| {
         let on = index == at;
         let seen = progress.seen.contains(&index);
         let badge = stop.attention.is_some().then(|| {
@@ -284,18 +291,31 @@ fn tour(
             .radius(7.0)
             .hover_fill(look.hover)
             .on_press(move |app: &mut App, tx: &mut Tx| go(app, tx, index))
-            .child(col().w(16.0).items_center().child(number))
+            .child(
+                col()
+                    .size(20.0, 20.0)
+                    .radius(10.0)
+                    .center()
+                    .border(
+                        1.0,
+                        if seen {
+                            look.done.alpha(0.4)
+                        } else {
+                            look.line
+                        },
+                    )
+                    .child(number),
+            )
             .child(words);
         if on { line.fill(look.hover) } else { line }
     });
-    let stop = guide.stops.get(at);
-    let empty = (stop.is_none()).then(|| quiet(look, "This change has no files to tour.".into()));
-    // By key: the banner comes and goes above what is read.
-    // "J" and "K" walk the tour, as in the web app.
-    body()
-        .child(col().key(TOP))
-        .focusable(true)
-        .on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+    rows.collect()
+}
+
+/// "J" and "K" walk the tour, as in the web app.
+fn walked(what: El, at: usize, count: usize) -> El {
+    what.focusable(true).label("Review guide").on_key(
+        move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             let Key::Text(typed) = &event.key else {
                 return false;
             };
@@ -310,7 +330,27 @@ fn tour(
             }
             go(app, tx, pull_guide::step(at, forward, count));
             true
-        })
+        },
+    )
+}
+
+fn tour(
+    app: &App,
+    (dark, wide): (bool, f32),
+    main: &Main,
+    page: &Page,
+    (answer, guide): (&Answer, &Guide),
+    detail: &Detail,
+) -> El {
+    let look = app.look(dark);
+    let progress = main.pull_guide_progress();
+    let count = guide.stops.len();
+    let at = progress.position.min(count.saturating_sub(1));
+    let stop = guide.stops.get(at);
+    let empty = (stop.is_none()).then(|| quiet(look, "This change has no files to tour.".into()));
+    // By key: the banner comes and goes above what is read.
+    let column = body()
+        .child(col().key(TOP))
         .children(banner(look, main, page, answer))
         .children(
             page.error
@@ -321,23 +361,46 @@ fn tour(
             let words = format!("The diff could not be loaded, so excerpts are missing: {why}");
             said(words, look.muted).key("pull-guide-no-diff")
         }))
-        .child(col().key("pull-rail").gap(2.0).child(read).children(rail))
         .children(stop.map(|stop| {
-            one_stop(app, dark, main, stop, at, guide, detail).key(format!("pull-guide-stop:{at}"))
+            let shown = Shown {
+                stop,
+                at,
+                guide,
+                detail,
+                wide,
+                rail_open: page.rail_open,
+            };
+            one_stop(app, dark, main, &shown).key(format!("pull-guide-stop:{at}"))
         }))
-        .children(empty)
-}
-
-fn path_button(look: &Look, key: String, words: String, path: &str) -> El {
-    let path = path.to_owned();
-    row().child(button(
-        look,
-        &key,
-        &words,
-        ButtonVariant::Ghost,
-        false,
-        move |main| main.open_pull_path(&path),
-    ))
+        .children(empty);
+    let read = text(format!("{} of {count} read", progress.seen.len()))
+        .font(TINY)
+        .color(look.muted);
+    let rail = (wide >= NARROW).then(|| {
+        col()
+            .key("pull-rail")
+            .w(256.0)
+            .min_h(0.0)
+            .py(12.0)
+            .pl(14.0)
+            .gap(2.0)
+            .scroll(ScrollSpec {
+                stick_bottom: false,
+            })
+            .child(read)
+            .children(stops(look, main, guide, at))
+    });
+    // The same at every width, so that a field keeps the keyboard while the panel is widened.
+    let beside = row()
+        .key("pull-guide-wide")
+        .grow(1.0)
+        .min_h(0.0)
+        .gap(10.0)
+        .px(((wide - WIDEST) / 2.0).max(0.0))
+        .items_stretch()
+        .children(rail)
+        .child(column.min_w(0.0));
+    walked(beside, at, count)
 }
 
 /// A question of the stop as a button that takes it to an agent; "Ask about this stop" where
@@ -355,6 +418,7 @@ fn asking(look: &Look, key: String, page: &str, stop: &Stop, at: usize, question
         format!("Ask an agent: {words}")
     };
     let (page, stop, question) = (page.to_owned(), stop.clone(), question.to_owned());
+    let of = key.clone();
     let line = row()
         .key(key)
         .role("button")
@@ -374,7 +438,8 @@ fn asking(look: &Look, key: String, page: &str, stop: &Stop, at: usize, question
         .child(col().min_w(0.0).child(said(words, look.text)));
     // Only as wide as its words, as in the web app.
     let line = if whole { line } else { line.fill(look.hover) };
-    row().child(line)
+    // By key: the list of stops opens above it.
+    row().key(format!("{of}-line")).child(line)
 }
 
 /// The circle a note of a stop is lettered with (`GuideNoteMarker`).
@@ -383,12 +448,8 @@ pub(crate) fn letter(look: &Look, marker: &str) -> El {
         .size(18.0, 18.0)
         .radius(9.0)
         .center()
-        .fill(look.waiting.alpha(0.16))
-        .child(
-            text(marker.to_owned())
-                .font(TINY_MEDIUM)
-                .color(look.waiting),
-        )
+        .fill(look.link.alpha(0.16))
+        .child(text(marker.to_owned()).font(TINY_MEDIUM).color(look.link))
 }
 
 /// "Notes on this stop", each under its letter (`GuideNotes`).
@@ -446,15 +507,57 @@ fn notes(look: &Look, stop: &Stop, at: usize, words: &dyn Fn(String, &str) -> El
     Some(col().key("pull-notes").gap(10.0).child(head).children(all))
 }
 
-fn one_stop(
-    app: &App,
-    dark: bool,
-    main: &Main,
-    stop: &Stop,
+/// The stop that is read, and what it is laid out by.
+struct Shown<'a> {
+    stop: &'a Stop,
     at: usize,
-    guide: &Guide,
-    detail: &Detail,
-) -> El {
+    guide: &'a Guide,
+    detail: &'a Detail,
+    wide: f32,
+    rail_open: bool,
+}
+
+/// "Stop 1 of 3": in a narrow tab it opens the list of stops.
+fn which(look: &Look, main: &Main, shown: &Shown, count: usize) -> El {
+    let words = format!("Stop {} of {count}", shown.at + 1);
+    let said = text(words.clone()).font(TINY).color(look.muted);
+    if shown.wide >= NARROW {
+        return said.grow(1.0);
+    }
+    let open = shown.rail_open;
+    let page = main.pull_key().unwrap_or_default();
+    let sign = if open {
+        &icons::CHEVRON_UP
+    } else {
+        &icons::CHEVRON_DOWN
+    };
+    let button = row()
+        .key("pull-stop-list")
+        .role("button")
+        .focusable(true)
+        .expanded(open)
+        .label(words)
+        .px(6.0)
+        .py(3.0)
+        .gap(4.0)
+        .items_center()
+        .radius(6.0)
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App| act(app, |main| main.toggle_pull_guide_rail(&page)))
+        .child(said)
+        .child(icon(sign, 12.0).color(look.muted));
+    row().grow(1.0).child(button)
+}
+
+fn one_stop(app: &App, dark: bool, main: &Main, shown: &Shown) -> El {
+    let &Shown {
+        stop,
+        at,
+        guide,
+        detail,
+        wide,
+        ..
+    } = shown;
     let look = app.look(dark);
     let count = guide.stops.len();
     let step = |forward| pull_guide::step(at, forward, count);
@@ -482,12 +585,7 @@ fn one_stop(
         .key("pull-stop-top")
         .gap(6.0)
         .items_center()
-        .child(
-            text(format!("Stop {} of {count}", at + 1))
-                .font(TINY)
-                .color(look.muted)
-                .grow(1.0),
-        )
+        .child(which(look, main, shown, count))
         .child(arrow(
             "pull-stop-back",
             "Previous stop",
@@ -502,17 +600,24 @@ fn one_stop(
             at + 1 >= count,
             next,
         ))
-        .child(keycap(look, "J"))
-        .child(keycap(look, "K"));
+        .children((wide >= TINY_WIDE).then(|| keycap(look, "J")))
+        .children((wide >= TINY_WIDE).then(|| keycap(look, "K")));
     let words =
         |key: String, words: &str| crate::pull_media_view::pulled(look, main, detail, key, words);
-    let mut view = col()
-        .gap(10.0)
-        .child(top)
+    let mut view = col().gap(10.0).child(top);
+    if wide < NARROW && shown.rail_open {
+        let list = stops(look, main, guide, at);
+        view = view.child(col().key("pull-rail").gap(2.0).children(list));
+    }
+    let mut told = col()
+        .key("pull-stop-told")
+        .gap(8.0)
+        .max_w(READABLE)
         .child(heading(look, &stop.title).key("pull-stop-title"));
     if !stop.summary.trim().is_empty() {
-        view = view.child(words(format!("pull-stop-summary:{at}"), &stop.summary));
+        told = told.child(words(format!("pull-stop-summary:{at}"), &stop.summary));
     }
+    view = view.child(told);
     if let Some(attention) = &stop.attention {
         view = view.child(
             card(look)
@@ -554,7 +659,10 @@ fn one_stop(
         }
         view = view.child(block);
     }
-    view = view.children(notes(look, stop, at, &words));
+    let beside = wide >= NOTES_BESIDE && !stop.notes.is_empty();
+    if !beside {
+        view = view.children(notes(look, stop, at, &words));
+    }
     let others: Vec<_> = pull_guide::other_files(stop).collect();
     if !others.is_empty() {
         let title = if stop.excerpts.is_empty() {
@@ -568,19 +676,32 @@ fn one_stop(
                 .color(look.muted)
                 .key("pull-also"),
         );
-        for (index, file) in others.into_iter().enumerate() {
-            let key = format!("pull-also:{index}");
-            let mut block = col().key(format!("pull-also-block:{index}")).gap(2.0);
-            block = if diff {
-                block.child(path_button(look, key, file.path.clone(), &file.path))
+        let rows = others.into_iter().enumerate().map(|(index, file)| {
+            let block = if diff {
+                let tiny = wide < TINY_WIDE;
+                crate::pull_guide_lines_view::file(app, main, dark, file, (at, index), tiny)
             } else {
-                block.child(said(file.path.clone(), look.text))
+                let mut told = col()
+                    .key(format!("pull-also-block:{index}"))
+                    .px(10.0)
+                    .py(6.0);
+                told = told.child(said(file.path.clone(), look.text));
+                told.children(file.note.clone().map(|note| said(note, look.muted)))
             };
-            if let Some(note) = &file.note {
-                block = block.child(said(note.clone(), look.muted));
+            if index == 0 {
+                block
+            } else {
+                block.border_sides([1.0, 0.0, 0.0, 0.0], look.line)
             }
-            view = view.child(block);
-        }
+        });
+        view = view.child(
+            col()
+                .key("pull-also-list")
+                .radius(8.0)
+                .border(1.0, look.line)
+                .clip_rounded(8.0)
+                .children(rows),
+        );
     }
     if !stop.questions.is_empty() {
         view = view.child(
@@ -598,26 +719,46 @@ fn one_stop(
         view = view.child(asking(look, "pull-stop-ask".into(), &page, stop, at, ""));
     }
     let foot = match guide.stops.get(at + 1) {
-        Some(after) => Some(button(
-            look,
-            "pull-stop-on",
-            &format!("Next: {}", after.title),
-            ButtonVariant::Contrast,
-            false,
-            move |main| main.choose_pull_stop(next),
-        )),
+        Some(after) => Some(
+            Button::new(format!("Next: {}", after.title))
+                .variant(ButtonVariant::Contrast)
+                .trailing_with(|ink| icon(&icons::ARROW_RIGHT, 14.0).color(ink))
+                .on_press(move |app: &mut App, tx: &mut Tx| go(app, tx, next))
+                .build(&look.kit)
+                .key("pull-stop-on"),
+        ),
         None => may_review(main, detail).then(|| {
-            button(
-                look,
-                "pull-stop-finish",
-                "Finish review",
-                ButtonVariant::Contrast,
-                false,
-                Main::finish_pull_guide,
-            )
+            Button::new("Finish review")
+                .variant(ButtonVariant::Contrast)
+                .leading_with(|ink| icon(&icons::MESSAGE_SQUARE, 14.0).color(ink))
+                .on_press(|app: &mut App| act(app, Main::finish_pull_guide))
+                .build(&look.kit)
+                .key("pull-stop-finish")
         }),
     };
-    view.children(foot.map(|foot| row().key("pull-stop-foot").child(foot)))
+    // Under a line, at the right.
+    let view = view.child(
+        row()
+            .key("pull-stop-foot")
+            .pt(12.0)
+            .justify_end()
+            .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
+            .children(foot),
+    );
+    let noted = beside.then(|| {
+        col()
+            .key("pull-notes-beside")
+            .w(320.0)
+            // In sight while the stop is scrolled (`sticky top-4`).
+            .sticky_top(16.0)
+            .children(notes(look, stop, at, &words))
+    });
+    // The same with and without the column of notes, as above.
+    row()
+        .gap(32.0)
+        .items_start()
+        .child(view.key("pull-stop-main").grow(1.0).min_w(0.0))
+        .children(noted)
 }
 
 fn may_review(main: &Main, detail: &Detail) -> bool {

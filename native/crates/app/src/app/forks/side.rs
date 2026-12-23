@@ -22,7 +22,7 @@ use talia_native_client::{commands, commits};
 
 use crate::app::notices::Notice;
 use crate::app::pasted::Place;
-use crate::app::quotes::{links_to_chips, put, written};
+use crate::app::quotes::{put, written};
 use crate::app::right::Surface;
 use crate::app::{Aside, Main, PaneId, WHOLE};
 
@@ -200,12 +200,10 @@ impl Main {
         self.open_surface(Surface::Side(thread.to_owned()));
     }
 
-    /// Opens the thread a row or a card of the shown one tells of: a subagent or side chat
-    /// beside it, or in its place where the settings say "Main view"; anything else and the
-    /// thread it hangs on always in its place (`onOpenRelatedThread`). With the other key down
-    /// it is the other way round.
-    pub fn open_related(&mut self, thread: &str) {
-        let beside = self.thread_id().is_some_and(|current| {
+    /// Whether `thread` is one that opens beside the open one: a subagent or side chat, and not
+    /// the thread the open one hangs on.
+    pub(in crate::app) fn stands_beside(&self, thread: &str) -> bool {
+        self.thread_id().is_some_and(|current| {
             let parent =
                 { self.view.shell.thread(current) }.and_then(|row| row.kin.parent.as_deref());
             let row = self.view.shell.thread(thread);
@@ -215,7 +213,15 @@ impl Main {
                     || is_subagent_id(thread),
                     |row| row.kin.agent || row.kin.side_chat,
                 )
-        });
+        })
+    }
+
+    /// Opens the thread a row or a card of the shown one tells of: a subagent or side chat
+    /// beside it, or in its place where the settings say "Main view"; anything else and the
+    /// thread it hangs on always in its place (`onOpenRelatedThread`). With the other key down
+    /// it is the other way round.
+    pub fn open_related(&mut self, thread: &str) {
+        let beside = self.stands_beside(thread);
         let main_view = (self.device()).is("sideThreadOpenTarget", Val::Text("main"));
         if !beside {
             self.open_thread(thread);
@@ -417,9 +423,7 @@ impl Main {
 
     /// The field's text or caret changed: a pasted link becomes a chip, as in the thread's field.
     pub fn side_typed(&mut self, thread: &str) {
-        if let Some(field) = self.side_field(thread) {
-            links_to_chips(field);
-        }
+        self.chips_in_side(thread);
     }
 
     /// What was written goes: as a message, or as the answer while a question waits.
@@ -712,6 +716,8 @@ impl Main {
     }
 
     fn follow_side(&mut self, thread: String) {
+        // Closing its tab goes by what the session may do, so that has to be known by then.
+        self.ask_what_is_allowed();
         if !self.forks.side.chats.contains_key(&thread) {
             let chat = Chat::new(&thread);
             self.forks.side.chats.insert(thread.clone(), chat);

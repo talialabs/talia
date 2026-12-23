@@ -16,9 +16,10 @@ use tokio_util::sync::CancellationToken;
 
 mod filters;
 mod further;
+mod private;
 mod submodules;
 
-use super::apply::{ApplyRequest, apply_in};
+use super::apply::{ApplyRequest, apply_in, folder_below};
 use super::pack::{PackRequest, Package, pack_from};
 use super::run::Repo;
 use super::{Applied, Extra};
@@ -536,4 +537,286 @@ async fn a_worktree_git_did_not_finish_is_not_moved() {
         message.starts_with("git did not finish checking out this worktree."),
         "{message}"
     );
+}
+
+/// A server killed while git checks an arriving worktree out leaves it there,
+/// holding the branch. The move sent again takes another folder; where it has
+/// to take this one, the refusal says how to get past it.
+#[tokio::test]
+async fn what_a_killed_arrival_leaves_is_named_with_the_way_out() {
+    let world = World::new();
+    world.work();
+    let package = world.pack(Vec::new()).await.unwrap();
+    let (program, reached) = stuck_git(world.dir.path(), "checkout");
+    let mut settings = GitSettings::new(environment(world.dir.path()));
+    settings.program = program;
+    let ids = Arc::new(CountingUuids::default());
+    let stuck = Repo::new(GitDriver::new(settings, ids).without_hooks());
+    let file = world.dir.path().join("sent.bundle");
+    fs::write(&file, &package.bytes).unwrap();
+    let sent = Bundle {
+        attachment_id: "pending-bundle".to_owned(),
+        branch: package.branch.clone(),
+        tip: package.tip.clone(),
+        snapshot: package.snapshot.clone(),
+    };
+    let stop = CancellationToken::new();
+    let request = ApplyRequest {
+        repo_root: world.there.to_str().unwrap(),
+        handoff_id: HANDOFF,
+        bundle_path: &file,
+        bundle: &sent,
+        extras: &[],
+        submodules: None,
+        fenced: false,
+        stop: &stop,
+    };
+    let folder = world.worktree();
+    let locks = KeyedLocks::default();
+    let there = tokio::task::spawn_blocking(move || fs::read(reached).unwrap());
+    // Dropped there, as by a kill: nothing is taken back.
+    tokio::select! {
+        _ = apply_in(&stuck, &locks, &request, |_| Ok(folder)) => panic!("it ended"),
+        read = there => { read.unwrap(); }
+    }
+
+    let why = world.apply(&package).await.err().unwrap().message;
+    let start = "A checkout already sits where this one would go. git did not finish";
+    assert!(why.starts_with(start), "{why}");
+    assert!(why.ends_with("Then hand off again."), "{why}");
+    let command: Vec<&str> = why.split('`').nth(1).unwrap().split('\'').collect();
+    let [_, repository, _, folder, _] = command[..] else {
+        panic!("{why}");
+    };
+    world.git(
+        Path::new(repository),
+        &["worktree", "remove", "-f", "-f", folder],
+    );
+    let applied = world.apply(&package).await.unwrap();
+    assert_eq!(applied.branch.as_deref(), Some("feature/move"));
+    let listed = world.git(&world.there, &["worktree", "list", "--porcelain"]);
+    assert!(!listed.contains("locked"), "{listed}");
+
+    // Cut off later, when git had written the index: the lock is still there.
+    let lock = ["worktree", "lock", "--reason", "t3-create-handoff", folder];
+    world.git(Path::new(repository), &lock);
+    let why = world.apply(&package).await.err().unwrap().message;
+    let later = "A checkout already sits where this one would go. An earlier arrival was cut off";
+    assert!(why.starts_with(later), "{why}");
+    let command = format!("`git -C '{repository}' worktree remove -f -f '{folder}'`");
+    assert!(why.contains(&command), "{why}");
+}
+
+/// A git that waits, at the command with the word `at`, until something is
+/// written to the second pipe, and says that it is there on the first.
+fn held_git(dir: &Path, at: &str) -> (PathBuf, PathBuf, PathBuf) {
+    let [program, reached, go] = ["git", "reached", "go"].map(|it| dir.join(format!("{at}-{it}")));
+    let made = Command::new("mkfifo").arg(&reached).arg(&go).status();
+    assert!(made.unwrap().success());
+    let script = format!(
+        "#!/bin/sh\nfor word in \"$@\"; do\n  if [ \"$word\" = {at} ]; then echo > '{}'; read x < '{}'; fi\ndone\nexec git \"$@\"\n",
+        reached.display(),
+        go.display()
+    );
+    fs::write(&program, script).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    (program, reached, go)
+}
+
+/// The arrival in `there` of what one thread sends: its move, bundle and names.
+fn sent_by<'a>(
+    there: &'a str,
+    (handoff_id, file, sent): &'a (&str, PathBuf, Bundle),
+    stop: &'a CancellationToken,
+) -> ApplyRequest<'a> {
+    ApplyRequest {
+        repo_root: there,
+        handoff_id,
+        bundle_path: file,
+        bundle: sent,
+        extras: &[],
+        submodules: None,
+        fenced: false,
+        stop,
+    }
+}
+
+/// Two threads on one branch that arrive together: each gets a folder of its
+/// own, also when the second had come as far as the folder before the first one
+/// added it, and finds it while the first is still being filled.
+#[tokio::test]
+async fn two_arrivals_at_once_get_a_folder_each() {
+    let world = World::new();
+    world.work();
+    let thread = thread();
+    let tip = world.git(&world.source, &["rev-parse", "HEAD"]);
+    // A bundle names its refs after the move, so each thread sends its own.
+    let ids = [HANDOFF, "fedcba9876543210"];
+    let mut packed = Vec::new();
+    for handoff_id in ids {
+        let request = PackRequest {
+            thread: &thread,
+            cwd: world.source.to_str().unwrap(),
+            handoff_id,
+            confirming: false,
+            extras: Vec::new(),
+        };
+        let package = pack_from(&world.repo(), &world.source, &tip, request).await;
+        let package = package.unwrap();
+        let file = world.dir.path().join(format!("{handoff_id}.bundle"));
+        fs::write(&file, &package.bytes).unwrap();
+        let sent = Bundle {
+            attachment_id: "pending-bundle".to_owned(),
+            branch: package.branch,
+            tip: package.tip,
+            snapshot: package.snapshot,
+        };
+        packed.push((handoff_id, file, sent));
+    }
+    let stop = CancellationToken::new();
+    let held = |at| {
+        let (program, reached, go) = held_git(world.dir.path(), at);
+        let mut settings = GitSettings::new(environment(world.dir.path()));
+        settings.program = program;
+        let ids = Arc::new(CountingUuids::default());
+        let repo = Repo::new(GitDriver::new(settings, ids).without_hooks());
+        let there = tokio::task::spawn_blocking(move || fs::read(reached).unwrap());
+        (repo, there, go)
+    };
+    let parent = world.dir.path().join("worktrees");
+    let locks = KeyedLocks::default();
+    let there = world.there.to_str().unwrap();
+    let (one, other) = (
+        sent_by(there, &packed[0], &stop),
+        sent_by(there, &packed[1], &stop),
+    );
+
+    // The first one here has not added its worktree yet: it fetches the bundle.
+    let (fetching, at_fetch, fetch_on) = held("fetch");
+    let late = apply_in(&fetching, &locks, &other, |root| {
+        Ok(folder_below(&parent, root, &other))
+    });
+    tokio::pin!(late);
+    tokio::select! {
+        _ = &mut late => panic!("it did not wait"),
+        read = at_fetch => { read.unwrap(); }
+    }
+    // The other one adds its worktree and fills it.
+    let (filling, at_checkout, checkout_on) = held("checkout");
+    let early = apply_in(&filling, &locks, &one, |root| {
+        Ok(folder_below(&parent, root, &one))
+    });
+    tokio::pin!(early);
+    tokio::select! {
+        _ = &mut early => panic!("it did not wait"),
+        read = at_checkout => { read.unwrap(); }
+    }
+
+    let go = |pipe: PathBuf| tokio::task::spawn_blocking(move || fs::write(pipe, "\n").unwrap());
+    go(fetch_on).await.unwrap();
+    let late = late.await.map_err(|refusal| refusal.message).unwrap();
+    go(checkout_on).await.unwrap();
+    let early = early.await.map_err(|refusal| refusal.message).unwrap();
+
+    let preferred = parent.join("there/feature-move");
+    assert_eq!(Path::new(&early.worktree_path), preferred);
+    let beside = parent.join("there/feature-move-fedcba98");
+    assert_eq!(Path::new(&late.worktree_path), beside);
+    for applied in [&early, &late] {
+        let folder = Path::new(&applied.worktree_path);
+        assert_eq!(world.status(folder), world.status(&world.source));
+    }
+    let listed = world.git(&world.there, &["worktree", "list", "--porcelain"]);
+    assert!(!listed.contains("locked"), "{listed}");
+}
+
+/// A worktree of a thread that is being made again at the arrival's folder,
+/// which was free when it was chosen, is not taken for one that was cut off.
+#[tokio::test]
+async fn what_comes_to_the_folder_after_it_is_chosen_is_named_without_a_command() {
+    let world = World::new();
+    world.work();
+    let package = world.pack(Vec::new()).await.unwrap();
+    let folder = world.worktree();
+    // Made there before the arrival adds its own: a half worktree with a lock
+    // of this server's, as a restore has it while git fills it.
+    let program = world.dir.path().join("restoring-git");
+    let script = format!(
+        "#!/bin/sh\nfor word in \"$@\"; do\n  if [ \"$word\" = update-ref ] && [ ! -e '{folder}' ]; then\n    git -C '{there}' worktree add --quiet --no-checkout --detach '{folder}'\n    git -C '{there}' worktree lock --reason t3-create-restore '{folder}'\n  fi\ndone\nexec git \"$@\"\n",
+        folder = folder.display(),
+        there = world.there.display(),
+    );
+    fs::write(&program, script).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    let mut settings = GitSettings::new(environment(world.dir.path()));
+    settings.program = program;
+    let ids = Arc::new(CountingUuids::default());
+    let restoring = Repo::new(GitDriver::new(settings, ids).without_hooks());
+    let file = world.dir.path().join("sent.bundle");
+    fs::write(&file, &package.bytes).unwrap();
+    let sent = (
+        HANDOFF,
+        file,
+        Bundle {
+            attachment_id: "pending-bundle".to_owned(),
+            branch: package.branch,
+            tip: package.tip,
+            snapshot: package.snapshot,
+        },
+    );
+    let stop = CancellationToken::new();
+    let request = sent_by(world.there.to_str().unwrap(), &sent, &stop);
+
+    let locks = KeyedLocks::default();
+    let refused = apply_in(&restoring, &locks, &request, |_| Ok(folder.clone())).await;
+    let why = refused.err().expect("it is not refused").message;
+    assert_eq!(why, "A checkout already sits where this one would go.");
+    // The other one's worktree is where it was.
+    assert!(folder.join(".git").is_file());
+}
+
+/// An arrival that fails takes off its own lock only: a worktree that somebody
+/// else locked is not removed.
+#[tokio::test]
+async fn what_somebody_else_locked_is_not_taken_back() {
+    let world = World::new();
+    world.work();
+    let package = world.pack(Vec::new()).await.unwrap();
+    let program = world.dir.path().join("locked-first");
+    let script = format!(
+        "#!/bin/sh\nfor word in \"$@\"; do\n  if [ \"$word\" = lock ]; then git -C '{}' worktree lock --reason theirs '{}'; fi\ndone\nexec git \"$@\"\n",
+        world.there.display(),
+        world.worktree().display(),
+    );
+    fs::write(&program, script).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    let mut settings = GitSettings::new(environment(world.dir.path()));
+    settings.program = program;
+    let ids = Arc::new(CountingUuids::default());
+    let theirs = Repo::new(GitDriver::new(settings, ids).without_hooks());
+    let file = world.dir.path().join("sent.bundle");
+    fs::write(&file, &package.bytes).unwrap();
+    let sent = Bundle {
+        attachment_id: "pending-bundle".to_owned(),
+        branch: package.branch.clone(),
+        tip: package.tip.clone(),
+        snapshot: package.snapshot.clone(),
+    };
+    let request = ApplyRequest {
+        repo_root: world.there.to_str().unwrap(),
+        handoff_id: HANDOFF,
+        bundle_path: &file,
+        bundle: &sent,
+        extras: &[],
+        submodules: None,
+        fenced: false,
+        stop: &CancellationToken::new(),
+    };
+    let folder = world.worktree();
+    let locks = KeyedLocks::default();
+    let refused = apply_in(&theirs, &locks, &request, |_| Ok(folder)).await;
+    assert!(refused.is_err());
+    let listed = world.git(&world.there, &["worktree", "list", "--porcelain"]);
+    assert!(listed.contains("locked theirs"), "{listed}");
+    assert!(world.worktree().join(".git").is_file());
 }

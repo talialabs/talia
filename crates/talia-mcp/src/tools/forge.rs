@@ -283,13 +283,20 @@ fn names(expected: &str, head: &str) -> bool {
     }
 }
 
-/// What a merge of a stack took in, for the result's note.
-fn covered(stack: &Value, auto: bool) -> String {
+/// What a merge of a stack took in, for the result's note; `drafts` are the
+/// numbers of the layers that were drafts.
+fn covered(stack: &Value, drafts: &[Value], auto: bool) -> String {
     let heads = stack["expectedStackHeads"].as_array().into_iter().flatten();
     let heads: Vec<String> = heads
         .map(|layer| {
             let head = layer["headSha"].as_str().unwrap_or_default();
-            format!("#{} at {head}", layer["number"])
+            let number = &layer["number"];
+            let draft = if drafts.contains(number) {
+                " (draft)"
+            } else {
+                ""
+            };
+            format!("#{number}{draft} at {head}")
         })
         .collect();
     let asked = if auto {
@@ -1532,8 +1539,10 @@ impl ForgeTool {
         if let Some(method) = id_argument(input, "method") {
             asked["mergeMethod"] = method.into();
         }
-        let covered = stack.as_ref().map(|stack| covered(stack, auto));
-        if let (Some(asked), Some(Value::Object(stack))) = (asked.as_object_mut(), stack) {
+        let covered = stack
+            .as_ref()
+            .map(|(stack, drafts)| covered(stack, drafts, auto));
+        if let (Some(asked), Some((Value::Object(stack), _))) = (asked.as_object_mut(), stack) {
             asked.extend(stack);
         }
         self.ask("runAction", asked).await?;
@@ -1577,12 +1586,13 @@ impl ForgeTool {
     /// (`stackMergeScope`): the stack and the head of every layer that would
     /// land. The merge is refused if one differs from this read. Only the
     /// target's head can be one the caller saw (`expectedHeadSha`); those below
-    /// are talia's own read, as upstream's, so the result names them.
+    /// are talia's own read, as upstream's, so the result names them. Beside
+    /// what is sent stand the numbers of the draft layers, for that note only.
     async fn stack_scope(
         &self,
         located: &Located,
         input: &Map<String, Value>,
-    ) -> Result<Value, ToolError> {
+    ) -> Result<(Value, Vec<Value>), ToolError> {
         let read = || self.ask("freshStack", located.reference.clone());
         let mut stack = read().await?;
         let expected = id_argument(input, "expectedHeadSha");
@@ -1601,12 +1611,14 @@ impl ForgeTool {
             )));
         };
         let mut heads = Vec::new();
-        let (mut draft, mut moved) = (false, false);
+        let (mut drafts, mut moved) = (Vec::new(), false);
         for layer in &layers[..=end] {
             if layer["state"] == "merged" {
                 continue;
             }
-            draft |= layer["isDraft"] == true;
+            if layer["isDraft"] == true {
+                drafts.push(layer["number"].clone());
+            }
             let read = layer["headSha"].as_str();
             let head = match expected {
                 Some(expected) if layer["number"] == number => {
@@ -1626,13 +1638,17 @@ impl ForgeTool {
         }
         // GitHub's list of stacks, which the merge is checked against, leaves
         // drafts out. A moved head is for the merge to refuse, which says so
-        // first.
-        if draft && !moved {
+        // first. GitCafe is sent a draft too and decides itself, as upstream
+        // sends it.
+        let host = located.target.key.host.as_str();
+        let cafe = matches!(host, "git.cafe" | "staging.git.cafe");
+        if !drafts.is_empty() && !moved && !cafe {
             return Err(forge(
                 "Pull request operation runAction failed: This operation is not supported for this stack.",
             ));
         }
-        Ok(json!({ "stackNumber": stack["number"], "expectedStackHeads": heads }))
+        let sent = json!({ "stackNumber": stack["number"], "expectedStackHeads": heads });
+        Ok((sent, drafts))
     }
 
     async fn update(

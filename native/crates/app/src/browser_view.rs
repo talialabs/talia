@@ -12,9 +12,7 @@ use crate::app::browser::{ADDRESS, Area, Live, PAGE, Pressed};
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
-use crate::{
-    browser_draw_view, browser_extras, browser_extras_more, browser_float_view, icons, pane_view,
-};
+use crate::{browser_extras, browser_extras_more, browser_float_view, icons, pane_view};
 
 /// The server's close code for a browser that cannot run.
 const UNAVAILABLE: u16 = 4500;
@@ -29,9 +27,6 @@ pub fn view(look: &Look, main: &Main, tab: &str, can_save: bool) -> El {
             .center()
             .child(text("Opening the browser…").font(SMALL).color(look.muted));
     };
-    if let Some(drawing) = browser_draw_view::view(look, main, &tab.id) {
-        return drawing;
-    }
     let live = main.page.live.as_ref().filter(|live| live.tab == tab.id);
     col()
         .grow(1.0)
@@ -246,9 +241,8 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can_save: bo
                 .min_w(0.0)
                 .child(field),
         )
-        .children(browser_draw_view::pick_button(look, main, &tab.id))
+        .children(crate::browser_mark_view::button(look, main, &tab.id))
         .children(record_button(look, main, tab, live, can_save))
-        .children(browser_draw_view::button(look, main, &tab.id))
         .child(browser_float_view::float_button(look, &tab.id))
         .child(browser_extras_more::more(look, main, tab))
 }
@@ -371,10 +365,11 @@ pub(crate) fn page(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can
         let agent = control.is_some_and(|control| control.controller == Controller::Agent);
         room = room.children(browser_extras::pointer(look, main, agent));
         room = room.children(choices(look, main, live));
+        // Under what the page asks: the marking covers no dialog and no password.
+        room = crate::browser_mark_view::over(room, look, main, &tab.id);
         room = room.children(
             browser_extras::sign_in(look, main, yours).or_else(|| dialog(look, main, live)),
         );
-        room = crate::browser_mark_view::over(room, look, main, &tab.id);
         room = room.children(file.take());
         room = room.children(browser_extras::overlays(
             look, main, &tab.id, yours, can_save,
@@ -426,6 +421,13 @@ fn takes_input(room: El, live: &Live) -> El {
             }
             if let Some(main) = app.main_mut() {
                 main.browser_mouse(Act::Move, (event.x, event.y), Mouse::None, 0, 0);
+            }
+        })
+        .on_hover_change(|app: &mut App, inside, _: &mut Tx| {
+            if let Some(main) = app.main_mut()
+                && !inside
+            {
+                main.browser_pointer_left();
             }
         })
         .on_wheel(|app: &mut App, event: WheelEvent, _: &mut Tx| {

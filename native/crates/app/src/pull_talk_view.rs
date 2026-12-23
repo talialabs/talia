@@ -527,7 +527,7 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
         busy || !mode.is_some_and(|mode| {
             let body = &main.pull_draft().text;
             pull_talk::can_send_review(mode, body, held, &detail.provider)
-        }) || (!plain && main.pull_review_held_back()),
+        }) || (!plain && (main.pull_review_held_back() || main.pull_approving(&page))),
     )
     .on_press(send_with())
     .build(&look.kit)
@@ -544,7 +544,9 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
             let page = page.clone();
             Button::new(words)
                 .variant(ButtonVariant::Neutral)
-                .disabled(busy || main.pull_draft().text.trim().is_empty())
+                .disabled(
+                    busy || main.pull_draft().text.trim().is_empty() || main.pull_stack_held(),
+                )
                 .on_press(move |app: &mut App| {
                     let now = app.time();
                     act(app, |main| main.comment_and(&page, action, now));

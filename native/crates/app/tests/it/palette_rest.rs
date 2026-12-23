@@ -30,6 +30,13 @@ const PRESENT: &[(&str, &str)] = &[
     ("action:open-file-picker", "Go to file"),
     ("action:search-project-contents", "Search project contents"),
     ("action:add-project", "Add project"),
+    ("action:new-project", "New project"),
+    ("find-current-thread", "Find in current thread"),
+    ("action:open-thread-subagents", "Show subagents"),
+    (
+        "action:use-in-another-app",
+        "Use talia in another app (MCP)",
+    ),
     (
         "action:workspace-focus:${direction}",
         "Focus Next Workspace Area",
@@ -50,6 +57,10 @@ const ELSEWHERE: &[&str] = &[
     "action:copy-prompt-link-with-context",
     "action:open-thread-pull-requests",
     "action:workflows",
+    "action:terminal-split",
+    "action:terminal-split-vertical",
+    // Only on a device that has read what Labs is.
+    "action:toggle-boring-sidebar",
 ];
 
 /// The entries whose function the app does not have, or that stand elsewhere.
@@ -60,19 +71,13 @@ const ABSENT: &[&str] = &[
     "action:add-project:${environmentId}:${source}",
     "action:add-project:connect-environment",
     "action:add-project:wsl-folder",
-    "action:new-project",
     "action:triage",
     "action:custom-frontend",
     "action:use-custom-frontend",
     "action:restore-bundled-frontend",
-    "find-current-thread",
+    // Of the desktop app's own web view; a page the server draws has no find bar.
     "find-in-browser-page",
-    "action:open-thread-subagents",
     "action:share-thread-with-guest",
-    "action:terminal-split",
-    "action:terminal-split-vertical",
-    "action:toggle-boring-sidebar",
-    "action:use-in-another-app",
     "action:design-system",
 ];
 
@@ -93,8 +98,9 @@ fn web(entry: &str) -> (Option<String>, Vec<String>, Option<String>) {
     let page = &all["pages"][entry.trim_start_matches("action:")];
     let words = if page.is_null() { action } else { page };
     let terms = words["terms"].as_array().expect("terms").iter();
+    let title = words["title"].as_str();
     (
-        words["title"].as_str().map(str::to_owned),
+        title.map(|title| title.replace("T3 Code", "talia")),
         terms.map(|one| text(one).to_owned()).collect(),
         action["keys"].as_str().map(str::to_owned),
     )
@@ -108,7 +114,12 @@ fn opened() -> Runtime<App> {
         let config = json!({
             "scratchWorkspaceRoot": "/home/keeper/scratch",
             "settings": {},
-            "environment": {"capabilities": {"projectOrganization": true}},
+            "newProjectsRoot": "/home/keeper/projects",
+            "threadFind": true,
+            "environment": {"capabilities": {
+                "projectOrganization": true,
+                "threadAutoSettleOptOut": true,
+            }},
         });
         main.set_config(&config);
         main.origin = "https://box.example".to_owned();
@@ -299,10 +310,19 @@ fn the_threads_link_is_copied_from_the_palette_and_by_its_key() {
 #[test]
 fn the_tree_of_the_folder_is_copied_as_its_path_and_the_link_stays_findable() {
     let mut runtime = opened();
+    told(&runtime, "opened");
     press(&mut runtime, Key::Escape);
+    told(&runtime, "escaped");
     runtime.update(|app, _| app.main_mut().expect("main").open_files());
     settle(&mut runtime);
+    told(&runtime, "files open");
+    // The keys are for the pane with the caret, and a tab opened by a call takes it from nobody.
+    let landed = runtime.click("files-filter");
+    eprintln!("MARK click returned {landed:?}");
+    settle(&mut runtime);
+    told(&runtime, "clicked");
     chord(&mut runtime, 'k', false);
+    told(&runtime, "chord");
     let folder = main_of(&runtime).project_folder().expect("a folder");
     let copy = place(&runtime, "Copy folder path").expect("the folder's row");
     assert_eq!(place(&runtime, "Copy thread"), Some(copy + 1));
@@ -344,7 +364,7 @@ fn restarting_lets_go_of_the_session_and_reads_the_agent_again_once() {
         let Some(&(number, _)) = asked(&runtime, "orchestration.dispatchCommand").last() else {
             break;
         };
-        answered(&mut runtime, number, Ok(json!({"sequence": 1})));
+        answered(&mut runtime, number, Ok(json!({})));
         if !asked(&runtime, "server.refreshProviders").is_empty() {
             break;
         }
@@ -486,7 +506,7 @@ fn a_project_is_pinned_where_the_server_keeps_pins() {
     let (number, payload) = asked(&runtime, "projects.mutate").pop().expect("asked");
     assert_eq!(payload["type"], "project.update");
     assert_eq!(payload["pinned"], true);
-    answered(&mut runtime, number, Ok(json!({"sequence": 1})));
+    answered(&mut runtime, number, Ok(json!({})));
     let mut old = scene("tools");
     chord(&mut old, 'k', false);
     assert_eq!(place(&old, "Pin project"), None);
@@ -668,4 +688,99 @@ fn the_keys_shown_are_the_ones_of_this_platform() {
     };
     assert!(words("Focus pane on the left").contains(focus));
     assert!(words("Move pane left").contains(pane));
+}
+
+#[test]
+fn subagents_are_shown_where_there_are_some_and_the_row_is_greyed_without() {
+    let mut runtime = opened();
+    pick(&mut runtime, "Show subagents");
+    assert!(runtime.find("palette").is_some());
+    assert!(main_of(&runtime).surface().is_none());
+    let mut runtime = scene("subagent-panel");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.close_surface("subagents");
+    });
+    settle(&mut runtime);
+    chord(&mut runtime, 'k', false);
+    pick(&mut runtime, "Show subagents");
+    let shown = main_of(&runtime).surface().map(Surface::id);
+    assert_eq!(shown.as_deref(), Some("subagents"));
+}
+
+#[test]
+fn a_new_project_and_another_app_open_their_windows() {
+    let mut runtime = opened();
+    pick(&mut runtime, "New project");
+    assert!(runtime.find("new-project-name").is_some());
+    let mut runtime = opened();
+    pick(&mut runtime, "Use talia in another app (MCP)");
+    assert!(runtime.find("use-in-another-app").is_some());
+}
+
+#[test]
+fn the_threads_menu_is_in_it() {
+    let mut runtime = opened();
+    pick(&mut runtime, "Auto-settle behavior");
+    assert!(place(&runtime, "Follow settings").is_some());
+    pick(&mut runtime, "Never");
+    let sent = asked(&runtime, "orchestration.dispatchCommand");
+    let (_, sent) = sent.last().expect("a command");
+    assert_eq!(sent["type"], "thread.auto-settle.set");
+    assert_eq!(sent["enabled"], false);
+}
+
+#[test]
+fn a_thread_is_put_into_a_group_from_it() {
+    let mut runtime = scene("thread-groups");
+    chord(&mut runtime, 'k', false);
+    // `rows` lists it without the groups the app knows, under the words for a thread with
+    // none to join. The row stands in the same place.
+    pick(&mut runtime, "Add to group\u{2026}");
+    // "New group…" is the last of the page: up from the first goes to it.
+    press(&mut runtime, Key::Up);
+    press(&mut runtime, Key::Enter);
+    assert!(runtime.find("thread-group-dialog").is_some());
+}
+
+fn told(runtime: &Runtime<App>, step: &str) {
+    let main = main_of(runtime);
+    eprintln!("MARK {step}: keys in {:?}", main.keyboard_pane());
+    for id in main.panes() {
+        let shown = main.with_pane(id, |one| {
+            format!("{:?} {:?}", one.thread_id(), one.surface())
+        });
+        eprintln!("MARK   pane {id:?}: {shown:?}");
+    }
+    let elements = runtime.elements();
+    let filter = elements.iter().find(|one| {
+        one.key.as_deref() == Some("files-filter") || one.test_id.as_deref() == Some("files-filter")
+    });
+    let middle = filter.map(|one| {
+        let [x, y, w, h] = one.rect;
+        eprintln!(
+            "MARK   filter {:?} {} focused {}",
+            one.rect, one.path, one.focused
+        );
+        (x + w / 2.0, y + h / 2.0)
+    });
+    for one in &elements {
+        let [x, y, w, h] = one.rect;
+        let over = middle.is_some_and(|(mx, my)| mx >= x && mx < x + w && my >= y && my < y + h);
+        if one.focused || over {
+            eprintln!(
+                "MARK   {} {:?} {} at {:?} opacity {} inert {}",
+                if one.focused { "focused" } else { "over" },
+                one.role,
+                one.path,
+                one.rect,
+                one.opacity,
+                one.inert
+            );
+        }
+    }
+    if runtime.find("palette").is_some() {
+        let titles: Vec<String> = rows(runtime).into_iter().map(|row| row.0).collect();
+        eprintln!("MARK   rows {:?}", &titles[..titles.len().min(14)]);
+    }
 }

@@ -21,6 +21,17 @@ and the receiving tools in `mcp/toolkits/{project,attachment,thread}`.
   index. `apply.rs` checks every commit and ref the bundle names, moves branches
   forward only, checks out into a new worktree, and takes it all back when a
   later step fails or the server is asked to stop (the sender then asks again).
+  The worktree is locked (`t3-create-handoff`) while it is filled. Its folder
+  is chosen and added under one lock for all arrivals, so two that come
+  together take a folder each; the same move sent twice waits for itself.
+  Only what was there when the folder was chosen is called cut off and named
+  with a command: what comes later is a restore making a worktree there.
+  A kill takes nothing back: the half worktree stays and holds the branch, and
+  the move sent again arrives beside it, detached, in `<name>-<handoff>` (tried).
+  After a second kill there too it is refused, as upstream; the sentence then
+  also names an unfinished folder and the command that removes it. One cut off
+  after git wrote the index (submodules, the staged version, LFS) has an index
+  and our lock: the sentence names it by that lock, with the same command.
   `lfs.rs` requires changed Git LFS files to be on the remote.
 - Submodules: `modules.rs` refuses to pack one that is uncommitted, unpushed,
   undeclared or staged apart from its checkout. `checkout_modules.rs` checks
@@ -63,6 +74,19 @@ and the receiving tools in `mcp/toolkits/{project,attachment,thread}`.
   does a folder with a `.git`, folder or file, that Git cannot read; upstream
   passes over both. A bare repository has no files and passes. A folder that
   someone added and that cannot be looked at refuses the move, as upstream.
+- Private work stays private there. The sender asks of each branch that travels: the thread's and
+  those of the subagents' checkouts. A `talia-private` note (see `talia-git.md`) or one that
+  follows or `pushRemote`s to a private remote says it; where the settings are silent and the
+  repository has a private remote or a note, the branch gets the look a push would, against the
+  move's public remote, which also finds what git itself made from private work. Each such branch
+  is named by a ref in the bundle
+  (`refs/t3code/handoff/<id>/private/<owner>/<name>.private/<branch as it arrives>`), because
+  upstream refuses an unknown argument, and passes over a ref it does not fetch
+  (`tests/upstream/private-ref.mjs` runs its receiver on such refs; no expectations are
+  committed). The receiver notes only the branches it was asked to make, before they have the
+  commits. A ref it cannot read notes the thread's branch as `unknown/unknown.private`, and the
+  thread says so. Upstream in the middle of two moves drops the refs, and a detached checkout has
+  no branch to note.
 - A folder without a project (`scratch.rs`): a tar of what it does not ignore.
   Unpacking writes nothing outside the new folder. Files keep their dates,
   recorded from upstream (`tests/upstream/scratch.mjs`); folders do too between
@@ -121,12 +145,12 @@ The crates it connects are behind ports in `talia-kernel` (`moves.rs`).
 - Different: a move from a worktree that git did not finish is refused
   (`talia_vcs::unfinished_worktree`), since what was not written would travel as
   deleted. A subagent's such checkout stays behind, with that reason.
-- A move that arrives here and is killed while git checks the bundle out leaves
-  a half worktree that no thread is in. By the code, a second try then stops at
-  "A checkout already sits where this one would go." (not tried).
 - The walk moves from the project's folder only.
 - `recentMessageLimit` is not built in `talia-reads`: the whole conversation is
   read and the newest 2000 messages are kept.
+- Beside a private remote, a public remote that is not called `origin`: public
+  work arrives noted as private, and its push there is refused until
+  `pushRemote` is set.
 
 ## Surprises
 

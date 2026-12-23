@@ -9,6 +9,8 @@ requests and pages that read and write; on Azure DevOps the reads, opening one a
 
 - All `pullRequests.*` methods of the web app. `POST /api/pull-requests/diff` is the diff.
 - Review guides (`guides/`), below.
+- Over `gh`'s `http_unix_socket` a request with a body is not sent on to another origin: the
+  redirect is the answer, as upstream. Without the socket it follows, as `fetch` does.
 - The page's parts: list, filter and mention names, detail, conversation and the rest of a
   thread, diff and the lines around a hunk, checks, hover preview, line counts by kind of file,
   files ticked as viewed, stacks, artifacts, merging and the other actions, comments, reviews,
@@ -27,7 +29,8 @@ requests and pages that read and write; on Azure DevOps the reads, opening one a
   token of Settings or the environment) and Azure DevOps (`az`) (`hosted/`,
   `forgejo/repository.rs`), held against `record.sh lookup`. Also Cursor Origin (its API, with
   the token of `origin`; a name, a remote's address or a page on cursor.com), GitCafe and
-  TanStack Source, each held against a stand-in. As upstream, a missing program or
+  TanStack Source, each held against a stand-in. Unlike upstream, an Origin repository with a
+  `%` in its name is refused (`record.sh publish_origin` holds the reading of the name). As upstream, a missing program or
   login is answered with its one fixed sentence; only "not found" and a bad name are said.
   Not held: a repository looked up with an `fj` account that works (upstream asks it over HTTPS
   only). `gt`'s `ssh_host` is not read, an SSH address of a `gt` server mounted below a path
@@ -96,9 +99,9 @@ requests and pages that read and write; on Azure DevOps the reads, opening one a
   pull request is looked for through the whole list: where the server ignores `head` it is read
   once and then only what is newer, for an hour, as upstream does (tested against a server of our
   own, not recorded from upstream).
-- On a Forgejo remote, over `gt` (`forgejo_branch.rs`): the git menu opens a pull request (a
-  draft by its `WIP:` title) and finds the open one, a branch's status names it, and one is
-  opened as a thread (`gt pr checkout`, or its `refs/pull/<n>/head`). An address of another
+- On a Forgejo remote, over `gt` (`forgejo_branch.rs`): the git menu and `pull_request_create`
+  open a pull request (a draft by its `WIP:` title) and find the open one, a branch's status
+  names it, and one is opened as a thread (`gt pr checkout`, or its `refs/pull/<n>/head`). An address of another
   repository is refused; upstream reads that number in the checkout's own.
 - The pull request pages of a Bitbucket project (`bitbucket.rs`, `bitbucket_page.rs`): the list (searched and filtered by Bitbucket, carried on from page to page), a pull
   request with its statuses, line counts and conflicts, its conversation and commits, its
@@ -513,6 +516,19 @@ Not as upstream:
 
 When the lookup of a branch's pull request fails, storage clean-up shows why in upstream's words for GitHub and GitLab (`branch/words.rs`, `BranchPullRequest::failure`); for Forgejo, Bitbucket, Azure DevOps and Cursor Origin it says only that the pull request could not be read, since their words were not compared.
 
+## The list over several hosts
+
+The hosts are asked side by side, GitHub among them: one that hangs holds up the asking of no
+other, and the answer takes as long as the slowest. Each keeps its own error.
+
+## A pull request of a repository no project has
+
+As upstream's `requireProject`, any checkout on the same host reads and answers it (GitLab,
+Bitbucket, Forgejo, GitCafe, Cursor Origin, TanStack Source). Azure DevOps needs a checkout of
+that repository, as upstream. With no checkout on the host at all, the public hosts
+bitbucket.org, codeberg.org and source.tanstack.com are read through the selected project
+(`readsPublicHostWithoutCheckout`), with the account signed in there.
+
 ## GitCafe and TanStack Source: login and requests
 
 `src/hosted/{login,api,http,cli,token,forge}.rs`, shared with talia-issues: `Logins` finds the token,
@@ -578,6 +594,13 @@ the pull request of a branch, checking one out as a thread, repository lookups, 
 the account name. Reads, answers and writes are compared with upstream's provider under Node
 against a stand-in (`tests/upstream/tanstack.mjs`); no real host was asked. The `branches`
 cases recorded there are not yet replayed.
+
+A checkout of a private pull request writes the branch's private note before the branch has the
+commits, so a checkout that is stopped leaves none without it. A failed fetch takes the note it
+wrote back and leaves an older one. The branch is only made, never moved or removed: one that
+somebody else made under the name in the meantime stays as it is, and noted. `pushRemote`, which
+sends git's own push of the branch to the private repository, is written with the note and put back
+to what it was when the checkout fails, except on a branch that was made with the private commits.
 
 A merge lands every layer below on its own, so the agents' `stack` merge is sent as a plain one
 (`mergeLandsStack`). Unlike upstream: a range that runs backwards on one side of the diff is

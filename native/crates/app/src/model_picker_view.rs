@@ -36,12 +36,6 @@ fn tinted(look: &Look, main: &Main, instance: &str, driver: &str, size: f32) -> 
     icon(sign(driver), size).color(tint)
 }
 
-/// `#rrggbb` as a colour.
-fn accent(hex: &str) -> Option<rune::Color> {
-    let value = u32::from_str_radix(hex.strip_prefix('#')?, 16).ok()?;
-    Some(rune::Color::srgb(value))
-}
-
 /// The key of a model's row: as short as it was for the thread's own provider.
 fn row_key(main: &Main, instance: &str, slug: &str) -> String {
     let own = main
@@ -137,6 +131,7 @@ fn tab(
         .key(key)
         .role("tab")
         .focusable(true)
+        .preserve_focus_on_press(true)
         .label(words.to_owned())
         .checked(on)
         .w(32.0)
@@ -170,7 +165,7 @@ fn rail(look: &Look, main: &Main) -> El {
         None,
     );
     let providers = main.catalog().list.providers().map(|entry| {
-        let tint = entry.accent.as_deref().and_then(accent);
+        let tint = entry.accent.as_deref().and_then(agent_sign::colour);
         let letters = entry.initials.as_ref().map(|letters| {
             text(letters.clone())
                 .font(BADGE)
@@ -234,6 +229,7 @@ fn star(look: &Look, entry: &Entry, model: &Listed, favourite: bool) -> El {
         .key(format!("star:{instance}:{slug}"))
         .role("button")
         .focusable(true)
+        .preserve_focus_on_press(true)
         .label(words)
         .checked(favourite)
         .w(22.0)
@@ -308,6 +304,7 @@ fn model(
             "menuitemradio"
         })
         .focusable(true)
+        .preserve_focus_on_press(true)
         .label(label)
         .checked(on)
         .min_h(28.0)
@@ -375,6 +372,7 @@ fn group(look: &Look, key: &str, words: &str, more: Option<&str>, open: Option<b
     let key = key.to_owned();
     line.role("button")
         .focusable(true)
+        .preserve_focus_on_press(true)
         .expanded(open)
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
@@ -444,7 +442,7 @@ fn lines(look: &Look, main: &Main) -> El {
             el.hover_fill(look.hover)
         });
     }
-    if rows.is_empty() {
+    if rows.is_empty() && setups(main).is_empty() {
         let tab = main.model_tab().filter(|_| !searching);
         let entry = tab.and_then(|tab| main.catalog().list.provider(tab));
         let words = match entry {
@@ -466,6 +464,71 @@ fn lines(look: &Look, main: &Main) -> El {
         .py(4.0)
         .gap(1.0)
         .children(rows)
+}
+
+/// The providers whose setup is offered under the list: the shown one, or all of them where no
+/// model is listed.
+fn setups(main: &Main) -> Vec<&Entry> {
+    if !main.model_query().trim().is_empty() {
+        return Vec::new();
+    }
+    let tab = main.model_tab();
+    if tab.is_none() && !main.model_lines().is_empty() {
+        return Vec::new();
+    }
+    let all = main.catalog().list.providers();
+    all.filter(|one| one.setup.is_some() && tab.is_none_or(|tab| tab == one.instance))
+        .collect()
+}
+
+fn setup(look: &Look, main: &Main) -> Option<El> {
+    let offered = setups(main);
+    let several = offered.len() > 1;
+    let blocks: Vec<El> = offered
+        .into_iter()
+        .map(|entry| {
+            let words = entry.setup.clone().unwrap_or_default();
+            let press = if several {
+                format!("Set up {}", entry.name)
+            } else {
+                "Open provider setup".to_owned()
+            };
+            let instance = entry.instance.clone();
+            let button = row()
+                .key(format!("model-setup-open:{instance}"))
+                .role("button")
+                .focusable(true)
+                .label(press.clone())
+                .child(text(press).font(TINY_MEDIUM).color(look.text))
+                .on_press(move |app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.open_settings(Page::Providers);
+                        main.show_provider(&instance);
+                    }
+                });
+            col()
+                .key(format!("model-setup:{}", entry.instance))
+                .role("status")
+                .label(words.clone())
+                .py(6.0)
+                .gap(2.0)
+                .items_start()
+                .child(text(words).font(TINY).color(look.muted).wrap_anywhere())
+                .child(button)
+        })
+        .collect();
+    (!blocks.is_empty()).then(|| {
+        col()
+            .key("model-setups")
+            .max_h(176.0)
+            .scroll(ScrollSpec {
+                stick_bottom: false,
+            })
+            .px(12.0)
+            .py(2.0)
+            .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
+            .children(blocks)
+    })
 }
 
 /// What the list says under itself of models that need an update.
@@ -513,6 +576,8 @@ pub fn view(look: &Look, main: &Main) -> El {
         .key("menu")
         .role("menu")
         .label("Model")
+        // A press on a row leaves the caret in the search field.
+        .preserve_focus_on_press(true)
         .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
         .child(search(look, main))
         .child(
@@ -521,5 +586,6 @@ pub fn view(look: &Look, main: &Main) -> El {
                 .children((!searching).then(|| rail(look, main)))
                 .child(lines(look, main)),
         )
+        .children(setup(look, main))
         .children(notices(look, main))
 }

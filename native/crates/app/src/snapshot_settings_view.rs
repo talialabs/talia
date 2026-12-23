@@ -10,7 +10,7 @@ use crate::app::snapshot_settings::{Bound, Choices, Sound, Step, unfit};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TITLE};
 use crate::preferences_view::marked;
-use crate::settings_page::{card, heading, setting, switch};
+use crate::settings_page::{card, heading, setting, setting_noted, switch};
 
 pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
     let page = col().key("settings-snap-shot").gap(16.0);
@@ -25,6 +25,13 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
         );
         return page.child(section(look, "Capture", vec![words]));
     };
+    if desktop.linux().is_some() {
+        return match &app.snap.linux.desktop {
+            Some(desktop) => crate::snapshot_linux_view::page(look, app, main, desktop),
+            // The thread that asks the desktop has not answered yet.
+            None => page.child(said(look, "Checking this desktop…").key("snap-shot-looking")),
+        };
+    }
     if let Some(step) = app.snap.step {
         return page.child(setup(look, app, step));
     }
@@ -81,7 +88,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
     page.child(section(look, "Feedback", feedback))
 }
 
-fn section(look: &Look, name: &str, rows: Vec<El>) -> El {
+pub(crate) fn section(look: &Look, name: &str, rows: Vec<El>) -> El {
     col()
         .key(format!("section-{name}"))
         .gap(10.0)
@@ -89,7 +96,7 @@ fn section(look: &Look, name: &str, rows: Vec<El>) -> El {
         .child(card(look, rows))
 }
 
-fn said(look: &Look, words: impl Into<String>) -> El {
+pub(crate) fn said(look: &Look, words: impl Into<String>) -> El {
     text(words.into())
         .role("status")
         .font(SMALL.lh(18.0))
@@ -151,9 +158,19 @@ fn of_shortcut(app: &App) -> Option<String> {
     Some(match &app.snap.bound {
         Bound::Off => return None,
         Bound::Binding => "Checking shortcut…".to_owned(),
+        // Niri's and Hyprland's keys are a line of their config, saved or not.
+        Bound::On if keys_in_config(app) => return None,
         Bound::On => "Shortcut saved".to_owned(),
         Bound::Failed(error) => why(error),
     })
+}
+
+fn keys_in_config(app: &App) -> bool {
+    app.snap
+        .linux
+        .desktop
+        .as_ref()
+        .is_some_and(crate::snapshot_linux_view::in_config)
 }
 
 fn why(error: &ShortcutError) -> String {
@@ -168,7 +185,7 @@ fn why(error: &ShortcutError) -> String {
     }
 }
 
-fn recorder(look: &Look, app: &App) -> El {
+pub(crate) fn recorder(look: &Look, app: &App) -> El {
     let state = &app.snap.recorder;
     let field = ShortcutRecorder::new("snap-shot-shortcut", state, |app: &mut App| {
         &mut app.snap.recorder
@@ -219,7 +236,7 @@ fn shortcut(look: &Look, app: &App) -> El {
     setting(look, "Shortcut", about, None, vec![recorder(look, app)])
 }
 
-fn sound(look: &Look, choices: &Choices) -> El {
+pub(crate) fn sound(look: &Look, choices: &Choices) -> El {
     let one = |key: &'static str, label: &'static str, sound: Option<Sound>| {
         let chosen = choices.sound == sound;
         let variant = if chosen {
@@ -256,24 +273,40 @@ fn permission(
     granted: bool,
     key: &'static str,
     ask: fn(&mut App),
+    asked: Option<bool>,
 ) -> El {
     let control = if granted {
         said(look, "Allowed").key(key)
     } else {
         button(look, key, "Allow", ButtonVariant::Neutral, ask)
     };
-    setting(look, title, about, None, vec![control])
+    // What the press did, until the answer is known.
+    let waiting = asked.filter(|_| !granted).map(|opened| {
+        let words = if opened {
+            format!(
+                "Asked. If macOS asks, answer there. System Settings was opened: turn on talia \
+                 under Privacy & Security, {title}."
+            )
+        } else {
+            format!(
+                "Asked. System Settings could not be opened: turn on talia there under Privacy \
+                 & Security, {title}."
+            )
+        };
+        said(look, words).key("snap-shot-asked")
+    });
+    setting_noted(look, title, about, waiting, None, vec![control])
 }
 
-fn allow(app: &mut App, which: Permission) {
+fn allow(app: &mut App, which: Permission, title: &str) {
     // The system asks once; after that only its settings change the answer.
     privacy::request(which, |_| {});
-    if privacy::open_privacy_settings(which).is_err()
-        && let Some(main) = app.main_mut()
-    {
+    let opened = privacy::open_privacy_settings(which).is_ok();
+    app.snap.asked.insert(which, opened);
+    if !opened && let Some(main) = app.main_mut() {
         main.notify(
             Notice::error("Unable to open System Settings")
-                .text("Allow talia under Privacy & Security, Screen Recording."),
+                .text(format!("Allow talia under Privacy & Security, {title}.")),
         );
     }
 }
@@ -307,7 +340,8 @@ fn setup(look: &Look, app: &App, step: Step) -> El {
                 "Capture the window you're using.",
                 !waiting,
                 "snap-shot-allow-screen",
-                |app| allow(app, Permission::ScreenRecording),
+                |app| allow(app, Permission::ScreenRecording, "Screen Recording"),
+                app.snap.asked.get(&Permission::ScreenRecording).copied(),
             )],
         )),
         Step::Access => None,

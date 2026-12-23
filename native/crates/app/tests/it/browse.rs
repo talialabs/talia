@@ -14,6 +14,7 @@ use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
 use crate::window::{actions, main_of};
+use crate::workflows::calls;
 use crate::{FRAME, beside, enter, settle};
 
 thread_local! {
@@ -23,7 +24,7 @@ thread_local! {
 
 /// [`crate::scene`] with a clock that [`wait`] moves.
 fn timed(name: &str) -> Runtime<App> {
-    let folder = std::env::temp_dir().join("talia-native-no-session-here");
+    let folder = crate::scene_folder();
     let host = host_with(Store::new(folder), || scenes::NOW + LATER.get());
     let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
     let (_, fill) = { scenes::ALL.iter() }
@@ -405,7 +406,8 @@ fn a_mention_added_to_the_message_leaves_its_quotes_as_they_are() {
     let words = main.draft_words();
     assert!(words.starts_with(before.trim_end()), "{words}");
     assert!(words.ends_with("lamp.rs](src/lamp.rs) "), "{words}");
-    assert_eq!(main.draft.pills().count(), 1);
+    // The quote's chip and the file's own.
+    assert_eq!(main.draft.pills().count(), 2);
 }
 
 #[test]
@@ -527,6 +529,40 @@ fn a_file_in_the_editor_is_looked_through_as_it_is_typed_and_its_lines_wrap() {
     assert!(copied.ends_with("// lamp"));
     click(&mut runtime, "file-wrap");
     assert!(shows(&runtime, "Enable word wrap"));
+}
+
+/// ⌘S in the editor is the file's: the message stays in its field (finding 290).
+#[test]
+fn a_file_is_saved_by_its_key_and_the_message_is_not_put_aside() {
+    let mut runtime = reading_of(false);
+    // The file stands in a pane beside the thread's, and has the keyboard while it is edited.
+    let draft = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("the main screen");
+        let words = { main.panes().into_iter() }
+            .filter_map(|pane| main.with_pane(pane, |main| main.draft_words()));
+        words.collect::<String>()
+    };
+    // A write looks at the file first.
+    let looks = |runtime: &Runtime<App>| calls(runtime, "projects.readFile").len();
+    click(&mut runtime, "message");
+    enter_slowly(&mut runtime, "light it");
+    assert_eq!(draft(&runtime), "light it");
+    click(&mut runtime, "editor");
+    enter_slowly(&mut runtime, "X");
+    let main = runtime.state.main().expect("the main screen");
+    let edit = &main.editing("src/lamp.rs").expect("the editor").edit;
+    assert!(edit.text.contains('X'), "{}", edit.text);
+    assert_eq!(draft(&runtime), "light it");
+    let before = looks(&runtime);
+    command(&mut runtime, 's', false);
+    assert_eq!(draft(&runtime), "light it");
+    assert!(runtime.find("stash-badge").is_none());
+    assert_eq!(looks(&runtime), before + 1);
+    // In the message field the key puts the message aside, as before.
+    click(&mut runtime, "message");
+    command(&mut runtime, 's', false);
+    assert_eq!(draft(&runtime), "");
+    assert!(runtime.find("stash-badge").is_some());
 }
 
 #[test]

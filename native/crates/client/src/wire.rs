@@ -643,6 +643,8 @@ pub struct Run {
     pub provider_thread_id: Option<String>,
     pub status: String,
     pub active_attempt_id: Option<String>,
+    /// The node of the turn itself, above those of its subagents.
+    pub root_node_id: Option<String>,
     pub user_message_id: Option<String>,
     pub requested_at: Option<String>,
     pub started_at: Option<String>,
@@ -665,6 +667,7 @@ pub struct Attempt {
     pub run_id: String,
     pub root_node_id: String,
     pub status: String,
+    pub completed_at: Option<String>,
 }
 
 /// Any item of a turn. Upstream has a type for each kind; they share the fields up to
@@ -682,6 +685,7 @@ pub struct TurnItem {
     pub kind: String,
     pub run_id: Option<String>,
     pub node_id: Option<String>,
+    pub parent_item_id: Option<String>,
     pub ordinal: i64,
     pub status: String,
     pub title: Option<String>,
@@ -799,6 +803,12 @@ pub struct TurnItem {
     pub mcp_sign_in: Value,
     /// How often the provider has tried again, on an `error` item.
     pub retry: Value,
+    /// How many tests a command's run says failed.
+    pub failed_test_count: Option<u64>,
+    /// The run of the subagent's turn a `notification` tells of.
+    pub source_run_id: Option<String>,
+    /// `commentary` or `final_answer`, of an agent's message where the provider says.
+    pub phase: Option<String>,
 
     // Who sent a message, when it was not the user.
     pub created_by: Option<String>,
@@ -815,6 +825,8 @@ pub struct TurnItem {
     /// An object on an `error` item, words on a card that failed.
     pub failure: Value,
     pub steps: Option<Vec<Step>>,
+    /// The plan a `todo_list` item shows.
+    pub plan_id: Option<String>,
 }
 
 /// The other end of a fork: a turn of a thread, or the agent's own conversation.
@@ -831,6 +843,9 @@ pub struct ForkSource {
     pub work: String,
     /// The subagent's thread a `notification` is about.
     pub child_thread_id: Option<String>,
+    /// The delegated tasks it reports.
+    #[serde(deserialize_with = "or_default")]
+    pub task_ids: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -896,8 +911,11 @@ pub struct Failure {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct Step {
+    pub id: String,
     pub text: String,
     pub status: String,
+    #[serde(rename = "durationMs")]
+    pub duration_ms: Option<u64>,
 }
 
 #[cfg(test)]

@@ -299,10 +299,14 @@ impl Checkouts {
     /// Upstream does so only for a checkout in the project's folder.
     async fn keep_private(&self, cwd: &Path, pull: &NamedPullRequest, branch: &str) -> Done<()> {
         if let Some(remote) = self.private_remote(cwd, pull).await? {
-            let key = format!("branch.{branch}.pushRemote");
             let operation = "GitManager.preparePullRequestThread.keepPrivate";
-            let set = Invoke::new(operation, cwd, ["config", &key, &remote]);
-            self.git.run(set).await?;
+            // The note outlives the remote (`refuse_private_commits`).
+            let head = pull.head_repository.as_deref().unwrap_or_default();
+            for (key, value) in [("talia-private", head), ("pushRemote", &remote)] {
+                let key = format!("branch.{branch}.{key}");
+                let set = Invoke::new(operation, cwd, ["config", &key, value]);
+                self.git.run(set).await?;
+            }
         }
         Ok(())
     }
@@ -939,10 +943,10 @@ impl Preparation {
     async fn branch_at_head(&self, pull: &NamedPullRequest, branch: &str) -> Done<()> {
         let cwd = self.cwd();
         let Err(first) = self.fetch_source_into(pull, branch).await else {
-            return Ok(());
+            return self.keep_private_again(pull, branch).await;
         };
         let Err(second) = self.checkouts.fetch_head_into(cwd, pull, branch).await else {
-            return Ok(());
+            return self.keep_private_again(pull, branch).await;
         };
         let number = pull.number;
         let message = format!(
@@ -968,6 +972,13 @@ impl Preparation {
                 "cause": cause,
             })),
         })
+    }
+
+    /// Notes a private branch once more, now that it is there: a checkout in
+    /// the folder that ran beside this one and failed takes its note back while
+    /// it sees no branch.
+    async fn keep_private_again(&self, pull: &NamedPullRequest, branch: &str) -> Done<()> {
+        self.checkouts.keep_private(self.cwd(), pull, branch).await
     }
 
     async fn fetch_source_into(&self, pull: &NamedPullRequest, branch: &str) -> Done<()> {

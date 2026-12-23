@@ -226,3 +226,23 @@ fn what_is_said_of_models_that_need_an_update_is_the_web_apps() {
         assert_eq!(json!(lags), case["lags"], "{case}");
     }
 }
+
+#[test]
+fn setup_is_offered_where_the_server_can_do_it() {
+    let mut config = config(json!({}));
+    let codex = &mut config["providers"][3];
+    codex["setup"] = json!({"canAuthenticate": true});
+    codex["auth"] = json!({"status": "unauthenticated"});
+    codex["message"] = Value::Null;
+    let list = ModelList::read(&config);
+    let offered = |instance: &str| list.provider(instance).and_then(|one| one.setup.clone());
+    assert_eq!(
+        offered("codex").as_deref(),
+        Some("Open provider setup to sign in.")
+    );
+    assert_eq!(offered("claudeAgent"), None);
+    assert_eq!(
+        list.first_tab(("codex", "gpt-6-codex")).as_deref(),
+        Some("codex")
+    );
+}

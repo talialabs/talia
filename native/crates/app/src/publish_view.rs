@@ -42,11 +42,14 @@ fn remote(app: &mut App) -> &mut TextEdit {
 }
 
 /// Return publishes, as the button does.
-fn submits(app: &mut App, event: &KeyEvent, _: &mut Tx) -> bool {
+fn submits(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if event.key != Key::Enter {
         return false;
     }
-    act(app, Main::submit_publish);
+    // A Return that is still held from before publishes nothing.
+    if !tx.key_repeat() {
+        act(app, Main::submit_publish);
+    }
     true
 }
 

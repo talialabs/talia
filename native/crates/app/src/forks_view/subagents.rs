@@ -254,11 +254,14 @@ fn member_line(
         None => words.help(member.label.clone()),
     };
     let words = match member.child_thread.clone() {
-        Some(thread) => words.focusable(true).on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.open_related(&thread);
-            }
-        }),
+        Some(thread) => words
+            .focusable(true)
+            .on_secondary_press(crate::small_menu_view::side(&thread))
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.open_related(&thread);
+                }
+            }),
         None => words.aria_disabled(true),
     };
     row()
@@ -342,6 +345,15 @@ fn line(app: &App, main: &Main, look: &Look, one: &Line, depth: usize, open: Opt
             .child(icon(&icons::FORK, 10.0).color(look.muted))
             .child(small(look, one.children.to_string()))
     });
+    // Its thread is in a tab beside this one.
+    let beside = (one.thread.as_deref()).filter(|id| main.subagent_is_beside(id));
+    let beside = beside.map(|_| {
+        el().size(6.0, 6.0)
+            .radius(3.0)
+            .fill(look.link)
+            .role("img")
+            .label("Open beside this thread")
+    });
     let first = row()
         .gap(8.0)
         .items_center()
@@ -352,6 +364,7 @@ fn line(app: &App, main: &Main, look: &Look, one: &Line, depth: usize, open: Opt
                 .min_w(0.0)
                 .truncate(),
         )
+        .children(beside)
         .children(under)
         .children((one.remote.as_ref()).map(|remote| small(look, format!("on {}", remote.label))))
         .child(el().grow(1.0))
@@ -446,11 +459,14 @@ fn line(app: &App, main: &Main, look: &Look, one: &Line, depth: usize, open: Opt
         (None, None) => words.help(one.title.clone()).help_row(said),
     };
     let words = match (one.thread.clone(), over_there) {
-        (Some(thread), _) => words.focusable(true).on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.open_related(&thread);
-            }
-        }),
+        (Some(thread), _) => words
+            .focusable(true)
+            .on_secondary_press(crate::small_menu_view::side(&thread))
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.open_related(&thread);
+                }
+            }),
         (None, Some(remote)) => {
             let title = one.title.clone();
             words

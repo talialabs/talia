@@ -1,4 +1,4 @@
-//! "Take snapshot": a picture of another window for the message being written
+//! "Take snapshot": a picture of a window for the message being written
 //! (`SnapShotCoordinator`). The way of taking it is the system's ([`client::snapshot`]).
 //!
 //! [`client::snapshot`]: talia_native_client::snapshot

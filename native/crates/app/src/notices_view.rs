@@ -8,6 +8,7 @@ use rune::{
 };
 use talia_native_client::notices::{Hold, VISIBLE, is_long};
 
+use crate::app::beside::Block;
 use crate::app::notices::{Kind, Notice};
 use crate::app::{App, Main};
 use crate::icons;
@@ -24,6 +25,30 @@ const PEEK: f32 = 12.0;
 const NARROWER: f32 = 18.0;
 /// A long text that was opened scrolls from this height.
 const OPEN: f32 = 192.0;
+
+/// The messages of every server on the window: those of one beside the one with the keyboard stand
+/// left of its, and what is pressed there is done on that server.
+pub fn all(app: &App, main: &Main, dark: bool, window: f32) -> Vec<El> {
+    let mut all: Vec<El> = view(app, main, dark, window).into_iter().collect();
+    for block in app.blocks(main) {
+        let Block::Open(server, beside) = block else {
+            continue;
+        };
+        if server == app.fronted() {
+            continue;
+        }
+        let right = INSET + depth(all.len()) * (WIDTH + INSET);
+        let region = app.drawn_in(server, || view(app, beside, dark, window));
+        all.extend(region.map(|region| {
+            let region = region
+                .key(format!("{NOTICES}:{server}"))
+                .label(format!("Notifications of {}", beside.environment))
+                .pin(None, Some(TOP), Some(right), None);
+            crate::pane_view::own(beside.pane(), region)
+        }));
+    }
+    all
+}
 
 pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> Option<El> {
     let shown: Vec<(u64, &Notice)> = { main.notices.stack.entries().iter() }
@@ -138,8 +163,10 @@ pub fn undo(app: &App, look: &Look, main: &Main) -> Option<El> {
                 .mr(4.0),
         );
     // Where not even the icon has room, the whole offer goes to the line that is cut away.
+    // It has a key, because the buttons before it in the foot are not the same on every page.
     Some(
         row()
+            .key("undo")
             .grow(1.0)
             .min_w(0.0)
             .h(24.0)

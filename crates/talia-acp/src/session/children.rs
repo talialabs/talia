@@ -16,8 +16,9 @@ use super::emit::Emit;
 use super::subagents::Subagent;
 use super::turn::Turn;
 use super::turns::unfinished;
-use crate::flavor::{SubagentReport, SubagentStatus};
+use crate::flavor::{SharedFlavor, SubagentReport, SubagentStatus};
 use crate::js::{Object, object, text as text_of};
+use crate::update::Update;
 use crate::update::parse;
 
 /// How many updates of a child wait for a turn to show them.
@@ -64,7 +65,7 @@ impl Child {
 #[derive(Default)]
 pub(super) struct Children {
     known: IndexMap<String, Child>,
-    /// The completed turns that still show one.
+    /// The finished turns that still show one.
     kept: Vec<Turn>,
     /// The last turn left one at work, which the next one counts as its own
     /// (`carryoverSubagents`).
@@ -82,15 +83,44 @@ impl Children {
         child.is_some_and(|child| child.owner.as_ref() == Some(&turn.id))
     }
 
+    /// The cards `turn` shows of them, by their tasks.
+    pub fn cards(&self, turn: &Turn) -> HashSet<String> {
+        let own = self.known.values();
+        own.filter(|child| child.owner.as_ref() == Some(&turn.id))
+            .filter_map(|child| child.task.clone())
+            .collect()
+    }
+
+    /// Whether the turn `id` is one that completed and is kept.
+    fn completed(&self, id: &ProviderTurnId) -> bool {
+        self.kept.iter().any(|it| it.id == *id && !it.cut_short)
+    }
+
     pub fn keeps_turns(&self) -> bool {
         !self.kept.is_empty()
     }
 
-    /// Takes in what a call says of a child that a completed turn shows.
-    /// `false`: none does.
-    pub fn report(&mut self, emit: &mut Emit<'_>, report: SubagentReport) -> bool {
+    pub fn has_task(&self, task: &str) -> bool {
+        self.kept.iter().any(|it| it.subagents.contains_key(task))
+    }
+
+    /// The best claim of a card that a finished turn shows to what `call` says.
+    pub fn claim(&self, report: &SubagentReport, call: &str) -> Option<(bool, bool)> {
+        let cards = self.kept.iter().flat_map(|turn| turn.subagents.values());
+        cards.filter_map(|it| it.claim(report, call)).max()
+    }
+
+    /// Takes in what `call` says of a child that a finished turn shows.
+    /// `false`: none takes it.
+    pub fn report(&mut self, emit: &mut Emit<'_>, report: SubagentReport, call: &str) -> bool {
+        let Some(best) = self.claim(&report, call) else {
+            return false;
+        };
         let mut kept = self.kept.iter_mut();
-        let turn = kept.find(|turn| turn.subagents.values().any(|it| it.is_of(&report)));
+        let turn = kept.find(|turn| {
+            let mut cards = turn.subagents.values();
+            cards.any(|it| it.claim(&report, call) == Some(best))
+        });
         turn.map(|turn| turn.subagent(emit, report)).is_some()
     }
 
@@ -265,7 +295,8 @@ impl State {
         Some(change(turn, &mut emit))
     }
 
-    /// Writes how a child stands on its card (`publishNativeChildStatus`).
+    /// Writes how a child stands on its card, and ends what it has open once
+    /// it is over (`publishNativeChildStatus`).
     fn publish_child(
         &mut self,
         session: &str,
@@ -285,7 +316,9 @@ impl State {
             let Some(known) = turn.subagents.get(&task) else {
                 return;
             };
-            if !is_over(status) && is_over(known.status()) {
+            if is_over(status) {
+                turn.end_subagent_calls(emit, &task);
+            } else if is_over(known.status()) {
                 turn.resume_subagent(emit, known.clone());
             }
             let Some(known) = turn.subagents.get(&task) else {
@@ -327,16 +360,37 @@ impl State {
         }
     }
 
-    fn set_child(&mut self, session: &str, status: SubagentStatus, result: Option<String>) {
-        if let Some(child) = self.work.children.known.get_mut(session) {
-            child.status = status;
-            child.result = result;
+    /// Takes in how a child stands. As it takes up work again, what it said
+    /// before is not its result (`setNativeChildState`).
+    fn set_child(
+        &mut self,
+        session: &str,
+        status: SubagentStatus,
+        result: Option<String>,
+        out: &mut Vec<AdapterEvent>,
+        now: Timestamp,
+    ) {
+        let Some(child) = self.work.children.known.get_mut(session) else {
+            return;
+        };
+        let anew = child.status != SubagentStatus::Running && status == SubagentStatus::Running;
+        child.status = status;
+        child.result = result;
+        if anew && let (Some(task), Some(owner)) = (child.task.clone(), child.owner.clone()) {
+            self.with_owner(&owner, out, now, |turn, emit| {
+                turn.restart_subagent(emit, &task);
+            });
         }
     }
 
     /// Gives the running turn the children of the open session that are its
     /// (`syncNativeChildren`).
-    pub(super) fn sync_children(&mut self, out: &mut Vec<AdapterEvent>, now: Timestamp) {
+    pub(super) fn sync_children(
+        &mut self,
+        flavor: &SharedFlavor,
+        out: &mut Vec<AdapterEvent>,
+        now: Timestamp,
+    ) {
         let Some(turn) = self.turn.as_ref().map(|turn| turn.id.clone()) else {
             return;
         };
@@ -355,9 +409,9 @@ impl State {
                 continue;
             };
             let owner = children.known[&carded].owner.clone();
-            let shown = owner.as_ref().is_some_and(|owner| {
-                *owner == turn || children.kept.iter().any(|it| it.id == *owner)
-            });
+            let shown = owner
+                .as_ref()
+                .is_some_and(|owner| *owner == turn || children.completed(owner));
             if !shown {
                 continue;
             }
@@ -367,7 +421,7 @@ impl State {
                 .unwrap_or_default()
             {
                 // What is held again asks for no further turn from here.
-                self.child_frame(&session, &params, out, now);
+                self.child_frame(flavor, &session, &params, out, now);
             }
             self.close_child(&session, out, now);
         }
@@ -433,7 +487,7 @@ impl State {
             .filter(|id| !child.told.contains(id));
         let prompt = child.prompt.clone();
         if more.is_some() && child.status != SubagentStatus::Running {
-            self.set_child(session, SubagentStatus::Running, None);
+            self.set_child(session, SubagentStatus::Running, None, out, now);
         }
         let children = &self.work.children;
         let Some(child) = children.known.get(session) else {
@@ -441,10 +495,11 @@ impl State {
         };
         let works = child.status == SubagentStatus::Running || children.work_below(session);
         let waits = !child.held.is_empty();
-        let kept = children.kept.iter().any(|it| it.id == owner);
-        // A completed turn keeps its child until it is given more to do.
+        let completed = children.completed(&owner);
+        // A completed turn keeps its child until it is given more to do; one
+        // that was cut short hands it to the next, whatever it has to say.
         let moves = (works && self.card_over(session) == Some(true))
-            || (owner != *turn && (!kept || more.is_some()) && (works || waits));
+            || (owner != *turn && (!completed || more.is_some()) && (works || waits));
         if moves {
             let known = if owner == *turn {
                 let turn = self.turn.as_ref();
@@ -457,6 +512,7 @@ impl State {
             if let Some(subagent) = known {
                 self.with_turn(out, now, |_, turn, emit| {
                     turn.resume_subagent(emit, subagent);
+                    turn.show_subagent_calls(emit, &task);
                 });
                 if let Some(child) = self.work.children.known.get_mut(session) {
                     child.owner = Some(turn.clone());
@@ -481,6 +537,7 @@ impl State {
     /// (`projectNativeChildFrame`). Returns whether a turn is to be asked for.
     fn child_frame(
         &mut self,
+        flavor: &SharedFlavor,
         session: &str,
         params: &Object,
         out: &mut Vec<AdapterEvent>,
@@ -493,15 +550,15 @@ impl State {
         let working = child.status == SubagentStatus::Running;
         let carded = children.carded(session);
         let card = carded.as_deref().and_then(|at| {
-            let owner = children.known[at].owner.clone()?;
-            Some((at.to_owned(), owner))
+            let child = &children.known[at];
+            Some((at.to_owned(), child.task.clone()?, child.owner.clone()?))
         });
-        let shown = card.as_ref().filter(|(at, owner)| {
-            let held = self.turn.as_ref().is_some_and(|it| it.id == *owner)
-                || children.kept.iter().any(|it| it.id == *owner);
+        let shown = card.as_ref().filter(|(at, _, owner)| {
+            let held =
+                self.turn.as_ref().is_some_and(|it| it.id == *owner) || children.completed(owner);
             held && !(self.card_over(at) == Some(true) && working)
         });
-        let Some((at, owner)) = shown else {
+        let Some((_, task, owner)) = shown else {
             if let Some(child) = self.work.children.known.get_mut(session)
                 && child.held.len() < HELD
             {
@@ -509,11 +566,19 @@ impl State {
             }
             return card.is_some() && self.turn.is_none();
         };
-        let (at, owner) = (at.clone(), owner.clone());
-        let updates = parse(params);
+        let (task, owner) = (task.clone(), owner.clone());
+        // Named as the thread's own calls are (`normalizeToolCall`).
+        let mut updates = parse(params);
+        for update in &mut updates {
+            if let Update::ToolCall(call) = update {
+                **call = flavor.normalize_call((**call).clone());
+            }
+        }
         let running = self.turn.as_ref().is_some_and(|it| it.id == owner);
         self.with_owner(&owner, out, now, |turn, emit| {
-            if let Some(known) = turn.subagent_of(&at) {
+            // The child's own card (`child.subagent`): a later launch of it
+            // may have another.
+            if let Some(known) = turn.subagents.get_mut(&task) {
                 for update in updates {
                     // This server runs no commands for an agent of version 2.
                     known.hear(emit, update, None);
@@ -533,6 +598,7 @@ impl State {
     /// read as any other is (`followNativeChild`).
     pub(super) fn follow_child(
         &mut self,
+        flavor: &SharedFlavor,
         session: &str,
         params: &Object,
         out: &mut Vec<AdapterEvent>,
@@ -556,7 +622,7 @@ impl State {
             if self.background.stopped {
                 return Some(None);
             }
-            return Some(self.hear_child(&child, told, out, now));
+            return Some(self.hear_child(flavor, &child, told, out, now));
         }
         if root {
             // Agents mirror a child's delegation and reply onto the parent;
@@ -597,11 +663,11 @@ impl State {
             };
             let error = update.get("error").filter(|_| idle);
             let error = error.and_then(|it| it["message"].as_str());
-            child.result = error.or(unfinished).map(str::to_owned);
-            child.status = status;
+            let result = error.or(unfinished).map(str::to_owned);
+            self.set_child(session, status, result, out, now);
         }
-        self.sync_children(out, now);
-        let wake = self.child_frame(session, params, out, now);
+        self.sync_children(flavor, out, now);
+        let wake = self.child_frame(flavor, session, params, out, now);
         if let Some(carded) = self.work.children.carded(session) {
             self.close_child(&carded, out, now);
         }
@@ -611,6 +677,7 @@ impl State {
     /// Takes in what was told of a child.
     fn hear_child(
         &mut self,
+        flavor: &SharedFlavor,
         session: &str,
         told: &Told,
         out: &mut Vec<AdapterEvent>,
@@ -639,8 +706,7 @@ impl State {
                 }
                 if let Some(status) = *status {
                     child.unsaid = false;
-                    child.status = status;
-                    child.result.clone_from(result);
+                    self.set_child(session, status, result.clone(), out, now);
                 } else if !known {
                     child.unsaid = true;
                     child.status = SubagentStatus::Completed;
@@ -655,7 +721,7 @@ impl State {
             }
             Told::Message { .. } => return None,
         }
-        self.sync_children(out, now);
+        self.sync_children(flavor, out, now);
         let carded = self.work.children.carded(session)?;
         let child = &self.work.children.known[&carded];
         let status = child.status;
@@ -667,21 +733,26 @@ impl State {
         None
     }
 
-    /// A completed turn that shows a child at work is kept for it.
-    pub(super) fn keep_for_children(&mut self, turn: Turn) {
+    /// A finished turn keeps the cards of its children, over or not: a child
+    /// can always be given more (`child.subagent` and `child.owner`). Each is
+    /// in one turn, which goes once its children are another's or forgotten.
+    pub(super) fn keep_for_children(&mut self, mut turn: Turn, completed: bool) {
         let children = &mut self.work.children;
+        let cards = children.cards(&turn);
+        if cards.is_empty() {
+            return;
+        }
         // One that is over is shown at work as long as one below it works.
-        let shows = children.known.values().any(|child| {
+        children.left_working |= children.known.values().any(|child| {
             let task = child.task.as_ref();
             let card = task.and_then(|task| turn.subagents.get(task));
             child.owner.as_ref() == Some(&turn.id)
                 && (child.status == SubagentStatus::Running
                     || card.is_some_and(Subagent::is_working))
         });
-        if shows {
-            children.left_working = true;
-            children.kept.push(turn);
-        }
+        turn.cut_short = !completed;
+        turn.keep_cards_only(&cards);
+        children.kept.push(turn);
     }
 
     /// Ends the children that work, as their process ends or Stop ends them,
@@ -697,13 +768,13 @@ impl State {
             .map(|(session, _)| session.clone())
             .collect();
         for session in working {
-            self.set_child(&session, status, None);
+            self.set_child(&session, status, None, out, now);
         }
         // Also the cards of those that waited only for one below them.
         let shown: Vec<String> = self.work.children.known.keys().cloned().collect();
         for session in shown {
             if self.card_over(&session) == Some(false) {
-                self.set_child(&session, status, None);
+                self.set_child(&session, status, None, out, now);
                 self.publish_child(&session, status, out, now);
             }
         }

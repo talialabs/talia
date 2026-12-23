@@ -1,16 +1,20 @@
-//! An excerpt of the review guide as the diff draws it: "+" beside a line or a choice of lines
-//! opens a field under them, for a comment of the review or a question to an agent
-//! (`GuideExcerpt`, `GuideCommentDraft`).
+//! An excerpt of the review guide, or a file of a stop, as the diff draws it: "+" beside a line
+//! or a choice of lines opens a field under them, for a comment of the review or a question to
+//! an agent (`GuideExcerpt`, `GuideFileDiff`, `GuideCommentDraft`).
 
-use rune::{El, Key, KeyEvent, Tx, col, el, icon, row, text};
+use std::cell::Cell;
+
+use rune::{El, Key, KeyEvent, Tx, col, el, icon, memo, row, text};
 use rune_kit::diff::{Annotation, DiffSelectPhase, DiffState, DiffView, LineRange};
 use rune_kit::{Button, ButtonVariant, ControlSize, TextArea};
-use talia_native_client::pull_guide::{self, Excerpt, Stop};
+use talia_native_client::pull_guide::{self, Excerpt, File, Stop};
 
-use crate::app::pull_guide_lines::{At, DRAFT, Draft, name};
-use crate::app::{App, Main, Screen};
+use crate::app::comment_help::Field;
+use crate::app::pull_guide_lines::{At, DRAFT, Draft, Drawn, file_name, name};
+use crate::app::{App, Main, PaneId};
+use crate::diff_stat::grouped;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
-use crate::{icons, pane_view};
+use crate::{broadcast_view, comment_help_view, icons, pane_view};
 
 /// Room for the bar, both line numbers and the space beside the code.
 const GUTTER: f32 = 140.0;
@@ -26,17 +30,13 @@ fn act(app: &mut App, run: impl FnOnce(&mut Main)) {
     }
 }
 
-fn state<'a>(app: &'a App, at: &At) -> &'a DiffState {
-    let drawn = app.main().and_then(|main| main.guide_drawn(at));
+fn state<'a>(app: &'a App, pane: PaneId, at: &At) -> &'a DiffState {
+    let drawn = { app.main_with(pane) }.and_then(|main| main.guide_drawn(at));
     drawn.map_or(&app.no_diff, |drawn| &drawn.view)
 }
 
-fn state_mut<'a>(app: &'a mut App, at: &At) -> &'a mut DiffState {
-    let drawn = match &mut app.screen {
-        Screen::Main(main) => main.guide_drawn_mut(at),
-        Screen::Pairing(_) => None,
-    };
-    drawn.map_or(&mut app.no_diff, |drawn| &mut drawn.view)
+fn state_mut<'a>(app: &'a mut App, pane: PaneId, at: &At) -> &'a mut DiffState {
+    app.diff_of(pane, |main| Some(&mut main.guide_drawn_mut(at)?.view))
 }
 
 /// The key of the field under an excerpt.
@@ -117,14 +117,57 @@ pub(crate) fn excerpt(
             format!("Open {} in Code", excerpt.path),
             &excerpt.path,
         ));
-    let pane = main.pane();
-    let free = main.guide_draft(&of).is_none();
-    let (get, get_mut) = (of.clone(), of.clone());
-    let (plus, chosen, marks) = (of.clone(), of.clone(), of.clone());
     let notes: Vec<(String, u64, String)> = { stop.notes.iter().enumerate() }
         .filter(|(_, note)| note.path == excerpt.path)
         .map(|(index, note)| (pull_guide::marker(index), note.line, note.title.clone()))
         .collect();
+    let list = diffs(
+        app,
+        main,
+        dark,
+        (&of, drawn),
+        notes,
+        format!("pull-excerpt-scroll:{index}"),
+    );
+    col()
+        .key(key)
+        .radius(8.0)
+        .border(1.0, look.line)
+        .clip_rounded(8.0)
+        .child(header)
+        .child(list)
+}
+
+/// Rows of a diff are cached by their place in it alone, so each diff here caches apart: or one
+/// could be drawn with another's rows. What this draws is never reused whole, as its version is
+/// new every time.
+fn apart(id: String, build: impl FnOnce() -> El) -> El {
+    thread_local! {
+        static BUILDS: Cell<u64> = const { Cell::new(0) };
+    }
+    let number = BUILDS.with(|builds| {
+        builds.set(builds.get().wrapping_add(1));
+        builds.get()
+    });
+    memo(id, number, build)
+}
+
+/// The diff itself, its long lines scrolled to sideways. `notes` are the letters, lines and
+/// titles of what is noted in it.
+fn diffs(
+    app: &App,
+    main: &Main,
+    dark: bool,
+    (of, drawn): (&At, &Drawn),
+    notes: Vec<(String, u64, String)>,
+    scroll: String,
+) -> El {
+    let key = format!("pull-guide-diff:{}", of.1);
+    let look = app.look(dark);
+    let pane = main.pane();
+    let free = main.guide_draft(of).is_none();
+    let (get, get_mut) = (of.clone(), of.clone());
+    let (plus, chosen, marks) = (of.clone(), of.clone(), of.clone());
     let begin = move |app: &mut App, of: &At, lines: LineRange, tx: &mut Tx| {
         pane_view::act_in(app, pane, |app| {
             act(app, |main| {
@@ -135,12 +178,16 @@ pub(crate) fn excerpt(
             });
         });
     };
-    let list = DiffView::new(
-        move |app: &App| state(app, &get),
-        move |app: &mut App| state_mut(app, &get_mut),
+    let hidden = of.clone();
+    let view = DiffView::new(
+        move |app: &App| state(app, pane, &get),
+        move |app: &mut App| state_mut(app, pane, &get_mut),
     )
-    .key(format!("pull-excerpt-diff:{index}"))
+    .key(key.clone())
     .whole(true)
+    .text_highlights(move |app: &App, file, at| {
+        broadcast_view::line(app, state(app, pane, &hidden).line_text(file, at))
+    })
     .comment_filter(move |_, _| free)
     .on_comment(move |app: &mut App, lines, tx: &mut Tx| begin(app, &plus, lines, tx))
     .on_select_event(move |app: &mut App, event, tx: &mut Tx| {
@@ -149,26 +196,139 @@ pub(crate) fn excerpt(
         }
     })
     .annotation(move |app: &App, mark| {
-        pane_view::later(app, pane, |main| {
+        let card = pane_view::later(app, pane, |main| {
             annotation(app, main, dark, &marks, &notes, mark)
-        })
+        });
+        broadcast_view::shown(app, card)
     })
     // The head stands above, so that it stays while a long line is scrolled to.
-    .header_height(0.0)
-    .build(app, &look.kit);
+    .header_height(0.0);
+    let view = if drawn.expands {
+        let of = of.clone();
+        view.on_fetch_text(move |app: &mut App, _, _| {
+            pane_view::act_in(app, pane, |app| {
+                act(app, |main| main.read_guide_context(&of));
+            });
+        })
+    } else {
+        view
+    };
+    // What `apart` builds is a memo, which the walk over the frame does not look into.
+    let list = apart(key, || {
+        broadcast_view::shown(app, view.build(app, &look.kit))
+    });
     let columns = f32::from(u16::try_from(drawn.columns).unwrap_or(u16::MAX));
     let wide = GUTTER + columns * ADVANCE * look.code_font.size;
-    let scrolled = col()
-        .key("pull-excerpt-scroll")
-        .scroll_x()
-        .child(col().min_w(wide).child(list));
     col()
-        .key(key)
-        .radius(8.0)
-        .border(1.0, look.line)
-        .clip_rounded(8.0)
-        .child(header)
-        .child(scrolled)
+        .key(scroll)
+        .scroll_x()
+        .child(col().min_w(wide).child(list))
+}
+
+/// A file of a stop that no excerpt shows: its name, what changed in it, and unfolded its diff.
+/// `index` is its place among them, `at` the stop's.
+pub(crate) fn file(
+    app: &App,
+    main: &Main,
+    dark: bool,
+    file: &File,
+    (at, index): (usize, usize),
+    tiny: bool,
+) -> El {
+    let look = app.look(dark);
+    let note = { file.note.as_deref() }.filter(|note| !note.trim().is_empty());
+    let Some(page) = main.pull_key() else {
+        return col();
+    };
+    let of: At = (page, file_name(at, &file.path));
+    let open = main.guide_file_open(&of);
+    let chevron = if open {
+        &icons::CHEVRON_DOWN
+    } else {
+        &icons::CHEVRON
+    };
+    let path = text(file.path.clone())
+        .font(look.code_font)
+        .color(look.title)
+        .truncate()
+        .min_w(0.0);
+    let beside = match note {
+        Some(note) if !open && !tiny => text(note.to_owned())
+            .font(TINY)
+            .color(look.muted)
+            .truncate()
+            .grow(1.0)
+            .min_w(0.0),
+        _ => el().grow(1.0),
+    };
+    let stat = main.guide_file_stat(&of).filter(|stat| *stat != (0, 0));
+    let stat = stat.map(|(added, removed)| {
+        let count = |words: String, ink| {
+            text(words)
+                .font(TINY)
+                .color(ink)
+                .font_features([(*b"tnum", 1)])
+        };
+        let many = |count: usize| grouped(u64::try_from(count).unwrap_or(u64::MAX));
+        row()
+            .gap(6.0)
+            .child(count(format!("+{}", many(added)), look.added))
+            .child(count(format!("-{}", many(removed)), look.removed))
+    });
+    let toggled = of.clone();
+    let head = row()
+        .key(format!("pull-also:{index}"))
+        .role("button")
+        .focusable(true)
+        .expanded(open)
+        .label(file.path.clone())
+        .px(10.0)
+        .py(6.0)
+        .gap(8.0)
+        .items_center()
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App| act(app, |main| main.toggle_guide_file(&toggled)))
+        .child(icon(chevron, 12.0).color(look.muted))
+        .child(icon(&icons::FILE, 14.0).color(look.muted))
+        .child(path)
+        .child(beside)
+        .children(stat);
+    let mut block = col().key(format!("pull-also-block:{index}")).child(head);
+    if !open {
+        return block;
+    }
+    if let Some(note) = note {
+        let told = row()
+            .pl(44.0)
+            .pr(10.0)
+            .pb(6.0)
+            .child(said(note.to_owned(), look.muted).min_w(0.0));
+        block = block.child(told);
+    }
+    let body = match main.guide_drawn(&of) {
+        Some(drawn) => col()
+            .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
+            .child(diffs(
+                app,
+                main,
+                dark,
+                (&of, drawn),
+                Vec::new(),
+                format!("pull-also-scroll:{index}"),
+            )),
+        None => {
+            let code = main.pull_code();
+            let words = if code.is_none_or(|code| code.loading() || code.asking()) {
+                "Loading the diff..."
+            } else if main.guide_file_stat(&of).is_some() {
+                "There is no text diff of this file."
+            } else {
+                "This file is not in the loaded diff."
+            };
+            row().px(10.0).pb(6.0).child(said(words, look.muted))
+        }
+    };
+    block.child(body)
 }
 
 /// The excerpt while its lines are not there.
@@ -262,6 +422,7 @@ fn field(look: &Look, main: &Main, at: &At, draft: &Draft) -> El {
             .on_press(move |app: &mut App| act(app, |main| run(main, &of)))
             .build(&look.kit)
     };
+    let pane = main.pane();
     let (submit, escape, edit) = (at.clone(), at.clone(), at.clone());
     let area = TextArea::new(&draft.text)
         .label(label)
@@ -286,15 +447,15 @@ fn field(look: &Look, main: &Main, at: &At, draft: &Draft) -> El {
             }
             out
         })
-        .on_edit(move |app: &mut App| {
-            match &mut app.screen {
-                Screen::Main(main) => main.guide_draft_mut(&edit),
-                Screen::Pairing(_) => None,
-            }
-            .unwrap_or(&mut app.nowhere)
-        })
-        .build(&look.kit)
-        .key(field_key(at));
+        .on_edit(move |app: &mut App| app.field_of(pane, |main| main.guide_draft_mut(&edit)));
+    // With the list after "@", "#" and "!" where a comment is written, as in the web app; not
+    // where the words are only for an agent.
+    let area = if comments {
+        let help = Field::Guide(draft.id);
+        comment_help_view::field(look, main, help, &field_key(at), area)
+    } else {
+        area.build(&look.kit).key(field_key(at))
+    };
     let ask = if comments {
         ButtonVariant::Neutral
     } else {

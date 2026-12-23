@@ -14,7 +14,7 @@ use talia_native_client::background::{PullNews, Wake};
 use talia_native_client::events::{self, Author, Opens};
 use talia_native_client::file_link;
 use talia_native_client::sent;
-use talia_native_client::thread::{Item, Kind};
+use talia_native_client::thread::{Item, Kind, Status, Steer};
 
 use crate::app::conversation::Loaded;
 use crate::app::notices::Notice;
@@ -23,8 +23,8 @@ use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
 use crate::{
-    code_blocks_view, diff_comments, file_icons, icons, links_view, media, navigate_view,
-    quotes_view,
+    annotation_card, code_blocks_view, diff_comments, file_icons, icons, links_view, media,
+    navigate_view, quotes_view,
 };
 
 /// What these rows draw that is not in their item.
@@ -38,6 +38,8 @@ pub struct Told {
     pub opens: bool,
     /// What a message took along is shown under it.
     pub held: bool,
+    /// What the agent gets of its annotations is unfolded.
+    pub told: bool,
     /// All of a message's files are shown, not only the first of them.
     pub files: bool,
     /// Of the skills shown there: their name, what they are for, and their file.
@@ -57,6 +59,7 @@ impl Main {
         match &item.kind {
             Kind::User { author, .. } => {
                 told.held = self.open.contains(&held_key(&item.id));
+                told.told = self.open.contains(&annotation_card::fold_key(&item.id));
                 told.files = self.open.contains(&media::files_key(&item.id));
                 if let (true, Kind::User { text, context, .. }) = (told.held, &item.kind) {
                     let skill = |name: &str| self.called(name);
@@ -239,15 +242,90 @@ fn moved(shown: &Shown, from: Option<&str>) -> El {
         .child(line(shown.look, &icons::MONITOR_UP, words, &detail))
 }
 
-/// How many lines of words stay in sight of a long message.
-const FOLDED_LINES: usize = 8;
+/// The mark of a message that was sent into a running turn (`UserMessageMeta`).
+pub(crate) fn steer_mark(look: &Look, item: &Item) -> Option<El> {
+    let Kind::User { steer, .. } = item.kind else {
+        return None;
+    };
+    let about = steer_about(steer?);
+    // Still pending: the agent has not come to it.
+    let unread = item.status == Status::Running;
+    let help = if unread {
+        "Waiting for the agent to read this. It reads steers between steps, after a running \
+         command finishes."
+    } else {
+        about
+    };
+    let word = |words: &str| text(words.to_owned()).font(TINY).color(look.faint);
+    Some(
+        row()
+            .key("steer")
+            .pr(4.0)
+            .gap(4.0)
+            .items_center()
+            .help(help)
+            .child(icon(&icons::REDO, 12.0).color(look.faint))
+            .child(word("steer"))
+            .children(unread.then(|| word("waiting to be read").ml(4.0))),
+    )
+}
 
-/// A message is long when it is at least twice as tall as what a fold leaves of it.
-fn is_long(words: &str) -> bool {
+/// What the time of a steer says where the mark is left out.
+pub(crate) fn steer_about(steer: Steer) -> &'static str {
+    match steer {
+        Steer::Sent => "Steered the active turn",
+        Steer::Promoted => "Originally queued, then promoted to steer the active turn",
+    }
+}
+
+/// Right under your own message a steer reads as its continuation: only its time says so.
+pub(crate) fn steer_joins(item: &Item, shown: &Shown) -> bool {
+    shown.joined
+        && matches!(
+            item.kind,
+            Kind::User {
+                author: Author::You,
+                ..
+            }
+        )
+}
+
+/// How much of a long message a fold leaves in sight (the web app's `max-h-44`). A message is
+/// folded when its words are at least twice as tall (`useTallEnoughToFold`).
+const FOLDED: f32 = 176.0;
+
+/// What a message is taken for before its words were laid out once, from its letters: the first
+/// frame of a long one is folded then.
+fn likely_long(words: &str) -> bool {
     // About as many letters as a line of the bubble holds.
     const WIDE: usize = 68;
     let lines = |line: &str| line.chars().count().div_ceil(WIDE).max(1);
-    words.lines().map(lines).sum::<usize>() >= 2 * FOLDED_LINES
+    words.lines().map(lines).sum::<usize>() >= 16
+}
+
+/// The words of a sent message, which say how tall they are, cut down while `folded`.
+fn measured(body: El, id: &str, long: bool, folded: bool) -> El {
+    let id = id.to_owned();
+    let words = col()
+        .key("words")
+        .on_layout_tx(
+            move |app: &mut App, [_, _, _, height]: [f32; 4], tx: &mut Tx| {
+                let tall = height >= 2.0 * FOLDED;
+                if let Some(main) = app.main_mut() {
+                    main.tall.insert(id.clone(), tall);
+                }
+                if tall == long {
+                    tx.live_only();
+                }
+            },
+        )
+        .child(body);
+    let held = col().child(words);
+    if folded {
+        held.max_h(FOLDED).clip_fade_linear(0.0, 0.0, 0.0, 28.0)
+    } else {
+        held
+    }
 }
 
 fn own(
@@ -265,21 +343,15 @@ fn own(
         _ => (None, "You".to_owned()),
     };
     let above = above.map(|above| text(above).font(TINY).color(look.muted));
-    let long = is_long(words);
+    let measure = shown.links.tall.get(&item.id).copied();
+    let long = measure.unwrap_or_else(|| likely_long(words));
     // What was sent without words shows alone, without a bubble around it; so do files whose
     // names are all the words there are.
     let cards = !matches!(author, Author::Guest(_)) && events::only_files(words, context, attached);
     let bubble = (!words.trim().is_empty() && !cards).then(|| {
         let body = body(item, shown, words, context);
         let body = navigate_view::found(look, body, &item.id, shown);
-        let body = if long && !shown.open {
-            col()
-                .max_h(FOLDED_LINES as f32 * 22.0)
-                .clip_fade_linear(0.0, 0.0, 0.0, 28.0)
-                .child(body)
-        } else {
-            body
-        };
+        let body = measured(body, &item.id, long, long && !shown.open);
         let toggles = item.id.clone();
         let more = long.then(|| {
             let words = if shown.open {
@@ -295,18 +367,19 @@ fn own(
                     }),
             )
         });
-        col()
-            // Files that are folded or not come before it, and it stays the same bubble.
-            .key("bubble")
-            .role("article")
-            .label(name)
-            .max_w_frac(0.8)
-            .px(14.0)
-            .py(10.0)
-            .radius(14.0)
-            .fill(look.bubble)
-            .child(body)
-            .children(more)
+        look.bubble_face(
+            col()
+                // Files that are folded or not come before it, and it stays the same bubble.
+                .key("bubble")
+                .role("article")
+                .label(name)
+                .max_w_frac(0.8)
+                .px(14.0)
+                .py(10.0)
+                .radius(14.0),
+        )
+        .child(body)
+        .children(more)
     });
     let (plain, _) = events::chips(words, context, attached);
     col()
@@ -315,6 +388,7 @@ fn own(
         .gap(8.0)
         .items_end()
         .children(above)
+        .children(steer_mark(look, item).filter(|_| !steer_joins(item, shown)))
         .children(media::above(
             look,
             attached,
@@ -324,7 +398,7 @@ fn own(
             shown.seen,
         ))
         .children(bubble)
-        .children(held(shown, context))
+        .children(held(shown, &item.id, context))
         .children(diff_comments::sent(look, context))
         .child(rows::sent_actions(item, &plain, shown, None))
 }
@@ -434,7 +508,8 @@ fn written(
     };
     let chips = Rc::new(chips);
     let written = links_view::wire_with(look, main, words, written, chips, signs, opened);
-    let written = media::inline(written, &item.id, &sent.markdown, main.seen(), beside);
+    let markdown = &sent.markdown;
+    let written = media::inline(look, written, &item.id, markdown, main.seen(), beside);
     let written = code_blocks_view::frames(
         written,
         look,
@@ -477,9 +552,8 @@ fn written(
             main.want_answer_media_of(shown_beside.as_deref(), &id);
         }
     })
-    .children(media::played(
+    .children(media::unavailable(
         look,
-        &item.id,
         &sent.markdown,
         main.seen(),
         beside,
@@ -544,7 +618,7 @@ fn opened(app: &mut App, target: &str, tx: &mut Tx) {
 }
 
 /// The terminal's lines and the parts of pages a message took along, once its chip is pressed.
-fn held(shown: &Shown, context: &Value) -> Vec<El> {
+fn held(shown: &Shown, item: &str, context: &Value) -> Vec<El> {
     if !shown.aside.events.held {
         return Vec::new();
     }
@@ -554,9 +628,31 @@ fn held(shown: &Shown, context: &Value) -> Vec<El> {
         note: String::new(),
         code: String::new(),
         skill: Some(name.clone()),
+        annotation: None,
     });
     let held = events::held(context).into_iter().chain(named).enumerate();
+    let told = annotation_card::fold_key(item);
     held.map(|(index, mut held)| {
+        if let Some(card) = &held.annotation {
+            let attachment = card.attachment.as_ref();
+            let picture = match attachment.and_then(|id| shown.pictures.get(id)) {
+                Some(Loaded::Ready(picture)) => Some(&picture.pixels),
+                _ => None,
+            };
+            let open = shown.aside.events.told;
+            return col()
+                .key(format!("held:{index}"))
+                .role("article")
+                .label(card.title.clone())
+                .w(440.0)
+                .max_w_frac(0.8)
+                .px(12.0)
+                .py(8.0)
+                .gap(4.0)
+                .radius(10.0)
+                .border(1.0, look.line)
+                .children(annotation_card::parts(look, card, picture, open, &told));
+        }
         let mut instructions = None;
         if let Some(name) = &held.skill {
             let skill = (shown.aside.events.skills.iter()).find(|one| one.0 == *name);
@@ -709,15 +805,17 @@ fn folded(item: &Item, shown: &Shown, words: &str, context: &Value, author: &Aut
     // A scheduled task's long prompt has them once it is open.
     let actions = (shown.open || !matches!(author, Author::Automation(_)))
         .then(|| rows::sent_actions(item, &copied, shown, origin));
-    let bubble = col()
-        // Files that are folded or not come before it, and it stays the same bubble.
-        .key("bubble")
-        .role("article")
-        .label(name)
-        // A truncated line has no width of its own: the bubble takes what it may.
-        .w_frac(0.8)
-        .radius(14.0)
-        .fill(look.bubble)
+    let bubble = look
+        .bubble_face(
+            col()
+                // Files that are folded or not come before it, and it stays the same bubble.
+                .key("bubble")
+                .role("article")
+                .label(name)
+                // A truncated line has no width of its own: the bubble takes what it may.
+                .w_frac(0.8)
+                .radius(14.0),
+        )
         .child(head)
         .children(inside);
     col()
@@ -727,7 +825,8 @@ fn folded(item: &Item, shown: &Shown, words: &str, context: &Value, author: &Aut
         .gap(8.0)
         .items_end()
         .child(bubble)
-        .children(held(shown, context))
+        .children(steer_mark(look, item))
+        .children(held(shown, &item.id, context))
         .children(diff_comments::sent(look, context))
         .children(actions)
 }
@@ -844,6 +943,7 @@ pub fn woken(item: &Item, wake: &Wake, shown: &Shown) -> El {
             "Open subagent",
             "Open subagent thread".to_owned(),
         )
+        .on_secondary_press(crate::small_menu_view::side(&thread))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.open_related(&thread);

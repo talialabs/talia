@@ -44,7 +44,7 @@ fn asked(runtime: &Runtime<App>) -> Vec<(u64, &'static str, Value)> {
 
 fn refuse(runtime: &mut Runtime<App>, number: u64, why: &str) {
     let answer = Err(Refusal {
-        tag: "Forbidden".to_owned(),
+        tag: "EnvironmentAuthorizationError".to_owned(),
         text: why.to_owned(),
     });
     runtime.update(|app, _| {
@@ -234,6 +234,14 @@ fn a_custom_age_is_saved_when_a_number_is_typed() {
         calls[0].2,
         json!({"patch": {"storageCleanup": {"logsAfterDays": 21}}})
     );
+}
+
+#[test]
+fn the_prefix_example_does_not_name_the_other_app() {
+    let mut runtime = scene("settings-worktrees");
+    show(&mut runtime, "row-branch-prefix");
+    let said = said(&runtime);
+    assert!(said.contains("produces talia/add-search"), "{said}");
 }
 
 #[test]
@@ -528,7 +536,7 @@ fn a_real_server_fills_the_page_diagnostics() {
     until(&mut runtime, "the settings", |runtime| {
         runtime.find("nav-maintenance").is_some()
     });
-    runtime.click("nav-maintenance");
+    to_maintenance(&mut runtime);
     until(&mut runtime, "the way there", |runtime| {
         runtime.find("view-diagnostics").is_some()
     });

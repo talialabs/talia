@@ -34,6 +34,72 @@ pub fn button(driver: &str, name: &str, short: &str, sub: &str) -> String {
     unqualified(&short, sub).to_owned()
 }
 
+/// Words for a slug that no list names (`formatModelSlugName`): `claude-opus-5-5` as
+/// `Claude Opus 5.5`, and a slug of a family it does not know as it is.
+#[must_use]
+pub fn from_slug(slug: &str) -> String {
+    let (prefix, name) = slug.split_at(slug.rfind('/').map_or(0, |at| at + 1));
+    let lower = name.to_ascii_lowercase();
+    let numbered = |start: &str| {
+        let rest = lower.strip_prefix(start);
+        rest.is_some_and(|rest| rest.starts_with(|sign: char| sign.is_ascii_digit()))
+    };
+    if numbered("gpt-") {
+        let mut words = format!("{prefix}GPT");
+        let mut before = ' ';
+        for letter in name.chars().skip(3) {
+            words.push(if before == '-' {
+                letter.to_ascii_uppercase()
+            } else {
+                letter
+            });
+            before = letter;
+        }
+        return words;
+    }
+    let families = [
+        "claude-opus-",
+        "claude-sonnet-",
+        "claude-haiku-",
+        "claude-fable-",
+        "gemini-",
+        "grok-",
+        "composer-",
+    ];
+    if !families.iter().any(|family| numbered(family)) {
+        return slug.to_owned();
+    }
+    let name = dotted(name).unwrap_or_else(|| name.to_owned());
+    let capital = |part: &str| {
+        let mut letters = part.chars();
+        letters.next().map_or_else(String::new, |first| {
+            first.to_uppercase().chain(letters).collect()
+        })
+    };
+    let parts: Vec<String> = name.split('-').map(capital).collect();
+    format!("{prefix}{}", parts.join(" "))
+}
+
+/// `claude-opus-5-5` with its version's two numbers joined by a dot.
+fn dotted(name: &str) -> Option<String> {
+    let lower = name.to_ascii_lowercase();
+    let digit = |sign: char| sign.is_ascii_digit();
+    let family = lower.strip_prefix("claude-")?;
+    let version = family.trim_start_matches(|sign: char| sign.is_ascii_lowercase());
+    let major = version.strip_prefix('-')?;
+    let after = major.trim_start_matches(digit);
+    let minor = after.strip_prefix('-')?;
+    let end = minor.trim_start_matches(digit);
+    let digits = minor.len() - end.len();
+    let whole = end.is_empty() || end.starts_with(['-', '[']);
+    let found = version.len() < family.len() && after.len() < major.len();
+    if !found || !(1..=2).contains(&digits) || !whole {
+        return None;
+    }
+    let dash = name.len() - after.len();
+    Some(format!("{}.{}", &name[..dash], &name[dash + 1..]))
+}
+
 /// The short name a model has: the server's, else its name without what its driver already says,
 /// none where that leaves the name as it is.
 pub(crate) fn short(driver: &str, name: &str, short: &str) -> Option<String> {
@@ -145,9 +211,11 @@ pub(crate) fn unqualified<'a>(name: &'a str, sub: &str) -> &'a str {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::Value;
+    use serde_json::{Value, json};
 
     use super::*;
+    use crate::catalog::Catalog;
+    use crate::wire::ModelSelection;
 
     #[test]
     fn the_button_says_what_the_web_apps_does() {
@@ -159,6 +227,48 @@ mod tests {
             let text = |key: &str| answer[key].as_str().expect("a text");
             let words = button(text("driver"), text("name"), "", text("subProvider"));
             assert_eq!(words, text("words"), "{answer}");
+        }
+    }
+
+    #[test]
+    fn a_provider_that_is_off_or_a_model_in_no_list_is_named_as_the_web_app_does() {
+        let answers: Value =
+            serde_json::from_str(include_str!("../tests/upstream/expected/model-button.json"))
+                .expect("recorded answers");
+        for name in answers["names"].as_array().expect("names") {
+            let slug = name["slug"].as_str().expect("a slug");
+            assert_eq!(from_slug(slug), name["name"].as_str().expect("a name"));
+        }
+        let cases = answers["cases"].as_array().expect("cases");
+        assert!(cases.len() > 20);
+        for case in cases {
+            let text = |key: &str| case[key].as_str().expect("a text");
+            let catalog = Catalog::read(&json!({"providers": [{
+                "instanceId": "one", "driver": case["driver"], "enabled": case["enabled"],
+                "installed": !case["models"].as_array().expect("models").is_empty(),
+                "availability": case["availability"], "models": case["models"],
+            }]}));
+            let shown = catalog.shown(&ModelSelection {
+                instance_id: "one".to_owned(),
+                model: text("slug").to_owned(),
+                options: Vec::new(),
+            });
+            let model = shown.model.map(|model| model.slug.as_str());
+            if case["replaced"] == json!(true) {
+                // The web app sends its default then; this app sends the thread's model. Of a
+                // provider that is turned off the web app keeps such a model's slug.
+                let off = case["enabled"] == json!(false) || case["availability"] != "available";
+                let kept = if off {
+                    text("slug").to_owned()
+                } else {
+                    from_slug(text("slug"))
+                };
+                assert_eq!(shown.words, kept, "{case}");
+                assert_eq!(model, None, "{case}");
+            } else {
+                assert_eq!(shown.words, text("words"), "{case}");
+                assert_eq!(model, case["model"].as_str(), "{case}");
+            }
         }
     }
 

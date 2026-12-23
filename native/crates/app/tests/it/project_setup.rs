@@ -52,7 +52,7 @@ fn wait() {
 }
 
 fn page_of_p1() -> Runtime<App> {
-    let folder = std::env::temp_dir().join("talia-native-no-session-here");
+    let folder = crate::scene_folder();
     let host = host_with(Store::new(folder), || scenes::NOW + LATER.get());
     let mut runtime = host.headless_runtime(TALL, Env::new(false, 1.0));
     let (_, fill) = { scenes::ALL.iter() }
@@ -136,7 +136,7 @@ fn changes_that_are_not_answered_yet_keep_each_other() {
     main.heard(Event::Answered {
         number: second,
         answer: Err(talia_native_client::Refusal {
-            tag: "Refused".to_owned(),
+            tag: "ServerSettingsError".to_owned(),
             text: "The settings file is read only.".to_owned(),
         }),
     });
@@ -259,7 +259,7 @@ fn a_project_is_pinned_archived_and_brought_back() {
     main.heard(Event::Answered {
         number: third,
         answer: Err(Refusal {
-            tag: "Refused".to_owned(),
+            tag: "ProjectMutationError".to_owned(),
             text: "The list is read only.".to_owned(),
         }),
     });

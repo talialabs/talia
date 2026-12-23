@@ -268,7 +268,7 @@ fn without_spaces(mut file: FileDiff) -> FileDiff {
     file
 }
 
-fn change_of(file: &FileDiff) -> &'static str {
+pub(super) fn change_of(file: &FileDiff) -> &'static str {
     use rune_kit::diff::FileStatus;
     match file.status {
         FileStatus::Added => "new",
@@ -859,6 +859,8 @@ impl Main {
             code.version += 1;
         }
         self.follow_pull_code();
+        // The changes panel of a thread goes by the same setting.
+        self.every_pane(Self::follow_diff);
     }
 
     #[must_use]

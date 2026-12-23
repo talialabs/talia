@@ -125,6 +125,7 @@ mod tests {
             started: None,
             completed: None,
             kind: Kind::User {
+                steer: None,
                 text: "import the log".into(),
                 attachments: vec![json!({"type": "image", "id": "a1"})],
                 context: json!([{"type": "quote", "text": "line 4182"}]),
@@ -145,6 +146,7 @@ mod tests {
             origins: Arc::default(),
             stop: None,
             tasks: None,
+            task_line: None,
             resume: Default::default(),
             stamps: Default::default(),
             items: vec![Arc::new(message)].into(),
@@ -154,6 +156,7 @@ mod tests {
                 started: None,
                 completed: None,
                 stop_asked: false,
+                limited: false,
                 retry_preparation: false,
             }]
             .into(),

@@ -842,5 +842,455 @@
    "progress": null,
    "preview": "a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a ab…"
   }
+ ],
+ "speeds": [
+  {
+   "descriptors": [
+    {
+     "id": "fastMode",
+     "label": "Fast mode",
+     "type": "boolean"
+    }
+   ],
+   "options": {
+    "fastMode": true
+   },
+   "speed": "fast"
+  },
+  {
+   "descriptors": [
+    {
+     "id": "fastMode",
+     "label": "Fast mode",
+     "type": "boolean"
+    }
+   ],
+   "options": {
+    "fastMode": false
+   },
+   "speed": null
+  },
+  {
+   "descriptors": [
+    {
+     "id": "fastMode",
+     "label": "Fast mode",
+     "type": "boolean"
+    }
+   ],
+   "options": {},
+   "speed": null
+  },
+  {
+   "descriptors": [
+    {
+     "id": "effort",
+     "label": "effort",
+     "type": "select",
+     "options": [
+      {
+       "id": "low",
+       "label": "Low"
+      },
+      {
+       "id": "medium",
+       "label": "Medium",
+       "isDefault": true
+      },
+      {
+       "id": "high",
+       "label": "High"
+      },
+      {
+       "id": "xhigh",
+       "label": "Extra High"
+      }
+     ]
+    },
+    {
+     "id": "fastMode",
+     "label": "Fast mode",
+     "type": "boolean"
+    }
+   ],
+   "options": {
+    "effort": "high",
+    "fastMode": true
+   },
+   "speed": "fast"
+  },
+  {
+   "descriptors": [
+    {
+     "id": "serviceTier",
+     "label": "serviceTier",
+     "type": "select",
+     "options": [
+      {
+       "id": "default",
+       "label": "Standard",
+       "isDefault": true
+      },
+      {
+       "id": "fast",
+       "label": "Fast"
+      }
+     ]
+    }
+   ],
+   "options": {
+    "serviceTier": "fast"
+   },
+   "speed": "fast"
+  },
+  {
+   "descriptors": [
+    {
+     "id": "serviceTier",
+     "label": "serviceTier",
+     "type": "select",
+     "options": [
+      {
+       "id": "default",
+       "label": "Standard",
+       "isDefault": true
+      },
+      {
+       "id": "priority",
+       "label": "Priority"
+      }
+     ]
+    }
+   ],
+   "options": {
+    "serviceTier": "priority"
+   },
+   "speed": "fast"
+  },
+  {
+   "descriptors": [
+    {
+     "id": "serviceTier",
+     "label": "serviceTier",
+     "type": "select",
+     "options": [
+      {
+       "id": "default",
+       "label": "Standard",
+       "isDefault": true
+      },
+      {
+       "id": "ultrafast",
+       "label": "Turbo"
+      }
+     ]
+    }
+   ],
+   "options": {
+    "serviceTier": "ultrafast"
+   },
+   "speed": "ultrafast"
+  },
+  {
+   "descriptors": [
+    {
+     "id": "serviceTier",
+     "label": "serviceTier",
+     "type": "select",
+     "options": [
+      {
+       "id": "default",
+       "label": "Standard",
+       "isDefault": true
+      },
+      {
+       "id": "own-1",
+       "label": "Fast"
+      },
+      {
+       "id": "own-2",
+       "label": "Ultrafast"
+      }
+     ]
+    }
+   ],
+   "options": {
+    "serviceTier": "own-1"
+   },
+   "speed": "fast"
+  },
+  {
+   "descriptors": [
+    {
+     "id": "serviceTier",
+     "label": "serviceTier",
+     "type": "select",
+     "options": [
+      {
+       "id": "default",
+       "label": "Standard",
+       "isDefault": true
+      },
+      {
+       "id": "own-1",
+       "label": "Fast"
+      },
+      {
+       "id": "own-2",
+       "label": "Ultrafast"
+      }
+     ]
+    }
+   ],
+   "options": {
+    "serviceTier": "own-2"
+   },
+   "speed": "ultrafast"
+  },
+  {
+   "descriptors": [
+    {
+     "id": "serviceTier",
+     "label": "serviceTier",
+     "type": "select",
+     "options": [
+      {
+       "id": "default",
+       "label": "Standard",
+       "isDefault": true
+      },
+      {
+       "id": "flex",
+       "label": "Flex"
+      }
+     ]
+    }
+   ],
+   "options": {
+    "serviceTier": "flex"
+   },
+   "speed": null
+  },
+  {
+   "descriptors": [
+    {
+     "id": "serviceTier",
+     "label": "serviceTier",
+     "type": "select",
+     "options": [
+      {
+       "id": "default",
+       "label": "Standard",
+       "isDefault": true
+      },
+      {
+       "id": "fast",
+       "label": "Fast"
+      }
+     ]
+    }
+   ],
+   "options": {
+    "serviceTier": "default"
+   },
+   "speed": null
+  },
+  {
+   "descriptors": [
+    {
+     "id": "serviceTier",
+     "label": "serviceTier",
+     "type": "select",
+     "options": [
+      {
+       "id": "default",
+       "label": "Standard",
+       "isDefault": true
+      },
+      {
+       "id": "fast",
+       "label": "Fast"
+      }
+     ]
+    }
+   ],
+   "options": {
+    "serviceTier": "gone"
+   },
+   "speed": null
+  },
+  {
+   "descriptors": [
+    {
+     "id": "serviceTier",
+     "label": "serviceTier",
+     "type": "select",
+     "options": [
+      {
+       "id": "default",
+       "label": "Standard",
+       "isDefault": true
+      },
+      {
+       "id": "fast",
+       "label": "Fast"
+      }
+     ]
+    }
+   ],
+   "options": {},
+   "speed": null
+  },
+  {
+   "descriptors": [
+    {
+     "id": "fastMode",
+     "label": "Fast mode",
+     "type": "boolean"
+    },
+    {
+     "id": "serviceTier",
+     "label": "serviceTier",
+     "type": "select",
+     "options": [
+      {
+       "id": "default",
+       "label": "Standard",
+       "isDefault": true
+      },
+      {
+       "id": "fast",
+       "label": "Fast"
+      }
+     ]
+    }
+   ],
+   "options": {
+    "fastMode": false,
+    "serviceTier": "fast"
+   },
+   "speed": null
+  },
+  {
+   "descriptors": [
+    {
+     "id": "fastMode",
+     "label": "Fast mode",
+     "type": "boolean"
+    },
+    {
+     "id": "serviceTier",
+     "label": "serviceTier",
+     "type": "select",
+     "options": [
+      {
+       "id": "default",
+       "label": "Standard",
+       "isDefault": true
+      },
+      {
+       "id": "fast",
+       "label": "Fast"
+      }
+     ]
+    }
+   ],
+   "options": {
+    "serviceTier": "fast"
+   },
+   "speed": "fast"
+  },
+  {
+   "descriptors": [
+    {
+     "id": "serviceTier",
+     "label": "serviceTier",
+     "type": "select",
+     "options": [
+      {
+       "id": "default",
+       "label": "Standard",
+       "isDefault": true
+      },
+      {
+       "id": "fast",
+       "label": "Fast"
+      }
+     ]
+    },
+    {
+     "id": "fastMode",
+     "label": "Fast mode",
+     "type": "boolean"
+    }
+   ],
+   "options": {
+    "serviceTier": "default",
+    "fastMode": true
+   },
+   "speed": null
+  },
+  {
+   "descriptors": [
+    {
+     "id": "serviceTier",
+     "label": "serviceTier",
+     "type": "select",
+     "options": [
+      {
+       "id": "default",
+       "label": "Standard",
+       "isDefault": true
+      },
+      {
+       "id": "flex",
+       "label": "Flex"
+      }
+     ]
+    },
+    {
+     "id": "fastMode",
+     "label": "Fast mode",
+     "type": "boolean"
+    }
+   ],
+   "options": {
+    "serviceTier": "flex",
+    "fastMode": true
+   },
+   "speed": "fast"
+  },
+  {
+   "descriptors": [
+    {
+     "id": "effort",
+     "label": "effort",
+     "type": "select",
+     "options": [
+      {
+       "id": "low",
+       "label": "Low"
+      },
+      {
+       "id": "medium",
+       "label": "Medium",
+       "isDefault": true
+      },
+      {
+       "id": "high",
+       "label": "High"
+      },
+      {
+       "id": "xhigh",
+       "label": "Extra High"
+      }
+     ]
+    }
+   ],
+   "options": {
+    "fastMode": true
+   },
+   "speed": null
+  }
  ]
 }

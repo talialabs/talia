@@ -326,8 +326,14 @@ pub fn menu(app: &App, main: &Main, dark: bool, window: (f32, f32), layer: &mut 
             if let Some(main) = app.main_mut() {
                 main.close_card_menu();
             }
-        })
-        .group_label("Show in thread details");
+        });
+    menu = items_menu(menu, main, Main::close_card_menu);
+    menu.build_overlay(&app.look(dark).kit, layer);
+}
+
+/// The card's items, each to show or not, and the way back: the same on the card and in Settings.
+pub(crate) fn items_menu(menu: Menu, main: &Main, close: fn(&mut Main)) -> Menu {
+    let mut menu = menu.group_label("Show in thread details");
     for (id, label, shown) in main.details_items() {
         let item = MenuItem::new(label)
             .key(format!("card-item-{id}"))
@@ -344,15 +350,13 @@ pub fn menu(app: &App, main: &Main, dark: bool, window: (f32, f32), layer: &mut 
     let reset = MenuItem::new("Reset to default")
         .key("card-items-reset")
         .aria_disabled(main.card_is_first())
-        .on_select(|app: &mut App| {
+        .on_select(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.reset_card();
-                main.close_card_menu();
+                close(main);
             }
         });
-    menu.separator()
-        .item(reset)
-        .build_overlay(&app.look(dark).kit, layer);
+    menu.separator().item(reset)
 }
 
 /// Nothing can be opened or stopped while it is not known what this device may do.
@@ -702,7 +706,7 @@ pub fn automations(look: &Look, main: &Main, now: Millis) -> Option<El> {
     if let Some(why) = lost {
         let words = format!("Could not load automations: {why}");
         rows.push(
-            row()
+            col()
                 .px(10.0)
                 .py(4.0)
                 .child(text(words).font(TINY).color(look.failed).wrap()),

@@ -1,34 +1,18 @@
-# On a ci-mac/native-* branch only, never joined into next: every test of the native app and of its
-# client, on GitHub's Macs, in three parts at once. Nothing is uploaded, cached or signed.
 name: Native app
-
-on:
-  workflow_dispatch:
-
-concurrency:
-  group: native-${{ github.ref }}
-  cancel-in-progress: true
-
+on: workflow_dispatch
 permissions:
   contents: read
-
 env:
   CARGO_TERM_COLOR: never
   CARGO_INCREMENTAL: "0"
   CARGO_PROFILE_DEV_DEBUG: "0"
-  # No test or trial here asks the machine's own systemd for a scope.
   TALIA_AGENT_SCOPES: ""
-
 jobs:
   mac:
     runs-on: macos-15
-    timeout-minutes: 90
+    timeout-minutes: 60
     env:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,26 +21,10 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - name: The server's programs
-        run: cargo build -p talia-server --bins --locked
-      - name: The test programs
+      - name: One test, with marks, three times
         run: |
-          cargo nextest run --no-run --locked -p talia-native
-          if [ ${{ matrix.part }} = 1 ]; then cargo test --locked --no-run -p talia-native-client; fi
-        working-directory: native
-      # As on Linux: its tests share a lock that holds nothing where each runs in a process of its own.
-      - name: The client's tests
-        if: ${{ matrix.part == 1 && !cancelled() }}
-        timeout-minutes: 30
-        run: cargo test --locked --no-fail-fast -p talia-native-client
-        working-directory: native
-      - name: Every third test of the app
-        if: ${{ !cancelled() }}
-        timeout-minutes: 60
-        run: >-
-          cargo nextest run --locked -p talia-native
-          --partition count:${{ matrix.part }}/3 --no-fail-fast --failure-output immediate-final
+          for turn in 1 2 3; do
+            cargo nextest run --locked -p talia-native --success-output immediate --no-fail-fast \
+              -E 'test(=palette_rest::the_tree_of_the_folder_is_copied_as_its_path_and_the_link_stays_findable)'
+          done
         working-directory: native

@@ -34,7 +34,7 @@ pub fn overlay(look: &Look, main: &Main) -> Option<El> {
         .child(head(look, adding))
         .child(body(look, main, adding))
         .children(adding.error.as_ref().map(|error| {
-            row()
+            col()
                 .key("add-error")
                 .role("alert")
                 .px(16.0)
@@ -164,6 +164,7 @@ fn line(look: &Look, key: String, name: String, on: bool) -> El {
         .key(key)
         .role("option")
         .focusable(true)
+        .preserve_focus_on_press(true)
         .label(name)
         .a11y_selected(on)
         .px(10.0)
@@ -238,7 +239,7 @@ fn body(look: &Look, main: &Main, adding: &Adding) -> El {
         _ => None,
     };
     let said = said.filter(|_| none).map(|said| {
-        row()
+        col()
             .key("add-said")
             .role("status")
             .px(10.0)
