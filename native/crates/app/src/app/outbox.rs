@@ -44,7 +44,7 @@ impl Main {
         self.outbox.clock = Some(clock);
     }
 
-    pub(super) fn outbox_time(&self) -> Millis {
+    pub(crate) fn outbox_time(&self) -> Millis {
         self.outbox.clock.map_or(self.time_noted(), |clock| clock())
     }
 

@@ -12,7 +12,7 @@ use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
 use crate::{comment_help_view, icons, pane_view};
 
-const FIELD: &str = "browser-mark-comment";
+pub(crate) const FIELD: &str = "browser-mark-comment";
 /// How wide the panel is where the page has the room, and how tall it is taken to be before it
 /// was laid out.
 const PANEL_WIDTH: f32 = 360.0;
@@ -229,11 +229,6 @@ fn panel(look: &Look, main: &Main, tab: &str) -> Option<El> {
         .radius(10.0)
         .fill(look.raised)
         .border(1.0, look.line)
-        .on_focus_within_change(|app: &mut App, on: bool, _: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.mark_focus(on);
-            }
-        })
         .on_layout_tx(|app: &mut App, rect: [f32; 4], tx: &mut Tx| {
             let now = app.time();
             if let Some(main) = app.main_mut()

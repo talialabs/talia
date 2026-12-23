@@ -388,7 +388,7 @@ impl Main {
         Some((on.thread.clone(), format!("{}#{}", on.tab, on.socket)))
     }
 
-    /// The keyboard came into the panel, or left it.
+    /// The keyboard came onto the page or into the panel over it, or left both.
     pub fn mark_focus(&mut self, on: bool) {
         self.browser_mark.focused = on;
     }

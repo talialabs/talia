@@ -611,3 +611,20 @@ fn escape_drops_the_words_first_and_a_lost_page_says_they_are_gone() {
     assert!(!picking(&runtime));
     assert!(shows(&runtime, "What you were saying was not added."));
 }
+
+#[test]
+fn the_dictation_keys_on_the_page_are_the_annotations() {
+    let mut runtime = speaking();
+    drag(&mut runtime, (0.8, 0.8), (0.8, 0.8));
+    runtime.key(KeyEvent {
+        key: Key::Text("d".to_owned()),
+        mods: Mods {
+            ctrl: true,
+            shift: true,
+            ..Mods::default()
+        },
+    });
+    settle(&mut runtime);
+    told(&mut runtime, Heard::Transcript("From the page.".to_owned()));
+    assert_eq!(comment(&runtime), "From the page.");
+}

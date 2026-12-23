@@ -27,6 +27,7 @@ use talia_native_client::tabs::Direction;
 use talia_native_client::time::Millis;
 
 use crate::app::browser::{ADDRESS, PAGE};
+use crate::app::comment_help::Field;
 use crate::app::notices::Notice;
 use crate::app::one_list::Go;
 use crate::app::pages::Page;
@@ -37,8 +38,8 @@ use crate::app::ways::Then;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::{
-    browse_view, composer, model_picker_view, navigate_view, palette_view, pane_view, quotes_view,
-    sign_in_terminal_view, surfaces, tabs_view, terminal_view,
+    browse_view, browser_mark_view, composer, model_picker_view, navigate_view, palette_view,
+    pane_view, quotes_view, sign_in_terminal_view, surfaces, tabs_view, terminal_view,
 };
 
 #[derive(Default)]
@@ -214,7 +215,11 @@ const DONE: &[(&str, Reach, Run)] = &[
     // Done in [`press`]: which machines have the project is the whole app's.
     ("composer.cycleHost", Reach::Thread, |_, _| false),
     ("composer.host", Reach::Thread, |_, _| false),
-    ("composer.dictation", Reach::Thread, |main, _| {
+    ("composer.dictation", Reach::Thread, |main, tx| {
+        // The web app takes the keyboard to the comment being dictated into.
+        if main.speaking_field() == Some(Field::Mark) {
+            tx.focus_in(main.pane_key(), browser_mark_view::FIELD, false);
+        }
         main.dictation_by_key()
     }),
     // Its own keys close it: [`press`].
@@ -787,7 +792,12 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     // With more than one server, or with groups, the list these go by is not the screen's rows as
     // they come.
     let Some(to) = to.filter(|_| by_list) else {
-        return main.run_command(&command, now, tx);
+        let taken = main.run_command(&command, now, tx);
+        // A send by a command of the field is looked at in the same press, as Return is.
+        if name.starts_with("composer.") {
+            app.spread_tick(tx);
+        }
+        return taken;
     };
     if !main.reaches(name, Reach::List) {
         return false;

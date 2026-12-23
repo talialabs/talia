@@ -2,15 +2,19 @@
 
 use rune::{El, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, Dialog};
-use talia_native_client::dictation::{Model, ModelChange};
+use talia_native_client::dictation::browser::{Query, Role, Tier, filtered, recommend};
+use talia_native_client::dictation::{Model, ModelChange, Models};
 
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
-use crate::voice_engines_view;
+use crate::{voice_engines_view, voice_models_view};
 
-/// 1234567 bytes as "1 MB".
-fn size(bytes: u64) -> String {
-    format!("{} MB", (bytes + 512 * 1024) / (1024 * 1024))
+/// What every row is drawn with: the languages chosen by, the reference machine, and what is
+/// recommended for them.
+struct View {
+    languages: Vec<String>,
+    tier: Option<Tier>,
+    recommended: Vec<(String, Role)>,
 }
 
 fn button(
@@ -33,7 +37,7 @@ fn button(
         .label(words.to_owned())
 }
 
-fn model_row(look: &Look, main: &Main, model: &Model) -> El {
+fn model_row(look: &Look, main: &Main, view: &View, model: &Model) -> El {
     let note = |words: String| text(words).font(TINY).color(look.muted).wrap();
     // Asked for, and the server has not said yet that it comes.
     let requested = model.state == "downloadable" && main.model_requested() == Some(&model.id);
@@ -45,14 +49,28 @@ fn model_row(look: &Look, main: &Main, model: &Model) -> El {
     };
     let linked = model.linked_from.as_ref();
     let off = main.speech_controls_off();
+    let role =
+        { view.recommended.iter() }.find_map(|(id, role)| (*id == model.id).then_some(*role));
+    let title = row()
+        .gap(6.0)
+        .items_center()
+        .wrap()
+        .child(text(model.name.clone()).font(SMALL_MEDIUM).color(look.text))
+        .children(voice_models_view::badges(look, model, role));
+    let facts = voice_models_view::facts(model, &view.languages, view.tier).join(" · ");
     let about = col()
         .grow(1.0)
         .min_w(0.0)
         .gap(2.0)
-        .child(text(model.name.clone()).font(SMALL_MEDIUM).color(look.text))
+        .child(title)
         .children((!model.description.is_empty()).then(|| note(model.description.clone())))
-        .child(note(size(model.size)))
         .children(linked.map(|path| note(format!("Using your file at {path}")).key("linked")))
+        .child(
+            note(facts.clone())
+                .key("model-facts")
+                .role("status")
+                .label(facts),
+        )
         .children(how_far.map(|words| note(words).key("progress").role("status")));
     let id = model.id.clone();
     let change = move |change: ModelChange| {
@@ -165,6 +183,43 @@ fn consent(look: &Look, main: &Main, model: &Model, layers: &mut Vec<El>) {
         .build(&look.kit, layers);
 }
 
+/// The toolbar, the models it lets through, and what else is done with them.
+fn browser(look: &Look, main: &Main, listed: &Models, layers: &mut Vec<El>) -> El {
+    let engine = &listed.engine;
+    let languages = main.model_languages(&listed.models);
+    let tier = engine.tier();
+    let view = View {
+        recommended: recommend(&listed.models, &languages, tier),
+        languages,
+        tier,
+    };
+    let toolbar = voice_models_view::toolbar(look, main, listed, &view.languages, layers);
+    let browser = main.model_browser();
+    let query = Query {
+        search: &browser.search().text,
+        languages: &view.languages,
+        downloaded_only: browser.downloaded_only,
+        sort: browser.sort,
+        tier,
+    };
+    let mut shown = filtered(&listed.models, &query);
+    // A model that is being tried stays in sight, whatever is searched for.
+    let tried = main.model_test().map(|test| test.model());
+    let hidden = { listed.models.iter() }
+        .find(|one| tried == Some(&one.id) && !shown.iter().any(|seen| seen.id == one.id));
+    shown.extend(hidden);
+    let rows = shown
+        .into_iter()
+        .map(|model| model_row(look, main, &view, model))
+        .collect();
+    col()
+        .gap(8.0)
+        .child(toolbar)
+        .child(voice_models_view::region(look, rows))
+        .children(voice_engines_view::link_form(look, main, engine))
+        .child(voice_engines_view::rows(look, main, engine, layers))
+}
+
 /// None until the server has said, and where it was not asked.
 pub fn section(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option<El> {
     let note = |words: String| text(words).font(TINY).color(look.muted).wrap();
@@ -181,25 +236,26 @@ pub fn section(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option<El> {
                 if let Some(model) = found {
                     consent(look, main, model, layers);
                 }
-                let models = col().radius(12.0).border(1.0, look.line).children(
-                    listed
-                        .models
-                        .iter()
-                        .map(|model| model_row(look, main, model)),
-                );
-                let engine = &listed.engine;
-                col()
-                    .gap(8.0)
-                    .child(models)
-                    .children(voice_engines_view::link_form(look, main, engine))
-                    .child(voice_engines_view::rows(look, main, engine, layers))
+                browser(look, main, listed, layers)
             }
         },
     };
-    let about = format!(
+    let mut about = format!(
         "A model on {} writes down what you say there.",
         main.environment
     );
+    if let Some(Ok(listed)) = main.speech_models()
+        && listed.unsupported.is_none()
+    {
+        let tier = match listed.engine.tier() {
+            Some(Tier::Cpu) => "CPU",
+            _ => "GPU",
+        };
+        about = format!(
+            "{about} Grades and seconds per 30 s use Handy’s reference {tier}, not your \
+             hardware. Select languages for balanced recommendations."
+        );
+    }
     // Why the controls are grey.
     let locked = (!main.may_write_settings())
         .then(|| main.voice_setting_off("speechModelId"))

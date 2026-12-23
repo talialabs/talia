@@ -123,6 +123,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::file_tools_scenes::ALL,
     crate::viewer_scenes::ALL,
     crate::details_card_scenes::ALL,
+    crate::task_line_scenes::ALL,
     crate::preferences_scenes::ALL,
     crate::browser_settings_scenes::ALL,
     crate::providers_scenes::ALL,
@@ -140,7 +141,9 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::pull_timeline_scenes::ALL,
     crate::pull_review_scenes::ALL,
     crate::comment_help_scenes::ALL,
+    crate::pull_comment_scenes::ALL,
     crate::pull_branch_scenes::ALL,
+    crate::pull_stack_scenes::ALL,
     crate::pull_guide_scenes::ALL,
     crate::pull_media_scenes::ALL,
     crate::navigate_scenes::ALL,
@@ -548,6 +551,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("footnotes", |app| code_blocks_scenes::footnotes(app, false)),
     ("footnotes-dark", |app| {
         code_blocks_scenes::footnotes(app, true)
+    }),
+    ("callouts", |app| code_blocks_scenes::callouts(app, false)),
+    ("callouts-dark", |app| {
+        code_blocks_scenes::callouts(app, true)
     }),
     ("diagram", |app| {
         code_blocks_scenes::diagram(app, false, false)
@@ -1331,6 +1338,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         origins: Arc::default(),
         stop: None,
         tasks: None,
+        task_line: None,
         resume: Default::default(),
         stamps: Default::default(),
     }

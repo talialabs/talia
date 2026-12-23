@@ -107,7 +107,9 @@ impl Main {
                 thread.filter(|id| self.reply_drawn(id))?.to_owned()
             }
             Field::Draft => (self.composer_drawn()).then(|| self.pull_reviewing().to_string())?,
-            Field::Rewrite | Field::Gone | Field::Body | Field::Mark => return None,
+            Field::Rewrite | Field::Gone | Field::Body | Field::Guide(_) | Field::Mark => {
+                return None;
+            }
         };
         Some(At {
             page: self.pull_key()?,
