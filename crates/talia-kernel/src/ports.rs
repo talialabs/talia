@@ -1359,6 +1359,19 @@ pub trait DelegationHooks: Send + Sync {
     /// A run of a child thread ended: complete the parent's task and wake it.
     /// The caller holds no thread lock; this takes the parent's.
     async fn child_run_ended(&self, child: &ThreadId, run: &Run) -> Result<(), DispatchError>;
+    /// Whether the event may have settled work that kept a child's task open: a
+    /// subagent that ended, or a task that left an agent process's roster. Asked
+    /// of every such event once, in order.
+    fn settles_child_work(&self, _event: &StoredEvent) -> bool {
+        false
+    }
+    /// Tells the parent of `child` where the child stands now. The caller holds
+    /// no thread lock. It is whoever reacts to the ends of the child's runs, and
+    /// after them: an end that is tried again or leaves a message to read is
+    /// dealt with before the task gets a result.
+    async fn child_work_settled(&self, _child: &ThreadId) -> Result<(), DispatchError> {
+        Ok(())
+    }
     /// Any run ended, seen before the queue moves on. When it was the wake of
     /// delegated tasks, they are delivered or wait for the next one
     /// (`finalizeDelegatedCompletionDelivery`, `Orchestrator.ts:18335`). The caller
@@ -1929,14 +1942,16 @@ pub trait DelegatedTasks: Send + Sync {
     /// The selection a new top-level thread may start with when its caller
     /// names one (`validateLaunchModelSelection`): the model is advertised,
     /// the options are the model's, and no agent mode above the caller's is
-    /// picked.
+    /// picked. `folder` is where that thread will work, whose own provider
+    /// config can add models.
     async fn launch_selection(
         &self,
         caller: Option<&Thread>,
         caller_runtime_mode: RuntimeMode,
         requested: ModelSelection,
+        folder: Option<&str>,
     ) -> Result<ModelSelection, AgentToolFailure> {
-        let _ = (caller, caller_runtime_mode, requested);
+        let _ = (caller, caller_runtime_mode, requested, folder);
         Err(AgentToolFailure {
             code: "orchestration_error",
             message: "The operation could not be completed.".to_owned(),
@@ -2238,6 +2253,12 @@ pub trait ProviderStatus: Send + Sync {
     /// again. `None`: this driver has none. `auth` beside them names what the
     /// reading said about the account: `email`, `workspaceId`, `label`.
     async fn limits(&self, _now: i64) -> Option<serde_json::Value> {
+        None
+    }
+    /// A second reading that goes with `whole`, limits this driver returned:
+    /// those of the workspace, where `whole` are those of a key of its own
+    /// (`workspaceUsage`). It is not published.
+    fn workspace_usage(&self, _whole: &serde_json::Value) -> Option<serde_json::Value> {
         None
     }
     /// [`Self::limits`] where no person asked for a new reading (`fresh` is

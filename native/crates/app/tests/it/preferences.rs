@@ -516,6 +516,10 @@ fn the_switches_of_the_server_are_on_their_pages() {
     ] {
         runtime.update(|app, _| app.main_mut().expect("main").open_settings(page));
         settle(&mut runtime);
+        // Labs warns once.
+        if runtime.find("labs-accept").is_some() {
+            click(&mut runtime, "labs-accept");
+        }
         click(&mut runtime, &format!("set-{id}"));
         assert_eq!(asked(&runtime).1, patch, "{id}");
     }

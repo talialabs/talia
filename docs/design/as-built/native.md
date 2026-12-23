@@ -136,6 +136,10 @@ A tab below its thread: Ctrl/⌘ J, or a new tab → Terminal. `alacritty_termin
   Acks for it (`client/src/rpc.rs`).
 - `terminal.open` comes before the attach with `resume`: a server that was away
   starts the shell again, but a closed terminal stays closed.
+- A tab splits right or down into up to four parts (`app/terminal/split.rs`), each
+  with its own shell and keyboard focus. The split tabs are kept on the device for
+  each server and thread (`client/src/terminal/kept.rs`); a part whose shell the
+  server no longer has is left out when the app starts again.
 - Not tried: a Mac, an input method, a screen reader over the grid.
 
 ## The preview browser
@@ -285,8 +289,12 @@ task).
 - An ended command opens to its output only when the message that woke the
   agent carries it (codex), as in the web app.
 - A command's words are coloured (`printed::shell_words`), in its open row and
-  here. A script inside one, such as a heredoc's, keeps the shell's colours, and
-  PowerShell is told only by how a command starts. The row that tells of an
+  here. A script handed to a shell, Python or Node with `-c` or `-e` has its own
+  (`client/src/inline_scripts.rs`, compared with the web app's `embeddedScripts`,
+  `client/tests/upstream/inline-scripts.mjs`). The web app parses the shell; this
+  reads words and quotes only, so a heredoc, a script with a `\` in double quotes,
+  a command with `$(…)` beside it and the web app's other programs keep the
+  shell's colours. PowerShell is told only by how a command starts. The row that tells of an
   ended subagent has "Open subagent" (`events_view::woken`).
 
 - A subagent's row says its model and effort, and more under the pointer
@@ -703,8 +711,11 @@ is said of a refusal; held against the web's code by
   the rewriting began with; else it shows the new text and waits for a second
   press. "Close with comment" takes a second press, not sooner than 400 ms and
   within 3 s.
-- Not built: comments on lines of the code from this page, editing a comment,
-  the web's two drafts (comment and review summary), "Close with comment".
+- A comment the host lets the viewer edit is rewritten in place, and saved as a
+  description is.
+- A title, description or comment being rewritten and not saved is lost at a quit, as in the
+  web app.
+- Not built: comments on lines of the code from this page.
 
 The Code and Timeline tabs (`pull-code`): `client/src/pull_code*`,
 `client/src/pull_timeline.rs` (order of files, test files, folds, rows of the
@@ -1823,9 +1834,16 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   A picked provider applies once a 1Password path is committed; "Value" takes the reference away
   at once. The check beside a saved path asks `server.checkSecretSource`. The server reads the
   secret; the app holds only the provider's id and the path.
-- Not built: the source select beside the other fields that can read from a provider (forge
-  tokens, voice keys). The check has no "You cannot check secrets on this environment": a refusal
-  is said as "Could not reach the server".
+- The same select and path, from one component (`secret_source_view.rs`), stand beside a
+  provider's server password and API key (the add-provider dialog and the card) and the GitHub
+  host token on Source Control. A session that lacks a right for `server.checkSecretSource` sees
+  the check disabled with "You cannot check secrets on this environment".
+- Managed policy on Tools: a locked server, adding one, and the agents' servers that are off are
+  inert with "Managed by <organization>.". talia's server sends no `managedPolicy`, so this shows
+  only against upstream's.
+- Not built: the select on text generators' API key. The native app has no dialog for a
+  usage-limit source and no editor for an Expo or Simlock device host, so there is nothing to add
+  it to. Voice keys are not here (the web app has no source select on them).
 
 ## Looking closely at pictures
 
@@ -2161,9 +2179,12 @@ are picked in the page's header. Details are in
   every motion, which takes a scrolled-up conversation to its end: a test there
   presses with the pointer.
 - "Woke" is put away from the alarm that the row's clock becomes.
-- Find's words are marked in answers and plans where their Markdown is made, and
-  in the other rows' plain text. Not marked: a question card's Markdown, and a
-  part that is folded inside its row, such as a long message's hidden rest.
+- Find's words are marked in what the server searches: answers and plans where
+  their Markdown is made, the words of a message and the answers of a question
+  card as plain text. A row whose hit may be folded inside it (a long message,
+  what an agent or a task sent, an answered question) is opened for the hit and
+  stays open; a long plan shows whole while there are words in the field. The
+  script at the head of a workflow's thread is not opened for a hit.
 
 ## Settings: source control and issues
 
@@ -2213,6 +2234,45 @@ an equation alone on its lines shows as a code block (the web app leaves the wor
 `thread_groups_view.rs`, scenes `thread-group*`. Shown only where a server has
 `threadGroupsEnabled`: the row menu's entries, the window, and a heading in the
 list with "Edit group" and "Ungroup threads". Which headings are turned is kept
-on the device. Missing: the switch itself (no Labs page here yet), the group's
-icon, colour and tint, the heading's other menu entries, dragging in a block
-with headings, and the numbers beside rows while groups are on.
+on the device. A heading's menu is the web app's: new thread in the group, pin,
+settle, snooze or wake, edit, ungroup (`app/thread_group_actions.rs`). The jump
+numbers count the list as it is drawn. The switch is on the Labs page
+(`labs_view.rs`), with the other two Labs switches this app obeys (Workflows, MCP
+gateway), behind the web app's warning, shown once per device.
+
+A group has the web app's icon, colour and tint: chosen in the create and rename
+dialog, shown on its heading and in the sidebar, the tint behind the Labs "Group
+color background" switch (kept per device). The picker's data and rules are
+recorded from the web app (`thread_groups/group_icon` in the client,
+`tests/upstream/group_icons.mjs`).
+
+In a list with headings, a thread is dragged within its group, into it and out of
+it, and a heading takes its group along, by the web app's rules
+(`thread_groups/drag.rs`, compared with the web app's own functions on 300 made-up
+lists by `tests/upstream/group_drag.mjs`). As for cards, only with the "Working"
+shelf on. The web app also drags to and from Settled and Snoozed, and this app
+does not. An empty Pinned block with no pinned row has no drop target.
+
+Missing: "Custom…" snooze is offered only when a group's threads are all on one
+server, and its refusals are said thread by thread (a preset's are said once, with
+a count). The Labs warning is not drawn over the blurred rows. "Background
+compaction" is left off: the server obeys it, this app does not read it. No group
+command has been tried against a real server.
+
+## Where the session's token goes
+
+- `client/src/store/keys.rs` opens a connection, asks on it who the server is and
+  sends the signed request or upgrade on that same connection. Nothing else can
+  read the token (`store::Token`).
+- A proxy that closes the connection after every answer can no longer be used:
+  the request would need a second connection, on which nothing says who answers,
+  so it fails with "The server closed the connection before anything was sent."
+- Left open: a server that copies the public id still gets the token, and plain
+  http is open to anybody on the way. https is the answer to both.
+- A video or a sound is played by the system's program from a signed address. The
+  server is checked just before; the program's own connections are not.
+- TCP keepalive ends a request on a dead connection in about a minute while it
+  waits for the answer. One that is still sending ends when the system gives up
+  retransmitting, or when its own time is over.
+- Cancelling a dictation still forgets the recording, also while it is being
+  written down. Keeping it needs a place and a button for it: not built.

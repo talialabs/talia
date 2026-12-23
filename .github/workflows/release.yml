@@ -136,6 +136,7 @@ jobs:
       - uses: ./.github/actions/upstream
         with:
           browser: "false"
+          cache: "false"
       - run: tar -czf "$RUNNER_TEMP/web.tar.gz" -C "$(dirname "$TALIA_WEB_DIR")" "$(basename "$TALIA_WEB_DIR")"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

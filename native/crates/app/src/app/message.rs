@@ -111,6 +111,11 @@ impl Main {
             self.notify(Notice::error(why));
             return;
         }
+        // `/side` beats an open question, which would send the words to the thread.
+        let free = !self.rewinding() && self.editing_queued().is_none();
+        if free && self.side_command() {
+            return;
+        }
         if self.asking.is_some() {
             self.advance();
             return;
@@ -170,7 +175,9 @@ impl Main {
         self.keep_shown_tab();
         if self.new_draft().is_some() {
             // Where new threads are spread, the machine is looked at before the first message.
-            if !self.machine_settled(queue, then) {
+            // One whose project's commands were just approved has been looked at: another look
+            // would forget the approval and ask again, for ever.
+            if !self.commands_cleared(&thread) && !self.machine_settled(queue, then) {
                 tx.wake_at_unix_key(super::spread::WAKE, 0);
                 return true;
             }
